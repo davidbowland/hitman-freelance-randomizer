@@ -17,6 +17,7 @@ Thumbs.db
 # Agent, editor, and builds
 .claude/
 .worktrees/
+banner/shots/
 build/
 build-*/
 logs/

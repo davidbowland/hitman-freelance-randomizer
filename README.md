@@ -1,5 +1,7 @@
 # Freelancer Randomizer
 
+![Freelancer Randomizer](banner/FreelancerRandomizer-banner.jpg)
+
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode that makes every mission a little different.
 
 If you're bored with doing repetitive runs, being incentivized to choose the Silent Assassin objective, or using the same path you've taken 100 times, this mod encourages a new and unique playstyle.

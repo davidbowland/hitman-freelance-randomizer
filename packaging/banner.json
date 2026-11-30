@@ -1,0 +1,10 @@
+{
+  "title": "Freelancer Randomizer",
+  "tagline": "No two Freelancer missions alike",
+  "shots": [
+    { "file": "20261129174038_1.jpg", "crop": [62, 58, 1079, 630], "note": "Dartmoor garden show with variant settings" },
+    { "file": "20261129174736_1.jpg", "crop": [62, 86, 1150, 698], "note": "The Wizard on Sgail with random values" },
+    { "file": "20261129173659_1.jpg", "crop": [300, 185, 1220, 703], "note": "Paris banker variant casino" },
+    { "file": "20261129201348_1.jpg", "crop": [170, 200, 1170, 763], "note": "Berlin Lust club with the Staff Area Key tag" }
+  ]
+}
