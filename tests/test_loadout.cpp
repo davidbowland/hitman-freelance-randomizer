@@ -2076,7 +2076,7 @@ TEST_CASE("loadout: preferred picks stay deterministic and independent of list o
 
 namespace {
 
-fr::LoadoutItem Dart(std::string name, int32_t rarity) {
+fr::LoadoutItem Dart(std::string name, int32_t rarity = 4) {
     fr::LoadoutItem item = Item(std::move(name), "pistol", 1, {"pistol"}, rarity);
     item.dartGun = true;
     return item;
@@ -2127,6 +2127,199 @@ TEST_CASE("loadout: a dart gun never meets a firearm kill; a real epic pistol is
     const auto unmet = fr::PlanLoadout(none);
     CHECK(RulePicks(none, unmet).empty());
     CHECK(Noted(unmet, "an epic or legendary unsilenced pistol: no owned item matches"));
+}
+
+TEST_CASE("loadout: a dart gun's poison by its name") {
+    CHECK(fr::DartPoisonOf(Dart("(S3) (Dartgun) Kalmer 2 - Tranquilizer")) == fr::DartPoison::Sedative);
+    CHECK(fr::DartPoisonOf(Dart("(Dartgun) Sick")) == fr::DartPoison::Emetic);
+    CHECK(fr::DartPoisonOf(Dart("Sieker Persistent")) == fr::DartPoison::Emetic);
+    CHECK(fr::DartPoisonOf(Dart("Firearms DartGun Blinded Lust")) == fr::DartPoison::None);
+    CHECK(fr::DartPoisonOf(Dart("Sickle Dart")) == fr::DartPoison::None);   // "sick" only as a word
+    CHECK(fr::DartPoisonOf(Dart("Kalmer Emetic")) == fr::DartPoison::None); // both kinds: None
+    CHECK(fr::DartPoisonOf(Item("(Melee) Sickle Filur", "melee", 1, {"melee_lethal"})) == fr::DartPoison::None);
+    CHECK(fr::DartPoisonOf(Item("Kalmer Tranquilizer", "pistol", 1, {"pistol"})) ==
+          fr::DartPoison::None); // not dartGun
+}
+
+TEST_CASE("loadout: dart guns meet poison needs of their kind, never 43, 8 or a kill") {
+    const auto matchesAny = [](const std::vector<fr::ItemNeed>& needs, const fr::LoadoutItem& item) {
+        return std::any_of(needs.begin(), needs.end(),
+                           [&](const fr::ItemNeed& need) { return fr::Matches(need, item); });
+    };
+    const auto kalmer = Dart("(S3) (Dartgun) Kalmer 2 - Tranquilizer");
+    const auto sick = Dart("(Dartgun) Sick");
+
+    CHECK(matchesAny(fr::ClientReqNeeds(40), kalmer));
+    CHECK_FALSE(matchesAny(fr::ClientReqNeeds(40), sick));
+    CHECK(matchesAny(fr::ClientReqNeeds(39), sick));
+    CHECK_FALSE(matchesAny(fr::ClientReqNeeds(39), kalmer));
+    for (const int32_t req : {41, 42}) {
+        CAPTURE(req);
+        CHECK(matchesAny(fr::ClientReqNeeds(req), kalmer));
+        CHECK(matchesAny(fr::ClientReqNeeds(req), sick));
+    }
+    for (const int32_t req : {43, 8}) {
+        CAPTURE(req);
+        CHECK_FALSE(matchesAny(fr::ClientReqNeeds(req), kalmer));
+        CHECK_FALSE(matchesAny(fr::ClientReqNeeds(req), sick));
+    }
+
+    // Every firearm kill need, client requirement or prestige.
+    size_t kills = 0;
+    const auto checkKills = [&](const std::vector<fr::ItemNeed>& needs) {
+        for (const fr::ItemNeed& need : needs) {
+            if (!need.kill)
+                continue;
+            ++kills;
+            CAPTURE(need.label);
+            CHECK_FALSE(fr::Matches(need, kalmer));
+            CHECK_FALSE(fr::Matches(need, sick));
+        }
+    };
+    for (int32_t req = 1; req <= 80; ++req)
+        checkKills(fr::ClientReqNeeds(req));
+    for (int32_t prestige = 100; prestige <= 140; ++prestige)
+        checkKills(fr::PrestigeNeeds(prestige));
+    CHECK(kills >= 20);
+}
+
+namespace {
+
+struct DartKit {
+    fr::LoadoutItem sedSyringe = Item("Sedative Syringe", "poison", 1, {"poison", "syringe_poison"});
+    fr::LoadoutItem sedPills = Item("Sedative Pills", "poison", 1, {"poison", "consumable_poison"});
+    fr::LoadoutItem lethalPills = Item("Lethal Pills", "poison", 1, {"poison", "consumable_poison"});
+    fr::LoadoutItem kalmer = Dart("(S3) (Dartgun) Kalmer 2 - Tranquilizer");
+    fr::LoadoutItem sick = Dart("(Dartgun) Sick");
+};
+
+fr::LoadoutInput DartInput(std::vector<fr::LoadoutItem> owned, std::vector<int32_t> reqs, int32_t step,
+                           std::vector<fr::LoadoutItem> carried = {}) {
+    auto input = Input(std::move(owned), 10, std::move(carried));
+    input.clientReqs = std::move(reqs);
+    input.startCount = step;
+    return input;
+}
+
+std::vector<const fr::LoadoutPick*> ClientReqPicks(const fr::LoadoutPlan& plan) {
+    std::vector<const fr::LoadoutPick*> picks;
+    for (const auto& pick : plan.picks) {
+        if (pick.rule == fr::LoadoutRule::ClientReq)
+            picks.push_back(&pick);
+    }
+    return picks;
+}
+
+bool AnyPair(const fr::LoadoutPlan& plan) {
+    return std::any_of(plan.picks.begin(), plan.picks.end(),
+                       [](const fr::LoadoutPick& pick) { return pick.why.find("that is also") != std::string::npos; });
+}
+
+} // namespace
+
+TEST_CASE("loadout: a sedative poison picks syringe, then pills, then the dart") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        const auto all = DartInput({kit.sedSyringe, kit.sedPills, kit.kalmer}, {40}, step);
+        CHECK(RulePicks(all, fr::PlanLoadout(all)) == std::vector<std::string> {kit.sedSyringe.name});
+
+        const auto noSyringe = DartInput({kit.sedPills, kit.kalmer}, {40}, step);
+        CHECK(RulePicks(noSyringe, fr::PlanLoadout(noSyringe)) == std::vector<std::string> {kit.sedPills.name});
+
+        const auto dartOnly = DartInput({kit.kalmer}, {40}, step);
+        const auto plan = fr::PlanLoadout(dartOnly);
+        CHECK(RulePicks(dartOnly, plan) == std::vector<std::string> {kit.kalmer.name});
+        const auto picks = ClientReqPicks(plan);
+        REQUIRE(picks.size() == 1);
+        CHECK(picks[0]->why.find("a sedative poison (or a sedative dart gun)") != std::string::npos);
+    }
+}
+
+TEST_CASE("loadout: Silent Assassin, No Firearms skips a dart-only poison need") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        auto input = DartInput({kit.kalmer}, {40}, step);
+        input.prestige = 116;
+        const auto plan = fr::PlanLoadout(input);
+        CHECK(RulePicks(input, plan).empty());
+        CHECK(Noted(plan, "a sedative poison (or a sedative dart gun): only a dart gun matches; none brought (Silent "
+                          "Assassin, No Firearms)"));
+    }
+}
+
+TEST_CASE("loadout: 72 No Firearms takes dart guns out of poison needs") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        const auto owned = DartInput({kit.kalmer}, {40, 72}, step);
+        const auto ownedPlan = fr::PlanLoadout(owned);
+        CHECK(ClientReqPicks(ownedPlan).empty());
+        CHECK(Noted(ownedPlan, "dart guns don't count for poison objectives (No Firearms)"));
+        // The log offers no dart it then rules out.
+        CHECK(Noted(ownedPlan, ": a sedative poison: no owned item matches"));
+        CHECK_FALSE(Noted(ownedPlan, "dart gun)"));
+
+        // A packed dart doesn't meet it either.
+        const auto packed = DartInput({}, {40, 72}, step, {kit.kalmer});
+        const auto packedPlan = fr::PlanLoadout(packed);
+        CHECK_FALSE(Noted(packedPlan, "met by"));
+        CHECK(Noted(packedPlan, "no owned item matches"));
+
+        // 59 still takes the dart, alone, never as a pair with 40.
+        const auto withDartReq = DartInput({kit.kalmer}, {40, 59, 72}, step);
+        const auto pairPlan = fr::PlanLoadout(withDartReq);
+        CHECK_FALSE(AnyPair(pairPlan));
+        CHECK(RulePicks(withDartReq, pairPlan) == std::vector<std::string> {kit.kalmer.name});
+    }
+}
+
+TEST_CASE("loadout: dart pairs only when no poison of the kind is owned") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        const auto dartOnly = DartInput({kit.kalmer}, {40, 59}, step);
+        const auto pairPlan = fr::PlanLoadout(dartOnly);
+        const auto paired = ClientReqPicks(pairPlan);
+        REQUIRE(paired.size() == 1);
+        CHECK(Picked(dartOnly, *paired[0]).name == kit.kalmer.name);
+        CHECK(paired[0]->why.find("that is also") != std::string::npos);
+
+        const auto withSyringe = DartInput({kit.sedSyringe, kit.kalmer}, {40, 59}, step);
+        const auto apartPlan = fr::PlanLoadout(withSyringe);
+        CHECK(RulePicks(withSyringe, apartPlan) == std::vector<std::string> {kit.sedSyringe.name, kit.kalmer.name});
+        CHECK_FALSE(AnyPair(apartPlan));
+
+        const auto anyPoison = DartInput({kit.lethalPills, kit.sick}, {41, 42}, step);
+        const auto anyPlan = fr::PlanLoadout(anyPoison);
+        CHECK(AnyPair(anyPlan));
+        const auto picked = RulePicks(anyPoison, anyPlan);
+        CHECK(std::find(picked.begin(), picked.end(), kit.sick.name) == picked.end());
+        CHECK(std::find(picked.begin(), picked.end(), kit.lethalPills.name) != picked.end());
+    }
+}
+
+TEST_CASE("loadout: a packed dart gun meets sedative and any-poison objectives; nothing extra is picked") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        const auto input = DartInput({kit.sedSyringe}, {40, 41}, step, {kit.kalmer});
+        const auto plan = fr::PlanLoadout(input);
+        CHECK(ClientReqPicks(plan).empty());
+        CHECK(Noted(plan, "a sedative poison (or a sedative dart gun): met by " + kit.kalmer.name + " (packed)"));
+        CHECK(Noted(plan, "a poison (or a dart gun): met by " + kit.kalmer.name + " (packed)"));
+    }
+}
+
+TEST_CASE("loadout: a dart gun is pocketable with holsterable_only") {
+    const DartKit kit;
+    for (int32_t step = 0; step < 30; ++step) {
+        CAPTURE(step);
+        auto input = DartInput({kit.kalmer}, {40}, step);
+        input.briefcaseItems = false;
+        CHECK(RulePicks(input, fr::PlanLoadout(input)) == std::vector<std::string> {kit.kalmer.name});
+    }
 }
 
 TEST_CASE("loadout: the rarity is the item's shuffled one: a vanilla-epic, now common pistol does not meet 107") {

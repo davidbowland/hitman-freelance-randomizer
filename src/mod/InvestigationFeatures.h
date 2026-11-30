@@ -54,10 +54,26 @@
 // event, so a guard in reach who goes into an
 // investigation behavior in the window (ScanNpcs) answers it too; it is switched off and deleted as the
 // footstep helper is. backup_guard_notice: the overlay shows a notice
-// (NoticeSerial, NoticeText) when the first NPC answers in the helper's window
-// (fr::AnswersBackupNoise; fr::BackupAnswer), one per backup: "Backup is on the way"
-// for a guard, "Someone is coming to investigate" for a civilian; the
-// window's end logs when no guard answered. Lines start with "backup:".
+// (NoticeSerial, NoticeText) when the helper is out, "Backup has been called", and
+// another when the first NPC answers in the helper's window, replacing the
+// first if still up (fr::AnswersBackupNoise; fr::BackupAnswer), one per
+// backup: "Backup is on the way" for a guard, "Someone is coming to
+// investigate" for a civilian; the
+// window's end logs when no guard answered. At the dispatch and
+// fr::kBackupNearCheckSeconds after the spawn, the guards in the sound range
+// (the fr::kBackupNearGuardsLogged nearest) get a line each: position,
+// distance, height, floor, behavior, role bits, alive and enabled. The
+// first guard's radio spot (where he was at his call's end, else while he
+// spoke, else at his join) goes with the plan: no guard answers in
+// fr::kBackupFirstWindow s at the spot, the helper is retired and spawned
+// again at the radio spot (unless within fr::kBackupFallbackMinDistance) for
+// the rest of the fr::kBackupWatchSeconds window, its near guards logged
+// again. Lines start with "backup:".
+//
+// Both features find an event's NPC by repository id (FindNpc). Some maps hold
+// several actors with one repository id, one live and the others disabled
+// copies: the live one is taken (fr::PickNpcCopy), and the shared ids are
+// logged once per scene.
 
 #include "../core/Investigations.h"
 #include "../core/Seed.h"
@@ -84,14 +100,15 @@ class ZObjectRef;
 
 class InvestigationFeatures {
 public:
-    void Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard,
+    void Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard, int p_BackupChance,
                    fr::BackupDelays p_BackupDelays, bool p_BackupNotice);
 
     // Whether the SignalInputPin hook is needed.
     bool Wanted() const { return m_StepOn || m_BackupOn; }
 
-    // Any thread: counts the backup notices (the overlay shows one when it changes); NoticeText is the
-    // latest one's text ("Backup is on the way": only a guard's answer shows one).
+    // Any thread: counts the backup notices (the overlay shows the latest when it changes, replacing the one up);
+    // NoticeText is the latest one's text ("Backup has been called" at the dispatch, then "Backup is on the way" or
+    // "Someone is coming to investigate" at the first answer).
     uint32_t NoticeSerial() const { return m_NoticeSerial.load(std::memory_order_acquire); }
     std::string_view NoticeText() const {
         return fr::BackupNoticeText(static_cast<fr::BackupNotice>(m_NoticeKind.load(std::memory_order_relaxed)));
@@ -178,6 +195,36 @@ private:
         fr::BackupAnswer answer;   // backup: its joiners, guards or not; the notice
         float reach = 0.0f;        // backup: its sound range
         int32_t sound = 0;         // its sound events' type (0: the template's)
+        std::vector<Npc> guards;   // backup: the guards in its sound range at the dispatch (nearest first, capped)
+        size_t guardChecks = 0;    // backup: fr::kBackupNearCheckSeconds logged so far
+        double windowStart = 0.0;  // its window counts from here (a backup's: its first helper's spawn)
+        double watch = 0.0;        // its perception is on this long from windowStart
+        std::string spotName;      // backup: the spot it is at ("the noise spot", "the radio spot", ...)
+        std::optional<std::array<float, 3>> radioSpot; // backup: the radio spot still to try (PlanBackupFallback)
+        bool atRadio = false;                          // backup: moved to the radio spot already
+    };
+
+    // A living, enabled, standing guard near a spot (ReadGuardsNear).
+    struct NearGuard {
+        float distance = 0.0f;
+        float height = 0.0f; // above the spot
+        const ZActor* actor = nullptr;
+        ZEntityType** entity = nullptr;
+    };
+
+    // The NPCs around a spot: guards and civilians nearest first, those taken down this scene left out.
+    struct SpotPeople {
+        std::vector<NearGuard> guards;
+        std::vector<std::pair<float, const ZActor*>> civilians;
+        size_t downedSkipped = 0;
+    };
+
+    // FindNpc's answer: the copy taken among the actors with the repository id.
+    struct Found {
+        Npc npc;
+        fr::NpcCopy copy;
+        size_t copies = 1; // actors with the repository id
+        size_t live = 0;   // of them enabled and alive
     };
 
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
@@ -228,16 +275,33 @@ private:
                         const std::optional<std::array<float, 3>>& p_Pos);
     void BackupTick();
     bool Dispatch(const fr::BackupPlan& p_Plan);
+    SpotPeople ReadPeopleNear(const std::array<float, 3>& p_Spot);
+    // The guards of p_Guards within p_Range, nearest first, at most fr::kBackupNearGuardsLogged.
+    std::vector<Npc> GuardsInRange(const std::vector<NearGuard>& p_Guards, float p_Range);
+    // No guard answered at the first spot in fr::kBackupFirstWindow s: the helper is spawned again at the radio spot.
+    void MoveBackupToRadio();
     void SampleFollowed();
     void ScanNpcs();
     // ScanNpcs: an NPC into an investigation behavior while a backup's helper listens: a guard in its reach
     // answers the backup sound (a cautious search has no join event).
     void ScanBackupAnswer(const Npc& p_Npc, int32_t p_Type, const std::optional<std::array<float, 3>>& p_Pos);
+    // A backup notice to the overlay when backup_guard_notice is on (None: nothing).
+    void PostNotice(fr::BackupNotice p_Notice);
     // The first answer of a backup: the notice (backup_guard_notice) and its line.
     void ShowBackupNotice(fr::BackupNotice p_Notice, const std::string& p_Who, bool p_Guard,
                           const std::optional<std::array<float, 3>>& p_Pos);
+    // An NPC by repository id: the live copy when several actors share it (fr::PickNpcCopy, read now, so a copy
+    // switched on later is taken then); a miss, or no live copy, rebuilds the index (at most every
+    // kIndexRebuildEvery s). Where the actor is in hand, it is used instead.
     std::optional<Npc> FindNpc(const fr::Guid& p_Repo);
+    std::optional<Found> Resolve(const fr::Guid& p_Repo);
+    // The copy to take of an index entry; a change of the copy taken for a repository id is logged.
+    Found PickCopy(const fr::Guid& p_Repo, const std::vector<Npc>& p_Copies);
     void RebuildIndex();
+    // backup_guard: the guards near a backup's spot, one line each (p_When: at the dispatch, n s after the spawn,
+    // at the radio spot).
+    void LogBackupNear(uint32_t p_Number, const std::array<float, 3>& p_Spot, float p_Range,
+                       const std::vector<Npc>& p_Guards, const std::string& p_When);
     std::optional<std::array<float, 3>> PositionOf(ZEntityType** p_Entity);
     std::optional<std::array<float, 3>> HeroPosition();
     std::optional<int32_t> BehaviorOf(const ZActor* p_Actor);
@@ -257,6 +321,7 @@ private:
     bool m_StepOn = true;
     int m_StepChance = fr::kDefaultFootstepInvestigateChance; // percent, 0..100
     bool m_BackupOn = true;
+    int m_BackupChance = fr::kDefaultBackupChance; // percent, 0..100
     fr::BackupDelays m_BackupDelays;
     bool m_NoticeOn = true;
 
@@ -265,7 +330,10 @@ private:
     std::deque<fr::BackupPlan> m_BackupWaiting; // due, waiting for another backup's helper to go
     bool m_BackupWaitLogged = false;
     std::map<std::string, uint32_t> m_BackupCounts; // summary: what happened to armed guards and plans
-    std::set<fr::Guid> m_Downed; // NPCs pacified or killed this scene: left out of a backup's guards and civilians
+    // NPCs pacified or killed this scene, left out of a backup's guards and civilians: the actor taken down (his
+    // copy, when several actors share his repository id), else (not resolved to one copy) every actor with the id.
+    std::set<const ZActor*> m_DownedActors;
+    std::set<fr::Guid> m_DownedUnresolved;
     bool m_Mission = false;
     bool m_Playing = false;
     double m_Now = 0.0; // s of play
@@ -285,8 +353,10 @@ private:
     Helper m_Helper;
     uint32_t m_HelperCount = 0;
     double m_NextScanAt = 0.0;
-    std::map<fr::Guid, Npc> m_Index;
+    std::map<fr::Guid, std::vector<Npc>> m_Index; // every actor with the repository id (the copies)
+    std::map<fr::Guid, size_t> m_IndexChosen;     // the copy last taken, for repository ids with several
     double m_IndexBuiltAt = -1e9;
+    bool m_CopiesLogged = false; // the shared repository ids were logged this scene
     std::map<std::string, uint32_t> m_Verdicts;
     uint32_t m_ScanLines = 0;
 

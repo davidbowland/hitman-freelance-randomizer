@@ -45,11 +45,13 @@ bricks followed by the option's bricks and everything they load. Checked:
    0.8 m of navmesh (below 1 m: a note); a vanilla crate only when Freelancer's own scene does not have it so (Garden Show's Stash05, moved, stood in
    the greenhouse's north doorway).
 9. Trespassing (zone_findings): a start of Freelancer's scene inside an area (a zone's volume boxes) of a trespassing
-   rule of the option's own bricks: hostile (deep trespassing) or trespassing; a note when the rule or zone is off at
-   load. A stash, safe, supplier or mule spot inside one is a note. Each line names the areas Freelancer's own scene
-   has there.
-10. Company (start_company): a start of Freelancer's scene with an NPC or an act of the option's own bricks within
-   START_NPC_M (plan; START_NPC_DZ in height).
+   rule of the option's own bricks: hostile (deep trespassing) or trespassing, a note (trespassing alone never fails a
+   start: Freelancer starts 47 in such places; 10. fails one with an NPC there). A stash, safe, supplier or mule spot
+   inside one is a note too. Each line names the areas Freelancer's own scene has there.
+10. Company (start_company, landslide_audit.start_company, the check every variant's build runs): a start of the
+   scene, hidden ones (m_bHide) included, with an NPC that is up at load (or one of its acts) within START_NPC_M in
+   plan (START_NPC_DZ in height), or within START_TRESPASS_NPC_M when the start is inside an area of a trespassing rule
+   on at load; one Freelancer's own scene has too (the same start by the same NPC) is a note.
 11. Props by their extent (1., landslide_audit.audit's extent, Extents): a place (not a clue) inside a new prop's model
    bounds (its PRIMs' bounding boxes); when the model is not readable from the copied packages, a prop's origin within
    UNKNOWN_EXTENT_M, "extent unknown" (A Bitter Pill's fridge held Whittleton's Safe08, its origin 0.91 m away).
@@ -61,10 +63,10 @@ deletes (a start, a helper's NPC; not the target pool's actors, which the mod's 
 Each finding is a CLASH, unless a spec (FIX_SPECS: the option's fix brick's deletes) removes it. Lighting and time of
 day options place nothing: their runs say so.
 
-    python3 -I tools/landslide/variant_audit.py --map Chongqing --cache build-landslide/cache \\
-        --names third_party/zhmtools/hash_list.txt --json build-landslide/json --bin build-landslide/audit/chongqing \\
-        --deck build-landslide/deckcopy/chunk6 --deck build-landslide/deckcopy/chunk0sparse \\
-        --deck build-landslide/deckcopy/chunk0 [--option the_rage] [--built build-landslide/built]
+    python3 -I tools/landslide/variant_audit.py --map Chongqing --cache build-variants/cache \\
+        --names third_party/zhmtools/hash_list.txt --json build-variants/json --bin build-variants/audit/chongqing \\
+        --deck build-variants/deckcopy/chunk6 --deck build-variants/deckcopy/chunk0sparse \\
+        --deck build-variants/deckcopy/chunk0 [--option the_rage] [--built build-variants/built]
 
 --deck: package folders; a brick or navmesh with neither JSON nor a binary in a --bin folder is extracted from them
 into the first --bin folder (tools/rpkg/rpkg.py's names), so one command per map reads everything. --deck-files prints,
@@ -102,7 +104,7 @@ import spotfix_spec  # noqa: E402
 CHUNKS = {
     "Bangkok": 24, "Hokkaido": 22, "Sapienza": 26, "Paris": 27, "Haven": None, "Chongqing": 6, "Colorado": 23,
     "Dartmoor": 3, "Berlin": 4, "Whittleton Creek": 16, "Mendoza": 5, "Isle of Sgail": 15, "Santa Fortuna": 18,
-    "Marrakesh": 25, "Dubai": None, "Miami": 19, "Mumbai": 17,
+    "Marrakesh": 25, "Dubai": None, "Miami": 19, "Mumbai": 17, "Ambrose Island": 28,
 }
 DECK_NOTES = {
     "Haven": "partition not confirmed: no log names a Haven brick's chunk. After one Haven load with the mod, the "
@@ -143,7 +145,7 @@ def parse_variants(src):
     with open(os.path.join(src, "Variants.cpp"), encoding="utf-8") as f:
         text = f.read()
     bricks = {}
-    for m in re.finditer(r'const VariantBrick (k\w+)\s*\{\s*"([^"]+)",\s*"([^"]+)",\s*0x([0-9A-Fa-f]+)ull\s*\}', text):
+    for m in re.finditer(r'const VariantBrick (k\w+)\s*\{\s*"([^"]+)",\s*"([^"]+)",\s*0x([0-9A-Fa-f]+)ull\s*(?:,\s*k\w+\s*)?\}', text):
         bricks[m.group(1)] = (m.group(2), m.group(3), int(m.group(4), 16))
     options, by_ident = {}, {}
     for m in re.finditer(r'const VariantOption (k\w+)\s*\{\s*"(\w+)",\s*\{([^}]*)\}\s*,\s*(\d+)\s*(?:,\s*(true|false))?',
@@ -665,74 +667,22 @@ def broken_exits(scene, base, names, ours):
 
 # --- Trespassing areas, NPCs at the starts, props' extents ------------------------------------------------------------
 
-TRESPASS_RULE = "ztrespassingruleentity.class"
-# A start inside an area of a trespassing rule the option adds clashes (deep: hostile, shot on sight; else
-# trespassing), unless the area is off at load (m_bEnabled false: a note); a stash, safe, supplier or mule spot
-# inside one is a note. A Bitter Pill's "First Floor" (deep) holds Whittleton's Evergreen_Spawn_House, The Banker's
-# "Basement Tresspass Shoot on sight" Paris's HeroSpawn_Basement_Kitchen and _Lockeroom.
+# A start inside an area of a trespassing rule the option adds is a note (Freelancer starts 47 in trespassing areas as
+# it is; what is not fine is an NPC there to spot him: start_company), as is a stash, safe, supplier or mule spot
+# inside one. A Bitter Pill's "First Floor" (deep) holds Whittleton's Evergreen_Spawn_House, The Banker's "Basement
+# Tresspass Shoot on sight" Paris's HeroSpawn_Basement_Kitchen and _Lockeroom.
 ZONE_SPOTS = ("stash ", "safe ", "supplier ", "mule ")
-
-
-def pvalue(scene, h, i, name):
-    """(value, context brick) of a property by name, or by its crc when the binary reader only had that."""
-    v, ctx = scene.prop(h, i, name)
-    if v is None:
-        v, ctx = scene.prop(h, i, "0x%08X" % zlib.crc32(name.encode()))
-    return v, ctx
-
-
-def trespass_zones(scene, names, bricks):
-    """[(rule description, deep, note, zone name, [(box name, world matrix, size)])] of the trespassing rules
-    (ZTrespassingRuleEntity) of these bricks that the scene keeps: each of its zones (m_Zones) with the volume boxes
-    of the zone (m_Boxes, their m_vGlobalSize); note is "off at load" when the rule or the zone has m_bEnabled
-    false."""
-    out = []
-    for h in sorted(bricks):
-        b = scene.B.get(h)
-        if b is None:
-            continue
-        for i, e in enumerate(b.temp["subEntities"]):
-            if la.leaf(names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")) != TRESPASS_RULE or \
-                    scene.gone(h, i):
-                continue
-            deep = pvalue(scene, h, i, "m_bDeepTrespassing")[0] is True
-            zones, ctx = pvalue(scene, h, i, "m_Zones")
-            for zr in zones or []:
-                z = scene.resolve(ctx, zr) if be.is_ref(zr) else None
-                if z is None or scene.gone(*z):
-                    continue
-                off = pvalue(scene, h, i, "m_bEnabled")[0] is False or \
-                    pvalue(scene, z[0], z[1], "m_bEnabled")[0] is False
-                boxes = []
-                brefs, bctx = pvalue(scene, z[0], z[1], "m_Boxes")
-                for br in brefs or []:
-                    x = scene.resolve(bctx, br) if be.is_ref(br) else None
-                    if x is None or scene.gone(*x):
-                        continue
-                    w, size = scene.world(*x), scene.prop(x[0], x[1], "m_vGlobalSize")[0]
-                    if w is not None and isinstance(size, dict):
-                        boxes.append((scene.B[x[0]].entity_name(x[1]), w, (size["x"], size["y"], size["z"])))
-                out.append(("%s %016x \"%s\"" % (bb.gp_name(h), b.tblu["subEntities"][i]["entityId"], b.entity_name(i)),
-                            deep, "off at load" if off else "", scene.B[z[0]].entity_name(z[1]), boxes))
-    return out
-
-
-def zones_at(q, zones):
-    """[(rule description, deep, note, zone name, [box names])] of the zones whose boxes hold the place q (la.in_volume:
-    a place on the floor under a box's bottom face counts)."""
-    out = []
-    for rule, deep, note, zone, boxes in zones:
-        inside = [n for n, w, size in boxes if la.in_volume(q, w, size)[0]]
-        if inside:
-            out.append((rule, deep, note, zone, inside))
-    return out
+TRESPASS_RULE = la.TRESPASS_RULE
+pvalue = la.pvalue
+trespass_zones = la.trespass_zones
+zones_at = la.zones_at
 
 
 def zone_findings(places, zones, base_zones):
-    """(clash lines, note lines): each Freelancer start (places' "start ...") inside a zone of a trespassing rule the
-    option adds (zones: trespass_zones of the option's own bricks) is a clash, a note when the zone is off at load;
-    each stash, safe, supplier or mule spot inside one is a note. Each line says the zones Freelancer's own scene has
-    there (base_zones)."""
+    """(clash lines, note lines): each Freelancer start (places' "start ...") and each stash, safe, supplier or mule
+    spot inside a zone of a trespassing rule the option adds (zones: trespass_zones of the option's own bricks) is a
+    note: trespassing alone never fails a start (start_company fails one with an NPC there). No clash lines (kept for
+    the callers). Each line says the zones Freelancer's own scene has there (base_zones)."""
     clashes, notes = [], []
     for desc, q in places:
         if q is None or not desc.startswith(("start ",) + ZONE_SPOTS):
@@ -746,62 +696,23 @@ def zone_findings(places, zones, base_zones):
                    "Freelancer: %s" % (desc, q[0], q[1], q[2], "a HOSTILE (deep trespassing)" if deep else
                                         "a trespassing", zone, ", ".join(boxes), rule, " (%s)" % note if note else "",
                                         ", ".join(sorted(set(had))) or "no trespassing area")
-            (clashes if desc.startswith("start ") and not note else notes).append(line)
+            notes.append(line)
     return clashes, notes
 
 
-# A Freelancer start with an NPC or an act of the option's own bricks this close (plan; height): 47 starts in someone's
-# face (A Bitter Pill's target Galen Vholes stands 0.91 m from Whittleton's Evergreen_Spawn_House).
-START_NPC_M = 3.0
-START_NPC_DZ = 2.0
+# The start-company check (landslide_audit.start_company), as on every variant: 47 starts with an NPC on him.
+START_NPC_M = la.START_NPC_M
+START_NPC_DZ = la.START_NPC_DZ
+is_npc = la.is_npc
 
 
-def is_npc(path):
-    """An NPC actor template (npcactor.entitytemplate and its kin under actors.template)."""
-    t = (path or "").lower()
-    return la.leaf(t).startswith("npcactor") or "/actors.template?/" in t
-
-
-def start_company(scene, names, own, places):
-    """[line] per Freelancer start (places' "start ...") with NPCs (is_npc) or acts of the option's own bricks within
-    START_NPC_M in plan and START_NPC_DZ in height: the nearest few and how many."""
-    who = []
-    for h in sorted(own):
-        b = scene.B.get(h)
-        if b is None:
-            continue
-        for i, e in enumerate(b.temp["subEntities"]):
-            path = names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")
-            what = "NPC" if is_npc(path) else "act" if la.kind_of(path) == "act" else None
-            if what is None or scene.gone(h, i):
-                continue
-            p = scene.pos(h, i)
-            if p is not None and (abs(p[0]) > 0.01 or abs(p[1]) > 0.01):
-                who.append((what, h, i, p))
-    grid = Grid(who)
-    out = []
-    for desc, q in places:
-        if q is None or not desc.startswith("start "):
-            continue
-        near = []
-        cx, cy = int(q[0] // grid.cell), int(q[1] // grid.cell)
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                for what, h, i, p in grid.g.get((cx + dx, cy + dy), ()):
-                    d = math.hypot(p[0] - q[0], p[1] - q[1])
-                    if d < START_NPC_M and abs(p[2] - q[2]) < START_NPC_DZ:
-                        near.append((what != "NPC", d, what, h, i, p))
-        if not near:
-            continue
-        near.sort(key=lambda x: (x[1], x[0]))
-        npcs = sum(1 for x in near if x[2] == "NPC")
-        out.append("%s at (%.2f, %.2f, %.2f): %d NPCs and %d acts of the option within %.1f m: %s" % (
-            desc, q[0], q[1], q[2], npcs, len(near) - npcs, START_NPC_M, "; ".join(
-                "%s %s %016x \"%s\" %.2f m%s" % (what, bb.gp_name(h), scene.B[h].tblu["subEntities"][i]["entityId"],
-                                                 scene.B[h].entity_name(i), d, " %+.2f m up" % (p[2] - q[2])
-                                                 if abs(p[2] - q[2]) >= 0.05 else "")
-                for _, d, what, h, i, p in near[:4]) + ("; and %d more" % (len(near) - 4) if len(near) > 4 else "")))
-    return out
+def start_company(scene, names, base, allowances=None):
+    """(clash lines, note lines) of landslide_audit.start_company_check on the option's scene: every start of the
+    scene (hidden ones too) against every NPC that is up at load and the acts it plays (START_NPC_M; START_TRESPASS_NPC_M
+    in a trespassing area); one Freelancer's own scene (base) has too is a note (vanilla Freelancer plays with it), as
+    is one allowances ({(start entity id, NPC entity id): why}, a fix spec's START_COMPANY_ALLOWANCES) lets pass."""
+    lines, problems, _ = la.start_company_check(scene, names, (), allowances, unused=False, base=base)
+    return problems, lines
 
 
 class Extents:
@@ -1006,7 +917,7 @@ def run_appended(ctx, map_name, kind, scene_path, opt_name, opt):
                                   (lambda h, i: ctx.extents(scene, h, i)) if ctx.extents else None)
         zoned, zone_notes = zone_findings(places, trespass_zones(scene, names, own),
                                           trespass_zones(base, names, set(base.B)))
-        company = start_company(scene, names, own, places)
+        company, company_notes = start_company(scene, names, base, getattr(fix, "START_COMPANY_ALLOWANCES", {}))
         own_starts = [x for x in la.starts_and_exits(scene, ours, start_bricks=own) if x[0].startswith("start ")]
         seal = sealed(places + own_starts, navs[0], navs[1]) + sealed(places, navs[0], navs[1], SEALED_SPOTS) \
             if navs else []
@@ -1104,6 +1015,8 @@ def run_appended(ctx, map_name, kind, scene_path, opt_name, opt):
                 print("  crate " + line)
             for line in zone_notes:
                 print("  zone  " + line)
+            for line in company_notes:
+                print("  npc   " + line)
             for _, _, line in nav:
                 print("  navmesh " + line)
             for line in start_named:
@@ -1182,11 +1095,15 @@ def run_full(ctx, map_name, scene_path, opt_name, key):
     args = argparse.Namespace(built=ctx.args.built, json=ctx.args.json or [], bin=ctx.args.bin or [])
     # read_brick through the Reader, so a brick only a --deck package has is extracted first.
     read = {}
-    for h in bb.scene_closure(ctx.newest, ctx.names, [s.SCENE] + [x for _, x, _ in getattr(s, "LAYER_BRICKS", [])]):
+    # A brick missing from the name list (The Mutiny's look brick) is found by its loader's external scenes.
+    scenes_of = (lambda h: ctx.reader.brick(h).scenes if ctx.reader.brick(h) is not None else None) \
+        if getattr(la.built_spec(s), "CLOSURE_BY_SCENES", False) else None
+    for h in bb.scene_closure(ctx.newest, ctx.names, [s.SCENE] + [x for _, x, _ in getattr(s, "LAYER_BRICKS", [])],
+                              scenes_of):
         read[h] = ctx.reader.brick(h)
     built = la.load_built(ctx.args.built, la.built_spec(s))[0]
     for b in built.values():
-        for h in bb.scene_closure(ctx.newest, ctx.names, [x for x in b.scenes if x not in built]):
+        for h in bb.scene_closure(ctx.newest, ctx.names, [x for x in b.scenes if x not in built], scenes_of):
             read[h] = ctx.reader.brick(h)
     try:
         summary = la.run_variant(s, args, ctx.newest, ctx.names, read, base, ctx.base_index(scene_hash, base))

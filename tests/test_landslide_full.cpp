@@ -414,7 +414,7 @@ TEST_CASE("landslide_never_targets") {
 // --- The full map variants (the full Landslide, the full Author and the full Icon) ---
 
 TEST_CASE("full variants: the registry") {
-    REQUIRE(fr::FullVariants().size() == 18); // LandslidePackage keeps flags for up to 24
+    REQUIRE(fr::FullVariants().size() == 19); // LandslidePackage keeps flags for up to 24
     const fr::FullVariant& s_Landslide = fr::LandslideFull();
     const fr::FullVariant& s_Author = fr::test::Full("author");
     const fr::FullVariant& s_Icon = fr::test::Full("icon");
@@ -439,6 +439,7 @@ TEST_CASE("full variants: the registry") {
     CHECK(fr::FullVariants()[15] == &fr::test::Full("undyingreturns"));
     CHECK(fr::FullVariants()[16] == &fr::test::Full("banker"));
     CHECK(fr::FullVariants()[17] == &fr::test::Full("bitterpill"));
+    CHECK(fr::FullVariants()[18] == &fr::test::Full("mutiny")); // last: the others' sentinel indexes stay
 
     CHECK(s_Landslide.key == "landslide");
     CHECK(s_Landslide.display == "Landslide");
@@ -615,9 +616,11 @@ TEST_CASE("full variants: Gluttony appends to the contract's own scene") {
     CHECK(s_Gluttony.location == "Chongqing");
     CHECK(fr::FullPackageFileName(s_Gluttony.partition, 290) == "chunk6patch290.rpkg");
     CHECK(fr::FullSentinelFileName(s_Gluttony) == "freelancerrandomizer-gluttony-loading.txt");
-    // Gluttony and the spot fixes (after it in the list) append; the scene swaps before it do not.
+    // Gluttony and the spot fixes (after it in the list) append; the scene swaps before it, and The Mutiny's after
+    // them (the last), do not.
     for (size_t i = 0; i < fr::FullVariants().size(); ++i)
-        CHECK((fr::FullVariants()[i]->appends == (i >= 7)));
+        CHECK((fr::FullVariants()[i]->appends == (i >= 7 && i + 1 < fr::FullVariants().size())));
+    CHECK(fr::FullVariants().back()->key == "mutiny");
 
     // Mild Chongqing and its showdown both offer Gluttony: the full version is used on both.
     CHECK(s_Gluttony.map == "Chongqing mild");
@@ -673,15 +676,16 @@ TEST_CASE("full variants: the Bad Boy's gate and overlay") {
 
 TEST_CASE("badboy_never_targets") {
     const auto never = fr::test::Full("badboy").neverTargets;
-    REQUIRE(never.size() == 3);
-    // The Icon's two, still loaded under him, then Bartholomew Argus (the contract's Kill objective).
+    REQUIRE(never.size() == 4);
+    // The Icon's three, still loaded under him, then Bartholomew Argus (the contract's Kill objective).
     CHECK(never[0].repo == fr::test::Full("icon").neverTargets[0].repo);
     CHECK(never[1].repo == fr::test::Full("icon").neverTargets[1].repo);
-    CHECK(never[2].name == "Bartholomew Argus");
-    CHECK(never[2].entityId == 0x30685A26D9C1F190ull); // mission_caipirinha's CHAR_ElusiveTarget_Unique_Caipirinha_M
-    REQUIRE(fr::ParseGuid(never[2].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[2].repo)) == "ab3fe438-acd0-49a4-a0f4-690c86a10324");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("badboy")).size() == 3);
+    CHECK(never[2].repo == fr::test::Full("icon").neverTargets[2].repo); // Manfredo Esposito
+    CHECK(never[3].name == "Bartholomew Argus");
+    CHECK(never[3].entityId == 0x30685A26D9C1F190ull); // mission_caipirinha's CHAR_ElusiveTarget_Unique_Caipirinha_M
+    REQUIRE(fr::ParseGuid(never[3].repo).has_value());
+    CHECK(fr::FormatGuid(*fr::ParseGuid(never[3].repo)) == "ab3fe438-acd0-49a4-a0f4-690c86a10324");
+    CHECK(fr::NeverTargetRepos(fr::test::Full("badboy")).size() == 4);
 }
 
 TEST_CASE("full variants: the spot fixes append to the contract's own scene, as Gluttony") {
@@ -830,6 +834,9 @@ TEST_CASE("full variants: several on one scene, one per pick") {
     CHECK_FALSE(fr::FullVariantOfScene(fr::kHokkaidoMildScene));
     CHECK(fr::FullVariantOf("reflection", "Hokkaido mild") == &fr::test::Full("reflection"));
     CHECK(fr::FullVariantOf("patient_zero", "Hokkaido mild") == &fr::test::Full("patientzero"));
+    // Ambrose Island: The Mutiny swaps in its own scene; the contract's mild scene names none.
+    CHECK(fr::FullVariantOfScene(fr::kMutinyScene) == &fr::test::Full("mutiny"));
+    CHECK_FALSE(fr::FullVariantOfScene("assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity"));
     // Their sentinels are their own (by key, never by scene).
     CHECK(fr::FullSentinelFileName(fr::test::Full("revolutionary")) !=
           fr::FullSentinelFileName(fr::test::Full("serpent")));
@@ -913,8 +920,9 @@ TEST_CASE("full variants: the Icon's gate and overlay") {
 
 TEST_CASE("icon_never_targets") {
     const auto never = fr::test::Full("icon").neverTargets;
-    REQUIRE(never.size() == 2);
-    // Dino Bosco, The Icon's own target, and Sophia Wilde, his agent (scripted into his Q&A).
+    REQUIRE(never.size() == 3);
+    // Dino Bosco, The Icon's own target, Sophia Wilde, his agent (scripted into his Q&A), and Manfredo Esposito, whose
+    // name six of the full Bad Boy's guards share.
     CHECK(never[0].name == "Dino Bosco");
     CHECK(never[0].entityId == 0x0C285FADF7D81D2Dull);
     REQUIRE(fr::ParseGuid(never[0].repo).has_value());
@@ -923,7 +931,11 @@ TEST_CASE("icon_never_targets") {
     CHECK(never[1].entityId == 0x9C3AA306C142E51Bull);
     REQUIRE(fr::ParseGuid(never[1].repo).has_value());
     CHECK(fr::FormatGuid(*fr::ParseGuid(never[1].repo)) == "005e3ab8-508c-471b-8426-53aca5c6ef4b");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("icon")).size() == 2);
+    CHECK(never[2].name == "Manfredo Esposito");
+    CHECK(never[2].entityId == 0x73A25ABCEAE2EBE5ull); // mission_copperhead's CHAR_Movie_Softguard_Male16
+    REQUIRE(fr::ParseGuid(never[2].repo).has_value());
+    CHECK(fr::FormatGuid(*fr::ParseGuid(never[2].repo)) == "b9d635a6-3152-48e6-9368-49737e70c951");
+    CHECK(fr::NeverTargetRepos(fr::test::Full("icon")).size() == 3);
 }
 
 TEST_CASE("author_never_targets") {
@@ -1182,6 +1194,146 @@ TEST_CASE("patientzero_never_targets") {
     REQUIRE(fr::ParseGuid(never[1].repo).has_value());
     CHECK(fr::FormatGuid(*fr::ParseGuid(never[1].repo)) == "01822ba2-7b3b-4bbd-a9f3-cf8006ba945a");
     CHECK(fr::NeverTargetRepos(fr::test::Full("patientzero")).size() == 2);
+}
+
+// --- The full Mutiny (Ambrose Island's pirate-era flashback, partition 28) ---
+
+TEST_CASE("full variants: The Mutiny") {
+    const fr::FullVariant& s_Mutiny = fr::test::Full("mutiny");
+    CHECK(s_Mutiny.key == "mutiny");
+    CHECK(s_Mutiny.display == "The Mutiny");
+    CHECK(s_Mutiny.option == "the_mutiny");
+    CHECK(s_Mutiny.map == "Ambrose Island mild");
+    CHECK(s_Mutiny.scene == fr::kMutinyScene);
+    CHECK(fr::kMutinyScene == "assembly:/_pro/scenes/missions/rocky/scene_grog.entity");
+    CHECK(s_Mutiny.aLoad == "a load of The Mutiny");
+    CHECK(s_Mutiny.fullName == "the full Mutiny");
+    // None of Freelancer's Ambrose people survive in the flashback: no mild Ambrose mover rows apply.
+    CHECK_FALSE(s_Mutiny.sharesCrowd);
+    CHECK(s_Mutiny.layerOf.empty());
+    CHECK_FALSE(s_Mutiny.appends);
+    CHECK(s_Mutiny.alsoMap.empty());
+    // Ambrose Island's own package: partition 28, "dugong" (an addon partition).
+    CHECK(s_Mutiny.partition == 28);
+    CHECK(s_Mutiny.partitionId == "dugong");
+    CHECK(s_Mutiny.location == "Ambrose Island");
+    CHECK(fr::FullPackageFileName(s_Mutiny.partition, 290) == "chunk28patch290.rpkg");
+    CHECK(fr::PackageLogName(28, "dugong") == "dugong package");
+    CHECK(fr::FullSentinelFileName(s_Mutiny) == "freelancerrandomizer-mutiny-loading.txt");
+    CHECK(s_Mutiny.contractBrick == "assembly:/_pro/scenes/missions/rocky/mission_mild_poker.brick");
+    CHECK(s_Mutiny.contractBrick == fr::kAmbroseContractBrick);
+    REQUIRE(s_Mutiny.droppable.size() == 1);
+    CHECK(s_Mutiny.droppable[0] == "assembly:/_pro/scenes/missions/rocky/difficulty_hard_dugong.brick");
+
+    // Mild Ambrose Island only, by the option's name; by key; by its scene, any case.
+    CHECK(fr::FullVariantOf("the_mutiny", "Ambrose Island mild") == &s_Mutiny);
+    CHECK_FALSE(fr::FullVariantOf("the_mutiny", "Ambrose Island hot"));
+    CHECK_FALSE(fr::FullVariantOf("the_mutiny", "Hokkaido mild"));
+    CHECK(fr::FullVariantOfKey("mutiny") == &s_Mutiny);
+    CHECK(fr::FullVariantOfScene("assembly:/_PRO/Scenes/Missions/Rocky/scene_grog.entity") == &s_Mutiny);
+    CHECK(fr::FullVariantOfLoad("", fr::kMutinyScene) == &s_Mutiny);
+    CHECK(fr::FullVariantOfLoad("mutiny", fr::kMutinyScene) == &s_Mutiny);
+    CHECK_FALSE(fr::FullVariantOfScene("assembly:/_pro/scenes/missions/rocky/scene_rocky_hot_poker.entity"));
+
+    CHECK(fr::FullTurnedOffNote(s_Mutiny) ==
+          "The Mutiny is off: a mission of The Mutiny did not finish loading last time. Until you try again, "
+          "Ambrose Island missions that pick The Mutiny play the normal map.");
+}
+
+TEST_CASE("full variants: The Mutiny's gate and overlay") {
+    const fr::FullVariant& s_Mutiny = fr::test::Full("mutiny");
+    CHECK(fr::CheckFullGate(s_Mutiny, OpenGate()).block == fr::LandslideBlock::None);
+
+    fr::LandslideGate s_Gate = OpenGate();
+    s_Gate.builtIn = false;
+    CHECK(fr::CheckFullGate(s_Mutiny, s_Gate).block == fr::LandslideBlock::NotBuiltIn);
+    CHECK(fr::FullOverlay(s_Mutiny, fr::LandslideBlock::NotBuiltIn) ==
+          "normal map (The Mutiny is not in this build of the mod)");
+
+    s_Gate = OpenGate();
+    s_Gate.turnedOff = true;
+    CHECK(fr::CheckFullGate(s_Mutiny, s_Gate).why.find("a load of The Mutiny did not finish") != std::string::npos);
+
+    // Its own partition in the reasons.
+    s_Gate = OpenGate();
+    s_Gate.partitionSeen = false;
+    CHECK(fr::CheckFullGate(s_Mutiny, s_Gate).why.find("never saw Ambrose Island's partition 28") != std::string::npos);
+    s_Gate = OpenGate();
+    s_Gate.raisedTo = 1;
+    const fr::LandslideVerdict s_Low = fr::CheckFullGate(s_Mutiny, s_Gate);
+    CHECK(s_Low.why.find("Ambrose Island's partition was created with patch level 1") != std::string::npos);
+    CHECK(s_Low.why.find("\"dugong package: partition 28\"") != std::string::npos);
+
+    s_Gate = OpenGate();
+    s_Gate.freelancerLayer = false;
+    CHECK(fr::CheckFullGate(s_Mutiny, s_Gate).why.find("variant_force = the_mutiny") != std::string::npos);
+
+    CHECK(fr::FullOverlay(s_Mutiny, fr::LandslideBlock::None) == "The Mutiny");
+    CHECK(fr::FullOverlay(s_Mutiny, fr::LandslideBlock::OtherMod) ==
+          "normal map (The Mutiny could not be loaded: another mod changes Ambrose Island)");
+}
+
+TEST_CASE("full variants: The Mutiny's contract rule") {
+    const fr::FullVariant& s_Mutiny = fr::test::Full("mutiny");
+    const std::string s_Mission = "assembly:/_pro/scenes/missions/rocky/mission_mild_poker.brick";
+    const std::string s_Hard = "assembly:/_pro/scenes/missions/rocky/difficulty_hard_dugong.brick";
+
+    // Easy and normal add nothing (Peacock SNUG/MILD/POKER.json).
+    const fr::ContractVerdict s_Normal = fr::CheckFullContract(s_Mutiny, std::vector<std::string> {s_Mission});
+    CHECK(s_Normal.verdict.block == fr::LandslideBlock::None);
+    CHECK(s_Normal.dropped.empty());
+
+    // Hard adds its one brick, which the swap leaves out (any case).
+    const std::vector<std::string> s_HardCase = {"assembly:/_PRO/Scenes/Missions/Rocky/mission_mild_poker.brick",
+                                                 s_Hard};
+    const fr::ContractVerdict s_HardOk = fr::CheckFullContract(s_Mutiny, s_HardCase);
+    CHECK(s_HardOk.verdict.block == fr::LandslideBlock::None);
+    CHECK(s_HardOk.dropped == std::vector<std::string> {s_Hard});
+    CHECK(fr::DroppedBrickNote(s_HardOk.dropped[0], s_Mutiny.droppedWhy) ==
+          "the contract's hard-difficulty brick (difficulty_hard_dugong) is left out: it was made for the normal "
+          "island, not the flashback");
+
+    // Refused: the hard brick twice, another map's brick, another map's mission brick.
+    CHECK(fr::CheckFullContract(s_Mutiny, std::vector<std::string> {s_Mission, s_Hard, s_Hard}).verdict.block ==
+          fr::LandslideBlock::Contract);
+    CHECK(fr::CheckFullContract(
+              s_Mutiny,
+              std::vector<std::string> {
+                  s_Mission, "assembly:/_pro/scenes/missions/hokkaido/difficulty_pro1_hokkaido_snowcrane.brick"})
+              .verdict.block == fr::LandslideBlock::Contract);
+    CHECK(fr::CheckFullContract(s_Mutiny, std::vector<std::string> {std::string(fr::kHokkaidoContractBrick)})
+              .verdict.block == fr::LandslideBlock::Contract);
+}
+
+TEST_CASE("mutiny_never_targets") {
+    const auto never = fr::test::Full("mutiny").neverTargets;
+    REQUIRE(never.size() == 6);
+    // The special assignment's three Kill targets, then its three story NPCs (AMBROSE/ELUSIVE/
+    // THEMUTINY_ASSIGNMENT.json), with their entity ids in scenario_grog.
+    const struct {
+        const char* name;
+        const char* repo;
+        uint64_t entityId;
+    } s_Expected[] = {
+        {"Zui", "50751716-3fe4-4a60-8c05-5b70aefb1e69", 0x74CB4229C10749A2ull},
+        {"Oswald Spoon", "7c8dae23-d119-4ee9-8343-333ed84f61f4", 0x68AE9708A02E3DC8ull},
+        {"Captain Horace Stockton", "bc7a6f0c-43b1-41d0-b13d-285efa3bd8de", 0x021396310F72EAC9ull},
+        {"Grog", "990d44aa-a1ff-4703-9681-0ad97760bd97", 0x53D00BD0314F35B7ull},
+        {"Grog Double", "cf9f754c-e329-4e2c-9884-61afa991e1da", 0x08D46FD01F109429ull},
+        {"Madame Saraphine", "eeed6014-1df6-4b1a-b25e-efb688377cf8", 0x78E9F9F11B748FCFull},
+    };
+
+    for (size_t i = 0; i < never.size(); ++i) {
+        CAPTURE(s_Expected[i].name);
+        CHECK(never[i].name == s_Expected[i].name);
+        CHECK(never[i].entityId == s_Expected[i].entityId);
+        REQUIRE(fr::ParseGuid(never[i].repo).has_value());
+        CHECK(fr::FormatGuid(*fr::ParseGuid(never[i].repo)) == s_Expected[i].repo);
+    }
+
+    CHECK(fr::NeverTargetRepos(fr::test::Full("mutiny")).size() == 6);
+    // The option lists the same six (Variants.cpp notTargets).
+    CHECK(fr::NeverTargetRepos(fr::test::Full("mutiny")) == fr::kTheMutiny.notTargets);
 }
 
 // --- The full Entertainer (a layer on the full Marrakesh night, partition 25) ---

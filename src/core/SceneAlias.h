@@ -9,7 +9,8 @@
 // loads Marrakesh's _scene_python.entity in place of scene_spider_mild_mancala.entity (so does the
 // full Entertainer, with one more brick), and the full
 // Patient Zero Hokkaido's _scene_flu.entity in place of scene_snowcrane_mild_shogi.entity (it keeps the
-// normal hotel's people, so mild Hokkaido's mover rows apply to it until it has its own). Every feature
+// normal hotel's people, so mild Hokkaido's mover rows apply to it until it has its own); the full Mutiny
+// loads Ambrose Island's scene_grog.entity in place of scene_rocky_mild_poker.entity. Every feature
 // that looks a scene up (seeded draws, per-scene tables, the mild-mission checks, the client
 // requirements' location) counts the swapped scene as the contract's, so the
 // full Landslide gets what mild Sapienza gets; the mission brick that stands

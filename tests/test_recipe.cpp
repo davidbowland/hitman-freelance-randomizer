@@ -305,11 +305,11 @@ constexpr std::array<uint64_t, 1> kEntertainer {kEntertainerRid};
 
 // A layer listed before its base, as order must not matter.
 const std::array<fr::RecipeVariant, 5> kVariants {{
-    {"landslide", kLandslide, {}},
-    {"badboy", kBadBoy, "icon"},
-    {"icon", kIcon, {}},
-    {"marrakesh", kMarrakesh, {}},
-    {"entertainer", kEntertainer, "marrakesh"},
+    {"landslide", kLandslide, {}, {}},
+    {"badboy", kBadBoy, "icon", {}},
+    {"icon", kIcon, {}, {}},
+    {"marrakesh", kMarrakesh, {}, {}},
+    {"entertainer", kEntertainer, "marrakesh", {}},
 }};
 
 std::vector<fr::RecipeOutcome> Resolve(const std::map<uint64_t, fr::RecipeOutcome>& p_Failures) {
@@ -371,9 +371,9 @@ TEST_CASE("buildable_layer_own_failure_beats_base") {
 
 TEST_CASE("buildable_layer_without_base_or_in_a_cycle") {
     const std::array<fr::RecipeVariant, 3> s_Variants {{
-        {"orphan", kBadBoy, "nothere"},
-        {"x", kIcon, "y"},
-        {"y", kMarrakesh, "x"},
+        {"orphan", kBadBoy, "nothere", {}},
+        {"x", kIcon, "y", {}},
+        {"y", kMarrakesh, "x", {}},
     }};
     const std::vector<fr::RecipeOutcome> s_Out =
         fr::ResolveBuildable(s_Variants, [](uint64_t) { return fr::RecipeOutcome {}; });
@@ -386,9 +386,9 @@ TEST_CASE("buildable_layer_without_base_or_in_a_cycle") {
 
 TEST_CASE("buildable_layer_on_a_shared_key") {
     const std::array<fr::RecipeVariant, 3> s_Variants {{
-        {"icon", kIcon, {}},
-        {"icon", kMarrakesh, {}},
-        {"badboy", kBadBoy, "icon"},
+        {"icon", kIcon, {}, {}},
+        {"icon", kMarrakesh, {}, {}},
+        {"badboy", kBadBoy, "icon", {}},
     }};
     const std::vector<fr::RecipeOutcome> s_Out =
         fr::ResolveBuildable(s_Variants, [](uint64_t) { return fr::RecipeOutcome {}; });
@@ -396,4 +396,58 @@ TEST_CASE("buildable_layer_on_a_shared_key") {
     CHECK(s_Out[1].failure == fr::RecipeFailure::None);
     CHECK(s_Out[2].failure == fr::RecipeFailure::BaseNotBuildable);
     CHECK(s_Out[2].sourceRid == 0);
+}
+
+TEST_CASE("buildable_a_changed_fingerprint_blocks_its_variant_and_its_layers") {
+    // The full Icon is built against mission_copperhead (kPrint); its layer, the full Bad Boy, repeats it.
+    constexpr uint64_t kPrint = 0x00B72511ECAD65CAull;
+    constexpr uint64_t kOtherPrint = 0x004B6755A8F753FAull;
+    const std::array<uint64_t, 2> s_IconPrints {kOtherPrint, kPrint};
+    const std::array<uint64_t, 1> s_LandslidePrints {kOtherPrint};
+    const std::array<fr::RecipeVariant, 3> s_Variants {{
+        {"landslide", kLandslide, {}, s_LandslidePrints},
+        {"icon", kIcon, {}, s_IconPrints},
+        {"badboy", kBadBoy, "icon", s_IconPrints},
+    }};
+    const auto s_Resolve = [&](fr::RecipeOutcome p_Print, fr::RecipeOutcome p_Resource = {}) {
+        return fr::ResolveBuildable(
+            s_Variants, [&](uint64_t p_Rid) { return p_Rid == kIconRid ? p_Resource : fr::RecipeOutcome {}; },
+            [&](uint64_t p_Rid) { return p_Rid == kPrint ? p_Print : fr::RecipeOutcome {}; });
+    };
+
+    for (const fr::RecipeOutcome& s_O : s_Resolve({}))
+        CHECK(s_O.failure == fr::RecipeFailure::None);
+
+    // Same size, other bytes: only the variants built against it are out.
+    const std::vector<fr::RecipeOutcome> s_Out = s_Resolve({fr::RecipeFailure::SourceHash, kPrint});
+    CHECK(s_Out[0].failure == fr::RecipeFailure::None);
+    CHECK(s_Out[1].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Out[1].sourceRid == kPrint);
+    CHECK(s_Out[2].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Out[2].sourceRid == kPrint);
+
+    // A failing resource is reported before a failing fingerprint; the layer's own fingerprint before its base.
+    const std::vector<fr::RecipeOutcome> s_Both =
+        s_Resolve({fr::RecipeFailure::SourceHash, kPrint}, {fr::RecipeFailure::SourceSize, kFailingSource});
+    CHECK(s_Both[1].failure == fr::RecipeFailure::SourceSize);
+    CHECK(s_Both[1].sourceRid == kFailingSource);
+    CHECK(s_Both[2].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Both[2].sourceRid == kPrint);
+}
+
+TEST_CASE("buildable_fingerprints_are_never_trusted_unchecked") {
+    const std::array<uint64_t, 1> s_Prints {0x00B72511ECAD65CAull};
+    const std::array<fr::RecipeVariant, 3> s_Variants {{
+        {"landslide", kLandslide, {}, {}},
+        {"icon", kIcon, {}, s_Prints},
+        {"badboy", kBadBoy, "icon", {}},
+    }};
+    // No fingerprint check given: a variant with fingerprints fails, one without builds.
+    const std::vector<fr::RecipeOutcome> s_Out =
+        fr::ResolveBuildable(s_Variants, [](uint64_t) { return fr::RecipeOutcome {}; });
+    CHECK(s_Out[0].failure == fr::RecipeFailure::None);
+    CHECK(s_Out[1].failure == fr::RecipeFailure::NoSourceHash);
+    CHECK(s_Out[1].sourceRid == s_Prints[0]);
+    CHECK(s_Out[2].failure == fr::RecipeFailure::BaseNotBuildable);
+    CHECK(s_Out[2].sourceRid == s_Prints[0]);
 }

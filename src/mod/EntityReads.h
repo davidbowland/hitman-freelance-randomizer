@@ -3,7 +3,11 @@
 // Guarded engine reads and calls shared by many features: entity-reference
 // properties, positions, spawning an entity, property writes and listings. Each returns 0 or the structured-exception code of a fault.
 
+#include "Guid.h"
+
 #include <Glacier/ZEntity.h>
+
+#include <Common.h> // DWORD
 
 #include <array>
 #include <cstddef>
@@ -14,6 +18,7 @@
 #include <vector>
 
 class IEntityFactory;
+class ZHM5Item;
 class ZObjectRef;
 
 // An entity-reference property (ZEntityRef or TEntityRef<...>) read raw: its
@@ -170,3 +175,19 @@ struct EntityPropertyTable {
 };
 
 EntityPropertyTable ListEntityProperties(ZEntityType** p_Entity, size_t p_Max = 256);
+
+// An item entity's ZHM5Item (by the registered type), owner and repository id
+// (m_pItemConfigDescriptor->m_ItemID), read by ItemOf; SafeItem is its guard.
+struct ItemOut {
+    ZHM5Item* item;
+    ZEntityType** owner;
+    uint8_t id[16];
+    bool hasId;
+};
+
+void ItemOf(ZEntityType** p_Entity, ItemOut* p_Out);
+DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out);
+
+// An item entity's repository id (SafeItem, then the id when it has one); empty
+// for no item, no id or a fault (*p_Fault, when given, gets the fault code or 0).
+std::optional<fr::Guid> ReadItemRepositoryId(ZEntityType** p_Entity, DWORD* p_Fault = nullptr);

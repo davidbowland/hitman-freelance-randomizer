@@ -120,6 +120,11 @@ std::optional<size_t> PickWeapon(std::span<const PoolWeapon> pool, uint64_t hash
     return candidates[hash % candidates.size()];
 }
 
+bool IsAssassinWeapon(const Guid& id) {
+    static const std::optional<Guid> s_Assassin = ParseGuid(kAssassinPistolId);
+    return s_Assassin && id == *s_Assassin;
+}
+
 bool RoleFlags::Any() const {
     return contractTarget || contractTargetLive || contractTargetHidden || activeEnforcer || potentialEnforcer ||
            dynamicEnforcer;
@@ -147,6 +152,7 @@ const char* WeaponSkipName(WeaponSkip skip) {
         case WeaponSkip::NotAGuard: return "not a guard";
         case WeaponSkip::WeaponsNotAllowed: return "weapons not allowed";
         case WeaponSkip::RoleFlagSet: return "role flag set";
+        case WeaponSkip::Assassin: return "assassin";
         case WeaponSkip::EntityIdUnknown: return "entity id unknown";
         case WeaponSkip::CurrentNotCandidate: return "current weapon not a candidate type";
         case WeaponSkip::NoCandidate: return "no candidate";
@@ -164,6 +170,8 @@ std::optional<WeaponSkip> WeaponEligibility(const StreamInFacts& facts) {
         return WeaponSkip::WeaponsNotAllowed;
     if (!facts.rolesKnown || facts.roles.Any())
         return WeaponSkip::RoleFlagSet;
+    if (facts.currentIsAssassinWeapon)
+        return WeaponSkip::Assassin;
     if (!facts.hasEntityId)
         return WeaponSkip::EntityIdUnknown;
     if (!facts.currentIsCandidate)

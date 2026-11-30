@@ -35,9 +35,12 @@ SCENE_PATH = COASTALTOWN + "_scene_mamba.entity"
 BASE = MISSION_MAMBA  # the scene's content: its acts, NPCs and exits
 # The crate check (build_bricks.check_crates): every supply crate a slot names opens toward floor on Landslide's
 # navmesh as on Freelancer's (mission01.navp). Both NAVPs are required, in a --navp or --bin folder
-# (build-landslide/audit/sapienza holds them).
+# (build-variants/audit/sapienza holds them).
 CRATE_NAVMESH = (0x00AC273EDE6FDC08, "_scene_mission_mamba.navp")
 FREELANCER_NAVMESH = (0x008980F97BE736B2, "mission01.navp")
+# Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what Landslide's
+# scene places that it does not, against our NPCs' places).
+FREELANCER_SCENE = 0x004B6755A8F753FA  # scene_costaltown_mild_bingo.entity
 # The two bricks that close the mansion block for Landslide (both loaded by mission_mamba), TEMP and TBLU.
 BLOCKEDOFF_MANSION = (0x0085BEC4E9BBCCF9, 0x007129A21F0B0DB1)
 DRESSING_MISSION_MAMBA = (0x000C38D90184DD2C, 0x005264CC65C8F493)
@@ -68,19 +71,18 @@ POOL_BRICKS = NIGHT  # POOL_ADDITIONS name these by key ("base" or a hash otherw
 # The target pool: Helper_Evergreen_Spawn_Targets.m_aActors keeps its 59 slots (a stored pick stays in range).
 SPAWN_TARGETS = 0x98CA7BAED06A1211
 
-# The brick's own 21 dedicated targets (start disabled until picked). These 9 have every act within 10 m of a
-# Landslide act and keep their slot; the other 12 (mansion staff, mansion guards, lab technicians and three locals
-# whose acts are all inside the mansion block) leave the pool but stay in the brick, disabled.
+# The brick's own 21 dedicated targets (start disabled until picked). These 6 have every act within 10 m of a
+# Landslide act, on its navmesh and clear of its props (build_bricks.check_own_npcs), and keep their slot; the other 15
+# (mansion staff, mansion guards, lab technicians and three locals whose acts are all inside the mansion block, and
+# three whose places Landslide's dressing stands on) leave the pool but stay in the brick, disabled (never spawned, so
+# the own-NPC check only counts them).
 KEEP_LOCAL_TARGETS = [
     0x913F4F2C2DF2FEB7,  # Martina Spagna
     0xA0A21A86D45CA1D1,  # Rosita Masi
-    0x579753E9E5091542,  # Miriam Tasca
     0x484C149BBBF34747,  # Egeo Carini
     0xA7337D652D8E1478,  # Beltramo Ruisi
-    0x8A73C205C4795263,  # Zeno Pasquarelli
     0x6AFA1C50E26198B4,  # Dom Bonano
     0x578582BDCD3C4407,  # Massimo Dugo
-    0x4BF4C25D1A6651AE,  # Gregorio Fricano
 ]
 DROP_LOCAL_TARGETS = [
     0xFD6E378953306ABA,  # Tristano Fiorini (acts 22-29 m away, inside the mansion block)
@@ -95,15 +97,22 @@ DROP_LOCAL_TARGETS = [
     0x2CFE39EDDB8A52EF,  # Otto Agosta, mansion staff (32-33 m)
     0x155BB4BABFE2D68C,  # Elmo Barilla, mansion staff (14-19 m)
     0x2CA3F83B0F2E97A9,  # Gustavo Paci, mansion staff (35-42 m)
+    0x579753E9E5091542,  # Miriam Tasca: her start and two acts on dressing_beach_mamba's stage gear (a flight case and
+                         # a collision box, a stage bloc, a rack case; the own-NPC check (build_bricks.check_own_npcs))
+    0x8A73C205C4795263,  # Zeno Pasquarelli: an act 0.5 m from dressing_beach_mamba's WaterHose (the own-NPC check)
+    0x4BF4C25D1A6651AE,  # Gregorio Fricano: his smoke against the wall 0.4 m from dressing_beach_mamba's fuse box
+                         # (the own-NPC check)
 ]
 
 # Pool actors of other bricks that keep their slot: none (mission_mild_bingo's are mission01's and the day crowd's).
 KEEP_SCENE_TARGETS = []
 
-# The 50 Landslide NPCs that take the other slots, in slot order: (brick, entity id, name). Picked from the in-game
+# The 53 Landslide NPCs that take the other slots, in slot order: (brick, entity id, name). Picked from the in-game
 # census of the swapped scene (alive and enabled after 3 minutes, most of them
 # moving about): townspeople of the night ambient bricks, and mission_mamba's wine shop and booth guests, church
-# workers, kitchen staff and patrolling guards, plus two of Abiatti's guests (Carlo Vassallo and Luca Mannucci).
+# workers, kitchen staff and patrolling guards, plus four of Abiatti's guests (Carlo Vassallo, Luca Mannucci, and
+# Professor Antonio and Monia Bellini, good movers of the mover table, as is the balcony's Jessica Gaskell: the three
+# took the slots of the dedicated targets the own-NPC check dropped, 2026-11-28).
 # Left out: Marco Abiatti (Landslide's own target), the rest of NPC/MainCharacters (Lawyer, Secretary,
 # Assistant, priest, photographer, Abiatti's bodyguard and fans), the band, the stage crew and its guards, and the
 # two NPCs the census found dead or disabled (Giacinto Lori, Ruggero Gallo).
@@ -146,10 +155,13 @@ POOL_ADDITIONS = [
     (MISSION_MAMBA[0], 0xD062049C703D0FA1, "Sandro Paranoico"),
     ("mainsquare", 0xE71BE7ECEB4D3B1F, "Giacobbe Conti"),
     (MISSION_MAMBA[0], 0x1C4E65D1A81CC3E3, "Ausonio Lucchese"),
+    (MISSION_MAMBA[0], 0xA35FD07A73E265DD, "Jessica Gaskell"),  # slot 40, Miriam Tasca's (NPC/Balcony)
+    (MISSION_MAMBA[0], 0x5A082D930ADB4D77, "Professor Antonio"),  # slot 43, Zeno Pasquarelli's (Abbiatis Stand)
     ("beachsquare", 0x05225E14C62A1182, "Baldovino Orlandini"),
     (MISSION_MAMBA[0], 0xC71DB22A88B68C11, "Nunzio Trevisan"),
     ("pier", 0x77740053C62705EF, "Margot Conway"),
     (MISSION_MAMBA[0], 0x2F494E8286105DDF, "Daniela Napolitani"),
+    (MISSION_MAMBA[0], 0x94BA6CBC28453769, "Monia Bellini"),  # slot 50, Gregorio Fricano's (Abbiatis Stand)
     ("mainsquare", 0xF7CF778CE1A815D0, "Valentino Verdi"),
     (MISSION_MAMBA[0], 0x24F5BDE87A45B343, "Amaranto Zetticci"),
     ("streets", 0x46E3A1DB18F1569F, "Carolina Fallaci"),
@@ -331,6 +343,25 @@ DELETE_HERO_SPAWNS = {
     ],
 }
 
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+START_COMPANY_ALLOWANCES = {
+    (0x64607F3477566399, 0x0BE13C94B6CF5B50): "Mamba_HeroSpawn: Francesco Rettani (MovingGuard1), act "
+                                              "Act_MR_Guard_Stand_ArmsCrossed 2.75 m",
+    (0x39560BA8C11B2FCD, 0x5FDB0BD486A16CE4): "Harbour1_HeroSpawn (hidden): Jessica Arabia "
+                                              "(CHAR_Civilian_European_Formal_Female03), its start 2.95 m",
+    (0x30CE1392198234CB, 0x179CD61B0B2AF8BA): "Cafe_Tower_HeroSpawn (hidden): Matteo Davide (GuardOfficeBack), act "
+                                              "Act_MR_Stand_Wall_Lean_Smoke_Hand_Left 0.47 m, trespassing area "
+                                              "Stairwell",
+    (0xCBFC6AD8CE70D9B0, 0x3F495BA9213E0D2F): "Church_Coffin_HeroSpawn (hidden): Valerio Polloni "
+                                              "(ChurchWorker_Morgue), act Act_MR_Stand_Sweep_Floor01 1.96 m, "
+                                              "trespassing area ChurchMorgue",
+    (0xCBFC6AD8CE70D9B0, 0xC2C5D25D176AD1AA): "Church_Coffin_HeroSpawn (hidden): Calimero Endrizzi (Bodyguard), act "
+                                              "Act_MR_Guard_Stand_ArmsCrossed01 6.38 m, trespassing area ChurchMorgue",
+    (0xCBFC6AD8CE70D9B0, 0x727C48EFD0AD4086): "Church_Coffin_HeroSpawn (hidden): Leonardo Casarano (Guard01), act "
+                                              "Act_MR_Guard_Stand_ArmsCrossed 6.28 m, trespassing area ChurchMorgue",
+}
 # Hero spawns farther than build_bricks.REACH_M from Landslide's acts that are judged reachable anyway: none.
 HERO_SPAWN_EXCEPTIONS = {}
 

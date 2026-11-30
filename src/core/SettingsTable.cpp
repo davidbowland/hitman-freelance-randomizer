@@ -7,6 +7,7 @@
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "SensorDials.h"
+#include "TextNoCase.h"
 
 #include <algorithm>
 #include <array>
@@ -64,7 +65,7 @@ constexpr SettingApplies kRestart = SettingApplies::Restart;
 // The same names as fr::VariantForceNames (test_variants checks it): the
 // variants A-Z by their settings label, as the Map variants group lists them.
 constexpr std::string_view kVariantForces =
-    "|none|the_ex_dictator|the_food_critic|the_infiltrator|the_source|the_veteran"
+    "|none|the_mutiny|the_ex_dictator|the_food_critic|the_infiltrator|the_source|the_veteran"
     "|the_warlord|lust|the_drop|liability|gluttony|the_rage|the_splitter"
     "|the_bookkeeper|the_chameleon|the_mercenary|garden_show|sloth|collector|harbinger"
     "|procurers|the_ascensionist|herbalist_party|patient_zero"
@@ -107,6 +108,26 @@ const std::array kTable = {
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
         "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},
+    SettingInfo {"pickup_notice", G::Loadout, "Say when a pickup is new",
+        "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
+        "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
+        "\"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows it the "
+        "first time you pick it up in a mission. Picking up the same item again shows it again only after 5 minutes "
+        "of play since its last message. A large item bought from a supplier shows it when the supplier hands you "
+        "its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
+        "keep show nothing.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
+    SettingInfo {"npc_item_labels", G::Loadout, "Label NPCs' new items",
+        "In a Freelancer mission, a short label over the head of each NPC within range names the weapons and tools "
+        "they carry that could go on your gear wall or into your Freelancer tools but that you don't own yet, by the "
+        "names the game shows for them. Items you own, carry, or can't keep show nothing.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.npcItemLabels)},
+    SettingInfo {"npc_item_labels_range", G::Loadout, "Label range",
+        "How far from 47 an NPC can be and still get a label, in steps of 5 m.", T::Number, "20", 5, 50, 5, false, {},
+        "npc_item_labels", {}, "m", FR_GET(c.npcItemLabelsRange)},
+    SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
+        "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
+        T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"lockpick_grant", G::FreeItems, "Lockpick when you bring none",
@@ -148,6 +169,11 @@ const std::array kTable = {
         "When one of the supplier's gun slots comes up empty even though it has a gun you don't own, the slot "
         "offers one.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.supplierForcePick)},
+    SettingInfo {"supplier_small_zone", G::Supplier, "Small supplier zone",
+        "A supplier won't deal while someone stands in the area around him. This shrinks every supplier's area to "
+        "the size of the smallest one in the game, so passers-by bother him less. Off: each supplier keeps his own "
+        "area.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.supplierSmallZone)},
 
     // --- Weapons & gear: Supply crates ----------------------------------------------------------------------------
     SettingInfo {"crate_items", G::Crates, "New items in supply crates",
@@ -237,7 +263,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
-        "the ones their outfit allows.",
+        "the ones their outfit allows. Assassins keep their own gun.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.guardWeapons)},
     SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Emetic poison: sick NPCs go where you can kill them",
         "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
@@ -250,9 +276,9 @@ const std::array kTable = {
 
     // --- Maps: Map variants ---------------------------------------------------------------------------------------
     SettingInfo {"variants", G::Variants, "Map variants",
-        "Bangkok, Berlin, Chongqing, Colorado, Dartmoor, Dubai, Haven, Hokkaido, Isle of Sgail, Marrakesh, Mendoza, "
-        "Miami, Mumbai, Paris, Santa Fortuna, Sapienza and Whittleton Creek missions may take on the look of one of "
-        "the game's bonus missions, special assignments, escalations or elusive target missions. "
+        "Ambrose Island, Bangkok, Berlin, Chongqing, Colorado, Dartmoor, Dubai, Haven, Hokkaido, Isle of Sgail, "
+        "Marrakesh, Mendoza, Miami, Mumbai, Paris, Santa Fortuna, Sapienza and Whittleton Creek missions may take on "
+        "the look of one of the game's bonus missions, special assignments, escalations or elusive target missions. "
         "The chances below, map by map, set how often each one comes up; the other missions use the normal map "
         "(each map's heading shows its share). Raising one chance lowers the others for that map, so they never "
         "add up to more than 100%. The campaign picks in advance, so restarting a mission keeps the same look.",
@@ -269,6 +295,13 @@ const std::array kTable = {
         "removes those files at the next start and those variants never come up. To uninstall the mod, turn this "
         "off and restart the game once first.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, kRestart, {}, FR_GET(c.fullMapVariants)},
+    SettingInfo {"variant_chance_the_mutiny", G::Variants, "Ambrose Island: The Mutiny",
+        "Percent of Ambrose Island missions played in The Mutiny's flashback: the island in its pirate days, with "
+        "its people and its starting points. It changes who is on the map and where NPCs can walk. The flashback's "
+        "people take most of the targets' places, and many safes, stashes and money mules move to spots near those "
+        "people. The one exit is the boat at the dock. The Mutiny's story is off: no Diana lines, objectives or "
+        "treasure hunt. Not in showdowns.",
+        T::Int, "25", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kTheMutiny))},
     SettingInfo {"variant_chance_the_ex_dictator", G::Variants, "Bangkok: The Ex-Dictator",
         "Percent of Bangkok missions set up as in the elusive target mission The Ex-Dictator. It changes who is "
         "on the map, so a target may be missing.",
@@ -576,12 +609,16 @@ const std::array kTable = {
     // --- Maps: Possible targets -----------------------------------------------------------------------------------
     SettingInfo {"target_pool", G::Targets, "Shuffle possible targets",
         "In missions other than showdowns, some possible targets (the NPCs who can become targets) are swapped "
-        "for other NPCs who are always on the map: people who walk around, and guards. A new target may be hard "
-        "or impossible to reach.",
+        "for other NPCs who are always on the map: people who walk around, and guards. Possible targets who are "
+        "out of reach or must never be targets are always swapped, or taken out when no one is left. On maps "
+        "whose walkers are known, possible targets who stand still are always swapped too, for other NPCs who "
+        "stand still once walkers and guards run out. A new target may be hard or impossible to reach.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.targetPool)},
     SettingInfo {"target_pool_swap_min", G::Targets, "Fewest swapped",
-        "Each mission swaps a random share of its possible targets, between this percent and Most swapped. Set "
-        "both to the same percent to swap that share every time.",
+        "Each mission swaps one random share of its possible targets, between this percent and Most swapped; "
+        "guards and civilians alike can take any swapped place. Possible targets who are out of reach, must never "
+        "be targets or stand still are swapped first, even beyond this share. Set both to the same percent to "
+        "swap that share every time.",
         T::Int, "35", 0, 100, 5, false, {}, "target_pool", {}, "%", FR_PCT(c.targetPoolSwapMin)},
     SettingInfo {"target_pool_swap_max", G::Targets, "Most swapped",
         "The most a mission swaps, in percent of its possible targets. Below Fewest swapped, it counts as Fewest "
@@ -589,7 +626,8 @@ const std::array kTable = {
         T::Int, "100", 0, 100, 5, false, {}, "target_pool", {}, "%", FR_PCT(c.targetPoolSwapMax)},
     SettingInfo {"target_pool_any_guard", G::Targets, "Any guard may become a target",
         "On every map, any guard can join the possible targets. Off: only NPCs known to walk around that map "
-        "can.",
+        "can (civilians who stand still may still take the place of possible targets who are out of reach or "
+        "stand still).",
         T::Bool, "true", 0, 0, 0, false, {}, "target_pool", {}, {}, FR_GET(c.targetPoolAnyGuard)},
 
     // --- Maps: Enforcers ------------------------------------------------------------------------------------------
@@ -723,10 +761,15 @@ const std::array kTable = {
     // --- Guards & AI: Backup guards (Investigations.h) --------------------------------------------------------------
     SettingInfo {"backup_guard", G::Backup, "Backup checks on a guard who never reported back",
         "When a guard radios in a noise (a thrown item, a coin, a radio) and goes to check, and 47 takes him down "
-        "before he is done, another guard comes to check the spot a little later. No backup when the first guard "
-        "finished checking. What it does is written to the log file, for troubleshooting; the detail lines stop "
-        "after 2,000 per scene.",
+        "before he is done, another guard comes to check the spot a little later, with the Backup chance below. "
+        "If no guard comes within a few seconds, the sounds move to where the first guard radioed from. "
+        "No backup when the first guard finished checking. What it does is written to the log file, for "
+        "troubleshooting; the detail lines stop after 2,000 per scene.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.backupGuard)},
+    SettingInfo {"backup_guard_chance", G::Backup, "Backup chance",
+        "How often a guard taken down after radioing in a noise brings a backup. Each backup rolls this once, "
+        "when 47 takes the guard down.",
+        T::Int, "85", 0, 100, 5, false, {}, "backup_guard", {}, "%", FR_GET(c.backupGuardChance)},
     SettingInfo {"backup_guard_delay_min", G::Backup, "Backup arrives after at least",
         "The shortest time after the first guard's radio call before the backup sets off. If 47 takes the guard "
         "down later than that, the backup sets off right away.",
@@ -735,10 +778,10 @@ const std::array kTable = {
         "The longest time after the first guard's radio call before the backup sets off. Each backup picks a time "
         "between the two.",
         T::Int, "45", 0, 120, 5, false, {}, "backup_guard", {}, "s", FR_GET(c.backupGuardDelayMax)},
-    SettingInfo {"backup_guard_notice", G::Backup, "Show \"Backup is on the way\"",
-        "A short message on screen when someone answers and comes to check: \"Backup is on the way\" for a "
-        "guard, \"Someone is coming to investigate\" when a civilian gets there first. No message when nobody "
-        "comes.",
+    SettingInfo {"backup_guard_notice", G::Backup, "Show backup notices",
+        "Short messages on screen: \"Backup has been called\" when the backup sets off, then \"Backup is on the way\" "
+        "when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
+        "first). No second message when nobody comes.",
         T::Bool, "false", 0, 0, 0, false, {}, "backup_guard", {}, {}, FR_GET(c.backupGuardNotice)},
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
@@ -764,15 +807,43 @@ const std::array kTable = {
     // --- Objectives & money: Prestige objectives ------------------------------------------------------------------
     SettingInfo {"prestige_shuffle", G::Prestige, "Shuffle prestige cards",
         "The safehouse laptop offers three random prestige objective cards. The draw belongs to the campaign, so "
-        "a campaign always offers the same cards. If the shuffle can't run, you get the game's own cards.",
+        "a campaign always offers the same cards. If the shuffle can't run, you get the game's own cards. "
+        "Showdowns have their own switch (see Shuffle showdown prestige cards below).",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.prestigeShuffle)},
     SettingInfo {"prestige_exclude", G::Prestige, "Never pick",
         "Check the prestige objectives the laptop must never offer. Leave enough unchecked for three cards: the "
         "first card is always a Silent Assassin or Timed objective, and the laptop shows at most one Silent "
         "Assassin, one Timed and one Collateral Kill card. If the game turns down an objective you left unchecked, "
-        "a card may show one you checked. The laptop never offers showdown-only objectives.",
+        "a card may show one you checked. Before a showdown, the laptop offers showdown objectives instead when "
+        "Shuffle showdown prestige cards (below) is on.",
         T::List, "115,117,118,119,120", 0, 0, 0, false, {}, "prestige_shuffle", {}, {},
         +[](const Config& c) { return FormatClientReqIds(c.prestigeExclude); }},
+    // Showdowns: their own switch and list, after the regular ones.
+    SettingInfo {"showdown_prestige_shuffle", G::Prestige, "Shuffle showdown prestige cards",
+        "Before a showdown, the safehouse laptop offers three random showdown objectives, such as Eliminate Leader "
+        "- During Tell or Neutralize an Assassin, drawn from the campaign like the other prestige cards. The first "
+        "card is Timed - Pacify Suspects - Silent or one of the Silent Assassin and Timed objectives the first card "
+        "offers before other missions (those not checked in the regular Never pick list above). A mission quit "
+        "to the menu without counting as a campaign step (with No Penalty) gets cards for its own kind when you "
+        "play it again. If "
+        "the mod can't tell that the next mission is a showdown, it offers the usual cards; if the game turns down a "
+        "showdown card the first time the cards are drawn in a visit, you get the game's own cards for that visit. "
+        "Off: the laptop works as without this switch.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.showdownPrestigeShuffle)},
+    SettingInfo {"showdown_prestige_exclude", G::Prestige, "Never pick",
+        "Check the showdown objectives the laptop must never offer before a showdown. Two must stay unchecked for "
+        "the second and third cards. Timed - Pacify Suspects - Silent can be checked while the regular Never pick "
+        "list above leaves a Silent Assassin or Timed objective for the first card. If the game turns "
+        "down one you left unchecked, a card may show one you checked.",
+        T::List, "", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {},
+        +[](const Config& c) { return FormatClientReqIds(c.showdownPrestigeExclude); }},
+    SettingInfo {"arrange_meeting_fix", G::Prestige, "Fix Arrange Meeting",
+        "Sometimes the game confirms a meeting you set up with a burner phone but never starts it, and Arrange "
+        "Meeting fails. With this on, the mod starts the meeting a second later, so the objective completes. It "
+        "only acts while Arrange Meeting is the mission's prestige objective, and not while the leader is "
+        "escaping.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.arrangeMeetingFix)},
+
 
     // --- Objectives & money: Payouts ------------------------------------------------------------------------------
     SettingInfo {"payouts", G::Money, "Random objective payouts",
@@ -858,8 +929,8 @@ const std::array kTable = {
     // --- Advanced: Logs (for troubleshooting) ---------------------------------------------------------------------
     // One switch per topic (LogTopics.h), in the order of the topics.
     SettingInfo {"log_missions", G::Logs, "Log: level loads and campaign seeds",
-        "Writes each level load, the campaign seed and which of the mod's features run in it to the log file, for "
-        "troubleshooting.",
+        "Writes each level load (with the bricks the game loads for it), the campaign seed and which of the mod's "
+        "features run in it to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMissions)},
     SettingInfo {"log_loadout", G::Logs, "Log: loadout and free items",
         "Writes the random loadout's plan, the items 47 gets and the gear wall items the mission lends him to the "
@@ -908,6 +979,22 @@ const std::array kTable = {
         "Writes where the bird's nest coin appears, each fishing catch and why either was left as the game made "
         "it to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafehouse)},
+    // Not a log topic: a large recording for building the mover table and checking map variants, off by default.
+    SettingInfo {"probe_roles", G::Logs, "Log: NPC roles",
+        "Records how every NPC moves around the map (positions every 5 s for the whole mission, and who is knocked "
+        "out or killed) to the log file, for scripts/gen-mover-table.py, which builds the target pool's table of "
+        "NPCs that walk around. Also, after a map variant loads, standing still for 8 s logs the 8 NPCs nearest 47 "
+        "(\"variant spot:\"), and opening a supply crate with supply crate items on logs what stands near it "
+        "(\"crate spot:\"). A large log; off unless you are recording a map.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeRoles)},
+    // Not a log topic either: it spawns the game's own difficulty readers in each mission, so it is off by default.
+    SettingInfo {"probe_effective_values", G::Logs, "Log: effective AI values",
+        "Checks that the game's AI uses the difficulty values the mod sets: in each Freelancer mission the mod asks "
+        "the game's own difficulty readers for a few values (guards' attention gain, how far running and walking "
+        "footsteps and a gunshot are heard) at the start of play, after 5 s and after 30 s, and writes them, with "
+        "what the mod wrote, to the log file (\"effective value at\" lines). The guard senses are not covered. "
+        "Off unless you are checking the AI difficulty dials or footsteps.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeEffectiveValues)},
 };
 // clang-format on
 
@@ -1005,7 +1092,9 @@ std::string_view SettingGroupIntro(SettingGroup group) {
                "change nothing in the game. A few essential lines are always written: the mod loading, the settings "
                "it read, and errors. The switches are on by default and write what each feature did and why it did "
                "nothing "
-               "when it didn't, enough to look into a problem. The log holds your items, loadouts, objectives and "
+               "when it didn't, enough to look into a problem; the last two, NPC roles and effective AI values, are "
+               "off by default: a large recording of how NPCs move, for building the mod's tables, and a check that "
+               "the game uses the AI values the mod sets. The log holds your items, loadouts, objectives and "
                "campaign seeds and file paths on your PC: check it before you share it.";
 
     return {};
@@ -1299,6 +1388,10 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info) {
         for (const int32_t id : PrestigeExcludeOptions())
             out.push_back({id, PrestigeChoiceByObjective(id)->name});
     }
+    else if (info.key == "showdown_prestige_exclude") {
+        for (const int32_t id : ShowdownPrestigeExcludeOptions())
+            out.push_back({id, PrestigeChoiceByObjective(id)->name});
+    }
     else if (info.key == "dials_off") {
         for (const DialInfo& dial : DialInfoTable())
             out.push_back({dial.param, std::string(dial.name)});
@@ -1310,7 +1403,20 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info) {
             out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
     }
 
+    SortSettingListOptions(out);
     return out;
+}
+
+void SortSettingListOptions(std::vector<SettingListOption>& options) {
+    std::sort(options.begin(), options.end(), [](const SettingListOption& a, const SettingListOption& b) {
+        if (LessNoCase(a.name, b.name))
+            return true;
+
+        if (LessNoCase(b.name, a.name))
+            return false;
+
+        return a.id < b.id;
+    });
 }
 
 std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text) {
@@ -1360,12 +1466,17 @@ std::string SettingListToggle(const SettingInfo& info, std::string_view text, in
     return FormatClientReqIds(ids);
 }
 
-bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids) {
+bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
+                             const std::set<int32_t>* p_PrestigeExclude) {
     if (info.key == "client_reqs_exclude")
         return ClientReqExcludeLeavesEnough(ids);
 
     if (info.key == "prestige_exclude")
         return PrestigeExcludeLeavesEnough(ids);
+
+    if (info.key == "showdown_prestige_exclude")
+        return ShowdownPrestigeExcludeLeavesEnough(ids,
+                                                   p_PrestigeExclude ? *p_PrestigeExclude : DefaultPrestigeExclude());
 
     return true;
 }

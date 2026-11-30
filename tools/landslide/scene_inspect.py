@@ -13,7 +13,7 @@ python3 -I tools/landslide/scene_inspect.py --variant badboy near 42856f6e1c25f4
 python3 -I tools/landslide/scene_inspect.py --variant icon box 78.3 81 -21 -18.8 11.5 14.5 --match shelving
 python3 -I tools/landslide/scene_inspect.py --variant icon navmap 66 92 -46 -10 12 --mark 82.96,-22.61,12.04
 
-The defaults are the repo's build-landslide folders (--built build-landslide/built, the Sapienza read)."""
+The defaults are the repo's build-variants folders (--built build-variants/built, the Sapienza read)."""
 import argparse
 import math
 import os
@@ -167,10 +167,10 @@ def navmap(args, sc, names, mesh, ours):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--variant", required=True, choices=sorted(la.SPECS))
-    ap.add_argument("--built", default=os.path.join(REPO, "build-landslide", "built"))
+    ap.add_argument("--built", default=os.path.join(REPO, "build-variants", "built"))
     ap.add_argument("--json", action="append")
     ap.add_argument("--bin", action="append", help="folders of extracted binaries (default: the Sapienza read)")
-    ap.add_argument("--cache", default=os.path.join(REPO, "build-landslide", "cache"))
+    ap.add_argument("--cache", default=os.path.join(REPO, "build-variants", "cache"))
     ap.add_argument("--names", default=os.path.join(REPO, "third_party", "zhmtools", "hash_list.txt"))
     ap.add_argument("--partition", type=int, default=26, help="the map's chunk (26: Sapienza)")
     ap.add_argument("--patch-level", type=int, default=4)
@@ -186,8 +186,8 @@ def main():
     p.add_argument("--mark", action="append", help="x,y,z (repeatable)")
     p.add_argument("--step", type=float, default=0.4)
     args = ap.parse_args()
-    args.json = args.json or [os.path.join(REPO, "build-landslide", "json")]
-    args.bin = args.bin or [os.path.join(REPO, "build-landslide", "audit", "sapienza")]
+    args.json = args.json or [os.path.join(REPO, "build-variants", "json")]
+    args.bin = args.bin or [os.path.join(REPO, "build-variants", "audit", "sapienza")]
     sc, names, mesh, ours = load(args)
     {"near": near, "box": box, "navmap": navmap}[args.cmd](args, sc, names, mesh, ours)
 

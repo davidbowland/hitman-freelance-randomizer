@@ -49,6 +49,8 @@
 #include "ItemGrants.h"
 #include "Loadout.h"
 #include "LockpickFree.h"
+#include "../core/NpcItemLabels.h"
+#include "PickupNotice.h"
 #include "Repository.h"
 #include "Seed.h"
 #include "WallLoans.h"
@@ -68,6 +70,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -110,6 +113,11 @@ public:
     // state), or empty when none carried it. For the prestige shuffle's log.
     std::optional<int32_t> LiveOptinObjective();
 
+    // CPD_CampaignStep as the CpdSets merged so far left it (the live state),
+    // or empty when none carried it. For the prestige shuffle's showdown
+    // decision.
+    std::optional<int32_t> LiveCampaignStep();
+
     // The items the CPD says the player owns as the CpdSets merged so far
     // left them (the live state): PersistentItems (the gear wall),
     // TransientItems (the Freelancer tools), InventoryItems (packed) and
@@ -146,6 +154,28 @@ public:
     // The item grants, at config load: which items are asked (by
     // fr::GrantItemIndex). Independent of random_loadout.
     void ConfigureItemGrants(const std::array<bool, fr::kGrantItemCount>& p_On);
+
+    // pickup_notice, at config load: each ItemPickedUp of a Freelancer mission is judged (fr::PickupNoticeJudge,
+    // against the CPD's owned lists and the mod's own deliveries) and a notice's lines go to the sink.
+    void ConfigurePickupNotice(bool p_On);
+    // At init. Called on the event thread with the item's id, the notice's lines and the item for the log.
+    using PickupSink = std::function<void(fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What)>;
+    void SetPickupSink(PickupSink p_Sink) { m_PickupSink = std::move(p_Sink); }
+
+    // npc_item_labels, at config load: this mission's pickup judge is built for the labels too (with pickup_notice
+    // off, no notice is posted).
+    void ConfigureNpcLabels(bool p_On);
+    // npc_item_labels, game thread: one NPC's items judged against this mission's judge, the CPD's owned lists and
+    // what 47 carries (the item ledger, read and folded once per walk: when p_NewWalk); nullopt unless a Freelancer
+    // mission's judge is ready. The labels name each item as the game does (its pro.repo Name_LOC through the game's
+    // text lookup, UiText.h: a found name kept for the session, a miss tried once per mission), else by pro.repo's
+    // name.
+    std::optional<fr::NpcLabelReply> NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_NewWalk);
+    // pro.repo's name of an item (the judge's), for the labels' log; empty when unknown.
+    std::string NpcItemName(const fr::Guid& p_Id);
+    // At init: the NPCs the labels saw carrying a key this mission, for the "47 picked up key" line.
+    using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;
+    void SetNpcKeySightings(KeySightings p_Sightings) { m_KeySightings = std::move(p_Sightings); }
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
     bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
@@ -406,6 +436,15 @@ private:
     void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json);
     fr::LockpickCarry LedgerCarry() const;
     bool IsLockpickLike(const fr::Guid& p_Id) const;
+    // pickup_notice: this mission's judge from pro.repo and the CPD (after the departure freeze), and one pickup.
+    void PickupNoticeReset(const char* p_When);
+    void PickupLateBuild();
+    void JudgePickup(uint32_t p_EventIndex, const std::string& p_Json);
+    // A purchased item the supplier places into an ICA Briefcase ("Purchased item actions".Item), queued from the
+    // pin and judged like a pickup at the next Tick (game thread: its game name may be looked up).
+    void PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity);
+    void PickupBriefcaseTick();
+    void NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& p_Json);
 
     ProRepository& m_Repo;
     bool m_On = false;
@@ -524,6 +563,33 @@ private:
     std::map<fr::Guid, fr::GrantItem> m_GrantKinds; // pro.repo items of the asked kinds (ItemGrantCensus)
     std::map<fr::Guid, std::string> m_GrantKindNames;
     ItemGrants m_Items;
+
+    // pickup_notice.
+    bool m_PickupOn = false;
+    bool m_PickupReady = false; // this mission's judge has its items (kept when both features are switched off)
+    // Neither feature was on at this mission's load, so its judge was not built: built at the first need once one is
+    // switched on mid-mission (PickupLateBuild), tried once.
+    bool m_PickupLate = false;
+    fr::PickupNoticeJudge m_Pickup;
+    PickupSink m_PickupSink;
+    // The supplier's briefcase deliveries this mission (noticed at the placing, so the take-out shows none), and the
+    // purchased items placed since the last Tick, not yet judged.
+    fr::PickupBriefcaseMarks m_PickupBriefcase;
+    std::vector<fr::Guid> m_PickupBriefcasePending;
+
+    // npc_item_labels.
+    bool m_LabelsOn = false;
+    KeySightings m_KeySightings;
+    std::optional<fr::PickupCarried> m_LabelCarried; // what 47 carried at the labels' latest walk, folded
+    // The game's names of the items NPCs carried (ResolveGameNames), for the session: the text, or empty when pro.repo
+    // has no Name_LOC (the label keeps pro.repo's name).
+    std::map<fr::Guid, std::string> m_GameNames;
+    // The items whose lookup found nothing or faulted in this mission (cleared by PickupNoticeReset, so each is tried
+    // once per mission).
+    std::set<fr::Guid> m_GameNameTried;
+    bool m_GameNameWaitLogged = false;        // "no Globals::UIText yet" logged
+    bool m_GameNameUnavailableLogged = false; // "the UI text lookup is unavailable" logged (once a session)
+    void ResolveGameNames(std::span<const fr::Guid> p_Items);
 
     // Read by the pin hook.
     std::atomic<ZEntityType**> m_InventoryList {nullptr};

@@ -82,10 +82,10 @@ class SceneRules(unittest.TestCase):
         self.assertIn("a layer cannot append", gp.scene_problem([swap("icon", COPPERHEAD), bad]))
 
     def test_the_built_manifest(self):
-        # The last build's manifest, when there is one (build-landslide/ is local and gitignored).
-        path = os.path.join(gp.REPO, "build-landslide", "built", "package_bricks.json")
+        # The last build's manifest, when there is one (build-variants/ is local and gitignored).
+        path = os.path.join(gp.REPO, "build-variants", "built", "package_bricks.json")
         if not os.path.exists(path):
-            self.skipTest("no build-landslide/built/package_bricks.json")
+            self.skipTest("no build-variants/built/package_bricks.json")
         with open(path) as f:
             self.assertIsNone(gp.scene_problem(json.load(f)["variants"]))
 

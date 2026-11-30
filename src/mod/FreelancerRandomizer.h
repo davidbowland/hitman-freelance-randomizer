@@ -18,12 +18,16 @@
 #include "CrateLamps.h"
 #include "MercesPayouts.h"
 #include "PatchBook.h"
+#include "NpcItemLabels.h"
+#include "PickupNoticeShow.h"
 #include "PrestigeShuffle.h"
 #include "RandomLoadout.h"
+#include "RolesProbe.h"
 #include "Repository.h"
 #include "SafeSpotLog.h"
 #include "StockSteer.h"
 #include "SupplierWalk.h"
+#include "SupplierZone.h"
 #include "Seed.h"
 #include "SensorDials.h"
 #include "SettingsMenu.h"
@@ -32,9 +36,11 @@
 #include "TargetPoolSwap.h"
 #include "TouchScroll.h"
 #include "DoorLockShuffle.h"
+#include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
 #include "Variants.h"
 #include "LegalSniperKits.h"
+#include "MeetingWatch.h"
 #include "MaceConceal.h"
 #include "WeaponRarityShuffle.h"
 
@@ -117,15 +123,13 @@ private:
         const fr::DialInfo* info;         // static table entry; nullptr when the parameter has none
         int8_t dir;                       // the dial table's harder direction
         fr::FreelancerValue freelancer;   // how Freelancer's (professional) value turned out
-        bool noEffect;                    // fr::ViewDialRow (a sensor row: not written or not held): drawn
-                                          // disabled, marked "(likely none)", sorted last
         std::string value;                // fr::FreelancerValueText without the unit
         std::string unit;                 // fr::UnitLabel; empty for a count
         bool unitInferred;                // shown marked with a help icon
         std::string multiplier;           // "x1.2345", or "varies"
         std::string status;               // see fr::DialSummary::status
         std::vector<std::string> details; // one line per written entry, for the value cell's tooltip
-        fr::DialRating rating;            // of multiplier: color, marker and "Extreme first" order
+        fr::DialRating rating;            // of multiplier: color, Effect cell and row order
     };
 
     // What the overlay shows; written on the game thread, copied by the render
@@ -148,6 +152,7 @@ private:
         size_t valuesWritten = 0; // pro.repo entries and entities written
         // One per parameter; shared and immutable, so the per-frame snapshot copy does not copy rows.
         std::shared_ptr<const std::vector<OverlayRow>> rows;
+        size_t hiddenRows = 0;                                 // rolled rows left out of the table: no effect
         fr::DialBands bands = fr::BandsFor(fr::RollConfig {}); // the rows' rating thresholds, for the legend
     };
 
@@ -247,7 +252,7 @@ private:
     void LoadRandomLoadoutConfig();
     void LoadSafehouseCoinConfig();
     void LoadFishingConfig();
-    void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard
+    void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard(_chance)
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
@@ -302,12 +307,15 @@ private:
     std::string StageLabel() const;
 
     void ResetMapState();
+    // What this mission wrote to a difficulty parameter, for the effective-value lines.
+    std::string WrittenText(int32_t p_Param) const;
     std::vector<fr::DialEntry> DialEntries() const; // this mission's writes: pro.repo entries, then entities
     void PublishRows();
     void PublishSensors(); // the sensor dials' summary and rows
     // Render thread: the Status tab's Random values section (the AI values table).
     void DrawStatusDials(const OverlaySnapshot& p_Snapshot);
-    // Render thread: the backup notice for a few seconds after someone answers a backup (backup_guard_notice).
+    // Render thread: the latest backup notice for a few seconds, when a backup sets off and when someone answers
+    // it (backup_guard_notice); a newer one replaces it.
     void DrawBackupNotice();
 
     template <class F>
@@ -333,6 +341,7 @@ private:
     bool m_SceneStartedHandled = false;
     std::vector<Applied> m_Applied;                // entity writes: the scene-start fallback
     std::vector<RepoWrite> m_RepoWrites;           // pro.repo entries written for this mission
+    std::set<std::string> m_HiddenRows;            // PublishRows' log lines for rows left out of the table
     bool m_RepoApplied = false;                    // pro.repo was written for this load (before the scene loaded)
     std::string m_AppliedAt;                       // when: "LoadScene", "restart (eLoading_AssetsLoaded)", ...
     fr::Mode m_Mode = fr::Mode::NotMission;        // what this map gets
@@ -389,11 +398,22 @@ private:
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     uint32_t m_BackupNoticeSeen =
         0; // render thread: the last backup notice shown (InvestigationFeatures::NoticeSerial)
-    double m_BackupNoticeUntil = 0.0;     // render thread: ImGui time the notice goes away
-    std::string_view m_BackupNoticeText;  // render thread: its text (a static string of fr::BackupNoticeText)
+    double m_BackupNoticeUntil = 0.0;    // render thread: ImGui time the notice goes away
+    std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
+    PickupNoticeShow m_PickupNotice;     // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
+    // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
+    // (npc_item_labels); judged by m_Loadout.
+    NpcItemLabels m_NpcLabels {[this](std::span<const fr::Guid> p_Items, bool p_Keys, bool p_NewWalk) {
+                                   return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_NewWalk);
+                               },
+                               [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
     PrestigeShuffle m_Prestige;           // prestige card shuffle (prestige_shuffle)
+    MeetingWatch m_Meeting;               // prestige objective 135 diagnostics (log_prestige_cards; logging only)
+    RolesProbe m_RolesProbe;              // NPC movement recorder for the mover table (probe_roles; logging only)
+    EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)
+    SupplierZone m_SupplierZone;          // each supplier's busy box made small (supplier_small_zone)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
     SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
 

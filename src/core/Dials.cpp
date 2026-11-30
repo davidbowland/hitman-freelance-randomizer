@@ -59,8 +59,10 @@ constexpr DialSpec kDials[] = {
     FR_DIAL(EDP_HearRangeSpeakPainLow, +1),
     FR_DIAL(EDP_HearRangeSpeakWarning, +1),
 
-    // Attention.
-    FR_DIAL(EDP_AIAttentionGainMultiplier, +1),
+    // Attention. EDP_AIAttentionGainMultiplier is not rolled: Freelancer plays at
+    // Professional, which has no pro.repo entry for it, so the game uses a built-in
+    // 0.5 whatever the mod writes (docs/research/repoload-NOTES.md). Each roll is
+    // hashed from its own parameter (DialHash), so dropping it moves no other roll.
     FR_DIAL(EDP_AIIllegalActionAttentionModifier, +1),
     FR_DIAL(EDP_AIRunningAttentionModifier, +1),
     FR_DIAL(EDP_AISuspiciousMovementDisguiseAttentionModifier, +1),
@@ -262,13 +264,13 @@ DialRating RateDial(int32_t param, double multiplier, const RollConfig& cfg) {
 std::string DialMarker(const DialRating& rating) {
     if (rating.level == DialLevel::Normal)
         return {};
-    std::string marker = rating.level == DialLevel::Extreme ? "!!" : "!";
+    const bool extreme = rating.level == DialLevel::Extreme;
     switch (rating.side) {
+        case DialSide::Harder: return extreme ? "Much harder" : "Harder";
+        case DialSide::Easier: return extreme ? "Much easier" : "Easier";
         case DialSide::Neutral: break;
-        case DialSide::Harder: marker += " harder"; break;
-        case DialSide::Easier: marker += " easier"; break;
     }
-    return marker;
+    return extreme ? "Big change" : "Change";
 }
 
 bool WilderFirst(const DialRating& a, const DialRating& b) {
@@ -285,6 +287,22 @@ bool WilderFirst(const DialRating& a, const DialRating& b) {
     if (a.side != b.side)
         return sideRank(a.side) < sideRank(b.side);
     return a.reach > b.reach;
+}
+
+int EffectRank(const DialRating& rating) {
+    if (rating.level == DialLevel::Normal)
+        return 4;
+    const bool extreme = rating.level == DialLevel::Extreme;
+    switch (rating.side) {
+        case DialSide::Harder: return extreme ? 0 : 1;
+        case DialSide::Easier: return extreme ? 6 : 5;
+        case DialSide::Neutral: break;
+    }
+    return extreme ? 2 : 3;
+}
+
+bool HarderFirst(const DialRating& a, const DialRating& b) {
+    return EffectRank(a) < EffectRank(b);
 }
 
 } // namespace fr

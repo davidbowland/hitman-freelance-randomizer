@@ -215,9 +215,11 @@ std::string DroppedBrickNote(std::string_view p_Brick, std::string_view p_Why) {
         s_Name.remove_suffix(6);
 
     const std::string s_Lower = ToLower(s_Name);
-    const std::string_view s_Kind = s_Lower.find("_pro1") != std::string::npos    ? "hard-difficulty brick"
-                                    : s_Lower.find("_easy_") != std::string::npos ? "easy-difficulty brick"
-                                                                                  : "extra brick";
+    // Hard: "_pro1" (difficulty_pro1_<map>), or Ambrose Island's difficulty_hard_dugong.
+    const std::string_view s_Kind =
+        s_Lower.find("_pro1") != std::string::npos || s_Lower.starts_with("difficulty_hard_") ? "hard-difficulty brick"
+        : s_Lower.find("_easy_") != std::string::npos                                         ? "easy-difficulty brick"
+                                                                                              : "extra brick";
     return "the contract's " + std::string(s_Kind) + " (" + std::string(s_Name) +
            ") is left out: " + std::string(p_Why);
 }
@@ -414,11 +416,16 @@ constexpr std::array<LandslideNeverTarget, 1> kAuthorNeverTargets {{
 // The full Icon's: Dino Bosco, The Icon's own target (his script runs the
 // shoot, the Q&A, the VIP evacuation and the accident kills), and Sophia
 // Wilde, his agent, scripted into his Q&A (mission_copperhead
-// NPC_Target and Agent). The rest of the cast may be targets.
-constexpr std::array<LandslideNeverTarget, 2> kIconNeverTargets {{
+// NPC_Target and Agent), and Manfredo Esposito, a guard of the set whose
+// name six of the full Bad Boy's guards (mission_caipirinha) share: a
+// contract on him would be ambiguous there, and the same set's contracts
+// keep to one rule (target_pool_any_guard would draw him from
+// mission_copperhead). The rest of the cast may be targets.
+constexpr std::array<LandslideNeverTarget, 3> kIconNeverTargets {{
     {"Dino Bosco", "9c81b545-a234-46c5-9296-54f9f2a0bb6d", 0x0C285FADF7D81D2Dull}, // CHAR_Unique_LeadActor_Red
     {"Sophia Wilde", "005e3ab8-508c-471b-8426-53aca5c6ef4b",
      0x9C3AA306C142E51Bull}, // CHAR_Worker_MovieCrew_Female_Agent
+    {"Manfredo Esposito", "b9d635a6-3152-48e6-9368-49737e70c951", 0x73A25ABCEAE2EBE5ull}, // CHAR_Movie_Softguard_Male16
 }};
 
 // Sapienza's difficulty bricks: each full version's override brick no longer
@@ -494,14 +501,15 @@ constexpr std::array<LandslideNeverTarget, 2> kMarrakeshNeverTargets {{
     {"Matthieu Mendola", "4d0953f0-7f19-4130-abae-610a8f5dddca", 0x67F6C22407232163ull}, // NPC (Employee)
 }};
 
-// The full Bad Boy's: The Icon's two (its story still runs under him) and
+// The full Bad Boy's: The Icon's three (its story still runs under him) and
 // Bartholomew Argus, The Bad Boy (the contract's one Kill objective,
 // SAPIENZA/ELUSIVE/THEBADBOY.json), whose own story (his escape) runs in
 // mission_caipirinha (his entity id there, as the layer check of
 // tools/landslide/badboy_spec.py printed it). His people may be targets.
-constexpr std::array<LandslideNeverTarget, 3> kBadBoyNeverTargets {{
+constexpr std::array<LandslideNeverTarget, 4> kBadBoyNeverTargets {{
     {"Dino Bosco", "9c81b545-a234-46c5-9296-54f9f2a0bb6d", 0x0C285FADF7D81D2Dull},
     {"Sophia Wilde", "005e3ab8-508c-471b-8426-53aca5c6ef4b", 0x9C3AA306C142E51Bull},
+    {"Manfredo Esposito", "b9d635a6-3152-48e6-9368-49737e70c951", 0x73A25ABCEAE2EBE5ull}, // mission_copperhead's
     {"Bartholomew Argus", "ab3fe438-acd0-49a4-a0f4-690c86a10324", 0x30685A26D9C1F190ull}, // mission_caipirinha
 }};
 
@@ -896,13 +904,58 @@ constexpr FullVariant kBitterPillFull {
     "Whittleton Creek hot",
 };
 
+// The full Mutiny's: the special assignment's three Kill targets (Zui, Oswald
+// Spoon, Captain Horace Stockton; AMBROSE/ELUSIVE/THEMUTINY_ASSIGNMENT.json)
+// and its three story NPCs, with their entity ids in scenario_grog. The
+// override switches the story off; the rest of the flashback's people may be
+// targets.
+constexpr std::array<LandslideNeverTarget, 6> kMutinyNeverTargets {{
+    {"Zui", "50751716-3fe4-4a60-8c05-5b70aefb1e69", 0x74CB4229C10749A2ull},                     // scenario_grog
+    {"Oswald Spoon", "7c8dae23-d119-4ee9-8343-333ed84f61f4", 0x68AE9708A02E3DC8ull},            // scenario_grog
+    {"Captain Horace Stockton", "bc7a6f0c-43b1-41d0-b13d-285efa3bd8de", 0x021396310F72EAC9ull}, // scenario_grog
+    {"Grog", "990d44aa-a1ff-4703-9681-0ad97760bd97", 0x53D00BD0314F35B7ull},                    // scenario_grog
+    {"Grog Double", "cf9f754c-e329-4e2c-9884-61afa991e1da", 0x08D46FD01F109429ull},             // scenario_grog
+    {"Madame Saraphine", "eeed6014-1df6-4b1a-b25e-efb688377cf8", 0x78E9F9F11B748FCFull},        // scenario_grog
+}};
+
+constexpr std::array<std::string_view, 1> kAmbroseDroppable {kAmbroseHardBrick};
+
+// The Mutiny on Ambrose Island: its own scene (scene_grog, the pirate-era
+// flashback) with the package's copies of Freelancer's bricks. scenario_grog
+// deletes every NPC of scenario_dugong, so no mild Ambrose mover rows apply.
+// The copies keep only the NPCs of Freelancer's bricks that stand and play
+// every act on the flashback's navmesh (tools/landslide/mutiny_spec.py
+// deletes three guards that stood inside its cliffs, and the Secret Lovers).
+// Its package is Ambrose Island's (partition 28, "dugong").
+constexpr FullVariant kMutinyFull {
+    "mutiny",
+    "The Mutiny",
+    "the_mutiny",
+    "Ambrose Island mild",
+    kMutinyScene,
+    "a load of The Mutiny",
+    "the full Mutiny",
+    "The Mutiny is off: a mission of The Mutiny did not finish loading last time. Until you try again, "
+    "Ambrose Island missions that pick The Mutiny play the normal map.",
+    kMutinyNeverTargets,
+    false,
+    28,
+    "dugong",
+    "Ambrose Island",
+    kAmbroseContractBrick,
+    kAmbroseDroppable,
+    {},
+    "it was made for the normal island, not the flashback",
+};
+
 // The package's order; the Bad Boy after the Icon, its base, and after the
 // others so their sentinel indexes stay; Patient Zero, the Entertainer,
-// Gluttony and then the spot fixes last for the same reason.
+// Gluttony, the spot fixes and then The Mutiny last for the same reason.
 constexpr std::array<const FullVariant*, kFullVariantCount> kFullVariants {
-    &kLandslideFull,   &kAuthorFull,    &kIconFull,          &kMarrakeshFull,      &kBadBoyFull,     &kPatientZeroFull,
-    &kEntertainerFull, &kGluttonyFull,  &kRevolutionaryFull, &kSerpentFull,        &kReflectionFull, &kGardenShowFull,
-    &kSlothFull,       &kIllusionsFull, &kUndyingFull,       &kUndyingReturnsFull, &kBankerFull,     &kBitterPillFull};
+    &kLandslideFull,      &kAuthorFull,      &kIconFull,       &kMarrakeshFull,     &kBadBoyFull,
+    &kPatientZeroFull,    &kEntertainerFull, &kGluttonyFull,   &kRevolutionaryFull, &kSerpentFull,
+    &kReflectionFull,     &kGardenShowFull,  &kSlothFull,      &kIllusionsFull,     &kUndyingFull,
+    &kUndyingReturnsFull, &kBankerFull,      &kBitterPillFull, &kMutinyFull};
 
 } // namespace
 

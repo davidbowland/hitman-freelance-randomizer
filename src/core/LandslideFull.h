@@ -35,7 +35,9 @@
 // Bitter Pill (Whittleton Creek, 16). Each
 // fix brick holds property overrides on Freelancer's override brick that move a
 // territory spot the option crowds or covers, or point a territory slot whose
-// spot the option seals off at a clean spot of the same kind.
+// spot the option seals off at a clean spot of the same kind. The full Mutiny
+// (on a pick of the_mutiny) loads The Mutiny's scene, scene_grog (Ambrose
+// Island's pirate-era flashback), with Ambrose Island's package (partition 28).
 //
 // There is no simple (lighting-only) version: these options are offered on
 // their mild map only (Variants.cpp), and a pick always loads the full
@@ -148,6 +150,16 @@ inline constexpr std::string_view kWhittletonMildScene =
     "assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity";
 inline constexpr std::string_view kWhittletonContractBrick =
     "assembly:/_pro/scenes/missions/skunk/mission_mild_solitaire.brick";
+// The Mutiny's scene (Ambrose Island's pirate-era flashback: scenario_grog's
+// people, starts and navmesh, and mission_grog's story), which the full Mutiny
+// loads.
+inline constexpr std::string_view kMutinyScene = "assembly:/_pro/scenes/missions/rocky/scene_grog.entity";
+// The mild Ambrose Island contract's mission brick; a hard contract adds
+// kAmbroseHardBrick, easy and normal nothing (Peacock SNUG/MILD/POKER.json).
+inline constexpr std::string_view kAmbroseContractBrick =
+    "assembly:/_pro/scenes/missions/rocky/mission_mild_poker.brick";
+inline constexpr std::string_view kAmbroseHardBrick =
+    "assembly:/_pro/scenes/missions/rocky/difficulty_hard_dugong.brick";
 
 // One vanilla resource the package was built against (generated table): its
 // newest copy's final (decompressed) size and package at build time.
@@ -288,7 +300,7 @@ struct FullVariant {
     bool sharesCrowd = false;
     // Its package's partition: the map's chunk, whose patch level the mod
     // raises to mount Runtime/chunk<partition>patch290.rpkg (26 "coastaltown":
-    // Sapienza; 25 "marrakesh"; 22 "hokkaido").
+    // Sapienza; 25 "marrakesh"; 22 "hokkaido"; 28 "dugong": Ambrose Island).
     int partition = 26;
     std::string_view partitionId = "coastaltown";
     std::string_view location = "Sapienza"; // the map, in messages
@@ -319,7 +331,7 @@ struct FullVariant {
 const FullVariant& LandslideFull();
 
 // How many full variants there are (FullVariants().size()).
-inline constexpr size_t kFullVariantCount = 18;
+inline constexpr size_t kFullVariantCount = 19;
 
 // Every full variant, in the package's order.
 std::span<const FullVariant* const> FullVariants();

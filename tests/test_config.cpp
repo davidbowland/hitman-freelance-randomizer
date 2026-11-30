@@ -72,20 +72,24 @@ TEST_CASE("mode_names") {
 
 TEST_CASE("mode_factor") {
     using fr::Mode;
-    constexpr int32_t attention = 1;   // EDP_AIAttentionGainMultiplier
+    constexpr int32_t attention = 1;   // EDP_AIAttentionGainMultiplier: not a dial
+    constexpr int32_t gunShot = 107;   // EDP_HearRangeGunShot
     constexpr int32_t hitPoints = 131; // EDP_PlayerHitPointsMax
     const fr::Config cfg;
     const std::string_view scene = "assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity";
 
-    CHECK_FALSE(fr::ModeFactor(Mode::DialsOff, cfg, 0, scene, attention, 0.6).has_value());
-    CHECK_FALSE(fr::ModeFactor(Mode::NotMission, cfg, 0, scene, attention, 0.6).has_value());
+    CHECK_FALSE(fr::ModeFactor(Mode::DialsOff, cfg, 0, scene, gunShot, 60.0).has_value());
+    CHECK_FALSE(fr::ModeFactor(Mode::NotMission, cfg, 0, scene, gunShot, 60.0).has_value());
 
     // Dials: the same multiplier as DecideDial, whatever the (non-zero) base.
-    const auto dial = fr::DecideDial(42, scene, attention, 0.6f, cfg.roll, cfg.off);
+    const auto dial = fr::DecideDial(42, scene, gunShot, 60.f, cfg.roll, cfg.off);
     REQUIRE(dial.apply);
-    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, attention, 0.6) == dial.multiplier);
-    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, attention, 0.4) == dial.multiplier);
-    CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, attention, 0.0).has_value());
+    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gunShot, 60.0) == dial.multiplier);
+    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gunShot, 35.0) == dial.multiplier);
+    CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gunShot, 0.0).has_value());
+
+    // Attention gain is not in the table, so it is never written.
+    CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, attention, 0.6).has_value());
 
     fr::Config off = cfg;
     off.off.insert(hitPoints);

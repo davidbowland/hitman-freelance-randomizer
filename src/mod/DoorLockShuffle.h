@@ -93,6 +93,10 @@ public:
     // SignalOutputPin detour (hot: one relaxed load when nothing is armed;
     // then a locked lookup only for the five lockpick pins).
     bool LockpickPinsOn() const { return m_LpArmed.load(std::memory_order_relaxed); }
+
+    // Game thread, for log lines: the pairs of doors this load moved, and the moves still waiting for play.
+    size_t MovedPairs() const { return m_Written.size() / 2; }
+    size_t PendingMoves() const { return m_Pending.size(); }
     // True: block this signal (a free pick's LockpickCompleted, given later).
     bool OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
 

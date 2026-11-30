@@ -15,6 +15,8 @@
 #include <Glacier/Reflection.h>
 #include <Glacier/ZGeomEntity.h>
 #include <Glacier/ZHitman5.h>
+#include <Glacier/ZItem.h>
+#include <Glacier/ZString.h>
 #include <Glacier/SExternalReferences.h>
 #include <Glacier/ZSpatialEntity.h>
 #include <Glacier/ZTypeRegistry.h>
@@ -994,4 +996,68 @@ EntityPropertyTable ListEntityProperties(ZEntityType** p_Entity, size_t p_Max) {
     }
 
     return s_Out;
+}
+
+__declspec(noinline) void ItemOf(ZEntityType** p_Entity, ItemOut* p_Out) {
+    p_Out->item = nullptr;
+    p_Out->owner = nullptr;
+    p_Out->hasId = false;
+
+    // Looked up once, as ReadPosition caches its own (the registry's type ids live for the process).
+    static STypeID* s_Type = nullptr;
+
+    if (!p_Entity)
+        return;
+
+    if (!s_Type && Globals::TypeRegistry && *Globals::TypeRegistry)
+        s_Type = (*Globals::TypeRegistry)->GetTypeID(ZString("ZHM5Item"));
+
+    if (!s_Type)
+        return;
+
+    p_Out->item = static_cast<ZHM5Item*>(ZEntityRef(p_Entity).QueryInterface(static_cast<const STypeID*>(s_Type)));
+
+    if (!p_Out->item)
+        return;
+
+    p_Out->owner = p_Out->item->m_pOwner.m_pObj;
+
+    if (const ZItemConfigDescriptor* s_Config = p_Out->item->m_pItemConfigDescriptor) {
+        std::memcpy(p_Out->id, static_cast<const void*>(&s_Config->m_ItemID), sizeof(p_Out->id));
+        p_Out->hasId = true;
+    }
+}
+
+__declspec(noinline) DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        ItemOf(p_Entity, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+std::optional<fr::Guid> ReadItemRepositoryId(ZEntityType** p_Entity, DWORD* p_Fault) {
+    if (p_Fault)
+        *p_Fault = 0;
+
+    if (!p_Entity)
+        return std::nullopt;
+
+    ItemOut s_Info {};
+    const DWORD s_Code = SafeItem(p_Entity, &s_Info);
+
+    if (p_Fault)
+        *p_Fault = s_Code;
+
+    if (s_Code || !s_Info.item || !s_Info.hasId)
+        return std::nullopt;
+
+    fr::Guid s_Id {};
+    static_assert(sizeof(s_Id) == sizeof(s_Info.id));
+    std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+    return s_Id;
 }

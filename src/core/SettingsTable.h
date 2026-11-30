@@ -68,7 +68,7 @@ enum class SettingGroup : uint8_t {
     Backup,    // backup guards
     // Objectives & money
     ClientReqs, // common objectives
-    Prestige,   // prestige cards
+    Prestige,   // prestige cards (regular, then showdown)
     Money,      // payouts
     Loot,       // loot money
     Safehouse,
@@ -180,7 +180,11 @@ struct SettingListOption {
     int32_t id;
     std::string name;
 };
+// In the order the menu shows them: by name ignoring case (SortSettingListOptions). Only the menu's view:
+// the tables they come from keep their own order.
 std::vector<SettingListOption> SettingListOptions(const SettingInfo& info);
+// Sorts options by name ignoring ASCII case; names equal but for case by id.
+void SortSettingListOptions(std::vector<SettingListOption>& options);
 
 // A List's ids (fr::ParseClientReqIds; dials_off: fr::ParseOffList; sensor_dials_off:
 // the table indexes of fr::ParseSensorOffList's keys; entries that are not one are dropped).
@@ -189,8 +193,10 @@ std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text)
 // never-changed lists their names ("EDP_PlayerHitPointsMax, ...", "cone_combat, ...").
 std::string SettingListToggle(const SettingInfo& info, std::string_view text, int32_t id, bool on);
 // Whether these ids still leave the shuffle enough to pick from
-// (fr::ClientReqExcludeLeavesEnough, fr::PrestigeExcludeLeavesEnough); true
-// for any other setting.
-bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids);
+// (fr::ClientReqExcludeLeavesEnough, fr::PrestigeExcludeLeavesEnough,
+// fr::ShowdownPrestigeExcludeLeavesEnough with p_PrestigeExclude, the
+// prestige_exclude ids, or its default when null); true for any other setting.
+bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
+                             const std::set<int32_t>* p_PrestigeExclude = nullptr);
 
 } // namespace fr

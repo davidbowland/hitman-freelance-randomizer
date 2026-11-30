@@ -71,3 +71,6 @@ uint32_t ScanBriefingPins(const STemplateEntityBlueprint* p_Blueprint, bool* p_E
 // forwardings, copied out (fr::BriefingGraph), read guarded. Empty with
 // *p_Why set on a fault or an implausible count.
 std::optional<fr::BriefingGraph> CopyBriefingGraph(const STemplateEntityBlueprint* p_Blueprint, std::string* p_Why);
+
+// The blueprint's root sub-entity index, read guarded. Returns 0, or the fault code.
+uint32_t ReadBlueprintRoot(const STemplateEntityBlueprint* p_Blueprint, int32_t* p_Out);

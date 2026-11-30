@@ -11,7 +11,11 @@
 // (the recipes in LandslideRecipes.inc rebuild every resource from vanilla
 // resources in Runtime's packages) and written, unless the cache
 // (fr::kPackageCacheFileName next to the DLL) says nothing changed since the
-// last start. A variant whose sources changed or are missing can't be built:
+// last start. A build decodes and checks every recipe source and every
+// fingerprinted resource against its recorded size and hash; the cache holds
+// only while none of them moved (package, entry, the package file's size and
+// time), so a hit decodes nothing and still stands for checked contents.
+// A variant whose sources or fingerprints changed or are missing can't be built:
 // it (and a layer on it) is left out of its package and out of rotation, as
 // is every variant of a partition whose package was not installed. A
 // file there that is not the mod's is never touched (the mod's: it holds only
@@ -23,7 +27,8 @@
 //
 // At LoadScene the checks walk the resource container: the package's own
 // resources resolve to its file, every resource its reference tables name is
-// there, and the fingerprinted vanilla resources have their build-time sizes.
+// there, and the fingerprinted vanilla resources have their build-time sizes
+// and come from the game's own packages (their contents were checked at Init).
 // The crash sentinel (freelancerrandomizer-<key>-loading.txt next to the DLL)
 // is written just before a swapped load and removed when it reaches play;
 // found at game start, that full version stays off (its picks play the normal

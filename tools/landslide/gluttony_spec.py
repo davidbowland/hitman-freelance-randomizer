@@ -146,3 +146,14 @@ FINGERPRINTS = [
     (DIFFICULTY_EASY_RAT[0], "difficulty_easy_rat.brick"),
     (DIFFICULTY_HARD_RAT[0], "difficulty_hard_rat.brick"),
 ]
+
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+START_COMPANY_ALLOWANCES = {
+    (0x21013CF9A7D70402, 0x80F43B84216F548E): "Rat_Entrance_Block: Martin Tedrow (Block Pig 3), act "
+                                              "Act_MR_Stand_Smoke_ArmsCrossed 2.62 m, trespassing area Edge F2 F3 "
+                                              "Volumes and Spatial",
+    (0xA3F5F2DD603BE150, 0xDC461E4C49F4F9E4): "Rat_Entrance_Facility_Rooftop: Delmor Merrick (Street_Pig_2), act "
+                                              "Act_MR_Stand_Rail_Lean 4.21 m, trespassing area Facility Roof Area",
+}

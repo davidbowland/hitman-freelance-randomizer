@@ -113,8 +113,6 @@ constexpr DialInfo kInfo[] = {
             "How far away an NPC hears a guard shout a warning.", D, kHTDA),
 
     // Attention.
-    FR_INFO(EDP_AIAttentionGainMultiplier, "Attention gain", Multiplier, N,
-            "Scales how fast NPCs build up attention toward 47; higher means they notice him sooner.", D, kDA),
     FR_INFO(EDP_AIIllegalActionAttentionModifier, "Illegal action attention", Multiplier, I,
             "Scales the attention NPCs gain from seeing 47 do something illegal.", I, kNone),
     FR_INFO(EDP_AIRunningAttentionModifier, "Running attention", Multiplier, I,

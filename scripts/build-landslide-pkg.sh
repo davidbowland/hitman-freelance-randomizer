@@ -8,17 +8,35 @@
 #   scripts/locked.sh scripts/build-landslide-pkg.sh --rt <ResourceTool dir> --cache <rpkg metadata dir> \
 #       --raw <extracted resources dir> [--raw <another> ...] [--bin <dir> ...] --names <hash list> [--work <dir>]
 #
+# The full command, every package (last run for The Mutiny; build-variants/ holds the Deck extractions):
+#
+#   scripts/locked.sh scripts/build-landslide-pkg.sh --rt third_party/zhmtools/rt --cache build-variants/cache \
+#       --raw build-variants/raw/lspkg/raw --raw build-variants/raw/authoricon/raw \
+#       --raw build-variants/raw/authoricon/raw2 --raw build-variants/raw/icon/raw \
+#       --raw build-variants/raw/badboy/raw --raw build-variants/raw/marrakesh/raw \
+#       --raw build-variants/raw/patientzero/raw --raw build-variants/gluttony/src \
+#       --raw build-variants/raw/mutiny/raw \
+#       --bin build-variants/audit/sapienza --bin build-variants/audit/marrakesh \
+#       --bin build-variants/audit/santa_fortuna --bin build-variants/audit/hokkaido \
+#       --bin build-variants/audit/dartmoor --bin build-variants/audit/mumbai --bin build-variants/audit/miami \
+#       --bin build-variants/audit/paris --bin build-variants/audit/whittleton_creek \
+#       --bin build-variants/gluttony/raw --bin build-variants/spotmoves-raw \
+#       --names third_party/zhmtools/hash_list.txt
+#
+#   The Mutiny needs --raw build-variants/raw/mutiny/raw (mutiny_spec.py's READS) and
+#   --bin build-variants/audit/marrakesh. A new variant adds its own --raw/--bin folders to this line.
+#
 # Options:
 #   --rt     ZHMTools ResourceTool (linux-x64) with its libResourceLib_*.so; run in debian:bookworm-slim (amd64).
 #   --cache  rpkg metadata (<package>.rpkg.<size>.meta, as tools/rpkg/rpkg.py meta writes them) of chunks 0, 3,
-#            6, 16, 17, 18, 19, 22, 25, 26 and 27. Leave out the mod's own chunk<N>patch290.rpkg metadata.
+#            6, 16, 17, 18, 19, 22, 25, 26, 27 and 28. Leave out the mod's own chunk<N>patch290.rpkg metadata.
 #   --raw    extracted vanilla resources, <package stem>_<HASH>.<TYPE> (tools/rpkg/rpkg.py extract);
 #            repeatable, one folder per extraction.
 #   --bin    extracted resources read in binary only (tools/rpkg/entity.py), never converted to JSON; repeatable.
 #            Together, the --raw and --bin folders must hold every source the recipes may copy from: each
 #            built resource's source and its variant's fingerprinted resources.
 #   --names  a hash list (hash.TYPE,path lines) for template and source names.
-#   --work   scratch folder (default: build-landslide/ in the repository, gitignored).
+#   --work   scratch folder (default: build-variants/ in the repository, gitignored).
 #   -h, --help  print this text.
 #
 # What the packages hold:
@@ -28,6 +46,7 @@
 #                (a layer on it)
 #   Hokkaido     the full Patient Zero
 #   Chongqing    the full Gluttony's fix brick
+#   Ambrose      the full Mutiny (partition 28, "dugong")
 #   Spot fixes   tools/landslide/spotfix_spec.py's bricks for Santa Fortuna, Hokkaido, Dartmoor, Mumbai,
 #                Miami, Paris and Whittleton Creek
 #
@@ -45,8 +64,9 @@
 #                      _001A4052A24BFC2B.TBLU) so the Icon's moved spots also step past their acts.
 #   --raw, Marrakesh   tools/landslide/marrakesh_spec.py's chunk25 resources (mission_mild_mancala,
 #                      override_mancala, mission_marrakesh_python, the night and generic crowd bricks,
-#                      agencymarkup_location and _python, location, evergreen_setup) and the navmesh
-#                      chunk25patch4_0072DA52D90FC0AD.NAVP (required).
+#                      agencymarkup_location and _python, location, evergreen_setup) and the navmeshes
+#                      chunk25patch4_0072DA52D90FC0AD.NAVP (the night's) and chunk25patch4_00DD58F010FF8035.NAVP
+#                      (Freelancer's day navmesh, for the crate and own-NPC checks), both required.
 #   --raw, Entertainer optional: mission_marrakesh_maitai (chunk25patch4_007A11AAC4947561.TEMP,
 #                      _00F9B5789EBE9F2A.TBLU) for the layer check, and maitai_outfits
 #                      (_002CF3D0E31919A7.TEMP, _0009AF5B3184BC1E.TBLU).
@@ -55,16 +75,22 @@
 #                      agencymarkup_snowcrane, the outbreak navmesh chunk22patch4_00BA2346CFA4AE72.NAVP); the
 #                      second (npc_mission_snowcrane, mission_snowcrane, location, the normal navmesh) is
 #                      optional and enables the reach, kept-actor, start, keycard-door and navmesh checks.
+#   --raw, Mutiny      tools/landslide/mutiny_spec.py's READS, all required: mission_mild_poker, override_poker,
+#                      scenario_grog, the look brick 00C515781B880277, scenario_grog_audio, mission_grog,
+#                      outfits_grog, scenario_dugong (TEMP and TBLU each), scene_grog and scene_rocky_mild_poker,
+#                      and the navmeshes chunk28patch1_00889921D7E72641.NAVP (grog's) and
+#                      chunk28patch1_00EB68B0CB7348A3.NAVP (Freelancer's, for the crate check); all in
+#                      build-variants/raw/mutiny/raw (rpkg.py extract from the chunk28 copy).
 #   --raw, Gluttony    difficulty_easy_rat (chunk6_00F7BC60EB538D23.TEMP, chunk6patch4_002F43930709372E.TBLU),
 #                      in a folder of its own; keep scenario_rat out of --raw.
 #   --bin, Gluttony    tools/landslide/gluttony_spec.py's READS (scenario_rat, scenario_azalea, commentary_rat,
 #                      scene_wet_azalea, mission_mild_mahjong, mission_hot_mahjong, override_mahjong and the two
 #                      difficulty bricks; TEMP and TBLU each, all required).
 #   --bin, spot fixes  every brick and navmesh the fixed scenes load (Freelancer's mild and showdown scene with
-#                      the option's bricks, as variant_audit.py --deck fills build-landslide/audit/<map>; all
+#                      the option's bricks, as variant_audit.py --deck fills build-variants/audit/<map>; all
 #                      required except chunk0's gameessentials and ui_hitman_s2/s3), and each fix brick's source
 #                      (spotfix_spec.py FIX_SOURCE).
-#   --bin, crates      the supply-crate check's navmeshes (required): build-landslide/audit/sapienza holds
+#   --bin, crates      the supply-crate check's navmeshes (required): build-variants/audit/sapienza holds
 #                      Freelancer's mission01.navp, Landslide's and The Author's.
 #
 # Steps: ResourceTool convert of every raw resource without JSON yet (cached in <work>/json); the tool
@@ -77,7 +103,7 @@ cd "$(dirname "$0")/.."
 
 usage() { sed -n '2,/^set /{/^#/{s/^# \{0,1\}//;p;};}' "$0"; }
 
-RT="" CACHE="" NAMES="" WORK="build-landslide"
+RT="" CACHE="" NAMES="" WORK="build-variants"
 RAWS=()
 BINS=()
 BIN_DIRS=()
@@ -126,7 +152,8 @@ python3 -I tools/landslide/test_spot_moves.py
 python3 -I tools/landslide/test_layer.py
 python3 -I tools/landslide/test_patientzero_spec.py  # the full Patient Zero's spec (its tables' shape)
 python3 -I tools/landslide/test_gluttony.py  # the full Gluttony's spec, its clash audit and the fix brick
-python3 -I tools/landslide/test_scene_props.py  # the full Landslide's and Author's prop deletes (DELETE_SCENE_PROPS), the Sapienza clash audit
+python3 -I tools/landslide/test_hero_spawn_moves.py  # a spec's moved starts (MOVE_HERO_SPAWNS)
+python3 -I tools/landslide/test_scene_props.py  # the full Landslide's and Author's prop deletes (DELETE_SCENE_PROPS), the Sapienza clash audit; the full Mutiny's subtree deletes
 python3 -I tools/rpkg/test_rpkg.py  # the package and binary readers the Gluttony checks use
 python3 -I tools/landslide/test_variant_audit.py  # the every-map clash audit's checks (variant_audit.py)
 python3 -I tools/landslide/test_spot_fix.py  # the spot fixes' bricks, their checks and specs (spot_fix.py)

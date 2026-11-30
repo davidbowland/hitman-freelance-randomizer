@@ -60,6 +60,7 @@ import gluttony_spec  # noqa: E402
 import icon_spec  # noqa: E402
 import landslide_spec  # noqa: E402
 import marrakesh_spec  # noqa: E402
+import mutiny_spec  # noqa: E402
 import navp  # noqa: E402
 import patientzero_spec  # noqa: E402
 import placement as pl  # noqa: E402
@@ -70,10 +71,10 @@ import spotfix_spec  # noqa: E402
 # after, so the first two stay byte for byte what they were). The Marrakesh night is in its own package (partition 25).
 # The full Bad Boy is a layer on the full Icon (LAYER_OF: no bricks of its own, see build_layer), after it. The full
 # Patient Zero is in Hokkaido's package (partition 22). The full Entertainer, a layer on the Marrakesh night, comes
-# after them so the others keep their places, and the full Gluttony (a fix brick, in Chongqing's package, partition 6)
-# last.
+# after them so the others keep their places, the full Gluttony (a fix brick, in Chongqing's package, partition 6) and
+# the spot fixes after it, and the full Mutiny (Ambrose Island's package, partition 28) last.
 VARIANTS = [landslide_spec, author_spec, icon_spec, marrakesh_spec, badboy_spec, patientzero_spec, entertainer_spec,
-            gluttony_spec] + spotfix_spec.SPECS
+            gluttony_spec] + spotfix_spec.SPECS + [mutiny_spec]
 
 # What build_variant built, by variant name, for a layer on it (build_layer): its two bricks and the read-only bricks
 # its swap loads.
@@ -108,6 +109,19 @@ def src_names(spec):
 # acts, a start) needs navmesh floor within this in plan; an exit button (by a car door, a gate) within EXIT_FLOOR_M.
 KEPT_FLOOR_M = 1.5
 EXIT_FLOOR_M = 2.5
+
+# check_own_npcs: an NPC's start or act needs the variant's navmesh floor within OWN_NPC_FLOOR_M in plan (on the
+# start's island). Farther, up to KEPT_FLOOR_M, only where the base map's Freelancer navmesh is about as far too
+# (at most OWN_NPC_WORSE_M nearer than the variant's): a post IOI put off the navmesh for vanilla Freelancer (a guard
+# against a wall, a seat), which plays there. A place with the base navmesh's floor within OWN_NPC_FLOOR_M and the
+# variant's more than OWN_NPC_WORSE_M farther is ground the variant blocks off (The Mutiny's rocks on Freelancer's
+# Ambrose dig site), whatever the distance. Distances are measured in OWN_NPC_STEP_M rings.
+OWN_NPC_FLOOR_M = 0.5
+OWN_NPC_WORSE_M = 0.25
+OWN_NPC_STEP_M = 0.05
+# ... to floor this close in height (an act stands on its floor: placement.FLOOR_DZ; SNAP_DZ let a floor under a
+# terrace or a roof count).
+OWN_NPC_DZ = pl.FLOOR_DZ
 
 # A layer's act may stand next to a clue at least this far above it: the clue lies on a table (layer check).
 TABLE_CLUE_RISE_M = 0.4
@@ -421,13 +435,37 @@ def pool_brick(spec, brick):
     return brick
 
 
-def deleted_by(bricks):
-    """{(brick hash, entity id)} that the given read-only bricks delete (overrideDeletes)."""
+def deleted_by(bricks, subtree_of=None):
+    """{(brick hash, entity id)} that the given read-only bricks delete (overrideDeletes). subtree_of: {brick hash:
+    read-only Brick}: a delete into one of those bricks takes, with it, every entity logically under it in that brick
+    (the game deletes an entity's logical subtree, but not other bricks' entities filed under it: the comment over
+    kMeyerExits in src/core/VariantExits.cpp)."""
     out = set()
     for b in bricks:
         for r in b.tblu["overrideDeletes"]:
             out.add((b.scenes[r["externalSceneIndex"]], r["entityID"]))
+    for h, tb in sorted((subtree_of or {}).items()):
+        out |= {(h, e) for e in logical_subtree_ids(tb, [e for hh, e in out if hh == h])}
     return out
+
+
+def logical_subtree_ids(b, entity_ids):
+    """The entity ids of b logically under (and including) the given ones that b has (one pass over the tree, for big
+    bricks: Brick.subtree walks the whole brick for each entity)."""
+    ids = b.ids()
+    index = {e: i for i, e in enumerate(ids)}
+    kids = {}
+    for i, e in enumerate(b.tblu["subEntities"]):
+        lp = e["logicalParent"]
+        if lp["externalSceneIndex"] < 0 and lp["entityIndex"] >= 0:
+            kids.setdefault(lp["entityIndex"], []).append(i)
+    seen, todo = set(), [index[e] for e in entity_ids if e in index]
+    while todo:
+        i = todo.pop()
+        if i not in seen:
+            seen.add(i)
+            todo += kids.get(i, [])
+    return {ids[i] for i in seen}
 
 
 def type_leaf(b, i):
@@ -707,6 +745,23 @@ def build_mission(spec, mmb, override_rid, base_ids, pool_ids, reach, audit, del
         new_pool.append(be.ext_ref(b.scene_index(brick), eid))
     b.find_property(spec.SPAWN_TARGETS, "m_aActors")["value"]["$val"] = new_pool
 
+    # NPCs of the mission brick the variant has no place for (DELETE_MISSION: [(entity id, name, why)]), deleted together
+    # with their logical subtrees (their drama groups name each other), after the pool no longer names them.
+    gone_ids = [eid for eid, _, _ in getattr(spec, "DELETE_MISSION", [])]
+    if gone_ids:
+        for eid, name, _ in spec.DELETE_MISSION:
+            if b.entity_name(b.index_of(eid)) != name:
+                fail("%s %016x is \"%s\", not \"%s\"" % (src_names(spec)[0], eid, b.entity_name(b.index_of(eid)), name))
+            if any(r["externalSceneIndex"] < 0 and b.tblu["subEntities"][r["entityIndex"]]["entityId"] == eid
+                   for r in new_pool):
+                fail("DELETE_MISSION %016x \"%s\" is in the target pool" % (eid, name))
+        try:
+            gone = b.delete(gone_ids)
+        except be.BrickError as e:
+            fail(str(e))
+        for eid, name, why in spec.DELETE_MISSION:
+            audit.append("mission: deleted %016x %s (with %d entities in all): %s" % (eid, name, len(gone), why))
+
     # Exits the override brick deletes leave "Any exit used".
     for eid, why in sorted(getattr(spec, "DELETE_EXITS", {}).items()):
         k = b.scene_index(override_rid)
@@ -719,6 +774,12 @@ def build_mission(spec, mmb, override_rid, base_ids, pool_ids, reach, audit, del
 
     for eid in getattr(spec, "DELETE_EXITS", {}):
         k = b.scene_index(override_rid)
+        # The mission brick's own delete of an exit our override deletes anyway (mild Ambrose's deletes the helicopter
+        # exit, a showdown one) goes: it would name an entity that is no longer there.
+        own = [r for r in b.tblu["overrideDeletes"] if r["externalSceneIndex"] == k and r["entityID"] == eid]
+        if own:
+            b.tblu["overrideDeletes"] = [r for r in b.tblu["overrideDeletes"] if r not in own]
+            audit.append("mission: no longer deletes the exit %016x itself (our override deletes it)" % eid)
         left = [owner for owner, _, r in b.all_refs() if r["externalSceneIndex"] == k and r["entityID"] == eid]
         if left:
             fail("the mission brick still names the deleted exit %016x: %s" % (eid, left))
@@ -754,6 +815,245 @@ def build_mission(spec, mmb, override_rid, base_ids, pool_ids, reach, audit, del
     b.validate()
     return b
 
+
+def floor_distance(mesh, pos, radius=KEPT_FLOOR_M):
+    """(distance in plan to the nearest navmesh floor of mesh within radius at pos's level (OWN_NPC_DZ up and
+    down), in OWN_NPC_STEP_M rings, or None when there is none; that floor's island)."""
+    hit = mesh.snap(pos, min_clear=0.0, radius=radius, step=OWN_NPC_STEP_M, up=OWN_NPC_DZ, down=OWN_NPC_DZ)
+    if hit is None:
+        return None, None
+    return hit[3], hit[1].island
+
+
+def own_npc_placement(spec, base, placement, meshes):
+    """check_own_npcs' judge of the variant's navmesh: the spec's placement when it read NAVMESH, else one on the crate
+    check's (crate_meshes: CRATE_NAVMESH, the full Landslide's, which moves no spot by the navmesh) with the default
+    start's island; None when neither navmesh is read."""
+    if placement is not None and placement.checked:
+        return placement
+    if meshes is None:
+        return None
+    home = World(base.temp).pos(base.index_of(spec.DEFAULT_HERO_SPAWN))
+    try:
+        return pl.Placement(meshes[0], home, [])
+    except pl.PlacementError as e:
+        fail("%s: %s" % (spec.NAME, e))
+
+
+def own_npc_problem(vd, fd, clashes=()):
+    """Why an NPC's start or act fails check_own_npcs, or None. vd: the variant's floor distance (None: none within
+    KEPT_FLOOR_M on the start's island); fd: the base map's Freelancer navmesh's (None: none within KEPT_FLOOR_M;
+    "unread": no base navmesh, so no vanilla allowance and no blocked-ground test); clashes: landslide_audit clash
+    lines of the variant's solid props and blockers on the place."""
+    if clashes:
+        return "the variant's solid content on it: %s" % "; ".join(clashes)
+    if vd is None:
+        return "no navmesh floor within %.1f m in plan on the start's island" % KEPT_FLOOR_M
+    if fd != "unread" and fd is not None and fd <= OWN_NPC_FLOOR_M and vd - fd > OWN_NPC_WORSE_M:
+        return "on the base navmesh (floor %.2f m away) but the variant's floor is %.2f m away: ground the variant " \
+               "blocks off" % (fd, vd)
+    if vd > OWN_NPC_FLOOR_M:
+        if fd == "unread":
+            return "the variant's floor is %.2f m away (at most %.2f m; the base navmesh is not read, so no vanilla " \
+                   "post allowance)" % (vd, OWN_NPC_FLOOR_M)
+        if fd is not None and vd - fd > OWN_NPC_WORSE_M:
+            return "the variant's floor is %.2f m away (at most %.2f m, or within %.2f m of the base navmesh's %.2f m)" \
+                   % (vd, OWN_NPC_FLOOR_M, OWN_NPC_WORSE_M, fd)
+    return None
+
+
+def check_own_npcs(spec, bricks, names, placement, audit, base_mesh=None, props=None):
+    """Every full variant (Freelancer's bricks on another scene): every npcactor of our built bricks that starts
+    enabled, or that the target pool names, must have its start and every act it plays on the variant's navmesh
+    (placement: a placement.Placement with it; own_npc_placement). Freelancer's Ambrose guards stood inside The
+    Mutiny's cliffs and rocks and walked out of them (2026-11-28, twice). Each place (own_npc_problem):
+    - the variant's floor within OWN_NPC_FLOOR_M in plan on the start's island; farther (up to KEPT_FLOOR_M) only when
+      base_mesh (the base map's Freelancer navmesh, spec.FREELANCER_NAVMESH) is about as far too: a vanilla post;
+    - not on ground the variant blocks off: the base navmesh's floor within OWN_NPC_FLOOR_M and the variant's more
+      than OWN_NPC_WORSE_M farther (skipped, with a note, without base_mesh);
+    - no solid prop or blocker of the variant's scene (what Freelancer's scene does not have) on it: props(places) ->
+      {description: [clash lines]} (npc_prop_check, landslide_audit.audit's tests; None: not checked, with a note).
+    A place listed in spec.OWN_NPC_ALLOWANCES ({(NPC entity id, place entity id): why}; the start's place id is the
+    NPC's) is reported and passes; an allowance that names no failing place stops the build too. Start-disabled NPCs
+    out of the pool never spawn (a dedicated target only does when the pool picks it, and the target pool swap only
+    takes NPCs that are up) and are only counted: a dedicated target that fails goes to DROP_LOCAL_TARGETS, and one
+    kept in the pool despite a failing place needs its allowance."""
+    if placement is None or not placement.checked:
+        return
+    allow = dict(getattr(spec, "OWN_NPC_ALLOWANCES", {}))
+    used = set()
+    problems = []
+    if base_mesh is None:
+        audit.append("npcs: NOTE: the base map's Freelancer navmesh is not read (spec.FREELANCER_NAVMESH): no "
+                     "blocked-ground test, and every place needs %s's floor within %.2f m" %
+                     (spec.DISPLAY, OWN_NPC_FLOOR_M))
+    if props is None:
+        audit.append("npcs: NOTE: the NPCs' places are not checked against %s's solid props and blockers (no "
+                     "FREELANCER_SCENE, or its bricks are not read)" % spec.DISPLAY)
+    for b in bricks:
+        w = World(b.temp)
+        P = w.P
+        ids = [e["entityId"] for e in b.tblu["subEntities"]]
+        pooled = set()
+        if spec.SPAWN_TARGETS in b.ids():
+            pooled = {r["entityIndex"] for r in b.get(spec.SPAWN_TARGETS, "m_aActors") if r["externalSceneIndex"] < 0}
+        role_actor = {i: P[i]["m_rActorProvider"]["entityIndex"] for i in range(len(P))
+                      if be.is_ref(P[i].get("m_rActorProvider")) and P[i]["m_rActorProvider"]["externalSceneIndex"] < 0}
+        acts = {}
+        for j in range(len(P)):
+            a = P[j].get("m_pActor")
+            if be.is_ref(a) and a["externalSceneIndex"] < 0:
+                k = role_actor.get(a["entityIndex"], a["entityIndex"])
+                acts.setdefault(k, []).append(j)
+        checked = skipped = 0
+        places = []  # (description, position, NPC index, place index)
+        for i, e in enumerate(b.temp["subEntities"]):
+            if "npcactor" not in names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "").lower():
+                continue
+            if P[i].get("m_bStartEnabled") is False and i not in pooled:
+                skipped += 1
+                continue
+            checked += 1
+            for j in [i] + acts.get(i, []):
+                pos = w.pos(j)
+                if pos is None:
+                    fail("%s %s has no world position" % (b.name, b.describe(j)))
+                what = "start" if j == i else "act %s" % b.describe(j)
+                places.append(("%s's NPC %s \"%s\" %s" % (b.name, b.describe(i), P[i].get("m_sActorName"), what),
+                               pos, i, j))
+        clashes = props([(d, q) for d, q, _, _ in places]) if props is not None and places else {}
+        worst = 0.0
+        for desc, pos, i, j in places:
+            vd, island = floor_distance(placement.mesh, pos)
+            if vd is not None and island != placement.home_island:
+                vd = None
+            fd = floor_distance(base_mesh, pos)[0] if base_mesh is not None else "unread"
+            why = own_npc_problem(vd, fd, clashes.get(desc, ()))
+            shown = "%s %s: %s's floor %s, the base navmesh's %s" % (
+                desc, pl.fmt(pos), spec.DISPLAY, "none" if vd is None else "%.2f m" % vd,
+                fd if fd == "unread" else "none" if fd is None else "%.2f m" % fd)
+            key = (ids[i], ids[j])
+            if why is not None and key in allow:
+                used.add(key)
+                audit.append("npcs: ALLOWED %s: %s (OWN_NPC_ALLOWANCES: %s)" % (shown, why, allow[key]))
+            elif why is not None:
+                problems.append("%s: %s" % (shown, why))
+            else:
+                worst = max(worst, vd)
+                audit.append("npcs: %s" % shown)
+        audit.append("npcs: %s: %d NPCs that start enabled or are in the pool stand and play every act on %s's "
+                     "navmesh (%d places, the farthest passing %.2f m from its floor); %d start disabled out of the "
+                     "pool (never spawned)" % (b.name, checked, spec.DISPLAY, len(places), worst, skipped))
+    for key in sorted(set(allow) - used):
+        problems.append("OWN_NPC_ALLOWANCES (%016x, %016x) names no failing place: %s" % (key + (allow[key],)))
+    if problems:
+        fail("%s: %d NPC places fail the own-NPC check (check_own_npcs):\n  %s" % (
+            spec.DISPLAY, len(problems), "\n  ".join(problems)))
+
+
+READ_BRICKS = {}  # TEMP hash -> a vanilla brick read by landslide_audit.read_brick (None: not read), once per run
+
+
+def read_scene_bricks(args, newest, closure, first=()):
+    """({TEMP hash: brick} in load order (first's first), [TEMP hashes not read]) of a scene's bricks, read from --json,
+    else from the binaries in --bin and --navp (READ_BRICKS caches them)."""
+    import landslide_audit as la  # landslide_audit imports this module
+    bins = list(args.bin or []) + list(args.navp or [])
+    out, unread = {}, []
+    for h in sorted(closure, key=lambda x: (x not in first, x)):
+        if h not in READ_BRICKS:
+            READ_BRICKS[h] = la.read_brick(h, newest, args.json, bins)
+        if READ_BRICKS[h] is None:
+            unread.append(h)
+        else:
+            out[h] = READ_BRICKS[h]
+    return out, unread
+
+
+def closure_scenes_of(spec, args, newest):
+    return json_scenes(args, newest) if getattr(spec, "CLOSURE_BY_SCENES", False) else None
+
+
+def variant_scene(spec, args, newest, names, ours, extra=()):
+    """(landslide_audit.Scene, [TEMP hashes not read]) of the variant's scene under the swap: spec.SCENE, our built
+    bricks (ours: {TEMP hash: brick}, loaded last) and their external scenes, and extra (a layer's bricks)."""
+    import landslide_audit as la  # landslide_audit imports this module
+    vstart = [spec.SCENE] + sorted({h for b in ours.values() for h in b.scenes if h not in ours}) + list(extra)
+    vb, unread = read_scene_bricks(args, newest, scene_closure(newest, names, vstart,
+                                                               closure_scenes_of(spec, args, newest)), [spec.SCENE])
+    for h, b in ours.items():
+        b.hash = h
+    vb.update(ours)
+    return la.Scene(vb), unread
+
+
+def pool_keys(scene, mission_hash, spawn_targets):
+    """{(brick, index)} of the actors the target pool (our mission brick's spawn_targets m_aActors) names."""
+    b = scene.B[mission_hash]
+    if spawn_targets not in b.ids():
+        return set()
+    out = set()
+    for r in b.get(spawn_targets, "m_aActors"):
+        k = scene.resolve(mission_hash, r)
+        if k is not None:
+            out.add(k)
+    return out
+
+
+def check_start_company(name, display, scene, names, pooled, allowances, audit, label=""):
+    """landslide_audit.start_company_check on a variant's whole scene; stops the build on a finding not in allowances
+    (the spec's START_COMPANY_ALLOWANCES) or an allowance that names none."""
+    import landslide_audit as la  # landslide_audit imports this module
+    lines, problems, _ = la.start_company_check(scene, names, pooled, allowances, label)
+    audit += lines
+    if problems:
+        fail_company(display, la, problems)
+
+
+def fail_company(display, la, problems):
+    fail("%s: %d starts with an NPC on them (the start-company check, landslide_audit.start_company: an NPC up at load "
+         "or pooled within %.1f m of the start, %.1f m in a trespassing area; move the NPC's act or the start, delete "
+         "the start, or list it in START_COMPANY_ALLOWANCES with why):\n  %s" % (
+             display, len(problems), la.START_NPC_M, la.START_TRESPASS_NPC_M, "\n  ".join(problems)))
+
+
+def npc_prop_check(spec, args, newest, names, ours, vmesh, fmesh, audit, extra=()):
+    """check_own_npcs' props: a function of NPC places [(description, position)] -> {description: [clash lines]}:
+    landslide_audit.audit's tests (a solid prop's origin within CLASH_M, a collision box or capsule that holds the
+    place, NPC-only ones included, and, where the variant's navmesh lost the base navmesh's floor under the place, a
+    prop within NAV_CLASH_M) against what the variant's scene places and Freelancer's scene does not
+    (landslide_audit.new_content). Freelancer's scene: spec.FREELANCER_SCENE with the source mission brick; the
+    variant's: spec.SCENE, our bricks' external scenes and extra (a layer's bricks, TEMP hashes). ours: {TEMP hash: our
+    built brick}. Every full variant names its FREELANCER_SCENE (the build stops otherwise); a brick of either scene
+    that is not read is listed in the audit and its entities are not checked."""
+    if not getattr(spec, "FREELANCER_SCENE", None):
+        fail("%s: no FREELANCER_SCENE (the contract's Freelancer scene, for the own-NPC check's prop test)" % spec.NAME)
+    import landslide_audit as la  # landslide_audit imports this module
+    fstart = [spec.FREELANCER_SCENE, src_mission(spec)[0]]
+    fb, funread = read_scene_bricks(args, newest, scene_closure(newest, names, fstart, closure_scenes_of(spec, args,
+                                                                                                         newest)),
+                                    fstart)
+    scene, vunread = variant_scene(spec, args, newest, names, ours, extra)
+    unread = sorted(set(funread) | set(vunread))
+    if unread:
+        audit.append("npcs: not read for the prop check (their entities are not checked; the same in both scenes): "
+                     "%s" % ", ".join("%s (%016X)" % (gp_name(h), h) for h in unread))
+    base = la.Scene(fb)
+    content = la.new_content(scene, base, names, set(ours))
+    audit.append("npcs: %d entities %s's scene%s places that Freelancer's (%s) does not, against the NPCs' places" %
+                 (len(content), spec.DISPLAY, " with %s" % ", ".join(gp_name(h) for h in extra) if extra else "",
+                  gp_name(spec.FREELANCER_SCENE)))
+    accepted = getattr(spec, "CLASH_ACCEPTED", {})
+
+    def judge(places):
+        lost = {d for d, gone, _ in la.navmesh_notes(places, fmesh, vmesh) if gone} if fmesh is not None else set()
+        out = {}
+        for d, q in places:
+            clashes, _ = la.audit(scene, content, [(d, q)], accepted, lost & {d}, npcs=True)
+            if clashes:
+                out[d] = [c[len(d) + 2:] if c.startswith(d + ": ") else c for c in clashes]
+        return out
+    return judge
 
 def base_override_transform(spec, base, scene, eid):
     """The base brick's m_mTransform property override on (scene, eid), as a world matrix: exactly one."""
@@ -931,6 +1231,15 @@ def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blocker
         if kind == "entity":
             if place_scene != base_hash(base):
                 fail("an exit's place must be an entity of %s" % base.name)
+            # Neither the place nor its sequence may be gone with another loaded brick's delete (The Mutiny's three
+            # extra bricks), nor with our own delete of the base's exit (its logical subtree).
+            own_gone = logical_subtree_ids(base, [mid for mid, _ in spec.DELETE_BASE_EXITS])
+            for what, h, x in (("place", place_scene, place), ("sequence", seq_scene, seq)):
+                if (h, x) in deleted:
+                    fail("the exit %s %016X:%016x is deleted by a brick the swap loads" % (what, h, x))
+            for h, x in [(seq_scene, seq)] + [t for _, t, _ in move.get("extra", [])]:
+                if h == base_hash(base) and x in own_gone:
+                    fail("the exit's %016x is under a base exit our override deletes (DELETE_BASE_EXITS)" % x)
             pw = World(base.temp)
             mw_i = base.index_of(place)
             m = pw.world(mw_i)
@@ -1012,7 +1321,7 @@ def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blocker
     left = set(spec.EXIT_MOVES) | set(spec.UNMOVED_EXITS) | set(getattr(spec, "DELETE_EXITS", {}))
     buttons = {e["entityId"] for i, e in enumerate(b.tblu["subEntities"])
                if any(t in NAMES.get(b.temp_refs[b.temp["subEntities"][i]["entityTypeResourceIndex"]][1], "")
-                      for t in ("exit_evergreen_pushbutton", "exit_evergreen_usekey"))}
+                      for t in ("exit_evergreen_pushbutton", "exit_evergreen_usekey", "exit_evergreen_useitem"))}
     if buttons != left:
         fail("%s's exits %s are not the spec's %s" %
              (src_names(spec)[1], sorted("%016x" % x for x in buttons), sorted("%016x" % x for x in left)))
@@ -1042,6 +1351,7 @@ def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blocker
         b.add_override_delete(base_hash(base), mid)
         audit.append("override: deletes %s's %s" % (gp_name(base_hash(base)), base.describe(i)))
     apply_property_overrides(spec, b, scene_brick or (lambda h: base if h == base_hash(base) else None), audit)
+    apply_hero_spawn_overrides(spec, b, base, audit)
     for eid, move in sorted(spec.EXIT_MOVES.items()):
         kind, place_scene, place = move["place"]
         if kind == "override" and not any(
@@ -1062,8 +1372,12 @@ def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blocker
             audit.append("override: deletes %s's %s%s: %s" % (src.name, src.describe(i),
                                                                 " (and its %d property overrides)" % n if n else "",
                                                                 why))
+    apply_hero_spawn_moves(spec, b, spawn_bricks, audit)
 
     delete_scene_props(spec, b, base, scene_brick, audit)
+    delete_scene_subtrees(spec, b, base, scene_brick, audit)
+    if getattr(spec, "DROP_INERT_OVERRIDES", False):
+        drop_inert_overrides(spec, b, deleted, audit)
 
     # What our copy still says about entities a loaded brick deletes (deletes, overrides: inert there).
     inert = sum(1 for owner, _, r in b.all_refs() if r["externalSceneIndex"] >= 0 and
@@ -1120,13 +1434,205 @@ def delete_scene_props(spec, b, base, scene_brick, audit):
             audit.append("override: deletes %s's %s: %s" % (src.name, src.describe(i), why))
 
 
+def apply_hero_spawn_overrides(spec, b, base, audit):
+    """The spec's HERO_SPAWN_OVERRIDES [(scene, entity id, name, property, type, value, why)] on our override b: property
+    overrides of the base brick's hero spawns (The Mutiny makes grog's Alternative start the default, as IOI's
+    scene_rambutan_level2 does). Each owner must be a hero spawn of the base brick of that name, its property a plain
+    value, not overridden yet."""
+    for scene, eid, name, prop, typ, value, why in getattr(spec, "HERO_SPAWN_OVERRIDES", []):
+        if scene != base_hash(base):
+            fail("HERO_SPAWN_OVERRIDES: %016X is not the base brick %s" % (scene, base.name))
+        try:
+            i = base.index_of(eid)
+        except be.BrickError as e:
+            fail("HERO_SPAWN_OVERRIDES: %s" % e)
+        if base.entity_name(i) != name:
+            fail("%s %016x is \"%s\", not \"%s\"" % (base.name, eid, base.entity_name(i), name))
+        if base.temp_refs[base.temp["subEntities"][i]["entityTypeResourceIndex"]][1] != spec.HERO_SPAWN_TYPE:
+            fail("HERO_SPAWN_OVERRIDES: %s is not a hero spawn" % base.describe(i))
+        was = props(base.temp["subEntities"][i]).get(prop)
+        try:
+            b.add_property_override((scene, eid), prop, typ, value)
+        except be.BrickError as e:
+            fail(str(e))
+        audit.append("override: %s's %s.%s (was %r) -> %r: %s" % (base.name, base.describe(i), prop, was, value, why))
+
+
+def hero_spawn_move_matrix(m, pos, yaw):
+    """The world SMatrix43 of a moved start: its translation pos, its rotation m's (the vanilla one) or, with yaw in
+    degrees (its local X from world X, placement.yaw_of), a level turn; float32 values (they survive the TEMP)."""
+    out = copy.deepcopy(m)
+    out["Trans"] = {"x": be.f32(pos[0]), "y": be.f32(pos[1]), "z": be.f32(pos[2])}
+    if yaw is not None:
+        c, s = be.f32(math.cos(math.radians(yaw))), be.f32(math.sin(math.radians(yaw)))
+        out["XAxis"] = {"x": c, "y": s, "z": 0.0}
+        out["YAxis"] = {"x": be.f32(-s), "y": c, "z": 0.0}
+        out["ZAxis"] = {"x": 0.0, "y": 0.0, "z": 1.0}
+    return out
+
+
+def apply_hero_spawn_moves(spec, b, spawn_bricks, audit):
+    """The spec's MOVE_HERO_SPAWNS ({brick TEMP hash: [(entity id, name, (x, y, z), yaw or None, why)]}): starts of a
+    loaded brick that stay but stand somewhere else, by an m_mTransform property override in our override b (loaded
+    after the brick: the game and every check here take its place). The start must be a hero spawn of that name with a
+    world transform (no parent, or its brick's root) and no override of its m_mTransform yet; yaw None keeps its
+    rotation. Every hero spawn sequence director of the brick that names it (m_rSpawner: its intro, a cut sequence
+    authored where the start was) must be deleted by our override (DELETE_HERO_SPAWNS), or the intro would play 47 at
+    the old place."""
+    deleted = {(b.scenes[r["externalSceneIndex"]], r["entityID"]) for r in b.tblu["overrideDeletes"]
+               if r["externalSceneIndex"] >= 0}
+    for h, items in sorted(getattr(spec, "MOVE_HERO_SPAWNS", {}).items()):
+        src = spawn_bricks.get(h)
+        if src is None:
+            fail("MOVE_HERO_SPAWNS: %016X (%s) is not read" % (h, gp_name(h)))
+        if h not in b.scenes:
+            fail("MOVE_HERO_SPAWNS: %s is not one of our override's external scenes" % gp_name(h))
+        for eid, name, pos, yaw, why in items:
+            try:
+                i = src.index_of(eid)
+            except be.BrickError as e:
+                fail("MOVE_HERO_SPAWNS: %s" % e)
+            if src.entity_name(i) != name:
+                fail("%s %016x is \"%s\", not \"%s\"" % (src.name, eid, src.entity_name(i), name))
+            if src.temp_refs[src.temp["subEntities"][i]["entityTypeResourceIndex"]][1] != spec.HERO_SPAWN_TYPE:
+                fail("MOVE_HERO_SPAWNS: %s %s is not a hero spawn" % (src.name, src.describe(i)))
+            if (h, eid) in deleted:
+                fail("MOVE_HERO_SPAWNS: our override deletes %s %s" % (src.name, src.describe(i)))
+            p = props(src.temp["subEntities"][i])
+            par = p.get("m_eidParent")
+            if par is not None and (par["externalSceneIndex"] >= 0 or
+                                    par["entityIndex"] not in (-1, src.temp["rootEntityIndex"])):
+                fail("MOVE_HERO_SPAWNS: %s %s hangs off another entity: its transform is not a world one" %
+                     (src.name, src.describe(i)))
+            if "m_mTransform" not in p:
+                fail("MOVE_HERO_SPAWNS: %s %s has no m_mTransform" % (src.name, src.describe(i)))
+            for j, e in enumerate(src.temp["subEntities"]):
+                sp = props(e).get("m_rSpawner")
+                if be.is_ref(sp) and sp["externalSceneIndex"] < 0 and sp["entityIndex"] == i and \
+                        (h, src.tblu["subEntities"][j]["entityId"]) not in deleted:
+                    fail("MOVE_HERO_SPAWNS: %s %s is the intro of the moved %s (played where the start was): delete "
+                         "it (DELETE_HERO_SPAWNS)" % (src.name, src.describe(j), name))
+            m = hero_spawn_move_matrix(p["m_mTransform"], pos, yaw)
+            try:
+                b.add_property_override((h, eid), "m_mTransform", "SMatrix43", m)
+            except be.BrickError as e:
+                fail("MOVE_HERO_SPAWNS: %s" % e)
+            old = p["m_mTransform"]["Trans"]
+            audit.append("override: moves %s's %s from (%.2f, %.2f, %.2f) to (%.2f, %.2f, %.2f)%s: %s" % (
+                src.name, src.describe(i), old["x"], old["y"], old["z"], pos[0], pos[1], pos[2],
+                "" if yaw is None else ", turned to yaw %.0f" % yaw, why))
+
+
+def delete_scene_subtrees(spec, b, base, scene_brick, audit):
+    """The spec's DELETE_SCENE_SUBTREES ({brick TEMP hash: [(entity id, name, why)]}): whole folders of a loaded
+    vanilla brick (The Mutiny's story, mission_grog's Mission_Grog), deleted by our override with everything logically
+    under them (only the listed ones go into overrideDeletes: the game takes the subtree). Each brick must be one of
+    OVERRIDE_SCENES and read. Refuses a name that is not the entity's, and anything outside the subtree that still
+    needs it: an entity of the brick placed on one (m_eidParent), a property, exposed entity or pin of the brick from
+    outside into it (a pin or pin override out of it goes with it), or a reference of the base, of a LOADED_BRICKS
+    brick or of our override into it."""
+    for h, items in sorted(getattr(spec, "DELETE_SCENE_SUBTREES", {}).items()):
+        if h not in spec.OVERRIDE_SCENES:
+            fail("DELETE_SCENE_SUBTREES: %s is not one of the override brick's scenes (OVERRIDE_SCENES)" % gp_name(h))
+        src = scene_brick(h) if scene_brick else None
+        if src is None:
+            fail("DELETE_SCENE_SUBTREES: %s (%016X) is not in --json: its deletes cannot be checked" % (gp_name(h), h))
+        for eid, name, why in items:
+            try:
+                i = src.index_of(eid)
+            except be.BrickError as e:
+                fail("DELETE_SCENE_SUBTREES: %s" % e)
+            if src.entity_name(i) != name:
+                fail("%s %016x is \"%s\", not \"%s\"" % (src.name, eid, src.entity_name(i), name))
+        gone_ids = logical_subtree_ids(src, [eid for eid, _, _ in items])
+        index = {e: i for i, e in enumerate(src.ids())}
+        gone = {index[e] for e in gone_ids}
+        problems = []
+        for j, e in enumerate(src.temp["subEntities"]):
+            par = props(e).get("m_eidParent")
+            if j not in gone and par and par["externalSceneIndex"] < 0 and par["entityIndex"] in gone:
+                problems.append("%s stands on %s" % (src.describe(j), src.describe(par["entityIndex"])))
+        for k in ("pinConnectionOverrides", "pinConnectionOverrideDeletes"):
+            for p in src.tblu[k]:
+                a, z = p["fromEntity"], p["toEntity"]
+                if a["externalSceneIndex"] < 0 and a["entityIndex"] in gone:
+                    continue  # out of the subtree: goes with it
+                if z["externalSceneIndex"] < 0 and z["entityIndex"] in gone:
+                    problems.append("%s %s -> %s" % (k, p["fromPinName"], src.describe(z["entityIndex"])))
+        pin_owned = {id(p[x]) for k in ("pinConnectionOverrides", "pinConnectionOverrideDeletes")
+                     for p in src.tblu[k] for x in ("fromEntity", "toEntity")}
+        owners_gone = {src.describe(k) for k in gone}
+        for owner, where, r in src.all_refs():
+            if id(r) in pin_owned or owner in owners_gone:
+                continue
+            if r["externalSceneIndex"] < 0 and r["entityIndex"] in gone:
+                problems.append("%s %s names %s" % (owner, where, src.describe(r["entityIndex"])))
+        for p in src.pins():
+            if p["fromID"] not in gone and p["toID"] in gone:
+                problems.append("pin %s.%s -> %s.%s" % (src.describe(p["fromID"]), p["fromPinName"],
+                                                        src.describe(p["toID"]), p["toPinName"]))
+        others = [base, b] + [x for x in (scene_brick(pair[0]) for pair in getattr(spec, "LOADED_BRICKS", []))
+                              if x is not None]
+        for other in others:
+            for owner, where, r in other.all_refs():
+                if r["externalSceneIndex"] >= 0 and other.scenes[r["externalSceneIndex"]] == h and \
+                        r["entityID"] in gone_ids and owner != "overrideDeletes":
+                    problems.append("%s %s %s names %s %016x" % (other.name, owner, where, src.name, r["entityID"]))
+        if problems:
+            fail("DELETE_SCENE_SUBTREES: %s: deleting %d entities leaves references to them:\n  %s" % (
+                src.name, len(gone), "\n  ".join(sorted(set(problems)))))
+        for eid, name, why in items:
+            b.add_override_delete(h, eid)
+            audit.append("override: deletes %s's %s and the %d entities under it: %s" % (
+                src.name, src.describe(src.index_of(eid)), len(logical_subtree_ids(src, [eid])) - 1, why))
+
+
+def drop_inert_overrides(spec, b, deleted, audit):
+    """DROP_INERT_OVERRIDES: our override's deletes, property overrides and pin connection overrides (and their
+    deletes) that name an entity a loaded brick deletes go (they act on nothing: The Mutiny's scenario_grog deletes
+    most of what override_poker tweaks). Refuses to drop one the spec itself asks for (HERO_SPAWN_OVERRIDES,
+    DELETE_HERO_SPAWNS): a start the game would not see."""
+    def gone(r):
+        return r["externalSceneIndex"] >= 0 and (b.scenes[r["externalSceneIndex"]], r["entityID"]) in deleted
+    own = {}
+    for scene, eid, name, prop, _, _, _ in getattr(spec, "HERO_SPAWN_OVERRIDES", []):
+        own.setdefault((scene, eid), []).append("HERO_SPAWN_OVERRIDES %016X:%016x %s.%s" % (scene, eid, name, prop))
+    for h, items in getattr(spec, "DELETE_HERO_SPAWNS", {}).items():
+        for eid, name, _ in items:
+            own.setdefault((h, eid), []).append("DELETE_HERO_SPAWNS %016X:%016x %s" % (h, eid, name))
+    for h, items in getattr(spec, "MOVE_HERO_SPAWNS", {}).items():
+        for eid, name, _, _, _ in items:
+            own.setdefault((h, eid), []).append("MOVE_HERO_SPAWNS %016X:%016x %s" % (h, eid, name))
+    hit =sorted({w for r in [d for d in b.tblu["overrideDeletes"] if gone(d)] +
+                  [p["propertyOwner"] for p in b.temp["propertyOverrides"] if gone(p["propertyOwner"])]
+                  for w in own.get((b.scenes[r["externalSceneIndex"]], r["entityID"]), [])})
+    if hit:
+        fail("DROP_INERT_OVERRIDES would drop the spec's own override(s), whose entity a loaded brick of %s deletes: "
+             "%s" % (spec.DISPLAY, "; ".join(hit)))
+    n = {}
+    before = len(b.tblu["overrideDeletes"])
+    b.tblu["overrideDeletes"] = [r for r in b.tblu["overrideDeletes"] if not gone(r)]
+    n["deletes"] = before - len(b.tblu["overrideDeletes"])
+    before = len(b.temp["propertyOverrides"])
+    b.temp["propertyOverrides"] = [p for p in b.temp["propertyOverrides"] if not gone(p["propertyOwner"])]
+    n["property overrides"] = before - len(b.temp["propertyOverrides"])
+    for k in ("pinConnectionOverrides", "pinConnectionOverrideDeletes"):
+        before = len(b.tblu[k])
+        b.tblu[k] = [p for p in b.tblu[k] if not (gone(p["fromEntity"]) or gone(p["toEntity"]))]
+        n[k] = before - len(b.tblu[k])
+    audit.append("override: dropped what names entities %s's bricks delete: %s" % (
+        spec.DISPLAY, ", ".join("%d %s" % (v, k) for k, v in n.items())))
+
+
 def base_hash(base):
     return base.temp_hash
 
 
-def scene_closure(newest, names, start):
+def scene_closure(newest, names, start, scenes_of=None):
     """TEMP hashes of every brick and entity that loads with the start ones, through the rpkg reference tables (a
-    brick's external scenes are its TEMP references named *.brick / *.entity)."""
+    brick's external scenes are its TEMP references named *.brick / *.entity). scenes_of(hash): the brick's own
+    external scenes (its TEMP's externalSceneTypeIndicesInResourceHeader) when it is read, else None; they count too,
+    so a brick missing from the name list (The Mutiny's look brick) is still found."""
     seen, todo = set(), list(start)
     while todo:
         h = todo.pop()
@@ -1140,7 +1646,32 @@ def scene_closure(newest, names, start):
             if newest.get(r, {}).get("type") == "TEMP" and \
                     (n.endswith(".brick].pc_entitytype") or n.endswith(".entity].pc_entitytype")):
                 todo.append(r)
+        for r in (scenes_of(h) if scenes_of else None) or []:
+            if newest.get(r, {}).get("type") == "TEMP":
+                todo.append(r)
     return seen
+
+
+def json_scenes(args, newest):
+    """A scenes_of for scene_closure: a brick's external scenes from its TEMP in --json, or in a --bin / --navp folder
+    (tools/rpkg/entity.py), or None when it is in neither."""
+    cache = {}
+
+    def scenes_of(h):
+        if h not in cache:
+            t = find_json(args.json, h, "TEMP")
+            if t is None:
+                for d in list(getattr(args, "bin", None) or []) + list(getattr(args, "navp", None) or []):
+                    hits = sorted(glob.glob(os.path.join(d, "*%016X.TEMP" % h)))
+                    if hits:
+                        with open(hits[0], "rb") as f:
+                            t = gluttony_audit.entity.read_temp(f.read(), hits[0])
+                        break
+            refs = newest.get(h, {}).get("refs", [])
+            cache[h] = None if t is None else [refs[i][1] for i in t["externalSceneTypeIndicesInResourceHeader"]
+                                               if i < len(refs)]
+        return cache[h]
+    return scenes_of
 
 
 def blocker_boxes(b, names, kind, world_folders, audit):
@@ -1252,11 +1783,12 @@ def check_hero_spawns(spec, args, newest, names, reach, mission, override, own, 
     deletes must be unreachable. A start that hangs off another brick's entity is placed through parents (Parents:
     the spec's PARENT_BRICKS); one whose parent brick is not read is not checked. Returns those: [description]."""
     default_set = {}
-    if base is not None:
-        for p in base.temp["propertyOverrides"]:
+    # The base brick's m_bDefaultHeroSpawn overrides, then our override's (HERO_SPAWN_OVERRIDES: it loads after).
+    for b in ([base] if base is not None else []) + [override]:
+        for p in b.temp["propertyOverrides"]:
             o = p["propertyOwner"]
             if o["externalSceneIndex"] >= 0 and p["propertyValue"]["nPropertyID"] == "m_bDefaultHeroSpawn":
-                default_set[(base.scenes[o["externalSceneIndex"]], o["entityID"])] = p["propertyValue"]["value"]["$val"]
+                default_set[(b.scenes[o["externalSceneIndex"]], o["entityID"])] = p["propertyValue"]["value"]["$val"]
     unplaced = []
     if names.get(spec.HERO_SPAWN_TYPE, "").find("/herospawn.entitytemplate].pc_entitytype") < 0:
         fail("%016X is not herospawn.entitytemplate in the name list" % spec.HERO_SPAWN_TYPE)
@@ -1264,7 +1796,8 @@ def check_hero_spawns(spec, args, newest, names, reach, mission, override, own, 
         if any(r == spec.HERO_SPAWN_TYPE for _, r in b.temp_refs):
             fail("%s has its own hero spawns, which the spec does not expect" % b.name)
     closure = scene_closure(newest, names, [spec.SCENE] +
-                            [h for h in mission.scenes + override.scenes if h not in own])
+                            [h for h in mission.scenes + override.scenes if h not in own],
+                            json_scenes(args, newest) if getattr(spec, "CLOSURE_BY_SCENES", False) else None)
     for h in spec.HERO_SPAWN_REQUIRED:
         if h not in closure:
             fail("%016X (%s) is not among the %d bricks the swap loads: the name list (--names) lacks brick names, or "
@@ -1272,17 +1805,22 @@ def check_hero_spawns(spec, args, newest, names, reach, mission, override, own, 
     for h in spec.HERO_SPAWN_FORBIDDEN:
         if h in closure:
             fail("%s loads under the swap: its starts in the closed mansion are back" % gp_name(h))
+    if getattr(spec, "CLOSURE_BY_SCENES", False):
+        audit.append("hero spawns: the closure (by external scenes too): %s" % ", ".join(
+            gp_name(h).rsplit(".", 1)[0] for h in sorted(closure)))
     audit.append("hero spawns: the swap loads %d bricks%s" % (len(closure), "; %s %s not among them" % (
         ", ".join(gp_name(h).rsplit(".", 1)[0] for h in spec.HERO_SPAWN_FORBIDDEN),
         "is" if len(spec.HERO_SPAWN_FORBIDDEN) == 1 else "are") if spec.HERO_SPAWN_FORBIDDEN else ""))
 
     deleted = {(override.scenes[r["externalSceneIndex"]], r["entityID"]) for r in override.tblu["overrideDeletes"]}
-    defaults, kept = [], 0
+    defaults, kept, moved_seen = [], 0, set()
     for h in sorted(closure):
         if not any(r == spec.HERO_SPAWN_TYPE for _, r in newest[h]["refs"]):
             continue
         b = json_brick(args, newest, h, "holds hero spawns")
         w = World(b.temp)
+        moved = moved_hero_spawns(spec, override, h, b, w)
+        moved_seen |= {(h, b.tblu["subEntities"][i]["entityId"]) for i in moved}
         for i, e in enumerate(b.temp["subEntities"]):
             if b.temp_refs[e["entityTypeResourceIndex"]][1] != spec.HERO_SPAWN_TYPE:
                 continue
@@ -1332,6 +1870,9 @@ def check_hero_spawns(spec, args, newest, names, reach, mission, override, own, 
             note = kept_floor(placement, "the start %s" % where, pos)
             if note:
                 where += " (navmesh %s)" % note
+            if i in moved:
+                where += " (moved by our override: MOVE_HERO_SPAWNS%s)" % start_front(spec, placement, where,
+                                                                                       pos, moved[i])
             if default_set.get((h, eid), props(e).get("m_bDefaultHeroSpawn")) is True:
                 defaults.append(eid)
             kept += 1
@@ -1346,10 +1887,57 @@ def check_hero_spawns(spec, args, newest, names, reach, mission, override, own, 
                if (h, eid) not in deleted]
     if missing:
         fail("DELETE_HERO_SPAWNS not applied: %s" % missing)
+    unmoved = [(h, eid) for h, items in getattr(spec, "MOVE_HERO_SPAWNS", {}).items() for eid, _, _, _, _ in items
+               if (h, eid) not in moved_seen]
+    if unmoved:
+        fail("MOVE_HERO_SPAWNS not checked (its brick is not among those the swap loads): %s" % unmoved)
     audit.append("hero spawns: %d left, checked against %d %s blockers; default %016x%s" %
                  (kept, len(blockers), spec.DISPLAY, spec.DEFAULT_HERO_SPAWN,
                   "; %d NOT CHECKED (parent brick not read)" % len(unplaced) if unplaced else ""))
     return unplaced
+
+
+# A moved start (MOVE_HERO_SPAWNS) must not face a wall: at least this much navmesh straight in front of 47 (his local
+# -Y, as an NPC's: placement.crate_room's lines). Lower than a supplier's SUPPLIER_FRONT_M: a start may stand on a
+# landing whose floor goes on down a stair (out of the lines' height window), not into a wall.
+START_FRONT_M = pl.CRATE_GOOD_M
+
+
+def moved_hero_spawns(spec, override, h, b, w):
+    """{entity index: yaw} of brick b's starts our override moves (MOVE_HERO_SPAWNS), whose m_mTransform override is
+    put into w (b's World, before any position is asked of it): the checks judge them at their new place."""
+    want = {eid: (name, pos) for eid, name, pos, _, _ in getattr(spec, "MOVE_HERO_SPAWNS", {}).get(h, [])}
+    if not want:
+        return {}
+    out = {}
+    for p in override.temp["propertyOverrides"]:
+        o = p["propertyOwner"]
+        if o["externalSceneIndex"] < 0 or override.scenes[o["externalSceneIndex"]] != h or \
+                o["entityID"] not in want or p["propertyValue"]["nPropertyID"] != "m_mTransform":
+            continue
+        i = b.index_of(o["entityID"])
+        m = p["propertyValue"]["value"]["$val"]
+        w.P[i] = dict(w.P[i], m_mTransform=m)
+        w.cache.clear()
+        out[i] = pl.yaw_of((m["XAxis"]["x"], m["XAxis"]["y"]))
+    missing = sorted(set(want) - {b.tblu["subEntities"][i]["entityId"] for i in out})
+    if missing:
+        fail("MOVE_HERO_SPAWNS: our override does not move %s" % ", ".join("%016x" % x for x in missing))
+    return out
+
+
+def start_front(spec, placement, where, pos, yaw):
+    """With a navmesh: ", N m of navmesh in front" of a moved start turned yaw, or the build stops (under
+    START_FRONT_M: it faces a wall; the message gives the other quarter turns)."""
+    if placement is None or not placement.checked:
+        return ", facing NOT CHECKED"
+    room = pl.crate_room(placement.mesh, pos, yaw)
+    if room < START_FRONT_M:
+        fail("the moved start %s faces (yaw %.0f) %.2f m of navmesh, under %.1f m: a wall; give it a yaw in "
+             "MOVE_HERO_SPAWNS (%s)" % (where, yaw, room, START_FRONT_M, ", ".join(
+                 "yaw %.0f: %.2f m" % ((yaw + d + 180.0) % 360.0 - 180.0, pl.crate_room(placement.mesh, pos, yaw + d))
+                 for d in (180.0, 90.0, -90.0))))
+    return ", yaw %.0f, %.2f m of navmesh in front" % (yaw, room)
 
 
 class Parents:
@@ -1578,7 +2166,7 @@ def read_navmesh(spec, newest, dirs, h, name, why):
     path = find_navp(dirs, h)
     if path is None:
         fail("%s: %s needs %016X.NAVP (%s, %d bytes in %s) in a --navp or --bin folder (%s); extract it "
-             "(landslide_audit.py --missing; build-landslide/audit/sapienza holds Sapienza's) and pass that folder" %
+             "(landslide_audit.py --missing; build-variants/audit/sapienza holds Sapienza's) and pass that folder" %
              (spec.NAME, why, h, name, newest[h]["final"], newest[h]["package"], ", ".join(dirs) or "none given"))
     with open(path, "rb") as f:
         data = f.read()
@@ -1792,8 +2380,21 @@ def build_variant(spec, args, newest, every, names, out):
     for pair, kind in spec.BLOCKER_BRICKS:
         blockers += blocker_boxes(json_brick(args, newest, pair[0], "has blockers"), names, kind, folders, audit)
     # What the loaded vanilla bricks delete: the base and the blocker bricks (each loaded by the swapped scene).
-    loaded_ro = [base] + [json_brick(args, newest, pair[0], "has blockers") for pair, _ in spec.BLOCKER_BRICKS]
-    deleted = deleted_by(loaded_ro)
+    # LOADED_BRICKS: more read-only bricks the scene loads whose deletes count (The Mutiny's look brick, audio brick and
+    # story brick); SUBTREE_BRICKS: the bricks whose logical subtrees a delete into them takes along.
+    loaded_ro = [base] + [json_brick(args, newest, pair[0], "has blockers") for pair, _ in spec.BLOCKER_BRICKS] + \
+        [json_brick(args, newest, pair[0], "is loaded by the scene") for pair in getattr(spec, "LOADED_BRICKS", [])]
+    subtree_of = {pair[0]: (base if pair[0] == spec.BASE[0] else
+                            json_brick(args, newest, pair[0], "takes subtree deletes"))
+                  for pair in getattr(spec, "SUBTREE_BRICKS", [])}
+    deleted = deleted_by(loaded_ro, subtree_of)
+    if subtree_of:
+        per = {}
+        for h, _ in deleted:
+            per[h] = per.get(h, 0) + 1
+        audit.append("deletes: %s's bricks delete %s (logical subtrees in %s included)" % (
+            spec.DISPLAY, ", ".join("%d in %s" % (n, gp_name(h)) for h, n in sorted(per.items())),
+            ", ".join(gp_name(h) for h in sorted(subtree_of))))
     checks = {}  # the manifest's notes on checks that did not run (a Deck read missing)
     if getattr(spec, "STORY_SWITCH", None):
         deleted |= story_switch(spec, args, newest, base, audit)
@@ -1805,9 +2406,13 @@ def build_variant(spec, args, newest, every, names, out):
 
     mission = build_mission(spec, mmb, hashes[(spec.OVERRIDE_PATH, "TEMP")], base_ids, pool_ids, reach, audit,
                             deleted, placement)
-    spawn_bricks = {spec.AGENCYMARKUP_LOCATION: brick("agencymarkup_location", (spec.AGENCYMARKUP_LOCATION,
-                                                                            spec.AGENCYMARKUP_LOCATION_TBLU),
-                                                      editable=False)}
+    if getattr(spec, "AGENCYMARKUP_LOCATION", None):
+        spawn_bricks = {spec.AGENCYMARKUP_LOCATION: brick("agencymarkup_location", (spec.AGENCYMARKUP_LOCATION,
+                                                                                spec.AGENCYMARKUP_LOCATION_TBLU),
+                                                          editable=False)}
+    else:  # no agencymarkup brick (Ambrose's starts are in its level brick): the bricks whose starts our override deletes
+        spawn_bricks = {h: json_brick(args, newest, h, "holds hero spawns our override deletes")
+                        for h in spec.DELETE_HERO_SPAWNS}
     read_scenes = {}
 
     def scene_brick(h):
@@ -1824,12 +2429,32 @@ def build_variant(spec, args, newest, every, names, out):
 
     override = build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blockers, sources, placement,
                               scene_brick)
-    check_crates(spec, override, crate_meshes(spec, args, newest, placement), audit)
+    meshes = crate_meshes(spec, args, newest, placement)
+    check_crates(spec, override, meshes, audit)
+    own = own_npc_placement(spec, base, placement, meshes)
+    fmesh = meshes[1] if meshes is not None else None
+    if own is None:
+        checks["ownNpcs"] = "not checked"
+        print("build_bricks: %s: WARNING: the own-NPC check did not run: %s's navmesh is not read (NAVMESH or "
+              "CRATE_NAVMESH in a --navp or --bin folder); nothing says our NPCs stand on its floor." %
+              (spec.NAME, spec.DISPLAY), file=sys.stderr)
+    else:
+        ours = {hashes[(spec.MISSION_PATH, "TEMP")]: mission, hashes[(spec.OVERRIDE_PATH, "TEMP")]: override}
+        check_own_npcs(spec, [mission, override], names, own, audit, fmesh,
+                       npc_prop_check(spec, args, newest, names, ours, own.mesh, fmesh, audit))
     parents = Parents(spec, args, newest)
     unplaced = check_hero_spawns(spec, args, newest, names, reach, mission, override, set(hashes.values()), blockers,
-                                 deleted_by([base]), audit, placement, base, parents)
+                                 deleted if subtree_of else deleted_by([base]), audit, placement, base, parents)
     if unplaced:
         checks["heroSpawns"] = "not checked: %s" % ", ".join(unplaced)
+    ours = {hashes[(spec.MISSION_PATH, "TEMP")]: mission, hashes[(spec.OVERRIDE_PATH, "TEMP")]: override}
+    company_scene, company_unread = variant_scene(spec, args, newest, names, ours)
+    if company_unread:
+        audit.append("starts: not read for the start-company check (their NPCs and starts are not checked): %s" %
+                     ", ".join("%s (%016X)" % (gp_name(h), h) for h in company_unread))
+    check_start_company(spec.NAME, spec.DISPLAY, company_scene, names,
+                        pool_keys(company_scene, hashes[(spec.MISSION_PATH, "TEMP")], spec.SPAWN_TARGETS),
+                        getattr(spec, "START_COMPANY_ALLOWANCES", {}), audit)
     if getattr(spec, "KEYCARD_DOORS", None):
         doors = keycard_doors(spec, args, newest, override, parents, audit)
         if doors:
@@ -1846,7 +2471,7 @@ def build_variant(spec, args, newest, every, names, out):
     override.set_blueprint(hashes[(spec.OVERRIDE_PATH, "TBLU")])
     BUILT[spec.NAME] = {"spec": spec, "mission": mission, "override": override, "loaded": loaded,
                         "mission_rid": hashes[(spec.MISSION_PATH, "TEMP")],
-                        "override_rid": hashes[(spec.OVERRIDE_PATH, "TEMP")]}
+                        "override_rid": hashes[(spec.OVERRIDE_PATH, "TEMP")], "own": own, "fmesh": fmesh}
 
     if rid("[%s].pc_entitytemplate" % spec.SCENE_PATH) != spec.SCENE:
         fail("%s's scene path %s is not %016X" % (spec.NAME, spec.SCENE_PATH, spec.SCENE))
@@ -2087,6 +2712,32 @@ def build_layer(spec, args, newest, names):
             continue
         layer = be.Brick(name, t, u, newest[temp]["refs"], newest[tblu]["refs"], editable=False)
         check_layer(spec, layer, built, names, audit)
+    if checked and built.get("own") is not None:
+        # The base's own-NPC check again with the layer's bricks in the scene: its props must not stand on our NPCs'
+        # places either (the base's pool and NPCs are the layer's).
+        view = type("LayerOwnNpcs", (), {"NAME": spec.NAME,
+                                         "DISPLAY": "%s (with %s)" % (base_spec.DISPLAY, spec.DISPLAY),
+                                         "SPAWN_TARGETS": base_spec.SPAWN_TARGETS,
+                                         "OWN_NPC_ALLOWANCES": getattr(base_spec, "OWN_NPC_ALLOWANCES", {})})
+        ours = {built["mission_rid"]: built["mission"], built["override_rid"]: built["override"]}
+        props = npc_prop_check(base_spec, args, newest, names, ours, built["own"].mesh, built["fmesh"], audit,
+                               [temp for _, temp, _ in spec.LAYER_BRICKS])
+        check_own_npcs(view, [built["mission"], built["override"]], names, built["own"], audit, built["fmesh"], props)
+    elif checked:
+        print("build_bricks: %s: WARNING: the own-NPC check did not run (%s's navmesh is not read)" %
+              (spec.NAME, base_spec.DISPLAY), file=sys.stderr)
+    if checked:
+        # The start-company check on the base's scene with the layer's bricks: their NPCs and starts count too. The
+        # base's allowances hold (the same starts and NPCs load), and the layer's own.
+        ours = {built["mission_rid"]: built["mission"], built["override_rid"]: built["override"]}
+        scene, unread = variant_scene(base_spec, args, newest, names, ours, [temp for _, temp, _ in spec.LAYER_BRICKS])
+        if unread:
+            audit.append("starts: not read for the start-company check (their NPCs and starts are not checked): %s" %
+                         ", ".join("%s (%016X)" % (gp_name(h), h) for h in unread))
+        check_start_company(spec.NAME, "%s (with %s)" % (base_spec.DISPLAY, spec.DISPLAY), scene, names,
+                            pool_keys(scene, built["mission_rid"], base_spec.SPAWN_TARGETS),
+                            {**getattr(base_spec, "START_COMPANY_ALLOWANCES", {}),
+                             **getattr(spec, "START_COMPANY_ALLOWANCES", {})}, audit)
     entry = {"name": spec.NAME, "display": spec.DISPLAY, "scene": spec.SCENE_PATH, "sceneRid": "%016X" % spec.SCENE,
              "partition": list(partition(spec)), "layerOf": spec.LAYER_OF, "layerBricks": layer_bricks,
              "swapBricks": [base_spec.MISSION_PATH] + [b["path"] for b in layer_bricks],
@@ -2147,7 +2798,7 @@ def spot_fix_scenes(spec, args, newest, names):
                 missing.append("%s (%016X)" % (gp_name(h), h))
         if missing:
             fail("%s %s: %d bricks of the scene are in no --bin folder (extract them: variant_audit.py --deck "
-                 "--bin build-landslide/audit/<map> does): %s" % (spec.NAME, label, len(missing), ", ".join(missing)))
+                 "--bin build-variants/audit/<map> does): %s" % (spec.NAME, label, len(missing), ", ".join(missing)))
 
         def read_navp(h):
             path = find_navp(list(args.bin or []) + list(args.navp or []), h)
@@ -2203,6 +2854,39 @@ def build_fix(spec, args, newest, every, names, out):
         _, before = gluttony_audit.audit(read, names)
         audit.append("audit: without the fix brick %d clashes in its %d scenes; with it none" % (
             len(before), len(spec.FREELANCER_SCENES)))
+        # The start-company check on each Freelancer scene with the layer and the fix brick's deletes, against the
+        # scene without them (as under Freelancer).
+        import landslide_audit as la  # it imports this module
+        pairs = dict(spec.READS)
+        company, company_used, company_allow = [], set(), getattr(spec, "START_COMPANY_ALLOWANCES", {})
+        checked = 0
+        for label, brick_names in spec.FREELANCER_SCENES:
+            want = [pairs[n][0] for n in brick_names + [spec.LAYER_NAME]]
+            if any(h not in newest for h in want):
+                audit.append("starts: %s: NOT CHECKED (a brick of the scene is in no mounted package)" % label)
+                continue
+            fl, unread = read_scene_bricks(args, newest, want[:-1], want[:-1])
+            var = dict(fl)
+            more, unread_layer = read_scene_bricks(args, newest, want[-1:])
+            if unread or unread_layer:
+                audit.append("starts: %s: NOT CHECKED (%s not read)" % (label, ", ".join(
+                    gp_name(h) for h in unread + unread_layer)))
+                continue
+            checked += 1
+            var.update(more)
+            lines, found, used = la.start_company_check(
+                la.Scene(var, {(h, eid) for h, eid, _, _ in spec.DELETES}), names, (), company_allow, "%s: " % label,
+                unused=False, base=la.Scene(fl))
+            audit += lines
+            company += found
+            company_used |= used
+        if checked:
+            company += [la.unused_allowance(k, company_allow[k]) for k in sorted(set(company_allow) - company_used)]
+        else:
+            print("build_bricks: %s: WARNING: the start-company check did not run (its scenes' bricks are not read)" %
+                  spec.NAME, file=sys.stderr)
+        if company:
+            fail_company(spec.DISPLAY, la, company)
 
     rid = gp.rid
     for suffix, h in zip(("pc_entitytype", "pc_entityblueprint"), spec.FIX_IDS):
@@ -2270,6 +2954,9 @@ def build_fix(spec, args, newest, every, names, out):
     if spot:
         b.hash = spec.FIX_IDS[0]
         problems = []
+        # The start-company check on each scene with the fix brick (every start and NPC of the scene: Freelancer's
+        # pool takes NPCs that are up, so no pool of its own).
+        company, company_used, company_allow = [], set(), getattr(spec, "START_COMPANY_ALLOWANCES", {})
         for label, bricks, fl, own, (nh, mesh, fmesh) in scenes:
             loaded = dict(bricks)
             loaded[spec.FIX_IDS[0]] = b
@@ -2280,8 +2967,16 @@ def build_fix(spec, args, newest, every, names, out):
                                                                                  len(mesh.areas)))
             audit += ["check " + line for line in lines]
             problems += found
+            lines, found, used = la.start_company_check(scene, names, (), company_allow, "%s: " % label, unused=False,
+                                                        base=freelancer)
+            audit += lines
+            company += found
+            company_used |= used
         if problems:
             fail("%s: the spot fix's checks:\n  %s" % (spec.NAME, "\n  ".join(problems)))
+        company += [la.unused_allowance(k, company_allow[k]) for k in sorted(set(company_allow) - company_used)]
+        if company:
+            fail_company(spec.DISPLAY, la, company)
         audit.append("check: %d moved, %d re-pointed, %d deleted; every check passes on %s" % (
             len(spec.MOVES), len(spec.REPOINTS), len(spec.DELETES), ", ".join(x[0] for x in scenes)))
     check_subset_types(spec.NAME, [b], [be.Brick(spec.FIX_SOURCE_NAME, src_temp, src_tblu, newest[src[0]]["refs"],
@@ -2337,7 +3032,7 @@ def main():
     ap.add_argument("--bin", action="append",
                     help="folder of extracted resources read in binary only (tools/rpkg/entity.py; repeatable): the "
                          "full Gluttony's bricks (gluttony_spec.READS), never converted to JSON; navmeshes are looked "
-                         "for here too (build-landslide/audit/sapienza: the Sapienza crate check's)")
+                         "for here too (build-variants/audit/sapienza: the Sapienza crate check's)")
     ap.add_argument("--navp", action="append",
                     help="folder searched for a spec's navmesh, *<HASH>.NAVP as extracted (repeatable; the full "
                          "Icon's; without it its spots are not navmesh-checked, with a warning; the crate check's "

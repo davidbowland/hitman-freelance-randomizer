@@ -62,6 +62,7 @@ enum class RecipeFailure {
     OutputSize,
     OutputHash,
     BaseNotBuildable, // a layer whose base failed; set by ResolveBuildable, never by ApplyRecipe
+    NoSourceHash,     // a fingerprint the tables record no size and hash for (tables older than the check)
 };
 
 // The failure's name, as the enumerator is spelled ("SourceHash"), and back
@@ -111,19 +112,27 @@ struct RecipeOutcome {
     uint64_t sourceRid = 0;
 };
 
-// A full variant's resources, and the key of the variant it is a layer on
-// (empty for none).
+// A full variant's resources, the key of the variant it is a layer on (empty
+// for none), and its fingerprints: the vanilla resources it was built against
+// (a layer's include its base's), each of which must still have the contents
+// the tables' source of that rid records (its size and hash) for the variant
+// to be built.
 struct RecipeVariant {
     std::string_view key;
     std::span<const uint64_t> resources;
     std::string_view layerOf;
+    std::span<const uint64_t> fingerprints;
 };
 
 // Each variant's state, in p_Variants' order: the first failure among its
-// resources (p_Resource gives each one's), else, for a layer, BaseNotBuildable
-// with the failing base's sourceRid, or with 0 when its base is not listed,
-// its key is shared by two variants, or the layers form a cycle.
+// resources (p_Resource gives each one's), else the first among its
+// fingerprints (p_Fingerprint gives each one's, by rid; without one, each is
+// NoSourceHash: never trusted unchecked), else, for a layer,
+// BaseNotBuildable with the failing base's sourceRid, or with 0 when its base
+// is not listed, its key is shared by two variants, or the layers form a
+// cycle.
 std::vector<RecipeOutcome> ResolveBuildable(std::span<const RecipeVariant> p_Variants,
-                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Resource);
+                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Resource,
+                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Fingerprint = {});
 
 } // namespace fr

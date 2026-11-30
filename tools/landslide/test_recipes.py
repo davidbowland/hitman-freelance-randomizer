@@ -155,5 +155,47 @@ class Recipes(unittest.TestCase):
             gp.make_recipes([(b"x" * 100, [["a", "nowhere"], []], 1)], self.sources)
 
 
+
+def fingerprinted(partition, *prints):
+    return {"partition": partition, "fingerprints": [(h, 100, "chunk%dpatch4.rpkg" % partition, n) for h, n in prints]}
+
+
+class FingerprintChecks(unittest.TestCase):
+    """Every fingerprint gets a kSources row (its size and hash), the copied sources' rows first."""
+
+    def test_the_ones_not_copied_from_each_once_in_first_appearance(self):
+        icon = fingerprinted(26, (0x1, "mission_copperhead.brick"), (0x2, "mission_copperhead.brick blueprint"),
+                             (0x3, "scene.entity"))
+        # A layer repeats its base's fingerprints and adds its own.
+        badboy = fingerprinted(26, (0x1, "mission_copperhead.brick"), (0x2, "mission_copperhead.brick blueprint"),
+                               (0x3, "scene.entity"), (0x4, "mission_caipirinha.brick"))
+        hokkaido = fingerprinted(22, (0x5, "_scene_flu.navp"), (0x3, "scene.entity"))
+        self.assertEqual(gp.fingerprint_checks([icon, badboy, hokkaido], {0x1}),
+                         [(0x2, 26, "mission_copperhead.brick blueprint"), (0x3, 26, "scene.entity"),
+                          (0x4, 26, "mission_caipirinha.brick"), (0x5, 22, "_scene_flu.navp")])
+
+    def test_together_with_the_copied_sources_they_cover_every_fingerprint(self):
+        variants = [fingerprinted(26, (0x10, "a"), (0x11, "b")), fingerprinted(25, (0x12, "c"), (0x10, "a"))]
+        copied = {0x11, 0x99}
+        checked = {h for h, _, _ in gp.fingerprint_checks(variants, copied)}
+        self.assertFalse(checked & copied)
+        self.assertEqual({h for v in variants for h, _, _, _ in v["fingerprints"]} - copied, checked)
+
+    def test_none_when_every_one_is_copied_from(self):
+        self.assertEqual(gp.fingerprint_checks([fingerprinted(26, (0x1, "a"))], {0x1}), [])
+        self.assertEqual(gp.fingerprint_checks([], set()), [])
+
+    def test_a_source_row_records_the_final_size_and_hash(self):
+        data = b"some brick bytes"
+        row = gp.source_row(0x00CAFC0C93568981, "TEMP", "scenario_rat.brick", data, "chunk6patch4.rpkg")
+        self.assertEqual(row, '    {0x00CAFC0C93568981ULL, "TEMP", "scenario_rat.brick", %du, 0x%016XULL, 6}, '
+                              '// chunk6patch4.rpkg' % (len(data), gp.fnv1a64(data)))
+        # One byte changed, same size: another hash, so the runtime check (fr::VerifyRecipeSource) tells.
+        other = gp.source_row(0x00CAFC0C93568981, "TEMP", "scenario_rat.brick", b"some brick bytez",
+                              "chunk6patch4.rpkg")
+        self.assertNotEqual(row, other)
+        self.assertIn(", 0}, // chunk0.rpkg", gp.source_row(0x1, "TBLU", "", b"x", "chunk0.rpkg"))
+
+
 if __name__ == "__main__":
     unittest.main()

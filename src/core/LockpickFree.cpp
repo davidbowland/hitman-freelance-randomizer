@@ -245,6 +245,17 @@ LockpickCarry HeroItemLedger::Carry(const std::function<bool(const Guid&)>& isLo
     return out;
 }
 
+std::vector<Guid> HeroItemLedger::Carried() const {
+    std::vector<Guid> out;
+
+    for (const auto& [id, e] : m_Items) {
+        if (e.own + e.given > 0)
+            out.push_back(id);
+    }
+
+    return out;
+}
+
 bool GrantListBlocks(bool givenThisScene, bool pushOrRemove, bool sameId) {
     return givenThisScene && pushOrRemove && sameId;
 }

@@ -12,10 +12,10 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
   `scripts/build-landslide-pkg.sh`.
 - `sparse_parts.py`: rebuilds byte ranges copied out of the Deck's packages (`<package>.<offset>.part` files) as
   sparse files of the packages' full sizes (sizes from the metadata cache), so `rpkg.py --cache` extracts every
-  resource lying wholly inside the ranges. `python3 -I tools/rpkg/sparse_parts.py --parts build-landslide/deckcopy/chunk0
-  --cache build-landslide/cache --out build-landslide/deckcopy/chunk0sparse`, then `rpkg.py extract --dir
-  build-landslide/deckcopy/chunk0sparse --dir build-landslide/deckcopy/chunk0 --chunks 0 --vanilla --cache
-  build-landslide/cache ...`.
+  resource lying wholly inside the ranges. `python3 -I tools/rpkg/sparse_parts.py --parts build-variants/deckcopy/chunk0
+  --cache build-variants/cache --out build-variants/deckcopy/chunk0sparse`, then `rpkg.py extract --dir
+  build-variants/deckcopy/chunk0sparse --dir build-variants/deckcopy/chunk0 --chunks 0 --vanilla --cache
+  build-variants/cache ...`.
 - `test_rpkg.py`: `python3 -I tools/rpkg/test_rpkg.py` (synthetic packages and resources; no game data).
 - `crate_poses.py`: where the game lays each item in a Freelancer supply crate and the selector box over it, from
   chunk0's crate option templates (`chunk0patch3` and `4` hold them all; `chunk0.rpkg` is not needed), and with
@@ -26,34 +26,34 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
   the bounding boxes of the PRIMs its `pro.repo` Runtime template's item art places; only the models the packages
   given hold, so add the sparse chunk0 copy and the cache). It also prints the tool slots' room (how long an item the
   game lays in a slot: `kCrateSlotLengthMeters`, the size rule in `JudgeCrateItemFit`).
-  `python3 -I tools/rpkg/crate_poses.py --dir build-landslide/deckcopy/chunk0 --dir build-landslide/deckcopy/chunk0sparse
-  --cache build-landslide/cache --names third_party/zhmtools/hash_list.txt --twins --boxes src/core/CrateItemBoxes.inc
+  `python3 -I tools/rpkg/crate_poses.py --dir build-variants/deckcopy/chunk0 --dir build-variants/deckcopy/chunk0sparse
+  --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --twins --boxes src/core/CrateItemBoxes.inc
   --sizes src/core/CrateItemSizes.inc`.
 - `level_items.py`: the items a supply crate may take from around the level (`crate_level_items`). `--inc
   src/core/NotPickupItems.inc` writes the items the player gets no pick-up for (pro.repo items whose runtime
   template is built on a poisonable item core, from the packages' reference tables, and those spawned with
   `EnablePickUpOnSpawn` false); `--walk` approximates the mod's level item walk map by map from the bricks (templates in chunk0.rpkg, which the Deck copy lacks, are counted, not read). It
   imports tools/landslide's `build_bricks`, `gen_package_inc` and `variant_audit` (read only). `python3 -I
-  tools/rpkg/level_items.py --deck build-landslide/deckcopy --cache build-landslide/cache --names
+  tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache --names
   third_party/zhmtools/hash_list.txt --inc src/core/NotPickupItems.inc --walk`.
 
 - `template_dump.py`: one entity template as text: each sub-entity's index, sub-entity id, name, type, parent and
   properties, the root's property aliases and exposed entities, and the pins (the source of the sick spot templates'
-  ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir build-landslide/deckcopy/chunk0 --dir
-  build-landslide/deckcopy/chunk0sparse --chunks 0 --cache build-landslide/cache --names
+  ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir build-variants/deckcopy/chunk0 --dir
+  build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache --names
   third_party/zhmtools/hash_list.txt 0098C7BD51E1C742`.
 - `entity_dump.py`: one entity template in full: every sub-entity with its type and property values, then its
   blueprint's pin connections and input/output pin forwardings (a template's pin names). The Deck copy of
   `chunk0.rpkg` is sparse, so most base blueprints are unreadable there: the TEMP is still printed, with its
-  references. `python3 -I tools/rpkg/entity_dump.py --deck build-landslide/deckcopy --chunks 0 --cache
-  build-landslide/cache --names third_party/zhmtools/hash_list.txt 00A824E80BF70DFE`.
+  references. `python3 -I tools/rpkg/entity_dump.py --deck build-variants/deckcopy --chunks 0 --cache
+  build-variants/cache --names third_party/zhmtools/hash_list.txt 00A824E80BF70DFE`.
 - `template_users.py`: the templates in the map chunks (whole on the Deck copy) that use a resource as a
   sub-entity, with the pins their blueprints wire into and out of it: how the game drives a template whose own
   blueprint is unreadable (`setpiecehelper_investigatecurious`: `EnablePerception`, `DisablePerception` in,
-  `OnInvestigated` out). `python3 -I tools/rpkg/template_users.py --deck build-landslide/deckcopy --cache
-  build-landslide/cache 00A824E80BF70DFE,00E8BB33DEDD9125` (`--chunks 0,...` adds chunk0 with its sparse rebuild).
+  `OnInvestigated` out). `python3 -I tools/rpkg/template_users.py --deck build-variants/deckcopy --cache
+  build-variants/cache 00A824E80BF70DFE,00E8BB33DEDD9125` (`--chunks 0,...` adds chunk0 with its sparse rebuild).
 
-Game files are IOI's: keep extracted resources and caches out of the repository (`build-landslide/` and `third_party/`
+Game files are IOI's: keep extracted resources and caches out of the repository (`build-variants/` and `third_party/`
 are gitignored).
 
 ## Commands

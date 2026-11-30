@@ -9,6 +9,7 @@
 #include <chrono>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <system_error>
 
@@ -74,7 +75,8 @@ const ChunkPackages& RuntimeIndexes::Chunk(int p_Chunk) {
     return m_Chunks.emplace(p_Chunk, std::move(s_Out)).first->second;
 }
 
-std::vector<uint16_t> PartitionSources(const RecipeTables& p_Tables, int p_Partition) {
+std::vector<uint16_t> PartitionSources(const RecipeTables& p_Tables, int p_Partition,
+                                       std::span<const fr::RecipeVariant> p_Variants) {
     std::vector<uint16_t> s_Out;
 
     for (const fr::RecipeResource& s_Resource : p_Tables.resources)
@@ -82,6 +84,12 @@ std::vector<uint16_t> PartitionSources(const RecipeTables& p_Tables, int p_Parti
             for (const uint16_t s_Index : s_Resource.sources)
                 if (s_Index < p_Tables.sources.size())
                     s_Out.push_back(s_Index);
+
+    for (const fr::RecipeVariant& s_Variant : p_Variants)
+        for (const uint64_t s_Rid : s_Variant.fingerprints)
+            for (size_t i = 0; i < p_Tables.sources.size() && i <= UINT16_MAX; ++i)
+                if (p_Tables.sources[i].rid == s_Rid)
+                    s_Out.push_back(static_cast<uint16_t>(i));
 
     std::sort(s_Out.begin(), s_Out.end());
     s_Out.erase(std::unique(s_Out.begin(), s_Out.end()), s_Out.end());
@@ -138,6 +146,13 @@ PartitionBuild BuildPartition(const RecipeTables& p_Tables, int p_Partition,
     PartitionBuild s_Out;
     std::map<uint64_t, Decoded> s_Decoded; // by rid, each read and checked once
     std::map<std::string, std::ifstream> s_Files;
+    std::set<uint64_t> s_Copied; // the sources the partition's recipes copy from (the rest are fingerprints only)
+
+    for (const fr::RecipeResource& s_Resource : p_Tables.resources)
+        if (s_Resource.partition == p_Partition)
+            for (const uint16_t s_Index : s_Resource.sources)
+                if (s_Index < p_Tables.sources.size())
+                    s_Copied.insert(p_Tables.sources[s_Index].rid);
 
     for (size_t i = 0; i < p_Sources.size() && i < p_Spots.size(); ++i) {
         const fr::RecipeSource& s_Source = p_Tables.sources[p_Sources[i]];
@@ -189,7 +204,7 @@ PartitionBuild BuildPartition(const RecipeTables& p_Tables, int p_Partition,
                       s_Spot.package + "'s copy changed (hash " + fr::Hex16(fr::Fnv1a64(*s_Bytes)) +
                           ", the recipe needs " + fr::Hex16(s_Source.hash) + ")",
                       false);
-        else
+        else if (s_Copied.contains(s_Source.rid))
             s_Entry.bytes = std::move(*s_Bytes);
     }
 
@@ -235,7 +250,17 @@ PartitionBuild BuildPartition(const RecipeTables& p_Tables, int p_Partition,
         return {s_Result.failure, s_Result.sourceRid};
     };
 
-    s_Out.variants = fr::ResolveBuildable(p_Variants, s_Rebuild);
+    // A fingerprint's contents as checked above.
+    const auto s_Fingerprint = [&](uint64_t p_Rid) -> fr::RecipeOutcome {
+        if (const auto s_It = s_Decoded.find(p_Rid); s_It != s_Decoded.end())
+            return {s_It->second.failure, s_It->second.failure == fr::RecipeFailure::None ? 0 : p_Rid};
+
+        const bool s_Recorded = std::any_of(p_Tables.sources.begin(), p_Tables.sources.end(),
+                                            [&](const fr::RecipeSource& p_S) { return p_S.rid == p_Rid; });
+        return {s_Recorded ? fr::RecipeFailure::SourceMissing : fr::RecipeFailure::NoSourceHash, p_Rid};
+    };
+
+    s_Out.variants = fr::ResolveBuildable(p_Variants, s_Rebuild, s_Fingerprint);
     s_Decoded.clear(); // every resource is rebuilt: the sources go before the package is built
 
     std::vector<PackageResource> s_Resources;
@@ -305,7 +330,7 @@ PartitionPlan PlanPartition(const RecipeTables& p_Tables, uint64_t p_TableHash, 
                             const fs::path& p_Own, std::span<const uint64_t> p_OwnRids,
                             std::span<const uint64_t> p_FormerRids) {
     PartitionPlan s_Plan;
-    s_Plan.sources = PartitionSources(p_Tables, p_Partition);
+    s_Plan.sources = PartitionSources(p_Tables, p_Partition, p_Variants);
     s_Plan.spots = LocateSources(p_Tables, s_Plan.sources, p_Indexes);
     s_Plan.sourceKey = fr::PackageSourceKey(p_TableHash, p_Variants, p_Version, s_Plan.spots);
     s_Plan.recipeKey = fr::PackageRecipeKey(p_TableHash, p_Variants, p_Version);

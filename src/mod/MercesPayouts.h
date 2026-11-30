@@ -66,6 +66,14 @@ public:
     // scene start scales with the new seed (the current scene keeps its amounts).
     void OnCampaignGenerated(int32_t p_Seed) noexcept;
 
+    // Game thread, at a campaign pick seen in the safehouse: p_MissionSeed is
+    // the seed the picked campaign's missions scale with (adopted and
+    // persisted). The loaded table, scaled at scene start with the seed known
+    // then, is scaled again with it (fr::PickRescaleSeed), remembered for the
+    // scene, and the overlay and the prestige wall's copies follow, so the
+    // safehouse shows what the first mission pays.
+    void OnCampaignPicked(int32_t p_MissionSeed) noexcept;
+
     // Render thread: the overlay's Payouts section (nothing before a scale
     // was planned in this scene).
     void DrawOverlay();
@@ -209,6 +217,10 @@ private:
     void LogInstances();
     void DropUntrustedInstances(size_t p_LearnedSize);
     void WriteTable(const std::string& p_Scene);
+    void Rescale(int32_t p_MissionSeed);
+    // The objectives' table entries (a prestige entry first), and the
+    // prestige objectives' vanilla bases when p_Bases is given.
+    std::map<int32_t, DisplayAmounts> TableAmounts(std::vector<fr::PrestigeBase>* p_Bases) const;
     std::optional<fr::SeedResolution> ScaleSeed(const std::string& p_Scene);
     void CheckLiveSeed(const char* p_Moment);
     std::optional<int32_t> Target(int32_t p_Base, const fr::TruncatedDraw& p_Roll, fr::PayoutKind p_Kind,
@@ -255,6 +267,7 @@ private:
     std::optional<double> m_SearchMs;  // the last table search's ms, until TakeSearchMs
     bool m_Armed = false;              // eLoading_AssetsLoaded (or the scene start) of this load was seen
     bool m_SceneHandled = false;       // the table was looked for in this load
+    std::string m_TableScene;          // the scene WriteTable ran for in this load ("" before)
     bool m_LateArmed = false;
     double m_LatePlay = 0.0;
     // The scale's seed: one per scene resource (a restart reuses it; forgotten

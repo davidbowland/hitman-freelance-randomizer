@@ -18,10 +18,13 @@
 // when the player chooses one, which can be minutes later, or in a later
 // session (the player quits at the selection screen). It then writes every
 // location of the campaign in one burst (~10 ms, the
-// ZEvergreenTerritoryDefinitionReceiverEntity signals). So
-// after a generation this walks the safehouse brick once per safehouse visit
-// (from 1 s after the generation or the visit's first frame update), reads
-// every definition and location, caches the slots' entities (the CPD int, the
+// ZEvergreenTerritoryDefinitionReceiverEntity signals). So the safehouse
+// brick (1.4M entities, 1-2 s) is walked once per safehouse scene, at
+// eLoading_SceneStarted while the loading screen is up (else, in play, 1 s
+// after a generation or the visit's first frame update), and kept until the
+// scene clears; a generation in play (Abort Campaign, the hardcore toggle)
+// reuses it. The walk reads every definition and location, caches the slots'
+// entities (the CPD int, the
 // board's mirror and the ValueInt_Changed between them; each mirror's slot is
 // told by its entity id, fr::ClientReqMirrorSlot, since
 // m_idsBonusRequirements is not in slot order) and then only re-reads those
@@ -77,6 +80,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class ZDynamicObject;
@@ -114,9 +118,10 @@ public:
     // this seed (empty or 0: unknown, nothing is planned).
     void OnCampaignGenerated(std::optional<int32_t> p_Seed) noexcept;
 
-    // Game thread, at each loading stage: the watch starts 1 s after
-    // eLoading_ScenePlaying (the generation fires before it).
-    void OnLoadingStage(ESceneLoadingStage p_Stage) noexcept;
+    // Game thread, at each loading stage: a safehouse scene's brick is walked
+    // at eLoading_SceneStarted (cached for the scene); the watch starts 1 s
+    // after eLoading_ScenePlaying (the generation fires before it).
+    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
 
     // Game thread, every frame update.
     void Tick() noexcept;
@@ -186,6 +191,15 @@ private:
         bool loggedGuardChange = false;
     };
 
+    // One safehouse scene's walk, kept until the scene clears: the Watch as
+    // the walk built it (entities and definitions; no values read) and the
+    // campaign entities ReadBooks reads. Each watch starts from a copy.
+    struct Walked {
+        Watch watch;
+        std::vector<std::pair<ZEntityType**, std::string>> campaign;
+        std::string when; // at loading or in play (logged)
+    };
+
     struct Pending {
         int32_t seed;
         bool thisVisit; // generated during the current safehouse visit
@@ -199,8 +213,14 @@ private:
         bool complete = false;     // every campaign location holds only allowed ids
     };
 
-    // Walks the safehouse brick into m_Watch; false when there is nothing to watch.
+    // Starts m_Watch from this scene's walk, walking the safehouse brick
+    // first when none is cached; false when there is nothing to watch.
     bool Walk(ZEntitySceneContext* p_Context);
+    // Walks the safehouse brick into m_Walked; false when there is nothing to watch.
+    bool WalkBrick(ZEntitySceneContext* p_Context, std::string_view p_When);
+    // m_Watch from m_Walked, with the values a watch starts from (the
+    // CPD_CrimeSectorName strings, the books) read now.
+    void StartWatch();
     // The campaign entities the walk found (entity, class): reads the books on
     // offer into m_Watch->books (fr::ReadClientReqBook on each book text
     // entity's properties).
@@ -264,7 +284,8 @@ private:
     bool m_CheckedThisVisit = false; // a check ran (or cannot run) this safehouse visit
     std::optional<Pending> m_Pending;
     std::optional<Watch> m_Watch;
-    std::set<int32_t> m_DoneSeeds; // generations handled this session
+    std::optional<Walked> m_Walked; // this safehouse scene's walk
+    std::set<int32_t> m_DoneSeeds;  // generations handled this session
     std::chrono::steady_clock::time_point m_NextWalk {};
     bool m_ScenePlaying = false; // eLoading_ScenePlaying seen since the last scene clear
     int m_WalksThisVisit = 0;    // walks (and failed reads) since the last scene clear

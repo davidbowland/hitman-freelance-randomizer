@@ -17,6 +17,7 @@
 #include "StockSteer.h"
 #include "StockSteerMath.h"
 #include "SupplierRules.h"
+#include "SupplierZone.h"
 
 // EntityFactory.h needs ZEntity.h (and through it ZObject.h) first.
 #include <Glacier/ZEntity.h>
@@ -43,6 +44,9 @@ constexpr size_t kMaxOptionMembers = 32;    // flag members kept per option
 constexpr size_t kMaxSelectorsRaw = 50'000; // selectors collected by the walk
 constexpr size_t kMaxSelectors = 64;        // selectors with options kept
 constexpr size_t kMaxChoices = 4'096;
+constexpr size_t kMaxHelpers = 64;      // supplier package helpers collected by the walk
+constexpr size_t kMaxBoxesRaw = 50'000; // box volumes collected by the walk
+constexpr std::string_view kBoxVolumeClass = "ZBoxVolumeEntity";
 
 template <size_t N>
 void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
@@ -335,6 +339,10 @@ const fr::PropKind& SupplierWalk::KindOf(const void* p_TypeId) {
 
 // --- Loading ---
 
+bool SupplierWalk::On() const {
+    return (m_Steer && m_Steer->On()) || (m_Zone && m_Zone->NeedsWalk());
+}
+
 void SupplierWalk::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
     if (On())
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
@@ -356,6 +364,9 @@ void SupplierWalk::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
     const std::string s_Scene =
         SceneOf(p_Context); // a full variant (Landslide, The Author) counts as its contract's scene
 
+    if (m_Zone && fr::IsMainMenuScene(p_Context->m_SceneInitParameters.m_SceneResource.ToStringView()))
+        m_Zone->ForgetSession();
+
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded ||
         (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && m_Scene != s_Scene))
         Arm(fr::IsFreelancerMission(s_Type, s_Scene), s_Scene);
@@ -365,7 +376,10 @@ void SupplierWalk::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
 
     if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && !m_Found) {
         m_Found = true;
-        LoadItems();
+
+        if (m_Steer && m_Steer->On())
+            LoadItems();
+
         FindSupplier(p_Context->m_aLoadedBricks);
     }
     else if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_Found && !m_Playing) {
@@ -433,17 +447,36 @@ void SupplierWalk::ReadSlots(size_t p_Entry) {
 void SupplierWalk::FindSupplier(const TArray<SBrickAllocationInfo>& p_Bricks) {
     std::vector<RawOption> s_RawOptions;
     std::vector<ZEntityType**> s_RawSelectors;
+    std::vector<ZEntityType**> s_Helpers; // supplier package helpers
+    std::vector<ZEntityType**> s_Boxes;   // box volumes (a helper's private volume among them)
+    const bool s_Steer = m_Steer && m_Steer->On();
     const auto s_Start = std::chrono::steady_clock::now();
     const WalkStats s_Stats = VisitAllEntities(p_Bricks, [&](const VisitedEntity& p_Visited) {
         if (!p_Visited.type)
             return false;
 
-        if (p_Visited.factory && FactoryRid(p_Visited.factory) == fr::kCrateOptionTblu) {
+        const uint64_t s_Rid = p_Visited.factory ? FactoryRid(p_Visited.factory) : 0;
+
+        if (s_Rid == fr::kSupplierPackageTblu && s_Helpers.size() < kMaxHelpers) {
+            s_Helpers.push_back(p_Visited.entity);
+            return true;
+        }
+
+        if (s_Rid == fr::kCrateOptionTblu) {
             s_RawOptions.push_back({p_Visited.entity, p_Visited.factory, p_Visited.parent});
             return true;
         }
 
-        if (fr::IsStockSelectorClass(ClassNameOf(p_Visited.type)) && s_RawSelectors.size() < kMaxSelectorsRaw) {
+        const std::string& s_Class = ClassNameOf(p_Visited.type);
+
+        if (s_Class == kBoxVolumeClass) {
+            if (s_Boxes.size() < kMaxBoxesRaw)
+                s_Boxes.push_back(p_Visited.entity);
+
+            return false;
+        }
+
+        if (fr::IsStockSelectorClass(s_Class) && s_RawSelectors.size() < kMaxSelectorsRaw) {
             s_RawSelectors.push_back(p_Visited.entity);
             return false;
         }
@@ -452,8 +485,14 @@ void SupplierWalk::FindSupplier(const TArray<SBrickAllocationInfo>& p_Bricks) {
     });
     m_Faults += s_Stats.faults;
 
-    SetUpOptions(s_RawOptions, s_RawSelectors);
+    if (s_Steer)
+        SetUpOptions(s_RawOptions, s_RawSelectors);
+
     HandOver();
+
+    if (m_Zone && m_Zone->NeedsWalk())
+        m_Zone->Apply(m_Scene, s_Helpers, s_Boxes, s_Stats.bricks.size());
+
     LogTo(fr::LogTopic::SupplierCrates,
           "supplier walk: {}: {} bricks, {} entities{}, {:.1f} ms: {} options, {} selectors, "
           "{} of them drawing options; {} pro.repo items; {} faults",
@@ -807,14 +846,24 @@ void SupplierWalk::Tick(double p_GameSeconds) noexcept {
 }
 
 void SupplierWalk::FrameTick(double p_GameSeconds) {
-    if (!m_Found || !m_Playing || !m_Steer)
+    if (!m_Found || !m_Playing)
         return;
 
     m_Play += p_GameSeconds;
-    m_Steer->Tick(m_Play);
 
-    if (m_VisitPending.exchange(false, std::memory_order_relaxed))
-        m_Steer->OnSupplierVisited();
+    if (m_Steer)
+        m_Steer->Tick(m_Play);
+
+    if (m_VisitPending.exchange(false, std::memory_order_relaxed)) {
+        if (m_Steer)
+            m_Steer->OnSupplierVisited();
+
+        if (m_Zone)
+            m_Zone->OnSupplierVisited();
+    }
+
+    if (m_Zone)
+        m_Zone->Tick(m_Play);
 }
 
 // An entity activated under an option (its logical parents) during play: the
@@ -883,6 +932,9 @@ void SupplierWalk::SceneClear() {
 
     if (m_Steer)
         m_Steer->Clear();
+
+    if (m_Zone)
+        m_Zone->OnSceneClear();
 
     Forget();
 }

@@ -58,13 +58,16 @@ constexpr const char* kSgailMild = "assembly:/_pro/scenes/missions/theark/scene_
 constexpr const char* kSgailHot = "assembly:/_pro/scenes/missions/theark/scene_magpie_hot_whist.entity";
 constexpr const char* kSantaFortunaMild = "assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity";
 constexpr const char* kSantaFortunaHot = "assembly:/_pro/scenes/missions/colombia/scene_hippo_hot_trompo.entity";
+constexpr const char* kAmbroseMild = "assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity";
+constexpr const char* kAmbroseHot = "assembly:/_pro/scenes/missions/rocky/scene_rocky_hot_poker.entity";
 
 constexpr const char* kAllScenes[] = {
-    kBangkokMild,  kBangkokHot,  kHokkaidoMild, kHokkaidoHot,      kSapienzaMild,    kSapienzaHot,   kParisMild,
-    kParisHot,     kHavenMild,   kHavenHot,     kChongqingMild,    kChongqingHot,    kColoradoMild,  kColoradoHot,
-    kDartmoorMild, kDartmoorHot, kBerlinMild,   kBerlinHot,        kWhittletonMild,  kWhittletonHot, kMendozaMild,
-    kMendozaHot,   kSgailMild,   kSgailHot,     kSantaFortunaMild, kSantaFortunaHot, kMarrakeshMild, kMarrakeshHot,
-    kDubaiMild,    kDubaiHot,    kMiamiMild,    kMiamiHot,         kMumbaiMild,      kMumbaiHot};
+    kBangkokMild,      kBangkokHot,      kHokkaidoMild,  kHokkaidoHot,  kSapienzaMild,  kSapienzaHot,
+    kParisMild,        kParisHot,        kHavenMild,     kHavenHot,     kChongqingMild, kChongqingHot,
+    kColoradoMild,     kColoradoHot,     kDartmoorMild,  kDartmoorHot,  kBerlinMild,    kBerlinHot,
+    kWhittletonMild,   kWhittletonHot,   kMendozaMild,   kMendozaHot,   kSgailMild,     kSgailHot,
+    kSantaFortunaMild, kSantaFortunaHot, kMarrakeshMild, kMarrakeshHot, kDubaiMild,     kDubaiHot,
+    kMiamiMild,        kMiamiHot,        kMumbaiMild,    kMumbaiHot,    kAmbroseMild,   kAmbroseHot};
 
 constexpr const char* kMissionMildSicbo = "assembly:/_pro/scenes/missions/bangkok/mission_mild_sicbo.brick";
 
@@ -132,6 +135,9 @@ TEST_CASE("variant_scene_matching") {
         // Mumbai.
         {kMumbaiMild, "Mumbai mild"},
         {kMumbaiHot, "Mumbai hot"},
+        // Ambrose Island (a two-word place).
+        {kAmbroseMild, "Ambrose Island mild"},
+        {kAmbroseHot, "Ambrose Island hot"},
     };
     for (const auto& [scene, name] : named) {
         CAPTURE(scene);
@@ -146,6 +152,10 @@ TEST_CASE("variant_scene_matching") {
           fr::FindVariantMap(kWhittletonHot));
     CHECK(fr::FindVariantMap("ASSEMBLY:/_PRO/SCENES/MISSIONS/THEARK/SCENE_MAGPIE_MILD_WHIST.ENTITY") ==
           fr::FindVariantMap(kSgailMild));
+    CHECK(fr::FindVariantMap("ASSEMBLY:/_PRO/SCENES/MISSIONS/ROCKY/SCENE_ROCKY_HOT_POKER.ENTITY") ==
+          fr::FindVariantMap(kAmbroseHot));
+    // The Mutiny's own scene is the full version's, never a Freelancer scene.
+    CHECK_FALSE(fr::FindVariantMap("assembly:/_pro/scenes/missions/rocky/scene_grog.entity"));
 
     // Any case.
     CHECK(fr::FindVariantMap("assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity") ==
@@ -257,6 +267,9 @@ TEST_CASE("variant_options") {
               Options {&fr::kTheUndying, &fr::kASilverTongue, &fr::kTheUndyingReturns});
     for (const char* scene : {kMumbaiMild, kMumbaiHot})
         CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kIllusionsOfGrandeur});
+    // The Mutiny has a full version only (mild); the showdown offers nothing, so it always plays the normal map.
+    CHECK(fr::FindVariantMap(kAmbroseMild)->options == Options {&fr::kTheMutiny});
+    CHECK(fr::FindVariantMap(kAmbroseHot)->options.empty());
 
     // Every option with a full version: offered by its mild map, never by the hot one (no simple version) unless
     // the full version names it too (Gluttony, which appends, on Chongqing's showdown), and a pick there always has
@@ -380,6 +393,12 @@ TEST_CASE("variant_bricks") {
     CHECK(fr::kElusiveAlabamaslammerBrick.rid == 0x001BDE20B3F81CB1ull);
     CHECK(rids.insert(fr::kElusiveAlabamaslammerBrick.rid).second);
 
+    // Ambrose Island: The Mutiny's story brick (scene_grog loads it itself, through scenario_grog_audio).
+    CHECK(fr::kMissionGrogBrick.name == "mission_grog");
+    CHECK(fr::kMissionGrogBrick.path == "assembly:/_pro/scenes/missions/rocky/mission_grog.brick");
+    CHECK(fr::kMissionGrogBrick.rid == 0x00E6BC115A34EA21ull);
+    CHECK(rids.insert(fr::kMissionGrogBrick.rid).second);
+
     // The elusive target layers. Each path is the one brick its
     // official contract loads; each rid is the MD5 of "[path].pc_entitytype"
     // (checked offline) and a TEMP in the hash list.
@@ -451,6 +470,7 @@ TEST_CASE("variant_option_bricks") {
     }
     CHECK(fr::kTheSource.bricks == Bricks {&fr::kMissionZikaBrick, &fr::kTodZikaNightBrick, &fr::kChallengesZikaBrick});
     CHECK(fr::kHolidayHoarders.bricks == Bricks {&fr::kLocationParisNoelBrick});
+    CHECK(fr::kTheMutiny.bricks == Bricks {&fr::kMissionGrogBrick});
 
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         // Lighting-only options skip the check; everything with set dressing or NPCs runs it.
@@ -537,7 +557,8 @@ TEST_CASE("variant_chance_defaults") {
                                                                               {&fr::kTheTwin, 5},
                                                                               {&fr::kTheWildcard, 5},
                                                                               {&fr::kABitterPill, 30},
-                                                                              {&fr::kSerialKiller, 40}};
+                                                                              {&fr::kSerialKiller, 40},
+                                                                              {&fr::kTheMutiny, 25}};
     CHECK(defaults.size() == fr::AllVariantOptions().size());
     for (const auto& entry : defaults) {
         CAPTURE(entry.first->name);
@@ -600,6 +621,7 @@ TEST_CASE("variant_chance_settings_rows") {
     CHECK(fr::FindSetting("variant_chance_appraiser")->label == "Isle of Sgail: The Appraiser");
     CHECK(fr::FindSetting("variant_chance_stowaway")->label == "Isle of Sgail: The Stowaway");
     CHECK(fr::FindSetting("variant_chance_revolutionary")->label == "Santa Fortuna: The Revolutionary");
+    CHECK(fr::FindSetting("variant_chance_the_mutiny")->label == "Ambrose Island: The Mutiny");
     // The two with their own navmesh say NPCs walk elsewhere.
     for (const char* key : {"variant_chance_procurers", "variant_chance_heartbreaker"})
         CHECK(fr::FindSetting(key)->help.find("where NPCs can walk") != std::string_view::npos);
@@ -675,6 +697,8 @@ TEST_CASE("variant_siblings") {
     CHECK(fr::VariantPlaceName(fr::kIconoclast) == "Mendoza");
     CHECK(fr::VariantPlaceName(fr::kAppraiser) == "Isle of Sgail"); // a three-word place
     CHECK(fr::VariantPlaceName(fr::kRevolutionary) == "Santa Fortuna");
+    CHECK(names(fr::kTheMutiny) == std::vector<std::string> {"the_mutiny"});
+    CHECK(fr::VariantPlaceName(fr::kTheMutiny) == "Ambrose Island");
 
     // Every option is on exactly one place.
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
@@ -748,14 +772,14 @@ TEST_CASE("variant_fit_chances") {
     // Every edit of every option leaves its map at or under 100, none
     // negative, none raised.
     const fr::VariantChances start =
-        Chances({{&fr::kTheSource, 64},        {&fr::kTheWarlord, 77},    {&fr::kPatientZero, 33},
-                 {&fr::kTodEbolaNight, 17},    {&fr::kLandslide, 61},     {&fr::kLightingCopperhead, 58},
-                 {&fr::kHolidayHoarders, 100}, {&fr::kSnowFestival, 45},  {&fr::kReflection, 12},
-                 {&fr::kHerbalistParty, 70},   {&fr::kTheRage, 100},      {&fr::kTheMercenary, 3},
-                 {&fr::kHarbinger, 50},        {&fr::kTheDrop, 99},       {&fr::kSerialKiller, 100},
-                 {&fr::kProcurers, 40},        {&fr::kCollector, 35},     {&fr::kLiability, 8},
-                 {&fr::kHeartbreaker, 66},     {&fr::kIconoclast, 66},    {&fr::kAppraiser, 51},
-                 {&fr::kStowaway, 49},         {&fr::kRevolutionary, 100}});
+        Chances({{&fr::kTheSource, 64},        {&fr::kTheWarlord, 77},     {&fr::kPatientZero, 33},
+                 {&fr::kTodEbolaNight, 17},    {&fr::kLandslide, 61},      {&fr::kLightingCopperhead, 58},
+                 {&fr::kHolidayHoarders, 100}, {&fr::kSnowFestival, 45},   {&fr::kReflection, 12},
+                 {&fr::kHerbalistParty, 70},   {&fr::kTheRage, 100},       {&fr::kTheMercenary, 3},
+                 {&fr::kHarbinger, 50},        {&fr::kTheDrop, 99},        {&fr::kSerialKiller, 100},
+                 {&fr::kProcurers, 40},        {&fr::kCollector, 35},      {&fr::kLiability, 8},
+                 {&fr::kHeartbreaker, 66},     {&fr::kIconoclast, 66},     {&fr::kAppraiser, 51},
+                 {&fr::kStowaway, 49},         {&fr::kRevolutionary, 100}, {&fr::kTheMutiny, 100}});
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         for (int32_t percent = 0; percent <= 100; ++percent) {
             CAPTURE(option->name);
@@ -1224,6 +1248,9 @@ TEST_CASE("variant_force_names") {
     CHECK(fr::VariantForceNames().starts_with("none, a_bitter_pill, a_silver_tongue, appraiser, collector, "
                                               "embrace_of_the_serpent, envy, garden_show, gluttony, harbinger, "));
     CHECK(fr::VariantForceNames().ends_with(", the_warlord, the_wildcard, the_wizard, tod_ebola_night"));
+    CHECK(fr::VariantForceNames().find(", the_mercenary, the_mutiny, the_paparazzo, ") != std::string::npos);
+    CHECK(fr::ParseVariantForce(" The_Mutiny ") == std::string("the_mutiny"));
+    CHECK_FALSE(fr::ParseVariantForce("mission_grog")); // the brick of the_mutiny
     for (const char* name : {"snow_festival", "reflection", "herbalist_party", "the_rage", "harbinger", "the_drop",
                              "serial_killer", "procurers", "collector", "liability", "heartbreaker", "iconoclast",
                              "appraiser", "stowaway", "revolutionary"})
@@ -1529,13 +1556,15 @@ TEST_CASE("target pool exclusions: each full variant's own never-targets") {
     REQUIRE(craig.size() == 1);
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("author")) == craig);
 
-    // The full Icon's: Dino Bosco and Sophia Wilde, with The Icon's lighting loaded (mission_copperhead's own).
+    // The full Icon's: Dino Bosco, Sophia Wilde and Manfredo Esposito, with The Icon's lighting loaded
+    // (mission_copperhead's own).
     std::set<fr::Guid> dinoSophia;
 
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("icon")))
         dinoSophia.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(dinoSophia.size() == 2);
+    REQUIRE(dinoSophia.size() == 3);
+    CHECK(dinoSophia.contains(*fr::ParseGuid("b9d635a6-3152-48e6-9368-49737e70c951"))); // Manfredo Esposito
     const uint64_t iconLighting[] = {fr::kTodSummerNightClearBrick.rid, fr::kLightingCopperheadBrick.rid};
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("icon")) == dinoSophia);
     CHECK(fr::TargetPoolExclusions(iconLighting, &fr::test::Full("icon")) == dinoSophia);
@@ -1688,13 +1717,16 @@ TEST_CASE("mover table variants: a layer full variant is tagged with its key, it
     }
 }
 
-TEST_CASE("exclusions under the full Bad Boy: The Icon's two and Bartholomew Argus") {
+TEST_CASE("exclusions under the full Bad Boy: The Icon's three and Bartholomew Argus") {
     const uint64_t icon[] = {fr::kTodSummerNightClearBrick.rid, fr::kLightingCopperheadBrick.rid};
     const auto never = fr::TargetPoolExclusions(icon, &fr::test::Full("badboy"));
-    CHECK(never.size() == 3);
+    CHECK(never.size() == 4);
     CHECK(never.contains(*fr::ParseGuid("ab3fe438-acd0-49a4-a0f4-690c86a10324")));
     CHECK(never.contains(*fr::ParseGuid("9c81b545-a234-46c5-9296-54f9f2a0bb6d")));
-    CHECK(fr::TargetPoolExclusions(icon, &fr::test::Full("icon")).size() == 2);
+    CHECK(never.contains(*fr::ParseGuid("b9d635a6-3152-48e6-9368-49737e70c951"))); // Manfredo Esposito
+    const auto iconNever = fr::TargetPoolExclusions(icon, &fr::test::Full("icon"));
+    CHECK(iconNever.size() == 3);
+    CHECK(iconNever.contains(*fr::ParseGuid("b9d635a6-3152-48e6-9368-49737e70c951")));
 }
 
 TEST_CASE("the_bad_boy: The Icon's night lighting, its full version the full Icon plus his brick") {
@@ -1755,7 +1787,8 @@ TEST_CASE("the_undying_returns: its own wrapper of The Undying's layer") {
     // Last on Miami (both scenes), so the other options roll as before.
     CHECK(fr::FindVariantMap(kMiamiMild)->options.back() == &fr::kTheUndyingReturns);
     CHECK(fr::FindVariantMap(kMiamiHot)->options.back() == &fr::kTheUndyingReturns);
-    CHECK(fr::AllVariantOptions().back() == &fr::kTheUndyingReturns);
+    // The last option but The Mutiny (Ambrose Island, added after it).
+    CHECK(*(fr::AllVariantOptions().end() - 2) == &fr::kTheUndyingReturns);
     CHECK(fr::FindSetting("variant_chance_the_undying_returns")->label == "Miami: The Undying Returns");
     CHECK(fr::FindSetting("variant_chance_the_undying_returns")->help.find("where NPCs can walk") !=
           std::string_view::npos);
@@ -1770,7 +1803,8 @@ TEST_CASE("the_undying_returns: its own wrapper of The Undying's layer") {
     CHECK(never.contains(*fr::ParseGuid("c0ab162c-1502-40d5-801f-c5471289d6b7")));
     CHECK(never.contains(*fr::ParseGuid("0eda939e-db2b-4344-9c3f-9d00eb2fb1bc")));
     CHECK(never.contains(*fr::ParseGuid("63283fb2-a653-486d-a505-e471efbc8c54")));
-    CHECK(fr::LoadedVariants(returns, false) == std::vector<std::string_view> {"the_undying", "the_undying_returns"});
+    // The layer first (its wrapper reaches mission_sambuca too), so its own mover rows win over The Undying's.
+    CHECK(fr::LoadedVariants(returns, false) == std::vector<std::string_view> {"the_undying_returns", "the_undying"});
     // The Undying alone: not The Undying Returns' target.
     const uint64_t undying[] = {fr::kMissionSambucaBrick.rid};
     CHECK_FALSE(
@@ -1801,6 +1835,69 @@ TEST_CASE("loaded variants and exclusions under the full Patient Zero") {
     // Its full version is the outbreak's own scene, on mild Hokkaido only.
     CHECK(fr::FullVariantOf(fr::kPatientZero.name, "Hokkaido mild") == &fr::test::Full("patientzero"));
     CHECK_FALSE(fr::FullVariantOf(fr::kPatientZero.name, "Hokkaido hot"));
+}
+
+TEST_CASE("the_mutiny: Ambrose Island's one option, always its full version") {
+    CHECK(fr::kTheMutiny.name == "the_mutiny");
+    CHECK(fr::kTheMutiny.defaultChance == 25);
+    CHECK(fr::kTheMutiny.check);
+    CHECK(fr::kTheMutiny.removed.empty());
+    CHECK(fr::AllVariantOptions().back() == &fr::kTheMutiny);
+    CHECK(fr::FindVariantOption("the_mutiny") == &fr::kTheMutiny);
+    CHECK(fr::FindVariantBrick(fr::kMissionGrogBrick.rid) == &fr::kMissionGrogBrick);
+    CHECK(fr::FindSetting("variant_chance_the_mutiny")->def == "25");
+    CHECK(fr::FindSetting("variant_chance_the_mutiny")->help.find("Not in showdowns") != std::string_view::npos);
+    CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), "the_mutiny") == "Ambrose Island: The Mutiny");
+    // Its full version on mild Ambrose Island only; the showdown has no option at all.
+    CHECK(fr::FullVariantOf("the_mutiny", "Ambrose Island mild") == &fr::test::Full("mutiny"));
+    CHECK_FALSE(fr::FullVariantOf("the_mutiny", "Ambrose Island hot"));
+
+    // The showdown rolls nothing: every seed plays the normal map; forcing the_mutiny there is not offered.
+    const fr::VariantMap& hot = *fr::FindVariantMap(kAmbroseHot);
+    fr::VariantChances all {};
+    all.fill(100);
+    for (int32_t seed = -200; seed < 200; ++seed) {
+        CAPTURE(seed);
+        const fr::VariantPlan plan = fr::PlanVariant(hot, seed, kAmbroseHot, all, {});
+        CHECK(plan.option == nullptr);
+        CHECK(plan.action == fr::VariantAction::Unchanged);
+    }
+    const fr::VariantPlan forced = fr::PlanVariant(hot, 1, kAmbroseHot, kDefaults, {}, "the_mutiny");
+    CHECK(forced.option == nullptr);
+    CHECK(forced.forceNotOffered);
+    CHECK(fr::DescribeWalk(fr::MakeVariantWalk(hot, kDefaults)) == "none 100%");
+
+    // Mild: forced, it is the pick.
+    const fr::VariantMap& mild = *fr::FindVariantMap(kAmbroseMild);
+    CHECK(fr::PlanVariant(mild, 1, kAmbroseMild, kDefaults, {}, "the_mutiny").option == &fr::kTheMutiny);
+}
+
+TEST_CASE("loaded variants and exclusions under the full Mutiny") {
+    // scene_grog loads mission_grog itself. None of Freelancer's Ambrose people survive in the flashback (no
+    // shared crowd), so under the full Mutiny its option is no variant of its scene: no mover rows of mild
+    // Ambrose Island apply. Its six never-targets are out of the pool either way.
+    const uint64_t grog[] = {fr::kMissionGrogBrick.rid};
+    CHECK_FALSE(fr::test::Full("mutiny").sharesCrowd);
+    CHECK(fr::LoadedVariants(grog, &fr::test::Full("mutiny")).empty());
+    CHECK(fr::LoadedVariants(grog, nullptr) == std::vector<std::string_view> {"the_mutiny"});
+
+    std::set<fr::Guid> six;
+
+    for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("mutiny")))
+        six.insert(*fr::ParseGuid(repo));
+
+    REQUIRE(six.size() == 6);
+    CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("mutiny")) == six);
+    CHECK(fr::TargetPoolExclusions(grog, &fr::test::Full("mutiny")) == six);
+    // The option's own list is the same six (its contract's three Kill targets and three story NPCs).
+    std::set<fr::Guid> listed;
+
+    for (const std::string_view repo : fr::kTheMutiny.notTargets)
+        listed.insert(*fr::ParseGuid(repo));
+
+    CHECK(listed == six);
+    const auto plain = fr::TargetPoolExclusions(grog, nullptr);
+    CHECK(std::includes(plain.begin(), plain.end(), six.begin(), six.end()));
 }
 
 TEST_CASE("loaded variants and exclusions under the full Marrakesh night") {
@@ -2342,7 +2439,7 @@ TEST_CASE("variant options: unique names, one settings row each, chances per map
         }
     }
     CHECK(rows == fr::AllVariantOptions().size());
-    CHECK(fr::AllVariantOptions().size() == 70);
+    CHECK(fr::AllVariantOptions().size() == 71);
 
     // Every map's mild and hot scenes offer the same options, less the ones with a full version on the hot one
     // and Dartmoor's Garden Show and Sloth (the show closes the mansion a showdown's suspects stand in; Sloth
@@ -2394,7 +2491,7 @@ TEST_CASE("variant lists are shown A-Z") {
             place = here;
         }
     }
-    CHECK(placesDone.size() == 17);
+    CHECK(placesDone.size() == 18);
 
     // Force a variant: the two plain choices first, then the variants A-Z by their shown name.
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
@@ -2409,8 +2506,8 @@ TEST_CASE("variant lists are shown A-Z") {
 
     // The switch's help names the maps A-Z.
     CHECK(fr::FindSetting("variants")
-              ->help.starts_with("Bangkok, Berlin, Chongqing, Colorado, Dartmoor, Dubai, Haven, Hokkaido, Isle of "
-                                 "Sgail, Marrakesh, Mendoza, "
+              ->help.starts_with("Ambrose Island, Bangkok, Berlin, Chongqing, Colorado, Dartmoor, Dubai, Haven, "
+                                 "Hokkaido, Isle of Sgail, Marrakesh, Mendoza, "
                                  "Miami, Mumbai, Paris, Santa Fortuna, Sapienza and Whittleton Creek missions"));
 
     // The log's list of variant_force names: none, then A-Z.
@@ -2431,6 +2528,7 @@ TEST_CASE("variants left out of showdowns say so in their help") {
     CHECK_FALSE(fr::OfferedInShowdowns(fr::kSloth));
     CHECK_FALSE(fr::OfferedInShowdowns(fr::kLandslide));
     CHECK_FALSE(fr::OfferedInShowdowns(fr::kTheEntertainer));
+    CHECK_FALSE(fr::OfferedInShowdowns(fr::kTheMutiny));
     CHECK(fr::OfferedInShowdowns(fr::kHarbinger));
     CHECK(fr::OfferedInShowdowns(fr::kTheSource));
 
@@ -2601,7 +2699,7 @@ TEST_CASE("variant_package: an option is unavailable exactly when it has a full 
             full.insert(variant->option);
     }
 
-    CHECK(full.size() == 17); // 18 full variants; the full Marrakesh night is only a base
+    CHECK(full.size() == 18); // 19 full variants; the full Marrakesh night is only a base
 
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         CAPTURE(option->name);

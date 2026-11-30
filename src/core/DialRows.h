@@ -88,19 +88,8 @@ struct DialSummary {
 std::vector<DialSummary> SummarizeDials(std::span<const DialEntry> entries);
 
 // The roll almost certainly changes nothing in Freelancer (Zero or Missing).
+// The overlay leaves such a row out of its table; the log still records it.
 bool NoEffect(const DialSummary& summary);
-
-// How the overlay shows a parameter's row. coveredParams: the parameters a
-// written sensor dial that still holds stands in for this mission
-// (SensorDialParam). A row whose roll has no effect (NoEffect) but whose
-// parameter such a dial covers is not shown: the sensor dial's row has the
-// value the guards get. Any other NoEffect row is marked "(no effect?)".
-struct DialRowView {
-    bool shown = true;
-    bool noEffect = false;
-};
-
-DialRowView ViewDialRow(const DialSummary& summary, std::span<const int32_t> coveredParams);
 
 // The Freelancer value as the overlay shows it: "60 -> 120.1" (no unit; the
 // overlay has a unit column), "2 professional entries", "5 -> 6.2 (entity,

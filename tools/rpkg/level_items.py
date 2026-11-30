@@ -1,7 +1,7 @@
 """The items a Freelancer supply crate may take from around the level (crate_level_items), from the game files
 (standard library only; run with python3 -I). The source of src/core/NotPickupItems.inc.
 
-    python3 -I tools/rpkg/level_items.py --deck build-landslide/deckcopy --cache build-landslide/cache \\
+    python3 -I tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache \\
         --names third_party/zhmtools/hash_list.txt [--inc src/core/NotPickupItems.inc] [--map Berlin ...] [--walk]
 
 Not for picking up (--inc): the pro.repo items the player gets no pick-up for. pro.repo names each item's runtime
@@ -61,7 +61,6 @@ USABLE_QUEST_PROPS = {
 }
 P_SPAWN = zlib.crc32(b"m_bSpawnOnStart")
 P_KEY = zlib.crc32(b"m_rMainItemKey")
-P_REPO = zlib.crc32(b"m_RepositoryId")
 
 
 def crc(name):
@@ -310,9 +309,10 @@ def resolve(inst, ref, depth=0):
 
 
 def repository_id(inst, i, depth=0):
-    p = inst.props(i)
-    if P_REPO in p:
-        return p[P_REPO]
+    # m_RepositoryId or RepositoryId, any form; the empty id kept (the mod's walk counts it as unnamed)
+    g = entity.repository_id(inst.props(i).get, by_crc=True, keep_empty=True)
+    if g:
+        return g
     sub = inst.children.get(i)
     return repository_id(sub, sub.t.root, depth + 1) if sub is not None and depth < 5 else None
 
@@ -440,7 +440,7 @@ def markdown(name, stats, rows):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--deck", required=True, help="folder of chunk<N> package folders (build-landslide/deckcopy)")
+    ap.add_argument("--deck", required=True, help="folder of chunk<N> package folders (build-variants/deckcopy)")
     ap.add_argument("--cache", required=True, help="rpkg metadata cache")
     ap.add_argument("--names", required=True, help="hash list (hash.TYPE,path lines)")
     ap.add_argument("--inc", help="write the not-for-picking-up table (src/core/NotPickupItems.inc)")

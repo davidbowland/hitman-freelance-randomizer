@@ -361,6 +361,38 @@ class EntityTest(unittest.TestCase):
         self.assertEqual(entity.property_name(zlib.crc32(b"m_eidParent")), "m_eidParent")
         self.assertEqual(entity.property_name(0x12345678), "0x12345678")
 
+    def test_repository_id_names(self):
+        self.assertEqual(entity.property_name(0xB9D7A9A0), "RepositoryId")
+        self.assertEqual(entity.property_name(zlib.crc32(b"m_RepositoryId")), "m_RepositoryId")
+
+    def test_guid_text_in_every_form(self):
+        g = "8c72a48c-2a7d-4405-b880-22ad84764bd4"
+        struct_ = {"_a": 2356323468, "_b": 10877, "_c": 17413, "_d": 184, "_e": 128, "_f": 34, "_g": 173, "_h": 132,
+                   "_i": 118, "_j": 75, "_k": 212}  # npc_ambient_cafe_night's, as ResourceTool's JSON writes it
+        self.assertEqual(entity.guid_text(struct_), g)
+        self.assertEqual(entity.guid_text({"$type": "ZGuid", "$val": struct_}), g)
+        self.assertEqual(entity.guid_text(g.upper()), g)
+        self.assertEqual(entity.guid_text("{%s}" % g), g)
+        self.assertEqual(entity.guid_text({"$type": "ZGuid", "$val": g}), g)
+        for bad in (None, "", "not-a-guid", 5, {"_a": 1}, "00000000-0000-0000-0000-000000000000",
+                    dict.fromkeys(entity.GUID_STRUCT, 0), {"$type": "ZGuid", "$val": None}):
+            self.assertIsNone(entity.guid_text(bad), bad)
+
+    def test_repository_id_under_every_name(self):
+        g = "0f504ad2-5557-989e-0000-0000000000a1"
+        for key in ("m_RepositoryId", "RepositoryId", "0xB9D7A9A0", "0x%08X" % zlib.crc32(b"m_RepositoryId")):
+            self.assertEqual(entity.repository_id({key: g}.get), g, key)
+        self.assertEqual(entity.repository_id({zlib.crc32(b"RepositoryId"): {"$val": g}}.get, by_crc=True), g)
+        self.assertEqual(entity.repository_id({zlib.crc32(b"m_RepositoryId"): g}.get, by_crc=True), g)
+        self.assertIsNone(entity.repository_id({"m_OutfitRepositoryID": g}.get))
+        # An empty one does not hide the other name.
+        self.assertEqual(entity.repository_id({"m_RepositoryId": "", "RepositoryId": g}.get), g)
+        # The all-zero id: no id, unless kept (an item spawner's empty key); a real id under the other name wins.
+        zero = "00000000-0000-0000-0000-000000000000"
+        self.assertIsNone(entity.repository_id({"RepositoryId": zero}.get))
+        self.assertEqual(entity.repository_id({"RepositoryId": zero}.get, keep_empty=True), zero)
+        self.assertEqual(entity.repository_id({"m_RepositoryId": zero, "RepositoryId": g}.get, keep_empty=True), g)
+
     def test_not_bin1(self):
         with self.assertRaises(entity.Bin1Error):
             entity.read_temp(b"NOPE" + b"\0" * 32)

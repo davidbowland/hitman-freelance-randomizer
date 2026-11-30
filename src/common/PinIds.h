@@ -145,6 +145,22 @@ static_assert(kPinOnPauseDrama == 0x6733F879);
 inline constexpr uint32_t kPinFXActivatePuke = Hash::Crc32("FXActivatePuke");
 static_assert(kPinFXActivatePuke == 0xF2A2D229);
 
+// Events and items (the meeting watch: a suspect's call received, an item 47 picks up or equips).
+inline constexpr uint32_t kPinEventReceived = Hash::Crc32("EventReceived");
+static_assert(kPinEventReceived == 0x727B58B6);
+inline constexpr uint32_t kPinOwnedByHitman = Hash::Crc32("OwnedByHitman");
+static_assert(kPinOwnedByHitman == 0xE6677C91);
+inline constexpr uint32_t kPinOnEquip = Hash::Crc32("OnEquip");
+static_assert(kPinOnEquip == 0xE841AF6D);
+
+// The safehouse's campaign controls (Abort Campaign and the hardcore toggle; CampaignReset.h).
+inline constexpr uint32_t kPinAbortCampaign = Hash::Crc32("AbortCampaign");
+static_assert(kPinAbortCampaign == 0xB498F65B);
+inline constexpr uint32_t kPinEnableHardcore = Hash::Crc32("enableHardcore");
+static_assert(kPinEnableHardcore == 0xFC98D8FB);
+inline constexpr uint32_t kPinDisableHardcore = Hash::Crc32("disableHardcore");
+static_assert(kPinDisableHardcore == 0xEB6CD5D2);
+
 // Properties.
 inline constexpr uint32_t kPropValue = Hash::Crc32("m_bValue");
 static_assert(kPropValue == 0xA4F9DD21);

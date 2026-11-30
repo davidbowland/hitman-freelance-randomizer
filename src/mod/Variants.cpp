@@ -785,6 +785,7 @@ void Variants::ClearOverlay() {
     m_LoadChecked = false;
     m_Watching = false;
     m_Pool.clear();
+    ResetSpots();
     m_BriefingScene.clear();
     m_BriefingOption = nullptr;
     m_BriefingName.clear();
@@ -838,6 +839,7 @@ void Variants::OnSceneClear() noexcept {
     m_Watching = false;
     m_Played = 0.0;
     m_Pool.clear();
+    ResetSpots();
     ForgetBriefingEntities(); // the pick stays: found again at the restart's scene start
     m_Cleanup.OnSceneClear();
     m_HeroStart.OnSceneClear();
@@ -2225,6 +2227,13 @@ void Variants::Tick(double p_GameSeconds) noexcept {
     m_HeroStart.Tick(p_GameSeconds);
     m_Exits.Tick(p_GameSeconds);
 
+    // probe_roles: the variant spot report, from a checked load's scene start.
+    if (m_SpotsOn && m_LoadChecked && !m_SpotsFailed &&
+        !Contained("variant spot", "report", [&] { SpotTick(p_GameSeconds); })) {
+        m_SpotsFailed = true;
+        LogIf(m_SpotsOn, "variant spot: no more spot reports this load");
+    }
+
     if (!m_Watching)
         return;
 
@@ -2369,6 +2378,9 @@ void Variants::PlayCheck() {
     if (!m_Pool.empty())
         LogCheck(fmt::format("{:.0f} s of play", fr::kVariantCheckPlaySeconds).c_str(), true);
 
+    if (m_SpotsOn && !m_Pool.empty())
+        LogPoolPositions();
+
     // The supplier, by name among the activated actors (no walk).
     std::vector<ActorRef> s_Actors;
     size_t s_Total = 0;
@@ -2444,4 +2456,113 @@ void Variants::LogCheck(const char* p_Moment, bool p_Playing) {
 void Variants::Publish(std::string p_Line) {
     std::lock_guard s_Lock(m_OverlayMutex);
     m_Overlay = std::move(p_Line);
+}
+
+void Variants::ResetSpots() {
+    m_SpotsFailed = false;
+    m_Still.Reset();
+    m_SpotClock = 0.0;
+    m_SpotNext = 0.0;
+    m_SpotReports = 0;
+}
+
+// probe_roles: where each pool actor stands at the play check.
+void Variants::LogPoolPositions() {
+    for (size_t i = 0; i < m_Pool.size(); ++i) {
+        const CheckEntry& s_Entry = m_Pool[i];
+
+        if (!s_Entry.entity || !s_Entry.actor)
+            continue;
+
+        const ActorFacts s_Facts = ReadActor(s_Entry.actor);
+        const auto s_Repo = ReadActorRepo(s_Entry.entity);
+        LogIf(m_SpotsOn, "variant check: [{}] {} {:016x} [{}] repo {} ({}) {}", i, s_Facts.name, s_Entry.id,
+              ActorTypeText(s_Entry.actor), s_Repo ? fr::FormatGuid(*s_Repo) : std::string("<none>"),
+              s_Entry.dedicated ? "mission brick" : "scene NPC", PositionText(s_Entry.entity));
+    }
+
+    LogIf(m_SpotsOn,
+          "variant check: {}: pool positions logged; to name an NPC seen in game, stand still {:.0f} s near it "
+          "(\"variant spot:\" lines)",
+          m_CheckOption, fr::kSpotStillSeconds);
+}
+
+// probe_roles: 47's position every fr::kSpotSampleEvery s of play; a report when he stood still.
+void Variants::SpotTick(double p_GameSeconds) {
+    m_SpotClock += p_GameSeconds;
+
+    if (m_SpotClock < m_SpotNext || m_SpotReports >= fr::kSpotMaxReports)
+        return;
+
+    m_SpotNext = m_SpotClock + fr::kSpotSampleEvery;
+    ZEntityType** const s_Hero = ReadHeroEntity();
+
+    if (!s_Hero)
+        return;
+
+    const auto s_Position = ReadWorldPosition(s_Hero);
+
+    if (!s_Position)
+        return;
+
+    if (!m_Still.Update(m_SpotClock, {s_Position->x, s_Position->y, s_Position->z}))
+        return;
+
+    ++m_SpotReports;
+    SpotReport(*m_Still.Reported(), m_Still.StillFor());
+}
+
+// The NPCs nearest where 47 stood still, nearest first.
+void Variants::SpotReport(fr::SpotPoint p_Spot, double p_StillFor) {
+    std::vector<ActorRef> s_Actors;
+    size_t s_Total = 0;
+
+    if (!Globals::ActorManager)
+        return;
+
+    if (const uint32_t s_Code = ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total)) {
+        LogIf(m_SpotsOn, "variant spot: activated actors unreadable (fault 0x{:08X})", s_Code);
+        return;
+    }
+
+    std::vector<fr::SpotPoint> s_Points;
+    std::vector<ActorRef> s_Placed;
+
+    for (const ActorRef& s_Ref : s_Actors) {
+        if (!s_Ref.first || !s_Ref.second)
+            continue;
+
+        if (const auto s_Position = ReadWorldPosition(s_Ref.first)) {
+            s_Points.push_back({s_Position->x, s_Position->y, s_Position->z});
+            s_Placed.push_back(s_Ref);
+        }
+    }
+
+    const auto s_Near = fr::NearestPoints(s_Points, p_Spot, fr::kSpotNearest, fr::kSpotMaxDistance);
+    LogIf(m_SpotsOn,
+          "variant spot: {} #{}: 47 stood still {:.0f} s at ({:.2f}, {:.2f}, {:.2f}) ({:.0f} s after scene start); "
+          "{} of {} NPCs within {:.0f} m, nearest first:",
+          m_CheckOption, m_SpotReports, p_StillFor, p_Spot.x, p_Spot.y, p_Spot.z, m_SpotClock, s_Near.size(),
+          s_Placed.size(), fr::kSpotMaxDistance);
+
+    for (const size_t i : s_Near) {
+        ZEntityType** const s_Entity = s_Placed[i].first;
+        const ZActor* const s_Actor = s_Placed[i].second;
+        const ActorFacts s_Facts = ReadActor(s_Actor);
+        std::string s_Class;
+        uint64_t s_Id = 0;
+        ReadEntityClassName(s_Entity, s_Class, &s_Id);
+        const auto s_Repo = ReadActorRepo(s_Entity);
+        const bool s_InPool = std::any_of(m_Pool.begin(), m_Pool.end(),
+                                          [&](const CheckEntry& p_Entry) { return p_Entry.entity == s_Entity; });
+        const fr::SpotPoint s_At = s_Points[i];
+        LogIf(m_SpotsOn,
+              "variant spot:   {:.1f} m, {:+.1f} m above 47: {} {:016x} [{}] repo {} at ({:.2f}, {:.2f}, {:.2f}){}{}",
+              fr::SpotDistance(s_At, p_Spot), s_At.z - p_Spot.z, s_Facts.name, s_Id, ActorTypeText(s_Actor),
+              s_Repo ? fr::FormatGuid(*s_Repo) : std::string("<none>"), s_At.x, s_At.y, s_At.z,
+              s_InPool ? "; in the target pool" : "", s_Facts.hasCore && !s_Facts.core.alive ? "; dead" : "");
+    }
+
+    if (m_SpotReports >= fr::kSpotMaxReports)
+        LogIf(m_SpotsOn, "variant spot: {} reports this load; no more", fr::kSpotMaxReports);
 }

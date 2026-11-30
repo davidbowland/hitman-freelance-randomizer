@@ -60,7 +60,7 @@ FINGERPRINTS = [
     (CAIPIRINHA_OUTFITS[0], "caipirinha_outfits.brick"),
 ]
 
-# Never targets under the full Bad Boy (fr::BadBoyFull().neverTargets): The Icon's two (icon_spec.NEVER_IN_POOL, still
+# Never targets under the full Bad Boy (fr::BadBoyFull().neverTargets): The Icon's three (icon_spec.NEVER_IN_POOL, still
 # loaded) and Bartholomew Argus, The Bad Boy (the contract's one Kill objective), whose story (his escape) keeps
 # running. (name, repository id, entity id in mission_caipirinha, as the layer check printed it: the check fails if
 # it is not one of the brick's NPCs.)

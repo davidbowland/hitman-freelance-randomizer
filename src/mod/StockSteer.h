@@ -199,7 +199,12 @@ private:
     std::vector<bool> m_Loose;         // per option: in no selector (gear steering on)
     std::vector<char> m_LooseBlock;    // per option: fr::LooseBlockOf among the options in no selector ('\0': in one)
     std::vector<size_t> m_StandOffers; // alternative-stand options offered in the current burst (force pick)
+    std::vector<size_t> m_BurstOffers; // every option offered in the current burst, once each (force pick)
     size_t m_GearSlot = SIZE_MAX;      // index into m_Slots of the gear pseudo-slot
     fr::GearRestoreClock m_GearClock;
     fr::GunPickBurst m_GunBurst; // the gun selectors' pick signals (force pick)
+
+    // The count of options in no selector fr::LooseLayoutText was last logged
+    // for (kept across scenes: Forget leaves it).
+    size_t m_LooseLayoutLogged = SIZE_MAX;
 };

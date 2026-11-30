@@ -28,6 +28,11 @@ TEST_CASE("game ids: the evergreen_setup brick's runtime id is its path's hash")
     CHECK(RuntimeId("[assembly:/_pro/scenes/bricks/evergreen_setup.brick].pc_entitytype") == fr::kEvergreenSetupBrick);
 }
 
+TEST_CASE("game ids: the supplier package helper's TBLU is its path's hash") {
+    CHECK(RuntimeId("[assembly:/_pro/design/gamecore/helpers_evergreen.template?/"
+                    "helper_evergreen_supplierpackage.entitytemplate].pc_entityblueprint") == fr::kSupplierPackageTblu);
+}
+
 TEST_CASE("pin ids: the CRCs the engine uses") {
     // PinIds.h pins every id with a static_assert; these are spot checks
     // against values from the game's own data.

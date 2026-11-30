@@ -67,6 +67,30 @@ DWORD SafeKitType(const ZActor* p_Actor, KitTypeOut* p_Out);
 // The entity's owning entity (GetOwningEntity), null for none.
 DWORD SafeOwning(ZEntityType** p_Entity, ZEntityType*** p_Out);
 
+// An actor's live items, read guarded through ZActor::m_pInventoryHandler
+// (ZActorInventoryHandler): m_rMainWeapon (the weapon he holds now),
+// m_rCarriedItem, m_aInventory and m_aActorAttachedItems (at most
+// kMaxActorItems each), each item entity's repository id by SafeItem.
+// m_rWeaponID (the design weapon) and m_aNotgivenItems are read for the log
+// only, never put in ids.
+inline constexpr size_t kMaxActorItems = 64;
+
+struct ActorItems {
+    std::vector<fr::Guid> ids;            // main weapon, carried item, inventory, attached (repeats kept)
+    bool hasHandler = false;              // m_pInventoryHandler is set
+    std::optional<fr::Guid> designWeapon; // log only: m_rWeaponID (empty: none)
+    std::optional<fr::Guid> mainWeapon;   // log only: m_rMainWeapon's id (empty: none or no id)
+    std::optional<fr::Guid> carried;      // log only: m_rCarriedItem's id
+    size_t inventoryCount = 0;            // m_aInventory's own count
+    size_t attachedCount = 0;             // m_aActorAttachedItems' own count
+    std::vector<fr::Guid> notGiven;       // log only: m_aNotgivenItems' ids
+    size_t notGivenCount = 0;             // log only: its own count
+    uint32_t fault = 0;                   // the first fault (0: none)
+    const char* faultStep = nullptr;      // its step, for the log
+};
+
+ActorItems ReadActorItems(const ZActor* p_Actor);
+
 // An actor's name (quoted) and core bits, read guarded.
 struct ActorFacts {
     std::string name;

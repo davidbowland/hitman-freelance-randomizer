@@ -21,8 +21,8 @@ Full scene swaps (core/LandslideFull.*) load their own scene and navmesh: their 
 from actors chosen by hand and checked there; --full lists their pool actors on their navmesh against Freelancer's
 (information only: nothing is written for them unless a pool actor is sealed, which fails the run).
 
-    python3 -I tools/landslide/sealed_actors.py --cache build-landslide/cache \\
-        --names third_party/zhmtools/hash_list.txt --json build-landslide/json --audit build-landslide/audit \\
+    python3 -I tools/landslide/sealed_actors.py --cache build-variants/cache \\
+        --names third_party/zhmtools/hash_list.txt --json build-variants/json --audit build-variants/audit \\
         [--map Dartmoor] [--out src/core/SealedActors.inc]
 
 --audit: the folder of variant_audit.py's per-map --bin folders (<audit>/<map, lower case, spaces as _>): every
@@ -44,25 +44,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "rpkg"))
 
 import brick_edit as be  # noqa: E402
 import build_bricks as bb  # noqa: E402
+import entity  # noqa: E402  (tools/rpkg)
 import landslide_audit as la  # noqa: E402
 import spot_fix  # noqa: E402
 import variant_audit as va  # noqa: E402
 
 # spot_fix.SEALED_ON_M: floor within this (plan) under Freelancer's navmesh, none on the option's main island.
 SEALED_ON_M = spot_fix.SEALED_ON_M
-# The repository id of an npcactor (ZActor's RepositoryId; the hash list has no name for it).
-REPO_PROPS = ("m_RepositoryId", "0xB9D7A9A0")
 NPC_TEMPLATE = "npcactor"
-GUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ROW = re.compile(r'^\{"(\w+)", "([0-9a-f-]{36})", "[^"]*"\},')
 
 
 def repo_of(scene, h, i):
-    for name in REPO_PROPS:
-        v, _ = scene.prop(h, i, name)
-        if isinstance(v, str) and GUID.match(v.lower()):
-            return v.lower()
-    return None
+    """An NPC's repository id (lower-case text) or None: entity.repository_id, its last override first (every name,
+    the binary reader's text and ResourceTool's ZGuid struct)."""
+    return entity.repository_id(lambda name: scene.prop(h, i, name)[0])
 
 
 def npcs(scene, names):
@@ -221,12 +217,18 @@ def run_full(ctx, map_name, scene_path, opt_name, key):
         return [], ["%s: not checked (its built bricks: %s)" % (title, x)]
     start = va.freelancer_start(newest, ctx.args.contracts, scene_path)
     fl = bb.scene_closure(newest, names, start)
+    scenes_of = (lambda h: reader.brick(h).scenes if reader.brick(h) is not None else None) \
+        if getattr(bs, "CLOSURE_BY_SCENES", False) else None  # The Mutiny's look brick has no name
     loaded = bb.scene_closure(newest, names, [s.SCENE] + [h for b in ours.values() for h in b.scenes if h not in ours] +
-                              la.layer_temps(s))
+                              la.layer_temps(s), scenes_of)
     fn, vn = va.navps(newest, fl), va.navps(newest, loaded)
     nav = getattr(bs, "NAVMESH", (None,))[0]
     if len(vn) != 1 and nav in vn:
         vn = {nav}
+    # Freelancer's scene may load two (Ambrose: scenario_dugong's and override_poker's, which wins): the spec's.
+    fnav = (getattr(bs, "FREELANCER_NAVMESH", None) or (None,))[0]
+    if len(fn) != 1 and fnav in fn:
+        fn = {fnav}
     if len(fn) != 1 or len(vn) != 1:
         return [], ["%s: navmeshes NOT compared (Freelancer's %s, its %s)" % (
             title, ", ".join("%016X" % h for h in sorted(fn)), ", ".join("%016X" % h for h in sorted(vn)))]

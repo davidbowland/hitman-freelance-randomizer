@@ -36,8 +36,10 @@
 // With prestige 116 (Silent Assassin, No Firearms) no rule picks a firearm
 // (IsFirearmItem; dart guns are pistols in pro.repo): a need only firearms
 // meet is skipped and noted, and slots may stay empty; packed items are the
-// player's and stay. Common objective 72 (No Firearms) keeps only the random
-// fill off firearms.
+// player's and stay. Common objective 72 (No Firearms) keeps the random fill
+// off firearms and takes dart guns out of the poison needs (ItemNeed::darts).
+// A poison need draws a dart gun of its kind only when no poison item of the
+// kind fits (syringe, then other poison, then the dart).
 // Briefcase items only with LoadoutInput::briefcaseItems (the inverse of
 // random_loadout_holsterable_only: the mod delivers a large item inside an ICA Briefcase, the way
 // the game delivers a large item bought in a mission; false: no rule picks
@@ -134,6 +136,12 @@ bool IsFirearmItem(const LoadoutItem& item);
 // Empty is not.
 bool IsHandsOnlyHolster(std::string_view holster);
 
+enum class DartPoison : uint8_t { None, Sedative, Emetic };
+
+// A dart gun's poison (LoadoutItem::dartGun only; None otherwise), by its name, lower case: "tranquil", "kalmer" or
+// "sedativ" -> Sedative; "sieker", "emetic" or the word "sick" -> Emetic (both kinds of keyword: None).
+DartPoison DartPoisonOf(const LoadoutItem& item);
+
 // The briefcase guess when no item has an ItemSize key: a sniper rifle,
 // assault rifle or shotgun icon (any case).
 bool IsLargeIconGuess(std::string_view icon);
@@ -172,6 +180,9 @@ struct ItemNeed {
     int32_t minRarity = 0;
     std::optional<bool> silenced; // firearms only
     bool kill = false;            // a firearm kill: never a dart gun
+    // Dart guns of these kinds (DartPoisonOf) also meet it: kinds and nameAny
+    // are skipped for them.
+    std::vector<DartPoison> darts;
     // Preferred items, best first: the first one some fitting owned item
     // matching the need also matches is drawn from; any match only when none
     // is (a lethal poison syringe before other lethal poison). Matches ignores it.

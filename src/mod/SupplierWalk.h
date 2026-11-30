@@ -1,10 +1,13 @@
 #pragma once
 
 // The supplier walk: what supplier_steer, supplier_steer_gear and
-// supplier_force_pick (StockSteer.h) steer. Freelancer missions only.
+// supplier_force_pick (StockSteer.h) steer, and what supplier_small_zone
+// (SupplierZone.h) resizes. Freelancer missions only.
 // - At eLoading_SceneStarted one walk of the loaded bricks collects the
 //   option helpers (TBLU fr::kCrateOptionTblu) and the random selectors
-//   (fr::IsStockSelectorClass).
+//   (fr::IsStockSelectorClass), and for the zone the supplier package helpers
+//   (TBLU fr::kSupplierPackageTblu) and the box volumes. With the steering
+//   off, the options are not set up.
 // - Each option is read a few levels deep: its choice's m_Weight and
 //   m_Condition, its weight math's m_fA / m_fB, its repository id (named from
 //   pro.repo: title, category, rarity, entitlement) and the m_bValue of its
@@ -33,19 +36,22 @@
 
 class ProRepository;
 class StockSteer;
+class SupplierZone;
 class ZDynamicObject;
 
 class SupplierWalk {
 public:
     explicit SupplierWalk(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
-    // At config load. Nothing runs when off.
-    void Configure(bool p_On) { m_On = p_On; }
-
     // At config load: the steering fed from the walk (or none).
     void SetSteer(StockSteer* p_Steer) { m_Steer = p_Steer; }
 
-    bool On() const { return m_On; }
+    // At config load: the supplier zone resized after the walk (or none).
+    void SetZone(SupplierZone* p_Zone) { m_Zone = p_Zone; }
+
+    // Whether the walk runs, decided live: the steering or the force pick is on, or the zone needs it (on, or boxes
+    // to restore). Nothing runs when off.
+    bool On() const;
 
     // Game thread. The entry points catch and log whatever their body throws.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
@@ -140,7 +146,7 @@ private:
 
     ProRepository& m_Repo;
     StockSteer* m_Steer = nullptr;
-    bool m_On = false;
+    SupplierZone* m_Zone = nullptr;
 
     // Game thread, per load.
     std::string m_Scene;

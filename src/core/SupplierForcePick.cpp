@@ -24,7 +24,7 @@ ForcePickVerdict JudgeForcePick(const ForcePickSlot& slot) {
 }
 
 bool IsAlternativeStandBlock(char block) {
-    return block == 'B' || block == 'C' || block == 'D' || block == 'E' || block == '?';
+    return block == 'C' || block == 'E' || block == '?';
 }
 
 const char* ForcePickVerdictText(ForcePickVerdict verdict) {
@@ -49,6 +49,7 @@ bool GunPickBurst::OnSignal(double at) {
         m_Open = true;
         m_First = at;
         m_Last = at;
+        m_Offers = 0;
         ++m_Visits;
     }
     else {
@@ -56,6 +57,25 @@ bool GunPickBurst::OnSignal(double at) {
     }
 
     return s_New;
+}
+
+void GunPickBurst::OnOffer(double at) {
+    if (!m_Open)
+        return;
+
+    ++m_Offers;
+    m_Last = std::max(m_Last, at);
+}
+
+bool GunPickBurst::Due(double now) const {
+    if (!m_Open)
+        return false;
+
+    // The cap: no offer, or offers that never stop.
+    if (now - m_First >= m_NoOffer)
+        return true;
+
+    return m_Offers > 0 && now - m_Last >= m_Quiet;
 }
 
 ForcePickOutcome ForcePickOutcomeOf(uint32_t done, uint32_t failed) {

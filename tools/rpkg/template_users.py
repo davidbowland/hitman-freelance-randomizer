@@ -4,7 +4,7 @@ prints the pin connections and forwardings into and out of those sub-entities fr
 "what input pins does the game fire on this template, and what does it listen to from it" when the template's own
 blueprint is unreadable (the Deck copy of chunk0.rpkg is sparse; the map chunks are whole).
 
-    python3 -I tools/rpkg/template_users.py --deck build-landslide/deckcopy --cache build-landslide/cache \
+    python3 -I tools/rpkg/template_users.py --deck build-variants/deckcopy --cache build-variants/cache \
         [--chunks 3,4,5] 00A824E80BF70DFE,00E8BB33DEDD9125
 
 The deck folder holds chunk<N>/ copies of the packages (IOI's patches only are read).

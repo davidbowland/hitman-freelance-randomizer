@@ -194,14 +194,6 @@ bool NoEffect(const DialSummary& summary) {
     return summary.freelancer == FreelancerValue::Zero || summary.freelancer == FreelancerValue::Missing;
 }
 
-DialRowView ViewDialRow(const DialSummary& summary, std::span<const int32_t> coveredParams) {
-    if (!NoEffect(summary))
-        return {true, false};
-
-    const bool covered = std::find(coveredParams.begin(), coveredParams.end(), summary.param) != coveredParams.end();
-    return {!covered, !covered};
-}
-
 std::string FreelancerValueText(const DialSummary& summary, bool withUnit) {
     const auto change = [&] {
         const DialInfo* info = FindDialInfo(summary.param);

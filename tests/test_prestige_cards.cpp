@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -367,7 +369,8 @@ TEST_CASE("prestige cards: pick state text round-trips and rejects bad text") {
     for (const fr::PrestigePickState& state :
          {fr::PrestigePickState {}, fr::PrestigePickState {-123, 7, true, std::nullopt},
           fr::PrestigePickState {2147483647, 0, false, std::nullopt},
-          fr::PrestigePickState {216926673, 9, true, std::array<int32_t, 3> {101, 118, 123}}}) {
+          fr::PrestigePickState {216926673, 9, true, std::array<int32_t, 3> {101, 118, 123}},
+          fr::PrestigePickState {-731135754, 4, false, std::array<int32_t, 3> {126, 131, 135}}}) {
         CHECK(fr::ParsePrestigePickState(fr::FormatPrestigePickState(state)) == state);
     }
 
@@ -778,7 +781,7 @@ TEST_CASE("prestige cards: a short list fills only the card it cannot fill, from
     CHECK(fr::PrestigeCardsOutside(*better, withTimed) == 0);
     CHECK((*better)[0] == 118);
 
-    // Fewer than three on the list: two fills, still never a showdown objective or 136.
+    // Fewer than three on the list: two fills, still never a showdown objective (regular pick) or 136.
     std::set<int32_t> onlyBat;
     for (const int32_t n : fr::PrestigeExcludeOptions())
         if (n != 125)
@@ -804,6 +807,557 @@ TEST_CASE("prestige cards: a short list fills only the card it cannot fill, from
 
     // Nothing available at all: nothing.
     CHECK_FALSE(fr::AssignPrestigeCards(5, 0, std::vector<int32_t> {}, nothing, excluded));
-    // Only objectives the table excludes: nothing (never a showdown objective or 136).
+    // Only objectives the table excludes: nothing (never a showdown objective (regular pick) or 136).
     CHECK_FALSE(fr::AssignPrestigeCards(5, 0, std::vector<int32_t> {126, 127, 128, 136}, nothing, {}));
+}
+
+TEST_CASE("prestige cards: a regular draw is unchanged by the showdown pool") {
+    // Values computed before the showdown pool existed.
+    const std::vector<int32_t> all = AllObjectives();
+    const auto drawn = fr::DrawPrestigeCards(-731135754, 7, all);
+    REQUIRE(drawn);
+    CHECK(*drawn == std::array<int32_t, 3> {101, 106, 111});
+    const auto chosen = fr::ChoosePrestigeCards({5, 3, false, std::nullopt}, all, {}, fr::DefaultPrestigeExclude());
+    REQUIRE(chosen);
+    CHECK(*chosen == std::array<int32_t, 3> {101, 122, 106});
+}
+
+namespace {
+
+constexpr std::array<int32_t, 4> kShowdownSeeds {5, -731135754, 1, 99999};
+const std::set<int32_t> kShowdownIds {126, 127, 128, 129, 130, 131, 132, 133, 135};
+// What card A takes in a regular pick (Silent Assassin, Timed): also a showdown pick's card A.
+const std::set<int32_t> kRegularCardA {101, 115, 116, 117, 118, 119, 120};
+
+bool IsShowdown(int32_t objective) {
+    const fr::PrestigeChoice* choice = fr::PrestigeChoiceByObjective(objective);
+    return choice && fr::PrestigePoolOf(*choice) == fr::PrestigePool::Showdown;
+}
+
+// A showdown pick's exclusions: showdown_prestige_exclude and (for card A's
+// regular objectives) prestige_exclude.
+std::optional<std::array<int32_t, 3>> ShowdownDraw(int32_t seed, uint32_t counter,
+                                                   const std::set<int32_t>& showdown = {},
+                                                   const std::set<int32_t>& regular = fr::DefaultPrestigeExclude()) {
+    return fr::DrawPrestigeCards(seed, counter, AllObjectives(), {}, fr::ShowdownPickExclude(regular, showdown),
+                                 fr::PrestigePool::Showdown);
+}
+
+// Card A's candidates: 126 unless showdown_prestige_exclude has it, the
+// regular Silent Assassin and Timed objectives prestige_exclude leaves.
+std::set<int32_t> CardACandidates(const std::set<int32_t>& showdown, const std::set<int32_t>& regular) {
+    std::set<int32_t> out;
+
+    if (!showdown.contains(126))
+        out.insert(126);
+
+    for (const int32_t n : kRegularCardA) {
+        if (!regular.contains(n))
+            out.insert(n);
+    }
+
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("PrestigePoolOf: every row") {
+    for (const fr::PrestigeChoice& choice : fr::kPrestigeChoices) {
+        const auto pool = fr::PrestigePoolOf(choice);
+
+        if (kShowdownIds.contains(choice.objective))
+            CHECK_MESSAGE(pool == fr::PrestigePool::Showdown, choice.objective);
+        else if (choice.objective == 124 || choice.objective == 136)
+            CHECK_FALSE_MESSAGE(pool.has_value(), choice.objective);
+        else
+            CHECK_MESSAGE(pool == fr::PrestigePool::Regular, choice.objective);
+    }
+}
+
+TEST_CASE("ShowdownPickExclude: card A's regular objectives from prestige_exclude, the showdown pool from its own") {
+    // prestige_exclude's other entries (102, 121...) never matter to a showdown pick.
+    CHECK(fr::ShowdownPickExclude(fr::DefaultPrestigeExclude(), {}) == fr::DefaultPrestigeExclude());
+    CHECK(fr::ShowdownPickExclude({101, 102, 117, 121}, {126, 128}) == std::set<int32_t> {101, 117, 126, 128});
+    // An entry of the wrong list is not taken from it.
+    CHECK(fr::ShowdownPickExclude({128}, {101}).empty());
+}
+
+TEST_CASE("prestige cards: showdown draws") {
+    for (const int32_t seed : kShowdownSeeds) {
+        for (uint32_t counter = 0; counter < 300; ++counter) {
+            const auto cards = ShowdownDraw(seed, counter);
+            REQUIRE(cards);
+            // Default lists: 126, 101 or 116 (prestige_exclude's default leaves 115 out).
+            CHECK(std::set<int32_t> {126, 101, 116}.contains((*cards)[0]));
+            CHECK((*cards)[1] != (*cards)[2]);
+
+            for (size_t i = 1; i < 3; ++i) {
+                CHECK(IsShowdown((*cards)[i]));
+                CHECK((*cards)[i] != 126);
+                CHECK_FALSE(kRegularCardA.contains((*cards)[i]));
+            }
+
+            for (const int32_t objective : *cards) {
+                CHECK(objective != 124);
+                CHECK(objective != 136);
+            }
+        }
+    }
+}
+
+TEST_CASE("prestige cards: showdown card A comes from 126 and the regular card A objectives") {
+    const std::vector<std::pair<std::set<int32_t>, std::set<int32_t>>> lists {
+        {{}, fr::DefaultPrestigeExclude()},        {{}, {}},
+        {{126}, fr::DefaultPrestigeExclude()},     {{126}, {}},
+        {{}, {101, 115, 116, 117, 118, 119, 120}}, {{126, 127}, {101, 115, 117, 118, 119, 120}},
+        {{126}, {101, 115, 116, 117, 118}},        {{128, 131}, {116}},
+    };
+
+    for (const auto& [showdown, regular] : lists) {
+        const std::set<int32_t> candidates = CardACandidates(showdown, regular);
+        std::set<int32_t> seenA;
+
+        for (const int32_t seed : kShowdownSeeds) {
+            for (uint32_t counter = 0; counter < 200; ++counter) {
+                const auto cards = ShowdownDraw(seed, counter, showdown, regular);
+                REQUIRE(cards);
+                CHECK(candidates.contains((*cards)[0]));
+                seenA.insert((*cards)[0]);
+
+                for (size_t i = 1; i < 3; ++i) {
+                    CHECK(IsShowdown((*cards)[i]));
+                    CHECK((*cards)[i] != 126);
+                    CHECK_FALSE(showdown.contains((*cards)[i]));
+                }
+            }
+        }
+
+        // Every candidate comes up on card A.
+        CHECK(seenA == candidates);
+    }
+
+    // 126 excluded: card A is a regular one prestige_exclude leaves (by default 101 or 116).
+    for (uint32_t counter = 0; counter < 100; ++counter) {
+        const auto cards = ShowdownDraw(5, counter, {126});
+        REQUIRE(cards);
+        CHECK(((*cards)[0] == 101 || (*cards)[0] == 116));
+    }
+
+    // A candidate no picker offers with a weight above 0 is never drawn.
+    std::vector<int32_t> without126;
+
+    for (const int32_t n : AllObjectives()) {
+        if (n != 126 && n != 116)
+            without126.push_back(n);
+    }
+
+    for (uint32_t counter = 0; counter < 100; ++counter) {
+        const auto cards =
+            fr::DrawPrestigeCards(5, counter, without126, {}, fr::ShowdownPickExclude(fr::DefaultPrestigeExclude(), {}),
+                                  fr::PrestigePool::Showdown);
+        REQUIRE(cards);
+        CHECK((*cards)[0] == 101);
+    }
+}
+
+TEST_CASE("prestige cards: every showdown objective but 126 comes up on B and C") {
+    std::array<std::set<int32_t>, 3> seen;
+
+    for (const int32_t seed : kShowdownSeeds) {
+        for (uint32_t counter = 0; counter < 300; ++counter) {
+            const auto cards = ShowdownDraw(seed, counter);
+            REQUIRE(cards);
+
+            for (size_t i = 0; i < 3; ++i)
+                seen[i].insert((*cards)[i]);
+        }
+    }
+
+    for (const int32_t n : {127, 128, 129, 130, 131, 132, 133, 135}) {
+        CHECK_MESSAGE(seen[1].contains(n), n);
+        CHECK_MESSAGE(seen[2].contains(n), n);
+    }
+}
+
+TEST_CASE("prestige cards: showdown and regular draws are independent") {
+    const std::vector<int32_t> all = AllObjectives();
+    // The regular draw for this seed and counter is still the pinned one.
+    CHECK(fr::DrawPrestigeCards(-731135754, 7, all) == std::array<int32_t, 3> {101, 106, 111});
+    CHECK(fr::DrawPrestigeCards(-731135754, 7, all, {}, fr::DefaultPrestigeExclude(), fr::PrestigePool::Regular) ==
+          std::array<int32_t, 3> {101, 106, 111});
+
+    std::set<std::array<int32_t, 3>> showdown;
+
+    for (uint32_t counter = 0; counter < 20; ++counter)
+        showdown.insert(*ShowdownDraw(-731135754, counter));
+
+    CHECK(showdown.size() > 1);
+}
+
+TEST_CASE("prestige cards: kept cards stay in their pool") {
+    const std::vector<int32_t> all = AllObjectives();
+    const fr::PrestigeRejected nothing {};
+    using P = fr::PrestigePool;
+    const std::set<int32_t> showdownExclude = fr::ShowdownPickExclude(fr::DefaultPrestigeExclude(), {});
+
+    // Kept regular cards: a showdown pick draws afresh.
+    const fr::PrestigePickState regular {7, 2, false, std::array<int32_t, 3> {117, 109, 134}};
+    CHECK(fr::ChoosePrestigeCards(regular, all, nothing, showdownExclude, P::Showdown) == ShowdownDraw(7, 2));
+    // ...also with a Silent Assassin objective on card A: B and C are regular.
+    const fr::PrestigePickState regularSa {7, 2, false, std::array<int32_t, 3> {101, 109, 134}};
+    CHECK(fr::ChoosePrestigeCards(regularSa, all, nothing, showdownExclude, P::Showdown) == ShowdownDraw(7, 2));
+
+    // Kept showdown cards: a regular pick draws afresh.
+    const fr::PrestigePickState showdown {7, 2, false, std::array<int32_t, 3> {126, 128, 132}};
+    CHECK(fr::ChoosePrestigeCards(showdown, all, nothing, fr::DefaultPrestigeExclude(), P::Regular) ==
+          fr::DrawPrestigeCards(7, 2, all));
+
+    // ...and a showdown pick keeps them, with a Silent Assassin card A too.
+    CHECK(fr::ChoosePrestigeCards(showdown, all, nothing, showdownExclude, P::Showdown) == showdown.cards);
+    const fr::PrestigePickState showdownSa {7, 2, false, std::array<int32_t, 3> {116, 128, 132}};
+    CHECK(fr::ChoosePrestigeCards(showdownSa, all, nothing, showdownExclude, P::Showdown) == showdownSa.cards);
+}
+
+TEST_CASE("prestige cards: a regular pick never returns a showdown objective") {
+    const std::vector<int32_t> all = AllObjectives();
+    const std::array<std::array<int32_t, 3>, 3> kept {
+        std::array<int32_t, 3> {126, 128, 132},
+        std::array<int32_t, 3> {117, 109, 134},
+        std::array<int32_t, 3> {101, 128, 104},
+    };
+
+    for (const int32_t seed : kShowdownSeeds) {
+        for (uint32_t counter = 0; counter < 300; ++counter) {
+            for (const auto& cards : kept) {
+                const fr::PrestigePickState state {seed, counter, false, cards};
+                const auto chosen =
+                    fr::ChoosePrestigeCards(state, all, {}, fr::DefaultPrestigeExclude(), fr::PrestigePool::Regular);
+                REQUIRE(chosen);
+
+                for (const int32_t objective : *chosen)
+                    CHECK_FALSE(IsShowdown(objective));
+            }
+        }
+    }
+}
+
+TEST_CASE("prestige cards: showdown_prestige_exclude") {
+    const std::vector<int32_t> all = AllObjectives();
+    const fr::PrestigeRejected nothing {};
+    using P = fr::PrestigePool;
+    const auto pick = [](const std::set<int32_t>& showdown,
+                         const std::set<int32_t>& regular = fr::DefaultPrestigeExclude()) {
+        return fr::ShowdownPickExclude(regular, showdown);
+    };
+
+    // Excluded ids are never drawn.
+    const std::set<int32_t> mine {128, 131, 135};
+
+    for (uint32_t counter = 0; counter < 300; ++counter) {
+        const auto cards = ShowdownDraw(5, counter, mine);
+        REQUIRE(cards);
+
+        for (const int32_t objective : *cards)
+            CHECK_FALSE(mine.contains(objective));
+    }
+
+    // Six of the eight others excluded: still drawn, without fills.
+    const std::set<int32_t> six {127, 128, 129, 130, 131, 132};
+
+    for (uint32_t counter = 0; counter < 100; ++counter) {
+        const auto cards = ShowdownDraw(5, counter, six);
+        REQUIRE(cards);
+        CHECK(std::set<int32_t> {126, 101, 116}.contains((*cards)[0]));
+        CHECK(std::set<int32_t> {(*cards)[1], (*cards)[2]} == std::set<int32_t> {133, 135});
+        CHECK(fr::AssignPrestigeCards(5, counter, all, nothing, pick(six), P::Showdown) == cards);
+    }
+
+    // Seven: no draw; the fill takes one card from the list.
+    const std::set<int32_t> seven {127, 128, 129, 130, 131, 132, 133};
+    CHECK_FALSE(ShowdownDraw(5, 0, seven));
+    const auto filled = fr::AssignPrestigeCards(5, 0, all, nothing, pick(seven), P::Showdown);
+    REQUIRE(filled);
+    CHECK(fr::PrestigeCardsOutside(*filled, pick(seven)) == 1);
+    CHECK(std::set<int32_t> {126, 101, 116}.contains((*filled)[0]));
+
+    for (size_t i = 1; i < 3; ++i)
+        CHECK(IsShowdown((*filled)[i]));
+
+    // 126 excluded and every regular card A objective in prestige_exclude: no draw; the fill puts one of them
+    // on card A.
+    const std::set<int32_t> allSa = kRegularCardA;
+    CHECK_FALSE(ShowdownDraw(5, 0, {126}, allSa));
+    const auto noA = fr::AssignPrestigeCards(5, 0, all, nothing, pick({126}, allSa), P::Showdown);
+    REQUIRE(noA);
+    CHECK((kRegularCardA.contains((*noA)[0]) || (*noA)[0] == 126));
+    CHECK(fr::PrestigeCardsOutside(*noA, pick({126}, allSa)) == 1);
+
+    // The guard agrees with the draw.
+    const auto options = fr::ShowdownPrestigeExcludeOptions();
+    std::vector<int32_t> pickable(options.begin(), options.end());
+    pickable.insert(pickable.end(), allSa.begin(), allSa.end());
+
+    for (const std::set<int32_t>& regular : {fr::DefaultPrestigeExclude(), std::set<int32_t> {}, allSa}) {
+        for (const std::set<int32_t>& ids : {std::set<int32_t> {}, std::set<int32_t> {126}, six, seven})
+            CHECK(fr::ShowdownPrestigeExcludeLeavesEnough(ids, regular) ==
+                  fr::DrawPrestigeCards(0, 0, pickable, {}, pick(ids, regular), P::Showdown).has_value());
+    }
+
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough({}));
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough(six));
+    CHECK_FALSE(fr::ShowdownPrestigeExcludeLeavesEnough(seven));
+    // 126 can be checked while a regular card A objective stays...
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough({126}));
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough({126}, {101, 115}));
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough({126}, {101, 115, 116, 117, 118, 119}));
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough(six, {101, 115}));
+    // ...but not when prestige_exclude leaves none.
+    CHECK_FALSE(fr::ShowdownPrestigeExcludeLeavesEnough({126}, allSa));
+    CHECK(fr::ShowdownPrestigeExcludeLeavesEnough({}, allSa));
+    // Nine checked: never.
+    CHECK_FALSE(fr::ShowdownPrestigeExcludeLeavesEnough(kShowdownIds, {}));
+    // 126 and seven others: card A is fine, B and C are not.
+    std::set<int32_t> eight = seven;
+    eight.insert(126);
+    CHECK_FALSE(fr::ShowdownPrestigeExcludeLeavesEnough(eight, {}));
+
+    CHECK(std::vector<int32_t>(options.begin(), options.end()) ==
+          std::vector<int32_t> {126, 127, 128, 129, 130, 131, 132, 133, 135});
+}
+
+TEST_CASE("PrestigeCardAccepts: showdown cards") {
+    using P = fr::PrestigePool;
+
+    for (const fr::PrestigeChoice& choice : fr::kPrestigeChoices) {
+        const int32_t n = choice.objective;
+        CHECK_MESSAGE(fr::PrestigeCardAccepts(0, n, P::Showdown) == (n == 126 || kRegularCardA.contains(n)), n);
+        // The same regular objectives as a regular pick's card A.
+        if (n != 126 && !kShowdownIds.contains(n))
+            CHECK_MESSAGE(fr::PrestigeCardAccepts(0, n, P::Showdown) == fr::PrestigeCardAccepts(0, n, P::Regular), n);
+        const bool bc = kShowdownIds.contains(n) && n != 126;
+        CHECK_MESSAGE(fr::PrestigeCardAccepts(1, n, P::Showdown) == bc, n);
+        CHECK_MESSAGE(fr::PrestigeCardAccepts(2, n, P::Showdown) == bc, n);
+    }
+
+    CHECK_FALSE(fr::PrestigeCardAccepts(3, 127, P::Showdown));
+}
+
+TEST_CASE("PrestigeNotDrawnReason") {
+    using P = fr::PrestigePool;
+    const auto reason = [](int32_t n, P pool, const std::set<int32_t>& excluded) {
+        const char* text = fr::PrestigeNotDrawnReason(*fr::PrestigeChoiceByObjective(n), pool, excluded);
+        return text ? std::optional<std::string_view>(text) : std::nullopt;
+    };
+
+    CHECK(reason(128, P::Regular, {}) == std::string_view(fr::kExcludedShowdown));
+    CHECK(reason(126, P::Regular, {}) == std::string_view(fr::kExcludedShowdown));
+    CHECK(reason(102, P::Showdown, {}) == std::string_view(fr::kExcludedRegular));
+    CHECK(reason(121, P::Showdown, {}) == std::string_view(fr::kExcludedRegular));
+    CHECK(reason(124, P::Regular, {}) == std::string_view(fr::kExcludedNotInGame));
+    CHECK(reason(124, P::Showdown, {}) == std::string_view(fr::kExcludedNotInGame));
+    CHECK(reason(136, P::Regular, {}) == std::string_view(fr::kExcludedPerfectRun));
+    CHECK(reason(136, P::Showdown, {}) == std::string_view(fr::kExcludedPerfectRun));
+    CHECK(reason(117, P::Regular, {117}) == std::string_view(fr::kExcludedSetting));
+    CHECK(reason(128, P::Showdown, {128}) == std::string_view(fr::kExcludedShowdownSetting));
+    CHECK(reason(126, P::Showdown, {126}) == std::string_view(fr::kExcludedShowdownSetting));
+    // A regular card A objective in a showdown pick: drawable for card A, left out by prestige_exclude.
+    CHECK(reason(115, P::Showdown, {115}) == std::string_view(fr::kExcludedSetting));
+    CHECK(reason(117, P::Showdown, {117}) == std::string_view(fr::kExcludedSetting));
+    CHECK_FALSE(reason(101, P::Showdown, {}));
+    CHECK_FALSE(reason(117, P::Showdown, {}));
+    CHECK_FALSE(reason(102, P::Regular, {}));
+    CHECK_FALSE(reason(128, P::Showdown, {}));
+    CHECK(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(116), {}, P::Showdown));
+    CHECK_FALSE(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(115), {115}, P::Showdown));
+    CHECK(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(117), {}, P::Showdown));
+    CHECK_FALSE(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(102), {}, P::Showdown));
+}
+
+TEST_CASE("PrestigePickKindOf") {
+    using K = fr::PrestigePickKind;
+    const auto kind = [](std::optional<bool> unlocked, std::optional<bool> activate, std::optional<bool> active) {
+        return fr::PrestigePickKindOf({unlocked, activate, active});
+    };
+
+    SUBCASE("all false: regular") {
+        const fr::PrestigePickDecision d = kind(false, false, false);
+        CHECK(d.kind == K::Regular);
+        CHECK(d.why == "decided by VBB_ShowdownUnlocked, VBB_Activate_Showdown and Showdown_Active all false");
+    }
+
+    SUBCASE("VBB_Activate_Showdown and Showdown_Active true (the logged visit before a showdown): showdown") {
+        const fr::PrestigePickDecision d = kind(false, true, true);
+        CHECK(d.kind == K::Showdown);
+        CHECK(d.why == "decided by VBB_Activate_Showdown, Showdown_Active true");
+    }
+
+    SUBCASE("either one alone: showdown") {
+        CHECK(kind(false, true, false).kind == K::Showdown);
+        CHECK(kind(false, true, false).why == "decided by VBB_Activate_Showdown true");
+        CHECK(kind(false, false, true).kind == K::Showdown);
+        CHECK(kind(false, false, true).why == "decided by Showdown_Active true");
+    }
+
+    SUBCASE("VBB_ShowdownUnlocked true: showdown") {
+        CHECK(kind(true, false, false).kind == K::Showdown);
+        CHECK(kind(true, false, false).why == "decided by VBB_ShowdownUnlocked true");
+        CHECK(kind(true, true, true).kind == K::Showdown);
+    }
+
+    SUBCASE("a true flag decides even when another is not read") {
+        CHECK(kind(std::nullopt, true, std::nullopt).kind == K::Showdown);
+        CHECK(kind(true, std::nullopt, std::nullopt).kind == K::Showdown);
+    }
+
+    SUBCASE("not read and none true: unknown (drawn as regular)") {
+        CHECK(kind(std::nullopt, std::nullopt, std::nullopt).kind == K::Unknown);
+        CHECK(kind(std::nullopt, std::nullopt, std::nullopt).why ==
+              "VBB_ShowdownUnlocked, VBB_Activate_Showdown, Showdown_Active not read and no showdown flag true");
+        CHECK(kind(std::nullopt, false, false).kind == K::Unknown);
+        CHECK(kind(false, std::nullopt, false).kind == K::Unknown);
+        CHECK(kind(false, false, std::nullopt).why == "Showdown_Active not read and no showdown flag true");
+    }
+}
+
+TEST_CASE("PrestigeNextMissionKind") {
+    using K = fr::PrestigePickKind;
+    // The flags of every logged visit below (VBB_ShowdownUnlocked false,
+    // VBB_Activate_Showdown and Showdown_Active true).
+    const fr::PrestigeShowdownFlags showdownFlags {false, true, true};
+    const fr::PrestigeShowdownFlags regularFlags {false, false, false};
+    const auto contains = [](const std::string& text, std::string_view part) {
+        return text.find(part) != std::string::npos;
+    };
+
+    SUBCASE("quit to the menu with No Penalty at step 1, flags on: the same regular mission again") {
+        // FreelancerRandomizer-20261130-005302.log: golden_mild_chess loaded at
+        // CPD_CampaignStep 1, quit to the menu; the visit's step is still 1.
+        const fr::PrestigePickDecision d =
+            fr::PrestigeNextMissionKind({fr::PrestigeLastMission {-901159731, 1, false}, -901159731, 1, showdownFlags});
+        CHECK(d.kind == K::Regular);
+        CHECK(d.byCampaign);
+        CHECK(contains(d.why, "decided by the campaign: CPD_CampaignStep 1"));
+        CHECK(contains(d.why, "a regular mission"));
+        // FreelancerRandomizer-20261129-142447.log: mild_bridge, step 1.
+        CHECK(fr::PrestigeNextMissionKind(
+                  {fr::PrestigeLastMission {-1452947728, 1, false}, -1452947728, 1, showdownFlags})
+                  .kind == K::Regular);
+    }
+
+    SUBCASE("a real showdown: the step moved on, the flags decide") {
+        // FreelancerRandomizer-20261129-232822.log: magpie_mild_whist loaded at
+        // step 1 and finished; the visit before the Berlin showdown is at step 2.
+        const fr::PrestigePickDecision d =
+            fr::PrestigeNextMissionKind({fr::PrestigeLastMission {1536276297, 1, false}, 1536276297, 2, showdownFlags});
+        CHECK(d.kind == K::Showdown);
+        CHECK_FALSE(d.byCampaign);
+        CHECK(d.why == "decided by the safehouse flags, VBB_Activate_Showdown, Showdown_Active true (the campaign step "
+                       "can't tell: CPD_CampaignStep 2, the last mission (a regular mission) loaded at step 1: a new "
+                       "step)");
+        // The step moved on with all flags false: regular.
+        CHECK(fr::PrestigeNextMissionKind({fr::PrestigeLastMission {1536276297, 0, false}, 1536276297, 1, regularFlags})
+                  .kind == K::Regular);
+    }
+
+    SUBCASE("a showdown left without counting is a showdown again, whatever the flags") {
+        const fr::PrestigePickDecision d =
+            fr::PrestigeNextMissionKind({fr::PrestigeLastMission {1536276297, 2, true}, 1536276297, 2, regularFlags});
+        CHECK(d.kind == K::Showdown);
+        CHECK(d.byCampaign);
+    }
+
+    SUBCASE("plan unknown: the flags decide") {
+        // No mission recorded (FreelancerRandomizer-20261130-000408.log line 929,
+        // a session started at the showdown's step).
+        const fr::PrestigePickDecision none = fr::PrestigeNextMissionKind({std::nullopt, 1536276297, 2, showdownFlags});
+        CHECK(none.kind == K::Showdown);
+        CHECK_FALSE(none.byCampaign);
+        CHECK(contains(none.why, "no mission recorded"));
+
+        const fr::PrestigePickDecision noStep =
+            fr::PrestigeNextMissionKind({fr::PrestigeLastMission {7, 1, false}, 7, std::nullopt, showdownFlags});
+        CHECK(noStep.kind == K::Showdown);
+        CHECK(contains(noStep.why, "CPD_CampaignStep not known"));
+
+        // Another campaign at the same step.
+        const fr::PrestigePickDecision other =
+            fr::PrestigeNextMissionKind({fr::PrestigeLastMission {7, 2, true}, 8, 2, regularFlags});
+        CHECK(other.kind == K::Regular);
+        CHECK_FALSE(other.byCampaign);
+        CHECK(contains(other.why, "campaign seed 7, now 8"));
+
+        // Unread flags with nothing recorded: unknown, drawn as regular.
+        CHECK(fr::PrestigeNextMissionKind({std::nullopt, std::nullopt, std::nullopt, {}}).kind == K::Unknown);
+    }
+
+    SUBCASE("a seed not known on either side does not stop the campaign rule") {
+        CHECK(fr::PrestigeNextMissionKind({fr::PrestigeLastMission {std::nullopt, 1, false}, 5, 1, showdownFlags})
+                  .byCampaign);
+        CHECK(fr::PrestigeNextMissionKind({fr::PrestigeLastMission {5, 1, false}, std::nullopt, 1, showdownFlags})
+                  .byCampaign);
+    }
+}
+
+TEST_CASE("PrestigeLastMission text") {
+    using M = fr::PrestigeLastMission;
+
+    for (const M& last : {M {-901159731, 1, false}, M {1536276297, 2, true}, M {std::nullopt, 0, false}})
+        CHECK(fr::ParsePrestigeLastMission(fr::FormatPrestigeLastMission(last)) == last);
+
+    CHECK(fr::FormatPrestigeLastMission(M {-901159731, 1, false}) == "-901159731 1 mild");
+    CHECK(fr::FormatPrestigeLastMission(M {std::nullopt, 2, true}) == "- 2 hot");
+    CHECK(fr::ParsePrestigeLastMission(" 12\t3  hot ") == M {12, 3, true});
+    CHECK_FALSE(fr::ParsePrestigeLastMission(""));
+    CHECK_FALSE(fr::ParsePrestigeLastMission("12 3"));
+    CHECK_FALSE(fr::ParsePrestigeLastMission("12 3 warm"));
+    CHECK_FALSE(fr::ParsePrestigeLastMission("12 -1 mild"));
+    CHECK_FALSE(fr::ParsePrestigeLastMission("x 3 mild"));
+    CHECK_FALSE(fr::ParsePrestigeLastMission("12 3 mild 4"));
+}
+
+TEST_CASE("prestige cards: only the mod's draws count against the pick state") {
+    using L = fr::PrestigeLastDraw;
+
+    for (const L last :
+         {L::NoDraw, L::GameShowdownDoubt, L::GameGuard, L::GameAssert, L::GameNothingToDraw, L::GameSwitchedOff})
+        CHECK_FALSE(fr::PrestigeModDrew(last));
+
+    for (const L last : {L::Showdown, L::Regular, L::RegularUnknown})
+        CHECK(fr::PrestigeModDrew(last));
+}
+
+TEST_CASE("PrestigeShowdownCheckText") {
+    using L = fr::PrestigeLastDraw;
+    const auto endsWith = [](const std::string& text, std::string_view tail) {
+        return text.size() >= tail.size() && text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+    };
+
+    CHECK(fr::PrestigeShowdownCheckText(L::Showdown, true) ==
+          "the cards were drawn for a showdown; the mission is a showdown: MATCH");
+    CHECK(endsWith(fr::PrestigeShowdownCheckText(L::Showdown, false), ": MISMATCH"));
+    CHECK(endsWith(fr::PrestigeShowdownCheckText(L::Regular, false), ": MATCH"));
+    CHECK(endsWith(fr::PrestigeShowdownCheckText(L::Regular, true), ": MISMATCH"));
+    CHECK(fr::PrestigeShowdownCheckText(L::Regular, false, "the campaign step") ==
+          "the cards were drawn for a regular mission (decided by the campaign step); the mission is a regular "
+          "mission: MATCH");
+    // Only the mod's draws name a rule.
+    CHECK(fr::PrestigeShowdownCheckText(L::NoDraw, false, "the safehouse flags").find("decided by") ==
+          std::string::npos);
+
+    const std::string unknown = fr::PrestigeShowdownCheckText(L::RegularUnknown, true);
+    CHECK(unknown.find("a regular mission (signal unknown)") != std::string::npos);
+    CHECK(endsWith(unknown, ": MISMATCH"));
+
+    const std::string doubt = fr::PrestigeShowdownCheckText(L::GameShowdownDoubt, false);
+    CHECK(doubt.find("the game (showdown doubt)") != std::string::npos);
+    CHECK(endsWith(doubt, ": MATCH"));
+
+    const std::string none = fr::PrestigeShowdownCheckText(L::NoDraw, true);
+    CHECK(none.find("the game (no draw)") != std::string::npos);
+    CHECK(endsWith(none, ": MATCH"));
+
+    for (const L last : {L::GameGuard, L::GameAssert, L::GameNothingToDraw, L::GameSwitchedOff}) {
+        CHECK(endsWith(fr::PrestigeShowdownCheckText(last, true), ": MATCH"));
+        CHECK(endsWith(fr::PrestigeShowdownCheckText(last, false), ": MATCH"));
+    }
 }

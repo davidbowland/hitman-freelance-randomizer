@@ -101,10 +101,17 @@ struct DialRating {
 DialRating RateMultiplier(double multiplier, int8_t dir, const RollConfig& cfg);
 // RateMultiplier with the table's dir for param (0 when not in the table).
 DialRating RateDial(int32_t param, double multiplier, const RollConfig& cfg);
-// "", "!" or "!!", then " harder" or " easier" when the side is known.
+// Plain words for the overlay's Effect column and the logs: "" (Normal),
+// "Harder" / "Easier" (Notable), "Much harder" / "Much easier" (Extreme), or
+// "Change" / "Big change" when the side is not known.
 std::string DialMarker(const DialRating& rating);
-// Strict ordering for "Extreme first": higher level first, then harder before
+// Strict ordering for the overlay's "Biggest first": higher level first, then harder before
 // neutral before easier, then larger reach.
 bool WilderFirst(const DialRating& a, const DialRating& b);
+// Where the rating's Effect word sorts with "Biggest first" off: 0 "Much harder", 1 "Harder",
+// 2 "Big change", 3 "Change", 4 no word (Normal, any side), 5 "Easier", 6 "Much easier".
+int EffectRank(const DialRating& rating);
+// Strict ordering by EffectRank: much harder first, much easier last; reach is ignored.
+bool HarderFirst(const DialRating& a, const DialRating& b);
 
 } // namespace fr

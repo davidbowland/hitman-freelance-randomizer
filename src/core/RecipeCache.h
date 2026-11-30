@@ -41,14 +41,18 @@ struct SourceSpot {
 std::string Hex16(uint64_t p_Value);
 
 // fr::Fnv1a64 of the recipes a partition's build follows: p_Tables
-// (RecipeTableHash), its variants (keys, resources, layers) and the mod's
-// version. Changes when any of them does.
+// (RecipeTableHash), its variants (keys, resources, layers, fingerprints) and
+// the mod's version. Changes when any of them does.
 uint64_t PackageRecipeKey(uint64_t p_Tables, std::span<const RecipeVariant> p_Variants, std::string_view p_Version);
 
 // The recipe key continued over where each of the partition's sources is
 // (package, entry, and the package file's size and time) or that it is
 // missing: everything its build depends on. Changes when any of them does;
-// computed from package indexes alone.
+// computed from package indexes alone. p_Sources includes the variants'
+// fingerprints (pkg::PartitionSources), so a cache hit stands for contents a
+// build checked against their recorded hash: a game update that changes a
+// fingerprinted resource writes a new patch package or rewrites one (its size
+// or time), and the next start decodes and checks it again.
 uint64_t PackageSourceKey(uint64_t p_Tables, std::span<const RecipeVariant> p_Variants, std::string_view p_Version,
                           std::span<const SourceSpot> p_Sources);
 

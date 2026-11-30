@@ -128,3 +128,19 @@ TEST_CASE("scene_alias_marrakesh_night") {
     CHECK_FALSE(
         fr::IsAliasedScene(&s_Night, "assembly:/_pro/scenes/missions/marrakesh/_scene_python_hellebore.entity"));
 }
+
+TEST_CASE("scene_alias_mutiny") {
+    // The full Mutiny: The Mutiny's scene counted as mild Ambrose Island, with the package's copy of
+    // mission_mild_poker as its mission brick and its own crowd (none of Freelancer's Ambrose people survive).
+    constexpr const char* kPoker = "assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity";
+    constexpr const char* kBrick = "assembly:/_pro/scenes/missions/rocky/fr_mission_mild_mutiny.brick";
+    const fr::SceneAlias s_Mutiny {std::string(fr::kMutinyScene), kPoker, kBrick, "the full Mutiny", "mutiny", false};
+
+    CHECK(fr::IsAliasedScene(&s_Mutiny, "assembly:/_PRO/Scenes/Missions/Rocky/scene_grog.entity"));
+    CHECK(fr::ResolveScene(&s_Mutiny, fr::kMutinyScene) == kPoker);
+    CHECK(fr::AliasMildMissionBrickPath(&s_Mutiny, fr::kMutinyScene) == std::optional<std::string>(kBrick));
+    CHECK(fr::AliasMildMissionBrickPath(&s_Mutiny, kPoker) == std::optional<std::string>(kBrick));
+    CHECK(fr::MoverTableScene(&s_Mutiny, fr::kMutinyScene, false) == fr::kMutinyScene);
+    // The showdown is not the alias.
+    CHECK_FALSE(fr::IsAliasedScene(&s_Mutiny, "assembly:/_pro/scenes/missions/rocky/scene_rocky_hot_poker.entity"));
+}

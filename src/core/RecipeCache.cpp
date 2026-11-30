@@ -82,6 +82,9 @@ uint64_t PackageRecipeKey(uint64_t p_Tables, std::span<const RecipeVariant> p_Va
         for (const uint64_t s_Rid : s_Variant.resources)
             s_Hash = RecipeHashWord(s_Hash, s_Rid);
         s_Hash = RecipeHashText(s_Hash, s_Variant.layerOf);
+        s_Hash = RecipeHashWord(s_Hash, s_Variant.fingerprints.size());
+        for (const uint64_t s_Rid : s_Variant.fingerprints)
+            s_Hash = RecipeHashWord(s_Hash, s_Rid);
     }
     return RecipeHashText(s_Hash, p_Version);
 }

@@ -4,22 +4,29 @@
 // Freelancer mild mission, at eLoading_SceneAllocated (the first stage whose
 // bricks have entities; measured in game, the pool is there and
 // unchanged at eLoading_SceneStarted, long before the first target event),
-// replaces seeded shares of the target pool with other always-present scene
-// actors in two tiers: civilians that the scene's mover table
-// (core/MoverTable.h) lists as movers, onto non-guard slots (by default a
-// share drawn per mission load from the scene seed, anywhere from none to
-// all), then (target_pool_any_guard) any guard, onto a second, independently
-// drawn share of the slots left; a scene without a table gets guards only.
+// replaces one seeded share of the target pool (drawn per mission load from
+// the scene seed, between target_pool_swap_min and _max) with other
+// always-present scene actors, drawn at random from one set: the actors the
+// scene's mover table (core/MoverTable.h) lists as movers, guards or
+// civilians, and (target_pool_any_guard) any guard; any slot may take any of
+// them. A scene without a table gets guards only. Listed movers come from any
+// loaded brick but the mission brick; unlisted guards only from the bricks of
+// the pool's start-enabled actors.
 // The write target is the ZVsTargetPicker in the mission brick (the
 // C++ entity that picks, m_aActors at 0x2A8), cross-checked against the
 // Helper_Evergreen_Spawn_Targets template's m_aActors (written too when it is
 // a separate copy). Elements are overwritten in place: no allocation. The
-// pool's stationary entries (fr::StationaryRule) are replaced beyond the
-// shares while eligible actors last; the rest are dropped by moving each
-// TArray's end down (kept entries from the tail fill their slots), only when
-// m_aVolumes is empty and every header holds the list as read, never below
-// fr::kMinTargetPoolLength. Anything unreadable, unexpected or faulting leaves
-// the pool untouched. The selection is fr::PlanTargetSwaps (core/TargetPool.h).
+// pool's excluded entries (never targets here), then its stationary ones
+// (with a mover table: the start-enabled civilians it does not list), are the
+// first slots swapped, beyond the share: by eligible actors while they last,
+// then by still NPCs (unlisted civilians of the pool's bricks, only for those
+// slots). Stationary entries are never dropped; the excluded ones nothing
+// replaces are, however short the pool gets (an error is logged below
+// fr::kMinTargetPoolLength, five entries), by moving each TArray's end down
+// (kept entries from the tail fill their slots), only when m_aVolumes is
+// empty and every header holds the list as read (otherwise they stay, logged
+// as an error). Anything unreadable, unexpected or faulting leaves the pool
+// untouched. The selection is fr::PlanTargetSwaps (core/TargetPool.h).
 // The full Landslide, the full Author and the full Icon count as mild
 // Sapienza (SceneOf.h), with the package's mission brick; the full Landslide
 // and the full Icon with their own scene's mover table (keyed by the scene
@@ -32,6 +39,7 @@
 
 #include "TargetPool.h"
 #include "Seed.h"
+#include "TargetStashProbe.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -48,9 +56,9 @@ public:
     // mission's targets there, a loaded map variant's own targets, the NPCs
     // it strands or shuts in: fr::TargetPoolExclusions) are still taken out
     // of its pool.
-    // Each mission load draws both tiers' shares between p_ShareMin and
-    // p_ShareMax (target_pool_swap_min, _max). p_AnyGuard adds the guard tier
-    // (target_pool_any_guard).
+    // Each mission load draws one share of its pool between p_ShareMin and
+    // p_ShareMax (target_pool_swap_min, _max). p_AnyGuard makes every guard of
+    // the pool's bricks a candidate, not only the listed ones (target_pool_any_guard).
     void Configure(bool p_On, double p_ShareMin, double p_ShareMax, bool p_AnyGuard);
 
     // Game thread, from the SetLoadingStage detour (before the original). p_Seed
@@ -67,6 +75,9 @@ public:
     // (it tries again at a later loading stage). Read after OnLoadingStage in
     // the same stage.
     bool WaitingForLaterStage() const noexcept { return (m_On || m_ExclusionsOnly) && !m_Done; }
+
+    // Game thread, every frame: the target stash probe's timed dumps (TargetStashProbe.h).
+    void Tick(double p_Dt) noexcept;
 
 private:
     // One TArray<TEntityRef<ZActor>> m_aActors, read raw.
@@ -107,4 +118,6 @@ private:
     // The last list this mod wrote (entity pointers in pool order), across
     // loads: a pool found holding exactly it was not rebuilt and is left alone.
     std::vector<ZEntityType**> m_LastWritten;
+
+    TargetStashProbe m_Probe; // logging only (log_targets)
 };

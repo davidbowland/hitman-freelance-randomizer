@@ -17,8 +17,11 @@
 #include "EntityReads.h" // ReadPosition
 #include "Repository.h"
 #include "Scene.h"
+#include "SafeSpotLog.h" // CollectVariantPieces
 #include "SceneOf.h"
+#include "SpatialProps.h"
 #include "SupplierRules.h" // fr::IsStockSelectorClass
+#include "Variants.h"      // AppliedVariant
 #include "StockSteerMath.h"
 #include "WeaponRarity.h"
 
@@ -46,6 +49,9 @@ namespace {
 
 constexpr int kMaxParentSteps = 12;          // logical parents climbed for an offer's option
 constexpr double kReportSeconds = 3.0;       // an open's report window (offers spawn ~0.1 s after the open)
+constexpr double kSpotSeconds = 1.0;         // the crate spot line (probe_roles), once the offers are placed
+constexpr double kSpotRadius = 1.5;          // m: actors and variant entities this close to a crate are listed
+constexpr size_t kSpotMax = 8;               // of each, listed per crate
 constexpr double kCenterDelaySeconds = 0.05; // crate_items: an offered item is measured this long after it spawned
 constexpr double kCenterGiveUpSeconds = 0.9; // ... and left as it lies when still unread this long after
 // ItemBoxCenter's *p_From for a middle measured this load (not a box: fr::kCrateCenterSlackMeters).
@@ -223,153 +229,6 @@ bool ReadChoiceElements(ZEntityType** p_Selector, std::vector<ZEntityType**>& p_
     }
 
     return true;
-}
-
-// --- item spawner transforms (an item's rest) -------------------------------------------------------------------
-
-// A spatial entity's world transform, refreshed through the engine as
-// GetObjectToWorldMatrix does (guarded), or empty when unread.
-std::optional<fr::SpatialTransform> ReadSpatial(ZEntityType** p_Entity) {
-    const PositionRead s_Read = ReadPosition(p_Entity, true);
-
-    if (s_Read.faultCode || !s_Read.at || !s_Read.axes)
-        return std::nullopt;
-
-    return fr::SpatialTransform {*s_Read.axes, {s_Read.at->x, s_Read.at->y, s_Read.at->z}};
-}
-
-std::array<float, 12> RowsOf(const fr::SpatialTransform& p_Transform) {
-    std::array<float, 12> s_Rows {};
-    std::copy(p_Transform.axes.begin(), p_Transform.axes.end(), s_Rows.begin());
-    std::copy(p_Transform.at.begin(), p_Transform.at.end(), s_Rows.begin() + 9);
-    return s_Rows;
-}
-
-// Sets a spawner's world transform to p_Want: its m_mTransform property (the
-// transform under m_eidParent, computed from the parent's world transform),
-// else SetObjectToWorldMatrixFromEditor. True when the world transform reads
-// back as p_Want; *p_How says which way took, or why neither did.
-bool WriteSpawnerTransform(ZEntityType** p_Spawner, const fr::SpatialTransform& p_Want, std::string* p_How) {
-    const auto s_ReadsBack = [&] {
-        const std::optional<fr::SpatialTransform> s_Back = ReadSpatial(p_Spawner);
-        return s_Back && fr::SameTransform(*s_Back, p_Want);
-    };
-
-    std::string s_Local;
-    const RefRead s_Parent = ReadEntityRefProperty(p_Spawner, "m_eidParent");
-    std::optional<fr::SpatialTransform> s_ParentWorld;
-
-    if (!s_Parent.why.empty())
-        s_Local = "m_eidParent unread: " + s_Parent.why;
-    else if (!s_Parent.entity)
-        s_ParentWorld = fr::SpatialTransform {}; // no parent: under the world
-    else {
-        s_ParentWorld = ReadSpatial(s_Parent.entity);
-
-        if (!s_ParentWorld)
-            s_Local = "m_eidParent's transform unread";
-    }
-
-    if (s_ParentWorld) {
-        bool s_Ok = false;
-        const uint32_t s_Code =
-            WriteLocalTransform(p_Spawner, RowsOf(fr::LocalTransform(*s_ParentWorld, p_Want)), &s_Ok);
-
-        if (!s_Code && s_ReadsBack()) {
-            *p_How = "m_mTransform written";
-            return true;
-        }
-
-        s_Local = s_Code ? "m_mTransform " + FaultText(s_Code)
-                  : s_Ok ? std::string("m_mTransform set, did not read back")
-                         : std::string("m_mTransform SetProperty failed");
-    }
-
-    bool s_Found = false;
-    const uint32_t s_Code = WriteWorldTransform(p_Spawner, RowsOf(p_Want), &s_Found);
-
-    if (!s_Code && s_Found && s_ReadsBack()) {
-        *p_How = s_Local + "; SetObjectToWorldMatrixFromEditor written";
-        return true;
-    }
-
-    *p_How = s_Local + "; SetObjectToWorldMatrixFromEditor " +
-             (s_Code     ? FaultText(s_Code)
-              : !s_Found ? std::string("not spatial")
-                         : std::string("did not read back"));
-    return false;
-}
-
-// --- selector boxes (crate_even_boxes) --------------------------------------------------------------------------
-
-constexpr std::string_view kBoxSizeProperty = "m_vGlobalSize"; // ZBoxVolumeEntity's size (SVector3, along its axes)
-
-// A raw SVector3 property (a box's m_vGlobalSize), or empty.
-std::optional<std::array<double, 3>> ReadVector3Property(ZEntityType** p_Entity, std::string_view p_Name) {
-    if (!p_Entity)
-        return std::nullopt;
-
-    const PropertyLocation s_Location = LocateProperty(p_Entity, p_Name);
-    std::array<float, 3> s_Value {};
-
-    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != sizeof(s_Value) ||
-        std::strcmp(s_Location.typeName, "SVector3") != 0 ||
-        ReadEngineBytes(s_Location.address, s_Value.data(), sizeof(s_Value)))
-        return std::nullopt;
-
-    return std::array<double, 3> {s_Value[0], s_Value[1], s_Value[2]};
-}
-
-struct Vector3SetArgs {
-    ZEntityType** entity;
-    uint32_t propertyId;
-    float x, y, z;
-    bool ok;
-};
-
-__declspec(noinline) void Vector3SetOf(Vector3SetArgs* p_Args) {
-    const SVector3 s_Value(p_Args->x, p_Args->y, p_Args->z);
-    p_Args->ok = ZEntityRef(p_Args->entity).SetProperty(p_Args->propertyId, ZObjectRef::From<SVector3>(s_Value));
-}
-
-__declspec(noinline) DWORD SafeVector3Set(Vector3SetArgs* p_Args) {
-    DWORD s_Code = 0;
-
-    __try {
-        Vector3SetOf(p_Args);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-// Sets an SVector3 property through the engine setter (its change handlers run, as for a value set in the editor).
-// True when it reads back within a millimeter; *p_How says why not.
-bool WriteVector3Property(ZEntityType** p_Entity, std::string_view p_Name, const std::array<double, 3>& p_Value,
-                          std::string* p_How) {
-    Vector3SetArgs s_Args {p_Entity,
-                           Hash::Crc32(p_Name.data(), p_Name.size()),
-                           static_cast<float>(p_Value[0]),
-                           static_cast<float>(p_Value[1]),
-                           static_cast<float>(p_Value[2]),
-                           false};
-    const DWORD s_Code = p_Entity ? SafeVector3Set(&s_Args) : 0xC0000005;
-    const std::optional<std::array<double, 3>> s_Back = ReadVector3Property(p_Entity, p_Name);
-    bool s_Same = s_Back.has_value();
-
-    for (size_t k = 0; s_Back && k < 3; ++k)
-        s_Same = s_Same && std::fabs((*s_Back)[k] - p_Value[k]) <= 0.001;
-
-    if (s_Same)
-        return true;
-
-    *p_How = fmt::format("{} SetProperty {}{}", p_Name,
-                         s_Code      ? FaultText(s_Code)
-                         : s_Args.ok ? "true"
-                                     : "false",
-                         s_Back ? ", did not read back" : ", unreadable");
-    return false;
 }
 
 // --- item resources (items the map has not loaded) -------------------------------------------------------------
@@ -2717,7 +2576,7 @@ fr::CrateRest CrateGuns::RestOf(const fr::Guid& p_Item, std::optional<double> p_
 // Under m_Mutex, at the crate seed's pin (before the keys are written and the
 // items spawn): each spawner of option i set to its vanilla transform with
 // the change FitSpawner gives (none: back to vanilla), unless it already holds
-// that change. Each write is read back (WriteSpawnerTransform). p_Rest null:
+// that change. Each write is read back (WriteSpatialTransform). p_Rest null:
 // vanilla (each spawner fits as the game placed it).
 fr::CrateFit CrateGuns::FitOption(size_t i, const fr::CrateRest* p_Rest, std::optional<double> p_Floor,
                                   std::optional<fr::WorldPoint> p_Middle, std::optional<fr::WorldPoint> p_BoxMiddle,
@@ -2790,7 +2649,7 @@ fr::CrateFit CrateGuns::FitOption(size_t i, const fr::CrateRest* p_Rest, std::op
             std::string s_How;
             ++*p_Writes;
 
-            if (WriteSpawnerTransform(s_Spawner, s_Want, &s_How)) {
+            if (WriteSpatialTransform(s_Spawner, s_Want, &s_How)) {
                 s_Option.spawnerTurns[n] = s_Fit.change;
                 s_One = s_Fit.change == fr::SpawnerTurn {}
                             ? fmt::format("{}, {}: put back to vanilla ({})", s_Up,
@@ -2804,7 +2663,7 @@ fr::CrateFit CrateGuns::FitOption(size_t i, const fr::CrateRest* p_Rest, std::op
 
                 if (s_Before && s_After && !fr::SameTransform(*s_After, *s_Before)) {
                     std::string s_BackHow;
-                    s_Back = WriteSpawnerTransform(s_Spawner, *s_Before, &s_BackHow)
+                    s_Back = WriteSpatialTransform(s_Spawner, *s_Before, &s_BackHow)
                                  ? std::string("put back as it was")
                                  : "could NOT be put back: " + s_BackHow;
                 }
@@ -3025,7 +2884,7 @@ void CrateGuns::FitBox(size_t i, const fr::Guid& p_Item, size_t* p_Writes) {
         ++*p_Writes;
         s_Option.boxWritten = true;
 
-        WriteSpawnerTransform(s_Option.box, s_Want, &s_How);
+        WriteSpatialTransform(s_Option.box, s_Want, &s_How);
     }
 }
 
@@ -3091,7 +2950,7 @@ std::optional<fr::LocalAxis> CrateGuns::MeasuredRest(const fr::Guid& p_Item) con
 // and write guarded). An item's runtime template may lay its model by a placement helper off its origin, so it lies
 // off its spawner (fr::CheckItemCenter). Each offered item of a tool slot is measured once, kCenterDelaySeconds after it spawned:
 // its model's bounds (ReadGeomBounds) by its world transform, against its option's center target from its spawner
-// now. One off by more than the slack along the floor is moved by the difference (WriteSpawnerTransform: its
+// now. One off by more than the slack along the floor is moved by the difference (WriteSpatialTransform: its
 // m_mTransform under its parent, read back), and its selector box with it when crate_even_boxes placed that. Its
 // measured middle is kept for its next placement this load when it had no box or its box missed. One still unread
 // after kCenterGiveUpSeconds is left as it lies; every one is logged.
@@ -3172,7 +3031,7 @@ void CrateGuns::CenterOffers() {
             if (const std::optional<fr::SpatialTransform> s_Flat = fr::LayItemFlat(*s_ItemAt, s_Model)) {
                 std::string s_How;
 
-                if (WriteSpawnerTransform(s_Entity, *s_Flat, &s_How)) {
+                if (WriteSpatialTransform(s_Entity, *s_Flat, &s_How)) {
                     s_ItemNow = *s_Flat;
                     s_Done =
                         fmt::format("; it stood upright: laid on its widest face ({}), its spawner{} to lie {} "
@@ -3203,7 +3062,7 @@ void CrateGuns::CenterOffers() {
             s_Want.at[0] += static_cast<float>(s_Check.shift[0]);
             s_Want.at[1] += static_cast<float>(s_Check.shift[1]);
             std::string s_How;
-            s_Moved = WriteSpawnerTransform(s_Entity, s_Want, &s_How);
+            s_Moved = WriteSpatialTransform(s_Entity, s_Want, &s_How);
             s_Done = (s_Moved ? fmt::format(" ({})", s_How) : fmt::format(" - NOT taken ({})", s_How)) + s_Done;
 
             if (s_Moved) {
@@ -3226,7 +3085,7 @@ void CrateGuns::CenterOffers() {
                 std::string s_BoxHow;
 
                 if (!fr::SameTransform(*s_BoxAt, s_BoxWant))
-                    s_Done += WriteSpawnerTransform(s_Option.box, s_BoxWant, &s_BoxHow)
+                    s_Done += WriteSpatialTransform(s_Option.box, s_BoxWant, &s_BoxHow)
                                   ? std::string("; its selector box onto it")
                                   : "; its selector box NOT moved (" + s_BoxHow + ")";
             }
@@ -3266,6 +3125,9 @@ void CrateGuns::Tick() noexcept {
 
             if (ItemsOn())
                 CenterOffers();
+
+            if (m_CrateSpots && !m_Open->spotLogged && s_Since >= kSpotSeconds && Wide())
+                LogCrateSpot();
         }
 
         // The open fallback: the crate seed changed without its pin being seen.
@@ -3345,6 +3207,9 @@ std::string CrateGuns::ReentriesText() const {
 void CrateGuns::Forget() {
     for (std::atomic<uint32_t>& s_Count : m_Reentries)
         s_Count.store(0, std::memory_order_relaxed);
+
+    m_VariantPieces.clear();
+    m_PiecesRead = false;
 
     m_Watch.Clear();
     m_Pending = false;
@@ -3608,4 +3473,89 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
 void CrateGuns::Watch(const void* p_Entity, size_t p_Option, uint32_t p_Role) {
     if (!m_Watch.Watch(p_Entity, static_cast<uint32_t>(p_Option << 2) | p_Role))
         LogTo(fr::LogTopic::SupplierCrates, "{}: watch table full; an entity's pins are not seen", kTag);
+}
+
+// Under m_Mutex, game thread (positions are refreshed through the engine),
+// probe_roles: where the open crate stands, and the actors and the map
+// variant's placed entities near it (a variant's NPC standing in a crate, log
+// of 2026-11-12).
+void CrateGuns::LogCrateSpot() {
+    if (!m_Open)
+        return;
+
+    m_Open->spotLogged = true;
+    std::optional<fr::SpotPoint> s_At;
+    const char* s_From = "an offered item";
+
+    for (ZEntityType** s_Entity : m_Open->offerEntities) {
+        const PositionRead s_Read = ReadPosition(s_Entity, true);
+
+        if (s_Read.at && fr::IsReadPoint({s_Read.at->x, s_Read.at->y, s_Read.at->z})) {
+            s_At = fr::SpotPoint {s_Read.at->x, s_Read.at->y, s_Read.at->z};
+            break;
+        }
+    }
+
+    std::optional<fr::SpotPoint> s_Hero;
+
+    if (ZEntityType** s_HeroEntity = ReadHeroEntity()) {
+        const PositionRead s_Read = ReadPosition(s_HeroEntity, true);
+
+        if (s_Read.at && fr::IsReadPoint({s_Read.at->x, s_Read.at->y, s_Read.at->z}))
+            s_Hero = fr::SpotPoint {s_Read.at->x, s_Read.at->y, s_Read.at->z};
+    }
+
+    const bool s_FromItem = s_At.has_value();
+
+    if (!s_At) {
+        s_At = s_Hero;
+        s_From = "47 (no offered item placed)";
+    }
+
+    if (!s_At) {
+        LogIf(m_CrateSpots, "crate spot: {}: crate open #{}: position unread (no offered item or 47 placed)",
+              ShortSceneName(m_Scene), m_Open->index + 1);
+        return;
+    }
+
+    // The actors near it.
+    std::vector<fr::PlacedPiece> s_Actors;
+    std::vector<ActorRef> s_List;
+    size_t s_Total = 0;
+
+    if (Globals::ActorManager && !ReadActivatedActors(Globals::ActorManager, s_List, &s_Total)) {
+        for (const ActorRef& s_Actor : s_List) {
+            const PositionRead s_Read = ReadPosition(s_Actor.first, true);
+
+            if (!s_Read.at)
+                continue;
+
+            fr::PlacedPiece s_Piece;
+            s_Piece.what = fmt::format("actor {}", ReadActor(s_Actor.second).name);
+            s_Piece.at = {s_Read.at->x, s_Read.at->y, s_Read.at->z};
+            s_Actors.push_back(std::move(s_Piece));
+        }
+    }
+
+    // The map variant's placed entities (read once per load).
+    static const AppliedVariant kNone {};
+    const AppliedVariant& s_Variant = m_VariantSource ? m_VariantSource() : kNone;
+
+    if (!m_PiecesRead) {
+        m_PiecesRead = true;
+        std::string s_Summary;
+        m_VariantPieces = CollectVariantPieces(s_Variant, &s_Summary);
+        LogIf(m_CrateSpots, "crate spot: {}: map variant {}: {}", ShortSceneName(m_Scene),
+              s_Variant.option.empty() ? std::string("none") : s_Variant.option, s_Summary);
+    }
+
+    const std::string s_VariantText =
+        s_Variant.scene.empty() ? std::string("no map variant on this load")
+        : s_Variant.full        ? fmt::format("{} is a full version (no variant bricks to compare)", s_Variant.option)
+                                : fr::SafeNearText(*s_At, s_Variant.option, m_VariantPieces, kSpotRadius, kSpotMax);
+
+    LogIf(m_CrateSpots, "crate spot: {}: crate open #{} at {} (by {}{}); actors: {}; variant: {}",
+          ShortSceneName(m_Scene), m_Open->index + 1, fr::PointText(*s_At), s_From,
+          s_Hero && s_FromItem ? fmt::format("; 47 {:.2f} m away", fr::SpotDistance(*s_At, *s_Hero)) : std::string(),
+          fr::SafeNearText(*s_At, "the activated actors", s_Actors, kSpotRadius, kSpotMax), s_VariantText);
 }

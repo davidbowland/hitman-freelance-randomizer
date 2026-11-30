@@ -399,15 +399,51 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {} was never picked; replaced by seed {}",
                   m_Pending->seed, *p_Seed);
 
+        const bool s_Cached = m_Watch.has_value() || m_Walked.has_value();
         SetPending(*p_Seed, true);
         LogTo(fr::LogTopic::CommonObjectives,
-              "client reqs: campaign seed {} generated: the game writes the picks when a campaign is chosen; the "
-              "safehouse brick is walked once, then the picks are re-read until they appear{}",
-              *p_Seed, m_On ? ", then replaced" : " (client_reqs off: logged only)");
+              "client reqs: campaign seed {} generated: the game writes the picks when a campaign is chosen; {}, then "
+              "the picks are re-read until they appear{}",
+              *p_Seed,
+              s_Cached ? fmt::format("this scene's safehouse brick walk ({}) is reused, not walked again",
+                                     m_Walked ? m_Walked->when : std::string("the watch under way"))
+                       : std::string("the safehouse brick is walked once"),
+              m_On ? ", then replaced" : " (client_reqs off: logged only)");
     });
 }
 
-void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage) noexcept {
+void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+    // A load without a scene clear in between (seen on restarts): the cached
+    // walk is of the scene being replaced.
+    if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded) {
+        m_Walked.reset();
+        return;
+    }
+
+    // The safehouse brick is walked while the loading screen is up, so a
+    // campaign generated in play (the first campaign, Abort Campaign, the
+    // hardcore toggle) only reuses the cache instead of walking 1.4M entities
+    // on the game thread mid-play.
+    if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted) {
+        Contained(kTag, "loading walk", [&] {
+            m_Walked.reset();
+
+            if (!p_Context)
+                return;
+
+            const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
+
+            if (!fr::IsFreelancerScene(s_Type) || fr::IsFreelancerMission(s_Type, SceneOf(p_Context)))
+                return;
+
+            if (!WalkBrick(p_Context, "at eLoading_SceneStarted, while loading"))
+                LogTo(fr::LogTopic::CommonObjectives,
+                      "client reqs: the loading walk cached nothing; the safehouse brick is walked in play if a "
+                      "campaign's picks are awaited");
+        });
+        return;
+    }
+
     if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying)
         return;
 
@@ -419,6 +455,7 @@ void ClientReqShuffle::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         const bool s_Watched = m_Watch.has_value();
         DropWatch();
+        m_Walked.reset(); // its entities go with the scene
         m_ScenePlaying = false;
         m_WalksThisVisit = 0;
         m_CheckedThisVisit = false;
@@ -590,6 +627,7 @@ void ClientReqShuffle::Tick() noexcept {
                   m_WalksThisVisit < kMaxWalksPerVisit ? "walking the safehouse brick again"
                                                        : "not walked again this visit");
             DropWatch();
+            m_Walked.reset(); // stale: the next walk walks the brick again
             m_NextWalk = s_Now + kRetryDelay;
             return;
         }
@@ -605,6 +643,7 @@ void ClientReqShuffle::Tick() noexcept {
     // A throw above must not run again every frame.
     if (!s_Ok) {
         DropWatch();
+        m_Walked.reset();
         ++m_WalksThisVisit;
         m_CheckedThisVisit = true;
         m_NextWalk = s_Now + kRetryDelay;
@@ -861,6 +900,31 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
 }
 
 bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
+    if (m_Walked && m_Walked->watch.context == p_Context)
+        LogTo(fr::LogTopic::CommonObjectives,
+              "client reqs: reused this scene's safehouse brick walk ({}): {} locations cached; not walked again",
+              m_Walked->when, m_Walked->watch.locations.size());
+    else if (!WalkBrick(p_Context, "in play"))
+        return false;
+
+    StartWatch();
+    return true;
+}
+
+void ClientReqShuffle::StartWatch() {
+    m_Watch = m_Walked->watch;
+    m_Watch->sectorNamesAtWalk = ReadSectorNameStrings();
+    LogTo(fr::LogTopic::CommonObjectives,
+          "client reqs: CPD_CrimeSectorName helper {} ({} sub-entities): strings at the walk: {}; "
+          "CPDCrimeSectorIndex int {} = {}",
+          EntityText(m_Watch->sectorNameHelper), m_Watch->sectorNameChildren.size(),
+          QuotedList(m_Watch->sectorNamesAtWalk), EntityText(m_Watch->sectorIndexInt),
+          ValueText(ReadIntValue(m_Watch->sectorIndexInt)));
+    ReadBooks(m_Walked->campaign);
+}
+
+bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_view p_When) {
+    m_Walked.reset();
     const auto s_Start = std::chrono::steady_clock::now();
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
     std::vector<size_t> s_Order;
@@ -921,10 +985,10 @@ bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
         kWideWalkEntityCap, nullptr);
 
     LogTo(fr::LogTopic::CommonObjectives,
-          "client reqs: walked the safehouse brick: {} entities, {} faults{}: {} requirement definitions, {} "
-          "territories",
-          s_Stats.visited, s_Stats.faults, s_Stats.capped ? ", stopped at the entity cap" : "", s_Defs.size(),
-          s_Territories.size());
+          "client reqs: walked the safehouse brick ({}): {} entities, {} faults{}, {} ms: {} requirement definitions, "
+          "{} territories",
+          p_When, s_Stats.visited, s_Stats.faults, s_Stats.capped ? ", stopped at the entity cap" : "",
+          MsBetween(s_Start, std::chrono::steady_clock::now()), s_Defs.size(), s_Territories.size());
 
     Watch s_Watch;
     s_Watch.context = p_Context;
@@ -1219,15 +1283,7 @@ bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
     LogTo(fr::LogTopic::CommonObjectives,
           "client reqs: cached {} locations, {} of {} slots with a CPD value ({} ms); later reads use the cache",
           s_Watch.locations.size(), s_Values, s_Watch.locations.size() * kSlots, s_Ms);
-    m_Watch = std::move(s_Watch);
-    m_Watch->sectorNamesAtWalk = ReadSectorNameStrings();
-    LogTo(fr::LogTopic::CommonObjectives,
-          "client reqs: CPD_CrimeSectorName helper {} ({} sub-entities): strings at the walk: {}; "
-          "CPDCrimeSectorIndex int {} = {}",
-          EntityText(m_Watch->sectorNameHelper), m_Watch->sectorNameChildren.size(),
-          QuotedList(m_Watch->sectorNamesAtWalk), EntityText(m_Watch->sectorIndexInt),
-          ValueText(ReadIntValue(m_Watch->sectorIndexInt)));
-    ReadBooks(s_Campaign);
+    m_Walked = Walked {std::move(s_Watch), std::move(s_Campaign), std::string(p_When)};
     return true;
 }
 

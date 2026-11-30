@@ -5,7 +5,7 @@ spoiling some of Freelancer's territory spots, a fix brick of ours
 full version (src/core/LandslideFull.cpp, its key NAME, "appends": the contract's scene and bricks stay) in its
 map's own package (Runtime/chunk<partition>patch290.rpkg).
 
-How the places were chosen (from the game files of the Deck copy, build-landslide/audit/<map>):
+How the places were chosen (from the game files of the Deck copy, build-variants/audit/<map>):
 
 - A supplier the option crowds is moved (MOVES) to the nearest floor of the scene's navmesh (the option's own when it
   has one, else Freelancer's) with 1 m of clearance on its main island, no act of any brick within 5 m in plan (as
@@ -121,6 +121,32 @@ class EmbraceOfTheSerpent(SantaFortuna):
 
 
 # --- Hokkaido (partition 22, "hokkaido") ------------------------------------------------------------------------------
+    # Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or
+    # pooled within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found
+    # when the check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+    START_COMPANY_ALLOWANCES = {
+        (0xEE87DB326B6DCE06, 0x6A09AB8604E17E87): "HeroSpawn_Jungle: Blair Reddington "
+                                                  "(CHAR_CHAR_Anaconda_Target_BlairReddington_M_PRO135641), act "
+                                                  "Act_MR_Stand_Confident_ArmsCrossed 1.13 m, trespassing area Jungle",
+        (0xEE87DB326B6DCE06, 0xC1D51883372FAA3F): "HeroSpawn_Jungle: CHAR_Colombia_Guard_Mansion_M_PRO00003 "
+                                                  "(CHAR_Colombia_Guard_Mansion_M_PRO00003), act "
+                                                  "Act_MR_Guard_Stand_ArmsCrossed 1.63 m, trespassing area Jungle",
+        (0xEE87DB326B6DCE06, 0x3C4FC796B972C659): "HeroSpawn_Jungle: Mario Ramsey "
+                                                  "(CHAR_Colombia_Worker_Chef_M_PRO80552), its start 3.04 m, "
+                                                  "trespassing area Jungle",
+        (0xEE87DB326B6DCE06, 0x88D727BD87650CCE): "HeroSpawn_Jungle: CHAR_Colombia_Guard_Mansion_M_PRO00001 "
+                                                  "(CHAR_Colombia_Guard_Mansion_M_PRO00001), its start 7.68 m, "
+                                                  "trespassing area Jungle",
+        (0xEE87DB326B6DCE06, 0xC47EFE278B61A5C9): "HeroSpawn_Jungle: CHAR_Colombia_Guard_Mansion_M_PRO00002 "
+                                                  "(CHAR_Colombia_Guard_Mansion_M_PRO00002), its start 3.72 m, "
+                                                  "trespassing area Jungle",
+        (0x36B29A18C8DA2AC3, 0x6A515B9EE3DC773D): "HeroSpawn_Bridge: Gustavo Paci "
+                                                  "(CHAR_Colombia_Civilian_Tourist_F_PRO80543), act "
+                                                  "Act_FR_Stand_Phone_Read 1.19 m",
+        (0x36B29A18C8DA2AC3, 0xD76EE9AC1B4A4237): "HeroSpawn_Bridge: Efrem Paolini "
+                                                  "(CHAR_Colombia_Civilian_Tourist_F_PRO00001), act "
+                                                  "Act_FR_Stand_ArmsCrossed 1.22 m",
+    }
 
 class Reflection(SpotFix):
     """The Reflection (scenario_bellini, the Mirror World): two stashes against its new props, two spots and a mule
@@ -513,6 +539,18 @@ class IllusionsOfGrandeur(SpotFix):
 
 
 # --- Miami (partition 19, "miami") ------------------------------------------------------------------------------------
+    # Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or
+    # pooled within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found
+    # when the check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+    START_COMPANY_ALLOWANCES = {
+        (0x033D8B8196931CDF, 0xD885C73A8CA8BD46): "HeroSpawn_Kashmirian: Kunal Divakar (CHAR_Kunal), its start 0.46 "
+                                                  "m, trespassing area Chawl",
+        (0x033D8B8196931CDF, 0xC8C9C64C6F4BA856): "HeroSpawn_Kashmirian: Basil Carnaby "
+                                                  "(CHAR_CHAR_KingCobra_Unique_BasilCarnaby_M_PRO135659), act "
+                                                  "Act_MR_Stand_Sweating 3.92 m, trespassing area Chawl",
+        (0x6FDDC61C64DFDAA4, 0x149C52EE7F793A9A): "KingCobra_Chawl_Entrance: Ravi Thakre (CHAR_Taxi driver), its "
+                                                  "start 1.71 m",
+    }
 
 class Miami(SpotFix):
     PARTITION = (19, "miami")
@@ -548,6 +586,29 @@ class TheUndying(Miami):
         (0x006084EBBAE6AF4F, "override_pinochle.brick"),
         (0x009D5E83492C6928, "difficulty_easy_miami_cottonmouth.brick"),
     ]
+    # Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or
+    # pooled within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found
+    # when the check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+    START_COMPANY_ALLOWANCES = {
+        (0x778EADC343BAB4D9, 0x7F1262B3C6521B46): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO75015), act "
+                                                  "Act_MR_Guard_Stand_ArmsBack_04 4.91 m, trespassing area Expo 1st "
+                                                  "Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0xA9FB6A1E8203B225): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Worker_KronstadtEngineer_M_PRO75008), act "
+                                                  "Act_MR_Sit_Chair_Table_Type_Keyboard_Enter_B_R 2.08 m, trespassing "
+                                                  "area Expo 1st Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0x080F3FF666EED0BE): "Start_Kronstad_Engineer: Johnny Himenez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO00003), its start 7.74 m, "
+                                                  "trespassing area Expo 1st Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0xC8B67461047BF2DD): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Worker_KronstadtEngineer_F_PRO75009), act "
+                                                  "Act_MR_Stand_Take_Notes 6.27 m, trespassing area Expo 1st Floor "
+                                                  "Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0x9FAC4737F5D8E3BB): "Start_Kronstad_Engineer: Johnny Himenez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO00002), its start 0.66 m, "
+                                                  "trespassing area Expo 1st Floor Conference Office, Zone",
+    }
 
 
 class TheUndyingReturns(Miami):
@@ -567,6 +628,29 @@ class TheUndyingReturns(Miami):
 
 
 # --- Paris (partition 27, "paris") ------------------------------------------------------------------------------------
+    # Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or
+    # pooled within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found
+    # when the check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+    START_COMPANY_ALLOWANCES = {
+        (0x778EADC343BAB4D9, 0x7F1262B3C6521B46): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO75015), act "
+                                                  "Act_MR_Guard_Stand_ArmsBack_04 4.91 m, trespassing area Expo 1st "
+                                                  "Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0xA9FB6A1E8203B225): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Worker_KronstadtEngineer_M_PRO75008), act "
+                                                  "Act_MR_Sit_Chair_Table_Type_Keyboard_Enter_B_R 2.08 m, trespassing "
+                                                  "area Expo 1st Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0x080F3FF666EED0BE): "Start_Kronstad_Engineer: Johnny Himenez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO00003), its start 7.74 m, "
+                                                  "trespassing area Expo 1st Floor Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0xC8B67461047BF2DD): "Start_Kronstad_Engineer: Antonio Suarez "
+                                                  "(CHAR_Miami_Worker_KronstadtEngineer_F_PRO75009), act "
+                                                  "Act_MR_Stand_Take_Notes 6.27 m, trespassing area Expo 1st Floor "
+                                                  "Conference Office, Zone",
+        (0x778EADC343BAB4D9, 0x9FAC4737F5D8E3BB): "Start_Kronstad_Engineer: Johnny Himenez "
+                                                  "(CHAR_Miami_Guard_KronstadtSecurity_M_PRO00002), its start 0.66 m, "
+                                                  "trespassing area Expo 1st Floor Conference Office, Zone",
+    }
 
 class TheBanker(SpotFix):
     """The Banker (scenario_frenchmartini): Stash15 (Spawnable_15) behind an antique leather sofa (0.72 m, no floor
@@ -646,6 +730,24 @@ class ABitterPill(SpotFix):
         (0x002118F4F5EFB3ED, "override_solitaire.brick"),
         (0x0096D03899E253FC, "intel_6core_skunk.brick"),
     ]
+    # Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or
+    # pooled within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found
+    # when the check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+    START_COMPANY_ALLOWANCES = {
+        (0x8C10E5329A36E3F9, 0xED002DD1212A1CB1): "Evergreen_Spawn_House: Liam Nielsen (UNDERCOVERBBQ07), act "
+                                                  "Act_MR_Sit_Couch_Relaxed_01 4.80 m, trespassing area For Sale "
+                                                  "First Floor, For Sale house",
+        (0x8C10E5329A36E3F9, 0x666A5B608DAD4E4E): "Evergreen_Spawn_House: Galen Vholes "
+                                                  "(CHAR_Skunk_Civilian_GalenVholes_M), act "
+                                                  "Act_MR_Stand_ArmsSide_Basic 0.77 m, trespassing area For Sale "
+                                                  "First Floor, For Sale house",
+        (0x8C10E5329A36E3F9, 0x293A070CCD6B3F6F): "Evergreen_Spawn_House: Dale Anderson (Mail man), act "
+                                                  "Act_MR_Sit_ChairBasic_LeanForward 3.75 m, trespassing area For "
+                                                  "Sale First Floor, For Sale house",
+        (0x8C10E5329A36E3F9, 0xB010EA7431DACD10): "Evergreen_Spawn_House: Grant Masterson (Sherif Masterson), act "
+                                                  "Act_MR_Sit_ChairBasic_LeanForward 3.75 m, trespassing area For "
+                                                  "Sale First Floor, For Sale house",
+    }
 
 
 # In package order (after the full variants of build_bricks.VARIANTS).

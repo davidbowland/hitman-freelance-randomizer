@@ -740,6 +740,142 @@ TEST_CASE("backup: delay roll seeded per backup, within the settings") {
     CHECK(fr::RollBackupDelay(1, "scene", 0, {5, 5}).seconds == doctest::Approx(5.0));
 }
 
+// --- backup_guard_chance ---------------------------------------------------------------------------------------
+
+namespace {
+
+// Arms kA at p_T0 and takes him down 3 s into his radio call (a call that counts).
+fr::BackupTakedown ChanceTakedown(fr::BackupBook& p_Book, double p_T0, int32_t p_Seed, int p_Percent) {
+    REQUIRE(p_Book.Join(G(kA), fr::kInvestigationHearItemToss, p_T0));
+    p_Book.Behavior(G(kA), kSpeakWait, p_T0 + 1.0);
+    return p_Book.Takedown(G(kA), p_T0 + 4.0, p_Seed, kScene, kDefaultDelays, std::nullopt, p_Percent);
+}
+
+} // namespace
+
+TEST_CASE("backup chance: 0% never schedules a backup") {
+    fr::BackupBook book;
+
+    for (int i = 0; i < 20; ++i) {
+        CAPTURE(i);
+        const fr::BackupTakedown t = ChanceTakedown(book, i * 100.0, 12345, 0);
+        CHECK(t.verdict == fr::BackupVerdict::Chance);
+        CHECK_FALSE(t.plan);
+        REQUIRE(t.chance);
+        CHECK_FALSE(t.chance->go);
+        CHECK(t.chance->percent == 0);
+        CHECK(t.number == static_cast<uint32_t>(i + 1));
+    }
+
+    CHECK(book.Scheduled() == 0);
+    CHECK(book.Skipped() == 20);
+    CHECK(book.Pending() == 0);
+    // A miss is never Spent: the per-scene limit counts backups scheduled.
+    CHECK(fr::BackupVerdictName(fr::BackupVerdict::Chance) == std::string("skipped by chance"));
+}
+
+TEST_CASE("backup chance: 100% always schedules (up to the per-scene limit)") {
+    fr::BackupBook book;
+
+    for (int i = 0; i < fr::kBackupMaxPerScene; ++i) {
+        CAPTURE(i);
+        const fr::BackupTakedown t = ChanceTakedown(book, i * 100.0, 12345, 100);
+        CHECK(t.verdict == fr::BackupVerdict::Scheduled);
+        REQUIRE(t.plan);
+        REQUIRE(t.chance);
+        CHECK(t.chance->go);
+        CHECK(t.plan->number == static_cast<uint32_t>(i + 1));
+        CHECK(t.number == t.plan->number);
+    }
+
+    CHECK(book.Skipped() == 0);
+    CHECK(fr::RollBackupChance(1, "scene", 0, 100).go);
+    CHECK_FALSE(fr::RollBackupChance(1, "scene", 0, 0).go);
+    // Out-of-range percents are clamped.
+    CHECK(fr::RollBackupChance(1, "scene", 0, 250).percent == 100);
+    CHECK(fr::RollBackupChance(1, "scene", 0, -5).percent == 0);
+    CHECK(fr::ClampBackupChance(250) == 100);
+    CHECK(fr::ClampBackupChance(-5) == 0);
+    CHECK(fr::ClampBackupChance(85) == 85);
+}
+
+TEST_CASE("backup chance: 85% is a fixed, reproducible outcome for a seed") {
+    // Seed 12345 on the tiger scene: rolls 0.110, 0.854, 0.038, 0.205, 0.526, 0.393, 0.362, 0.391, 0.696, 0.956,
+    // 0.975, 0.556: backups #2, #10 and #11 miss.
+    const std::vector<bool> expected = {true, false, true, true, true, true, true, true, true, false, false, true};
+
+    for (int pass = 0; pass < 2; ++pass) {
+        fr::BackupBook book;
+        uint32_t scheduled = 0;
+
+        for (size_t i = 0; i < expected.size(); ++i) {
+            CAPTURE(pass);
+            CAPTURE(i);
+            const fr::BackupTakedown t = ChanceTakedown(book, static_cast<double>(i) * 100.0, 12345, 85);
+            REQUIRE(t.chance);
+            CHECK(t.number == static_cast<uint32_t>(i + 1));
+            CHECK(t.chance->u ==
+                  fr::UniformFromHash(fr::DialHash(12345, kScene, fr::kBackupChanceFeature, static_cast<int32_t>(i))));
+            CHECK(t.chance->go == (t.chance->u * 100.0 < 85.0));
+            CHECK(t.chance->go == expected[i]);
+            CHECK(t.verdict == (expected[i] ? fr::BackupVerdict::Scheduled : fr::BackupVerdict::Chance));
+
+            if (expected[i]) {
+                ++scheduled;
+                REQUIRE(t.plan);
+                CHECK(t.plan->number == t.number);
+            }
+        }
+
+        CHECK(book.Scheduled() == scheduled);
+        CHECK(book.Skipped() == 3);
+    }
+
+    // The chance stream is not the delay stream.
+    CHECK(fr::RollBackupChance(12345, kScene, 0, 85).u != fr::RollBackupDelay(12345, kScene, 0, kDefaultDelays).u);
+}
+
+TEST_CASE("backup chance: the delay rolls are those of the backup number, whatever the chance") {
+    fr::BackupBook always;
+    fr::BackupBook chancy;
+
+    for (uint32_t i = 0; i < 4; ++i) {
+        CAPTURE(i);
+        const fr::BackupTakedown a = ChanceTakedown(always, i * 100.0, 12345, 100);
+        const fr::BackupTakedown b = ChanceTakedown(chancy, i * 100.0, 12345, 85);
+        REQUIRE(a.plan);
+        // The delay is RollBackupDelay at index number - 1, as before the chance existed.
+        CHECK(a.plan->roll.u == fr::RollBackupDelay(12345, kScene, i, kDefaultDelays).u);
+
+        if (b.plan) {
+            CHECK(b.plan->number == a.plan->number);
+            CHECK(b.plan->roll.u == a.plan->roll.u);
+            CHECK(b.plan->roll.seconds == a.plan->roll.seconds);
+            CHECK(b.plan->dueAt == a.plan->dueAt);
+        }
+        else {
+            CHECK(i == 1); // backup #2 misses at 85% for this seed
+        }
+    }
+
+    // The default (no chance given) is 100%: every existing call schedules as before.
+    fr::BackupBook plain;
+    REQUIRE(plain.Join(G(kA), fr::kInvestigationHearItemToss, 0.0));
+    plain.Behavior(G(kA), kSpeakWait, 1.0);
+    const fr::BackupTakedown d = plain.Takedown(G(kA), 4.0, 12345, kScene, kDefaultDelays, std::nullopt);
+    REQUIRE(d.plan);
+    CHECK(d.plan->roll.u == fr::RollBackupDelay(12345, kScene, 0, kDefaultDelays).u);
+}
+
+TEST_CASE("backup chance: Reset starts the numbers over") {
+    fr::BackupBook book;
+    CHECK(ChanceTakedown(book, 0.0, 12345, 0).number == 1);
+    CHECK(ChanceTakedown(book, 100.0, 12345, 0).number == 2);
+    book.Reset();
+    CHECK(book.Skipped() == 0);
+    CHECK(ChanceTakedown(book, 200.0, 12345, 0).number == 1);
+}
+
 TEST_CASE("backup: delay settings are clamped") {
     CHECK(fr::ClampBackupDelays(10, 30).min == 10);
     CHECK(fr::ClampBackupDelays(10, 30).max == 30);
@@ -821,6 +957,7 @@ TEST_CASE("backup: the first to answer decides the notice, once per backup") {
     using N = fr::BackupNotice;
     CHECK(fr::BackupNoticeText(N::Guard) == "Backup is on the way");
     CHECK(fr::BackupNoticeText(N::Civilian) == "Someone is coming to investigate");
+    CHECK(fr::BackupNoticeText(N::Called) == "Backup has been called");
     CHECK(fr::BackupNoticeText(N::None).empty());
 
     // A guard first: "Backup is on the way"; nothing more after it.
@@ -847,6 +984,12 @@ TEST_CASE("backup: the first to answer decides the notice, once per backup") {
     CHECK(c.shown == N::None);
     CHECK(c.guards == 0);
     CHECK(c.others == 0);
+
+    // "Backup has been called" is the dispatch's notice, never an answer's.
+    fr::BackupAnswer d;
+    CHECK(d.Join(true) != N::Called);
+    fr::BackupAnswer e;
+    CHECK(e.Join(false) != N::Called);
 }
 
 TEST_CASE("backup_guard: settings rows and defaults") {
@@ -868,6 +1011,28 @@ TEST_CASE("backup_guard: settings rows and defaults") {
     REQUIRE(notice != nullptr);
     CHECK(lo->def == "20");
     CHECK(hi->def == "45");
+
+    // backup_guard_chance sits right after backup_guard, before the delays.
+    const fr::SettingInfo* chance = fr::FindSetting("backup_guard_chance");
+    REQUIRE(chance != nullptr);
+    CHECK(chance->group == fr::SettingGroup::Backup);
+    CHECK(chance->parent == "backup_guard");
+    CHECK(chance->type == fr::SettingType::Int);
+    CHECK(chance->def == "85");
+    CHECK(chance->def == std::to_string(fr::kDefaultBackupChance));
+    CHECK(chance->min == 0.0);
+    CHECK(chance->max == 100.0);
+    CHECK(chance->step == 5.0);
+    CHECK(chance->unit == "%");
+    CHECK(c.backupGuardChance == fr::kDefaultBackupChance);
+    CHECK(chance->current(c) == "85");
+    const auto table = fr::SettingsTable();
+    const auto at = [&table](std::string_view key) {
+        return std::find_if(table.begin(), table.end(), [key](const fr::SettingInfo& i) { return i.key == key; }) -
+               table.begin();
+    };
+    CHECK(at("backup_guard_chance") == at("backup_guard") + 1);
+    CHECK(at("backup_guard_delay_min") == at("backup_guard_chance") + 1);
     CHECK(lo->def == std::to_string(fr::kDefaultBackupDelayMin));
     CHECK(hi->def == std::to_string(fr::kDefaultBackupDelayMax));
     CHECK(lo->unit == "s");
@@ -876,10 +1041,15 @@ TEST_CASE("backup_guard: settings rows and defaults") {
     CHECK(hi->parent == "backup_guard");
     CHECK(notice->parent == "backup_guard");
     CHECK(notice->def == "false");
+    CHECK(notice->type == fr::SettingType::Bool);
+    CHECK(notice->label == "Show backup notices");
+    CHECK(notice->help.find("\"Backup has been called\"") != std::string_view::npos);
+    CHECK(notice->help.find("\"Backup is on the way\"") != std::string_view::npos);
     CHECK(c.backupGuardDelayMin == fr::kDefaultBackupDelayMin);
     CHECK(c.backupGuardDelayMax == fr::kDefaultBackupDelayMax);
     CHECK_FALSE(c.backupGuardNotice);
     CHECK(fr::kBackupNoticeText == "Backup is on the way");
+    CHECK(fr::kBackupCalledNoticeText == "Backup has been called");
 }
 
 TEST_CASE("backup_guard: the helper's sound is a struggle, answered by sound joins only") {
@@ -1124,4 +1294,196 @@ TEST_CASE("footstep case: names") {
     CHECK(std::string(fr::FootstepOutcomeName(fr::FootstepOutcome::CuriousUnanswered)) ==
           "no answer to the curious sound");
     CHECK(std::string(fr::FootstepOutcomeName(fr::FootstepOutcome::GaveUp)) == "still reacting at the wait's end");
+}
+
+namespace {
+
+fr::NpcCopy Disabled() {
+    fr::NpcCopy c;
+    c.read = true;
+    c.runtimeId = true; // a disabled copy can still read a runtime id
+    c.activated = true;
+    return c;
+}
+
+fr::NpcCopy Live() {
+    fr::NpcCopy c;
+    c.read = true;
+    c.enabled = true;
+    c.alive = true;
+    c.behavior = true;
+    c.runtimeId = true;
+    c.activated = true;
+    return c;
+}
+
+} // namespace
+
+TEST_CASE("npc copies: the live copy is taken over disabled ones, wherever it is in the list") {
+    // The Icon: five "John Doe" copies with one repository id, one of them live.
+    for (size_t live = 0; live < 5; ++live) {
+        std::vector<fr::NpcCopy> copies(5, Disabled());
+        copies[live] = Live();
+        CHECK(fr::PickNpcCopy(copies) == live);
+    }
+}
+
+TEST_CASE("npc copies: a guard just killed (enabled, not alive) still outranks the disabled copies") {
+    fr::NpcCopy killed = Live();
+    killed.alive = false;
+    killed.behavior = false;
+    std::vector<fr::NpcCopy> copies {Disabled(), Disabled(), killed, Disabled()};
+    CHECK(fr::PickNpcCopy(copies) == 2);
+    CHECK_FALSE(fr::IsLiveNpcCopy(killed));
+}
+
+TEST_CASE("npc copies: ranks, ties and unread copies") {
+    CHECK(fr::NpcCopyScore(fr::NpcCopy {}) == 0);
+    fr::NpcCopy unread = Live();
+    unread.read = false;
+    CHECK(fr::NpcCopyScore(unread) == 0);
+    CHECK(fr::NpcCopyScore(Live()) == 31);
+
+    // Enabled outranks every bit after it together.
+    fr::NpcCopy enabled;
+    enabled.read = true;
+    enabled.enabled = true;
+    fr::NpcCopy rest = Live();
+    rest.enabled = false;
+    CHECK(fr::NpcCopyScore(enabled) > fr::NpcCopyScore(rest));
+
+    // Several live copies (crowd copies): the first.
+    std::vector<fr::NpcCopy> twins {Disabled(), Live(), Live()};
+    CHECK(fr::PickNpcCopy(twins) == 1);
+
+    // All unread or empty: the first (0).
+    std::vector<fr::NpcCopy> none(3);
+    CHECK(fr::PickNpcCopy(none) == 0);
+    const std::vector<fr::NpcCopy> empty;
+    CHECK(fr::PickNpcCopy(empty) == 0);
+
+    // A disabled copy switched on later wins the next pick.
+    std::vector<fr::NpcCopy> later {Live(), Disabled()};
+    later[0].enabled = false;
+    later[0].alive = false;
+    later[0].behavior = false;
+    later[1] = Live();
+    CHECK(fr::PickNpcCopy(later) == 1);
+}
+
+TEST_CASE("npc copies: text") {
+    CHECK(fr::NpcCopyText(fr::NpcCopy {}) == "unread");
+    CHECK(fr::NpcCopyText(Live()) == "enabled, alive, behavior, runtime id, activated");
+    CHECK(fr::NpcCopyText(Disabled()) == "runtime id, activated");
+    fr::NpcCopy bare;
+    bare.read = true;
+    CHECK(fr::NpcCopyText(bare) == "none of the bits");
+    CHECK(fr::IsLiveNpcCopy(Live()));
+    CHECK_FALSE(fr::IsLiveNpcCopy(Disabled()));
+}
+
+TEST_CASE("backup near guards: within the range, nearest first, capped") {
+    const std::vector<float> d {12.0f, 40.0f, 3.0f, 30.0f, NAN, 3.0f, 29.9f};
+    const std::vector<size_t> all {2, 5, 0, 6, 3};
+    const std::vector<size_t> two {2, 5};
+    CHECK(fr::NearestWithin(d, 30.0f, 12) == all);
+    CHECK(fr::NearestWithin(d, 30.0f, 2) == two);
+    CHECK(fr::NearestWithin(d, 1.0f, 12).empty());
+    const std::vector<float> noGuards;
+    CHECK(fr::NearestWithin(noGuards, 30.0f, 12).empty());
+
+    std::vector<float> many(20, 5.0f);
+    CHECK(fr::NearestWithin(many, 30.0f, fr::kBackupNearGuardsLogged).size() == fr::kBackupNearGuardsLogged);
+}
+
+TEST_CASE("backup radio spot: the call's end beats its start, which beats the join") {
+    fr::BackupBook book;
+    REQUIRE(book.Join(G(kA), fr::kInvestigationHearItemToss, 10.0));
+    book.SetRadioSpot(G(kA), {1.0f, 0.0f, 0.0f}, fr::RadioSpotSource::Join);
+    REQUIRE(book.Armed(G(kA))->radioSpot);
+    CHECK(book.Armed(G(kA))->radioSource == fr::RadioSpotSource::Join);
+
+    // A bark's start, then the real call's start: the later start replaces the earlier one.
+    book.SetRadioSpot(G(kA), {2.0f, 0.0f, 0.0f}, fr::RadioSpotSource::Speaking);
+    book.SetRadioSpot(G(kA), {3.0f, 0.0f, 0.0f}, fr::RadioSpotSource::Speaking);
+    CHECK((*book.Armed(G(kA))->radioSpot)[0] == doctest::Approx(3.0));
+
+    book.SetRadioSpot(G(kA), {4.0f, 0.0f, 0.0f}, fr::RadioSpotSource::CallEnd);
+    // Worse readings later never replace the call's end.
+    book.SetRadioSpot(G(kA), {5.0f, 0.0f, 0.0f}, fr::RadioSpotSource::Speaking);
+    book.SetRadioSpot(G(kA), {6.0f, 0.0f, 0.0f}, fr::RadioSpotSource::Join);
+    book.SetRadioSpot(G(kA), {7.0f, 0.0f, 0.0f}, fr::RadioSpotSource::None);
+    CHECK((*book.Armed(G(kA))->radioSpot)[0] == doctest::Approx(4.0));
+    CHECK(book.Armed(G(kA))->radioSource == fr::RadioSpotSource::CallEnd);
+
+    // Not armed: nothing.
+    book.SetRadioSpot(G(kB), {1.0f, 1.0f, 1.0f}, fr::RadioSpotSource::CallEnd);
+    CHECK(book.Armed(G(kB)) == nullptr);
+}
+
+TEST_CASE("backup radio spot: carried into the plan") {
+    fr::BackupBook book = HansUpToTheWalk();
+    book.SetRadioSpot(G(kA), {110.0f, -70.0f, 44.0f}, fr::RadioSpotSource::CallEnd);
+    const fr::BackupTakedown t =
+        book.Takedown(G(kA), 164.3, 7, kScene, kDefaultDelays, std::array<float, 3> {115.0f, -81.6f, 44.7f});
+    REQUIRE(t.plan);
+    REQUIRE(t.plan->radioSpot);
+    CHECK((*t.plan->radioSpot)[1] == doctest::Approx(-70.0));
+    CHECK(t.plan->radioSource == fr::RadioSpotSource::CallEnd);
+
+    // None read: none in the plan.
+    fr::BackupBook other = HansUpToTheWalk();
+    const fr::BackupTakedown u = other.Takedown(G(kA), 164.3, 7, kScene, kDefaultDelays, std::nullopt);
+    REQUIRE(u.plan);
+    CHECK_FALSE(u.plan->radioSpot);
+    CHECK(u.plan->radioSource == fr::RadioSpotSource::None);
+}
+
+TEST_CASE("backup fallback: the radio spot is tried when known and not next to the spot") {
+    const std::array<float, 3> spot {10.0f, 0.0f, 5.0f};
+
+    const fr::BackupFallback none = fr::PlanBackupFallback(spot, std::nullopt);
+    CHECK_FALSE(none.go);
+    CHECK(none.why == "no radio spot read");
+
+    const fr::BackupFallback near = fr::PlanBackupFallback(spot, std::array<float, 3> {12.0f, 2.0f, 5.0f});
+    CHECK_FALSE(near.go);
+    CHECK(near.distance == doctest::Approx(2.828).epsilon(0.001));
+    CHECK(near.why == "within 3 m of the spot");
+
+    const fr::BackupFallback edge = fr::PlanBackupFallback(spot, std::array<float, 3> {13.0f, 0.0f, 5.0f});
+    CHECK_FALSE(edge.go); // exactly 3 m
+
+    const fr::BackupFallback far = fr::PlanBackupFallback(spot, std::array<float, 3> {10.0f, 12.0f, 5.0f});
+    CHECK(far.go);
+    CHECK(far.distance == doctest::Approx(12.0));
+    CHECK(far.why.empty());
+
+    const fr::BackupFallback bad = fr::PlanBackupFallback(spot, std::array<float, 3> {NAN, 0.0f, 0.0f});
+    CHECK_FALSE(bad.go);
+}
+
+TEST_CASE("backup window: 8 s at the spot, then the radio spot, 30 s in all") {
+    using A = fr::BackupWindowAction;
+    CHECK(fr::kBackupFirstWindow == doctest::Approx(8.0));
+    CHECK(fr::kBackupWatchSeconds == doctest::Approx(30.0));
+
+    // No answer, a radio spot to try: the move at 8 s, once.
+    CHECK(fr::StepBackupWindow(0.0, true, false, false) == A::None);
+    CHECK(fr::StepBackupWindow(7.99, true, false, false) == A::None);
+    CHECK(fr::StepBackupWindow(8.0, true, false, false) == A::Fallback);
+    CHECK(fr::StepBackupWindow(8.0, true, true, false) == A::None);
+    CHECK(fr::StepBackupWindow(29.9, true, true, false) == A::None);
+    CHECK(fr::StepBackupWindow(30.0, true, true, false) == A::Close);
+
+    // A guard answered at the first spot: it stays there.
+    CHECK(fr::StepBackupWindow(8.0, true, false, true) == A::None);
+    CHECK(fr::StepBackupWindow(30.0, true, false, true) == A::Close);
+
+    // No radio spot: the first spot for the whole window.
+    CHECK(fr::StepBackupWindow(8.0, false, false, false) == A::None);
+    CHECK(fr::StepBackupWindow(31.0, false, false, false) == A::Close);
+
+    // A late tick past the window closes it rather than moving.
+    CHECK(fr::StepBackupWindow(30.5, true, false, false) == A::Close);
 }

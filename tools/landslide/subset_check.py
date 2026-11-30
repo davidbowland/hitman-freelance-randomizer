@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Checks the entity subsets of already built bricks (a build_bricks.py --out folder, such as build-landslide/built):
+"""Checks the entity subsets of already built bricks (a build_bricks.py --out folder, such as build-variants/built):
 every member's type must be one a vanilla brick has in the same subset, or a template whose blueprint's root (read
 from --json or --bin) has the subset. A member of any other type crashes the scene load in
 ZTemplateEntityBlueprintFactory's constructor (HITMAN3.exe+0xF2DE19; see brick_edit.subset_type_problems). The
 evidence is each built brick's vanilla source (the manifest's "source"). build_bricks.py runs the same check on what
 it builds; this one looks at a package built before the check existed.
 
-    python3 -I tools/landslide/subset_check.py --built build-landslide/built --json build-landslide/json \\
-        --cache build-landslide/cache [--bin <extracted folder> ...]
+    python3 -I tools/landslide/subset_check.py --built build-variants/built --json build-variants/json \\
+        --cache build-variants/cache [--bin <extracted folder> ...]
 
 Exits 1 when a member is found whose type is not known to carry its subset.
 """

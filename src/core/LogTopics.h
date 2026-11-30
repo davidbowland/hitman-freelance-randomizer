@@ -12,7 +12,9 @@
 // feature's decisions and every reason it did nothing or failed, enough to
 // tell from a player's log what went wrong. Two features log under their own
 // setting rather than a topic (LogIf): footsteps_investigate and
-// backup_guard, whose lines are written whenever they run.
+// backup_guard, whose lines are written whenever they run. So does the NPC
+// movement recorder, probe_roles ("Log: NPC roles", in the Logs group but off
+// by default: mod/RolesProbe.h, with the variant and crate spot lines).
 
 #include <cstddef>
 #include <cstdint>

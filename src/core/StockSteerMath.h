@@ -40,7 +40,7 @@
 // is equally likely, so a DLC variant is as likely as a common one.
 //
 // Gear steering (setting supplier_steer_gear, on by default, under
-// supplier_steer): the ~279 supplier options in no selector (blocks A
+// supplier_steer): the 287 supplier options in no selector (blocks A
 // explosives / poisons / tools / distractions, B tools + pistols, C melee, D
 // tools + pistols, E melee, F a copy of A, SupplierRules.h) have no selector the walk found, but each non-gun slot seems
 // to draw from one block, and only flag-eligible items (unowned flags and

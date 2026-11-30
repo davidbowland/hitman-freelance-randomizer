@@ -167,7 +167,7 @@ struct KnownHelper {
     uint64_t helperId;
 };
 
-constexpr std::array<KnownHelper, 24> kKnownHelpers {{
+constexpr std::array<KnownHelper, 25> kKnownHelpers {{
     {0x008CDE1D57EDF6C9, 0xb903fe02330c7e8a}, // Dubai, chess
     {0x00915F68E5D78A5B, 0x123d26152394a9df}, // Haven, hilo
     {0x00D166E0B6B33168, 0x72e74299a1dc66fe}, // New York, blackjack
@@ -200,6 +200,9 @@ constexpr std::array<KnownHelper, 24> kKnownHelpers {{
     // The full Patient Zero's (fr_mission_mild_patientzero.brick, the mod's
     // copy of mission_mild_shogi): shogi's helper.
     {0x00D2065FDB6203F1, 0x1cd639bf97c91b8f},
+    // The full Mutiny's (fr_mission_mild_mutiny.brick, the mod's copy of
+    // mission_mild_poker): poker's helper.
+    {0x008144E4F9F6FCED, 0x2a4c5ae131266493},
 }};
 
 constexpr std::array<std::string_view, 5> kRoles {"lookout", "assassin", "mule", "supplier", "suspect"};

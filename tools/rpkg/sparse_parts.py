@@ -7,8 +7,8 @@ file of its full size (taken from the metadata cache, `<package>.<size>.meta`), 
 `rpkg.py --cache` reads the package's head from the cache (the size matches), so `extract` works for every resource
 that lies wholly inside the parts; others read as zeros and fail their decompression.
 
-    python3 -I tools/rpkg/sparse_parts.py --parts build-landslide/deckcopy/chunk0 --cache build-landslide/cache \\
-        --out build-landslide/deckcopy/chunk0sparse
+    python3 -I tools/rpkg/sparse_parts.py --parts build-variants/deckcopy/chunk0 --cache build-variants/cache \\
+        --out build-variants/deckcopy/chunk0sparse
 """
 
 import argparse

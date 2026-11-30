@@ -260,6 +260,22 @@ __declspec(noinline) DWORD SafeSubCount(const STemplateEntityBlueprint* p_Bluepr
     return s_Code;
 }
 
+__declspec(noinline) void RootOf(const STemplateEntityBlueprint* p_Blueprint, int32_t* p_Out) {
+    *p_Out = p_Blueprint->rootEntityIndex;
+}
+
+__declspec(noinline) DWORD SafeRoot(const STemplateEntityBlueprint* p_Blueprint, int32_t* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        RootOf(p_Blueprint, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 struct PinScan {
     bool eventOccurredOut;
     bool triggerIn;
@@ -543,4 +559,17 @@ std::optional<fr::BriefingGraph> CopyBriefingGraph(const STemplateEntityBlueprin
     }
 
     return s_Graph;
+}
+
+uint32_t ReadBlueprintRoot(const STemplateEntityBlueprint* p_Blueprint, int32_t* p_Out) {
+    if (!p_Blueprint)
+        return EXCEPTION_ACCESS_VIOLATION;
+
+    int32_t s_Root = -1;
+
+    if (const DWORD s_Code = SafeRoot(p_Blueprint, &s_Root))
+        return static_cast<uint32_t>(s_Code);
+
+    *p_Out = s_Root;
+    return 0;
 }

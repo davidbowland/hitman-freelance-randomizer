@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Self-test of build_bricks.check_layer (the full Bad Boy's check of mission_caipirinha on the full Icon) on small
-synthetic bricks (no game data): python3 -I tools/landslide/test_layer.py"""
+"""Self-test of build_bricks.check_layer (the full Bad Boy's check of mission_caipirinha on the full Icon) and of
+build_bricks.check_own_npcs (every full variant's NPCs on its navmesh, off ground it blocks off, clear of its props) on
+small synthetic bricks (no game data):
+python3 -I tools/landslide/test_layer.py"""
 import contextlib
 import io
+import math
 import os
 import sys
 
@@ -194,6 +197,177 @@ class LayerCheckTest(unittest.TestCase):
     def test_a_listed_never_target_must_be_one_of_its_npcs(self):
         run(layer(), Spec(never=ARGUS))
         self.fails(layer(), "is not one of its NPCs", Spec(never=0xF0))
+
+
+class FloorLeftOf:
+    """A stand-in for navp.NavMesh: floor (island 0) wherever x < edge; snap finds it in rings of step."""
+
+    class Area:
+        island = 0
+
+    def __init__(self, edge):
+        self.edge = edge
+
+    def snap(self, p, min_clear=0.6, radius=6.0, step=0.25, up=1.5, down=1.5, ok=None):
+        d = max(0.0, p[0] - self.edge)
+        r = math.ceil(round(d / step, 6)) * step
+        if r > radius + 1e-9:
+            return None
+        return (self.edge - 0.01, p[1], p[2]), self.Area(), 1.0, r
+
+
+class FloorOnlyLeftOfX100:
+    """A stand-in for placement.Placement: navmesh floor wherever x < 100, on the start's island."""
+    checked = True
+    mesh = FloorLeftOf(100.0)
+    home_island = 0
+
+
+class OwnSpec:
+    NAME, DISPLAY, SPAWN_TARGETS = "own", "The Own", SPAWN_TARGETS
+
+
+GUARD, GUARD_ROLE, GUARD_ACT, SLEEPER, POOLED = 0xF1, 0xF2, 0xF3, 0xF4, 0xF5
+
+
+def own_brick(act=(20.0, 20.0, 0.0), sleeper=(150.0, 0.0, 0.0), pooled=(5.0, 5.0, 0.0)):
+    """Our brick: a start-enabled guard with one act (through his Role), a start-disabled NPC out of the pool and a
+    start-disabled one the pool names."""
+    off = [prop("m_bStartEnabled", False, "bool")]
+    return make("fr_override_own", [
+        (ROOT, "Scene", 0x10, [], None),
+        (GUARD, "Guard", 0x11, placed(10.0, 10.0, 0.0) + [prop("m_sActorName", "Guard", "ZString")], None),
+        (GUARD_ROLE, "Role", 0x10, [prop("m_rActorProvider", be.local_ref(1))], None),
+        (GUARD_ACT, "Act", 0x14, placed(*act) + [prop("m_pActor", be.local_ref(2))], None),
+        (SLEEPER, "Sleeper", 0x11, placed(*sleeper) + off, None),
+        (POOLED, "Pooled", 0x11, placed(*pooled) + off, None),
+        (SPAWN_TARGETS, "Helper_Evergreen_Spawn_Targets", 0x10,
+         [prop("m_aActors", [be.local_ref(5)], "TArray<SEntityTemplateReference>")], None),
+    ], [MAP])
+
+
+class OwnNpcsTest(unittest.TestCase):
+    """build_bricks.check_own_npcs (The Mutiny: Freelancer's guards inside the flashback's cliffs and rocks)."""
+
+    def run_check(self, b, spec=None, base=FloorLeftOf(100.0), props=lambda places: {}):
+        audit = []
+        bb.check_own_npcs(spec or OwnSpec, [b], TYPES, FloorOnlyLeftOfX100(), audit, base, props)
+        return audit
+
+    def fails(self, b, text, **kw):
+        with self.assertRaises(SystemExit) as e:
+            self.run_check(b, **kw)
+        self.assertIn(text, str(e.exception))
+        return str(e.exception)
+
+    def test_npcs_on_floor_pass_and_a_sleeper_out_of_the_pool_is_only_counted(self):
+        audit = self.run_check(own_brick())
+        self.assertEqual(audit[-1], "npcs: fr_override_own: 2 NPCs that start enabled or are in the pool stand and "
+                                    "play every act on The Own's navmesh (3 places, the farthest passing 0.00 m from "
+                                    "its floor); 1 start disabled out of the pool (never spawned)")
+        self.assertEqual(len(audit), 4)  # a line per place
+
+    def test_an_act_past_the_tolerance_fails_where_the_base_navmesh_has_floor(self):
+        self.fails(own_brick(act=(101.0, 20.0, 0.0)), "ground the variant blocks off", base=FloorLeftOf(110.0))
+
+    def test_a_vanilla_post_off_both_navmeshes_passes_up_to_the_kept_floor(self):
+        audit = self.run_check(own_brick(act=(101.0, 20.0, 0.0)), base=FloorLeftOf(100.0))
+        self.assertIn("The Own's floor 1.00 m, the base navmesh's 1.00 m", "\n".join(audit))
+        # ... only when the base navmesh is about as far: 0.25 m nearer is still the same post, 0.3 m is not
+        self.run_check(own_brick(act=(101.0, 20.0, 0.0)), base=FloorLeftOf(100.25))
+        self.fails(own_brick(act=(101.0, 20.0, 0.0)), "at most 0.50 m, or within 0.25 m of the base navmesh's 0.70 m",
+                   base=FloorLeftOf(100.3))
+
+    def test_without_the_base_navmesh_the_tolerance_is_strict(self):
+        self.run_check(own_brick(act=(100.5, 20.0, 0.0)), base=None)
+        self.fails(own_brick(act=(100.6, 20.0, 0.0)), "no vanilla post allowance", base=None)
+        audit = self.run_check(own_brick(), base=None, props=None)
+        self.assertTrue(any("NOTE: the base map's Freelancer navmesh is not read" in a for a in audit))
+        self.assertTrue(any("NOTE: the NPCs' places are not checked against The Own's solid props" in a for a in audit))
+
+    def test_a_small_step_off_ground_the_base_navmesh_has_passes_a_bigger_one_fails(self):
+        self.run_check(own_brick(act=(100.25, 20.0, 0.0)), base=FloorLeftOf(110.0))
+        self.fails(own_brick(act=(100.3, 20.0, 0.0)), "the variant's floor is 0.30 m away: ground the variant blocks "
+                                                       "off", base=FloorLeftOf(110.0))
+
+    def test_a_prop_of_the_variant_on_a_place_fails(self):
+        def props(places):
+            return {d: ["a rock 0.2 m away"] for d, q in places if q == (20.0, 20.0, 0.0)}
+        self.fails(own_brick(), "\"Guard\" act 00000000000000f3 Act (20.00, 20.00, 0.00): The Own's floor 0.00 m, the base "
+                                "navmesh's 0.00 m: the variant's solid content on it: a rock 0.2 m away", props=props)
+
+    def test_an_allowance_passes_exactly_its_failing_place(self):
+        class Allowed(OwnSpec):
+            OWN_NPC_ALLOWANCES = {(GUARD, GUARD_ACT): "looked at in game"}
+        audit = self.run_check(own_brick(act=(120.0, 20.0, 0.0)), spec=Allowed)
+        self.assertTrue(any(a.startswith("npcs: ALLOWED ") and a.endswith("(OWN_NPC_ALLOWANCES: looked at in game)")
+                            for a in audit))
+        self.fails(own_brick(), "OWN_NPC_ALLOWANCES (00000000000000f1, 00000000000000f3) names no failing place",
+                   spec=Allowed)
+
+    def test_every_failing_place_is_listed(self):
+        msg = self.fails(own_brick(act=(120.0, 20.0, 0.0), pooled=(130.0, 5.0, 0.0)), "2 NPC places fail")
+        self.assertIn("\"Guard\" act", msg)
+        self.assertIn("\"None\" start", msg)
+
+    def test_every_full_variant_has_both_navmeshes_and_freelancers_scene_for_the_check(self):
+        full = [s for s in bb.VARIANTS if not getattr(s, "LAYER_OF", None) and not getattr(s, "FIX_PATH", None)]
+        self.assertEqual(sorted(s.NAME for s in full),
+                         ["author", "icon", "landslide", "marrakesh", "mutiny", "patientzero"])
+        for s in full:
+            self.assertFalse(hasattr(s, "OWN_NPCS_ON_FLOOR"), s.NAME)  # always on, no opt-in
+            self.assertIn(s.FREELANCER_SCENE, [h for h, _ in s.FINGERPRINTS], s.NAME)
+            self.assertTrue(getattr(s, "NAVMESH", None) or getattr(s, "CRATE_NAVMESH", None), s.NAME)
+            self.assertTrue(s.FREELANCER_NAVMESH, s.NAME)
+            # an allowance only for an NPC kept in the pool (one that fails otherwise leaves the pool or the map)
+            for npc, _ in getattr(s, "OWN_NPC_ALLOWANCES", {}):
+                self.assertIn(npc, s.KEEP_LOCAL_TARGETS, s.NAME)
+        import mutiny_spec as m
+        self.assertEqual(m.FREELANCER_SCENE, m.SCENE_ROCKY_MILD_POKER[0])
+        self.assertIn(m.FREELANCER_SCENE, [h for h, _ in m.FINGERPRINTS])
+        self.assertIn((m.FREELANCER_NAVMESH[0],), m.READS)
+        # the two militia guards in the west rocks and by the warehouse walls go, each after his drama group
+        ids = [eid for eid, _ in m.DELETE_OVERRIDE]
+        for group, guard in ((0xEDFB087A1B6C415E, 0xA5257862F8F59893), (0x36952D2EA5F2D3C0, 0xA57C7DBCAC354B44)):
+            self.assertLess(ids.index(group), ids.index(guard))
+
+    def test_own_npc_problem(self):
+        p = bb.own_npc_problem
+        self.assertIsNone(p(0.0, 0.0))
+        self.assertIsNone(p(0.5, None))  # the tolerance
+        self.assertIsNone(p(1.2, None))  # a seat off both navmeshes
+        self.assertIn("blocks off", p(0.35, 0.0))
+        self.assertIsNone(p(0.25, 0.0))
+        self.assertIn("no navmesh floor", p(None, 0.0))
+        self.assertIn("no navmesh floor", p(None, None))
+        self.assertIn("solid content", p(0.0, 0.0, ["a rock"]))
+        self.assertIsNone(p(0.9, 0.9))  # a vanilla post
+        self.assertIn("no vanilla post allowance", p(0.9, "unread"))
+
+    def test_an_act_off_the_navmesh_fails(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_check(own_brick(act=(120.0, 20.0, 0.0)))
+        self.assertIn("\"Guard\" act", str(e.exception))
+
+    def test_a_pool_actor_off_the_navmesh_fails_though_start_disabled(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_check(own_brick(pooled=(130.0, 5.0, 0.0)))
+        self.assertIn("\"None\" start", str(e.exception))
+
+    def test_without_the_variants_navmesh_nothing_is_checked(self):
+        class Unchecked(FloorOnlyLeftOfX100):
+            checked = False
+        audit = []
+        bb.check_own_npcs(OwnSpec, [own_brick(act=(120.0, 20.0, 0.0))], TYPES, Unchecked(), audit)
+        bb.check_own_npcs(OwnSpec, [own_brick(act=(120.0, 20.0, 0.0))], TYPES, None, audit)
+        self.assertEqual(audit, [])
+
+    def test_the_mutiny_keeps_mahika_lodi_and_drops_jayant_kannan(self):
+        import mutiny_spec as m
+        self.assertIn(0x22F9317A98A81A7D, m.KEEP_LOCAL_TARGETS)
+        self.assertEqual(list(m.OWN_NPC_ALLOWANCES), [(0x22F9317A98A81A7D, 0xB9C1FF601FC42F83)])
+        self.assertIn(0x5DBAA1743A3BD2D0, m.DROP_LOCAL_TARGETS)
+        self.assertEqual(len(m.KEEP_LOCAL_TARGETS) + len(m.POOL_ADDITIONS), m.POOL_SIZE)
 
 
 if __name__ == "__main__":

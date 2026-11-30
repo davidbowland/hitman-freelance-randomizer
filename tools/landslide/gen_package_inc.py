@@ -40,6 +40,9 @@ What it writes:
     with the variant's map (chunk0 and the partition's chunk, each with its patches 1 to --patch-level; mod packages
     such as chunk26patch300 are left out);
   - the dependencies: every hash its resources' reference tables name, plus every fingerprinted resource;
+- kSources holds, after the sources the recipes copy from, every other fingerprinted resource (fingerprint_checks):
+  each one's final size and fr::Fnv1a64, so a build at game start checks every fingerprint's contents, not only its
+  size (FR_RECIPES_FINGERPRINTS_HASHED says the tables do);
 - the former resource hashes (FORMER): hashes earlier builds of Sapienza's package held, so a stale file is still
   recognized as the mod's own.
 
@@ -210,6 +213,27 @@ def scene_problem(variants):
 
 class RecipeError(Exception):
     pass
+
+
+def fingerprint_checks(variants, copied):
+    """The fingerprints [(rid, partition, name)] of variants ([{"partition", "fingerprints": [(rid, final, package,
+    name)]}]) whose rid is not in copied (the rids of the sources the recipes copy from), each rid once, in first
+    appearance: kSources gets these after the copied ones, so every fingerprint has a recorded size and hash."""
+    out, seen = [], set(copied)
+    for v in variants:
+        for h, _, _, name in v["fingerprints"]:
+            if h not in seen:
+                seen.add(h)
+                out.append((h, v["partition"], name))
+    return out
+
+
+def source_row(h, typ, name, data, package):
+    """One kSources row (fr::RecipeSource): the rid, type, name, final size, fr::Fnv1a64 and chunk of data, the
+    newest copy of h, from package."""
+    chunk = int(re.match(r"chunk(\d+)", package).group(1))
+    return '    {0x%016XULL, "%s", "%s", %du, 0x%016XULL, %d}, // %s' % (h, typ, name, len(data), fnv1a64(data), chunk,
+                                                                     package)
 
 
 def fnv1a64(data, h=FNV_BASIS):
@@ -710,19 +734,27 @@ struct Variant {
 """ % {"chunks": ", ".join(map(str, chunks)), "level": args.patch_level, "total": total, "copied": copied_total,
        "sources": len(kept), "literal": total - copied_total, "pads": pads}]
 
+    # Every fingerprint the recipes don't copy from, checked but never copied (a layer's own ones are read here).
+    checked = []
+    for h, part, fname in fingerprint_checks(variants, {source_of[k][0] for k in kept}):
+        e = entry(h, fname, part)
+        key = extracted_name(h, e)
+        if key not in source_bytes:
+            source_bytes[key] = read_extracted(h, e, "the fingerprint %s" % fname)[1]
+            source_of[key] = (h, e)
+        checked.append(key)
     rows = []
-    for key in kept:
+    for key in kept + checked:
         h, e = source_of[key]
-        data = source_bytes[key]
-        chunk = int(re.match(r"chunk(\d+)", e["package"]).group(1))
-        rows.append('    {0x%016XULL, "%s", "%s", %du, 0x%016XULL, %d}, // %s' % (
-            h, e["type"], short_name(h), len(data), fnv1a64(data), chunk, e["package"]))
-    parts.append("// The vanilla resources the recipes copy from (each one's newest copy in its chunk's packages).\n"
+        rows.append(source_row(h, e["type"], short_name(h), source_bytes[key], e["package"]))
+    parts.append("// The vanilla resources the recipes copy from, then every other fingerprinted one (checked, never\n"
+                 "// copied); each one's newest copy in its chunk's packages.\n"
+                 "#define FR_RECIPES_FINGERPRINTS_HASHED 1\n"
                  "constexpr std::array<fr::RecipeSource, %d> kSources {{\n%s\n}};\n" % (len(rows), "\n".join(rows)))
     parts.append("// The recipes' literal bytes.\n" + table("uint8_t", "kLiterals", literals, "0x%02X", 16))
 
-    print("recipes: %d resources, %d sources, %d bytes of kLiterals (%d pads)" % (len(resources), len(kept),
-                                                                              len(literals), pads))
+    print("recipes: %d resources, %d sources (and %d fingerprints checked only), %d bytes of kLiterals (%d pads)" % (
+        len(resources), len(kept), len(checked), len(literals), pads))
     for r, (_, tiers, _), (mine, ops, _, _) in zip(resources, recipe_inputs, recipes):
         for k, key in enumerate(kept[x] for x in mine):
             if key not in tiers[0]:

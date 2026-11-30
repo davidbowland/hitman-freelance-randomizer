@@ -20,8 +20,9 @@ bool Fits(uint64_t p_Offset, uint64_t p_Length, uint64_t p_Size) {
     return p_Offset <= p_Size && p_Length <= p_Size - p_Offset;
 }
 
-constexpr std::array<std::string_view, 8> kFailureNames {
-    "None", "SourceMissing", "SourceSize", "SourceHash", "OpOutOfRange", "OutputSize", "OutputHash", "BaseNotBuildable",
+constexpr std::array<std::string_view, 9> kFailureNames {
+    "None",       "SourceMissing", "SourceSize",       "SourceHash",   "OpOutOfRange",
+    "OutputSize", "OutputHash",    "BaseNotBuildable", "NoSourceHash",
 };
 
 } // namespace
@@ -159,13 +160,24 @@ uint64_t RecipeTableHash(std::span<const RecipeSource> p_Sources, std::span<cons
 }
 
 std::vector<RecipeOutcome> ResolveBuildable(std::span<const RecipeVariant> p_Variants,
-                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Resource) {
+                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Resource,
+                                            const std::function<RecipeOutcome(uint64_t p_Rid)>& p_Fingerprint) {
     std::vector<RecipeOutcome> s_Out(p_Variants.size());
     for (size_t i = 0; i < p_Variants.size(); ++i) {
         for (uint64_t s_Rid : p_Variants[i].resources) {
             const RecipeOutcome s_Resource = p_Resource(s_Rid);
             if (s_Resource.failure != RecipeFailure::None) {
                 s_Out[i] = s_Resource;
+                break;
+            }
+        }
+        if (s_Out[i].failure != RecipeFailure::None)
+            continue;
+        for (uint64_t s_Rid : p_Variants[i].fingerprints) {
+            const RecipeOutcome s_Print =
+                p_Fingerprint ? p_Fingerprint(s_Rid) : RecipeOutcome {RecipeFailure::NoSourceHash, s_Rid};
+            if (s_Print.failure != RecipeFailure::None) {
+                s_Out[i] = s_Print;
                 break;
             }
         }

@@ -6,6 +6,7 @@
 #include "../core/GuardWeapons.h" // fr::ActorTypeName, fr::kActorTypeGuard
 #include "Collections.h"          // fr::ArrayElements
 #include "EngineText.h"
+#include "EntityReads.h" // ReadItemRepositoryId
 
 #include <Glacier/ZActor.h>
 #include <Glacier/ZOutfit.h>
@@ -93,6 +94,66 @@ __declspec(noinline) DWORD SafeSpawnedActors(const ZActorManager* p_Manager, Act
 
     __try {
         SpawnedActorsOf(p_Manager, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+struct HandlerOut {
+    const ZActorInventoryHandler* handler;
+    fr::Guid weaponId;
+    ZEntityType** main;
+    ZEntityType** carried;
+};
+
+__declspec(noinline) void HandlerOf(const ZActor* p_Actor, HandlerOut* p_Out) {
+    p_Out->handler = p_Actor->m_pInventoryHandler;
+    p_Out->weaponId = {};
+    p_Out->main = nullptr;
+    p_Out->carried = nullptr;
+
+    if (!p_Out->handler)
+        return;
+
+    static_assert(sizeof(p_Out->weaponId) == sizeof(p_Out->handler->m_rWeaponID));
+    std::memcpy(&p_Out->weaponId, &p_Out->handler->m_rWeaponID, sizeof(p_Out->weaponId));
+    p_Out->main = p_Out->handler->m_rMainWeapon.m_entityRef.m_pObj;
+    p_Out->carried = p_Out->handler->m_rCarriedItem.m_entityRef.m_pObj;
+}
+
+__declspec(noinline) DWORD SafeHandler(const ZActor* p_Actor, HandlerOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        HandlerOf(p_Actor, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+struct ItemListOut {
+    size_t total;
+    size_t count;
+    ZEntityType** items[kMaxActorItems];
+};
+
+__declspec(noinline) void ItemListOf(const TArray<TEntityRef<IItem>>* p_List, ItemListOut* p_Out) {
+    p_Out->total = p_List->size();
+    p_Out->count = std::min(p_Out->total, kMaxActorItems);
+
+    for (size_t i = 0; i < p_Out->count; ++i)
+        p_Out->items[i] = (*p_List)[i].m_entityRef.m_pObj;
+}
+
+__declspec(noinline) DWORD SafeItemList(const TArray<TEntityRef<IItem>>* p_List, ItemListOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        ItemListOf(p_List, p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }
@@ -330,5 +391,75 @@ TargetPickers FindTargetPickers(const TArray<SBrickAllocationInfo>& p_Bricks, st
                                       },
                                       kMissionWalkCap, {});
 
+    return s_Out;
+}
+
+ActorItems ReadActorItems(const ZActor* p_Actor) {
+    ActorItems s_Out;
+
+    const auto s_Fault = [&](const char* p_Step, uint32_t p_Code) {
+        if (p_Code && !s_Out.fault) {
+            s_Out.fault = p_Code;
+            s_Out.faultStep = p_Step;
+        }
+    };
+
+    if (!p_Actor)
+        return s_Out;
+
+    HandlerOut s_Handler {};
+
+    if (const DWORD s_Code = SafeHandler(p_Actor, &s_Handler)) {
+        s_Fault("inventory handler", s_Code);
+        return s_Out;
+    }
+
+    if (!s_Handler.handler)
+        return s_Out;
+
+    s_Out.hasHandler = true;
+
+    if (!s_Handler.weaponId.IsEmpty())
+        s_Out.designWeapon = s_Handler.weaponId;
+
+    const auto s_IdOf = [&](ZEntityType** p_Entity) -> std::optional<fr::Guid> {
+        DWORD s_Code = 0;
+        std::optional<fr::Guid> s_Id = ReadItemRepositoryId(p_Entity, &s_Code);
+        s_Fault("item id", s_Code);
+        return s_Id;
+    };
+
+    s_Out.mainWeapon = s_IdOf(s_Handler.main);
+    s_Out.carried = s_IdOf(s_Handler.carried);
+
+    if (s_Out.mainWeapon)
+        s_Out.ids.push_back(*s_Out.mainWeapon);
+    if (s_Out.carried)
+        s_Out.ids.push_back(*s_Out.carried);
+
+    // The lists' addresses only (no read): each list is then read guarded.
+    const ZActorInventoryHandler* s_H = s_Handler.handler;
+    const auto s_List = std::make_unique<ItemListOut>();
+
+    const auto s_ReadList = [&](const TArray<TEntityRef<IItem>>* p_List, const char* p_Step, size_t* p_Count,
+                                std::vector<fr::Guid>& p_Ids) {
+        *s_List = {};
+
+        if (const DWORD s_Code = SafeItemList(p_List, s_List.get())) {
+            s_Fault(p_Step, s_Code);
+            return;
+        }
+
+        *p_Count = s_List->total;
+
+        for (size_t i = 0; i < s_List->count; ++i) {
+            if (const std::optional<fr::Guid> s_Id = s_IdOf(s_List->items[i]))
+                p_Ids.push_back(*s_Id);
+        }
+    };
+
+    s_ReadList(&s_H->m_aInventory, "inventory", &s_Out.inventoryCount, s_Out.ids);
+    s_ReadList(&s_H->m_aActorAttachedItems, "attached items", &s_Out.attachedCount, s_Out.ids);
+    s_ReadList(&s_H->m_aNotgivenItems, "not given items", &s_Out.notGivenCount, s_Out.notGiven);
     return s_Out;
 }

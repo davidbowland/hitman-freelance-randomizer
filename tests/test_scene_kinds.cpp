@@ -61,6 +61,9 @@ TEST_CASE("KnownTargetPoolHelper") {
     // The full Patient Zero's copy of mission_mild_shogi (fr_mission_mild_patientzero.brick): shogi's helper.
     CHECK(fr::KnownTargetPoolHelper(0x00D2065FDB6203F1) == std::optional<uint64_t>(0x1cd639bf97c91b8f));
     CHECK(fr::KnownTargetPoolHelper(0x00D2065FDB6203F1) == fr::KnownTargetPoolHelper(0x00D6C83B2487913C));
+    // The full Mutiny's copy of mission_mild_poker (fr_mission_mild_mutiny.brick): poker's helper.
+    CHECK(fr::KnownTargetPoolHelper(0x008144E4F9F6FCED) == std::optional<uint64_t>(0x2a4c5ae131266493));
+    CHECK(fr::KnownTargetPoolHelper(0x008144E4F9F6FCED) == fr::KnownTargetPoolHelper(0x00EC6F39AB4C993D));
     // Mumbai's mission_mild_ludo.brick (its pc_entitytype hash) and Ambrose's.
     CHECK(fr::KnownTargetPoolHelper(0x0085023077F99752) == std::optional<uint64_t>(0x38db0abc6eea8297));
     CHECK(fr::KnownTargetPoolHelper(0x00EC6F39AB4C993D) == std::optional<uint64_t>(0x2a4c5ae131266493));

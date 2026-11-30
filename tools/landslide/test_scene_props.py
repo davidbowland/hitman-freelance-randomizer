@@ -107,6 +107,78 @@ class DeleteSceneProps(unittest.TestCase):
         self.assertIn("m_rOut", str(e.exception))
 
 
+class SubtreeDeletes(unittest.TestCase):
+    """The full Mutiny's build_bricks parts: subtree deletes (deleted_by, logical_subtree_ids), a whole folder of a
+    loaded brick deleted (DELETE_SCENE_SUBTREES) and the overrides that name deleted entities dropped
+    (DROP_INERT_OVERRIDES), on test_brick_edit's sample: root <- Group(11) <- Leaf(22), UnderGroup(55); Keeper(33)
+    names Sibling(44)."""
+
+    def test_a_delete_takes_its_logical_subtree_in_the_bricks_named(self):
+        self.assertEqual(bb.logical_subtree_ids(sample(), [0x11]), {0x11, 0x22, 0x55})
+        self.assertEqual(bb.logical_subtree_ids(sample(), [0x44, 0x999]), {0x44})
+        deleter = types.SimpleNamespace(tblu={"overrideDeletes": [be.ext_ref(0, 0x11)]}, scenes=[DRESS])
+        self.assertEqual(bb.deleted_by([deleter]), {(DRESS, 0x11)})
+        self.assertEqual(bb.deleted_by([deleter], {DRESS: sample()}), {(DRESS, 0x11), (DRESS, 0x22), (DRESS, 0x55)})
+        self.assertEqual(bb.deleted_by([deleter], {OTHER: sample()}), {(DRESS, 0x11)})
+
+    def subtrees(self, items):
+        ov, base = sample(), sample()
+        ov.set_external_scenes([LOC, OTHER, DRESS])
+        spec = types.SimpleNamespace(OVERRIDE_SCENES=[LOC, OTHER, DRESS], DELETE_SCENE_SUBTREES={DRESS: items})
+        src = sample()
+        return spec, ov, base, (lambda h: src if h == DRESS else None)
+
+    def test_deletes_only_the_top_entity(self):
+        spec, ov, base, sb = self.subtrees([(0x11, "Group", "the story")])
+        audit = []
+        bb.delete_scene_subtrees(spec, ov, base, sb, audit)
+        self.assertEqual(deleted(ov), [(DRESS, 0x11)])
+        self.assertIn("Group and the 2 entities under it: the story", audit[0])
+        ov.validate()
+
+    def test_refuses_what_something_outside_still_names(self):
+        spec, ov, base, sb = self.subtrees([(0x44, "Sibling", "x")])
+        with self.assertRaises(SystemExit) as e:
+            bb.delete_scene_subtrees(spec, ov, base, sb, [])
+        self.assertIn("Keeper", str(e.exception))
+
+    def test_refuses_another_name_and_an_unread_brick(self):
+        spec, ov, base, sb = self.subtrees([(0x11, "Folder", "x")])
+        with self.assertRaises(SystemExit):
+            bb.delete_scene_subtrees(spec, ov, base, sb, [])
+        spec, ov, base, _ = self.subtrees([(0x11, "Group", "x")])
+        with self.assertRaises(SystemExit):
+            bb.delete_scene_subtrees(spec, ov, base, lambda h: None, [])
+
+    def test_inert_overrides_go(self):
+        ov = sample()  # its one delete names OTHER's 0x98
+        ov.temp["propertyOverrides"].append({"propertyOwner": be.ext_ref(0, 0x77), "propertyValue": prop("m_b", True,
+                                                                                                         "bool")})
+        audit = []
+        spec = types.SimpleNamespace(DISPLAY="X")
+        bb.drop_inert_overrides(spec, ov, {(LOC, 0x77)}, audit)
+        self.assertEqual(len(ov.tblu["overrideDeletes"]), 1)
+        self.assertEqual(ov.temp["propertyOverrides"], [])
+        bb.drop_inert_overrides(spec, ov, {(OTHER, 0x98)}, audit)
+        self.assertEqual(ov.tblu["overrideDeletes"], [])
+        self.assertIn("1 property overrides", audit[0])
+        ov.validate()
+
+    def test_refuses_to_drop_the_specs_own_start_overrides(self):
+        ov = sample()  # its one delete names OTHER's 0x98
+        ov.temp["propertyOverrides"].append({"propertyOwner": be.ext_ref(0, 0x77), "propertyValue": prop("m_b", True,
+                                                                                                         "bool")})
+        spec = types.SimpleNamespace(DISPLAY="X", HERO_SPAWN_OVERRIDES=[
+            (LOC, 0x77, "Start", "m_bDefaultHeroSpawn", "bool", True, "x")])
+        with self.assertRaises(SystemExit) as e:
+            bb.drop_inert_overrides(spec, ov, {(LOC, 0x77)}, [])
+        self.assertIn("Start.m_bDefaultHeroSpawn", str(e.exception))
+        spec = types.SimpleNamespace(DISPLAY="X", DELETE_HERO_SPAWNS={OTHER: [(0x98, "Old start", "x")]})
+        with self.assertRaises(SystemExit) as e:
+            bb.drop_inert_overrides(spec, ov, {(OTHER, 0x98)}, [])
+        self.assertIn("Old start", str(e.exception))
+
+
 SIT, STAND = 0x0011, 0x0012  # two act blueprints: SIT is in vanilla's Replicable subset, STAND never is
 
 
@@ -234,6 +306,22 @@ class SapienzaTables(unittest.TestCase):
         self.assertNotIn(0xD5AA959458203ABF, icon_spec.UNMOVED_EXITS)
         self.assertFalse(set(icon_spec.DELETE_EXITS) & set(icon_spec.EXIT_MOVES))
 
+    def test_icon_never_draws_manfredo_esposito(self):
+        # Six of the full Bad Boy's guards share his name: out of the Icon's pool (his slot holds Antonio Barese),
+        # and never a target of the runtime swap (its any-guard draw) under the full Icon or the full Bad Boy.
+        manfredo, repo = 0x73A25ABCEAE2EBE5, "b9d635a6-3152-48e6-9368-49737e70c951"
+        self.assertNotIn(manfredo, [a[1] for a in icon_spec.POOL_ADDITIONS])
+        self.assertIn(("base", 0xE31BE0882E9D4435, "Antonio Barese"), icon_spec.POOL_ADDITIONS)
+        self.assertEqual(len(icon_spec.POOL_ADDITIONS), 57)
+        self.assertIn(manfredo, icon_spec.NEVER_IN_POOL)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "core", "LandslideFull.cpp")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for table in ("kIconNeverTargets", "kBadBoyNeverTargets"):
+            body = text.split(table + " {{", 1)[1].split("}};")[0]
+            self.assertIn('{"Manfredo Esposito", "%s",' % repo, " ".join(body.split()), table)
+            self.assertIn("0x%016Xull" % manfredo, body, table)
+
     def test_accepted_clashes_are_well_formed(self):
         for spec in (landslide_spec, author_spec, icon_spec):
             for (h, eid), why in getattr(spec, "CLASH_ACCEPTED", {}).items():
@@ -340,6 +428,21 @@ class AuditScene(unittest.TestCase):
         clashes, notes = la.audit(sc, machine, [("stash A", (12.3, 0.2, 5.0))], accepted={(DRESSB, 0x21): "by design"})
         self.assertEqual(clashes, [])
         self.assertTrue(notes[0].startswith("ACCEPTED") and notes[0].endswith("by design"))
+
+    def test_a_blocker_that_stops_npcs_only_holds_an_npc_place(self):
+        box = brick("dressing", [(ROOT, "Scene", None, []),
+                                 (0x41, "AI blocker", 0, [prop("m_mTransform", matrix(0.0, 0.0, 1.0), "SMatrix43"),
+                                                          prop("m_vBoxSize", {"x": 2.0, "y": 2.0, "z": 2.0}, "SVector3"),
+                                                          prop("m_bCollideHitman", False, "bool")])], [])
+        sc = la.Scene({DRESSB: box})
+        content = [(DRESSB, 1, "blocker", "collisionbox", (0.0, 0.0, 1.0), "new")]
+        place = [("start of a guard", (0.2, 0.0, 0.0))]
+        clashes, notes = la.audit(sc, content, place)  # a spot: 47 walks through it
+        self.assertEqual(clashes, [])
+        self.assertIn("m_bCollideHitman false", notes[0])
+        clashes, _ = la.audit(sc, content, place, npcs=True)  # an NPC's place: it stops him
+        self.assertEqual(len(clashes), 1)
+        self.assertIn("m_bCollideHitman false", clashes[0])
 
     def test_blockers(self):
         w = bb.matrix(matrix(0.0, 0.0, 1.0, yaw=90.0))
@@ -484,6 +587,12 @@ class AuditKinds(unittest.TestCase):
         self.assertEqual(k("[assembly:/templates/markup/actorambience.template?/waypoint.entitytemplate]"
                            ".pc_entitytype"), "logic")
         self.assertEqual(k("[modules:/zitemspawner.class].pc_entitytype"), "item")
+        # no collision: a smoke effect's plane (The Mutiny's fx_smoke_plane_ground_5x5_08), a crumpled poster
+        self.assertEqual(k("[assembly:/_pro/effects/geometry/smoke/fx_smoke_plane.wl2?/fx_smoke_plane_ground_5x5.prim]"
+                           "(materials).pc_entityblueprint"), "small")
+        self.assertEqual(k("[assembly:/_pro/environment/geometry/props/paintings/posters_corruption_a.wl2?/"
+                           "political_poster_small_crumbled_a.prim]"
+                           ".pc_entitytype"), "small")
         self.assertEqual(k("[assembly:/_pro/design/actor/acts/mr.template?/act_mr_stand_angry.entitytemplate]"
                            ".pc_entitytype"), "act")
         self.assertEqual(k("[assembly:/templates/physics/collisionvolumes.template?/collisionbox.entitytemplate]"

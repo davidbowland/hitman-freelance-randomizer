@@ -55,9 +55,11 @@ private:
     std::chrono::nanoseconds m_ReadTime {0};
 };
 
-// The sources partition p_Partition's resources copy from (indices into
+// The sources partition p_Partition's resources copy from, and every source
+// whose rid is one of p_Variants' fingerprints (indices into
 // p_Tables.sources), in table order, each once.
-std::vector<uint16_t> PartitionSources(const RecipeTables& p_Tables, int p_Partition);
+std::vector<uint16_t> PartitionSources(const RecipeTables& p_Tables, int p_Partition,
+                                       std::span<const fr::RecipeVariant> p_Variants = {});
 
 // Where each of p_Sources is: the copy the game mounts from its chunk's
 // packages (LocateNewest), in p_Sources' order.
@@ -89,8 +91,11 @@ struct PartitionBuild {
 // Reads each of p_Sources once (at p_Spots, in p_Runtime) and checks it
 // against its recipe, rebuilds each resource p_Variants name (each once),
 // decides which variants are buildable (fr::ResolveBuildable: a layer needs its
-// base) and builds the package of the buildable ones' resources. Every read is
-// bounds-checked; the sources are freed on return.
+// base, and every fingerprint's contents must be the ones its source records:
+// SourceMissing when it is not among p_Sources, NoSourceHash when the tables
+// have no source for it) and builds the package of the buildable ones'
+// resources. Every read is bounds-checked; a source no recipe copies from (a
+// fingerprint only) is freed once checked, the others on return.
 PartitionBuild BuildPartition(const RecipeTables& p_Tables, int p_Partition,
                               std::span<const fr::RecipeVariant> p_Variants, std::span<const uint16_t> p_Sources,
                               std::span<const fr::SourceSpot> p_Spots, const std::filesystem::path& p_Runtime);

@@ -13,9 +13,15 @@
 // (core/VariantDamage.h) and commentary (core/VariantComments.h) are muted, the
 // NPCs it strands are switched off (VariantCleanup.h), the hero's start is
 // fixed (HeroStart.h) and its exits run Freelancer's exit flow (VariantExits.h).
-// A heavy option's target pool is checked at scene start and in play.
+// A heavy option's target pool is checked at scene start and in play. With
+// probe_roles ("Log: NPC roles") after a checked option, the play check also
+// logs each pool actor's position, and every time 47 stands still for
+// fr::kSpotStillSeconds a "variant spot:" line lists the NPCs nearest him
+// (name, id, repository id, position, distance), so an NPC seen in game can
+// be named (core/SpotProbe.h).
 
 #include "../core/DianaBriefing.h"
+#include "../core/SpotProbe.h"
 #include "../core/Variants.h" // the pure logic (this header shares its name)
 #include "BriefingGraphs.h"
 #include "Config.h"
@@ -88,6 +94,9 @@ public:
     // Game thread, every play-mode frame: the second check after
     // kVariantCheckPlaySeconds of play.
     void Tick(double p_GameSeconds) noexcept;
+
+    // At config load: probe_roles, the variant spot report (see above).
+    void SetSpotReports(bool p_On) { m_SpotsOn = p_On; }
 
     // Render thread, inside the overlay window: the pick line, if any.
     void DrawOverlay();
@@ -184,6 +193,11 @@ private:
     void PlayCheck();
     // Logs the summary and each problem; p_Moment is "scene start" or "10 s of play".
     void LogCheck(const char* p_Moment, bool p_Playing);
+    // probe_roles: the pool actors' positions after the play check, and the variant spot reports.
+    void LogPoolPositions();
+    void ResetSpots();
+    void SpotTick(double p_GameSeconds);
+    void SpotReport(fr::SpotPoint p_Spot, double p_StillFor);
 
     // Game thread: the heavy option this load applied (empty: no check).
     std::string m_CheckScene;
@@ -193,6 +207,13 @@ private:
     bool m_Watching = false; // the play check is still to come
     double m_Played = 0.0;
     std::vector<CheckEntry> m_Pool;
+    // The variant spot report (probe_roles), from a checked load's scene start.
+    bool m_SpotsOn = false;
+    bool m_SpotsFailed = false; // a report threw: none again this load
+    fr::StandStill m_Still;
+    double m_SpotClock = 0.0; // s of play since scene start
+    double m_SpotNext = 0.0;
+    size_t m_SpotReports = 0;
 
     // Diana's briefing in the option's bricks (core/DianaBriefing.h), found at
     // scene allocation (else scene start) from the blueprints copied while the

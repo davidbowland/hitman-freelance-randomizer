@@ -15,6 +15,7 @@
 #include "ModLog.h"
 #include "PinIds.h"
 #include "Scene.h"
+#include "SceneKinds.h"
 #include "SceneOf.h"
 
 #include <Glacier/ZObject.h>
@@ -86,7 +87,7 @@ std::string PinText(uint32_t p_Pin) {
 }
 
 const char* RoleName(size_t p_Role) {
-    static constexpr std::array<const char*, 14> s_Names {
+    static constexpr std::array<const char*, 15> s_Names {
         "SignalFork_Void_04",
         "SignalFork_Void",
         "SignalPipe_Conditional_Void",
@@ -101,6 +102,7 @@ const char* RoleName(size_t p_Role) {
         "Picker1's RandomSelector",
         "Picker2's RandomSelector",
         "Picker3's RandomSelector",
+        "VBB_ShowdownUnlocked",
     };
     return p_Role < s_Names.size() ? s_Names[p_Role] : "?";
 }
@@ -311,6 +313,21 @@ struct ChoiceCondition {
     std::string text;
 };
 
+// A bool entity's m_bValue, read raw (guarded); empty, with why, when it
+// can't be read.
+std::optional<bool> ReadBoolValue(ZEntityType** p_Entity, std::string* p_Why) {
+    const PropertyLocation s_Location = LocateProperty(p_Entity, "m_bValue");
+    uint8_t s_Byte = 0;
+
+    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != 1 ||
+        ReadEngineBytes(s_Location.address, &s_Byte, sizeof(s_Byte))) {
+        *p_Why = "m_bValue not readable raw; " + PropertiesText(p_Entity);
+        return std::nullopt;
+    }
+
+    return s_Byte != 0;
+}
+
 ChoiceCondition ReadChoiceCondition(ZEntityType** p_Choice) {
     const RefRead s_Ref = ReadEntityRefProperty(p_Choice, "m_Condition");
 
@@ -320,28 +337,67 @@ ChoiceCondition ReadChoiceCondition(ZEntityType** p_Choice) {
     if (!s_Ref.entity)
         return {std::nullopt, "no m_Condition (none set: the choice is never ruled out by a condition)"};
 
-    const PropertyLocation s_Location = LocateProperty(s_Ref.entity, "m_bValue");
-    uint8_t s_Byte = 0;
+    std::string s_Why;
+    const std::optional<bool> s_Value = ReadBoolValue(s_Ref.entity, &s_Why);
 
-    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != 1 ||
-        ReadEngineBytes(s_Location.address, &s_Byte, sizeof(s_Byte)))
-        return {std::nullopt, fmt::format("m_Condition {}: m_bValue not readable raw; {}", EntityText(s_Ref.entity),
-                                          PropertiesText(s_Ref.entity))};
+    if (!s_Value)
+        return {std::nullopt, fmt::format("m_Condition {}: {}", EntityText(s_Ref.entity), s_Why)};
 
-    return {s_Byte != 0, fmt::format("m_Condition {}: m_bValue {}", EntityText(s_Ref.entity), s_Byte != 0)};
+    return {s_Value, fmt::format("m_Condition {}: m_bValue {}", EntityText(s_Ref.entity), *s_Value)};
+}
+
+// "true", "false", or why not: an evidence entity's m_bValue for the log.
+std::string BoolValueText(ZEntityType** p_Entity) {
+    if (!p_Entity)
+        return "not found";
+
+    std::string s_Why;
+    const std::optional<bool> s_Value = ReadBoolValue(p_Entity, &s_Why);
+    return s_Value ? fmt::format("{}", *s_Value) : std::string("not read");
+}
+
+struct EvidenceName {
+    uint64_t id;
+    const char* name;
+};
+
+constexpr std::array<EvidenceName, 4> kEvidence {{
+    {fr::kLeaderCorneredId, "VBO_LeaderCornered"},
+    {fr::kActivateShowdownId, "VBB_Activate_Showdown"},
+    {fr::kShowdownActiveId, "Showdown_Active"},
+    {fr::kLeaderCorneredStateActiveId, "VBB_LeaderCorneredStateActive"},
+}};
+
+// The two evidence entities that also decide the pick kind when the campaign step can't (PrestigePickKindOf).
+constexpr size_t kActivateShowdownEvidence = 1;
+constexpr size_t kShowdownActiveEvidence = 2;
+static_assert(kEvidence[kActivateShowdownEvidence].id == fr::kActivateShowdownId);
+static_assert(kEvidence[kShowdownActiveEvidence].id == fr::kShowdownActiveId);
+
+bool IsShowdownObjective(int32_t p_Objective) {
+    const fr::PrestigeChoice* s_Choice = fr::PrestigeChoiceByObjective(p_Objective);
+    return s_Choice && fr::PrestigePoolOf(*s_Choice) == fr::PrestigePool::Showdown;
 }
 
 constexpr std::string_view kTag = "prestige shuffle";
 
 } // namespace
 
-void PrestigeShuffle::Configure(bool p_On, std::set<int32_t> p_Exclude, std::optional<fr::PrestigePickState> p_State,
-                                SeedSource p_Seed, StateSaver p_Save) {
-    m_On = p_On;
+void PrestigeShuffle::Configure(bool p_Regular, std::set<int32_t> p_Exclude, bool p_Showdown,
+                                std::set<int32_t> p_ShowdownExclude, std::optional<fr::PrestigePickState> p_State,
+                                SeedSource p_Seed, StateSaver p_Save, StepSource p_Step,
+                                std::optional<fr::PrestigeLastMission> p_Last, StateSaver p_SaveLast) {
+    m_RegularOn = p_Regular;
+    m_ShowdownOn = p_Showdown;
+    m_On = p_Regular || p_Showdown;
     m_Exclude = std::move(p_Exclude);
+    m_ShowdownExclude = std::move(p_ShowdownExclude);
     m_State = p_State.value_or(fr::PrestigePickState {});
     m_Seed = std::move(p_Seed);
     m_Save = std::move(p_Save);
+    m_Step = std::move(p_Step);
+    m_LastMission = p_Last;
+    m_SaveLast = std::move(p_SaveLast);
 }
 
 void PrestigeShuffle::SaveState() {
@@ -366,8 +422,53 @@ void PrestigeShuffle::RekeyCampaign(int32_t p_From, int32_t p_To) {
 
 // A Freelancer mission is loading: a card taken in the safehouse is played,
 // so the next pick draws new cards (once: a restart finds nothing taken).
+// First, whether the last draw was for this kind of mission; then the
+// mission is recorded with its campaign step for the next visit's
+// showdown decision (fr::PrestigeNextMissionKind).
 void PrestigeShuffle::Played(const std::string& p_Scene) {
     std::lock_guard s_Lock(m_Mutex);
+    const bool s_Showdown = fr::IsShowdownScene(p_Scene);
+
+    if (m_LastDrawSet) {
+        m_LastDrawSet = false;
+        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: showdown check: {}",
+              fr::PrestigeShowdownCheckText(m_LastDraw, s_Showdown, m_LastRule));
+    }
+
+    // CPD_CampaignStep as the mission loads: the step it is played at (its
+    // end's CpdSet raises it, unless the mission does not count).
+    if (const std::optional<int32_t> s_Step = m_Step ? m_Step() : std::nullopt) {
+        const fr::PrestigeLastMission s_Last {m_Seed ? m_Seed() : std::nullopt, *s_Step, s_Showdown};
+
+        if (s_Last != m_LastMission) {
+            m_LastMission = s_Last;
+
+            if (m_SaveLast)
+                m_SaveLast(fr::FormatPrestigeLastMission(s_Last));
+        }
+
+        LogTo(fr::LogTopic::PrestigeCards,
+              "prestige shuffle: mission {}: recorded as the last mission ({}): {} at CPD_CampaignStep {}, campaign "
+              "seed {}",
+              p_Scene, fr::FormatPrestigeLastMission(s_Last), s_Showdown ? "a showdown" : "a regular mission",
+              s_Last.step, s_Last.seed ? fmt::format("{}", *s_Last.seed) : std::string("not known"));
+    }
+    else {
+        m_LastMission.reset();
+
+        if (m_SaveLast)
+            m_SaveLast("");
+
+        LogTo(fr::LogTopic::PrestigeCards,
+              "prestige shuffle: mission {}: CPD_CampaignStep not known; no last mission recorded (the next visit's "
+              "showdown flags decide)",
+              p_Scene);
+    }
+
+    // With prestige_shuffle off, only a card the mod drew counts against the pick state.
+    if (!m_RegularOn && !fr::PrestigeModDrew(m_LastDraw))
+        return;
+
     const fr::PrestigePickState s_Next = fr::ConsumePrestigePick(m_State);
 
     if (s_Next == m_State)
@@ -410,6 +511,11 @@ void PrestigeShuffle::Reset() {
     m_WarnedNotReady = false;
     m_Picked = false;
     m_Redrawing = false;
+    m_Evidence = {};
+    m_DrewThisVisit = false;
+    m_ShowdownDraws = 0;
+    m_Pool = fr::PrestigePool::Regular;
+    m_VisitSeconds = 0.0;
 }
 
 void PrestigeShuffle::OnSceneClear(std::optional<int32_t> p_Optin) noexcept {
@@ -466,6 +572,10 @@ void PrestigeShuffle::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
 
     if (!fr::IsFreelancerScene(s_Type)) {
         m_Done = true;
+        // Out of Freelancer (the main menu): the last draw no longer belongs to the next mission's check.
+        std::lock_guard s_Lock(m_Mutex);
+        m_LastDrawSet = false;
+        m_LastDraw = fr::PrestigeLastDraw::NoDraw;
         return;
     }
 
@@ -517,6 +627,22 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
 
     for (size_t i = 0; i < s_ChainIds.size(); ++i)
         s_Look(s_Root, nullptr, s_ChainIds[i], i);
+
+    // The showdown state: VBB_ShowdownUnlocked, VBB_Activate_Showdown and Showdown_Active decide a showdown pick
+    // when the campaign step can't (PrestigeNextMissionKind), the leader-cornered two are evidence.
+    const SubEntityLookup s_Unlocked = s_Look(s_Root, nullptr, fr::kShowdownUnlockedId, kShowdownUnlocked);
+    std::string s_Showdown =
+        fmt::format("VBB_ShowdownUnlocked {} {}{}", IdText(fr::kShowdownUnlockedId), LookupText(s_Unlocked),
+                    s_Unlocked.entity ? " m_bValue " + BoolValueText(s_Unlocked.entity) : "");
+
+    for (size_t i = 0; i < kEvidence.size(); ++i) {
+        const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, kEvidence[i].id);
+        m_Evidence[i] = s_Lookup.entity;
+        s_Showdown += fmt::format(", {} {} {}{}", kEvidence[i].name, IdText(kEvidence[i].id), LookupText(s_Lookup),
+                                  s_Lookup.entity ? " m_bValue " + BoolValueText(s_Lookup.entity) : "");
+    }
+
+    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {} at {}: showdown state: {}", m_Scene, p_Stage, s_Showdown);
 
     size_t s_Pickers = 0;
     bool s_SelectorMissing = false;
@@ -1005,9 +1131,72 @@ bool PrestigeShuffle::LiveSlots(size_t p_Index, std::vector<fr::PrestigeSlot>* p
     return true;
 }
 
+// The next mission's kind, read right before the draw
+// (fr::PrestigeNextMissionKind: the last mission recorded and
+// CPD_CampaignStep, else VBB_ShowdownUnlocked, VBB_Activate_Showdown and
+// Showdown_Active), and one line with which rule decided, the campaign step,
+// the showdown state and Picker2's showdown choices' conditions.
+fr::PrestigePickKind PrestigeShuffle::ReadPickKind(const char* p_Trigger) {
+    ZEntityType** const s_Unlocked = m_Watch[kShowdownUnlocked].load(std::memory_order_relaxed);
+    std::string s_Why = "VBB_ShowdownUnlocked not found";
+    const std::optional<bool> s_Value = s_Unlocked ? ReadBoolValue(s_Unlocked, &s_Why) : std::nullopt;
+    const auto s_Read = [](ZEntityType** p_Entity) {
+        std::string s_Ignored;
+        return p_Entity ? ReadBoolValue(p_Entity, &s_Ignored) : std::nullopt;
+    };
+    const std::optional<int32_t> s_Step = m_Step ? m_Step() : std::nullopt;
+    const std::optional<int32_t> s_Seed = m_Seed ? m_Seed() : std::nullopt;
+    const fr::PrestigePickDecision s_Decision = fr::PrestigeNextMissionKind({
+        m_LastMission,
+        s_Seed,
+        s_Step,
+        {
+            s_Value,
+            s_Read(m_Evidence[kActivateShowdownEvidence]),
+            s_Read(m_Evidence[kShowdownActiveEvidence]),
+        },
+    });
+    const fr::PrestigePickKind s_Kind = s_Decision.kind;
+    m_LastRule = s_Decision.byCampaign ? "the campaign step" : "the safehouse flags";
+    std::string s_Evidence;
+
+    for (size_t i = 0; i < kEvidence.size(); ++i)
+        s_Evidence += fmt::format("; {} {}", kEvidence[i].name, BoolValueText(m_Evidence[i]));
+
+    std::string s_Conditions;
+
+    for (const Element& s_Element : m_Pickers[1].original) {
+        if (!s_Element.objective || !IsShowdownObjective(*s_Element.objective) || !s_Element.entity)
+            continue;
+
+        const std::optional<bool> s_Condition = ReadChoiceCondition(s_Element.entity).value;
+        s_Conditions += fmt::format("{}{} {}", s_Conditions.empty() ? "" : ", ", *s_Element.objective,
+                                    s_Condition ? fmt::format("{}", *s_Condition) : std::string("not read"));
+    }
+
+    LogTo(fr::LogTopic::PrestigeCards,
+          "prestige shuffle: {}: next mission: {} ({}; CPD_CampaignStep {}, last mission {}; VBB_ShowdownUnlocked "
+          "m_bValue {}{}; showdown choices' m_Condition in Picker2: {}; at {:.2f} s of game time in this visit)",
+          p_Trigger,
+          s_Kind == fr::PrestigePickKind::Showdown  ? "showdown"
+          : s_Kind == fr::PrestigePickKind::Regular ? "regular"
+                                                    : "unknown: drawn as regular",
+          s_Decision.why, s_Step ? fmt::format("{}", *s_Step) : std::string("not known"),
+          m_LastMission ? fr::FormatPrestigeLastMission(*m_LastMission) : std::string("none recorded"),
+          s_Value ? fmt::format("{}", *s_Value) : "not read: " + s_Why, s_Evidence,
+          s_Conditions.empty() ? std::string("none listed") : s_Conditions, m_VisitSeconds);
+    return s_Kind;
+}
+
 void PrestigeShuffle::Apply(const char* p_Trigger) {
     m_LastTrigger = p_Trigger;
     m_Picked = true;
+    m_LastDrawSet = true;
+
+    // Set below once the cards are the mod's; after the guard (or a SHOWDOWN DOUBT or an ASSERT) ran in this visit,
+    // its reason stays.
+    if (!m_GaveUp)
+        m_LastDraw = fr::PrestigeLastDraw::NoDraw;
 
     if (!m_Ready) {
         if (!m_WarnedNotReady) {
@@ -1033,6 +1222,30 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
         RestoreAll("no campaign seed");
         return;
     }
+
+    // With the showdown switch off nothing is read: every pick is regular.
+    m_LastRule = "";
+    const fr::PrestigePickKind s_Kind = m_ShowdownOn ? ReadPickKind(p_Trigger) : fr::PrestigePickKind::Regular;
+    m_Pool = s_Kind == fr::PrestigePickKind::Showdown ? fr::PrestigePool::Showdown : fr::PrestigePool::Regular;
+    const bool s_Showdown = m_Pool == fr::PrestigePool::Showdown;
+
+    if (!s_Showdown && !m_RegularOn) {
+        RestoreAll("prestige_shuffle off");
+        m_LastDraw = fr::PrestigeLastDraw::GameSwitchedOff;
+        m_DrewThisVisit = false;
+        LogTo(fr::LogTopic::PrestigeCards,
+              "prestige shuffle: {}: prestige_shuffle is off: the game picks the cards (vanilla) for this pick",
+              p_Trigger);
+        return;
+    }
+
+    // A showdown pick's card A also takes the Silent Assassin and Timed objectives prestige_exclude leaves.
+    const std::set<int32_t> s_Exclude = s_Showdown ? fr::ShowdownPickExclude(m_Exclude, m_ShowdownExclude) : m_Exclude;
+    const char* const s_ExcludeKey =
+        s_Showdown ? "showdown_prestige_exclude and prestige_exclude (card A)" : "prestige_exclude";
+    const char* const s_CardRule = s_Showdown ? "card A takes only 126 or a Silent Assassin or Timed objective, "
+                                                "cards B and C the other showdown objectives"
+                                              : "card A takes only a Silent Assassin or Timed objective";
 
     // Every picker's choices and their weights as the selectors see them now.
     std::array<std::vector<fr::PrestigeSlot>, fr::kPrestigeCards> s_Slots;
@@ -1083,19 +1296,22 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
             s_ZeroWeight += fmt::format("{}{}", s_ZeroWeight.empty() ? "" : ", ", s_Choice.objective);
     }
 
-    const auto s_Cards = fr::ChoosePrestigeCards(m_State, s_Available, m_Rejected, m_Exclude);
+    const auto s_Cards = fr::ChoosePrestigeCards(m_State, s_Available, m_Rejected, s_Exclude, m_Pool);
 
     if (!s_Cards) {
         LogTo(fr::LogTopic::PrestigeCards,
-              "prestige shuffle: {}: campaign seed {}, pick #{}: no three of the {} objectives all pickers offer fit "
-              "the cards, even with objectives from prestige_exclude (card A takes only a Silent Assassin or Timed "
-              "objective; none that its card's picker rejected in this visit); the game picks the cards (vanilla)",
-              p_Trigger, *s_Seed, m_State.counter, s_Available.size());
+              "prestige shuffle: {}: {} pick: campaign seed {}, pick #{}: no three of the {} objectives all pickers "
+              "offer fit the cards, even with objectives from {} ({}; none that its card's picker rejected in this "
+              "visit); the game picks the cards (vanilla)",
+              p_Trigger, s_Showdown ? "showdown" : "regular", *s_Seed, m_State.counter, s_Available.size(),
+              s_ExcludeKey, s_CardRule);
 
         if (!(m_State == s_Before))
             SaveState();
 
         RestoreAll("nothing to draw");
+        m_LastDraw = fr::PrestigeLastDraw::GameNothingToDraw;
+        m_DrewThisVisit = false;
         return;
     }
 
@@ -1120,38 +1336,36 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     std::string s_Excluded;
 
     for (const int32_t s_Objective : s_Available) {
-        if (const fr::PrestigeChoice* s_Choice = fr::PrestigeChoiceByObjective(s_Objective);
-            !fr::PrestigeChoiceDrawable(*s_Choice, m_Exclude))
-            s_Excluded += fmt::format("{}{} ({})", s_Excluded.empty() ? "" : ", ", s_Objective,
-                                      s_Choice->excluded ? s_Choice->excluded : fr::kExcludedSetting);
+        if (const char* s_Why =
+                fr::PrestigeNotDrawnReason(*fr::PrestigeChoiceByObjective(s_Objective), m_Pool, s_Exclude))
+            s_Excluded += fmt::format("{}{} ({})", s_Excluded.empty() ? "" : ", ", s_Objective, s_Why);
     }
 
     LogTo(fr::LogTopic::PrestigeCards,
-          "prestige shuffle: {}: campaign seed {}, pick #{}{} ({}): {}; from the {} objectives all pickers offer "
-          "with a weight above 0 (never drawn: {}; weight 0 in a picker now: {}; rejected by a card's picker in this "
-          "visit: {})",
-          p_Trigger, *s_Seed, m_State.counter, m_State.taken ? ", a card taken" : "", s_Reason, CardsText(*s_Cards),
-          s_Available.size(), s_Excluded.empty() ? std::string("-") : s_Excluded,
-          s_ZeroWeight.empty() ? std::string("-") : s_ZeroWeight,
+          "prestige shuffle: {}: {} pick: campaign seed {}, pick #{}{} ({}): {}; from the {} objectives all pickers "
+          "offer with a weight above 0 (never drawn: {}; weight 0 in a picker now: {}; rejected by a card's picker in "
+          "this visit: {})",
+          p_Trigger, s_Showdown ? "showdown" : "regular", *s_Seed, m_State.counter,
+          m_State.taken ? ", a card taken" : "", s_Reason, CardsText(*s_Cards), s_Available.size(),
+          s_Excluded.empty() ? std::string("-") : s_Excluded, s_ZeroWeight.empty() ? std::string("-") : s_ZeroWeight,
           s_RejectedText.empty() ? std::string("-") : s_RejectedText);
 
-    // Cards filled from prestige_exclude: the allowed ones could not fill every card.
-    if (const size_t s_Outside = fr::PrestigeCardsOutside(*s_Cards, m_Exclude)) {
+    // Cards filled from the pool's exclude list: the allowed ones could not fill every card.
+    if (const size_t s_Outside = fr::PrestigeCardsOutside(*s_Cards, s_Exclude)) {
         std::string s_Fills;
 
         for (size_t i = 0; i < fr::kPrestigeCards; ++i) {
-            if (m_Exclude.contains((*s_Cards)[i]))
+            if (s_Exclude.contains((*s_Cards)[i]))
                 s_Fills += fmt::format("{}card {} {}", s_Fills.empty() ? "" : ", ", kCardLetters[i],
                                        fr::PrestigeChoiceText((*s_Cards)[i]));
         }
 
-        LogTo(
-            fr::LogTopic::PrestigeCards,
-            "prestige shuffle: OUTSIDE THE LIST: {} of the three cards hold an objective from prestige_exclude ({}): "
-            "every placement of the allowed objectives was tried, and no allowed objective fits {} (card A takes only "
-            "a Silent Assassin or Timed objective, at most one card per category{}); the rest are from the list",
-            s_Outside, s_Fills, s_Outside == 1 ? "that card" : "those cards",
-            s_RejectedText.empty() ? "" : ", minus what a card's picker rejected in this visit");
+        LogTo(fr::LogTopic::PrestigeCards,
+              "prestige shuffle: OUTSIDE THE LIST: {} of the three cards hold an objective from {} ({}): every "
+              "placement of the allowed objectives was tried, and no allowed objective fits {} ({}, at most one card "
+              "per category{}); the rest are from the list",
+              s_Outside, s_ExcludeKey, s_Fills, s_Outside == 1 ? "that card" : "those cards", s_CardRule,
+              s_RejectedText.empty() ? "" : ", minus what a card's picker rejected in this visit");
     }
 
     if (m_Cards && *m_Cards == *s_Cards && WeightsHold(*s_Cards)) {
@@ -1167,8 +1381,13 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
             RestoreAll("the write failed");
             return;
         }
+
+        m_DrewThisVisit = true;
     }
 
+    m_LastDraw = s_Showdown                                ? fr::PrestigeLastDraw::Showdown
+                 : s_Kind == fr::PrestigePickKind::Unknown ? fr::PrestigeLastDraw::RegularUnknown
+                                                           : fr::PrestigeLastDraw::Regular;
     m_Cards = s_Cards;
     m_Shown = {};
     m_Emitted.clear();
@@ -1515,7 +1734,8 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
                 const size_t s_Card = p_Role - kTakeFork1;
                 m_Taking = s_Card; // until the next frame: the Poll runs within this signal
 
-                if (m_State.seed != 0 && !m_State.taken) {
+                // With prestige_shuffle off, only a card the mod drew counts.
+                if (m_State.seed != 0 && !m_State.taken && (m_RegularOn || m_DrewThisVisit)) {
                     m_State.taken = true;
                     SaveState();
                 }
@@ -1536,7 +1756,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
                 NoteObjective(fmt::format("{} {} {}", RoleName(p_Role), s_Way, PinText(p_PinId)).c_str(), *s_Int);
 
             // The game's pick reset (the laptop opened again): no card taken now.
-            if (p_Role == kUnique && !p_Input && s_Int == 0 && m_State.taken) {
+            if (p_Role == kUnique && !p_Input && s_Int == 0 && m_State.taken && (m_RegularOn || m_DrewThisVisit)) {
                 m_State.taken = false;
                 SaveState();
                 LogTo(fr::LogTopic::PrestigeCards,
@@ -1605,6 +1825,13 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
 
             return;
         }
+
+        case kShowdownUnlocked:
+            if (!p_Input && TakeLine())
+                LogTo(fr::LogTopic::PrestigeCards,
+                      "prestige shuffle pin: {} {}{} at {:.2f} s of game time in this visit", RoleName(p_Role),
+                      PinText(p_PinId), s_Int ? fmt::format(" int32 {}", *s_Int) : std::string(), m_VisitSeconds);
+            return;
 
         default: return;
     }
@@ -1685,8 +1912,44 @@ void PrestigeShuffle::Guard(double p_Dt) {
                   "scene is cleared",
                   m_GuardElapsed, s_State, s_Shown);
 
-            if (s_Rejected)
-                Redraw();
+            // The visit's first showdown draw: any card turned down means the
+            // signal may be wrong (a real showdown's pickers take showdown objectives).
+            if (m_Pool == fr::PrestigePool::Showdown && ++m_ShowdownDraws == 1) {
+                for (size_t i = 0; i < fr::kPrestigeCards; ++i) {
+                    if (!fr::PrestigeCardRejected(m_Pickers[i].forced, m_Shown[i]))
+                        continue;
+
+                    LogTo(
+                        fr::LogTopic::PrestigeCards,
+                        "prestige shuffle: SHOWDOWN DOUBT: card {}'s picker turned down {} (shows {}); the game picks "
+                        "the cards (vanilla) for the rest of this visit",
+                        kCardLetters[i], fr::PrestigeChoiceText(*m_Pickers[i].forced),
+                        fr::PrestigeChoiceText(*m_Shown[i]));
+                    m_LastDraw = fr::PrestigeLastDraw::GameShowdownDoubt;
+                    HandToGame("showdown doubt");
+                    return;
+                }
+            }
+
+            // A regular pick never keeps a showdown objective (a rejecting picker
+            // can fall back to one): a rejection, whatever was forced.
+            std::optional<size_t> s_ShowsShowdown;
+
+            for (size_t i = 0; i < fr::kPrestigeCards && m_Pool == fr::PrestigePool::Regular; ++i) {
+                if (m_Shown[i] && IsShowdownObjective(*m_Shown[i]) && !s_ShowsShowdown)
+                    s_ShowsShowdown = i;
+            }
+
+            s_Rejected = s_Rejected || s_ShowsShowdown.has_value();
+
+            if (s_Rejected && !Redraw() && s_ShowsShowdown) {
+                LogTo(fr::LogTopic::PrestigeCards,
+                      "prestige shuffle: ASSERT: a regular pick shows {}; the game picks the cards (vanilla) for the "
+                      "rest of this visit",
+                      fr::PrestigeChoiceText(*m_Shown[*s_ShowsShowdown]));
+                m_LastDraw = fr::PrestigeLastDraw::GameAssert;
+                HandToGame("assert");
+            }
 
             return;
         }
@@ -1695,12 +1958,18 @@ void PrestigeShuffle::Guard(double p_Dt) {
     }
 
     m_GuardPending = false;
-    m_GaveUp = true;
     LogTo(fr::LogTopic::PrestigeCards,
           "prestige shuffle: GUARD TRIPPED {:.2f} s after the draw ({}): writing the original weights back and "
           "letting the game pick the vanilla cards; vanilla for the rest of this visit",
           m_GuardElapsed, s_State);
-    RestoreAll("guard");
+    m_LastDraw = fr::PrestigeLastDraw::GameGuard;
+    HandToGame("guard");
+}
+
+void PrestigeShuffle::HandToGame(const char* p_Why) {
+    m_GaveUp = true;
+    m_DrewThisVisit = false; // the game's cards from here on: taking one is not the mod's pick
+    RestoreAll(p_Why);
 
     // Through the game's reset, so the cards' text and takes follow the vanilla pick too.
     if (ZEntityType** const s_Reset = m_Watch[kRepickFork].load(std::memory_order_relaxed)) {
@@ -1708,11 +1977,11 @@ void PrestigeShuffle::Guard(double p_Dt) {
 
         if (const DWORD s_Code = SendInputPin(s_Reset, kPinIn)) {
             m_Redrawing = false;
-            Log("prestige shuffle: GUARD: signaling SignalFork_Void .In {}", FaultText(s_Code));
+            Log("prestige shuffle: {}: signaling SignalFork_Void .In {}", p_Why, FaultText(s_Code));
         }
         else {
             LogTo(fr::LogTopic::PrestigeCards,
-                  "prestige shuffle: GUARD: SignalFork_Void .In signaled (the game's reset, then its pick)");
+                  "prestige shuffle: {}: SignalFork_Void .In signaled (the game's reset, then its pick)", p_Why);
             return;
         }
     }
@@ -1721,15 +1990,16 @@ void PrestigeShuffle::Guard(double p_Dt) {
 
     if (!s_Picker1) {
         LogTo(fr::LogTopic::PrestigeCards,
-              "prestige shuffle: GUARD: Picker1 not found; the cards stay as they are until the next pick");
+              "prestige shuffle: {}: Picker1 not found; the cards stay as they are until the next pick", p_Why);
         return;
     }
 
     if (const DWORD s_Code = SendInputPin(s_Picker1, kPinPick))
-        Log("prestige shuffle: GUARD: signaling Picker1 .Pick {}", FaultText(s_Code));
+        Log("prestige shuffle: {}: signaling Picker1 .Pick {}", p_Why, FaultText(s_Code));
     else
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: GUARD: Picker1 .Pick signaled; picker outputs follow as "
-                                           "\"prestige shuffle pin:\" lines");
+        LogTo(fr::LogTopic::PrestigeCards,
+              "prestige shuffle: {}: Picker1 .Pick signaled; picker outputs follow as \"prestige shuffle pin:\" lines",
+              p_Why);
 }
 
 // A card's picker rejected its forced card: the cards are picked again
@@ -1776,6 +2046,7 @@ void PrestigeShuffle::Tick(double p_Dt) noexcept {
 
     Contained(kTag, "tick", [&] {
         std::lock_guard s_Lock(m_Mutex);
+        m_VisitSeconds += p_Dt;
         m_Taking.reset(); // a take's Poll runs within its signal
         Guard(p_Dt);
 

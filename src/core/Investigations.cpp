@@ -644,6 +644,18 @@ BackupDelayRoll RollBackupDelay(int32_t p_Seed, std::string_view p_Scene, uint32
     return r;
 }
 
+int ClampBackupChance(int p_Percent) {
+    return std::clamp(p_Percent, 0, 100);
+}
+
+BackupChanceRoll RollBackupChance(int32_t p_Seed, std::string_view p_Scene, uint32_t p_Index, int p_Percent) {
+    BackupChanceRoll r;
+    r.u = UniformFromHash(DialHash(p_Seed, p_Scene, kBackupChanceFeature, static_cast<int32_t>(p_Index)));
+    r.percent = ClampBackupChance(p_Percent);
+    r.go = r.percent > 0 && r.u * 100.0 < static_cast<double>(r.percent);
+    return r;
+}
+
 BackupReach PlanBackupReach(std::span<const float> p_GuardDistances, std::span<const float> p_CivilianDistances,
                             std::span<const float> p_SameFloorDistances) {
     BackupReach r;
@@ -689,6 +701,7 @@ std::string_view BackupNoticeText(BackupNotice notice) {
     switch (notice) {
         case BackupNotice::Guard: return kBackupNoticeText;
         case BackupNotice::Civilian: return kBackupCivilianNoticeText;
+        case BackupNotice::Called: return kBackupCalledNoticeText;
         case BackupNotice::None: break;
     }
 
@@ -711,6 +724,7 @@ const char* BackupVerdictName(BackupVerdict verdict) {
         case BackupVerdict::NotArmed: return "not armed (no noise investigation, or it was finished)";
         case BackupVerdict::NoCall: return "no radio call";
         case BackupVerdict::Spent: return "the per-scene limit is reached";
+        case BackupVerdict::Chance: return "skipped by chance";
     }
 
     return "?";
@@ -811,6 +825,43 @@ void BackupBook::SetSpot(const Guid& p_Actor, const std::array<float, 3>& p_At) 
         it->second.spot = p_At;
 }
 
+void BackupBook::SetRadioSpot(const Guid& p_Actor, const std::array<float, 3>& p_At, RadioSpotSource p_Source) {
+    const auto it = m_Armed.find(p_Actor);
+
+    if (it == m_Armed.end() || p_Source == RadioSpotSource::None)
+        return;
+
+    BackupCase& c = it->second;
+
+    // As good or better replaces (a later line's start replaces an earlier one's); a worse reading never does.
+    if (static_cast<int>(p_Source) < static_cast<int>(c.radioSource))
+        return;
+
+    c.radioSpot = p_At;
+    c.radioSource = p_Source;
+}
+
+const char* RadioSpotSourceName(RadioSpotSource source) {
+    switch (source) {
+        case RadioSpotSource::Join: return "where he joined (no call position read)";
+        case RadioSpotSource::Speaking: return "where he was speaking";
+        case RadioSpotSource::CallEnd: return "where he was at his call's end";
+        case RadioSpotSource::None: break;
+    }
+
+    return "not read";
+}
+
+const char* BackupSpotShortName(BackupSpotSource source) {
+    switch (source) {
+        case BackupSpotSource::Arrival: return "the noise spot";
+        case BackupSpotSource::Takedown: return "the takedown spot";
+        case BackupSpotSource::None: break;
+    }
+
+    return "no spot";
+}
+
 const char* BackupSpotSourceName(BackupSpotSource source) {
     switch (source) {
         case BackupSpotSource::Arrival: return "where the first guard reached the noise";
@@ -822,7 +873,8 @@ const char* BackupSpotSourceName(BackupSpotSource source) {
 }
 
 BackupTakedown BackupBook::Takedown(const Guid& p_Actor, double p_Now, int32_t p_Seed, std::string_view p_Scene,
-                                    BackupDelays p_Delays, const std::optional<std::array<float, 3>>& p_DownedAt) {
+                                    BackupDelays p_Delays, const std::optional<std::array<float, 3>>& p_DownedAt,
+                                    int p_ChancePercent) {
     BackupTakedown out;
     const auto it = m_Armed.find(p_Actor);
 
@@ -844,13 +896,23 @@ BackupTakedown BackupBook::Takedown(const Guid& p_Actor, double p_Now, int32_t p
         return out;
     }
 
+    // The chance, its own stream; the backup number is taken hit or miss.
+    const uint32_t index = m_Rolled++;
+    out.number = m_Rolled;
+    out.chance = RollBackupChance(p_Seed, p_Scene, index, p_ChancePercent);
+
+    if (!out.chance->go) {
+        out.verdict = BackupVerdict::Chance;
+        return out;
+    }
+
     BackupPlan plan;
     plan.actor = p_Actor;
     plan.type = c.type;
     plan.takedownAt = p_Now;
     plan.cutOff = !c.callDoneAt;
     plan.callDoneAt = c.callDoneAt.value_or(p_Now);
-    plan.roll = RollBackupDelay(p_Seed, p_Scene, m_Scheduled, p_Delays);
+    plan.roll = RollBackupDelay(p_Seed, p_Scene, index, p_Delays);
     const double planned = plan.callDoneAt + plan.roll.seconds;
     plan.immediate = planned <= p_Now;
     plan.dueAt = std::max(p_Now, planned);
@@ -863,7 +925,11 @@ BackupTakedown BackupBook::Takedown(const Guid& p_Actor, double p_Now, int32_t p
         plan.spotSource = BackupSpotSource::Takedown;
     }
 
-    plan.number = ++m_Scheduled;
+    plan.radioSpot = c.radioSpot;
+    plan.radioSource = c.radioSource;
+
+    plan.number = out.number;
+    ++m_Scheduled;
     m_Plans.push_back(plan);
     out.verdict = BackupVerdict::Scheduled;
     out.plan = plan;
@@ -908,6 +974,111 @@ void BackupBook::Reset() {
     m_Armed.clear();
     m_Plans.clear();
     m_Scheduled = 0;
+    m_Rolled = 0;
+}
+
+// --- NPC lookup by repository id ------------------------------------------------------------------------------
+
+int NpcCopyScore(const NpcCopy& p_Copy) {
+    if (!p_Copy.read)
+        return 0;
+
+    return (p_Copy.enabled ? 16 : 0) + (p_Copy.alive ? 8 : 0) + (p_Copy.behavior ? 4 : 0) + (p_Copy.runtimeId ? 2 : 0) +
+           (p_Copy.activated ? 1 : 0);
+}
+
+size_t PickNpcCopy(std::span<const NpcCopy> p_Copies) {
+    size_t best = 0;
+    int bestScore = -1;
+
+    for (size_t i = 0; i < p_Copies.size(); ++i) {
+        const int score = NpcCopyScore(p_Copies[i]);
+
+        if (score > bestScore) {
+            best = i;
+            bestScore = score;
+        }
+    }
+
+    return best;
+}
+
+bool IsLiveNpcCopy(const NpcCopy& p_Copy) {
+    return p_Copy.read && p_Copy.enabled && p_Copy.alive;
+}
+
+std::string NpcCopyText(const NpcCopy& p_Copy) {
+    if (!p_Copy.read)
+        return "unread";
+
+    std::string out;
+    const auto add = [&](bool p_On, const char* p_Word) {
+        if (p_On)
+            out += (out.empty() ? "" : ", ") + std::string(p_Word);
+    };
+    add(p_Copy.enabled, "enabled");
+    add(p_Copy.alive, "alive");
+    add(p_Copy.behavior, "behavior");
+    add(p_Copy.runtimeId, "runtime id");
+    add(p_Copy.activated, "activated");
+    return out.empty() ? std::string("none of the bits") : out;
+}
+
+// --- backup_guard: the guards near a backup's spot (log only) ---------------------------------------------------
+
+std::vector<size_t> NearestWithin(std::span<const float> p_Distances, float p_Range, size_t p_Cap) {
+    std::vector<size_t> out;
+
+    for (size_t i = 0; i < p_Distances.size(); ++i) {
+        if (std::isfinite(p_Distances[i]) && p_Distances[i] <= p_Range)
+            out.push_back(i);
+    }
+
+    std::stable_sort(out.begin(), out.end(), [&](size_t a, size_t b) { return p_Distances[a] < p_Distances[b]; });
+
+    if (out.size() > p_Cap)
+        out.resize(p_Cap);
+
+    return out;
+}
+
+// --- backup_guard: the fallback to the radio spot -------------------------------------------------------------
+
+BackupFallback PlanBackupFallback(const std::array<float, 3>& p_Spot,
+                                  const std::optional<std::array<float, 3>>& p_RadioSpot) {
+    BackupFallback out;
+
+    if (!p_RadioSpot) {
+        out.why = "no radio spot read";
+        return out;
+    }
+
+    const double distance = Distance(p_Spot, *p_RadioSpot);
+
+    if (!std::isfinite(distance)) {
+        out.why = "no radio spot read";
+        return out;
+    }
+
+    out.distance = static_cast<float>(distance);
+
+    if (distance <= kBackupFallbackMinDistance) {
+        out.why = "within 3 m of the spot";
+        return out;
+    }
+
+    out.go = true;
+    return out;
+}
+
+BackupWindowAction StepBackupWindow(double p_Since, bool p_Fallback, bool p_AtFallback, bool p_GuardAnswered) {
+    if (p_Since >= kBackupWatchSeconds)
+        return BackupWindowAction::Close;
+
+    if (p_Fallback && !p_AtFallback && !p_GuardAnswered && p_Since >= kBackupFirstWindow)
+        return BackupWindowAction::Fallback;
+
+    return BackupWindowAction::None;
 }
 
 } // namespace fr

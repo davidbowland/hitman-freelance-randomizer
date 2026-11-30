@@ -1,6 +1,8 @@
 # Freelancer Randomizer
 
-A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod that makes every Freelancer mission in HITMAN World of Assassination a little different.
+A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode that makes every mission a little different.
+
+If you're bored with doing repetitive runs, being incentivized to choose the Silent Assassin objective, or using the same path you've taken 100 times, this mod encourages a new and unique playstyle.
 
 ## Installation
 
@@ -25,35 +27,70 @@ If you already removed the mod before step 1, its map files are still there: put
 
 ## Features
 
-Every feature can be turned on or off in the in-game menu, and most can be tuned there. The **Settings** tab has help on each setting; the **Status** tab shows what this mission picked at random, the objective payouts and each campaign's common objectives.
+Every feature can be turned on or tuned in the in-game menu. In that menu, the **Status** tab shows what the current mission picked at random, the objective payouts, and each campaign's common objectives when picking a syndicate. The **Settings** tab allows you to configure or enable mod features.
 
-The mod changes Freelancer missions and the Freelancer safehouse only. Most random picks are fixed for the whole campaign, so restarting a mission gives the same picks.
+The mod changes Freelancer missions and the Freelancer safehouse only. Most random picks are fixed for the whole campaign, so restarting a mission gives the same picks. In showdowns, targets aren't shuffled and the map variants marked `*` ("Not in showdowns") aren't available.
 
-In showdowns, the NPCs who might be the target aren't shuffled, and the map variants marked `*` ("Not in showdowns") aren't offered.
+Some map variants, such as Sapienza: Landslide, need map files that the mod builds from your own game files. It builds them the first time **Full map variants** is on, and again after a game or mod update. Building typically takes a few seconds. If a game update changes the files a variant needs, that variant is marked (unavailable) in the settings and is skipped until a mod update brings it back.
 
-Some map variants, such as Sapienza: Landslide, need map files that the mod builds from your own game files. It builds them the first time **Full map variants** is on, and again after a game or mod update; this takes a few seconds. If a game update changed the files a variant needs, that variant is marked (unavailable) in the settings and never comes up until a mod update brings it back.
+Options this mod provides:
 
-- empty gear slots are filled with a random loadout of items you own; gear wall items are only lent and go back on the wall after the mission
-  - it packs your lockpick first, then what the chosen prestige objective needs, then what this mission's common objectives need (the best-paying objective first), then random items, new kinds of item before repeats
-  - the lockpick and the objective items can each be turned off
-- a free lockpick (rusty nails or a slow lockpick), a makeshift explosive, a lethal poison and a coin when you bring none
-- the supplier offers guns and gear you don't own, with even odds
+**Loadout**
+
+- empty gear slots are filled with a random loadout of items you own
+  - gear wall items are only lent and go back on the wall after the mission
+  - gear is matched to objectives
+- a free lockpick, a makeshift explosive, a lethal poison and a coin when you bring none (all found at the safehouse)
+  - if you have no lockpick, you get rusty nails or a slow lockpick (one that takes longer to pick)
+- a message is displayed when picking up unowned weapons or tools
+- NPCs with unowned weapons, tools, or mission keys are labeled
+
+**Suppliers**
+
+- every supplier weapon has even odds
+- supplier busy area is reduced
 - supply crates offer new items, items found around the map, guns and Freelancer tools you don't own
-- weapon rarities are shuffled each campaign, and a gun's gear slot cost follows its rarity
-- sniper rifles are legal wherever guns are, and the mace can be holstered
+
+**Weapons**
+
+- weapon rarities are shuffled for each campaign, and a gun's gear slot cost follows its rarity
+- sniper rifles are legal wherever guns are
+- the mace can be holstered
 - guards carry random weapons their outfit allows
-- NPCs sick from emetic poison tend to throw up where 47 can kill them
-- missions may take on the look of one of the game's bonus missions, special assignments, escalations or elusive target missions as often as you choose for each map
+- NPCs sick from emetic poison tend to throw up where 47 can kill them (toilets, balconies, etc.)
+
+**Maps**
+
+- missions may take on the look of:
+  - bonus missions
+  - elusive targets
+  - escalations
+  - special assignments
 - door locks are shuffled
-- the NPCs who might be the target are shuffled with other NPCs on the map
-- enforcer roles move to other NPCs
-- the AI's difficulty is randomized around the game's values, leaning harder; guards' senses vary, and guards can hear footsteps
-- another guard checks on a guard who never reported back: when 47 takes down a guard who radioed in a noise before the guard finishes checking, the mod plays sounds of a struggle at the spot a little later, and a guard who hears them comes to look
-- common objectives and prestige cards are shuffled per campaign
-  - in the safehouse, before you choose a campaign, the Status tab lists the common objectives the missions of each campaign type pick from; once you choose, it shows the objectives each mission got
+- target NPCs are shuffled with other NPCs on the map
+- enforcer roles are shuffled with other NPCs on the map
+
+**AI**
+
+- AI difficulty is randomized around the game's values, leaning harder
+  - guards have randomized senses
+  - guards can hear footsteps
+- guards who never report back are checked on
+  - when 47 takes down a guard who radioed in a noise before the guard finishes checking, the mod usually (85% chance by default) plays sounds of a struggle at the spot a little later; if no guard comes within a few seconds, the sounds move to where that guard radioed from
+
+**Objectives & Payouts**
+
+- common objectives and prestige objectives are shuffled per campaign
+  - objectives can be taken out of rotation
+  - *you must use the "Status" menu tab to see shuffled objectives*
 - objective payouts vary, and sometimes a jackpot gives a common objective a much higher payout
-- money in safes, supply crates, money mules and New York's bank vault varies
-- the safehouse bird's nest coin always appears, and the first fishing catches are scripted
+- when the game confirms an Arrange Meeting call but never starts the meeting, the mod starts it so the objective completes
+- money in safes, supply crates, money couriers and New York's bank vault is randomized
+
+**Miscellaneous**
+
+- the safehouse bird's nest coin always appears
+- the first fishing catches are scripted
 
 ## Troubleshooting
 
@@ -82,7 +119,7 @@ The container gets two thirds of Docker's CPUs; set `DOCKER_CPUS` to change that
 
 The full map variants' packages are rebuilt at game start from the player's own game files. The DLL carries only recipes, in the committed `src/mod/LandslideRecipes.inc`: instructions to copy pieces of vanilla resources, plus literal bytes that hold no 32-byte run of any source of their package.
 
-`scripts/build-landslide-pkg.sh --help` says how to make the recipes from your own extracted game files (it runs `tools/landslide/gen_package_inc.py --recipes`). Its intermediates hold game data, so they stay in its gitignored work folder (`build-landslide/` by default). `scripts/package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
+`scripts/build-landslide-pkg.sh --help` says how to make the recipes from your own extracted game files (it runs `tools/landslide/gen_package_inc.py --recipes`). Its intermediates hold game data, so they stay in its gitignored work folder (`build-variants/` by default). `scripts/package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
 
 At game start the DLL finds each recipe's sources in `Runtime` (the newest copy in the game's own packages), checks them, writes `Runtime/chunk<N>patch290.rpkg` and records the result in `freelancerrandomizer-packages.txt` next to the DLL. Later starts decode nothing until a source or the mod changes.
 

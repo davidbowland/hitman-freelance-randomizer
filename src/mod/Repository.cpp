@@ -578,6 +578,9 @@ bool FillLoadoutEntry(const ZDynamicObject& p_Entry, RepoLoadoutEntry* p_Out) {
         else if (s_Key == "CommonName") {
             CopyStringOnly(s_Pair.value, p_Out->commonName, sizeof(p_Out->commonName));
         }
+        else if (s_Key == "Name_LOC") {
+            CopyStringOnly(s_Pair.value, p_Out->nameLoc, sizeof(p_Out->nameLoc));
+        }
         else if (s_Key == "ItemType") {
             CopyStringOnly(s_Pair.value, p_Out->itemType, sizeof(p_Out->itemType));
         }

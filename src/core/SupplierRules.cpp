@@ -50,18 +50,71 @@ bool IsSupplierVisitEvent(std::string_view name) {
     return name == "SupplierVisited";
 }
 
+namespace {
+
+// Derived from the game's templates (setpiece_evergreen_supplierroom and its
+// helper_evergreen_vendorcategory_consumables / _melee / _tools) and checked
+// against the positions the supplier probe logged for 279 (2026-11-08 to
+// 2026-11-12: each consumable sits 215 positions after its copy in A).
+constexpr std::array<LooseLayout, 2> kLooseLayouts {{
+    {279, {64, 88, 146, 158, 216}, "before the 2026-11-26 game update"},
+    {287, {66, 90, 150, 162, 222}, "since the 2026-11-26 game update"},
+}};
+
+} // namespace
+
+std::span<const LooseLayout> KnownLooseLayouts() {
+    return kLooseLayouts;
+}
+
+const LooseLayout* LooseLayoutOf(size_t count) {
+    for (const LooseLayout& s_Layout : kLooseLayouts) {
+        if (s_Layout.count == count)
+            return &s_Layout;
+    }
+
+    return nullptr;
+}
+
 char LooseBlockOf(size_t position, size_t count) {
-    if (count != kLooseOptionCount || position >= count)
+    const LooseLayout* s_Layout = LooseLayoutOf(count);
+
+    if (!s_Layout || position >= count)
         return '?';
 
-    // First position of blocks B to F.
-    constexpr std::array<size_t, 5> kStarts {65, 89, 147, 159, 217};
     size_t s_Block = 0;
 
-    while (s_Block < kStarts.size() && position >= kStarts[s_Block])
+    while (s_Block < s_Layout->starts.size() && position >= s_Layout->starts[s_Block])
         ++s_Block;
 
     return static_cast<char>('A' + s_Block);
+}
+
+std::string LooseLayoutText(size_t count) {
+    std::string s_Text = std::to_string(count) + " options in no selector: ";
+    const LooseLayout* s_Layout = LooseLayoutOf(count);
+
+    if (!s_Layout) {
+        std::string s_Known;
+
+        for (const LooseLayout& s_Each : kLooseLayouts)
+            s_Known += (s_Known.empty() ? "" : ", ") + std::to_string(s_Each.count) + " " + s_Each.source;
+
+        return s_Text + "no known layout (known: " + s_Known +
+               "), so every one is block '?', which counts as an alternative stand: the force pick leaves any visit "
+               "alone where one of them was offered (add the layout to kLooseLayouts in SupplierRules.cpp)";
+    }
+
+    s_Text += std::string("the layout ") + s_Layout->source + ":";
+
+    for (size_t i = 0; i <= s_Layout->starts.size(); ++i) {
+        const size_t s_First = i == 0 ? 0 : s_Layout->starts[i - 1];
+        const size_t s_Last = (i < s_Layout->starts.size() ? s_Layout->starts[i] : count) - 1;
+        s_Text += std::string(i == 0 ? " " : ", ") + static_cast<char>('A' + i) + " " + std::to_string(s_First) + "-" +
+                  std::to_string(s_Last);
+    }
+
+    return s_Text;
 }
 
 std::string TallyText(std::span<const std::string> keys) {

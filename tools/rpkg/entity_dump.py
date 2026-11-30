@@ -3,8 +3,8 @@
 values, then the blueprint's pin connections and input/output pin forwardings (the pins the template answers to and
 fires). Used to find a spawnable template's input pin names (what to signal) and output pins (what it reports).
 
-    python3 -I tools/rpkg/entity_dump.py --deck build-landslide/deckcopy --chunks 0 \
-        --cache build-landslide/cache --names third_party/zhmtools/hash_list.txt 00A824E80BF70DFE
+    python3 -I tools/rpkg/entity_dump.py --deck build-variants/deckcopy --chunks 0 \
+        --cache build-variants/cache --names third_party/zhmtools/hash_list.txt 00A824E80BF70DFE
 
 The packages are read from <deck>/chunk<N> for each chunk plus <deck>/chunk0sparse (the Deck copy's rebuilt base
 package, see sparse_parts.py), IOI's patches only. Property names print as their CRC-32 (0x...) unless entity.py
@@ -23,7 +23,7 @@ import rpkg  # noqa: E402
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--deck", required=True, help="folder of chunk<N> package copies (build-landslide/deckcopy)")
+    ap.add_argument("--deck", required=True, help="folder of chunk<N> package copies (build-variants/deckcopy)")
     ap.add_argument("--chunks", default="0", help="chunk numbers, comma separated (first holding a hash wins)")
     ap.add_argument("--cache", help="package metadata cache")
     ap.add_argument("--names", help="hash list (third_party/zhmtools/hash_list.txt)")

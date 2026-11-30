@@ -4,8 +4,10 @@
 #include "FreelancerRandomizer.h"
 
 #include "BriefingGraphs.h"
+#include "CampaignReset.h"
 #include "Guard.h"
 #include "LoadFaultWatch.h"
+#include "LogTopics.h"
 #include "ModLog.h"
 #include "SceneStage.h"
 
@@ -20,11 +22,56 @@
 
 #include <exception>
 
+namespace {
+
+// The entity's sub-entity id (0 without a type).
+__declspec(noinline) void PinEntityIdOf(ZEntityType** p_Entity, uint64_t* p_Out) {
+    const ZEntityImpl* s_Entity = ZEntityRef(p_Entity).GetEntity();
+    const ZEntityType* s_Type = s_Entity ? s_Entity->GetType() : nullptr;
+    *p_Out = s_Type ? s_Type->m_nEntityID : 0;
+}
+
+__declspec(noinline) DWORD SafePinEntityId(ZEntityType** p_Entity, uint64_t* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        PinEntityIdOf(p_Entity, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+// log_missions: the safehouse's Abort Campaign or hardcore toggle (CampaignReset.h). Logging only.
+void LogCampaignReset(const ZEntityRef& p_Entity, uint32_t p_PinId) {
+    uint64_t s_Id = 0;
+
+    if (!p_Entity.m_pObj || SafePinEntityId(p_Entity.m_pObj, &s_Id))
+        return;
+
+    const std::string_view s_Line = fr::CampaignResetLine(fr::CampaignResetOf(s_Id, p_PinId));
+
+    if (!s_Line.empty())
+        LogTo(fr::LogTopic::Missions, "{}", s_Line);
+}
+
+} // namespace
+
 // Hot path: every output pin signal in the game. With nothing armed, a few
 // relaxed loads, with nothing allocated.
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
                      const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    // Logging only, first: the meeting watch sees a signal even when a feature below blocks it.
+    if (m_Meeting.PinsOn())
+        m_Meeting.OnPin(entity, pinId, data, false);
+
+    // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. Hot: a pin id
+    // compare first.
+    if (fr::IsCampaignResetPin(pinId) && fr::LogTopicOn(fr::LogTopic::Missions))
+        LogCampaignReset(entity, pinId);
+
     // A blocked signal returns early: the engine skips the pin and its connections.
     if (m_Coin.PinsOn() && m_Coin.OnOutputPin(entity, pinId))
         return HookResult<bool>(HookAction::Return(), false);
@@ -71,6 +118,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
     if (m_Investigations.PinsOn())
         m_Investigations.OnPin(entity, pinId, data, false);
 
+    // Logging only (probe_effective_values): a spawned difficulty reader's FloatValue.
+    if (m_Effective.PinsOn())
+        m_Effective.OnOutputPin(entity, pinId, data);
+
     return HookResult<bool>(HookAction::Continue());
 }
 
@@ -85,6 +136,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     load_fault::NoteFactoryBuilt();
     briefing_graphs::OnBlueprintBuilt(th, pTemplateEntityBlueprint);
+
+    // Logging only: a showdown with Arrange Meeting copies the meeting names (one relaxed load otherwise).
+    if (m_Meeting.CaptureOn())
+        m_Meeting.OnBlueprintBuilt(pTemplateEntityBlueprint);
     return HookResult<ZTemplateEntityBlueprintFactory*>(HookAction::Continue());
 }
 
@@ -93,6 +148,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
                      const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    // Logging only, first: the meeting watch sees a signal even when a feature below blocks it.
+    if (m_Meeting.PinsOn())
+        m_Meeting.OnPin(entity, pinId, data, true);
+
     // lockpick_grant: the given items' push or remove on the mission's "Inventory items" is skipped (never saved).
     if (m_Loadout.GrantPinsOn() && m_Loadout.OnInputPin(entity, pinId, data))
         return HookResult<bool>(HookAction::Return(), false);

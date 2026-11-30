@@ -227,3 +227,43 @@ TEST_CASE("adopted_seed_resolves_the_same_in_the_first_mission_and_later") {
     // Its live read at scene playing then finds nothing new.
     CHECK(fr::DecideLateSeed(firstMission, 1769965632) == fr::LateSeed::None);
 }
+
+// Game data (log 2026-11-30 00:23): the safehouse scaled its payouts at scene
+// start with the previous campaign's persisted seed 1536276297; the new
+// campaign was generated as -249154825 and picked with mission seed
+// -901159731, which its first mission then scaled with (persisted).
+TEST_CASE("pick_rescales_the_safehouse_payouts_with_the_first_missions_seed") {
+    using fr::SeedSource;
+
+    // Before a pick: the scene start's seed (persisted).
+    const auto atStart = fr::ResolveSeed(std::nullopt, std::nullopt, 1536276297);
+    CHECK(atStart.seed == 1536276297);
+
+    // After the pick in this visit: the picked campaign's mission seed.
+    const auto rescale = fr::PickRescaleSeed(atStart, -901159731);
+    REQUIRE(rescale.has_value());
+    CHECK(rescale->seed == -901159731);
+    CHECK(rescale->source == SeedSource::Persisted);
+
+    // The first mission resolves the same seed (the generated one was dropped at the pick).
+    const auto firstMission = fr::ResolveSeed(std::nullopt, std::nullopt, -901159731);
+    CHECK(firstMission.seed == rescale->seed);
+
+    // Scaled with the generated seed (safehouse reloaded after the generate): still rescaled.
+    const auto generated = fr::ResolveSeed(std::nullopt, -249154825, 1536276297);
+    REQUIRE(fr::PickRescaleSeed(generated, -901159731).has_value());
+    CHECK(fr::PickRescaleSeed(generated, -901159731)->seed == -901159731);
+
+    // Not scaled at scene start (no seed known then): scaled now.
+    REQUIRE(fr::PickRescaleSeed(std::nullopt, -901159731).has_value());
+    const fr::SeedResolution fallback {SeedSource::Fallback, 0};
+    REQUIRE(fr::PickRescaleSeed(fallback, -901159731).has_value());
+
+    // Already scaled with it (the pick seen again, or a reload after the pick): nothing to do.
+    CHECK_FALSE(fr::PickRescaleSeed(*rescale, -901159731).has_value());
+    CHECK_FALSE(fr::PickRescaleSeed(firstMission, -901159731).has_value());
+
+    // The mission seed unknown: the table keeps its amounts.
+    CHECK_FALSE(fr::PickRescaleSeed(atStart, std::nullopt).has_value());
+    CHECK_FALSE(fr::PickRescaleSeed(atStart, 0).has_value());
+}

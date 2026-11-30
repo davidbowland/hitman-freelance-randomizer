@@ -33,23 +33,31 @@
 //   after he reached the spot: the "nothing here" reaction that follows
 //   (BT_WaitForDialog, BT_PlayReaction) is not waited for. Taken down (Pacify,
 //   Kill) while still investigating after a call that counts (or 2 s or more
-//   into one), a backup is scheduled at max(takedown, call end + delay), delay
-//   rolled per backup between backup_guard_delay_min and _max s
-//   (RollBackupDelay, seeded); with no call that counts, none. When it is due
+//   into one), backup_guard_chance is rolled for that backup (RollBackupChance,
+//   seeded, a stream of its own); a hit schedules it at max(takedown, call end
+//   + delay), delay rolled per backup between backup_guard_delay_min and _max s
+//   (RollBackupDelay, seeded); a miss, or no call that counts, none. When it is due
 //   the mod spawns the investigate-curious helper at the spot (where he
 //   reached the noise, else where he went down) with both its sound events
-//   turned into sounds of a struggle (kBackupSoundEvent).
+//   turned into sounds of a struggle (kBackupSoundEvent). No guard answers
+//   there within kBackupFirstWindow s (the spot is often behind a door, or
+//   the guards near it are past the game's close-combat hearing): the helper
+//   is moved to where the first guard made his radio call (his radio spot,
+//   BackupBook::SetRadioSpot; PlanBackupFallback, StepBackupWindow) for the
+//   rest of the kBackupWatchSeconds window.
 //   The sound reaches kBackupRange, farther when that misses every guard on
 //   the spot's floor (PlanBackupReach); civilians in range are not cut out (the game gives a
 //   loud noise to a guard first; a civilian answers only with every guard far
 //   off), and with no guard read no backup is sent. The
 //   helper's perceptible part (the sphere, ZAIPerceptibleEntity m_fRange),
 //   which drew a civilian walking past (OEIT_Perceptible), shrinks to
-//   kBackupPerceptibleRange. The notice (backup_guard_notice) shows only when
+//   kBackupPerceptibleRange. The notices (backup_guard_notice): "Backup has
+//   been called" when the helper is out (the backup's sound goes out), then, when
 //   a guard joins an investigation in the helper's window, once
 //   (BackupAnswer): "Backup is on the way" ("Someone is coming to investigate"
-//   when a civilian answers first). A civilian who answers anyway
-//   (walked into reach after the spawn) shows nothing; nobody, no notice.
+//   when a civilian answers first), replacing the first if it is still up. A
+//   civilian who answers anyway (walked into reach after the spawn) shows
+//   nothing; nobody, no second notice.
 //
 // The helper's template (entity_dump.py 00A824E80BF70DFE; property names
 // from their CRC32 against ResourceLib_HM3's strings): root (aliases)
@@ -396,11 +404,12 @@ constexpr int kInvestigationHearRadio = 6;    // OEIT_HearRadio
 constexpr int kInvestigationHearItemToss = 7; // OEIT_HearItemToss (a thrown item, a coin)
 constexpr int kDefaultBackupDelayMin = 20;    // backup_guard_delay_min, s after the first guard's call ended
 constexpr int kDefaultBackupDelayMax = 45;    // backup_guard_delay_max
+constexpr int kDefaultBackupChance = 85;      // backup_guard_chance, percent per takedown that would bring a backup
 constexpr int kBackupDelayLimit = 120;        // both clamped to 0..this
 constexpr int kBackupMaxPerScene = 10;        // backups scheduled per scene at most
 constexpr double kBackupWatchSeconds = 30.0;  // the backup helper's perception is on this long
 constexpr double kBackupDeleteAfter = 32.0;   // then it is deleted
-constexpr double kBackupNoticeSeconds = 4.0;  // "Backup is on the way" stays this long
+constexpr double kBackupNoticeSeconds = 4.0;  // each backup notice stays this long (a newer one replaces it)
 constexpr double kBackupCallMinSeconds = 2.0; // a radio call this long at least; shorter is a bark
 // The struggle's range at least: at 64 m the guards who came stood 22-28 m off; at 16 m the one guard in it did not
 // come.
@@ -420,6 +429,10 @@ constexpr float kBackupPerceptibleRange = 1.0f; // the backup helper's sphere an
 constexpr int32_t kBackupSoundEvent = 43;
 constexpr std::string_view kSoundEventTypeProperty = "m_eType"; // ZAISoundEventDescriptor's EAIEventType
 constexpr std::string_view kBackupGuardFeature = "backup_guard";
+// The chance roll's DialHash feature: a stream apart from the delay's (kBackupGuardFeature), so the delays rolled
+// for a seed and backup number are the same whatever the chance.
+constexpr std::string_view kBackupChanceFeature = "backup_guard_chance";
+constexpr std::string_view kBackupCalledNoticeText = "Backup has been called";             // the backup set off
 constexpr std::string_view kBackupNoticeText = "Backup is on the way";                     // a guard answered
 constexpr std::string_view kBackupCivilianNoticeText = "Someone is coming to investigate"; // a civilian answered first
 
@@ -448,6 +461,18 @@ struct BackupDelayRoll {
 };
 BackupDelayRoll RollBackupDelay(int32_t p_Seed, std::string_view p_Scene, uint32_t p_Index, BackupDelays p_Delays);
 
+// backup_guard_chance, clamped to 0..100.
+int ClampBackupChance(int p_Percent);
+
+// One backup's chance roll: u from DialHash(seed, scene, kBackupChanceFeature, index), the same index as its delay
+// roll; go: u * 100 < percent (0: never; 100: always).
+struct BackupChanceRoll {
+    double u = 0.0;
+    int percent = kDefaultBackupChance; // clamped
+    bool go = false;
+};
+BackupChanceRoll RollBackupChance(int32_t p_Seed, std::string_view p_Scene, uint32_t p_Index, int p_Percent);
+
 // The backup helper's sound range from the distances to the spot of the
 // living, standing guards, of those of them on the spot's floor (within
 // kBackupFloorHeight of it; the guards called kept being on another floor)
@@ -470,9 +495,10 @@ struct BackupReach {
 BackupReach PlanBackupReach(std::span<const float> p_GuardDistances, std::span<const float> p_CivilianDistances,
                             std::span<const float> p_SameFloorDistances = {});
 
-// The notice a backup's helper shows: none, a guard answered (kBackupNoticeText)
-// or a civilian answered first (kBackupCivilianNoticeText).
-enum class BackupNotice : uint32_t { None, Guard, Civilian };
+// The notice a backup's helper shows: none, a guard answered (kBackupNoticeText),
+// a civilian answered first (kBackupCivilianNoticeText) or, at the dispatch, the
+// backup set off (kBackupCalledNoticeText; not an answer: BackupAnswer never returns it).
+enum class BackupNotice : uint32_t { None, Guard, Civilian, Called };
 std::string_view BackupNoticeText(BackupNotice notice); // empty for None
 
 // Who answered a backup's helper in its window. The first to answer decides
@@ -498,6 +524,12 @@ enum class BackupStep {
     Finished,    // back to his routine after reacting, or out of the search animation at the spot: disarmed, no backup
 };
 
+// Where the first guard's radio spot was read, worst to best: at his join
+// (where he heard the noise; he usually radios from there), while he spoke
+// (the call's start), at the call's end (the first sample out of it).
+enum class RadioSpotSource { None, Join, Speaking, CallEnd };
+const char* RadioSpotSourceName(RadioSpotSource source);
+
 // An armed guard (BackupBook).
 struct BackupCase {
     int type = 0;
@@ -510,12 +542,15 @@ struct BackupCase {
     bool reacted = false;        // a non-routine behavior was seen since the join
     bool moved = false;
     bool arrived = false;
-    std::optional<std::array<float, 3>> spot; // where he arrived (the mod reads it)
+    std::optional<std::array<float, 3>> spot;      // where he arrived (the mod reads it)
+    std::optional<std::array<float, 3>> radioSpot; // where he radioed (the mod reads it; SetRadioSpot)
+    RadioSpotSource radioSource = RadioSpotSource::None;
 };
 
 // Why a takedown schedules no backup, or that it does. NoCall: no radio call
 // that counts (none, only barks, or under kBackupCallMinSeconds into one).
-enum class BackupVerdict { Scheduled, NotArmed, NoCall, Spent };
+// Chance: the backup_guard_chance roll missed.
+enum class BackupVerdict { Scheduled, NotArmed, NoCall, Spent, Chance };
 const char* BackupVerdictName(BackupVerdict verdict);
 
 // Where the backup goes: where the first guard reached the noise (the thrown
@@ -523,6 +558,9 @@ const char* BackupVerdictName(BackupVerdict verdict);
 // position), else where he went down, else nowhere (no backup).
 enum class BackupSpotSource { Arrival, Takedown, None };
 const char* BackupSpotSourceName(BackupSpotSource source);
+// Short, for the lines that name the spot a helper is at: "the noise spot", "the takedown spot", "no spot".
+const char* BackupSpotShortName(BackupSpotSource source);
+constexpr std::string_view kBackupRadioSpotName = "the radio spot";
 
 struct BackupPlan {
     uint32_t number = 0; // 1, 2, ... this scene
@@ -536,12 +574,16 @@ struct BackupPlan {
     bool immediate = false;                   // the delay had already run out at the takedown
     std::optional<std::array<float, 3>> spot; // where the backup goes
     BackupSpotSource spotSource = BackupSpotSource::None;
+    std::optional<std::array<float, 3>> radioSpot; // where he radioed: the fallback spot (PlanBackupFallback)
+    RadioSpotSource radioSource = RadioSpotSource::None;
 };
 
 struct BackupTakedown {
     BackupVerdict verdict = BackupVerdict::NotArmed;
-    std::optional<BackupCase> armed; // his case, when he was armed
-    std::optional<BackupPlan> plan;  // when Scheduled
+    std::optional<BackupCase> armed;        // his case, when he was armed
+    std::optional<BackupPlan> plan;         // when Scheduled
+    uint32_t number = 0;                    // the backup's number when its chance was rolled (Scheduled or Chance)
+    std::optional<BackupChanceRoll> chance; // when Scheduled or Chance
 };
 
 class BackupBook {
@@ -553,11 +595,19 @@ public:
     // A behavior change of p_Actor (sampled). Finished disarms him.
     BackupStep Behavior(const Guid& p_Actor, int32_t p_Type, double p_Now);
     void SetSpot(const Guid& p_Actor, const std::array<float, 3>& p_At);
+    // Where he radioed, read at p_Source: kept unless a reading as good or better comes later (a later line
+    // replaces an earlier one's start; the call's end is never replaced by a start). Not armed: nothing.
+    void SetRadioSpot(const Guid& p_Actor, const std::array<float, 3>& p_At, RadioSpotSource p_Source);
     // He was taken down at p_Now (p_DownedAt: where, when read): a backup is
     // scheduled when he was armed and made a radio call that counts (cut off
-    // kBackupCallMinSeconds or more into it: the call ends at the takedown).
+    // kBackupCallMinSeconds or more into it: the call ends at the takedown),
+    // the per-scene limit is not reached and p_ChancePercent rolls a hit. Each
+    // chance roll takes the next backup number (1, 2, ...; a miss's number is
+    // not reused) and its delay roll uses the same index (number - 1): at 100%
+    // the numbers and delays are those of a book with no chance.
     BackupTakedown Takedown(const Guid& p_Actor, double p_Now, int32_t p_Seed, std::string_view p_Scene,
-                            BackupDelays p_Delays, const std::optional<std::array<float, 3>>& p_DownedAt);
+                            BackupDelays p_Delays, const std::optional<std::array<float, 3>>& p_DownedAt,
+                            int p_ChancePercent = 100);
     // He is no longer followed (the follow window ran out): disarmed, his case returned.
     std::optional<BackupCase> Drop(const Guid& p_Actor);
     // The plans due at p_Now, oldest first, taken out.
@@ -565,12 +615,81 @@ public:
     const BackupCase* Armed(const Guid& p_Actor) const;
     size_t Pending() const { return m_Plans.size(); }
     uint32_t Scheduled() const { return m_Scheduled; }
+    // Chance rolls that missed this scene.
+    uint32_t Skipped() const { return m_Rolled - m_Scheduled; }
     void Reset();
 
 private:
     std::map<Guid, BackupCase> m_Armed;
     std::vector<BackupPlan> m_Plans;
     uint32_t m_Scheduled = 0;
+    uint32_t m_Rolled = 0; // chance rolls this scene: the last backup number
 };
+
+// --- backup_guard: the fallback to the radio spot -------------------------------------------------------------
+//
+// A backup's helper goes to its spot (BackupPlan::spot). No guard answers it
+// within kBackupFirstWindow s of the spawn: the helper is retired and spawned
+// again at the first guard's radio spot (BackupPlan::radioSpot), unless that
+// is unknown or within kBackupFallbackMinDistance of the spot. The window
+// stays kBackupWatchSeconds from the first spawn (8 s + 22 s). A guard's
+// answer at either spot shows the notice, as before.
+constexpr double kBackupFirstWindow = 8.0;         // s at the first spot before the radio spot is tried
+constexpr float kBackupFallbackMinDistance = 3.0f; // a radio spot this close to the first spot is not tried
+
+struct BackupFallback {
+    bool go = false;
+    float distance = 0.0f; // from the first spot, when the radio spot is known
+    std::string_view why;  // when not go: "no radio spot read", "within 3 m of the spot"
+};
+BackupFallback PlanBackupFallback(const std::array<float, 3>& p_Spot,
+                                  const std::optional<std::array<float, 3>>& p_RadioSpot);
+
+enum class BackupWindowAction {
+    None,
+    Fallback, // move the helper to the radio spot now
+    Close,    // the window is over: perception off
+};
+
+// p_Since: s since the backup's first helper spawned; p_Fallback: a radio spot to try (PlanBackupFallback);
+// p_AtFallback: the helper is there already; p_GuardAnswered: a guard answered (at either spot). Close at
+// kBackupWatchSeconds; before that, Fallback once kBackupFirstWindow passed with no guard's answer.
+BackupWindowAction StepBackupWindow(double p_Since, bool p_Fallback, bool p_AtFallback, bool p_GuardAnswered);
+
+// --- NPC lookup by repository id ------------------------------------------------------------------------------
+
+// Some maps (the Icon's full variant) hold several actors with one repository
+// id (and entity id): one is live, the others are disabled copies with no
+// behavior (alive false, enabled false). An event names its NPC by repository
+// id only, so the lookup must take the live copy. What was read of one copy,
+// now (its bits change: a disabled copy may be switched on later):
+struct NpcCopy {
+    bool read = false;      // its bits were read (else nothing below counts)
+    bool enabled = false;   // m_bEnabled
+    bool alive = false;     // m_bAlive
+    bool behavior = false;  // a current behavior was read
+    bool runtimeId = false; // a behavior runtime id in range
+    bool activated = false; // m_bActorActivated
+};
+
+// How live a copy looks, higher is better: enabled outranks everything after
+// it, then alive, a current behavior, a runtime id, activated (a guard just
+// killed stays enabled: he still outranks the disabled copies); 0 when unread.
+int NpcCopyScore(const NpcCopy& p_Copy);
+// The copy to take: the highest score, the first among equals (0 for an empty list).
+size_t PickNpcCopy(std::span<const NpcCopy> p_Copies);
+// Read, enabled and alive.
+bool IsLiveNpcCopy(const NpcCopy& p_Copy);
+// For the log: "enabled, alive, behavior, runtime id, activated" (what holds), "none of the bits" or "unread".
+std::string NpcCopyText(const NpcCopy& p_Copy);
+
+// --- backup_guard: the guards near a backup's spot (log only) ---------------------------------------------------
+
+constexpr size_t kBackupNearGuardsLogged = 12; // per-guard lines at the dispatch and each check, the nearest
+constexpr std::array<double, 2> kBackupNearCheckSeconds {3.0, 10.0}; // s after the helper's spawn: logged again
+
+// The indexes of the distances within p_Range (inclusive), nearest first (ties
+// keep their order), at most p_Cap; not finite ones are left out.
+std::vector<size_t> NearestWithin(std::span<const float> p_Distances, float p_Range, size_t p_Cap);
 
 } // namespace fr

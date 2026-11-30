@@ -2,7 +2,7 @@
 """The clash audit of Sapienza's full variants (the full Landslide, the full Author, the full Icon, and the full Bad Boy:
 the Icon with its layer, mission_caipirinha): everything the variant's scene places that Freelancer's mild Sapienza
 does not, against every place Freelancer spawns something or
-puts 47, from the package build's bricks (build-landslide/built) and the vanilla bricks of both scenes, read as
+puts 47, from the package build's bricks (build-variants/built) and the vanilla bricks of both scenes, read as
 ResourceTool JSON (--json) or straight from the extracted binaries (--bin, tools/rpkg/entity.py).
 
 Freelancer's places (our copies of mission_mild_bingo and override_bingo) were made for normal Sapienza: the bricks
@@ -40,8 +40,8 @@ own transforms), with every loaded brick's m_mTransform and m_eidParent property
 hash order win; no two read bricks override the same entity's place differently on Sapienza); an entity is gone when a
 loaded brick deletes it or one of its logical parents. Bricks with neither JSON nor binary are listed as not read.
 
-    python3 -I tools/landslide/landslide_audit.py --json build-landslide/json --bin <extracted folder> ... \\
-        --built build-landslide/built --cache build-landslide/cache --names third_party/zhmtools/hash_list.txt \\
+    python3 -I tools/landslide/landslide_audit.py --json build-variants/json --bin <extracted folder> ... \\
+        --built build-variants/built --cache build-variants/cache --names third_party/zhmtools/hash_list.txt \\
         [--variant landslide --variant author --variant icon --variant badboy]
 
 The --bin folders hold what has no JSON: the bricks only one scene loads and the four navmeshes, extracted with
@@ -121,9 +121,11 @@ def leaf(path):
     return path.split("?/")[-1].split("/")[-1].split("]")[0].lower() if path else ""
 
 
-# Small loose things (tableware, books, food, litter, cables on the floor, stickers): nothing solid; notes only.
-SMALL = ("/props/utensils/", "/props/wires/", "/props/food/", "/props/trash/", "/props/accessories/", "book", "can_soda", "litter",
-         "glass_", "bottle", "decal", "extension_cord", "wirebundle", "sticker", "napkin", "carpet_", "rug_")
+# Small loose things (tableware, books, food, litter, crumpled paper, cables on the floor, stickers) and effects (a
+# smoke plane's geometry: no collision): nothing solid; notes only.
+SMALL = ("/_pro/effects/", "_crumbled", "/props/utensils/", "/props/wires/", "/props/food/", "/props/trash/",
+         "/props/accessories/", "book", "can_soda", "litter", "glass_", "bottle", "decal", "extension_cord",
+         "wirebundle", "sticker", "napkin", "carpet_", "rug_")
 # Physics volumes: solid although invisible (a mission's blocker round a stack of props, an invisible wall).
 BLOCKERS = ("collisionvolumes.template?/collisionbox.entitytemplate", "collisionvolumes.template?/collisioncapsule")
 BOX_MARGIN = 0.3  # a place this close to a collision box counts as in it (a supply crate is about 0.9 x 0.5 m)
@@ -515,7 +517,7 @@ def new_content(scene, base, names, skip, base_index=None):
     return out
 
 
-def audit(scene, content, places, accepted=None, no_floor=(), extent=None):
+def audit(scene, content, places, accepted=None, no_floor=(), extent=None, npcs=False):
     """(clash lines, note lines) for the new content against the places. accepted: {(brick, entity id): why} of
     clashes looked at and left (the spec's CLASH_ACCEPTED), listed first among the notes. no_floor: descriptions of
     places whose navmesh floor the variant lost (navmesh_notes): there a solid prop within NAV_CLASH_M clashes too (a
@@ -523,7 +525,8 @@ def audit(scene, content, places, accepted=None, no_floor=(), extent=None):
     index) -> the prop's model bounds in its frame ((min x, y, z), (max x, y, z)), or None when they are not readable;
     with it a prop also clashes with a place (not a clue: clues lie on tables) inside its bounds (in_extent), and one
     whose bounds are unknown with a place within UNKNOWN_EXTENT_M of its origin ("extent unknown"); a model more than
-    EXTENT_MAX_M across in plan keeps the origin check only."""
+    EXTENT_MAX_M across in plan keeps the origin check only. npcs: the places are NPCs' starts and acts
+    (build_bricks.check_own_npcs), so a blocker that stops NPCs only (m_bCollideHitman false) holds them too."""
     accepted = accepted or {}
     no_floor = set(no_floor)
     clashes, notes = [], []
@@ -579,7 +582,7 @@ def audit(scene, content, places, accepted=None, no_floor=(), extent=None):
                         continue
                     line += ", %s, the place at (%.2f, %.2f, %.2f) in its frame" % ((what,) + tuple(loc))
                     if scene.prop(h, i, "m_bCollideHitman")[0] is False:
-                        clash = False  # it stops NPCs only
+                        clash = clash and npcs  # it stops NPCs only
                         line += ", m_bCollideHitman false"
             eid = b.tblu["subEntities"][i]["entityId"]
             if clash and (h, eid) in accepted:
@@ -601,6 +604,24 @@ def actor_of(scene, h, i):
     if be.is_ref(p):
         return scene.resolve(c2, p) or k
     return k
+
+
+def actors_of(scene, h, i):
+    """[(brick, index)] of the NPCs an act may play for: its m_pActor, through a Role's m_rActorProvider (actor_of) or
+    its m_aActors (mission_copperhead's roles name their NPCs so: Doroteo Milani's smoking act on the canteen roof)."""
+    v, ctx = scene.prop(h, i, "m_pActor")
+    if not be.is_ref(v):
+        return []
+    k = scene.resolve(ctx, v)
+    if k is None:
+        return []
+    p, c2 = scene.prop(k[0], k[1], "m_rActorProvider")
+    if be.is_ref(p):
+        return [scene.resolve(c2, p) or k]
+    many, c3 = scene.prop(k[0], k[1], "m_aActors")
+    if isinstance(many, list) and many:
+        return [x for x in (scene.resolve(c3, r) for r in many if be.is_ref(r)) if x is not None]
+    return [k]
 
 
 def privacy_places(ov, names, scene):
@@ -652,6 +673,206 @@ def scene_acts(scene, names):
             if p is not None and (abs(p[0]) > 0.01 or abs(p[1]) > 0.01):
                 out.append((h, i, p))
     return out
+
+
+# --- Start company: no NPC there to spot 47 the moment he spawns ------------------------------------------------------
+#
+# Every variant's scene (full swaps, layers, appended options and their fix bricks) keeps hero spawns the game may put
+# 47 on, hidden ones (m_bHide) included: The Icon's Cafe_Tower roof start is hidden by agencymarkup_copperhead and the
+# game still picked it (2026-11-29), with two of mission_copperhead's NPCs on it who spotted 47 within 7 s (since moved
+# one floor down: icon_spec.py MOVE_HERO_SPAWNS). A start
+# fails when an NPC that is up at load (m_bStartEnabled not false) or that the target pool can bring up (pooled) has its
+# start or one of its acts within START_NPC_M in plan and START_NPC_DZ in height of it (A Bitter Pill's target Galen
+# Vholes stands 0.91 m from Whittleton's Evergreen_Spawn_House; Doroteo Milani smokes 0.64 m from the Cafe_Tower).
+# Inside an area of an enabled trespassing rule (47 starts in his own suit, which is no rule's allowed profession) the
+# radius is START_TRESPASS_NPC_M: there the NPC need not bump into 47, only see him. 8 m is about what 47 can cover in
+# the few seconds a suspicious NPC takes to spot a trespasser in plain view (walking at about 1.5 m/s, 5 s; a sprint
+# draws attention itself), and the Cafe_Tower's guard Giuseppe Monaldo (1.65 m, his phone act) spotted him within 7 s;
+# beyond it 47 has the time to step out of view. The tools have no line-of-sight data (no occlusion geometry is read),
+# so a radius it is: a wall between the two is not seen, and a finding there is for a spec's allowance. A start in a
+# trespassing area with nobody near never fails: Freelancer starts 47 in such places as it is.
+START_NPC_M = 3.0
+START_NPC_DZ = 2.0
+START_TRESPASS_NPC_M = 8.0
+TRESPASS_RULE = "ztrespassingruleentity.class"
+
+
+def pvalue(scene, h, i, name):
+    """(value, context brick) of a property by name, or by its crc when the binary reader only had that."""
+    v, ctx = scene.prop(h, i, name)
+    if v is None:
+        v, ctx = scene.prop(h, i, "0x%08X" % zlib.crc32(name.encode()))
+    return v, ctx
+
+
+def is_npc(path):
+    """An NPC actor template (npcactor.entitytemplate and its kin under actors.template)."""
+    t = (path or "").lower()
+    return leaf(t).startswith("npcactor") or "/actors.template?/" in t
+
+
+def trespass_zones(scene, names, bricks):
+    """[(rule description, deep, note, zone name, [(box name, world matrix, size)])] of the trespassing rules
+    (ZTrespassingRuleEntity) of these bricks that the scene keeps: each of its zones (m_Zones) with the volume boxes
+    of the zone (m_Boxes, their m_vGlobalSize); note is "off at load" when the rule or the zone has m_bEnabled
+    false."""
+    out = []
+    for h in sorted(bricks):
+        b = scene.B.get(h)
+        if b is None:
+            continue
+        for i, e in enumerate(b.temp["subEntities"]):
+            if leaf(names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")) != TRESPASS_RULE or \
+                    scene.gone(h, i):
+                continue
+            deep = pvalue(scene, h, i, "m_bDeepTrespassing")[0] is True
+            zones, ctx = pvalue(scene, h, i, "m_Zones")
+            for zr in zones or []:
+                z = scene.resolve(ctx, zr) if be.is_ref(zr) else None
+                if z is None or scene.gone(*z):
+                    continue
+                off = pvalue(scene, h, i, "m_bEnabled")[0] is False or \
+                    pvalue(scene, z[0], z[1], "m_bEnabled")[0] is False
+                boxes = []
+                brefs, bctx = pvalue(scene, z[0], z[1], "m_Boxes")
+                for br in brefs or []:
+                    x = scene.resolve(bctx, br) if be.is_ref(br) else None
+                    if x is None or scene.gone(*x):
+                        continue
+                    w, size = scene.world(*x), scene.prop(x[0], x[1], "m_vGlobalSize")[0]
+                    if w is not None and isinstance(size, dict):
+                        boxes.append((scene.B[x[0]].entity_name(x[1]), w, (size["x"], size["y"], size["z"])))
+                out.append(("%s %016x \"%s\"" % (bb.gp_name(h), b.tblu["subEntities"][i]["entityId"], b.entity_name(i)),
+                            deep, "off at load" if off else "", scene.B[z[0]].entity_name(z[1]), boxes))
+    return out
+
+
+def zones_at(q, zones):
+    """[(rule description, deep, note, zone name, [box names])] of the zones whose boxes hold the place q (in_volume:
+    a place on the floor under a box's bottom face counts)."""
+    out = []
+    for rule, deep, note, zone, boxes in zones:
+        inside = [n for n, w, size in boxes if in_volume(q, w, size)[0]]
+        if inside:
+            out.append((rule, deep, note, zone, inside))
+    return out
+
+
+def hero_starts(scene, bricks=None):
+    """[(description, (brick, index), position, hidden)] of every hero spawn of the scene (of these bricks when given)
+    that is not gone and has a place, hidden ones (m_bHide) included: the game may still pick those."""
+    out = []
+    for h, b in scene.B.items():
+        if bricks is not None and h not in bricks:
+            continue
+        for i, e in enumerate(b.temp["subEntities"]):
+            if b.temp_refs[e["entityTypeResourceIndex"]][1] != HERO_SPAWN_TYPE or scene.gone(h, i):
+                continue
+            p = scene.pos(h, i)
+            if p is not None:
+                hidden = scene.prop(h, i, "m_bHide")[0] is True
+                out.append(("start %s %s%s" % (bb.gp_name(h), b.describe(i), " (hidden)" if hidden else ""), (h, i),
+                            p, hidden))
+    return out
+
+
+def start_npcs(scene, names, pooled=(), bricks=None):
+    """{(brick, index): (name, [(what, position)])} of every NPC of the scene (of these bricks when given) that is not
+    gone and is up at load (m_bStartEnabled not false) or in pooled ({(brick, index)}: the target pool's actors, which
+    it may bring up): its start and every act it plays (actors_of; acts of every read brick count, a layer's on a base
+    NPC too)."""
+    out = {}
+    for h, b in scene.B.items():
+        if bricks is not None and h not in bricks:
+            continue
+        for i, e in enumerate(b.temp["subEntities"]):
+            if not is_npc(names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")) or scene.gone(h, i):
+                continue
+            if pvalue(scene, h, i, "m_bStartEnabled")[0] is False and (h, i) not in pooled:
+                continue
+            p = scene.pos(h, i)
+            places = [("start", p)] if p is not None and (abs(p[0]) > 0.01 or abs(p[1]) > 0.01) else []
+            out[(h, i)] = (scene.P[h][i].get("m_sActorName") or b.entity_name(i), places)
+    for h, i, p in scene_acts(scene, names):
+        for k in actors_of(scene, h, i):
+            if k in out:
+                out[k][1].append(("act %s" % scene.B[h].describe(i), p))
+    return out
+
+
+def start_company(scene, names, starts, npcs, zones):
+    """[(start (brick, index), NPC (brick, index), line)] of each start (hero_starts) with an NPC (start_npcs) whose
+    start or act is within START_NPC_M in plan and START_NPC_DZ in height of it, or within START_TRESPASS_NPC_M when
+    the start is inside an area of a trespassing rule that is on at load (zones: trespass_zones of the scene; a rule
+    off at load does not count). One line per start and NPC, with the NPC's nearest place."""
+    out = []
+    for desc, sk, q, _ in starts:
+        hits = [z for z in zones_at(q, zones) if not z[2]]
+        radius = START_TRESPASS_NPC_M if hits else START_NPC_M
+        for nk, (name, places) in sorted(npcs.items()):
+            best = None
+            for what, p in places:
+                d = math.hypot(p[0] - q[0], p[1] - q[1])
+                if abs(p[2] - q[2]) < START_NPC_DZ and (best is None or d < best[0]):
+                    best = (d, what, p)
+            if best is None or best[0] >= radius:
+                continue
+            d, what, p = best
+            nb = scene.B[nk[0]]
+            out.append((sk, nk, "%s at (%.2f, %.2f, %.2f)%s: NPC %s %s \"%s\" %s at (%.2f, %.2f, %.2f), %.2f m%s "
+                                "(within %.1f m%s)" % (
+                desc, q[0], q[1], q[2], "" if not hits else " in %s area %s" % (
+                    "a HOSTILE" if any(z[1] for z in hits) else "a trespassing",
+                    ", ".join("\"%s\"" % z for z in dict.fromkeys(z[3] for z in hits))),
+                bb.gp_name(nk[0]), nb.describe(nk[1]), name, what, p[0], p[1], p[2], d,
+                " %+.2f m up" % (p[2] - q[2]) if abs(p[2] - q[2]) >= 0.05 else "", radius,
+                ", trespassing" if hits else "")))
+    return out
+
+
+def start_company_keys(scene, names, pooled=()):
+    """[((start entity id, NPC entity id), line)] of start_company on the whole scene, and the counts for the summary
+    line: (starts, hidden starts, NPCs, their places, trespassing areas)."""
+    starts = hero_starts(scene)
+    npcs = start_npcs(scene, names, pooled)
+    zones = trespass_zones(scene, names, set(scene.B))
+
+    def eid(k):
+        return scene.B[k[0]].tblu["subEntities"][k[1]]["entityId"]
+    found = [((eid(sk), eid(nk)), line) for sk, nk, line in start_company(scene, names, starts, npcs, zones)]
+    return found, (len(starts), sum(1 for x in starts if x[3]), len(npcs), sum(len(p) for _, p in npcs.values()),
+                   len(zones))
+
+
+def start_company_check(scene, names, pooled=(), allowances=None, label="", unused=True, base=None):
+    """(audit lines, problems, allowances used) of start_company on the whole scene: every start, every NPC up at load
+    or pooled, the scene's trespassing rules. allowances: {(start entity id, NPC entity id): why}; an allowed finding
+    is a line, an allowance that names no finding is a problem (unless unused is false: the caller checks several
+    scenes). base: Freelancer's own scene, for an appended option: a finding it has too (the same start by the same
+    NPC) is what vanilla Freelancer plays with, a line, not a problem."""
+    allow = dict(allowances or {})
+    found, counts = start_company_keys(scene, names, pooled)
+    vanilla = {k for k, _ in start_company_keys(base, names)[0]} if base is not None else set()
+    lines, problems, used = [], [], set()
+    for key, line in found:
+        if key in vanilla:
+            lines.append("starts: as under Freelancer %s" % line)
+        elif key in allow:
+            used.add(key)
+            lines.append("starts: ALLOWED %s (START_COMPANY_ALLOWANCES: %s)" % (line, allow[key]))
+        else:
+            problems.append(line)
+    for key in sorted(set(allow) - used) if unused else ():
+        problems.append(unused_allowance(key, allow[key]))
+    lines.append("starts: %s%d starts (%d hidden) against %d NPCs up at load or pooled (%d places) and %d trespassing "
+                 "areas: %d with an NPC within %.1f m (%.1f m in a trespassing area), %d of them as under Freelancer" %
+                 ((label,) + counts + (len(found), START_NPC_M, START_TRESPASS_NPC_M,
+                                       sum(1 for k, _ in found if k in vanilla))))
+    return lines, problems, used
+
+
+def unused_allowance(key, why):
+    return "START_COMPANY_ALLOWANCES (%016x, %016x) names no start with that NPC by it: %s" % (key + (why,))
 
 
 def in_volume(p, w, size):
@@ -994,6 +1215,19 @@ def crate_faces(scene, ov, names, mesh, base=None, base_ov=None, base_mesh=None)
     return problems, notes
 
 
+def closure_scenes(s, newest, read, json_dirs, bin_dirs):
+    """A scenes_of for bb.scene_closure when the spec asks for one (CLOSURE_BY_SCENES: The Mutiny's look brick has no
+    name), reading each brick into read (read_brick) on first use; else None."""
+    if not getattr(built_spec(s), "CLOSURE_BY_SCENES", False):
+        return None
+
+    def of(h):
+        if h not in read:
+            read[h] = read_brick(h, newest, json_dirs, bin_dirs) if h in newest else None
+        return read[h].scenes if read[h] is not None else None
+    return of
+
+
 def run_variant(s, args, newest, names, read, base, base_index=None):
     bs = built_spec(s)
     ours, ov_hash = load_built(args.built, bs)
@@ -1001,7 +1235,8 @@ def run_variant(s, args, newest, names, read, base, base_index=None):
     # What loads: the variant's scene, our two bricks and everything their external scenes load (and a layer's
     # bricks, appended after ours).
     loaded = bb.scene_closure(newest, names, [s.SCENE] + [h for b in ours.values() for h in b.scenes
-                                                          if h not in ours] + layer_temps(s))
+                                                          if h not in ours] + layer_temps(s),
+                              closure_scenes(s, newest, read, args.json, args.bin or []))
     unread = []
     bricks = {}
     for h in sorted(loaded, key=lambda x: (x != s.SCENE, x)):
@@ -1052,6 +1287,17 @@ def run_variant(s, args, newest, names, read, base, base_index=None):
                 print("  BUSY  " + line)
             for line in vanilla:
                 print("  as under Freelancer  " + line)
+        if not extra:
+            # The start-company check the package build runs (build_bricks.check_start_company), hidden starts too.
+            mh = next(h for h in ours if h != ov_hash)
+            lines, problems, _ = start_company_check(scene, names, bb.pool_keys(scene, mh, bs.SPAWN_TARGETS),
+                                                     {**getattr(bs, "START_COMPANY_ALLOWANCES", {}),
+                                                      **getattr(s, "START_COMPANY_ALLOWANCES", {})})
+            summary["company"] = len(problems)
+            for line in problems:
+                print("  COMPANY " + line)
+            for line in lines:
+                print("  company " + line)
         for line in clashes:
             print("  CLASH " + line)
         for line in notes:

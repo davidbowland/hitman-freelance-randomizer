@@ -83,7 +83,7 @@ SCENE_SNOWCRANE_MILD_SHOGI = 0x00DAC05E7AF4B6E0  # the contract's scene
 DIFFICULTY_EASY = 0x003C1FD2AA30B41C  # difficulty_easy_hokkaido_snowcrane (left out by the swap)
 DIFFICULTY_PRO1 = 0x00B668E642AB275B  # difficulty_pro1_hokkaido_snowcrane (left out by the swap)
 
-# The outbreak's navmesh (_scene_flu.navp, 757180 bytes in chunk22patch4; 3421 areas, 2 islands): build_bricks.py
+# The outbreak's navmesh (_scene_flu.navp, 757148 bytes in chunk22patch4 since the 2026-11-26 update; 3421 areas, 2 islands): build_bricks.py
 # finds *<HASH>.NAVP in its --navp folders.
 NAVMESH = (0x00BA2346CFA4AE72, "_scene_flu.navp")
 # The normal level's navmesh (_scene_mission_snowcrane.navp, the second Deck read), for comparison only: when its NAVP is
@@ -93,6 +93,9 @@ COMPARE_NAVMESH = (0x00988E23351E39C6, "_scene_mission_snowcrane.navp")
 # It is Freelancer's Hokkaido navmesh too: the crate check (build_bricks.check_crates) needs it, so for that check it
 # is required (the first Hokkaido read's folder has it).
 FREELANCER_NAVMESH = COMPARE_NAVMESH
+# Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what Patient
+# Zero's scene places that it does not, against our NPCs' places).
+FREELANCER_SCENE = SCENE_SNOWCRANE_MILD_SHOGI
 
 # Where a spot counts as reachable: near an act of the outbreak's people or the hotel's (build_bricks.REACH_M), and on
 # the navmesh. npc_mission_snowcrane is the second Deck read: without its JSON the reach check is skipped with a
@@ -113,7 +116,9 @@ SPAWN_TARGETS = 0x1CD639BF97C91B8F  # Helper_Evergreen_Spawn_Targets (src/core/S
 POOL_SIZE = 42  # 22 start-enabled actors of npc_mission_snowcrane and 20 dedicated targets
 
 # The brick's own 20 dedicated targets: every act of each is on the outbreak's navmesh (floor within 1.5 m, on the
-# start's island) and within 15 m of an act of mission_flu or npc_mission_snowcrane. All keep their slot.
+# start's island) and within 15 m of an act of mission_flu or npc_mission_snowcrane. These 19 keep their slot; Melissa
+# Redman stands in the quarantine's dressing (build_bricks.check_own_npcs) and leaves the pool, staying in the brick,
+# disabled.
 KEEP_LOCAL_TARGETS = [
     0xFED8C5753341AEF3,  # EG_Target_Custom_01 (Taro Ishida)
     0x23DFC40E2F5AADCC,  # EG_Target_Custom_02 (Shoji Okamoto)
@@ -131,12 +136,15 @@ KEEP_LOCAL_TARGETS = [
     0x271ECE453922CA52,  # EG_Target_Custom_13 (Sami El-Hazhid)
     0xED6199C4413ECD82,  # EG_Target_Custom_15 (Nori Morita)
     0x23C76D40C6169B43,  # EG_Target_Custom_16 (Midori Oono)
-    0x11E8A31D4BEA8F91,  # EG_Target_Custom_17 (Melissa Redman)
     0xF9CB02EC231C996C,  # EG_Target_Custom_18 (Kyo Ikeda)
     0x0F504AD25557989E,  # EG_Target_Custom_19 (Diana Tarenton)
     0x85A8203EC25FD385,  # EG_Target_Custom_20 (John Danielson)
 ]
-DROP_LOCAL_TARGETS = []
+DROP_LOCAL_TARGETS = [
+    0x11E8A31D4BEA8F91,  # EG_Target_Custom_17 (Melissa Redman): her start and two acts on ea_flu's quarantine
+                         # dressing (a folding table with laptops, a TV camera and its collision capsule; the own-NPC
+                         # check, build_bricks.check_own_npcs)
+]
 
 # The hotel's pool actors (npc_mission_snowcrane) that keep their slot: 8 of 22. mission_flu deletes two of the 22
 # (Genta Kakuta 417e9c421706004e, the spa patient, and Kouki Shimizu 48ec73cde8309fab, a hospital guard); of the other
@@ -156,14 +164,15 @@ KEEP_SCENE_NAMES = {
 }
 KEEP_SCENE_TARGETS = [("hotel", eid) for eid in KEEP_SCENE_NAMES]
 
-# The 14 outbreak people that take the other slots (the two deleted hotel actors' and the 12 handed over), in slot
-# order: (brick, entity id, name), all npcactors of mission_flu, every one start-enabled (none switches it off) and
-# standing on the outbreak's navmesh: the biosuit workers of the surgery room and the intensive care ward, the doctor
-# and the surgeon, the quarantine's guards in the corridors, a patient and the resort staff member among the patients.
+# The 15 outbreak people that take the other slots (the two deleted hotel actors', the 12 handed over and Melissa
+# Redman's), in slot order: (brick, entity id, name), all npcactors of mission_flu, every one start-enabled (none
+# switches it off) and standing on the outbreak's navmesh: the biosuit workers of the surgery room and the intensive
+# care ward, the doctor and the surgeon, the quarantine's guards in the corridors, two patients (Olivier Damon, a good
+# mover of the mover table, took Melissa Redman's slot, 2026-11-28) and the resort staff member among the patients.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): Owen Cage and
 # Klaus Liebleid (Patient Zero's targets), Jeff (Contracts mode's item chest, STORY_SWITCH), Kokoro the heart patient
 # (on a part of the navmesh the start cannot reach), and, for depth, the other biosuit workers, the two helipad guards
-# and four patients.
+# and three patients.
 POOL_ADDITIONS = [
     ("base", 0xA2D2824364B037DE, "Ichiro Kasai"),
     ("base", 0xB673EF605398FAEF, "Kei Nagai"),
@@ -177,6 +186,7 @@ POOL_ADDITIONS = [
     ("base", 0x02A5ADCB792A97E8, "Tarou Kaoru"),
     ("base", 0x20729B2B38931AB2, "Kazuhiko Ekirei"),
     ("base", 0x71384448BA6F8D09, "Yamato Hideki"),
+    ("base", 0x9AAC519AF9905F71, "Olivier Damon"),  # slot 34, Melissa Redman's (a patient)
     ("base", 0xA9F95DED7D534272, "Georg Kron"),
     ("base", 0xE0ECE3ADB75643BF, "Oscar Himura"),
 ]
@@ -281,6 +291,170 @@ PARENT_BRICKS = [("location", (LOCATION, LOCATION_TBLU)), ("npc_mission_snowcran
 BLOCKER_BRICKS = [(EA_FLU, "solid"), (MISSION_FLU, "solid")]
 SPOT_BLOCKER_CHECK = True
 DELETE_HERO_SPAWNS = {}
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+START_COMPANY_ALLOWANCES = {
+    (0x07C7453EB5E842FA, 0xE04680F45356B477): "HeroSpawn_Morgue: Yukio Matsushima "
+                                              "(NoteMortician_CHAR_Hokkaido_Worker_MorgueDoctor_M_HPA2507), its start "
+                                              "4.19 m, trespassing area public areas low prio, "
+                                              "Zone_Hospital_Basement_ExaminationRoom",
+    (0x07C7453EB5E842FA, 0x93F6368347D8B4AE): "HeroSpawn_Morgue: Shoudai Kurosawa "
+                                              "(PhotoMortician_CHAR_Hokkaido_Worker_MorgueDoctor_M_HPA2507), act "
+                                              "Act_MR_Doctor_Stand_Take_Picture_Corpse 4.01 m, trespassing area "
+                                              "public areas low prio, Zone_Hospital_Basement_ExaminationRoom",
+    (0x07C7453EB5E842FA, 0x9A0C4B361162E0CA): "HeroSpawn_Morgue: Tadao Sakei (EG_Target_Custom_06), act "
+                                              "Act_MR_Stand_Take_Notes_03 0.76 m, trespassing area public areas low "
+                                              "prio, Zone_Hospital_Basement_ExaminationRoom",
+    (0xE44851F374B30E01, 0xA2D2824364B037DE): "HeroSpawn_OperatingTheater: Ichiro Kasai "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO8160602), its start 7.87 m, "
+                                              "trespassing area Zone_Hospital_1st_Corridors, "
+                                              "Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0xB673EF605398FAEF): "HeroSpawn_OperatingTheater: Kei Nagai "
+                                              "(CHAR_Hokkaido_Guard_BodyGuard_M_HPA1053), act "
+                                              "Act_MR_Guard_Stand_ArmsCrossed 6.52 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x23A05E40B8CD2353): "HeroSpawn_OperatingTheater: Hayato Shi "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO81606), act "
+                                              "Act_MR_Guard_Stand_HandsCrossed 7.32 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x01432E3710A37DA0): "HeroSpawn_OperatingTheater: Klaus Liebleid "
+                                              "(CHAR_WhiteSpider_Flu_Unique_HeadResearcher_M_PRO81605), act "
+                                              "Act_MR_Stand_Type_Keyboard_100cm 2.35 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x8B1D0BB785DE79A4): "HeroSpawn_OperatingTheater: Juurou Matsuoka "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO8160604), act "
+                                              "Act_FR_Stand_TouchScreen_Work 1.73 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x20729B2B38931AB2): "HeroSpawn_OperatingTheater: Kazuhiko Ekirei "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO8160602), act "
+                                              "Act_MR_Guard_Stand_HandsCrossed 4.94 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x3A83B706473F0D97): "HeroSpawn_OperatingTheater: Makoto Densenbyou "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO8160601), act "
+                                              "Act_MR_Guard_Stand_HandsCrossed 7.32 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0xA9F95DED7D534272): "HeroSpawn_OperatingTheater: Georg Kron "
+                                              "(CHAR_WhiteSpider_Flu_Worker_BioSuit_M_PRO8160603), act "
+                                              "Act_MR_Stand_Clipboard01 4.32 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0xE44851F374B30E01, 0x33429730A9152FE8): "HeroSpawn_OperatingTheater: Seiichi Asada "
+                                              "(CHAR_Hokkaido_Guard_BodyGuard_M_HPA104308), act "
+                                              "Act_MR_Guard_Stand_Call_In 4.89 m, trespassing area "
+                                              "Zone_Hospital_1st_Corridors, Zone_Hospital_1st_SurgeryObservationFront",
+    (0x4CDBA5A4BCB9FFC1, 0x911D6F5074E730A3): "HeroSpawn_Ninja: Yasuaki Inagaki "
+                                              "(CHAR_Hokkaido_Guard_ResortSecurity_M_HPA1044), act Act_MR_Stand_Pray "
+                                              "1.02 m, trespassing area Zone_Outside_Cliffs",
+    (0x4CDBA5A4BCB9FFC1, 0x1C55E25D3058F974): "HeroSpawn_Ninja: Yukiya Kubo "
+                                              "(CHAR_Hokkaido_Worker_Handyman_M_HPA1039), act Act_MR_Stand_Neutral "
+                                              "1.02 m, trespassing area Zone_Outside_Cliffs",
+    (0x4CDBA5A4BCB9FFC1, 0x7A1F6764B7C1E431): "HeroSpawn_Ninja: Oliver Drabl?s "
+                                              "(CHAR_Hokkaido_Guard_ResortSecurity_M_HPA1042), act "
+                                              "Act_MR_Stand_Inspect_Ground 0.99 m, trespassing area "
+                                              "Zone_Outside_Cliffs",
+    (0x5901C4EB74132892, 0xC859A89CD0B8B07A): "HeroSpawn_Restaurant: Huan Yue Hao "
+                                              "(TextingPatientFemale_CHAR_Hokkaido_Civilian_Patient_F_HPA1054), act "
+                                              "Act_FH_Stand_Phone_Texting_Pace 3.06 m, trespassing area public areas "
+                                              "low prio",
+    (0x5901C4EB74132892, 0x7BE5E217132BD47A): "HeroSpawn_Restaurant: Lisa Rickardson "
+                                              "(CHAR_Hokkaido_Worker_ResortStaff_F_HPA103701), its start 4.29 m, "
+                                              "trespassing area public areas low prio",
+    (0x5901C4EB74132892, 0x3DF1C4D5CC50A711): "HeroSpawn_Restaurant: Jeoffroi Durepos "
+                                              "(ReadingPatientMale_CHAR_Hokkaido_Civilian_Patient_M_HPA1053), act "
+                                              "Act_MR_Auctioneer_Stand_ArmsBack 7.84 m, trespassing area public areas "
+                                              "low prio",
+    (0x5901C4EB74132892, 0x7C2349323B97E94A): "HeroSpawn_Restaurant: Kenji Samurakami (EG_Target_Custom_03), act "
+                                              "Act_MR_Stand_Drink_WaterBottle_75cm_Fallback 6.15 m, trespassing area "
+                                              "public areas low prio",
+    (0x5901C4EB74132892, 0x0F504AD25557989E): "HeroSpawn_Restaurant: Diana Tarenton (EG_Target_Custom_19), act "
+                                              "Act_FR_Stand_Look_Far 1.39 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0xA63C5544942A7D75): "HeroSpawn_Spa: Kai Bennett "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA2478), its start 6.75 m, "
+                                              "trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x786BE6D7E004B038): "HeroSpawn_Spa: Mitsuhiro Oyanagi "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA2479), act "
+                                              "Act_MR_Stand_Wash_Spa_Bathtub 3.97 m, trespassing area public areas "
+                                              "low prio",
+    (0x11C4C56C3A255BAF, 0xFCE8CE2214DFAE59): "HeroSpawn_Spa: Aaron Bates "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA247601), act "
+                                              "Act_MR_Sit_Ground_Crossed 5.58 m, trespassing area public areas low "
+                                              "prio",
+    (0x11C4C56C3A255BAF, 0x11054A6B071DAC42): "HeroSpawn_Spa: Emma Lane "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_F_HPA247701), act "
+                                              "Act_FR_Sit_SpaChair_Relax 2.87 m, trespassing area public areas low "
+                                              "prio",
+    (0x11C4C56C3A255BAF, 0xAAF2C95EFEE1FDE7): "HeroSpawn_Spa: Axel George "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA247601), act "
+                                              "Act_MR_Sit_Relaxed_B 3.97 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x501DE56A8BB0A34A): "HeroSpawn_Spa: Justin Speer "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA2476), act "
+                                              "Act_MR_Sit_SpaChair_Relax 5.74 m, trespassing area public areas low "
+                                              "prio",
+    (0x11C4C56C3A255BAF, 0x8B19AEFD31321092): "HeroSpawn_Spa: Fuuki Suitani "
+                                              "(CHAR_Hokkaido_Worker_ResortStaff_F_HPA1037), act Act_FR_Kneel_Work "
+                                              "5.84 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x90406E9F2FA53EB1): "HeroSpawn_Spa: Isaac Bradshaw "
+                                              "(CHAR_Hokkaido_Civilian_Patient_M_HPA1054), act "
+                                              "Act_MR_Stand_ArmsCrossed 4.36 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x459CFE1FC4D39255): "HeroSpawn_Spa: Eva-Lis Larsen Nugent "
+                                              "(CHAR_Hokkaido_Civilian_Patient_F_HPA1054), its start 5.06 m, "
+                                              "trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x7DA6A7F8CAA616DF): "HeroSpawn_Spa: Waku Ochiai "
+                                              "(CHAR_Hokkaido_Worker_ResortStaff_M_HPA1038), act "
+                                              "Act_MR_Stand_Sweep_Floor 2.91 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0x3695E93366A47C6F): "HeroSpawn_Spa: Sakio Miyazawa "
+                                              "(CHAR_Hokkaido_Civilian_Patient_M_HPA1053), act "
+                                              "Act_MR_Sit_SpaChair_Relax_Sleepy 2.84 m, trespassing area public areas "
+                                              "low prio",
+    (0x11C4C56C3A255BAF, 0x665D2D26809E337F): "HeroSpawn_Spa: Heita Ozawa "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA2476), act "
+                                              "Act_MR_Stand_Look_Left_Right 4.92 m, trespassing area public areas low "
+                                              "prio",
+    (0x11C4C56C3A255BAF, 0xB3C443D544C82B90): "HeroSpawn_Spa: Leah Parker "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_F_HPA2477), act Act_FR_Sit_Normal "
+                                              "7.70 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0xECF67FCA3EA0DAC0): "HeroSpawn_Spa: Spartaco Gallo "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_M_HPA2477), act "
+                                              "Act_MR_Stand_Lean_Back_100cm 6.08 m, trespassing area public areas low "
+                                              "prio",
+    (0x11C4C56C3A255BAF, 0x0BE02FDEF572D86A): "HeroSpawn_Spa: Hope Ershova "
+                                              "(CHAR_Hokkaido_Civilian_PatientSpa_F_HPA0002), act "
+                                              "Act_FR_Sit_Ground_Knees 4.13 m, trespassing area public areas low prio",
+    (0x11C4C56C3A255BAF, 0xD5C9BE264E4049A1): "HeroSpawn_Spa: Orochi Ohayashi (EG_Target_Custom_08), act "
+                                              "Act_MR_Stand_Look_Left_Right 6.94 m, trespassing area public areas low "
+                                              "prio",
+    (0xB96BA9047D384E00, 0x9B0C0E72E06133ED): "HeroSpawn_Garden: Chiyuu Matsusaki "
+                                              "(VentilationHandyman_CHAR_Hokkaido_Worker_Handyman_M_HPA1038), act "
+                                              "Act_MR_Gardener_Kneel_RemoveWeed 5.13 m, trespassing area public areas "
+                                              "low prio",
+    (0xB96BA9047D384E00, 0x5B559B37ABF47475): "HeroSpawn_Garden: Noori Shadid "
+                                              "(CHAR_Hokkaido_Civilian_Patient_M_HPA1054), act "
+                                              "Act_MR_Stand_Phone_PkmnG04 2.00 m, trespassing area public areas low "
+                                              "prio",
+    (0xB96BA9047D384E00, 0xDF788F48E562DBE6): "HeroSpawn_Garden: Junsuke Okamoto "
+                                              "(CHAR_Hokkaido_Worker_Handyman_M_HPA1038), act "
+                                              "Act_MR_Gardener_Stand_Rake01 2.47 m, trespassing area public areas low "
+                                              "prio",
+    (0x7B38D3EF77D58FBE, 0x239EAF9D536E1186): "HeroSpawn_Sleeping_Quarters: Johan Ishibashi "
+                                              "(CHAR_Hokkaido_Worker_ResortStaff_M_HPA1036), act Act_MR_Kneel_Inspect "
+                                              "0.97 m, trespassing area public areas low prio, "
+                                              "Zone_Underground_Staff_Capsules",
+    (0x7B38D3EF77D58FBE, 0x8393373158AA87D3): "HeroSpawn_Sleeping_Quarters: Eric 'Sand? no ashi' Sj?vold "
+                                              "(CHAR_Hokkaido_Worker_Handyman_M_HPA1038), act Act_MR_Stand_Lean_Wall "
+                                              "5.87 m, trespassing area public areas low prio, "
+                                              "Zone_Underground_Staff_Capsules",
+    (0x6B2CBF6C68A5BB35, 0x7792A72DF28B3C8E): "HeroSpawn_Kitchen: Minao Morishita "
+                                              "(CHAR_Hokkaido_Worker_Chef_M_HPA104003), act Act_MR_Stand_Stir_Pot "
+                                              "1.65 m, trespassing area public areas low prio, "
+                                              "Zone_Underground_Kitchen",
+    (0x6B2CBF6C68A5BB35, 0x16D294F9D11D9880): "HeroSpawn_Kitchen: Ikkei Tsutsui "
+                                              "(CHAR_Hokkaido_Worker_Chef_M_HPA1041), its start 4.62 m, trespassing "
+                                              "area public areas low prio, Zone_Underground_Kitchen",
+    (0x896C372A50983183, 0x3AE551B15B541745): "HeroSpawn_Flu: Tomiyuki Fujihara "
+                                              "(SmokingHandyman_CHAR_Hokkaido_Worker_Handyman_M_HPA1038), act "
+                                              "Act_MR_Stand_Lean_Forward_100cm 1.10 m, trespassing area "
+                                              "Zone_Outside_Cliffs",
+}
 HERO_SPAWN_EXCEPTIONS = {}
 LOCATION_WORLD_FOLDERS = set()
 

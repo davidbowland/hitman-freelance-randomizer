@@ -3,8 +3,8 @@ parent and properties, the template root's property aliases and exposed entities
 only; run with python3 -I). Used for the sick spot steer (src/core/SickSpots.h: the sick spot templates' sub-entity ids,
 the m_nPriority alias, the toilet core's ZContextKillGuide).
 
-    python3 -I tools/rpkg/template_dump.py --dir build-landslide/deckcopy/chunk0 \\
-        --dir build-landslide/deckcopy/chunk0sparse --chunks 0 --cache build-landslide/cache \\
+    python3 -I tools/rpkg/template_dump.py --dir build-variants/deckcopy/chunk0 \\
+        --dir build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache \\
         --names third_party/zhmtools/hash_list.txt 0098C7BD51E1C742 [HASH ...]
 
 Lines: "E <index> <sub-entity id> '<name>' type=<type> parent=<index>", then its properties ("    <name or id>

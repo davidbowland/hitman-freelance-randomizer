@@ -41,3 +41,11 @@ TEST_CASE("freelancer_scene_includes_safehouse") {
     CHECK_FALSE(fr::IsFreelancerScene(""));
     CHECK_FALSE(fr::IsFreelancerScene("mission"));
 }
+
+TEST_CASE("main_menu_detection") {
+    CHECK(fr::IsMainMenuScene("assembly:/_PRO/Scenes/Frontend/MainMenu.entity"));
+    CHECK(fr::IsMainMenuScene("assembly:/_pro/scenes/frontend/mainmenu.entity"));
+    CHECK_FALSE(fr::IsMainMenuScene("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
+    CHECK_FALSE(fr::IsMainMenuScene("assembly:/_PRO/Scenes/Missions/Ancestral/scene_ancestral_mild_bridge.entity"));
+    CHECK_FALSE(fr::IsMainMenuScene(""));
+}

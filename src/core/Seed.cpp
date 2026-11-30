@@ -51,6 +51,15 @@ PickSeed DecidePickSeed(std::optional<int32_t> live, std::optional<int32_t> pers
     return PickSeed::Adopt;
 }
 
+std::optional<SeedResolution> PickRescaleSeed(const std::optional<SeedResolution>& used,
+                                              std::optional<int32_t> missionSeed) {
+    if (!IsKnownSeed(missionSeed))
+        return std::nullopt;
+    if (used && used->source != SeedSource::Fallback && used->seed == *missionSeed)
+        return std::nullopt;
+    return SeedResolution {SeedSource::Persisted, *missionSeed};
+}
+
 int32_t ApplySeedAlias(int32_t seed, const std::optional<SeedAlias>& alias) {
     return alias && alias->from == seed ? alias->to : seed;
 }

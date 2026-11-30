@@ -91,6 +91,7 @@ struct RepoLoadoutEntry {
     fr::Guid guid;
     char title[80]; // Title, else CommonName
     char commonName[80];
+    char nameLoc[96];     // Name_LOC: the localization key of the game's name (UiText.h), if a string
     char icon[40];        // InventoryCategoryIcon
     char itemType[48];    // ItemType
     char audioHead[48];   // AudioHeadType

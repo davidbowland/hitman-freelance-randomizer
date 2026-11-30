@@ -87,6 +87,15 @@ uint64_t WeaponPickHash(int32_t seed, std::string_view scene, uint64_t entityId)
 // there is none. It may be the guard's current weapon.
 std::optional<size_t> PickWeapon(std::span<const PoolWeapon> pool, uint64_t hash);
 
+// "HWK_21_Evergreen_Assassin" ("Assassin's HWK21 Covert"), the pistol the
+// game gives Freelancer's showdown assassins. It can't be bought: an
+// assassin's dropped gun is the only way to get it.
+inline constexpr std::string_view kAssassinPistolId = "f276fcc6-84a1-43c9-8d88-e7dd83a1ce58";
+
+// True for kAssassinPistolId. An actor starting with it is an assassin
+// (whatever its name or role flags say), so it keeps it.
+bool IsAssassinWeapon(const Guid& id);
+
 // ZActor's runtime role flags.
 struct RoleFlags {
     bool contractTarget = false;
@@ -108,13 +117,14 @@ enum class WeaponSkip {
     NotAGuard,
     WeaponsNotAllowed,
     RoleFlagSet,
+    Assassin, // the current weapon is the assassins' own pistol (IsAssassinWeapon)
     EntityIdUnknown,
     CurrentNotCandidate, // the current weapon is unreadable, uncached or Other
     NoCandidate,         // the kit has no candidate weapon (or its keys can't be read)
     KeyChanged,          // the picked kit key's repository id no longer reads as it did
 };
 
-inline constexpr size_t kWeaponSkipCount = 8;
+inline constexpr size_t kWeaponSkipCount = 9;
 
 const char* WeaponSkipName(WeaponSkip skip);
 
@@ -126,6 +136,8 @@ struct StreamInFacts {
     bool weaponsAllowed = false;
     bool rolesKnown = false; // the role flags were read
     RoleFlags roles;
+    // The current weapon's id was read and IsAssassinWeapon.
+    bool currentIsAssassinWeapon = false;
     bool hasEntityId = false;
     // The current weapon's id was read, is in the item cache and its bucket
     // is a candidate bucket (so snipers and mission-specific guns are left

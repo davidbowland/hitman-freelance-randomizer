@@ -31,6 +31,11 @@ struct VariantBrick {
     std::string_view name; // "tod_zika_night"
     std::string_view path; // "assembly:/_pro/scenes/missions/bangkok/tod_zika_night.brick"
     uint64_t rid;          // the TEMP hash of [path].pc_entitytype (ZRuntimeResourceID::FromString)
+    // Other options' bricks this one loads itself (a wrapper: The Deceivers'
+    // scenario_corpsereviver loads The Congressman's and The Guru's), so an
+    // option with it is a layer on theirs: LoadedVariants puts it first.
+    // Only bricks some option lists matter here.
+    std::span<const VariantBrick* const> loads = {};
 };
 
 extern const VariantBrick kTodZikaNightBrick;
@@ -121,6 +126,7 @@ extern const VariantBrick kScenarioFrangipaniBrick;
 extern const VariantBrick kScenarioAmbrosiaBrick;
 extern const VariantBrick kAncestralHarebellBrick;
 extern const VariantBrick kOutfitsSkunkBrick;
+extern const VariantBrick kMissionGrogBrick;
 
 // Where an NPC was seen (world position), for the log.
 struct NpcSpot {
@@ -240,12 +246,15 @@ extern const VariantOption kGluttony;            // Chongqing: scenario_azalea (
 extern const VariantOption kEnvy;                // Mendoza: scenario_frangipani (Seven Deadly Sins)
 extern const VariantOption kLust;                // Berlin: scenario_ambrosia (Seven Deadly Sins)
 extern const VariantOption kSloth;               // Dartmoor: ancestral_harebell + outfits_skunk (Seven Deadly Sins)
+// Ambrose Island: mission_grog (check, special assignment); always its full version, The Mutiny's scene.
+extern const VariantOption kTheMutiny;
 
-inline constexpr size_t kVariantOptionCount = 70;
+inline constexpr size_t kVariantOptionCount = 71;
 
 // Every option, grouped by map (Bangkok, Hokkaido, Sapienza, Paris, Haven,
 // Chongqing, Colorado, Dartmoor, Berlin, Whittleton Creek, Mendoza, Isle of
-// Sgail, Santa Fortuna, Marrakesh, Dubai, Miami, Mumbai), each map's in its chance
+// Sgail, Santa Fortuna, Marrakesh, Dubai, Miami, Mumbai, then the later
+// additions, Ambrose Island last), each map's in its chance
 // walk's order. The settings tab shows them A-Z by label instead.
 std::span<const VariantOption* const> AllVariantOptions();
 
@@ -508,9 +517,13 @@ std::set<Guid> TargetPoolExclusions(std::string_view scene, std::span<const uint
                                     std::span<const VariantOption* const> options = AllVariantOptions());
 
 // The names of the options whose bricks are all loaded (runtime resource
-// ids, as VariantBrick::rid), most specific first (more bricks first, then
-// in options' order): the map variants the scene has, for the mover table's
-// variant rows (MoverTable.h). An option whose bricks all belong to another
+// ids, as VariantBrick::rid), most specific first (more bricks first,
+// counting the bricks a wrapper loads itself, VariantBrick::loads, then in
+// options' order): the map variants the scene has, for the mover table's
+// variant rows (MoverTable.h). So an option that is a layer on another's
+// bricks comes before it (The Undying Returns before The Undying, The
+// Deceivers before The Congressman and The Guru): its own rows win, and the
+// one it layers on is the next fallback. An option whose bricks all belong to another
 // loaded option is left out (the_bad_boy's are lighting_copperhead's: once). Under the
 // full Landslide (fullLandslide), kLandslide is left out: mission_mamba loads
 // all its bricks, but the scene loaded is its own (_scene_mamba's rows).

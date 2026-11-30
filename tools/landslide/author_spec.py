@@ -52,10 +52,13 @@ BASE = SCENARIO_EBOLA
 # floor checks of the places that stay, and Freelancer's (mission01.navp, the one scene_costaltown_mild_bingo loads),
 # for the crate check of the places that stay (build_bricks.check_crates: a vanilla supply crate The Author's dressing
 # leaves under placement.CRATE_FRONT_M of floor in front, with that much under Freelancer's, fails the build).
-# build_bricks.py finds *<HASH>.NAVP in its --navp and --bin folders; both are in build-landslide/audit/sapienza
+# build_bricks.py finds *<HASH>.NAVP in its --navp and --bin folders; both are in build-variants/audit/sapienza
 # (landslide_audit.py --missing). The Author's is fingerprinted below: the moved spot depends on it.
 NAVMESH = (0x00B7A403A6517E2A, "scene_ebola.navp")
 FREELANCER_NAVMESH = (0x008980F97BE736B2, "mission01.navp")
+# Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what The Author's
+# scene places that it does not, against our NPCs' places).
+FREELANCER_SCENE = 0x004B6755A8F753FA  # scene_costaltown_mild_bingo.entity
 
 LOCATION = 0x00E9F09C3B030590
 EVERGREEN_SETUP = 0x006864DBF5FD7CD4
@@ -103,11 +106,11 @@ MISSION_SCENES = [LOCATION, EVERGREEN_SETUP, "OVERRIDE", SCENARIO_EBOLA[0]] + [D
 
 SPAWN_TARGETS = 0x98CA7BAED06A1211  # Helper_Evergreen_Spawn_Targets: m_aActors keeps its 59 slots
 
-# The brick's own 21 dedicated targets: the same 9 as under Landslide keep their slot (every act within 15 m of
-# scenario_ebola's or mission_mamba's acts); the other 12 have acts inside the closed mansion block (blockedoff_mansion,
-# as under Landslide: 22-132 m from both scenes' acts) and leave the pool, staying in the brick, disabled.
+# The brick's own 21 dedicated targets: these 7 keep their slot (every act within 15 m of scenario_ebola's or
+# mission_mamba's acts, on The Author's navmesh and clear of its props: build_bricks.check_own_npcs); the other 14 have
+# acts inside the closed mansion block (blockedoff_mansion, as under Landslide: 22-132 m from both scenes' acts) or a
+# place The Author's dressing stands on, and leave the pool, staying in the brick, disabled (never spawned).
 KEEP_LOCAL_TARGETS = [
-    0x913F4F2C2DF2FEB7,  # Martina Spagna
     0xA0A21A86D45CA1D1,  # Rosita Masi
     0x579753E9E5091542,  # Miriam Tasca
     0x484C149BBBF34747,  # Egeo Carini
@@ -115,7 +118,6 @@ KEEP_LOCAL_TARGETS = [
     0x8A73C205C4795263,  # Zeno Pasquarelli
     0x6AFA1C50E26198B4,  # Dom Bonano
     0x578582BDCD3C4407,  # Massimo Dugo
-    0x4BF4C25D1A6651AE,  # Gregorio Fricano
 ]
 DROP_LOCAL_TARGETS = [
     0xFD6E378953306ABA,  # Tristano Fiorini
@@ -130,91 +132,96 @@ DROP_LOCAL_TARGETS = [
     0x2CFE39EDDB8A52EF,  # Otto Agosta, mansion staff
     0x155BB4BABFE2D68C,  # Elmo Barilla, mansion staff
     0x2CA3F83B0F2E97A9,  # Gustavo Paci, mansion staff
+    0x913F4F2C2DF2FEB7,  # Martina Spagna: her prayer 0.4 m from scenario_ebola's metal pole and velvet rope
+                         # (the own-NPC check (build_bricks.check_own_npcs))
+    0x4BF4C25D1A6651AE,  # Gregorio Fricano: his smoke against the wall on location's Scooter_B, which The Author
+                         # moves there (the own-NPC check)
 ]
 
-# Pool actors in the day crowd bricks that keep their slot: the 9 of mission_mild_bingo's 16 that scenario_ebola does
-# not delete (three of them it moves: b43d59c9b2d47f03, adb3033a8a5dcf9c, 6b59153df63484c3; they stay its NPCs).
-# The other 7 (278ff646f512b53b graveyard, 04e8beb0f47c8dff pier, 24d63639d2bb4d31 cafe, 10cec2c65f72fee8
-# mainsquare, 48889f4bdcf8f346 / c5900c4507df86d1 / 0dbbc35ec8949506 beachsquare) are deleted by The Author;
-# build_bricks.py refuses a kept one that a loaded brick deletes.
+# Pool actors in the day crowd bricks that keep their slot: 2 of mission_mild_bingo's 16, the two that are movers of
+# the mover table (Paolo Fellegara, Tommaso Selvaggio). Of the others, 7 (278ff646f512b53b graveyard,
+# 04e8beb0f47c8dff pier, 24d63639d2bb4d31 cafe, 10cec2c65f72fee8 mainsquare, 48889f4bdcf8f346 / c5900c4507df86d1 /
+# 0dbbc35ec8949506 beachsquare) are deleted by The Author (build_bricks.py refuses a kept one that a loaded brick
+# deletes), and 7 more, which every recording found stationary, give their slot to movers (2026-11-29): Torres
+# Piombo, Orlando Siciliano, Davide Di Meo, Rinaldo Cattaneo, Gina Bellucci, Maria Delaurentis, Marco Vienna.
 # Their names (m_sActorName), checked against the day crowd bricks when they are read (build_bricks.crowd_reach): each
 # is an npcactor there that no loaded brick deletes.
 KEEP_SCENE_NAMES = {
     0x825A733C81C3716A: "Paolo Fellegara",
-    0x376149E1C0B42105: "Torres Piombo",
-    0x70F4EE0223221360: "Orlando Siciliano",
     0xEE847883F9AA15C6: "Tommaso Selvaggio",
-    0x5426D6555B47959F: "Davide Di Meo",
-    0xB43D59C9B2D47F03: "Rinaldo Cattaneo",
-    0xADB3033A8A5DCF9C: "Gina Bellucci",
-    0x750E5D96306D9353: "Maria Delaurentis",
-    0x6B59153DF63484C3: "Marco Vienna",
 }
 KEEP_SCENE_TARGETS = [
     ("smallshops", 0x825A733C81C3716A),
-    ("townhall", 0x376149E1C0B42105),
-    ("mainsquare", 0x70F4EE0223221360),
     ("beachsquare", 0xEE847883F9AA15C6),
-    ("cafe", 0x5426D6555B47959F),
-    ("beachsquare", 0xB43D59C9B2D47F03),
-    ("beachsquare", 0xADB3033A8A5DCF9C),
-    ("mainsquare", 0x750E5D96306D9353),
-    ("beachsquare", 0x6B59153DF63484C3),
 ]
 
-# The 41 Author NPCs that take the other slots (the 12 dropped dedicated targets, the 7 deleted day actors, and the
-# 22 that lived in npc_mission_octopus and octopus_pro1, which our copy no longer loads), in slot order: (brick, entity
-# id, name), all in scenario_ebola. Chosen from its npcactors, every one start-enabled, no in-game census yet: the
-# reading's audience, the café's critic and waiters, the photo crew, church staff, the lawyer at the town hall and his
-# bodyguard, and 14 of the bodyguards about the church and the square.
+# The 50 NPCs that take the other slots (the 14 dropped dedicated targets, the 14 deleted or stationary day actors,
+# and the 22 that lived in npc_mission_octopus and octopus_pro1, which our copy no longer loads), in slot order:
+# (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table (src/core/MoverTable.inc,
+# 2026-11-29: scene_ebola's rows, 30 good and 20 other movers from 3 recordings): the 25 good and 19 other movers of
+# scenario_ebola and the day crowd that are not kept above or left out below (bodyguards, the audience, waiters, the
+# church staff, the lawyer, townspeople about the square, the café, the beach and the pier), then the 6 guards the
+# table does not list that moved most in any recording (Tulio Paluzzi, Cesare Alessi, Erik Carson, Enzo Angelo,
+# Paulino Beletti, Emiliano Palombi). The earlier picks that every recording found stationary left the pool.
 # Left out of the pool (the target pool swap may still take some of them; only Craig Black is never a target): Craig
 # Black (The Author's target, NEVER_IN_POOL), Brother Akram (The Author's other target: the virus sample and his own
 # evacuation), Craig's manager Catherine Lang, his bodyguard James Wolfe (an escort that follows him) and his fan James
-# King, the photographer Lorenzo Venturi (the photo opportunity), Jeff, Brother Akram's four cult guards, the two
-# guards up the church tower (Douglas Tucker at 28 m and Fabrizio Biondi at 10 m above the square, behind the tower's
-# collision boxes), and the plumbers Mario and Luigi Saltatore in the sewers.
+# King, the photographer Lorenzo Venturi (the photo opportunity), Jeff, Brother Akram's four cult guards (Gerald
+# Dillon, Glenn Delaney, Shaun Durham, Wayne Abbott), the two guards up the church tower (Douglas Tucker at 28 m and
+# Fabrizio Biondi at 10 m above the square, behind the tower's collision boxes), Marco Pizzaiolo (the virus
+# sample's guard), and the plumbers Mario and Luigi Saltatore in the sewers. James Wolfe, James King, Jeff and
+# Fabrizio Biondi are movers of the table, left out for those reasons.
 POOL_ADDITIONS = [
-    ("base", 0xE53048D16A2CF91E, "Costanzo Baresi"),
-    ("base", 0x18C4E92C99C8861B, "Mitchell Melton"),
-    ("base", 0xA31B4D241E462F1E, "Chelsey Parker"),
-    ("base", 0xDCA878D506ABD12F, "Leah Livingston"),
-    ("base", 0x5618B98A47B679D5, "Milena Fiorentino"),
-    ("base", 0x25360AD604716D91, "Ernest Maddox"),
-    ("base", 0x5BB0C43C67238E37, "Gregory Walker"),
-    ("base", 0x4BA1E516C4A62148, "Basilio Genovesi"),
-    ("base", 0x4D15C3C3C7D64492, "Valentino Sagese"),
-    ("base", 0x367DF8A90CB8F0E6, "Enzo Angelo"),
-    ("base", 0x99BD91CCF6352EC2, "Daria Boni"),
-    ("base", 0xBF927239C9304A80, "Vittore Bianchi"),
-    ("base", 0x132C4D3BBBF74E7E, "Piero Milani"),
-    ("base", 0x900CE5A8AED0C2E2, "David Warren"),
-    ("base", 0xF7C056A95B7A6D83, "Franco Luoni"),
-    ("base", 0x721C10E2130A9B4F, "Marcello Schiavone"),
-    ("base", 0x17D22D2CB9DE7F2E, "Benedetto Schiavone"),
-    ("base", 0xAA12FDC9459C7614, "Hunter McDowell"),
-    ("base", 0xFFB2D56C917069CD, "Sofia Bergamaschi"),
-    ("base", 0x7F015D8AA4E25BF4, "Lorenzo Nucci"),
-    ("base", 0xE3100867139A30FB, "Lanfranco Li Fonti"),
-    ("base", 0xA18C17C2F3650A02, "Erik Carson"),
-    ("base", 0x82F52FDEB5639B00, "Muzio Lori"),
-    ("base", 0x5BBE9E328F6C84A9, "Ettore De Marco"),
-    ("base", 0x2800D6A34DF78EA4, "Davide Rizzo"),
-    ("base", 0x15E50AA11A3CE08E, "Gastone Davide"),
-    ("base", 0x72A58FDC4349A688, "Lavinia Di Traglia"),
-    ("base", 0xB60BF8D6E8DA3BD2, "Riccardo Beneventi"),
-    ("base", 0x0A3307BC8B789CD6, "Mark Barrett"),
-    ("base", 0x0FA8EFCA25D0FF04, "Robert Lester"),
-    ("base", 0x778C1A60F9026544, "Alessandro Zito"),
-    ("base", 0x03FFEB89F5393FCA, "Beppe Calabresi"),
-    ("base", 0xE128FB79319288EB, "Pietro Mazzi"),
-    ("base", 0x664F4054565565E2, "Brady Grant"),
-    ("base", 0xC568C53CF47E64B6, "Salvatore Bravuomo"),
-    ("base", 0x23BA422C7A581BD2, "William Pearce"),
-    ("base", 0x3A2F35814788EE0E, "Marco Pizzaiolo"),
-    ("base", 0x3A033CFE230061E7, "Frank Wilcox"),
-    ("base", 0x1E2B62AF8A5A557D, "Dario Buccio"),
-    ("base", 0xB9E81471E543CC20, "Cesare Alessi"),
-    ("base", 0x4F903D4028BFA50C, "Raymond Owen"),
+    ("beach", 0x52165DAA44460AE7, "Angelo Pagliarini"),  # good mover
+    ("base", 0x664F4054565565E2, "Brady Grant"),  # good mover
+    ("beachsquare", 0xCA710D3ABC5FFF1E, "Dani Iniesta"),  # good mover
+    ("base", 0x900CE5A8AED0C2E2, "David Warren"),  # good mover
+    ("base", 0x25360AD604716D91, "Ernest Maddox"),  # good mover
+    ("base", 0x3A033CFE230061E7, "Frank Wilcox"),  # good mover
+    ("base", 0x15E50AA11A3CE08E, "Gastone Davide"),  # good mover
+    ("base", 0xAA12FDC9459C7614, "Hunter McDowell"),  # good mover
+    ("beachshop", 0x33C5CF36F87C2344, "Ignazio Alberti"),  # good mover
+    ("smallshops", 0xF5B5D4E8FE8524EE, "Jack Please"),  # good mover
+    ("base", 0x72A58FDC4349A688, "Lavinia Di Traglia"),  # good mover
+    ("cafe", 0xE245578B753E1BBF, "Leopardo Nigro"),  # good mover
+    ("base", 0x7F015D8AA4E25BF4, "Lorenzo Nucci"),  # good mover
+    ("base", 0x0A3307BC8B789CD6, "Mark Barrett"),  # good mover
+    ("streets", 0xE8F4278E528AA8F1, "Michael Brumm"),  # good mover
+    ("beachsquare", 0x4B1F18F591932403, "Paciano Anzaldo"),  # good mover
+    ("beachsquare", 0x9A85BAE66068F686, "Paciano Giovanelli"),  # good mover
+    ("beach", 0x09315AD0403DCD54, "Paciano Sagese"),  # good mover
+    ("beachsquare", 0xC870D9374661E712, "Renardo Palmiero"),  # good mover
+    ("streets", 0x7AF11941C556B8C9, "Rinaldo Lucchese"),  # good mover
+    ("beachsquare", 0x551E8F442F49F9A9, "Romeo Palmiero"),  # good mover
+    ("streets", 0x5A0B944E25D79100, "Rossana Franchi"),  # good mover
+    ("pier", 0x1B7CF6F051301D79, "Sergio Pantalone"),  # good mover
+    ("cafe", 0x60DCE6FC494391FF, "Stephan Ampburner"),  # good mover
+    ("base", 0x23BA422C7A581BD2, "William Pearce"),  # good mover
+    ("cafe", 0xC3FB4F554799B566, "Alessio Biagioni"),  # mover
+    ("beachsquare", 0xAD9EA7AD6BD315DF, "Carla Spinato"),  # mover
+    ("base", 0x99BD91CCF6352EC2, "Daria Boni"),  # mover
+    ("smallshops", 0x9A5D1E4B1661929A, "Edmondo Giordano"),  # mover
+    ("mainsquare", 0xE43FE3E5D5915A96, "Empirio Torres"),  # mover
+    ("base", 0x5BBE9E328F6C84A9, "Ettore De Marco"),  # mover
+    ("base", 0xF7C056A95B7A6D83, "Franco Luoni"),  # mover
+    ("beachshop", 0x297E4E7738D5EBFE, "Gabrielli Monaco"),  # mover
+    ("base", 0x5BB0C43C67238E37, "Gregory Walker"),  # mover
+    ("cafe", 0xACDDED88E31D1F73, "Lorenzo Panzarasa"),  # mover
+    ("base", 0x721C10E2130A9B4F, "Marcello Schiavone"),  # mover
+    ("base", 0x82F52FDEB5639B00, "Muzio Lori"),  # mover
+    ("cafe", 0xB49B7C7CEE535704, "Paola Pollini"),  # mover
+    ("base", 0x132C4D3BBBF74E7E, "Piero Milani"),  # mover
+    ("pier", 0x41DC8CCDA0E8A3D4, "Reginaldo Spitale"),  # mover
+    ("base", 0xB60BF8D6E8DA3BD2, "Riccardo Beneventi"),  # mover
+    ("base", 0xC568C53CF47E64B6, "Salvatore Bravuomo"),  # mover
+    ("graveyard", 0xFB310CB5CD25C4CA, "Salvatore Lemma"),  # mover
+    ("pier", 0x7E97DA44C3E624EE, "Stefano Orecchio"),  # mover
+    ("pier", 0xDDCDC386933C106D, "Tulio Paluzzi"),  # guard
+    ("base", 0xB9E81471E543CC20, "Cesare Alessi"),  # guard
+    ("base", 0xA18C17C2F3650A02, "Erik Carson"),  # guard
+    ("base", 0x367DF8A90CB8F0E6, "Enzo Angelo"),  # guard
+    ("bakery", 0xDF7328D121270091, "Paulino Beletti"),  # guard
+    ("cafe", 0x29770B259ACEE9A8, "Emiliano Palombi"),  # guard
 ]
 
 # Craig Black never enters the pool (fr::AuthorNeverTargets: The Author's own target, whose story ends in his escape,
@@ -389,6 +396,28 @@ DELETE_HERO_SPAWNS = {
         (0xC12DEFBE5378DC32, "HeroSpawnSeqDir_Ruins",
          "the Ruins intro's sequence director; its spawner is Ruins_HeroSpawn"),
     ],
+}
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+START_COMPANY_ALLOWANCES = {
+    (0x39560BA8C11B2FCD, 0x8A73C205C4795263): "Harbour1_HeroSpawn: Zeno Pasquarelli "
+                                              "(CHAR_Sapienza_Civilian_Local_M_HPA498), act "
+                                              "Act_MR_Stand_Lean_Back_Smoke_Wall 0.64 m",
+    (0xCBFC6AD8CE70D9B0, 0x664F4054565565E2): "Church_Coffin_HeroSpawn: Brady Grant "
+                                              "(CHAR_Sapienza_Guard_BodyGuard_M_HPA0008), act "
+                                              "Act_MR_Guard_Stand_ArmsCrossed 7.39 m, trespassing area Graveyard, "
+                                              "Morgue",
+    (0x341CA5E97CA5A69D, 0x484C149BBBF34747): "AbandonedShop_HeroSpawn (hidden): Egeo Carini "
+                                              "(CHAR_Sapienza_Civilian_Local_M_HPA001), act "
+                                              "Act_MR_Stand_Inspect_100cm 4.00 m, trespassing area Closed Shops",
+    (0x341CA5E97CA5A69D, 0x7AF11941C556B8C9): "AbandonedShop_HeroSpawn (hidden): Rinaldo Lucchese "
+                                              "(CHAR_Guard_Bodyguard_Suit04), act Act_MR_Stand_Wall_Lean_Smoke 4.56 "
+                                              "m, trespassing area Closed Shops",
+    (0x341CA5E97CA5A69D, 0x0B73F0F796B6E4FB): "AbandonedShop_HeroSpawn (hidden): Gabrielli Onio "
+                                              "(CHAR_Civilian_ItalyLocal_Male14), act "
+                                              "Act_MR_Stand_Drink_WaterBottle_100cm 1.69 m, trespassing area Closed "
+                                              "Shops",
 }
 HERO_SPAWN_EXCEPTIONS = {}
 # location's 000_Outside (34.17, -35.76, 12.84), composed by build_bricks.folder_matrices (landslide_spec.py).

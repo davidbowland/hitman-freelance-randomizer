@@ -26,8 +26,21 @@ constexpr int32_t kGuard = 1;
 constexpr uint64_t kSceneBrick = 0x77;
 constexpr uint64_t kMissionBrick = 0x99;
 
+// No draw: the canonical order (slots ascending; candidates by brick, entity
+// id and repository id, which Candidate makes ascending handles).
+const fr::TargetOrderDraw kNoDraw;
+
 fr::Guid Repo(uint64_t low) {
     return fr::Guid::FromHalves(0xAAAA'BBBB'CCCC'DDDDull, low);
+}
+
+std::string Upper(std::string_view text) {
+    std::string out(text);
+
+    for (char& ch : out)
+        ch = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch);
+
+    return out;
 }
 
 // Pool handles 1..n; every fourth a guard, the rest civilians.
@@ -64,11 +77,39 @@ std::set<fr::Guid> MoversOf(std::span<const fr::TargetCandidate> candidates) {
     return movers;
 }
 
-// PlanTargetSwaps with every candidate a known mover (the mover rule has its own tests).
+// Every pool entry's repository id, as listed movers: no pool entry is stationary.
+std::set<fr::Guid> PoolRepos(std::span<const fr::PoolEntry> pool) {
+    std::set<fr::Guid> repos;
+
+    for (const auto& entry : pool) {
+        if (entry.repo)
+            repos.insert(*entry.repo);
+    }
+
+    return repos;
+}
+
+// Every candidate and pool entry a known mover (the mover and stationary
+// rules have their own tests).
+std::set<fr::Guid> AllListed(std::span<const fr::PoolEntry> pool, std::span<const fr::TargetCandidate> candidates) {
+    auto movers = MoversOf(candidates);
+    const auto repos = PoolRepos(pool);
+    movers.insert(repos.begin(), repos.end());
+    return movers;
+}
+
+// PlanTargetSwaps with every candidate and pool entry a known mover.
 fr::TargetPoolPlan Plan(int32_t seed, std::string_view scene, std::span<const fr::PoolEntry> pool,
                         std::span<const fr::TargetCandidate> candidates, double share, uint64_t missionBrick) {
-    const auto movers = MoversOf(candidates);
+    const auto movers = AllListed(pool, candidates);
     return fr::PlanTargetSwaps(seed, scene, pool, candidates, share, missionBrick, &movers);
+}
+
+// The same without a draw: the i-th slot in order takes the i-th candidate.
+fr::TargetPoolPlan PlanCanonical(std::span<const fr::PoolEntry> pool, std::span<const fr::TargetCandidate> candidates,
+                                 double share) {
+    const auto movers = AllListed(pool, candidates);
+    return fr::PlanTargetSwapsWithDraw(kNoDraw, pool, candidates, share, kMissionBrick, &movers);
 }
 
 // fr::ApplyTargetSwaps on the handles.
@@ -92,6 +133,17 @@ std::vector<fr::TargetCandidate> Candidates(size_t n) {
     return out;
 }
 
+fr::TargetOrder Order(std::vector<size_t> excluded, std::vector<size_t> stationary, std::vector<size_t> other,
+                      std::vector<size_t> primary, std::vector<size_t> still) {
+    fr::TargetOrder order;
+    order.excluded = std::move(excluded);
+    order.stationary = std::move(stationary);
+    order.other = std::move(other);
+    order.primary = std::move(primary);
+    order.still = std::move(still);
+    return order;
+}
+
 } // namespace
 
 TEST_CASE("TargetSwapCount rounds the share of the pool and clamps it") {
@@ -107,37 +159,141 @@ TEST_CASE("TargetSwapCount rounds the share of the pool and clamps it") {
     CHECK(fr::ClampSwapShare(0.4) == doctest::Approx(0.4));
 }
 
+TEST_CASE("AssignTargetSlots: excluded slots first, stationary next, then the rest up to the share") {
+    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103, 104, 105}, {200});
+
+    // Three wanted: exactly the excluded and stationary slots.
+    const auto three = fr::AssignTargetSlots(order, 3);
+    const std::vector<fr::TargetSwap> first {{7, 100, false, false}, {2, 101, false, false}, {5, 102, false, false}};
+    CHECK(three.swaps == first);
+    CHECK(three.unfilled.empty());
+
+    // Five wanted: then the first two other slots, in order.
+    const auto five = fr::AssignTargetSlots(order, 5);
+    auto more = first;
+    more.push_back({0, 103, false, false});
+    more.push_back({1, 104, false, false});
+    CHECK(five.swaps == more);
+    CHECK(five.unfilled.empty());
+}
+
+TEST_CASE("AssignTargetSlots: excluded and stationary slots are all swapped beyond the share") {
+    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103}, {200});
+    const auto none = fr::AssignTargetSlots(order, 0);
+    const std::vector<fr::TargetSwap> beyond {{7, 100, true, false}, {2, 101, true, false}, {5, 102, true, false}};
+    CHECK(none.swaps == beyond);
+
+    // One wanted: the first is within the share, the other two beyond it.
+    const auto one = fr::AssignTargetSlots(order, 1);
+    const std::vector<fr::TargetSwap> mixed {{7, 100, false, false}, {2, 101, true, false}, {5, 102, true, false}};
+    CHECK(one.swaps == mixed);
+}
+
+TEST_CASE("AssignTargetSlots: still NPCs take the excluded and stationary slots the primary candidates left") {
+    // One primary candidate for six wanted: it takes the first excluded slot; the other excluded slot and the
+    // first stationary one take still NPCs; the second stationary slot and the other slots keep their actors.
+    const auto order = Order({7, 2}, {5, 6}, {0, 1, 3}, {100}, {200, 201});
+    const auto plan = fr::AssignTargetSlots(order, 6);
+    const std::vector<fr::TargetSwap> expected {{7, 100, false, false}, {2, 200, false, true}, {5, 201, false, true}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.unfilled.empty());
+
+    // The primary candidates run out inside the stationary slots: past the share, still NPCs go on.
+    const auto late = fr::AssignTargetSlots(Order({1}, {2, 3}, {0}, {100, 101}, {200}), 1);
+    const std::vector<fr::TargetSwap> after {{1, 100, false, false}, {2, 101, true, false}, {3, 200, true, true}};
+    CHECK(late.swaps == after);
+}
+
+TEST_CASE("AssignTargetSlots: a mover or guard is never replaced by a still NPC") {
+    // No excluded or stationary slot: the spare still NPCs stay unused, the share is capped by the primary ones.
+    const auto order = Order({}, {}, {0, 1, 2}, {100}, {200, 201, 202});
+    const auto plan = fr::AssignTargetSlots(order, 3);
+    const std::vector<fr::TargetSwap> expected {{0, 100, false, false}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.unfilled.empty());
+
+    // No primary candidate at all: nothing.
+    CHECK(fr::AssignTargetSlots(Order({}, {}, {0, 1, 2}, {}, {200, 201}), 3).swaps.empty());
+}
+
+TEST_CASE("AssignTargetSlots: the excluded slots nothing replaces are unfilled, stationary ones never") {
+    // No primary candidate and one still NPC: the first excluded slot takes it; the other two are unfilled
+    // (ascending), and the stationary slot is left as it is.
+    const auto order = Order({4, 1, 9}, {3}, {0}, {}, {200});
+    const auto plan = fr::AssignTargetSlots(order, 1);
+    const std::vector<fr::TargetSwap> expected {{4, 200, false, true}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.unfilled == std::vector<size_t> {1, 9});
+
+    // Nothing at all: every excluded slot is unfilled.
+    const auto none = fr::AssignTargetSlots(Order({4, 1, 9}, {3}, {0}, {}, {}), 1);
+    CHECK(none.swaps.empty());
+    CHECK(none.unfilled == std::vector<size_t> {1, 4, 9});
+
+    // An empty order: nothing.
+    const auto empty = fr::AssignTargetSlots(fr::TargetOrder {}, 5);
+    CHECK(empty.swaps.empty());
+    CHECK(empty.unfilled.empty());
+}
+
+TEST_CASE("TrimMoves: each dropped slot before the new end takes the next kept entry from the tail") {
+    // 10 entries, 3 dropped: the new end is 7; slot 1 takes 7, slot 4 takes 9 (8 is dropped), slot 8 is past it.
+    const std::vector<size_t> drops {1, 4, 8};
+    const std::vector<fr::PoolMove> moves {{7, 1}, {9, 4}};
+    CHECK(fr::TrimMoves(10, drops) == moves);
+
+    // The first three of five: slots 0 and 1 take 3 and 4.
+    const std::vector<size_t> front {0, 1, 2};
+    const std::vector<fr::PoolMove> fromTail {{3, 0}, {4, 1}};
+    CHECK(fr::TrimMoves(5, front) == fromTail);
+
+    // Only the tail, or nothing: no move.
+    const std::vector<size_t> tail {7, 8, 9};
+    CHECK(fr::TrimMoves(10, tail).empty());
+    CHECK(fr::TrimMoves(10, {}).empty());
+}
+
+TEST_CASE("ShuffleTargetOrder: one seeded stream through the five lists, the same for a seed and scene") {
+    const auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14}, {20, 21, 22});
+
+    auto a = canonical;
+    fr::ShuffleTargetOrder(1234, kScene, a);
+    CHECK(a == Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {11, 14, 12, 10, 13}, {20, 22, 21}));
+
+    // The scene's case does not matter.
+    auto upper = canonical;
+    fr::ShuffleTargetOrder(1234, Upper(kScene), upper);
+    CHECK(upper == a);
+
+    auto b = canonical;
+    fr::ShuffleTargetOrder(1235, kScene, b);
+    CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {13, 10, 14, 11, 12}, {20, 22, 21}));
+}
+
 TEST_CASE("PlanTargetSwaps replaces the share, keeps the size and repeats no actor") {
     const auto pool = Pool(40);
     const auto candidates = Candidates(60);
-    const auto plan = Plan(1234, kScene, pool, candidates, 0.25, kMissionBrick);
+    const auto plan = PlanCanonical(pool, candidates, 0.25);
 
     CHECK(plan.wanted == 10);
     CHECK(plan.replaceable == 40);
     CHECK(plan.eligible == 60);
-    REQUIRE(plan.swaps.size() == 10);
+    CHECK_FALSE(plan.capped);
+
+    // The first ten slots take the first ten candidates.
+    std::vector<fr::TargetSwap> expected;
+
+    for (size_t i = 0; i < 10; ++i)
+        expected.push_back({i, i, false, false});
+
+    CHECK(plan.swaps == expected);
 
     const auto after = Applied(pool, candidates, plan);
-    CHECK(after.size() == pool.size());
+    REQUIRE(after.size() == pool.size());
     CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == after.size());
 
-    std::set<size_t> slots;
-
-    for (size_t i = 0; i < plan.swaps.size(); ++i) {
-        slots.insert(plan.swaps[i].slot);
-
-        if (i > 0)
-            CHECK(plan.swaps[i - 1].slot < plan.swaps[i].slot);
-    }
-
-    CHECK(slots.size() == 10);
-
-    size_t changed = 0;
-
     for (size_t i = 0; i < after.size(); ++i)
-        changed += after[i] != pool[i].handle ? 1 : 0;
-
-    CHECK(changed == 10);
+        CHECK(after[i] == (i < 10 ? candidates[i].handle : pool[i].handle));
 }
 
 TEST_CASE("PlanTargetSwaps is deterministic and independent of candidate order") {
@@ -153,12 +309,7 @@ TEST_CASE("PlanTargetSwaps is deterministic and independent of candidate order")
     CHECK(a == c);
 
     // Scene case does not matter.
-    std::string upper(kScene);
-
-    for (char& ch : upper)
-        ch = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch);
-
-    const auto d = Applied(pool, candidates, Plan(7, upper, pool, candidates, 0.25, kMissionBrick));
+    const auto d = Applied(pool, candidates, Plan(7, Upper(kScene), pool, candidates, 0.25, kMissionBrick));
     CHECK(a == d);
 
     // Another seed or scene gives another pool.
@@ -258,8 +409,8 @@ TEST_CASE("PlanTargetSwaps leaves unreadable pool entries alone") {
         CHECK(swap.slot % 2 == 0);
 }
 
-TEST_CASE("PlanTargetSwaps prefers like for like") {
-    // 4 guards and 4 civilians in the pool; 4 guard and 4 civilian candidates.
+TEST_CASE("PlanTargetSwaps: a guard can take a civilian slot and a civilian a guard slot") {
+    // 4 guards (slots 0-3) and 4 civilians (slots 4-7) in the pool; guard and civilian candidates alternate.
     std::vector<fr::PoolEntry> pool;
 
     for (uint64_t i = 0; i < 8; ++i)
@@ -270,36 +421,32 @@ TEST_CASE("PlanTargetSwaps prefers like for like") {
     for (uint64_t i = 0; i < 8; ++i)
         candidates.push_back(Candidate(100 + i, i % 2 == 0 ? kGuard : kCivilian));
 
-    for (const int32_t seed : {1, 2, 3, 4, 5}) {
-        const auto plan = Plan(seed, kScene, pool, candidates, 1.0, kMissionBrick);
-        REQUIRE(plan.swaps.size() == 8);
+    // All wanted: slot i takes candidate i, whatever either kind.
+    const auto plan = PlanCanonical(pool, candidates, 1.0);
+    std::vector<fr::TargetSwap> expected;
 
-        for (const auto& swap : plan.swaps) {
-            CHECK(swap.sameKind);
-            CHECK(candidates[swap.candidate].kind == pool[swap.slot].kind);
-        }
-    }
+    for (size_t i = 0; i < 8; ++i)
+        expected.push_back({i, i, false, false});
 
-    // Only civilian candidates: guard slots still get one, marked cross kind.
+    CHECK(plan.swaps == expected);
+    CHECK(pool[1].kind == kGuard);
+    CHECK(candidates[1].kind == kCivilian); // a civilian in a guard's place
+    CHECK(pool[4].kind == kCivilian);
+    CHECK(candidates[4].kind == kGuard); // a guard in a civilian's place
+
+    // Only civilian candidates and half the pool wanted: the four guard slots, first in order, take them.
     std::vector<fr::TargetCandidate> civilians;
 
-    for (uint64_t i = 0; i < 8; ++i)
+    for (uint64_t i = 0; i < 4; ++i)
         civilians.push_back(Candidate(200 + i, kCivilian));
 
-    const auto plan = Plan(1, kScene, pool, civilians, 1.0, kMissionBrick);
-    REQUIRE(plan.swaps.size() == 8);
+    const auto half = PlanCanonical(pool, civilians, 0.5);
+    std::vector<fr::TargetSwap> onGuards;
 
-    for (const auto& swap : plan.swaps)
-        CHECK(swap.sameKind == (pool[swap.slot].kind == kCivilian));
+    for (size_t i = 0; i < 4; ++i)
+        onGuards.push_back({i, i, false, false});
 
-    // Unknown kinds never count as like for like.
-    auto unknownPool = pool;
-
-    for (auto& entry : unknownPool)
-        entry.kind = fr::kUnknownActorKind;
-
-    for (const auto& swap : Plan(1, kScene, unknownPool, candidates, 1.0, kMissionBrick).swaps)
-        CHECK_FALSE(swap.sameKind);
+    CHECK(half.swaps == onGuards);
 }
 
 TEST_CASE("PlanTargetSwaps with nothing to do") {
@@ -315,36 +462,11 @@ TEST_CASE("PlanTargetSwaps with nothing to do") {
     CHECK(plan.swaps.size() == 3);
 }
 
-TEST_CASE("DrawSwapShare: uniform over [0, 1], the same for a seed, spread across seeds") {
-    CHECK(fr::DrawSwapShare(1234, kScene) == fr::DrawSwapShare(1234, kScene));
-
-    double low = 1.0;
-    double high = 0.0;
-    double sum = 0.0;
-    std::set<double> distinct;
-    size_t buckets[10] = {};
-    constexpr int kSeeds = 5'000;
-
-    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
-        const double share = fr::DrawSwapShare(seed, kScene);
-        REQUIRE(share >= 0.0);
-        REQUIRE(share <= 1.0);
-        low = std::min(low, share);
-        high = std::max(high, share);
-        sum += share;
-        distinct.insert(share);
-        ++buckets[std::min<size_t>(9, static_cast<size_t>(share * 10.0))];
-    }
-
-    CHECK(low < 0.01);  // near none
-    CHECK(high > 0.99); // near all
-    CHECK(sum / kSeeds == doctest::Approx(0.5).epsilon(0.03));
-    CHECK(distinct.size() > kSeeds - 5);
-
-    for (const size_t count : buckets) {
-        CHECK(count > kSeeds / 10 * 8 / 10);
-        CHECK(count < kSeeds / 10 * 12 / 10);
-    }
+TEST_CASE("DrawSwapShare: the roll's top 53 bits over 2^53 - 1, the same for a seed and scene") {
+    CHECK(fr::DrawSwapShare(1234, kScene) == 7354479451562215.0 / 9007199254740991.0);
+    CHECK(fr::DrawSwapShare(77, kScene) == 2752697853088337.0 / 9007199254740991.0);
+    CHECK(fr::DrawSwapShare(1234, kScene) == fr::DrawSwapShare(1234, kScene, fr::kTargetPoolShareFeature));
+    CHECK(fr::DrawSwapShare(1234, Upper(kScene)) == fr::DrawSwapShare(1234, kScene));
 
     // The scene is part of the roll.
     CHECK(fr::DrawSwapShare(1234, kScene) !=
@@ -436,30 +558,112 @@ TEST_CASE("TargetSourceBricks: bricks of start-enabled pool actors, never the mi
     CHECK(fr::TargetSourceBricks(pool, kMissionBrick) == std::vector<uint64_t> {0x33, kSceneBrick});
 }
 
-TEST_CASE("PlanTargetSwaps takes candidates only from the pool actors' bricks") {
+TEST_CASE("PlanTargetSwaps: listed movers from any brick but the mission brick, others from the pool's bricks") {
     const auto pool = Pool(8);
-    auto candidates = Candidates(6);
-    candidates[1].brickRid = kMissionBrick; // a mission-brick actor
-    candidates[2].brickRid = 0x1234;        // the role brick
+    auto candidates = Candidates(6);        // every one a listed mover (Plan)
+    candidates[1].brickRid = kMissionBrick; // a mission-brick actor (a dedicated target)
+    candidates[2].brickRid = 0x1234;        // a brick no pool actor is in
+    candidates[3].brickRid = 0;             // an unknown brick
     const auto plan = Plan(1, kScene, pool, candidates, 1.0, kMissionBrick);
     CHECK(plan.sourceBricks == std::vector<uint64_t> {kSceneBrick});
     CHECK(plan.verdicts[1] == fr::CandidateReject::OtherBrick);
-    CHECK(plan.verdicts[2] == fr::CandidateReject::OtherBrick);
+    CHECK(plan.verdicts[2] == fr::CandidateReject::None);
+    CHECK(plan.verdicts[3] == fr::CandidateReject::OtherBrick);
+    CHECK(plan.moverBricks == std::vector<uint64_t> {0x1234});
+    CHECK(plan.addedByTable == 1);
     CHECK(plan.eligible == 4);
 
-    for (const auto& swap : plan.swaps)
-        CHECK(candidates[swap.candidate].brickRid == kSceneBrick);
+    for (const auto& swap : plan.swaps) {
+        CHECK(candidates[swap.candidate].brickRid != kMissionBrick);
+        CHECK(candidates[swap.candidate].brickRid != 0);
+    }
 
-    // No start-enabled pool actor outside the mission brick: nothing is swapped.
+    // No start-enabled pool actor outside the mission brick: only listed movers, from wherever they are.
     auto dedicated = pool;
 
     for (auto& entry : dedicated)
         entry.brickRid = kMissionBrick;
 
-    const auto none = Plan(1, kScene, dedicated, candidates, 1.0, kMissionBrick);
+    const auto listed = Plan(1, kScene, dedicated, candidates, 1.0, kMissionBrick);
+    CHECK(listed.sourceBricks.empty());
+    CHECK(listed.moverBricks == std::vector<uint64_t> {kSceneBrick, 0x1234});
+    CHECK(listed.addedByTable == 4);
+    CHECK(listed.eligible == 4);
+    CHECK(listed.swaps.size() == 4);
+
+    // ... and without a mover table nothing at all, guards included.
+    const auto none = fr::PlanTargetSwaps(1, kScene, dedicated, candidates, 1.0, kMissionBrick, nullptr, true);
     CHECK(none.sourceBricks.empty());
+    CHECK(none.moverBricks.empty());
+    CHECK(none.addedByTable == 0);
     CHECK(none.eligible == 0);
     CHECK(none.swaps.empty());
+    CHECK(none.rejected.at(fr::CandidateReject::OtherBrick) == 6);
+}
+
+TEST_CASE("PlanTargetSwaps: in a brick no pool actor is in, only a listed mover the other rules let through") {
+    // A layer's own brick (the full Bad Boy's mission_caipirinha, The Entertainer's): the pool names none of its NPCs.
+    constexpr uint64_t kLayerBrick = 0x5246;
+    const auto pool = Pool(8);
+    std::vector<fr::TargetCandidate> c {
+        Candidate(1001, kCivilian), // 0: listed civilian mover
+        Candidate(1002, kCivilian), // 1: unlisted civilian
+        Candidate(1003, kCivilian), // 2: listed, but never a target here
+        Candidate(1004, kGuard),    // 3: listed guard
+        Candidate(1005, kGuard),    // 4: unlisted guard
+        Candidate(1006, kCivilian), // 5: listed, start disabled
+        Candidate(1007, kCivilian), // 6: listed, a crowd character
+        Candidate(1008, kCivilian), // 7: listed, a supplier
+        Candidate(1009, kCivilian), // 8: listed, shares its repository id with a pool entry
+        Candidate(1010, kCivilian), // 9: listed civilian mover of the pool's brick
+    };
+
+    for (size_t i = 0; i < 9; ++i)
+        c[i].brickRid = kLayerBrick;
+
+    c[5].startEnabled = false;
+    c[6].crowd = true;
+    c[7].role = "supplier";
+    c[8].repo = Repo(5); // pool entry 5's id
+    std::set<fr::Guid> movers;
+
+    for (const size_t i : {0, 2, 3, 5, 6, 7, 8, 9})
+        movers.insert(*c[i].repo);
+
+    const std::set<fr::Guid> excluded {*c[2].repo};
+    using R = fr::CandidateReject;
+
+    const auto plan = fr::PlanTargetSwaps(3, kScene, pool, c, 1.0, kMissionBrick, &movers, true, &excluded);
+    const std::vector<R> expected {R::None,          R::OtherBrick, R::Excluded,  R::None,         R::OtherBrick,
+                                   R::StartDisabled, R::Crowd,      R::RoleActor, R::SharedRepoId, R::None};
+    CHECK(plan.verdicts == expected);
+    CHECK(plan.sourceBricks == std::vector<uint64_t> {kSceneBrick});
+    CHECK(plan.moverBricks == std::vector<uint64_t> {kLayerBrick});
+    CHECK(plan.addedByTable == 2); // the listed civilian and the listed guard of the layer's brick
+    CHECK(plan.eligible == 3);
+    CHECK(plan.eligibleGuards == 1);
+
+    std::set<size_t> used;
+
+    for (const auto& swap : plan.swaps)
+        used.insert(swap.candidate);
+
+    CHECK(used.contains(0));
+    CHECK(used.contains(3));
+
+    // The same guard unlisted in the pool's brick is eligible (target_pool_any_guard); in the layer's it is not.
+    auto inPoolBrick = c;
+    inPoolBrick[4].brickRid = kSceneBrick;
+    const auto there = fr::PlanTargetSwaps(3, kScene, pool, inPoolBrick, 1.0, kMissionBrick, &movers, true, &excluded);
+    CHECK(there.verdicts[4] == R::None);
+    CHECK(there.eligibleGuards == 2);
+    CHECK(there.addedByTable == 2);
+
+    // Setting off: the listed guard still joins, from the layer's brick too.
+    const auto off = fr::PlanTargetSwaps(3, kScene, pool, c, 1.0, kMissionBrick, &movers, false, &excluded);
+    CHECK(off.verdicts[3] == R::None);
+    CHECK(off.verdicts[4] == R::OtherBrick);
+    CHECK(off.addedByTable == 2);
 }
 
 TEST_CASE("PlanTargetSwaps breaks sort ties by repository id") {
@@ -474,19 +678,28 @@ TEST_CASE("PlanTargetSwaps breaks sort ties by repository id") {
     const std::vector<fr::TargetCandidate> ab {a, b};
     const std::vector<fr::TargetCandidate> ba {b, a};
 
-    for (const int32_t seed : {1, 2, 3, 4, 5, 6}) {
-        const auto x = Applied(pool, ab, Plan(seed, kScene, pool, ab, 0.25, kMissionBrick));
-        const auto y = Applied(pool, ba, Plan(seed, kScene, pool, ba, 0.25, kMissionBrick));
-        CHECK(x == y);
-    }
+    // One wanted: the smaller repository id comes first, in either input order.
+    const auto x = PlanCanonical(pool, ab, 0.25);
+    const auto y = PlanCanonical(pool, ba, 0.25);
+    REQUIRE(x.swaps.size() == 1);
+    REQUIRE(y.swaps.size() == 1);
+    CHECK(ab[x.swaps[0].candidate].handle == 3002);
+    CHECK(ba[y.swaps[0].candidate].handle == 3002);
+
+    // Drawn: the same actors in the same slots.
+    CHECK(Applied(pool, ab, Plan(1, kScene, pool, ab, 0.25, kMissionBrick)) ==
+          Applied(pool, ba, Plan(1, kScene, pool, ba, 0.25, kMissionBrick)));
 }
 
 TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     const auto pool = Pool(40);
     const auto candidates = Candidates(60);
 
-    // Every third candidate is in the table, plus ids of actors not in this load.
-    std::set<fr::Guid> movers {Repo(77'777), Repo(88'888)};
+    // Every third candidate (the guards) is in the table, plus ids of actors not in this load (and the pool's own
+    // movers). The 40 unlisted civilians are still NPCs: no pool entry is stationary, so none is used.
+    std::set<fr::Guid> movers = PoolRepos(pool);
+    movers.insert(Repo(77'777));
+    movers.insert(Repo(88'888));
 
     for (size_t i = 0; i < candidates.size(); i += 3)
         movers.insert(*candidates[i].repo);
@@ -494,11 +707,16 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     const auto plan = fr::PlanTargetSwaps(3, kScene, pool, candidates, 0.25, kMissionBrick, &movers);
     CHECK(plan.moverTable);
     CHECK(plan.eligible == 20);
-    CHECK(plan.rejected.at(fr::CandidateReject::NotAMover) == 40);
+    CHECK(plan.stillEligible == 40);
+    CHECK(plan.rejected.empty());
     REQUIRE(plan.swaps.size() == 10);
+    CHECK(plan.stillSwaps == 0);
+    CHECK(plan.filled == 0);
 
-    for (size_t i = 0; i < candidates.size(); ++i)
-        CHECK((plan.verdicts[i] == fr::CandidateReject::None) == movers.contains(*candidates[i].repo));
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const bool listed = movers.contains(*candidates[i].repo);
+        CHECK(plan.verdicts[i] == (listed ? fr::CandidateReject::None : fr::CandidateReject::Still));
+    }
 
     for (const auto& swap : plan.swaps)
         CHECK(movers.contains(*candidates[swap.candidate].repo));
@@ -509,12 +727,20 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     CHECK(fr::PlanTargetSwaps(3, kScene, pool, crowd, 0.25, kMissionBrick, &movers).verdicts[0] ==
           fr::CandidateReject::Crowd);
 
-    // An empty table: nothing is eligible.
+    // An empty table: nothing is eligible, and every pool entry (the guards too, any guard off) is stationary, so
+    // all 40 take the 40 still NPCs (30 of them beyond the share of 10).
     const std::set<fr::Guid> none;
     const auto empty = fr::PlanTargetSwaps(3, kScene, pool, candidates, 0.25, kMissionBrick, &none);
     CHECK(empty.moverTable);
     CHECK(empty.eligible == 0);
-    CHECK(empty.swaps.empty());
+    CHECK(empty.stillEligible == 40);
+    CHECK(empty.rejected.at(fr::CandidateReject::NotAMover) == 20); // the unlisted guards
+    CHECK(empty.stationaryInPool == 40);
+    CHECK(empty.stationaryReplaced == 40);
+    CHECK(empty.swaps.size() == 40);
+    CHECK(empty.stillSwaps == 40);
+    CHECK(empty.filled == 30);
+    CHECK(empty.drops.empty());
 }
 
 TEST_CASE("PlanTargetSwaps swaps nothing in a scene without a mover table") {
@@ -534,7 +760,7 @@ TEST_CASE("PlanTargetSwaps swaps nothing in a scene without a mover table") {
 TEST_CASE("PlanTargetSwaps with a mover table is deterministic and independent of candidate order") {
     const auto pool = Pool(40);
     const auto candidates = Candidates(60);
-    std::set<fr::Guid> movers;
+    std::set<fr::Guid> movers = PoolRepos(pool);
 
     for (size_t i = 0; i < candidates.size(); i += 2)
         movers.insert(*candidates[i].repo);
@@ -575,7 +801,7 @@ TEST_CASE("KnownMovers reads the mover table") {
     CHECK_FALSE(fr::KnownMovers("assembly:/_pro/scenes/missions/ancestral/scene_ancestral_hot_bridge.entity"));
 }
 
-// --- target_pool_any_guard: guards without a table, civilian movers from it, two tiers ---
+// --- target_pool_any_guard: guards without a table, listed movers from it, one share ---
 
 namespace {
 
@@ -592,9 +818,17 @@ std::set<fr::Guid> CivilianMoversOf(std::span<const fr::TargetCandidate> candida
 }
 
 fr::TargetPoolPlan PlanAnyGuard(int32_t seed, std::span<const fr::PoolEntry> pool,
-                                std::span<const fr::TargetCandidate> candidates, double share, double guardShare,
+                                std::span<const fr::TargetCandidate> candidates, double share,
                                 const std::set<fr::Guid>* movers) {
-    return fr::PlanTargetSwaps(seed, kScene, pool, candidates, share, kMissionBrick, movers, true, guardShare);
+    return fr::PlanTargetSwaps(seed, kScene, pool, candidates, share, kMissionBrick, movers, true);
+}
+
+// The same without a draw.
+fr::TargetPoolPlan PlanAnyGuardCanonical(std::span<const fr::PoolEntry> pool,
+                                         std::span<const fr::TargetCandidate> candidates, double share,
+                                         const std::set<fr::Guid>* movers, const std::set<fr::Guid>* excluded = nullptr,
+                                         bool trim = true) {
+    return fr::PlanTargetSwapsWithDraw(kNoDraw, pool, candidates, share, kMissionBrick, movers, true, excluded, trim);
 }
 
 } // namespace
@@ -603,7 +837,7 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
     const auto pool = Pool(8);
     std::vector<fr::TargetCandidate> c {
         Candidate(1001, kGuard),    // 0: guard, not in the table
-        Candidate(1002, kCivilian), // 1: stationary civilian (not in the table)
+        Candidate(1002, kCivilian), // 1: stationary civilian (not in the table): a still NPC
         Candidate(1003, kGuard),    // 2: crowd guard
         Candidate(1004, kCivilian), // 3: civilian mover
         Candidate(1005, kGuard),    // 4: start-disabled guard
@@ -617,147 +851,122 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
     c[6].brickRid = 0x55;
     const std::set<fr::Guid> movers {*c[3].repo, *c[7].repo};
 
-    const auto plan = PlanAnyGuard(5, pool, c, 0.5, 0.5, &movers);
-    CHECK(plan.anyGuard);
+    const auto plan = PlanAnyGuard(5, pool, c, 0.5, &movers);
     CHECK(plan.verdicts[0] == fr::CandidateReject::None);
-    CHECK(plan.tiers[0] == fr::CandidateTier::Guard);
-    CHECK(plan.verdicts[1] == fr::CandidateReject::NotAMover);
-    CHECK(plan.tiers[1] == fr::CandidateTier::None);
+    CHECK(plan.verdicts[1] == fr::CandidateReject::Still);
     CHECK(plan.verdicts[2] == fr::CandidateReject::Crowd);
     CHECK(plan.verdicts[3] == fr::CandidateReject::None);
-    CHECK(plan.tiers[3] == fr::CandidateTier::Mover);
     CHECK(plan.verdicts[4] == fr::CandidateReject::StartDisabled);
     CHECK(plan.verdicts[5] == fr::CandidateReject::RoleActor);
     CHECK(plan.verdicts[6] == fr::CandidateReject::OtherBrick);
-    CHECK(plan.tiers[7] == fr::CandidateTier::Guard); // a guard is a guard, listed or not
+    CHECK(plan.verdicts[7] == fr::CandidateReject::None);
     CHECK(plan.eligibleGuards == 2);
-    CHECK(plan.eligibleMovers == 1);
     CHECK(plan.eligible == 3);
+    CHECK(plan.stillEligible == 1);
 
-    // Setting off: the old rule, table only (the listed guard as a mover, the other guard out).
-    const auto off = fr::PlanTargetSwaps(5, kScene, pool, c, 0.5, kMissionBrick, &movers, false, 0.5);
-    CHECK_FALSE(off.anyGuard);
+    // Setting off: table only (the listed guard in, the unlisted one out).
+    const auto off = fr::PlanTargetSwaps(5, kScene, pool, c, 0.5, kMissionBrick, &movers, false);
     CHECK(off.verdicts[0] == fr::CandidateReject::NotAMover);
-    CHECK(off.verdicts[1] == fr::CandidateReject::NotAMover);
-    CHECK(off.tiers[3] == fr::CandidateTier::Mover);
-    CHECK(off.tiers[7] == fr::CandidateTier::Mover);
-    CHECK(off.eligibleGuards == 0);
-    CHECK(off.eligibleMovers == 2);
+    CHECK(off.verdicts[1] == fr::CandidateReject::Still);
+    CHECK(off.verdicts[3] == fr::CandidateReject::None);
+    CHECK(off.verdicts[7] == fr::CandidateReject::None);
+    CHECK(off.eligibleGuards == 1);
+    CHECK(off.eligible == 2);
 }
 
-TEST_CASE("any guard off is the old single-tier plan") {
+TEST_CASE("any guard only adds unlisted guards: with every actor listed, on and off plan alike") {
     const auto pool = Pool(40);
     const auto candidates = Candidates(60);
-    std::set<fr::Guid> movers;
+    const auto movers = AllListed(pool, candidates);
 
-    for (size_t i = 0; i < candidates.size(); i += 2)
-        movers.insert(*candidates[i].repo);
-
-    for (const int32_t seed : {1, 2, 3, 4, 5}) {
-        const auto old = fr::PlanTargetSwaps(seed, kScene, pool, candidates, 0.25, kMissionBrick, &movers);
-        const auto off = fr::PlanTargetSwaps(seed, kScene, pool, candidates, 0.25, kMissionBrick, &movers, false, 1.0);
-        CHECK(Applied(pool, candidates, old) == Applied(pool, candidates, off));
-        CHECK(off.wanted == 10);
-        CHECK(off.guardWanted == 0);
-        CHECK(off.guardSwapped == 0);
-        CHECK(off.guardRemaining == 0);
-        CHECK(off.moverSwapped == off.swaps.size());
-
-        for (const auto& swap : off.swaps)
-            CHECK(swap.tier == fr::CandidateTier::Mover);
-    }
+    const auto on = PlanAnyGuard(1, pool, candidates, 0.25, &movers);
+    const auto off = fr::PlanTargetSwaps(1, kScene, pool, candidates, 0.25, kMissionBrick, &movers, false);
+    CHECK(on.swaps == off.swaps);
+    CHECK(off.wanted == 10);
+    CHECK(off.swaps.size() == 10);
+    CHECK(off.eligibleGuards == 20);
 
     // No table and the setting off: nothing.
-    const auto none = fr::PlanTargetSwaps(3, kScene, pool, candidates, 1.0, kMissionBrick, nullptr, false, 1.0);
+    const auto none = fr::PlanTargetSwaps(3, kScene, pool, candidates, 1.0, kMissionBrick, nullptr, false);
     CHECK(none.eligible == 0);
     CHECK(none.swaps.empty());
 }
 
-TEST_CASE("any guard: a scene without a mover table gets guards only (tier 2 only)") {
+TEST_CASE("any guard: a scene without a mover table gets guards only, onto any slot") {
     const auto pool = Pool(40);             // 10 guard slots, 30 civilian
-    const auto candidates = Candidates(60); // 20 guards, 40 civilians
+    const auto candidates = Candidates(60); // 20 guards (every third), 40 civilians
 
-    const auto plan = PlanAnyGuard(3, pool, candidates, 1.0, 1.0, nullptr);
+    const auto plan = PlanAnyGuardCanonical(pool, candidates, 1.0, nullptr);
     CHECK_FALSE(plan.moverTable);
+    CHECK(plan.eligible == 20);
     CHECK(plan.eligibleGuards == 20);
-    CHECK(plan.eligibleMovers == 0);
+    CHECK(plan.stillEligible == 0); // no table: no still NPC either
     CHECK(plan.rejected.at(fr::CandidateReject::NotAMover) == 40);
-    CHECK(plan.moverWanted == 30);
-    CHECK(plan.moverSwapped == 0);
-    CHECK(plan.guardRemaining == 40);
-    CHECK(plan.guardWanted == 40);
-    // No civilian mover anywhere: guards may take civilian slots too, capped by the 20 guards.
-    CHECK(plan.guardSwapped == 20);
+    CHECK(plan.wanted == 40);
     CHECK(plan.capped);
+    CHECK(plan.stationaryInPool == 0); // no table: no civilian is known to stand still
 
-    size_t onGuardSlots = 0;
+    // Slot i takes the i-th guard (candidate 3i): 15 of the 20 slots are civilians'.
+    std::vector<fr::TargetSwap> expected;
+    size_t onCivilianSlots = 0;
 
-    for (const auto& swap : plan.swaps) {
-        CHECK(swap.tier == fr::CandidateTier::Guard);
-        CHECK(candidates[swap.candidate].kind == kGuard);
-        onGuardSlots += pool[swap.slot].kind == kGuard ? 1 : 0;
+    for (size_t i = 0; i < 20; ++i) {
+        expected.push_back({i, 3 * i, false, false});
+        onCivilianSlots += pool[i].kind == kCivilian ? 1 : 0;
     }
 
-    // Guard slots first.
-    CHECK(onGuardSlots == 10);
+    CHECK(plan.swaps == expected);
+    CHECK(onCivilianSlots == 15);
 }
 
-TEST_CASE("any guard: tier 1 civilian movers on civilian slots, tier 2 guards on what is left") {
+TEST_CASE("one share drives the total swaps, guards and civilians from one set") {
     const auto pool = Pool(40);             // 10 guard slots, 30 civilian
     const auto candidates = Candidates(60); // 20 guards, 40 civilians
-    const auto movers = CivilianMoversOf(candidates);
+    // The civilian candidates and every pool entry listed: nothing stationary; the guards join as guards.
+    auto movers = CivilianMoversOf(candidates);
+    const auto repos = PoolRepos(pool);
+    movers.insert(repos.begin(), repos.end());
 
-    for (const int32_t seed : {1, 2, 3, 4, 5, 6, 7, 8}) {
-        for (const double share : {0.0, 0.3, 1.0}) {
-            for (const double guardShare : {0.0, 0.5, 1.0}) {
-                CAPTURE(seed);
-                CAPTURE(share);
-                CAPTURE(guardShare);
-                const auto plan = PlanAnyGuard(seed, pool, candidates, share, guardShare, &movers);
-                CHECK(plan.eligibleMovers == 40);
-                CHECK(plan.eligibleGuards == 20);
-                CHECK(plan.moverSlots == 30);
-                CHECK(plan.moverWanted == fr::TargetSwapCount(30, share));
-                CHECK(plan.moverSwapped == plan.moverWanted);
-                CHECK(plan.guardRemaining == 40 - plan.moverSwapped);
-                CHECK(plan.guardWanted == fr::TargetSwapCount(plan.guardRemaining, guardShare));
-                // Civilian movers exist: guards keep to the 10 guard slots.
-                CHECK(plan.guardSwapped == std::min<size_t>(plan.guardWanted, 10));
-                CHECK(plan.swaps.size() == plan.moverSwapped + plan.guardSwapped);
+    // (share, wanted)
+    constexpr std::pair<double, size_t> kShares[] = {{0.0, 0}, {0.3, 12}, {0.5, 20}, {1.0, 40}};
 
-                std::set<size_t> slots;
-                std::set<size_t> actors;
+    for (const auto& row : kShares) {
+        CAPTURE(row.first);
+        const size_t wanted = row.second;
+        const auto plan = PlanAnyGuard(1, pool, candidates, row.first, &movers);
+        CHECK(plan.eligible == 60);
+        CHECK(plan.eligibleGuards == 20);
+        CHECK(plan.stationaryInPool == 0);
+        CHECK(plan.wanted == wanted);
+        CHECK(plan.swaps.size() == wanted);
+        CHECK(plan.filled == 0);
+        CHECK_FALSE(plan.capped);
 
-                for (const auto& swap : plan.swaps) {
-                    CHECK(slots.insert(swap.slot).second); // tier 2 only uses slots tier 1 left
-                    CHECK(actors.insert(swap.candidate).second);
-                    CHECK(swap.sameKind); // never a guard on a civilian slot here
+        std::set<size_t> slots;
+        std::set<size_t> actors;
 
-                    if (swap.tier == fr::CandidateTier::Mover) {
-                        CHECK(pool[swap.slot].kind == kCivilian);
-                        CHECK(candidates[swap.candidate].kind == kCivilian);
-                    }
-                    else {
-                        CHECK(swap.tier == fr::CandidateTier::Guard);
-                        CHECK(pool[swap.slot].kind == kGuard);
-                        CHECK(candidates[swap.candidate].kind == kGuard);
-                    }
-                }
-            }
+        for (const auto& swap : plan.swaps) {
+            CHECK(slots.insert(swap.slot).second);
+            CHECK(actors.insert(swap.candidate).second);
+            CHECK_FALSE(swap.fill);
         }
+
+        const auto after = Applied(pool, candidates, plan);
+        CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == after.size()); // no actor twice
     }
 
-    // Few civilian movers: tier 1 is capped and the civilian slots it could not fill stay untouched.
-    const std::set<fr::Guid> few {*candidates[1].repo, *candidates[2].repo};
-    const auto plan = PlanAnyGuard(9, pool, candidates, 1.0, 1.0, &few);
-    CHECK(plan.moverWanted == 30);
-    CHECK(plan.moverSwapped == 2);
-    CHECK(plan.guardRemaining == 38);
-    CHECK(plan.guardSwapped == 10);
-    CHECK(plan.capped);
+    // Without a draw, half the pool: slot i takes candidate i, guards (every third) and civilians alike.
+    const auto half = PlanAnyGuardCanonical(pool, candidates, 0.5, &movers);
+    std::vector<fr::TargetSwap> expected;
+    size_t guards = 0;
 
-    for (const auto& swap : plan.swaps)
-        CHECK((pool[swap.slot].kind == kGuard) == (swap.tier == fr::CandidateTier::Guard));
+    for (size_t i = 0; i < 20; ++i) {
+        expected.push_back({i, i, false, false});
+        guards += candidates[i].kind == kGuard ? 1 : 0;
+    }
+
+    CHECK(half.swaps == expected);
+    CHECK(guards == 7);
 }
 
 TEST_CASE("any guard: deterministic and independent of candidate order") {
@@ -771,45 +980,13 @@ TEST_CASE("any guard: deterministic and independent of candidate order") {
     }
 
     const auto run = [&](const std::vector<fr::TargetCandidate>& c, int32_t seed) {
-        return Applied(pool, c, PlanAnyGuard(seed, pool, c, 0.4, 0.6, &movers));
+        return Applied(pool, c, PlanAnyGuard(seed, pool, c, 0.4, &movers));
     };
 
     const auto a = run(candidates, 11);
     CHECK(a == run(candidates, 11));
     CHECK(a == run({candidates.rbegin(), candidates.rend()}, 11));
     CHECK(a != run(candidates, 12));
-}
-
-TEST_CASE("DrawSwapShare: the guard share is a second, independent draw") {
-    CHECK(fr::DrawSwapShare(1234, kScene, fr::kTargetPoolGuardShareFeature) ==
-          fr::DrawSwapShare(1234, kScene, fr::kTargetPoolGuardShareFeature));
-    CHECK(fr::DrawSwapShare(1234, kScene) == fr::DrawSwapShare(1234, kScene, fr::kTargetPoolShareFeature));
-
-    constexpr int kSeeds = 4000;
-    double sumA = 0, sumB = 0, sumAA = 0, sumBB = 0, sumAB = 0;
-    int same = 0;
-
-    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
-        const double a = fr::DrawSwapShare(seed, kScene);
-        const double b = fr::DrawSwapShare(seed, kScene, fr::kTargetPoolGuardShareFeature);
-        CHECK(b >= 0.0);
-        CHECK(b <= 1.0);
-        same += a == b ? 1 : 0;
-        sumA += a;
-        sumB += b;
-        sumAA += a * a;
-        sumBB += b * b;
-        sumAB += a * b;
-    }
-
-    const double n = kSeeds;
-    const double cov = sumAB / n - (sumA / n) * (sumB / n);
-    const double varA = sumAA / n - (sumA / n) * (sumA / n);
-    const double varB = sumBB / n - (sumB / n) * (sumB / n);
-    const double r = cov / std::sqrt(varA * varB);
-    CHECK(same == 0);
-    CHECK(std::abs(r) < 0.06);
-    CHECK(std::abs(sumB / n - 0.5) < 0.03);
 }
 
 TEST_CASE("Mover table tiers: good movers and plain movers") {
@@ -836,83 +1013,119 @@ TEST_CASE("Mover table tiers: good movers and plain movers") {
     CHECK_FALSE(fr::SceneMovers("assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_bridge.entity"));
 }
 
-TEST_CASE("excluded actors: never a candidate, and replaced when already in the pool") {
+TEST_CASE("excluded actors: never a candidate, swapped first, and dropped when nothing is left") {
     const auto pool = Pool(40);             // 10 guard slots, 30 civilian
     const auto candidates = Candidates(60); // 20 guards, 40 civilians
-    const auto movers = CivilianMoversOf(candidates);
+    // Every pool entry listed too: nothing stationary.
+    auto movers = CivilianMoversOf(candidates);
+    const auto repos = PoolRepos(pool);
+    movers.insert(repos.begin(), repos.end());
 
     // Null or empty: exactly the plan without exclusions.
     const std::set<fr::Guid> none;
-
-    for (const int32_t seed : {1, 2, 3}) {
-        const auto plain = PlanAnyGuard(seed, pool, candidates, 0.3, 0.4, &movers);
-        const auto empty =
-            fr::PlanTargetSwaps(seed, kScene, pool, candidates, 0.3, kMissionBrick, &movers, true, 0.4, &none);
-        CHECK(Applied(pool, candidates, plain) == Applied(pool, candidates, empty));
-        CHECK(empty.excludedInPool == 0);
-        CHECK(empty.excludedForced == 0);
-    }
+    const auto plain = PlanAnyGuard(1, pool, candidates, 0.3, &movers);
+    const auto empty = fr::PlanTargetSwaps(1, kScene, pool, candidates, 0.3, kMissionBrick, &movers, true, &none);
+    CHECK(plain.swaps == empty.swaps);
+    CHECK(empty.excludedInPool == 0);
+    CHECK(empty.excludedReplaced == 0);
 
     // Pool entries 0 (a guard) and 1 (a civilian), and two candidates (a guard and a civilian).
     const std::set<fr::Guid> excluded {*pool[0].repo, *pool[1].repo, *candidates[0].repo, *candidates[1].repo};
 
-    for (const int32_t seed : {1, 2, 3, 4, 5, 6, 7, 8}) {
-        for (const double share : {0.0, 0.5}) {
-            CAPTURE(seed);
-            CAPTURE(share);
-            const auto plan = fr::PlanTargetSwaps(seed, kScene, pool, candidates, share, kMissionBrick, &movers, true,
-                                                  share, &excluded);
-            CHECK(plan.verdicts[0] == fr::CandidateReject::Excluded);
-            CHECK(plan.verdicts[1] == fr::CandidateReject::Excluded);
-            CHECK(plan.rejected.at(fr::CandidateReject::Excluded) == 2);
-            CHECK(plan.excludedInPool == 2);
-            CHECK(plan.excludedKept == 0);
-
-            const auto after = Applied(pool, candidates, plan);
-            CHECK(after.size() == pool.size());
-            CHECK(after[0] != pool[0].handle);
-            CHECK(after[1] != pool[1].handle);
-            CHECK(std::find(after.begin(), after.end(), candidates[0].handle) == after.end());
-            CHECK(std::find(after.begin(), after.end(), candidates[1].handle) == after.end());
-
-            const std::set<uint64_t> distinct(after.begin(), after.end());
-            CHECK(distinct.size() == after.size()); // no actor twice
-
-            std::set<size_t> slots;
-
-            for (const auto& swap : plan.swaps)
-                CHECK(slots.insert(swap.slot).second);
-
-            if (share == 0.0) {
-                CHECK(plan.wanted == 0);
-                CHECK(plan.excludedForced == 2);
-                CHECK(plan.swaps.size() == 2);
-            }
-
-            // Like for like first: the guard slot gets a guard, the civilian slot a civilian.
-            for (const auto& swap : plan.swaps) {
-                if (swap.slot <= 1)
-                    CHECK(swap.sameKind);
-            }
-        }
+    SUBCASE("beyond the share: share 0 swaps the two excluded slots only") {
+        const auto plan = PlanAnyGuardCanonical(pool, candidates, 0.0, &movers, &excluded);
+        CHECK(plan.verdicts[0] == fr::CandidateReject::Excluded);
+        CHECK(plan.verdicts[1] == fr::CandidateReject::Excluded);
+        CHECK(plan.rejected.at(fr::CandidateReject::Excluded) == 2);
+        CHECK(plan.wanted == 0);
+        // The first eligible candidates are 2 and 3.
+        const std::vector<fr::TargetSwap> expected {{0, 2, true, false}, {1, 3, true, false}};
+        CHECK(plan.swaps == expected);
+        CHECK(plan.filled == 2);
+        CHECK(plan.excludedInPool == 2);
+        CHECK(plan.excludedReplaced == 2);
+        CHECK(plan.excludedDropped == 0);
+        CHECK(plan.excludedKept == 0);
+        CHECK(plan.drops.empty());
+        CHECK(plan.length == 40);
     }
 
-    // No eligible actor left: the second excluded entry stays, counted as kept.
-    const std::vector<fr::TargetCandidate> one {Candidate(1001, kGuard)};
-    const std::set<fr::Guid> both {*pool[0].repo, *pool[4].repo}; // two guard slots
-    const auto capped = fr::PlanTargetSwaps(3, kScene, pool, one, 0.0, kMissionBrick, nullptr, true, 0.0, &both);
-    CHECK(capped.excludedInPool == 2);
-    CHECK(capped.excludedForced == 1);
-    CHECK(capped.excludedKept == 1);
+    SUBCASE("within the share: they count toward it") {
+        const auto plan = PlanAnyGuardCanonical(pool, candidates, 0.5, &movers, &excluded);
+        CHECK(plan.wanted == 20);
+        std::vector<fr::TargetSwap> expected;
 
-    // An unreadable (unreplaceable) excluded entry is kept.
-    auto fixed = Pool(8);
-    fixed[0].replaceable = false;
-    const std::set<fr::Guid> first {*fixed[0].repo};
-    const auto kept = fr::PlanTargetSwaps(3, kScene, fixed, candidates, 0.0, kMissionBrick, &movers, true, 0.0, &first);
-    CHECK(kept.excludedInPool == 1);
-    CHECK(kept.excludedKept == 1);
-    CHECK(kept.swaps.empty());
+        for (size_t i = 0; i < 20; ++i)
+            expected.push_back({i, i + 2, false, false});
+
+        CHECK(plan.swaps == expected);
+        CHECK(plan.filled == 0);
+        CHECK(plan.excludedReplaced == 2);
+    }
+
+    SUBCASE("drawn: the excluded entries are replaced, the excluded candidates never come in") {
+        const auto plan =
+            fr::PlanTargetSwaps(1, kScene, pool, candidates, 0.5, kMissionBrick, &movers, true, &excluded);
+        CHECK(plan.swaps.size() == 20);
+        CHECK(plan.excludedReplaced == 2);
+
+        const auto after = Applied(pool, candidates, plan);
+        REQUIRE(after.size() == pool.size());
+        CHECK(after[0] != pool[0].handle);
+        CHECK(after[1] != pool[1].handle);
+        CHECK(std::find(after.begin(), after.end(), candidates[0].handle) == after.end());
+        CHECK(std::find(after.begin(), after.end(), candidates[1].handle) == after.end());
+        CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == after.size()); // no actor twice
+    }
+
+    SUBCASE("no actor left: the excluded entry is dropped, below any length") {
+        // Two excluded guard slots (0 and 4) and one eligible guard: slot 0 takes it, slot 4 is dropped and the
+        // last entry moves into it.
+        const std::vector<fr::TargetCandidate> one {Candidate(1001, kGuard)};
+        const std::set<fr::Guid> both {*pool[0].repo, *pool[4].repo};
+        const auto plan = PlanAnyGuardCanonical(pool, one, 0.0, nullptr, &both);
+        const std::vector<fr::TargetSwap> swaps {{0, 0, true, false}};
+        CHECK(plan.swaps == swaps);
+        CHECK(plan.excludedInPool == 2);
+        CHECK(plan.excludedReplaced == 1);
+        CHECK(plan.excludedDropped == 1);
+        CHECK(plan.excludedKept == 0);
+        CHECK(plan.drops == std::vector<size_t> {4});
+        const std::vector<fr::PoolMove> moves {{39, 4}};
+        CHECK(plan.moves == moves);
+        CHECK(plan.length == 39);
+
+        const auto after = Applied(pool, one, plan);
+        REQUIRE(after.size() == 39);
+        CHECK(after[0] == 1001);
+        CHECK(after[4] == pool[39].handle);
+        CHECK(std::find(after.begin(), after.end(), pool[4].handle) == after.end());
+
+        // Without the trim (the pool cannot be shortened) it stays, counted as kept.
+        const auto kept = PlanAnyGuardCanonical(pool, one, 0.0, nullptr, &both, false);
+        CHECK(kept.swaps == swaps);
+        CHECK(kept.excludedDropped == 0);
+        CHECK(kept.excludedKept == 1);
+        CHECK(kept.drops.empty());
+        CHECK(kept.moves.empty());
+        CHECK(kept.length == 40);
+    }
+
+    SUBCASE("an unreadable (unreplaceable) excluded entry is dropped too") {
+        auto fixed = Pool(8);
+        fixed[0].replaceable = false;
+        const std::set<fr::Guid> first {*fixed[0].repo};
+        // (Its entries' ids are the bigger pool's, listed: nothing stationary.)
+        const auto plan = fr::PlanTargetSwaps(3, kScene, fixed, candidates, 0.0, kMissionBrick, &movers, true, &first);
+        CHECK(plan.excludedInPool == 1);
+        CHECK(plan.swaps.empty());
+        CHECK(plan.drops == std::vector<size_t> {0});
+        const std::vector<fr::PoolMove> moves {{7, 0}};
+        CHECK(plan.moves == moves);
+        CHECK(plan.length == 7);
+        CHECK(plan.excludedDropped == 1);
+        CHECK(plan.excludedKept == 0);
+    }
 }
 
 TEST_CASE("Mover table: the full Landslide's rows, keyed by _scene_mamba as the swap loads it") {
@@ -1125,6 +1338,96 @@ TEST_CASE("Mover table: a lighting-only variant uses the normal map's rows") {
     CHECK_FALSE(both.lightingOnly);
 }
 
+TEST_CASE("Mover table: a layer on another variant's bricks uses its own rows, not the base's") {
+    constexpr const char* kPinochle = "assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity";
+    constexpr const char* kBingo = "assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity";
+
+    // The Undying Returns: its wrapper loads mission_sambuca, so the scene has both options' bricks.
+    const uint64_t returns[] = {fr::kScenarioSambuca2Brick.rid, fr::kMissionSambucaBrick.rid};
+    const auto returnsTags = fr::MoverTableVariants(returns, nullptr);
+    REQUIRE(fr::SceneMovers(kPinochle, "the_undying_returns"));
+    REQUIRE(fr::SceneMovers(kPinochle, "the_undying"));
+    CHECK(*fr::SceneMovers(kPinochle, "the_undying_returns") != *fr::SceneMovers(kPinochle, "the_undying"));
+    const auto returnsChoice = fr::ChooseMoverTable(kPinochle, returnsTags);
+    CHECK(returnsChoice.variant == "the_undying_returns");
+    CHECK(returnsChoice.loaded == "the_undying_returns");
+    CHECK_FALSE(returnsChoice.fallback);
+    // The Undying alone keeps its own rows.
+    const uint64_t undying[] = {fr::kMissionSambucaBrick.rid};
+    CHECK(fr::ChooseMoverTable(kPinochle, fr::MoverTableVariants(undying, nullptr)).variant == "the_undying");
+
+    // The Deceivers: its wrapper loads The Congressman's and The Guru's bricks, both of which have rows.
+    const uint64_t deceivers[] = {fr::kScenarioCorpsereviverBrick.rid, fr::kMissionMintjulepBrick.rid,
+                                  fr::kMissionHarveywallbangerBrick.rid};
+    const auto deceiversTags = fr::MoverTableVariants(deceivers, nullptr);
+    REQUIRE(fr::SceneMovers(kBingo, "the_deceivers"));
+    REQUIRE(fr::SceneMovers(kBingo, "the_congressman"));
+    REQUIRE(fr::SceneMovers(kBingo, "the_guru"));
+    CHECK(deceiversTags ==
+          std::vector<std::string_view> {"the_deceivers", "the_congressman", "the_guru"}); // the layer first
+    const auto deceiversChoice = fr::ChooseMoverTable(kBingo, deceiversTags);
+    CHECK(deceiversChoice.variant == "the_deceivers");
+    CHECK(deceiversChoice.loaded == "the_deceivers");
+    CHECK_FALSE(deceiversChoice.fallback);
+    // Each base alone keeps its own rows.
+    const uint64_t congressman[] = {fr::kMissionMintjulepBrick.rid};
+    CHECK(fr::ChooseMoverTable(kBingo, fr::MoverTableVariants(congressman, nullptr)).variant == "the_congressman");
+    const uint64_t guru[] = {fr::kMissionHarveywallbangerBrick.rid};
+    CHECK(fr::ChooseMoverTable(kBingo, fr::MoverTableVariants(guru, nullptr)).variant == "the_guru");
+
+    // A layer with no rows of its own falls to the base it loads (its crowd is there), and the
+    // choice says which variant is loaded: the layer, not the base whose rows are used.
+    const std::string_view unrecordedLayer[] = {"unrecorded_layer", "the_undying"};
+    const auto base = fr::ChooseMoverTable(kPinochle, unrecordedLayer);
+    CHECK(base.variant == "the_undying");
+    CHECK(base.loaded == "unrecorded_layer");
+    CHECK_FALSE(base.fallback);
+}
+
+TEST_CASE("LoadedVariants: a wrapper's option sorts before every option whose bricks it loads") {
+    // Made-up bricks: a wrapper that loads one other brick, which a one-brick option lists.
+    static constexpr fr::VariantBrick kInner {"test_inner", "assembly:/test/inner.brick", 0x0011ull};
+    static constexpr const fr::VariantBrick* kWrapperLoads[] = {&kInner};
+    static constexpr fr::VariantBrick kWrapper {"test_wrapper", "assembly:/test/wrapper.brick", 0x0022ull,
+                                                kWrapperLoads};
+    const fr::VariantOption inner {"test_inner", {&kInner}, 0, true};
+    const fr::VariantOption layer {"test_layer", {&kWrapper}, 0, true};
+    // The base listed first, as on Miami and Sapienza: the layer still comes first.
+    const fr::VariantOption* options[] = {&inner, &layer};
+    const uint64_t loaded[] = {kWrapper.rid, kInner.rid};
+    CHECK(fr::LoadedVariants(loaded, false, options) == std::vector<std::string_view> {"test_layer", "test_inner"});
+    // The base alone: only it.
+    const uint64_t innerOnly[] = {kInner.rid};
+    CHECK(fr::LoadedVariants(innerOnly, false, options) == std::vector<std::string_view> {"test_inner"});
+
+    // Every real wrapper's option sorts before each option whose bricks its wrapper loads, on every map.
+    for (const fr::VariantOption* option : fr::AllVariantOptions()) {
+        for (const fr::VariantBrick* brick : option->bricks) {
+            for (const fr::VariantBrick* loads : brick->loads) {
+                for (const fr::VariantOption* base : fr::AllVariantOptions()) {
+                    if (base == option ||
+                        std::find(base->bricks.begin(), base->bricks.end(), loads) == base->bricks.end())
+                        continue;
+
+                    CAPTURE(option->name);
+                    CAPTURE(base->name);
+                    std::vector<uint64_t> rids;
+                    for (const fr::VariantBrick* b : option->bricks)
+                        rids.push_back(b->rid);
+                    for (const fr::VariantBrick* b : base->bricks)
+                        rids.push_back(b->rid);
+                    const auto names = fr::LoadedVariants(rids, false);
+                    const auto at = [&](std::string_view name) {
+                        return std::find(names.begin(), names.end(), name) - names.begin();
+                    };
+                    REQUIRE(at(option->name) < static_cast<std::ptrdiff_t>(names.size()));
+                    CHECK(at(option->name) < at(base->name));
+                }
+            }
+        }
+    }
+}
+
 namespace {
 
 // Pool handles 1..n (every fourth a guard); the civilians at odd indexes are
@@ -1145,23 +1448,7 @@ std::set<fr::Guid> Union(std::set<fr::Guid> a, const std::set<fr::Guid>& b) {
     return a;
 }
 
-fr::StationaryRule Fill(bool trim = false, size_t minLength = fr::kMinTargetPoolLength) {
-    fr::StationaryRule rule;
-    rule.fill = true;
-    rule.trim = trim;
-    rule.minLength = minLength;
-    return rule;
-}
-
-fr::TargetPoolPlan PlanStationary(int32_t seed, std::span<const fr::PoolEntry> pool,
-                                  std::span<const fr::TargetCandidate> candidates, double share, double guardShare,
-                                  const std::set<fr::Guid>* movers, fr::StationaryRule rule,
-                                  const std::set<fr::Guid>* excluded = nullptr) {
-    return fr::PlanTargetSwaps(seed, kScene, pool, candidates, share, kMissionBrick, movers, true, guardShare, excluded,
-                               rule);
-}
-
-// The pool handles that are stationary under the rule.
+// The pool handles that are stationary (any guard on).
 std::set<uint64_t> StationaryHandles(std::span<const fr::PoolEntry> pool, const std::set<fr::Guid>* movers) {
     std::set<uint64_t> out;
 
@@ -1169,6 +1456,16 @@ std::set<uint64_t> StationaryHandles(std::span<const fr::PoolEntry> pool, const 
         if (fr::IsStationaryEntry(entry, kMissionBrick, movers, true))
             out.insert(entry.handle);
     }
+
+    return out;
+}
+
+// Still NPC candidates: civilians with handles 2001..2000+n, none listed.
+std::vector<fr::TargetCandidate> StillNpcs(size_t n) {
+    std::vector<fr::TargetCandidate> out;
+
+    for (size_t i = 0; i < n; ++i)
+        out.push_back(Candidate(2001 + i, kCivilian));
 
     return out;
 }
@@ -1214,168 +1511,277 @@ TEST_CASE("IsStationaryEntry: unlisted start-enabled scene civilians, only with 
     CHECK(fr::IsStationaryEntry(noRepo, kMissionBrick, &movers, true));
 }
 
-TEST_CASE("stationary rule off: exactly the plan without it") {
-    const auto pool = Pool(40);
-    const auto candidates = Candidates(60);
-    const auto movers = Union(CivilianMoversOf(candidates), PoolMoversOf(pool));
-
-    for (const int32_t seed : {1, 2, 3}) {
-        const auto plain = PlanAnyGuard(seed, pool, candidates, 0.3, 0.4, &movers);
-        const auto off = PlanStationary(seed, pool, candidates, 0.3, 0.4, &movers, {});
-        CHECK(Applied(pool, candidates, plain) == Applied(pool, candidates, off));
-        CHECK(off.length == pool.size());
-        CHECK(off.drops.empty());
-        CHECK(off.moves.empty());
-        CHECK(off.stationaryFilled == 0);
-        CHECK(off.stationaryInPool == 10); // the 30 civilians, the 10 at even indexes unlisted
-        CHECK(off.stationaryInPool == off.stationaryByShares + off.stationaryKept);
-    }
-}
-
-TEST_CASE("stationary fill: every stationary entry is replaced, whatever the shares") {
-    const auto pool = Pool(40); // 10 guards, 30 civilians: 20 listed movers, 10 stationary
+TEST_CASE("stationary entries are the first slots swapped after excluded ones, every one whatever the share") {
+    const auto pool = Pool(40); // 10 guards, 30 civilians: 20 listed movers, 10 stationary (slots 2, 6, ..., 38)
     const auto candidates = Candidates(60);
     const auto movers = Union(CivilianMoversOf(candidates), PoolMoversOf(pool));
     const auto stationary = StationaryHandles(pool, &movers);
     REQUIRE(stationary.size() == 10);
 
-    for (const int32_t seed : {1, 2, 3, 4, 5}) {
-        for (const double share : {0.0, 0.2, 1.0}) {
-            for (const double guardShare : {0.0, 1.0}) {
-                CAPTURE(seed);
-                CAPTURE(share);
-                CAPTURE(guardShare);
-                const auto plan = PlanStationary(seed, pool, candidates, share, guardShare, &movers, Fill());
-                CHECK(plan.stationaryInPool == 10);
-                CHECK(plan.stationaryKept == 0);
-                CHECK(plan.stationaryByShares + plan.stationaryFilled == 10);
-                CHECK(plan.drops.empty());
-                CHECK(plan.length == pool.size());
+    SUBCASE("share 0: the ten stationary slots only, beyond the share") {
+        const auto plan = PlanAnyGuardCanonical(pool, candidates, 0.0, &movers);
+        std::vector<fr::TargetSwap> expected;
 
-                const auto after = Applied(pool, candidates, plan);
-                CHECK(after.size() == pool.size());
-                CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == after.size()); // no actor twice
+        for (size_t k = 0; k < 10; ++k)
+            expected.push_back({2 + 4 * k, k, true, false});
 
-                for (const uint64_t handle : after)
-                    CHECK_FALSE(stationary.contains(handle));
+        CHECK(plan.swaps == expected);
+        CHECK(plan.filled == 10);
+        CHECK(plan.stationaryInPool == 10);
+        CHECK(plan.stationaryReplaced == 10);
+        CHECK(plan.stationaryKept == 0);
+    }
 
-                // Tier 1 takes stationary slots first: with up to 10 wanted, only those.
-                for (const auto& swap : plan.swaps) {
-                    if (swap.tier == fr::CandidateTier::Mover && !swap.fill && plan.moverWanted <= 10)
-                        CHECK(stationary.contains(pool[swap.slot].handle));
+    SUBCASE("share 0.5: the stationary slots take the first ten actors, the first ten other slots the next") {
+        const auto plan = PlanAnyGuardCanonical(pool, candidates, 0.5, &movers);
+        const std::vector<fr::TargetSwap> expected {
+            {0, 10, false, false},  {1, 11, false, false}, {2, 0, false, false},  {3, 12, false, false},
+            {4, 13, false, false},  {5, 14, false, false}, {6, 1, false, false},  {7, 15, false, false},
+            {8, 16, false, false},  {9, 17, false, false}, {10, 2, false, false}, {11, 18, false, false},
+            {12, 19, false, false}, {14, 3, false, false}, {18, 4, false, false}, {22, 5, false, false},
+            {26, 6, false, false},  {30, 7, false, false}, {34, 8, false, false}, {38, 9, false, false},
+        };
+        CHECK(plan.swaps == expected);
+        CHECK(plan.filled == 0);
+    }
 
-                    if (swap.fill)
-                        CHECK(stationary.contains(pool[swap.slot].handle));
-                }
+    SUBCASE("drawn: the counts do not depend on the draw") {
+        struct Row {
+            double share;
+            size_t wanted;
+            size_t swaps;
+            size_t filled; // beyond the share
+        };
+        constexpr Row kRows[] = {{0.0, 0, 10, 10}, {0.25, 10, 10, 0}, {0.5, 20, 20, 0}};
 
-                if (share == 0.0)
-                    CHECK(plan.stationaryFilled == 10);
+        for (const Row& row : kRows) {
+            CAPTURE(row.share);
+            const auto plan = PlanAnyGuard(1, pool, candidates, row.share, &movers);
+            CHECK(plan.wanted == row.wanted);
+            CHECK(plan.swaps.size() == row.swaps);
+            CHECK(plan.filled == row.filled);
+            CHECK(plan.stationaryReplaced == 10);
+            CHECK(plan.stationaryKept == 0);
+            CHECK(plan.drops.empty());
+            CHECK(plan.length == pool.size());
+
+            const auto after = Applied(pool, candidates, plan);
+            CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == after.size()); // no actor twice
+
+            for (const uint64_t handle : after)
+                CHECK_FALSE(stationary.contains(handle));
+
+            // Ten wanted at most: only stationary slots are swapped.
+            for (const auto& swap : plan.swaps) {
+                if (plan.wanted <= 10)
+                    CHECK(stationary.contains(pool[swap.slot].handle));
             }
         }
     }
 }
 
-TEST_CASE("stationary trim: no eligible actor left, the stationary entries are dropped") {
-    const auto pool = Pool(40); // 10 stationary civilians
-    const std::vector<fr::TargetCandidate> candidates {Candidate(1001, kCivilian), Candidate(1002, kGuard),
-                                                       Candidate(1003, kCivilian)};
-    const auto movers = Union(CivilianMoversOf(candidates), PoolMoversOf(pool));
-    const auto stationary = StationaryHandles(pool, &movers);
+TEST_CASE("still NPCs: stationary slots take them once movers and guards run out, other slots never") {
+    // Pool(12): guards at 0, 4, 8; listed civilians at odd slots; stationary civilians at 2, 6, 10. One listed
+    // mover and four still NPCs.
+    const auto pool = Pool(12);
+    const auto movers = Union(PoolMoversOf(pool), {Repo(1001)});
+    std::vector<fr::TargetCandidate> c {Candidate(1001)};
 
-    for (const int32_t seed : {1, 2, 3, 4, 5, 6}) {
-        CAPTURE(seed);
-        const auto plan = PlanStationary(seed, pool, candidates, 0.5, 0.5, &movers, Fill(true));
-        CHECK(plan.stationaryInPool == 10);
-        CHECK(plan.stationaryByShares + plan.stationaryFilled == 3); // every eligible actor went to a stationary slot
-        CHECK(plan.stationaryDropped == 7);
-        CHECK(plan.stationaryKept == 0);
-        CHECK(plan.drops.size() == 7);
-        CHECK(plan.length == 33);
-        CHECK(std::is_sorted(plan.drops.begin(), plan.drops.end()));
+    for (const auto& still : StillNpcs(4))
+        c.push_back(still);
 
-        const auto after = Applied(pool, candidates, plan);
-        REQUIRE(after.size() == 33);
-        CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == 33);
+    using R = fr::CandidateReject;
+    const std::vector<R> verdicts {R::None, R::Still, R::Still, R::Still, R::Still};
 
-        for (const uint64_t handle : after)
-            CHECK_FALSE(stationary.contains(handle));
+    // All wanted: the mover takes the first stationary slot, two still NPCs the other two; the other nine slots
+    // (movers and guards) keep their actors though the share wants them.
+    const auto plan = PlanAnyGuardCanonical(pool, c, 1.0, &movers);
+    CHECK(plan.verdicts == verdicts);
+    CHECK(plan.eligible == 1);
+    CHECK(plan.stillEligible == 4);
+    CHECK(plan.rejected.empty());
+    CHECK(plan.wanted == 12);
+    CHECK(plan.capped);
+    const std::vector<fr::TargetSwap> expected {{2, 0, false, false}, {6, 1, false, true}, {10, 2, false, true}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.stillSwaps == 2);
+    CHECK(plan.stationaryInPool == 3);
+    CHECK(plan.stationaryReplaced == 3);
+    CHECK(plan.stationaryKept == 0);
+    CHECK(plan.drops.empty());
+    CHECK(plan.length == 12);
 
-        // Every entry that is not stationary is still in the pool (some moved).
-        for (const auto& entry : pool) {
-            if (!stationary.contains(entry.handle))
-                CHECK(std::find(after.begin(), after.end(), entry.handle) != after.end());
-        }
+    const auto after = Applied(pool, c, plan);
+    const std::vector<uint64_t> written {1, 2, 1001, 4, 5, 6, 2001, 8, 9, 10, 2002, 12};
+    CHECK(after == written);
 
-        // Moves come from the tail into dropped slots before the new end.
-        for (const auto& move : plan.moves) {
-            CHECK(move.from >= plan.length);
-            CHECK(move.to < plan.length);
-            CHECK(std::binary_search(plan.drops.begin(), plan.drops.end(), move.to));
-        }
-
-        // Entries before the new end that are not dropped stay in their slots.
-        for (size_t i = 0; i < plan.length; ++i) {
-            const bool moved =
-                std::any_of(plan.moves.begin(), plan.moves.end(), [&](const fr::PoolMove& m) { return m.to == i; });
-            const bool swapped =
-                std::any_of(plan.swaps.begin(), plan.swaps.end(), [&](const fr::TargetSwap& s) { return s.slot == i; });
-
-            if (!moved && !swapped)
-                CHECK(after[i] == pool[i].handle);
-        }
-    }
-
-    // Deterministic and independent of candidate order.
-    const std::vector<fr::TargetCandidate> reversed(candidates.rbegin(), candidates.rend());
-    const auto a = PlanStationary(9, pool, candidates, 0.5, 0.5, &movers, Fill(true));
-    const auto b = PlanStationary(9, pool, reversed, 0.5, 0.5, &movers, Fill(true));
-    CHECK(Applied(pool, candidates, a) == Applied(pool, reversed, b));
-    CHECK(a.drops == b.drops);
-    CHECK(a.moves == b.moves);
+    // Share 0: the same swaps, all beyond the share.
+    const auto none = PlanAnyGuardCanonical(pool, c, 0.0, &movers);
+    const std::vector<fr::TargetSwap> beyond {{2, 0, true, false}, {6, 1, true, true}, {10, 2, true, true}};
+    CHECK(none.swaps == beyond);
+    CHECK(none.filled == 3);
+    CHECK_FALSE(none.capped);
 }
 
-TEST_CASE("stationary trim: never below the minimum length") {
+TEST_CASE("stationary entries are never dropped: with nothing left they stay") {
     auto pool = Pool(16); // 4 guards, 12 civilians, none listed: 12 stationary
     const std::set<fr::Guid> movers {Repo(9999)};
-    const std::vector<fr::TargetCandidate> none;
     REQUIRE(StationaryHandles(pool, &movers).size() == 12);
 
-    const auto plan = PlanStationary(3, pool, none, 1.0, 1.0, &movers, Fill(true, 12));
-    CHECK(plan.drops.size() == 4);
-    CHECK(plan.length == 12);
-    CHECK(plan.stationaryDropped == 4);
-    CHECK(plan.stationaryKept == 8);
-    CHECK(Applied(pool, none, plan).size() == 12);
+    const std::vector<fr::TargetCandidate> none;
+    const auto alone = PlanAnyGuardCanonical(pool, none, 1.0, &movers);
+    CHECK(alone.swaps.empty());
+    CHECK(alone.drops.empty());
+    CHECK(alone.moves.empty());
+    CHECK(alone.length == 16);
+    CHECK(alone.stationaryInPool == 12);
+    CHECK(alone.stationaryKept == 12);
 
-    // A pool at the minimum already: nothing dropped.
-    const auto small = PlanStationary(3, std::span(pool).first(12), none, 1.0, 1.0, &movers, Fill(true, 12));
-    CHECK(small.drops.empty());
-    CHECK(small.length == 12);
-    CHECK(small.stationaryKept == 9);
-
-    // Without the trim the stationary entries stay.
-    const auto noTrim = PlanStationary(3, pool, none, 1.0, 1.0, &movers, Fill(false));
-    CHECK(noTrim.drops.empty());
-    CHECK(noTrim.length == 16);
-    CHECK(noTrim.stationaryKept == 12);
+    // Two still NPCs: the first two stationary slots (1 and 2) take them, the other ten stay.
+    const auto two = StillNpcs(2);
+    const auto plan = PlanAnyGuardCanonical(pool, two, 0.0, &movers);
+    const std::vector<fr::TargetSwap> expected {{1, 0, true, true}, {2, 1, true, true}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.stationaryReplaced == 2);
+    CHECK(plan.stationaryKept == 10);
+    CHECK(plan.drops.empty());
+    CHECK(plan.length == 16);
 }
 
-TEST_CASE("stationary trim: excluded entries left are dropped first") {
-    auto pool = Pool(20); // 15 civilians, none listed, so all stationary
+TEST_CASE("excluded slots take still NPCs before stationary ones; the rest are dropped below five") {
+    // Pool(6): guards at 0 and 4, civilians 1, 2, 3, 5, none listed. Excluded: 0, 3, 5; stationary: 1, 2; other: 4.
+    const auto pool = Pool(6);
     const std::set<fr::Guid> movers {Repo(9999)};
-    const std::set<fr::Guid> excluded {*pool[0].repo, *pool[1].repo}; // a guard and a civilian
-    const std::vector<fr::TargetCandidate> none;
+    const std::set<fr::Guid> excluded {*pool[0].repo, *pool[3].repo, *pool[5].repo};
+    const auto one = StillNpcs(1);
 
-    const auto plan = PlanStationary(4, pool, none, 0.0, 0.0, &movers, Fill(true, 15), &excluded);
-    CHECK(plan.drops.size() == 5);
-    CHECK(std::binary_search(plan.drops.begin(), plan.drops.end(), size_t {0}));
-    CHECK(std::binary_search(plan.drops.begin(), plan.drops.end(), size_t {1}));
-    CHECK(plan.excludedInPool == 2);
+    const auto plan = PlanAnyGuardCanonical(pool, one, 0.0, &movers, &excluded);
+    const std::vector<fr::TargetSwap> expected {{0, 0, true, true}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.excludedInPool == 3);
+    CHECK(plan.excludedReplaced == 1);
+    CHECK(plan.excludedDropped == 2);
     CHECK(plan.excludedKept == 0);
+    CHECK(plan.stationaryInPool == 2);
+    CHECK(plan.stationaryKept == 2);
+    CHECK(plan.drops == std::vector<size_t> {3, 5});
+    const std::vector<fr::PoolMove> moves {{4, 3}};
+    CHECK(plan.moves == moves);
+    // Shorter than the five the picker may draw: dropped all the same (the mod logs an error).
+    CHECK(plan.length == 4);
+    CHECK(plan.length < fr::kMinTargetPoolLength);
 
-    const auto after = Applied(pool, none, plan);
-    CHECK(std::find(after.begin(), after.end(), pool[0].handle) == after.end());
-    CHECK(std::find(after.begin(), after.end(), pool[1].handle) == after.end());
+    const std::vector<uint64_t> written {2001, 2, 3, 5};
+    CHECK(Applied(pool, one, plan) == written);
+
+    // Without the trim they stay, counted as kept.
+    const auto kept = PlanAnyGuardCanonical(pool, one, 0.0, &movers, &excluded, false);
+    CHECK(kept.swaps == expected);
+    CHECK(kept.excludedKept == 2);
+    CHECK(kept.drops.empty());
+    CHECK(kept.length == 6);
+}
+
+TEST_CASE("without a mover table: no stationary entry, no still NPC; excluded entries go when guards run out") {
+    const auto pool = Pool(6);
+    const std::set<fr::Guid> excluded {*pool[1].repo, *pool[2].repo};
+    const std::vector<fr::TargetCandidate> c {Candidate(1001, kGuard), Candidate(2001, kCivilian)};
+
+    const auto plan = PlanAnyGuardCanonical(pool, c, 0.0, nullptr, &excluded);
+    const std::vector<fr::CandidateReject> verdicts {fr::CandidateReject::None, fr::CandidateReject::NotAMover};
+    CHECK(plan.verdicts == verdicts);
+    CHECK(plan.stationaryInPool == 0);
+    CHECK(plan.stillEligible == 0);
+    const std::vector<fr::TargetSwap> expected {{1, 0, true, false}};
+    CHECK(plan.swaps == expected);
+    CHECK(plan.drops == std::vector<size_t> {2});
+    const std::vector<fr::PoolMove> moves {{5, 2}};
+    CHECK(plan.moves == moves);
+    CHECK(plan.length == 5);
+}
+
+TEST_CASE("still NPCs: civilians of the pool's bricks the table does not list, after every other rule") {
+    const auto pool = Pool(8);
+    const std::set<fr::Guid> movers {Repo(1001)};
+    const std::set<fr::Guid> excluded {Repo(1006)};
+    std::vector<fr::TargetCandidate> c {
+        Candidate(1001),                        // 0: listed civilian
+        Candidate(1002),                        // 1: unlisted civilian
+        Candidate(1003, kGuard),                // 2: unlisted guard (any guard off)
+        Candidate(1004),                        // 3: unlisted civilian of another brick
+        Candidate(1005),                        // 4: unlisted civilian, a crowd character
+        Candidate(1006),                        // 5: unlisted civilian, never a target here
+        Candidate(1007),                        // 6: unlisted civilian, a mule
+        Candidate(1008, fr::kUnknownActorKind), // 7: unlisted, kind unknown
+        Candidate(1009),                        // 8: unlisted civilian sharing a pool entry's repository id
+        Candidate(1010),                        // 9: unlisted civilian, start disabled
+    };
+    c[3].brickRid = 0x1234;
+    c[4].crowd = true;
+    c[6].role = "mule";
+    c[8].repo = Repo(3);
+    c[9].startEnabled = false;
+
+    using R = fr::CandidateReject;
+    const auto plan = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &movers, false, &excluded);
+    const std::vector<R> expected {
+        R::None,     R::Still,     R::NotAMover, R::OtherBrick,   R::Crowd,
+        R::Excluded, R::RoleActor, R::NotAMover, R::SharedRepoId, R::StartDisabled,
+    };
+    CHECK(plan.verdicts == expected);
+    CHECK(plan.eligible == 1);
+    CHECK(plan.stillEligible == 1);
+    CHECK_FALSE(plan.rejected.contains(R::Still));
+    CHECK_FALSE(plan.rejected.contains(R::None));
+    // Every pool entry is stationary (none listed, guards too with any guard off): one mover, one still NPC.
+    CHECK(plan.stationaryInPool == 8);
+    CHECK(plan.swaps.size() == 2);
+    CHECK(plan.stillSwaps == 1);
+    CHECK(plan.stationaryKept == 6);
+
+    // Without a table no civilian is a still NPC (nor a mover).
+    const auto noTable = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, nullptr, false, &excluded);
+    CHECK(noTable.verdicts[0] == R::NotAMover);
+    CHECK(noTable.verdicts[1] == R::NotAMover);
+    CHECK(noTable.stillEligible == 0);
+
+    // Any guard on: the unlisted guard is eligible.
+    const auto anyGuard = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded);
+    CHECK(anyGuard.verdicts[2] == R::None);
+    CHECK(anyGuard.verdicts[1] == R::Still);
+}
+
+TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns it") {
+    // Pool(12): excluded 1 and 4; stationary 2, 6, 10; one guard and one listed civilian; three still NPCs.
+    const auto pool = Pool(12);
+    const std::set<fr::Guid> excluded {*pool[1].repo, *pool[4].repo};
+    const auto movers = Union(PoolMoversOf(pool), {Repo(1002)});
+    std::vector<fr::TargetCandidate> c {Candidate(1001, kGuard), Candidate(1002)};
+
+    for (const auto& still : StillNpcs(3))
+        c.push_back(still);
+
+    auto order = Order({1, 4}, {2, 6, 10}, {0, 3, 5, 7, 8, 9, 11}, {0, 1}, {2, 3, 4});
+    fr::ShuffleTargetOrder(99, kScene, order);
+    auto expected = fr::AssignTargetSlots(order, 6).swaps;
+    std::sort(expected.begin(), expected.end(),
+              [](const fr::TargetSwap& a, const fr::TargetSwap& b) { return a.slot < b.slot; });
+
+    const auto plan = fr::PlanTargetSwaps(99, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded);
+    CHECK(plan.wanted == 6);
+    CHECK(plan.swaps == expected);
+    // Every excluded and stationary slot: the two eligible actors and three still NPCs, whatever the draw.
+    CHECK(plan.swaps.size() == 5);
+    CHECK(plan.stillSwaps == 3);
+    CHECK(plan.excludedReplaced == 2);
+    CHECK(plan.stationaryReplaced == 3);
+    CHECK(plan.drops.empty());
+
+    // Deterministic, and independent of the candidates' order.
+    CHECK(fr::PlanTargetSwaps(99, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded).swaps == plan.swaps);
+    const std::vector<fr::TargetCandidate> reversed(c.rbegin(), c.rend());
+    const auto again = fr::PlanTargetSwaps(99, kScene, pool, reversed, 0.5, kMissionBrick, &movers, true, &excluded);
+    CHECK(Applied(pool, reversed, again) == Applied(pool, c, plan));
 }
 
 TEST_CASE("stationary rule: the mission brick's dedicated targets and a table-less scene are left alone") {
@@ -1388,23 +1794,25 @@ TEST_CASE("stationary rule: the mission brick's dedicated targets and a table-le
 
     const std::vector<fr::TargetCandidate> none;
     const std::set<fr::Guid> movers {Repo(9999)};
-    const auto plan = PlanStationary(5, pool, none, 1.0, 1.0, &movers, Fill(true, 1));
-    const auto after = Applied(pool, none, plan);
+    const auto plan = PlanAnyGuard(5, pool, none, 1.0, &movers);
+    CHECK(plan.swaps.empty());
+    CHECK(plan.drops.empty());
+    CHECK(plan.length == pool.size());
 
     for (size_t i = 0; i < 6; ++i)
-        CHECK(std::find(after.begin(), after.end(), pool[i].handle) != after.end());
+        CHECK_FALSE(fr::IsStationaryEntry(pool[i], kMissionBrick, &movers, true));
 
-    // No mover table: civilians are unknown, nothing is filled or dropped.
+    // No mover table: civilians are unknown, nothing is swapped beyond the share or dropped.
     const auto candidates = Candidates(30);
-    const auto noTable = PlanStationary(5, pool, candidates, 0.0, 0.0, nullptr, Fill(true));
+    const auto noTable = PlanAnyGuard(5, pool, candidates, 0.0, nullptr);
     CHECK(noTable.stationaryInPool == 0);
     CHECK(noTable.swaps.empty());
     CHECK(noTable.drops.empty());
     CHECK(noTable.length == pool.size());
 }
 
-TEST_CASE("stationary rule: a pool like the full Bad Boy's ends with no stationary entry") {
-    // 52 entries: 3 dedicated targets, 13 guards, 36 civilians of which 11 listed movers.
+TEST_CASE("stationary rule: a pool like the full Bad Boy's swaps every eligible actor onto stationary entries") {
+    // 52 entries: 3 dedicated targets, 13 guards, 36 civilians of which 11 listed movers (25 stationary).
     std::vector<fr::PoolEntry> pool;
 
     for (uint64_t i = 0; i < 3; ++i)
@@ -1432,72 +1840,26 @@ TEST_CASE("stationary rule: a pool like the full Bad Boy's ends with no stationa
     const auto stationary = StationaryHandles(pool, &movers);
     REQUIRE(stationary.size() == 25);
 
-    const auto plan = PlanStationary(-291838821, pool, candidates, 0.489, 0.414, &movers, Fill(true));
+    // 25 wanted, 25 stationary, 15 eligible actors and no still NPC: all 15 go to stationary slots, 10 stay.
+    const auto plan = PlanAnyGuard(-291838821, pool, candidates, 0.489, &movers);
     CHECK(plan.stationaryInPool == 25);
-    CHECK(plan.stationaryByShares + plan.stationaryFilled == 15); // all 15 eligible actors
-    CHECK(plan.stationaryDropped == 10);
-    CHECK(plan.stationaryKept == 0);
-    CHECK(plan.length == 42);
-    CHECK(plan.guardSwapped == 0); // the guards went to stationary slots, not other guards' places
+    CHECK(plan.wanted == 25);
+    CHECK(plan.capped);
+    CHECK(plan.swaps.size() == 15);
+    CHECK(plan.stationaryReplaced == 15);
+    CHECK(plan.stationaryKept == 10);
+    CHECK(plan.drops.empty());
+    CHECK(plan.length == 52);
+
+    for (const auto& swap : plan.swaps)
+        CHECK(stationary.contains(pool[swap.slot].handle));
 
     const auto after = Applied(pool, candidates, plan);
-    REQUIRE(after.size() == 42);
-    CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == 42);
-
-    for (const uint64_t handle : after)
-        CHECK_FALSE(stationary.contains(handle));
+    REQUIRE(after.size() == 52);
+    CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == 52);
 
     for (uint64_t handle = 1; handle <= 3; ++handle) // the dedicated targets stay
         CHECK(std::find(after.begin(), after.end(), handle) != after.end());
-}
-
-TEST_CASE("excluded trim: excluded entries go below the minimum length, stationary ones do not") {
-    auto pool = Pool(20); // guards at 0, 4, 8, 12, 16; 15 civilians, none listed: all stationary
-    const std::set<fr::Guid> movers {Repo(9999)};
-    const std::vector<fr::TargetCandidate> none;
-    std::set<fr::Guid> excluded; // 10 of the stationary civilians
-
-    for (const size_t i : {1, 2, 3, 5, 6, 7, 9, 10, 11, 13})
-        excluded.insert(*pool[i].repo);
-
-    for (const int32_t seed : {1, 2, 3, 4}) {
-        CAPTURE(seed);
-        // Room for 8 above the minimum of 12: all 10 excluded entries go anyway, no other stationary one.
-        const auto plan = PlanStationary(seed, pool, none, 0.0, 0.0, &movers, Fill(true, 12), &excluded);
-        CHECK(plan.drops.size() == 10);
-        CHECK(plan.length == 10);
-        CHECK(plan.excludedInPool == 10);
-        CHECK(plan.excludedKept == 0);
-        CHECK(plan.stationaryInPool == 15);
-        CHECK(plan.stationaryDropped == 10);
-        CHECK(plan.stationaryKept == 5);
-
-        const auto after = Applied(pool, none, plan);
-        REQUIRE(after.size() == 10);
-
-        for (const auto& entry : pool)
-            CHECK((std::find(after.begin(), after.end(), entry.handle) == after.end()) ==
-                  excluded.contains(*entry.repo));
-    }
-
-    // With the excluded minimum at the minimum length: the old rule, two excluded entries stay.
-    auto strict = Fill(true, 12);
-    strict.excludedMinLength = 12;
-    const auto old = PlanStationary(3, pool, none, 0.0, 0.0, &movers, strict, &excluded);
-    CHECK(old.drops.size() == 8);
-    CHECK(old.length == 12);
-    CHECK(old.excludedKept == 2);
-
-    // Never below the excluded minimum: of 17 excluded entries, 15 go and a seeded 2 stay.
-    std::set<fr::Guid> most;
-
-    for (size_t i = 3; i < pool.size(); ++i)
-        most.insert(*pool[i].repo);
-
-    const auto floor = PlanStationary(3, pool, none, 0.0, 0.0, &movers, Fill(true, 12), &most);
-    CHECK(floor.length == fr::kMinTargetPoolLengthExcluded);
-    CHECK(floor.drops.size() == 15);
-    CHECK(floor.excludedKept == 2);
 }
 
 TEST_CASE("excluded trim: a pool like the Garden Show's keeps none of the mansion's staff") {
@@ -1525,43 +1887,41 @@ TEST_CASE("excluded trim: a pool like the Garden Show's keeps none of the mansio
 
     const std::set<fr::Guid> movers {Repo(9999)}; // the variant's table: none of its movers eligible here
 
-    for (const int32_t seed : {-291838821, 1, 2, 3}) {
-        CAPTURE(seed);
-        const auto plan = PlanStationary(seed, pool, candidates, 0.811, 0.866, &movers, Fill(true), &excluded);
-        CHECK(plan.excludedInPool == 19);
-        CHECK(plan.excludedForced == 8); // every eligible guard took an excluded entry
-        CHECK(plan.excludedKept == 0);
-        CHECK(plan.length == 17);
+    const auto plan =
+        fr::PlanTargetSwaps(-291838821, kScene, pool, candidates, 0.811, kMissionBrick, &movers, true, &excluded);
+    CHECK(plan.excludedInPool == 19);
+    CHECK(plan.excludedReplaced == 8); // every eligible guard took an excluded entry
+    CHECK(plan.excludedDropped == 11);
+    CHECK(plan.excludedKept == 0);
+    CHECK(plan.length == 17);
 
-        const auto after = Applied(pool, candidates, plan);
-        REQUIRE(after.size() == 17);
-        CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == 17);
+    const auto after = Applied(pool, candidates, plan);
+    REQUIRE(after.size() == 17);
+    CHECK(std::set<uint64_t>(after.begin(), after.end()).size() == 17);
 
-        for (const auto& entry : pool) {
-            const bool kept = std::find(after.begin(), after.end(), entry.handle) != after.end();
-            CHECK(kept == !excluded.contains(*entry.repo));
-        }
-
-        for (const auto& candidate : candidates)
-            CHECK(std::find(after.begin(), after.end(), candidate.handle) != after.end());
-
-        // No eligible actor at all: the 19 still go, below the minimum length.
-        const std::vector<fr::TargetCandidate> none;
-        const auto alone = PlanStationary(seed, pool, none, 0.811, 0.866, &movers, Fill(true), &excluded);
-        CHECK(alone.length == 9);
-        CHECK(alone.excludedKept == 0);
+    for (const auto& entry : pool) {
+        const bool kept = std::find(after.begin(), after.end(), entry.handle) != after.end();
+        CHECK(kept == !excluded.contains(*entry.repo));
     }
+
+    for (const auto& candidate : candidates)
+        CHECK(std::find(after.begin(), after.end(), candidate.handle) != after.end());
+
+    // No eligible actor at all: the 19 still go.
+    const std::vector<fr::TargetCandidate> none;
+    const auto alone =
+        fr::PlanTargetSwaps(-291838821, kScene, pool, none, 0.811, kMissionBrick, &movers, true, &excluded);
+    CHECK(alone.length == 9);
+    CHECK(alone.excludedDropped == 19);
+    CHECK(alone.excludedKept == 0);
 }
 
 TEST_CASE("ShareAt puts the per-load roll between the least and most swap") {
     const fr::ShareRange range =
         fr::ClampShareRange(0.25, 0.75, {fr::kDefaultTargetPoolSwapMin, fr::kDefaultTargetPoolSwapMax});
-
-    for (int32_t seed = 0; seed < 500; ++seed) {
-        const double share = fr::ShareAt(range, fr::DrawSwapShare(seed, kScene));
-        CHECK(share >= 0.25);
-        CHECK(share <= 0.75);
-    }
+    CHECK(fr::ShareAt(range, 0.0) == 0.25);
+    CHECK(fr::ShareAt(range, 1.0) == 0.75);
+    CHECK(fr::ShareAt(range, 0.5) == 0.5);
 
     // The full range [0, 1] keeps the old random share.
     const fr::ShareRange all = fr::ClampShareRange(0.0, 1.0, {});

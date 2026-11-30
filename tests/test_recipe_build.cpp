@@ -24,6 +24,7 @@ namespace fs = std::filesystem;
 constexpr uint64_t kRidA = 0x00A0000000000001ull; // chunk 26
 constexpr uint64_t kRidB = 0x00B0000000000002ull; // chunk 26, in patch 1
 constexpr uint64_t kRidC = 0x00C0000000000003ull; // chunk 0
+constexpr uint64_t kRidD = 0x00D0000000000004ull; // chunk 26, in patch 2: a fingerprint no recipe copies from
 constexpr uint64_t kBase = 0x00F0000000000010ull;
 constexpr uint64_t kOther = 0x00F0000000000020ull;
 
@@ -92,7 +93,7 @@ struct Fixture {
              static_cast<uint32_t>(otherBytes.size()),
              Hash(otherBytes)},
         };
-        variants = {{"base", baseOwn, {}}, {"other", otherOwn, {}}, {"layer", baseOwn, "base"}};
+        variants = {{"base", baseOwn, {}, {}}, {"other", otherOwn, {}, {}}, {"layer", baseOwn, "base", {}}};
         WriteChunk26(b);
         WriteChunk0(Package(false, false, {}, {pkg::PlainTestResource(kRidC, c)}));
     }
@@ -116,9 +117,26 @@ struct Fixture {
 
     pkg::PartitionBuild Build() const {
         pkg::RuntimeIndexes s_Indexes(runtime);
-        const std::vector<uint16_t> s_Sources = pkg::PartitionSources(Tables(), 26);
+        const std::vector<uint16_t> s_Sources = pkg::PartitionSources(Tables(), 26, variants);
         const std::vector<fr::SourceSpot> s_Spots = pkg::LocateSources(Tables(), s_Sources, s_Indexes);
         return pkg::BuildPartition(Tables(), 26, variants, s_Sources, s_Spots, runtime);
+    }
+
+    // D, a vanilla resource the base variant (and so its layer) is built against but no recipe copies from: in
+    // chunk 26's patch 2, recorded in the tables (p_Recorded) as a source, the variants' fingerprint.
+    std::string d = Pattern(56, 120);
+    std::array<uint64_t, 1> prints {kRidD};
+
+    void AddFingerprint(bool p_Recorded = true) {
+        if (p_Recorded)
+            sources.push_back({kRidD, "TEMP", "d.brick", 56, Hash(d), 26});
+        variants[0].fingerprints = prints;
+        variants[2].fingerprints = prints;
+        WritePatch2(d);
+    }
+
+    void WritePatch2(std::string_view p_D) {
+        Write(runtime / "chunk26patch2.rpkg", Package(false, true, {}, {pkg::PlainTestResource(kRidD, p_D)}));
     }
 
     // The package the build should write when the given resources are buildable.
@@ -428,4 +446,128 @@ TEST_CASE("recipe_build_an_empty_line_holds_while_no_file_is_there") {
     CHECK(s_Second.cached->variants[0].outcome.failure == fr::RecipeFailure::SourceMissing);
     Write(s_Own, pkg::BuildPatchRpkg(kBase, "TEMP", "stale"));
     CHECK_FALSE(s_Plan(s_Cache).cached.has_value());
+}
+
+TEST_CASE("recipe_build_partition_sources_include_the_fingerprints") {
+    Fixture s_F("fr_recipe_build_print_sources");
+    s_F.AddFingerprint();
+    CHECK(pkg::PartitionSources(s_F.Tables(), 26) == std::vector<uint16_t> {0, 1, 2});
+    CHECK(pkg::PartitionSources(s_F.Tables(), 26, s_F.variants) == std::vector<uint16_t> {0, 1, 2, 3});
+    // A fingerprint the tables have no source for adds nothing to decode.
+    s_F.sources.pop_back();
+    CHECK(pkg::PartitionSources(s_F.Tables(), 26, s_F.variants) == std::vector<uint16_t> {0, 1, 2});
+}
+
+TEST_CASE("recipe_build_a_fingerprint_is_decoded_and_checked_never_copied") {
+    Fixture s_F("fr_recipe_build_print_ok");
+    s_F.AddFingerprint();
+    const pkg::PartitionBuild s_Build = s_F.Build();
+    REQUIRE(s_Build.variants.size() == 3);
+    for (const fr::RecipeOutcome& s_Outcome : s_Build.variants)
+        CHECK(Ok(s_Outcome));
+    CHECK(s_Build.problems.empty());
+    CHECK(s_Build.decoded == 4);
+    CHECK(s_Build.decodedBytes == 64 + 48 + 40 + 56);
+    CHECK(s_Build.package == s_F.Expected(true, true));
+}
+
+TEST_CASE("recipe_build_a_fingerprint_changed_at_the_same_size_drops_its_variants") {
+    Fixture s_F("fr_recipe_build_print_changed");
+    s_F.AddFingerprint();
+    // A game update changes D's contents, not its size: the gap a size-only check leaves.
+    s_F.WritePatch2(Pattern(56, 121));
+    const pkg::PartitionBuild s_Build = s_F.Build();
+    REQUIRE(s_Build.variants.size() == 3);
+    CHECK(s_Build.variants[0].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Build.variants[0].sourceRid == kRidD);
+    CHECK(Ok(s_Build.variants[1]));
+    CHECK(s_Build.variants[2].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Build.variants[2].sourceRid == kRidD);
+    REQUIRE(s_Build.problems.size() == 1);
+    CHECK(s_Build.problems[0].source == 3);
+    CHECK(s_Build.problems[0].failure == fr::RecipeFailure::SourceHash);
+    CHECK(s_Build.problems[0].detail.find("chunk26patch2.rpkg") != std::string::npos);
+    CHECK_FALSE(s_Build.problems[0].readFailed);
+    CHECK(s_Build.Cacheable());
+    CHECK(s_Build.package == s_F.Expected(false, true));
+
+    s_F.WritePatch2(Pattern(55, 120)); // shorter
+    CHECK(s_F.Build().variants[0].failure == fr::RecipeFailure::SourceSize);
+
+    // Deleted by a later patch: missing.
+    s_F.WritePatch2(s_F.d);
+    Write(s_F.runtime / "chunk26patch3.rpkg", Fixture::Package(false, true, {kRidD}, {}));
+    const pkg::PartitionBuild s_Deleted = s_F.Build();
+    CHECK(s_Deleted.variants[0].failure == fr::RecipeFailure::SourceMissing);
+    CHECK(s_Deleted.variants[0].sourceRid == kRidD);
+    CHECK(Ok(s_Deleted.variants[1]));
+}
+
+TEST_CASE("recipe_build_a_fingerprint_with_no_recorded_hash_is_not_trusted") {
+    // Tables older than the check (D fingerprinted, no source of it): the variant is not built.
+    Fixture s_F("fr_recipe_build_print_unrecorded");
+    s_F.AddFingerprint(false);
+    const pkg::PartitionBuild s_Build = s_F.Build();
+    CHECK(s_Build.variants[0].failure == fr::RecipeFailure::NoSourceHash);
+    CHECK(s_Build.variants[0].sourceRid == kRidD);
+    CHECK(Ok(s_Build.variants[1]));
+    CHECK(s_Build.variants[2].failure == fr::RecipeFailure::NoSourceHash);
+    CHECK(s_Build.problems.empty());
+    CHECK(s_Build.package == s_F.Expected(false, true));
+
+    // Recorded, but left out of the sources the build reads: missing, never assumed fine.
+    s_F.sources.push_back({kRidD, "TEMP", "d.brick", 56, Hash(s_F.d), 26});
+    pkg::RuntimeIndexes s_Indexes(s_F.runtime);
+    const std::vector<uint16_t> s_Sources = pkg::PartitionSources(s_F.Tables(), 26);
+    const std::vector<fr::SourceSpot> s_Spots = pkg::LocateSources(s_F.Tables(), s_Sources, s_Indexes);
+    const pkg::PartitionBuild s_Unread =
+        pkg::BuildPartition(s_F.Tables(), 26, s_F.variants, s_Sources, s_Spots, s_F.runtime);
+    CHECK(s_Unread.variants[0].failure == fr::RecipeFailure::SourceMissing);
+    CHECK(s_Unread.variants[0].sourceRid == kRidD);
+}
+
+TEST_CASE("recipe_build_a_cache_hit_never_hides_a_changed_fingerprint") {
+    Fixture s_F("fr_recipe_build_print_cache");
+    s_F.AddFingerprint();
+    const fs::path s_Own = s_F.runtime / "chunk26patch290.rpkg";
+    const std::array<uint64_t, 2> s_OwnRids {kBase, kOther};
+    const uint64_t s_Tables = fr::RecipeTableHash(s_F.sources, s_F.literals, s_F.resources);
+    const auto s_Plan = [&](std::span<const fr::PackageCacheLine> p_Cached) {
+        pkg::RuntimeIndexes s_Indexes(s_F.runtime);
+        return pkg::PlanPartition(s_F.Tables(), s_Tables, 26, s_F.variants, "1.0.0", s_Indexes, p_Cached, s_Own,
+                                  s_OwnRids, {});
+    };
+
+    const pkg::PartitionPlan s_First = s_Plan({});
+    CHECK(s_First.sources == std::vector<uint16_t> {0, 1, 2, 3});
+    const pkg::PartitionBuild s_Build =
+        pkg::BuildPartition(s_F.Tables(), 26, s_F.variants, s_First.sources, s_First.spots, s_F.runtime);
+    Write(s_Own, s_Build.package);
+    const std::array<fr::PackageCacheLine, 1> s_Cache {
+        pkg::BuiltCacheLine(26, s_First.sourceKey, s_First.recipeKey, s_F.variants, s_Build.variants, s_Build.package)};
+    REQUIRE(s_Plan(s_Cache).cached.has_value());
+
+    // The update rewrites the fingerprint's package in place, same size: its time tells, and the next start
+    // decodes and checks it again.
+    const fs::path s_Patch = s_F.runtime / "chunk26patch2.rpkg";
+    const auto s_Time = fs::last_write_time(s_Patch);
+    s_F.WritePatch2(Pattern(56, 121));
+    fs::last_write_time(s_Patch, s_Time + std::chrono::hours(1));
+    const pkg::PartitionPlan s_After = s_Plan(s_Cache);
+    CHECK_FALSE(s_After.cached.has_value());
+    const pkg::PartitionBuild s_Rebuilt =
+        pkg::BuildPartition(s_F.Tables(), 26, s_F.variants, s_After.sources, s_After.spots, s_F.runtime);
+    CHECK(s_Rebuilt.variants[0].failure == fr::RecipeFailure::SourceHash);
+
+    // Or it adds a new patch with a new copy of the fingerprint: where the copy is changes.
+    s_F.WritePatch2(s_F.d);
+    Write(s_F.runtime / "chunk26patch3.rpkg",
+          Fixture::Package(false, true, {}, {pkg::PlainTestResource(kRidD, Pattern(56, 122))}));
+    CHECK_FALSE(s_Plan(s_Cache).cached.has_value());
+
+    // A fingerprint added to a variant (new tables): its recipe key changes.
+    fs::remove(s_F.runtime / "chunk26patch3.rpkg");
+    std::vector<fr::RecipeVariant> s_Unprinted = s_F.variants;
+    s_Unprinted[0].fingerprints = {};
+    CHECK(fr::PackageRecipeKey(s_Tables, s_Unprinted, "1.0.0") != s_First.recipeKey);
 }

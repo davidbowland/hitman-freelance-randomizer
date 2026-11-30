@@ -52,6 +52,11 @@ function(add_mod_dll p_Name)
     target_include_directories(${p_Name} PRIVATE ${MOD_INCLUDES})
     target_include_directories(${p_Name} SYSTEM PRIVATE "${directx_headers_SOURCE_DIR}/include")
     target_link_libraries(${p_Name} PRIVATE ZHMModSDK implot)
+    # Checks fmt format strings at compile time (placeholders against arguments and
+    # their types). fmt turns the check off when _MSC_VER < 1940, and clang-cl reports
+    # an older MSVC version (its -fms-compatibility-version default), though its
+    # consteval works. Raising that version instead would change the STL and SDK headers too.
+    target_compile_definitions(${p_Name} PRIVATE FMT_USE_CONSTEVAL=1)
     set_target_properties(${p_Name} PROPERTIES OUTPUT_NAME ${p_Name} PREFIX "")
 endfunction()
 

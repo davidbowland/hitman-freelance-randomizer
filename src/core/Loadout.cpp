@@ -147,9 +147,17 @@ ItemNeed Poison(std::string label, std::vector<std::string> nameAny = {}) {
 
 // A poison that prefers a syringe of its kind (trait syringe_poison: "Lethal
 // Poison Syringe Antique", "Emetic Poison Syringe", "Sedative Syringe", ...)
-// over pills and vials (consumable_poison).
-ItemNeed PoisonPreferSyringe(std::string label, std::string syringe, std::vector<std::string> nameAny = {}) {
-    return Prefer(Poison(std::move(label), std::move(nameAny)), {Need(std::move(syringe), {"syringe_poison"})});
+// over pills and vials (consumable_poison); with dart guns of the given kinds,
+// those only when no poison item of the kind fits (labeled "<poison> (or
+// <dart>)").
+ItemNeed PoisonPreferSyringe(std::string poison, std::string syringe, std::vector<std::string> nameAny = {},
+                             std::vector<DartPoison> darts = {}, std::string dart = {}) {
+    if (darts.empty())
+        return Prefer(Poison(std::move(poison), std::move(nameAny)), {Need(std::move(syringe), {"syringe_poison"})});
+    ItemNeed need = Prefer(Poison(poison + " (or " + dart + ")", nameAny),
+                           {Need(std::move(syringe), {"syringe_poison"}), Need(poison, {"poison"}, nameAny)});
+    need.darts = std::move(darts);
+    return need;
 }
 
 ItemNeed ByName(std::string label, std::vector<std::string> nameAny, std::vector<std::string> nameNone = {}) {
@@ -286,14 +294,39 @@ bool IsBriefcaseItem(const LoadoutItem& item, bool useItemSize) {
     return useItemSize ? IsLargeItemSize(item.itemSize) : IsLargeIconGuess(item.icon);
 }
 
+DartPoison DartPoisonOf(const LoadoutItem& item) {
+    if (!item.dartGun)
+        return DartPoison::None;
+    const std::string name = NameText(item);
+    const auto isWordChar = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    bool sickWord = false;
+    for (size_t at = name.find("sick"); at != std::string::npos; at = name.find("sick", at + 1)) {
+        const bool before = at > 0 && isWordChar(name[at - 1]);
+        const bool after = at + 4 < name.size() && isWordChar(name[at + 4]);
+        if (!before && !after) {
+            sickWord = true;
+            break;
+        }
+    }
+    const bool sedative = ContainsAny(name, {"tranquil", "kalmer", "sedativ"});
+    const bool emetic = sickWord || ContainsAny(name, {"sieker", "emetic"});
+    if (sedative == emetic)
+        return DartPoison::None;
+    return sedative ? DartPoison::Sedative : DartPoison::Emetic;
+}
+
 bool Matches(const ItemNeed& need, const LoadoutItem& item) {
-    if (!need.kinds.empty() && std::none_of(need.kinds.begin(), need.kinds.end(),
-                                            [&](const std::string& kind) { return HasKind(item, kind); }))
+    const bool asDart =
+        item.dartGun && std::find(need.darts.begin(), need.darts.end(), DartPoisonOf(item)) != need.darts.end();
+
+    if (!asDart && !need.kinds.empty() &&
+        std::none_of(need.kinds.begin(), need.kinds.end(),
+                     [&](const std::string& kind) { return HasKind(item, kind); }))
         return false;
 
     const std::string name = NameText(item);
 
-    if (!need.nameAny.empty() && !ContainsAny(name, need.nameAny))
+    if (!asDart && !need.nameAny.empty() && !ContainsAny(name, need.nameAny))
         return false;
 
     if (ContainsAny(name, need.nameNone))
@@ -376,10 +409,16 @@ std::vector<ItemNeed> ClientReqNeeds(int32_t requirement) {
         // requirement reads "a Rare, Epic or Legendary non-lethal Melee Item"
         // (a lethal one like the shuriken kills instead).
         case 37: return {NonLethalMelee("a rare, epic or legendary non-lethal melee item", kRare)};
-        case 39: return {PoisonPreferSyringe("an emetic poison", "an emetic poison syringe", {"emetic"})};
-        case 40: return {PoisonPreferSyringe("a sedative poison", "a sedative poison syringe", {"sedative"})};
-        case 41: return {PoisonPreferSyringe("a poison", "a poison syringe")};
-        case 42: return {PoisonPreferSyringe("a poison", "a poison syringe")};
+        case 39:
+            return {PoisonPreferSyringe("an emetic poison", "an emetic poison syringe", {"emetic"},
+                                        {DartPoison::Emetic}, "an emetic dart gun")};
+        case 40:
+            return {PoisonPreferSyringe("a sedative poison", "a sedative poison syringe", {"sedative"},
+                                        {DartPoison::Sedative}, "a sedative dart gun")};
+        case 41:
+        case 42:
+            return {PoisonPreferSyringe("a poison", "a poison syringe", {}, {DartPoison::Sedative, DartPoison::Emetic},
+                                        "a dart gun")};
         case 43: return {Need("a poison syringe", {"syringe_poison"})};
         case 44: return {Need("a concussive explosive", {"explosive", "explosives"}, {"concussi", "knockdown"})};
         case 45: return {RemoteExplosive()};
@@ -483,6 +522,31 @@ std::string LoadoutCategory(const LoadoutItem& item) {
     return icon;
 }
 
+namespace {
+
+// The need with ItemNeed::darts cleared, in its prefer and also too; its
+// label loses the dart ("a sedative poison (or a sedative dart gun)" becomes
+// "a sedative poison", PoisonPreferSyringe).
+ItemNeed WithoutDarts(ItemNeed need) {
+    if (!need.darts.empty()) {
+        if (const size_t at = need.label.find(" (or "); at != std::string::npos)
+            need.label.erase(at);
+    }
+    need.darts.clear();
+    for (ItemNeed& better : need.prefer)
+        better = WithoutDarts(std::move(better));
+    for (ItemNeed& other : need.also)
+        other = WithoutDarts(std::move(other));
+    return need;
+}
+
+// The item meets the need only as a dart gun (ItemNeed::darts).
+bool MatchesOnlyByDart(const ItemNeed& need, const LoadoutItem& item) {
+    return Matches(need, item) && !Matches(WithoutDarts(need), item);
+}
+
+} // namespace
+
 LoadoutPlan PlanLoadout(const LoadoutInput& input) {
     LoadoutPlan plan;
     plan.total = input.totalSlots;
@@ -584,6 +648,7 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
         std::vector<size_t> fitting;
         std::string firstWhy;
         size_t firearmOnly = 0;   // matching firearms under Silent Assassin, No Firearms
+        size_t dartOnly = 0;      // ... of them, matching only as a dart gun
         size_t briefcaseOnly = 0; // matching briefcase items when none may be brought
         std::string firstBriefcase;
 
@@ -593,6 +658,7 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
                 continue;
             if (noFirearmsAtAll && IsFirearmItem(item)) {
                 ++firearmOnly;
+                dartOnly += MatchesOnlyByDart(need, item) ? 1 : 0;
                 continue;
             }
             if (item.briefcase && !input.briefcaseItems) {
@@ -606,6 +672,12 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
                 fitting.push_back(index);
             else if (firstWhy.empty())
                 firstWhy = item.name + " " + why;
+        }
+
+        if (matching.empty() && briefcaseOnly == 0 && firearmOnly > 0 && dartOnly == firearmOnly) {
+            plan.notes.push_back(what + ": " + need.label +
+                                 ": only a dart gun matches; none brought (Silent Assassin, No Firearms)");
+            return;
         }
 
         if (matching.empty() && briefcaseOnly == 0 && firearmOnly > 0) {
@@ -724,6 +796,21 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
     };
     std::vector<PendingNeed> pending;
 
+    // No Firearms (client requirement): dart guns meet no need (ItemNeed::darts
+    // cleared), packed ones included; 59 Dart Gun matches by name and stays.
+    const bool noFirearmsReq =
+        std::find(input.clientReqs.begin(), input.clientReqs.end(), kClientReqNoFirearms) != input.clientReqs.end();
+    bool dartsCleared = false;
+    const auto addPending = [&](const ItemNeed& need, LoadoutRule rule, const std::string& what) {
+        if (noFirearmsReq && !need.darts.empty()) {
+            dartsCleared = true;
+            pending.push_back({WithoutDarts(need), rule, what});
+        }
+        else {
+            pending.push_back({need, rule, what});
+        }
+    };
+
     // Rule 2: the prestige objective.
     if (!input.objectiveItems) {
         plan.notes.push_back("objectives: no items planned for the prestige objective or client requirements "
@@ -739,7 +826,7 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
             plan.notes.push_back(what + ": needs no item");
 
         for (const ItemNeed& need : needs)
-            pending.push_back({need, LoadoutRule::Prestige, what});
+            addPending(need, LoadoutRule::Prestige, what);
     }
     else {
         plan.notes.push_back("prestige: none chosen");
@@ -789,8 +876,25 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
             plan.notes.push_back(what + ": needs no item");
 
         for (const ItemNeed& need : needs)
-            pending.push_back({need, LoadoutRule::ClientReq, what});
+            addPending(need, LoadoutRule::ClientReq, what);
     }
+
+    if (dartsCleared)
+        plan.notes.push_back("dart guns don't count for poison objectives (No Firearms)");
+
+    // A pair side that some fitting owned item meets without a dart gun drops
+    // its darts, so a dart pairs only when no poison of the kind fits.
+    const auto pairSide = [&](const ItemNeed& need) {
+        if (need.darts.empty())
+            return need;
+        ItemNeed bare = WithoutDarts(need);
+        const bool poisonFits = std::any_of(candidates.begin(), candidates.end(), [&](size_t k) {
+            const LoadoutItem& item = input.owned[k];
+            return !taken.contains(item.id) && offered(need, item) && !(noFirearmsAtAll && IsFirearmItem(item)) &&
+                   whyNot(item).empty() && Matches(bare, item);
+        });
+        return poisonFits ? bare : need;
+    };
 
     // Two objectives one owned item can meet (a legendary shotgun for a
     // legendary firearm and a shotgun kill; an epic fiber wire for Melee Kill -
@@ -798,14 +902,15 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
     // find it below.
     for (size_t i = 0; i < pending.size(); ++i) {
         for (size_t j = i + 1; j < pending.size(); ++j) {
-            const ItemNeed& a = pending[i].need;
-            const ItemNeed& b = pending[j].need;
+            const ItemNeed a = pairSide(pending[i].need);
+            const ItemNeed b = pairSide(pending[j].need);
             ItemNeed both = a;
             both.label = a.label + " that is also " + b.label;
             both.also.push_back(b);
             both.spawned = a.spawned && b.spawned;
             both.cheapest = a.cheapest || b.cheapest;
-            if (loadoutMatch(a) || loadoutMatch(b) || std::none_of(candidates.begin(), candidates.end(), [&](size_t k) {
+            if (loadoutMatch(pending[i].need) || loadoutMatch(pending[j].need) ||
+                std::none_of(candidates.begin(), candidates.end(), [&](size_t k) {
                     const LoadoutItem& item = input.owned[k];
                     return !taken.contains(item.id) && offered(both, item) && Matches(both, item) &&
                            !(noFirearmsAtAll && IsFirearmItem(item)) && whyNot(item).empty();
@@ -833,8 +938,7 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
     // A no-firearms objective keeps the fill off firearms; with common
     // objective 72 alone a firearm another objective needs was still given
     // above, so the player can choose (prestige 116 gave none).
-    const bool noFirearms = noFirearmsAtAll || std::find(input.clientReqs.begin(), input.clientReqs.end(),
-                                                         kClientReqNoFirearms) != input.clientReqs.end();
+    const bool noFirearms = noFirearmsAtAll || noFirearmsReq;
     if (noFirearms)
         plan.notes.push_back("random fill: no firearms (a no-firearms objective)");
 

@@ -5,6 +5,7 @@
 
 #include "ClientReqs.h"
 #include "EngineText.h"
+#include "EntityReads.h" // ItemOut, SafeItem
 #include "EntityWalk.h"
 #include "FreelancerRandomizer.h"
 #include "Guard.h"
@@ -14,6 +15,7 @@
 #include "ModLog.h"
 #include "PinIds.h"
 #include "Scene.h"
+#include "UiText.h"
 #include "WeaponRarity.h"
 
 #include <Functions.h>
@@ -607,52 +609,6 @@ __declspec(noinline) DWORD SafeSignalVoid(const VoidSignal* p_Args) {
     return s_Code;
 }
 
-// An item entity's ZHM5Item (by the registered type), owner and repository id.
-struct ItemOut {
-    ZHM5Item* item;
-    ZEntityType** owner;
-    uint8_t id[16];
-    bool hasId;
-};
-
-__declspec(noinline) void ItemOf(ZEntityType** p_Entity, ItemOut* p_Out) {
-    p_Out->item = nullptr;
-    p_Out->owner = nullptr;
-    p_Out->hasId = false;
-
-    if (!p_Entity || !Globals::TypeRegistry || !*Globals::TypeRegistry)
-        return;
-
-    STypeID* const s_Type = (*Globals::TypeRegistry)->GetTypeID(ZString("ZHM5Item"));
-
-    if (!s_Type)
-        return;
-
-    p_Out->item = static_cast<ZHM5Item*>(ZEntityRef(p_Entity).QueryInterface(static_cast<const STypeID*>(s_Type)));
-
-    if (!p_Out->item)
-        return;
-
-    p_Out->owner = p_Out->item->m_pOwner.m_pObj;
-
-    if (const ZItemConfigDescriptor* s_Config = p_Out->item->m_pItemConfigDescriptor) {
-        std::memcpy(p_Out->id, static_cast<const void*>(&s_Config->m_ItemID), sizeof(p_Out->id));
-        p_Out->hasId = true;
-    }
-}
-
-__declspec(noinline) DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        ItemOf(p_Entity, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
 // ZWorldInventory::DestroyItem, as the SDK's Editor mod removes an item
 // (only for an item 47 does not hold).
 __declspec(noinline) void DestroyItemOf(ZWorldInventory* p_World, ZEntityType** p_Entity, ZHM5Item* p_Item) {
@@ -776,11 +732,16 @@ std::string ItemText(const fr::LoadoutItem& p_Item) {
     for (const std::string& s_Perk : p_Item.perks)
         s_Perks += (s_Perks.empty() ? "" : ",") + s_Perk;
 
+    const fr::DartPoison s_Dart = fr::DartPoisonOf(p_Item);
+    const char* s_DartText = !p_Item.dartGun                      ? ""
+                             : s_Dart == fr::DartPoison::Sedative ? ", sedative dart gun"
+                             : s_Dart == fr::DartPoison::Emetic   ? ", emetic dart gun"
+                                                                  : ", dart gun";
+
     return fmt::format("{} \"{}\" [{}{}{}] cost {}{}{}{}{}{}", fr::FormatGuid(p_Item.id), p_Item.name, p_Item.icon,
                        s_Traits.empty() ? "" : "; ", s_Traits, fr::SlotCost(p_Item),
                        p_Item.rarity ? fmt::format(", {}", fr::RarityName(p_Item.rarity)) : std::string(),
-                       p_Item.silenced ? ", silenced" : "", p_Item.dartGun ? ", dart gun" : "",
-                       p_Item.briefcase ? ", BRIEFCASE" : "",
+                       p_Item.silenced ? ", silenced" : "", s_DartText, p_Item.briefcase ? ", BRIEFCASE" : "",
                        fr::IsFirearmItem(p_Item) ? fmt::format(" (ItemSize \"{}\", HolsterAbility \"{}\", Perks [{}])",
                                                                p_Item.itemSize, p_Item.holster, s_Perks)
                                                  : std::string());
@@ -1094,6 +1055,10 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Return = WallReturn {};
     m_ScenePlaying = false;
     m_PlayingSeconds = 0;
+    m_PickupReady = false;
+    m_PickupLate = false;
+    m_PickupBriefcase.NewMission();
+    m_PickupBriefcasePending.clear();
 
     if (!m_RepoIdType.load(std::memory_order_relaxed) && Globals::TypeRegistry && *Globals::TypeRegistry)
         m_RepoIdType.store((*Globals::TypeRegistry)->GetTypeID(ZString("ZRepositoryID")), std::memory_order_release);
@@ -1158,6 +1123,11 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
                   "loadout lockpick ledger: {}: {} packed items expected; lockpicks among them: [{}]", p_When,
                   s_Packed->size(), s_Picks);
     }
+
+    if (m_PickupOn || m_LabelsOn)
+        PickupNoticeReset(p_When);
+    else
+        m_PickupLate = true; // built if either is switched on mid-mission
 
     if (!m_On)
         return;
@@ -1395,6 +1365,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_Planned.briefcase = s_Item.briefcase;
         s_Planned.pocket = fr::IsPocketDeliveryItem(s_Item);
         s_Planned.why = s_Pick.why;
+        m_Pickup.Exclude(s_Planned.id); // its delivery raises ItemPickedUp too
         m_Plan.push_back(std::move(s_Planned));
     }
 
@@ -1560,6 +1531,11 @@ std::optional<int32_t> RandomLoadout::LiveOptinObjective() {
     return m_Live.Int("OptinPayoutObjective");
 }
 
+std::optional<int32_t> RandomLoadout::LiveCampaignStep() {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Live.Int("CPD_CampaignStep");
+}
+
 std::optional<std::vector<fr::Guid>> RandomLoadout::OwnedItemIds() {
     std::lock_guard s_Lock(m_Mutex);
     std::optional<std::vector<fr::Guid>> s_Out;
@@ -1582,6 +1558,11 @@ std::optional<std::vector<fr::Guid>> RandomLoadout::OwnedItemIds() {
 void RandomLoadout::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
+        // The judge is the last mission's until the next load resets it: no labels from it in between.
+        m_PickupReady = false;
+        m_PickupLate = false;
+        m_PickupBriefcase.NewMission();
+        m_PickupBriefcasePending.clear();
         m_InventoryList.store(nullptr, std::memory_order_release);
         m_FlowOn.store(false, std::memory_order_release);
         for (auto& s_Watch : m_FlowWatch)
@@ -1887,6 +1868,321 @@ void RandomLoadout::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
               p_EventIndex, s_Kind, fr::FormatGuid(*s_Id), s_Name ? *s_Name : "", s_At,
               *s_Id == fr::GrantItemId(*s_GrantKind) ? " (the given id)" : "", fr::GrantKindName(*s_GrantKind),
               s_KindBefore.own, s_After.own, s_KindBefore.given, s_After.given);
+    }
+}
+
+// --- pickup_notice -----------------------------------------------------------------------
+
+// Switching a feature off keeps the mission's judge (the other feature, or this one switched back on, uses it; the
+// plan's picks keep being excluded from it either way). Switched on in a mission whose load built none (both were off
+// then), the judge is built at the first need on the game thread (PickupLateBuild).
+void RandomLoadout::ConfigurePickupNotice(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_PickupOn = p_On;
+}
+
+void RandomLoadout::ConfigureNpcLabels(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_LabelsOn = p_On;
+}
+
+// m_Mutex held, game thread: the judge of a mission loaded with both features off, once either is on.
+void RandomLoadout::PickupLateBuild() {
+    if (!m_PickupLate || !m_Mission || m_PickupReady || !(m_PickupOn || m_LabelsOn))
+        return;
+
+    m_PickupLate = false; // once: a failed build is logged and not retried this mission
+    PickupNoticeReset("switched on mid-mission");
+}
+
+std::optional<fr::NpcLabelReply> RandomLoadout::NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys,
+                                                              bool p_NewWalk) {
+    std::lock_guard s_Lock(m_Mutex);
+    PickupLateBuild();
+
+    if (!m_Mission || !m_PickupReady)
+        return std::nullopt;
+
+    // Once per walk: the ledger's ids, folded by name, for all of the walk's actors.
+    if (p_NewWalk || !m_LabelCarried)
+        m_LabelCarried = m_Pickup.CarriedSet(m_Ledger.Carried());
+
+    ResolveGameNames(p_Items);
+
+    fr::NpcLabelReply s_Reply;
+    s_Reply.label = fr::JudgeNpcItemsCarrying(m_Pickup, p_Items, *m_LabelCarried, p_Keys);
+    s_Reply.repoItems = m_Pickup.ItemCount();
+    s_Reply.ownedIds = m_Pickup.OwnedIdCount();
+    s_Reply.carried = m_LabelCarried->ids.size();
+    return s_Reply;
+}
+
+// The game's name of each item (m_Mutex held, game thread): its Name_LOC looked up through the game's text lookup,
+// given to the judge for the labels. A found name, or no Name_LOC, is kept for the session; a lookup that found
+// nothing or faulted is tried again once in the next mission (m_GameNameTried, cleared by PickupNoticeReset). Each
+// attempt is logged.
+void RandomLoadout::ResolveGameNames(std::span<const fr::Guid> p_Items) {
+    for (const fr::Guid& s_Id : p_Items) {
+        const fr::PickupItemFacts* s_Facts = m_Pickup.Facts(s_Id);
+
+        if (!s_Facts || !s_Facts->display.empty())
+            continue;
+
+        auto s_It = m_GameNames.find(s_Id);
+
+        if (s_It == m_GameNames.end()) {
+            if (m_GameNameTried.contains(s_Id))
+                continue; // not found or faulted this mission: pro.repo's name until the next
+
+            if (s_Facts->nameLoc.empty()) {
+                s_It = m_GameNames.emplace(s_Id, std::string()).first;
+                LogTo(fr::LogTopic::Loadout,
+                      "npc labels: game name of {} \"{}\": pro.repo has no Name_LOC; the label uses pro.repo's name",
+                      fr::FormatGuid(s_Id), s_Facts->name);
+            }
+            else {
+                const UiTextResult s_Text = LookUpUiText(s_Facts->nameLoc);
+
+                if (s_Text.outcome == UiTextOutcome::NoInstance) {
+                    if (!m_GameNameWaitLogged) {
+                        m_GameNameWaitLogged = true;
+                        LogTo(fr::LogTopic::Loadout,
+                              "npc labels: game names: no Globals::UIText yet; pro.repo's names until there is one");
+                    }
+
+                    continue; // again at the next walk
+                }
+
+                if (s_Text.outcome == UiTextOutcome::Unavailable) {
+                    m_GameNameTried.insert(s_Id);
+
+                    if (!m_GameNameUnavailableLogged) {
+                        m_GameNameUnavailableLogged = true;
+                        LogTo(fr::LogTopic::Loadout,
+                              "npc labels: game names: the UI text lookup is unavailable (its hook's original "
+                              "function is null, or an earlier lookup faulted); the labels use pro.repo's names");
+                    }
+
+                    continue; // tried again next mission
+                }
+
+                if (s_Text.outcome != UiTextOutcome::Found) {
+                    m_GameNameTried.insert(s_Id);
+                    LogTo(fr::LogTopic::Loadout,
+                          "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X} upper-case, then "
+                          "as-is) {}; the label uses pro.repo's name (tried again next mission)",
+                          fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
+                          UiTextOutcomeText(s_Text));
+                    continue;
+                }
+
+                s_It = m_GameNames.emplace(s_Id, s_Text.text).first;
+                LogTo(fr::LogTopic::Loadout,
+                      "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X}, {} key) -> \"{}\"",
+                      fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
+                      s_Text.upper ? "upper-case" : "as-is", s_Text.text);
+            }
+        }
+
+        if (!s_It->second.empty())
+            m_Pickup.SetDisplay(s_Id, s_It->second);
+    }
+}
+
+std::string RandomLoadout::NpcItemName(const fr::Guid& p_Id) {
+    std::lock_guard s_Lock(m_Mutex);
+    const fr::PickupItemFacts* s_Facts = m_PickupReady ? m_Pickup.Facts(p_Id) : nullptr;
+    return s_Facts ? s_Facts->name : std::string();
+}
+
+// ItemPickedUp of a key while the labels are on: which NPCs the labels saw carrying it (for keys the level holds
+// outside the NPCs' inventories).
+void RandomLoadout::NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+    const fr::PickupItemFacts* s_Facts = s_Id ? m_Pickup.Facts(*s_Id) : nullptr;
+
+    if (!s_Facts || !s_Facts->key)
+        return;
+
+    const auto s_Name = fr::JsonStringField(p_Json, "ItemName");
+    const std::string s_Seen = m_KeySightings ? m_KeySightings(*s_Id) : std::string();
+    LogTo(fr::LogTopic::Loadout,
+          "npc labels: 47 picked up key {} \"{}\" (ItemPickedUp #{}, pro.repo \"{}\", label name \"{}\"); NPCs seen "
+          "carrying it this mission: {}",
+          fr::FormatGuid(*s_Id), s_Name ? *s_Name : "", p_EventIndex, s_Facts->name,
+          s_Facts->display.empty() ? s_Facts->name : s_Facts->display, s_Seen.empty() ? "none" : s_Seen);
+}
+
+// A mission's scene load, after the departure freeze: pro.repo's items and the CPD's owned lists (the departure's
+// and the live state's, so an item used up or lent since still counts), and the mod's own items so far (the packed
+// items, the grants' items, the wall loans; the plan's picks are added as they are made).
+void RandomLoadout::PickupNoticeReset(const char* p_When) {
+    std::vector<RepoLoadoutEntry> s_Entries;
+    std::string s_Why;
+    m_LabelCarried.reset();
+    m_GameNameTried.clear(); // the game names not found or faulted: one more try in this mission
+
+    if (!GrantScan(s_Entries, s_Why)) {
+        LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; {}", p_When, s_Why,
+              fr::PickupJudgeLostText(m_PickupOn, m_LabelsOn));
+        return;
+    }
+
+    std::vector<std::pair<fr::Guid, fr::PickupItemFacts>> s_Items;
+    s_Items.reserve(s_Entries.size());
+    size_t s_Keepable = 0;
+
+    for (const RepoLoadoutEntry& s_Entry : s_Entries) {
+        fr::PickupItemFacts s_Facts;
+        s_Facts.name = s_Entry.title;
+        s_Facts.nameLoc = s_Entry.nameLoc;
+        s_Facts.rarity = s_Entry.hasRarity && s_Entry.rarity > 0.0 ? static_cast<int32_t>(s_Entry.rarity) : 0;
+        s_Facts.merces = fr::IsMercesItem(s_Entry.title, s_Entry.icon) || fr::IsMercesItem(s_Entry.commonName, {});
+        s_Facts.key = fr::PickupItemIsKey(s_Entry.icon, s_Entry.itemType, s_Facts.merces);
+        s_Facts.weapon = fr::PickupItemIsWeapon(s_Entry.icon);
+        s_Keepable += fr::PickupItemKeepable(s_Facts) ? 1 : 0;
+        s_Items.emplace_back(s_Entry.guid, std::move(s_Facts));
+    }
+
+    std::vector<fr::Guid> s_Owned;
+
+    const fr::LoadoutState* s_Departure = m_Departure ? &*m_Departure : nullptr;
+
+    for (const fr::LoadoutState* s_State : {static_cast<const fr::LoadoutState*>(&m_Live), s_Departure}) {
+        if (!s_State)
+            continue;
+
+        for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems", "AwardedItems"}) {
+            if (const std::vector<fr::Guid>* s_List = s_State->List(s_Key))
+                s_Owned.insert(s_Owned.end(), s_List->begin(), s_List->end());
+        }
+    }
+
+    m_Pickup.Reset(std::move(s_Items), s_Owned);
+    size_t s_Excluded = 0;
+    const auto s_Exclude = [&](const fr::Guid& p_Id) {
+        if (!p_Id.IsEmpty()) {
+            m_Pickup.Exclude(p_Id);
+            ++s_Excluded;
+        }
+    };
+
+    for (const fr::Guid& s_Id : m_Packed)
+        s_Exclude(s_Id);
+    if (m_GrantMode != fr::LockpickGrantMode::Off)
+        s_Exclude(m_GrantId);
+    for (const fr::GrantItem s_Item : fr::kGrantItems) {
+        if (m_ItemGrantOn[fr::GrantItemIndex(s_Item)])
+            s_Exclude(fr::GrantItemId(s_Item));
+    }
+    for (const fr::WallLoan& s_Loan : m_Loans.loans)
+        s_Exclude(s_Loan.id);
+    // The plan's picks (none yet at the scene load; a build switched on mid-mission comes after the plan).
+    for (const Planned& s_Planned : m_Plan)
+        s_Exclude(s_Planned.id);
+
+    m_PickupReady = true;
+    LogTo(fr::LogTopic::Loadout,
+          "pickup notice: {}: {} pro.repo items ({} could be kept), {} owned ids listed, {} of the mod's own items "
+          "excluded so far",
+          p_When, s_Entries.size(), s_Keepable, s_Owned.size(), s_Excluded);
+}
+
+// One ItemPickedUp in a mission: a notice for an item the player could keep but does not own.
+void RandomLoadout::JudgePickup(uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+
+    if (!s_Id)
+        return;
+
+    const auto s_NameField = fr::JsonStringField(p_Json, "ItemName");
+    const std::string s_Name = s_NameField ? std::string(*s_NameField) : std::string();
+    fr::PickupJudgment s_Out = m_Pickup.Judge(*s_Id, s_Name);
+    std::string s_What = fmt::format("ItemPickedUp #{} {} \"{}\"", p_EventIndex, *s_IdText, s_Name);
+
+    // A purchased item placed this frame that reached 47 itself: this pickup is its notice, not the placing's.
+    const auto s_Queued = std::find(m_PickupBriefcasePending.begin(), m_PickupBriefcasePending.end(), *s_Id);
+    if (s_Queued != m_PickupBriefcasePending.end())
+        m_PickupBriefcasePending.erase(s_Queued);
+
+    if (s_Out.verdict != fr::PickupVerdict::Notice) {
+        LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What, fr::PickupVerdictName(s_Out.verdict));
+        return;
+    }
+
+    if (m_PickupBriefcase.TakeOut(*s_Id)) {
+        LogTo(fr::LogTopic::Loadout,
+              "pickup notice: {}: not yet owned, but noticed when the supplier put it into the briefcase; 47 took it "
+              "out: no second notice",
+              s_What);
+        return;
+    }
+
+    if (m_PickupSink)
+        m_PickupSink(*s_Id, std::move(s_Out.notice), std::move(s_What));
+}
+
+// "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large item,
+// about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out). Each item
+// entity once (and one item id once per Tick: the pin's entity ref may differ from the item's own pointer).
+void RandomLoadout::PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity) {
+    if (!m_PickupBriefcase.NewDelivery(reinterpret_cast<uintptr_t>(p_Entity)))
+        return;
+
+    if (std::find(m_PickupBriefcasePending.begin(), m_PickupBriefcasePending.end(), p_Id) !=
+        m_PickupBriefcasePending.end())
+        return;
+
+    m_PickupBriefcasePending.push_back(p_Id);
+}
+
+// Game thread, each Tick: the purchased items placed since the last, judged as pickups under the game's names.
+void RandomLoadout::PickupBriefcaseTick() {
+    if (m_PickupBriefcasePending.empty())
+        return;
+
+    std::vector<fr::Guid> s_Pending;
+    s_Pending.swap(m_PickupBriefcasePending);
+
+    if (!m_PickupOn)
+        return; // switched off since
+
+    PickupLateBuild();
+
+    for (const fr::Guid& s_Id : s_Pending) {
+        if (!m_PickupReady) {
+            LogTo(fr::LogTopic::Loadout,
+                  "pickup notice: supplier briefcase {}: placed into the briefcase, but this mission has no judge; no "
+                  "notice",
+                  fr::FormatGuid(s_Id));
+            continue;
+        }
+
+        ResolveGameNames(std::span<const fr::Guid>(&s_Id, 1));
+        std::string s_Name; // the game's name when known, else pro.repo's
+        if (const fr::PickupItemFacts* s_Facts = m_Pickup.Facts(s_Id))
+            s_Name = s_Facts->display.empty() ? s_Facts->name : s_Facts->display;
+
+        fr::PickupJudgment s_Out = m_Pickup.Judge(s_Id, s_Name);
+        std::string s_What =
+            fmt::format("supplier briefcase {} \"{}\" (\"Purchased item actions\".Item)", fr::FormatGuid(s_Id), s_Name);
+
+        if (s_Out.verdict != fr::PickupVerdict::Notice) {
+            LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What,
+                  fr::PickupVerdictName(s_Out.verdict));
+            continue;
+        }
+
+        m_PickupBriefcase.Mark(s_Id);
+        LogTo(fr::LogTopic::Loadout,
+              "pickup notice: {}: not yet owned; posted now ({} briefcase item(s) noticed and not yet taken out; the "
+              "take-out shows no second notice)",
+              s_What, m_PickupBriefcase.Marked());
+
+        if (m_PickupSink)
+            m_PickupSink(s_Id, std::move(s_Out.notice), std::move(s_What));
     }
 }
 
@@ -3288,6 +3584,12 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Eve
             LedgerEvent(*s_ItemEvent, p_EventIndex, s_Json);
         if (s_Picked && m_Mission && !m_Plan.empty())
             OnItemPickedUp(p_EventIndex, s_Json);
+        if (s_Picked && m_Mission && (m_PickupOn || m_LabelsOn))
+            PickupLateBuild();
+        if (s_Picked && m_Mission && m_PickupOn && m_PickupReady)
+            JudgePickup(p_EventIndex, s_Json);
+        if (s_Picked && m_Mission && m_LabelsOn && m_PickupReady)
+            NpcLabelKeyPickup(p_EventIndex, s_Json);
         return;
     }
 
@@ -3528,6 +3830,7 @@ void RandomLoadout::Tick(double p_GameSeconds) noexcept {
         WallReturnTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         LoanRepairTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         Removals();
+        PickupBriefcaseTick();
     });
 }
 
@@ -4748,6 +5051,11 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
             s_PayloadId = s_Id;
         }
     }
+
+    // pickup_notice: an item bought from the supplier on its way into the ICA Briefcase (the mod's own briefcase
+    // item is its job's entity, so has no s_PayloadId, or is excluded by the judge).
+    if (p_Flow == kFlowPurchased && p_PinId == fr::kPinItem && s_PayloadId && m_Mission && m_PickupOn)
+        PickupBriefcasePin(*s_PayloadId, s_Payload.entity);
 
     // The type SetItem takes: what the packed items' helper hands "Loaded item actions".
     if (p_Flow == kFlowHelper && p_PinId == fr::kPinPickup && !s_Code && s_Payload.type) {

@@ -227,7 +227,10 @@ TEST_CASE("table_valid") {
     }
     CHECK(hear == 37);
     CHECK(social == 16);
-    CHECK(fr::test::AllDials().size() == 106);
+    CHECK(fr::test::AllDials().size() == 105);
+
+    // No effect in Freelancer (no Professional entry; the game uses a built-in 0.5), so never rolled.
+    CHECK(fr::FindDial(*fr::ParamFromName("EDP_AIAttentionGainMultiplier")) == nullptr);
 
     // Toggles and other parameters that must never be rolled.
     for (const char* name :
@@ -247,7 +250,7 @@ TEST_CASE("table_directions") {
     // One representative per group of the dial table.
     const std::pair<const char*, int8_t> expected[] = {
         {"EDP_HearRangeGunShot", +1},
-        {"EDP_AIAttentionGainMultiplier", +1},
+        {"EDP_AIRunningAttentionModifier", +1},
         {"EDP_SightReactionMinAttention", -1},
         {"EDP_ManhuntGroupSearchAreaRadius", +1},
         {"EDP_AISentry_WarningDelay", -1},
@@ -540,12 +543,12 @@ TEST_CASE("rate_invalid_multiplier") {
 TEST_CASE("dial_marker") {
     const fr::RollConfig cfg;
     CHECK(fr::DialMarker(fr::RateMultiplier(1.1, +1, cfg)) == "");
-    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, +1, cfg)) == "! harder");
-    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, -1, cfg)) == "! easier");
-    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, 0, cfg)) == "!");
-    CHECK(fr::DialMarker(fr::RateMultiplier(0.45, +1, cfg)) == "!! easier");
-    CHECK(fr::DialMarker(fr::RateMultiplier(0.45, -1, cfg)) == "!! harder");
-    CHECK(fr::DialMarker(fr::RateMultiplier(2.5, 0, cfg)) == "!!");
+    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, +1, cfg)) == "Harder");
+    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, -1, cfg)) == "Easier");
+    CHECK(fr::DialMarker(fr::RateMultiplier(1.5, 0, cfg)) == "Change");
+    CHECK(fr::DialMarker(fr::RateMultiplier(0.45, +1, cfg)) == "Much easier");
+    CHECK(fr::DialMarker(fr::RateMultiplier(0.45, -1, cfg)) == "Much harder");
+    CHECK(fr::DialMarker(fr::RateMultiplier(2.5, 0, cfg)) == "Big change");
 }
 
 TEST_CASE("wilder_first") {
@@ -579,4 +582,34 @@ TEST_CASE("wilder_first") {
         CHECK(v[i].side == want[i].side);
         CHECK(v[i].reach == want[i].reach);
     }
+}
+
+TEST_CASE("harder_first") {
+    const fr::RollConfig cfg;
+    // In the order the overlay lists them with "Biggest first" off.
+    const fr::DialRating steps[] = {
+        fr::RateMultiplier(0.45, -1, cfg), // Much harder
+        fr::RateMultiplier(1.5, +1, cfg),  // Harder
+        fr::RateMultiplier(2.5, 0, cfg),   // Big change
+        fr::RateMultiplier(1.5, 0, cfg),   // Change
+        fr::RateMultiplier(1.1, +1, cfg),  // no word
+        fr::RateMultiplier(1.5, -1, cfg),  // Easier
+        fr::RateMultiplier(0.45, +1, cfg), // Much easier
+    };
+    const char* words[] = {"Much harder", "Harder", "Big change", "Change", "", "Easier", "Much easier"};
+    for (int i = 0; i < 7; ++i) {
+        INFO("step ", i);
+        CHECK(fr::DialMarker(steps[i]) == words[i]);
+        CHECK(fr::EffectRank(steps[i]) == i);
+        CHECK_FALSE(fr::HarderFirst(steps[i], steps[i])); // strict
+        for (int j = i + 1; j < 7; ++j) {
+            CHECK(fr::HarderFirst(steps[i], steps[j]));
+            CHECK_FALSE(fr::HarderFirst(steps[j], steps[i]));
+        }
+    }
+
+    // Normal ranks the same on every side, and reach does not break ties.
+    CHECK(fr::EffectRank(fr::RateMultiplier(1.1, 0, cfg)) == 4);
+    CHECK(fr::EffectRank(fr::RateMultiplier(0.9, +1, cfg)) == 4);
+    CHECK_FALSE(fr::HarderFirst(fr::RateMultiplier(2.9, 1, cfg), fr::RateMultiplier(2.3, 1, cfg)));
 }

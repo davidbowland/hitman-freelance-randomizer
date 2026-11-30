@@ -513,3 +513,25 @@ TEST_CASE("Animating re-sets: a new hold of a door starts its count again; clear
     CHECK(r.Size() == 0);
     CHECK(r.Doors().empty());
 }
+
+TEST_CASE("ledger: Carried lists what 47 carries now") {
+    fr::HeroItemLedger ledger;
+    CHECK(ledger.Carried().empty());
+
+    // Picked up: listed; dropped: gone.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kFish});
+    ledger.Event(fr::HeroItemEvent::Dropped, kFish, 2.0);
+    CHECK(ledger.Carried().empty());
+
+    // Expected: listed before its pickup, and once after it.
+    ledger.Expect(kCollectors);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kCollectors});
+    ledger.Event(fr::HeroItemEvent::PickedUp, kCollectors, 3.0);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kCollectors});
+
+    // Given: listed.
+    fr::HeroItemLedger given;
+    given.Expect(kSlow, true);
+    CHECK(given.Carried() == std::vector<fr::Guid> {kSlow});
+}

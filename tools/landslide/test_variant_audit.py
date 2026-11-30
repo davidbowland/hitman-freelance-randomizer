@@ -64,7 +64,7 @@ def freelancer():
 class ParseVariants(unittest.TestCase):
     def test_every_map_option_and_full_version(self):
         maps, options, full = va.parse_variants(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
-        self.assertEqual(len(maps), 17)
+        self.assertEqual(len(maps), 18)
         self.assertEqual(set(va.CHUNKS), set(maps))
         for m in maps.values():
             for _, opts in m.values():
@@ -87,6 +87,11 @@ class ParseVariants(unittest.TestCase):
         self.assertEqual([b[0] for b in options["the_splitter"]["bricks"]], ["scenario_lambic", "sound_lambic"])
         self.assertIn("the_guru", maps["Sapienza"]["hot"][1])
         self.assertNotIn("landslide", maps["Sapienza"]["hot"][1])
+        # Ambrose Island: The Mutiny, a full version on mild only (its showdown row offers nothing).
+        self.assertEqual(full["the_mutiny"], "mutiny")
+        self.assertEqual(maps["Ambrose Island"]["mild"][1], ["the_mutiny"])
+        self.assertEqual(maps["Ambrose Island"]["hot"][1], [])
+        self.assertEqual(options["the_mutiny"]["contract"], "AMBROSE/ELUSIVE/THEMUTINY_ASSIGNMENT")
 
 
 class Checks(unittest.TestCase):
@@ -293,27 +298,26 @@ class Trespassing(unittest.TestCase):
     PLACES = [("start fl House", (0.5, 0.5, 0.0)), ("start fl Garden", (10.0, 0.0, 0.0)),
               ("safe fl Safe08", (-1.0, 1.0, 0.0)), ("clue fl Documents", (0.0, 0.0, 0.5))]
 
-    def test_start_in_the_options_hostile_area(self):
+    def test_start_in_the_options_hostile_area_is_a_note(self):
         opt = rule_brick("option")
         sc = va.Scene({OPTB: opt})
         clashes, notes = va.zone_findings(self.PLACES, va.trespass_zones(sc, KINDS, {OPTB}), [])
-        self.assertEqual(len(clashes), 1)
+        # trespassing alone never fails a start (Freelancer starts 47 in such places): a note, as is a safe in it
+        self.assertEqual(clashes, [])
+        self.assertEqual(len(notes), 2)
         self.assertIn("start fl House at (0.50, 0.50, 0.00): inside a HOSTILE (deep trespassing) area "
-                      "\"Bedroom zone\" (Bedroom box)", clashes[0])
-        self.assertIn("under Freelancer: no trespassing area", clashes[0])
-        # a safe (stash, supplier, mule) in it: a note; a clue: nothing
-        self.assertEqual(len(notes), 1)
-        self.assertIn("safe fl Safe08", notes[0])
+                      "\"Bedroom zone\" (Bedroom box)", notes[0])
+        self.assertIn("under Freelancer: no trespassing area", notes[0])
+        self.assertIn("safe fl Safe08", notes[1])
 
     def test_trespassing_off_at_load_and_freelancers_own(self):
         sc = va.Scene({OPTB: rule_brick("option", deep=False)})
         base = va.Scene({FLB: rule_brick("freelancer", deep=False)})
-        clashes, _ = va.zone_findings(self.PLACES, va.trespass_zones(sc, KINDS, {OPTB}),
-                                      va.trespass_zones(base, KINDS, {FLB}))
-        self.assertEqual(len(clashes), 1)
-        self.assertIn("inside a trespassing area", clashes[0])
-        self.assertIn("under Freelancer: Bedroom zone", clashes[0])
-        # off at load: a note, not a clash
+        clashes, notes = va.zone_findings(self.PLACES, va.trespass_zones(sc, KINDS, {OPTB}),
+                                          va.trespass_zones(base, KINDS, {FLB}))
+        self.assertEqual(clashes, [])
+        self.assertIn("inside a trespassing area", notes[0])
+        self.assertIn("under Freelancer: Bedroom zone", notes[0])
         sc = va.Scene({OPTB: rule_brick("option", enabled=False)})
         clashes, notes = va.zone_findings(self.PLACES, va.trespass_zones(sc, KINDS, {OPTB}), [])
         self.assertEqual(clashes, [])
@@ -323,27 +327,112 @@ class Trespassing(unittest.TestCase):
         self.assertEqual(va.zone_findings(self.PLACES, va.trespass_zones(sc, KINDS, {OPTB}), []), ([], []))
 
 
+SPAWN_T = la.HERO_SPAWN_TYPE
+KINDS[SPAWN_T] = "[assembly:/_pro/design/setpieces/herospawn.template?/herospawn.entitytemplate].pc_entitytype"
+ROLE_T = 0x0E45
+KINDS[ROLE_T] = "[assembly:/_pro/design/actor/spsystem.template?/role.entitytemplate].pc_entitytype"
+
+
+def starts_brick(name, hidden=False):
+    """Freelancer's starts: House at (0, 0, 0) (hidden when asked) and Garden at (20, 0, 0)."""
+    return typed(brick(name, [
+        (ROOT, "Scene", None, []),
+        (0x61, "House_HeroSpawn", 0, [prop("m_mTransform", matrix(0.0, 0.0, 0.0), "SMatrix43")] +
+         ([prop("m_bHide", True, "bool")] if hidden else [])),
+        (0x62, "Garden_HeroSpawn", 0, [prop("m_mTransform", matrix(20.0, 0.0, 0.0), "SMatrix43")])], []),
+        {1: SPAWN_T, 2: SPAWN_T})
+
+
+def npc_brick(name, npc_at=(5.0, 0.0, 0.0), act_at=(0.9, 0.0, 0.0), enabled=True, through_role=True):
+    """An NPC (up at load unless asked) and its smoking act, played through a Role naming it in m_aActors (as
+    mission_copperhead's do) or straight by m_pActor; an act nobody plays 0.5 m from the House start; an NPC upstairs
+    over the House start."""
+    actor = be.local_ref(3) if through_role else be.local_ref(1)
+    return typed(brick(name, [
+        (ROOT, "Scene", None, []),
+        (0x81, "CHAR_Smoker", 0, [prop("m_mTransform", matrix(*npc_at), "SMatrix43"),
+                                  prop("m_sActorName", "Doroteo", "ZString")] +
+         ([] if enabled else [prop("m_bStartEnabled", False, "bool")])),
+        (0x82, "Act_Smoke", 0, [prop("m_mTransform", matrix(*act_at), "SMatrix43"), prop("m_pActor", actor)]),
+        (0x83, "Role_Smoker", 0, [prop("m_aActors", [be.local_ref(1)], "TArray<SEntityTemplateReference>")]),
+        (0x84, "Act_Nobody", 0, [prop("m_mTransform", matrix(0.5, 0.0, 0.0), "SMatrix43")]),
+        (0x85, "CHAR_Upstairs", 0, [prop("m_mTransform", matrix(0.3, 0.0, 3.0), "SMatrix43")])], []),
+        {1: NPC_T, 2: ACT_T, 3: ROLE_T, 4: ACT_T, 5: NPC_T})
+
+
 class Company(unittest.TestCase):
-    def test_start_by_the_options_npc_or_act(self):
-        opt = typed(brick("option", [
-            (ROOT, "Scene", None, []),
-            (0x81, "CHAR_Target", 0, [prop("m_mTransform", matrix(0.91, 0.0, 0.0), "SMatrix43")]),
-            (0x82, "Act_Pace", 0, [prop("m_mTransform", matrix(2.5, 0.0, 0.0), "SMatrix43")]),
-            (0x83, "Act_Upstairs", 0, [prop("m_mTransform", matrix(0.5, 0.0, 3.0), "SMatrix43")]),
-            (0x84, "Act_Far", 0, [prop("m_mTransform", matrix(3.5, 0.0, 0.0), "SMatrix43")])], []),
-            {1: NPC_T, 2: ACT_T, 3: ACT_T, 4: ACT_T})
-        sc = va.Scene({OPTB: opt})
-        places = [("start fl House", (0.0, 0.0, 0.0)), ("start fl Garden", (20.0, 0.0, 0.0)),
-                  ("safe fl Safe", (0.0, 0.0, 0.0))]
-        lines = va.start_company(sc, KINDS, {OPTB}, places)
-        self.assertEqual(len(lines), 1)
-        self.assertIn("start fl House at (0.00, 0.00, 0.00): 1 NPCs and 1 acts of the option within 3.0 m", lines[0])
-        self.assertIn("NPC 0000000000000B02 0000000000000081 \"CHAR_Target\" 0.91 m; act", lines[0])
-        self.assertIn("Act_Pace", lines[0])
-        self.assertNotIn("Act_Upstairs", lines[0])  # another floor
-        self.assertNotIn("Act_Far", lines[0])
-        # Freelancer's own NPCs do not count
-        self.assertEqual(va.start_company(sc, KINDS, set(), places), [])
+    def test_npcs_act_by_a_hidden_start(self):
+        for role in (True, False):
+            sc = la.Scene({FLB: starts_brick("fl", hidden=True), OPTB: npc_brick("opt", through_role=role)})
+            lines, problems, used = la.start_company_check(sc, KINDS)
+            self.assertEqual(len(problems), 1, problems)
+            # the hidden start counts (the game may still pick it); the NPC by its act (0.9 m), not its start (5 m);
+            # an act nobody plays and an NPC a floor up do not count
+            self.assertIn("start 0000000000000B03 0000000000000061 House_HeroSpawn (hidden) at (0.00, 0.00, 0.00): NPC 0000000000000B02 "
+                          "0000000000000081 CHAR_Smoker \"Doroteo\" act 0000000000000082 Act_Smoke at (0.90, 0.00, "
+                          "0.00), 0.90 m (within 3.0 m)", problems[0])
+            self.assertIn("2 starts (1 hidden) against 2 NPCs up at load or pooled", lines[-1])
+
+    def test_start_disabled_npc_only_when_pooled(self):
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", enabled=False)})
+        self.assertEqual(la.start_company_check(sc, KINDS)[1], [])
+        self.assertEqual(len(la.start_company_check(sc, KINDS, pooled={(OPTB, 1)})[1]), 1)
+
+    def test_wider_in_a_trespassing_area_and_trespass_alone_passes(self):
+        far = dict(npc_at=(30.0, 0.0, 0.0), act_at=(6.0, 0.0, 0.0))
+        # 6 m away: passes outside a trespassing area...
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", **far)})
+        self.assertEqual(la.start_company_check(sc, KINDS)[1], [])
+        # ... fails inside one (START_TRESPASS_NPC_M) ...
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", **far), OFFB: rule_brick("rule")})
+        problems = la.start_company_check(sc, KINDS)[1]
+        self.assertEqual(len(problems), 1)
+        self.assertIn("in a HOSTILE area \"Bedroom zone\"", problems[0])
+        self.assertIn("6.00 m (within 8.0 m, trespassing)", problems[0])
+        # ... not when the area is off at load, nor 9 m away; and a trespassing area with nobody near passes
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", **far), OFFB: rule_brick("rule", enabled=False)})
+        self.assertEqual(la.start_company_check(sc, KINDS)[1], [])
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(9.0, 0, 0)),
+                       OFFB: rule_brick("rule")})
+        self.assertEqual(la.start_company_check(sc, KINDS)[1], [])
+
+    def test_allowances_and_freelancers_own(self):
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt")})
+        lines, problems, used = la.start_company_check(sc, KINDS, allowances={(0x61, 0x81): "looked at"})
+        self.assertEqual(problems, [])
+        self.assertEqual(used, {(0x61, 0x81)})
+        self.assertTrue(any(x.startswith("starts: ALLOWED ") and "looked at" in x for x in lines))
+        # an allowance that names no finding stops the build (unless the caller checks several scenes)
+        _, problems, _ = la.start_company_check(sc, KINDS, allowances={(0x62, 0x81): "stale"})
+        self.assertEqual(len(problems), 2)
+        self.assertIn("START_COMPANY_ALLOWANCES (0000000000000062, 0000000000000081) names no start", problems[1])
+        self.assertEqual(len(la.start_company_check(sc, KINDS, allowances={(0x62, 0x81): "x"}, unused=False)[1]), 1)
+        # what Freelancer's own scene has too is a note (an appended option's check: va.start_company)
+        clashes, notes = va.start_company(sc, KINDS, la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt")}))
+        self.assertEqual(clashes, [])
+        self.assertTrue(any("as under Freelancer" in x for x in notes))
+        clashes, _ = va.start_company(sc, KINDS, la.Scene({FLB: starts_brick("fl")}))
+        self.assertEqual(len(clashes), 1)
+
+    def test_the_builds_check_stops_and_takes_the_pool(self):
+        """build_bricks.check_start_company: a finding stops the build; the pool (pool_keys) brings a start-disabled
+        NPC in."""
+        import build_bricks as bb
+        mission = typed(brick("mission", [(ROOT, "Scene", None, []),
+                                          (0x91, "Targets", 0, [prop("m_aActors", [be.ext_ref(0, 0x81)],
+                                                                     "TArray<SEntityTemplateReference>")])], [OPTB]),
+                        {})
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", enabled=False), 0x0B05: mission})
+        pool = bb.pool_keys(sc, 0x0B05, 0x91)
+        self.assertEqual(pool, {(OPTB, 1)})
+        audit = []
+        bb.check_start_company("t", "T", sc, KINDS, set(), {}, audit)  # not pooled: start disabled, never there
+        with self.assertRaises(SystemExit) as e:
+            bb.check_start_company("t", "T", sc, KINDS, pool, {}, audit)
+        self.assertIn("T: 1 starts with an NPC on them", str(e.exception))
+        audit = []
+        bb.check_start_company("t", "T", sc, KINDS, pool, {(0x61, 0x81): "kept"}, audit)
+        self.assertTrue(any("ALLOWED" in x for x in audit))
 
 
 class Extent(unittest.TestCase):

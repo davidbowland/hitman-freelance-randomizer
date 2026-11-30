@@ -158,6 +158,10 @@ void TargetPoolSwap::OnSceneClear() noexcept {
     m_ExclusionsOnly = false;
 }
 
+void TargetPoolSwap::Tick(double p_Dt) noexcept {
+    Contained(kTag, "stash probe tick", [&] { m_Probe.Tick(p_Dt); });
+}
+
 void TargetPoolSwap::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                                   const std::optional<fr::SeedResolution>& p_Seed) {
     if (!p_Context)
@@ -166,10 +170,20 @@ void TargetPoolSwap::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContex
     const char* s_Stage = nullptr;
 
     switch (p_Stage) {
-        case ESceneLoadingStage::eLoading_AssetsLoaded:
+        case ESceneLoadingStage::eLoading_AssetsLoaded: {
             m_Done = false;
             m_ExclusionsOnly = false;
+            const std::string s_Scene = SceneOf(p_Context);
+
+            if (fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene) &&
+                fr::IsMildMissionScene(s_Scene))
+                m_Probe.OnAssetsLoaded(p_Context);
+            else
+                m_Probe.Forget();
+
             return;
+        }
+        case ESceneLoadingStage::eLoading_ScenePlaying: m_Probe.OnScenePlaying(); return;
         case ESceneLoadingStage::eLoading_SceneAllocated: s_Stage = "eLoading_SceneAllocated"; break;
         // Only when the bricks had no entities at eLoading_SceneAllocated.
         case ESceneLoadingStage::eLoading_SceneStarted: s_Stage = "eLoading_SceneStarted"; break;
@@ -383,7 +397,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
               "targets here are taken out of the pool",
               s_Scene, s_NoSwapsWhy, s_Excluded.size());
 
-    // Swaps only: the guard tier.
+    // Swaps only: unlisted guards of the pool's bricks as candidates.
     const bool s_AnyGuard = p_Swaps && m_AnyGuard;
 
     // A loaded map variant brings its own crowd: its own rows when it was
@@ -397,20 +411,26 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // Civilians must be known movers (stationary ones may be real crowds: party
     // guests in groups); guards need no table with target_pool_any_guard.
-    // None without swaps: no candidate, no stationary entry.
+    // Every listed mover counts, either tier. An unlisted civilian of the
+    // pool's bricks only stands in for an excluded or stationary entry (a
+    // still NPC). None without swaps: no candidate, no stationary entry.
     const auto s_MoverTiers = p_Swaps ? fr::SceneMovers(s_TableScene, s_Choice.variant) : std::nullopt;
-    // Off: the old rule, good movers only.
     const auto s_Movers =
-        p_Swaps
-            ? fr::KnownMovers(s_TableScene, m_AnyGuard ? fr::MoverTier::Mover : fr::MoverTier::Good, s_Choice.variant)
-            : std::nullopt;
+        p_Swaps ? fr::KnownMovers(s_TableScene, fr::MoverTier::Mover, s_Choice.variant) : std::nullopt;
     const std::string s_Listed =
         s_MoverTiers ? fmt::format("{} movers listed", s_MoverTiers->size()) : std::string("none recorded yet");
 
     if (p_Swaps) {
-        if (!s_Choice.variant.empty())
+        if (!s_Choice.variant.empty() && s_Choice.variant == s_Choice.loaded)
             LogTo(fr::LogTopic::Targets, "target pool: {}: map variant {} loaded: its own mover table is used ({})",
                   s_Scene, s_Choice.variant, s_Listed);
+        // A layer with no rows of its own (or another loaded variant first): the rows of a
+        // variant loaded with it, such as the one whose bricks its wrapper loads.
+        else if (!s_Choice.variant.empty())
+            LogTo(fr::LogTopic::Targets,
+                  "target pool: {}: map variant {} loaded, but no mover table was recorded for it: the mover table "
+                  "of {} (also loaded) is used ({})",
+                  s_Scene, s_Choice.loaded, s_Choice.variant, s_Listed);
         else if (s_Choice.fallback)
             LogTo(fr::LogTopic::Targets,
                   "target pool: {}: map variant {} loaded, but no mover table was recorded for it: the normal map's is "
@@ -448,10 +468,12 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                                : fmt::format("no table recorded for {} yet", s_Loaded));
     }
 
+    // No candidate then, but the people who can never be targets here are still taken out.
     if (p_Swaps && !s_Movers && !m_AnyGuard)
-        return s_Untouched("no mover table for this mission's scene and target_pool_any_guard is off");
-
-    if (p_Swaps && !s_Movers)
+        LogTo(fr::LogTopic::Targets,
+              "target pool: {}: no mover table for this scene and target_pool_any_guard is off: nothing is swapped in",
+              s_Scene);
+    else if (p_Swaps && !s_Movers)
         LogTo(fr::LogTopic::Targets, "target pool: {}: no mover table for this scene: guards only", s_Scene);
 
     // A full variant's is its package's copy of the contract's mission brick (SceneOf.h).
@@ -505,11 +527,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         return false;
     }
 
-    // Drawn from the scene seed, so a restart gets the same shares (and the same swaps).
+    // Drawn from the scene seed, so a restart gets the same share (and the same swaps).
     const double s_Share = !p_Swaps ? 0.0 : fr::ShareAt(m_Shares, fr::DrawSwapShare(p_Seed.seed, s_Scene));
-    const double s_GuardShare =
-        !p_Swaps ? 0.0
-                 : fr::ShareAt(m_Shares, fr::DrawSwapShare(p_Seed.seed, s_Scene, fr::kTargetPoolGuardShareFeature));
     size_t s_GoodListed = 0;
 
     if (s_MoverTiers) {
@@ -526,12 +545,9 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         s_AnyGuard, *s_BrickPath, s_PickerWalk.visited, s_PickerWalk.faults, s_Found.pickers.size(),
         kTargetPickerClass);
 
-    if (p_Swaps && m_AnyGuard)
-        LogTo(fr::LogTopic::Targets, "target pool: shares: civilian movers {:.3f}, guards {:.3f} (random in [{}, {}])",
-              s_Share, s_GuardShare, m_Shares.min, m_Shares.max);
-    else if (p_Swaps)
-        LogTo(fr::LogTopic::Targets, "target pool: share {:.3f} (random in [{}, {}])", s_Share, m_Shares.min,
-              m_Shares.max);
+    if (p_Swaps)
+        LogTo(fr::LogTopic::Targets, "target pool: share {:.3f} of the pool (random in [{}, {}])", s_Share,
+              m_Shares.min, m_Shares.max);
 
     // The template helper, by its known id, as a cross-check.
     std::optional<RawPool> s_Helper;
@@ -761,6 +777,20 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         s_PoolInfo.push_back(std::move(s_Info));
     }
 
+    // The stash probe (logging only): the pool as read and controls, before anything is written.
+    {
+        std::vector<const void*> s_PoolActors;
+        std::vector<const void*> s_OtherActors;
+
+        for (const ActorInfo& s_Info : s_PoolInfo)
+            s_PoolActors.push_back(s_Info.actor);
+
+        for (const ActorInfo& s_Info : s_Actors)
+            s_OtherActors.push_back(s_Info.actor);
+
+        m_Probe.BeforeSwap(s_Scene, s_PoolActors, s_OtherActors);
+    }
+
     std::vector<fr::TargetCandidate> s_Candidates;
 
     for (const ActorInfo& s_Info : s_Actors) {
@@ -785,14 +815,13 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         s_Candidates.push_back(std::move(s_Candidate));
     }
 
-    // Stationary entries: replaced beyond the shares, and dropped when no
-    // eligible actor is left (never an actor twice: a duplicate breaks the target count).
-    fr::StationaryRule s_Rule;
-    s_Rule.fill = p_Swaps;
-    s_Rule.trim = s_NoTrim.empty();
+    // Excluded and stationary entries: swapped first (beyond the share if need
+    // be, by a still NPC once no mover or guard is left). The excluded ones
+    // nothing replaces are dropped, however short the pool gets (never an
+    // actor twice: a duplicate breaks the target count); stationary ones never.
     const fr::TargetPoolPlan s_Plan =
         fr::PlanTargetSwaps(p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share, s_BrickRid,
-                            s_Movers ? &*s_Movers : nullptr, s_AnyGuard, s_GuardShare, &s_Excluded, s_Rule);
+                            s_Movers ? &*s_Movers : nullptr, s_AnyGuard, &s_Excluded, s_NoTrim.empty());
 
     // NPCs a loaded map variant shuts in (fr::SealedActors: the Garden Show's
     // closed mansion), by variant: named, as they are the reason most often.
@@ -860,10 +889,15 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         // The main story's targets, and a loaded map variant's or the full variant's.
         LogTo(fr::LogTopic::Targets,
               "target pool: {}: {} actors are never targets here (main story targets, map variant "
-              "exclusions: {}); {} in the pool: {} replaced beyond the shares, {} left in{}",
-              s_Full ? s_FullName : s_Scene, s_Excluded.size(), s_Ids, s_Plan.excludedInPool, s_Plan.excludedForced,
-              s_Plan.excludedKept,
-              s_Plan.excludedKept ? " (NO ELIGIBLE ACTOR OR UNREADABLE ENTRY: they may still be picked)" : "");
+              "exclusions: {}); {} in the pool: {} replaced, {} dropped, {} left in",
+              s_Full ? s_FullName : s_Scene, s_Excluded.size(), s_Ids, s_Plan.excludedInPool, s_Plan.excludedReplaced,
+              s_Plan.excludedDropped, s_Plan.excludedKept);
+
+        // Only when the pool cannot be shortened: nothing else leaves one in.
+        if (s_Plan.excludedKept > 0)
+            LogError("target pool: {}: {} actors who can never be targets here stay in the pool: nothing could "
+                     "replace them and the pool could not be shortened ({}); they may still be picked",
+                     s_Scene, s_Plan.excludedKept, s_NoTrim);
     }
 
     // Where the pool's actors live (at Whittleton, the start-disabled ones are in the mission brick).
@@ -891,11 +925,32 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
               "target pool: pool actors by brick: {}; candidate bricks (start-enabled pool actors, not the mission "
               "brick): {}",
               s_Text.empty() ? std::string("none") : s_Text, s_Sources.empty() ? std::string("none") : s_Sources);
+
+        // The mover table's reach beyond those bricks: its listed movers anywhere else (not the mission brick).
+        size_t s_AddedGuards = 0;
+
+        for (size_t i = 0; i < s_Candidates.size(); ++i) {
+            if (s_Plan.verdicts[i] == fr::CandidateReject::None && s_Candidates[i].kind == fr::kGuardActorKind &&
+                !std::binary_search(s_Plan.sourceBricks.begin(), s_Plan.sourceBricks.end(), s_Candidates[i].brickRid))
+                ++s_AddedGuards;
+        }
+
+        std::string s_MoverBricks;
+
+        for (const uint64_t s_Brick : s_Plan.moverBricks)
+            s_MoverBricks += fmt::format("{}{:016X}", s_MoverBricks.empty() ? "" : ", ", s_Brick);
+
+        LogTo(fr::LogTopic::Targets,
+              "target pool: mover table beyond the candidate bricks: {} eligible listed movers added ({} guards, {} "
+              "others) from {} more bricks{}{}",
+              s_Plan.addedByTable, s_AddedGuards, s_Plan.addedByTable - s_AddedGuards, s_Plan.moverBricks.size(),
+              s_MoverBricks.empty() ? "" : ": ", s_MoverBricks);
     }
 
     // No candidate then; the people who can never be targets here are still taken out.
-    if (s_Plan.sourceBricks.empty() && s_Plan.drops.empty())
-        return s_Untouched("no brick other than the mission brick supplies a start-enabled pool actor");
+    if (s_Plan.sourceBricks.empty() && s_Plan.moverBricks.empty() && s_Plan.drops.empty())
+        return s_Untouched(
+            "no brick other than the mission brick supplies a start-enabled pool actor or an eligible listed mover");
 
     std::string s_Rejected;
 
@@ -915,64 +970,49 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     for (const auto& [s_Kind, s_Count] : s_EligibleKinds)
         s_Kinds += fmt::format("{}{} {}", s_Kinds.empty() ? "" : ", ", KindText(s_Kind), s_Count);
 
+    const char* s_Reach =
+        m_AnyGuard ? "any guard of the pool's bricks, listed movers" : "listed movers only (target_pool_any_guard off)";
     LogTo(fr::LogTopic::Targets,
-          "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}), rejected: {}",
+          "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}; {}), {} still NPCs, "
+          "rejected: {}",
           s_Entries.size(), s_Plan.replaceable, s_Plan.wanted, s_Actors.size(), s_Plan.eligible,
-          s_Kinds.empty() ? std::string("none") : s_Kinds, s_Rejected.empty() ? std::string("none") : s_Rejected);
+          s_Kinds.empty() ? std::string("none") : s_Kinds, s_Reach, s_Plan.stillEligible,
+          s_Rejected.empty() ? std::string("none") : s_Rejected);
 
-    if (!p_Swaps) {
-        // No candidates, no shares.
-    }
-    else if (m_AnyGuard) {
-        LogTo(fr::LogTopic::Targets, "target pool: eligible: {} guards, {} civilian movers", s_Plan.eligibleGuards,
-              s_Plan.eligibleMovers);
-        LogTo(
-            fr::LogTopic::Targets,
-            "target pool: civilian movers share {:.3f} of {} non-guard entries -> wanted {}, swapped {}; guards share "
-            "{:.3f} of the remaining {} -> wanted {}, swapped {}{}",
-            s_Share, s_Plan.moverSlots, s_Plan.moverWanted, s_Plan.moverSwapped, s_GuardShare, s_Plan.guardRemaining,
-            s_Plan.guardWanted, s_Plan.guardSwapped,
-            s_Plan.eligibleMovers == 0 ? " (no civilian mover eligible: guards may take civilian entries)" : "");
-    }
-    else {
-        LogTo(fr::LogTopic::Targets,
-              "target pool: eligible: {} listed movers (target_pool_any_guard off: no guard outside the table)",
-              s_Plan.eligibleMovers);
-        LogTo(fr::LogTopic::Targets, "target pool: movers share {:.3f} of {} entries -> wanted {}, swapped {}", s_Share,
-              s_Plan.moverSlots, s_Plan.moverWanted, s_Plan.moverSwapped);
-    }
+    // The plan in one line.
+    LogTo(fr::LogTopic::Targets,
+          "target pool: plan: share {:.3f} of {} replaceable entries -> wanted {}; swaps: {} from movers and guards, "
+          "{} from still NPCs (excluded and stationary entries only), {} of them beyond the share; {} excluded "
+          "entries dropped (pool {} -> {})",
+          s_Share, s_Plan.replaceable, s_Plan.wanted, s_Plan.swaps.size() - s_Plan.stillSwaps, s_Plan.stillSwaps,
+          s_Plan.filled, s_Plan.excludedDropped, s_Entries.size(), s_Plan.length);
 
-    // Variety: with few eligible civilian movers per wanted slot, every campaign gets nearly the same actors.
-    if (s_Movers)
+    // Dropped all the same: an excluded target could never be finished.
+    if (!s_Plan.drops.empty() && s_Plan.length < fr::kMinTargetPoolLength)
+        LogError("target pool: {}: dropping {} actors who can never be targets here leaves {} entries, fewer than "
+                 "the {} targets the picker may draw; dropped all the same",
+                 s_Scene, s_Plan.drops.size(), s_Plan.length, fr::kMinTargetPoolLength);
+
+    // Variety: with few eligible actors per wanted slot, every campaign gets nearly the same actors.
+    if (p_Swaps && s_Plan.eligible < 2 * s_Plan.wanted)
         LogTo(fr::LogTopic::Targets,
-              "target pool: mover table: {} movers listed for this scene, {} eligible here, {} wanted{}",
-              s_Movers->size(), s_Plan.eligibleMovers, s_Plan.moverWanted,
-              s_Plan.eligibleMovers < 2 * s_Plan.moverWanted
-                  ? "; VARIETY WARNING: fewer than 2 eligible movers per wanted entry, so most campaigns get the same "
-                    "actors"
-                  : "");
+              "target pool: VARIETY WARNING: {} eligible actors for {} wanted entries (fewer than 2 each), so "
+              "most campaigns get the same actors",
+              s_Plan.eligible, s_Plan.wanted);
 
     if (!p_Swaps) {
         // Only the ones who can never be targets here are taken out (the "target pool drop:" lines).
     }
     else if (!s_Movers) {
         LogTo(fr::LogTopic::Targets,
-              "target pool: stationary NPCs: not known without a mover table; none replaced or dropped");
+              "target pool: stationary NPCs: not known without a mover table; none replaced, no still NPC stands in");
     }
     else {
-        std::string s_Left;
-
-        if (s_Plan.stationaryKept > 0)
-            s_Left = !s_Rule.trim ? fmt::format(" (the pool could not be shortened: {})", s_NoTrim)
-                                  : fmt::format(" (the pool keeps at least {} entries)", s_Rule.minLength);
-
-        LogTo(
-            fr::LogTopic::Targets,
-            "target pool: stationary NPCs (civilians the mover table does not list{}): {} in the pool; {} replaced by "
-            "the shares, {} replaced beyond them, {} dropped (pool {} -> {}), {} left in{}",
-            m_AnyGuard ? "" : ", guards too", s_Plan.stationaryInPool, s_Plan.stationaryByShares,
-            s_Plan.stationaryFilled, s_Plan.stationaryDropped, s_Entries.size(), s_Plan.length, s_Plan.stationaryKept,
-            s_Left);
+        LogTo(fr::LogTopic::Targets,
+              "target pool: stationary NPCs (civilians the mover table does not list{}): {} in the pool; {} replaced "
+              "(swapped first), {} left as they are (no mover, guard or still NPC left for them; never dropped)",
+              m_AnyGuard ? "" : ", guards too", s_Plan.stationaryInPool, s_Plan.stationaryReplaced,
+              s_Plan.stationaryKept);
     }
 
     const bool s_Trimmed = !s_Plan.drops.empty();
@@ -981,7 +1021,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         return s_Untouched(
             !p_Swaps ? (s_Plan.excludedKept > 0 ? fmt::format("the pool could not be shortened ({})", s_NoTrim)
                                                 : std::string("no one in it is ruled out"))
-                     : fmt::format("the shares of {} replaceable entries want no swaps", s_Plan.replaceable));
+                     : fmt::format("the share of {} replaceable entries wants no swaps", s_Plan.replaceable));
 
     if (s_Plan.capped)
         LogTo(fr::LogTopic::Targets, "target pool: capped by eligible actors: wanted {}, swapped {}", s_Plan.wanted,
@@ -1125,27 +1165,44 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     }
 
     m_LastWritten = s_Expected;
-    size_t s_SameKind = 0;
+
+    // The stash probe (logging only): each pair and the pool as written.
+    {
+        std::vector<std::pair<const void*, const void*>> s_ProbePairs;
+        std::vector<const void*> s_ProbePool;
+
+        for (const fr::TargetSwap& s_Swap : s_Plan.swaps)
+            s_ProbePairs.emplace_back(s_PoolInfo[s_Swap.slot].actor, s_Actors[s_Swap.candidate].actor);
+
+        for (const RawElement& s_Element : s_Final)
+            s_ProbePool.push_back(s_Element.actor);
+
+        m_Probe.AfterSwap(s_ProbePairs, s_ProbePool);
+    }
 
     for (const fr::TargetSwap& s_Swap : s_Plan.swaps) {
-        s_SameKind += s_Swap.sameKind ? 1 : 0;
         const auto& s_NewRepo = s_Candidates[s_Swap.candidate].repo;
-        std::string s_Tier = fr::CandidateTierName(s_Swap.tier);
+        std::string s_Why;
 
         if (s_PoolInfo[s_Swap.slot].repo && s_Excluded.contains(*s_PoolInfo[s_Swap.slot].repo))
-            s_Tier += ", replacing an actor who can never be a target here";
-        else if (s_Swap.fill)
-            s_Tier += ", replacing a stationary NPC beyond the shares";
+            s_Why = "; replacing an actor who can never be a target here";
+        else if (fr::IsStationaryEntry(s_Entries[s_Swap.slot], s_BrickRid, s_Movers ? &*s_Movers : nullptr, s_AnyGuard))
+            s_Why = "; replacing a stationary NPC";
+
+        if (s_Swap.still)
+            s_Why += "; by a still NPC (no mover or guard left)";
+
+        if (s_Swap.fill)
+            s_Why += " (beyond the share)";
 
         if (s_MoverTiers && s_NewRepo) {
             if (const auto s_It = s_MoverTiers->find(*s_NewRepo); s_It != s_MoverTiers->end())
-                s_Tier += fmt::format(", table {}", fr::MoverTierName(s_It->second));
+                s_Why += fmt::format("; table {}", fr::MoverTierName(s_It->second));
         }
 
-        LogTo(fr::LogTopic::Targets, "target pool swap: [{}] {} ({}) -> {} ({}); tier {}{}{}", s_Swap.slot,
+        LogTo(fr::LogTopic::Targets, "target pool swap: [{}] {} ({}) -> {} ({}){}{}", s_Swap.slot,
               ActorLine(s_PoolInfo[s_Swap.slot]), PlaceText(s_PoolInfo[s_Swap.slot], s_BrickRid),
-              ActorLine(s_Actors[s_Swap.candidate]), PlaceText(s_Actors[s_Swap.candidate], s_BrickRid), s_Tier,
-              s_Swap.sameKind ? "" : " (not like for like)",
+              ActorLine(s_Actors[s_Swap.candidate]), PlaceText(s_Actors[s_Swap.candidate], s_BrickRid), s_Why,
               s_Swap.slot < s_VolumeIds.size()
                   ? fmt::format("; volume [{}] {}", s_Swap.slot, IdText(s_VolumeIds[s_Swap.slot]))
                   : std::string());
@@ -1165,15 +1222,14 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                 ActorLine(s_Swap != s_Plan.swaps.end() ? s_Actors[s_Swap->candidate] : s_PoolInfo[s_Move->from]));
         }
 
-        LogTo(fr::LogTopic::Targets, "target pool drop: [{}] {} ({}); {}", s_Slot, ActorLine(s_PoolInfo[s_Slot]),
-              s_PoolInfo[s_Slot].repo && s_Excluded.contains(*s_PoolInfo[s_Slot].repo) ? "never a target here"
-                                                                                       : "stationary",
-              s_Then);
+        LogTo(fr::LogTopic::Targets, "target pool drop: [{}] {} (never a target here, nothing left to replace it); {}",
+              s_Slot, ActorLine(s_PoolInfo[s_Slot]), s_Then);
     }
 
     LogTo(fr::LogTopic::Targets,
-          "target pool: swapped {} of {} entries ({} like for like) in {} storage(s); {}; read back ok ({} lists)",
-          s_Plan.swaps.size(), s_Entries.size(), s_SameKind, s_Storages.size(),
+          "target pool: swapped {} of {} entries ({} by still NPCs, {} beyond the share) in {} storage(s); {}; "
+          "read back ok ({} lists)",
+          s_Plan.swaps.size(), s_Entries.size(), s_Plan.stillSwaps, s_Plan.filled, s_Storages.size(),
           s_Trimmed ? fmt::format("{} entries dropped, size {} -> {} ({} header(s) shortened)", s_Plan.drops.size(),
                                   s_Entries.size(), s_Plan.length, s_WrittenEnds.size())
                     : fmt::format("size unchanged at {}", s_Entries.size()),

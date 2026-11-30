@@ -47,7 +47,8 @@ TEST_CASE("recipe_failure_names") {
     CHECK(fr::RecipeFailureName(fr::RecipeFailure::None) == "None");
     CHECK(fr::RecipeFailureName(fr::RecipeFailure::SourceHash) == "SourceHash");
     CHECK(fr::RecipeFailureName(fr::RecipeFailure::BaseNotBuildable) == "BaseNotBuildable");
-    for (int i = 0; i <= static_cast<int>(fr::RecipeFailure::BaseNotBuildable); ++i) {
+    CHECK(fr::RecipeFailureName(fr::RecipeFailure::NoSourceHash) == "NoSourceHash");
+    for (int i = 0; i <= static_cast<int>(fr::RecipeFailure::NoSourceHash); ++i) {
         const auto s_Failure = static_cast<fr::RecipeFailure>(i);
         CHECK(fr::RecipeFailureOfName(fr::RecipeFailureName(s_Failure)) == s_Failure);
     }
@@ -240,7 +241,7 @@ TEST_CASE("kept_outcomes_after_a_read_failure") {
 
 TEST_CASE("package_recipe_key_leaves_out_where_the_sources_are") {
     const std::array<uint64_t, 2> s_Own {1, 2};
-    const std::array<fr::RecipeVariant, 1> s_Variants {{{"icon", s_Own, {}}}};
+    const std::array<fr::RecipeVariant, 1> s_Variants {{{"icon", s_Own, {}, {}}}};
     const uint64_t s_Key = fr::PackageRecipeKey(7, s_Variants, "1.0.0");
     CHECK(s_Key == fr::PackageRecipeKey(7, s_Variants, "1.0.0"));
     CHECK(s_Key != fr::PackageRecipeKey(8, s_Variants, "1.0.0"));
@@ -256,7 +257,7 @@ TEST_CASE("package_recipe_key_leaves_out_where_the_sources_are") {
 
 TEST_CASE("package_source_key_changes_with_any_input") {
     const std::array<uint64_t, 2> s_Own {1, 2};
-    const std::array<fr::RecipeVariant, 2> s_Variants {{{"icon", s_Own, {}}, {"badboy", s_Own, "icon"}}};
+    const std::array<fr::RecipeVariant, 2> s_Variants {{{"icon", s_Own, {}, {}}, {"badboy", s_Own, "icon", {}}}};
     std::vector<fr::SourceSpot> s_Spots(2);
     s_Spots[0] = {0xA, true, "chunk26patch4.rpkg", 100, 50, true, 80, 4096, 1234, false, {}};
     s_Spots[1] = {0xB, false, {}, 0, 0, false, 0, 0, 0, false, "not in chunk26's packages"};
@@ -273,6 +274,16 @@ TEST_CASE("package_source_key_changes_with_any_input") {
     std::array<fr::RecipeVariant, 2> s_Fewer = s_Variants;
     s_Fewer[0].resources = s_Less;
     CHECK(s_Key != fr::PackageSourceKey(7, s_Fewer, "1.0.0", s_Spots));
+    // A fingerprint added, or another one: its outcome depends on it.
+    const std::array<uint64_t, 1> s_Print {0xA};
+    const std::array<uint64_t, 1> s_OtherPrint {0xB};
+    std::array<fr::RecipeVariant, 2> s_Printed = s_Variants;
+    s_Printed[0].fingerprints = s_Print;
+    CHECK(s_Key != fr::PackageSourceKey(7, s_Printed, "1.0.0", s_Spots));
+    CHECK(fr::PackageRecipeKey(7, s_Printed, "1.0.0") != fr::PackageRecipeKey(7, s_Variants, "1.0.0"));
+    std::array<fr::RecipeVariant, 2> s_Reprinted = s_Printed;
+    s_Reprinted[0].fingerprints = s_OtherPrint;
+    CHECK(fr::PackageRecipeKey(7, s_Reprinted, "1.0.0") != fr::PackageRecipeKey(7, s_Printed, "1.0.0"));
 
     // Each field of where a source is, and whether it is found; an error's text alone changes nothing.
     const auto s_Changed = [&](auto p_Change) {

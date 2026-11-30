@@ -25,4 +25,7 @@ bool IsFreelancerMission(std::string_view type, std::string_view sceneResource);
 // Any Freelancer scene, mission or safehouse: type "evergreen".
 bool IsFreelancerScene(std::string_view type);
 
+// The main menu: the scene resource (any case) ends in /frontend/mainmenu.entity.
+bool IsMainMenuScene(std::string_view sceneResource);
+
 } // namespace fr

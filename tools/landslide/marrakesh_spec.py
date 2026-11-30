@@ -18,7 +18,7 @@ How the night differs from Freelancer's day map, from the data:
   day's: one walkable area over the bazaar, the shisha café, the streets, the plaza and the school's front, x -44..130,
   y -105..63. The consulate (south of y -105) and the school's east wing are closed.
 - It keeps location and the three generic crowd bricks (market, streets, shisha), whose pool actors stay where the
-  night bricks do not touch them.
+  night bricks do not touch them (mission_marrakesh_python deletes two of their groups: KEEP_SCENE_TARGETS).
 
 How spots were judged: every spot, clue, safe guard, mule act, kept target act, exit and start must have night
 navmesh floor within build_bricks.KEPT_FLOOR_M (EXIT_FLOOR_M for exits) on the default start's island (NAVMESH; the
@@ -69,6 +69,14 @@ SCENE_SPIDER_MILD_MANCALA = 0x00CFB992491F397C  # the contract's scene
 # The night's navmesh (_scene_mission_python.navp, 734540 bytes in chunk25patch4): build_bricks.py finds
 # *<HASH>.NAVP in its --navp folders (scripts/build-landslide-pkg.sh passes every --raw). Fingerprinted below.
 NAVMESH = (0x0072DA52D90FC0AD, "_scene_mission_python.navp")
+# Freelancer's (scene_spider_hot_mancala.navp, 1405460 bytes in chunk25patch4: the day map with Freelancer's changes,
+# which override_mancala sets and our copy no longer does, DROP_REFS), for the crate check (build_bricks.check_crates)
+# and the own-NPC check's vanilla posts and blocked-off ground (build_bricks.check_own_npcs); required, in a --navp or
+# --bin folder (build-variants/raw/marrakesh/raw: rpkg.py extract from the chunk25 copy).
+FREELANCER_NAVMESH = (0x00DD58F010FF8035, "scene_spider_hot_mancala.navp")
+# Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what the
+# night's scene places that it does not, against our NPCs' places).
+FREELANCER_SCENE = SCENE_SPIDER_MILD_MANCALA
 
 # Where a spot counts as reachable: near an act of the night's own NPCs (build_bricks.REACH_M), and on the navmesh.
 REACH_SOURCES = [("mission_marrakesh_python", MISSION_PYTHON), ("npc_ambient_market_night", MARKET_NIGHT),
@@ -83,7 +91,7 @@ REACH_MIN_ACTS = 300
 MISSION_SCENES = [EVERGREEN_SETUP, "OVERRIDE", MISSION_PYTHON[0], MARKET_GENERIC, STREETS_GENERIC, SHISHA_GENERIC,
                   LOCATION, DRESSING_MARKET, DRESSING_SHIHA]
 POOL_BRICKS = {"market_night": MARKET_NIGHT[0], "shisha_night": SHISHA_NIGHT[0], "market_generic": MARKET_GENERIC,
-               "shisha_generic": SHISHA_GENERIC}
+               "shisha_generic": SHISHA_GENERIC, "streets_generic": STREETS_GENERIC}
 
 SPAWN_TARGETS = 0x6DD94565ADF91563  # Helper_Evergreen_Spawn_Targets: m_aActors keeps its 46 slots
 POOL_SIZE = 46
@@ -118,61 +126,70 @@ DROP_LOCAL_TARGETS = [
                          # navmesh)
 ]
 
-# Pool actors of the generic crowd bricks that keep their slot: 6 of mission_mild_mancala's 7. The night loads all
-# three bricks and none of the night bricks read here deletes, moves or switches off these six. The seventh, Kevin
-# Goertzen (npc_ambient_streets_generic 9f031200a4a2dcf9), gives up his slot: dressing_streets_python (not extracted)
-# also references npc_ambient_streets_generic, so whether the night keeps him is not known offline.
+# Pool actors of the generic crowd bricks that keep their slot: the 4 of mission_mild_mancala's 7 that are movers of
+# the mover table (src/core/MoverTable.inc, 2026-11-29). The other three were picked before any recording and are
+# gone at night: mission_marrakesh_python deletes the groups they hang off (npc_ambient_market_generic's HandyMen
+# 443c564b9b9652aa: Riaasat Hussein c7a44a993008a4cd and Hasan Halim 8da51deec01b47ca; npc_ambient_shisha_generic's
+# VIP 37876784e5f76210: Khair al Din Yusef Sarkis fc5256a80e0af85b), so they never load (no census saw them). Kevin
+# Goertzen (npc_ambient_streets_generic) keeps his slot again: dressing_streets_python, which also references
+# npc_ambient_streets_generic, is read now and deletes nothing there, and the full Entertainer's recording saw him walk
+# (a good mover).
 KEEP_SCENE_TARGETS = [
-    ("market_generic", 0xC7A44A993008A4CD),  # Riaasat Hussein
+    ("market_generic", 0x07795E8F2A6B5FF6),  # Faarooq Omer
     ("shisha_generic", 0x3D816D869E89EC47),  # Mirna Camirand
     ("shisha_generic", 0xE68D8D6F0DA83AC6),  # Stearne Snelgrove
-    ("market_generic", 0x07795E8F2A6B5FF6),  # Faarooq Omer
-    ("shisha_generic", 0xFC5256A80E0AF85B),  # Khair al Din Yusef Sarkis
-    ("market_generic", 0x8DA51DEEC01B47CA),  # Hasan Halim
+    ("streets_generic", 0x9F031200A4A2DCF9),  # Kevin Goertzen
 ]
 
-# The 31 night NPCs that take the other slots (the 11 dropped dedicated targets, Kevin Goertzen's, and the 19 that
-# lived in npc_mission_spider and npc_ambient_plaza_spider, which the night does not load), in slot order: (brick,
-# entity id, name). No in-game census yet: chosen from the npcactors of mission_marrakesh_python and the two night
-# crowd bricks, every one start-enabled and standing on the night navmesh, walkers first: shoppers and tourists of
-# the night market, plaza café staff and police, shopkeepers, the carpet shop's guard, the antiques shop, the square's
-# and the antiques shop's soldiers, the spice street, the tobacco boss, the shisha café's waiter and guests, and a
-# tourist by the school.
+# The 33 night NPCs that take the other slots (the 11 dropped dedicated targets, the three gone generic crowd actors,
+# and the 19 that lived in npc_mission_spider and npc_ambient_plaza_spider, which the night does not load), in slot
+# order: (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table
+# (src/core/MoverTable.inc, 2026-11-29: _scene_python's rows tagged entertainer, 36 good and 30 other movers from one
+# recording of the full Entertainer; the full Marrakesh night is only ever loaded as The Entertainer): its 32 good
+# movers in mission_marrakesh_python, the two night crowd bricks and the three generic crowd bricks that are not kept
+# above (tourists, shoppers, food vendors, waiters, police, soldiers of the bazaar and the streets), then the other
+# mover that walked farthest (Laurent Courcelle). The table's movers of mission_marrakesh_maitai (Amin Shafeeq
+# Mikhail, Philip Giggles) are the layer's, which this pool cannot name. The earlier picks that the recording found
+# stationary, and six other movers (Adilah 'Adawiyah Botros, Aziz Shamoon, Connor Taber, Hayat Uwaysah Maloof, Jakob
+# Lystbak, Koby Darbyshire), left the pool for good movers.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): Kong Tuo-Kwang and
-# Matthieu Mendola (A House Built on Sand's targets), Kong's bodyguard Guang Tseng, the landlord, the fortune teller and
-# the snail vendor (scripted), and NPCs with no place of their own (attached to a sequence or a setpiece).
+# Matthieu Mendola (A House Built on Sand's targets), Kong's bodyguard Guang Tseng (a mover of the table), the landlord,
+# the fortune teller and the snail vendor (scripted), and NPCs with no place of their own (attached to a sequence or a
+# setpiece).
 POOL_ADDITIONS = [
-    ("market_night", 0x35FB5AA7B96AAD8C, "Megan Banks"),
-    ("base", 0xC727E26A0370DE6A, "Hayat Uwaysah Maloof"),
-    ("market_night", 0xEF6B81DA3FD4C9C5, "Katie Clements"),
-    ("base", 0x40A1CF6A977A0168, "Rizq Harith Shadid"),
-    ("market_night", 0x5C71F7346950A99B, "Soren Palmund"),
-    ("base", 0x7E97AC700AE902F1, "Mudar Al Tayyib Totah"),
-    ("market_night", 0x2C9157CBD6E584DD, "Dahab Yumna Kalb"),
-    ("base", 0x405E885D0E6E3E6D, "Yousef Shitrit"),
-    ("shisha_night", 0x54DDCA2C669197E4, "Bert Nygaard"),
-    ("base", 0x846FAD250A2DE66C, "Fakhiri Sajjad Mustafa"),
-    ("market_night", 0x419DDCC5DCC29E70, "Othman Ishaq Baz"),
-    ("base", 0xE856AE76E4051821, "Ziyad Jameel Gerges"),
-    ("market_night", 0x13A81F008A6556AA, "Carl Johnsen"),
-    ("base", 0x45D1FC0E731CEBAF, "Aziz Shamoon"),
-    ("market_night", 0x9BF3133597C9A6ED, "Alexander Ege"),
-    ("base", 0xDD041606A68E2B4D, "Jett Fairbridge"),
-    ("market_night", 0x654FD3CCD44BFDF7, "Jakob Lystbak"),
-    ("base", 0x6D3EB5A4A4FD03B3, "Connor Taber"),
-    ("shisha_night", 0x60C91C8098E6120B, "Michael Zimmer"),
-    ("base", 0xCD89DCD871477898, "Mandhur Fakhir Hadad"),
-    ("market_night", 0x434F098B07F5DC77, "Koby Darbyshire"),
-    ("base", 0x78D9D8A30A8E65B4, "Azhar Mashhur Aswad"),
-    ("market_night", 0x471A28D945ACB456, "Nizar Raji Koury"),
-    ("base", 0x5BBB01921A006B00, "Naji Sayyid Baba"),
-    ("market_night", 0xDE126AB2091C770A, "Hayley Chomley"),
-    ("base", 0x7B8E8D1A84607545, "Adilah 'Adawiyah Botros"),
-    ("base", 0xC8633C91687025F2, "Ramzi Baligh Shamon"),
-    ("base", 0x6D837C54F7968BD4, "Noorah Saladin"),
-    ("base", 0xFA3825C0092ACC63, "Nasir Hamid Kattan"),
-    ("base", 0x99AC77576065B544, "Clemens Koch"),
-    ("base", 0x0F044BE8A42BF90F, "Mazin Sadaqat Handal"),
+    ("market_generic", 0xD7E1524579AC5FA8, "Aarif Akram"),  # good mover
+    ("market_generic", 0x93E02D2BE7570533, "Aarif Ghazi"),  # good mover
+    ("market_night", 0x9BF3133597C9A6ED, "Alexander Ege"),  # good mover
+    ("market_night", 0x9CDF142E3B1B366F, "Alexander Tyas"),  # good mover
+    ("base", 0x485926BAE3E07BFC, "Alice Sanders"),  # good mover
+    ("market_generic", 0xA65CC0A16BB3E4CD, "Baaqir Ismael"),  # good mover
+    ("market_generic", 0x825A401A75544AB8, "Basmah Beshara"),  # good mover
+    ("market_night", 0x2C9157CBD6E584DD, "Dahab Yumna Kalb"),  # good mover
+    ("market_night", 0x06727962D3756286, "F?ldesi Bartalan"),  # good mover
+    ("base", 0x846FAD250A2DE66C, "Fakhiri Sajjad Mustafa"),  # good mover
+    ("market_generic", 0x4AB9F430F27DB0C7, "Ikraam Dawood"),  # good mover
+    ("base", 0xDD041606A68E2B4D, "Jett Fairbridge"),  # good mover
+    ("market_night", 0xEF6B81DA3FD4C9C5, "Katie Clements"),  # good mover
+    ("base", 0x9AA9194CE2C2DC54, "Marcel Decker"),  # good mover
+    ("base", 0x4DD43E6EE4FCD463, "May A'mal Shamon"),  # good mover
+    ("base", 0x4A501FE917B177D5, "Nasuh Usama Mustafa"),  # good mover
+    ("market_night", 0xB7ED2E36E24C75C3, "Poppy Lanigan"),  # good mover
+    ("base", 0x40A1CF6A977A0168, "Rizq Harith Shadid"),  # good mover
+    ("base", 0x3212E0C72E39A869, "Sandra Parrish"),  # good mover
+    ("base", 0xF4609179A3EDC989, "Suhaym Taqiy Kalb"),  # good mover
+    ("base", 0x52C9F334011869FE, "Yazid Rafi Arian"),  # good mover
+    ("streets_generic", 0x27BC7C0A05E592D9, "Andreana Corey"),  # good mover
+    ("streets_generic", 0xCFC98911C30C43B6, "Carrie Brodfuehrer"),  # good mover
+    ("streets_generic", 0x4E91FCC37D712D73, "Dabir Wasim Abboud"),  # good mover
+    ("streets_generic", 0x693D37748C255293, "Evin Kingdon"),  # good mover
+    ("streets_generic", 0x043A1B079D4934E1, "Faraj Budail Saliba"),  # good mover
+    ("streets_generic", 0x67EC9E9E1B6C71E5, "Kimmie Soumis"),  # good mover
+    ("streets_generic", 0xC6A71946DB8B8BF5, "Nabhan Shamim Sleiman"),  # good mover
+    ("streets_generic", 0xF0B0A0CAEC9F6DA9, "Rashid Labib Gaber"),  # good mover
+    ("streets_generic", 0xFB63CCE1A6549B1E, "Ree Stutts"),  # good mover
+    ("streets_generic", 0x2C7095C7517C5CE8, "Vincenz Senten"),  # good mover
+    ("streets_generic", 0x16AF2B9E82B3E82D, "Yusef Sultan Asker"),  # good mover
+    ("base", 0xFEAE29714DC6D192, "Laurent Courcelle"),  # mover
 ]
 
 # A House Built on Sand's two targets never enter the pool (fr::MarrakeshFull().neverTargets too): Kong Tuo-Kwang, the
@@ -360,6 +377,35 @@ DELETE_HERO_SPAWNS = {
          "(-32, -20, 12): a roof with no night navmesh floor"),
         (0x2E67C9127B9127FE, "HeroSpawnSequenceDirector", "the SniperRoofHandyman intro's sequence director"),
     ],
+}
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted. The full Entertainer takes
+# the full Marrakesh night's too (a layer).
+START_COMPANY_ALLOWANCES = {
+    (0x1F46F0B884483362, 0x5029D3CF38476BB0): "HeroSpawn_RoofTopTopSecurityWoman (hidden): Tayyib Ya'qub Shadid "
+                                              "(Bodyguard2), act Act_MR_Guard_Stand_ArmsBack 3.32 m, trespassing area "
+                                              "Streets_MeetingShopsRooftop",
+    (0x1F46F0B884483362, 0xB6DBCC4E261C9BAA): "HeroSpawn_RoofTopTopSecurityWoman (hidden): Ahmed Aziz (Waiter), its "
+                                              "start 0.99 m, trespassing area Streets_MeetingShopsRooftop",
+    (0x1F46F0B884483362, 0x3B1ECA52B8815472): "HeroSpawn_RoofTopTopSecurityWoman (hidden): Guang Tseng "
+                                              "(ContractorsBodyguard), act Act_MR_Guard_Stand_Idle 7.78 m, "
+                                              "trespassing area Streets_MeetingShopsRooftop",
+    (0x5A89F63F8787D1D1, 0x57E229B4E7543CAA): "HeroSpawn_Shisha_Cafe (hidden): Kong Tuo-Kwang (Contractor), act "
+                                              "Act_MR_Stand_Shake_Hands_B 1.10 m",
+    (0x5A89F63F8787D1D1, 0x549CDF6DC2532605): "HeroSpawn_Shisha_Cafe (hidden): Melissa Lord (AcceptedFemale), its "
+                                              "start 1.82 m",
+    (0x5A89F63F8787D1D1, 0x09D25B794AC63A2B): "HeroSpawn_Shisha_Cafe (hidden): Erminio Romani (GuestMale2), its start "
+                                              "1.10 m",
+    (0x5A89F63F8787D1D1, 0x53836A66A8BCE5B2): "HeroSpawn_Shisha_Cafe (hidden): Nele Nijeboer (Guest2), its start 2.67 "
+                                              "m",
+    (0x5A89F63F8787D1D1, 0x3B1ECA52B8815472): "HeroSpawn_Shisha_Cafe (hidden): Guang Tseng (ContractorsBodyguard), "
+                                              "act Act_MR_Guard_Stand_ArmsCrossed 2.79 m",
+    (0x712E043EB4B7B244, 0x3D816D869E89EC47): "HeroSpawn_Medina_StreetVendor (hidden): Mirna Camirand "
+                                              "(CHAR_Marrakesh_Civilian_TouristCasual_F_HPA72803), act "
+                                              "Act_MR_Stand_Eat_100cm 2.44 m",
+    (0x712E043EB4B7B244, 0x16AF2B9E82B3E82D): "HeroSpawn_Medina_StreetVendor (hidden): Yusef Sultan Asker "
+                                              "(CHAR_Guard_Soldier_Basic01), act Act_MR_Guard_Stand_ArmsCrossed 2.97 m",
 }
 HERO_SPAWN_EXCEPTIONS = {}
 LOCATION_WORLD_FOLDERS = set()

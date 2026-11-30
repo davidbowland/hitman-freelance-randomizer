@@ -683,3 +683,26 @@ TEST_CASE("merces_objective_by_unique_amount") {
     CHECK(fr::ObjectiveByUniqueAmount(2030, 2000, bases) == std::nullopt); // no such base
     CHECK(fr::ObjectiveByUniqueAmount(5000, 0, bases) == 101);
 }
+
+// A rescale at the campaign pick (safehouse): a prestige wall copy holding the
+// first scale's amount is moved to the new one by planning with the first
+// write as the base (MercesPayouts::Rescale).
+TEST_CASE("merces_display_follows_a_rescale") {
+    using A = fr::DisplayAction;
+
+    // Game data: objective 132's table entry base 2500, first written 4050 (shows 6050 with bonus 2000).
+    // Rescaled to 3300: the copy with the bonus shows 5300, without it 3300.
+    auto plan = fr::PlanDisplayWrite(6050, 4050, 3300, 2000, std::nullopt);
+    CHECK(plan.action == A::Write);
+    CHECK(plan.target == 5300);
+
+    plan = fr::PlanDisplayWrite(4050, 4050, 3300, 2000, std::nullopt);
+    CHECK(plan.action == A::Write);
+    CHECK(plan.target == 3300);
+
+    // The same amount both times: nothing to write.
+    CHECK(fr::PlanDisplayWrite(6050, 4050, 4050, 2000, std::nullopt).action == A::Unchanged);
+
+    // A copy that held neither (the vanilla amount): left for the pin and the checks.
+    CHECK(fr::PlanDisplayWrite(4500, 4050, 3300, 2000, std::nullopt).action == A::Unrecognized);
+}

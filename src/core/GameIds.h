@@ -30,6 +30,10 @@ inline constexpr uint64_t kStashItemsSeedId = 0xc1d8d4ccc0415c1aull;
 // offered item (its TEMP id is unknown).
 inline constexpr uint64_t kCrateOptionTblu = 0x00BCA591C00A579Dull;
 
+// Each supplier's package helper (its privateVolume is his busy box):
+// [assembly:/_pro/design/gamecore/helpers_evergreen.template?/helper_evergreen_supplierpackage.entitytemplate].pc_entityblueprint
+inline constexpr uint64_t kSupplierPackageTblu = 0x001A45D430502A4Aull;
+
 // prop_questitem_evergreen_moneyitem_{small,medium,large}_amount_runtime.
 inline constexpr uint64_t kMoneyItemSmallTemp = 0x004CFD04E4EAC420ull;
 inline constexpr uint64_t kMoneyItemSmallTblu = 0x001A503482CA411Full;

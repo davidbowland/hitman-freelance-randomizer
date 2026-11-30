@@ -1734,9 +1734,6 @@ std::optional<WorldPoint> CrateSlotBoxMiddle(std::span<const SpatialTransform> b
     return s_Middle;
 }
 
-namespace {
-
-// The box axis nearest world up (its row's z the largest), or none for a NaN or zero rotation.
 std::optional<size_t> UpRow(const WorldAxes& axes) {
     std::optional<size_t> s_Best;
     double s_Up = 0.0;
@@ -1756,6 +1753,8 @@ std::optional<size_t> UpRow(const WorldAxes& axes) {
 
     return s_Best;
 }
+
+namespace {
 
 double Median(std::vector<double> values) {
     std::sort(values.begin(), values.end());

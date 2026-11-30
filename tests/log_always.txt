@@ -47,11 +47,11 @@ src/mod/FreelancerRandomizer.cpp: Log("note: this mod must be enabled in mods.in
 src/mod/FreelancerRandomizer.cpp: Log("settings: {} = {} is outside 0..100; using {}", fr::VariantChanceKey(*s_Option), s_Percent, s_Clamped);
 src/mod/FreelancerRandomizer.cpp: Log("config: log_safe_spots {}", m_Config.logSafeSpots);
 src/mod/FreelancerRandomizer.cpp: Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_Config.lootAmounts,
-src/mod/FreelancerRandomizer.cpp: Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}", m_Config.supplierSteer,
+src/mod/FreelancerRandomizer.cpp: Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
 src/mod/FreelancerRandomizer.cpp: Log("settings: variant_force = \"{}\" is not one of {}; ignored", s_Force.ToStringView(),
-src/mod/FreelancerRandomizer.cpp: Log("config: log switches off: [{}]", s_LogsOff);
+src/mod/FreelancerRandomizer.cpp: Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}", s_LogsOff, m_Config.probeRoles,
 src/mod/FreelancerRandomizer.cpp: Log("settings: changed in the overlay; reading {} again ({})", kSettingsFile, p_When);
-src/mod/FreelancerRandomizer.cpp: Log("detour added for loot_amounts / fishing_script / prestige_shuffle / lockpick_grant / grant_* / variants: "
+src/mod/FreelancerRandomizer.cpp: Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
 src/mod/FreelancerRandomizer.cpp: Log("detour added for loot_amounts / crate_guns / supplier_steer / supplier_force_pick: "
 src/mod/FreelancerRandomizer.cpp: Log("detour added for footsteps_investigate / backup_guard: SignalInputPin");
 src/mod/FreelancerRandomizer.cpp: Log("settings: {} = \"{}\" (set in the overlay; used {})", p_Info.key, p_Text,
@@ -65,18 +65,24 @@ src/mod/FreelancerRandomizer.cpp: Log("settings: weapon_rarity_keep_min {} / wea
 src/mod/FreelancerRandomizer.cpp: Log("config: weapon_rarity {}, weapon_rarity_keep_min {}, weapon_rarity_keep_max {}, weapon_rarity_capacity {}, "
 src/mod/FreelancerRandomizer.cpp: Log("config: legal_sniper_rifles {}", m_Config.legalSniperRifles);
 src/mod/FreelancerRandomizer.cpp: Log("settings: random_loadout_delay = {} is outside 0..60 seconds; using 1", s_Delay);
+src/mod/FreelancerRandomizer.cpp: Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
 src/mod/FreelancerRandomizer.cpp: Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
 src/mod/FreelancerRandomizer.cpp: Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}", m_Config.grantMakeshiftExplosive,
 src/mod/FreelancerRandomizer.cpp: Log("config: safehouse_coin {}", m_Config.safehouseCoin);
 src/mod/FreelancerRandomizer.cpp: Log("config: fishing_script {}", m_Config.fishingScript);
 src/mod/FreelancerRandomizer.cpp: Log("settings: footsteps_investigate_chance {} is outside 0-100; using {}", s_Chance,
+src/mod/FreelancerRandomizer.cpp: Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance, m_Config.backupGuardChance);
 src/mod/FreelancerRandomizer.cpp: Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the call, "
 src/mod/FreelancerRandomizer.cpp: Log("settings: backup_guard_delay_min {} / backup_guard_delay_max {} are outside 0-{} or max is below min; "
 src/mod/FreelancerRandomizer.cpp: Log("settings: prestige_exclude entry \"{}\" is not an objective id; ignored", s_Entry);
 src/mod/FreelancerRandomizer.cpp: Log("settings: prestige_exclude entry {} is not a prestige objective the shuffle can draw; ignored",
 src/mod/FreelancerRandomizer.cpp: Log("settings: prestige_exclude \"{}\" leaves too few objectives for three cards (card A takes only a "
 src/mod/FreelancerRandomizer.cpp: Log("prestige shuffle: persisted state \"{}\" is not \"<seed> <counter> <taken 0|1>\"; starting over",
-src/mod/FreelancerRandomizer.cpp: Log("config: prestige_shuffle {} (pick state {}), prestige_exclude [{}]", m_Config.prestigeShuffle,
+src/mod/FreelancerRandomizer.cpp: Log("prestige shuffle: persisted last mission \"{}\" is not \"<seed|-> <step> <mild|hot>\"; none recorded",
+src/mod/FreelancerRandomizer.cpp: Log("settings: showdown_prestige_exclude entry \"{}\" is not an objective id; ignored", s_Entry);
+src/mod/FreelancerRandomizer.cpp: Log("settings: showdown_prestige_exclude entry {} is not a showdown objective the shuffle can draw; ignored",
+src/mod/FreelancerRandomizer.cpp: Log("settings: showdown_prestige_exclude \"{}\" leaves too few objectives for three showdown cards (card A "
+src/mod/FreelancerRandomizer.cpp: Log("config: prestige_shuffle {} (pick state {}), prestige_exclude [{}], showdown_prestige_shuffle {} (last "
 src/mod/FreelancerRandomizer.cpp: Log("settings: lockpick_grant = \"{}\" is not off, slow_lockpick or nails; using nails",
 src/mod/FreelancerRandomizer.cpp: Log("settings: lockpick_nails {} is outside {}-{}; using {}", s_Nails, fr::kMinLockpickNails,
 src/mod/FreelancerRandomizer.cpp: Log("settings: lockpick_slow_picks {} is outside {}-{}; using {}", s_Picks, fr::kMinLockpickSlowPicks,
@@ -140,14 +146,16 @@ src/mod/MaceConceal.cpp: Log("concealable mace: {}: restore failed: unknown exce
 # src/mod/MercesPayouts.cpp: errors: hooks that threw, and writes to the game that faulted or left it changed
 src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: {}", s_Tag, s_Label, s_Child.start, s_Plan.target, FaultText(s_Code));
 src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: write failed", s_Tag, s_Label, s_Child.start, s_Plan.target);
+src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id, s_Written, s_Base,
+src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id, s_Written,
 src/mod/MercesPayouts.cpp: Log("merces prestige wall pin: {} emits {}: rewriting the signal: {}", s_Label, p_Value, FaultText(s_Code));
 
 # src/mod/MoneyItems.cpp: the setting as read (loot amounts: on: ...); hooks that threw
 src/mod/MoneyItems.cpp: Log("loot amounts: on: money items in Freelancer missions get their own amount (multiples of {}): {}",
 
 # src/mod/PrestigeShuffle.cpp: errors: hooks that threw, and writes to the game that faulted or left it changed
-src/mod/PrestigeShuffle.cpp: Log("prestige shuffle: GUARD: signaling SignalFork_Void .In {}", FaultText(s_Code));
-src/mod/PrestigeShuffle.cpp: Log("prestige shuffle: GUARD: signaling Picker1 .Pick {}", FaultText(s_Code));
+src/mod/PrestigeShuffle.cpp: Log("prestige shuffle: {}: signaling SignalFork_Void .In {}", p_Why, FaultText(s_Code));
+src/mod/PrestigeShuffle.cpp: Log("prestige shuffle: {}: signaling Picker1 .Pick {}", p_Why, FaultText(s_Code));
 
 # src/mod/EntityReads.cpp: errors: a memory fault in the shared property reader
 src/mod/EntityReads.cpp: Log("float property {:08x}: getter faulted (exception 0x{:08X})", s_Entry.id,

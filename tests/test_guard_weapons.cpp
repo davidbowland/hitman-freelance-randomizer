@@ -179,6 +179,16 @@ TEST_CASE("eligibility_order_follows_the_skip_reasons") {
     CHECK(fr::WeaponEligibility(facts) == fr::WeaponSkip::RoleFlagSet);
 
     facts = EligibleFacts();
+    facts.roles.activeEnforcer = true;
+    facts.currentIsAssassinWeapon = true;
+    CHECK(fr::WeaponEligibility(facts) == fr::WeaponSkip::RoleFlagSet);
+
+    facts = EligibleFacts();
+    facts.currentIsAssassinWeapon = true;
+    facts.hasEntityId = false;
+    CHECK(fr::WeaponEligibility(facts) == fr::WeaponSkip::Assassin);
+
+    facts = EligibleFacts();
     facts.hasEntityId = false;
     facts.currentIsCandidate = false;
     CHECK(fr::WeaponEligibility(facts) == fr::WeaponSkip::EntityIdUnknown);
@@ -195,8 +205,21 @@ TEST_CASE("skip_names") {
         names.insert(fr::WeaponSkipName(static_cast<fr::WeaponSkip>(i)));
 
     CHECK(names == std::set<std::string> {"seed not resolved", "not a guard", "weapons not allowed", "role flag set",
-                                          "entity id unknown", "current weapon not a candidate type", "no candidate",
-                                          "key changed"});
+                                          "assassin", "entity id unknown", "current weapon not a candidate type",
+                                          "no candidate", "key changed"});
+}
+
+TEST_CASE("assassin_pistol_is_recognized") {
+    const auto hwk = fr::ParseGuid("f276fcc6-84a1-43c9-8d88-e7dd83a1ce58");
+    REQUIRE(hwk);
+    CHECK(fr::IsAssassinWeapon(*hwk));
+    CHECK(fr::IsAssassinWeapon(*fr::ParseGuid("F276FCC6-84A1-43C9-8D88-E7DD83A1CE58")));
+    CHECK(fr::FormatGuid(*hwk) == std::string(fr::kAssassinPistolId));
+
+    // "(Pistol) (NPC) Bartoli 75S", the other weapon of the assassins' kit, and the empty id.
+    CHECK_FALSE(fr::IsAssassinWeapon(*fr::ParseGuid("2953e9ac-e25b-41ae-afbf-4a47f86c4f54")));
+    CHECK_FALSE(fr::IsAssassinWeapon(fr::Guid {}));
+    CHECK_FALSE(fr::IsAssassinWeapon(Id(1)));
 }
 
 TEST_CASE("bucket_counts_text") {

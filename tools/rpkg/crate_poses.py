@@ -2,9 +2,9 @@
 (standard library only; run with python3 -I). The source of kCrateTwins in src/core/CrateItems.cpp and of
 src/core/CrateItemBoxes.inc.
 
-    python3 -I tools/rpkg/crate_poses.py --dir build-landslide/deckcopy/chunk0 --names third_party/zhmtools/hash_list.txt
+    python3 -I tools/rpkg/crate_poses.py --dir build-variants/deckcopy/chunk0 --names third_party/zhmtools/hash_list.txt
         [--twins] [--boxes src/core/CrateItemBoxes.inc]
-        [--sizes src/core/CrateItemSizes.inc --dir build-landslide/deckcopy/chunk0sparse --cache build-landslide/cache]
+        [--sizes src/core/CrateItemSizes.inc --dir build-variants/deckcopy/chunk0sparse --cache build-variants/cache]
 
 What it reads (chunk0patch3 and 4 hold every template used here; chunk0.rpkg is not needed):
 - Each crate option is a helper_evergreen_selectableitem_<item> template (296 of them): a ZCompositeEntity root, the
@@ -48,7 +48,7 @@ the item's Runtime template, its item art template(s) (_pro/items/templates/...)
 PRIM's bounding box (the PrimObjectHeader's min and max). Rows {item, size}, the size the box's sides along the
 model's axes (m), the rows of kCrateItemModelSizes (src/core/CrateItemSizes.inc, CrateItemLongestSide). An item is
 left out when a model is not in the packages given (most are in chunk0.rpkg, which the Deck copy holds only in
-part: pass --dir build-landslide/deckcopy/chunk0sparse --cache build-landslide/cache for the parts there), when its
+part: pass --dir build-variants/deckcopy/chunk0sparse --cache build-variants/cache for the parts there), when its
 models' longest sides differ by more than 2 cm (a wrapped and an unwrapped fiber wire: which one lies in the crate
 is not known), and for firearms (never in a three-item crate).
 
@@ -75,7 +75,6 @@ SUPPLIER = {0x00D6775180DC3BFF: "consumables", 0x00A5B42E2FCF2CB5: "melee", 0x00
 TOOL_SLOTS = ("Small lethal items", "Small nonlethal items", "Large items")
 P_ITEM_TRANSFORM = zlib.crc32(b"ItemTransform")
 P_BOUNDARY = zlib.crc32(b"m_boundary")
-P_REPOSITORY = zlib.crc32(b"m_RepositoryId")
 P_TRANSFORM = zlib.crc32(b"m_mTransform")
 P_PARENT = zlib.crc32(b"m_eidParent")
 P_SIZE = zlib.crc32(b"m_vGlobalSize")
@@ -161,9 +160,9 @@ def item_info(t):
     info = {"repo": None, "pose": IDENTITY, "box": None, "why": "no helper"}
     helper = None
     for i, p in enumerate(t.props):
-        if P_REPOSITORY in p and P_ITEM_TRANSFORM in p:
+        if P_ITEM_TRANSFORM in p and any(c in p for c in entity.REPOSITORY_ID_CRCS):
             helper = i
-            info["repo"] = p[P_REPOSITORY]["$val"]
+            info["repo"] = entity.repository_id(p.get, by_crc=True, keep_empty=True)  # either name, any form
             info["pose"] = compose(matrix(p.get(P_TRANSFORM)), matrix(p[P_ITEM_TRANSFORM]))
     if helper is None:
         return info
@@ -351,7 +350,7 @@ def main(argv=None):
     ap.add_argument("--boxes", metavar="FILE", help="write the C++ rows of kCrateItemBoxes (src/core/CrateItemBoxes.inc)")
     ap.add_argument("--sizes", metavar="FILE",
                     help="write the C++ rows of kCrateItemModelSizes (src/core/CrateItemSizes.inc)")
-    ap.add_argument("--cache", help="package metadata cache (for --dir build-landslide/deckcopy/chunk0sparse)")
+    ap.add_argument("--cache", help="package metadata cache (for --dir build-variants/deckcopy/chunk0sparse)")
     args = ap.parse_args(argv)
     idx = newest(args.dir, args.cache)
     names = rpkg.load_names(args.names, {h for h, (_, e) in idx.items() if e.type in ("TEMP", "PRIM")})

@@ -37,4 +37,8 @@ bool IsFreelancerScene(std::string_view type) {
     return type == "evergreen";
 }
 
+bool IsMainMenuScene(std::string_view sceneResource) {
+    return ToLower(sceneResource).ends_with("/frontend/mainmenu.entity");
+}
+
 } // namespace fr

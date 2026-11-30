@@ -385,7 +385,7 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
 
     m_Done = true;
     m_Sensor = s_Found.sensor;
-    LogTo(fr::LogTopic::AiDifficulty, "sensor dials at {}: professional sensor {} {:016x} (collection {:016x}{}){}",
+    LogTo(fr::LogTopic::AiDifficulty, "sensor dials at {}: professional sensor {} {:016x} (collection {:016x}){}",
           p_Stage, kSensorClass, s_Found.sensorId, s_Found.collectionId,
           s_Found.sensorId == kKnownSensorId ? "" : fmt::format("; NOT the known {:016x}", kKnownSensorId));
 

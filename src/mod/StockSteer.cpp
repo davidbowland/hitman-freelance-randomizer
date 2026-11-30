@@ -75,11 +75,12 @@ void StockSteer::Configure(bool p_Supplier, bool p_Gear, bool p_ForcePick) {
               "play, checked every {} s until the roll, restored {} s after it); supplier_steer_gear {} (the options "
               "in no selector, less firearms, as one family; restored {} s after the first offer under one, or {} s "
               "after SupplierVisited; only offers and visits after the steer count); supplier_force_pick {} (a "
-              "silent gun selector with an eligible gun gets its Pick signaled {} s after the burst unless the "
-              "supplier filled a stand with another item that visit, its answer judged {} s later)",
+              "silent gun selector with an eligible gun gets its Pick signaled {} s after the burst's last signal or "
+              "offer, after its first offer (at most {} s after the burst), unless the supplier filled a stand with "
+              "another item that visit, its answer judged {} s later)",
               m_SupplierOn, fr::kStockSteerAt, fr::kStockSteerCheckEvery, fr::kStockRestoreAfter, m_GearOn,
               fr::kGearRestoreAfterOffer, fr::kGearRestoreAfterVisit, m_ForcePickOn, fr::kForcePickQuietSeconds,
-              fr::kForcePickOutcomeSeconds);
+              fr::kForcePickNoOfferSeconds, fr::kForcePickOutcomeSeconds);
 }
 
 // --- Setup ---
@@ -121,6 +122,14 @@ void StockSteer::Prepare(std::string_view p_Scene, std::vector<OptionInfo> p_Opt
         for (size_t i = 0, s_Position = 0; i < m_Options.size(); ++i) {
             if (!s_InSelector[i])
                 m_LooseBlock[i] = fr::LooseBlockOf(s_Position++, s_LooseCount);
+        }
+
+        // Once per count (a game update that moves them shows up here, not as
+        // a silent '?' on every offer).
+        if (s_LooseCount != m_LooseLayoutLogged) {
+            m_LooseLayoutLogged = s_LooseCount;
+            LogTo(fr::LogTopic::SupplierCrates, "stock steer supplier blocks: {}: {}", ShortSceneName(m_Scene),
+                  fr::LooseLayoutText(s_LooseCount));
         }
 
         for (SelectorInfo& s_Selector : p_Selectors) {
@@ -607,6 +616,7 @@ void StockSteer::OnGunSignal(size_t p_Slot, bool p_Done) {
 
     if (m_GunBurst.OnSignal(m_Play)) {
         m_StandOffers.clear();
+        m_BurstOffers.clear();
 
         for (Slot& s_Other : m_Slots) {
             s_Other.burstDone = 0;
@@ -803,6 +813,14 @@ void StockSteer::OnOffer(size_t p_Option) noexcept {
                 "{:.0f} s after the first offer since the steer under an option in no selector, {} at t={:.2f} s",
                 fr::kGearRestoreAfterOffer, m_Options[p_Option].name, m_Play);
 
+        // Force pick: any offer during the gun selectors' burst holds its judgement off (the offers can lag
+        // the burst by over 1 s, and the stands must be filled before a silent selector is judged).
+        if (m_ForcePickOn && m_GunBurst.Open() &&
+            std::find(m_BurstOffers.begin(), m_BurstOffers.end(), p_Option) == m_BurstOffers.end()) {
+            m_BurstOffers.push_back(p_Option);
+            m_GunBurst.OnOffer(m_Play);
+        }
+
         // Force pick: an item on one of the supplier's alternative stands during the gun selectors' burst.
         if (m_ForcePickOn && m_GunBurst.Open() && p_Option < m_LooseBlock.size() && m_LooseBlock[p_Option] != '\0' &&
             fr::IsAlternativeStandBlock(m_LooseBlock[p_Option]) &&
@@ -960,6 +978,7 @@ void StockSteer::Forget() {
     m_Loose.clear();
     m_LooseBlock.clear();
     m_StandOffers.clear();
+    m_BurstOffers.clear();
     m_GearSlot = SIZE_MAX;
     m_GearClock.Reset();
     m_GunBurst = fr::GunPickBurst();

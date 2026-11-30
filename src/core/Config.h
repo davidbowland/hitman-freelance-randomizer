@@ -87,13 +87,16 @@ struct Config {
     // signaled by the mod once the other slots have rolled. Runs the
     // supplier walk too.
     bool supplierForcePick = true;
+    // Small supplier zone (SupplierZoneMath.h): each supplier's busy box fitted
+    // to the smallest one in the game. Runs the supplier walk too.
+    bool supplierSmallZone = true;
     // Target pool shuffle (target_pool): in mild missions, replace a seeded
     // share of the target pool with other always-present scene actors
     // (TargetPool.h). Independent of Mode.
     bool targetPool = true;
     double targetPoolSwapMin = 0.35; // fr::kDefaultTargetPoolSwapMin: each mission load draws its share in [min, max]
     double targetPoolSwapMax = 1.0;  // fr::kDefaultTargetPoolSwapMax
-    bool targetPoolAnyGuard = true;  // fr::kDefaultTargetPoolAnyGuard: any guard may join (second tier)
+    bool targetPoolAnyGuard = true;  // fr::kDefaultTargetPoolAnyGuard: any guard of the pool's bricks may join
     // Enforcer shuffle (enforcers): in missions and showdowns, move a drawn
     // share of the enforced-outfit lists 1:1 to other actors of the same type
     // (Enforcers.h). Independent of Mode.
@@ -141,6 +144,16 @@ struct Config {
         // (one that comes in a briefcase); was random_loadout_briefcase, inverted
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
+    // pickup_notice (PickupNotice.h): "UNOWNED WEAPON" or "UNOWNED TOOL" over the item's name when 47 picks up an
+    // item the player could keep but does not own. Independent of random_loadout.
+    bool pickupNotice = true;
+    // npc_item_labels (NpcItemLabels.h): labels over nearby NPCs naming the items they carry that the player could
+    // keep but does not own; npc_item_labels_range: how near (m, 3D, in 5 m steps, fr::ClampNpcLabelRange);
+    // npc_item_labels_keys: the labels also name keys and keycards 47 does not carry now. Independent of
+    // random_loadout.
+    bool npcItemLabels = true;
+    double npcItemLabelsRange = 20.0;
+    bool npcItemLabelsKeys = false;
     // Item grants (ItemGrants.h): in missions, 47 gets the item when he carries
     // none of its kind; no gear slot, never saved. Independent of random_loadout.
     bool grantMakeshiftExplosive = true; // grant_makeshift_explosive: a Makeshift Explosive
@@ -159,10 +172,13 @@ struct Config {
     bool footstepsInvestigate = true;
     int footstepsInvestigateChance = 70;
     // Backup guard (Investigations.h): a guard taken down while he checks a
-    // noise distraction he radioed in is followed by another guard, sent
-    // backupGuardDelayMin..Max s after his call ended (rolled per backup);
-    // backupGuardNotice shows "Backup is on the way".
+    // noise distraction he radioed in is followed by another guard, with
+    // backupGuardChance percent (kDefaultBackupChance), sent
+    // backupGuardDelayMin..Max s after his call ended (both rolled per backup);
+    // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
+    // answers.
     bool backupGuard = true;
+    int backupGuardChance = 85;
     int backupGuardDelayMin = 20;
     int backupGuardDelayMax = 45;
     bool backupGuardNotice = false;
@@ -180,11 +196,24 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
+    // The NPC movement recorder (probe_roles, "Log: NPC roles"; mod/RolesProbe.h): off by default. Also the
+    // variant spot report (core/SpotProbe.h) and the crate spot lines (mod/CrateGuns.h).
+    bool probeRoles = false;
+    // The effective-value check (probe_effective_values, "Log: effective AI values"; mod/EffectiveValues.h): off by
+    // default (it spawns the game's difficulty readers in each mission).
+    bool probeEffectiveValues = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;
     // Prestige objectives the shuffle never draws (prestige_exclude, fr::kDefaultPrestigeExclude).
     std::set<int32_t> prestigeExclude {115, 117, 118, 119, 120};
+    // Before a showdown, the prestige cards are showdown objectives (showdown_prestige_shuffle).
+    bool showdownPrestigeShuffle = true;
+    // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
+    std::set<int32_t> showdownPrestigeExclude {};
+    // arrange_meeting_fix (MeetingWatch.h): while the prestige objective is 135 Arrange Meeting, a meeting the game
+    // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
+    bool arrangeMeetingFix = true;
     // Footstep hearing (Footsteps.h): with dials, turns the professional
     // footstep entries on (Toggle) at a configured range per gait, rolled
     // like a dial. ini footsteps, footsteps_<gait>, footsteps_<gait>_range.
@@ -219,7 +248,9 @@ const char* ModeName(Mode mode);
 bool ModeWrites(Mode mode);
 
 // The three parameters the scene start check lists: EDP_AIAttentionGainMultiplier,
-// EDP_HearRangeFootstepRun and EDP_HearRangeGunShot.
+// EDP_HearRangeFootstepRun and EDP_HearRangeGunShot. Attention gain is not a
+// dial (Freelancer has no Professional entry for it), so its line is a control:
+// it should show "pro.repo written [none]".
 std::array<int32_t, 3> CheckedParams(Mode mode);
 
 // The multiplier the mode applies to one value of param loaded as base, or

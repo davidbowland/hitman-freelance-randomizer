@@ -16,12 +16,17 @@
 // Threads: the hooks run on any thread and take m_Mutex; engine writes made
 // under it may re-enter the hooks on the same thread, which then return at
 // once (HeldLock in the .cpp). Lines "crate items" and "crate guns" go to
-// log_supplier_crates. Every engine read and write is guarded.
+// log_supplier_crates. Every engine read and write is guarded. With
+// probe_roles ("Log: NPC roles") and crate_items on, about a second after each
+// open a "crate spot:" line says where the crate stands and which actors and
+// map variant entities are within 1.5 m of it (a variant's NPC standing on a
+// crate spot, or a stash to match).
 
 #include "CrateGunMath.h"
 #include "CrateItems.h"
 #include "Guid.h"
 #include "PinWatchTable.h"
+#include "SafeSpots.h" // fr::PlacedPiece
 #include "Seed.h"
 
 #include <Glacier/ZEntity.h>
@@ -40,6 +45,7 @@
 #include <vector>
 
 class ProRepository;
+struct AppliedVariant;
 class ZDynamicObject;
 class ZObjectRef;
 struct RepoLoadoutEntry;
@@ -55,6 +61,12 @@ public:
     void Configure(const fr::CrateItemsConfig& p_Items, const fr::CrateGunsConfig& p_Guns, OwnedItems p_Owned);
 
     bool On() const { return m_Items.on || m_Config.on; }
+
+    // The crate spot lines (probe_roles): at config load, and at init the
+    // load's map variant (game thread; Variants::Applied).
+    using VariantSource = std::function<const AppliedVariant&()>;
+    void SetCrateSpots(bool p_On) { m_CrateSpots = p_On; }
+    void SetVariantSource(VariantSource p_Source) { m_VariantSource = std::move(p_Source); }
 
     // Any thread: ItemPickedUp lines are wanted (a crate holds an item the mod placed).
     bool PickupsWanted() const { return m_PickupWatch.load(std::memory_order_relaxed); }
@@ -179,6 +191,7 @@ private:
         std::optional<size_t> crate;              // crate_items: the crate (m_Crates) it opened
         bool balanced = false;
         bool reported = false;
+        bool spotLogged = false; // the crate spot line (probe_roles)
     };
 
     // An option helper outside the stash items (the supplier's and the rest).
@@ -355,6 +368,8 @@ private:
     // lies (its model's bounds, fr::CheckItemCenter against its option's center target); one off its target is moved
     // there (its selector box with it), and its measured middle kept for its next placement (m_Measured).
     void CenterOffers();
+    // probe_roles: where the open crate stands and what is near it.
+    void LogCrateSpot();
     std::string ItemText(const fr::Guid& p_Item) const;
     const fr::CrateCandidate* Candidate(const fr::Guid& p_Item) const;
     void ClearScene();
@@ -444,6 +459,11 @@ private:
     int32_t m_LastSeed = 0;
     uint32_t m_Opens = 0;
     std::optional<Open> m_Open;
+    // The crate spot lines (probe_roles).
+    bool m_CrateSpots = false;
+    VariantSource m_VariantSource;
+    std::vector<fr::PlacedPiece> m_VariantPieces; // the map variant's placed entities, read once per load
+    bool m_PiecesRead = false;
     std::optional<uint32_t> m_BranchFor; // the open index the branch weights are written for
     // Summary.
     uint32_t m_ForcedWeapon = 0;

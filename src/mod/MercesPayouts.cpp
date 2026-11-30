@@ -391,8 +391,10 @@ void MercesPayouts::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
         FindTable(p_Context->m_aLoadedBricks,
                   ReadBricks(&p_Context->m_SceneInitParameters.m_aAdditionalBrickResources));
 
-        if (Writes())
-            WriteTable(SceneOf(p_Context)); // a full variant: its contract's scene, seed and overlay
+        if (Writes()) {
+            m_TableScene = SceneOf(p_Context); // a full variant: its contract's scene, seed and overlay
+            WriteTable(m_TableScene);
+        }
 
         // The prestige wall's display entries (safehouse): named after the
         // table write (which classifies the entries); their copies are only
@@ -461,6 +463,7 @@ void MercesPayouts::ForgetScene() {
         m_DisplayPinLines = 0;
     }
     m_SceneHandled = false;
+    m_TableScene.clear();
     m_LateArmed = false;
     m_UsedSeed.reset();
     m_LiveSeedDiffers = false;
@@ -838,7 +841,7 @@ std::optional<fr::SeedResolution> MercesPayouts::ScaleSeed(const std::string& p_
     m_ScaleSeeds.ForgetOtherScenes(p_Scene);
 
     if (const auto s_Kept = m_ScaleSeeds.Find(p_Scene)) {
-        LogTo(fr::LogTopic::Money, "merces scale: reusing seed {} ({}) from this scene's first scale this session",
+        LogTo(fr::LogTopic::Money, "merces scale: reusing seed {} ({}) remembered for this scene this session",
               s_Kept->seed, fr::SeedSourceName(s_Kept->source));
         m_UsedSeed = s_Kept;
         return s_Kept;
@@ -899,6 +902,153 @@ void MercesPayouts::OnCampaignGenerated(int32_t p_Seed) noexcept {
               m_UsedSeed ? fmt::format(" (the current scene keeps seed {})", m_UsedSeed->seed) : std::string());
         m_ScaleSeeds.Clear();
     });
+}
+
+void MercesPayouts::OnCampaignPicked(int32_t p_MissionSeed) noexcept {
+    if (m_Mode != fr::PayoutMode::Scale)
+        return;
+
+    Contained(kTag, "campaign picked", [&] { Rescale(p_MissionSeed); });
+}
+
+// The table back to its vanilla amounts (each entry's base: this load's scene
+// start value, or an earlier load's base for a kept write), this mod's writes
+// for it forgotten, then written again with the new seed as at a scene start.
+// The prestige wall's copies holding the first scale's amount get the new one.
+void MercesPayouts::Rescale(int32_t p_MissionSeed) {
+    const std::optional<fr::SeedResolution> s_Seed = fr::PickRescaleSeed(m_UsedSeed, p_MissionSeed);
+
+    if (!s_Seed) {
+        LogTo(fr::LogTopic::Money, "merces scale: campaign picked with mission seed {}: {}", p_MissionSeed,
+              fr::IsKnownSeed(p_MissionSeed) ? "this scene's payouts already use it" : "unknown; amounts kept");
+        return;
+    }
+
+    if (!m_SceneHandled || m_TableScene.empty() || m_Children.empty()) {
+        // The next scene start resolves the adopted (persisted) seed.
+        LogTo(fr::LogTopic::Money,
+              "merces scale: campaign picked with mission seed {}: no payout table scaled in this scene yet; the "
+              "next scene start scales with it",
+              p_MissionSeed);
+        return;
+    }
+
+    LogTo(fr::LogTopic::Money,
+          "merces scale: campaign picked with mission seed {}: this scene's payouts were scaled with {}; scaling "
+          "them again with {} so the safehouse shows what the first mission pays",
+          p_MissionSeed,
+          m_UsedSeed ? fmt::format("seed {} ({})", m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source))
+                     : std::string("no seed"),
+          p_MissionSeed);
+
+    // What the prestige wall's entries show now, before the table changes.
+    const std::map<int32_t, DisplayAmounts> s_Before = TableAmounts(nullptr);
+
+    // Every base first: two instances may share an entry id (one m_LastWritten entry).
+    std::vector<std::optional<std::pair<int32_t, int32_t>>> s_Bases;
+    s_Bases.reserve(m_Children.size());
+
+    for (const Child& s_Child : m_Children)
+        s_Bases.push_back(BaseAndWritten(s_Child));
+
+    size_t s_Restored = 0;
+    size_t s_Failed = 0;
+
+    for (size_t i = 0; i < m_Children.size(); ++i) {
+        Child& s_Child = m_Children[i];
+
+        if (!s_Bases[i])
+            continue;
+
+        const auto [s_Base, s_Written] = *s_Bases[i];
+        m_LastWritten.erase(s_Child.id);
+        s_Child.start = s_Base;
+        s_Child.written.reset();
+        s_Child.wroteNow = false;
+
+        if (s_Written == s_Base || !s_Child.readable)
+            continue;
+
+        SetValueArgs s_Args {s_Child.entity, s_Base, false};
+
+        if (const DWORD s_Code = SafeSetValue(&s_Args)) {
+            ++s_Failed;
+            s_Child.readable = false;
+            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id, s_Written, s_Base,
+                FaultText(s_Code));
+            continue;
+        }
+
+        if (!s_Args.ok) {
+            ++s_Failed;
+            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id, s_Written,
+                s_Base);
+            continue;
+        }
+
+        ++s_Restored;
+    }
+
+    LogTo(fr::LogTopic::Money, "merces scale: rescale: {} entries put back to vanilla{}", s_Restored,
+          s_Failed ? fmt::format(", {} failed", s_Failed) : std::string());
+
+    // The scene's remembered seed is the new one: a reload of this scene keeps it.
+    m_ScaleSeeds.Clear();
+    m_ScaleSeeds.Remember(m_TableScene, *s_Seed);
+    m_LiveSeedDiffers = false;
+    WriteTable(m_TableScene);
+
+    // The prestige wall: the table's new amounts, and the copies moved from
+    // the first scale's amount to the new one (fr::PlanDisplayWrite with the
+    // first write as the base).
+    std::lock_guard s_Lock(m_DisplayMutex);
+
+    if (m_DisplayEntries.empty())
+        return;
+
+    std::vector<fr::PrestigeBase> s_DisplayBases;
+    m_DisplayAmounts = TableAmounts(&s_DisplayBases);
+    m_DisplayBases = std::move(s_DisplayBases);
+    size_t s_Moved = 0;
+    size_t s_Left = 0;
+
+    for (DisplayEntry& s_Entry : m_DisplayEntries) {
+        if (!s_Entry.copy || !s_Entry.objective)
+            continue;
+
+        const auto s_Old = s_Before.find(*s_Entry.objective);
+        const auto s_New = m_DisplayAmounts.find(*s_Entry.objective);
+
+        if (s_Old == s_Before.end() || s_New == m_DisplayAmounts.end())
+            continue;
+
+        const ValueRead s_Now = ReadValue(s_Entry.copy);
+
+        if (s_Now.status != ValueRead::Status::Ok)
+            continue;
+
+        const int32_t s_OldAmount = s_Old->second.written.value_or(s_Old->second.base);
+        const int32_t s_NewAmount = s_New->second.written.value_or(s_New->second.base);
+        const fr::DisplayPlan s_Plan =
+            fr::PlanDisplayWrite(s_Now.value, s_OldAmount, s_NewAmount, m_DisplayBonus, std::nullopt);
+
+        if (s_Plan.action != fr::DisplayAction::Write) {
+            s_Left += s_Plan.action == fr::DisplayAction::Unchanged ? 0 : 1;
+            continue;
+        }
+
+        SetValueArgs s_Args {s_Entry.copy, s_Plan.target, false};
+
+        if (!SafeSetValue(&s_Args) && s_Args.ok) {
+            s_Entry.lastWrite = s_Plan.target;
+            ++s_Moved;
+        }
+    }
+
+    LogTo(fr::LogTopic::Money,
+          "merces prestige wall: rescale: {} copies moved to the new amounts, {} left for the pin and the checks "
+          "(a card already drawn may show its amount until the game reads its copy again)",
+          s_Moved, s_Left);
 }
 
 void MercesPayouts::PublishOverlay(OverlaySnapshot p_Snapshot) {
@@ -1574,27 +1724,8 @@ void MercesPayouts::FindDisplayEntries() {
 
     const int32_t s_Bonus = m_Memory.bonus.value_or(0);
     std::vector<DisplayEntry> s_Entries;
-    std::map<int32_t, DisplayAmounts> s_Amounts;
     std::vector<fr::PrestigeBase> s_Bases;
-
-    // The objectives' table entries: a prestige entry first (the one the bonus goes to).
-    for (const bool s_PrestigeOnly : {true, false}) {
-        for (const Child& s_Child : m_Children) {
-            if (!s_Child.objective || !s_Child.hasValue || s_Amounts.contains(*s_Child.objective) ||
-                (s_PrestigeOnly && s_Child.kind != fr::PayoutKind::Prestige)) {
-                continue;
-            }
-
-            const std::optional<std::pair<int32_t, int32_t>> s_Written = BaseAndWritten(s_Child);
-            const int32_t s_Base = s_Written ? s_Written->first : s_Child.start;
-
-            if (*s_Child.objective >= fr::kPrestigeObjectiveFirst && *s_Child.objective <= fr::kPrestigeObjectiveLast)
-                s_Bases.push_back({*s_Child.objective, s_Base});
-
-            s_Amounts[*s_Child.objective] = {s_Child.id, s_Base,
-                                             s_Written ? std::optional(s_Written->second) : std::nullopt};
-        }
-    }
+    std::map<int32_t, DisplayAmounts> s_Amounts = TableAmounts(&s_Bases);
 
     size_t s_NoRef = 0;
     size_t s_Named = 0;
@@ -1675,6 +1806,33 @@ void MercesPayouts::FindDisplayEntries() {
         m_DisplayArmed.store(Writes(), std::memory_order_release);
         m_PinsOn.store(true, std::memory_order_relaxed);
     }
+}
+
+// A prestige entry first (the one the bonus goes to).
+std::map<int32_t, MercesPayouts::DisplayAmounts>
+MercesPayouts::TableAmounts(std::vector<fr::PrestigeBase>* p_Bases) const {
+    std::map<int32_t, DisplayAmounts> s_Amounts;
+
+    for (const bool s_PrestigeOnly : {true, false}) {
+        for (const Child& s_Child : m_Children) {
+            if (!s_Child.objective || !s_Child.hasValue || s_Amounts.contains(*s_Child.objective) ||
+                (s_PrestigeOnly && s_Child.kind != fr::PayoutKind::Prestige)) {
+                continue;
+            }
+
+            const std::optional<std::pair<int32_t, int32_t>> s_Written = BaseAndWritten(s_Child);
+            const int32_t s_Base = s_Written ? s_Written->first : s_Child.start;
+
+            if (p_Bases && *s_Child.objective >= fr::kPrestigeObjectiveFirst &&
+                *s_Child.objective <= fr::kPrestigeObjectiveLast)
+                p_Bases->push_back({*s_Child.objective, s_Base});
+
+            s_Amounts[*s_Child.objective] = {s_Child.id, s_Base,
+                                             s_Written ? std::optional(s_Written->second) : std::nullopt};
+        }
+    }
+
+    return s_Amounts;
 }
 
 // What a display entry should show: its objective's table entry's base and

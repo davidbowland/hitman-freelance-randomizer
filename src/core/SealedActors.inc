@@ -50,7 +50,15 @@
 {"illusions_of_grandeur", "70be60a8-1cd5-4dfa-ba0a-a1d458a9bb96", "Vaibhav Patil"}, // mission_mild_ludo.brick 1b424ff3cb6a70e2 (Freelancer's target pool): start (1.8, 41.5, -1.1) sealed; 2 of its 2 acts sealed (first (3.2, 14.9, -1.1))
 {"illusions_of_grandeur", "f512c640-7812-48fd-a6ee-17607c8dc792", "Vinay Ojha"}, // mission_mild_ludo.brick acafd712b80a4786 (Freelancer's target pool): start (-34.6, 18.3, 24.8) sealed; 2 of its 2 acts sealed (first (-20.5, 16.5, 24.8))
 
-// the_infiltrator: Bangkok mild, 1 sealed off
+// reflection: Hokkaido mild, 6 sealed off
+{"reflection", "2c4f5e25-101b-4943-93e5-6545707b3b8a", "Elise Katherine"}, // mission_mild_shogi.brick 4850604b0aaa0ce2 (Freelancer's target pool): 2 of its 4 acts sealed (first (-35.8, 41.8, -0.5))
+{"reflection", "5efd0e5a-02b9-4e6b-b88f-99e9c7b1376a", "Hiroki Kato"}, // mission_mild_shogi.brick 230dead1ccf61762 (Freelancer's target pool): start (-85.3, 68.6, 8.3) sealed; 3 of its 4 acts sealed (first (-76.7, 69.6, 8.3))
+{"reflection", "1bda0ae4-fec1-4d78-8ba7-114c49b4bcb7", "Kaede Matsuda"}, // mission_mild_shogi.brick 0e80cae0f48aba0a (Freelancer's target pool): start (-85.0, 61.3, 8.3) sealed; 4 of its 4 acts sealed (first (-85.5, 79.1, 8.4))
+{"reflection", "8aaf0469-be92-4db0-b083-b1152625fc84", "Kyo Ikeda"}, // mission_mild_shogi.brick f9cb02ec231c996c (Freelancer's target pool): start (-65.0, 83.3, 8.3) sealed; 3 of its 5 acts sealed (first (-60.0, 86.9, 8.3))
+{"reflection", "d167785d-a356-480d-800e-23d198b23f9b", "Midori Oono"}, // mission_mild_shogi.brick 23c76d40c6169b43 (Freelancer's target pool): start (-77.3, 65.1, 8.3) sealed; 4 of its 4 acts sealed (first (-76.2, 86.8, 8.3))
+{"reflection", "d1c37535-e9d9-4353-8e37-671f2ff929b0", "Tadao Sakei"}, // mission_mild_shogi.brick 9a0c4b361162e0ca (Freelancer's target pool): 2 of its 7 acts sealed (first (-82.8, 89.6, -0.5))
+
+// the_infiltrator: kept from the previous table (not checked this run)
 {"the_infiltrator", "d25be190-ba61-4ec8-bd43-0a403ae26ac6", "Lion Forrest"}, // mission_tiger.brick bcad9e6e4dd5c9f7: start (-75.8, 153.1, 44.2) sealed
 
 // the_rage: Chongqing mild, 3 sealed off
@@ -58,7 +66,7 @@
 {"the_rage", "77b2a5e0-2f0f-4d14-8b4c-9edfe150dd72", "Ling Yin"}, // scenario_rat.brick 1ae20cca83ddfb50: start (-186.0, 164.8, 89.0) sealed; 1 of its 1 acts sealed (first (-186.0, 164.8, 89.0))
 {"the_rage", "29be7684-9946-42f4-ab4d-9749bd2a66d0", "Tingguang Dai"}, // scenario_rat.brick cdfb6eec7c8e0762: start (-176.5, 165.3, 89.0) sealed; 1 of its 1 acts sealed (first (-176.7, 165.0, 89.0))
 
-// the_source: Bangkok mild, 1 sealed off
+// the_source: kept from the previous table (not checked this run)
 {"the_source", "d25be190-ba61-4ec8-bd43-0a403ae26ac6", "Lion Forrest"}, // mission_tiger.brick bcad9e6e4dd5c9f7: start (-75.8, 153.1, 44.2) sealed
 
 // the_splitter: Chongqing mild, 6 sealed off

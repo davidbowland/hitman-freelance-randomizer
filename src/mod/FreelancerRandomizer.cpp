@@ -2,16 +2,19 @@
 
 #include "DialRows.h"
 #include "Dials.h"
+#include "EngineText.h"
 #include "Guard.h"
 #include "OverlayStyle.h"
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
 #include "ModLog.h"
+#include "OutlinedNoticeDraw.h"
 #include "ParamNames.h"
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SceneStage.h"
 #include "TextFit.h"
+#include "TextNoCase.h"
 #include "WrappedText.h"
 
 #include <Hooks.h>
@@ -26,6 +29,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <initializer_list>
 #include <iterator>
@@ -48,15 +52,18 @@ constexpr const char* kStageNotReached =
 
 using fr::ParamLabel;
 
-// Dial row colors (see DialRowColor); normal rows keep the default text color.
-// Amber (kNotableColor): notable, or extreme with no direction.
-constexpr ImVec4 kExtremeHarderColor(1.00f, 0.35f, 0.35f, 1.00f); // red
-constexpr ImVec4 kExtremeEasierColor(0.35f, 0.85f, 1.00f, 1.00f); // cyan
-// Widest Watch cell; the column is fixed to it.
-constexpr const char* kWidestWatch = ICON_MD_WARNING " !! harder";
-// The Watch cell of a row whose roll most likely changes nothing (fr::ViewDialRow,
-// or a sensor dial not written or not held).
-constexpr const char* kNoEffect = "(likely none)";
+// Dial row colors (see DialRowColor): one per effect, so no two effects share a
+// color. Okabe-Ito, colorblind-safe, tuned for a dark background. "Change" and
+// normal rows keep the default text color.
+constexpr ImVec4 kMuchHarderColor(0.90f, 0.37f, 0.00f, 1.00f); // vermillion
+constexpr ImVec4 kHarderColor(0.94f, 0.89f, 0.26f, 1.00f);     // yellow
+constexpr ImVec4 kEasierColor(0.00f, 0.70f, 0.50f, 1.00f);     // bluish green
+constexpr ImVec4 kMuchEasierColor(0.34f, 0.71f, 0.91f, 1.00f); // sky blue
+constexpr ImVec4 kBigChangeColor(0.80f, 0.47f, 0.65f, 1.00f);  // reddish purple
+// The Effect column's header, and its widest cells; the column is fixed to them.
+constexpr const char* kEffectHeader = "Effect";
+constexpr const char* kWidestEffect[] = {ICON_MD_TRENDING_UP " Much harder", ICON_MD_TRENDING_DOWN " Much easier",
+                                         ICON_MD_TRENDING_FLAT " Big change"};
 // The icon marks the column's cells as tappable.
 constexpr const char* kDialHeader = "AI value " ICON_MD_INFO_OUTLINE;
 
@@ -65,28 +72,42 @@ const ImVec4* DialRowColor(const fr::DialRating& p_Rating) {
     if (p_Rating.level == fr::DialLevel::Normal)
         return nullptr;
 
-    if (p_Rating.level == fr::DialLevel::Extreme) {
-        if (p_Rating.side == fr::DialSide::Harder)
-            return &kExtremeHarderColor;
+    const bool s_Much = p_Rating.level == fr::DialLevel::Extreme;
 
-        if (p_Rating.side == fr::DialSide::Easier)
-            return &kExtremeEasierColor;
+    switch (p_Rating.side) {
+        case fr::DialSide::Harder: return s_Much ? &kMuchHarderColor : &kHarderColor;
+        case fr::DialSide::Easier: return s_Much ? &kMuchEasierColor : &kEasierColor;
+        case fr::DialSide::Neutral: break;
     }
 
-    return &kNotableColor;
+    return s_Much ? &kBigChangeColor : nullptr;
 }
 
-// The Watch header's tooltip: what the markers and colors mean, with this config's thresholds.
+// The Effect cell's direction icon: up harder, down easier, flat no known direction.
+const char* DialIcon(const fr::DialRating& p_Rating) {
+    switch (p_Rating.side) {
+        case fr::DialSide::Harder: return ICON_MD_TRENDING_UP;
+        case fr::DialSide::Easier: return ICON_MD_TRENDING_DOWN;
+        case fr::DialSide::Neutral: break;
+    }
+
+    return ICON_MD_TRENDING_FLAT;
+}
+
+// The Effect header's tooltip: what the words and colors mean, with this config's thresholds.
 void DrawDialLegend(const fr::DialBands& p_Bands) {
     ImGui::BeginTooltip();
-    ImGui::Text("!! Extreme: x%.2f or more, or x%.2f or less", p_Bands.extremeHigh, p_Bands.extremeLow);
-    ImGui::Text("!  Notable: x%.2f or more, or x%.2f or less", p_Bands.notableHigh, p_Bands.notableLow);
-    ImGui::TextColored(kExtremeHarderColor, ICON_MD_WARNING " Red: extreme, harder for you");
-    ImGui::TextColored(kExtremeEasierColor, ICON_MD_WARNING " Cyan: extreme, easier for you");
-    ImGui::TextColored(kNotableColor, "Amber: notable, or extreme with no clear direction");
-    ImGui::TextUnformatted("Notable: a quarter of the way to the lowest or highest multiplier.");
-    ImGui::TextUnformatted("Extreme: three quarters of the way.");
-    ImGui::TextUnformatted("(likely none): this change probably has no effect in Freelancer.");
+    ImGui::TextColored(kMuchHarderColor, ICON_MD_TRENDING_UP " Much harder: a big change, harder for you");
+    ImGui::TextColored(kHarderColor, ICON_MD_TRENDING_UP " Harder: harder for you");
+    ImGui::TextColored(kEasierColor, ICON_MD_TRENDING_DOWN " Easier: easier for you");
+    ImGui::TextColored(kMuchEasierColor, ICON_MD_TRENDING_DOWN " Much easier: a big change, easier for you");
+    ImGui::TextColored(kBigChangeColor, ICON_MD_TRENDING_FLAT " Big change: a big change, neither harder nor easier");
+    ImGui::TextUnformatted(ICON_MD_TRENDING_FLAT " Change: neither harder nor easier");
+    ImGui::Separator();
+    ImGui::Text("A change is a multiplier of x%.2f or more, or x%.2f or less", p_Bands.notableHigh, p_Bands.notableLow);
+    ImGui::TextUnformatted("(a quarter of the way to the lowest or highest).");
+    ImGui::Text("A big change is x%.2f or more, or x%.2f or less", p_Bands.extremeHigh, p_Bands.extremeLow);
+    ImGui::TextUnformatted("(three quarters of the way). Smaller changes are left blank.");
     ImGui::EndTooltip();
 }
 
@@ -237,6 +258,129 @@ SettingsMenu::UnavailableOptions UnavailableVariantOptions(const LandslidePackag
     return s_Out;
 }
 
+// The bricks the game loads for a scene (m_aLoadedBricks) and the scene config's additional brick factories, as
+// runtime resource ids, read guarded (Guard.h).
+constexpr size_t kMaxLoggedBricks = 256;
+
+struct LoadedBricksOut {
+    size_t loaded;     // as the array reports it
+    size_t loadedRead; // at most kMaxLoggedBricks
+    uint64_t loadedRids[kMaxLoggedBricks];
+    bool loadedEntity[kMaxLoggedBricks]; // the brick has its entity
+    size_t config;
+    size_t configRead;
+    uint64_t configRids[kMaxLoggedBricks];
+    uint64_t sceneFactory; // m_SceneConfig.m_ridSceneFactory
+    size_t sceneSize;      // m_SceneInitParameters.m_SceneResource, as it reports its size
+    char scene[512];       // its first bytes (all of it when sceneSize fits), not terminated
+};
+
+__declspec(noinline) void LoadedBricksOf(const ZEntitySceneContext* p_Context, LoadedBricksOut* p_Out) {
+    const auto& s_Loaded = p_Context->m_aLoadedBricks;
+    p_Out->loaded = s_Loaded.size();
+    p_Out->loadedRead = std::min(p_Out->loaded, kMaxLoggedBricks);
+
+    for (size_t i = 0; i < p_Out->loadedRead; ++i) {
+        p_Out->loadedRids[i] = s_Loaded[i].m_RuntimeResourceID.GetID();
+        p_Out->loadedEntity[i] = s_Loaded[i].m_EntityRef.m_pObj != nullptr;
+    }
+
+    const auto& s_Config = p_Context->m_SceneConfig.m_aAdditionalBrickFactoryRIDs;
+    p_Out->config = s_Config.size();
+    p_Out->configRead = std::min(p_Out->config, kMaxLoggedBricks);
+
+    for (size_t i = 0; i < p_Out->configRead; ++i)
+        p_Out->configRids[i] = s_Config[i].GetID();
+
+    p_Out->sceneFactory = p_Context->m_SceneConfig.m_ridSceneFactory.GetID();
+
+    const std::string_view s_Scene = p_Context->m_SceneInitParameters.m_SceneResource.ToStringView();
+    p_Out->sceneSize = s_Scene.size();
+    std::memcpy(p_Out->scene, s_Scene.data(), std::min(s_Scene.size(), sizeof(p_Out->scene)));
+}
+
+__declspec(noinline) DWORD SafeLoadedBricks(const ZEntitySceneContext* p_Context, LoadedBricksOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        LoadedBricksOf(p_Context, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+// Missions log, once per load (at eLoading_SceneAllocated): every brick the game loaded for the scene, by path where
+// known (the scene's own path, its additional brick resources, the variants' bricks), else by runtime resource id;
+// then the scene config's additional brick factories that are not among them.
+void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
+    if (!p_Context)
+        return;
+
+    auto s_Out = std::make_unique<LoadedBricksOut>();
+
+    if (const DWORD s_Code = SafeLoadedBricks(p_Context, s_Out.get())) {
+        LogTo(fr::LogTopic::Missions, "loaded bricks: read faulted ({})", FaultText(s_Code));
+        return;
+    }
+
+    // The paths whose runtime resource ids may show up.
+    std::map<uint64_t, std::string> s_Names;
+    // A scene path cut to fit would name the wrong brick: then none is named by it.
+    const std::string s_Scene =
+        s_Out->sceneSize <= sizeof(s_Out->scene) ? std::string(s_Out->scene, s_Out->sceneSize) : std::string();
+
+    if (!s_Scene.empty()) {
+        s_Names.emplace(ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Scene)).GetID(), s_Scene);
+        s_Names.emplace(ZRuntimeResourceID::FromString(fr::SceneResourcePath(s_Scene)).GetID(), s_Scene + " (TEMP)");
+    }
+
+    const BrickList s_Bricks = ReadBricks(&p_Context->m_SceneInitParameters.m_aAdditionalBrickResources);
+
+    for (const std::string& s_Path : s_Bricks.paths)
+        s_Names.emplace(ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID(), s_Path);
+
+    const auto s_NameOf = [&](uint64_t p_Rid) {
+        if (const auto s_It = s_Names.find(p_Rid); s_It != s_Names.end())
+            return s_It->second;
+
+        if (const fr::VariantBrick* s_Brick = fr::FindVariantBrick(p_Rid))
+            return std::string(s_Brick->path);
+
+        return fmt::format("{:016X}", p_Rid);
+    };
+
+    std::string s_Text;
+    size_t s_Named = 0;
+
+    for (size_t i = 0; i < s_Out->loadedRead; ++i) {
+        const std::string s_Name = s_NameOf(s_Out->loadedRids[i]);
+        s_Named += s_Name.starts_with("assembly:") || s_Name.starts_with("[assembly:") ? 1 : 0;
+        s_Text +=
+            fmt::format("{}{}{}", s_Text.empty() ? "" : ", ", s_Name, s_Out->loadedEntity[i] ? "" : " (no entity)");
+    }
+
+    std::string s_ConfigOnly;
+
+    for (size_t i = 0; i < s_Out->configRead; ++i) {
+        const uint64_t s_Rid = s_Out->configRids[i];
+
+        if (std::find(s_Out->loadedRids, s_Out->loadedRids + s_Out->loadedRead, s_Rid) ==
+            s_Out->loadedRids + s_Out->loadedRead)
+            s_ConfigOnly += fmt::format("{}{}", s_ConfigOnly.empty() ? "" : ", ", s_NameOf(s_Rid));
+    }
+
+    LogTo(fr::LogTopic::Missions,
+          "loaded bricks: {} ({} loaded{}, {} named; scene factory {}; scene config: {} additional brick factory "
+          "RIDs{}{})",
+          s_Text.empty() ? std::string("none") : s_Text, s_Out->loaded,
+          s_Out->loadedRead < s_Out->loaded ? fmt::format(", {} read", s_Out->loadedRead) : std::string(), s_Named,
+          s_NameOf(s_Out->sceneFactory), s_Out->config,
+          s_Out->configRead < s_Out->config ? fmt::format(" ({} read)", s_Out->configRead) : std::string(),
+          s_ConfigOnly.empty() ? std::string() : fmt::format(", not loaded: {}", s_ConfigOnly));
+}
+
 } // namespace
 
 FreelancerRandomizer::~FreelancerRandomizer() {
@@ -347,6 +491,27 @@ void FreelancerRandomizer::Init() {
         m_Loadout.LoadState();
         // The plan's client requirements go highest payout first: what the payout table shows at scene start.
         m_Loadout.SetClientReqPayouts([this] { return m_Merces.ClientReqPayouts(); });
+        // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
+        m_Loadout.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
+            m_PickupNotice.Post(p_Id, std::move(p_Lines), std::move(p_What));
+        });
+        // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
+        m_Loadout.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
+        // The meeting watch's log lines: the live prestige objective, and the map variant and door locks.
+        m_Meeting.SetSources([this] { return m_Loadout.LiveOptinObjective(); },
+                             [this] {
+                                 const AppliedVariant& s_Variant = m_Variants.Applied();
+                                 return fmt::format("map variant {}; door locks: {} pairs moved this load, {} moves "
+                                                    "still waiting",
+                                                    s_Variant.option.empty()
+                                                        ? std::string("none (vanilla)")
+                                                        : s_Variant.option + (s_Variant.full ? " (full)" : ""),
+                                                    m_DoorLocks.MovedPairs(), m_DoorLocks.PendingMoves());
+                             });
+        // The effective-value check's lines say what this mission wrote to each parameter.
+        m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
+        // The crate spot lines (probe_roles) name the load's map variant.
+        m_CrateGuns.SetVariantSource([this]() -> const AppliedVariant& { return m_Variants.Applied(); });
         Hooks::ZAchievementManagerSimple_OnEventSent->AddDetour(
             this, &FreelancerRandomizer::ZAchievementManagerSimple_OnEventSent);
 
@@ -464,6 +629,7 @@ void FreelancerRandomizer::LoadConfig() {
         {&fr::kEnvy, LoadInt("variant_chance_envy", fr::kEnvy.defaultChance)},
         {&fr::kLust, LoadInt("variant_chance_lust", fr::kLust.defaultChance)},
         {&fr::kSloth, LoadInt("variant_chance_sloth", fr::kSloth.defaultChance)},
+        {&fr::kTheMutiny, LoadInt("variant_chance_the_mutiny", fr::kTheMutiny.defaultChance)},
     };
     static_assert(std::size(s_Chances) == fr::kVariantOptionCount);
     std::string s_ChanceText;
@@ -517,12 +683,14 @@ void FreelancerRandomizer::LoadConfig() {
     m_Config.supplierSteer = LoadBool("supplier_steer", true);
     m_Config.supplierSteerGear = LoadBool("supplier_steer_gear", true);
     m_Config.supplierForcePick = LoadBool("supplier_force_pick", true);
+    m_Config.supplierSmallZone = LoadBool("supplier_small_zone", true);
     m_StockSteer.Configure(m_Config.supplierSteer, m_Config.supplierSteerGear, m_Config.supplierForcePick);
-    // The steering and the force pick work from the supplier walk: either setting runs it in missions.
+    m_SupplierZone.Configure(m_Config.supplierSmallZone);
+    // The steering, the force pick and the zone work from the supplier walk: any of them runs it in missions.
     m_SupplierWalk.SetSteer(&m_StockSteer);
-    m_SupplierWalk.Configure(m_Config.supplierSteer || m_Config.supplierForcePick);
-    Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}", m_Config.supplierSteer,
-        m_Config.supplierSteerGear, m_Config.supplierForcePick);
+    m_SupplierWalk.SetZone(&m_SupplierZone);
+    Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
+        m_Config.supplierSteer, m_Config.supplierSteerGear, m_Config.supplierForcePick, m_Config.supplierSmallZone);
     m_Config.targetPool = LoadBool("target_pool", true);
     m_Config.targetPoolSwapMin = LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
     m_Config.targetPoolSwapMax = LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
@@ -623,6 +791,14 @@ void FreelancerRandomizer::LoadConfig() {
     m_Config.logAiDifficulty = LoadBool("log_ai_difficulty", true);
     m_Config.logSafehouse = LoadBool("log_safehouse", true);
     fr::ApplyLogTopics(m_Config);
+    // Not a topic: the NPC movement recorder and the variant and crate spot lines (Log: NPC roles).
+    m_Config.probeRoles = LoadBool("probe_roles", false);
+    m_RolesProbe.Configure(m_Config.probeRoles);
+    m_Variants.SetSpotReports(m_Config.probeRoles);
+    m_CrateGuns.SetCrateSpots(m_Config.probeRoles);
+    // Not a topic either: the effective-value check (it spawns the game's difficulty readers).
+    m_Config.probeEffectiveValues = LoadBool("probe_effective_values", false);
+    m_Effective.Configure(m_Config.probeEffectiveValues);
     std::string s_LogsOff;
 
     for (const fr::LogTopic s_Topic : fr::AllLogTopics()) {
@@ -630,7 +806,8 @@ void FreelancerRandomizer::LoadConfig() {
             s_LogsOff += fmt::format("{}{}", s_LogsOff.empty() ? "" : ", ", fr::LogTopicKey(s_Topic));
     }
 
-    Log("config: log switches off: [{}]", s_LogsOff);
+    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}", s_LogsOff, m_Config.probeRoles,
+        m_Config.probeEffectiveValues);
 }
 
 void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
@@ -660,17 +837,20 @@ void FreelancerRandomizer::EnsureDetours() {
     // picks; the fishing script steers at the fishing selector's Pick input.
     // lockpick_grant and the item grants keep the given items out of the mission's saved inventory list.
     // The map variants mute Diana's lines of their own story at each line's Trigger input.
+    // log_prestige_cards: the meeting watch logs the meeting chain's input pins; arrange_meeting_fix sees the
+    // used phone's Started .SetTrue.
     const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
+                            m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
                             m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.variants;
     // crate_guns and the supplier steering watch offers: the activations under options.
-    const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_SupplierWalk.On();
+    const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
     if (s_InputPin && !m_HookedInputPin) {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
         m_HookedInputPin = true;
-        Log("detour added for loot_amounts / fishing_script / prestige_shuffle / lockpick_grant / grant_* / variants: "
-            "SignalInputPin");
+        Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
+            "arrange_meeting_fix / lockpick_grant / grant_* / variants: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
@@ -891,10 +1071,26 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
     m_Loadout.Configure(m_Config.randomLoadout, s_Delay, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
+    m_Config.pickupNotice = LoadBool("pickup_notice", true);
+    m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
+    m_PickupNotice.Configure(m_Config.pickupNotice);
+    m_Config.npcItemLabels = LoadBool("npc_item_labels", true);
+    m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", false);
+    const double s_LabelRange = LoadDouble("npc_item_labels_range", fr::kNpcLabelRangeDefault);
+    m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
+
+    if (m_Config.npcItemLabelsRange != s_LabelRange)
+        Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
+            m_Config.npcItemLabelsRange);
+
+    m_Loadout.ConfigureNpcLabels(m_Config.npcItemLabels);
+    m_NpcLabels.Configure(m_Config.npcItemLabels, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
-        "random_loadout_lockpick_first {}, random_loadout_objective_items {}",
+        "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
+        "npc_item_labels_range {}, npc_item_labels_keys {}",
         m_Config.randomLoadout, s_Delay, m_Config.randomLoadoutHolsterableOnly, m_Config.randomLoadoutLockpickFirst,
-        m_Config.randomLoadoutObjectiveItems);
+        m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
+        m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys);
 
     // The item grants (independent of random_loadout).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
@@ -921,7 +1117,8 @@ void FreelancerRandomizer::LoadFishingConfig() {
 }
 
 // footsteps_investigate (a heard footstep may draw a real investigation, with
-// footsteps_investigate_chance per hearing) and backup_guard; InvestigationFeatures.h.
+// footsteps_investigate_chance per hearing) and backup_guard (backup_guard_chance per backup);
+// InvestigationFeatures.h.
 void FreelancerRandomizer::LoadInvestigationsConfig() {
     m_Config.footstepsInvestigate = LoadBool("footsteps_investigate", true);
     const int32_t s_Chance = static_cast<int32_t>(std::lround(fr::FractionToPercent(
@@ -932,8 +1129,16 @@ void FreelancerRandomizer::LoadInvestigationsConfig() {
         Log("settings: footsteps_investigate_chance {} is outside 0-100; using {}", s_Chance,
             m_Config.footstepsInvestigateChance);
 
-    // backup_guard: a guard taken down mid-investigation of a noise brings another (Investigations.h).
+    // backup_guard: a guard taken down mid-investigation of a noise brings another (Investigations.h), with
+    // backup_guard_chance per backup.
     m_Config.backupGuard = LoadBool("backup_guard", true);
+    const int32_t s_BackupChance = static_cast<int32_t>(
+        std::lround(fr::FractionToPercent(LoadPercent("backup_guard_chance", fr::kDefaultBackupChance / 100.0))));
+    m_Config.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
+
+    if (m_Config.backupGuardChance != s_BackupChance)
+        Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance, m_Config.backupGuardChance);
+
     const int32_t s_DelayMin = LoadInt("backup_guard_delay_min", fr::kDefaultBackupDelayMin);
     const int32_t s_DelayMax = LoadInt("backup_guard_delay_max", fr::kDefaultBackupDelayMax);
     const fr::BackupDelays s_Delays = fr::ClampBackupDelays(s_DelayMin, s_DelayMax);
@@ -947,11 +1152,11 @@ void FreelancerRandomizer::LoadInvestigationsConfig() {
 
     m_Config.backupGuardNotice = LoadBool("backup_guard_notice", false);
     m_Investigations.Configure(m_Config.footstepsInvestigate, m_Config.footstepsInvestigateChance, m_Config.backupGuard,
-                               s_Delays, m_Config.backupGuardNotice);
+                               m_Config.backupGuardChance, s_Delays, m_Config.backupGuardNotice);
     Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the call, "
-        "notice {})",
+        "chance {}%, notice {})",
         m_Config.footstepsInvestigate, m_Config.footstepsInvestigateChance, m_Config.backupGuard, s_Delays.min,
-        s_Delays.max, m_Config.backupGuardNotice);
+        s_Delays.max, m_Config.backupGuardChance, m_Config.backupGuardNotice);
 }
 
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
@@ -990,6 +1195,41 @@ void FreelancerRandomizer::LoadPrestigeShuffleConfig() {
             s_Exclude.ToStringView());
 
     m_Config.prestigeExclude = s_Ids;
+    m_Config.showdownPrestigeShuffle = LoadBool("showdown_prestige_shuffle", true);
+
+    if (!HasSetting(kSettings, "showdown_prestige_exclude"))
+        SetSetting(kSettings, "showdown_prestige_exclude", std::string(fr::kDefaultShowdownPrestigeExclude));
+
+    const ZString s_ShowdownExclude = GetSetting(kSettings, "showdown_prestige_exclude", "");
+    std::vector<std::string> s_ShowdownBad;
+    std::set<int32_t> s_ShowdownIds = fr::ParseClientReqIds(s_ShowdownExclude.ToStringView(), s_ShowdownBad);
+
+    for (const auto& s_Entry : s_ShowdownBad)
+        Log("settings: showdown_prestige_exclude entry \"{}\" is not an objective id; ignored", s_Entry);
+
+    const auto s_ShowdownOptions = fr::ShowdownPrestigeExcludeOptions();
+
+    for (auto s_It = s_ShowdownIds.begin(); s_It != s_ShowdownIds.end();) {
+        if (std::find(s_ShowdownOptions.begin(), s_ShowdownOptions.end(), *s_It) != s_ShowdownOptions.end()) {
+            ++s_It;
+            continue;
+        }
+
+        Log("settings: showdown_prestige_exclude entry {} is not a showdown objective the shuffle can draw; ignored",
+            fr::PrestigeChoiceText(*s_It));
+        s_It = s_ShowdownIds.erase(s_It);
+    }
+
+    // Kept as is: a card the list can't fill gets one from the list.
+    if (!fr::ShowdownPrestigeExcludeLeavesEnough(s_ShowdownIds, m_Config.prestigeExclude))
+        Log("settings: showdown_prestige_exclude \"{}\" leaves too few objectives for three showdown cards (card A "
+            "takes 126 or a Silent Assassin or Timed objective prestige_exclude leaves; two others needed); kept: a "
+            "card it can't fill gets one from the lists",
+            s_ShowdownExclude.ToStringView());
+
+    m_Config.showdownPrestigeExclude = s_ShowdownIds;
+    m_Config.arrangeMeetingFix = LoadBool("arrange_meeting_fix", true);
+    m_Meeting.Configure(m_Config.arrangeMeetingFix);
     std::optional<fr::PrestigePickState> s_State;
 
     if (HasSetting(kCampaign, "prestige_shuffle")) {
@@ -1001,18 +1241,40 @@ void FreelancerRandomizer::LoadPrestigeShuffleConfig() {
                 s_Raw.ToStringView());
     }
 
+    std::optional<fr::PrestigeLastMission> s_LastMission;
+
+    if (HasSetting(kCampaign, "prestige_last_mission")) {
+        const ZString s_Raw = GetSetting(kCampaign, "prestige_last_mission", "");
+        s_LastMission = fr::ParsePrestigeLastMission(s_Raw.ToStringView());
+
+        if (!s_LastMission && !Trim(s_Raw.ToStringView()).empty())
+            Log("prestige shuffle: persisted last mission \"{}\" is not \"<seed|-> <step> <mild|hot>\"; none recorded",
+                s_Raw.ToStringView());
+    }
+
     m_Prestige.Configure(
-        m_Config.prestigeShuffle, m_Config.prestigeExclude, s_State,
+        m_Config.prestigeShuffle, m_Config.prestigeExclude, m_Config.showdownPrestigeShuffle,
+        m_Config.showdownPrestigeExclude, s_State,
         // The safehouse's seed: generated this session > persisted (the live seed entity reads 0 there).
         [this]() { return SafehouseSeed(); },
-        [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_shuffle", p_Text); });
-    std::string s_ExcludeText;
+        [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_shuffle", p_Text); },
+        [this]() { return m_Loadout.LiveCampaignStep(); }, s_LastMission,
+        [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_last_mission", p_Text); });
+    const auto s_Names = [](const std::set<int32_t>& p_Ids) {
+        std::string s_Text;
 
-    for (const int32_t s_Id : m_Config.prestigeExclude)
-        s_ExcludeText += fmt::format("{}{}", s_ExcludeText.empty() ? "" : ", ", fr::PrestigeChoiceText(s_Id));
+        for (const int32_t s_Id : p_Ids)
+            s_Text += fmt::format("{}{}", s_Text.empty() ? "" : ", ", fr::PrestigeChoiceText(s_Id));
 
-    Log("config: prestige_shuffle {} (pick state {}), prestige_exclude [{}]", m_Config.prestigeShuffle,
-        s_State ? fr::FormatPrestigePickState(*s_State) : std::string("none"), s_ExcludeText);
+        return s_Text;
+    };
+
+    Log("config: prestige_shuffle {} (pick state {}), prestige_exclude [{}], showdown_prestige_shuffle {} (last "
+        "mission {}), showdown_prestige_exclude [{}], arrange_meeting_fix {}",
+        m_Config.prestigeShuffle, s_State ? fr::FormatPrestigePickState(*s_State) : std::string("none"),
+        s_Names(m_Config.prestigeExclude), m_Config.showdownPrestigeShuffle,
+        s_LastMission ? fr::FormatPrestigeLastMission(*s_LastMission) : std::string("none"),
+        s_Names(m_Config.showdownPrestigeExclude), m_Config.arrangeMeetingFix);
 }
 
 // door_locks (the door lock shuffle) and its settings.
@@ -1388,6 +1650,12 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
     AdoptCampaignSeed(*s_Live, p_Seed);
 
+    // The safehouse's payouts were scaled at its scene start with the seed
+    // known then (the previous campaign's, or the generated one): scaled again
+    // with the seed the picked campaign's first mission scales with.
+    if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
+        m_Merces.OnCampaignPicked(*s_Live);
+
     // Its missions' seed is known now: bound to the picked campaign, so the
     // first mission's LoadScene keeps the rarities.
     if (!m_Rarity.live)
@@ -1618,9 +1886,26 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
         m_Type = std::string(parameters.m_Type.ToStringView());
         m_IsMission = fr::IsFreelancerMission(m_Type, m_Scene);
 
+        // Every scene's own additional bricks (before a variant appends any),
+        // so a special assignment's can be copied into a variant. Read guarded (count included).
+        const BrickList s_Bricks = ReadBricks(&parameters.m_aAdditionalBrickResources);
+
         LogTo(fr::LogTopic::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Scene, m_Type,
-              parameters.m_aAdditionalBrickResources.size(),
-              m_IsMission ? "Freelancer mission" : "not a Freelancer mission");
+              s_Bricks.count, m_IsMission ? "Freelancer mission" : "not a Freelancer mission");
+
+        if (s_Bricks.count > 0 || s_Bricks.fault) {
+            std::string s_Text;
+
+            for (const std::string& s_Path : s_Bricks.paths)
+                s_Text += fmt::format("{}{} {:016X}", s_Text.empty() ? "" : ", ", s_Path,
+                                      ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID());
+
+            LogTo(fr::LogTopic::Missions, "load scene bricks: {}{}{}", s_Text.empty() ? std::string("none") : s_Text,
+                  s_Bricks.paths.size() < s_Bricks.count
+                      ? fmt::format(" ({} of {} read)", s_Bricks.paths.size(), s_Bricks.count)
+                      : std::string(),
+                  s_Bricks.fault ? fmt::format(" (read stopped: {})", FaultText(s_Bricks.fault)) : std::string());
+        }
 
         // Normally restored at the patched mission's ClearScene already.
         if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
@@ -1661,6 +1946,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
 
         // After the rarity shuffle: the plan sees this campaign's rarities and costs.
         m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "LoadScene");
+        // After the loadout read the live CPD: whether this load copies the meeting names (logging only).
+        m_Meeting.OnLoadScene(m_Scene, m_IsMission);
     }
     catch (const std::exception& e) {
         LogError("LoadScene hook failed: {}", e.what());
@@ -1775,6 +2062,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
                 LogTo(fr::LogTopic::Missions,
                       "scene playing: will read the live seed again after 5 s and 60 s of play");
 
+            // probe_effective_values: the first moment's readers. Not at scene start: no entities are spawned
+            // while the scene is still loading.
+            m_Effective.OnScenePlaying(th, m_IsMission);
+
             UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.status = "Playing."; });
         }
     }
@@ -1783,6 +2074,19 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     }
     catch (...) {
         LogError("SetLoadingStage hook failed: unknown exception");
+    }
+
+    // Missions log: the bricks the game loads for this scene, once per load (the list is complete once the scene is
+    // allocated).
+    try {
+        if (stage == ESceneLoadingStage::eLoading_SceneAllocated && th)
+            LogLoadedBricks(th);
+    }
+    catch (const std::exception& e) {
+        LogError("SetLoadingStage loaded bricks failed: {}", e.what());
+    }
+    catch (...) {
+        LogError("SetLoadingStage loaded bricks failed: unknown exception");
     }
 
     // Its own guard, so a throw above does not skip it.
@@ -1854,7 +2158,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_Fishing.OnLoadingStage(stage, th);
     m_Investigations.OnLoadingStage(stage, th, m_SceneSeed);
     m_Prestige.OnLoadingStage(stage, th);
-    m_ClientReqs.OnLoadingStage(stage);
+    m_Meeting.OnLoadingStage(stage, th);
+    m_RolesProbe.OnLoadingStage(stage, th);
+    m_ClientReqs.OnLoadingStage(stage, th);
 
     // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
     // stage is the game's.
@@ -1886,10 +2192,15 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         PublishSensors();
         m_ClientReqs.OnSceneClear();
         m_Loadout.OnSceneClear();
+        m_PickupNotice.OnSceneClear();
+        m_NpcLabels.OnSceneClear();
         m_Coin.OnSceneClear();
         m_Fishing.OnSceneClear();
         m_Investigations.OnSceneClear();
         m_Prestige.OnSceneClear(m_Loadout.LiveOptinObjective());
+        m_Meeting.OnSceneClear();
+        m_RolesProbe.OnSceneClear();
+        m_Effective.Reset(); // its readers go with the scene
 
         // A clear after LoadScene (the engine normally clears the old scene
         // first). LoadScene restored the old scene's values already;
@@ -1968,6 +2279,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
 
     m_Loadout.OnEventSent(eventIndex, event);
 
+    // Logging only: the events around Arrange Meeting (135).
+    if (m_Meeting.EventsOn())
+        m_Meeting.OnEventSent(eventIndex, event);
+
     if (m_Investigations.EventsWanted())
         m_Investigations.OnEventSent(eventIndex, event);
 
@@ -1980,14 +2295,53 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
     if (m_Variants.ExitEventsWanted())
         m_Variants.OnExitEvent(eventIndex, event);
 
+    // Logging only (probe_roles): Pacify events for the NPC-down lines.
+    if (m_RolesProbe.EventsWanted())
+        m_RolesProbe.OnEventSent(eventIndex, event);
+
     return HookResult<void>(HookAction::Continue());
 }
 
 // Forgets everything that refers to the current scene's entities.
+// What this mission did to a parameter, for the effective-value lines: every
+// pro.repo entry written (with its original), the entity values seen at scene
+// start, and any fallback entity writes.
+std::string FreelancerRandomizer::WrittenText(int32_t p_Param) const {
+    std::string s_Repo;
+
+    for (const auto& s_Write : m_RepoWrites) {
+        if (s_Write.param == p_Param)
+            s_Repo +=
+                fmt::format("{}{:.9g} (original {:.9g})", s_Repo.empty() ? "" : " / ", s_Write.written, s_Write.base);
+    }
+
+    std::string s_Entities;
+
+    for (const auto& s_Applied : m_Applied) {
+        if (s_Applied.param == p_Param && s_Applied.writeOk)
+            s_Entities += fmt::format("{}{:.9g} (original {:.9g})", s_Entities.empty() ? "" : " / ", s_Applied.written,
+                                      s_Applied.base);
+    }
+
+    const auto s_Seen = m_EntityValues.find(p_Param);
+    std::string s_Text =
+        s_Repo.empty() ? std::string("pro.repo not written this mission") : "pro.repo written " + s_Repo;
+
+    if (s_Seen != m_EntityValues.end())
+        s_Text += "; entities at scene start " + s_Seen->second;
+
+    if (!s_Entities.empty())
+        s_Text += "; entities written " + s_Entities;
+
+    return s_Text;
+}
+
 void FreelancerRandomizer::ResetMapState() {
+    m_Effective.Reset();
     m_SceneStartedHandled = false;
     m_Applied.clear();
     m_RepoWrites.clear();
+    m_HiddenRows.clear();
     m_RepoApplied = false;
     m_AppliedAt.clear();
     m_Mode = fr::Mode::NotMission;
@@ -2005,6 +2359,7 @@ void FreelancerRandomizer::ResetMapState() {
         p_Snapshot.lateSeed.reset();
         p_Snapshot.found = 0;
         p_Snapshot.rows.reset();
+        p_Snapshot.hiddenRows = 0;
         p_Snapshot.valuesWritten = 0;
     });
 }
@@ -2504,20 +2859,20 @@ void FreelancerRandomizer::PublishRows() {
     const std::vector<fr::DialEntry> s_Entries = DialEntries();
     auto s_Rows = std::make_shared<std::vector<OverlayRow>>();
 
-    // The parameters a written sensor dial that still holds stands in for: their
-    // AI dial rows (no professional entry) give way to the sensor rows.
-    std::vector<int32_t> s_Covered;
-
-    for (const SensorDials::Row& s_Sensor : m_Sensors.Rows()) {
-        if (const auto s_Param = fr::SensorDialParam(*s_Sensor.dial); s_Param && s_Sensor.ok && s_Sensor.held)
-            s_Covered.push_back(*s_Param);
-    }
+    // Rows whose roll most likely changes nothing are left out of the table; the log
+    // gets one line each when it first leaves (m_HiddenRows), not on every publish.
+    std::set<std::string> s_Hidden;
 
     for (const fr::DialSummary& s_Summary : fr::SummarizeDials(s_Entries)) {
-        const fr::DialRowView s_View = fr::ViewDialRow(s_Summary, s_Covered);
+        const std::string s_Multiplier =
+            s_Summary.multipliersDiffer ? std::string("varies") : fmt::format("x{:.4f}", s_Summary.multiplier);
 
-        if (!s_View.shown)
+        if (fr::NoEffect(s_Summary)) {
+            s_Hidden.insert(fmt::format(
+                "random values: {} hidden from the table: no effect ({}) {}", ParamLabel(s_Summary.param),
+                s_Summary.freelancer == fr::FreelancerValue::Zero ? "zero" : "no Professional copy", s_Multiplier));
             continue;
+        }
 
         const fr::DialInfo* s_Info = fr::FindDialInfo(s_Summary.param);
         const fr::DialSpec* s_Dial = fr::FindDial(s_Summary.param);
@@ -2527,11 +2882,10 @@ void FreelancerRandomizer::PublishRows() {
             s_Info,
             s_Dial ? s_Dial->dir : int8_t {0},
             s_Summary.freelancer,
-            s_View.noEffect,
             fr::FreelancerValueText(s_Summary, false),
             s_Info ? std::string(fr::UnitLabel(s_Info->unit)) : std::string(),
             s_Info && s_Info->unitBasis == fr::Basis::Inferred,
-            s_Summary.multipliersDiffer ? std::string("varies") : fmt::format("x{:.4f}", s_Summary.multiplier),
+            s_Multiplier,
             s_Summary.status,
             {},
             fr::RateDial(s_Summary.param, s_Summary.multiplier, m_Config.roll),
@@ -2547,8 +2901,15 @@ void FreelancerRandomizer::PublishRows() {
         s_Rows->push_back(std::move(s_Row));
     }
 
-    // Guard senses: one row per sensor dial written this load.
+    // Guard senses: one row per sensor dial written this load and still held.
     for (const SensorDials::Row& s_Sensor : m_Sensors.Rows()) {
+        if (!s_Sensor.ok || !s_Sensor.held) {
+            s_Hidden.insert(fmt::format("random values: {} hidden from the table: no effect ({}) x{:.4f}",
+                                        fr::SensorDialLabel(*s_Sensor.dial), s_Sensor.ok ? "not held" : "not written",
+                                        s_Sensor.multiplier));
+            continue;
+        }
+
         const fr::DialInfo& s_Info = s_Sensor.dial->info;
         OverlayRow s_Row {
             std::string(s_Info.name),
@@ -2556,7 +2917,6 @@ void FreelancerRandomizer::PublishRows() {
             &s_Info,
             s_Sensor.dial->dir,
             fr::FreelancerValue::Written,
-            !s_Sensor.ok || !s_Sensor.held,
             fr::FormatDialValues(s_Sensor.base, s_Sensor.written, s_Info.unit),
             std::string(fr::UnitLabel(s_Info.unit)),
             s_Info.unitBasis == fr::Basis::Inferred,
@@ -2569,8 +2929,16 @@ void FreelancerRandomizer::PublishRows() {
         s_Rows->push_back(std::move(s_Row));
     }
 
+    for (const std::string& s_Line : s_Hidden) {
+        if (!m_HiddenRows.contains(s_Line))
+            LogTo(fr::LogTopic::AiDifficulty, "{}", s_Line);
+    }
+
+    m_HiddenRows = std::move(s_Hidden);
+
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
         p_Snapshot.rows = std::move(s_Rows);
+        p_Snapshot.hiddenRows = m_HiddenRows.size();
         p_Snapshot.valuesWritten = s_Entries.size();
         p_Snapshot.bands = fr::BandsFor(m_Config.roll);
     });
@@ -2602,6 +2970,12 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Fishing.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Investigations.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Prestige.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_Meeting.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_RolesProbe.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_NpcLabels.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_TargetPool.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
 
         if (!m_ReadBack.armed)
             return;
@@ -2639,12 +3013,18 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
     }
 }
 
-// The Status tab's Random values section: the AI values this mission rolled, wildest first by default.
+// The Status tab's Random values section: the AI values this mission rolled. "Biggest first" (on
+// by default) lists the wildest first; off, by effect from much harder to much easier. Either way
+// ties go by name. Rows with no effect are not shown (PublishRows logs them).
 void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
     StatusHeading("Random values");
 
     if (!p_Snapshot.rows || p_Snapshot.rows->empty()) {
-        StatusNone("Nothing rolled yet: the AI values this Freelancer mission rolled show here.");
+        if (p_Snapshot.hiddenRows > 0)
+            StatusNone("No rolled values change anything this mission.");
+        else
+            StatusNone("Nothing rolled yet: the AI values this Freelancer mission rolled show here.");
+
         return;
     }
 
@@ -2655,23 +3035,34 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
 
     bool s_ExtremeFirst = m_ExtremeFirst;
 
-    if (ImGui::Checkbox("Extreme first", &s_ExtremeFirst) && m_ExtremeFirstDebounce.Accept(ImGui::GetTime()))
+    if (ImGui::Checkbox("Biggest first", &s_ExtremeFirst) && m_ExtremeFirstDebounce.Accept(ImGui::GetTime()))
         m_ExtremeFirst = s_ExtremeFirst;
 
     ImGui::SameLine();
-    WrappedTextAvail("!! extreme  ! notable. Tap Watch for the colors, a row for what it does.");
+    WrappedTextAvail("Tap Effect for what the words and colors mean, a row for what it does.");
 
-    // Pointers into the shared rows, in display order: rows whose roll has no effect go last.
+    // Pointers into the shared rows, in display order.
     std::vector<const OverlayRow*> s_Order;
 
     for (const OverlayRow& s_Row : *p_Snapshot.rows)
         s_Order.push_back(&s_Row);
 
+    // "Biggest first" on: fr::WilderFirst; off: fr::HarderFirst (much harder down to much
+    // easier). Ties go by name, ignoring case, then by enumerator name, so the order never
+    // depends on the input order.
     std::stable_sort(s_Order.begin(), s_Order.end(), [this](const OverlayRow* a, const OverlayRow* b) {
-        if (a->noEffect != b->noEffect)
-            return b->noEffect;
+        const auto s_First = m_ExtremeFirst ? fr::WilderFirst : fr::HarderFirst;
 
-        return m_ExtremeFirst && fr::WilderFirst(a->rating, b->rating);
+        if (s_First(a->rating, b->rating))
+            return true;
+
+        if (s_First(b->rating, a->rating))
+            return false;
+
+        if (!fr::EqualsNoCase(a->name, b->name))
+            return std::ranges::lexicographical_compare(a->name, b->name, {}, fr::LowerAscii, fr::LowerAscii);
+
+        return a->paramName < b->paramName;
     });
 
     if (ImGui::BeginTable("##Dials", 6, s_TableFlags)) {
@@ -2688,7 +3079,8 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
         // Fixed columns sized to their content, so the stretch columns get the rest even at
         // 512 px. The stretch columns wrap their text at spaces; a status longer than its
         // column is shortened with "..." (the whole entry is in the row's tooltip).
-        ImGui::TableSetupColumn("Watch", ImGuiTableColumnFlags_WidthFixed, s_Fit({kWidestWatch, kNoEffect}));
+        ImGui::TableSetupColumn(kEffectHeader, ImGuiTableColumnFlags_WidthFixed,
+                                s_Fit({kEffectHeader, kWidestEffect[0], kWidestEffect[1], kWidestEffect[2]}));
         ImGui::TableSetupColumn(kDialHeader, ImGuiTableColumnFlags_WidthStretch, 3.0f);
         ImGui::TableSetupColumn("Freelancer value", ImGuiTableColumnFlags_WidthStretch, 4.0f);
         ImGui::TableSetupColumn("Unit", ImGuiTableColumnFlags_WidthFixed,
@@ -2717,8 +3109,7 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
 
         for (size_t i = 0; i < s_Order.size(); ++i) {
             const OverlayRow& s_Row = *s_Order[i];
-            const ImVec4* s_Color =
-                s_Row.noEffect ? &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled] : DialRowColor(s_Row.rating);
+            const ImVec4* s_Color = DialRowColor(s_Row.rating);
 
             if (s_Color)
                 ImGui::PushStyleColor(ImGuiCol_Text, *s_Color);
@@ -2733,12 +3124,8 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
             ImGui::PopID();
             ImGui::SameLine(0.0f, 0.0f);
 
-            if (s_Row.noEffect)
-                ImGui::TextUnformatted(kNoEffect);
-            else if (s_Row.rating.level == fr::DialLevel::Extreme)
-                ImGui::Text(ICON_MD_WARNING " %s", fr::DialMarker(s_Row.rating).c_str());
-            else
-                ImGui::TextUnformatted(fr::DialMarker(s_Row.rating).c_str());
+            if (s_Row.rating.level != fr::DialLevel::Normal)
+                ImGui::Text("%s %s", DialIcon(s_Row.rating), fr::DialMarker(s_Row.rating).c_str());
 
             ImGui::TableNextColumn();
             WrappedTextAvail(s_Row.name);
@@ -2775,10 +3162,12 @@ void FreelancerRandomizer::OnDrawMenu() {
         m_ShowWindow = !m_ShowWindow;
 }
 
-// backup_guard_notice: "Backup is on the way" (a guard answered the backup;
-// a civilian's answer shows nothing) at the top of the screen
-// for a few seconds, menu open or not (render thread; the feature counts the
-// notices on the game thread).
+// backup_guard_notice: "Backup has been called" (the backup set off), then "Backup
+// is on the way" (a guard answered it; "Someone is coming to investigate" for
+// a civilian) at the top of the screen for a few seconds each, menu open or
+// not (render thread; the feature counts the notices on the game thread). A
+// newer notice replaces the one on screen and restarts its time. Drawn like No Penalty's showdown reminder
+// (DrawOutlinedNotice: a warning triangle and yellow, black-outlined text).
 void FreelancerRandomizer::DrawBackupNotice() {
     const uint32_t s_Serial = m_Investigations.NoticeSerial();
     const double s_Now = ImGui::GetTime();
@@ -2789,27 +3178,20 @@ void FreelancerRandomizer::DrawBackupNotice() {
         m_BackupNoticeUntil = s_Now + fr::kBackupNoticeSeconds;
     }
 
+    // A clock that went back (a new ImGui context) ends the notice.
+    if (m_BackupNoticeUntil - s_Now > fr::kBackupNoticeSeconds)
+        m_BackupNoticeUntil = 0.0;
+
     if (s_Now >= m_BackupNoticeUntil || m_BackupNoticeText.empty())
         return;
 
-    const ImGuiViewport* s_Viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(
-        ImVec2(s_Viewport->Pos.x + s_Viewport->Size.x * 0.5f, s_Viewport->Pos.y + s_Viewport->Size.y * 0.12f),
-        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    constexpr ImGuiWindowFlags s_Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
-                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize |
-                                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings |
-                                         ImGuiWindowFlags_NoMove;
-
-    if (ImGui::Begin("##fr_backup_notice", nullptr, s_Flags))
-        ImGui::TextUnformatted(m_BackupNoticeText.data(), m_BackupNoticeText.data() + m_BackupNoticeText.size());
-
-    ImGui::End();
+    DrawOutlinedNotice(m_BackupNoticeText);
 }
 
 void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
     DrawBackupNotice();
+    m_NpcLabels.Draw();
+    m_PickupNotice.Draw();
 
     if (!p_HasFocus || !m_ShowWindow)
         return;

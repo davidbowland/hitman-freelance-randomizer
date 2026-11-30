@@ -63,8 +63,11 @@ BLOCKEDOFF_MANSION = (0x0085BEC4E9BBCCF9, 0x007129A21F0B0DB1)
 # positions depend on it.
 NAVMESH = (0x00E920F30DEF45C1, "_scene_mission_copperhead.navp")
 # Freelancer's (mission01.navp), for the crate check of the slots' crates that stay (build_bricks.check_crates;
-# required, in a --navp or --bin folder: build-landslide/audit/sapienza holds it).
+# required, in a --navp or --bin folder: build-variants/audit/sapienza holds it).
 FREELANCER_NAVMESH = (0x008980F97BE736B2, "mission01.navp")
+# Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what The Icon's
+# scene places that it does not, against our NPCs' places).
+FREELANCER_SCENE = 0x004B6755A8F753FA  # scene_costaltown_mild_bingo.entity
 
 # Where a spot counts as reachable: near an act of mission_copperhead (build_bricks.REACH_M); its 347 acts are where
 # The Icon's own NPCs stand.
@@ -76,20 +79,21 @@ CONFIRM_SOURCES = [("mission_mamba", MISSION_MAMBA)]
 # --- fr_mission_mild_icon (copy of mission_mild_bingo) -----------------------------------------------------------
 
 # The mission brick's external scenes (before the bricks pool actors come from): location, the Freelancer setup, our
-# override brick ("OVERRIDE"), the base; npc_ambient_streets_night follows (pool actors live there).
+# override brick ("OVERRIDE"), the base. npc_ambient_streets_night (POOL_BRICKS) holds no pool actor any more:
+# mission_copperhead deletes its NPC group, so its people never load under The Icon (POOL_ADDITIONS).
 MISSION_SCENES = [LOCATION, EVERGREEN_SETUP, "OVERRIDE", MISSION_COPPERHEAD[0]]
 POOL_BRICKS = {"streets_night": STREETS_NIGHT[0]}
 
 SPAWN_TARGETS = 0x98CA7BAED06A1211  # Helper_Evergreen_Spawn_Targets: m_aActors keeps its 59 slots
 
-# The brick's own 21 dedicated targets: these 3 have every act within 5 m of an act of The Icon (Rosita Masi 3-5 m,
-# Massimo Dugo 0-3 m, Gregorio Fricano in the canteen kitchen 1-2 m) and keep their slot (39, 45, 50); the other 18
-# have acts 17-161 m from every Icon act (the mansion, the lab, the harbor, the church, the old town) and leave the
-# pool, staying in the brick, disabled.
+# The brick's own 21 dedicated targets: these 2 have every act within 5 m of an act of The Icon (Rosita Masi 3-5 m,
+# Massimo Dugo 0-3 m), on its navmesh and clear of its props (build_bricks.check_own_npcs), and keep their slot (39,
+# 45); the other 19 have acts 17-161 m from every Icon act (the mansion, the lab, the harbor, the church, the old town)
+# or, Gregorio Fricano (slot 50, now Cupido Genovesi's), an act in the canteen kitchen on a folding table of The
+# Icon's, and leave the pool, staying in the brick, disabled.
 KEEP_LOCAL_TARGETS = [
     0xA0A21A86D45CA1D1,  # Rosita Masi
     0x578582BDCD3C4407,  # Massimo Dugo
-    0x4BF4C25D1A6651AE,  # Gregorio Fricano
 ]
 DROP_LOCAL_TARGETS = [
     0xFD6E378953306ABA,  # Tristano Fiorini
@@ -110,84 +114,101 @@ DROP_LOCAL_TARGETS = [
     0xA7337D652D8E1478,  # Beltramo Ruisi
     0x8A73C205C4795263,  # Zeno Pasquarelli
     0x6AFA1C50E26198B4,  # Dom Bonano
+    0x4BF4C25D1A6651AE,  # Gregorio Fricano: his look at the canteen table 0.25 m from mission_copperhead's folding
+                         # table, 0.8 m off The Icon's floor (the own-NPC check (build_bricks.check_own_npcs))
 ]
 
 # Pool actors of other bricks that keep their slot: none (mission_mild_bingo's are mission01's and the day crowd's,
 # which The Icon does not load).
 KEEP_SCENE_TARGETS = []
 
-# The 56 NPCs that take the other slots, in slot order (the comment is the slot and The Icon's group): 49 of
-# mission_copperhead, spread over every group of The Icon (movie crew, SFX crew, canteen, every sentry post, the start
-# area, the pyrotechnics entrance, backstage, the balcony and the Q&A), and one of the night street crowd after every
-# seven of them (only street NPCs within 10 m of The Icon's acts). No in-game census yet.
-# Left out of the pool (the target pool swap may still take them; only NEVER_IN_POOL never): Berto Russo (his outfit
-# is the figurine reveal of the action-doll storyboard scene), Giacinto Lori and Ruggero Gallo (found dead or disabled
-# by the Landslide census), and the street NPCs 15-45 m from the set (Maurizio Romani, Carolina Fallaci, Cornelio
-# Bellucci, Annamaria Perduca, Carisio Mazzanti).
+# The 57 NPCs of mission_copperhead that take the other slots, in slot order (the comment is how each was picked),
+# re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good and 9 other
+# movers from 2 recordings, and its rows tagged badboy, 3 recordings of the full Bad Boy, which shares this pool):
+# - the 22 movers of either section that mission_copperhead has: 9 good movers and 2 more of the Bad Boy rows (Achille
+#   Ferri and Benilde Giordano, good because a recording took them down), then 9 other movers and 2 more of the Bad Boy
+#   rows (Isidoro Lorenzo, Piero Cocci). The Bad Boy rows' Alvaro Lombardo and Glen Matlock are mission_caipirinha's,
+#   which the Icon does not load: this pool cannot name them;
+# - 16 guards of The Icon's sentry posts that the table does not list (Berto Russo and Eustorgio Onio left out:
+#   their outfit is the figurine reveal of the action-doll storyboard scene; Manfredo Esposito's slot, below, holds
+#   Antonio Barese);
+# - 18 of the earlier picks that the census found stationary, the ones that moved most in any recording first.
+# The night street crowd's seven, picked before any recording, are gone: mission_copperhead deletes their group
+# (npc_ambient_streets_night's Ambient_Streets_Night 346478b9b787d4bf), so they never load (no census saw one). Left
+# out besides: Adam Nilsson, Derek Archambault, Francesco Palerma, Brunilde Genovesi, Ileana Fiorentini and Christian
+# Pisani (earlier picks that never moved in any recording), and every other stationary civilian of the set.
+# Manfredo Esposito (a guard of the set, 73a25abceae2ebe5) is out too (NEVER_IN_POOL): the full Bad Boy layers six more
+# "Manfredo Esposito" guards on this scene (mission_caipirinha), so a contract on him would be ambiguous. His slot
+# takes Antonio Barese (SFX crew): every recorded mover of the table is in the pool already, and he moved in every
+# census (43 to 164 m traveled, though within 12 m, so never a listed mover).
 POOL_ADDITIONS = [
-    ("base", 0x935071EB0578F506, "Baldassarre Sagese"),  # 0 NPC_SET_MOVIE
-    ("base", 0x7D010A7961AF5D14, "Cosima Rotolo"),  # 1 NPC_SET_MOVIE
-    ("base", 0x9FF9CA592155C2E7, "Francesco Palerma"),  # 2 NPC_SET_MOVIE
-    ("base", 0x2E69E8D0FD1297F2, "Gabriele Romano"),  # 3 NPC_SET_MOVIE
-    ("base", 0x835090806C68F321, "Giovani Sagese"),  # 4 NPC_SET_MOVIE
-    ("base", 0xDE27273029A95E20, "Medoro Arcuri"),  # 5 NPC_SET_MOVIE
-    ("base", 0xACCE5E12234A4582, "Quarto Buccho"),  # 6 NPC_SET_MOVIE
-    ("streets_night", 0xCCD10073F52D4393, "Romolo Pirozzi"),  # 7 npc_ambient_streets_night
-    ("base", 0x1E35129658026E04, "Remo Cattaneo"),  # 8 NPC_SET_MOVIE
-    ("base", 0x677515B52A9F2550, "Vincenza Lombardi"),  # 9 NPC_SET_MOVIE
-    ("base", 0xE5FF7A23941D5A17, "Adalgiso Lucchese"),  # 10 NPC_SET_SFX
-    ("base", 0x103E7B37047AC78D, "Amaranto 'Tony' Mazzi"),  # 11 NPC_SET_SFX
-    ("base", 0x8758AE8BC0903C35, "Arnaldo Monaldo"),  # 12 NPC_SET_SFX
-    ("base", 0x66E6820CD1019056, "Ciriaco Trentino"),  # 13 NPC_SET_SFX
-    ("base", 0x1F9CFFE63B223576, "Derek Archambault"),  # 14 NPC_SET_SFX
-    ("streets_night", 0xF2011A8EA083F769, "Ramiro Padovesi"),  # 15 npc_ambient_streets_night
-    ("base", 0xAAA5785231C8F69B, "Gilberto Castiglione"),  # 16 NPC_SET_SFX
-    ("base", 0x7A13FB085A42B33B, "Roberto Greco"),  # 17 NPC_SET_SFX
-    ("base", 0x6C5747E093E1C20D, "Abramo Endrizzi"),  # 18 NPC_Canteen
-    ("base", 0x643D521CB80A66F6, "Alfredo Napolitano"),  # 19 NPC_Canteen
-    ("base", 0xC8395D5FB09AE98B, "Arturo Tossi"),  # 20 NPC_Canteen
-    ("base", 0xF6FBFB23E3E31767, "Camillo Lettiere"),  # 21 NPC_Canteen
-    ("base", 0x21C0D8667C488E31, "Daniele Angelo"),  # 22 NPC_Canteen
-    ("streets_night", 0x9B07667C7FBC76B0, "Eligio Trevisani"),  # 23 npc_ambient_streets_night
-    ("base", 0xABED8C44D85F8A26, "Fabiano Milani"),  # 24 NPC_Canteen
-    ("base", 0x4D5B4CEB405FCF5A, "Giuseppe Monaldo"),  # 25 NPC_Canteen
-    ("base", 0x8CC88BFE61A1E417, "Christian Pisani"),  # 26 NPC_Entrance
-    ("base", 0xA3479DE5B13B3174, "Aladino Calabresi"),  # 27 Sentry_Guards/StreetPatrols
-    ("base", 0x89E7BE391E6BC3B0, "Tarquinio Colombo"),  # 28 Sentry_Guards/StreetPatrols
-    ("base", 0x73A25ABCEAE2EBE5, "Manfredo Esposito"),  # 29 Sentry_Guards/Sentry_TargetTruck
-    ("base", 0x3568957A059D6C44, "Francesco Lucchese"),  # 30 Sentry_Guards/Toilet_Guards
-    ("streets_night", 0xEF6A4278A3CA170E, "Roberta Cammelli"),  # 31 npc_ambient_streets_night
-    ("base", 0x2EA6D3034CF30031, "Ippolito Davide"),  # 32 Sentry_Guards/Sentry_Tunnel_Toilette
-    ("base", 0xD61DCB20B1862C7C, "Rinaldo Aiello"),  # 33 Sentry_Guards/EnterSneakWay
-    ("base", 0x474CBB7CEDBB5380, "Quintiliano Trentino"),  # 34 Sentry_Guards/Sentry_FX_Backstreet
-    ("base", 0xC3A4182E1A2076C6, "Arnaldo Lucchese"),  # 35 Sentry_Guards/Cafe_Guards
-    ("base", 0x9ED2E9DB97E0C83A, "Carmine Toscani"),  # 36 Sentry_Guards/Sentry_Cafe
-    ("base", 0x40B28E8A73F5A16D, "Ermenegildo Lori"),  # 37 Sentry_Guards/Sentry_Backstreet_1
-    ("base", 0x5588436BB6CE88C3, "Ludovico Pisano"),  # 38 Sentry_Guards/Sentry_SFX_Plateu
-    ("streets_night", 0x0228BE6A6845B663, "Chiaffredo Fiorentino"),  # 40 npc_ambient_streets_night
-    ("base", 0x6DC76AC6506FAA75, "Bruno Bruno"),  # 41 Sentry_Guards/Sentry_BackTrailer
-    ("base", 0x40BB0649A28FE2DE, "Azeglio Mancini"),  # 42 NPC_PublicArea/NPCsAtStartArea
-    ("base", 0x3F5F80436EBAEEA7, "Giuliano Pisano"),  # 43 NPC_PublicArea/NPCsAtStartArea
-    ("base", 0x026F9236B437AF08, "Isidoro Lorenzo"),  # 44 NPC_PublicArea/NPCsAtStartArea
-    ("base", 0x6CB58C64CEF78BD4, "Tabita Costa"),  # 46 NPC_PublicArea/NPCsAtStartArea
-    ("base", 0xC3139D7540510B4F, "Achille Ferri"),  # 47 NPC_PublicArea/NPCsAtPyroTechnicsEntrance
-    ("base", 0x0D3BE224CF625661, "Arnaldo Castiglione"),  # 48 NPC_PublicArea/NPCsAtPyroTechnicsEntrance
-    ("streets_night", 0xCC074455ABE1B701, "Vera Bertucci"),  # 49 npc_ambient_streets_night
-    ("base", 0x374B3E0F757B84A8, "Germana Castiglione"),  # 51 NPC_PublicArea/NPCsAtPyroTechnicsEntrance
-    ("base", 0xF19606A4015ABF3F, "Brunilde Genovesi"),  # 52 NPC_PublicArea/NPCsAtBackstage
-    ("base", 0x8AE5F5C9FD9C5152, "Ileana Fiorentini"),  # 53 NPC_PublicArea/NPCsAtBackstage
-    ("base", 0x71C61C5691A90E4F, "Adam Nilsson"),  # 54 NPC_PublicArea/NPCs_Balcony
-    ("base", 0x3A6FC0211DBD27A0, "Basilio Genovesi"),  # 55 NPC_PublicArea/Q and A people
-    ("base", 0xA034563C63FF6FED, "Luisa Doria"),  # 56 NPC_PublicArea/NPC_Ambient_Streets
-    ("base", 0xC872CE8A283AB898, "Benilde Giordano"),  # 57 NPC_PublicArea
-    ("streets_night", 0x7F019E75F5D33DF1, "Beato Rosati"),  # 58 npc_ambient_streets_night
+    ("base", 0xA3479DE5B13B3174, "Aladino Calabresi"),  # good mover (guard)
+    ("base", 0x103E7B37047AC78D, "Amaranto 'Tony' Mazzi"),  # good mover
+    ("base", 0x20FAA987F535C321, "Concordio Romani"),  # good mover
+    ("base", 0x834677F896CC8803, "Cupido Genovesi"),  # good mover
+    ("base", 0xA4C81028B6403D72, "Doroteo Milani"),  # good mover (taken down in a recording)
+    ("base", 0x4D5B4CEB405FCF5A, "Giuseppe Monaldo"),  # good mover (guard; taken down in a recording)
+    ("base", 0xC044EECD2FDD8512, "Norberto Lucciano"),  # good mover
+    ("base", 0x2FB9921472547418, "Silvestro Muraro"),  # good mover
+    ("base", 0xBFCAD8A62BEC1EAC, "Uriele Castiglione"),  # good mover
+    ("base", 0xC3139D7540510B4F, "Achille Ferri"),  # good mover of the Bad Boy rows (taken down in a recording)
+    ("base", 0xC872CE8A283AB898, "Benilde Giordano"),  # good mover of the Bad Boy rows (taken down in a recording)
+    ("base", 0x8758AE8BC0903C35, "Arnaldo Monaldo"),  # mover
+    ("base", 0xC8395D5FB09AE98B, "Arturo Tossi"),  # mover
+    ("base", 0x7D010A7961AF5D14, "Cosima Rotolo"),  # mover
+    ("base", 0xABED8C44D85F8A26, "Fabiano Milani"),  # mover
+    ("base", 0x2E69E8D0FD1297F2, "Gabriele Romano"),  # mover
+    ("base", 0x835090806C68F321, "Giovani Sagese"),  # mover
+    ("base", 0x565E2D8D2466B943, "Irene Greece"),  # mover
+    ("base", 0x7A13FB085A42B33B, "Roberto Greco"),  # mover
+    ("base", 0xDB2F61C1DF33F666, "Romano Greece"),  # mover (guard)
+    ("base", 0x026F9236B437AF08, "Isidoro Lorenzo"),  # mover of the Bad Boy rows
+    ("base", 0xF198784B0E4A7B74, "Piero Cocci"),  # mover of the Bad Boy rows
+    ("base", 0xC3A4182E1A2076C6, "Arnaldo Lucchese"),  # guard
+    ("base", 0x64C4BEFF62BF98D3, "Ausilio Folliero"),  # guard
+    ("base", 0x6DC76AC6506FAA75, "Bruno Bruno"),  # guard
+    ("base", 0x9ED2E9DB97E0C83A, "Carmine Toscani"),  # guard
+    ("base", 0x40B28E8A73F5A16D, "Ermenegildo Lori"),  # guard
+    ("base", 0x3568957A059D6C44, "Francesco Lucchese"),  # guard
+    ("base", 0xAAA5785231C8F69B, "Gilberto Castiglione"),  # guard
+    ("base", 0x2EA6D3034CF30031, "Ippolito Davide"),  # guard
+    ("base", 0x5588436BB6CE88C3, "Ludovico Pisano"),  # guard
+    ("base", 0xE31BE0882E9D4435, "Antonio Barese"),  # in Manfredo Esposito's slot (see below)
+    ("base", 0x065C0DA43A0CD17F, "Matteo Mazzanti"),  # guard
+    ("base", 0x01AFF9B8F2E6C3DA, "Patrizio Udinesi"),  # guard
+    ("base", 0x474CBB7CEDBB5380, "Quintiliano Trentino"),  # guard
+    ("base", 0xD61DCB20B1862C7C, "Rinaldo Aiello"),  # guard
+    ("base", 0x89E7BE391E6BC3B0, "Tarquinio Colombo"),  # guard
+    ("base", 0xFDEB78897FBE3534, "Vinicio Greece"),  # guard
+    ("base", 0xA71C3481D1549A70, "Virgilio Pagnotto"),  # guard
+    ("base", 0x6C5747E093E1C20D, "Abramo Endrizzi"),  # stationary
+    ("base", 0x3A6FC0211DBD27A0, "Basilio Genovesi"),  # stationary
+    ("base", 0xF6FBFB23E3E31767, "Camillo Lettiere"),  # stationary
+    ("base", 0x643D521CB80A66F6, "Alfredo Napolitano"),  # stationary
+    ("base", 0x21C0D8667C488E31, "Daniele Angelo"),  # stationary
+    ("base", 0x40BB0649A28FE2DE, "Azeglio Mancini"),  # stationary
+    ("base", 0x677515B52A9F2550, "Vincenza Lombardi"),  # stationary
+    ("base", 0x6CB58C64CEF78BD4, "Tabita Costa"),  # stationary
+    ("base", 0x3F5F80436EBAEEA7, "Giuliano Pisano"),  # stationary
+    ("base", 0xE5FF7A23941D5A17, "Adalgiso Lucchese"),  # stationary
+    ("base", 0x1E35129658026E04, "Remo Cattaneo"),  # stationary
+    ("base", 0xA034563C63FF6FED, "Luisa Doria"),  # stationary
+    ("base", 0xDE27273029A95E20, "Medoro Arcuri"),  # stationary
+    ("base", 0xACCE5E12234A4582, "Quarto Buccho"),  # stationary
+    ("base", 0x0D3BE224CF625661, "Arnaldo Castiglione"),  # stationary
+    ("base", 0x66E6820CD1019056, "Ciriaco Trentino"),  # stationary
+    ("base", 0x935071EB0578F506, "Baldassarre Sagese"),  # stationary
+    ("base", 0x374B3E0F757B84A8, "Germana Castiglione"),  # stationary
 ]
 
 # Never in the pool (fr::IconFull().neverTargets too): Dino Bosco, The Icon's own target, whose script runs the shoot,
-# the Q&A and the VIP evacuation (and 399 accident-kill entities), and Sophia Wilde, his agent, scripted into his Q&A.
+# the Q&A and the VIP evacuation (and 399 accident-kill entities), Sophia Wilde, his agent, scripted into his Q&A, and
+# Manfredo Esposito, whose name six of the full Bad Boy's guards share (a contract on him would be ambiguous; the
+# runtime swap's any-guard draw would otherwise take him from mission_copperhead).
 NEVER_IN_POOL = [
     0x0C285FADF7D81D2D,  # Dino Bosco (CHAR_Unique_LeadActor_Red, repository id 9c81b545-a234-46c5-9296-54f9f2a0bb6d)
     0x9C3AA306C142E51B,  # Sophia Wilde (CHAR_Worker_MovieCrew_Female_Agent, 005e3ab8-508c-471b-8426-53aca5c6ef4b)
+    0x73A25ABCEAE2EBE5,  # Manfredo Esposito (CHAR_Movie_Softguard_Male16, b9d635a6-3152-48e6-9368-49737e70c951)
 ]
 
 # --- fr_override_icon (copy of override_bingo) -------------------------------------------------------------------
@@ -595,8 +616,9 @@ DELETE_BASE_EXITS = [(0xEB4CA2663E5F712E, "Exit_UseKey_Sportscar")]
 # starts land on the default through the mod's runtime start fix (src/mod/HeroStart.h; the game does NOT fall back to
 # the default itself, observed in game). For a Freelancer contract The Icon's long story intro is gated off by its
 # ContractIdComparer (contract ...-000000000006), so the short walk-in (Copperhead_Intro_05) plays.
-# agencymarkup_location's Cafe_Tower (canteen roof) stays (agencymarkup_copperhead hides it, m_bHide: untested
-# whether a hidden start can still be picked; if not, the default plays); its four starts outside the set go, and so
+# agencymarkup_location's Cafe_Tower stays, hidden by agencymarkup_copperhead (m_bHide) but picked by the game all the
+# same (2026-11-29), one floor down from the canteen roof (MOVE_HERO_SPAWNS: two NPCs stood on its roof place); its
+# four starts outside the set go, and so
 # does the Apartment (above the SFX street, also hidden): its room (z 17) is not on The Icon's navmesh (the floor
 # below it is the street, z 10.7), so it fails the navmesh check.
 DEFAULT_HERO_SPAWN = 0xC66B2A6B05EA15FD  # mission_copperhead HeroSpawn_Copperhead_Main (43, -115, 12)
@@ -620,8 +642,29 @@ DELETE_HERO_SPAWNS = {
         (0x5D36DFA8F1182C03, "HeroSpawnSeqDir_AbandonedShop", "the AbandonedShop intro's sequence director"),
         (0xA1045ABC4C0991B2, "Apartment_HeroSpawn", "(27, 12, 17): an upstairs room The Icon's navmesh does not reach"),
         (0xFF60B2007A5E7B44, "HeroSpawnSequenceDirector", "the Apartment intro's sequence director (its m_rSpawner)"),
+        (0x4D6EB681FB373117, "HeroSpawnSeqDir_TownHallTower", "the moved Cafe_Tower start's intro "
+                                                              "(TownHallTower_Intro_StartingLocation: 47 at the roof "
+                                                              "railing, hm_levelstart_suit_railing, about its ORIGIN "
+                                                              "on the roof, with a world-placed camera curve onto the "
+                                                              "roof): it would play 47 where the start was, so the "
+                                                              "start plays without it"),
     ],
 }
+# Starts that stay but stand somewhere else: {brick: [(entity id, name, new world (x, y, z), yaw or None (keep the
+# rotation), why)]}, by an m_mTransform override in our override brick (build_bricks.apply_hero_spawn_moves); every
+# check (reach, blockers, navmesh, facing, start company) judges the new place.
+MOVE_HERO_SPAWNS = {
+    AGENCYMARKUP_LOCATION: [
+        (0x30CE1392198234CB, "Cafe_Tower_HeroSpawn", (68.61, -6.82, 27.93), 10.0,
+         "from the canteen roof (68.11, -8.45, 32.60), where Doroteo Milani smokes 0.64 m away and Giuseppe Monaldo "
+         "texts 1.65 m away (both spotted 47 within 7 s in game, 2026-11-29), one floor down to the stair landing "
+         "below it (navmesh floor, clearance 0.9 m); turned a quarter left (yaw -80 to 10): its vanilla facing (local "
+         "-Y, west) meets the landing's wall 0.7 m out, yaw 10 looks south down the stair (2.45 m of navmesh)"),
+    ],
+}
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company) lets pass: {(start entity id,
+# NPC entity id): why}. The full Bad Boy (a layer on this scene) takes these too.
+START_COMPANY_ALLOWANCES = {}
 # Starts farther than build_bricks.REACH_M from The Icon's acts that are judged reachable anyway (with the navmesh,
 # each still needs floor on the start's island).
 HERO_SPAWN_EXCEPTIONS = {

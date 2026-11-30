@@ -74,15 +74,33 @@ std::vector<uint64_t> FormerRids(int p_Partition) {
     return std::vector<uint64_t>(data::kFormerRids.begin(), data::kFormerRids.end());
 }
 
-// Partition p_Partition's variants as the recipes build them (a layer needs its base), and each one's
-// fr::FullVariants() index.
+// The rids of p_Table's fingerprints, in order (built once, for fr::RecipeVariant::fingerprints).
+std::span<const uint64_t> FingerprintRids(const data::Variant& p_Table) {
+    static const std::vector<std::vector<uint64_t>> s_Rids = [] {
+        std::vector<std::vector<uint64_t>> s_Out;
+
+        for (const data::Variant& s_Table : data::kVariants) {
+            std::vector<uint64_t>& s_Mine = s_Out.emplace_back();
+
+            for (const fr::LandslideFingerprint& s_Print : s_Table.fingerprints)
+                s_Mine.push_back(s_Print.rid);
+        }
+
+        return s_Out;
+    }();
+
+    return s_Rids[static_cast<size_t>(&p_Table - std::begin(data::kVariants))];
+}
+
+// Partition p_Partition's variants as the recipes build them (a layer needs its base; every fingerprint's
+// contents are checked), and each one's fr::FullVariants() index.
 std::vector<std::pair<fr::RecipeVariant, size_t>> PartitionVariants(int p_Partition) {
     std::vector<std::pair<fr::RecipeVariant, size_t>> s_Out;
     const auto s_All = fr::FullVariants();
 
     for (size_t i = 0; i < s_All.size(); ++i)
         if (const data::Variant* s_Table = TableOf(*s_All[i]); s_Table && s_Table->partition == p_Partition)
-            s_Out.push_back({{s_All[i]->key, s_Table->own, s_All[i]->layerOf}, i});
+            s_Out.push_back({{s_All[i]->key, s_Table->own, s_All[i]->layerOf, FingerprintRids(*s_Table)}, i});
 
     return s_Out;
 }
@@ -100,7 +118,7 @@ std::string DescribeResources(std::span<const uint64_t> p_Rids) {
     return s_Text;
 }
 
-// "ok", or "SourceHash on 00CAFC0C93568981 scenario_rat.brick".
+// "ok", or "SourceHash on 00CAFC0C93568981 scenario_rat.brick" (a recipe's source or a fingerprint).
 std::string DescribeOutcome(const fr::RecipeOutcome& p_Outcome) {
     if (p_Outcome.failure == fr::RecipeFailure::None)
         return "ok";
@@ -110,6 +128,12 @@ std::string DescribeOutcome(const fr::RecipeOutcome& p_Outcome) {
     for (const fr::RecipeSource& s_Source : data::kSources)
         if (s_Source.rid == p_Outcome.sourceRid)
             s_Name = s_Source.name;
+
+    // A fingerprint the tables have no source for (NoSourceHash): its fingerprint's name.
+    for (const data::Variant& s_Table : data::kVariants)
+        for (const fr::LandslideFingerprint& s_Print : s_Table.fingerprints)
+            if (s_Name.empty() && s_Print.rid == p_Outcome.sourceRid)
+                s_Name = s_Print.name;
 
     return fmt::format("{} on {:016X}{}{}", fr::RecipeFailureName(p_Outcome.failure), p_Outcome.sourceRid,
                        s_Name.empty() ? "" : " ", s_Name);

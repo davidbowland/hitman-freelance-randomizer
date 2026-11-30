@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -40,12 +41,22 @@ const fr::RecipeResource* ResourceOf(uint64_t p_Rid) {
     return nullptr;
 }
 
+// The rids of p_Table's fingerprints, in order (kept for the spans below).
+std::span<const uint64_t> FingerprintRids(const recipes::Variant& p_Table) {
+    static std::map<const recipes::Variant*, std::vector<uint64_t>> s_Rids;
+    std::vector<uint64_t>& s_Mine = s_Rids[&p_Table];
+    if (s_Mine.empty())
+        for (const fr::LandslideFingerprint& s_Print : p_Table.fingerprints)
+            s_Mine.push_back(s_Print.rid);
+    return s_Mine;
+}
+
 // Partition p_Partition's variants, as LandslidePackage builds them (in fr::FullVariants() order).
 std::vector<fr::RecipeVariant> PartitionVariants(int p_Partition) {
     std::vector<fr::RecipeVariant> s_Out;
     for (const fr::FullVariant* s_Full : fr::FullVariants())
         if (const recipes::Variant* s_Table = TableOf(s_Full->key); s_Table && s_Table->partition == p_Partition)
-            s_Out.push_back({s_Full->key, s_Table->own, s_Full->layerOf});
+            s_Out.push_back({s_Full->key, s_Table->own, s_Full->layerOf, FingerprintRids(*s_Table)});
     return s_Out;
 }
 
@@ -197,6 +208,33 @@ TEST_CASE("landslide recipes: the variants' tables") {
         }
     }
     CHECK(s_Claimed.size() == recipes::kResources.size());
+}
+
+TEST_CASE("landslide recipes: every fingerprint's contents are checked at game start") {
+    // A fingerprint the tables have a source for is checked against that source's size and hash (the size its
+    // fingerprint records); one they have none for keeps its variant out of rotation (NoSourceHash), so tables
+    // older than the check (no FR_RECIPES_FINGERPRINTS_HASHED) must be regenerated before they ship.
+    size_t s_Unrecorded = 0;
+    for (const recipes::Variant& s_Variant : recipes::kVariants) {
+        CAPTURE(std::string(s_Variant.name));
+        for (const fr::LandslideFingerprint& s_Print : s_Variant.fingerprints) {
+            CAPTURE(std::string(s_Print.name));
+            const auto s_Source =
+                std::find_if(recipes::kSources.begin(), recipes::kSources.end(),
+                             [&](const fr::RecipeSource& p_Source) { return p_Source.rid == s_Print.rid; });
+            if (s_Source == recipes::kSources.end()) {
+                ++s_Unrecorded;
+                continue;
+            }
+            CHECK(s_Source->size == s_Print.size);
+        }
+    }
+#ifdef FR_RECIPES_FINGERPRINTS_HASHED
+    CHECK(s_Unrecorded == 0);
+#else
+    MESSAGE(s_Unrecorded << " fingerprints have no recorded hash: their variants stay out of rotation until "
+                            "scripts/build-landslide-pkg.sh regenerates src/mod/LandslideRecipes.inc");
+#endif
 }
 
 TEST_CASE("landslide recipes: the Freelancer layer's bricks") {

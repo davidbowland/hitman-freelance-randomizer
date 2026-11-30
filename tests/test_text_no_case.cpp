@@ -18,6 +18,15 @@ TEST_CASE("text no case: compare, prefix, find and contain") {
     CHECK(fr::ContainsNoCase("Pirate Saber", "pirate"));
     CHECK(fr::ContainsNoCase("anything", ""));
     CHECK_FALSE(fr::ContainsNoCase("sabre", "saber"));
+    CHECK(fr::LessNoCase("apple", "Banana"));
+    CHECK(fr::LessNoCase("Apple", "banana"));
+    CHECK_FALSE(fr::LessNoCase("Banana", "apple"));
+    CHECK(fr::LessNoCase("Alp", "alpha"));
+    CHECK_FALSE(fr::LessNoCase("alpha", "Alp"));
+    CHECK_FALSE(fr::LessNoCase("Alpha", "alpha"));
+    CHECK_FALSE(fr::LessNoCase("alpha", "ALPHA"));
+    CHECK(fr::LessNoCase("", "a"));
+    CHECK_FALSE(fr::LessNoCase("", ""));
     // Bytes outside ASCII compare as they are.
     CHECK_FALSE(fr::EqualsNoCase("\xC9", "\xE9"));
 }

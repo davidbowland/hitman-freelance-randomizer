@@ -53,7 +53,12 @@ TEST_CASE("variant cleanup: the Reflection's two cable car guards are removed, n
     CHECK(excluded.contains(*fr::ParseGuid("ecbe94ac-a5b3-4d80-8c54-140696707168")));
     CHECK(excluded.contains(*fr::ParseGuid("217286a9-beb9-4a7c-8473-775ab4e9d60e")));
     CHECK(excluded.contains(*fr::ParseGuid("851043ee-a2a3-48f2-a5e2-b7e13a28131c")));
-    CHECK(excluded.size() == 3);
+    // And the 6 NPCs SealedActors.inc lists for it (shogi staff whose routes it seals off).
+    for (const char* sealed : {"2c4f5e25-101b-4943-93e5-6545707b3b8a", "5efd0e5a-02b9-4e6b-b88f-99e9c7b1376a",
+                               "1bda0ae4-fec1-4d78-8ba7-114c49b4bcb7", "8aaf0469-be92-4db0-b083-b1152625fc84",
+                               "d167785d-a356-480d-800e-23d198b23f9b", "d1c37535-e9d9-4353-8e37-671f2ff929b0"})
+        CHECK(excluded.contains(*fr::ParseGuid(sealed)));
+    CHECK(excluded.size() == 9);
     CHECK(fr::VariantRemovedRepos(rids, false).size() == 2);
     CHECK(!fr::VariantRemovedRepos(rids, false).contains(*fr::ParseGuid("851043ee-a2a3-48f2-a5e2-b7e13a28131c")));
 }

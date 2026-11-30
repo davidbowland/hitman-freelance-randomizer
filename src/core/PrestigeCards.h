@@ -36,6 +36,13 @@
 // 1a029cfb6fe05b78 and one choice entry per objective (the entry's sub-entity
 // id below; the selector exposes each entry's "RandomSelectorEntityChoice").
 // m_Choices holds 32 refs at run time (the template lists 36 entries).
+//
+// Two pools: a regular pick (before a regular mission) draws from the
+// regular objectives; a showdown pick (the safehouse's VBB_ShowdownUnlocked,
+// VBB_Activate_Showdown or Showdown_Active reads true) puts 126 or a regular card A objective (Silent Assassin or
+// Timed: 101, 115-120) on card A and two other showdown objectives on cards B
+// and C. Kept cards of the
+// other pool are drawn again.
 
 #include <array>
 #include <cstdint>
@@ -61,7 +68,7 @@ struct PrestigeChoice {
     uint64_t entryId;  // the choice entry's sub-entity id in the picker template
     const char* name;
     PrestigeCategory category;
-    const char* excluded; // why the shuffle never draws it whatever prestige_exclude says, or nullptr
+    const char* excluded; // why a regular pick never draws it (kExcludedShowdown: the showdown pool), or nullptr
 };
 
 // prestige_exclude's default: 115 Silent Assassin - Suit Only, which the
@@ -70,12 +77,14 @@ struct PrestigeChoice {
 inline constexpr std::string_view kDefaultPrestigeExclude = "115,117,118,119,120";
 // The same as a set: {115, 117, 118, 119, 120}.
 const std::set<int32_t>& DefaultPrestigeExclude();
-// Why an objective in prestige_exclude is not drawn (for the log). Pointers to
+// Why an objective is not drawn (for the log). Pointers to
 // literals: compare the text, not the pointer (a build need not merge them).
 inline constexpr const char* kExcludedSetting = "in prestige_exclude";
 inline constexpr const char* kExcludedPerfectRun = "disabled by IOI: no laptop screen, cannot be taken";
 inline constexpr const char* kExcludedShowdown = "showdown only";
 inline constexpr const char* kExcludedNotInGame = "not in the game: no picker offers it";
+inline constexpr const char* kExcludedRegular = "a regular objective: not for a showdown pick";
+inline constexpr const char* kExcludedShowdownSetting = "in showdown_prestige_exclude";
 
 // The names are the game's own; 124 is not on the game's prestige list and
 // no picker offers it: excluded, so the shuffle never draws it even if a
@@ -124,6 +133,29 @@ inline constexpr std::array<PrestigeChoice, 36> kPrestigeChoices {{
 
 inline constexpr size_t kPrestigeCards = 3;
 
+// Which objectives a pick draws from: before a regular mission the regular
+// objectives, before a showdown the showdown-only ones (126-133, 135) and,
+// for card A only, the regular Silent Assassin and Timed ones (101, 115-120).
+enum class PrestigePool : uint8_t { Regular, Showdown };
+
+// A choice's pool: Showdown when the table excludes it as showdown only
+// (compared by text), Regular when the table excludes nothing, empty for
+// the rest (124, 136: in no pool).
+std::optional<PrestigePool> PrestigePoolOf(const PrestigeChoice& p_Choice);
+
+// Whether a pick in p_Pool may draw the choice at all (before any exclude
+// list): its own pool, or in a showdown pick a regular Silent Assassin or
+// Timed objective (card A only).
+bool PrestigeInPickPool(const PrestigeChoice& p_Choice, PrestigePool p_Pool);
+
+// A showdown pick's exclude list: the regular Silent Assassin and Timed
+// objectives in p_Regular (prestige_exclude) and the showdown objectives in p_Showdown
+// (showdown_prestige_exclude). Other entries of either list are ignored.
+std::set<int32_t> ShowdownPickExclude(const std::set<int32_t>& p_Regular, const std::set<int32_t>& p_Showdown);
+
+// showdown_prestige_exclude's default: nothing.
+inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "";
+
 // The safehouse brick and the ids of the chain around the card pickers
 // (g_snug.txt connections 1378-1433).
 inline constexpr uint64_t kPrestigeBrickRid = 0x00A9'B93A'825F'5BDCull;
@@ -146,6 +178,16 @@ inline constexpr std::array<uint64_t, kPrestigeCards> kPrestigeTakeForkIds {
 inline constexpr uint64_t kPrestigeUniqueId = 0x6a4e045a20a04493ull; // Setpiece_evergreen_PrestigeObjective_Unique
 inline constexpr uint64_t kPrestigeSetCpdId = 0x97d22183de786b93ull; // SetCPD_OptinPayoutObjective
 
+// The safehouse brick's showdown state (g_snug.txt names). VBB_ShowdownUnlocked,
+// VBB_Activate_Showdown and Showdown_Active decide a showdown pick when the
+// campaign step can't (PrestigeNextMissionKind, PrestigePickKindOf); the
+// leader-cornered two are read for the log only.
+inline constexpr uint64_t kShowdownUnlockedId = 0x1e1156e36e8eb6dbull;          // VBB_ShowdownUnlocked
+inline constexpr uint64_t kLeaderCorneredId = 0x4ece44c0f2a4b30aull;            // VBO_LeaderCornered
+inline constexpr uint64_t kActivateShowdownId = 0xd0c034566d9779a3ull;          // VBB_Activate_Showdown
+inline constexpr uint64_t kShowdownActiveId = 0x23245906a5ebcbffull;            // Showdown_Active
+inline constexpr uint64_t kLeaderCorneredStateActiveId = 0x1c2121dcb7f1234cull; // VBB_LeaderCorneredStateActive
+
 // Perfect Run (136) is never drawn (the choice table excludes it). IOI left it out of every picker's
 // m_Choices; its choice entry exists, but swapped into m_Choices the entry is
 // only half wired: when picked it emits its display poll but fills no laptop
@@ -155,10 +197,19 @@ inline constexpr uint64_t kPrestigeSetCpdId = 0x97d22183de786b93ull; // SetCPD_O
 // became the fallback a rejecting picker showed. Nothing the mod writes can
 // add those connections.
 
-// Whether the draw may pick a choice: not excluded by the table (136 and the
-// showdown-only objectives) or in p_Excluded (prestige_exclude's ids).
+// Whether the draw may pick a choice: in p_Pool's pick (PrestigeInPickPool, so
+// never 124 or 136) and not in p_Excluded (the pick's exclude list).
 bool PrestigeChoiceDrawable(const PrestigeChoice& p_Choice,
-                            const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude());
+                            const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude(),
+                            PrestigePool p_Pool = PrestigePool::Regular);
+
+// Why a pick in p_Pool never draws a choice (for the log): the other pool's
+// text (kExcludedShowdown or kExcludedRegular), the table's own reason (124,
+// 136), or the choice's setting (kExcludedSetting for a regular objective,
+// kExcludedShowdownSetting for a showdown one) when p_Excluded holds it. Null
+// when the choice is drawable.
+const char* PrestigeNotDrawnReason(const PrestigeChoice& p_Choice, PrestigePool p_Pool,
+                                   const std::set<int32_t>& p_Excluded);
 
 // The objectives prestige_exclude can leave out (the settings menu's list),
 // in table order: those the table never excludes, less 113, 114 and 124,
@@ -171,6 +222,17 @@ std::span<const int32_t> PrestigeExcludeOptions();
 // most one per category). What the pickers offer and reject in a visit can
 // still leave too few; AssignPrestigeCards then fills from prestige_exclude.
 bool PrestigeExcludeLeavesEnough(const std::set<int32_t>& p_Excluded);
+
+// The objectives showdown_prestige_exclude can leave out: the showdown pool
+// (126-133, 135), in table order.
+std::span<const int32_t> ShowdownPrestigeExcludeOptions();
+
+// Whether showdown_prestige_exclude (p_Excluded) and prestige_exclude
+// (p_RegularExcluded) leave enough for a showdown pick: one card A candidate
+// (126, or a regular Silent Assassin or Timed objective) and two other
+// showdown objectives.
+bool ShowdownPrestigeExcludeLeavesEnough(const std::set<int32_t>& p_Excluded,
+                                         const std::set<int32_t>& p_RegularExcluded = DefaultPrestigeExclude());
 
 const PrestigeChoice* PrestigeChoiceByObjective(int32_t objective);
 const PrestigeChoice* PrestigeChoiceByEntry(uint64_t entryId);
@@ -201,17 +263,21 @@ std::string PrestigeChoiceText(int32_t objective);
 // objective (its choice's m_Condition, a ZValueBool_Operation_Signal, reads
 // false). (136 Perfect Run shows when swapped into its m_Choices, but is
 // never drawn.) Picker2 and Picker3 show every forced card of a category no
-// earlier card shows.
-bool PrestigeCardAccepts(size_t p_Card, int32_t p_Objective);
+// earlier card shows. In a showdown pick, card A takes 126 (the only Timed
+// objective of the pool) or a regular objective card A takes in a regular pick
+// (Silent Assassin or Timed), and cards B and C the other showdown objectives.
+bool PrestigeCardAccepts(size_t p_Card, int32_t p_Objective, PrestigePool p_Pool = PrestigePool::Regular);
 
 // Three distinct objectives, in card order (Picker1, 2, 3), drawn from the
 // objectives in p_Available (any order; duplicates and objectives outside the
 // table count once) that are not excluded, each accepted by its card
 // (PrestigeCardAccepts), with at most one per category. Deterministic in
 // (seed, counter) and the available set. Empty when fewer than three can be
-// drawn under those rules.
+// drawn under those rules. Only objectives of p_Pool are drawn; the two pools
+// shuffle apart.
 std::optional<std::array<int32_t, kPrestigeCards>> DrawPrestigeCards(int32_t seed, uint32_t counter,
-                                                                     std::span<const int32_t> p_Available);
+                                                                     std::span<const int32_t> p_Available,
+                                                                     PrestigePool p_Pool = PrestigePool::Regular);
 
 // Objectives a card's picker would not show when forced to them in this
 // safehouse visit (per card: the picker's choice condition was false, so its
@@ -221,20 +287,22 @@ using PrestigeRejected = std::array<std::vector<int32_t>, kPrestigeCards>;
 // The same draw, also leaving out what each card's picker rejected. The
 // objectives are shuffled from (seed, counter), and every way of putting
 // three of them on the three cards is tried: the first in the shuffled order
-// (card A first) that every card accepts. p_Excluded: prestige_exclude's ids,
-// never drawn.
+// (card A first) that every card accepts. p_Excluded: the pool's exclude list
+// (prestige_exclude, or for a showdown pick ShowdownPickExclude), never drawn.
 std::optional<std::array<int32_t, kPrestigeCards>>
 DrawPrestigeCards(int32_t seed, uint32_t counter, std::span<const int32_t> p_Available,
-                  const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude());
+                  const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude(),
+                  PrestigePool p_Pool = PrestigePool::Regular);
 
 // The draw above when it finds three cards; else the cards with as few
 // objectives from p_Excluded as possible (the least bad: an objective only
-// prestige_exclude leaves out, that the card accepts; shuffled apart from the
-// allowed ones). Never an objective the table excludes (showdown-only, 136).
+// the exclude list leaves out, that the card accepts; shuffled apart from the
+// allowed ones). Never an objective outside p_Pool's pick (nor 124, 136).
 // Empty only when no three available objectives fit the cards at all.
 std::optional<std::array<int32_t, kPrestigeCards>>
 AssignPrestigeCards(int32_t seed, uint32_t counter, std::span<const int32_t> p_Available,
-                    const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude());
+                    const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude(),
+                    PrestigePool p_Pool = PrestigePool::Regular);
 
 // How many of the cards are in p_Excluded (filled from outside the allowed list).
 size_t PrestigeCardsOutside(const std::array<int32_t, kPrestigeCards>& p_Cards, const std::set<int32_t>& p_Excluded);
@@ -309,10 +377,12 @@ PrestigePickState RekeyPrestigePick(const PrestigePickState& p_State, int32_t p_
 // fills) with
 // no more fills than AssignPrestigeCards needs now, else AssignPrestigeCards
 // for the state's seed and counter. Empty when nothing can be assigned.
-// Kept cards holding 136 (never drawn) are drawn again.
+// Kept cards holding 136 (never drawn) or an objective outside p_Pool are
+// drawn again.
 std::optional<std::array<int32_t, kPrestigeCards>>
 ChoosePrestigeCards(const PrestigePickState& p_State, std::span<const int32_t> p_Available,
-                    const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude());
+                    const PrestigeRejected& p_Rejected, const std::set<int32_t>& p_Excluded = DefaultPrestigeExclude(),
+                    PrestigePool p_Pool = PrestigePool::Regular);
 
 // A card's picker showed p_Shown after it was forced to p_Forced: the forced
 // objective was rejected (its choice condition was false).
@@ -336,6 +406,104 @@ PrestigeRedraw PrestigeRedrawPath(bool p_ResetForkFound, int p_Redraws, int p_Ma
 // card shows (p_Shown) when it is known, not 0 and differs; empty to leave it
 // (a picker's Poll can emit another objective than its card shows).
 std::optional<int32_t> PrestigeTakeCorrection(std::optional<int32_t> p_Shown, int32_t p_Emitted);
+
+// The safehouse flags' rule (the fallback of PrestigeNextMissionKind), from
+// the safehouse's showdown flags (m_bValue each; empty: not read), read right
+// before Picker1 picks. Any flag true is a showdown; all three false is
+// regular; else (one not read, none true) Unknown, which the engine draws as
+// a regular pick.
+//
+// Why three: before a showdown (the visit after the campaign's last regular
+// mission ended at an exit) VBB_ShowdownUnlocked read false while
+// VBB_Activate_Showdown (set from ValueBool_Operation_ActivatedHotMission:
+// the mission set up on the map is the hot one) and Showdown_Active read true,
+// as did the m_Condition of every showdown choice in the pickers. The flags
+// are wrong after the campaign's last regular mission was quit to the menu
+// with No Penalty: the exit saves the location failed (MildChess_MissionFailed
+// true, CPDGameflowIndex 12 "Lost Mild"), so as the visit starts every
+// regular location of the campaign reads done or failed and the hot one is
+// activated; No Penalty clears the failed mark about a second into the visit
+// (its un-alert delay), after Picker1 has picked (logged: the pick at 3.34 s,
+// the clear 57 ms later). Every field the log reads (the five flags and the
+// showdown choices' m_Condition) is the same there as before a real
+// showdown, so PrestigeNextMissionKind asks the campaign step first. The
+// choices' m_Condition is logged, not used (one read per choice, and a
+// choice with no m_Condition set reads as nothing).
+struct PrestigeShowdownFlags {
+    std::optional<bool> unlocked; // VBB_ShowdownUnlocked
+    std::optional<bool> activate; // VBB_Activate_Showdown
+    std::optional<bool> active;   // Showdown_Active
+};
+enum class PrestigePickKind : uint8_t { Regular, Showdown, Unknown };
+struct PrestigePickDecision {
+    PrestigePickKind kind;
+    std::string why;         // which rule (and flags) decided, for the log
+    bool byCampaign = false; // decided by the campaign step (PrestigeNextMissionKind), not the flags
+};
+PrestigePickDecision PrestigePickKindOf(const PrestigeShowdownFlags& p_Flags);
+
+// The last Freelancer mission loaded: its campaign seed (empty: not known),
+// the CPD's CPD_CampaignStep as it loaded, and whether it was a showdown
+// scene (IsShowdownScene). Kept in [campaign] prestige_last_mission.
+struct PrestigeLastMission {
+    std::optional<int32_t> seed;
+    int32_t step = 0;
+    bool showdown = false;
+
+    bool operator==(const PrestigeLastMission&) const = default;
+};
+
+// "<seed|-> <step> <mild|hot>" and back; empty for any other text.
+std::string FormatPrestigeLastMission(const PrestigeLastMission& p_Last);
+std::optional<PrestigeLastMission> ParsePrestigeLastMission(std::string_view p_Text);
+
+// What the safehouse knows right before Picker1 picks: the last mission
+// loaded (empty: none recorded), the campaign seed and CPD_CampaignStep now
+// (empty: not known), and the showdown flags.
+struct PrestigeNextMissionInput {
+    std::optional<PrestigeLastMission> last;
+    std::optional<int32_t> seed;
+    std::optional<int32_t> step;
+    PrestigeShowdownFlags flags;
+};
+
+// The next mission's kind. The campaign rule first: a mission that ends
+// counts as a campaign step (CPD_CampaignStep goes up with the mission's end
+// CpdSet, before the safehouse loads: 1 -> 2 before the logged showdown), so
+// when the step now is still the last mission's step (same campaign seed when
+// both are known), that mission did not count (quit to the menu with No
+// Penalty, which blocks the step and clears the failed mark) and is the one
+// played next: its kind decides, whatever the flags say. Otherwise (the step
+// moved on, another campaign, nothing recorded, the step not known) the next
+// mission is one the mod has not seen, and the flags decide
+// (PrestigePickKindOf). `why` names the rule.
+PrestigePickDecision PrestigeNextMissionKind(const PrestigeNextMissionInput& p_Input);
+
+// What a safehouse visit's last pick was drawn for: the mod's draw for a
+// showdown, a regular mission or a regular one because the signal was unknown;
+// else the game's own cards (and why), or no pick at all.
+enum class PrestigeLastDraw : uint8_t {
+    NoDraw,
+    Showdown,
+    Regular,
+    RegularUnknown,
+    GameShowdownDoubt,
+    GameGuard,
+    GameAssert,
+    GameNothingToDraw,
+    GameSwitchedOff,
+};
+
+// Whether the mod drew the cards (Showdown, Regular, RegularUnknown): only
+// then does a taken card count against the pick state.
+bool PrestigeModDrew(PrestigeLastDraw p_Last);
+
+// The mission load's check: "the cards were drawn for <...>; the mission is
+// <a showdown | a regular mission>: MATCH | MISMATCH". MISMATCH only when the
+// mod drew for the other kind of mission. p_Rule (when the mod drew and it is
+// not empty): which rule decided the kind, shown as " (decided by <rule>)"
+// after the draw's kind.
+std::string PrestigeShowdownCheckText(PrestigeLastDraw p_Last, bool p_ShowdownScene, std::string_view p_Rule = {});
 
 // "<seed> <counter> <taken 0|1>", then " <card A> <card B> <card C>" when the
 // state holds cards.

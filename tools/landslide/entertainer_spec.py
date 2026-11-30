@@ -71,3 +71,13 @@ NEVER_TARGETS = [
 # NPCs on the spot.
 PROP_GAP_M = 1.5
 PROP_GAP_DZ = 2.5
+
+# Starts with an NPC on them that the start-company check (landslide_audit.start_company: an NPC up at load or pooled
+# within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
+# check came in (2026-11-29) and left as they are, pending review: none was moved or deleted. The full Marrakesh night's
+# (its base) hold too; this is the layer's own.
+START_COMPANY_ALLOWANCES = {
+    (0x5A89F63F8787D1D1, 0xD875D8DE08D2FA30): "HeroSpawn_Shisha_Cafe (hidden): Philip Giggles "
+                                              "(CHAR_Marrakesh_Civilian_TouristFormal_F_HPA729), act "
+                                              "Act_FH_Stand_Smoke 0.60 m",
+}

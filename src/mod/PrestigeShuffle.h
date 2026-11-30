@@ -28,6 +28,20 @@
 // Anything unexpected (no seed, a picker or weight not found, too few cards
 // drawable, a write that does not read back) leaves the game's own cards.
 // Perfect Run (136) is never drawn: its entry has no laptop screen.
+//
+// Showdown pool (showdown_prestige_shuffle): right before the draw the mod
+// decides whether the next mission is a showdown (fr::PrestigeNextMissionKind).
+// The campaign first: each Freelancer mission load records its campaign seed,
+// CPD_CampaignStep and kind ([campaign] prestige_last_mission); when the step
+// is still that mission's, it did not count (quit to the menu with No
+// Penalty) and is played again, so its kind decides. Otherwise the
+// safehouse's VBB_ShowdownUnlocked, VBB_Activate_Showdown and
+// Showdown_Active decide: any true draws the three cards from the showdown
+// objectives (126 on card A, showdown_prestige_exclude kept out). None true
+// with one unreadable draws as regular. A rejection on a visit's first showdown draw
+// hands the visit to the game (SHOWDOWN DOUBT). A mission load logs whether
+// the last draw's kind matched the mission and which rule decided it
+// (showdown check).
 
 #include "PrestigeCards.h"
 
@@ -51,10 +65,16 @@ class PrestigeShuffle {
 public:
     using SeedSource = std::function<std::optional<int32_t>()>;
     using StateSaver = std::function<void(const std::string&)>;
+    using StepSource = std::function<std::optional<int32_t>()>;
 
-    // p_Exclude: prestige_exclude's ids, never drawn.
-    void Configure(bool p_On, std::set<int32_t> p_Exclude, std::optional<fr::PrestigePickState> p_State,
-                   SeedSource p_Seed, StateSaver p_Save);
+    // p_Regular: prestige_shuffle; p_Exclude: prestige_exclude's ids, never
+    // drawn. p_Showdown: showdown_prestige_shuffle; p_ShowdownExclude:
+    // showdown_prestige_exclude's ids. The module runs when either switch is on.
+    // p_Step: the CPD's CPD_CampaignStep now; p_Last and p_SaveLast: the last
+    // mission loaded ([campaign] prestige_last_mission) and its saver.
+    void Configure(bool p_Regular, std::set<int32_t> p_Exclude, bool p_Showdown, std::set<int32_t> p_ShowdownExclude,
+                   std::optional<fr::PrestigePickState> p_State, SeedSource p_Seed, StateSaver p_Save,
+                   StepSource p_Step, std::optional<fr::PrestigeLastMission> p_Last, StateSaver p_SaveLast);
 
     bool On() const { return m_On; }
 
@@ -106,6 +126,7 @@ private:
         kSelector1,
         kSelector2,
         kSelector3,
+        kShowdownUnlocked, // VBB_ShowdownUnlocked: its output pins are logged only
         kRoleCount,
     };
 
@@ -176,12 +197,25 @@ private:
     void NoteShown(ZEntityType** p_Poll, int32_t p_Value);
     void CorrectTake(const ZObjectRef& p_Data, uint64_t p_Id, int32_t p_Value);
     bool Redraw();
+    // The game's own cards for the rest of the visit: the weights go back and
+    // the game's reset (else Picker1 .Pick) is signaled.
+    void HandToGame(const char* p_Why);
+    // The next mission's kind (fr::PrestigeNextMissionKind: the last mission
+    // and CPD_CampaignStep, else VBB_ShowdownUnlocked, VBB_Activate_Showdown,
+    // Showdown_Active), logged with which rule decided and the evidence.
+    fr::PrestigePickKind ReadPickKind(const char* p_Trigger);
 
     bool m_On = true;
+    bool m_RegularOn = true;                                    // prestige_shuffle
+    bool m_ShowdownOn = true;                                   // showdown_prestige_shuffle
     std::set<int32_t> m_Exclude = fr::DefaultPrestigeExclude(); // prestige_exclude
+    std::set<int32_t> m_ShowdownExclude;                        // showdown_prestige_exclude
     SeedSource m_Seed;
     StateSaver m_Save;
     fr::PrestigePickState m_State;
+    StepSource m_Step;
+    StateSaver m_SaveLast;
+    std::optional<fr::PrestigeLastMission> m_LastMission; // the last Freelancer mission loaded
 
     // This load (game thread; the pin hooks read m_Watch once m_PinsOn is set,
     // without the lock, and check their match again under it).
@@ -192,7 +226,10 @@ private:
     std::array<std::atomic<ZEntityType**>, kRoleCount> m_Watch {};
     std::array<Picker, fr::kPrestigeCards> m_Pickers {};
     bool m_Ready = false;  // the arrays were read and every element named
-    bool m_GaveUp = false; // the guard ran: vanilla for the rest of the scene
+    bool m_GaveUp = false; // the guard, a SHOWDOWN DOUBT or an ASSERT ran: vanilla for the rest of the scene
+    // VBO_LeaderCornered, VBB_Activate_Showdown, Showdown_Active,
+    // VBB_LeaderCorneredStateActive: read for the log only.
+    std::array<ZEntityType**, 4> m_Evidence {};
 
     // Shared with the pin hooks.
     std::recursive_mutex m_Mutex;
@@ -210,8 +247,18 @@ private:
     std::vector<std::string> m_Emitted; // ObjectiveId / CPD values seen since the draw
     int m_PinLines = 0;
     bool m_WarnedNotReady = false;
-    bool m_Picked = false;    // SignalFork_Void_04 fired (Apply ran) in this visit
-    bool m_Redrawing = false; // the mod signaled SignalFork_Void .In; its .Out06 not seen yet
+    bool m_Picked = false;        // SignalFork_Void_04 fired (Apply ran) in this visit
+    bool m_Redrawing = false;     // the mod signaled SignalFork_Void .In; its .Out06 not seen yet
+    bool m_DrewThisVisit = false; // the mod's weights hold the cards in this visit (false once handed to the game)
+    int m_ShowdownDraws = 0;      // showdown draws every picker finished, in this visit
+    fr::PrestigePool m_Pool = fr::PrestigePool::Regular; // the current draw's pool
+    double m_VisitSeconds = 0.0;                         // game time since the pins were watched
+
+    // Kept across Reset (the mission load reads them): what the last visit's
+    // last pick was drawn for, and whether the load's check is still due.
+    fr::PrestigeLastDraw m_LastDraw = fr::PrestigeLastDraw::NoDraw;
+    bool m_LastDrawSet = false;
+    const char* m_LastRule = ""; // which rule decided the last draw's kind ("" with the showdown switch off)
 
     // Weights written 0 and not yet written back, by address, with their
     // original: a brick kept loaded across a scene clear is not taken as

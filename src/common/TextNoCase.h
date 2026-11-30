@@ -41,6 +41,22 @@ constexpr size_t FindNoCase(std::string_view p_Text, std::string_view p_Part, si
     return std::string_view::npos;
 }
 
+// p_A sorts before p_B ignoring ASCII case (a shorter prefix first); texts that differ only in case
+// are neither.
+constexpr bool LessNoCase(std::string_view p_A, std::string_view p_B) {
+    const size_t s_Size = p_A.size() < p_B.size() ? p_A.size() : p_B.size();
+
+    for (size_t i = 0; i < s_Size; ++i) {
+        const char s_A = LowerAscii(p_A[i]);
+        const char s_B = LowerAscii(p_B[i]);
+
+        if (s_A != s_B)
+            return static_cast<unsigned char>(s_A) < static_cast<unsigned char>(s_B);
+    }
+
+    return p_A.size() < p_B.size();
+}
+
 // p_Text holds p_Part (always true for an empty p_Part).
 constexpr bool ContainsNoCase(std::string_view p_Text, std::string_view p_Part) {
     return p_Part.empty() || FindNoCase(p_Text, p_Part) != std::string_view::npos;

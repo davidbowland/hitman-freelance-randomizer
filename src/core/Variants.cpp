@@ -17,11 +17,11 @@ namespace {
 // contractdata/SNUG, Metadata.ScenePath). Each option applies to both scenes
 // of its map, except the ones with a full version (LandslideFull.h: The
 // Author, Landslide, The Icon, The Bad Boy, Patient Zero, Marrakesh's night,
-// The Entertainer), which only the mild scene offers: the full version is
+// The Entertainer, The Mutiny), which only the mild scene offers: the full version is
 // made for the mild contract, and there is no lighting-only version for the
 // showdown. A map's options are in its chance walk's order: new ones go last,
 // so the chances of the old ones roll the same.
-const std::array<VariantMap, 34>& Maps() {
+const std::array<VariantMap, 36>& Maps() {
     using Options = std::vector<const VariantOption*>;
     static const Options kBangkok {&kTheSource,     &kTheWarlord, &kTheFoodCritic,
                                    &kTheExDictator, &kTheVeteran, &kTheInfiltrator};
@@ -51,7 +51,8 @@ const std::array<VariantMap, 34>& Maps() {
     static const Options kMiami {&kTheUndying, &kASilverTongue, &kTheUndyingReturns};
     static const Options kMarrakesh {&kTheFixer, &kTheGunrunner, &kTheAngelOfDeath, &kTheExtractor, &kTheEntertainer};
     static const Options kMarrakeshHot {&kTheFixer, &kTheGunrunner, &kTheAngelOfDeath, &kTheExtractor};
-    static const std::array<VariantMap, 34> s_Maps {{
+    static const Options kAmbrose {&kTheMutiny};
+    static const std::array<VariantMap, 36> s_Maps {{
         {"Bangkok mild", "assembly:/_pro/scenes/missions/Bangkok/scene_tiger_mild_sicbo.entity", kBangkok},
         {"Bangkok hot", "assembly:/_pro/scenes/missions/bangkok/scene_tiger_hot_sicbo.entity", kBangkok},
         {"Hokkaido mild", "assembly:/_PRO/Scenes/Missions/hokkaido/scene_snowcrane_mild_shogi.entity", kHokkaido},
@@ -98,6 +99,10 @@ const std::array<VariantMap, 34>& Maps() {
          "assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity",
          {&kIllusionsOfGrandeur}},
         {"Mumbai hot", "assembly:/_pro/scenes/missions/mumbai/scene_mongoose_hot_ludo.entity", {&kIllusionsOfGrandeur}},
+        // Ambrose Island (The Mutiny, mild only: its full version is made for the mild contract). The
+        // showdown offers nothing: a map with no options, which rolls the normal map.
+        {"Ambrose Island mild", "assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", kAmbrose},
+        {"Ambrose Island hot", "assembly:/_pro/scenes/missions/rocky/scene_rocky_hot_poker.entity", {}},
     }};
     return s_Maps;
 }
@@ -308,9 +313,10 @@ const VariantBrick kMissionQuadruplerumandcokeBrick {
     0x005FA8CC8FFFF142ull};
 // The Deceivers: a 3 KB wrapper that loads The Congressman's and The Guru's
 // layers together (so both also count as loaded, see LoadedVariants).
+constexpr const VariantBrick* kCorpsereviverLoads[] = {&kMissionMintjulepBrick, &kMissionHarveywallbangerBrick};
 const VariantBrick kScenarioCorpsereviverBrick {
     "scenario_corpsereviver", "assembly:/_pro/scenes/missions/coastaltown/scenario_corpsereviver.brick",
-    0x003683714A5AABDFull};
+    0x003683714A5AABDFull, kCorpsereviverLoads};
 // The Sarajevo Six: The Enforcer.
 const VariantBrick kMissionMimosaBrick {
     "mission_ts6_mimosa", "assembly:/_pro/scenes/missions/coastaltown/mission_ts6_mimosa.brick", 0x0051886D74627B62ull};
@@ -381,8 +387,10 @@ const VariantBrick kMissionSambucaBrick {
 // scene_et_sambuca, a 562-byte wrapper (chunk19) whose only references are a
 // spatial root and mission_sambuca: The Undying's layer with whatever the
 // wrapper sets on it. Its TEMP is not decoded.
-const VariantBrick kScenarioSambuca2Brick {
-    "scenario_sambuca2", "assembly:/_pro/scenes/missions/miami/scenario_sambuca2.brick", 0x00BE05F31F56D254ull};
+constexpr const VariantBrick* kSambuca2Loads[] = {&kMissionSambucaBrick};
+const VariantBrick kScenarioSambuca2Brick {"scenario_sambuca2",
+                                           "assembly:/_pro/scenes/missions/miami/scenario_sambuca2.brick",
+                                           0x00BE05F31F56D254ull, kSambuca2Loads};
 // More heavy layers: the rest of the official versions on a
 // Freelancer map whose scene is the map's base plus layer bricks. Each option
 // is the bricks its official scene lists beyond what the Freelancer scene
@@ -473,6 +481,10 @@ const VariantBrick kAncestralHarebellBrick {
     "ancestral_harebell", "assembly:/_pro/scenes/missions/ancestral/ancestral_harebell.brick", 0x002F7D8B6D31F6E0ull};
 const VariantBrick kOutfitsSkunkBrick {"outfits_skunk", "assembly:/_pro/scenes/missions/skunk/outfits_skunk.brick",
                                        0x00D98058A63761D7ull};
+// The Mutiny's story brick; scene_grog loads it itself (through
+// scenario_grog_audio); the full version's override deletes its story folder.
+const VariantBrick kMissionGrogBrick {"mission_grog", "assembly:/_pro/scenes/missions/rocky/mission_grog.brick",
+                                      0x00E6BC115A34EA21ull};
 // Removed: Wrath (Dartmoor, ancestral_hollyhock, as wrath): appended onto
 // Freelancer's scene it brought only its own 23 NPCs (about 6 in sight at the
 // start), and its suspects T-posed and flew through walls.
@@ -521,7 +533,7 @@ const VariantOption kTheSource {"the_source",
                                  "893ecd0c-9a13-42a6-b3f5-72c6059d4b16"}}; // Sister Yulduz
 // The options with a full version (core/LandslideFull.h: Patient Zero, The
 // Author, Landslide, The Icon, The Bad Boy, Marrakesh's night, The
-// Entertainer) are offered on their mild map only, and a pick always loads
+// Entertainer, The Mutiny) are offered on their mild map only, and a pick always loads
 // the full version (the normal map when its checks fail): their bricks are
 // never appended. They are the bricks the official scene loads, which tell
 // the mover table which variant is loaded (LoadedVariants).
@@ -885,6 +897,19 @@ const VariantOption kGluttony {"gluttony", {&kScenarioAzaleaBrick}, 20, true};
 const VariantOption kEnvy {"envy", {&kScenarioFrangipaniBrick}, 20, true};
 const VariantOption kLust {"lust", {&kScenarioAmbrosiaBrick}, 25, true};
 const VariantOption kSloth {"sloth", {&kAncestralHarebellBrick, &kOutfitsSkunkBrick}, 15, true};
+// The Mutiny (Ambrose Island): always its full version, the flashback's own
+// scene (scene_grog), on mild Ambrose Island only.
+// Never targets: AMBROSE/ELUSIVE/THEMUTINY_ASSIGNMENT.
+const VariantOption kTheMutiny {"the_mutiny",
+                                {&kMissionGrogBrick},
+                                25,
+                                true,
+                                {"50751716-3fe4-4a60-8c05-5b70aefb1e69",   // Zui
+                                 "7c8dae23-d119-4ee9-8343-333ed84f61f4",   // Oswald Spoon
+                                 "bc7a6f0c-43b1-41d0-b13d-285efa3bd8de",   // Captain Horace Stockton
+                                 "990d44aa-a1ff-4703-9681-0ad97760bd97",   // Grog
+                                 "cf9f754c-e329-4e2c-9884-61afa991e1da",   // Grog Double
+                                 "eeed6014-1df6-4b1a-b25e-efb688377cf8"}}; // Madame Saraphine
 // Removed: The Vector (Colorado, the_vector), last on Colorado: the other
 // Colorado options roll as before; its share goes to the normal map.
 
@@ -969,6 +994,8 @@ std::span<const VariantOption* const> AllVariantOptions() {
         // Marrakesh, Miami (added later)
         &kTheEntertainer,
         &kTheUndyingReturns,
+        // Ambrose Island (added later)
+        &kTheMutiny,
     };
     return s_All;
 }
@@ -1465,9 +1492,33 @@ std::vector<std::string_view> LoadedVariants(std::span<const uint64_t> loadedBri
             kept.push_back(option);
     }
 
-    std::stable_sort(kept.begin(), kept.end(), [](const VariantOption* a, const VariantOption* b) {
-        return a->bricks.size() > b->bricks.size();
-    });
+    // How many bricks an option loads: its own and, through a wrapper, the bricks those load
+    // (VariantBrick::loads). A layer on another option's bricks reaches all of them and its own
+    // wrapper too, so it always sorts before the option it layers on.
+    const auto reach = [](const VariantOption* option) {
+        // seen doubles as the worklist (walked by index), so no second vector is
+        // built and popped: GCC 13 at -O3 misreads that as a free of a non-heap
+        // pointer (-Wfree-nonheap-object).
+        std::vector<const VariantBrick*> seen;
+        const auto visit = [&](const VariantBrick* brick) {
+            if (std::find(seen.begin(), seen.end(), brick) == seen.end())
+                seen.push_back(brick);
+        };
+
+        for (const VariantBrick* brick : option->bricks)
+            visit(brick);
+
+        for (size_t i = 0; i < seen.size(); ++i) {
+            const VariantBrick* brick = seen[i];
+
+            for (const VariantBrick* loaded : brick->loads)
+                visit(loaded);
+        }
+
+        return seen.size();
+    };
+    std::stable_sort(kept.begin(), kept.end(),
+                     [&](const VariantOption* a, const VariantOption* b) { return reach(a) > reach(b); });
     std::vector<std::string_view> out;
 
     for (const VariantOption* option : kept)

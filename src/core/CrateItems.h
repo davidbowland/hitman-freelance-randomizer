@@ -986,6 +986,9 @@ struct CrateBox {
     std::array<double, 3> size {};
 };
 
+// The box axis nearest world up (its row's z the largest), or none for a NaN or zero rotation.
+std::optional<size_t> UpRow(const WorldAxes& axes);
+
 struct CrateBoxSize {
     double side = 0.0;   // m, across the floor
     double height = 0.0; // m, up

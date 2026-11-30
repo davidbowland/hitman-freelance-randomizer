@@ -2,9 +2,12 @@
 
 #include "Config.h"
 #include "Footsteps.h"
+#include "NpcItemLabels.h"
 #include "ParamNames.h"
+#include "PrestigeCards.h"
 #include "SensorDials.h"
 #include "SettingsTable.h"
+#include "TextNoCase.h"
 
 #include <algorithm>
 #include <cctype>
@@ -368,6 +371,12 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(groupOf("loot_amounts") == fr::SettingGroup::Loot);
     CHECK(sectionOf("loot_amount_mule_max") == fr::SettingSection::ObjectivesMoney);
 
+    // The showdown prestige rows sit in Prestige objectives, after the regular ones.
+    CHECK(groupOf("showdown_prestige_shuffle") == fr::SettingGroup::Prestige);
+    CHECK(groupOf("showdown_prestige_exclude") == fr::SettingGroup::Prestige);
+    CHECK(index("showdown_prestige_shuffle") == index("prestige_exclude") + 1);
+    CHECK(index("showdown_prestige_shuffle") + 1 == index("showdown_prestige_exclude"));
+
     CHECK(groupOf("fishing_script") == fr::SettingGroup::Safehouse);
 
     // Advanced: the logs only; every row there is a log switch, and every log switch is there.
@@ -459,10 +468,10 @@ TEST_CASE("settings table: every key the mod loads is in the table, and every ro
 TEST_CASE("settings table: shares and chances are whole percents") {
     // The ini and the menu hold 33 for 33%; fr::Config keeps the fraction.
     const std::set<std::string_view> percents = {
-        "target_pool_swap_min",   "target_pool_swap_max",        "enforcers_share_min",   "enforcers_share_max",
-        "door_locks_share_min",   "door_locks_share_max",        "crate_gun_chance",      "crate_guns_share",
-        "weapon_rarity_keep_min", "weapon_rarity_keep_max",      "payout_jackpot_chance", "crate_all_tools_chance",
-        "crate_merces_chance",    "footsteps_investigate_chance"};
+        "target_pool_swap_min",   "target_pool_swap_max",         "enforcers_share_min",   "enforcers_share_max",
+        "door_locks_share_min",   "door_locks_share_max",         "crate_gun_chance",      "crate_guns_share",
+        "weapon_rarity_keep_min", "weapon_rarity_keep_max",       "payout_jackpot_chance", "crate_all_tools_chance",
+        "crate_merces_chance",    "footsteps_investigate_chance", "backup_guard_chance"};
     const std::string source = ReadRepoFile("src/mod/FreelancerRandomizer.cpp");
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -604,6 +613,113 @@ TEST_CASE("settings table: the loadout's objective items switch") {
     CHECK(fr::Config {}.randomLoadoutObjectiveItems);
 }
 
+TEST_CASE("settings table: the pickup notice switch") {
+    const fr::SettingInfo* info = fr::FindSetting("pickup_notice");
+    REQUIRE(info != nullptr);
+    CHECK(info->group == fr::SettingGroup::Loadout);
+    CHECK(info->type == fr::SettingType::Bool);
+    CHECK(info->def == "true");
+    // Its own switch: it works with the random loadout off too.
+    CHECK(info->parent.empty());
+    CHECK(fr::Config {}.pickupNotice);
+}
+
+TEST_CASE("settings table: the NPC item labels, their range and the keys switch") {
+    const fr::SettingInfo* info = fr::FindSetting("npc_item_labels");
+    REQUIRE(info != nullptr);
+    CHECK(info->group == fr::SettingGroup::Loadout);
+    CHECK(info->type == fr::SettingType::Bool);
+    CHECK(info->def == "true");
+    CHECK(info->parent.empty());
+    CHECK(fr::Config {}.npcItemLabels);
+
+    const fr::SettingInfo* range = fr::FindSetting("npc_item_labels_range");
+    REQUIRE(range != nullptr);
+    CHECK(range->group == fr::SettingGroup::Loadout);
+    CHECK(range->type == fr::SettingType::Number);
+    CHECK(range->def == "20");
+    CHECK(range->min == 5.0);
+    CHECK(range->max == 50.0);
+    CHECK(range->step == 5.0);
+    CHECK(range->step == fr::kNpcLabelRangeStep);
+    CHECK(range->min == fr::kNpcLabelRangeMin);
+    CHECK(range->max == fr::kNpcLabelRangeMax);
+    // The slider: 5, 10, ..., 50.
+    CHECK(fr::SettingStepCount(*range) == 9);
+    CHECK(fr::SettingStepValue(*range, 0) == 5.0);
+    CHECK(fr::SettingStepValue(*range, 3) == 20.0);
+    CHECK(fr::SettingStepValue(*range, 9) == 50.0);
+    CHECK(fr::SettingStepIndex(*range, 20.0) == 3);
+    CHECK(fr::SettingStepIndex(*range, 22.0) == 3);
+    CHECK(fr::SettingStepIndex(*range, 23.0) == 4);
+    // An ini value off the step or out of range: the menu writes, and the mod loads, the same value: the nearest end
+    // (5 or 50), then the nearest multiple of 5.
+    CHECK(fr::NormalizeSettingNumber(*range, 12.0) == "10");
+    CHECK(fr::NormalizeSettingNumber(*range, 13.0) == "15");
+    CHECK(fr::NormalizeSettingNumber(*range, 3.0) == "5");
+    CHECK(fr::NormalizeSettingNumber(*range, 51.0) == "50");
+    CHECK(fr::ClampNpcLabelRange(12.0) == 10.0);
+    CHECK(fr::ClampNpcLabelRange(13.0) == 15.0);
+    CHECK(fr::ClampNpcLabelRange(47.5) == 50.0);
+    CHECK(fr::ClampNpcLabelRange(3.0) == 5.0);
+    CHECK(fr::ClampNpcLabelRange(51.0) == 50.0);
+    for (int s_Step = 0; s_Step <= fr::SettingStepCount(*range); ++s_Step) {
+        const double s_Value = fr::SettingStepValue(*range, s_Step);
+        CHECK(fr::ClampNpcLabelRange(s_Value) == s_Value);
+    }
+    CHECK(range->unit == "m");
+    CHECK(range->parent == "npc_item_labels");
+    CHECK(fr::Config {}.npcItemLabelsRange == 20.0);
+
+    const fr::SettingInfo* keys = fr::FindSetting("npc_item_labels_keys");
+    REQUIRE(keys != nullptr);
+    CHECK(keys->group == fr::SettingGroup::Loadout);
+    CHECK(keys->type == fr::SettingType::Bool);
+    CHECK(keys->def == "false");
+    CHECK(keys->parent == "npc_item_labels");
+    CHECK_FALSE(fr::Config {}.npcItemLabelsKeys);
+}
+
+TEST_CASE("settings table: the small supplier zone switch") {
+    const fr::SettingInfo* info = fr::FindSetting("supplier_small_zone");
+    REQUIRE(info != nullptr);
+    CHECK(info->group == fr::SettingGroup::Supplier);
+    CHECK(fr::SettingSectionOf(info->group) == fr::SettingSection::WeaponsGear);
+    CHECK(info->type == fr::SettingType::Bool);
+    CHECK(info->def == "true");
+    CHECK(fr::Config {}.supplierSmallZone);
+}
+
+TEST_CASE("settings table: the showdown prestige switch and its never-pick list") {
+    const fr::SettingInfo* info = fr::FindSetting("showdown_prestige_shuffle");
+    REQUIRE(info != nullptr);
+    CHECK(info->group == fr::SettingGroup::Prestige);
+    CHECK(fr::SettingSectionOf(info->group) == fr::SettingSection::ObjectivesMoney);
+    CHECK(info->type == fr::SettingType::Bool);
+    CHECK(info->def == "true");
+    CHECK(fr::Config {}.showdownPrestigeShuffle);
+
+    const fr::SettingInfo* exclude = fr::FindSetting("showdown_prestige_exclude");
+    REQUIRE(exclude != nullptr);
+    CHECK(exclude->group == fr::SettingGroup::Prestige);
+    CHECK(exclude->type == fr::SettingType::List);
+    CHECK(exclude->parent == "showdown_prestige_shuffle");
+    CHECK(exclude->def == "");
+    CHECK(fr::Config {}.showdownPrestigeExclude.empty());
+}
+
+TEST_CASE("settings table: the Arrange Meeting fix switch") {
+    const fr::SettingInfo* info = fr::FindSetting("arrange_meeting_fix");
+    REQUIRE(info != nullptr);
+    CHECK(info->label == "Fix Arrange Meeting");
+    CHECK(info->group == fr::SettingGroup::Prestige);
+    CHECK(info->type == fr::SettingType::Bool);
+    CHECK(info->def == "true");
+    CHECK(info->parent.empty());
+    CHECK(info->help.find("Arrange Meeting is the mission's prestige objective") != std::string_view::npos);
+    CHECK(fr::Config {}.arrangeMeetingFix);
+}
+
 TEST_CASE("settings table: holsterable items only replaces the briefcase switch") {
     const fr::SettingInfo* info = fr::FindSetting("random_loadout_holsterable_only");
     REQUIRE(info != nullptr);
@@ -713,8 +829,10 @@ TEST_CASE("settings values: never-pick checklists") {
     CHECK(prestige.def == "115,117,118,119,120");
     CHECK(fr::Config {}.prestigeExclude == std::set<int32_t> {115, 117, 118, 119, 120});
 
+    const fr::SettingInfo& showdown = *fr::FindSetting("showdown_prestige_exclude");
+
     // Every option has a plain name; the defaults are among them.
-    for (const fr::SettingInfo* info : {&reqs, &prestige}) {
+    for (const fr::SettingInfo* info : {&reqs, &prestige, &showdown}) {
         CAPTURE(info->key);
         const std::vector<fr::SettingListOption> options = fr::SettingListOptions(*info);
         REQUIRE(!options.empty());
@@ -732,8 +850,20 @@ TEST_CASE("settings values: never-pick checklists") {
         CHECK_FALSE(fr::SettingListLeavesEnough(*info, listed));
     }
 
+    // 126 can be checked while prestige_exclude leaves a Silent Assassin or Timed objective for showdown card A.
+    CHECK(fr::SettingListLeavesEnough(showdown, {126}));
+    const std::set<int32_t> allCardA {101, 115, 116, 117, 118, 119, 120};
+    CHECK(fr::SettingListLeavesEnough(showdown, {126}, &fr::DefaultPrestigeExclude()));
+    const std::set<int32_t> allButOne {101, 115, 116, 117, 118, 119};
+    CHECK(fr::SettingListLeavesEnough(showdown, {126}, &allButOne));
+    CHECK_FALSE(fr::SettingListLeavesEnough(showdown, {126}, &allCardA));
+    CHECK(fr::SettingListLeavesEnough(showdown, {}, &allCardA));
+    CHECK(fr::SettingListOptions(showdown).size() == 9);
+
     CHECK(fr::SettingListOptions(*fr::FindSetting("dials")).empty());
-    CHECK(fr::SettingListOptions(reqs).front().name == "Hide Target Bodies");
+    const std::vector<fr::SettingListOption> reqOptions = fr::SettingListOptions(reqs);
+    CHECK(std::any_of(reqOptions.begin(), reqOptions.end(),
+                      [](const fr::SettingListOption& option) { return option.name == "Hide Target Bodies"; }));
 
     // A tick adds the id, an untick removes it; the ini keeps comma-separated ids.
     CHECK(fr::SettingListToggle(reqs, "3,4,18", 7, true) == "3, 4, 7, 18");
@@ -773,4 +903,44 @@ TEST_CASE("settings: the never-changed lists are checklists that keep names in t
     const std::set<int32_t> cone = fr::SettingListIds(senses, "cone_combat");
     REQUIRE(cone.size() == 1);
     CHECK(fr::SettingListToggle(senses, "cone_combat", *cone.begin(), false).empty());
+}
+
+TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") {
+    std::vector<fr::SettingListOption> options {
+        {7, "beta"}, {3, "Alpha"}, {9, "alpha"}, {1, "Gamma"}, {2, "ALPHA"}, {5, "Alp"}, {4, "delta"},
+    };
+    fr::SortSettingListOptions(options);
+
+    std::vector<int32_t> ids;
+
+    for (const fr::SettingListOption& option : options)
+        ids.push_back(option.id);
+
+    CHECK(ids == std::vector<int32_t> {5, 2, 3, 9, 7, 4, 1});
+
+    // The same however they start.
+    std::vector<fr::SettingListOption> reversed(options.rbegin(), options.rend());
+    fr::SortSettingListOptions(reversed);
+    std::vector<int32_t> again;
+
+    for (const fr::SettingListOption& option : reversed)
+        again.push_back(option.id);
+
+    CHECK(again == ids);
+
+    // Every checklist the menu draws comes sorted.
+    for (const std::string_view key :
+         {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
+        CAPTURE(key);
+        const fr::SettingInfo* info = fr::FindSetting(key);
+        REQUIRE(info != nullptr);
+        const std::vector<fr::SettingListOption> listed = fr::SettingListOptions(*info);
+        REQUIRE(listed.size() > 1);
+
+        for (size_t i = 1; i < listed.size(); ++i) {
+            CAPTURE(listed[i - 1].name);
+            CAPTURE(listed[i].name);
+            CHECK_FALSE(fr::LessNoCase(listed[i].name, listed[i - 1].name));
+        }
+    }
 }

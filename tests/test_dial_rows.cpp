@@ -21,6 +21,7 @@ int32_t P(std::string_view name) {
 
 const int32_t kGunShot = P("EDP_HearRangeGunShot");
 const int32_t kAttention = P("EDP_AIAttentionGainMultiplier");
+const int32_t kRunning = P("EDP_AIRunningAttentionModifier"); // a multiplier dial
 const int32_t kFootstepRun = P("EDP_HearRangeFootstepRun");
 const int32_t kCamping = P("EDP_AICombat_FlashGrenadeThrow_TargetCampingTriggerCooldown");
 const int32_t kRelocation = P("EDP_AICombat_FlashGrenadeThrow_LargeRelocationTriggerCooldown");
@@ -166,8 +167,8 @@ TEST_CASE("summarize_dials_without_professional") {
         CHECK(fr::FreelancerValueText(out[0], true) == "Professional value is 0 (unchanged)");
     }
     SUBCASE("tier unknown") {
-        std::vector<fr::DialEntry> entries {Entry(kAttention, fr::kMaster, 0.6, 0.5)};
-        entries.push_back({kAttention, "entity", std::nullopt, kAttention, 0.5, 0.5, 0.25, "held (5 s)"});
+        std::vector<fr::DialEntry> entries {Entry(kRunning, fr::kMaster, 0.6, 0.5)};
+        entries.push_back({kRunning, "entity", std::nullopt, kRunning, 0.5, 0.5, 0.25, "held (5 s)"});
         const auto out = fr::SummarizeDials(entries);
         CHECK(out[0].freelancer == fr::FreelancerValue::TierUnknown);
         CHECK_FALSE(fr::NoEffect(out[0]));
@@ -217,7 +218,7 @@ TEST_CASE("summarize_dials_uncollected_entity") {
     const int32_t kRadius = P("EDP_AIInvestigateCautious_Disturbance_Radius");
     const int32_t kFollow = P("EDP_AIDisguise_FollowWarningsDelay");
 
-    SUBCASE("one uncollected entity: its value, not (no effect?)") {
+    SUBCASE("one uncollected entity: its value, not NoEffect") {
         // pro.repo's only entry (other tier, 12) is written, then the uncollected entity (15).
         std::vector<fr::DialEntry> entries {Entry(kRadius, 0, 12, 1.5)};
         entries.push_back({kRadius, "uncollected entity", std::nullopt, kRadius, 15, 1.5, 22.5, "held (5 s)", true});
@@ -257,7 +258,7 @@ TEST_CASE("summarize_dials_uncollected_entity") {
     }
 }
 
-TEST_CASE("view_dial_row: rows a held sensor dial covers") {
+TEST_CASE("no_effect: the rows the overlay leaves out, sensor-covered or not") {
     // EDP_SightInvestigationMinAttention: casual and master entries only.
     const int32_t kInvestigate = P("EDP_SightInvestigationMinAttention");
     // EDP_AIInvestigateCautious_Disturbance_Radius: one entry in no collection.
@@ -271,23 +272,10 @@ TEST_CASE("view_dial_row: rows a held sensor dial covers") {
     const auto out = fr::SummarizeDials(entries);
     REQUIRE(out.size() == 3);
 
-    SUBCASE("no sensor dial held: no professional entry is marked") {
-        CHECK(fr::ViewDialRow(out[0], {}).shown);
-        CHECK(fr::ViewDialRow(out[0], {}).noEffect);
-        CHECK(fr::ViewDialRow(out[1], {}).noEffect);
-        CHECK(fr::ViewDialRow(out[2], {}).shown);
-        CHECK_FALSE(fr::ViewDialRow(out[2], {}).noEffect);
-    }
-    SUBCASE("the sight threshold's sensor dial held: its AI row gives way, the rest stay") {
-        const std::vector<int32_t> covered {kInvestigate};
-        CHECK_FALSE(fr::ViewDialRow(out[0], covered).shown);
-        CHECK_FALSE(fr::ViewDialRow(out[0], covered).noEffect);
-        // Nothing stands in for the investigation radius: still no effect.
-        CHECK(fr::ViewDialRow(out[1], covered).shown);
-        CHECK(fr::ViewDialRow(out[1], covered).noEffect);
-        // A written professional entry is shown whatever is covered.
-        const std::vector<int32_t> gunshot {kGunShot};
-        CHECK(fr::ViewDialRow(out[2], gunshot).shown);
-        CHECK_FALSE(fr::ViewDialRow(out[2], gunshot).noEffect);
-    }
+    // A sight threshold a sensor dial stands in for: no effect, so left out.
+    CHECK(fr::NoEffect(out[0]));
+    // Nothing stands in for the investigation radius: no effect either.
+    CHECK(fr::NoEffect(out[1]));
+    // A written professional entry is shown.
+    CHECK_FALSE(fr::NoEffect(out[2]));
 }

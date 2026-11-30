@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 namespace {
 
@@ -907,6 +908,18 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked) {
     const std::set<int32_t> s_Ids = fr::SettingListIds(p_Info, p_Value);
     bool s_AnyLocked = false;
+    // A showdown pick's card A also takes what prestige_exclude leaves: its ids count too.
+    std::optional<std::set<int32_t>> s_PrestigeExclude;
+
+    if (p_Info.key == "showdown_prestige_exclude") {
+        if (const fr::SettingInfo* s_Prestige = fr::FindSetting("prestige_exclude")) {
+            std::lock_guard s_Lock(m_Mutex);
+            const auto s_It = m_Values.find(std::string(s_Prestige->key));
+            s_PrestigeExclude =
+                fr::SettingListIds(*s_Prestige, s_It != m_Values.end() ? s_It->second : std::string(s_Prestige->def));
+        }
+    }
+
     ImGui::Indent();
 
     for (const fr::SettingListOption& s_Option : fr::SettingListOptions(p_Info)) {
@@ -914,7 +927,8 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
         // Checking it would leave the shuffle too few to pick from: the box stays unchecked.
         std::set<int32_t> s_With = s_Ids;
         s_With.insert(s_Option.id);
-        const bool s_Locked = !s_On && !fr::SettingListLeavesEnough(p_Info, s_With);
+        const bool s_Locked =
+            !s_On && !fr::SettingListLeavesEnough(p_Info, s_With, s_PrestigeExclude ? &*s_PrestigeExclude : nullptr);
         s_AnyLocked = s_AnyLocked || s_Locked;
 
         ImGui::PushID(s_Option.id);

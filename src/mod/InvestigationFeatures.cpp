@@ -236,6 +236,48 @@ __declspec(noinline) DWORD SafeBehaviorRead(const ZBehaviorService* p_Service, i
     return s_Code;
 }
 
+constexpr int32_t kBehaviorSlots = 500; // ZBehaviorService::m_aBehaviorStates
+
+// What a copy of an NPC is now (fr::NpcCopy): its bits, a runtime id in range and a current behavior.
+fr::NpcCopy ReadCopy(const ZActor* p_Actor) {
+    fr::NpcCopy s_Copy;
+    ActorCore s_Core {};
+
+    if (!p_Actor || SafeActorCore(p_Actor, &s_Core))
+        return s_Copy;
+
+    s_Copy.read = true;
+    s_Copy.enabled = s_Core.enabled;
+    s_Copy.alive = s_Core.alive;
+    s_Copy.activated = s_Core.activated;
+    s_Copy.runtimeId = s_Core.runtimeId >= 0 && s_Core.runtimeId < kBehaviorSlots;
+
+    if (s_Copy.runtimeId && Globals::BehaviorService) {
+        BehaviorOut s_Out {};
+
+        if (!SafeBehaviorRead(Globals::BehaviorService, s_Core.runtimeId, &s_Out))
+            s_Copy.behavior = s_Out.hasBehavior;
+    }
+
+    return s_Copy;
+}
+
+__declspec(noinline) void SentryOf(const ZActor* p_Actor, bool* p_Out) {
+    *p_Out = p_Actor->m_bActiveSentry;
+}
+
+__declspec(noinline) DWORD SafeSentry(const ZActor* p_Actor, bool* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        SentryOf(p_Actor, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 uint32_t PinId(std::string_view p_Name) {
     return Hash::Crc32(p_Name.data(), p_Name.size());
 }
@@ -271,10 +313,11 @@ void InvestigationFeatures::Line(bool p_Helper, fmt::format_string<A...> p_Forma
 }
 
 void InvestigationFeatures::Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard,
-                                      fr::BackupDelays p_BackupDelays, bool p_BackupNotice) {
+                                      int p_BackupChance, fr::BackupDelays p_BackupDelays, bool p_BackupNotice) {
     m_StepOn = p_FootstepInvestigate;
     m_StepChance = fr::ClampFootstepInvestigateChance(p_FootstepChance);
     m_BackupOn = p_BackupGuard;
+    m_BackupChance = fr::ClampBackupChance(p_BackupChance);
     m_BackupDelays = fr::ClampBackupDelays(p_BackupDelays.min, p_BackupDelays.max);
     m_NoticeOn = p_BackupNotice;
 }
@@ -295,7 +338,7 @@ bool InvestigationFeatures::TakeLine() {
 }
 
 bool InvestigationFeatures::HelperWindow() const {
-    return HelperOut() && m_Now - m_Helper.spawnedAt <= fr::kFootstepWatchSeconds;
+    return HelperOut() && m_Now - m_Helper.windowStart <= m_Helper.watch;
 }
 
 void InvestigationFeatures::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
@@ -358,14 +401,15 @@ void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntityScen
 
     LogIf(m_BackupOn,
           "backup: {}: armed: a guard who joins for a noise ({} or {}) and is taken down after a radio "
-          "call of {:.1f} s or more, before he finished, brings a backup {}-{} s after his call ended (rolled per "
-          "backup; {}, scene {}), at once when that has passed; at most {} per scene; its sound {}; notice {}; {} "
-          "{:016X}: {}",
+          "call of {:.1f} s or more, before he finished, brings a backup with a {}% chance, {}-{} s after his call "
+          "ended (both rolled per backup; {}, scene {}), at once when that has passed; at most {} per scene; its "
+          "sound {}; notice {}; {} {:016X}: {}",
           m_Scene, fr::InvestigationTypeName(fr::kInvestigationHearItemToss),
-          fr::InvestigationTypeName(fr::kInvestigationHearRadio), fr::kBackupCallMinSeconds, m_BackupDelays.min,
-          m_BackupDelays.max, SeedText(), m_RollScene, fr::kBackupMaxPerScene,
-          fr::SoundEventName(fr::kBackupSoundEvent), m_NoticeOn ? "on (when someone answers)" : "off", kHelperNames[0],
-          kHelperRid, ResourceText(m_Resources[0]));
+          fr::InvestigationTypeName(fr::kInvestigationHearRadio), fr::kBackupCallMinSeconds, m_BackupChance,
+          m_BackupDelays.min, m_BackupDelays.max, SeedText(), m_RollScene, fr::kBackupMaxPerScene,
+          fr::SoundEventName(fr::kBackupSoundEvent),
+          m_NoticeOn ? "on (when the backup sets off and when someone answers)" : "off", kHelperNames[0], kHelperRid,
+          ResourceText(m_Resources[0]));
 
     m_SceneOn.store(true, std::memory_order_release);
 }
@@ -431,9 +475,10 @@ void InvestigationFeatures::OnSceneClear() noexcept {
 
                 // The AI events dropped (queue full) are joins and takedowns the backups never saw.
                 LogIf(true,
-                      "backup: summary of {}: {} backups scheduled, {} still pending at the scene's end; {}; {} AI "
-                      "events dropped",
-                      m_Scene, m_Backup.Scheduled(), m_Backup.Pending() + m_BackupWaiting.size(),
+                      "backup: summary of {}: {} backups scheduled, {} skipped by chance ({}%), {} still pending at "
+                      "the scene's end; {}; {} AI events dropped",
+                      m_Scene, m_Backup.Scheduled(), m_Backup.Skipped(), m_BackupChance,
+                      m_Backup.Pending() + m_BackupWaiting.size(),
                       s_Counts.empty() ? std::string("no noise investigations") : s_Counts, m_QueueDropped);
             }
         }
@@ -479,13 +524,16 @@ void InvestigationFeatures::Forget() {
     m_BackupWaiting.clear();
     m_BackupWaitLogged = false;
     m_BackupCounts.clear();
-    m_Downed.clear();
+    m_DownedActors.clear();
+    m_DownedUnresolved.clear();
     m_HelperNumber.store(0, std::memory_order_relaxed);
     m_HelperOutputs.store(0, std::memory_order_relaxed);
     m_HelperInvestigatedAt.store(-1.0, std::memory_order_relaxed);
     m_NextScanAt = 0.0;
     m_Index.clear();
+    m_IndexChosen.clear();
     m_IndexBuiltAt = -1e9;
+    m_CopiesLogged = false;
     m_Verdicts.clear();
     m_ScanLines = 0;
 }
@@ -782,12 +830,23 @@ void InvestigationFeatures::OnTakedown(const QueuedEvent& p_Event) {
     if (!p_Event.repo)
         return;
 
+    const auto s_Followed = m_Followed.find(*p_Event.repo);
+
     // A pacified NPC stays alive: a backup must not count him as a guard who could come, nor as a civilian in the way.
-    m_Downed.insert(*p_Event.repo);
+    // The event names him by repository id: his actor is the one followed, else the copy FindNpc takes when at most
+    // one copy is live (several live copies, or none found: every actor with the id is left out).
+    if (s_Followed != m_Followed.end() && s_Followed->second.npc.actor) {
+        m_DownedActors.insert(s_Followed->second.npc.actor);
+    }
+    else if (const std::optional<Found> s_Found = Resolve(*p_Event.repo); s_Found && s_Found->live <= 1) {
+        m_DownedActors.insert(s_Found->npc.actor);
+    }
+    else {
+        m_DownedUnresolved.insert(*p_Event.repo);
+    }
 
     if (FootstepOpen() && *p_Event.repo == m_Footstep->repo)
         CancelFootstep(fr::FootstepOutcome::TakenDown, p_Event.name);
-    const auto s_Followed = m_Followed.find(*p_Event.repo);
 
     // backup_guard first: it needs his case whatever the investigation book says.
     if (m_BackupOn && m_Backup.Armed(*p_Event.repo)) {
@@ -886,6 +945,8 @@ bool InvestigationFeatures::TrySpawn(HelperKind p_Kind, int32_t p_Index, const s
     m_Helper.kind = p_Kind;
     m_Helper.number = ++m_HelperCount;
     m_Helper.spawnedAt = m_Now;
+    m_Helper.windowStart = m_Now;
+    m_Helper.watch = p_Backup ? fr::kBackupWatchSeconds : fr::kFootstepWatchSeconds;
     m_Helper.at = p_At;
     m_Helper.backup = p_Backup;
     m_Helper.reach = p_Backup ? p_Radius : 0.0f;
@@ -1412,10 +1473,29 @@ void InvestigationFeatures::HelperTick() {
         return;
 
     const double s_Age = m_Now - m_Helper.spawnedAt;
-    const double s_Watch = m_Helper.backup ? fr::kBackupWatchSeconds : fr::kFootstepWatchSeconds;
+    // The window counts from windowStart: a backup's first helper's spawn, also once it moved to the radio spot.
+    const double s_Since = m_Now - m_Helper.windowStart;
+    const double s_Watch = m_Helper.watch;
     const double s_DeleteAfter = m_Helper.backup ? fr::kBackupDeleteAfter : fr::kFootstepDeleteAfter;
 
-    if (!m_Helper.disabled && s_Age >= s_Watch) {
+    // backup_guard: no guard's answer at the first spot in fr::kBackupFirstWindow s: the radio spot is tried.
+    if (m_Helper.backup && !m_Helper.disabled &&
+        fr::StepBackupWindow(s_Since, m_Helper.radioSpot.has_value(), m_Helper.atRadio, m_Helper.answer.guards > 0) ==
+            fr::BackupWindowAction::Fallback) {
+        MoveBackupToRadio();
+        return;
+    }
+
+    // backup_guard: the guards near the spot again, fr::kBackupNearCheckSeconds after the spawn.
+    if (m_Helper.backup && m_Helper.guardChecks < fr::kBackupNearCheckSeconds.size() &&
+        s_Age >= fr::kBackupNearCheckSeconds[m_Helper.guardChecks]) {
+        const double s_Check = fr::kBackupNearCheckSeconds[m_Helper.guardChecks];
+        ++m_Helper.guardChecks;
+        LogBackupNear(m_Helper.backupNumber, m_Helper.at, m_Helper.reach, m_Helper.guards,
+                      fmt::format("{:.0f} s after the spawn", s_Check));
+    }
+
+    if (!m_Helper.disabled && s_Since >= s_Watch) {
         m_Helper.disabled = true;
         std::vector<std::string> s_Stops;
 
@@ -1445,13 +1525,15 @@ void InvestigationFeatures::HelperTick() {
 
         if (m_Helper.backup && m_Helper.answer.guards == 0) {
             ++m_BackupCounts["no guard answered"];
-            LogIf(true, "backup: backup #{}: no guard answered the {} in {:.0f} s ({} civilians did); {}",
+            LogIf(true,
+                  "backup: backup #{}: no guard answered the {} in {:.0f} s ({} civilians did; last at {} {}); {}",
                   m_Helper.backupNumber, fr::SoundEventName(m_Helper.sound), s_Watch, m_Helper.answer.others,
+                  m_Helper.spotName, PosText(m_Helper.at),
                   m_Helper.answer.others > 0 ? "the civilian notice was the one shown" : "no notice shown");
         }
     }
 
-    if (s_Age >= s_DeleteAfter)
+    if (s_Since >= s_DeleteAfter)
         RetireHelper("its time is up");
 }
 
@@ -1487,8 +1569,28 @@ void InvestigationFeatures::SampleFollowed() {
 
         if (m_Now >= f.nextAt) {
             f.nextAt = m_Now + fr::kInvestigatorSampleEvery;
+            std::optional<int32_t> s_Type = BehaviorOf(f.npc.actor);
 
-            if (const std::optional<int32_t> s_Type = BehaviorOf(f.npc.actor)) {
+            // No behavior: a copy of his repository id that is not (or no longer) the live one may have been taken;
+            // a better copy now is followed instead (the same copy, or an equal one, is kept).
+            if (!s_Type) {
+                if (const std::optional<Found> s_Found = Resolve(s_It->first);
+                    s_Found && s_Found->npc.actor != f.npc.actor &&
+                    fr::NpcCopyScore(s_Found->copy) > fr::NpcCopyScore(ReadCopy(f.npc.actor))) {
+                    LogIf((m_StepOn || m_BackupOn) && TakeLine(),
+                          "investigations follow: {} at {:.2f} s of play: no behavior read on the copy followed ({}); "
+                          "following copy {} of his repository id instead ({})",
+                          NpcText(f.npc), m_Now, fr::NpcCopyText(ReadCopy(f.npc.actor)), NpcText(s_Found->npc),
+                          fr::NpcCopyText(s_Found->copy));
+                    f.npc = s_Found->npc;
+                    s_Type = BehaviorOf(f.npc.actor);
+
+                    if (m_Footstep && s_It->first == m_Footstep->repo)
+                        m_Footstep->npc = f.npc;
+                }
+            }
+
+            if (s_Type) {
                 // footsteps_investigate: every sample of an open case's hearer, changed or not (its timeouts need them).
                 if (FootstepOpen() && s_It->first == m_Footstep->repo)
                     FootstepBehavior(*s_Type);
@@ -1538,10 +1640,10 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
         ++m_BackupCounts[fmt::format("helper joiner type: {}{}", s_TypeText, s_Answer ? "" : " (not an answer)")];
         LogIf(true,
               "backup: helper #{} (backup #{}) joiner at {:.1f} s of play ({:.1f} s after the spawn): {} [{}]{} "
-              "{} {}, {} from the spot, {} from 47{}",
+              "{} {}, {} from {}, {} from 47{}",
               m_Helper.number, m_Helper.backupNumber, m_Now, m_Now - m_Helper.spawnedAt, s_Who, s_Kind,
               s_Guard ? "" : " (NOT a guard)", p_Event.situation, s_TypeText, DistText(p_Pos, m_Helper.at),
-              DistText(p_Pos, HeroPosition()),
+              m_Helper.spotName, DistText(p_Pos, HeroPosition()),
               (m_Helper.joins > 1 ? fmt::format("; joiner {} of this helper", m_Helper.joins) : std::string()) +
                   (s_Answer ? fmt::format("; {} counts as an answer to the {} sound", s_TypeText,
                                           fr::SoundEventName(m_Helper.sound))
@@ -1573,6 +1675,11 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
     }
 
     ++m_BackupCounts["armed"];
+
+    // His radio spot until his call is seen: where he joined (he usually radios from there).
+    if (p_Pos)
+        m_Backup.SetRadioSpot(*p_Event.repo, *p_Pos, fr::RadioSpotSource::Join);
+
     LogIf(true, "backup: {} [{}] armed at {:.1f} s of play: joined {} at {}, {} from 47{}", s_Who, s_Kind, m_Now,
           fr::InvestigationTypeName(s_Type), PosText(p_Pos), DistText(p_Pos, HeroPosition()),
           p_Npc && m_Followed.contains(*p_Event.repo) ? std::string()
@@ -1598,17 +1705,26 @@ void InvestigationFeatures::BackupBehavior(const fr::Guid& p_Repo, const Followe
 
     switch (s_Step) {
         case fr::BackupStep::CallStarted:
+            if (s_Pos)
+                m_Backup.SetRadioSpot(p_Repo, *s_Pos, fr::RadioSpotSource::Speaking);
+
             LogIf(true,
-                  "backup: {} speaking at {:.2f} s of play ({:.1f} s after his join): {}; a radio call if it "
+                  "backup: {} speaking at {:.2f} s of play ({:.1f} s after his join) at {}: {}; a radio call if it "
                   "lasts {:.1f} s",
-                  s_Who, m_Now, m_Now - s_Case.joinedAt, fr::BehaviorName(p_Type), fr::kBackupCallMinSeconds);
+                  s_Who, m_Now, m_Now - s_Case.joinedAt, PosText(s_Pos), fr::BehaviorName(p_Type),
+                  fr::kBackupCallMinSeconds);
             break;
         case fr::BackupStep::CallDone:
+            if (s_Pos)
+                m_Backup.SetRadioSpot(p_Repo, *s_Pos, fr::RadioSpotSource::CallEnd);
+
             LogIf(true,
                   "backup: {} radio call finished at {:.2f} s of play (the call took {:.1f} s; {:.1f} s after his "
-                  "join): {}; a backup for him would set off {}-{} s from now",
-                  s_Who, m_Now, m_Now - s_Case.callStartAt.value_or(m_Now), m_Now - s_Case.joinedAt,
-                  fr::BehaviorName(p_Type), m_BackupDelays.min, m_BackupDelays.max);
+                  "join) at {} (his radio spot, {} from where he joined): {}; a backup for him would set off {}-{} s "
+                  "from now",
+                  s_Who, m_Now, m_Now - s_Case.callStartAt.value_or(m_Now), m_Now - s_Case.joinedAt, PosText(s_Pos),
+                  DistText(s_Pos, p_Follow.joinedPos), fr::BehaviorName(p_Type), m_BackupDelays.min,
+                  m_BackupDelays.max);
             break;
         case fr::BackupStep::Bark:
             ++m_BackupCounts["short line, not a call"];
@@ -1661,7 +1777,7 @@ void InvestigationFeatures::BackupTakedown(const fr::Guid& p_Repo, const std::st
                                            const std::optional<int32_t>& p_Last,
                                            const std::optional<std::array<float, 3>>& p_Pos) {
     const fr::BackupTakedown s_Result =
-        m_Backup.Takedown(p_Repo, m_Now, m_Seed ? m_Seed->seed : 0, m_RollScene, m_BackupDelays, p_Pos);
+        m_Backup.Takedown(p_Repo, m_Now, m_Seed ? m_Seed->seed : 0, m_RollScene, m_BackupDelays, p_Pos, m_BackupChance);
     const std::string s_Last = p_Last ? fr::BehaviorName(*p_Last) : std::string("unread");
 
     if (s_Result.verdict != fr::BackupVerdict::Scheduled) {
@@ -1685,6 +1801,15 @@ void InvestigationFeatures::BackupTakedown(const fr::Guid& p_Repo, const std::st
             return;
         }
 
+        if (s_Result.verdict == fr::BackupVerdict::Chance && s_Result.chance) {
+            LogIf(true,
+                  "backup: takedown {} at {:.1f} s of play{}; last behavior {}: backup #{} chance roll {:.3f} >= {}% "
+                  "({}): no backup this time",
+                  p_Who, m_Now, s_Joined, s_Last, s_Result.number, s_Result.chance->u, s_Result.chance->percent,
+                  SeedText());
+            return;
+        }
+
         LogIf(true, "backup: takedown {} at {:.1f} s of play{}; last behavior {}: no backup: {}", p_Who, m_Now,
               s_Joined, s_Last, fr::BackupVerdictName(s_Result.verdict));
         return;
@@ -1694,12 +1819,15 @@ void InvestigationFeatures::BackupTakedown(const fr::Guid& p_Repo, const std::st
     ++m_BackupCounts["takedown: scheduled"];
     LogIf(true,
           "backup: takedown {} at {:.1f} s of play while investigating {} (last behavior {}); his call {} at "
-          "{:.1f} s; backup #{} rolled {:.3f} -> {:.1f} s after the call ({}-{} s; {}): {}; spot {} ({})",
+          "{:.1f} s; backup #{} chance roll {:.3f} < {}%, rolled {:.3f} -> {:.1f} s after the call ({}-{} s; {}): {}; "
+          "spot {} ({}); radio spot {} ({})",
           p_Who, m_Now, fr::InvestigationTypeName(p.type), s_Last, p.cutOff ? "was cut off" : "finished", p.callDoneAt,
-          p.number, p.roll.u, p.roll.seconds, m_BackupDelays.min, m_BackupDelays.max, SeedText(),
+          p.number, s_Result.chance ? s_Result.chance->u : 0.0, s_Result.chance ? s_Result.chance->percent : 100,
+          p.roll.u, p.roll.seconds, m_BackupDelays.min, m_BackupDelays.max, SeedText(),
           p.immediate ? fmt::format("already past, dispatched now ({:.1f} s)", p.dueAt)
                       : fmt::format("scheduled at {:.1f} s of play ({:.1f} s from now)", p.dueAt, p.dueAt - m_Now),
-          PosText(p.spot), fr::BackupSpotSourceName(p.spotSource));
+          PosText(p.spot), fr::BackupSpotSourceName(p.spotSource), PosText(p.radioSpot),
+          fr::RadioSpotSourceName(p.radioSource));
 }
 
 void InvestigationFeatures::BackupTick() {
@@ -1733,6 +1861,80 @@ void InvestigationFeatures::BackupTick() {
     Dispatch(s_Plan); // counts its own outcome
 }
 
+// The living, standing NPCs around p_Spot (those taken down this scene are left out: a pacified one stays alive),
+// guards and civilians, nearest first; each guard with his height above the spot.
+InvestigationFeatures::SpotPeople InvestigationFeatures::ReadPeopleNear(const std::array<float, 3>& p_Spot) {
+    SpotPeople s_People;
+    std::vector<ActorRef> s_Actors;
+    size_t s_Total = 0;
+
+    if (Globals::ActorManager && !ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total)) {
+        for (const auto& [s_Entity, s_Actor] : s_Actors) {
+            if (!s_Entity || !s_Actor)
+                continue;
+
+            ActorCore s_Core {};
+
+            if (SafeActorCore(s_Actor, &s_Core) || !s_Core.alive || !s_Core.enabled)
+                continue;
+
+            if (m_DownedActors.contains(s_Actor)) {
+                ++s_People.downedSkipped;
+                continue;
+            }
+
+            if (!m_DownedUnresolved.empty()) {
+                if (const std::optional<fr::Guid> s_Repo = ReadActorRepo(s_Entity);
+                    s_Repo && m_DownedUnresolved.contains(*s_Repo)) {
+                    ++s_People.downedSkipped;
+                    continue;
+                }
+            }
+
+            const std::optional<std::array<float, 3>> s_Pos = PositionOf(s_Entity);
+
+            if (!s_Pos)
+                continue;
+
+            const float s_Distance = static_cast<float>(fr::Distance(*s_Pos, p_Spot));
+
+            if (!IsGuard(s_Actor)) {
+                s_People.civilians.emplace_back(s_Distance, s_Actor);
+                continue;
+            }
+
+            s_People.guards.push_back({s_Distance, (*s_Pos)[2] - p_Spot[2], s_Actor, s_Entity});
+        }
+    }
+
+    std::sort(s_People.guards.begin(), s_People.guards.end(),
+              [](const NearGuard& a, const NearGuard& b) { return a.distance < b.distance; });
+    std::sort(s_People.civilians.begin(), s_People.civilians.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    return s_People;
+}
+
+std::vector<InvestigationFeatures::Npc> InvestigationFeatures::GuardsInRange(const std::vector<NearGuard>& p_Guards,
+                                                                             float p_Range) {
+    std::vector<float> s_Distances;
+    s_Distances.reserve(p_Guards.size());
+
+    for (const NearGuard& s_Guard : p_Guards)
+        s_Distances.push_back(s_Guard.distance);
+
+    std::vector<Npc> s_Near;
+
+    for (const size_t i : fr::NearestWithin(s_Distances, p_Range, fr::kBackupNearGuardsLogged)) {
+        const NearGuard& s_Guard = p_Guards[i];
+        Npc s_Npc {s_Guard.entity, s_Guard.actor, 0, ReadActor(s_Guard.actor).name};
+        std::string s_Class;
+        ReadEntityClassName(s_Guard.entity, s_Class, &s_Npc.id);
+        s_Near.push_back(std::move(s_Npc));
+    }
+
+    return s_Near;
+}
+
 bool InvestigationFeatures::Dispatch(const fr::BackupPlan& p_Plan) {
     if (!p_Plan.spot) {
         ++m_BackupCounts["not sent: no spot"];
@@ -1745,67 +1947,24 @@ bool InvestigationFeatures::Dispatch(const fr::BackupPlan& p_Plan) {
 
     const std::array<float, 3> s_Spot = *p_Plan.spot;
 
-    // Who could come: living, standing NPCs (those taken down this scene are left out: a pacified one stays alive).
-    // The guards on the spot's floor can widen the sound's range (civilians are read for the log). Each guard is
-    // kept with his height above the spot.
-    struct Guard {
-        float distance;
-        float height;
-        const ZActor* actor;
-    };
-    std::vector<Guard> s_Guards;
-    std::vector<float> s_SameFloorDistances;
-    std::vector<std::pair<float, const ZActor*>> s_Civilians;
-    std::vector<ActorRef> s_Actors;
-    size_t s_Total = 0;
-    size_t s_DownedSkipped = 0;
-
-    if (Globals::ActorManager && !ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total)) {
-        for (const auto& [s_Entity, s_Actor] : s_Actors) {
-            if (!s_Entity || !s_Actor)
-                continue;
-
-            ActorCore s_Core {};
-
-            if (SafeActorCore(s_Actor, &s_Core) || !s_Core.alive || !s_Core.enabled)
-                continue;
-
-            if (const std::optional<fr::Guid> s_Repo = ReadActorRepo(s_Entity); s_Repo && m_Downed.contains(*s_Repo)) {
-                ++s_DownedSkipped;
-                continue;
-            }
-
-            const std::optional<std::array<float, 3>> s_Pos = PositionOf(s_Entity);
-
-            if (!s_Pos)
-                continue;
-
-            const float s_Distance = static_cast<float>(fr::Distance(*s_Pos, s_Spot));
-
-            if (!IsGuard(s_Actor)) {
-                s_Civilians.emplace_back(s_Distance, s_Actor);
-                continue;
-            }
-
-            const float s_Height = (*s_Pos)[2] - s_Spot[2];
-            s_Guards.push_back({s_Distance, s_Height, s_Actor});
-
-            if (std::abs(s_Height) <= fr::kBackupFloorHeight)
-                s_SameFloorDistances.push_back(s_Distance);
-        }
-    }
-
-    std::sort(s_Guards.begin(), s_Guards.end(), [](const Guard& a, const Guard& b) { return a.distance < b.distance; });
-    std::sort(s_Civilians.begin(), s_Civilians.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    // Who could come. The guards on the spot's floor can widen the sound's range (civilians are read for the log).
+    const SpotPeople s_People = ReadPeopleNear(s_Spot);
+    const std::vector<NearGuard>& s_Guards = s_People.guards;
+    const auto& s_Civilians = s_People.civilians;
     std::vector<float> s_GuardDistances;
+    std::vector<float> s_SameFloorDistances;
     std::vector<float> s_CivilianDistances;
     std::string s_Nearest;
     std::string s_NearestSameFloor = "none";
 
     for (size_t i = 0; i < s_Guards.size(); ++i) {
-        const Guard& s_Guard = s_Guards[i];
+        const NearGuard& s_Guard = s_Guards[i];
         s_GuardDistances.push_back(s_Guard.distance);
         const bool s_SameFloor = std::abs(s_Guard.height) <= fr::kBackupFloorHeight;
+
+        if (s_SameFloor)
+            s_SameFloorDistances.push_back(s_Guard.distance);
+
         const std::string s_Text =
             fmt::format("{} at {:.1f} m ({:+.1f} m above the spot{})", ReadActor(s_Guard.actor).name, s_Guard.distance,
                         s_Guard.height, s_SameFloor ? ", same floor" : "");
@@ -1836,11 +1995,12 @@ bool InvestigationFeatures::Dispatch(const fr::BackupPlan& p_Plan) {
                   s_Reach.wanted, fr::kBackupRange, s_Reach.nearestSameFloor ? "on the spot's floor " : "",
                   s_Reach.nearestSameFloor.value_or(s_Reach.nearestGuard.value_or(0.0f)), fr::kBackupRadiusMargin,
                   fr::kBackupRadiusMax);
-    const std::string s_Facts = fmt::format(
-        "{} living guards ({} on the spot's floor, within {:.0f} m of its height), {} civilians ({} taken "
-        "down left out); nearest guards {}; nearest on the floor {}; nearest civilian {}; wanted reach {}",
-        s_Guards.size(), s_SameFloorDistances.size(), fr::kBackupFloorHeight, s_Civilians.size(), s_DownedSkipped,
-        s_Nearest.empty() ? std::string("none") : s_Nearest, s_NearestSameFloor, s_NearestCivilian, s_Wanted);
+    const std::string s_Facts =
+        fmt::format("{} living guards ({} on the spot's floor, within {:.0f} m of its height), {} civilians ({} taken "
+                    "down left out); nearest guards {}; nearest on the floor {}; nearest civilian {}; wanted reach {}",
+                    s_Guards.size(), s_SameFloorDistances.size(), fr::kBackupFloorHeight, s_Civilians.size(),
+                    s_People.downedSkipped, s_Nearest.empty() ? std::string("none") : s_Nearest, s_NearestSameFloor,
+                    s_NearestCivilian, s_Wanted);
 
     // No guard in reach: no backup.
     if (!s_Reach.go) {
@@ -1863,6 +2023,10 @@ bool InvestigationFeatures::Dispatch(const fr::BackupPlan& p_Plan) {
           p_Plan.number, m_Now, m_Now - p_Plan.takedownAt, PosText(s_Spot), fr::BackupSpotSourceName(p_Plan.spotSource),
           s_Facts, s_Radius, s_Reach.guardsInReach);
 
+    // The guards in the sound range, the nearest, logged now and after the spawn.
+    std::vector<Npc> s_Near = GuardsInRange(s_Guards, s_Radius);
+    LogBackupNear(p_Plan.number, s_Spot, s_Radius, s_Near, "at the dispatch");
+
     const int32_t s_Sound = fr::kBackupSoundEvent;
     std::string s_Why;
     HelperKind s_Kind = HelperKind::Helper;
@@ -1883,15 +2047,175 @@ bool InvestigationFeatures::Dispatch(const fr::BackupPlan& p_Plan) {
 
     m_Helper.backupNumber = p_Plan.number;
     m_Helper.forActor = fmt::format("backup #{}", p_Plan.number);
+    m_Helper.guards = std::move(s_Near);
+    m_Helper.spotName = fr::BackupSpotShortName(p_Plan.spotSource);
 
-    // The notice waits for a guard to answer (BackupJoin): a helper nobody answers must not promise a backup.
-    LogIf(true, "backup: backup #{}: helper #{} ({}) out at {}; pins fired: {}; notice {}", p_Plan.number,
-          m_Helper.number, kHelperNames[static_cast<int>(s_Kind)], PosText(m_Helper.at),
-          m_Helper.fired.empty() ? std::string("none") : Join(m_Helper.fired),
-          m_NoticeOn ? fmt::format("when a guard answers within {:.0f} s", fr::kBackupWatchSeconds)
+    // The fallback: the first guard's radio spot, tried when nobody answers here in fr::kBackupFirstWindow s.
+    const fr::BackupFallback s_Fallback = fr::PlanBackupFallback(s_Spot, p_Plan.radioSpot);
+
+    if (s_Fallback.go)
+        m_Helper.radioSpot = p_Plan.radioSpot;
+
+    const std::string s_FallbackText =
+        s_Fallback.go
+            ? fmt::format("{} {} ({}), {:.1f} m away, after {:.0f} s with no guard's answer", fr::kBackupRadioSpotName,
+                          PosText(p_Plan.radioSpot), fr::RadioSpotSourceName(p_Plan.radioSource), s_Fallback.distance,
+                          fr::kBackupFirstWindow)
+            : fmt::format("none ({}{})", s_Fallback.why,
+                          p_Plan.radioSpot ? fmt::format(": {} {}", fr::kBackupRadioSpotName, PosText(p_Plan.radioSpot))
+                                           : std::string());
+
+    // The sound is out: "Backup has been called" now. "Backup is on the way" waits for a guard to answer
+    // (ScanBackupAnswer, ShowBackupNotice): a helper nobody answers must not promise one is coming.
+    PostNotice(fr::BackupNotice::Called);
+    LogIf(true, "backup: backup #{}: helper #{} ({}) out at {} {}; pins fired: {}; fallback {}; notice {}",
+          p_Plan.number, m_Helper.number, kHelperNames[static_cast<int>(s_Kind)], m_Helper.spotName,
+          PosText(m_Helper.at), m_Helper.fired.empty() ? std::string("none") : Join(m_Helper.fired), s_FallbackText,
+          m_NoticeOn ? fmt::format("\"{}\" shown; \"{}\" when a guard answers within {:.0f} s",
+                                   fr::kBackupCalledNoticeText, fr::kBackupNoticeText, fr::kBackupWatchSeconds)
                      : std::string("off"));
     ++m_BackupCounts["dispatched"];
+    ++m_BackupCounts[s_Fallback.go ? "dispatched: radio spot to fall back on" : "dispatched: no radio spot to try"];
     return true;
+}
+
+// No guard answered at the first spot: the helper is retired and spawned again at the first guard's radio spot, with
+// the same sound and range, for the rest of the window (its answers and notice carried over).
+void InvestigationFeatures::MoveBackupToRadio() {
+    const Helper s_Old = m_Helper;
+    const std::array<float, 3> s_Radio = *s_Old.radioSpot;
+    const uint32_t s_Number = s_Old.backupNumber;
+    LogIf(true, "backup: backup #{}: no answer at {} after {:.0f} s; trying {} {}, {:.1f} m away", s_Number,
+          s_Old.spotName, m_Now - s_Old.windowStart, fr::kBackupRadioSpotName, PosText(s_Radio),
+          fr::Distance(s_Old.at, s_Radio));
+
+    m_Helper.radioSpot.reset();
+    RetireHelper("moving to the radio spot");
+
+    std::string s_Why;
+    const size_t s_K = static_cast<size_t>(s_Old.kind);
+
+    if (!TrySpawn(s_Old.kind, m_Resources[s_K], s_Radio, &s_Why, true, s_Old.reach, s_Old.sound)) {
+        ++m_BackupCounts["fallback: the helper did not spawn"];
+        ++m_BackupCounts["no guard answered"];
+        LogIf(true,
+              "backup: backup #{}: the {} did not spawn at {} ({}); the backup ends unanswered ({} civilians "
+              "answered)",
+              s_Number, kHelperNames[s_K], fr::kBackupRadioSpotName, s_Why, s_Old.answer.others);
+        return;
+    }
+
+    m_Helper.windowStart = s_Old.windowStart;
+    m_Helper.watch = s_Old.watch;
+    m_Helper.backupNumber = s_Number;
+    m_Helper.forActor = s_Old.forActor;
+    m_Helper.answer = s_Old.answer;
+    m_Helper.joins = s_Old.joins;
+    m_Helper.spotName = std::string(fr::kBackupRadioSpotName);
+    m_Helper.atRadio = true;
+    ++m_BackupCounts["moved to the radio spot"];
+
+    LogIf(true, "backup: backup #{}: helper #{} out at {} {} for the rest of the window ({:.0f} s); pins fired: {}",
+          s_Number, m_Helper.number, m_Helper.spotName, PosText(m_Helper.at), s_Old.watch - (m_Now - s_Old.windowStart),
+          m_Helper.fired.empty() ? std::string("none") : Join(m_Helper.fired));
+
+    // The guards near the radio spot, in the same sound range: logged now and at the checks after this spawn.
+    m_Helper.guards = GuardsInRange(ReadPeopleNear(s_Radio).guards, m_Helper.reach);
+    LogBackupNear(s_Number, s_Radio, m_Helper.reach, m_Helper.guards, "at the radio spot");
+}
+
+namespace {
+
+// A guard's behavior now (BT_*), or "unreadable (why)".
+std::string BehaviorOrWhy(const std::optional<ActorCore>& p_Core, uint32_t p_CoreFault) {
+    const ZBehaviorService* s_Service = Globals::BehaviorService;
+
+    if (!s_Service)
+        return "unreadable (no behavior service)";
+
+    if (!p_Core)
+        return "unreadable (actor unreadable " + FaultText(p_CoreFault) + ")";
+
+    if (p_Core->runtimeId < 0 || p_Core->runtimeId >= kBehaviorSlots)
+        return fmt::format("unreadable (no runtime id: {})", p_Core->runtimeId);
+
+    BehaviorOut s_Out {};
+
+    if (const DWORD s_Code = SafeBehaviorRead(s_Service, p_Core->runtimeId, &s_Out))
+        return "unreadable (" + FaultText(s_Code) + ")";
+
+    if (!s_Out.hasBehavior)
+        return fmt::format("unreadable (no behavior; runtime id {})", p_Core->runtimeId);
+
+    return fr::BehaviorName(s_Out.type);
+}
+
+// The role bits the actor carries (m_bActiveSentry: a checkpoint sentry; the enforcer bits; crowd, named) and his
+// outfit kit's actor type; RolesProbe's mover or stationary is not kept outside its census.
+std::string RoleText(const ZActor* p_Actor, const std::optional<ActorCore>& p_Core) {
+    std::vector<std::string> s_Roles;
+    bool s_Sentry = false;
+
+    if (const DWORD s_Code = SafeSentry(p_Actor, &s_Sentry))
+        s_Roles.push_back("sentry bit unread " + FaultText(s_Code));
+    else if (s_Sentry)
+        s_Roles.emplace_back("sentry");
+
+    if (p_Core) {
+        if (p_Core->activeEnforcer)
+            s_Roles.emplace_back("active enforcer");
+
+        if (p_Core->potentialEnforcer)
+            s_Roles.emplace_back("potential enforcer");
+
+        if (p_Core->dynamicEnforcer)
+            s_Roles.emplace_back("dynamic enforcer");
+
+        if (p_Core->crowd)
+            s_Roles.emplace_back("crowd");
+
+        if (p_Core->named)
+            s_Roles.emplace_back("named");
+    }
+
+    return fmt::format("{} [{}]", s_Roles.empty() ? std::string("none known") : Join(s_Roles), ActorTypeText(p_Actor));
+}
+
+} // namespace
+
+// backup_guard: one line per guard in the sound range at the dispatch (and the same guards fr::kBackupNearCheckSeconds
+// after the spawn; the guards near the radio spot once the helper moved there), the nearest
+// fr::kBackupNearGuardsLogged: where he is, his behavior and role bits.
+void InvestigationFeatures::LogBackupNear(uint32_t p_Number, const std::array<float, 3>& p_Spot, float p_Range,
+                                          const std::vector<Npc>& p_Guards, const std::string& p_When) {
+    if (!m_BackupOn)
+        return;
+
+    LogIf(true,
+          "backup: backup #{} near guards {} ({:.1f} s of play): {} guards, the nearest in the sound range {:.1f} m "
+          "of the spot {} (at most {})",
+          p_Number, p_When, m_Now, p_Guards.size(), p_Range, PosText(p_Spot), fr::kBackupNearGuardsLogged);
+
+    for (size_t i = 0; i < p_Guards.size(); ++i) {
+        const Npc& s_Npc = p_Guards[i];
+        ActorCore s_Read {};
+        const DWORD s_Fault = s_Npc.actor ? SafeActorCore(s_Npc.actor, &s_Read) : 0;
+        const std::optional<ActorCore> s_Core =
+            s_Npc.actor && !s_Fault ? std::optional<ActorCore>(s_Read) : std::nullopt;
+        const std::optional<std::array<float, 3>> s_At = PositionOf(s_Npc.entity);
+        const std::string s_Height =
+            s_At ? fmt::format("{:+.1f} m above the spot ({})", (*s_At)[2] - p_Spot[2],
+                               std::abs((*s_At)[2] - p_Spot[2]) <= fr::kBackupFloorHeight ? "same floor"
+                                                                                          : "another floor")
+                 : std::string("height unread");
+
+        LogIf(true,
+              "backup: backup #{} near guard {} {}/{}: {} at {}, {} from the spot, {}; behavior {}; role {}; alive {} "
+              "enabled {}",
+              p_Number, p_When, i + 1, p_Guards.size(), NpcText(s_Npc), PosText(s_At), DistText(s_At, p_Spot), s_Height,
+              BehaviorOrWhy(s_Core, s_Fault), RoleText(s_Npc.actor, s_Core),
+              s_Core ? (s_Core->alive ? "true" : "false") : "?", s_Core ? (s_Core->enabled ? "true" : "false") : "?");
+    }
 }
 
 // Every NPC's behavior: an NPC entering or leaving an investigation behavior
@@ -1965,7 +2289,7 @@ void InvestigationFeatures::ScanNpcs() {
 
 void InvestigationFeatures::ScanBackupAnswer(const Npc& p_Npc, int32_t p_Type,
                                              const std::optional<std::array<float, 3>>& p_Pos) {
-    if (!m_Helper.backup || !HelperOut() || m_Helper.disabled || m_Now - m_Helper.spawnedAt > fr::kBackupWatchSeconds)
+    if (!m_Helper.backup || !HelperOut() || m_Helper.disabled || m_Now - m_Helper.windowStart > m_Helper.watch)
         return;
 
     if (!p_Pos || fr::Distance(*p_Pos, m_Helper.at) > m_Helper.reach)
@@ -1976,49 +2300,103 @@ void InvestigationFeatures::ScanBackupAnswer(const Npc& p_Npc, int32_t p_Type,
     ++m_BackupCounts[s_Guard ? "searcher: guard" : "searcher: not a guard"];
     LogIf(true,
           "backup: helper #{} (backup #{}) searcher at {:.1f} s of play ({:.1f} s after the spawn): {} [{}]{} "
-          "into {}, {} from the spot; counts as an answer to the {} sound",
+          "into {}, {} from {}; counts as an answer to the {} sound",
           m_Helper.number, m_Helper.backupNumber, m_Now, m_Now - m_Helper.spawnedAt, NpcText(p_Npc),
           ActorTypeText(p_Npc.actor), s_Guard ? "" : " (NOT a guard)", fr::BehaviorName(p_Type),
-          DistText(p_Pos, m_Helper.at), fr::SoundEventName(m_Helper.sound));
+          DistText(p_Pos, m_Helper.at), m_Helper.spotName, fr::SoundEventName(m_Helper.sound));
     ShowBackupNotice(s_Notice, NpcText(p_Npc), s_Guard, p_Pos);
 }
 
-// The first to answer decides the notice, one per backup: a guard's "Backup is on the way", a civilian's
-// "Someone is coming to investigate".
+// Hands a backup notice to the overlay (backup_guard_notice on): a new serial replaces the one on screen, if any.
+void InvestigationFeatures::PostNotice(fr::BackupNotice p_Notice) {
+    if (!m_NoticeOn || p_Notice == fr::BackupNotice::None)
+        return;
+
+    m_NoticeKind.store(static_cast<uint32_t>(p_Notice), std::memory_order_relaxed);
+    m_NoticeSerial.fetch_add(1, std::memory_order_release);
+}
+
+// The first to answer decides the second notice, one per backup: a guard's "Backup is on the way", a civilian's
+// "Someone is coming to investigate"; it replaces "Backup has been called" if that is still up.
 void InvestigationFeatures::ShowBackupNotice(fr::BackupNotice p_Notice, const std::string& p_Who, bool p_Guard,
                                              const std::optional<std::array<float, 3>>& p_Pos) {
     if (p_Notice == fr::BackupNotice::None)
         return;
 
     ++m_BackupCounts[p_Guard ? "answered first by a guard" : "answered first by a civilian"];
-
-    if (m_NoticeOn) {
-        m_NoticeKind.store(static_cast<uint32_t>(p_Notice), std::memory_order_relaxed);
-        m_NoticeSerial.fetch_add(1, std::memory_order_release);
-    }
+    PostNotice(p_Notice);
 
     LogIf(true,
-          "backup: backup #{}: {} ({}) answered the {} first at {:.1f} s of play ({:.1f} s after the spawn), {} "
-          "from the spot (sound range {:.1f} m); notice {}",
+          "backup: backup #{}: {} ({}) answered the {} first at {:.1f} s of play ({:.1f} s after the spawn, {:.1f} s "
+          "into the window), {} from the helper at {} {} (sound range {:.1f} m); notice {}",
           m_Helper.backupNumber, p_Who, p_Guard ? "a guard" : "a CIVILIAN", fr::SoundEventName(m_Helper.sound), m_Now,
-          m_Now - m_Helper.spawnedAt, DistText(p_Pos, m_Helper.at), m_Helper.reach,
+          m_Now - m_Helper.spawnedAt, m_Now - m_Helper.windowStart, DistText(p_Pos, m_Helper.at), m_Helper.spotName,
+          PosText(m_Helper.at), m_Helper.reach,
           m_NoticeOn ? fmt::format("\"{}\" shown", fr::BackupNoticeText(p_Notice)) : std::string("off"));
 }
 
 std::optional<InvestigationFeatures::Npc> InvestigationFeatures::FindNpc(const fr::Guid& p_Repo) {
-    auto s_It = m_Index.find(p_Repo);
+    const std::optional<Found> s_Found = Resolve(p_Repo);
 
-    if (s_It == m_Index.end() && m_Now - m_IndexBuiltAt >= kIndexRebuildEvery) {
-        RebuildIndex();
-        s_It = m_Index.find(p_Repo);
-    }
-
-    if (s_It == m_Index.end())
+    if (!s_Found)
         return std::nullopt;
 
-    return s_It->second;
+    return s_Found->npc;
 }
 
+std::optional<InvestigationFeatures::Found> InvestigationFeatures::Resolve(const fr::Guid& p_Repo) {
+    std::optional<Found> s_Found;
+
+    if (const auto s_It = m_Index.find(p_Repo); s_It != m_Index.end() && !s_It->second.empty())
+        s_Found = PickCopy(p_Repo, s_It->second);
+
+    // A miss, or no live copy: the index may be stale (an NPC spawned since, a copy switched on).
+    if ((!s_Found || !fr::IsLiveNpcCopy(s_Found->copy)) && m_Now - m_IndexBuiltAt >= kIndexRebuildEvery) {
+        RebuildIndex();
+
+        if (const auto s_It = m_Index.find(p_Repo); s_It != m_Index.end() && !s_It->second.empty())
+            s_Found = PickCopy(p_Repo, s_It->second);
+    }
+
+    return s_Found;
+}
+
+InvestigationFeatures::Found InvestigationFeatures::PickCopy(const fr::Guid& p_Repo, const std::vector<Npc>& p_Copies) {
+    std::vector<fr::NpcCopy> s_Copies;
+    s_Copies.reserve(p_Copies.size());
+
+    for (const Npc& s_Npc : p_Copies)
+        s_Copies.push_back(ReadCopy(s_Npc.actor));
+
+    const size_t s_Pick = fr::PickNpcCopy(s_Copies);
+    Found s_Found {p_Copies[s_Pick], s_Copies[s_Pick], p_Copies.size(), 0};
+
+    for (const fr::NpcCopy& s_Copy : s_Copies) {
+        if (fr::IsLiveNpcCopy(s_Copy))
+            ++s_Found.live;
+    }
+
+    if (p_Copies.size() < 2)
+        return s_Found;
+
+    // A repository id with several copies: a change of the copy taken (one switched on or off) is logged.
+    const auto [s_It, s_New] = m_IndexChosen.try_emplace(p_Repo, s_Pick);
+
+    if (!s_New && s_It->second != s_Pick) {
+        LogIf((m_StepOn || m_BackupOn) && TakeLine(),
+              "investigations index: {} {} now resolves to copy #{} of {} ({}), was #{} ({}) at {:.1f} s of play",
+              NpcText(s_Found.npc), fr::FormatGuid(p_Repo), s_Pick + 1, p_Copies.size(),
+              fr::NpcCopyText(s_Copies[s_Pick]), s_It->second + 1,
+              s_It->second < s_Copies.size() ? fr::NpcCopyText(s_Copies[s_It->second]) : std::string("gone"), m_Now);
+        s_It->second = s_Pick;
+    }
+
+    return s_Found;
+}
+
+// Every activated and spawned actor by repository id, each actor once (the two lists can share one); a read that
+// faults keeps the index as it was. The copies are kept in list order: fr::PickNpcCopy takes the live one at each
+// lookup. The repository ids several actors share are logged once per scene.
 void InvestigationFeatures::RebuildIndex() {
     m_IndexBuiltAt = m_Now;
 
@@ -2037,20 +2415,60 @@ void InvestigationFeatures::RebuildIndex() {
     if (!ReadSpawnedActors(Globals::ActorManager, s_Spawned, &s_SpawnedTotal))
         s_Actors.insert(s_Actors.end(), s_Spawned.begin(), s_Spawned.end());
 
+    std::map<fr::Guid, std::vector<Npc>> s_Index;
+    std::set<const ZActor*> s_Seen;
+
     for (const auto& [s_Entity, s_Actor] : s_Actors) {
-        if (!s_Entity || !s_Actor)
+        if (!s_Entity || !s_Actor || !s_Seen.insert(s_Actor).second)
             continue;
 
         const std::optional<fr::Guid> s_Repo = ReadActorRepo(s_Entity);
 
-        if (!s_Repo || m_Index.contains(*s_Repo))
+        if (!s_Repo)
             continue;
 
         Npc s_Npc {s_Entity, s_Actor, 0, ReadActor(s_Actor).name};
         std::string s_Class;
         ReadEntityClassName(s_Entity, s_Class, &s_Npc.id);
-        m_Index.emplace(*s_Repo, std::move(s_Npc));
+        s_Index[*s_Repo].push_back(std::move(s_Npc));
     }
+
+    m_Index = std::move(s_Index);
+    // The copies' order may have changed: the copies taken start over (no change line for a rebuild).
+    m_IndexChosen.clear();
+
+    if (m_CopiesLogged || !(m_StepOn || m_BackupOn))
+        return;
+
+    size_t s_Shared = 0;
+    size_t s_SharedActors = 0;
+    std::string s_Detail;
+    constexpr size_t kCopiesDetailed = 16;
+
+    for (const auto& [s_Repo, s_Copies] : m_Index) {
+        if (s_Copies.size() < 2)
+            continue;
+
+        const Found s_Found = PickCopy(s_Repo, s_Copies);
+        ++s_Shared;
+        s_SharedActors += s_Copies.size();
+
+        if (s_Shared <= kCopiesDetailed)
+            s_Detail += fmt::format("{}{} {}: {} copies, {} live, took #{} ({})", s_Detail.empty() ? "" : "; ",
+                                    NpcText(s_Found.npc), fr::FormatGuid(s_Repo), s_Copies.size(), s_Found.live,
+                                    m_IndexChosen[s_Repo] + 1, fr::NpcCopyText(s_Found.copy));
+    }
+
+    if (s_Shared == 0)
+        return;
+
+    m_CopiesLogged = true;
+    LogIf(true,
+          "investigations index: {} at {:.1f} s of play: {} repository ids are shared by several actors ({} actors in "
+          "all, of {} indexed ids); an event's NPC is the live copy (enabled, alive, with a behavior), re-read at "
+          "each lookup: {}{}",
+          m_Scene, m_Now, s_Shared, s_SharedActors, m_Index.size(), s_Detail,
+          s_Shared > kCopiesDetailed ? fmt::format("; {} more not listed", s_Shared - kCopiesDetailed) : std::string());
 }
 
 std::string InvestigationFeatures::NpcText(const Npc& p_Npc) const {
@@ -2081,7 +2499,7 @@ std::optional<int32_t> InvestigationFeatures::BehaviorOf(const ZActor* p_Actor) 
 
     ActorCore s_Core {};
 
-    if (SafeActorCore(p_Actor, &s_Core) || s_Core.runtimeId < 0 || s_Core.runtimeId >= 500)
+    if (SafeActorCore(p_Actor, &s_Core) || s_Core.runtimeId < 0 || s_Core.runtimeId >= kBehaviorSlots)
         return std::nullopt;
 
     BehaviorOut s_Out {};

@@ -60,6 +60,17 @@ enum class PickSeed {
 PickSeed DecidePickSeed(std::optional<int32_t> live, std::optional<int32_t> persisted,
                         std::optional<int32_t> previousCampaign);
 
+// The seed the safehouse's payout table is scaled again with at a campaign
+// pick seen in it. Its scene start scaled it with the seed known then (the
+// previous campaign's persisted seed, or the generated one), but the picked
+// campaign's missions scale with its own mission seed (adopted and persisted
+// at the pick, so the first mission resolves it too). used: the seed the
+// loaded table was scaled with (empty: not scaled); missionSeed: the picked
+// campaign's mission seed. Empty when nothing changes: the mission seed is
+// unknown (0 or not read) or already the one used.
+std::optional<SeedResolution> PickRescaleSeed(const std::optional<SeedResolution>& used,
+                                              std::optional<int32_t> missionSeed);
+
 // The generated seed a campaign was known by (client reqs, prestige cards)
 // until its own seed was found: what is stored under `from` belongs to `to`.
 struct SeedAlias {

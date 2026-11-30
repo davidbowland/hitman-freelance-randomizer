@@ -14,6 +14,7 @@ segments (u32 id, u32 size, body): 0x12EBA5ED lists the data offsets holding poi
 the type names (each ZVariant's type is an index into it). Pointers are data offsets (-1 for none); a TArray is
 (begin, end, capacity), its count is the u32 just before begin.
 """
+import re
 import struct
 import zlib
 
@@ -26,8 +27,9 @@ RELOC_SEGMENT = 0x12EBA5ED
 PROPERTY_NAMES = [
     "m_mTransform", "m_eidParent", "m_bVisible", "m_bStartEnabled", "m_sActorName", "m_bEnabled", "m_eRoomBehaviour",
     "m_PrimitiveScale", "m_vGlobalSize", "m_vSize", "m_ResourceID", "m_IDHigh", "m_IDLow", "m_eidSubjectEntity",
-    "m_bIsPrivate", "m_eidSpatial", "m_aActors", "m_sId", "m_RepositoryId", "m_eRequiredPhysicsMode",
-    "m_ePhysicsMode", "m_bRemovePhysics", "m_bIsStatic", "m_fMass", "m_bKinematic", "m_bCollisionEnabled",
+    "m_bIsPrivate", "m_eidSpatial", "m_aActors", "m_sId", "m_RepositoryId", "RepositoryId",
+    "m_eRequiredPhysicsMode", "m_ePhysicsMode", "m_bRemovePhysics", "m_bIsStatic", "m_fMass", "m_bKinematic",
+    "m_bCollisionEnabled",
     "m_bCastShadows", "m_bEnableCollision", "m_eCollisionLayer", "m_eCollisionLayerType", "m_bDisabled",
     "m_bForceVisible", "m_bAddToRoom", "m_bStatic", "m_bIsDynamic", "m_bVisibleInMirrors", "m_pHelper",
     "m_rHelper", "m_bAllowGlobalUsage", "m_OutfitRepositoryID", "m_bVisibleInScene", "m_eGlobalTimeOfDay",
@@ -38,8 +40,57 @@ PROPERTY_NAMES += ["available%s%02d" % (kind, n) for kind in ("Stash", "Safe", "
 PROPERTY_NAMES += ["Clue%02d" % n for n in range(1, 21)] + [
     "Stash_GivenNumber", "Safe_GivenNumber", "Supplier_GivenNumber", "Mule_GivenNumber", "m_rSeedEntity",
     "m_rActorProvider", "exclusionList", "privateVolume", "m_aHigherPriority", "m_pActor", "m_bHide",
-    "m_bCollideHitman", "m_vBoxSize", "m_fCapsuleRadius", "m_vCapsuleLength"]
+    "m_bCollideHitman", "m_vBoxSize", "m_fCapsuleRadius", "m_vCapsuleLength", "m_bDefaultHeroSpawn", "m_aValues",
+    "acts", "m_rRepositoryKeyToFind", "m_NavpowerResourceID", "m_pGrid"]
 PROPERTY_BY_CRC = {zlib.crc32(n.encode()): n for n in PROPERTY_NAMES}
+
+
+# An entity's repository id comes under either name: an NPC's (npcactor, ZActor) is "RepositoryId", an item helper's
+# (helper_evergreen_selectableitem) "m_RepositoryId". A reader with no name for one keeps its crc32 ("0xB9D7A9A0" is
+# RepositoryId). The value is a ZGuid: text from this reader, a struct {_a: u32, _b, _c: u16, _d.._k: u8} in
+# ResourceTool's JSON.
+REPOSITORY_ID_PROPS = ("m_RepositoryId", "RepositoryId")
+REPOSITORY_ID_CRCS = tuple(zlib.crc32(n.encode()) for n in REPOSITORY_ID_PROPS)
+GUID_TEXT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+GUID_STRUCT = ("_a", "_b", "_c", "_d", "_e", "_f", "_g", "_h", "_i", "_j", "_k")
+
+
+def guid_text(v, keep_empty=False):
+    """A ZGuid as lower-case text ("8c72a48c-2a7d-4405-b880-22ad84764bd4"), from the text, ResourceTool's struct or a
+    {"$type", "$val"} variant of either; None for anything else and, unless keep_empty, for the all-zero (empty) id."""
+    if isinstance(v, dict) and "$val" in v:
+        v = v["$val"]
+    if isinstance(v, str):
+        g = v.strip().strip("{}").lower()
+    elif isinstance(v, dict) and all(isinstance(v.get(k), int) for k in GUID_STRUCT):
+        g = "%08x-%04x-%04x-%02x%02x-%s" % (tuple(v[k] for k in GUID_STRUCT[:5]) +
+                                            ("".join("%02x" % v[k] for k in GUID_STRUCT[5:]),))
+    else:
+        return None
+    if not GUID_TEXT.match(g) or not (keep_empty or g.strip("0-")):
+        return None
+    return g
+
+
+def repository_id(get, by_crc=False, keep_empty=False):
+    """An entity's repository id (lower-case text) or None. get(key) returns a property's value (a variant or its
+    value) or None; its keys are property names (each name and its "0x%08X" crc32 form are tried) or, by_crc, the
+    names' crc32 numbers. keep_empty: the all-zero id counts (an item spawner's empty key, which the mod's walk
+    counts as an unnamed item); an NPC's is no id."""
+    for name in REPOSITORY_ID_PROPS:
+        crc = zlib.crc32(name.encode())
+        for key in ((crc,) if by_crc else (name, "0x%08X" % crc)):
+            g = guid_text(get(key))
+            if g:
+                return g
+    if keep_empty:
+        for name in REPOSITORY_ID_PROPS:
+            crc = zlib.crc32(name.encode())
+            for key in ((crc,) if by_crc else (name, "0x%08X" % crc)):
+                g = guid_text(get(key), keep_empty=True)
+                if g:
+                    return g
+    return None
 
 
 class Bin1Error(Exception):

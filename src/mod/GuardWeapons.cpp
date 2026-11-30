@@ -638,6 +638,7 @@ std::optional<TEntityRef<ZItemRepositoryKeyEntity>> GuardWeapons::OnStreamIn(
     s_Facts.weaponsAllowed = s_Actor.kit.weaponsAllowed;
     s_Facts.rolesKnown = s_Actor.rolesKnown;
     s_Facts.roles = s_Actor.roles;
+    s_Facts.currentIsAssassinWeapon = fr::IsAssassinWeapon(s_Current); // assassins keep the game's gun
     s_Facts.hasEntityId = s_Actor.entityId.has_value();
     s_Facts.currentIsCandidate = s_Item && fr::IsCandidateBucket(s_CurrentBucket); // unreadable or empty id: no item
 

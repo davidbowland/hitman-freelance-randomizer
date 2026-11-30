@@ -199,6 +199,9 @@ public:
     // kind's items for the item grants): own = not given; given = given ones.
     LockpickCarry Carry(const std::function<bool(const Guid&)>& isLockpick) const;
 
+    // Every id 47 carries now (own or given, counted as above), each once, by id.
+    std::vector<Guid> Carried() const;
+
 private:
     struct Entry {
         size_t own = 0;

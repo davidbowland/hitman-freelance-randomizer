@@ -45,9 +45,16 @@ class Mesh:
         return {0: 10, 1: 1}
 
 
-def npc(eid, name, x, repo):
+def npc(eid, name, x, repo, key="m_RepositoryId", typ="ZRepositoryID"):
     return (eid, name, 0, [prop("m_mTransform", matrix(x, 0.0, 0.0), "SMatrix43"), prop("m_sActorName", name, "ZString"),
-                           prop("m_RepositoryId", repo, "ZRepositoryID")])
+                           prop(key, repo, typ)])
+
+
+def guid_struct(text):
+    """A GUID's text as ResourceTool's JSON writes a ZGuid ({_a: u32, _b, _c: u16, _d.._k: u8})."""
+    h = text.replace("-", "")
+    v = [int(h[:8], 16), int(h[8:12], 16), int(h[12:16], 16)] + [int(h[k:k + 2], 16) for k in range(16, 32, 2)]
+    return dict(zip(("_a", "_b", "_c", "_d", "_e", "_f", "_g", "_h", "_i", "_j", "_k"), v))
 
 
 def act(eid, x, who):
@@ -100,6 +107,31 @@ class SealedTest(unittest.TestCase):
         self.assertNotIn("target pool", bob)
         self.assertEqual(len(no_repo), 1)
         self.assertIn('mission 0000000000000005: start (31.0, 0.0, 0.0) sealed', no_repo[0])  # Eve, no name either
+
+    def test_repository_id_in_every_form(self):
+        # NPCs name it RepositoryId (a ZGuid struct in ResourceTool's JSON, text from tools/rpkg/entity.py, its crc32
+        # 0xB9D7A9A0 from a reader with no name for it); items and older tests m_RepositoryId; an override wins.
+        sample = "8c72a48c-2a7d-4405-b880-22ad84764bd4"  # a RepositoryId of npc_ambient_cafe_night (Sapienza)
+        b = brick("mission", [
+            (ROOT, "Scene", None, []),
+            npc(0x01, "Ann", 30.0, guid_struct(sample), "RepositoryId", "ZGuid"),                         # 1
+            npc(0x02, "Ben", 30.0, "0F504AD2-5557-989E-0000-0000000000B2", "RepositoryId", "ZGuid"),      # 2
+            npc(0x03, "Cat", 30.0, "0f504ad2-5557-989e-0000-0000000000c3", "0xB9D7A9A0", "ZGuid"),        # 3
+            npc(0x04, "Dan", 30.0, guid_struct("0f504ad2-5557-989e-0000-0000000000d4"), "m_RepositoryId", "ZGuid"),
+            npc(0x05, "Eli", 30.0, guid_struct("00000000-0000-0000-0000-000000000000"), "RepositoryId", "ZGuid"),
+            npc(0x06, "Fay", 30.0, guid_struct("0f504ad2-5557-989e-0000-0000000000f6"), "RepositoryId", "ZGuid"),
+        ], [], overrides=[{"propertyOwner": be.local_ref(6), "propertyValue": {
+            "nPropertyID": "RepositoryId",
+            "value": {"$type": "ZGuid", "$val": guid_struct("0f504ad2-5557-989e-0000-00000000f6f6")}}}])
+        b.temp["subEntities"][0]["entityTypeResourceIndex"] = 1
+        b.hash = 0x0C01
+        sc = va.Scene({0x0C01: b})
+        rows, no_repo = sa.check_npcs(sc, NAMES, self.sealer, set())
+        self.assertEqual(sorted(r for r, _ in rows), sorted([
+            sample, "0f504ad2-5557-989e-0000-0000000000b2", "0f504ad2-5557-989e-0000-0000000000c3",
+            "0f504ad2-5557-989e-0000-0000000000d4", "0f504ad2-5557-989e-0000-00000000f6f6"]))
+        self.assertEqual(len(no_repo), 1)  # the all-zero id is no id
+        self.assertTrue(no_repo[0].startswith('"Eli" mission 0000000000000005'))
 
     def test_table_round_trip(self):
         with tempfile.TemporaryDirectory() as d:
