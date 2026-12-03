@@ -32,7 +32,11 @@ Notes:
 - If you report a bug: the mod's logs hold your items, campaign seeds and file
   paths on your PC, so check them before you share them.
 
-To update, repeat steps 2 to 4.
+To update: Freelancer Randomizer checks GitHub for new versions when the game
+starts and tells you on your first safehouse visit. Press ~, click Freelancer
+Randomizer, and click "Update to <version>" at the top of its window, then
+restart the game. To update by hand instead, repeat steps 2 to 4. To stop the
+mod from checking, turn off "Check for updates" in the Settings tab (General).
 
 To uninstall:
 1. Turn off "Full map variants": press ~, click Freelancer Randomizer, open

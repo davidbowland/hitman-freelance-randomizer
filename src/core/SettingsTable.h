@@ -30,8 +30,8 @@ enum class SettingType : uint8_t {
 // The Settings tab's top-level sections, each a heading (never folded) over
 // its groups (SettingSectionOf; the groups fold), in the order the tab shows
 // them: the ones a player is likeliest to change first, Advanced (the logs)
-// last. General (Mod enabled) is drawn at the
-// top, without a heading.
+// last. General (Mod enabled, Check for updates, Install updates
+// automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
     WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
@@ -85,6 +85,9 @@ enum class SettingGroup : uint8_t {
 enum class SettingApplies : uint8_t {
     NextLoad,
     Restart,
+    // The plugin acts on the change as it is written (the updater's switches),
+    // even while the mod is off; never marked as waiting.
+    Now,
 };
 
 struct SettingInfo {
@@ -127,8 +130,11 @@ std::vector<SettingGroup> SettingSectionGroups(SettingSection section);
 // The group is its section's only one, under the section's name (General,
 // Safehouse): the tab shows no sub-heading for it.
 bool SettingGroupIsSection(SettingGroup group);
-// "next scene load" / "after restarting the game".
+// "at the next mission start, ..." / "after restarting the game" / "at once".
 std::string_view SettingAppliesText(SettingApplies applies);
+// When a change to a row with this timing is used while the mod is live or
+// off: with the mod off, everything but Now waits for a game restart.
+SettingApplies SettingAppliesWhile(SettingApplies applies, bool live);
 
 // The values a Choice offers, in order.
 std::vector<std::string_view> SettingChoices(const SettingInfo& info);

@@ -65,6 +65,8 @@ add_mod_dll(FreelancerRandomizer
     INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
 )
 target_compile_definitions(FreelancerRandomizer PRIVATE FR_VERSION="${PROJECT_VERSION}")
+# The updater (src/mod/UpdateGlue.cpp): WinHTTP for GitHub, BCrypt for SHA-256, ShellExecuteW for links.
+target_link_libraries(FreelancerRandomizer PRIVATE winhttp bcrypt shell32)
 # /W4 /WX apply to our sources only: ZHMModSDK is an imported target and the DirectX
 # headers are SYSTEM, so their headers don't warn. /EHa is on the whole target, so no file
 # with __try guards can miss it. clang-cl does not fully model asynchronous exceptions,

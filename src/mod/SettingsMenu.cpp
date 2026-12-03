@@ -250,7 +250,10 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
     {
         std::lock_guard s_Lock(m_Mutex);
         m_Values[std::string(p_Info.key)] = p_Text;
-        m_Pending.insert(std::string(p_Info.key));
+
+        // Used as it is written: nothing waits.
+        if (p_Info.applies != fr::SettingApplies::Now)
+            m_Pending.insert(std::string(p_Info.key));
     }
 
     m_Changed.store(true);
@@ -323,8 +326,10 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 
     WrappedTextAvail(p_Live ? "Changes save at once and take effect at the next mission start, restart or "
-                              "safehouse visit. Tap a setting's name or " ICON_MD_HELP_OUTLINE " for what it does."
-                            : "The mod is off: changes save now and take effect after you restart the game.");
+                              "safehouse visit, except the update switches, which apply at once. Tap a setting's "
+                              "name or " ICON_MD_HELP_OUTLINE " for what it does."
+                            : "The mod is off: changes save now and take effect after you restart the game, except "
+                              "the update switches, which apply at once.");
 
     // Changes waiting for a game restart, then those waiting for the next load (only while the mod is live).
     size_t s_ForRestart = 0;
@@ -332,7 +337,7 @@ void SettingsMenu::Draw(bool p_Live) {
     for (const std::string& s_Key : s_Pending) {
         const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
 
-        if (!p_Live || (s_Info && s_Info->applies == fr::SettingApplies::Restart))
+        if (s_Info ? fr::SettingAppliesWhile(s_Info->applies, p_Live) == fr::SettingApplies::Restart : !p_Live)
             ++s_ForRestart;
     }
 
@@ -348,7 +353,7 @@ void SettingsMenu::Draw(bool p_Live) {
     if (s_ForRestart > 0)
         s_Waiting(s_ForRestart, "a game restart");
 
-    // Mod enabled: at the top, never folded.
+    // General (Mod enabled, then the update switches): at the top, never folded.
     for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::SettingSection::General))
         DrawGroup(s_Group, s_Values, s_Pending, p_Live, false);
 
@@ -641,8 +646,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     }
 
     WrappedText(fmt::format("Default: {}", ValueLabel(p_Info, p_Info.def)), s_Width);
-    const std::string_view s_When =
-        p_Live ? fr::SettingAppliesText(p_Info.applies) : fr::SettingAppliesText(fr::SettingApplies::Restart);
+    const std::string_view s_When = fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, p_Live));
     WrappedText(fmt::format("A change takes effect {}.", s_When), s_Width);
     WrappedTextDisabled(fmt::format("Settings file key: {}", p_Info.key), s_Width);
     ImGui::EndTooltip();
@@ -680,9 +684,10 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     ImGui::BeginDisabled(s_Disabled);
 
     const ImGuiStyle& s_Style = ImGui::GetStyle();
-    const char* s_PendingText = (p_Live && p_Info.applies == fr::SettingApplies::NextLoad)
-                                    ? ICON_MD_SCHEDULE " next mission"
-                                    : ICON_MD_RESTART_ALT " game restart";
+    // A Now row is never pending, so it never shows a mark.
+    const fr::SettingApplies s_Applies = fr::SettingAppliesWhile(p_Info.applies, p_Live);
+    const char* s_PendingText = s_Applies == fr::SettingApplies::Restart ? ICON_MD_RESTART_ALT " game restart"
+                                                                         : ICON_MD_SCHEDULE " next mission";
     // The marks after the label on its line: the help mark and, for a saved change, its mark.
     const float s_Marks = s_Style.ItemSpacing.x + ImGui::CalcTextSize(ICON_MD_HELP_OUTLINE).x +
                           (p_Pending ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(s_PendingText).x : 0.0f);
@@ -900,10 +905,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         ImGui::TextColored(kPendingColor, "%s", s_PendingText);
 
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Saved; the mod uses it %s.",
-                              (p_Live ? std::string(fr::SettingAppliesText(p_Info.applies))
-                                      : std::string(fr::SettingAppliesText(fr::SettingApplies::Restart)))
-                                  .c_str());
+            ImGui::SetTooltip("Saved; the mod uses it %s.", std::string(fr::SettingAppliesText(s_Applies)).c_str());
     }
 
     // Why it is disabled, in words on its own line: a disabled row's tooltip can't be reached with a controller,

@@ -56,6 +56,7 @@ constexpr size_t Loot(MoneyKind kind) {
 using G = SettingGroup;
 using T = SettingType;
 constexpr SettingApplies kRestart = SettingApplies::Restart;
+constexpr SettingApplies kNow = SettingApplies::Now;
 
 // The accessor of a Config field as ini text.
 #define FR_GET(expr) +[](const Config& c) { return Text(expr); }
@@ -87,6 +88,13 @@ const std::array kTable = {
     SettingInfo {"enabled", G::General, "Mod enabled",
         "Turns the whole mod on or off. Off: the mod changes nothing in the game.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, kRestart, {}, FR_GET(c.enabled)},
+    SettingInfo {"check_for_updates", G::General, "Check for updates",
+        "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you in the "
+        "safehouse and in this window. Nothing is downloaded unless you choose to update.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, kNow, {}, FR_GET(c.checkForUpdates)},
+    SettingInfo {"auto_update", G::General, "Install updates automatically",
+        "Downloads and installs a new version when one is found; it runs from the next game start.",
+        T::Bool, "false", 0, 0, 0, false, {}, "check_for_updates", kNow, {}, FR_GET(c.autoUpdate)},
 
     // --- Weapons & gear: Loadout ----------------------------------------------------------------------------------
     SettingInfo {"random_loadout", G::Loadout, "Random loadout",
@@ -1233,8 +1241,17 @@ bool SettingGroupIsSection(SettingGroup group) {
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {
-    return applies == SettingApplies::Restart ? "after restarting the game"
-                                              : "at the next mission start, restart or safehouse visit";
+    switch (applies) {
+        case SettingApplies::Restart: return "after restarting the game";
+        case SettingApplies::Now: return "at once";
+        case SettingApplies::NextLoad: break;
+    }
+
+    return "at the next mission start, restart or safehouse visit";
+}
+
+SettingApplies SettingAppliesWhile(SettingApplies applies, bool live) {
+    return live || applies == SettingApplies::Now ? applies : SettingApplies::Restart;
 }
 
 std::vector<std::string_view> SettingChoices(const SettingInfo& info) {

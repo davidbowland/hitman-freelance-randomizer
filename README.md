@@ -2,157 +2,242 @@
 
 ![Freelancer Randomizer](banner/FreelancerRandomizer-banner.jpg)
 
-A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode that makes every mission a little different.
+A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-To keep runs from getting repetitive, this mod encourages a new and unique playstyle through new map variants, adjusted incentives, variable AI senses, and random map changes like enforcers or locked doors.
+Every mission plays a little differently. Gear, maps, AI and payouts all vary.
 
-Freelancer Randomizer keeps itself current: by default it offers new versions as a one-click update in the game, or it can update automatically.
+## Features
+
+Turn on and tune each feature in the in-game **Settings** tab.
+
+### Loadout
+
+- Empty gear slots filled from gear you own
+  - Gear wall items go back after the mission
+  - Gear suits the objectives
+- Free lockpick, explosive, poison, coin and fish
+  - Only when you bring none
+  - Don't own a lockpick? You get nails or a slow one
+- Notification when you pick up unowned weapons or tools
+- Labels on NPCs carrying unowned weapons, tools or keys
+
+### Suppliers
+
+- Even odds on every supplier weapon
+- Smaller supplier busy zone
+- Crates stock new items, map finds, unowned guns and tools
+
+### Weapons
+
+- Weapon rarities shuffled each campaign
+  - Slot cost follows rarity
+- Sniper rifles legal wherever guns are
+- Holsterable mace
+- Guards carry random weapons their outfit allows
+
+### Maps
+
+- Missions may look like:
+  - Bonus missions
+  - Elusive targets
+  - Escalations
+  - Special assignments
+- Start blended in at a bench, railing or table
+- Even odds across all starting spots
+- Shuffled door locks
+- Targets swap with other NPCs
+- Enforcers swap with other NPCs
+
+### AI
+
+- Random AI difficulty, leaning harder
+  - Random guard senses
+  - Guards hear and investigate footsteps
+- Take down an investigating guard, and backup may come
+- Sick NPCs vomit where 47 can kill them
+
+### Objectives & Payouts
+
+- Common and prestige objectives shuffled each campaign
+  - Objectives can be taken out of rotation
+  - See them in the Status tab
+- Random objective payouts
+  - Jackpots: common objectives sometimes pay 5,000 extra
+- Random cash in safes, crates, couriers and New York's vault
+
+### Miscellaneous
+
+- Arrange Meeting objectives no longer get stuck
+- Bird's nest coin always appears
+- Scripted first fishing catches
+
+### Good to know
+
+**Scope.** The mod changes Freelancer missions and the safehouse only.
+
+**Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
+
+**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each campaign's common objectives.
+
+**Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
+
+**Full map variants.** Some variants, like Sapienza: Landslide, need map files built from your own game files. The mod builds them when **Full map variants** is on, and again after a game or mod update. It takes a few seconds. If a game update breaks a variant, it shows as (unavailable) until a mod update fixes it.
 
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
 2. Download `FreelancerRandomizer-<version>.zip` from the [latest release](../../releases/latest).
-3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode) and copy the zip's `Retail` folder into it. If asked whether to replace files, choose **Replace**.
-4. Start the game, press `~` (the key under Esc), turn on **FreelancerRandomizer** in the mod list, and restart the game.
-5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart or safehouse visit.
+3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode). Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
+4. Start the game and press `~` (the key under Esc). Turn on **FreelancerRandomizer** in the mod list, then restart the game.
+5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart or safehouse visit, except the update switches, which apply at once.
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
 
 ### Updating
 
-Freelancer Randomizer updates itself from the in-game menu, with one click or automatically.
+Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
+
+Two switches in the Settings tab (**General**) control this:
+
+- **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
+- **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
+
+To update by hand, download the latest release and repeat installation steps 2 and 3.
 
 ### Uninstalling
 
 1. Turn off **Full map variants** (Settings tab, Maps > Map variants).
-2. Restart the game once. This removes the map files the mod made in the game's `Runtime` folder.
+2. Restart the game once. This removes the mod's map files from the game's `Runtime` folder.
 3. Turn FreelancerRandomizer off in the SDK's mod list, or delete `Retail/mods/FreelancerRandomizer.dll`.
 4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case.
 
-If you already removed the mod before step 1, its map files are still there: put the DLL back (or turn it back on in the SDK's mod list), do steps 1 and 2, then remove it again.
-
-## Features
-
-Every feature can be turned on or tuned in the in-game menu. In that menu, the **Status** tab shows what the current mission picked at random, the objective payouts, and each campaign's common objectives when picking a syndicate. The **Settings** tab is where you turn features on and configure them.
-
-The mod changes Freelancer missions and the Freelancer safehouse only. Most random picks are fixed for the whole campaign, so restarting a mission gives the same picks. In showdowns, targets aren't shuffled and the map variants marked `*` ("Not in showdowns") aren't available.
-
-Some map variants, such as Sapienza: Landslide, need map files that the mod builds from your own game files. It builds them the first time **Full map variants** is on, and again after a game or mod update. Building typically takes a few seconds. If a game update changes the files a variant needs, that variant is marked (unavailable) in the settings and is skipped until a mod update brings it back.
-
-Options this mod provides:
-
-**Loadout**
-
-- empty gear slots are filled with a random loadout of items you own
-  - gear wall items are only lent and go back on the wall after the mission
-  - gear is matched to objectives
-- start each mission with items you'd otherwise fetch from the safehouse: a lockpick, a makeshift explosive, a lethal poison, a coin and a fish, each when you bring none
-  - if you have no lockpick, you get rusty nails or a slow lockpick (one that takes longer to pick)
-- a message appears when you pick up unowned weapons or tools
-- NPCs with unowned weapons, tools, or mission keys are labeled
-
-**Suppliers**
-
-- every supplier weapon has even odds
-- supplier busy area is reduced
-- supply crates offer new items, items found around the map, guns and Freelancer tools you don't own
-
-**Weapons**
-
-- weapon rarities are shuffled for each campaign, and a gun's gear slot cost follows its rarity
-- sniper rifles are legal wherever guns are
-- the mace can be holstered
-- guards carry random weapons their outfit allows
-- NPCs sick from emetic poison tend to throw up where 47 can kill them (toilets, balconies, etc.)
-
-**Maps**
-
-- missions may take on the look of:
-  - bonus missions
-  - elusive targets
-  - escalations
-  - special assignments
-- missions may start with 47 blended in at a bench, railing or table (hide in plain sight spots), in his suit (not in showdowns)
-- starting locations may be picked evenly from each map's starts (and the blend spots, when blend starts are on)
-- door locks are shuffled
-- target NPCs are shuffled with other NPCs on the map
-- enforcer roles are shuffled with other NPCs on the map
-
-**AI**
-
-- AI difficulty is randomized around the game's values, leaning harder
-  - guards have randomized senses
-  - guards can hear footsteps
-- guards who never report back are checked on
-  - when 47 takes down a guard who radioed in a noise before the guard finishes checking, the mod usually (85% chance by default) plays sounds of a struggle at the spot a little later; if no guard comes within a few seconds, the sounds move to where that guard radioed from
-
-**Objectives & Payouts**
-
-- common objectives and prestige objectives are shuffled per campaign
-  - objectives can be taken out of rotation
-  - *you must use the "Status" menu tab to see shuffled objectives*
-- objective payouts vary, and sometimes a jackpot gives a common objective a much higher payout
-- when the game confirms an Arrange Meeting call but never starts the meeting, the mod starts it so the objective completes
-- money in safes, supply crates, money couriers and New York's bank vault is randomized
-
-**Miscellaneous**
-
-- the safehouse bird's nest coin always appears
-- the first fishing catches are scripted
+Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
 ## Troubleshooting
 
-- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. The switches under **Advanced** > **Logs** only change what goes in them. The switches under **Advanced** > **Testing tools** are for testing the mod and are off by default; leave them off when you play, since one of them changes where 47 starts.
-- **Reporting a bug**: [open an issue](../../issues), attach both logs, and say what you did and roughly when. The logs hold your items, campaign seeds and file paths on your PC, so check them before you share them.
-- **The mod does nothing**: it can't change missions until you restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab; when it's off, the Status tab says so.
+- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before.
+- **Reporting a bug**: [open an issue](../../issues), attach both logs, and say what you did and roughly when. Logs hold your items, campaign seeds and file paths, so check them before you share them.
+- **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; one of them changes where 47 starts.
+- **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
+- **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source
 
-This part is for developers. The build runs in Docker (clang-cl and the Windows SDK through xwin), so no Windows machine is needed. It works on x86_64 and arm64 hosts.
+This part is for developers. Everything builds in Docker, so you don't need Windows. It works on x86_64 and arm64 hosts.
 
 ```sh
-scripts/test.sh           # build the Docker image if needed, then build and run the host tests
-scripts/build.sh          # cross-compile build/FreelancerRandomizer.dll and build/FreelancerRandomizer.pdb
-scripts/format.sh         # format src/ and tests/ with clang-format (--check: change nothing, fail on a diff, as CI does)
-scripts/package.sh        # pack build/FreelancerRandomizer.dll into build/FreelancerRandomizer-<version>.zip, the players' download
+scripts/test.sh       # build and run the unit tests
+scripts/build.sh      # build build/FreelancerRandomizer.dll and build/FreelancerRandomizer.pdb
+scripts/format.sh     # format src/ and tests/ (--check: fail on a diff instead)
+scripts/package.sh    # make the player zip and manifest.json in build/
 ```
 
-`scripts/test.sh` and `scripts/build.sh` download and verify the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date. The first run builds the Docker image, which downloads the Windows SDK and takes a while; building the image accepts Microsoft's license for the SDK and CRT (through `xwin --accept-license`).
+- The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
+- `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.
+- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than the source, so run `build.sh` first.
+- `test.sh` doesn't run the Python tool tests. CI runs `python3 -I -m unittest discover -s <dir> -p 'test_*.py'` in each folder that has them.
 
-Extra arguments to `scripts/test.sh` go to the doctest runner. `FR_SANITIZE=address,undefined scripts/test.sh` or `FR_SANITIZE=thread scripts/test.sh` runs the tests under those sanitizers. `scripts/build.sh` also embeds DWARF debug info in the DLL, for debugging under Proton with GDB; `FR_DWARF=OFF scripts/build.sh` leaves it out, as the release build does.
+### Options
 
-The container gets two thirds of Docker's CPUs; set `DOCKER_CPUS` to change that. `scripts/build.sh`, `scripts/test.sh`, `scripts/format.sh` and `scripts/build-landslide-pkg.sh` take a machine-wide lock, so builds from several checkouts or worktrees (and other HITMAN mod repos) run one at a time. To hold it across several of them, wrap them in `scripts/locked.sh`, for example `scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'`.
+- `scripts/test.sh -tc="<name>"`: extra arguments go to doctest.
+- `FR_SANITIZE=address,undefined scripts/test.sh`: run the tests under ASan and UBSan.
+- `FR_SANITIZE=thread scripts/test.sh`: run the tests under TSan.
+- `FR_DWARF=OFF scripts/build.sh`: leave out DWARF debug info. It's on by default, for GDB under Proton. CI builds leave it out.
+- `DOCKER_CPUS=<n>`: CPUs for the container. The default is two thirds of Docker's.
+
+### The Docker lock
+
+`test.sh`, `build.sh`, `format.sh` and `build-landslide-pkg.sh` share one machine-wide lock with other HITMAN mod checkouts, so only one runs at a time. To hold the lock across several commands, wrap them in `scripts/locked.sh`:
+
+```sh
+scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'
+```
 
 ### The map package
 
-The full map variants' packages are rebuilt at game start from the player's own game files. The DLL carries only recipes, in the committed `src/mod/LandslideRecipes.inc`: instructions to copy pieces of vanilla resources, plus literal bytes that hold no 32-byte run of any source of their package.
+Some map variants need game files the mod can't ship. So the DLL carries recipes instead, in `src/mod/LandslideRecipes.inc`. A recipe copies pieces of the player's own game files. Its literal bytes never hold a run of 32 or more bytes from any of its sources.
 
-`scripts/build-landslide-pkg.sh --help` says how to make the recipes from your own extracted game files (it runs `tools/landslide/gen_package_inc.py --recipes`). Its intermediates hold game data, so they stay in its gitignored work folder (`build-variants/` by default). `scripts/package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
+At game start, the mod:
 
-At game start the DLL finds each recipe's sources in `Runtime` (the newest copy in the game's own packages), checks them, writes `Runtime/chunk<N>patch290.rpkg` and records the result in `freelancerrandomizer-packages.txt` next to the DLL. Later starts decode nothing until a source or the mod changes.
+1. finds each recipe's sources in `Runtime` (the newest copy);
+2. checks them;
+3. writes `Runtime/chunk<N>patch290.rpkg`;
+4. records the result in `freelancerrandomizer-packages.txt` next to the DLL.
 
-A variant whose sources changed is left out and marked (unavailable) in the settings. Turning off Full map variants removes the mod's packages. If a variant from the package fails to load, the Settings tab turns it off and offers to try it again.
+Later starts skip all this until a source or the mod changes.
 
-`FR_RECIPE_E2E=<folder> scripts/test.sh` checks the recipes end to end on real game files: the folder (a gitignored `build-*/` folder of the repository, given relative to it) holds `runtime/` (the game's `Runtime` packages, or hard links to them) and `reference/` (known-good `chunk<N>patch290.rpkg` files), and every rebuilt package must equal its reference.
+- A variant whose sources changed shows as (unavailable) in the settings.
+- Turning off Full map variants removes the packages.
+- If loading a variant never finishes (a crash or quit), the mod turns it off at the next start. The Settings tab then offers to try it again.
+
+**Making recipes.** `scripts/build-landslide-pkg.sh` makes them from your own extracted game files; `--help` lists what it needs. It runs outside Docker and needs host `python3`, ZHMTools ResourceTool and a hash list. On arm64 it runs an amd64 container under emulation. Its intermediates hold game data, so they stay in a gitignored work folder (`build-variants/` by default). `package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
+
+**Testing recipes.** `FR_RECIPE_E2E=<folder> scripts/test.sh` rebuilds every package from real game files. Each must match a known-good copy. `<folder>` is a gitignored `build-*/` folder, given relative to the repository. It holds:
+
+- `runtime/`: the game's `Runtime` packages, or hard links to them
+- `reference/`: known-good `chunk<N>patch290.rpkg` files
+
+The rebuilt packages land in `installed/` inside it. CI doesn't run this test.
 
 ### Deploying to a test machine
 
-The deploy scripts copy files over ssh to a Linux machine running the game through Proton, such as a Steam Deck with ssh enabled. Copy `scripts/local.env.example` to `scripts/local.env` (it's gitignored) and set:
+These scripts copy files over ssh to a Linux machine running the game through Proton, such as a Steam Deck with ssh on. Copy `scripts/local.env.example` to `scripts/local.env` (it's gitignored) and set:
 
-- `DECK_HOST`: the ssh target, for example `deck@steamdeck.local`;
-- `GAME_DIR` (optional): the game folder, if it isn't in the default Steam library location.
+- `DECK_HOST`: the ssh target, for example `deck@steamdeck.local`
+- `GAME_DIR` (optional): the game folder, if it isn't in the default Steam library
 
-Values already set in your environment win over `local.env`.
+Environment variables override `local.env`.
 
-- `scripts/deploy.sh` copies `build/FreelancerRandomizer.dll` into the game's `Retail/mods/` folder and enables it in `mods.ini`. It refuses to run while the game is running.
-- `scripts/fetch-log.sh` copies `FreelancerRandomizer.log` and `FreelancerRandomizer.prev.log`, if it exists, into `logs/`, with a timestamp in their names.
-- `scripts/ini-set.sh <ini name> <section> key=value ...` changes settings in an ini file in the mods folder (it also refuses while the game is running).
+- `scripts/deploy.sh`: copy `build/FreelancerRandomizer.dll` to `Retail/mods/` and enable it in `mods.ini`. Start the game once with the SDK first, so `mods.ini` exists. It also deletes the updater's `.dll.old` and `.dll.new` files, and any other spelling of the DLL. Under Proton, a second spelling could be the one that loads.
+- `scripts/fetch-log.sh`: copy both logs into `logs/`, with a timestamp in their names.
+- `scripts/ini-set.sh <ini name> <section> key=value ...`: change settings in an ini file in the mods folder.
+
+`deploy.sh` and `ini-set.sh` refuse to run while the game is running.
+
+### Testing the updater
+
+The updater needs a release newer than the build under test. So use an older release as the target instead.
+
+1. **Give that release a manifest** if it predates the updater (v1.0.0 does).
+   - Run `gh release download v1.0.0 -p FreelancerRandomizer.dll`.
+   - Write a `manifest.json` in the format `scripts/package.sh` uses. `min_sdk` is the DevPkg that release was built with. `sha256` and `size` are the downloaded DLL's.
+   - Run `gh release upload v1.0.0 manifest.json`.
+
+   It must be the **latest** release. The mod reads only `releases/latest/download/manifest.json`.
+2. **Deploy the build under test.** Start the game and visit the safehouse once. Expect the green "Freelancer Randomizer updated to &lt;build version&gt;" notice. Posting it writes the `[updates]` section. Quit, then fake an older version: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`.
+3. **Manual path.** Start the game. At the first safehouse visit, expect the amber "available" notice, and the update box in the mod's window. Click **Update to 1.0.0**. Expect a progress bar, then "Update installed". Check `FreelancerRandomizer.log`.
+4. **Check the files.** `Retail/mods` now holds the release's DLL (same SHA-256, same spelling as before) and `FreelancerRandomizer.dll.old` (the build under test). After a restart, the log's first line names the older version.
+5. **Auto path.** Redeploy, run `scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=true`, and start the game. The log shows the install during start-up. The first safehouse visit shows the green "has been installed" notice.
+   - Turning on **Install updates automatically** while the box shows "Update available" installs at once instead. Then the log shows no start-up install.
+6. **Clean up.** Redeploy, then run:
+
+   ```sh
+   scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=false
+   scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=
+   gh release delete-asset v1.0.0 manifest.json
+   ```
+
+   Skip the first two, and the next start installs the old release again.
+
+"Updated to X" shows only in step 2. The old release has no updater, so it can't show it.
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. It runs the Python tool tests and the unit tests (plain, and under the sanitizers), builds and packages the DLL, and checks the formatting. It uploads `FreelancerRandomizer.dll`, `FreelancerRandomizer.pdb` and the player package (`FreelancerRandomizer-<version>.zip`) as build artifacts. A newer push cancels an older run, except on `main`.
+GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. It:
 
-A push to `main` also makes a release. It publishes the version `CMakeLists.txt` sets (`scripts/version.sh`) as a GitHub Release tagged `v<version>` with all three files, then commits the next minor version to `main`. Set a `GIT_EMAIL` repository secret to choose the email its version commits use (default: the GitHub Actions bot's).
+1. runs the Python tool tests;
+2. runs the unit tests, plain and under the sanitizers;
+3. builds and packages the DLL;
+4. checks the formatting;
+5. uploads the DLL, PDB, zip and `manifest.json` as build artifacts.
+
+A newer push cancels an older run, except on `main`.
+
+`manifest.json` holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. The in-game updater reads it from the latest release. It installs that release's DLL only if it matches.
+
+A push to `main` also makes a release. It publishes the version `CMakeLists.txt` sets as a GitHub Release tagged `v<version>`, with all four files. Then it commits the next minor version to `main`.
+
+To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 
 ## License
 

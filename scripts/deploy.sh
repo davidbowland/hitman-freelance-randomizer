@@ -31,6 +31,13 @@ if ! ssh -- "${DECK_HOST}" "test -f $(printf '%q' "${RETAIL}/HITMAN3.exe")"; the
     exit 1
 fi
 
+# Deletes the updater's .old/.new files and any other spelling of the DLL. Wine matches names
+# ignoring case, so a second spelling beside the deployed DLL could load instead. Never deletes
+# the exact FreelancerRandomizer.dll.
+ssh -- "${DECK_HOST}" "mkdir -p $(printf '%q' "${RETAIL}/mods") && find $(printf '%q' "${RETAIL}/mods") -maxdepth 1 -type f \
+    \\( -iname FreelancerRandomizer.dll -o -iname FreelancerRandomizer.dll.old -o -iname FreelancerRandomizer.dll.new \\) \
+    ! -name FreelancerRandomizer.dll -print -delete" | sed 's|.*/|Deleted |'
+
 # Stream to a temp file and rename, so a dropped connection never leaves a partial DLL.
 dest="$(printf '%q' "${RETAIL}/mods/FreelancerRandomizer.dll")"
 ssh -- "${DECK_HOST}" "mkdir -p $(printf '%q' "${RETAIL}/mods") && cat > ${dest}.tmp && mv -f ${dest}.tmp ${dest}" \

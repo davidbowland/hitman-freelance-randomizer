@@ -9,7 +9,7 @@
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "OutlinedNoticeDraw.h"
+#include "NoticeCardDraw.h"
 #include "ParamNames.h"
 #include "Scene.h"
 #include "SceneOf.h"
@@ -41,7 +41,6 @@
 namespace {
 
 constexpr const char* kVersion = FR_VERSION;
-constexpr std::string_view kSettings = "settings";
 constexpr std::string_view kCampaign = "campaign";
 constexpr std::string_view kMerces = "merces";
 // The SDK names a mod's settings file after its mods.ini section, which
@@ -385,6 +384,8 @@ void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
 } // namespace
 
 FreelancerRandomizer::~FreelancerRandomizer() {
+    // First: the updater's thread uses the members below.
+    StopUpdates();
     load_fault::Uninstall();
 
     if (m_FrameUpdateRegistered) {
@@ -432,9 +433,15 @@ void FreelancerRandomizer::Init() {
         [this](const fr::SettingInfo& p_Info, const std::string& p_Text) { WriteMenuSetting(p_Info, p_Text); });
 
     try {
+        // Before any setting is read (reading one writes its default): whether this ini comes from an earlier
+        // install, for the updater's "updated to" notice. Every released build wrote enabled at its first start.
+        const bool s_ExistingInstall = HasSetting(kSettings, "enabled");
         m_Config.enabled = LoadBool("enabled", true);
 
         if (!m_Config.enabled) {
+            // The updater runs while the mod is off, so a player who turned off a broken version still gets the fix.
+            m_Config.checkForUpdates = LoadBool("check_for_updates", true);
+            m_Config.autoUpdate = LoadBool("auto_update", false);
             // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
             // the rest of the mod on.
             m_Config.fullMapVariants = LoadBool("full_map_variants", true);
@@ -444,17 +451,23 @@ void FreelancerRandomizer::Init() {
                 m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_LandslidePackage));
             }
 
-            // The Settings tab still shows (and saves) every setting, for the next game start.
-            PublishSettings();
             Log("FreelancerRandomizer {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true "
                 "under [settings] in {} and restart the game)",
                 kVersion, ZHMMODSDK_VER, kSettingsFile);
+            // Contained: an updater failure must not skip the Settings tab below.
+            Contained("updates", "the start-up",
+                      [&] { InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate); });
+            // The Settings tab still shows (and saves) every setting, for the next game start.
+            PublishSettings();
             UpdateSnapshot([](OverlaySnapshot& p_Snapshot) { p_Snapshot.enabled = false; });
             return;
         }
 
         Log("FreelancerRandomizer {} loaded (SDK {})", kVersion, ZHMMODSDK_VER);
         LoadConfig();
+        // Contained: an updater failure must not skip the detours below.
+        Contained("updates", "the start-up",
+                  [&] { InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate); });
         // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
         // load is watched, so with Full map variants off no exception handler is added.
         load_fault::Install(LandslidePackage::BuiltIn() && m_Config.fullMapVariants);
@@ -544,6 +557,8 @@ void FreelancerRandomizer::OnEngineInitialized() {
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini.
 // Absent keys are written back with their defaults so the player can find them.
 void FreelancerRandomizer::LoadConfig() {
+    m_Config.checkForUpdates = LoadBool("check_for_updates", true);
+    m_Config.autoUpdate = LoadBool("auto_update", false);
     m_Config.dials = LoadBool("dials", true);
     m_Config.guardWeapons = LoadBool("guard_weapons", true);
     m_Config.variants = LoadBool("variants", true);
@@ -902,7 +917,10 @@ void FreelancerRandomizer::WriteMenuSetting(const fr::SettingInfo& p_Info, const
         std::lock_guard s_Lock(m_SettingsMutex);
         SetSetting(kSettings, p_Info.key, p_Text);
         Log("settings: {} = \"{}\" (set in the overlay; used {})", p_Info.key, p_Text,
-            fr::SettingAppliesText(m_Config.enabled ? p_Info.applies : fr::SettingApplies::Restart));
+            fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
+
+        if (p_Info.key == "check_for_updates" || p_Info.key == "auto_update")
+            ApplyUpdateSetting(p_Info.key, fr::SettingBoolOr(p_Info, p_Text));
     }
     catch (const std::exception& e) {
         LogError("settings: writing {} failed: {}", p_Info.key, e.what());
@@ -1881,6 +1899,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                      SSceneInitParameters& parameters) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    m_SafehousePlaying.store(false);
     // A setting changed in the overlay: this scene gets the new values.
     ReloadConfigIfChanged("LoadScene");
     m_Variants.ClearOverlay();
@@ -2061,6 +2080,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
             OnSceneStarted(th);
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
+            // The updater's notice waits for the safehouse (CheckUpdateNotice).
+            if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
+                m_SafehousePlaying.store(true);
+
             const size_t s_Written = CountWrites(m_Applied).first;
 
             if (m_SceneSeed && th)
@@ -2195,6 +2218,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    m_SafehousePlaying.store(false);
+
     try {
         const std::string s_Scene =
             th ? SceneLabelOf(th->m_SceneInitParameters.m_SceneResource.ToStringView()) : "<no scene context>";
@@ -3205,12 +3230,12 @@ void FreelancerRandomizer::OnDrawMenu() {
         m_ShowWindow = !m_ShowWindow;
 }
 
-// backup_guard_notice: "Backup has been called" (the backup set off), then "Backup
-// is on the way" (a guard answered it; "Someone is coming to investigate" for
-// a civilian) at the top of the screen for a few seconds each, menu open or
-// not (render thread; the feature counts the notices on the game thread). A
-// newer notice replaces the one on screen and restarts its time. Drawn like No Penalty's showdown reminder
-// (DrawOutlinedNotice: a warning triangle and yellow, black-outlined text).
+// backup_guard_notice: "Backup has been called" (the backup set off), then "Backup is on the way" (a guard answered
+// it; "Someone is coming to investigate" for a civilian) for a few seconds each, menu open or not (render thread;
+// the feature counts the notices on the game thread). A newer notice replaces the one on screen and restarts its
+// time. Drawn as a title-only notice card (DrawNoticeCard: a warning triangle and the text in amber) where the
+// updater's card goes, on the right of the screen: that card shows only on a safehouse visit and backup comes only
+// in missions, so the two never show together.
 void FreelancerRandomizer::DrawBackupNotice() {
     const uint32_t s_Serial = m_Investigations.NoticeSerial();
     const double s_Now = ImGui::GetTime();
@@ -3228,10 +3253,12 @@ void FreelancerRandomizer::DrawBackupNotice() {
     if (s_Now >= m_BackupNoticeUntil || m_BackupNoticeText.empty())
         return;
 
-    DrawOutlinedNotice(m_BackupNoticeText);
+    DrawNoticeCard(ImGui::ColorConvertFloat4ToU32(kNotableColor), ICON_MD_WARNING, m_BackupNoticeText);
 }
 
 void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
+    CheckUpdateNotice();
+    DrawUpdateNotice();
     DrawBackupNotice();
     m_NpcLabels.Draw();
     m_PickupNotice.Draw();
@@ -3250,6 +3277,9 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
 
     // Touch: drag the body to scroll, a wide scrollbar (see TouchScroll).
     if (m_Window.Begin(ICON_MD_CASINO " Freelancer Randomizer", &m_ShowWindow)) {
+        // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news.
+        DrawUpdateSection();
+
         // Touch-safe tabs (see OverlayTab).
         if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", !m_SettingsTab))
             m_SettingsTab = false;

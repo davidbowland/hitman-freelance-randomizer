@@ -208,6 +208,24 @@ src/mod/Repository.cpp: Log("pro.repo: fault during a conceal item scan (excepti
 src/mod/SensorDials.cpp: Log("sensor dials restore: {} unreadable; left alone", s_Dial.key);
 src/mod/SensorDials.cpp: Log("sensor dials restore: {} {:.9g} -> {:.9g}: write failed", s_Dial.key, s_Now,
 
+# src/mod/UpdateGlue.cpp: updates (the start-up lines, a switch turned on in the overlay, the check's result, the install's result, and a check that couldn't reach GitHub)
+src/mod/UpdateGlue.cpp: Log("updates: {} is set: checking as if this were Freelancer Randomizer {}", kTestVersionKey,
+src/mod/UpdateGlue.cpp: Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}{}{}", fr::VersionText(m_Version),
+src/mod/UpdateGlue.cpp: Log("updates: not checking (check_for_updates is off)");
+src/mod/UpdateGlue.cpp: Log("updates: check_for_updates turned on; checking now");
+src/mod/UpdateGlue.cpp: Log("updates: auto_update turned on; installing the waiting update");
+src/mod/UpdateGlue.cpp: Log("updates: couldn't check for updates: {}", s_Response.error);
+src/mod/UpdateGlue.cpp: Log("updates: up to date (the newest release is {})", s_Newest);
+src/mod/UpdateGlue.cpp: Log("updates: {} is out but needs ZHMModSDK {} or newer", s_Newest, fr::VersionText(s_Release->minSdk));
+src/mod/UpdateGlue.cpp: Log("updates: {} is out", s_Newest);
+src/mod/UpdateGlue.cpp: Log("updates: {} is out; installing it (auto_update is on)", s_Newest);
+src/mod/UpdateGlue.cpp: Log("updates: installed {} as {}; it runs from the next game start", s_Version, s_Dll.filename().string());
+
+# src/mod/UpdateUi.cpp: updates (the safehouse notice picked once per session, and an install the player chose in the overlay)
+src/mod/UpdateUi.cpp: Log("updates: safehouse notice: {} ({})", kNames[static_cast<size_t>(*s_Notice)], m_UpdateNoticeVersion);
+src/mod/UpdateUi.cpp: Log("updates: install {} chosen in the overlay", s_Newest);
+src/mod/UpdateUi.cpp: Log("updates: install {} retried in the overlay", s_Newest);
+
 # src/mod/VariantExits.cpp: an exit that waited out its time or faulted
 src/mod/VariantExits.cpp: Log("{}", s_Text);
 

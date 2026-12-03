@@ -151,8 +151,8 @@ inline constexpr double kPickupNoticeCooldownSeconds = 5.0 * 60.0;
 // 1080p), multiplied by that scale on larger screens.
 //
 // Placement: at the screen's left edge, kPickupNoticeLeftPixels in, its middle at kPickupNoticeMiddleFraction of the
-// screen's height (the box's pivot is its left edge's middle), clear of the minimap (bottom left) and of the
-// hitman-no-penalty mod's showdown reminder (top center).
+// screen's height (the box's pivot is its left edge's middle), clear of the minimap (bottom left) and of the notice
+// cards on the right edge.
 inline constexpr float kPickupNoticeLeftPixels = 24.0f;
 inline constexpr float kPickupNoticeMiddleFraction = 0.5f;
 // The box: snug around the text (padding at the sides, and above and below), black at kPickupNoticeBgAlpha, square,

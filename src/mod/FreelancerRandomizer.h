@@ -35,7 +35,9 @@
 #include "SettingsTable.h"
 #include "SickSpotSteer.h"
 #include "TargetPoolSwap.h"
+#include "ScreenNotice.h"
 #include "TouchScroll.h"
+#include "Update.h"
 #include "DoorLockShuffle.h"
 #include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
@@ -59,8 +61,10 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -319,6 +323,44 @@ private:
     // it (backup_guard_notice); a newer one replaces it.
     void DrawBackupNotice();
 
+    // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
+    static constexpr std::string_view kSettings = "settings";
+    static constexpr std::string_view kUpdates = "updates";
+
+    // The updater (UpdateGlue.cpp and UpdateUi.cpp; Update.h has the rest). The [updates] key holding the
+    // version the player last saw a notice for.
+    static constexpr std::string_view kLastVersionKey = "last_version";
+    // For testing the updater, an undocumented [updates] key the mod never writes: the version the update check
+    // compares the newest release against, in place of this build's ("1.0.0" is offered 1.1.0).
+    static constexpr std::string_view kTestVersionKey = "test_current_version";
+    static constexpr double kUpdateNoticeSeconds = 12.0;
+    struct UpdateShared {
+        fr::UpdateStatus status = fr::UpdateStatus::Off;
+        std::optional<fr::UpdateManifest> release; // the newest release, once checked
+        std::string error;                         // InstallFailed: what to tell the player
+        bool dllMissing = false; // InstallFailed: the DLL couldn't be put back, so error says how to; no retry
+    };
+    // Init (enabled or not): the versions, the last update's leftovers, and the start-up check.
+    // p_ExistingInstall: the ini had the mod's settings before this start.
+    void InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate);
+    // The destructor, first: stops the check or download and waits for it.
+    void StopUpdates();
+    // Runs the check (p_Install false) or the install on m_UpdateThread, unless one is running; false when one is.
+    bool StartUpdateWork(bool p_Install);
+    void RunUpdateCheck(const std::stop_token& p_Stop);
+    void RunUpdateInstall(const std::stop_token& p_Stop);
+    void SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error = {}, bool p_DllMissing = false);
+    // A copy of m_Update (any thread).
+    UpdateShared ReadUpdate();
+    // check_for_updates or auto_update changed in the Settings tab (render thread): turning one on acts at once.
+    void ApplyUpdateSetting(std::string_view p_Key, bool p_On);
+    static std::string ReleaseUrl(const fr::Version& p_Version);
+    static void OpenUrl(const std::string& p_Url);
+    // Render thread: picks the first safehouse visit's notice, draws it, and draws the window's update box.
+    void CheckUpdateNotice();
+    void DrawUpdateNotice();
+    void DrawUpdateSection();
+
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
         std::lock_guard s_Lock(m_SnapshotMutex);
@@ -451,6 +493,35 @@ private:
     bool m_MercesConfigured = false; // m_Merces.Configure ran once: a reload configures it again, even off
     bool m_HookedInputPin = false;   // EnsureDetours (game thread)
     bool m_HookedActivate = false;
+
+    // The updater. check_for_updates and auto_update: read at start, changed by the Settings tab.
+    std::atomic<bool> m_CheckForUpdates = true;
+    std::atomic<bool> m_AutoUpdate = false;
+    // The Freelancer safehouse is playing: set at its eLoading_ScenePlaying (game thread), cleared at the next
+    // LoadScene or ClearScene; read by CheckUpdateNotice.
+    std::atomic<bool> m_SafehousePlaying = false;
+    // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
+    // is the first session on a newer version than the player last saw a notice for.
+    fr::Version m_Version;
+    // The version the update check compares against: m_Version, or test_current_version when set.
+    fr::Version m_CheckVersion;
+    std::optional<fr::Version> m_SdkVersion;
+    bool m_JustUpdated = false;
+    // Written by the updater thread, read by the overlay.
+    std::mutex m_UpdateMutex;
+    UpdateShared m_Update;
+    std::atomic<uint64_t> m_UpdateReceived = 0; // the DLL download's bytes so far, and its size
+    std::atomic<uint64_t> m_UpdateTotal = 0;
+    std::atomic<bool> m_UpdateBusy = false; // m_UpdateThread is running
+    // Render thread only: the first safehouse visit's notice, once picked, and the update box's buttons.
+    fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
+    bool m_UpdateNoticePicked = false;
+    fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
+    std::string m_UpdateNoticeVersion;
+    fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
+
+    // Last, so it is joined (~FreelancerRandomizer stops it first) before the members it uses are destroyed.
+    std::jthread m_UpdateThread;
 };
 
 DECLARE_ZHM_PLUGIN(FreelancerRandomizer)

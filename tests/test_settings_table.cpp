@@ -728,6 +728,54 @@ TEST_CASE("settings table: only enabled and full_map_variants need a restart") {
     CHECK(fr::SettingAppliesText(fr::SettingApplies::Restart) == "after restarting the game");
     CHECK(fr::SettingAppliesText(fr::SettingApplies::NextLoad) ==
           "at the next mission start, restart or safehouse visit");
+    CHECK(fr::SettingAppliesText(fr::SettingApplies::Now) == "at once");
+}
+
+TEST_CASE("settings table: with the mod off, everything but Now waits for a game restart") {
+    using A = fr::SettingApplies;
+
+    for (const A applies : {A::NextLoad, A::Restart, A::Now})
+        CHECK(fr::SettingAppliesWhile(applies, true) == applies);
+
+    CHECK(fr::SettingAppliesWhile(A::NextLoad, false) == A::Restart);
+    CHECK(fr::SettingAppliesWhile(A::Restart, false) == A::Restart);
+    CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
+}
+
+TEST_CASE("settings table: Mod enabled heads General, the update switches follow and act at once") {
+    const fr::SettingInfo* check = fr::FindSetting("check_for_updates");
+    REQUIRE(check != nullptr);
+    CHECK(check->group == fr::SettingGroup::General);
+    CHECK(check->type == fr::SettingType::Bool);
+    CHECK(check->label == "Check for updates");
+    CHECK(check->help == "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells "
+                         "you in the safehouse and in this window. Nothing is downloaded unless you choose to update.");
+    CHECK(check->def == "true");
+    CHECK(check->parent.empty());
+    CHECK(check->applies == fr::SettingApplies::Now);
+    CHECK(fr::Config {}.checkForUpdates);
+
+    const fr::SettingInfo* autoUpdate = fr::FindSetting("auto_update");
+    REQUIRE(autoUpdate != nullptr);
+    CHECK(autoUpdate->group == fr::SettingGroup::General);
+    CHECK(autoUpdate->type == fr::SettingType::Bool);
+    CHECK(autoUpdate->label == "Install updates automatically");
+    CHECK(autoUpdate->help ==
+          "Downloads and installs a new version when one is found; it runs from the next game start.");
+    CHECK(autoUpdate->def == "false");
+    CHECK(autoUpdate->parent == "check_for_updates");
+    CHECK(autoUpdate->applies == fr::SettingApplies::Now);
+    CHECK_FALSE(fr::Config {}.autoUpdate);
+
+    // General's rows, in table order: Mod enabled heads it, then the update switches.
+    std::vector<std::string_view> general;
+
+    for (const fr::SettingInfo& info : fr::SettingsTable()) {
+        if (info.group == fr::SettingGroup::General)
+            general.push_back(info.key);
+    }
+
+    CHECK(general == std::vector<std::string_view> {"enabled", "check_for_updates", "auto_update"});
 }
 
 TEST_CASE("settings table: the loadout's lockpick-first switch") {
@@ -1091,9 +1139,13 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
     // common objectives): it heads its section. The checklists' own options
     // (Never pick, Values never changed, ...) are checked above.
     //
-    // The one exception: rows pinned last in their list. The user wants Fix Arrange Meeting after the shuffle
+    // The exceptions: rows pinned last in their list. The user wants Fix Arrange Meeting after the shuffle
     // switches in Prestige objectives, so it must be the last checkbox of its list; the rows before it still go A-Z.
+    // Likewise one row is pinned first: the user wants Mod enabled at the very top of General, above the update
+    // switches, so it stands apart from the list after it (like a head row).
     static constexpr std::array<std::string_view, 1> pinnedLast {"arrange_meeting_fix"};
+    static constexpr std::array<std::string_view, 1> pinnedFirst {"enabled"};
+    size_t pinnedFirstSeen = 0;
     const auto pinned = [](const fr::SettingInfo& info) {
         return std::find(pinnedLast.begin(), pinnedLast.end(), info.key) != pinnedLast.end();
     };
@@ -1158,7 +1210,16 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                 if (info.group != group || levelOf(info) != level)
                     continue;
 
-                if (info.type == fr::SettingType::Bool && !leads(info))
+                const bool first = std::find(pinnedFirst.begin(), pinnedFirst.end(), info.key) != pinnedFirst.end();
+
+                // It must be the very first row of its group.
+                if (first) {
+                    CHECK(levels.front().empty());
+                    CHECK(run.empty());
+                    ++pinnedFirstSeen;
+                }
+
+                if (info.type == fr::SettingType::Bool && !leads(info) && !first)
                     run.push_back(&info);
                 else
                     check();
@@ -1172,6 +1233,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
     CHECK(lists >= 10);
     // Every pinned row exists and ends a real list (a stale or misplaced pin fails here).
     CHECK(pinnedSeen == pinnedLast.size());
+    CHECK(pinnedFirstSeen == pinnedFirst.size());
 
     // The Logs and Testing tools groups are one list each: every row a checkbox.
     const auto labelsOf = [&](fr::SettingGroup group) {

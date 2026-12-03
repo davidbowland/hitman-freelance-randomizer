@@ -293,8 +293,8 @@ TEST_CASE(
     "pickup notice: shown for 3 seconds, an item at most once in 5 minutes, at the left edge, vertically centered") {
     CHECK(fr::kPickupNoticeSeconds == doctest::Approx(3.0));
     CHECK(fr::kPickupNoticeCooldownSeconds == doctest::Approx(300.0));
-    // 24 px in at the Deck's scale; the middle of the screen's height (clear of the minimap and the no-penalty mod's
-    // showdown reminder at the top center).
+    // 24 px in at the Deck's scale; the middle of the screen's height (clear of the minimap at the bottom left and of
+    // the notice cards on the right edge).
     CHECK(fr::kPickupNoticeLeftPixels == doctest::Approx(24.0));
     CHECK(fr::kPickupNoticeMiddleFraction == doctest::Approx(0.5));
     // A snug box: less padding than a line of text (ImGui's 13 px font).

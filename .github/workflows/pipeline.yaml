@@ -1,6 +1,7 @@
 name: Pipeline
 
-# Every push tests and builds, and uploads the DLL, the PDB and the player package as artifacts.
+# Every push tests and builds, and uploads the DLL, the PDB, the player package and the update
+# manifest (manifest.json, which the mod's updater reads) as artifacts.
 # A push to main also releases: it publishes the version CMakeLists.txt sets as a GitHub
 # Release (tag v<version>), then bumps the minor version for the next one.
 # The DLL carries only the full map variants' recipes (src/mod/LandslideRecipes.inc) and
@@ -68,7 +69,8 @@ jobs:
         env:
           FR_DWARF: "OFF"
 
-      # The players' download: Retail/mods/FreelancerRandomizer.dll and install steps.
+      # The players' download (Retail/mods/FreelancerRandomizer.dll and install steps) and the
+      # updater's manifest.json.
       - name: Package for players
         run: scripts/package.sh
 
@@ -88,6 +90,13 @@ jobs:
         with:
           name: FreelancerRandomizer-package
           path: build/FreelancerRandomizer-*.zip
+          if-no-files-found: error
+
+      - name: Upload the update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerRandomizer-manifest
+          path: build/manifest.json
           if-no-files-found: error
 
       - name: Upload FreelancerRandomizer.pdb
@@ -117,7 +126,8 @@ jobs:
           merge-multiple: true
 
       # The DLL reports the version it was built with, so the release uses that one. An
-      # existing tag fails the job rather than replacing a release.
+      # existing tag fails the job rather than replacing a release. The mod's updater reads
+      # manifest.json from the newest release and downloads its FreelancerRandomizer.dll.
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,7 +135,7 @@ jobs:
           version="$(scripts/version.sh)"
           gh release create "v${version}" --target "${GITHUB_SHA}" --title "Freelancer Randomizer ${version}" \
             --generate-notes release/FreelancerRandomizer-*.zip release/FreelancerRandomizer.dll \
-            release/FreelancerRandomizer.pdb
+            release/FreelancerRandomizer.pdb release/manifest.json
 
       - name: Set git name and email
         env:
