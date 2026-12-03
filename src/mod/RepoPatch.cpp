@@ -333,7 +333,7 @@ bool FreelancerRandomizer::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char
         size_t notFloat = 0;
         size_t otherParam = 0;
         size_t failed = 0;
-        std::string values; // "<guid> base -> value; ..."
+        std::map<std::string, size_t> tiers; // written entries by difficulty tier label
         double factor = 0.0;
     };
 
@@ -410,10 +410,7 @@ bool FreelancerRandomizer::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char
         m_RepoWrites.push_back({s_Entry.guid, *s_Param, s_Entry.kind, s_Base, *s_Factor, s_Value, "written"});
         ++s_Count.written;
         const std::optional<fr::RepoEntryInfo> s_Known = fr::FindRepoEntry(s_Entry.guid);
-        s_Count.values +=
-            fmt::format("{}{} ({}) {:.9g} -> {:.9g}{}", s_Count.values.empty() ? "" : "; ",
-                        fr::FormatGuid(s_Entry.guid), s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown",
-                        s_Base, s_Value, s_Entry.kind == RepoValueKind::Float32 ? " (float32)" : "");
+        ++s_Count.tiers[s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown"];
     }
 
     // What Freelancer gets per parameter, as the overlay shows it, plus the unit ("(?)" after a guessed one).
@@ -433,10 +430,15 @@ bool FreelancerRandomizer::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char
         s_Params += s_Count.written > 0 ? 1 : 0;
 
         const auto s_Value = s_Freelancer.find(s_Param);
+        std::string s_Tiers;
+
+        for (const auto& [s_Tier, s_TierCount] : s_Count.tiers)
+            s_Tiers += fmt::format("{}{} {}", s_Tiers.empty() ? "" : ", ", s_Tier, s_TierCount);
+
         LogTo(fr::LogTopic::AiDifficulty, "pro.repo write: {} ({}) x{:.4f}: Freelancer {}; {} entries{}{}{}{}",
               ParamLabel(s_Param), fr::DialDisplayName(s_Param), s_Count.factor,
               s_Value == s_Freelancer.end() ? std::string("not written") : s_Value->second, s_Count.written,
-              s_Count.values.empty() ? std::string() : ": " + s_Count.values,
+              s_Tiers.empty() ? std::string() : " (" + s_Tiers + ")",
               s_Count.notFloat ? fmt::format("; {} without a float Value", s_Count.notFloat) : std::string(),
               s_Count.otherParam ? fmt::format("; {} patched for another parameter", s_Count.otherParam)
                                  : std::string(),
@@ -664,10 +666,9 @@ void FreelancerRandomizer::CheckEntities(const std::vector<FoundParam>& p_Found)
 
         const fr::Patch* s_Patch = m_RepoPatches.Find(RepoKey(*s_Param.repoId));
 
+        // Not written, or written for another parameter: counted in the summary below.
         if (!s_Patch) {
             ++s_NotPatched;
-            s_Detail(fmt::format("{} = {:.9g}: linked pro.repo {} was not written", ParamLabel(s_Param.param),
-                                 *s_Param.value, fr::FormatGuid(*s_Param.repoId)));
             continue;
         }
 
@@ -719,22 +720,38 @@ void FreelancerRandomizer::CheckEntities(const std::vector<FoundParam>& p_Found)
     }
 
     // Footsteps: the entities built from the written entries should hold the range and m_bToggle true.
+    // One line: only the entities whose Toggle is still off (or unreadable) are named.
     if (!m_RepoToggles.Empty()) {
+        size_t s_Entities = 0, s_ToggleOn = 0, s_NotWritten = 0;
+        std::string s_Off;
+
         for (const auto& s_Param : p_Found) {
             if (!s_Param.param || fr::FootstepGaitIndex(*s_Param.param) < 0 || !s_Param.repoId)
                 continue;
 
-            const fr::Patch* s_Toggle = m_RepoToggles.Find(RepoKey(*s_Param.repoId));
+            ++s_Entities;
+
+            if (!m_RepoToggles.Find(RepoKey(*s_Param.repoId))) {
+                ++s_NotWritten;
+                continue;
+            }
+
+            if (s_Param.toggle && *s_Param.toggle) {
+                ++s_ToggleOn;
+                continue;
+            }
+
             const std::optional<fr::RepoEntryInfo> s_Known = fr::FindRepoEntry(*s_Param.repoId);
-            LogTo(fr::LogTopic::AiDifficulty, "footsteps check at scene start: {} entity {} ({}) = {}, toggle {}: {}",
-                  ParamLabel(s_Param.param), fr::FormatGuid(*s_Param.repoId),
-                  s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown",
-                  s_Param.value ? fmt::format("{:.9g}", *s_Param.value) : std::string("<unreadable>"),
-                  s_Param.toggle ? (*s_Param.toggle ? "true" : "false") : "<unreadable>",
-                  !s_Toggle                           ? "its entry's Toggle was not written"
-                  : s_Param.toggle && *s_Param.toggle ? "TOGGLE ON (built from the written entry)"
-                                                      : "TOGGLE STILL OFF (the entity did not take the Toggle)");
+            s_Off += fmt::format("{}{} entity {} ({}) = {}, toggle {}", s_Off.empty() ? "" : "; ",
+                                 ParamLabel(s_Param.param), fr::FormatGuid(*s_Param.repoId),
+                                 s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown",
+                                 s_Param.value ? fmt::format("{:.9g}", *s_Param.value) : std::string("<unreadable>"),
+                                 s_Param.toggle ? "false" : "<unreadable>");
         }
+
+        LogTo(fr::LogTopic::AiDifficulty, "footsteps check: {} entities, {} toggle on, {} entry toggle not written{}",
+              s_Entities, s_ToggleOn, s_NotWritten,
+              s_Off.empty() ? std::string() : "; TOGGLE STILL OFF (the entity did not take the Toggle): " + s_Off);
     }
 
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {

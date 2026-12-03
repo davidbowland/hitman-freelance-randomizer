@@ -3,14 +3,15 @@
 # extracted on the Deck. The .inc is committed: it holds no IOI data, only instructions to rebuild each
 # package resource from the player's own game files plus literal bytes, with no run of 32 or more bytes
 # of any candidate source of the same package (gen_package_inc.py checks). Everything else it writes
-# (--work) holds IOI data and stays local. It uses Docker, so run it under scripts/locked.sh:
+# (--work) holds IOI data and stays local. It uses Docker, and waits for the Docker build lock
+# (scripts/lib/lock.sh) first:
 #
-#   scripts/locked.sh scripts/build-landslide-pkg.sh --rt <ResourceTool dir> --cache <rpkg metadata dir> \
+#   scripts/build-landslide-pkg.sh --rt <ResourceTool dir> --cache <rpkg metadata dir> \
 #       --raw <extracted resources dir> [--raw <another> ...] [--bin <dir> ...] --names <hash list> [--work <dir>]
 #
 # The full command, every package (last run for The Mutiny; build-variants/ holds the Deck extractions):
 #
-#   scripts/locked.sh scripts/build-landslide-pkg.sh --rt third_party/zhmtools/rt --cache build-variants/cache \
+#   scripts/build-landslide-pkg.sh --rt third_party/zhmtools/rt --cache build-variants/cache \
 #       --raw build-variants/raw/lspkg/raw --raw build-variants/raw/authoricon/raw \
 #       --raw build-variants/raw/authoricon/raw2 --raw build-variants/raw/icon/raw \
 #       --raw build-variants/raw/badboy/raw --raw build-variants/raw/marrakesh/raw \
@@ -124,6 +125,10 @@ for v in RT CACHE NAMES; do
 done
 [ ${#RAWS[@]} -gt 0 ] || { echo "--raw is required" >&2; exit 2; }
 
+# shellcheck source=scripts/lib/lock.sh
+. scripts/lib/lock.sh
+take_docker_lock
+
 abs() { (cd "$1" && pwd); }
 RT=$(abs "$RT")
 MOUNTS=()
@@ -155,7 +160,9 @@ python3 -I tools/landslide/test_gluttony.py  # the full Gluttony's spec, its cla
 python3 -I tools/landslide/test_hero_spawn_moves.py  # a spec's moved starts (MOVE_HERO_SPAWNS)
 python3 -I tools/landslide/test_scene_props.py  # the full Landslide's and Author's prop deletes (DELETE_SCENE_PROPS), the Sapienza clash audit; the full Mutiny's subtree deletes
 python3 -I tools/rpkg/test_rpkg.py  # the package and binary readers the Gluttony checks use
-python3 -I tools/landslide/test_variant_audit.py  # the every-map clash audit's checks (variant_audit.py)
+python3 -I tools/landslide/test_variant_audit.py  # the every-map clash audit's checks (variant_audit.py), trespassing zones' boxes and polygons, --base-blend
+python3 -I tools/landslide/test_sealed_actors.py  # the NPCs a variant shuts in (sealed_actors.py, SealedActors.inc)
+python3 -I tools/landslide/test_blend_variant_spots.py  # the blend spots per option (blend_variant_spots.py)
 python3 -I tools/landslide/test_spot_fix.py  # the spot fixes' bricks, their checks and specs (spot_fix.py)
 python3 -I tools/landslide/test_package_inc.py  # gen_package_inc.py's scene rules (several appends on one scene)
 python3 -I tools/landslide/test_recipes.py  # gen_package_inc.py's recipes and their 32-byte check

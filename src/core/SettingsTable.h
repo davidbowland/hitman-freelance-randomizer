@@ -35,7 +35,7 @@ enum class SettingType : uint8_t {
 enum class SettingSection : uint8_t {
     General,
     WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
-    Maps,            // map variants, doors & locks, possible targets, enforcers
+    Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
     ObjectivesMoney, // common objectives, prestige cards, payouts, loot money
     Safehouse,
@@ -58,6 +58,7 @@ enum class SettingGroup : uint8_t {
     WeaponsMisc, // sniper rifles, mace, guard weapons, emetic poison's sick spots
     // Maps
     Variants, // map variants (the chances drawn map by map)
+    Starts,   // starting locations (blend starts)
     Doors,    // door locks
     Targets,  // target pool
     Enforcers,
@@ -74,6 +75,7 @@ enum class SettingGroup : uint8_t {
     Safehouse,
     // Advanced
     Logs,
+    Testing, // testing tools: the probes, off by default (one changes where 47 starts)
     Count,
 };
 
@@ -103,6 +105,10 @@ struct SettingInfo {
     // The value fr::Config holds for this key, as ini text (the defaults test
     // compares Config{} with def).
     std::string (*current)(const Config&) = nullptr;
+    // The key of a Bool row in the same group that, while on, sets this row: the menu draws it disabled, with
+    // lockedNote under it ("Set by Even starting locations"). Empty: never locked.
+    std::string_view lockedBy;
+    std::string_view lockedNote;
 };
 
 std::span<const SettingInfo> SettingsTable();

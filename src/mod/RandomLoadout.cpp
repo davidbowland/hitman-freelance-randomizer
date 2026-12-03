@@ -5,10 +5,12 @@
 
 #include "ClientReqs.h"
 #include "EngineText.h"
+#include "EntitlementStore.h"
 #include "EntityReads.h" // ItemOut, SafeItem
 #include "EntityWalk.h"
 #include "FreelancerRandomizer.h"
 #include "Guard.h"
+#include "HandoutRoute.h"
 #include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
@@ -38,6 +40,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -66,12 +69,14 @@ constexpr double kExitRemoveEverySeconds = 0.5;
 constexpr uint32_t kExitRemoveEveryTicks = 30; // ... or this many frames (game time may stand still at the exit)
 constexpr size_t kExitRemoveMax = 120;         // ... at most this many
 constexpr uint32_t kMaxLedgerLines = 200;      // per scene
-constexpr uint32_t kMaxKindCensusLines = 60;   // item grants: census lines per kind and scene
 constexpr const char* kStateFileName = "freelancerrandomizer-loadout.txt";
+constexpr double kHandoutSummarySeconds = 10.0; // game time after OnDone before the landing summary
+constexpr size_t kMaxRouteLines = 40;           // the hand-out route: per-poll lines per scene (each kind)
 constexpr size_t kIdsPerLine = 8;
 constexpr double kLoanRepairDelaySeconds = 3.0; // wall loans: game time after scene playing before the push back
 constexpr double kHoldLogSeconds = 30.0;        // the blend hold: a "still held" line this often
 constexpr uint32_t kHoldChangeLines = 40;       // the blend hold: "47's state changed" lines per hold
+constexpr uint32_t kSuitcasePinLines = 20;      // "Hero Holding Suitcase" pin lines per scene
 
 // 47's state bits and movement for the log.
 std::string HeroStateLogText(const std::optional<uint64_t>& p_Mask, const std::optional<int32_t>& p_Move) {
@@ -384,7 +389,7 @@ struct FlowEntity {
     const char* name;
 };
 
-constexpr std::array<FlowEntity, 9> kFlowEntities {{
+constexpr std::array<FlowEntity, 10> kFlowEntities {{
     {fr::kPurchasedActionsId, "Purchased item actions"},
     {0xd1c25638f27943c5, "Briefcase"},
     {0x58a882e3958458a1, "Briefcase container actions"},
@@ -395,6 +400,9 @@ constexpr std::array<FlowEntity, 9> kFlowEntities {{
     {0x6d07147f642a3aeb, "Loaded item actions"},
     // The pocket items' path: SetItem -> OnItemChanged -> PickupIntoPocket.
     {0xe15f202bdc5860fd, "HeroItemAction"},
+    // The game's own "47 holds a briefcase" condition (OnTrue -> Once -> Evergreen_Gear_SuitcasePickup); the blend
+    // start asks it before it blends 47 in (core/BlendStart.h, JudgeHeroBriefcase).
+    {0xa1361b9db769df3d, "Hero Holding Suitcase"},
 }};
 
 // A pin payload: its type and, when it holds an entity reference (ZEntityRef
@@ -609,6 +617,23 @@ __declspec(noinline) DWORD SafeSignalVoid(const VoidSignal* p_Args) {
     return s_Code;
 }
 
+// An output pin of the entity, with no payload (the hand-out route's PollFalse).
+__declspec(noinline) void SignalVoidOutputOf(const VoidSignal* p_Args) {
+    ZEntityRef(p_Args->target).SignalOutputPin(p_Args->pin, ZObjectRef());
+}
+
+__declspec(noinline) DWORD SafeSignalVoidOutput(const VoidSignal* p_Args) {
+    DWORD s_Code = 0;
+
+    __try {
+        SignalVoidOutputOf(p_Args);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 // ZWorldInventory::DestroyItem, as the SDK's Editor mod removes an item
 // (only for an item 47 does not hold).
 __declspec(noinline) void DestroyItemOf(ZWorldInventory* p_World, ZEntityType** p_Entity, ZHM5Item* p_Item) {
@@ -745,6 +770,86 @@ std::string ItemText(const fr::LoadoutItem& p_Item) {
                        fr::IsFirearmItem(p_Item) ? fmt::format(" (ItemSize \"{}\", HolsterAbility \"{}\", Perks [{}])",
                                                                p_Item.itemSize, p_Item.holster, s_Perks)
                                                  : std::string());
+}
+
+// The planner's input from a departure snapshot and a pro.repo scan, without the payouts (the client requirements
+// in the CPD's order; Plan adds the payouts). Plan and the blend start's briefcase expectation
+// (BlendBriefcaseExpected, its packed items) both build it here, so the blend start judges the packed items as the
+// plan does.
+struct PlanInputBuild {
+    fr::LoadoutInput input;
+    BriefcaseRule rule;
+    size_t withSize = 0;                                             // the player's items with a string ItemSize
+    size_t spawnable = 0;                                            // kSpawnedItems found in pro.repo
+    std::vector<std::pair<std::string_view, std::string_view>> lost; // kSpawnedItems not in pro.repo (name, id)
+};
+
+PlanInputBuild BuildPlanInput(const fr::LoadoutState& p_State, const EntryMap& p_Map, const std::string& p_Scene,
+                              const std::optional<fr::SeedResolution>& p_Seed, bool p_Briefcase, bool p_LockpickFirst,
+                              bool p_ObjectiveItems) {
+    PlanInputBuild s_Build;
+    static const std::vector<fr::Guid> s_None;
+    const auto s_List = [&](std::string_view p_Key) -> const std::vector<fr::Guid>& {
+        const auto* s_Ids = p_State.List(p_Key);
+        return s_Ids ? *s_Ids : s_None;
+    };
+
+    // Briefcase rule: ItemSize when the player's items have it as a string.
+    for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems"}) {
+        for (const fr::Guid& s_Id : s_List(s_Key)) {
+            const auto s_It = p_Map.find(s_Id);
+            if (s_It != p_Map.end() && s_It->second->itemSize[0])
+                ++s_Build.withSize;
+        }
+    }
+
+    s_Build.rule.itemSize = s_Build.withSize > 0;
+    fr::LoadoutInput& s_Input = s_Build.input;
+
+    for (const fr::Guid& s_Id : s_List("InventoryItems"))
+        s_Input.carried.push_back(MakeItem(s_Id, fr::LoadoutSource::Persistent, p_Map, s_Build.rule));
+    for (const fr::Guid& s_Id : s_List("PersistentItems"))
+        s_Input.owned.push_back(MakeItem(s_Id, fr::LoadoutSource::Persistent, p_Map, s_Build.rule));
+    for (const fr::Guid& s_Id : s_List("TransientItems"))
+        s_Input.owned.push_back(MakeItem(s_Id, fr::LoadoutSource::Transient, p_Map, s_Build.rule));
+
+    // The safehouse pickups (grapes, a banana) for Make Target Slip: never
+    // owned, so spawned; always pocketed, at their fixed cost (fr::kSpawnedItems).
+    for (const fr::SpawnedItem& s_Spawned : fr::kSpawnedItems) {
+        const fr::LoadoutItem s_Item =
+            MakeItem(*fr::ParseGuid(s_Spawned.id), fr::LoadoutSource::Spawned, p_Map, s_Build.rule);
+        if (!s_Item.known) {
+            s_Build.lost.emplace_back(s_Spawned.name, s_Spawned.id);
+            continue;
+        }
+        s_Input.owned.push_back(s_Item);
+        s_Input.owned.back().briefcase = false;
+        ++s_Build.spawnable;
+    }
+
+    s_Input.totalSlots = p_State.slotsTotal.value_or(0);
+    s_Input.reportedUsed = p_State.slotsUsed;
+    s_Input.prestige = p_State.Int("OptinPayoutObjective");
+    s_Input.seed = p_Seed ? p_Seed->seed : 0;
+    s_Input.scene = p_Scene;
+    s_Input.startCount = p_State.Int("CPD_CampaignStep").value_or(0);
+    // random_loadout_holsterable_only off: a briefcase item (at most one) is delivered
+    // inside an ICA Briefcase through the game's purchase path; on, no rule
+    // picks one (a need only briefcase items meet is skipped and noted).
+    s_Input.briefcaseItems = p_Briefcase;
+    s_Input.lockpickFirst = p_LockpickFirst;
+    s_Input.objectiveItems = p_ObjectiveItems;
+
+    // The client requirements, in the CPD's order (Plan adds their payouts).
+    if (const std::optional<std::string> s_Prefix = fr::ClientReqPrefixForScene(p_Scene)) {
+        for (int s_Slot = 1; s_Slot <= 3; ++s_Slot) {
+            const auto s_Req = p_State.Int(fmt::format("{}_ClientReq{:02d}", *s_Prefix, s_Slot));
+            if (s_Req && *s_Req)
+                s_Input.clientReqs.push_back(*s_Req);
+        }
+    }
+
+    return s_Build;
 }
 
 // --- the game's exe: the SDK's world inventory pointer and patterns --------------------------
@@ -1005,6 +1110,8 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     std::lock_guard s_Lock(m_Mutex);
 
     m_InventoryList.store(nullptr, std::memory_order_release);
+    m_GameflowPoll.store(nullptr, std::memory_order_release);
+    m_GameflowIndex.store(nullptr, std::memory_order_release);
     m_Scene = p_Scene;
     m_Freelancer.store(fr::IsFreelancerScene(p_Type), std::memory_order_relaxed);
     m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
@@ -1036,6 +1143,10 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     for (auto& s_Watch : m_FlowWatch)
         s_Watch.store(nullptr, std::memory_order_release);
     m_FlowEntities.fill(nullptr);
+    m_SuitcasePin.reset();
+    m_SuitcasePinLines = 0;
+    m_SuitcaseValueAt = 0;
+    m_SuitcaseValueWhy = "\"Hero Holding Suitcase\" not found yet";
 
     if (m_Job.step == BriefcaseJob::Step::WaitItem)
         LogTo(fr::LogTopic::Loadout,
@@ -1059,6 +1170,53 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_PickupLate = false;
     m_PickupBriefcase.NewMission();
     m_PickupBriefcasePending.clear();
+    m_Handout.Reset();
+    m_HandoutChecked = false;
+    m_HandoutRemove.clear();
+    m_HandoutLogged.clear();
+    m_HandoutRemoveNow = false;
+    m_HandoutSends = 0;
+    m_HandoutDoneFor = -1;
+    m_HandoutSummary = false;
+    m_HandoutCosts.clear();
+    m_SceneSlotsUsed.reset();
+    m_HandoutSlotsBefore.reset();
+    m_RouteSent = 0;
+    m_RouteKept = 0;
+    m_PickedThisScene.clear();
+
+    // The hand-out guard: pro.repo's pack strings (and, in the safehouse, the names of the saved items), before
+    // the list hands anything out.
+    if (m_Freelancer.load(std::memory_order_relaxed) && (m_Safehouse || !Entitlements().HasItems())) {
+        std::vector<RepoLoadoutEntry> s_Entries;
+        std::string s_Why;
+
+        if (GrantScan(s_Entries, s_Why)) {
+            Entitlements().NoteItems(s_Entries);
+
+            for (const RepoLoadoutEntry& s_Entry : s_Entries)
+                m_Names.emplace(s_Entry.guid, s_Entry.title);
+
+            // The saved items' slot costs, for the hand-out summary (GearSlotsUsed judges arrival).
+            if (m_Safehouse) {
+                if (const std::vector<fr::Guid>* s_Saved = m_Live.List("InventoryItems")) {
+                    EntryMap s_Map;
+                    for (const RepoLoadoutEntry& s_Entry : s_Entries)
+                        s_Map.emplace(s_Entry.guid, &s_Entry);
+
+                    for (const fr::Guid& s_Id : *s_Saved) {
+                        const fr::LoadoutItem s_Item = MakeItem(s_Id, fr::LoadoutSource::Persistent, s_Map, {});
+                        if (s_Item.known)
+                            m_HandoutCosts[s_Id] = fr::SlotCost(s_Item);
+                    }
+                }
+            }
+        }
+        else {
+            LogTo(fr::LogTopic::Loadout, "loadout hand-out: {}: {}; the saved items' packs are unknown (none removed)",
+                  p_When, s_Why);
+        }
+    }
 
     if (!m_RepoIdType.load(std::memory_order_relaxed) && Globals::TypeRegistry && *Globals::TypeRegistry)
         m_RepoIdType.store((*Globals::TypeRegistry)->GetTypeID(ZString("ZRepositoryID")), std::memory_order_release);
@@ -1182,7 +1340,13 @@ void RandomLoadout::LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries) 
     const fr::LoadoutState& s_State = *m_Departure;
 
     for (const auto& [s_Key, s_Ids] : s_State.lists) {
-        LogTo(fr::LogTopic::Loadout, "loadout departure: {} ({} items):", s_Key, s_Ids.size());
+        // Every list is counted; only the packed items (InventoryItems) are listed item by item.
+        const bool s_Detail = s_Key == "InventoryItems";
+        LogTo(fr::LogTopic::Loadout, "loadout departure: {} {} items{}", s_Key, s_Ids.size(),
+              s_Detail && !s_Ids.empty() ? ":" : "");
+
+        if (!s_Detail)
+            continue;
 
         for (size_t i = 0; i < s_Ids.size(); i += kIdsPerLine) {
             std::string s_Line;
@@ -1226,58 +1390,16 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         return s_Ids ? *s_Ids : s_None;
     };
 
-    // Briefcase rule: ItemSize when the player's items have it as a string.
-    BriefcaseRule s_Rule;
-    size_t s_WithSize = 0;
+    PlanInputBuild s_Build =
+        BuildPlanInput(s_State, s_Map, m_Scene, p_Seed, m_Briefcase, m_LockpickFirst, m_ObjectiveItems);
+    const BriefcaseRule s_Rule = s_Build.rule;
+    const size_t s_WithSize = s_Build.withSize;
+    const size_t s_Spawnable = s_Build.spawnable;
+    fr::LoadoutInput& s_Input = s_Build.input;
 
-    for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems"}) {
-        for (const fr::Guid& s_Id : s_List(s_Key)) {
-            const auto s_It = s_Map.find(s_Id);
-            if (s_It != s_Map.end() && s_It->second->itemSize[0])
-                ++s_WithSize;
-        }
-    }
-
-    s_Rule.itemSize = s_WithSize > 0;
-
-    fr::LoadoutInput s_Input;
-
-    for (const fr::Guid& s_Id : s_List("InventoryItems"))
-        s_Input.carried.push_back(MakeItem(s_Id, fr::LoadoutSource::Persistent, s_Map, s_Rule));
-    for (const fr::Guid& s_Id : s_List("PersistentItems"))
-        s_Input.owned.push_back(MakeItem(s_Id, fr::LoadoutSource::Persistent, s_Map, s_Rule));
-    for (const fr::Guid& s_Id : s_List("TransientItems"))
-        s_Input.owned.push_back(MakeItem(s_Id, fr::LoadoutSource::Transient, s_Map, s_Rule));
-
-    // The safehouse pickups (grapes, a banana) for Make Target Slip: never
-    // owned, so spawned; always pocketed, at their fixed cost (fr::kSpawnedItems).
-    size_t s_Spawnable = 0;
-    for (const fr::SpawnedItem& s_Spawned : fr::kSpawnedItems) {
-        const fr::LoadoutItem s_Item =
-            MakeItem(*fr::ParseGuid(s_Spawned.id), fr::LoadoutSource::Spawned, s_Map, s_Rule);
-        if (!s_Item.known) {
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout plan: spawnable {} ({}) is not in pro.repo; Make Target Slip goes without it",
-                  s_Spawned.name, s_Spawned.id);
-            continue;
-        }
-        s_Input.owned.push_back(s_Item);
-        s_Input.owned.back().briefcase = false;
-        ++s_Spawnable;
-    }
-
-    s_Input.totalSlots = s_State.slotsTotal.value_or(0);
-    s_Input.reportedUsed = s_State.slotsUsed;
-    s_Input.prestige = s_State.Int("OptinPayoutObjective");
-    s_Input.seed = p_Seed ? p_Seed->seed : 0;
-    s_Input.scene = m_Scene;
-    s_Input.startCount = s_State.Int("CPD_CampaignStep").value_or(0);
-    // random_loadout_holsterable_only off: a briefcase item (at most one) is delivered
-    // inside an ICA Briefcase through the game's purchase path; on, no rule
-    // picks one (a need only briefcase items meet is skipped and noted).
-    s_Input.briefcaseItems = m_Briefcase;
-    s_Input.lockpickFirst = m_LockpickFirst;
-    s_Input.objectiveItems = m_ObjectiveItems;
+    for (const auto& [s_Name, s_Id] : s_Build.lost)
+        LogTo(fr::LogTopic::Loadout,
+              "loadout plan: spawnable {} ({}) is not in pro.repo; Make Target Slip goes without it", s_Name, s_Id);
 
     for (const fr::LoadoutItem& s_Item : s_Input.carried) {
         m_Names[s_Item.id] = s_Item.name;
@@ -1299,11 +1421,9 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
                                      !s_Req || !*s_Req          ? std::string()
                                      : s_Pay != p_Payouts.end() ? fmt::format(" (pays {})", s_Pay->second)
                                                                 : std::string(" (payout unknown)"));
-            if (s_Req && *s_Req) {
-                s_Input.clientReqs.push_back(*s_Req);
-                if (s_Pay != p_Payouts.end())
-                    s_Input.clientReqPayouts.emplace(*s_Req, s_Pay->second);
-            }
+            // (BuildPlanInput listed the requirement itself.)
+            if (s_Req && *s_Req && s_Pay != p_Payouts.end())
+                s_Input.clientReqPayouts.emplace(*s_Req, s_Pay->second);
         }
 
         // Where the payouts come from: the payout table as this scene's start
@@ -1334,12 +1454,12 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         m_Scene, p_When, s_Input.seed, p_Seed ? fr::SeedSourceName(p_Seed->source) : "no seed", s_Input.startCount,
         s_Plan.total, s_Plan.usedBefore, s_Plan.computedUsed,
         s_Input.reportedUsed ? fmt::format("{}", *s_Input.reportedUsed) : std::string("not seen"),
-        s_Rule.itemSize ? fmt::format("pro.repo HolsterAbility eHolsterTemporarilyOnly or eCanNotBeHolstered (not "
-                                      "pocketable; any other HolsterAbility is pocketable whatever the ItemSize), "
+        s_Rule.itemSize ? fmt::format("pro.repo HolsterAbility other than eHolsteringAllowed or eUndecided (not "
+                                      "pocketable; those two are pocketable whatever the ItemSize), "
                                       "or, without a HolsterAbility, ItemSize containing \"large\" ({} of the "
                                       "player's items have one)",
                                       s_WithSize)
-                        : std::string("pro.repo HolsterAbility eHolsterTemporarilyOnly or eCanNotBeHolstered, else a "
+                        : std::string("pro.repo HolsterAbility other than eHolsteringAllowed or eUndecided, else a "
                                       "GUESS: sniper rifle, assault rifle and shotgun icons (no ItemSize key)"),
         s_Input.prestige ? fmt::format("{} {}", *s_Input.prestige, fr::PrestigeName(*s_Input.prestige))
                          : std::string("not seen"),
@@ -1348,6 +1468,19 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
 
     for (const fr::LoadoutItem& s_Item : s_Input.carried)
         LogTo(fr::LogTopic::Loadout, "loadout plan: packed: {}", ItemText(s_Item));
+
+    // Every owned item whose HolsterAbility is eUndecided, named, so one load confirms they all fit a pocket.
+    std::string s_Undecided;
+    size_t s_UndecidedCount = 0;
+    for (const fr::LoadoutItem& s_Item : s_Input.owned) {
+        if (s_Item.holster != "eUndecided")
+            continue;
+        ++s_UndecidedCount;
+        s_Undecided +=
+            fmt::format("{}{} \"{}\"", s_Undecided.empty() ? "" : ", ", fr::FormatGuid(s_Item.id), s_Item.name);
+    }
+    LogTo(fr::LogTopic::Loadout, "loadout plan: HolsterAbility eUndecided, treated as holsterable: {} owned: {}",
+          s_UndecidedCount, s_Undecided.empty() ? std::string("none") : s_Undecided);
 
     for (const std::string& s_Note : s_Plan.notes)
         LogTo(fr::LogTopic::Loadout, "loadout plan: {}", s_Note);
@@ -1389,6 +1522,30 @@ void RandomLoadout::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
 void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) {
     std::lock_guard s_Lock(m_Mutex);
 
+    // The safehouse: the hand-out guard only.
+    if (m_Safehouse) {
+        const char* s_Stage = p_Stage == ESceneLoadingStage::eLoading_SceneAllocated   ? "eLoading_SceneAllocated"
+                              : p_Stage == ESceneLoadingStage::eLoading_SceneStarted   ? "eLoading_SceneStarted"
+                              : p_Stage == ESceneLoadingStage::eLoading_SceneActivated ? "eLoading_SceneActivated"
+                              : p_Stage == ESceneLoadingStage::eLoading_ScenePlaying   ? "eLoading_ScenePlaying"
+                                                                                       : nullptr;
+        if (!s_Stage)
+            return;
+
+        if (p_Context && !m_InventoryList.load(std::memory_order_relaxed))
+            HandoutFindList(p_Context, s_Stage);
+
+        if (m_InventoryList.load(std::memory_order_relaxed)) {
+            HandoutCheck(s_Stage);
+            HandoutRemove(s_Stage);
+        }
+
+        if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying)
+            m_ScenePlaying = true;
+
+        return;
+    }
+
     if (!m_Mission)
         return;
 
@@ -1404,6 +1561,12 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
     if (p_Context && !m_EntitiesFound)
         FindEntities(p_Context, s_StageName);
+
+    // The hand-out guard: unentitled saved ids out of "Inventory items" before (and while) it hands them out.
+    if (m_InventoryList.load(std::memory_order_relaxed)) {
+        HandoutCheck(s_StageName);
+        HandoutRemove(s_StageName);
+    }
 
     // The plan the scene load prepared, now that the payout table was written
     // (MercesPayouts runs before this at eLoading_SceneStarted). A later stage
@@ -1524,6 +1687,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
           m_FlowEntities[kFlowPurchased] && m_FlowEntities[kFlowBriefcase]
               ? ""
               : "; a briefcase item cannot be delivered in this scene (it stays owned)");
+    LocateSuitcaseValue(p_Stage);
 }
 
 std::optional<int32_t> RandomLoadout::LiveOptinObjective() {
@@ -1564,6 +1728,8 @@ void RandomLoadout::OnSceneClear() noexcept {
         m_PickupBriefcase.NewMission();
         m_PickupBriefcasePending.clear();
         m_InventoryList.store(nullptr, std::memory_order_release);
+        m_GameflowPoll.store(nullptr, std::memory_order_release);
+        m_GameflowIndex.store(nullptr, std::memory_order_release);
         m_FlowOn.store(false, std::memory_order_release);
         for (auto& s_Watch : m_FlowWatch)
             s_Watch.store(nullptr, std::memory_order_release);
@@ -1705,6 +1871,7 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
 
             const fr::Guid s_Id = *s_Read;
             ++m_Emitted;
+            HandoutEmitted(s_Id);
 
             if (s_Log)
                 LogTo(fr::LogTopic::Loadout, "loadout pin: \"Inventory items\" OnRepositoryId #{} {} \"{}\"{}",
@@ -1713,6 +1880,7 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
         }
 
         m_IterationDone = true;
+        HandoutDone(p_PinId == fr::kPinOnDone);
 
         if (s_Log)
             LogTo(fr::LogTopic::Loadout,
@@ -1896,7 +2064,7 @@ void RandomLoadout::PickupLateBuild() {
 }
 
 std::optional<fr::NpcLabelReply> RandomLoadout::NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys,
-                                                              bool p_NewWalk) {
+                                                              bool p_All, bool p_NewWalk) {
     std::lock_guard s_Lock(m_Mutex);
     PickupLateBuild();
 
@@ -1910,7 +2078,7 @@ std::optional<fr::NpcLabelReply> RandomLoadout::NpcLabelLines(std::span<const fr
     ResolveGameNames(p_Items);
 
     fr::NpcLabelReply s_Reply;
-    s_Reply.label = fr::JudgeNpcItemsCarrying(m_Pickup, p_Items, *m_LabelCarried, p_Keys);
+    s_Reply.label = fr::JudgeNpcItemsCarrying(m_Pickup, p_Items, *m_LabelCarried, p_Keys, p_All);
     s_Reply.repoItems = m_Pickup.ItemCount();
     s_Reply.ownedIds = m_Pickup.OwnedIdCount();
     s_Reply.carried = m_LabelCarried->ids.size();
@@ -2269,6 +2437,11 @@ void RandomLoadout::GrantCensus(const char* p_When, const std::vector<RepoLoadou
 
         m_LockpickIds.insert(s_Entry.guid);
         m_LockpickNames[s_Entry.guid] = s_Entry.commonName[0] ? s_Entry.commonName : s_Entry.title;
+
+        // The other lockpick-like items are counted in the line below.
+        if (s_Entry.guid != m_GrantId)
+            continue;
+
         LogTo(fr::LogTopic::Loadout,
               "loadout lockpick grant: {}: lockpick-like item {} \"{}\" / \"{}\": type {}, traits [{}], rarity {}, "
               "capacity {}; {}{}",
@@ -2276,7 +2449,7 @@ void RandomLoadout::GrantCensus(const char* p_When, const std::vector<RepoLoadou
               s_Entry.itemType[0] ? s_Entry.itemType : "-", s_Entry.traits,
               s_Entry.hasRarity ? fmt::format("{}", s_Entry.rarity) : "-",
               s_Entry.hasCapacity ? fmt::format("{}", s_Entry.capacity) : "-", s_Owned(s_Entry.guid),
-              s_Entry.guid == m_GrantId ? " (THE GIVEN ITEM)" : "");
+              " (THE GIVEN ITEM)");
     }
 
     LogTo(fr::LogTopic::Loadout,
@@ -2487,8 +2660,10 @@ void RandomLoadout::GrantConfirm(bool p_Final) {
 }
 
 // The exit (EvergreenExitTriggered): the given ids that must not be saved
-// (the slow lockpick's and the item grants') get the exit's RemoveRepositoryId
-// rounds, unless 47 has one of his own with that id.
+// (the slow lockpick's) get the exit's RemoveRepositoryId rounds, unless 47
+// has one of his own with that id. The item grants' items need none: none of
+// them has a rarity, and the game drops every such item before the safehouse
+// (core/ItemGrants.h).
 void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName) {
     if (!m_Mission || m_Exit.on || m_Exit.done)
         return;
@@ -2497,11 +2672,12 @@ void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_Eve
 
     if (m_Grant.created > 0 && fr::LockpickGrantGuardsSave(m_GrantMode))
         s_Given.emplace_back(m_GrantId, "the given lockpick");
-    for (const fr::GrantItem s_Item : fr::kGrantItems) {
-        const ItemGrantJob& s_Job = m_Items.items[fr::GrantItemIndex(s_Item)];
-        if (s_Job.created > 0)
-            s_Given.emplace_back(s_Job.id, fr::GrantItemName(s_Item));
-    }
+
+    // The hand-out guard: an item of a pack the player is not entitled to must not be saved either (the next
+    // hand-out would stall on it), whoever owns the copy.
+    const std::vector<std::pair<fr::Guid, std::string>> s_Unentitled = ExitUnentitled();
+    const size_t s_GrantCount = s_Given.size();
+    s_Given.insert(s_Given.end(), s_Unentitled.begin(), s_Unentitled.end());
 
     if (s_Given.empty())
         return;
@@ -2510,7 +2686,26 @@ void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_Eve
     std::string s_Sent;
     m_Exit.ids.clear();
 
-    for (const auto& [s_Id, s_What] : s_Given) {
+    for (size_t i = 0; i < s_Given.size(); ++i) {
+        const auto& [s_Id, s_What] = s_Given[i];
+
+        if (i >= s_GrantCount) {
+            if (!s_ListFound) {
+                Log("loadout hand-out exit (#{} {}): {} ({}) NOT removed: the \"Inventory items\" entity was not found",
+                    p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What);
+                continue;
+            }
+
+            if (std::find(m_Exit.ids.begin(), m_Exit.ids.end(), s_Id) != m_Exit.ids.end())
+                continue;
+
+            Log("loadout hand-out exit (#{} {}): removing {} ({}) from \"Inventory items\" until the mission's CpdSet",
+                p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What);
+            m_Exit.ids.push_back(s_Id);
+            s_Sent += fmt::format("{}{} ({})", s_Sent.empty() ? "" : ", ", fr::FormatGuid(s_Id), s_What);
+            continue;
+        }
+
         const size_t s_Own = m_Ledger.Own(s_Id);
 
         if (s_Own > 0 || !s_ListFound) {
@@ -2583,6 +2778,357 @@ void RandomLoadout::GrantExitTick(double p_Seconds) {
     }
 }
 
+// --- the hand-out guard (see RandomLoadout.h) ------------------------------------------------------------------
+
+// The safehouse: "Inventory items", and the hand-out route's "Poll gameflow index" and CPD_GameflowIndex
+// (core/HandoutRoute.h). The mission finds the list with the briefcase path (FindEntities).
+void RandomLoadout::HandoutFindList(ZEntitySceneContext* p_Context, const char* p_Stage) {
+    const std::array<uint64_t, 3> s_Ids {kInventoryItemsId, fr::kGameflowPollId, fr::kGameflowIndexId};
+    std::vector<ZEntityType**> s_Found;
+    const std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
+
+    if (!s_Why.empty() || s_Found.size() < s_Ids.size() || !s_Found[0]) {
+        LogTo(fr::LogTopic::Loadout,
+              "loadout hand-out: {}: \"Inventory items\" not found ({}); tried again at the next "
+              "stage",
+              p_Stage, s_Why.empty() ? std::string("not in evergreen_setup") : s_Why);
+        return;
+    }
+
+    m_InventoryList.store(s_Found[0], std::memory_order_release);
+    LogTo(fr::LogTopic::Loadout, "loadout hand-out: {}: \"Inventory items\" {:016x} found; its hand-out is watched",
+          p_Stage, kInventoryItemsId);
+
+    // The route: both or neither (the poll's PollTrue is only judged with the index readable).
+    if (!s_Found[1] || !s_Found[2]) {
+        LogTo(fr::LogTopic::Loadout,
+              "loadout hand-out route: {}: \"Poll gameflow index\" {:016x} {}, CPD_GameflowIndex {:016x} {}; the "
+              "game's route is not watched this scene",
+              p_Stage, fr::kGameflowPollId, s_Found[1] ? "found" : "not found", fr::kGameflowIndexId,
+              s_Found[2] ? "found" : "not found");
+        return;
+    }
+
+    m_GameflowIndex.store(s_Found[2], std::memory_order_release);
+    m_GameflowPoll.store(s_Found[1], std::memory_order_release);
+    LogTo(fr::LogTopic::Loadout,
+          "loadout hand-out route: {}: \"Poll gameflow index\" {:016x} and CPD_GameflowIndex {:016x} found; its "
+          "PollTrue is watched",
+          p_Stage, fr::kGameflowPollId, fr::kGameflowIndexId);
+}
+
+// The SignalOutputPin detour: the poll's PollTrue in the safehouse. Judged (and logged) under the lock; PollFalse is
+// sent after it is released, so the item's normal path runs without this class's lock held.
+bool RandomLoadout::OnRoutePin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+    ZEntityType** const s_Poll = m_GameflowPoll.load(std::memory_order_relaxed);
+
+    if (!s_Poll || p_Entity.m_pObj != s_Poll || p_PinId != fr::kPinPollTrue)
+        return false;
+
+    bool s_ToHero = false;
+    Contained(kTag, "hand-out route", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        s_ToHero = HandoutRouteToHero();
+    });
+
+    if (!s_ToHero)
+        return false;
+
+    const VoidSignal s_False {s_Poll, fr::kPinPollFalse};
+
+    if (const DWORD s_Code = SafeSignalVoidOutput(&s_False)) {
+        // The game's own PollTrue goes on (the item takes the game's path, as without the fix).
+        Contained(kTag, "hand-out route fault", [&] {
+            LogError("loadout hand-out route: PollFalse on \"Poll gameflow index\" faulted: {}; the game's PollTrue "
+                     "goes on",
+                     FaultText(s_Code));
+        });
+        return false;
+    }
+
+    return true;
+}
+
+// Under the lock: whether this PollTrue goes to 47 instead (fr::JudgeHandoutRoute on CPD_GameflowIndex now).
+bool RandomLoadout::HandoutRouteToHero() {
+    if (!m_Safehouse)
+        return false;
+
+    std::optional<int32_t> s_Index;
+    std::string s_Why;
+
+    if (ZEntityType** const s_Entity = m_GameflowIndex.load(std::memory_order_relaxed)) {
+        const RawRead32 s_Read = ReadPropertyRaw32(ZEntityRef(s_Entity), "m_nValue");
+
+        switch (s_Read.status) {
+            case RawRead32::Status::Ok: s_Index = std::bit_cast<int32_t>(s_Read.bits); break;
+            case RawRead32::Status::Missing: s_Why = "no m_nValue"; break;
+            case RawRead32::Status::NotRaw:
+                s_Why = fmt::format("m_nValue has a getter or engine type size {}", s_Read.typeSize);
+                break;
+            case RawRead32::Status::Fault: s_Why = fmt::format("m_nValue {}", FaultText(s_Read.faultCode)); break;
+        }
+    }
+    else {
+        s_Why = "not found";
+    }
+
+    const std::string s_IndexText = s_Index ? fr::DescribeGameflowIndex(*s_Index) : "not readable (" + s_Why + ")";
+
+    if (fr::JudgeHandoutRoute(s_Index) == fr::HandoutRoute::Keep) {
+        if (++m_RouteKept <= kMaxRouteLines)
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout hand-out route: \"Poll gameflow index\" PollTrue #{} with CPD_GameflowIndex {}: left to "
+                  "the game (the item does not go to 47)",
+                  m_RouteKept, s_IndexText);
+        return false;
+    }
+
+    if (++m_RouteSent == 1)
+        Log("loadout hand-out: the safehouse was last left by the menu (gameflow index {}), so the game would keep "
+            "47's saved items from him; the mod hands them to him the normal way",
+            s_IndexText);
+
+    if (m_RouteSent <= kMaxRouteLines)
+        LogTo(fr::LogTopic::Loadout,
+              "loadout hand-out route: \"Poll gameflow index\" PollTrue #{} blocked, PollFalse sent (the item goes to "
+              "47)",
+              m_RouteSent);
+    return true;
+}
+
+// "7638f4e3-... "(Gadget) Rockstar_Pyro" (H3_VANITY_EG06, not entitled)".
+std::string RandomLoadout::HandoutItemText(const fr::Guid& p_Id) {
+    const std::string s_Pack = Entitlements().EntitlementOf(p_Id);
+    return fmt::format("{} \"{}\" ({})", fr::FormatGuid(p_Id), NameOf(p_Id),
+                       s_Pack.empty() ? std::string("base game")
+                                      : fmt::format("{}, {}", s_Pack, fr::EntitledName(Entitlements().Of(s_Pack))));
+}
+
+// Once per scene, at the first stage with the list found: the saved InventoryItems the hand-out will give (the
+// safehouse: the live state; a mission: the departure snapshot) against the entitlement book.
+void RandomLoadout::HandoutCheck(const char* p_Stage) {
+    if (m_HandoutChecked)
+        return;
+
+    m_HandoutChecked = true;
+    const fr::LoadoutState& s_State = m_Mission && m_Departure ? *m_Departure : m_Live;
+    const std::vector<fr::Guid>* s_List = s_State.List("InventoryItems");
+    const std::vector<fr::Guid>* s_Wall = s_State.List("PersistentItems");
+    const std::vector<fr::Guid> s_Ids = s_List ? *s_List : std::vector<fr::Guid> {};
+    const std::vector<fr::Guid> s_WallIds = s_Wall ? *s_Wall : std::vector<fr::Guid> {};
+    const fr::EntitlementBook s_Book = Entitlements().Book();
+    const std::vector<fr::HandoutCheck> s_Checks =
+        fr::CheckHandoutIds(s_Ids, Entitlements().ItemEntitlements(), s_Book, s_WallIds);
+    m_HandoutRemove = fr::HandoutRemovals(s_Checks);
+
+    std::string s_Text;
+
+    for (const fr::HandoutCheck& s_Check : s_Checks) {
+        s_Text += fmt::format("{}{}", s_Text.empty() ? "" : ", ", HandoutItemText(s_Check.id));
+
+        if (s_Check.removal == fr::HandoutRemoval::OnWall)
+            s_Text += " (on the gear wall: kept)";
+    }
+
+    LogTo(fr::LogTopic::Loadout,
+          "loadout hand-out: {}: the saved InventoryItems ({}{}): {}; entitlement book: {}; {} to remove", p_Stage,
+          s_Ids.size(), s_List ? "" : ", none known", s_Text.empty() ? std::string("none") : s_Text,
+          fr::DescribeEntitlementBook(s_Book), m_HandoutRemove.size());
+}
+
+// A RemoveRepositoryId of each unentitled id on "Inventory items" (each loading stage, and when the list handed
+// one out); a remove of an id it does not hold does nothing.
+void RandomLoadout::HandoutRemove(const char* p_Why) {
+    ZEntityType** const s_List = m_InventoryList.load(std::memory_order_relaxed);
+
+    if (!s_List || m_HandoutRemove.empty())
+        return;
+
+    ++m_HandoutSends;
+
+    for (const fr::Guid& s_Id : m_HandoutRemove) {
+        const RepoIdSignal s_Remove {s_List, fr::kPinRemoveRepositoryId, s_Id};
+        m_OwnListSignal.store(true, std::memory_order_release);
+        const DWORD s_Code = SafeSignalRepoId(&s_Remove);
+        m_OwnListSignal.store(false, std::memory_order_release);
+
+        if (s_Code)
+            LogError("loadout hand-out: RemoveRepositoryId {} on \"Inventory items\" ({}) faulted: {}",
+                     fr::FormatGuid(s_Id), p_Why, FaultText(s_Code));
+        else if (m_HandoutLogged.insert(s_Id).second)
+            Log("loadout hand-out: removing {} from \"Inventory items\" ({}): the player is not entitled to its pack",
+                HandoutItemText(s_Id), p_Why);
+        else
+            LogTo(fr::LogTopic::Loadout, "loadout hand-out: RemoveRepositoryId {} on \"Inventory items\" again ({})",
+                  fr::FormatGuid(s_Id), p_Why);
+    }
+}
+
+void RandomLoadout::HandoutEmitted(const fr::Guid& p_Id) {
+    if (m_Handout.emitted() == 0)
+        m_HandoutSlotsBefore = m_SceneSlotsUsed;
+
+    m_Handout.Emitted(p_Id);
+    const std::string s_Pack = Entitlements().EntitlementOf(p_Id);
+    const fr::Entitled s_Entitled = Entitlements().Of(s_Pack);
+    LogTo(fr::LogTopic::Loadout, "loadout hand-out: \"Inventory items\" handed out #{} {}", m_Handout.emitted(),
+          HandoutItemText(p_Id));
+
+    // Handed out although unentitled (the stage removals came too late, or the book learned it since): removed at
+    // the next frame, so the save drops it.
+    if (s_Entitled == fr::Entitled::No) {
+        if (std::find(m_HandoutRemove.begin(), m_HandoutRemove.end(), p_Id) == m_HandoutRemove.end())
+            m_HandoutRemove.push_back(p_Id);
+        m_HandoutRemoveNow = true;
+    }
+}
+
+void RandomLoadout::HandoutDone(bool p_OnDone) {
+    if (!p_OnDone && m_Handout.emitted() > 0)
+        return; // NoValue after ids: not the end
+
+    m_Handout.Done();
+    m_HandoutDoneFor = 0;
+    LogTo(fr::LogTopic::Loadout,
+          "loadout hand-out: \"Inventory items\" {}: {} (ItemPickedUp is not always sent; the summary in {:.0f} s "
+          "checks GearSlotsUsed)",
+          p_OnDone ? "OnDone" : "NoValue", fr::DescribeHandout(m_Handout), kHandoutSummarySeconds);
+}
+
+// ItemPickedUp: a handed-out id landed in 47's inventory; in a mission, also the exit's list of pickups.
+void RandomLoadout::HandoutLanded(uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+
+    if (!s_Id)
+        return;
+
+    if (m_Mission)
+        m_PickedThisScene.insert(*s_Id);
+
+    const std::vector<fr::Guid> s_Waiting = m_Handout.NotLanded();
+
+    if (std::find(s_Waiting.begin(), s_Waiting.end(), *s_Id) == s_Waiting.end() || m_HandoutSummary)
+        return;
+
+    m_Handout.Landed(*s_Id);
+    LogTo(fr::LogTopic::Loadout, "loadout hand-out: {} landed in 47's inventory (ItemPickedUp #{}); {}",
+          HandoutItemText(*s_Id), p_EventIndex, fr::DescribeHandout(m_Handout));
+}
+
+void RandomLoadout::HandoutTick(double p_Seconds) {
+    if (m_HandoutRemoveNow) {
+        m_HandoutRemoveNow = false;
+        HandoutRemove("handed out");
+    }
+
+    m_Handout.Advance(p_Seconds, m_ScenePlaying);
+
+    // The landing summary, a while after OnDone.
+    if (m_HandoutDoneFor >= 0 && !m_HandoutSummary) {
+        m_HandoutDoneFor += p_Seconds;
+
+        if (m_HandoutDoneFor >= kHandoutSummarySeconds) {
+            m_HandoutSummary = true;
+
+            // Arrival by GearSlotsUsed (the safehouse only: a mission does not track it); ItemPickedUp is detail.
+            std::vector<fr::HandoutItemArrival> s_Items;
+            for (size_t i = 0; i < m_Handout.emitted(); ++i) {
+                const fr::Guid& s_Id = m_Handout.ids()[i];
+                const auto s_Cost = m_HandoutCosts.find(s_Id);
+                s_Items.push_back({HandoutItemText(s_Id),
+                                   s_Cost == m_HandoutCosts.end() ? std::nullopt : std::optional {s_Cost->second},
+                                   m_Handout.IsLanded(i)});
+            }
+
+            // 47's pockets are empty in the safehouse until the hand-out fills them: no GearSlotsUsed before the
+            // first id means 0.
+            const fr::HandoutArrival s_Arrival = fr::JudgeHandoutArrival(s_Items, m_HandoutSlotsBefore.value_or(0),
+                                                                         m_Safehouse ? m_SceneSlotsUsed : std::nullopt);
+            LogTo(fr::LogTopic::Loadout, "loadout hand-out summary: {} handed out, {}; {}", m_Handout.emitted(),
+                  m_Handout.done() ? "OnDone" : "no OnDone", s_Arrival.text);
+        }
+    }
+
+    const std::optional<fr::Guid> s_Stalled = m_Handout.TakeStall();
+
+    if (!s_Stalled)
+        return;
+
+    const bool s_Landed = m_Handout.IsLanded(m_Handout.emitted() - 1);
+    std::string s_Rest;
+    const fr::LoadoutState& s_State = m_Mission && m_Departure ? *m_Departure : m_Live;
+    const std::vector<fr::Guid>* s_List = s_State.List("InventoryItems");
+    const std::vector<fr::Guid>* s_Wall = s_State.List("PersistentItems");
+
+    // The saved ids not handed out (each copy the hand-out gave counts once).
+    if (s_List) {
+        std::vector<fr::Guid> s_Given = m_Handout.ids();
+        for (const fr::Guid& s_Id : *s_List) {
+            const auto s_At = std::find(s_Given.begin(), s_Given.end(), s_Id);
+            if (s_At != s_Given.end())
+                s_Given.erase(s_At);
+            else
+                s_Rest += fmt::format("{}{}", s_Rest.empty() ? "" : ", ", HandoutItemText(s_Id));
+        }
+    }
+
+    Log("loadout hand-out: \"Inventory items\" STALLED: no OnDone and no id for {:.0f} s after #{} {}; {}; never "
+        "handed out: {}",
+        fr::kHandoutStallSeconds, m_Handout.emitted(), HandoutItemText(*s_Stalled), fr::DescribeHandout(m_Handout),
+        s_Rest.empty() ? std::string("none known") : s_Rest);
+
+    if (!s_Landed)
+        Log("loadout hand-out: {} was handed out but never landed in 47's inventory (no ItemPickedUp)",
+            HandoutItemText(*s_Stalled));
+
+    const std::string s_Pack = Entitlements().EntitlementOf(*s_Stalled);
+    const bool s_OnWall = s_Wall && std::find(s_Wall->begin(), s_Wall->end(), *s_Stalled) != s_Wall->end();
+
+    if (!fr::StallMeansUnentitled(s_Pack, s_Landed, s_OnWall, Entitlements().Book())) {
+        LogTo(fr::LogTopic::Loadout,
+              "loadout hand-out: the stalled id is not taken for an unentitled one ({}); nothing removed",
+              s_Pack.empty() ? "a base-game item"
+              : s_Landed     ? "it landed"
+              : s_OnWall     ? "it is on the gear wall"
+                             : "its pack is owned");
+        return;
+    }
+
+    Entitlements().Learn(s_Pack, false, fmt::format("the hand-out stalled on {}", fr::FormatGuid(*s_Stalled)));
+
+    if (std::find(m_HandoutRemove.begin(), m_HandoutRemove.end(), *s_Stalled) == m_HandoutRemove.end())
+        m_HandoutRemove.push_back(*s_Stalled);
+
+    HandoutRemove("the hand-out stalled on it");
+    Log("loadout hand-out: the items after it do not reach 47 in this load. The save still lists them, but leaving "
+        "this scene (by the menu or for a mission) saves only what 47 carries, so they are lost then");
+}
+
+// The exit: the ids 47 picked up this mission or packed that the book says he is not entitled to (never one on
+// the gear wall).
+std::vector<std::pair<fr::Guid, std::string>> RandomLoadout::ExitUnentitled() {
+    std::set<fr::Guid> s_Ids = m_PickedThisScene;
+    s_Ids.insert(m_Packed.begin(), m_Packed.end());
+    const std::vector<fr::Guid>* s_Wall = m_Live.List("PersistentItems");
+    std::vector<std::pair<fr::Guid, std::string>> s_Out;
+
+    for (const fr::Guid& s_Id : s_Ids) {
+        const std::string s_Pack = Entitlements().EntitlementOf(s_Id);
+
+        if (Entitlements().Of(s_Pack) != fr::Entitled::No)
+            continue;
+
+        if (s_Wall && std::find(s_Wall->begin(), s_Wall->end(), s_Id) != s_Wall->end())
+            continue;
+
+        s_Out.emplace_back(s_Id, fmt::format("\"{}\", not entitled to {}", NameOf(s_Id), s_Pack));
+    }
+
+    return s_Out;
+}
+
 // A mission CpdSet (the end-of-mission save): the given id must not be in InventoryItems.
 void RandomLoadout::GrantSaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
     fr::LoadoutState s_Own;
@@ -2607,7 +3153,7 @@ void RandomLoadout::GrantSaveCheck(uint32_t p_EventIndex, const std::string& p_J
           m_Grant.pushesBlocked, m_Grant.removesBlocked, m_Grant.unread, m_Exit.sends, m_Ledger.Own(m_GrantId));
 }
 
-// --- item grants (grant_makeshift_explosive, grant_lethal_poison, grant_coin) -------------
+// --- item grants (grant_makeshift_explosive, grant_lethal_poison, grant_coin, grant_fish) ---
 
 void RandomLoadout::ConfigureItemGrants(const std::array<bool, fr::kGrantItemCount>& p_On) {
     std::lock_guard s_Lock(m_Mutex);
@@ -2669,7 +3215,10 @@ void RandomLoadout::ItemGrantCensus(const char* p_When, const std::vector<RepoLo
             m_GrantKindNames[s_Entry.guid] = s_Entry.commonName[0] ? s_Entry.commonName : s_Entry.title;
             s_GivenFound[s_Index] = s_GivenFound[s_Index] || s_Given;
 
-            if (++s_Counts[s_Index] <= kMaxKindCensusLines)
+            ++s_Counts[s_Index];
+
+            // The kind's other items are counted in the per-kind line below.
+            if (s_Given)
                 LogTo(fr::LogTopic::Loadout,
                       "loadout item grant: {}: {} item {} \"{}\" / \"{}\": type {}, traits [{}], rarity {}, capacity "
                       "{}; {}{}",
@@ -2677,7 +3226,7 @@ void RandomLoadout::ItemGrantCensus(const char* p_When, const std::vector<RepoLo
                       s_Entry.commonName, s_Entry.itemType[0] ? s_Entry.itemType : "-", s_Entry.traits,
                       s_Entry.hasRarity ? fmt::format("{}", s_Entry.rarity) : "-",
                       s_Entry.hasCapacity ? fmt::format("{}", s_Entry.capacity) : "-", OwnedText(s_Entry.guid),
-                      s_Given ? " (THE GIVEN ITEM)" : "");
+                      " (THE GIVEN ITEM)");
             break;
         }
     }
@@ -2687,11 +3236,9 @@ void RandomLoadout::ItemGrantCensus(const char* p_When, const std::vector<RepoLo
 
         if (m_ItemGrantOn[s_Index])
             LogTo(fr::LogTopic::Loadout,
-                  "loadout item grant: {}: {}: {} items of {} pro.repo items count as 47's own {}{}; the given item {} "
+                  "loadout item grant: {}: {}: {} items of {} pro.repo items count as 47's own {}; the given item {} "
                   "\"{}\" is {}",
                   p_When, fr::GrantItemSetting(s_Item), s_Counts[s_Index], p_Entries->size(), fr::GrantKindName(s_Item),
-                  s_Counts[s_Index] > kMaxKindCensusLines ? fmt::format(" (the first {} logged)", kMaxKindCensusLines)
-                                                          : std::string(),
                   fr::FormatGuid(fr::GrantItemId(s_Item)), fr::GrantItemName(s_Item),
                   s_GivenFound[s_Index] ? "in pro.repo" : "NOT among pro.repo's items (CreateItem may fail)");
     }
@@ -2877,12 +3424,13 @@ void RandomLoadout::ItemGrantSaveCheck(uint32_t p_EventIndex, const std::string&
         LogTo(
             fr::LogTopic::Loadout,
             "loadout item grant save check (CpdSet #{}): {} \"{}\" in InventoryItems x{}: {} ({} pushes and {} removes "
-            "of it blocked on \"Inventory items\", {} exit RemoveRepositoryId rounds; 47 has {} of his own with this "
-            "id by the item events)",
+            "of it blocked on \"Inventory items\"; no exit removal, the game drops it before the safehouse; 47 has "
+            "{} of his own with this id by the item events)",
             p_EventIndex, fr::FormatGuid(s_Job.id), fr::GrantItemName(s_Item), s_Saved,
             s_Saved == 0 ? "OK: the given item is not saved"
-                         : "WRONG: SAVED, the player keeps it (or it is his own, picked up in the mission)",
-            s_Job.pushesBlocked, s_Job.removesBlocked, m_Exit.sends, m_Ledger.Own(s_Job.id));
+                         : "SAVED: the game should drop it before the safehouse (or it is his own, picked up in the "
+                           "mission)",
+            s_Job.pushesBlocked, s_Job.removesBlocked, m_Ledger.Own(s_Job.id));
     }
 }
 
@@ -3203,9 +3751,11 @@ bool RandomLoadout::Deliver() {
             // on a gurney, hiding, a start act): that ends it on the spot and
             // can leave him stuck in the furniture (fr::JudgeBlendHold). At the
             // delivery the limits are 0: not in one, or not readable, gives it
-            // at once.
+            // at once. Nor while the blend start's entry is under way: its
+            // signal goes frames before his blend state bit shows.
             const HeroStateRead s_State = ReadHeroState();
-            const fr::BlendHoldVerdict s_Hold = fr::JudgeBlendHold(s_State.mask, 0, 0, 0, 0);
+            const bool s_BlendEntry = m_BlendEntry && m_BlendEntry();
+            const fr::BlendHoldVerdict s_Hold = fr::JudgeBlendHold(s_State.mask, 0, 0, 0, 0, s_BlendEntry);
             const std::string s_StateText = HeroStateLogText(s_State.mask, s_State.movement);
 
             if (!fr::BlendHoldGives(s_Hold)) {
@@ -3213,13 +3763,15 @@ bool RandomLoadout::Deliver() {
                 m_Hold.plan = s_Index;
                 m_Hold.lastMask = s_State.mask;
                 m_Hold.lastMove = s_State.movement;
-                s_Planned.skipNote = "held while 47 is in a blend spot or an act";
+                m_Hold.lastEntry = s_BlendEntry;
+                s_Planned.skipNote = s_BlendEntry ? "held while the blend start puts 47 into a blend spot"
+                                                  : "held while 47 is in a blend spot or an act";
                 LogTo(fr::LogTopic::Loadout,
                       "loadout briefcase: {} \"{}\" (BRIEFCASE item): held back: {} ({}; holding on {}). The "
                       "briefcase would go into his hands, and that ends a blend or an act (lying on a gurney, hiding, "
                       "a start "
-                      "act) on the spot and can leave him stuck in the furniture. It is given once none of those is on "
-                      "for "
+                      "act) on the spot and can leave him stuck in the furniture. It is given once the blend start's "
+                      "entry (if any) is over and none of those is on for "
                       "{:.1f} s (or once his state has been unreadable for {:.0f} s); \"loadout briefcase:\" lines",
                       fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BlendHoldVerdictName(s_Hold), s_StateText,
                       fr::HeroStateText(fr::kBlendHoldStates), fr::kBlendClearSeconds, fr::kBlendUnreadSeconds);
@@ -3283,6 +3835,232 @@ void RandomLoadout::LendRequested() {
     }
     if (s_Lent)
         SaveState("wall loans");
+}
+
+// --- the blend start's reads -------------------------------------------------------
+
+std::string RandomLoadout::BlendHeroState(std::optional<uint64_t>* p_Mask) noexcept {
+    std::string s_Text = "not read";
+    p_Mask->reset();
+
+    Contained(kTag, "blend probe state read", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        const HeroStateRead s_State = ReadHeroState();
+        *p_Mask = s_State.mask;
+        s_Text = HeroStateLogText(s_State.mask, s_State.movement) +
+                 (s_State.why.empty() ? std::string() : "; " + s_State.why);
+    });
+
+    return s_Text;
+}
+
+std::string RandomLoadout::ProbeInventory() noexcept {
+    std::string s_Text = "not read";
+
+    Contained(kTag, "blend probe inventory read", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        std::string s_Ledger;
+
+        for (const fr::Guid& s_Id : m_Ledger.Carried())
+            s_Ledger += fmt::format("{}{} \"{}\"", s_Ledger.empty() ? "" : "; ", fr::FormatGuid(s_Id), NameOf(s_Id));
+
+        // Never resolved here: a resolve that comes too early would stay failed for the loadout's delivery.
+        WorldScan s_Scan;
+
+        if (m_WorldResolved)
+            s_Scan = ScanWorld();
+        else
+            s_Scan.why = "not looked up yet (the loadout does it at its delivery)";
+
+        std::string s_World;
+        size_t s_Owned = 0;
+
+        if (s_Scan.ok) {
+            for (const WorldItem& s_Item : s_Scan.items) {
+                if (s_Item.owner != s_Scan.hero)
+                    continue;
+
+                ++s_Owned;
+                s_World +=
+                    fmt::format("{}{}", s_World.empty() ? "" : "; ",
+                                s_Item.hasId ? fmt::format("{} \"{}\"", fr::FormatGuid(s_Item.id), NameOf(s_Item.id))
+                                             : std::string("<no id>"));
+            }
+        }
+
+        std::string s_Briefcase;
+
+        for (size_t i = 0; i < m_Plan.size(); ++i) {
+            const Planned& s_Planned = m_Plan[i];
+
+            if (!s_Planned.briefcase)
+                continue;
+
+            s_Briefcase += fmt::format(
+                "{}{} \"{}\": {}{}", s_Briefcase.empty() ? "" : "; ", fr::FormatGuid(s_Planned.id), s_Planned.name,
+                m_Hold.plan == i      ? fmt::format("held for {:.1f} s (47 in a blend spot or an act)", m_Hold.seconds)
+                : s_Planned.confirmed ? "confirmed (" + s_Planned.confirmedBy + ")"
+                : s_Planned.requested ? std::string("requested, not confirmed")
+                                      : std::string("not requested yet"),
+                s_Planned.skipNote.empty() ? std::string() : " (" + s_Planned.skipNote + ")");
+        }
+
+        s_Text = fmt::format("item ledger [{}]; world inventory: {}; briefcase items: {}", s_Ledger,
+                             s_Scan.ok ? fmt::format("47 owns {} [{}]", s_Owned, s_World)
+                                       : "not scanned (" + s_Scan.why + ")",
+                             s_Briefcase.empty() ? std::string("none planned") : s_Briefcase);
+    });
+
+    return s_Text;
+}
+
+// The game's "Hero Holding Suitcase" condition: its m_bValue, when its class
+// stores one, is read raw (as the blend start reads a ValueBool's); else only its
+// pins and the item events answer BlendBriefcase.
+void RandomLoadout::LocateSuitcaseValue(const char* p_Stage) {
+    ZEntityType** const s_Entity = m_FlowEntities[kFlowHeroSuitcase];
+    m_SuitcaseValueAt = 0;
+
+    if (!s_Entity) {
+        m_SuitcaseValueWhy = "\"Hero Holding Suitcase\" not found";
+        return;
+    }
+
+    const PropertyLocation s_Location = LocateProperty(s_Entity, "m_bValue");
+
+    switch (s_Location.status) {
+        case PropertyLocation::Status::Ok:
+            if (s_Location.typeSize == 1)
+                m_SuitcaseValueAt = s_Location.address;
+            else
+                m_SuitcaseValueWhy = fmt::format("its m_bValue is {} bytes, not a bool", s_Location.typeSize);
+            break;
+        case PropertyLocation::Status::Missing: m_SuitcaseValueWhy = "its class has no m_bValue"; break;
+        case PropertyLocation::Status::HasGetter: m_SuitcaseValueWhy = "its m_bValue has a getter"; break;
+        case PropertyLocation::Status::Fault:
+            m_SuitcaseValueWhy = "locating its m_bValue faulted: " + FaultText(s_Location.faultCode);
+            break;
+    }
+
+    std::string s_Class;
+    uint64_t s_Id = 0;
+    ReadEntityClassName(s_Entity, s_Class, &s_Id);
+    LogTo(fr::LogTopic::Loadout,
+          "loadout briefcase: {}: \"Hero Holding Suitcase\" {:016x} ({}): m_bValue {}; whether 47 holds a briefcase is "
+          "read from {}its OnTrue / OnFalse pins and the ICA Briefcase's item events",
+          p_Stage, kFlowEntities[kFlowHeroSuitcase].id, s_Class.empty() ? "?" : s_Class,
+          m_SuitcaseValueAt ? fmt::format("at 0x{:X}", m_SuitcaseValueAt) : "NOT read: " + m_SuitcaseValueWhy,
+          m_SuitcaseValueAt ? "it, " : "");
+}
+
+fr::HeroBriefcaseVerdict RandomLoadout::BlendBriefcase() noexcept {
+    fr::HeroBriefcaseVerdict s_Verdict;
+    s_Verdict.why = "not read";
+
+    Contained(kTag, "blend probe briefcase read", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        fr::HeroBriefcaseFacts s_Facts;
+        s_Facts.conditionFound = m_FlowEntities[kFlowHeroSuitcase] != nullptr;
+        s_Facts.conditionPin = m_SuitcasePin;
+
+        if (m_SuitcaseValueAt) {
+            uint8_t s_Byte = 0;
+            if (!ReadEngineBytes(m_SuitcaseValueAt, &s_Byte, 1))
+                s_Facts.conditionValue = s_Byte != 0;
+        }
+
+        static const fr::Guid s_Briefcase = *fr::ParseGuid(fr::kIcaBriefcaseId);
+        s_Facts.ledgerBriefcases = m_Ledger.Own(s_Briefcase) + m_Ledger.Given(s_Briefcase);
+        s_Verdict = fr::JudgeHeroBriefcase(s_Facts);
+    });
+
+    return s_Verdict;
+}
+
+fr::BlendHandoutFacts RandomLoadout::BlendHandout() noexcept {
+    fr::BlendHandoutFacts s_Facts;
+    s_Facts.packed.reset(); // unknown unless read
+
+    Contained(kTag, "blend probe hand-out read", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        // The departure's InventoryItems (each copy: the hand-out gives each); no list: unknown.
+        const std::vector<fr::Guid>* s_List = m_Departure ? m_Departure->List("InventoryItems") : nullptr;
+
+        if (s_List)
+            s_Facts.packed = s_List->size();
+
+        s_Facts.handedOut = m_Handout.emitted();
+        s_Facts.stalled = m_Handout.stalled();
+
+        if (m_Handout.done() && m_HandoutDoneFor >= 0)
+            s_Facts.sinceDone = m_HandoutDoneFor;
+    });
+
+    return s_Facts;
+}
+
+// Before the spawn (eLoading_SceneAllocated): will 47 hold a briefcase at the start? The packed items by the
+// departure snapshot and the loadout's briefcase rule (the scan the scene load kept for the plan, else a fresh one).
+// The mod's own briefcase item does not count (the blend hold keeps it back while the blend start's entry is under way
+// and while 47 is blended); it is named for the log when the plan is made.
+fr::BriefcaseExpectation RandomLoadout::BlendBriefcaseExpected() noexcept {
+    fr::BriefcaseExpectation s_Out;
+    s_Out.why = "not read (the read faulted)";
+
+    Contained(kTag, "blend probe briefcase expectation", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        fr::BriefcaseExpectFacts s_Facts;
+        // The mod delivers a briefcase item only with a plan made or to come, holsterable-only off.
+        s_Facts.modDelivers = m_On && m_Briefcase && (m_PendingEntries || !m_Plan.empty());
+
+        std::vector<RepoLoadoutEntry> s_Scan;
+        const std::vector<RepoLoadoutEntry>* s_Entries = m_PendingEntries ? &*m_PendingEntries : nullptr;
+        std::string s_Why;
+
+        if (!m_Mission)
+            s_Facts.unread = "not a Freelancer mission load";
+        else if (!m_Departure || m_Departure->Empty())
+            s_Facts.unread = "no departure snapshot";
+        else if (!s_Entries) {
+            size_t s_Overflow = 0;
+            size_t s_Scanned = 0;
+
+            if (!m_Repo.Ready(s_Why))
+                s_Facts.unread = "pro.repo: " + s_Why;
+            else if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(s_Scan, &s_Overflow, &s_Scanned))
+                s_Facts.unread = "the pro.repo item scan faulted (" + FaultText(s_Code) + ")";
+            else
+                s_Entries = &s_Scan;
+        }
+
+        if (s_Entries) {
+            EntryMap s_Map;
+            for (const auto& s_Entry : *s_Entries)
+                s_Map.emplace(s_Entry.guid, &s_Entry);
+
+            const PlanInputBuild s_Build = BuildPlanInput(*m_Departure, s_Map, m_Scene, m_PendingSeed, m_Briefcase,
+                                                          m_LockpickFirst, m_ObjectiveItems);
+
+            for (const fr::LoadoutItem& s_Item : s_Build.input.carried) {
+                if (!s_Item.known)
+                    ++s_Facts.packedUnjudged;
+                else if (s_Item.briefcase)
+                    s_Facts.packedBriefcases.push_back(
+                        fmt::format("\"{}\" ({})", s_Item.name, fr::FormatGuid(s_Item.id)));
+            }
+
+            // The mod's own, for the log only (the blend hold keeps it out of the blend): its plan when made.
+            for (const Planned& s_Planned : m_Plan) {
+                if (s_Facts.modDelivers && s_Planned.briefcase && !s_Facts.modBriefcase)
+                    s_Facts.modBriefcase =
+                        fmt::format("\"{}\" ({}; planned)", s_Planned.name, fr::FormatGuid(s_Planned.id));
+            }
+        }
+
+        s_Out = fr::JudgeBriefcaseExpected(s_Facts);
+    });
+
+    return s_Out;
 }
 
 // --- the blend hold ----------------------------------------------------------------------
@@ -3411,13 +4189,26 @@ void RandomLoadout::HoldTick(double p_Seconds) {
     const HeroStateRead s_State = ReadHeroState();
     const bool s_Read = s_State.mask.has_value();
     const bool s_InBlend = s_Read && (*s_State.mask & fr::kBlendHoldStates);
-    m_Hold.unread = s_Read ? 0.0 : m_Hold.unread + p_Seconds;
-    m_Hold.clear = s_Read && !s_InBlend ? m_Hold.clear + p_Seconds : 0.0;
-    const fr::BlendHoldVerdict s_Verdict = fr::JudgeBlendHold(s_State.mask, m_Hold.clear, m_Hold.unread);
+    // The blend start's entry under way holds it whatever the bits say; the clear and unread counts start
+    // once it is over, so the usual rules then judge 47 afresh.
+    const bool s_BlendEntry = m_BlendEntry && m_BlendEntry();
+    m_Hold.unread = s_Read || s_BlendEntry ? 0.0 : m_Hold.unread + p_Seconds;
+    m_Hold.clear = s_Read && !s_InBlend && !s_BlendEntry ? m_Hold.clear + p_Seconds : 0.0;
+    const fr::BlendHoldVerdict s_Verdict = fr::JudgeBlendHold(
+        s_State.mask, m_Hold.clear, m_Hold.unread, fr::kBlendClearSeconds, fr::kBlendUnreadSeconds, s_BlendEntry);
 
     const size_t s_Index = *m_Hold.plan;
     Planned& s_Planned = m_Plan[s_Index];
     const std::string s_StateText = HeroStateLogText(s_State.mask, s_State.movement);
+
+    if (s_BlendEntry != m_Hold.lastEntry) {
+        m_Hold.lastEntry = s_BlendEntry;
+        LogTo(fr::LogTopic::Loadout,
+              "loadout briefcase: {} \"{}\": held {:.1f} s: the blend start's entry is {} "
+              "({}): {}",
+              fr::FormatGuid(s_Planned.id), s_Planned.name, m_Hold.seconds, s_BlendEntry ? "under way" : "over",
+              s_StateText, fr::BlendHoldVerdictName(s_Verdict));
+    }
 
     if (s_State.mask != m_Hold.lastMask || s_State.movement != m_Hold.lastMove) {
         m_Hold.lastMask = s_State.mask;
@@ -3561,7 +4352,7 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Eve
 
     if (s_Exit) {
         std::lock_guard s_Lock(m_Mutex);
-        // lockpick_grant and the item grants: the exit may now fill "Inventory items" with what 47 carries out.
+        // lockpick_grant and the hand-out guard: the exit may now fill "Inventory items" with what 47 carries out.
         GrantExitStart(p_EventIndex, s_EventName);
         // The lent gear wall items: back to the wall, not into the loadout (not on "...OrWounded" alone: a
         // wounded exit is not a carry-out).
@@ -3580,6 +4371,8 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Eve
     }
 
     if (s_ItemEvent) {
+        if (s_Picked)
+            HandoutLanded(p_EventIndex, s_Json);
         if (m_Mission)
             LedgerEvent(*s_ItemEvent, p_EventIndex, s_Json);
         if (s_Picked && m_Mission && !m_Plan.empty())
@@ -3599,6 +4392,9 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Eve
 
         const auto s_Value = fr::GearSlotsValue(s_Json);
         std::optional<int32_t>& s_Slot = s_Total ? m_Live.slotsTotal : m_Live.slotsUsed;
+
+        if (s_Used && s_Value)
+            m_SceneSlotsUsed = s_Value;
 
         if (s_Value && s_Slot != s_Value) {
             LogTo(fr::LogTopic::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Value,
@@ -3816,6 +4612,9 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
 void RandomLoadout::Tick(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         std::lock_guard s_Lock(m_Mutex);
+
+        if (m_Freelancer.load(std::memory_order_relaxed))
+            HandoutTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
 
         if (!m_Mission)
             return;
@@ -5032,6 +5831,19 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
 
 // An output pin of an entity on the briefcase path (or the packed items' path).
 void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef& p_Data) {
+    // The game's "47 holds a briefcase" condition: only its answer is kept (the blend start probe asks it).
+    if (p_Flow == kFlowHeroSuitcase) {
+        if (p_PinId != fr::kPinOnTrue && p_PinId != fr::kPinOnFalse)
+            return;
+
+        m_SuitcasePin = p_PinId == fr::kPinOnTrue;
+
+        if (m_SuitcasePinLines++ < kSuitcasePinLines)
+            LogTo(fr::LogTopic::Loadout, "loadout briefcase: \"Hero Holding Suitcase\".{}: 47 {} a briefcase",
+                  *m_SuitcasePin ? "OnTrue" : "OnFalse", *m_SuitcasePin ? "holds" : "no longer holds");
+        return;
+    }
+
     EntityPayloadOut s_Payload {};
     const DWORD s_Code = SafeEntityPayload(&p_Data, &s_Payload);
     const bool s_Watching = m_Job.step == BriefcaseJob::Step::Watch;

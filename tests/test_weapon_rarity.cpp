@@ -115,11 +115,11 @@ TEST_CASE("rarity counts are preserved and the keep share is in range") {
         const auto weapons = Weapons(60, {3, 7}); // two unsilenced pistols, both legendary
         const auto plan = fr::PlanWeaponRarity(weapons, seed, {});
         CHECK(plan.keepShare >= 0.05);
-        CHECK(plan.keepShare <= 0.10);
-        // 3 to 6 kept; one fewer when the Epic rule had to take a kept pistol.
+        CHECK(plan.keepShare <= 0.15);
+        // 3 to 9 kept; one fewer when the Epic rule had to take a kept pistol.
         const bool tookKept = plan.epicPistol && plan.keepCount + plan.moverCount == 59;
         CHECK(plan.keepCount >= (tookKept ? 2u : 3u));
-        CHECK(plan.keepCount <= 6);
+        CHECK(plan.keepCount <= 9);
         CHECK(plan.keepCount + plan.moverCount == (tookKept ? 59u : 60u));
         CHECK(fr::CountRarities(After(plan)) == fr::CountRarities(Before(weapons)));
         CHECK((plan.epic == fr::EpicFix::SwappedWithMover || plan.epic == fr::EpicFix::AlreadyEpic));

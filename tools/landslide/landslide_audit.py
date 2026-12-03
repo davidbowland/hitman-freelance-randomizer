@@ -51,6 +51,7 @@ Per variant it prints two runs: our override brick as built, and with the spec's
 once the package is rebuilt with them); the privacy check runs on the first (as built).
 """
 import argparse
+import collections
 import glob
 import json
 import math
@@ -698,10 +699,10 @@ TRESPASS_RULE = "ztrespassingruleentity.class"
 
 
 def pvalue(scene, h, i, name):
-    """(value, context brick) of a property by name, or by its crc when the binary reader only had that."""
+    """(value, context brick) of a property by name, or by its crc when the reader only had that (pcrc)."""
     v, ctx = scene.prop(h, i, name)
     if v is None:
-        v, ctx = scene.prop(h, i, "0x%08X" % zlib.crc32(name.encode()))
+        v, ctx = pcrc(scene, h, i, zlib.crc32(name.encode()))
     return v, ctx
 
 
@@ -711,11 +712,89 @@ def is_npc(path):
     return leaf(t).startswith("npcactor") or "/actors.template?/" in t
 
 
+# A zone's volumes are its boxes (m_Boxes: disguisezonevolume, m_vGlobalSize centered on the box) and its polygons
+# (m_VolumeShapes, 0x12364C28: disguisezonevolumeshape, a ZVolumeShapeEntity with a ZOrderedEntity aspect): a 2D
+# polygon (SHAPE_POINTS, x and y in the shape's own frame) extruded SHAPE_HEIGHT up from the shape's origin, or
+# SHAPE_DEFAULT_HEIGHT when unset (ZVolumeShapeEntity's default, from its CPPT; Miami's "Hotel Back Alley" has none).
+# Dubai's Setpiece_Hips_Stand_Bodyguard (scenario_gecko's "F4 Zone Default" and "F456 Penthouse 2", polygons only
+# there) put guards on 47 in his suit in game (2026-12-02). SHAPE_ORDER is ZOrderedEntity's m_order (0xB9DE2CFC: 0, 1,
+# 2 or unset), an order among overlapping shapes, not an include/exclude flag: Dartmoor's estate-wide "Premises" is 0,
+# the "Mansion F0 F1" and "Greenhouse" inside it 1, the "Lawyers room" inside the mansion 2; Dubai's penthouse floors
+# are 2 over the floor-wide F4 zones (unset). Every shape is read as part of its zone, whatever its order.
+VOLUME_SHAPES = "m_VolumeShapes"
+SHAPE_POINTS = 0xBAAE0ED2
+SHAPE_HEIGHT = 0xF4E2B1D5
+SHAPE_ORDER = "m_order"
+SHAPE_DEFAULT_HEIGHT = 1.5
+# The trespassing rule's professions allowed in its zones (entity references to the profession entities), and the
+# one 47's suit is: a rule that lists it lets 47 in his suit be there.
+ALLOWED_PROFESSIONS = "m_AllowedProfessions"
+SUIT_PROFESSION = "Prof_Agent47"
+ZonePolygon = collections.namedtuple("ZonePolygon", "points height order")
+
+
+def pcrc(scene, h, i, crc):
+    """(value, context brick) of a property known only by its crc: "0x%08X" from the binary reader, an integer (or
+    its decimal text) from ResourceTool's JSON."""
+    for key in ("0x%08X" % crc, crc, str(crc)):
+        v, ctx = scene.prop(h, i, key)
+        if v is not None:
+            return v, ctx
+    return None, h
+
+
+class Zone(tuple):
+    """(rule description, deep, note, zone name, volumes) of trespass_zones, with .allowed: the names of the rule's
+    allowed professions (None for one not read) and .suit: whether 47's suit is one of them."""
+
+    def __new__(cls, items, allowed=()):
+        z = tuple.__new__(cls, items)
+        z.allowed = tuple(allowed)
+        z.suit = SUIT_PROFESSION in z.allowed
+        return z
+
+
+def rule_professions(scene, h, i):
+    """[name or None] of a trespassing rule's m_AllowedProfessions (None for an entity not in a read brick)."""
+    refs, ctx = pvalue(scene, h, i, ALLOWED_PROFESSIONS)
+    out = []
+    for r in refs or []:
+        x = scene.resolve(ctx, r) if be.is_ref(r) else None
+        out.append(scene.B[x[0]].entity_name(x[1]) if x is not None else None)
+    return out
+
+
+def zone_volumes(scene, z):
+    """[(name, world matrix, (x, y, z) size or ZonePolygon)] of a zone's boxes and polygons that the scene keeps."""
+    out = []
+    brefs, bctx = pvalue(scene, z[0], z[1], "m_Boxes")
+    for br in brefs or []:
+        x = scene.resolve(bctx, br) if be.is_ref(br) else None
+        if x is None or scene.gone(*x):
+            continue
+        w, size = scene.world(*x), scene.prop(x[0], x[1], "m_vGlobalSize")[0]
+        if w is not None and isinstance(size, dict):
+            out.append((scene.B[x[0]].entity_name(x[1]), w, (size["x"], size["y"], size["z"])))
+    srefs, sctx = pvalue(scene, z[0], z[1], VOLUME_SHAPES)
+    for sr in srefs or []:
+        x = scene.resolve(sctx, sr) if be.is_ref(sr) else None
+        if x is None or scene.gone(*x):
+            continue
+        w, pts = scene.world(*x), pcrc(scene, x[0], x[1], SHAPE_POINTS)[0]
+        if w is None or not pts or len(pts) < 3:
+            continue
+        hgt = pcrc(scene, x[0], x[1], SHAPE_HEIGHT)[0]
+        out.append((scene.B[x[0]].entity_name(x[1]), w, ZonePolygon(
+            tuple((p["x"], p["y"]) for p in pts), SHAPE_DEFAULT_HEIGHT if hgt is None else hgt,
+            pvalue(scene, x[0], x[1], SHAPE_ORDER)[0])))
+    return out
+
+
 def trespass_zones(scene, names, bricks):
-    """[(rule description, deep, note, zone name, [(box name, world matrix, size)])] of the trespassing rules
-    (ZTrespassingRuleEntity) of these bricks that the scene keeps: each of its zones (m_Zones) with the volume boxes
-    of the zone (m_Boxes, their m_vGlobalSize); note is "off at load" when the rule or the zone has m_bEnabled
-    false."""
+    """[Zone (rule description, deep, note, zone name, [(volume name, world matrix, size or ZonePolygon)])] of the
+    trespassing rules (ZTrespassingRuleEntity) of these bricks that the scene keeps: each of its zones (m_Zones) with
+    the zone's volumes (zone_volumes: its boxes and its polygons); note is "off at load" when the rule or the zone has
+    m_bEnabled false; .allowed the rule's allowed professions."""
     out = []
     for h in sorted(bricks):
         b = scene.B.get(h)
@@ -726,6 +805,7 @@ def trespass_zones(scene, names, bricks):
                     scene.gone(h, i):
                 continue
             deep = pvalue(scene, h, i, "m_bDeepTrespassing")[0] is True
+            allowed = rule_professions(scene, h, i)
             zones, ctx = pvalue(scene, h, i, "m_Zones")
             for zr in zones or []:
                 z = scene.resolve(ctx, zr) if be.is_ref(zr) else None
@@ -733,28 +813,46 @@ def trespass_zones(scene, names, bricks):
                     continue
                 off = pvalue(scene, h, i, "m_bEnabled")[0] is False or \
                     pvalue(scene, z[0], z[1], "m_bEnabled")[0] is False
-                boxes = []
-                brefs, bctx = pvalue(scene, z[0], z[1], "m_Boxes")
-                for br in brefs or []:
-                    x = scene.resolve(bctx, br) if be.is_ref(br) else None
-                    if x is None or scene.gone(*x):
-                        continue
-                    w, size = scene.world(*x), scene.prop(x[0], x[1], "m_vGlobalSize")[0]
-                    if w is not None and isinstance(size, dict):
-                        boxes.append((scene.B[x[0]].entity_name(x[1]), w, (size["x"], size["y"], size["z"])))
-                out.append(("%s %016x \"%s\"" % (bb.gp_name(h), b.tblu["subEntities"][i]["entityId"], b.entity_name(i)),
-                            deep, "off at load" if off else "", scene.B[z[0]].entity_name(z[1]), boxes))
+                out.append(Zone(("%s %016x \"%s\"" % (bb.gp_name(h), b.tblu["subEntities"][i]["entityId"],
+                                                      b.entity_name(i)),
+                                 deep, "off at load" if off else "", scene.B[z[0]].entity_name(z[1]),
+                                 zone_volumes(scene, z)), allowed))
     return out
 
 
+def in_polygon(x, y, pts):
+    """Whether (x, y) is inside the polygon pts (even-odd rule)."""
+    inside = False
+    n = len(pts)
+    for k in range(n):
+        x1, y1 = pts[k]
+        x2, y2 = pts[(k + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def in_zone_volume(q, w, shape):
+    """Whether a zone volume (zone_volumes) holds the place q: a box by in_volume; a polygon when q is inside it in
+    plan, in the shape's frame, and from VOLUME_DZ_LOW under its base to its height above it."""
+    if not isinstance(shape, ZonePolygon):
+        return in_volume(q, w, shape)[0]
+    v = [q[k] - w[k][3] for k in range(3)]
+    loc = [sum(w[r][c] * v[r] for r in range(3)) for c in range(3)]
+    return -VOLUME_DZ_LOW <= loc[2] <= shape.height and in_polygon(loc[0], loc[1], shape.points)
+
+
 def zones_at(q, zones):
-    """[(rule description, deep, note, zone name, [box names])] of the zones whose boxes hold the place q (in_volume:
-    a place on the floor under a box's bottom face counts)."""
+    """[Zone (rule description, deep, note, zone name, [volume names])] of the zones whose volumes hold the place q
+    (in_zone_volume: a place on the floor under a box's bottom face or a polygon's base counts); a polygon's name has
+    " (polygon)" after it."""
     out = []
-    for rule, deep, note, zone, boxes in zones:
-        inside = [n for n, w, size in boxes if in_volume(q, w, size)[0]]
+    for z in zones:
+        rule, deep, note, zone, vols = z
+        inside = ["%s%s" % (n, " (polygon)" if isinstance(s, ZonePolygon) else "") for n, w, s in vols
+                  if in_zone_volume(q, w, s)]
         if inside:
-            out.append((rule, deep, note, zone, inside))
+            out.append(Zone((rule, deep, note, zone, inside), getattr(z, "allowed", ())))
     return out
 
 

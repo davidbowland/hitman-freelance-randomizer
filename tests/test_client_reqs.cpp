@@ -224,7 +224,7 @@ TEST_CASE("client_reqs_duplicate_definitions_merge") {
 
 TEST_CASE("client_reqs_parse_ids") {
     std::vector<std::string> bad;
-    CHECK(fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad) == std::set<int32_t> {3, 4, 18});
+    CHECK(fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad) == std::set<int32_t> {3, 4, 18, 72});
     CHECK(bad.empty());
 
     CHECK(fr::ParseClientReqIds(" 18 ,, 3,38 ,", bad) == std::set<int32_t> {3, 18, 38});
@@ -641,7 +641,7 @@ TEST_CASE("client_reqs_only_client_requirement_ids") {
 TEST_CASE("client_reqs_default_exclusions") {
     std::vector<std::string> bad;
     const std::set<int32_t> excluded = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad);
-    CHECK(excluded == std::set<int32_t> {3, 4, 18});
+    CHECK(excluded == std::set<int32_t> {3, 4, 18, 72});
     CHECK(fr::ClientReqName(4) == "No Bodies Found");
 
     // With the default exclusions nothing excluded is ever planned.

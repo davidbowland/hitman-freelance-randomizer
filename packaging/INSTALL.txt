@@ -20,7 +20,7 @@ mode. It needs ZHMModSDK, the mod loader, installed first.
    FreelancerRandomizer in the mod list and turn it on, then restart the game.
    The mod can't change missions until that restart.
 
-6. In the game, press ~ and click FL RANDOMIZER to see its settings.
+6. In the game, press ~ and click Freelancer Randomizer to see its settings.
    On a Steam Deck, press Steam+X for the keyboard to type ~, or bind ~ to a
    back button.
 
@@ -35,8 +35,8 @@ Notes:
 To update, repeat steps 2 to 4.
 
 To uninstall:
-1. Turn off "Full map variants": press ~, click FL RANDOMIZER, open the
-   Settings tab, then Maps > Map variants.
+1. Turn off "Full map variants": press ~, click Freelancer Randomizer, open
+   the Settings tab, then Maps > Map variants.
 2. Restart the game once: this removes the map files the mod made in the
    game's Runtime folder. If you remove the mod from the SDK's mod list
    first, those files stay, so do this step first. If you already removed

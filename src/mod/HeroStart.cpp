@@ -242,6 +242,32 @@ std::optional<fr::Guid> WriteEntrance(ZEntityType** p_Entity, const fr::Guid& p_
 
 } // namespace
 
+std::optional<fr::Guid> ReadRequestedEntrance(std::string* p_Text) {
+    EntranceOut s_Entrance {};
+
+    if (const DWORD s_Code = SafeEntrance(&s_Entrance))
+        *p_Text = fmt::format("unreadable (ZContractsManager {})", FaultText(s_Code));
+    else if (!s_Entrance.manager)
+        *p_Text = "unreadable (no ZContractsManager)";
+    else if (s_Entrance.id.IsEmpty())
+        *p_Text = "none (the contract names no entrance)";
+    else {
+        *p_Text = fr::FormatGuid(s_Entrance.id);
+        return s_Entrance.id;
+    }
+
+    return std::nullopt;
+}
+
+std::optional<fr::Guid> ReadSpawnEntrance(ZEntityType** p_Entity, std::string* p_Why) {
+    return ReadEntrance(p_Entity, p_Why);
+}
+
+std::optional<fr::Guid> WriteSpawnEntrance(ZEntityType** p_Entity, const fr::Guid& p_Id, std::string& p_How,
+                                           std::string& p_ReadWhy) {
+    return WriteEntrance(p_Entity, p_Id, p_How, p_ReadWhy);
+}
+
 void HeroStart::Arm(std::string_view p_Scene, std::string_view p_Option, std::vector<uint64_t> p_VariantBricks) {
     m_Scene = std::string(p_Scene);
     m_Option = std::string(p_Option);
@@ -261,14 +287,46 @@ void HeroStart::OnSceneClear() noexcept {
     m_Watching = false;
     m_Played = 0.0;
     m_Spawns.clear();
+    m_Refreshed = false;
+    m_FirstAt.reset();
+    m_FirstAfter = 0.0;
     m_EventsWanted.store(false, std::memory_order_relaxed);
     std::lock_guard s_Lock(m_EventMutex);
     m_Requested.reset();
     m_Answers.clear();
+    m_Reported.reset();
 }
 
 void HeroStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
-    if (m_Scene.empty() || m_Done || p_Stage != ESceneLoadingStage::eLoading_SceneAllocated)
+    if (m_Scene.empty())
+        return;
+
+    // After the fix, the blend start's Even starting locations may swap spawn entrances (it runs after this, at
+    // the same stage): read them again before the game reports its start.
+    if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && m_Watching && !m_Refreshed) {
+        m_Refreshed = true;
+        Contained(kTag, "scene start", [&] {
+            const std::string s_Changed = RefreshEntrances();
+            std::optional<fr::Guid> s_Requested;
+
+            {
+                std::lock_guard s_Lock(m_EventMutex);
+                s_Requested = m_Requested;
+            }
+
+            if (s_Changed.empty())
+                return;
+
+            const std::optional<size_t> s_Answer = s_Requested ? AnsweringSpawn(*s_Requested) : std::optional<size_t>();
+            LogTo(fr::LogTopic::MapVariants,
+                  "start check: at scene start, spawn entrances differ from the start fix's read (the blend start "
+                  "swaps them): {}; the requested entrance {} is answered by {}",
+                  s_Changed, EntranceText(s_Requested), s_Answer ? SpawnLabel(*s_Answer) : std::string("no spawn"));
+        });
+        return;
+    }
+
+    if (m_Done || p_Stage != ESceneLoadingStage::eLoading_SceneAllocated)
         return;
 
     Contained(kTag, "scene allocation", [&] {
@@ -288,6 +346,43 @@ void HeroStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
 std::string HeroStart::SealedWhy(size_t p_Index) const {
     const fr::SealedSpawn* s_Sealed = fr::FindSealedSpawn(m_Option, m_Spawns[p_Index].ownerId);
     return s_Sealed ? std::string(s_Sealed->why) : std::string("unknown");
+}
+
+std::string HeroStart::RefreshEntrances() {
+    std::string s_Changed;
+
+    for (size_t i = 0; i < m_Spawns.size(); ++i) {
+        Spawn& s_Spawn = m_Spawns[i];
+        std::string s_Why;
+        const std::optional<fr::Guid> s_Now = ReadEntrance(s_Spawn.entity, &s_Why);
+
+        // Unreadable now: the earlier read stands.
+        if (!s_Now || s_Now == s_Spawn.facts.entrance)
+            continue;
+
+        s_Changed += fmt::format("{}{} now answers {} (was {})", s_Changed.empty() ? "" : "; ", SpawnLabel(i),
+                                 fr::FormatGuid(*s_Now), EntranceText(s_Spawn.facts.entrance));
+        s_Spawn.facts.entrance = s_Now;
+    }
+
+    return s_Changed;
+}
+
+std::optional<size_t> HeroStart::AnsweringSpawn(const fr::Guid& p_Requested) const {
+    std::optional<size_t> s_Sealed;
+
+    for (size_t i = 0; i < m_Spawns.size(); ++i) {
+        if (m_Spawns[i].facts.entrance != p_Requested)
+            continue;
+
+        if (!m_Spawns[i].facts.sealed)
+            return i;
+
+        if (!s_Sealed)
+            s_Sealed = i;
+    }
+
+    return s_Sealed;
 }
 
 std::string HeroStart::SpawnLabel(size_t p_Index) const {
@@ -393,6 +488,7 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
     for (Spawn& s_Spawn : m_Spawns) {
         std::string s_Why;
         s_Spawn.facts.entrance = ReadEntrance(s_Spawn.entity, &s_Why);
+        s_Spawn.authored = s_Spawn.facts.entrance;
         s_Spawn.facts.isDefault = ReadDefault(s_Spawn.entity);
         ReadPoint(s_Spawn);
         s_Defaults += s_Spawn.facts.isDefault ? 1 : 0;
@@ -478,8 +574,8 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
         m_Answers.clear();
 
         for (size_t i = 0; i < m_Spawns.size(); ++i) {
-            if (m_Spawns[i].facts.entrance)
-                m_Answers.emplace_back(*m_Spawns[i].facts.entrance, SpawnLabel(i));
+            if (m_Spawns[i].authored)
+                m_Answers.emplace_back(*m_Spawns[i].authored, SpawnLabel(i));
         }
     };
 
@@ -632,6 +728,19 @@ void HeroStart::Tick(double p_GameSeconds) noexcept {
         return;
 
     Contained(kTag, "position check", [&] {
+        // Where 47 is first seen in play, for where he started (an intro can move him before the check). A position
+        // above kOffMapHeightMeters is the scene's placeholder in the sky, not a start: not recorded.
+        if (!m_FirstAt) {
+            if (ZEntityType** s_Hero = ReadHeroEntity()) {
+                const std::optional<fr::StartPoint> s_Point = PointOf(s_Hero);
+
+                if (s_Point && s_Point->z <= fr::kOffMapHeightMeters) {
+                    m_FirstAt = s_Point;
+                    m_FirstAfter = m_Played;
+                }
+            }
+        }
+
         m_Played += p_GameSeconds;
 
         if (m_Played < fr::kStartCheckPlaySeconds)
@@ -655,7 +764,29 @@ void HeroStart::CheckPosition() {
         return;
     }
 
-    std::vector<std::optional<fr::StartPoint>> s_Points;
+    // Which spawn answers the requested entrance now (the blend start may have swapped entrances after the fix),
+    // and whether the game reported starting there.
+    RefreshEntrances();
+    std::optional<fr::Guid> s_Requested;
+    std::optional<fr::Guid> s_ReportedId;
+
+    {
+        std::lock_guard s_Lock(m_EventMutex);
+        s_Requested = m_Requested;
+        s_ReportedId = m_Reported;
+    }
+
+    const std::optional<size_t> s_Answer = s_Requested ? AnsweringSpawn(*s_Requested) : std::optional<size_t>();
+    std::vector<std::optional<fr::Guid>> s_Authored;
+
+    for (const Spawn& s_Spawn : m_Spawns)
+        s_Authored.push_back(s_Spawn.authored);
+
+    // HeroSpawn_Location names the answering spawn's authored entrance, not the requested one, when it was
+    // re-pointed (the fix) or swapped (Even starting locations).
+    const bool s_Reported = fr::LocationNamesStart(s_ReportedId, s_Authored, s_Answer);
+
+    std::vector<fr::HeroSpawnFacts> s_Facts;
 
     for (Spawn& s_Spawn : m_Spawns) {
         // Read again: at scene allocation the cached transforms may not have been set yet.
@@ -668,12 +799,18 @@ void HeroStart::CheckPosition() {
             s_Spawn.pointFrom = s_BeforeFrom;
         }
 
-        s_Points.push_back(s_Spawn.facts.where);
+        s_Facts.push_back(s_Spawn.facts);
     }
 
-    const std::optional<fr::NearestStart> s_Nearest = fr::NearestSpawn(s_Points, *s_At);
+    fr::StartCheckInput s_Input;
+    s_Input.hero = *s_At;
+    s_Input.spawns = s_Facts;
+    s_Input.answering = s_Answer;
+    s_Input.locationReported = s_Reported;
+    s_Input.firstSeen = m_FirstAt;
+    const fr::StartCheck s_Check = fr::JudgeStart(s_Input);
 
-    if (!s_Nearest) {
+    if (s_Check.verdict == fr::StartVerdict::NoSpawnPoint) {
         std::string s_Why;
 
         for (size_t i = 0; i < m_Spawns.size(); ++i)
@@ -685,21 +822,54 @@ void HeroStart::CheckPosition() {
         return;
     }
 
-    const Spawn& s_Spawn = m_Spawns[s_Nearest->index];
-    const std::string s_Spawned = fmt::format("{} {} (entrance {})", SpawnLabel(s_Nearest->index),
+    const Spawn& s_Spawn = m_Spawns[s_Check.spawn];
+    const std::string s_Spawned = fmt::format("{} {} (entrance {})", SpawnLabel(s_Check.spawn),
                                               PointText(s_Spawn.facts.where), EntranceText(s_Spawn.facts.entrance));
+    const std::string s_First =
+        m_FirstAt ? fmt::format("; first seen at {} after {:.1f} s of play", PointText(m_FirstAt), m_FirstAfter)
+                  : std::string("; his first position in play was not read");
 
-    if (s_Nearest->distance <= fr::kHeroFarMeters)
-        LogTo(fr::LogTopic::MapVariants,
-              "start check: after {:.0f} s of play 47 is at {}, {:.1f} m from {}: he started at a spawn", m_Played,
-              PointText(s_At), s_Nearest->distance, s_Spawned);
-    else
-        LogTo(
-            fr::LogTopic::MapVariants,
-            "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}: he did NOT "
-            "start at a spawn (likely the scene's placeholder, in the sky); the mod does not move him (it has no safe "
-            "way to set 47's position); restart the mission, or turn this map variant off in Settings",
-            m_Played, PointText(s_At), s_Nearest->distance, s_Spawned);
+    switch (s_Check.verdict) {
+        case fr::StartVerdict::NoSpawnPoint: break;
+        case fr::StartVerdict::AtSpawn:
+            LogTo(fr::LogTopic::MapVariants,
+                  "start check: after {:.0f} s of play 47 is at {}, {:.1f} m from {}: he started at a spawn{}",
+                  m_Played, PointText(s_At), s_Check.distance, s_Spawned, s_First);
+            break;
+        case fr::StartVerdict::LeftSpawn:
+            LogTo(fr::LogTopic::MapVariants,
+                  "start check: after {:.0f} s of play 47 is at {}: he spawned at {} ({}); now {:.0f} m away (its "
+                  "intro moved him, or he moved){}",
+                  m_Played, PointText(s_At), s_Spawned,
+                  s_Check.evidence == fr::StartEvidence::FirstSeen
+                      ? "first seen there"
+                      : "the game's HeroSpawn_Location named its own entrance, and it answers the requested one; he "
+                        "is on its level",
+                  s_Check.distance, s_First);
+            break;
+        case fr::StartVerdict::Away:
+            LogTo(fr::LogTopic::MapVariants,
+                  "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}; not "
+                  "clearly above the spawns; where he started is unconfirmed (HeroSpawn_Location {}){}; if 47 is "
+                  "stranded, turn this map variant off in Settings",
+                  m_Played, PointText(s_At), s_Check.distance, s_Spawned,
+                  s_Reported ? "named the spawn answering the requested entrance, but he is not on its level "
+                               "or is beyond an intro's reach of it"
+                             : "did not name the spawn answering the requested entrance",
+                  s_First);
+            break;
+        case fr::StartVerdict::Placeholder:
+            LogTo(fr::LogTopic::MapVariants,
+                  "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}, {}: he "
+                  "did NOT start at a spawn (likely the scene's placeholder, in the sky){}; the mod does not move him "
+                  "(it has no safe way to set 47's position); a restart repeats the same start (the campaign seed "
+                  "fixes it), so turn this map variant (or Even starting locations) off in Settings",
+                  m_Played, PointText(s_At), s_Check.distance, s_Spawned,
+                  s_Check.offMapHero ? std::string("off the playable map")
+                                     : fmt::format("{:.0f} m above the highest spawn", s_Check.aboveTop),
+                  s_First);
+            break;
+    }
 }
 
 void HeroStart::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
@@ -725,6 +895,7 @@ void HeroStart::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event
         const std::optional<fr::Guid> s_Id = fr::ParseGuid(s_Value);
         std::lock_guard s_Lock(m_EventMutex);
         std::string s_Who;
+        m_Reported = s_Id;
 
         for (const auto& [s_Entrance, s_Label] : m_Answers) {
             if (s_Id && s_Entrance == *s_Id)
@@ -736,6 +907,7 @@ void HeroStart::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event
               m_Requested ? (s_Id == m_Requested ? " (the requested one)"
                                                  : fmt::format(" (requested {})", fr::FormatGuid(*m_Requested)))
                           : std::string(),
-              s_Who.empty() ? std::string("no hero spawn of this scene has it") : fmt::format("answered by {}", s_Who));
+              s_Who.empty() ? std::string("no hero spawn of this scene was authored with it")
+                            : fmt::format("the authored entrance of {}", s_Who));
     });
 }

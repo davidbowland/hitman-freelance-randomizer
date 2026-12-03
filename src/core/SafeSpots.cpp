@@ -108,6 +108,9 @@ std::string SafeSummaryText(std::span<const SafeSpot> spots) {
         ++count;
         picked += (picked.empty() ? "" : ", ") + std::string("spot ") + std::to_string(i + 1) + " (" +
                   HexId(spots[i].id) + ")";
+
+        if (spots[i].at && IsReadPoint(*spots[i].at))
+            picked += " at " + PointText(*spots[i].at);
     }
 
     std::string text = std::to_string(spots.size()) + (spots.size() == 1 ? " spot, " : " spots, ");

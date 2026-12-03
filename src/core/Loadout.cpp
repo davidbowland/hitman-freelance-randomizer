@@ -276,7 +276,7 @@ bool IsFirearmItem(const LoadoutItem& item) {
 }
 
 bool IsHandsOnlyHolster(std::string_view holster) {
-    return !holster.empty() && holster != "eHolsteringAllowed";
+    return !holster.empty() && holster != "eHolsteringAllowed" && holster != "eUndecided";
 }
 
 bool IsLargeIconGuess(std::string_view icon) {
@@ -1374,7 +1374,10 @@ std::string MovementTypeName(int32_t type) {
 }
 
 BlendHoldVerdict JudgeBlendHold(const std::optional<uint64_t>& mask, double clearSeconds, double unreadSeconds,
-                                double clearNeeded, double unreadLimit) {
+                                double clearNeeded, double unreadLimit, bool blendEntry) {
+    if (blendEntry)
+        return BlendHoldVerdict::Entry;
+
     if (!mask || !IsHeroStateMaskSane(*mask))
         return unreadSeconds >= unreadLimit ? BlendHoldVerdict::Unknown : BlendHoldVerdict::Unread;
 
@@ -1395,6 +1398,7 @@ const char* BlendHoldVerdictName(BlendHoldVerdict verdict) {
         case BlendHoldVerdict::Clear: return "47 is not in a blend spot or an act";
         case BlendHoldVerdict::Unread: return "47's state could not be read (waiting)";
         case BlendHoldVerdict::Unknown: return "47's state could not be read";
+        case BlendHoldVerdict::Entry: return "the blend start is putting 47 into a blend spot";
     }
     return "?";
 }

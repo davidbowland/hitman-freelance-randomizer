@@ -1,6 +1,6 @@
 #pragma once
 
-// The NPC movement recorder (probe_roles, "Log: NPC roles", off by default;
+// The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)", off by default;
 // log only, Freelancer missions). Its lines are what
 // scripts/gen-mover-table.py turns into src/core/MoverTable.inc, the target
 // pool's mover table; every line is written under the setting (LogIf):

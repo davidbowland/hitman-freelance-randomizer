@@ -65,7 +65,12 @@ class ParseVariants(unittest.TestCase):
     def test_every_map_option_and_full_version(self):
         maps, options, full = va.parse_variants(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
         self.assertEqual(len(maps), 18)
-        self.assertEqual(set(va.CHUNKS), set(maps))
+        self.assertEqual(set(va.CHUNKS), set(maps) | set(va.NO_VARIANT_SCENES))
+        # parse_scenes adds the maps with no variants (New York), with no options.
+        scenes = va.parse_scenes(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
+        self.assertEqual(set(scenes), set(va.CHUNKS))
+        self.assertEqual(scenes["New York"]["mild"][1], [])
+        self.assertTrue(scenes["New York"]["mild"][0].endswith("scene_raccoon_mild_blackjack.entity"))
         for m in maps.values():
             for _, opts in m.values():
                 for o in opts:
@@ -294,6 +299,98 @@ def rule_brick(name, deep=True, enabled=True, at=(0.0, 0.0, 1.5)):
         {1: RULE_T, 2: ZONE_T, 3: BOX_T})
 
 
+SHAPE_T, PROF_T = 0x0E46, 0x0E47
+KINDS[SHAPE_T] = "[assembly:/templates/gameplay/disguise.template?/disguisezonevolumeshape.entitytemplate].pc_entitytype"
+KINDS[PROF_T] = "[assembly:/templates/gameplay/professions.template?/profession.entitytemplate].pc_entitytype"
+# An L-shaped floor plan, 6 m along x and y, its inner corner at (3, 3): (4, 4) is outside it, (1, 5) inside.
+L_SHAPE = [(0.0, 0.0), (6.0, 0.0), (6.0, 3.0), (3.0, 3.0), (3.0, 6.0), (0.0, 6.0)]
+
+
+def polygon_brick(name, deep=False, at=(-3.0, -3.0, 60.0), height=15.0, order=2, suit=False, json_keys=False,
+                  enabled=True):
+    """A trespassing rule over a zone with no boxes and one polygon volume (L_SHAPE, its base at `at`; height None:
+    unset), as scenario_gecko's penthouse zones, with its allowed professions: a guard's, and 47's suit when asked.
+    json_keys: the shape's unnamed properties keyed by their crc as an integer (ResourceTool's JSON), not "0x..."."""
+    def key(crc):
+        return crc if json_keys else "0x%08X" % crc
+    shape = [prop("m_mTransform", matrix(*at), "SMatrix43"),
+             prop(key(la.SHAPE_POINTS), [{"x": x, "y": y, "z": 0.0} for x, y in L_SHAPE], "TArray<SVector3>")]
+    if height is not None:
+        shape.append(prop(key(la.SHAPE_HEIGHT), height, "float32"))
+    if order is not None:
+        shape.append(prop(key(0xB9DE2CFC), order, "int32"))
+    profs = [be.local_ref(4)] + ([be.local_ref(5)] if suit else [])
+    return typed(brick(name, [
+        (ROOT, "Scene", None, []),
+        (0x71, "F456 Zone Rules 2", 0, [prop("m_bDeepTrespassing", deep, "bool"),
+                                        prop("m_Zones", [be.local_ref(2)], "TArray<SEntityTemplateReference>"),
+                                        prop("m_AllowedProfessions", profs, "TArray<SEntityTemplateReference>")]),
+        (0x72, "F456 Penthouse 2", 0, [prop("m_VolumeShapes", [be.local_ref(3)], "TArray<SEntityTemplateReference>")] +
+         ([] if enabled else [prop("m_bEnabled", False, "bool")])),
+        (0x73, "DisguiseZoneVolumeShape", 0, shape),
+        (0x74, "Prof_Golden_Guard_Penthouse", 0, []),
+        (0x75, la.SUIT_PROFESSION, 0, [])], []),
+        {1: RULE_T, 2: ZONE_T, 3: SHAPE_T, 4: PROF_T, 5: PROF_T})
+
+
+class Polygons(unittest.TestCase):
+    def test_in_polygon(self):
+        self.assertTrue(la.in_polygon(1.0, 5.0, L_SHAPE))
+        self.assertTrue(la.in_polygon(5.0, 1.0, L_SHAPE))
+        self.assertFalse(la.in_polygon(4.0, 4.0, L_SHAPE))  # the notch
+        self.assertFalse(la.in_polygon(-0.1, 1.0, L_SHAPE))
+
+    def test_zone_polygon_volume(self):
+        for json_keys in (False, True):
+            zones = la.trespass_zones(va.Scene({OPTB: polygon_brick("gecko", json_keys=json_keys)}), KINDS, {OPTB})
+            self.assertEqual(len(zones), 1)
+            (name, w, shape), = zones[0][4]
+            self.assertEqual(shape, la.ZonePolygon(tuple(L_SHAPE), 15.0, 2))
+            self.assertEqual(zones[0].allowed, ("Prof_Golden_Guard_Penthouse",))
+            self.assertFalse(zones[0].suit)
+            # inside in plan, from its base (and VOLUME_DZ_LOW under it) to its height above it
+            for q, inside in (((-2.0, 2.0, 62.2), True), ((1.0, 1.0, 60.0), False), ((-2.0, 2.0, 59.75), True),
+                              ((-2.0, 2.0, 59.5), False), ((-2.0, 2.0, 74.9), True), ((-2.0, 2.0, 75.2), False)):
+                hits = la.zones_at(q, zones)
+                self.assertEqual(bool(hits), inside, q)
+                if hits:
+                    self.assertEqual(hits[0][3], "F456 Penthouse 2")
+                    self.assertEqual(hits[0][4], ["DisguiseZoneVolumeShape (polygon)"])
+                    self.assertEqual(hits[0].allowed, ("Prof_Golden_Guard_Penthouse",))
+        # the polygon in the shape's own frame: turned 90 degrees, the notch is elsewhere
+        zones = la.trespass_zones(va.Scene({OPTB: polygon_brick("gecko", at=(0.0, 0.0, 0.0))}), KINDS, {OPTB})
+        self.assertTrue(la.zones_at((1.0, 5.0, 0.0), zones))
+        b = polygon_brick("gecko", at=(0.0, 0.0, 0.0))
+        b.temp["subEntities"][3]["propertyValues"][0]["value"]["$val"] = matrix(0.0, 0.0, 0.0, 90.0)
+        zones = la.trespass_zones(va.Scene({OPTB: b}), KINDS, {OPTB})
+        self.assertFalse(la.zones_at((1.0, 5.0, 0.0), zones))
+        self.assertTrue(la.zones_at((-1.0, 5.0, 0.0), zones))
+
+    def test_unset_height_and_order(self):
+        zones = la.trespass_zones(va.Scene({OPTB: polygon_brick("gecko", height=None, order=None, at=(0, 0, 0))}),
+                                  KINDS, {OPTB})
+        self.assertEqual(zones[0][4][0][2].height, la.SHAPE_DEFAULT_HEIGHT)
+        self.assertIsNone(zones[0][4][0][2].order)
+        self.assertTrue(la.zones_at((1.0, 1.0, 1.4), zones))
+        self.assertFalse(la.zones_at((1.0, 1.0, 1.6), zones))
+
+    def test_dubai_bodyguard_spot(self):
+        """scenario_gecko's "F456 Penthouse 2" (a polygon zone only) holds Setpiece_Hips_Stand_Bodyguard's hero point:
+        guards saw 47 there in his suit (in game, 2026-12-02). Its shape's points as the game has them."""
+        pts = [(-12.0, -37.0), (2.0, -37.0), (2.0, -20.0), (-12.0, -20.0)]
+        b = polygon_brick("gecko", at=(0.0, 0.0, 61.0))
+        b.temp["subEntities"][3]["propertyValues"][1]["value"]["$val"] = [{"x": x, "y": y, "z": 0.0} for x, y in pts]
+        zones = la.trespass_zones(va.Scene({OPTB: b}), KINDS, {OPTB})
+        hits = la.zones_at((-15.54 + 4.0, -31.49, 62.20), zones)
+        self.assertEqual([z[3] for z in hits], ["F456 Penthouse 2"])
+        # the start-company check reads the polygons too: an NPC 6 m off in it is on the start
+        sc = la.Scene({FLB: starts_brick("fl"), OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(6.0, 0, 0)),
+                       OFFB: polygon_brick("rule", at=(-1.0, -1.0, 0.0))})
+        problems = la.start_company_check(sc, KINDS)[1]
+        self.assertEqual(len(problems), 1)
+        self.assertIn("in a trespassing area \"F456 Penthouse 2\"", problems[0])
+
+
 class Trespassing(unittest.TestCase):
     PLACES = [("start fl House", (0.5, 0.5, 0.0)), ("start fl Garden", (10.0, 0.0, 0.0)),
               ("safe fl Safe08", (-1.0, 1.0, 0.0)), ("clue fl Documents", (0.0, 0.0, 0.5))]
@@ -490,6 +587,206 @@ class Extent(unittest.TestCase):
         self.assertAlmostEqual(loc[0], 0.5)
         self.assertAlmostEqual(loc[1], 0.0)
         self.assertAlmostEqual(loc[2], 0.25)
+
+
+SRC = os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core")
+
+
+def blend_fl():
+    """Freelancer's setpieces: Bench at (0, 0, 0), Lean at (20, 0, 0), Deckchair at (40, 0, 0), Railing at
+    (60, 0, 0)."""
+    return brick("fl", [(ROOT, "Scene", None, [])] + [
+        (eid, name, 0, [prop("m_mTransform", matrix(x, 0.0, 0.0), "SMatrix43")])
+        for eid, name, x in ((0xA1, "Bench", 0.0), (0xA2, "Lean", 20.0), (0xA3, "Deckchair", 40.0),
+                             (0xA4, "Railing", 60.0))], [])
+
+
+def spot(eid, name, x):
+    return {"map": "Testmap", "key": "test", "brick": "fl.brick", "id": eid, "name": name, "grade": "Clean",
+            "hero": (x, 0.0, 0.0)}
+
+
+SPOTS = [spot(0xA1, "Bench", 0.0), spot(0xA2, "Lean", 20.0), spot(0xA3, "Deckchair", 40.0),
+         spot(0xA4, "Railing", 60.0)]
+
+
+def verdicts(found):
+    return {s["name"]: reasons for s, reasons, _ in found}
+
+
+class Blend(unittest.TestCase):
+    def run_blend(self, own_bricks, shared=None, rule="strict", navs=None, spots=None):
+        """blend_findings with Freelancer's blend_fl (and shared, bricks both scenes load) and the option's own."""
+        base = {FLB: blend_fl()}
+        base.update(shared or {})
+        scene = dict(base)
+        scene.update(own_bricks)
+        return va.blend_findings(va.Scene(scene), va.Scene(base), KINDS, set(own_bricks), spots or SPOTS, navs, None,
+                                 rule)
+
+    def test_the_table_parses(self):
+        spots = va.blend_places(SRC)
+        self.assertGreater(len(spots), 40)
+        self.assertEqual(spots[0]["map"], "Sapienza")
+        self.assertEqual(spots[0]["id"], 0x04f8e7c87277c122)
+        self.assertEqual(spots[0]["hero"], (-135.29, -0.85, 0.35))
+        self.assertTrue(all(s["grade"] in ("Clean", "TrespassOk", "NpcProbeOnly", "UntestedProbeOnly") for s in spots))
+        self.assertEqual(len({s["id"] for s in spots}), len(spots))
+
+    def test_full_variants_appends_or_swaps(self):
+        fv = va.full_variants(SRC)
+        swaps = {k for k, v in fv.items() if not v["appends"]}
+        self.assertEqual(swaps, {"landslide", "author", "icon", "marrakesh", "badboy", "patientzero", "entertainer",
+                                 "mutiny"})
+        self.assertEqual(fv["reflection"], {"option": "reflection", "appends": True})
+        self.assertEqual(fv["marrakesh"]["option"], "")
+        # the same split as the audit's own (main: a full version with a fix spec or a fix path is run as appended)
+        for k, v in fv.items():
+            s = va.FULL_SPECS[k]
+            self.assertEqual(v["appends"], s.NAME in va.FIX_SPECS or bool(getattr(s, "FIX_PATH", None)), k)
+
+    def test_initializer_items(self):
+        self.assertEqual(va.initializer_items('\n "a, b", {1, 2}, // c, d\n f(x, y), "e" "f",\n true\n'),
+                         ['"a, b"', "{1, 2}", "f(x, y)", '"e" "f"', "true"])
+
+    def test_clean_spots_keep(self):
+        found = self.run_blend({OPTB: brick("option", [(ROOT, "Scene", None, [])], [FLB])})
+        self.assertEqual(verdicts(found), {"Bench": [], "Lean": [], "Deckchair": [], "Railing": []})
+        self.assertEqual(va.blend_line(*found[0]), "BLEND keep 00000000000000a1 Bench")
+
+    def test_deleted_moved_scripted_and_missing(self):
+        opt = brick("option", [
+            (ROOT, "Scene", None, []),
+            (0xB1, "Walker", 0, [prop("m_rTarget", be.ext_ref(0, 0xA3))]),
+        ], [FLB], deletes=[be.ext_ref(0, 0xA1)], overrides=[{
+            "propertyOwner": be.ext_ref(0, 0xA2),
+            "propertyValue": {"nPropertyID": "m_mTransform", "value": {"$type": "SMatrix43",
+                                                                         "$val": matrix(25.0, 0.0, 0.0)}}}])
+        found = self.run_blend({OPTB: opt}, spots=SPOTS + [spot(0xAF, "Gone", 80.0)])
+        v = verdicts(found)
+        self.assertEqual(v["Bench"], ["deleted by the option"])
+        self.assertEqual(v["Lean"][0], "moved 5.00 m")
+        self.assertIn("overrides its m_mTransform", v["Lean"][1])
+        self.assertEqual(len(v["Deckchair"]), 1)
+        self.assertIn("scripted by the option: ", v["Deckchair"][0])
+        self.assertIn("Walker m_rTarget", v["Deckchair"][0])
+        self.assertEqual(v["Railing"], [])
+        self.assertEqual(v["Gone"], ["not in Freelancer's scene"])
+        self.assertTrue(va.blend_line(*found[0]).startswith("BLEND drop 00000000000000a1 Bench: deleted"))
+
+    def test_new_npc_strict_and_share(self):
+        # the smoker's act 2 m from the bench: the strict rule (3 m) drops it, the share rule (0.7 m) keeps it
+        near = {OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(2.0, 0.0, 0.0))}
+        v = verdicts(self.run_blend(near))
+        self.assertEqual(len(v["Bench"]), 1)
+        self.assertIn("new NPC 2.00 m away (within 3.0 m)", v["Bench"][0])
+        self.assertIn("Doroteo, act", v["Bench"][0])
+        self.assertEqual(verdicts(self.run_blend(near, rule="share"))["Bench"], [])
+        on = {OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(0.5, 0.0, 0.0))}
+        self.assertIn("within 0.7 m", verdicts(self.run_blend(on, rule="share"))["Bench"][0])
+        # 4 m: kept, a note
+        found = self.run_blend({OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(4.0, 0.0, 0.0))})
+        self.assertEqual(found[0][1], [])
+        self.assertTrue(any(x.startswith("nearest new NPC up at load 4.00 m") for x in found[0][2]))
+        # an NPC Freelancer's scene has there too is no news; one not up at load is a note
+        self.assertEqual(verdicts(self.run_blend({}, shared=near))["Bench"], [])
+        found = self.run_blend({OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(2.0, 0.0, 0.0),
+                                                enabled=False)})
+        self.assertEqual(found[0][1], [])
+        self.assertTrue(any("not up at load" in x for x in found[0][2]))
+        with self.assertRaises(ValueError):
+            self.run_blend(near, rule="loose")
+
+    def test_trespassing_widens_and_hostile_drops(self):
+        far = {OPTB: npc_brick("opt", npc_at=(30.0, 0.0, 0.0), act_at=(6.0, 0.0, 0.0))}
+        self.assertEqual(verdicts(self.run_blend(far))["Bench"], [])
+        # Freelancer's own trespassing area (on at load) over the bench: 8 m
+        tres = {OFFB: rule_brick("rule", deep=False)}
+        v = verdicts(self.run_blend(far, shared=tres))
+        self.assertIn("within 8.0 m, trespassing area", v["Bench"][0])
+        self.assertEqual(verdicts(self.run_blend(far, shared={OFFB: rule_brick("rule", deep=False, enabled=False)}))[
+            "Bench"], [])
+        # the option's own hostile area: dropped, nobody near or not; its trespassing area alone: a note
+        v = verdicts(self.run_blend({OFFB: rule_brick("rule", deep=True)}))
+        self.assertEqual(v["Bench"], ['in the option\'s hostile area "Bedroom zone"'])
+        found = self.run_blend({OFFB: rule_brick("rule", deep=False)})
+        self.assertEqual(found[0][1], [])
+        self.assertIn('in the option\'s trespassing area "Bedroom zone" (under Freelancer: none)', found[0][2][0])
+
+    def test_prop_on_it(self):
+        crate = brick("option", [(ROOT, "Scene", None, []),
+                                 (0xC1, "Crate", 0, [prop("m_mTransform", matrix(20.3, 0.0, 0.0), "SMatrix43")])], [])
+        v = verdicts(self.run_blend({OPTB: crate}))
+        self.assertEqual(len(v["Lean"]), 1)
+        self.assertTrue(v["Lean"][0].startswith("prop on it: "))
+        self.assertIn("Crate", v["Lean"][0])
+        self.assertEqual(v["Bench"], [])
+
+    def test_sealed_off(self):
+        import navp
+        sq = lambda x, y: [(x, y, 0), (x + 4, y, 0), (x + 4, y + 4, 0), (x, y + 4, 0)]  # noqa: E731
+        fl = navp.NavMesh(navp.build([(1, sq(0, 0), [None, 1, None, None]), (1, sq(4, 0), [None, 2, None, 0]),
+                                      (1, sq(8, 0), [None, None, None, 1])]))
+        opt = navp.NavMesh(navp.build([(1, sq(0, 0), [None, 1, None, None]), (1, sq(4, 0), [None, None, None, 0]),
+                                       (2, sq(8, 0), [None] * 4)]))
+        spots = [spot(0xA1, "Bench", 2.0), spot(0xA2, "Lean", 10.0)]
+        for s in spots:
+            s["hero"] = (s["hero"][0], 2.0, 0.0)
+        v = verdicts(self.run_blend({OPTB: brick("option", [(ROOT, "Scene", None, [])], [])}, navs=(fl, opt),
+                                    spots=spots))
+        self.assertEqual(v["Bench"], [])
+        self.assertEqual(len(v["Lean"]), 1)
+        self.assertIn("sealed: on the option's navmesh island 2", v["Lean"][0])
+
+
+class BaseBlend(unittest.TestCase):
+    """--base-blend: the spots against Freelancer's own scene's trespassing areas for 47's suit."""
+
+    def found(self, shared, spots=None):
+        base = {FLB: blend_fl()}
+        base.update(shared)
+        return {s["name"]: (v, r, n) for s, v, r, n in va.base_blend_findings(va.Scene(base), KINDS, spots or SPOTS)}
+
+    def test_clean_spot_in_a_trespassing_area_for_the_suit_fails(self):
+        # the polygon zone over the bench (at the origin), its guard only
+        f = self.found({OFFB: polygon_brick("gecko", at=(-1.0, -1.0, 0.0))})
+        verdict, reasons, notes = f["Bench"]
+        self.assertEqual(verdict, "FAIL")
+        self.assertEqual(len(reasons), 1)
+        self.assertIn('trespassing area "F456 Penthouse 2" (DisguiseZoneVolumeShape (polygon)): suit NOT allowed',
+                      reasons[0])
+        self.assertEqual(f["Lean"], ("ok", [], []))
+
+    def test_trespass_ok_grade_hostile_and_allowed(self):
+        spots = [dict(SPOTS[0], grade="TrespassOk"), dict(SPOTS[1], grade="NpcProbeOnly", hero=(0.0, 1.0, 0.0))]
+        f = self.found({OFFB: polygon_brick("gecko", at=(-1.0, -1.0, 0.0))}, spots)
+        self.assertEqual(f["Bench"][0], "TRESPASS-OK")
+        self.assertEqual(f["Lean"][0], "FAIL")  # probe-only spots are graded as Clean ones
+        # a hostile area fails a TrespassOk spot too
+        f = self.found({OFFB: polygon_brick("gecko", deep=True, at=(-1.0, -1.0, 0.0))}, spots)
+        self.assertEqual(f["Bench"][0], "FAIL")
+        self.assertIn("HOSTILE area", f["Bench"][1][0])
+        # the suit allowed, or the area off at load: ok, a note
+        for b in (polygon_brick("gecko", deep=True, suit=True, at=(-1.0, -1.0, 0.0)),
+                  polygon_brick("gecko", enabled=False, at=(-1.0, -1.0, 0.0))):
+            verdict, reasons, notes = self.found({OFFB: b})["Bench"]
+            self.assertEqual((verdict, reasons), ("ok", []))
+            self.assertEqual(len(notes), 1)
+        self.assertIn("suit allowed", self.found({OFFB: polygon_brick("gecko", suit=True, at=(-1.0, -1.0, 0.0))})[
+            "Bench"][2][0])
+        # a box zone counts as before (rule_brick allows nobody)
+        self.assertEqual(self.found({OFFB: rule_brick("rule", deep=False)})["Bench"][0], "FAIL")
+
+    def test_missing_spot_and_the_table(self):
+        f = va.base_blend_findings(va.Scene({FLB: blend_fl(), OFFB: polygon_brick("gecko", at=(-1.0, -1.0, 0.0))}),
+                                   KINDS, SPOTS + [spot(0xAF, "Gone", 80.0)])
+        self.assertEqual(f[-1][1:3], ("FAIL", ["not in Freelancer's scene"]))
+        lines = va.base_blend_table([("Testmap", {"mild": f, "hot": f[:1]})])
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("FAIL        Testmap          00000000000000a1 Bench"))
+        self.assertIn("mild FAIL, hot FAIL", lines[0])
+        self.assertIn("Gone", lines[1])
+        self.assertIn("mild FAIL", lines[1])
 
 
 class FreelancerStart(unittest.TestCase):

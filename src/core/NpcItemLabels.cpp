@@ -18,7 +18,8 @@ std::string Trimmed(std::string_view text) {
     return std::string(text.substr(s_First, text.find_last_not_of(s_Space) - s_First + 1));
 }
 
-NpcItemJudgment JudgeOne(const PickupNoticeJudge& judge, const Guid& id, const PickupCarried& carried, bool keys) {
+NpcItemJudgment JudgeOne(const PickupNoticeJudge& judge, const Guid& id, const PickupCarried& carried, bool keys,
+                         bool all) {
     NpcItemJudgment s_Out;
     const PickupItemFacts* s_Facts = judge.Facts(id);
     s_Out.why = judge.JudgeCarrying(id, {}, carried).verdict;
@@ -35,24 +36,45 @@ NpcItemJudgment JudgeOne(const PickupNoticeJudge& judge, const Guid& id, const P
     // A key has no place on the wall (the judge says NoPlace), so of the guns' rule only "carried" applies to it.
     s_Out.carried = s_Out.key && judge.Carrying(id, carried);
 
-    if (s_Out.why == PickupVerdict::Notice)
-        s_Out.verdict = NpcItemVerdict::Unowned;
-    else if (keys && s_Out.key && !s_Out.carried)
-        s_Out.verdict = NpcItemVerdict::Key;
-
+    s_Out.verdict = NpcItemVerdictOf(s_Out.why, s_Out.key, s_Out.carried, keys, all);
     return s_Out;
 }
 
 } // namespace
 
-NpcItemJudgment JudgeNpcItem(const PickupNoticeJudge& judge, const Guid& id, std::span<const Guid> carried, bool keys) {
-    return JudgeOne(judge, id, judge.CarriedSet(carried), keys);
+NpcItemVerdict NpcItemVerdictOf(PickupVerdict why, bool key, bool carried, bool keys, bool all) {
+    if (why == PickupVerdict::Notice)
+        return NpcItemVerdict::Unowned;
+
+    if (key && (all || (keys && !carried)))
+        return NpcItemVerdict::Key;
+
+    if (all) {
+        switch (why) {
+            case PickupVerdict::OwnedId:
+            case PickupVerdict::OwnedName:
+            case PickupVerdict::OwnedTwin:
+            case PickupVerdict::Excluded:
+            case PickupVerdict::Carried: return NpcItemVerdict::Owned;
+            case PickupVerdict::Notice:
+            case PickupVerdict::Unknown:
+            case PickupVerdict::NoPlace: break;
+        }
+    }
+
+    return NpcItemVerdict::Skip;
+}
+
+NpcItemJudgment JudgeNpcItem(const PickupNoticeJudge& judge, const Guid& id, std::span<const Guid> carried, bool keys,
+                             bool all) {
+    return JudgeOne(judge, id, judge.CarriedSet(carried), keys, all);
 }
 
 std::string NpcItemVerdictName(const NpcItemJudgment& item) {
     switch (item.verdict) {
         case NpcItemVerdict::Unowned: return PickupVerdictName(PickupVerdict::Notice);
-        case NpcItemVerdict::Key: return "key";
+        case NpcItemVerdict::Key: return item.carried ? "key (on 47 now)" : "key";
+        case NpcItemVerdict::Owned: return std::string(PickupVerdictName(item.why)) + " (labeled: every item)";
         case NpcItemVerdict::Skip: break;
     }
 
@@ -63,12 +85,12 @@ std::string NpcItemVerdictName(const NpcItemJudgment& item) {
 }
 
 NpcItemLabel JudgeNpcItems(const PickupNoticeJudge& judge, std::span<const Guid> items, std::span<const Guid> carried,
-                           bool keys) {
-    return JudgeNpcItemsCarrying(judge, items, judge.CarriedSet(carried), keys);
+                           bool keys, bool all) {
+    return JudgeNpcItemsCarrying(judge, items, judge.CarriedSet(carried), keys, all);
 }
 
 NpcItemLabel JudgeNpcItemsCarrying(const PickupNoticeJudge& judge, std::span<const Guid> items,
-                                   const PickupCarried& carried, bool keys) {
+                                   const PickupCarried& carried, bool keys, bool all) {
     NpcItemLabel s_Out;
     std::set<std::string> s_Unowned;
     std::set<std::string> s_Keys;
@@ -78,10 +100,10 @@ NpcItemLabel JudgeNpcItemsCarrying(const PickupNoticeJudge& judge, std::span<con
                         [&](const auto& p_Item) { return p_Item.first == s_Id; }))
             continue;
 
-        NpcItemJudgment s_Item = JudgeOne(judge, s_Id, carried, keys);
+        NpcItemJudgment s_Item = JudgeOne(judge, s_Id, carried, keys, all);
 
         if (!s_Item.name.empty()) {
-            if (s_Item.verdict == NpcItemVerdict::Unowned)
+            if (s_Item.verdict == NpcItemVerdict::Unowned || s_Item.verdict == NpcItemVerdict::Owned)
                 s_Unowned.insert(s_Item.name);
             else if (s_Item.verdict == NpcItemVerdict::Key)
                 s_Keys.insert(s_Item.name);
@@ -115,8 +137,8 @@ bool NpcLabelNotable(const NpcItemLabel& label) {
 }
 
 std::vector<std::string> NpcLabelLines(const PickupNoticeJudge& judge, std::span<const Guid> items,
-                                       std::span<const Guid> carried, bool keys) {
-    return JudgeNpcItems(judge, items, carried, keys).lines;
+                                       std::span<const Guid> carried, bool keys, bool all) {
+    return JudgeNpcItems(judge, items, carried, keys, all).lines;
 }
 
 std::string NpcLabelText(std::span<const std::string> lines) {

@@ -290,4 +290,90 @@ std::optional<NearestStart> NearestSpawn(std::span<const std::optional<StartPoin
     return out;
 }
 
+StartCheck JudgeStart(const StartCheckInput& input) {
+    StartCheck out;
+    std::vector<std::optional<StartPoint>> points;
+
+    for (const HeroSpawnFacts& spawn : input.spawns)
+        points.push_back(spawn.where && IsSpawnPointRead(*spawn.where) ? spawn.where : std::nullopt);
+
+    const std::optional<NearestStart> nearest = NearestSpawn(points, input.hero);
+
+    if (!nearest)
+        return out;
+
+    out.spawn = nearest->index;
+    out.distance = nearest->distance;
+    out.nearest = nearest->distance;
+
+    // Near a spawn on the map (47 stuck at an off-map staging spawn is no start).
+    if (nearest->distance <= kHeroFarMeters &&
+        SpawnPlaceOf(input.spawns, nearest->index, input.offMap) != SpawnPlace::OffMap) {
+        out.verdict = StartVerdict::AtSpawn;
+        return out;
+    }
+
+    // In the sky: off the map outright, or well above every spawn on it (all
+    // read spawns when none is known to be on it).
+    const StartPoint hero = input.hero;
+    out.offMapHero = std::fabs(hero.z) > kOffMapHeightMeters || std::fabs(hero.x) > kOffMapReachMeters ||
+                     std::fabs(hero.y) > kOffMapReachMeters;
+    std::optional<double> top;
+    std::optional<double> topAny;
+
+    for (size_t i = 0; i < input.spawns.size(); ++i) {
+        if (!points[i])
+            continue;
+
+        const double z = points[i]->z;
+        topAny = topAny ? std::max(*topAny, z) : z;
+
+        if (SpawnPlaceOf(input.spawns, i, input.offMap) == SpawnPlace::OnMap)
+            top = top ? std::max(*top, z) : z;
+    }
+
+    out.aboveTop = hero.z - (top ? *top : *topAny);
+
+    if (out.offMapHero || out.aboveTop > kHeroAboveSpawnsMeters) {
+        out.verdict = StartVerdict::Placeholder;
+        return out;
+    }
+
+    // First seen at a spawn: he started there.
+    if (input.firstSeen) {
+        if (const std::optional<NearestStart> first = NearestSpawn(points, *input.firstSeen);
+            first && first->distance <= kHeroFarMeters &&
+            SpawnPlaceOf(input.spawns, first->index, input.offMap) != SpawnPlace::OffMap) {
+            out.verdict = StartVerdict::LeftSpawn;
+            out.evidence = StartEvidence::FirstSeen;
+            out.spawn = first->index;
+            out.distance = StartDistance(*points[first->index], hero);
+            return out;
+        }
+    }
+
+    // The game reported the requested start, and he is on its spawn's level, within an intro's reach of it.
+    if (input.locationReported && input.answering && *input.answering < points.size() && points[*input.answering] &&
+        std::fabs(static_cast<double>(hero.z) - points[*input.answering]->z) <= kHeroSpawnLevelMeters &&
+        std::hypot(static_cast<double>(hero.x) - points[*input.answering]->x,
+                   static_cast<double>(hero.y) - points[*input.answering]->y) <= kHeroIntroReachMeters) {
+        out.verdict = StartVerdict::LeftSpawn;
+        out.evidence = StartEvidence::LocationReported;
+        out.spawn = *input.answering;
+        out.distance = StartDistance(*points[*input.answering], hero);
+        return out;
+    }
+
+    out.verdict = StartVerdict::Away;
+    return out;
+}
+
+bool LocationNamesStart(const std::optional<Guid>& reported, std::span<const std::optional<Guid>> authored,
+                        std::optional<size_t> answering) {
+    if (!reported || !answering || *answering >= authored.size() || !authored[*answering])
+        return false;
+
+    return *authored[*answering] == *reported;
+}
+
 } // namespace fr

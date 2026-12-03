@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure part of the NPC-down log (probe_roles, "Log: NPC roles"; Freelancer
+// Pure part of the NPC-down log (probe_roles, "Record NPC movement (for mapping new variants)"; Freelancer
 // missions): every activated actor is polled for its alive bit about once a second for the
 // whole mission, and a Pacify event names a pacified one by repository id; the
 // first time an actor seen alive goes down, one "npc down:" line names it, so

@@ -66,9 +66,10 @@ std::string OneLine(std::string p_Text) {
 
 } // namespace
 
-void NpcItemLabels::Configure(bool p_On, bool p_Keys, double p_Range) {
+void NpcItemLabels::Configure(bool p_On, bool p_Keys, double p_Range, bool p_All) {
     m_On.store(p_On, std::memory_order_relaxed);
     m_Keys.store(p_Keys, std::memory_order_relaxed);
+    m_All.store(p_All, std::memory_order_relaxed);
     m_Range.store(fr::ClampNpcLabelRange(p_Range), std::memory_order_relaxed);
 }
 
@@ -241,10 +242,11 @@ void NpcItemLabels::MoveLabels() {
 void NpcItemLabels::Refresh() {
     const auto s_Start = std::chrono::steady_clock::now();
     const bool s_Keys = m_Keys.load(std::memory_order_relaxed);
+    const bool s_All = m_All.load(std::memory_order_relaxed);
     const double s_Range = m_Range.load(std::memory_order_relaxed);
 
     // Whether the mission's judge is ready (also: a Freelancer mission).
-    const std::optional<fr::NpcLabelReply> s_Ready = m_Lines ? m_Lines({}, s_Keys, true) : std::nullopt;
+    const std::optional<fr::NpcLabelReply> s_Ready = m_Lines ? m_Lines({}, s_Keys, s_All, true) : std::nullopt;
 
     if (!s_Ready) {
         ClearLabels();
@@ -257,8 +259,10 @@ void NpcItemLabels::Refresh() {
         m_LoadLogged = true;
         LogTo(
             fr::LogTopic::Loadout,
-            "npc labels: on, range {:.0f} m, keys {}; judge ready ({} pro.repo items, {} owned ids, {} carried by 47)",
-            s_Range, s_Keys ? "on" : "off", s_Ready->repoItems, s_Ready->ownedIds, s_Ready->carried);
+            "npc labels: on, range {:.0f} m, keys {}, every item {}; judge ready ({} pro.repo items, {} owned ids, {} "
+            "carried by 47)",
+            s_Range, s_Keys ? "on" : "off", s_All ? "on" : "off", s_Ready->repoItems, s_Ready->ownedIds,
+            s_Ready->carried);
     }
 
     const std::optional<WorldPosition> s_Hero = ReadPosition(ReadHeroEntity(), true).at;
@@ -321,7 +325,7 @@ void NpcItemLabels::Refresh() {
         if (s_Items.fault)
             Fault(s_Items.faultStep ? s_Items.faultStep : "actor items", s_Items.fault);
 
-        const std::optional<fr::NpcLabelReply> s_Reply = m_Lines(s_Items.ids, s_Keys, false);
+        const std::optional<fr::NpcLabelReply> s_Reply = m_Lines(s_Items.ids, s_Keys, s_All, false);
 
         if (!s_Reply) {
             ClearLabels();

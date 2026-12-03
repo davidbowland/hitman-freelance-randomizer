@@ -1,7 +1,7 @@
 #pragma once
 
-// The NPC item labels (npc_item_labels, npc_item_labels_range, npc_item_labels_keys; the pure part is
-// core/NpcItemLabels.h, the judging is RandomLoadout::NpcLabelLines).
+// The NPC item labels (npc_item_labels, npc_item_labels_range, npc_item_labels_keys, and the testing tool
+// probe_npc_item_labels_all; the pure part is core/NpcItemLabels.h, the judging is RandomLoadout::NpcLabelLines).
 //
 // Game thread (Tick, every frame of play): every kNpcLabelRefreshSeconds of game time it walks the activated actors;
 // each non-crowd one within range of 47 has its live items read (ReadActorItems) and judged (a dead one too, for the
@@ -49,16 +49,17 @@ class ZActor;
 class NpcItemLabels {
 public:
     // The mission's answer for one NPC's items (nullopt: not a Freelancer mission, or the judge is not ready).
-    // p_NewWalk: the walk's first call (what 47 carries is read once per walk).
-    using LinesFn =
-        std::function<std::optional<fr::NpcLabelReply>(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_NewWalk)>;
+    // p_All: every item (probe_npc_item_labels_all). p_NewWalk: the walk's first call (what 47 carries is read once
+    // per walk).
+    using LinesFn = std::function<std::optional<fr::NpcLabelReply>(std::span<const fr::Guid> p_Items, bool p_Keys,
+                                                                   bool p_All, bool p_NewWalk)>;
     // pro.repo's name of an item, for the log (empty: unknown).
     using NameFn = std::function<std::string(const fr::Guid& p_Id)>;
 
     NpcItemLabels(LinesFn p_Lines, NameFn p_Name) : m_Lines(std::move(p_Lines)), m_Name(std::move(p_Name)) {}
 
-    // At config load.
-    void Configure(bool p_On, bool p_Keys, double p_Range);
+    // At config load. p_All: label every item (probe_npc_item_labels_all; p_On is then on too).
+    void Configure(bool p_On, bool p_Keys, double p_Range, bool p_All);
 
     // Game thread: forget the actors, clear the labels, log the mission's summary.
     void OnSceneClear() noexcept;
@@ -108,6 +109,7 @@ private:
 
     std::atomic<bool> m_On {false};
     std::atomic<bool> m_Keys {false};
+    std::atomic<bool> m_All {false};
     std::atomic<double> m_Range {fr::kNpcLabelRangeDefault};
     std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last Tick
 

@@ -385,6 +385,12 @@ CratePools BuildCratePools(std::span<const CrateCandidate> candidates, const Cra
             ++s_Pools.usableProps;
         }
 
+        // An item of a pack the player is not entitled to (or not known to be: Entitlements.h): never offered.
+        if (!s_Item.entitled) {
+            ++s_Pools.unentitled;
+            continue;
+        }
+
         // Only guns and tools come from beyond the map, and only with unloaded on.
         if (!s_Item.loaded && (!cfg.unloaded || (!s_Item.firearm && !s_Item.tool))) {
             ++s_Pools.notLoaded;
@@ -440,14 +446,19 @@ std::string DescribeCratePools(const CratePools& pools) {
         std::snprintf(s_Usable, sizeof(s_Usable), "; kept: %zu usable prop%s (quest items)", pools.usableProps,
                       pools.usableProps == 1 ? "" : "s");
 
-    char s_Buf[512];
+    char s_Unentitled[64] = "";
+
+    if (pools.unentitled)
+        std::snprintf(s_Unentitled, sizeof(s_Unentitled), ", %zu not entitled (packs you don't own)", pools.unentitled);
+
+    char s_Buf[576];
     std::snprintf(s_Buf, sizeof(s_Buf),
                   "regular %zu, tools %zu, guns %zu, large %zu; left out: %zu unnamed, %zu merces, %zu quest items, "
                   "%zu not loaded, %zu owned guns, %zu owned items (%zu Freelancer tools), %zu guns (crate_guns off), "
-                  "%zu already planned%s%s",
+                  "%zu already planned%s%s%s",
                   pools.regular.size(), pools.tools.size(), pools.guns.size(), pools.large.size(), pools.unnamed,
                   pools.merces, pools.quest, pools.notLoaded, pools.owned, pools.ownedItems, pools.ownedTools,
-                  pools.gunsOff, pools.taken, pools.oneItem ? "" : ", no one-item crate", s_Usable);
+                  pools.gunsOff, pools.taken, s_Unentitled, pools.oneItem ? "" : ", no one-item crate", s_Usable);
     return s_Buf;
 }
 

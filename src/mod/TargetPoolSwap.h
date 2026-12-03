@@ -39,7 +39,6 @@
 
 #include "TargetPool.h"
 #include "Seed.h"
-#include "TargetStashProbe.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -75,9 +74,6 @@ public:
     // (it tries again at a later loading stage). Read after OnLoadingStage in
     // the same stage.
     bool WaitingForLaterStage() const noexcept { return (m_On || m_ExclusionsOnly) && !m_Done; }
-
-    // Game thread, every frame: the target stash probe's timed dumps (TargetStashProbe.h).
-    void Tick(double p_Dt) noexcept;
 
 private:
     // One TArray<TEntityRef<ZActor>> m_aActors, read raw.
@@ -118,6 +114,4 @@ private:
     // The last list this mod wrote (entity pointers in pool order), across
     // loads: a pool found holding exactly it was not rebuilt and is left alone.
     std::vector<ZEntityType**> m_LastWritten;
-
-    TargetStashProbe m_Probe; // logging only (log_targets)
 };

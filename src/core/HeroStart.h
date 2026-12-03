@@ -10,9 +10,10 @@
 // variant can delete that spawn: snow_festival's scenario_mamushi deletes
 // agencymarkup_snowcrane's HeroSpawn_Restaurant (entrance be6045fd-...) and
 // adds HeroSpawn_Mamushi on the same spot with another entrance id, marked
-// default. The game does NOT fall back to the default spawn then: 47 stays at location.brick's placeholder Agent47_Default, in
-// the sky. So once the scene's entities exist, when no spawn answers the
-// requested entrance, one spawn is re-pointed to it (DecideHeroStart): the one
+// default. The game does NOT fall back to the default spawn then: 47 stays at
+// location.brick's placeholder Agent47_Default, in the sky. So once the
+// scene's entities exist, when no spawn answers the requested entrance, one
+// spawn is re-pointed to it (DecideHeroStart): the one
 // standing where the deleted spawn stood, if that spot is known, else a
 // default spawn (the variant's own first), else any spawn.
 //
@@ -230,5 +231,68 @@ struct NearestStart {
 };
 
 std::optional<NearestStart> NearestSpawn(std::span<const std::optional<StartPoint>> points, StartPoint hero);
+
+// The start check's verdict (after kStartCheckPlaySeconds of play). Far from
+// every spawn is not enough to blame the scene's placeholder: some starts have
+// an intro that moves 47 (Mumbai's HeroSpawn_OnTrain rides him 55-69 m down
+// the track in 5 s, on the spawn's level).
+//
+// 47 more than this (m) above every spawn on the map is in the sky.
+// Provisional: not measured against a real stuck start (where the scene's
+// placeholder stands has not been read).
+constexpr double kHeroAboveSpawnsMeters = 20.0;
+// 47 within this (m, up or down) of a spawn's height is on its level.
+constexpr double kHeroSpawnLevelMeters = 10.0;
+// An intro carries 47 at most this far (m, horizontally) from his spawn in the
+// check's few seconds (the train: 55-69 m).
+constexpr double kHeroIntroReachMeters = 150.0;
+
+enum class StartVerdict {
+    NoSpawnPoint, // no spawn position to compare with
+    AtSpawn,      // within kHeroFarMeters of the nearest spawn, which is on the map
+    LeftSpawn,    // he started at `spawn` and is now farther away (an intro moved him, or he moved)
+    Away,         // far from every spawn, but not in the sky: unconfirmed where he started
+    Placeholder,  // well above every spawn, or off the map: likely the scene's placeholder, in the sky
+};
+
+// What LeftSpawn's start is known from.
+enum class StartEvidence {
+    None,
+    FirstSeen,        // 47's first read position was at that spawn
+    LocationReported, // HeroSpawn_Location named this spawn's authored entrance; it answers the request
+};
+
+struct StartCheckInput {
+    StartPoint hero;                        // 47 after kStartCheckPlaySeconds of play
+    std::span<const HeroSpawnFacts> spawns; // positions read again at the check
+    std::optional<size_t> answering;        // the spawn answering the requested entrance at the check
+    bool locationReported = false;          // HeroSpawn_Location named `answering` (LocationNamesStart)
+    std::optional<StartPoint> firstSeen;    // 47's first read position in play, if any
+    std::span<const OffMapSpawn> offMap = KnownOffMapSpawns();
+};
+
+struct StartCheck {
+    StartVerdict verdict = StartVerdict::NoSpawnPoint;
+    size_t spawn = 0;                             // AtSpawn, Away, Placeholder: the nearest; LeftSpawn: his start
+    double distance = 0.0;                        // 47's distance (m, 3D) from `spawn`
+    double nearest = 0.0;                         // 47's distance from the nearest spawn
+    double aboveTop = 0.0;                        // how far (m) 47 is above the highest spawn on the map
+    bool offMapHero = false;                      // 47 is out of kOffMapHeightMeters / kOffMapReachMeters
+    StartEvidence evidence = StartEvidence::None; // LeftSpawn
+};
+
+// Placeholder only when 47 is clearly where no spawn on the map could have put
+// him; else, far away, his start is taken from the first read position (at a
+// spawn), or from HeroSpawn_Location when he is on the answering spawn's level
+// and within kHeroIntroReachMeters of it horizontally.
+StartCheck JudgeStart(const StartCheckInput& input);
+
+// HeroSpawn_Location names the spawn's AUTHORED entrance (the one in its
+// brick, read at scene allocation), not the one the start fix or the blend
+// start's Even swap wrote (docs/research/random-starts/existing-starts.md).
+// True when `reported` is the authored entrance of `answering`, the spawn that
+// answers the requested entrance as currently written (authored: per spawn).
+bool LocationNamesStart(const std::optional<Guid>& reported, std::span<const std::optional<Guid>> authored,
+                        std::optional<size_t> answering);
 
 } // namespace fr

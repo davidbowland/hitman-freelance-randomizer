@@ -448,3 +448,202 @@ TEST_CASE("hero start: the garden show's balcony start goes to the variant's sta
     CHECK(decision.action == fr::StartAction::Matched);
     CHECK(decision.spawn == 0);
 }
+
+namespace {
+
+// Mumbai under illusions_of_grandeur, as the log had it: HeroSpawn_OnTrain
+// (bf2450def751e6be) answers the requested entrance; the others are made up,
+// on the map.
+std::vector<fr::HeroSpawnFacts> MumbaiSpawns() {
+    std::vector<fr::HeroSpawnFacts> spawns(3);
+    spawns[0].where = fr::StartPoint {120.0f, 40.0f, 12.0f};
+    spawns[1].where = fr::StartPoint {-113.44f, -204.92f, -0.88f}; // HeroSpawn_OnTrain
+    spawns[2].where = fr::StartPoint {300.0f, -150.0f, 4.0f};
+    return spawns;
+}
+
+fr::StartCheckInput TrainCheck(const std::vector<fr::HeroSpawnFacts>& spawns, fr::StartPoint hero) {
+    fr::StartCheckInput input;
+    input.hero = hero;
+    input.spawns = spawns;
+    input.answering = 1;
+    input.locationReported = true;
+    return input;
+}
+
+} // namespace
+
+TEST_CASE("hero start check: the train start's intro carries 47 55-69 m down the track; not the placeholder") {
+    const auto spawns = MumbaiSpawns();
+
+    for (const fr::StartPoint hero :
+         {fr::StartPoint {-49.80f, -231.43f, -0.92f}, fr::StartPoint {-60.80f, -222.22f, -0.92f}}) {
+        const fr::StartCheck check = fr::JudgeStart(TrainCheck(spawns, hero));
+        CHECK(check.verdict == fr::StartVerdict::LeftSpawn);
+        CHECK(check.evidence == fr::StartEvidence::LocationReported);
+        CHECK(check.spawn == 1);
+        CHECK(check.distance > 50.0);
+        CHECK(check.distance < 70.0);
+    }
+}
+
+TEST_CASE("hero start check: far away on the map without HeroSpawn_Location is away, not the placeholder") {
+    const auto spawns = MumbaiSpawns();
+    fr::StartCheckInput input = TrainCheck(spawns, {-49.80f, -231.43f, -0.92f});
+    input.locationReported = false;
+
+    const fr::StartCheck check = fr::JudgeStart(input);
+    CHECK(check.verdict == fr::StartVerdict::Away);
+    CHECK(check.spawn == 1);
+    CHECK(check.nearest == doctest::Approx(69.0).epsilon(0.02));
+}
+
+TEST_CASE("hero start check: a level far from the reported spawn's is not taken as its intro") {
+    const auto spawns = MumbaiSpawns();
+    const fr::StartCheck check = fr::JudgeStart(TrainCheck(spawns, {-49.80f, -231.43f, 15.0f}));
+    CHECK(check.verdict == fr::StartVerdict::Away);
+}
+
+TEST_CASE("hero start check: first seen at a spawn, he started there") {
+    const auto spawns = MumbaiSpawns();
+    fr::StartCheckInput input = TrainCheck(spawns, {-49.80f, -231.43f, -0.92f});
+    input.locationReported = false;
+    input.answering.reset();
+    input.firstSeen = fr::StartPoint {-112.0f, -205.0f, -0.9f};
+
+    const fr::StartCheck check = fr::JudgeStart(input);
+    CHECK(check.verdict == fr::StartVerdict::LeftSpawn);
+    CHECK(check.evidence == fr::StartEvidence::FirstSeen);
+    CHECK(check.spawn == 1);
+}
+
+TEST_CASE("hero start check: 47 hundreds of meters up is the placeholder, even with the start reported") {
+    const auto spawns = MumbaiSpawns();
+    const fr::StartCheck high = fr::JudgeStart(TrainCheck(spawns, {-60.0f, -220.0f, 400.0f}));
+    CHECK(high.verdict == fr::StartVerdict::Placeholder);
+    CHECK(high.offMapHero);
+
+    // Above every spawn by more than the margin, under the off-map height.
+    const fr::StartCheck above = fr::JudgeStart(TrainCheck(spawns, {-60.0f, -220.0f, 100.0f}));
+    CHECK(above.verdict == fr::StartVerdict::Placeholder);
+    CHECK_FALSE(above.offMapHero);
+    CHECK(above.aboveTop == doctest::Approx(88.0));
+
+    // First seen at a spawn does not overrule the sky.
+    fr::StartCheckInput input = TrainCheck(spawns, {-60.0f, -220.0f, 100.0f});
+    input.firstSeen = fr::StartPoint {-113.0f, -205.0f, -0.9f};
+    CHECK(fr::JudgeStart(input).verdict == fr::StartVerdict::Placeholder);
+}
+
+TEST_CASE("hero start check: a staging spawn off the map does not raise the sky line") {
+    auto spawns = MumbaiSpawns();
+    fr::HeroSpawnFacts staging;
+    staging.where = fr::StartPoint {-509.04f, -0.10f, 499.99f};
+    spawns.push_back(staging);
+
+    const fr::StartCheck check = fr::JudgeStart(TrainCheck(spawns, {-60.0f, -220.0f, 200.0f}));
+    CHECK(check.verdict == fr::StartVerdict::Placeholder);
+    CHECK(check.aboveTop == doctest::Approx(188.0));
+}
+
+TEST_CASE("hero start check: at the spawn, he started there; no positions, nothing to judge") {
+    const auto spawns = MumbaiSpawns();
+    const fr::StartCheck at = fr::JudgeStart(TrainCheck(spawns, {-113.0f, -204.0f, -0.9f}));
+    CHECK(at.verdict == fr::StartVerdict::AtSpawn);
+    CHECK(at.spawn == 1);
+    CHECK(at.distance < 2.0);
+
+    std::vector<fr::HeroSpawnFacts> none(2);
+    fr::StartCheckInput input;
+    input.hero = {1.0f, 2.0f, 3.0f};
+    input.spawns = none;
+    CHECK(fr::JudgeStart(input).verdict == fr::StartVerdict::NoSpawnPoint);
+}
+
+TEST_CASE("hero start check: 47 at an off-map staging spawn is no start at a spawn") {
+    auto spawns = MumbaiSpawns();
+    fr::HeroSpawnFacts staging;
+    staging.id = 0x22f118f0776459a5ull; // dartmoor sloth's, in KnownOffMapSpawns
+    staging.where = fr::StartPoint {-509.04f, -0.10f, 499.99f};
+    spawns.push_back(staging);
+
+    fr::StartCheckInput input = TrainCheck(spawns, {-509.0f, -0.1f, 500.0f});
+    input.firstSeen = fr::StartPoint {-509.0f, -0.1f, 500.0f};
+    const fr::StartCheck check = fr::JudgeStart(input);
+    CHECK(check.verdict == fr::StartVerdict::Placeholder);
+    CHECK(check.spawn == 3);
+}
+
+TEST_CASE("hero start check: a reported start farther than an intro's reach is away") {
+    const auto spawns = MumbaiSpawns();
+    // Same level as the train spawn, 200 m off horizontally.
+    const fr::StartCheck check = fr::JudgeStart(TrainCheck(spawns, {86.56f, -204.92f, -0.9f}));
+    CHECK(check.verdict == fr::StartVerdict::Away);
+}
+
+TEST_CASE("hero start check: a reported start with no usable answering spawn is away") {
+    auto spawns = MumbaiSpawns();
+    fr::StartCheckInput input = TrainCheck(spawns, {-49.80f, -231.43f, -0.92f});
+    input.answering = 7; // out of range
+    CHECK(fr::JudgeStart(input).verdict == fr::StartVerdict::Away);
+
+    spawns[1].where.reset(); // the answering spawn's position unread
+    const fr::StartCheckInput unread = TrainCheck(spawns, {-49.80f, -231.43f, -0.92f});
+    CHECK(fr::JudgeStart(unread).verdict == fr::StartVerdict::Away);
+}
+
+TEST_CASE("hero start check: first seen at a spawn beats the reported one") {
+    const auto spawns = MumbaiSpawns();
+    // Reported: the train spawn (1); first seen at spawn 0, now 60 m from it.
+    fr::StartCheckInput input = TrainCheck(spawns, {120.0f, -20.0f, -0.9f});
+    input.firstSeen = fr::StartPoint {120.0f, 40.0f, 12.0f};
+    const fr::StartCheck check = fr::JudgeStart(input);
+    CHECK(check.verdict == fr::StartVerdict::LeftSpawn);
+    CHECK(check.evidence == fr::StartEvidence::FirstSeen);
+    CHECK(check.spawn == 0);
+}
+
+TEST_CASE("hero start check: with every spawn off the map, the sky line is the highest read spawn") {
+    std::vector<fr::HeroSpawnFacts> spawns(2);
+    spawns[0].where = fr::StartPoint {10.0f, 10.0f, 300.0f};
+    spawns[1].where = fr::StartPoint {-10.0f, 20.0f, 280.0f};
+
+    fr::StartCheckInput input;
+    input.spawns = spawns;
+    input.hero = {100.0f, 100.0f, 240.0f}; // under both, within the height bound
+    const fr::StartCheck below = fr::JudgeStart(input);
+    CHECK(below.verdict == fr::StartVerdict::Away);
+    CHECK(below.aboveTop == doctest::Approx(-60.0));
+
+    input.hero = {100.0f, 100.0f, 200.0f};
+    input.spawns = std::span<const fr::HeroSpawnFacts>(spawns).first(1);
+    CHECK(fr::JudgeStart(input).aboveTop == doctest::Approx(-100.0));
+}
+
+TEST_CASE("hero start check: HeroSpawn_Location names the answering spawn's authored entrance") {
+    const fr::Guid requested = Id(kRestaurant);
+    const fr::Guid mamushi = Id(kMamushi);
+    const fr::Guid morgue = Id(kMorgue);
+
+    // No rewrite: the answering spawn was authored with the requested entrance.
+    const std::vector<std::optional<fr::Guid>> plain {morgue, requested};
+    CHECK(fr::LocationNamesStart(requested, plain, 1));
+    CHECK_FALSE(fr::LocationNamesStart(morgue, plain, 1));
+
+    // The fix re-pointed HeroSpawn_Mamushi (authored mamushi) to the requested entrance: the event names mamushi.
+    const std::vector<std::optional<fr::Guid>> repointed {morgue, mamushi};
+    CHECK(fr::LocationNamesStart(mamushi, repointed, 1));
+    CHECK_FALSE(fr::LocationNamesStart(requested, repointed, 1));
+
+    // Even's swap: spawn 0 (authored requested) now has morgue's id; spawn 1 (authored morgue) answers the request.
+    const std::vector<std::optional<fr::Guid>> swapped {requested, morgue};
+    CHECK(fr::LocationNamesStart(morgue, swapped, 1));
+    CHECK_FALSE(fr::LocationNamesStart(requested, swapped, 1));
+
+    // Nothing reported, no answering spawn, out of range, or the authored id unread.
+    CHECK_FALSE(fr::LocationNamesStart(std::nullopt, plain, 1));
+    CHECK_FALSE(fr::LocationNamesStart(requested, plain, std::nullopt));
+    CHECK_FALSE(fr::LocationNamesStart(requested, plain, 5));
+    const std::vector<std::optional<fr::Guid>> unread {std::nullopt};
+    CHECK_FALSE(fr::LocationNamesStart(requested, unread, 0));
+}

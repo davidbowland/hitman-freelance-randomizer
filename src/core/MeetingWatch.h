@@ -1,8 +1,7 @@
 #pragma once
 
-// Diagnostics for the showdown prestige objective 135 "Arrange Meeting"
-// (vanilla-buggy): the pure part of the meeting watch (src/mod/MeetingWatch.h).
-// Logging only; nothing here changes the game.
+// The Arrange Meeting fix for the showdown prestige objective 135 "Arrange
+// Meeting" (vanilla-buggy): its pure part (src/mod/MeetingWatch.h).
 //
 // The evergreen_setup brick (TBLU 00C681E41ADBD918; docs/research/alertedfail/
 // g_evergreen_setup.txt) holds the chain: Handler Speak > Feature_ArrangeMeeting
@@ -10,106 +9,38 @@
 // Target Setups for objectives > SuspectMeeting_PIPSystem (the suspect slots,
 // the IActor transmitter, the timer) and the showdown intro's "No meeting".
 
-#include "DianaBriefing.h" // BriefingGraph
-
-#include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace fr {
 
 // The CPD's OptinPayoutObjective of "Arrange Meeting" (PrestigeCards.h).
 inline constexpr int32_t kArrangeMeetingObjective = 135;
 
-// Game seconds before and after a meeting-watch pin in which the game's events are logged.
-inline constexpr double kMeetingEventWindowSeconds = 60.0;
-
 // A watched sub-entity: of the evergreen_setup brick (found by id in its
-// root), or of a template instantiated many times (instanced: every entity
-// with the id is found by a walk of the loaded bricks; the burner phone, the
-// phone core, each suspect's tagging helper, the payout objective config).
+// root), or instanced: of the burner phone or the phone core, found under
+// each burner phone 47 picks up.
 struct MeetingEntity {
     uint64_t id;
-    std::string_view name;  // the authored name
-    std::string_view where; // its template or parent, and what it does in the chain
+    std::string_view name; // the authored name
     bool instanced = false;
 };
 
-// Every entity the meeting watch logs the pins of, in log order.
+// Every entity the fix watches the pins of: Feature_ArrangeMeeting's success
+// receiver, and the burner phone's and phone core's entities.
 std::span<const MeetingEntity> MeetingWatchEntities();
-
-// The watched entity with this sub-entity id, or null.
-const MeetingEntity* FindMeetingEntity(uint64_t p_Id);
-
-// The two suspect slots (ZValueInt under SuspectMeeting_PIPSystem): "ValueInt" and "ValueInt 2".
-inline constexpr uint64_t kMeetingSuspectSlotId = 0x163a428e82a69f65ull;
-inline constexpr uint64_t kMeetingSuspectSlot2Id = 0xdee57a48fb68cb80ull;
 
 // "objective 135 (Arrange Meeting): THE ARRANGE MEETING OBJECTIVE" or
 // "objective 117 (...): not 135"; "no prestige objective seen" when empty.
 std::string MeetingObjectiveText(const std::optional<int32_t>& p_Objective);
 
-// A name the brick dump lists: it contains Meeting, Arrange, Phone or Call (any case).
-bool IsMeetingKeyword(std::string_view p_Name);
-
-// The payout objective config's Objective (ZObjectiveCompletedEntity): its
-// objective GUID property (0x3A2E3CDD, a ZGuid), logged at the walk.
-inline constexpr uint64_t kMeetingObjectiveEntityId = 0x772cb8ddc9a52c47ull;
-inline constexpr uint32_t kMeetingObjectiveGuidProperty = 0x3A2E3CDDu;
-// The phone core's ValueInt_StepCount: its value is logged with the context.
+// The phone core's ValueInt_StepCount: its value is logged with a phone's state.
 inline constexpr uint64_t kMeetingPhoneStepCountId = 0x40aa139573fced21ull;
 
-// An event logged whenever the mission's objective is 135, window or not:
-// PrestigeObjective_*, Activate_*, ObjectiveCompleted, and any whose name
-// contains Meeting or Arrange (Evergreen_Phone_MeetingStarted,
-// Leader_In_Meeting, LeaderKilledGoingToMeeting).
-bool IsMeetingEventAlways(std::string_view p_EventName);
-
-// One of the game's events as kept for the window.
-struct MeetingEvent {
-    double time = 0.0; // game seconds
-    std::string text;  // what the log line says
-};
-
-// The ±window around meeting-watch pins: an event within p_Window game
-// seconds after the last pin is logged at once; any other is kept in a
-// bounded buffer, and the next pin hands back the buffered ones from p_Window
-// seconds before it. Not thread-safe (the owner locks).
-class MeetingEventWindow {
-public:
-    MeetingEventWindow(double p_Window, size_t p_MaxBuffered);
-
-    // An event at p_Time. True: log it now (it follows a pin within the
-    // window). False: buffered (the oldest is dropped past the bound, and any
-    // older than the window before this one).
-    bool Add(double p_Time, std::string p_Text);
-
-    // A pin at p_Time: the buffered events from p_Time - window on, oldest
-    // first (the buffer is emptied); events until p_Time + window are logged
-    // as they come.
-    std::vector<MeetingEvent> OnPin(double p_Time);
-
-    // Buffered events dropped for the size bound (never logged).
-    size_t Dropped() const { return m_Dropped; }
-    size_t Buffered() const { return m_Buffer.size(); }
-
-    void Clear();
-
-private:
-    double m_Window;
-    size_t m_MaxBuffered;
-    std::deque<MeetingEvent> m_Buffer;
-    bool m_HasPin = false;
-    double m_LastPin = 0.0;
-    size_t m_Dropped = 0;
-};
-
-// --- The burner phone 47 uses (logging and the fallback) ---
+// --- The burner phone 47 uses (the fallback) ---
 //
 // A burner phone is spawned at runtime on a suspect (Helper_Evergreen_SuspectTagging's
 // "Spawn Item"), so no walk of the loaded bricks finds it. Its item (repository
@@ -237,13 +168,5 @@ private:
     bool m_EventSent = false;
     double m_Since = 0.0;
 };
-
-// The lines of the brick dump for one template blueprint: each sub-entity
-// whose name IsMeetingKeyword ("entity #<index> <id> \"<name>\""), then each
-// pin connection or forwarding from or to one of them, or whose pin name is
-// a keyword ("link <kind> \"<from>\" (<id>) .<pin> -> \"<to>\" (<id>) .<pin>").
-// At most p_MaxLines; a last line says how many more were left out.
-// *p_Matched: the matching sub-entities.
-std::vector<std::string> MeetingGraphLines(const BriefingGraph& p_Graph, size_t p_MaxLines, size_t* p_Matched);
 
 } // namespace fr

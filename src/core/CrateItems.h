@@ -74,8 +74,9 @@
 //   slot or the one-item option has an item out (DropOneItemCrates).
 // - Never the same item twice in a crate, never an unnamed item, never an
 //   item you own (any kind: the CPD's PersistentItems, InventoryItems and
-//   AwardedItems; firearms also by their owned flags); a gun or large item at
-//   most once per load.
+//   AwardedItems; firearms also by their owned flags), never an item of a
+//   pack you are not entitled to (CrateCandidate::entitled, Entitlements.h); a
+//   gun or large item at most once per load.
 //
 #include "CrateGunMath.h"
 #include "Guid.h"
@@ -271,7 +272,11 @@ struct CrateCandidate {
     bool onMap = false;   // another option helper of the mission holds it (the supplier's, the reward crates', ...)
     bool onLevel = false; // it lies around the level (an item spawner outside every option helper: LevelItems)
     bool owned = false;   // never offered: firearms CrateGunOwned; other items CrateItemListed (by id or name)
-    uint64_t runtime = 0; // ParseRuntimeId (0: unknown)
+    // Never offered when false: a pack's item the player is not entitled to, or not known to be (fr::JudgeEntitled,
+    // fr::CrateMayOffer; Entitlements.h). The base game's items (no pack string) always are.
+    bool entitled = true;
+    std::string entitlement; // pro.repo Evergreen_UnlockEntitlement (empty: the base game)
+    uint64_t runtime = 0;    // ParseRuntimeId (0: unknown)
 };
 
 // Where a candidate came from, for the log: its sources joined ("vanilla crate", "map", "level", "vanilla crate and
@@ -319,13 +324,15 @@ struct CratePools {
     // Left out:
     size_t unnamed = 0;
     size_t merces = 0;
-    size_t notLoaded = 0;   // the map has not loaded it (CrateItemsConfig::unloaded off)
-    size_t owned = 0;       // firearms you own
-    size_t ownedItems = 0;  // other items you own (the CPD's owned lists)
-    size_t ownedTools = 0;  // of them, Freelancer tools
-    size_t gunsOff = 0;     // firearms with crate_guns off
-    size_t taken = 0;       // guns and large items already planned this load (exclude)
-    size_t quest = 0;       // quest items (IsQuestItemIcon): a mission's story props, never a crate's
+    size_t notLoaded = 0;  // the map has not loaded it (CrateItemsConfig::unloaded off)
+    size_t owned = 0;      // firearms you own
+    size_t ownedItems = 0; // other items you own (the CPD's owned lists)
+    size_t ownedTools = 0; // of them, Freelancer tools
+    size_t gunsOff = 0;    // firearms with crate_guns off
+    size_t taken = 0;      // guns and large items already planned this load (exclude)
+    size_t unentitled =
+        0;            // items of packs the player is not entitled to (or not known to be: CrateCandidate::entitled)
+    size_t quest = 0; // quest items (IsQuestItemIcon): a mission's story props, never a crate's
     size_t usableProps = 0; // quest items kept as usable props (IsUsableQuestProp): in the pools, counted for the log
 };
 

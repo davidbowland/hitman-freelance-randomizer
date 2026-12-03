@@ -60,7 +60,7 @@ private:
         std::string scene;
         bool freelancer = false;
         bool mission = false;
-        bool on = false; // guard_weapons: the swap runs (else stream-ins are only logged)
+        bool on = false; // guard_weapons: the swap runs (else stream-ins are only counted)
         std::optional<fr::SeedResolution> seed;
     };
 
@@ -93,8 +93,6 @@ private:
     std::unique_ptr<const fr::ItemCache> m_ItemCache;        // game thread only
 
     // Per scene.
-    std::atomic<int> m_Stage {-1};
-    std::atomic<uint32_t> m_GameThread {0};
     std::atomic<uint32_t> m_Calls {0};
     std::atomic<uint32_t> m_Lines {0};
     std::atomic<uint32_t> m_Rebinds {0};

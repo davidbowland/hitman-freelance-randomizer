@@ -4,6 +4,7 @@
 #include "StockSteer.h"
 
 #include "EngineText.h"
+#include "EntitlementStore.h"
 #include "EntityWalk.h"
 #include "Guard.h"
 #include "LogTopics.h"
@@ -27,7 +28,6 @@
 namespace {
 
 constexpr size_t kMaxNamesListed = 16; // names per held / eligible list
-constexpr size_t kMaxOptionLines = 60; // per-gun plan lines per load
 
 std::optional<float> ReadFloat(uintptr_t p_Address) {
     float s_Value = 0.0f;
@@ -287,6 +287,15 @@ void StockSteer::Steer() {
     m_SteerDone = true;
     m_NextCheck = m_Play + fr::kStockSteerCheckEvery;
 
+    // The entitlement book (EntitlementStore.h): each pack's entitled flag, read now (settled by this time).
+    for (const OptionInfo& s_Option : m_Options) {
+        if (s_Option.entitlement.empty())
+            continue;
+
+        if (const std::optional<bool> s_Entitled = ReadBool(s_Option.entitledFlag))
+            Entitlements().Learn(s_Option.entitlement, *s_Entitled, "supplier option " + s_Option.name);
+    }
+
     // The supplier already rolled: the gear is restored on the next tick.
     if (m_GearClock.Steered(m_Play) && m_GearSlot < m_Slots.size())
         m_Slots[m_GearSlot].restoreWhy = "SupplierVisited before the steer";
@@ -305,7 +314,6 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
     p_Slot.planned = true;
     std::vector<fr::SupplierSteerOption> s_Inputs;
     std::string s_Before;
-    double s_BeforeTotal = 0.0;
 
     for (const size_t s_Index : p_Slot.steered) {
         Steered& s_Steered = m_Steered[s_Index];
@@ -324,9 +332,6 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
         s_Steered.eligible = (p_Slot.gear || s_Option.firearm) && Eligible(s_Option);
         s_Steered.fA = fr::StockRarityValue(s_Option.rarity, s_Option.hasRarity);
         s_Inputs.push_back({s_Steered.fA, s_Now ? s_Steered.fB : 0.0, s_Steered.eligible});
-
-        if (s_Steered.eligible && s_Steered.fB > 0.0)
-            s_BeforeTotal += s_Steered.fA / s_Steered.fB;
     }
 
     const fr::SupplierSteerPlan s_Plan = fr::PlanSupplierSteer(s_Inputs);
@@ -335,7 +340,6 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
     p_Slot.weight = s_Plan.weight;
     size_t s_Written = 0;
     size_t s_Failed = 0;
-    size_t s_Lines = 0;
     std::string s_Names;
 
     for (size_t k = 0; k < p_Slot.steered.size(); ++k) {
@@ -358,17 +362,6 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
             // No longer eligible: the game's m_fB back.
             WriteFloat(s_Option.fbAddress, s_Steered.fB) ? ++s_Written : ++s_Failed;
             s_Steered.fBHeld = -1.0;
-        }
-
-        if (p_First && s_Target >= 0.0 && s_Lines < kMaxOptionLines) {
-            ++s_Lines;
-            LogTo(fr::LogTopic::SupplierCrates,
-                  "{}: {} {} {}: m_fA {} (predicted from rarity), m_fB {} -> {}: weight {:.4g} -> "
-                  "{:.4g}, share among the eligible {:.1f}% -> {:.1f}%",
-                  Prefix(p_Slot), p_Slot.info.label, p_Slot.gear ? "item" : "gun", OptionText(s_Steered.option),
-                  s_Steered.fA, s_Steered.fB, s_Plan.fB[k], s_Steered.fA / s_Steered.fB, s_Target,
-                  s_BeforeTotal > 0.0 ? 100.0 * (s_Steered.fA / s_Steered.fB) / s_BeforeTotal : 0.0,
-                  100.0 / static_cast<double>(s_Plan.eligible));
         }
     }
 

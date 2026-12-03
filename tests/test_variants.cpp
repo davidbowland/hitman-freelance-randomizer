@@ -509,7 +509,7 @@ TEST_CASE("variant_chance_defaults") {
                                                                               {&fr::kHarbinger, 30},
                                                                               {&fr::kProcurers, 10},
                                                                               {&fr::kTheAscensionist, 40},
-                                                                              {&fr::kHerbalistParty, 55},
+                                                                              {&fr::kHerbalistParty, 45},
                                                                               {&fr::kPatientZero, 25},
                                                                               {&fr::kSnowFestival, 30},
                                                                               {&fr::kTheController, 10},
@@ -558,7 +558,7 @@ TEST_CASE("variant_chance_defaults") {
                                                                               {&fr::kTheWildcard, 5},
                                                                               {&fr::kABitterPill, 30},
                                                                               {&fr::kSerialKiller, 40},
-                                                                              {&fr::kTheMutiny, 25}};
+                                                                              {&fr::kTheMutiny, 40}};
     CHECK(defaults.size() == fr::AllVariantOptions().size());
     for (const auto& entry : defaults) {
         CAPTURE(entry.first->name);
@@ -1839,13 +1839,13 @@ TEST_CASE("loaded variants and exclusions under the full Patient Zero") {
 
 TEST_CASE("the_mutiny: Ambrose Island's one option, always its full version") {
     CHECK(fr::kTheMutiny.name == "the_mutiny");
-    CHECK(fr::kTheMutiny.defaultChance == 25);
+    CHECK(fr::kTheMutiny.defaultChance == 40);
     CHECK(fr::kTheMutiny.check);
     CHECK(fr::kTheMutiny.removed.empty());
     CHECK(fr::AllVariantOptions().back() == &fr::kTheMutiny);
     CHECK(fr::FindVariantOption("the_mutiny") == &fr::kTheMutiny);
     CHECK(fr::FindVariantBrick(fr::kMissionGrogBrick.rid) == &fr::kMissionGrogBrick);
-    CHECK(fr::FindSetting("variant_chance_the_mutiny")->def == "25");
+    CHECK(fr::FindSetting("variant_chance_the_mutiny")->def == "40");
     CHECK(fr::FindSetting("variant_chance_the_mutiny")->help.find("Not in showdowns") != std::string_view::npos);
     CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), "the_mutiny") == "Ambrose Island: The Mutiny");
     // Its full version on mild Ambrose Island only; the showdown has no option at all.

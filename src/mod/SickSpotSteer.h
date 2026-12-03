@@ -16,8 +16,10 @@
 // the game's priority.
 //
 // Logged (Log: AI difficulty rolls) as "sick spots:" lines: one summary per
-// load and one line per spot (name, template, blueprint, position, class,
-// nearest kill guide, priority before -> after as read back). In play, the
+// load (the counts) and one line per spot in trouble only (its position or
+// priority unread, or a priority write that did not take: name, template,
+// blueprint, position, class, nearest kill guide, priority before -> after
+// as read back). In play, the
 // output pins of each spot's own entities that tell an NPC took it (the
 // role's OnIActorChanged, the act's OnStart / OnReached / FXActivatePuke and
 // the like) are logged with the spot's class and, when the pin carries the
@@ -81,6 +83,7 @@ private:
         std::string atFrom; // which entity's position, or why none
         fr::SickVerdict verdict;
         std::string priority; // before -> after, for the spot line
+        bool trouble = false; // a priority unread, or a write (or its undoing) that did not take: a spot line
     };
 
     // What the pin hook knows of a watched entity.

@@ -12,7 +12,6 @@
 #include "Repository.h"
 #include "Scene.h"
 #include "SceneOf.h"
-#include "SceneStage.h"
 
 #include <Glacier/ZActor.h>
 #include <Glacier/ZOutfit.h>
@@ -24,7 +23,7 @@
 
 namespace {
 
-constexpr uint32_t kMaxLinesPerScene = 2'000; // stream-in, skip and rebind lines
+constexpr uint32_t kMaxLinesPerScene = 2'000; // skip, repeat and rebind lines
 constexpr size_t kMaxKitKeys = 64;
 
 double MsSince(std::chrono::steady_clock::time_point p_Start) {
@@ -63,22 +62,6 @@ __declspec(noinline) DWORD SafeKeyId(const ZItemRepositoryKeyEntity* p_Key, fr::
 
     __try {
         KeyIdOf(p_Key, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-__declspec(noinline) void KeyCountOf(const TArray<TEntityRef<ZItemRepositoryKeyEntity>>* p_Keys, size_t* p_Out) {
-    *p_Out = p_Keys->size();
-}
-
-__declspec(noinline) DWORD SafeKeyCount(const TArray<TEntityRef<ZItemRepositoryKeyEntity>>* p_Keys, size_t* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        KeyCountOf(p_Keys, p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }
@@ -236,55 +219,55 @@ KeyFacts ReadKey(const TEntityRef<ZItemRepositoryKeyEntity>& p_Ref) {
 struct StreamActor {
     std::optional<uint64_t> entityId;
     std::string name;
-    std::string kitText;
-    std::string rolesText;
     KitOut kit {};
     bool hasKit = false;
     bool rolesKnown = false;
     fr::RoleFlags roles;
+    std::string fault; // the guarded reads that faulted, empty when none did
 };
 
-StreamActor ReadStreamActor(const HandlerActor& p_Ref) {
+void AddFault(std::string& p_Fault, std::string_view p_What, DWORD p_Code) {
+    if (!p_Fault.empty())
+        p_Fault += "; ";
+
+    p_Fault += fmt::format("reading {}: {}", p_What, FaultText(p_Code));
+}
+
+StreamActor ReadStreamActor(const ZActorInventoryHandler* p_Handler) {
     StreamActor s_Out;
+    HandlerActor s_Ref {};
+
+    if (p_Handler) {
+        if (const DWORD s_Code = SafeHandlerActor(p_Handler, &s_Ref))
+            AddFault(s_Out.fault, "the handler's actor", s_Code);
+    }
+
     EntityIdOut s_Id {};
 
-    if (p_Ref.entity && !SafeEntityId(p_Ref.entity, &s_Id) && s_Id.hasType)
+    if (s_Ref.entity && !SafeEntityId(s_Ref.entity, &s_Id) && s_Id.hasType)
         s_Out.entityId = s_Id.id;
 
-    if (!p_Ref.actor) {
+    if (!s_Ref.actor) {
         s_Out.name = "<no actor>";
-        s_Out.kitText = "<no actor>";
-        s_Out.rolesText = "<no actor>";
         return s_Out;
     }
 
     NameOut s_Name {};
 
-    if (const DWORD s_Code = SafeActorName(p_Ref.actor, &s_Name))
+    if (const DWORD s_Code = SafeActorName(s_Ref.actor, &s_Name))
         s_Out.name = FaultText(s_Code);
     else
         s_Out.name = fmt::format("\"{}\"", s_Name.text);
 
-    if (const DWORD s_Code = SafeKit(p_Ref.actor, &s_Out.kit)) {
-        s_Out.kitText = "kit " + FaultText(s_Code);
-    }
-    else if (!s_Out.kit.kit) {
-        s_Out.kitText = "<no kit>";
-    }
-    else {
+    if (const DWORD s_Code = SafeKit(s_Ref.actor, &s_Out.kit))
+        AddFault(s_Out.fault, "the kit", s_Code);
+    else if (s_Out.kit.kit)
         s_Out.hasKit = true;
-        s_Out.kitText = fmt::format("kit {} {} {} weapons allowed {}", fr::ActorTypeName(s_Out.kit.actorType),
-                                    fr::ActorRankName(s_Out.kit.rank), fr::OutfitTypeName(s_Out.kit.outfitType),
-                                    s_Out.kit.weaponsAllowed);
-    }
 
-    if (const DWORD s_Code = SafeRoles(p_Ref.actor, &s_Out.roles)) {
-        s_Out.rolesText = FaultText(s_Code);
-    }
-    else {
+    if (const DWORD s_Code = SafeRoles(s_Ref.actor, &s_Out.roles))
+        AddFault(s_Out.fault, "the role flags", s_Code);
+    else
         s_Out.rolesKnown = true;
-        s_Out.rolesText = fr::DescribeRoles(s_Out.roles);
-    }
 
     return s_Out;
 }
@@ -339,8 +322,6 @@ GuardWeapons::GuardWeapons(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
 void GuardWeapons::OnSceneLoad(std::string_view p_Scene, std::string_view p_Type,
                                const std::optional<fr::SeedResolution>& p_Seed, bool p_On) {
-    m_GameThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
-
     auto s_State = std::make_unique<SceneState>();
     s_State->scene = std::string(p_Scene);
     s_State->freelancer = fr::IsFreelancerScene(p_Type);
@@ -362,8 +343,6 @@ void GuardWeapons::OnSceneLoad(std::string_view p_Scene, std::string_view p_Type
 }
 
 void GuardWeapons::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) {
-    m_Stage.store(static_cast<int>(p_Stage), std::memory_order_relaxed);
-
     if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted)
         CheckSceneContext(p_Context);
 }
@@ -493,7 +472,7 @@ void GuardWeapons::LogCounts(const char* p_When) {
           fr::DescribeTransitions(s_Transitions), s_Skips);
 }
 
-// True while this scene's stream-in, skip and rebind lines are under the cap;
+// True while this scene's skip, repeat and rebind lines are under the cap;
 // the first line over it says so.
 bool GuardWeapons::TakeLine() {
     const uint32_t s_Line = m_Lines.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -560,55 +539,25 @@ GuardWeapons::Repeat(const Decision& p_Decision, const std::string& p_Name, uint
     return s_Key;
 }
 
-std::optional<TEntityRef<ZItemRepositoryKeyEntity>> GuardWeapons::OnStreamIn(
-    ZActorInventoryHandler* p_Handler, const TArray<TEntityRef<ZItemRepositoryKeyEntity>>& p_InventoryKeys,
-    const TEntityRef<ZItemRepositoryKeyEntity>& p_WeaponKey, const TEntityRef<ZItemRepositoryKeyEntity>& p_GrenadeKey) {
+std::optional<TEntityRef<ZItemRepositoryKeyEntity>>
+GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
+                         const TArray<TEntityRef<ZItemRepositoryKeyEntity>>& /*p_InventoryKeys*/,
+                         const TEntityRef<ZItemRepositoryKeyEntity>& p_WeaponKey,
+                         const TEntityRef<ZItemRepositoryKeyEntity>& /*p_GrenadeKey*/) {
     const SceneState* s_State = m_State.load(std::memory_order_acquire);
 
     if (!s_State || !s_State->freelancer)
         return std::nullopt;
 
-    const uint32_t s_Call = m_Calls.fetch_add(1, std::memory_order_relaxed) + 1;
-    const uint32_t s_Thread = GetCurrentThreadId();
+    m_Calls.fetch_add(1, std::memory_order_relaxed);
 
-    HandlerActor s_ActorRef {};
-    const DWORD s_HandlerCode = p_Handler ? SafeHandlerActor(p_Handler, &s_ActorRef) : 0;
-    const StreamActor s_Actor = ReadStreamActor(s_ActorRef);
-    const KeyFacts s_Weapon = ReadKey(p_WeaponKey);
-    const KeyFacts s_Grenade = ReadKey(p_GrenadeKey);
-    size_t s_InventoryCount = 0;
-    const DWORD s_InventoryCode = SafeKeyCount(&p_InventoryKeys, &s_InventoryCount);
-
-    const auto s_KeyText = [this](const KeyFacts& p_Key, bool p_WithItem) {
-        if (p_Key.fault)
-            return FaultText(p_Key.fault);
-        if (!p_Key.ref.key)
-            return std::string("none");
-        if (!p_Key.id)
-            return std::string("<unreadable id>");
-        return p_WithItem ? fr::FormatGuid(*p_Key.id) + " " + ItemText(*p_Key.id) : fr::FormatGuid(*p_Key.id);
-    };
-
-    if (TakeLine()) {
-        const int s_Stage = m_Stage.load(std::memory_order_relaxed);
-        const std::string s_StageText =
-            s_Stage < 0 ? std::string("no loading stage yet")
-                        : fmt::format("{} ({})", StageName(static_cast<ESceneLoadingStage>(s_Stage)), s_Stage);
-
-        LogTo(fr::LogTopic::Targets,
-              "weapons stream-in #{} at {}, thread {} ({}): actor {} {}: {}; roles {}; weapon {}; grenade {}; "
-              "inventory keys {}",
-              s_Call, s_StageText, s_Thread,
-              s_Thread == m_GameThread.load(std::memory_order_relaxed) ? "game thread" : "not the game thread",
-              s_HandlerCode ? "handler " + FaultText(s_HandlerCode) : s_Actor.name, EntityIdText(s_Actor.entityId),
-              s_Actor.kitText, s_Actor.rolesText, s_KeyText(s_Weapon, true), s_KeyText(s_Grenade, false),
-              s_InventoryCode ? FaultText(s_InventoryCode) : fmt::format("{}", s_InventoryCount));
-    }
-
-    if (!s_State->mission)
+    if (!s_State->mission || !s_State->on)
         return std::nullopt;
 
-    if (!s_State->on || !s_Weapon.ref.key)
+    const StreamActor s_Actor = ReadStreamActor(p_Handler);
+    const KeyFacts s_Weapon = ReadKey(p_WeaponKey);
+
+    if (!s_Weapon.ref.key)
         return std::nullopt;
 
     // An entity already decided this scene repeats that decision, whatever its
@@ -694,8 +643,9 @@ std::optional<TEntityRef<ZItemRepositoryKeyEntity>> GuardWeapons::OnStreamIn(
         Decide(s_Actor.entityId, {});
 
         if (TakeLine()) {
-            LogTo(fr::LogTopic::Targets, "weapons skip: {} {}: {}{}", s_Actor.name, EntityIdText(s_Actor.entityId),
-                  fr::WeaponSkipName(*s_Skip), s_SkipDetail);
+            LogTo(fr::LogTopic::Targets, "weapons skip: {} {}: {}{}{}", s_Actor.name, EntityIdText(s_Actor.entityId),
+                  fr::WeaponSkipName(*s_Skip), s_SkipDetail,
+                  s_Actor.fault.empty() ? std::string() : " [" + s_Actor.fault + "]");
         }
 
         return std::nullopt;
@@ -704,13 +654,6 @@ std::optional<TEntityRef<ZItemRepositoryKeyEntity>> GuardWeapons::OnStreamIn(
     if (s_Kept) {
         m_Kept.fetch_add(1, std::memory_order_relaxed);
         Decide(s_Actor.entityId, {});
-
-        if (TakeLine()) {
-            LogTo(fr::LogTopic::Targets, "weapon kept: {} {} (entity {}, {} {}; kit {} weapons, {} candidates)",
-                  s_Actor.name, ItemText(s_Current), EntityIdText(s_Actor.entityId), fr::FormatGuid(s_Current),
-                  fr::BucketName(s_CurrentBucket), s_KitPool.weapons.size(), s_Candidates);
-        }
-
         return std::nullopt;
     }
 

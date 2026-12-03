@@ -1272,9 +1272,20 @@ TEST_CASE("loadout: the briefcase rule: HolsterAbility decides; ItemSize only wi
     // No HolsterAbility: ItemSize alone.
     CHECK(Sized(Item("TAC SMG", "smg", 2, {"smg"}), "ITEMSIZE_LARGE", "").briefcase);
     CHECK_FALSE(Sized(dak, "ITEMSIZE_MEDIUM", "").briefcase);
-    // Every HolsterAbility but eHolsteringAllowed makes a briefcase item.
-    CHECK(Sized(dak, "ITEMSIZE_MEDIUM", "eUndecided").briefcase);
+    // Every HolsterAbility but eHolsteringAllowed and eUndecided makes a briefcase item.
+    CHECK_FALSE(Sized(dak, "ITEMSIZE_MEDIUM", "eUndecided").briefcase);
     CHECK(Sized(dak, "ITEMSIZE_SMALL", "eHolsterSecondaryOnly").briefcase);
+
+    // Game data: the small poisons are ITEMSIZE_SMALL and eUndecided, and the game
+    // pockets them; every eUndecided item fits a pocket (confirmed 2026-12-01).
+    for (const char* name :
+         {"(Poison) Lethal Poison", "(Poison) FataLIDOMIDE", "(Poison) Lethal Pills", "(Poison) VomiTOROL",
+          "(Poison) Emetic Pills", "(Poison) ReTYNZINE", "(Poison) Sedative Pills"}) {
+        const auto poison = Item(name, "poison", 1, {"poison", "consumable_poison"}, 1);
+        CHECK_FALSE(Sized(poison, "ITEMSIZE_SMALL", "eUndecided").briefcase);
+        CHECK_FALSE(Sized(poison, "ITEMSIZE_SMALL", "eUndecided", false).briefcase);
+        CHECK_FALSE(Sized(poison, "ITEMSIZE_LARGE", "eUndecided").briefcase);
+    }
 
     // Pistols and dartguns: pocketable.
     const auto pistol = Item("ICA19 Shortballer", "pistol", 1, {"pistol"}, 3);
@@ -1308,7 +1319,7 @@ TEST_CASE("loadout: the briefcase rule: HolsterAbility decides; ItemSize only wi
     CHECK(fr::IsHandsOnlyHolster("eHolsterTemporarilyOnly"));
     CHECK(fr::IsHandsOnlyHolster("eCanNotBeHolstered"));
     CHECK(fr::IsHandsOnlyHolster("eHolsterSecondaryOnly"));
-    CHECK(fr::IsHandsOnlyHolster("eUndecided"));
+    CHECK_FALSE(fr::IsHandsOnlyHolster("eUndecided"));
     CHECK_FALSE(fr::IsHandsOnlyHolster("eHolsteringAllowed"));
     CHECK_FALSE(fr::IsHandsOnlyHolster(""));
 }
@@ -1537,6 +1548,17 @@ TEST_CASE("loadout: without briefcaseItems no path ever plans an item IsBriefcas
     CHECK(plans > 1000);
     CHECK(prestigeHolsterable > 0); // prestige needs are still met by holsterable items
     CHECK(sawBriefcaseWhenOn);      // the setting is what keeps them out
+}
+
+TEST_CASE("loadout: a small eUndecided poison is holsterable, so eligible without briefcaseItems") {
+    const auto wall = KeyedWall();
+    const auto poison = std::find_if(wall.begin(), wall.end(),
+                                     [](const fr::LoadoutItem& item) { return item.name == "Lethal Poison Vial"; });
+    REQUIRE(poison != wall.end());
+    CHECK(poison->holster == "eUndecided");
+    CHECK_FALSE(poison->briefcase);
+    CHECK_FALSE(fr::IsBriefcaseItem(*poison, true));
+    CHECK_FALSE(fr::IsBriefcaseItem(*poison, false));
 }
 
 TEST_CASE("loadout: without briefcaseItems a prestige need picks a holsterable match, or is skipped and noted") {
@@ -2459,6 +2481,24 @@ TEST_CASE("loadout: the briefcase is held while 47 is in a blend spot or an act"
         CHECK(fr::JudgeBlendHold(HeroStateBit(63), 0, 0.5) == BlendHoldVerdict::Unread);
     }
 
+    SUBCASE("the blend start probe's entry under way: held whatever the bits say") {
+        // At the delivery: the probe signalled, the blend state bit not set yet.
+        CHECK(fr::JudgeBlendHold(walking, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);
+        CHECK(fr::JudgeBlendHold(std::nullopt, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);
+        CHECK(fr::JudgeBlendHold(blend, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);
+        // While held: a long clear or unread count does not give it.
+        CHECK(fr::JudgeBlendHold(walking, 99, 0, fr::kBlendClearSeconds, fr::kBlendUnreadSeconds, true) ==
+              BlendHoldVerdict::Entry);
+        CHECK(fr::JudgeBlendHold(std::nullopt, 0, 99, fr::kBlendClearSeconds, fr::kBlendUnreadSeconds, true) ==
+              BlendHoldVerdict::Entry);
+        CHECK_FALSE(fr::BlendHoldGives(BlendHoldVerdict::Entry));
+        // Once the probe is over, the usual rules: blended, held; not, given.
+        CHECK(fr::JudgeBlendHold(blend, 0, 0, fr::kBlendClearSeconds, fr::kBlendUnreadSeconds, false) ==
+              BlendHoldVerdict::InBlend);
+        CHECK(fr::JudgeBlendHold(walking, fr::kBlendClearSeconds, 0, fr::kBlendClearSeconds, fr::kBlendUnreadSeconds,
+                                 false) == BlendHoldVerdict::Clear);
+    }
+
     SUBCASE("the hold states") {
         CHECK(fr::kBlendHoldStates ==
               (HeroStateBit(5) | HeroStateBit(17) | HeroStateBit(19) | HeroStateBit(44) | HeroStateBit(45)));
@@ -2477,5 +2517,7 @@ TEST_CASE("loadout: the briefcase is held while 47 is in a blend spot or an act"
         CHECK(fr::MovementTypeName(38) == "eMovementPickupItem");
         CHECK(fr::MovementTypeName(99) == "type 99");
         CHECK(std::string(fr::BlendHoldVerdictName(BlendHoldVerdict::InBlend)) == "47 is in a blend spot or an act");
+        CHECK(std::string(fr::BlendHoldVerdictName(BlendHoldVerdict::Entry)) ==
+              "the blend start is putting 47 into a blend spot");
     }
 }

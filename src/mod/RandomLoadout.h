@@ -31,9 +31,31 @@
 //   actions".SetItem, the game's path for a large item bought in a mission:
 //   it arrives in an ICA Briefcase in 47's hands. A briefcase in his hands
 //   ends a blend or an act and can leave him stuck, so while his state bits
-//   (ZHitman5+0xE28) say he is in one, it is held (fr::JudgeBlendHold).
+//   (ZHitman5+0xE28) say he is in one, it is held (fr::JudgeBlendHold); so
+//   too while the blend start's entry is under way (SetBlendEntry).
 // - A pending RequestNewItem calls back into this object (a member delegate);
 //   unloading the mod in the seconds before it arrives is not supported.
+//
+// Hand-out guard (always on, every Freelancer scene; core/Entitlements.h): an id
+// in the saved InventoryItems of a pack the player is not entitled to stalls
+// the game's "Inventory items" hand-out (the item never reaches 47 and no id
+// after it is handed out). Once the list entity is found (scene allocated),
+// each such id (by the entitlement book, EntitlementStore.h) gets a
+// RemoveRepositoryId on "Inventory items" at each loading stage and again
+// when the list hands it out, so the rest of the list is delivered and the
+// save drops it. The hand-out is watched (fr::HandoutWatch): each id, whether
+// ItemPickedUp shows it landed, and OnDone; a stall is logged, and a stall on
+// a pack item the book does not know as owned teaches the book "not owned"
+// and removes it (the first load after the fact, before any flag was read).
+// At a mission's exit every unentitled id 47 picked up or packed joins the
+// exit's RemoveRepositoryId rounds, so it is never saved.
+//
+// Hand-out route (always on, the safehouse; core/HandoutRoute.h): after the
+// safehouse was left by the menu, CPD_GameflowIndex is 10 until a destination
+// is picked, and the game's hand-out sends each saved item down a path that
+// never reaches 47. While it reads 10, the hand-out's "Poll gameflow index"
+// PollTrue is blocked and PollFalse sent instead, so each item is handed to 47
+// as at any other safehouse load. Nothing is written to the CPD.
 //
 // Grants: once the scene plays and the loadout has created its items
 // (fr::DecideGrantStart), 47's items are counted by the item ledger
@@ -41,11 +63,15 @@
 // game's item events); a lockpick (or each asked grant item) he lacks is
 // created with the same CreateItem. With slow_lockpick, and for the item
 // grants, the given ids are kept out of "Inventory items": the SignalInputPin
-// hook blocks their pushes and removes, and from the exit until the mission's
-// CpdSet the mod sends a RemoveRepositoryId of each twice a second. Each
-// mission CpdSet is checked for them (nails are not guarded).
+// hook blocks their pushes and removes. For the slow lockpick, from the exit
+// until the mission's CpdSet the mod also sends a RemoveRepositoryId of its id
+// twice a second (the item grants' items need none: the game drops every
+// rarity-less item before the safehouse, core/ItemGrants.h). Each mission
+// CpdSet is checked for them (nails are not guarded).
 
 #include "PeImage.h"
+#include "../core/BlendStart.h"
+#include "Entitlements.h"
 #include "ItemGrants.h"
 #include "Loadout.h"
 #include "LockpickFree.h"
@@ -169,8 +195,9 @@ public:
     // what 47 carries (the item ledger, read and folded once per walk: when p_NewWalk); nullopt unless a Freelancer
     // mission's judge is ready. The labels name each item as the game does (its pro.repo Name_LOC through the game's
     // text lookup, UiText.h: a found name kept for the session, a miss tried once per mission), else by pro.repo's
-    // name.
-    std::optional<fr::NpcLabelReply> NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_NewWalk);
+    // name. p_All (probe_npc_item_labels_all): owned and carried items and every key are named too.
+    std::optional<fr::NpcLabelReply> NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All,
+                                                   bool p_NewWalk);
     // pro.repo's name of an item (the judge's), for the labels' log; empty when unknown.
     std::string NpcItemName(const fr::Guid& p_Id);
     // At init: the NPCs the labels saw carrying a key this mission, for the "47 picked up key" line.
@@ -181,6 +208,37 @@ public:
     bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
     // True: block this signal (a push or remove of the given id on "Inventory items").
     bool OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+
+    // The hand-out route (see the top), SignalOutputPin detour (hot: one relaxed load until the safehouse's poll is
+    // found).
+    bool RoutePinsOn() const { return m_GameflowPoll.load(std::memory_order_relaxed) != nullptr; }
+    // True: block this signal (the poll's PollTrue while CPD_GameflowIndex is 10; PollFalse was sent instead).
+    bool OnRoutePin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+
+    // The blend start (BlendStart.h), game thread: 47's state bits now (the blend hold's read) as log text;
+    // *p_Mask: the bits, empty when not readable.
+    std::string BlendHeroState(std::optional<uint64_t>* p_Mask) noexcept;
+    // The blend start probe, game thread: what 47 carries now by the item ledger (the item events) and by the
+    // world inventory scan, and where each planned briefcase item stands, as log text.
+    std::string ProbeInventory() noexcept;
+    // The blend start, game thread: does 47 hold a briefcase now (fr::JudgeHeroBriefcase: evergreen_setup's
+    // "Hero Holding Suitcase" condition, its value and pins, and the ICA Briefcases in the item ledger)?
+    fr::HeroBriefcaseVerdict BlendBriefcase() noexcept;
+    // The blend start, game thread: the packed items' hand-out this scene (the hand-out watch: the departure's
+    // InventoryItems, the ids handed out, the time since OnDone, a stall), which its entry signal waits for.
+    fr::BlendHandoutFacts BlendHandout() noexcept;
+    // The blend start, game thread, at eLoading_SceneAllocated (before the spawn): is a briefcase expected in
+    // 47's hands at the start (a packed briefcase item only: the mod's own is held by the blend hold;
+    // fr::JudgeBriefcaseExpected)? Stable across restarts: it reads the departure snapshot, which SceneLoad builds
+    // before eLoading_SceneAllocated on the first load (LoadScene) and on a restart (eLoading_AssetsLoaded) and
+    // refreezes only after a safehouse CpdSet (m_SafehouseCpdSinceFreeze is set in the safehouse only), and the same
+    // pro.repo entries; so a restart gets the same answer unless the settings changed in between.
+    fr::BriefcaseExpectation BlendBriefcaseExpected() noexcept;
+    // At init: is the blend start's entry under way (BlendStart::EntryInProgress)? While it is, the blend hold
+    // keeps the briefcase item back whatever 47's state bits say (fr::JudgeBlendHold's blendEntry): the entry signal
+    // and his blend state bit are frames apart. Without it, never.
+    using BlendEntryRead = std::function<bool()>;
+    void SetBlendEntry(BlendEntryRead p_Read) { m_BlendEntry = std::move(p_Read); }
 
     // ZWorldInventory::RequestNewItem's callback for the briefcase item and the
     // pocket items (a ZMemberDelegate; public for the delegate's member pointer).
@@ -274,8 +332,9 @@ private:
     };
 
     // The exit (EvergreenExitTriggered): "Inventory items" gets a
-    // RemoveRepositoryId of each given id (the slow lockpick's, the item
-    // grants') every kExitRemoveEverySeconds until the mission's CpdSet.
+    // RemoveRepositoryId of each guarded id (the slow lockpick's, and the
+    // unentitled ids of the hand-out guard) every kExitRemoveEverySeconds
+    // until the mission's CpdSet.
     struct GrantExit {
         bool on = false;
         bool done = false;
@@ -315,6 +374,7 @@ private:
         kFlowHelper,            // "EvergreenGearPersistenceHelper": Pickup (the packed items)
         kFlowLoadedActions,     // "Loaded item actions" (the packed items)
         kFlowHeroActions,       // "HeroItemAction": SetItem -> PickupIntoPocket (the pocket items); OnFailed
+        kFlowHeroSuitcase,      // "Hero Holding Suitcase": OnTrue / OnFalse (the blend start probe's briefcase check)
         kFlowCount
     };
 
@@ -407,6 +467,8 @@ private:
     void BriefcaseUndo(double p_Seconds);
     void BriefcaseFinish(const char* p_Why);
     void OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef& p_Data);
+    // "Hero Holding Suitcase": its m_bValue located once it is found (logged), for BlendBriefcase.
+    void LocateSuitcaseValue(const char* p_Stage);
     void LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries);
     void Plan(const std::vector<RepoLoadoutEntry>& p_Entries, const std::optional<fr::SeedResolution>& p_Seed,
               const std::map<int32_t, int32_t>& p_Payouts, const char* p_When);
@@ -423,6 +485,18 @@ private:
     void GrantConfirm(bool p_Final);
     void GrantSaveCheck(uint32_t p_EventIndex, const std::string& p_Json);
     void GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName);
+    // The hand-out guard (see the top): the list's checks once it is found, the removals at each stage, the
+    // watch's tick (stall), its pins and landings, and the exit's unentitled ids.
+    void HandoutFindList(ZEntitySceneContext* p_Context, const char* p_Stage);
+    void HandoutCheck(const char* p_Stage);
+    void HandoutRemove(const char* p_Why);
+    void HandoutTick(double p_Seconds);
+    void HandoutEmitted(const fr::Guid& p_Id);
+    void HandoutDone(bool p_OnDone);
+    void HandoutLanded(uint32_t p_EventIndex, const std::string& p_Json);
+    std::string HandoutItemText(const fr::Guid& p_Id);
+    bool HandoutRouteToHero();
+    std::vector<std::pair<fr::Guid, std::string>> ExitUnentitled();
     void GrantExitTick(double p_Seconds);
     bool AnyItemGrant() const;
     void ResetItemGrants();
@@ -514,6 +588,7 @@ private:
         std::optional<uint64_t> lastMask; // the state bits last logged (a line at each change)
         std::optional<int32_t> lastMove;  // the movement last logged
         uint32_t changeLines = 0;         // "47's state changed" lines this hold
+        bool lastEntry = false;           // the blend start's entry was under way at the last frame
     };
     BlendHold m_Hold;
     std::vector<PocketJob> m_Pockets;
@@ -521,6 +596,12 @@ private:
     double m_HandsWatch = 0;              // game time left to report delivered items in 47's hands
     std::optional<fr::Guid> m_HandsItem;  // the delivered item last reported in 47's hands
     std::array<ZEntityType**, kFlowCount> m_FlowEntities {};
+    // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
+    // (false), and its m_bValue's address once located (0: not there; m_SuitcaseValueWhy says why).
+    std::optional<bool> m_SuitcasePin;
+    uint32_t m_SuitcasePinLines = 0;
+    uintptr_t m_SuitcaseValueAt = 0;
+    std::string m_SuitcaseValueWhy;
     const STypeID* m_ItemRefType = nullptr; // the payload type the game's SetItem gets (helper's Pickup)
     std::string m_ItemRefTypeName;
 
@@ -558,6 +639,22 @@ private:
     std::set<fr::Guid> m_GuardedIds;           // given ids "Inventory items" takes no push or remove of
     GrantExit m_Exit;
 
+    // The hand-out guard, this scene.
+    fr::HandoutWatch m_Handout;
+    bool m_HandoutChecked = false;               // the saved list was checked against the book
+    std::vector<fr::Guid> m_HandoutRemove;       // ids "Inventory items" gets a RemoveRepositoryId of
+    std::set<fr::Guid> m_HandoutLogged;          // removals logged (each id once per scene)
+    bool m_HandoutRemoveNow = false;             // a removal is due at the next Tick (an unentitled id handed out)
+    size_t m_HandoutSends = 0;                   // RemoveRepositoryId rounds sent
+    double m_HandoutDoneFor = -1;                // game time since OnDone (-1: none), for the landing summary
+    bool m_HandoutSummary = false;               // the landing summary was logged
+    std::map<fr::Guid, int32_t> m_HandoutCosts;  // the saved InventoryItems' slot costs (fr::SlotCost), safehouse only
+    std::optional<int32_t> m_SceneSlotsUsed;     // the latest GearSlotsUsed of this scene (safehouse only)
+    std::optional<int32_t> m_HandoutSlotsBefore; // m_SceneSlotsUsed at the first handed-out id
+    std::set<fr::Guid> m_PickedThisScene;        // ItemPickedUp ids of this mission (the exit's unentitled check)
+    size_t m_RouteSent = 0;                      // the hand-out route: PollTrues sent on as PollFalse (to 47)
+    size_t m_RouteKept = 0;                      // ... and PollTrues left to the game (index not 10, or not readable)
+
     // The item grants.
     std::array<bool, fr::kGrantItemCount> m_ItemGrantOn {};
     std::map<fr::Guid, fr::GrantItem> m_GrantKinds; // pro.repo items of the asked kinds (ItemGrantCensus)
@@ -580,6 +677,7 @@ private:
     // npc_item_labels.
     bool m_LabelsOn = false;
     KeySightings m_KeySightings;
+    BlendEntryRead m_BlendEntry;                     // the blend start's entry under way (the blend hold)
     std::optional<fr::PickupCarried> m_LabelCarried; // what 47 carried at the labels' latest walk, folded
     // The game's names of the items NPCs carried (ResolveGameNames), for the session: the text, or empty when pro.repo
     // has no Name_LOC (the label keeps pro.repo's name).
@@ -593,6 +691,8 @@ private:
 
     // Read by the pin hook.
     std::atomic<ZEntityType**> m_InventoryList {nullptr};
+    std::atomic<ZEntityType**> m_GameflowPoll {nullptr};  // the safehouse's "Poll gameflow index" (the route)
+    std::atomic<ZEntityType**> m_GameflowIndex {nullptr}; // the safehouse's CPD_GameflowIndex (the route)
     std::atomic<const void*> m_RepoIdType {nullptr};
     std::atomic<bool> m_FlowOn {false};
     std::array<std::atomic<ZEntityType**>, kFlowCount> m_FlowWatch {};

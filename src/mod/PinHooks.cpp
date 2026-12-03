@@ -63,9 +63,9 @@ void LogCampaignReset(const ZEntityRef& p_Entity, uint32_t p_PinId) {
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
                      const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
-    // Logging only, first: the meeting watch sees a signal even when a feature below blocks it.
+    // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
-        m_Meeting.OnPin(entity, pinId, data, false);
+        m_Meeting.OnPin(entity, pinId, false);
 
     // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. Hot: a pin id
     // compare first.
@@ -87,6 +87,11 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
 
     // A map variant's own exit: its contract end is replaced by Freelancer's exit flow (VariantExits.h).
     if (m_Variants.ExitPinsOn() && m_Variants.OnExitPin(entity, pinId, data))
+        return HookResult<bool>(HookAction::Return(), false);
+
+    // The safehouse hand-out route (RandomLoadout.h): after a menu exit, the hand-out's PollTrue is sent on as
+    // PollFalse, so 47's saved items reach him.
+    if (m_Loadout.RoutePinsOn() && m_Loadout.OnRoutePin(entity, pinId))
         return HookResult<bool>(HookAction::Return(), false);
 
     if (m_ClientReqs.PinsOn())
@@ -118,6 +123,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
     if (m_Investigations.PinsOn())
         m_Investigations.OnPin(entity, pinId, data, false);
 
+    // Blend starts: the blended setpiece's OnEntered and the like (and probe_blend_start's lines).
+    if (m_BlendStart.PinsOn())
+        m_BlendStart.OnOutputPin(entity, pinId);
+
     // Logging only (probe_effective_values): a spawned difficulty reader's FloatValue.
     if (m_Effective.PinsOn())
         m_Effective.OnOutputPin(entity, pinId, data);
@@ -136,10 +145,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     load_fault::NoteFactoryBuilt();
     briefing_graphs::OnBlueprintBuilt(th, pTemplateEntityBlueprint);
-
-    // Logging only: a showdown with Arrange Meeting copies the meeting names (one relaxed load otherwise).
-    if (m_Meeting.CaptureOn())
-        m_Meeting.OnBlueprintBuilt(pTemplateEntityBlueprint);
     return HookResult<ZTemplateEntityBlueprintFactory*>(HookAction::Continue());
 }
 
@@ -148,9 +153,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
                      const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
-    // Logging only, first: the meeting watch sees a signal even when a feature below blocks it.
+    // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
-        m_Meeting.OnPin(entity, pinId, data, true);
+        m_Meeting.OnPin(entity, pinId, true);
 
     // lockpick_grant: the given items' push or remove on the mission's "Inventory items" is skipped (never saved).
     if (m_Loadout.GrantPinsOn() && m_Loadout.OnInputPin(entity, pinId, data))

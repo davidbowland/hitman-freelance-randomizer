@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BlendStart.h"
 #include "BrickMemory.h"
 #include "ClientReqShuffle.h"
 #include "CoinSpawn.h"
@@ -402,13 +403,13 @@ private:
     std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
     PickupNoticeShow m_PickupNotice;     // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
     // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
-    // (npc_item_labels); judged by m_Loadout.
-    NpcItemLabels m_NpcLabels {[this](std::span<const fr::Guid> p_Items, bool p_Keys, bool p_NewWalk) {
-                                   return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_NewWalk);
+    // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Loadout.
+    NpcItemLabels m_NpcLabels {[this](std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All, bool p_NewWalk) {
+                                   return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
                                },
                                [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
     PrestigeShuffle m_Prestige;           // prestige card shuffle (prestige_shuffle)
-    MeetingWatch m_Meeting;               // prestige objective 135 diagnostics (log_prestige_cards; logging only)
+    MeetingWatch m_Meeting;               // Arrange Meeting fix (arrange_meeting_fix)
     RolesProbe m_RolesProbe;              // NPC movement recorder for the mover table (probe_roles; logging only)
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
@@ -416,6 +417,13 @@ private:
     SupplierZone m_SupplierZone;          // each supplier's busy box made small (supplier_small_zone)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
     SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    // Blend starts and the blend start probe (probe_blend_start): 47's state bits, items and briefcase through the
+    // loadout's reads; the packed items' hand-out, which its entry signal waits for; whether a briefcase is expected,
+    // before the spawn.
+    BlendStart m_BlendStart {[this](std::optional<uint64_t>* p_Mask) { return m_Loadout.BlendHeroState(p_Mask); },
+                             [this] { return m_Loadout.ProbeInventory(); },
+                             [this] { return m_Loadout.BlendBriefcase(); }, [this] { return m_Loadout.BlendHandout(); },
+                             [this] { return m_Loadout.BlendBriefcaseExpected(); }};
 
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1};          // last ESceneLoadingStage seen, -1 before any

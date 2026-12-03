@@ -487,6 +487,7 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
 
     if (s_Targets.empty()) {
         p_Spot.priority = "priority unread (no m_nPriority found in the spot)";
+        p_Spot.trouble = true;
 
         if (s_Kill && p_Spot.kind == fr::SickTemplate::Normal && m_On && m_Boost > 0)
             ++p_Tally.notRaised;
@@ -506,6 +507,7 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
         if (!s_Before) {
             s_One = "unread (" + s_Why + ")";
             s_AllTook = false;
+            p_Spot.trouble = true;
         }
         else if (!s_Write) {
             s_One = fmt::format("{}", *s_Before);
@@ -521,6 +523,7 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
                     const bool s_Took = !s_Code && s_Back && *s_Back == *s_Original;
                     s_One += s_Back ? fmt::format(" -> {} (boost undone{})", *s_Back, s_Took ? "" : ", not taken")
                                     : fmt::format(" -> unread ({})", s_BackWhy);
+                    p_Spot.trouble = p_Spot.trouble || !s_Took;
 
                     // Kept while the boosted value stays, so a later load can try again.
                     if (s_Took)
@@ -541,6 +544,7 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
             const std::optional<int32_t> s_Back = ReadInt(s_Target, kPriorityProperty, &s_BackWhy);
             const bool s_Took = !s_Code && s_Back && *s_Back == s_Target32;
             s_AllTook = s_AllTook && s_Took;
+            p_Spot.trouble = p_Spot.trouble || !s_Took;
 
             if (s_Took) {
                 const int32_t s_Original = s_Earlier != m_Raised.end() && s_Earlier->second.written == *s_Before
@@ -584,8 +588,13 @@ void SickSpotSteer::Report(const fr::SickTally& p_Tally, double p_WalkMs) {
     LogTo(fr::LogTopic::AiDifficulty, "sick spots: {}: {} (found in {:.0f} ms; kill guide radius {:.1f} m)", m_Scene,
           fr::SickSummaryText(p_Tally, m_Boost, m_On), p_WalkMs, fr::kSickKillGuideRadius);
 
+    // One line per spot only for a spot in trouble: its position or priority unread, or a write that did not take.
     for (size_t i = 0; i < m_Spots.size(); ++i) {
         const Spot& s_Spot = m_Spots[i];
+
+        if (!s_Spot.trouble && s_Spot.at && s_Spot.verdict.kind != fr::SickSpotKind::Unknown)
+            continue;
+
         std::string s_Guide = "no kill guide with a position";
 
         if (s_Spot.verdict.nearest) {

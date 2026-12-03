@@ -504,10 +504,20 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
         if (s_Parent)
             s_ParentOn = fr::SettingBoolOr(*s_Parent, s_ValueOf(*s_Parent));
 
+        // Set by another switch of this group while that one and its own parent are on (Blend start chance under
+        // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
+        // only dimmed under its parent.
+        bool s_Locked = false;
+
+        if (s_ParentOn && !s_Info->lockedBy.empty()) {
+            if (const fr::SettingInfo* s_By = fr::FindSetting(s_Info->lockedBy))
+                s_Locked = fr::SettingBoolOr(*s_By, s_ValueOf(*s_By));
+        }
+
         // Indented under its switch when the switch is in this group; one in another group (a
         // footstep range, or in Advanced) is not: its help names the switch.
         DrawRow(*s_Info, s_ValueOf(*s_Info), p_Pending.count(std::string(s_Info->key)) > 0, s_ParentOn, p_Live,
-                s_Parent && s_Parent->group == p_Group);
+                s_Parent && s_Parent->group == p_Group, {}, s_Locked);
     }
 
     if (p_Group == fr::SettingGroup::Variants)
@@ -625,6 +635,11 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
             WrappedText(fmt::format("Only with \"{}\" on.", s_Parent->label), s_Width);
     }
 
+    if (!p_Info.lockedBy.empty()) {
+        if (const fr::SettingInfo* s_By = fr::FindSetting(p_Info.lockedBy))
+            WrappedText(fmt::format("Set by \"{}\" while it is on.", s_By->label), s_Width);
+    }
+
     WrappedText(fmt::format("Default: {}", ValueLabel(p_Info, p_Info.def)), s_Width);
     const std::string_view s_When =
         p_Live ? fr::SettingAppliesText(p_Info.applies) : fr::SettingAppliesText(fr::SettingApplies::Restart);
@@ -634,7 +649,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
 }
 
 void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
-                           bool p_Live, bool p_Indent, std::string_view p_Shown) {
+                           bool p_Live, bool p_Indent, std::string_view p_Shown, bool p_Locked) {
     // Checked as the row starts, so a guard armed by a row above in this frame already holds.
     const bool s_Blocked = Guarded();
     const InputBlock s_Block(s_Blocked);
@@ -645,9 +660,11 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const std::string s_Label = fmt::format("{}{}{}", p_Shown.empty() ? p_Info.label : p_Shown,
                                             s_Chance && !fr::OfferedInShowdowns(*s_Chance) ? kNotInShowdownsMark : "",
                                             s_Missing ? kUnavailableMark : "");
+    // Unavailable, or set by another switch (p_Locked): disabled as one.
+    const bool s_Disabled = s_Missing || p_Locked;
     // Inside the row's guard block, BeginDisabled does not dim: the disabled alpha is pushed then.
-    const bool s_MissingDim = s_Missing && s_Blocked;
-    const bool s_Dim = !p_ParentOn && !s_Missing;
+    const bool s_DisabledDim = s_Disabled && s_Blocked;
+    const bool s_Dim = !p_ParentOn && !s_Disabled;
     ImGui::PushID(s_Key.c_str());
 
     if (p_Indent)
@@ -657,10 +674,10 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (s_Dim)
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
 
-    if (s_MissingDim)
+    if (s_DisabledDim)
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
 
-    ImGui::BeginDisabled(s_Missing);
+    ImGui::BeginDisabled(s_Disabled);
 
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     const char* s_PendingText = (p_Live && p_Info.applies == fr::SettingApplies::NextLoad)
@@ -856,13 +873,13 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         s_Hovered = s_Hovered || ImGui::IsItemHovered(kRowHover);
 
         // A checkbox's label toggles it, as the checkbox's own label does.
-        if (p_Info.type == fr::SettingType::Bool && !s_Missing && Tapped() && Accept())
+        if (p_Info.type == fr::SettingType::Bool && !s_Disabled && Tapped() && Accept())
             Commit(p_Info, fr::SettingBoolOr(p_Info, p_Value) ? "false" : "true");
     }
 
     ImGui::EndDisabled();
 
-    if (s_MissingDim)
+    if (s_DisabledDim)
         ImGui::PopStyleVar();
 
     if (s_Hovered)
@@ -888,6 +905,11 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
                                       : std::string(fr::SettingAppliesText(fr::SettingApplies::Restart)))
                                   .c_str());
     }
+
+    // Why it is disabled, in words on its own line: a disabled row's tooltip can't be reached with a controller,
+    // and the graying alone is easy to miss.
+    if (p_Locked && !p_Info.lockedNote.empty())
+        WrappedTextDisabled(p_Info.lockedNote, ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key]) {
         if (!p_ParentOn)

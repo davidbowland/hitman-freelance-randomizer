@@ -568,13 +568,26 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
     if (s_Plan.moves.empty())
         return s_Untouched("nothing to move");
 
+    // One line for the plan; each pair gets its own "door locks move" line when it is applied.
+    size_t s_SameBrick = 0;
+    size_t s_UnlockCrowbar = 0;
+    size_t s_LockCrowbar = 0;
+    size_t s_CrowbarUnknown = 0;
+
     for (const fr::DoorMove& s_Move : s_Plan.moves) {
         const Door& s_From = m_Doors[s_Move.unlock];
         const Door& s_To = m_Doors[s_Move.lock];
-        LogTo(fr::LogTopic::DoorLocks, "door locks plan: unlock {} (crowbar {}), lock {} (crowbar {}; {})",
-              DoorLine(s_From), BoolText(s_From.crowbarable), DoorLine(s_To), BoolText(s_To.crowbarable),
-              fr::DoorTierName(s_Move.tier));
+        s_SameBrick += s_Move.tier == fr::DoorTier::Brick ? 1 : 0;
+        s_UnlockCrowbar += s_From.crowbarable.value_or(false) ? 1 : 0;
+        s_LockCrowbar += s_To.crowbarable.value_or(false) ? 1 : 0;
+        s_CrowbarUnknown += (s_From.crowbarable ? 0 : 1) + (s_To.crowbarable ? 0 : 1);
     }
+
+    LogTo(fr::LogTopic::DoorLocks,
+          "door locks plan: {} pairs ({} same brick, {} other brick; crowbarable: {} of the doors to unlock, {} of the "
+          "doors to lock{})",
+          s_Plan.moves.size(), s_SameBrick, s_Plan.moves.size() - s_SameBrick, s_UnlockCrowbar, s_LockCrowbar,
+          s_CrowbarUnknown ? fmt::format(", {} doors unknown", s_CrowbarUnknown) : std::string());
 
     m_Pending = s_Plan.moves;
     LogTo(fr::LogTopic::DoorLocks,

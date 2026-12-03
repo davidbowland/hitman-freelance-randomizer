@@ -12,9 +12,13 @@
 // feature's decisions and every reason it did nothing or failed, enough to
 // tell from a player's log what went wrong. Two features log under their own
 // setting rather than a topic (LogIf): footsteps_investigate and
-// backup_guard, whose lines are written whenever they run. So does the NPC
-// movement recorder, probe_roles ("Log: NPC roles", in the Logs group but off
-// by default: mod/RolesProbe.h, with the variant and crate spot lines).
+// backup_guard, whose lines are written whenever they run. So do the three
+// probes in Advanced > Testing tools (SettingGroup::Testing, off by default):
+// the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
+// mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
+// check (probe_effective_values) and the blend start probe (probe_blend_start).
+// The fourth Testing tool, probe_npc_item_labels_all, changes what the NPC item
+// labels show; their "npc labels:" lines stay under log_loadout.
 
 #include <cstddef>
 #include <cstdint>

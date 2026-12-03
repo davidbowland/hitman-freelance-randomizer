@@ -4,8 +4,8 @@
 // only). Each Freelancer map places several instances of the safe setpiece
 // (setpiece_evergreen_container_items_safe_unique, LootMerces.h), and the game
 // picks one of them per mission. A map variant's set dressing can bury the
-// picked one, so the log lists every spot, which one the game picked, and the
-// variant's placed entities near each spot.
+// picked one, so the log counts the spots, names the one the game picked
+// and lists the variant's placed entities near it.
 //
 // Which spot is picked: measured in game (about 60 missions on several maps),
 // exactly one safe instance per mission had, by 5 s of play, its random route
@@ -35,7 +35,7 @@ constexpr double kSafeNearRadius = 2.5;        // m, 3D: a variant's entity this
 constexpr size_t kSafeNearMax = 10;            // entities listed per spot
 constexpr double kSafeCheckSeconds = 10.0;     // s of play: the pick is settled (5 s in every log)
 constexpr double kSafeLateCheckSeconds = 60.0; // s of play: again, only when nothing looked picked at the first check
-constexpr size_t kSafeMaxSpots = 32;           // spots logged per report
+constexpr size_t kSafeMaxSpots = 32;           // spot lines logged per report
 constexpr size_t kSafeMaxPieces = 100'000;     // a variant's placed entities read per load
 
 // The values that tell a picked spot, each empty when unread.
@@ -83,8 +83,9 @@ std::string PointText(SpotPoint point);
 // state 3, count 3)" (1-based index).
 std::string SafeSpotText(size_t index, size_t total, const SafeSpot& spot);
 
-// "8 spots, picked: spot 3 (61afbf6e1e2ee784)"; "8 spots, none picked yet"; "8 spots, 2 look picked: ...";
-// "no safe spots".
+// "8 spots, picked: spot 3 (61afbf6e1e2ee784) at (1.00, 2.00, 3.00)" (the position when read); "8 spots, none
+// picked yet"; "8 spots, 2 look picked: ..."; "no safe spots". The log's one line per check: the spot lines
+// (SafeSpotText) are written only for spots it cannot read, or for every spot when none looks picked by the late check.
 std::string SafeSummaryText(std::span<const SafeSpot> spots);
 
 // One placed entity of a map variant's bricks.

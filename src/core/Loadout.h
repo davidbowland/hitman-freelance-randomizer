@@ -129,11 +129,13 @@ int32_t SlotCost(const LoadoutItem& item);
 bool IsFirearmItem(const LoadoutItem& item);
 
 // A HolsterAbility that keeps the item out of the pockets: any but
-// eHolsteringAllowed (carried in the hands; packed, it goes in a briefcase; see
-// ConcealableMace.h). eHolsterSecondaryOnly too: the (Pomada) Boombox
-// Distraction has it, and 47 can't holster it; and
-// eUndecided, so an item never arrives loose that might not fit a pocket.
-// Empty is not.
+// eHolsteringAllowed and eUndecided (carried in the hands; packed, it goes in a
+// briefcase; see ConcealableMace.h). eHolsterSecondaryOnly too: the (Pomada)
+// Boombox Distraction has it, and 47 can't holster it. eUndecided is
+// holsterable: the small poisons (Lethal Poison, FataLIDOMIDE, Lethal Pills,
+// VomiTOROL, Emetic Pills, ReTYNZINE, Sedative Pills) have it and the game
+// pockets them; the user confirmed every eUndecided item fits a pocket
+// (2026-12-01; the loadout plan logs the owned ones). Empty is not.
 bool IsHandsOnlyHolster(std::string_view holster);
 
 enum class DartPoison : uint8_t { None, Sedative, Emetic };
@@ -152,7 +154,7 @@ bool IsLargeIconGuess(std::string_view icon);
 // (IsHandsOnlyHolster) whatever its ItemSize (the DAK SMG DTI Black Covert is
 // not ITEMSIZE_LARGE, yet not concealable in vanilla: given loose it showed on
 // 47's back beside a Sieger 300 in its briefcase), and any
-// other is pocketable whatever its ItemSize (the Sawed Off Bartoli 12G is
+// other (eHolsteringAllowed, eUndecided) is pocketable whatever its ItemSize (the Sawed Off Bartoli 12G is
 // ITEMSIZE_LARGE and eHolsteringAllowed, and 47 holsters it). Only without a
 // HolsterAbility: with useItemSize (the player's items have a string ItemSize
 // key), an ItemSize containing "large" (IsLargeItemSize); without, the icon
@@ -456,7 +458,11 @@ std::string BriefcaseProgressText(const BriefcaseProgress& progress);
 // (a frame between two movements is not leaving), it is given. Unreadable
 // (no 47, a fault, the code check failed, bits past eHGS_NUM): at the
 // delivery it is given at once, as before; while held, after
-// kBlendUnreadSeconds in a row. The pocket items are not held: they go into
+// kBlendUnreadSeconds in a row. While the blend start (BlendStart.h) has
+// an entry under way (armed, until 47's blend state bit shows or its clock
+// gives up or is done), it is held whatever the bits say: its
+// signal and the blend state bit are frames apart, and a briefcase given in
+// between sits 47 down with it in his hands. The pocket items are not held: they go into
 // the pockets with the game's own pocket call (the path the packed items take
 // at every start) or CreateItem, never into his hands.
 
@@ -499,15 +505,19 @@ enum class BlendHoldVerdict : uint8_t {
     Clear,    // none on for clearNeeded: give it now
     Unread,   // no reading, not for unreadLimit yet: keep it back
     Unknown,  // no reading for unreadLimit: give it as before
+    Entry,    // the blend start's entry is under way: keep it back
 };
 
 // mask: 47's state bits this frame (empty: not readable; a mask that fails
 // IsHeroStateMaskSane counts as not readable); clearSeconds: game time in a
 // row, this frame included, read with no hold state on; unreadSeconds: game
 // time in a row, this frame included, without a reading. At the delivery the
-// limits are 0: clear or unreadable gives at once.
+// limits are 0: clear or unreadable gives at once. blendEntry: the blend start's
+// entry is under way (Entry, whatever the bits); once it is over the
+// rules above apply.
 BlendHoldVerdict JudgeBlendHold(const std::optional<uint64_t>& mask, double clearSeconds, double unreadSeconds,
-                                double clearNeeded = kBlendClearSeconds, double unreadLimit = kBlendUnreadSeconds);
+                                double clearNeeded = kBlendClearSeconds, double unreadLimit = kBlendUnreadSeconds,
+                                bool blendEntry = false);
 
 // Clear or Unknown: give the briefcase now.
 bool BlendHoldGives(BlendHoldVerdict verdict);

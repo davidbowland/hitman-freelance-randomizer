@@ -89,7 +89,7 @@ const char* EpicFixName(EpicFix fix) {
 }
 
 uint64_t WeaponRarityId(const Guid& id) {
-    return Fnv1a64(FormatGuid(id));
+    return GuidKey(id);
 }
 
 namespace {

@@ -639,6 +639,7 @@ void LegalSniperKits::Pass(const char* p_When) {
             std::array<std::vector<std::string>, 4> s_Texts;
             fr::KitSniperFacts s_Facts;
             s_Facts.weaponsAllowed = *s_WeaponsAllowed;
+            bool s_Doubt = false; // a list unreadable or an entry not identified, in any of the four lists
 
             for (size_t l = 0; l < kLists.size(); ++l) {
                 s_Arrays[l] = ReadRefArray(s_Kit, kLists[l]);
@@ -648,6 +649,9 @@ void LegalSniperKits::Pass(const char* p_When) {
                 // An exception list that cannot be read may hold the sniper rifles.
                 if (s_Exceptions && !s_Arrays[l].why.empty())
                     ++s_Facts.unknownExceptions;
+
+                if (!s_Arrays[l].why.empty())
+                    s_Doubt = true;
 
                 if (!s_Keywords && !s_Arrays[l].entities.empty())
                     EnsureItems();
@@ -689,6 +693,9 @@ void LegalSniperKits::Pass(const char* p_When) {
                                          : s_Match == fr::EntryMatch::Unknown ? s_Text + " *unknown*"
                                                                               : s_Text);
 
+                    if (s_Match == fr::EntryMatch::Unknown)
+                        s_Doubt = true;
+
                     if (s_Match == fr::EntryMatch::Sniper)
                         ++(s_Exceptions ? s_Facts.sniperExceptions : s_Facts.sniperAllowed);
                     else if (s_Match == fr::EntryMatch::Unknown && s_Exceptions)
@@ -698,6 +705,12 @@ void LegalSniperKits::Pass(const char* p_When) {
 
             const fr::KitSniper s_Verdict = fr::ClassifyKit(s_Facts);
             ++m_Verdicts[static_cast<size_t>(s_Verdict)];
+
+            // Kits left alone with nothing in doubt are counted in the summary below; a kit line is for one
+            // edited, not changed, failed, or with a list unreadable or an entry not identified.
+            if (s_Verdict != fr::KitSniper::Legalize && s_Verdict != fr::KitSniper::Unknown && !s_Doubt)
+                continue;
+
             std::string s_Lists;
 
             for (size_t l = 0; l < kLists.size(); ++l)

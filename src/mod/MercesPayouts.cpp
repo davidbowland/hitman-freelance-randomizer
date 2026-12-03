@@ -1118,6 +1118,7 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
     size_t s_NoTarget = 0;
     size_t s_Failed = 0;
     size_t s_Other = 0;
+    size_t s_BackDiffers = 0;  // written, but the read-back is not the value written
     size_t s_Jackpots = 0;     // overlay entries (distinct ids) with a jackpot
     size_t s_ShownChanged = 0; // overlay entries whose shown amount differs from vanilla
     size_t s_ShownEarlier = 0; // of those, kept from an earlier load's write (already scaled)
@@ -1300,11 +1301,17 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
                                                     : s_NormalByValue);
 
         const ValueRead s_Back = ReadValue(s_Child.entity);
+
+        // A write that reads back as written is counted in the per-table line below.
+        if (s_Back.status == ValueRead::Status::Ok && s_Back.value == s_Plan.target)
+            continue;
+
+        ++s_BackDiffers;
         const std::string s_BackText = s_Back.status == ValueRead::Status::Ok      ? fmt::format("{}", s_Back.value)
                                        : s_Back.status == ValueRead::Status::Fault ? FaultText(s_Back.faultCode)
                                                                                    : std::string("<not raw>");
 
-        LogTo(fr::LogTopic::Money, "{}: {} {} -> {}{} written, read back {}{}", s_Tag, s_Label, s_Child.start,
+        LogTo(fr::LogTopic::Money, "{}: {} {} -> {}{} written, READ BACK DIFFERS: {}{}", s_Tag, s_Label, s_Child.start,
               s_Plan.target, s_FactorText, s_BackText,
               s_Class.kind == fr::PayoutKind::Prestige
                   ? fmt::format(" (shows {} -> {} with bonus {})", s_Child.start + s_Bonus, s_Plan.target + s_Bonus,
@@ -1313,6 +1320,12 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
     }
 
     const size_t s_Written = s_NormalByValue + s_NormalObserved + s_Prestige;
+
+    if (s_Written)
+        LogTo(fr::LogTopic::Money, "{}: {} entries written (prestige {}, common {}), {}", s_Tag, s_Written, s_Prestige,
+              s_NormalByValue + s_NormalObserved,
+              s_BackDiffers ? fmt::format("{} read back differently (lines above)", s_BackDiffers)
+                            : std::string("all read back"));
 
     LogTo(fr::LogTopic::Money,
           "{} scene start: {} written ({} normal by value, {} normal observed, {} prestige observed with "
@@ -1556,6 +1569,15 @@ void MercesPayouts::CheckScaled(const char* p_Moment, std::span<const Reading> p
             s_Added >= 0
                 ? fr::RolledPayout(s_Child.scaleBase, s_Child.roll, m_Scale, s_Child.kind, s_Added, s_Child.jackpot)
                 : std::nullopt;
+        const std::optional<int64_t> s_Wanted =
+            s_Stored ? std::optional<int64_t>(static_cast<int64_t>(*s_Stored) + s_Added) : std::nullopt;
+        const bool s_Match = s_Wanted && s_Reading.now == *s_Wanted;
+        ++(s_Match ? s_Ok : s_Mismatch);
+
+        // Matches are counted in the summary below; only a mismatch gets its own line.
+        if (s_Match)
+            continue;
+
         const int32_t s_Jackpot = fr::JackpotFor(s_Child.kind, s_Child.jackpot);
         const std::string s_How = fmt::format(
             "{}{}{} rounded to {} (at least {}){}",
@@ -1563,16 +1585,11 @@ void MercesPayouts::CheckScaled(const char* p_Moment, std::span<const Reading> p
                                                                                   : std::string(),
             fr::ScaledFrom(s_Child.scaleBase, s_Child.kind, s_Added), RollText(s_Child.roll), fr::kPayoutStep,
             fr::kPayoutMinShown, s_Jackpot ? fmt::format(" + jackpot {}", s_Jackpot) : std::string());
-        const std::optional<int64_t> s_Wanted =
-            s_Stored ? std::optional<int64_t>(static_cast<int64_t>(*s_Stored) + s_Added) : std::nullopt;
-        const bool s_Match = s_Wanted && s_Reading.now == *s_Wanted;
-        ++(s_Match ? s_Ok : s_Mismatch);
 
         LogTo(fr::LogTopic::Money, "merces scale check {}: {:016x} {} base {} written {} now {}: {}", p_Moment,
               s_Child.id, fr::PayoutKindName(s_Child.kind), s_Child.start, *s_Child.written, s_Reading.now,
-              s_Match    ? fmt::format("shows {} = {} ok", s_Reading.now, s_How)
-              : s_Wanted ? fmt::format("MISMATCH (wanted {} = {})", s_How, *s_Wanted)
-                         : fmt::format("MISMATCH (no valid amount for {})", s_How));
+              s_Wanted ? fmt::format("MISMATCH (wanted {} = {})", s_How, *s_Wanted)
+                       : fmt::format("MISMATCH (no valid amount for {})", s_How));
     }
 
     LogTo(fr::LogTopic::Money, "merces scale check {}: {} ok, {} mismatches", p_Moment, s_Ok, s_Mismatch);
@@ -1876,11 +1893,11 @@ std::optional<MercesPayouts::DisplayAmounts> MercesPayouts::DisplayAmountsOf(Dis
 std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZObjectRef& p_Data, int32_t p_Value) {
     std::lock_guard s_Lock(m_DisplayMutex);
     const auto s_Index = m_DisplayIndex.find(p_Poll);
-    const uint64_t s_Line = ++m_DisplayPinLines;
-    const bool s_Log = s_Line <= kMaxDisplayPinLines;
+    // Only lines written count toward the cap: a pin whose copy was written is counted, not logged.
+    const auto s_Log = [this] { return ++m_DisplayPinLines <= kMaxDisplayPinLines; };
 
     if (s_Index == m_DisplayIndex.end()) {
-        if (s_Log)
+        if (s_Log())
             LogTo(fr::LogTopic::Money,
                   "merces prestige wall pin: display poll instance {} emits {}: not one the table walk passed; left",
                   static_cast<const void*>(p_Poll), p_Value);
@@ -1898,7 +1915,7 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
     if (!s_Amounts) {
         ++m_DisplayCounts["left: " + s_Why.substr(0, s_Why.find(':'))];
 
-        if (s_Log)
+        if (s_Log())
             LogTo(fr::LogTopic::Money, "merces prestige wall pin: {} emits {}: {}; left", s_Label, p_Value, s_Why);
 
         return std::nullopt;
@@ -1906,10 +1923,11 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
 
     const fr::DisplayPlan s_Plan =
         fr::PlanDisplayWrite(p_Value, s_Amounts->base, *s_Amounts->written, m_DisplayBonus, s_Entry.lastWrite);
-    ++m_DisplayCounts[fr::DisplayActionName(s_Plan.action)];
 
     if (s_Plan.action != fr::DisplayAction::Write) {
-        if (s_Log)
+        ++m_DisplayCounts[fr::DisplayActionName(s_Plan.action)];
+
+        if (s_Log())
             LogTo(fr::LogTopic::Money,
                   "merces prestige wall pin: {} emits {}; table base {} written {} (bonus {}): {}; left", s_Label,
                   p_Value, s_Amounts->base, *s_Amounts->written, m_DisplayBonus, fr::DisplayActionName(s_Plan.action));
@@ -1917,10 +1935,12 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
         return std::nullopt;
     }
 
+    // A write whose copy is written too is counted under "sent, copy written" alone.
     if (const DWORD s_Code = SafeWritePayload(&p_Data, s_Plan.target)) {
+        ++m_DisplayCounts[fr::DisplayActionName(s_Plan.action)];
         ++m_DisplayCounts["failed"];
 
-        if (s_Log)
+        if (s_Log())
             Log("merces prestige wall pin: {} emits {}: rewriting the signal: {}", s_Label, p_Value, FaultText(s_Code));
 
         return std::nullopt;
@@ -1931,13 +1951,22 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
     if (s_Entry.copy) {
         SetValueArgs s_Args {s_Entry.copy, s_Plan.target, false};
         const DWORD s_Code = SafeSetValue(&s_Args);
-        s_CopyText = s_Code ? "copy: " + FaultText(s_Code) : s_Args.ok ? "copy written" : "copy write failed";
 
-        if (!s_Code && s_Args.ok)
+        if (s_Code)
+            s_CopyText = "copy: " + FaultText(s_Code);
+        else if (!s_Args.ok)
+            s_CopyText = "copy write failed";
+        else {
             s_Entry.lastWrite = s_Plan.target;
+            // Counted, and logged once in CheckDisplayEntries' summary.
+            ++m_DisplayCounts["sent, copy written"];
+            return s_Plan.target;
+        }
     }
 
-    if (s_Log)
+    ++m_DisplayCounts[fr::DisplayActionName(s_Plan.action)];
+
+    if (s_Log())
         LogTo(fr::LogTopic::Money,
               "merces prestige wall pin: {} emits {} -> sent as {} (table base {} written {} + bonus {}); {}", s_Label,
               p_Value, s_Plan.target, s_Amounts->base, *s_Amounts->written, m_DisplayBonus, s_CopyText);

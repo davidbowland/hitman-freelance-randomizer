@@ -60,9 +60,10 @@ private:
                            const std::map<std::string, std::string>& p_Values, const std::set<std::string>& p_Pending,
                            bool p_Live);
     // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a variant chance
-    // under its map's heading leaves the map's name out).
+    // under its map's heading leaves the map's name out). p_Locked: set by its lockedBy switch, which is on:
+    // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
-                 bool p_Live, bool p_Indent, std::string_view p_Shown = {});
+                 bool p_Live, bool p_Indent, std::string_view p_Shown = {}, bool p_Locked = false);
     // Opens or closes every group.
     void OpenAll(bool p_Open);
     // p_Fit: a variant chance also lowers the other chances of its map so they

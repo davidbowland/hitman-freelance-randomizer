@@ -1,6 +1,7 @@
 #include "ItemGrants.h"
 
-#include "Scene.h" // ToLower
+#include "FishingScript.h" // kFishRepositoryId
+#include "Scene.h"         // ToLower
 
 #include <algorithm>
 #include <cctype>
@@ -22,6 +23,20 @@ bool Has(const std::string& lower, std::string_view word) {
     return lower.find(word) != std::string::npos;
 }
 
+// The word on its own: no letter right before or after it ("fish", not "starfish" or "fishing").
+bool HasWord(const std::string& lower, std::string_view word) {
+    for (size_t at = lower.find(word); at != std::string::npos; at = lower.find(word, at + 1)) {
+        const size_t end = at + word.size();
+        const bool before = at > 0 && std::isalpha(static_cast<unsigned char>(lower[at - 1]));
+        const bool after = end < lower.size() && std::isalpha(static_cast<unsigned char>(lower[end]));
+
+        if (!before && !after)
+            return true;
+    }
+
+    return false;
+}
+
 // Known ids per kind (the given one first).
 constexpr std::array<std::string_view, 1> kExplosiveIds = {kMakeshiftExplosiveId};
 constexpr std::array<std::string_view, 5> kPoisonIds = {
@@ -36,6 +51,11 @@ constexpr std::array<std::string_view, 3> kCoinIds = {
     "dda002e9-02b1-4208-82a5-cf059f3c79cf", // Coin (the safehouse's bird's nest coin, SafehouseCoin.h)
     "b9b0c5f2-41d1-4087-a57b-48a67731b699", // ICA Outstanding Service Coin
 };
+constexpr std::array<std::string_view, 2> kFishIds = {
+    kGrantFishId,
+    "5c7474ad-d245-43ca-948d-8800b2324e8c", // Lethal fugu fish
+};
+static_assert(kGrantFishId == kFishRepositoryId);
 
 template <size_t N>
 bool AnyOf(const std::array<std::string_view, N>& ids, const Guid& id) {
@@ -49,6 +69,7 @@ const char* GrantItemSetting(GrantItem item) {
         case GrantItem::MakeshiftExplosive: return "grant_makeshift_explosive";
         case GrantItem::LethalPoison: return "grant_lethal_poison";
         case GrantItem::Coin: return "grant_coin";
+        case GrantItem::Fish: return "grant_fish";
     }
     return "?";
 }
@@ -58,6 +79,7 @@ const char* GrantItemName(GrantItem item) {
         case GrantItem::MakeshiftExplosive: return "Makeshift Explosive";
         case GrantItem::LethalPoison: return "Lethal Poison Vial";
         case GrantItem::Coin: return "Classic Coin";
+        case GrantItem::Fish: return "Fish";
     }
     return "?";
 }
@@ -67,6 +89,7 @@ const char* GrantKindName(GrantItem item) {
         case GrantItem::MakeshiftExplosive: return "makeshift explosive";
         case GrantItem::LethalPoison: return "lethal poison";
         case GrantItem::Coin: return "coin";
+        case GrantItem::Fish: return "fish";
     }
     return "?";
 }
@@ -76,6 +99,7 @@ Guid GrantItemId(GrantItem item) {
         case GrantItem::MakeshiftExplosive: return *ParseGuid(kMakeshiftExplosiveId);
         case GrantItem::LethalPoison: return *ParseGuid(kLethalPoisonVialId);
         case GrantItem::Coin: return *ParseGuid(kClassicCoinId);
+        case GrantItem::Fish: return *ParseGuid(kGrantFishId);
     }
     return {};
 }
@@ -89,6 +113,7 @@ bool IsGrantKindId(GrantItem item, const Guid& id) {
         case GrantItem::MakeshiftExplosive: return AnyOf(kExplosiveIds, id);
         case GrantItem::LethalPoison: return AnyOf(kPoisonIds, id);
         case GrantItem::Coin: return AnyOf(kCoinIds, id);
+        case GrantItem::Fish: return AnyOf(kFishIds, id);
     }
     return false;
 }
@@ -127,6 +152,7 @@ bool IsGrantKindItem(GrantItem item, std::string_view title, std::string_view co
             return (Has(names, "poison") || Has(names, "pill")) && !Has(names, "syringe");
 
         case GrantItem::Coin: return Has(names, "coin");
+        case GrantItem::Fish: return HasWord(names, "fish") && !HasWord(names, "key");
     }
 
     return false;

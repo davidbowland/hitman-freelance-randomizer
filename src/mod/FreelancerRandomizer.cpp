@@ -3,6 +3,7 @@
 #include "DialRows.h"
 #include "Dials.h"
 #include "EngineText.h"
+#include "EntitlementStore.h"
 #include "Guard.h"
 #include "OverlayStyle.h"
 #include "LoadFaultWatch.h"
@@ -489,6 +490,8 @@ void FreelancerRandomizer::Init() {
             this, &FreelancerRandomizer::ZCharacterSubcontrollerInventory_CreateItem);
 
         m_Loadout.LoadState();
+        // The packs this player is entitled to (crates offer none he is not; the hand-out keeps such ids out).
+        Entitlements().Load();
         // The plan's client requirements go highest payout first: what the payout table shows at scene start.
         m_Loadout.SetClientReqPayouts([this] { return m_Merces.ClientReqPayouts(); });
         // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
@@ -497,17 +500,10 @@ void FreelancerRandomizer::Init() {
         });
         // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
         m_Loadout.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
-        // The meeting watch's log lines: the live prestige objective, and the map variant and door locks.
-        m_Meeting.SetSources([this] { return m_Loadout.LiveOptinObjective(); },
-                             [this] {
-                                 const AppliedVariant& s_Variant = m_Variants.Applied();
-                                 return fmt::format("map variant {}; door locks: {} pairs moved this load, {} moves "
-                                                    "still waiting",
-                                                    s_Variant.option.empty()
-                                                        ? std::string("none (vanilla)")
-                                                        : s_Variant.option + (s_Variant.full ? " (full)" : ""),
-                                                    m_DoorLocks.MovedPairs(), m_DoorLocks.PendingMoves());
-                             });
+        // Blend starts: the blend hold keeps the briefcase item back while the blend start's entry is under way.
+        m_Loadout.SetBlendEntry([this] { return m_BlendStart.EntryInProgress(); });
+        // The Arrange Meeting fix acts while the live prestige objective is 135.
+        m_Meeting.SetObjectiveSource([this] { return m_Loadout.LiveOptinObjective(); });
         // The effective-value check's lines say what this mission wrote to each parameter.
         m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
         // The crate spot lines (probe_roles) name the load's map variant.
@@ -791,7 +787,8 @@ void FreelancerRandomizer::LoadConfig() {
     m_Config.logAiDifficulty = LoadBool("log_ai_difficulty", true);
     m_Config.logSafehouse = LoadBool("log_safehouse", true);
     fr::ApplyLogTopics(m_Config);
-    // Not a topic: the NPC movement recorder and the variant and crate spot lines (Log: NPC roles).
+    // Not a topic: the NPC movement recorder and the variant and crate spot lines (probe_roles,
+    // "Record NPC movement (for mapping new variants)").
     m_Config.probeRoles = LoadBool("probe_roles", false);
     m_RolesProbe.Configure(m_Config.probeRoles);
     m_Variants.SetSpotReports(m_Config.probeRoles);
@@ -799,6 +796,25 @@ void FreelancerRandomizer::LoadConfig() {
     // Not a topic either: the effective-value check (it spawns the game's difficulty readers).
     m_Config.probeEffectiveValues = LoadBool("probe_effective_values", false);
     m_Effective.Configure(m_Config.probeEffectiveValues);
+    // Not a topic either: the blend start probe (it moves a hero spawn and blends 47 in; BlendStart.h).
+    m_Config.probeBlendStart = LoadBool("probe_blend_start", false);
+    // Starting locations: blend starts (BlendStart.h, core/BlendStartPlan.h). LoadPercent does not clamp.
+    m_Config.evenStartingLocations = LoadBool("even_starting_locations", true);
+    m_Config.blendStarts = LoadBool("blend_starts", true);
+    const double s_BlendChance = LoadPercent("blend_start_chance", 0.35);
+    m_Config.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, 1.0) : 0.35;
+
+    if (std::isnan(s_BlendChance))
+        Log("settings: blend_start_chance is not a number; using {}", fr::FractionToPercent(m_Config.blendStartChance));
+    else if (m_Config.blendStartChance != s_BlendChance)
+        Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
+            fr::FractionToPercent(m_Config.blendStartChance));
+
+    m_BlendStart.Configure(m_Config.probeBlendStart, fr::BlendStartSettingsOf(m_Config));
+    LogTo(fr::LogTopic::Missions,
+          "blend start: config: even_starting_locations {}, blend_starts {}, blend_start_chance {}%",
+          m_Config.evenStartingLocations, m_Config.blendStarts,
+          std::lround(fr::FractionToPercent(m_Config.blendStartChance)));
     std::string s_LogsOff;
 
     for (const fr::LogTopic s_Topic : fr::AllLogTopics()) {
@@ -806,8 +822,8 @@ void FreelancerRandomizer::LoadConfig() {
             s_LogsOff += fmt::format("{}{}", s_LogsOff.empty() ? "" : ", ", fr::LogTopicKey(s_Topic));
     }
 
-    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}", s_LogsOff, m_Config.probeRoles,
-        m_Config.probeEffectiveValues);
+    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}", s_LogsOff,
+        m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart);
 }
 
 void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
@@ -842,7 +858,7 @@ void FreelancerRandomizer::EnsureDetours() {
     const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
-                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.variants;
+                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants;
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
@@ -1083,22 +1099,29 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
         Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
             m_Config.npcItemLabelsRange);
 
-    m_Loadout.ConfigureNpcLabels(m_Config.npcItemLabels);
-    m_NpcLabels.Configure(m_Config.npcItemLabels, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange);
+    // Testing tools: "Label every item NPCs carry" labels owned and carried items and every key too, and shows the
+    // labels even with npc_item_labels off.
+    m_Config.probeNpcItemLabelsAll = LoadBool("probe_npc_item_labels_all", false);
+    const bool s_LabelsOn = m_Config.npcItemLabels || m_Config.probeNpcItemLabelsAll;
+    m_Loadout.ConfigureNpcLabels(s_LabelsOn);
+    m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
+                          m_Config.probeNpcItemLabelsAll);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
-        "npc_item_labels_range {}, npc_item_labels_keys {}",
+        "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}",
         m_Config.randomLoadout, s_Delay, m_Config.randomLoadoutHolsterableOnly, m_Config.randomLoadoutLockpickFirst,
         m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
-        m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys);
+        m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll);
 
     // The item grants (independent of random_loadout).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
     m_Config.grantLethalPoison = LoadBool("grant_lethal_poison", true);
     m_Config.grantCoin = LoadBool("grant_coin", true);
-    m_Loadout.ConfigureItemGrants({m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin});
-    Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}", m_Config.grantMakeshiftExplosive,
-        m_Config.grantLethalPoison, m_Config.grantCoin);
+    m_Config.grantFish = LoadBool("grant_fish", true);
+    m_Loadout.ConfigureItemGrants(
+        {m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish});
+    Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}, grant_fish {}",
+        m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish);
 }
 
 // safehouse_coin (the bird's nest coin always spawns).
@@ -1946,8 +1969,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
 
         // After the rarity shuffle: the plan sees this campaign's rarities and costs.
         m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "LoadScene");
-        // After the loadout read the live CPD: whether this load copies the meeting names (logging only).
-        m_Meeting.OnLoadScene(m_Scene, m_IsMission);
     }
     catch (const std::exception& e) {
         LogError("LoadScene hook failed: {}", e.what());
@@ -2148,6 +2169,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_LegalSniper.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
     // After the target pool swap: checks the pool as it was left.
     m_Variants.OnLoadingStage(stage, th);
+    // After the variants: their start fix has run (the blend start moves and re-points spawns as it left them).
+    m_BlendStart.OnLoadingStage(stage, th, m_SceneSeed, m_Variants.Applied());
     // After the variants: reads the variant this load applied.
     m_SafeSpots.OnLoadingStage(stage, th, m_Variants.Applied());
     m_CrateLamps.OnLoadingStage(stage, th, m_Variants.Applied());
@@ -2178,6 +2201,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         LogTo(fr::LogTopic::Missions, "clear scene {} (fully unload: {})", s_Scene, bFullyUnloadScene);
         m_Merces.OnSceneClear();
         m_Variants.OnSceneClear();
+        m_BlendStart.OnSceneClear();
         m_SafeSpots.OnSceneClear();
         m_CrateLamps.OnSceneClear();
         m_SickSpots.OnSceneClear();
@@ -2279,9 +2303,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
 
     m_Loadout.OnEventSent(eventIndex, event);
 
-    // Logging only: the events around Arrange Meeting (135).
+    // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
     if (m_Meeting.EventsOn())
-        m_Meeting.OnEventSent(eventIndex, event);
+        m_Meeting.OnEventSent(event);
 
     if (m_Investigations.EventsWanted())
         m_Investigations.OnEventSent(eventIndex, event);
@@ -2291,6 +2315,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
 
     if (m_Variants.StartEventsWanted())
         m_Variants.OnStartEvent(eventIndex, event);
+
+    // Blend starts: the HeroSpawn_Location of a blended load.
+    if (m_BlendStart.EventsWanted())
+        m_BlendStart.OnEventSent(eventIndex, event);
 
     if (m_Variants.ExitEventsWanted())
         m_Variants.OnExitEvent(eventIndex, event);
@@ -2407,10 +2435,25 @@ void FreelancerRandomizer::OnSceneStarted(ZEntitySceneContext* p_Context) {
     std::vector<FoundParam> s_Found;
     WalkScene(s_Bricks, s_Found);
 
-    for (const auto& s_Param : s_Found) {
-        LogTo(fr::LogTopic::AiDifficulty, "  {} = {} (count {}, toggle {}) matched by {} in brick {:016X}",
-              ParamLabel(s_Param.param), OptionalText(s_Param.value), OptionalText(s_Param.count),
-              OptionalText(s_Param.toggle), s_Param.matchedBy, s_Param.brickRid);
+    if (!s_Found.empty()) {
+        std::map<uint64_t, size_t> s_PerBrick;
+        size_t s_Incomplete = 0; // a value, count or toggle not read
+
+        for (const auto& s_Param : s_Found) {
+            ++s_PerBrick[s_Param.brickRid];
+
+            if (!s_Param.value || !s_Param.count || !s_Param.toggle)
+                ++s_Incomplete;
+        }
+
+        std::string s_ByBrick;
+
+        for (const auto& [s_Rid, s_Count] : s_PerBrick)
+            s_ByBrick += fmt::format("{}{:016X} {}", s_ByBrick.empty() ? "" : ", ", s_Rid, s_Count);
+
+        LogTo(fr::LogTopic::AiDifficulty,
+              "difficulty entities: {} found (by brick: {}; {} without a value/count/toggle)", s_Found.size(),
+              s_ByBrick, s_Incomplete);
     }
 
     const bool s_Walked = fr::IsFreelancerScene(m_Type);
@@ -2953,6 +2996,7 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
     try {
         m_Merces.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Variants.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_BlendStart.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_SafeSpots.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_CrateLamps.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_MoneyItems.Tick();
@@ -2975,7 +3019,6 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_NpcLabels.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
-        m_TargetPool.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
 
         if (!m_ReadBack.armed)
             return;
@@ -3158,7 +3201,7 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
 }
 
 void FreelancerRandomizer::OnDrawMenu() {
-    if (ImGui::Button(ICON_MD_CASINO " FL RANDOMIZER") && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
+    if (ImGui::Button(ICON_MD_CASINO " Freelancer Randomizer") && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
         m_ShowWindow = !m_ShowWindow;
 }
 

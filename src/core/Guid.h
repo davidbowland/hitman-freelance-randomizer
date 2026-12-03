@@ -43,6 +43,9 @@ std::string FormatGuid(const Guid& guid);
 // Parses the dashed form (either case); empty when malformed.
 std::optional<Guid> ParseGuid(std::string_view text);
 
+// A 64-bit key of a GUID for hashed rolls (fr::DialHash): Fnv1a64 of FormatGuid.
+uint64_t GuidKey(const Guid& id);
+
 } // namespace fr
 
 #endif // FR_CORE_GUID_H

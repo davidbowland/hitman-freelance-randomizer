@@ -36,8 +36,8 @@ inline constexpr std::string_view kClientReqPoolFeature = "client reqs pool";
 inline constexpr std::string_view kClientReqCampaignKey = "campaign";
 
 // client_reqs_exclude's default: No Disguise (suit only), No Bodies Found,
-// Doors Stay Locked.
-inline constexpr std::string_view kDefaultClientReqExclude = "3,4,18";
+// Doors Stay Locked, No Firearms.
+inline constexpr std::string_view kDefaultClientReqExclude = "3,4,18,72";
 
 // client_reqs_mode: campaign draws one pool per campaign and the locations
 // pick from it; mission draws each location from every allowed id.

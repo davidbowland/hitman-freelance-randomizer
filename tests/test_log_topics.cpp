@@ -8,12 +8,12 @@
 #include <string_view>
 #include <vector>
 
-TEST_CASE("log topics: one Logs row per topic, in the same order") {
+TEST_CASE("log topics: one Logs row per topic") {
     std::vector<std::string_view> rows;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        // The probe_* rows are no topics: switches of their own (see below).
-        if (info.group == fr::SettingGroup::Logs && info.key.substr(0, 6) != "probe_")
+        // Every Logs row is a topic's switch; the probe_* rows, no topics, are in Testing tools (see below).
+        if (info.group == fr::SettingGroup::Logs)
             rows.push_back(info.key);
     }
 
@@ -23,7 +23,10 @@ TEST_CASE("log topics: one Logs row per topic, in the same order") {
         topics.push_back(fr::LogTopicKey(topic));
 
     CHECK(topics.size() == fr::kLogTopicCount);
-    CHECK(rows == topics);
+    // The rows go A-Z by label (test_settings_table), not in the topics' order.
+    CHECK(std::set<std::string_view>(rows.begin(), rows.end()) ==
+          std::set<std::string_view>(topics.begin(), topics.end()));
+    CHECK(rows.size() == topics.size());
     CHECK(std::set<std::string_view>(topics.begin(), topics.end()).size() == topics.size());
 
     for (const fr::LogTopic topic : fr::AllLogTopics()) {
@@ -80,18 +83,19 @@ TEST_CASE("log topics: every Logs row is a plain switch that writes to the log f
         CHECK(topic != fr::LogTopic::Count);
 }
 
-TEST_CASE("log topics: the Logs group's rows that are no topic are the two probes, off by default, last") {
+TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by default") {
     std::vector<std::string_view> others;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.group == fr::SettingGroup::Logs && info.key.substr(0, 4) != "log_")
+        if (info.key.substr(0, 6) == "probe_") {
+            CHECK(info.group == fr::SettingGroup::Testing);
             others.push_back(info.key);
+        }
     }
 
-    REQUIRE(others == std::vector<std::string_view> {"probe_roles", "probe_effective_values"});
-    const auto table = fr::SettingsTable();
-    CHECK(table[table.size() - 1].key == "probe_effective_values");
-    CHECK(table[table.size() - 2].key == "probe_roles");
+    // A-Z by label (test_settings_table checks the order).
+    REQUIRE(others == std::vector<std::string_view> {"probe_npc_item_labels_all", "probe_roles", "probe_blend_start",
+                                                     "probe_effective_values"});
 
     for (const std::string_view key : others) {
         const fr::SettingInfo* info = fr::FindSetting(key);
@@ -99,18 +103,28 @@ TEST_CASE("log topics: the Logs group's rows that are no topic are the two probe
         CAPTURE(key);
         CHECK(info->type == fr::SettingType::Bool);
         CHECK(info->def == std::string_view("false"));
-        CHECK(info->help.find("to the log file") != std::string_view::npos);
+        CHECK(info->help.find("to the log") != std::string_view::npos);
     }
 
     CHECK_FALSE(fr::Config {}.probeRoles);
     CHECK_FALSE(fr::Config {}.probeEffectiveValues);
+    CHECK_FALSE(fr::Config {}.probeBlendStart);
+    CHECK_FALSE(fr::Config {}.probeNpcItemLabelsAll);
+    // The item labels check says it overrides the labels' own switch and names its log lines.
+    const fr::SettingInfo* labels = fr::FindSetting("probe_npc_item_labels_all");
+    CHECK(labels->help.find("even with Label NPCs' new items off") != std::string_view::npos);
+    CHECK(labels->help.find("npc labels:") != std::string_view::npos);
 
     // The NPC movement recorder says what it writes, the variant and crate spot lines included.
     const fr::SettingInfo* roles = fr::FindSetting("probe_roles");
-    CHECK(roles->label == "Log: NPC roles");
+    CHECK(roles->label == "Record NPC movement (for mapping new variants)");
     CHECK(roles->help.find("variant spot:") != std::string_view::npos);
     CHECK(roles->help.find("crate spot:") != std::string_view::npos);
-    CHECK(fr::FindSetting("probe_effective_values")->label == "Log: effective AI values");
+    CHECK(fr::FindSetting("probe_effective_values")->label == "Verify the AI uses the mod's difficulty");
+    // The blend start probe names its lines.
+    const fr::SettingInfo* blend = fr::FindSetting("probe_blend_start");
+    CHECK(blend->label == "Start at each blend spot in turn");
+    CHECK(blend->help.find("blend probe:") != std::string_view::npos);
 }
 
 TEST_CASE("log topics: every topic is in AllLogTopics once, in the enum's order") {

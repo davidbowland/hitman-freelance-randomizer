@@ -44,7 +44,8 @@ bricks followed by the option's bricks and everything they load. Checked:
    part of it within 1.5 m of a door's line across the door's opening on the navmesh, and no passage narrowed below
    0.8 m of navmesh (below 1 m: a note); a vanilla crate only when Freelancer's own scene does not have it so (Garden Show's Stash05, moved, stood in
    the greenhouse's north doorway).
-9. Trespassing (zone_findings): a start of Freelancer's scene inside an area (a zone's volume boxes) of a trespassing
+9. Trespassing (zone_findings): a start of Freelancer's scene inside an area (a zone's volume boxes and polygons,
+   landslide_audit.zone_volumes) of a trespassing
    rule of the option's own bricks: hostile (deep trespassing) or trespassing, a note (trespassing alone never fails a
    start: Freelancer starts 47 in such places; 10. fails one with an NPC there). A stash, safe, supplier or mule spot
    inside one is a note too. Each line names the areas Freelancer's own scene has there.
@@ -55,6 +56,15 @@ bricks followed by the option's bricks and everything they load. Checked:
 11. Props by their extent (1., landslide_audit.audit's extent, Extents): a place (not a clue) inside a new prop's model
    bounds (its PRIMs' bounding boxes); when the model is not readable from the copied packages, a prop's origin within
    UNKNOWN_EXTENT_M, "extent unknown" (A Bitter Pill's fridge held Whittleton's Safe08, its origin 0.91 m away).
+12. Blend spots (blend_findings; BLEND keep/drop lines, not clashes): each blend start spot of the map
+   (src/core/BlendSpots.inc) under the option with its fix brick: dropped when the option deletes, moves or scripts its
+   setpiece, seals its hero point off, puts it in a hostile area of its own, puts a prop on it, or brings an NPC within
+   BLEND_NPC_M of it (BLEND_TRESPASS_NPC_M in a trespassing area; --blend-rule share: BLEND_SHARE_M).
+   tools/landslide/blend_variant_spots.py writes the kept ones into src/core/BlendVariantSpots.inc.
+13. Base blend (--base-blend, base_blend_findings; no option): each blend spot's hero point against Freelancer's own
+   mild and hot scenes' trespassing areas on at load: one whose rule does not allow 47's suit (Prof_Agent47), or a
+   hostile (deep) one, fails a spot BlendSpots.inc grades Clean; a TrespassOk spot in a trespassing area is reported
+   as such (FAIL in a hostile one the suit is not allowed in).
 Freelancer's scene is the scene plus its contract's bricks (contractdata/SNUG/<MILD|HOT>/<GAME>.json: Hokkaido's
 scene does not load mission_mild_shogi itself, nor do showdown scenes their mission_hot_<game>).
 Notes: places near new things, navmesh clearance drops, and references of Freelancer's bricks into what the option
@@ -100,17 +110,33 @@ import spotfix_spec  # noqa: E402
 # Each map's partition: the chunk of Runtime/chunk<N>.rpkg (and its patches) that holds its Freelancer scenes, its
 # Freelancer bricks and its variants' bricks. From the mod's own logs ("variant: <brick> resource ...: in 1 chunks
 # [chunkN]", "scene resource <hash>: in 1 chunks [chunkN]") and the packages read here; None: not confirmed (no log
-# line names it; see DECK_NOTES).
+# line names it; see DECK_NOTES). Haven and Dubai from the packages (2026-12-02): Haven's scene 00E2F7B520C9074C and
+# scenario_stingray are in chunk10 (chunk10patch3), Dubai's scene 00AE8BB177E31C93 and scenario_gecko in chunk0
+# (chunk0patch3), as is The Ascensionist's scenario_gibson.
 CHUNKS = {
-    "Bangkok": 24, "Hokkaido": 22, "Sapienza": 26, "Paris": 27, "Haven": None, "Chongqing": 6, "Colorado": 23,
+    "Bangkok": 24, "Hokkaido": 22, "Sapienza": 26, "Paris": 27, "Haven": 10, "Chongqing": 6, "Colorado": 23,
     "Dartmoor": 3, "Berlin": 4, "Whittleton Creek": 16, "Mendoza": 5, "Isle of Sgail": 15, "Santa Fortuna": 18,
-    "Marrakesh": 25, "Dubai": None, "Miami": 19, "Mumbai": 17, "Ambrose Island": 28,
+    "Marrakesh": 25, "Dubai": 0, "Miami": 19, "Mumbai": 17, "Ambrose Island": 28, "New York": 12,
 }
+# Freelancer scenes with no map variants (not in Variants.cpp), for the research scripts that read every Freelancer
+# scene (docs/research/random-starts): {map: {"mild"|"hot": scene path}}.
+NO_VARIANT_SCENES = {
+    "New York": {"mild": "assembly:/_pro/scenes/missions/greedy/mission_raccoon/scene_raccoon_mild_blackjack.entity"},
+}
+
+
+def parse_scenes(src):
+    """parse_variants' maps plus NO_VARIANT_SCENES (with no options): every Freelancer scene."""
+    maps = parse_variants(src)[0]
+    for m, scenes in NO_VARIANT_SCENES.items():
+        for kind, path in scenes.items():
+            maps.setdefault(m, {}).setdefault(kind, (path, []))
+    return maps
+
+
 DECK_NOTES = {
-    "Haven": "partition not confirmed: no log names a Haven brick's chunk. After one Haven load with the mod, the "
-             "log line 'variant: scene resource 00E2F7B520C9074C: in 1 chunks [chunkN]' names it",
-    "Dubai": "partition not confirmed (The Ascensionist's scenario_gibson is in chunk0, Freelancer's Dubai bricks are "
-             "not): after one Dubai load, 'variant: scene resource 00AE8BB177E31C93: in 1 chunks [chunkN]' names it",
+    "Dubai": "partition 0 is the base partition, read for every map: the full chunk0.rpkg is needed (not a sparse "
+             "copy)",
     "Miami": "chunk19 from scenario_sambuca2's place (Variants.cpp); the scene's own line has not been logged yet",
 }
 
@@ -170,6 +196,63 @@ def parse_variants(src):
     full = {m.group(3): m.group(1) for m in
             re.finditer(r'constexpr FullVariant k\w+\s*\{\s*"(\w+)",\s*"([^"]*)",\s*"(\w+)"', ftext)}
     return maps, options, full
+
+
+def initializer_items(text):
+    """The top-level items of a C++ brace initializer's body (no outer braces), as source text: commas inside
+    braces, parentheses and string literals do not split; // comments are dropped."""
+    items, cur, depth, i = [], [], 0, 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < len(text) and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            cur.append(text[i:j + 1])
+            i = j + 1
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            i = len(text) if j < 0 else j
+            continue
+        if c in "{(":
+            depth += 1
+        elif c in "})":
+            depth -= 1
+        if c == "," and depth == 0:
+            items.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    if "".join(cur).strip():
+        items.append("".join(cur).strip())
+    return items
+
+
+def full_variants(src):
+    """{FullVariant key: {"option": its option or "", "appends": bool}} from LandslideFull.h (the struct's field
+    order) and LandslideFull.cpp (each kXxxFull's positional initializer; a field left out keeps its default). A full
+    variant that appends (the full Gluttony, the spot fixes) keeps the contract's scene and appends the option's
+    bricks and our fix brick; the others swap the scene (Landslide, The Author, The Icon, Marrakesh at night, The
+    Bad Boy, Patient Zero, The Entertainer, The Mutiny)."""
+    with open(os.path.join(src, "LandslideFull.h"), encoding="utf-8") as f:
+        htext = f.read()
+    body = re.search(r"struct FullVariant\s*\{(.*?)\n\};", htext, re.S).group(1)
+    fields, defaults = [], {}
+    for m in re.finditer(r"^\s*[\w:<>\s]+?\b(\w+)\s*(?:=\s*([^;]+))?;", re.sub(r"//[^\n]*", "", body), re.M):
+        fields.append(m.group(1))
+        defaults[m.group(1)] = (m.group(2) or "").strip()
+    with open(os.path.join(src, "LandslideFull.cpp"), encoding="utf-8") as f:
+        ctext = f.read()
+    out = {}
+    for m in re.finditer(r"constexpr FullVariant k\w+\s*\{(.*?)\n\};", ctext, re.S):
+        vals = dict(zip(fields, initializer_items(m.group(1))))
+        get = lambda k: vals.get(k, defaults.get(k, ""))  # noqa: E731
+        key = get("key").strip('"')
+        out[key] = {"option": get("option").strip('"') if get("option").startswith('"') else "",
+                    "appends": get("appends") == "true"}
+    return out
 
 
 def contract(contracts, name):
@@ -795,6 +878,365 @@ def prim_bounds(data):
     return lo, hi
 
 
+# --- Blend starts (src/core/BlendSpots.inc) under an option -----------------------------------------------------------
+
+# A blend start puts 47 on a vanilla setpiece of Freelancer's scene (a bench, a deckchair, a railing to lean on) in the
+# disguise he wears. Under an appended option the spot keeps when nothing of these holds (blend_findings):
+#   deleted   the option deletes the setpiece (itself or a logical parent in its brick);
+#   moved     an override of a loaded brick places it elsewhere than Freelancer's scene does (more than BLEND_MOVED_M);
+#   scripted  a property, property override or pin override of the option's own bricks names it (the option's story
+#             drives it: an NPC walks to it, a sequence uses it);
+#   sealed    with both navmeshes (a replacement, not an extra mesh), floor near the hero point under Freelancer's and
+#             none under the option's, or only on a lesser island of it (sealed);
+#   hostile   inside an area of a deep (hostile) trespassing rule of the option's own bricks that is on at load;
+#   prop      one of the option's new or moved solid props or blockers on the hero point (landslide_audit.audit, as for
+#             Freelancer's starts and spots; model extents are not read here);
+#   NPC       an NPC the option brings or moves (a start or an act place Freelancer's scene does not have), up at load,
+#             within BLEND_NPC_M in plan (BLEND_TRESPASS_NPC_M when the hero point is inside an area of any trespassing
+#             rule on at load) and BLEND_NPC_DZ in height. That is the strict rule (the user's decision, 2026-12-02:
+#             the start-company radius every Freelancer start gets); the "share" rule only drops a spot with such an NPC
+#             within BLEND_SHARE_M (on the setpiece itself).
+# The hero point moves with the setpiece when it is moved (the finding drops it anyway). Hidden or pooled NPCs (not up
+# at load) are a note.
+BLEND_ROW = re.compile(r'\s*\{"([^"]+)", "(\w+)", "([^"]+)", 0x([0-9a-fA-F]+), "([^"]+)", BlendGrade::(\w+), '
+                       r'\{([-\d.]+)f, ([-\d.]+)f, ([-\d.]+)f\}\}')
+BLEND_RULES = ("strict", "share")
+BLEND_SHARE_M = 0.7
+BLEND_NPC_M = la.START_NPC_M
+BLEND_NPC_DZ = la.START_NPC_DZ
+BLEND_TRESPASS_NPC_M = la.START_TRESPASS_NPC_M
+BLEND_MOVED_M = 0.05
+# Nearest new NPC up at load within this: a note on a kept spot.
+BLEND_SCAN_M = 10.0
+
+
+def blend_places(src):
+    """[{map, key, brick, id, name, grade, hero}] of src/core/BlendSpots.inc (src: its folder), in its order."""
+    out = []
+    with open(os.path.join(src, "BlendSpots.inc"), encoding="utf-8") as f:
+        for line in f:
+            m = BLEND_ROW.match(line)
+            if m:
+                out.append({"map": m.group(1), "key": m.group(2), "brick": m.group(3), "id": int(m.group(4), 16),
+                            "name": m.group(5), "grade": m.group(6),
+                            "hero": (float(m.group(7)), float(m.group(8)), float(m.group(9)))})
+    return out
+
+
+def locate_blend(base, spot):
+    """(brick, index) of a blend spot's setpiece in Freelancer's scene: by entity id, in the brick BlendSpots names
+    first; None when no read brick has it."""
+    found = None
+    for h in base.B:
+        i = base.idx[h].get(spot["id"])
+        if i is None:
+            continue
+        if bb.gp_name(h) == spot["brick"]:
+            return (h, i)
+        found = found or (h, i)
+    return found
+
+
+def option_refs(scene, own, target):
+    """[where] of the references from the option's own bricks into target (brick, index): properties, property
+    overrides (owner or value) and pin connection overrides."""
+    out = []
+    for h in sorted(own):
+        b = scene.B.get(h)
+        if b is None:
+            continue
+        for i, e in enumerate(b.temp["subEntities"]):
+            for p in e.get("propertyValues", []) + e.get("postInitPropertyValues", []):
+                refs = []
+                be.walk_refs(p.get("value"), refs)
+                if any(be.is_ref(r) and scene.resolve(h, r) == target for r in refs):
+                    out.append("%s %s %s" % (bb.gp_name(h), b.describe(i), p["nPropertyID"]))
+        for o in b.temp.get("propertyOverrides", []):
+            if scene.resolve(h, o["propertyOwner"]) == target:
+                out.append("%s overrides its %s" % (bb.gp_name(h), o["propertyValue"]["nPropertyID"]))
+            refs = []
+            be.walk_refs(o["propertyValue"].get("value"), refs)
+            if any(be.is_ref(r) and scene.resolve(h, r) == target for r in refs):
+                out.append("%s property override %s names it" % (bb.gp_name(h), o["propertyValue"]["nPropertyID"]))
+        for o in b.tblu.get("pinConnectionOverrides", []):
+            for side in ("fromEntity", "toEntity"):
+                r = o[side]
+                if be.is_ref(r) and r["externalSceneIndex"] >= 0 and scene.resolve(h, r) == target:
+                    out.append("%s pin override %s -> %s" % (bb.gp_name(h), o["fromPinName"], o["toPinName"]))
+    return sorted(set(out))
+
+
+def npc_places(scene, names):
+    """{(NPC (brick, index), (x, y, z) to the cm): (name, what, up at load)} of every NPC the scene keeps: its start
+    and every act it plays (landslide_audit.start_npcs), up at load or not."""
+    every = set()
+    for h, b in scene.B.items():
+        for i, e in enumerate(b.temp["subEntities"]):
+            if la.is_npc(names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")) and not scene.gone(h, i):
+                every.add((h, i))
+    up = la.start_npcs(scene, names, ())
+    out = {}
+    for nk, (name, places) in la.start_npcs(scene, names, every).items():
+        for what, p in places:
+            out[(nk, tuple(round(c, 2) for c in p))] = (name, what, nk in up)
+    return out
+
+
+def blend_findings(scene, base, names, own, spots, navs=None, content=None, rule="strict"):
+    """[(spot, reasons, notes)] of each blend spot (blend_places' rows of the map) under the option: scene the
+    option's (Freelancer's bricks, the option's, its fix brick), base Freelancer's own, own the option's bricks (not
+    Freelancer's), navs (Freelancer's navmesh, the option's) when the option has a replacement navmesh, content
+    la.new_content(scene, base, ...) when already made. A spot with reasons is dropped (the checks above
+    BLEND_ROW)."""
+    if rule not in BLEND_RULES:
+        raise ValueError("blend rule %r: one of %s" % (rule, ", ".join(BLEND_RULES)))
+    if content is None:
+        content = la.new_content(scene, base, names, set())
+    base_keys = set(npc_places(base, names))
+    new_npcs = {k: v for k, v in npc_places(scene, names).items() if k not in base_keys}
+    zones_own = la.trespass_zones(scene, names, own)
+    zones_all = la.trespass_zones(scene, names, set(scene.B))
+    zones_base = la.trespass_zones(base, names, set(base.B))
+    out = []
+    for spot in spots:
+        reasons, notes = [], []
+        out.append((spot, reasons, notes))
+        at = locate_blend(base, spot)
+        if at is None:
+            reasons.append("not in Freelancer's scene")
+            continue
+        h, i = at
+        if h not in scene.B:
+            reasons.append("its brick %s is not read" % bb.gp_name(h))
+            continue
+        if scene.gone(h, i):
+            reasons.append("deleted by the option")
+        q = spot["hero"]
+        p0, p1 = base.pos(h, i), scene.pos(h, i)
+        if p0 is not None and p1 is not None and math.dist(p0, p1) > BLEND_MOVED_M:
+            reasons.append("moved %.2f m" % math.dist(p0, p1))
+            q = tuple(q[k] + p1[k] - p0[k] for k in range(3))
+        refs = option_refs(scene, own, at)
+        if refs:
+            more = " and %d more" % (len(refs) - 3) if len(refs) > 3 else ""
+            reasons.append("scripted by the option: %s%s" % ("; ".join(refs[:3]), more))
+        hits = [z for z in la.zones_at(q, zones_own) if not z[2]]
+        allon = [z for z in la.zones_at(q, zones_all) if not z[2]]
+        if any(z[1] for z in hits):
+            reasons.append("in the option's hostile area %s" % ", ".join(sorted({'"%s"' % z[3] for z in hits if z[1]})))
+        elif hits:
+            notes.append("in the option's trespassing area %s (under Freelancer: %s)" % (
+                ", ".join(sorted({'"%s"' % z[3] for z in hits})),
+                ", ".join(sorted({'"%s"' % z[3] for z in la.zones_at(q, zones_base)})) or "none"))
+        radius = BLEND_TRESPASS_NPC_M if allon else BLEND_NPC_M
+        limit = radius if rule == "strict" else BLEND_SHARE_M
+        best_up = best_any = None
+        for (nk, p), (name, what, up) in new_npcs.items():
+            if abs(p[2] - q[2]) >= BLEND_NPC_DZ:
+                continue
+            item = (math.hypot(p[0] - q[0], p[1] - q[1]), name, what, bb.gp_name(nk[0]))
+            if up and (best_up is None or item[0] < best_up[0]):
+                best_up = item
+            if best_any is None or item[0] < best_any[0]:
+                best_any = item
+        if best_up is not None and best_up[0] < limit:
+            reasons.append("new NPC %.2f m away (within %.1f m%s): %s, %s [%s]" % (
+                (best_up[0], limit, ", trespassing area" if allon and rule == "strict" else "") + best_up[1:]))
+        elif best_up is not None and best_up[0] < max(radius, BLEND_SCAN_M):
+            notes.append("nearest new NPC up at load %.2f m: %s, %s [%s]" % best_up)
+        if best_any is not None and best_any is not best_up and best_any[0] < radius:
+            notes.append("NPC not up at load (pooled or later) %.2f m: %s, %s [%s]" % best_any)
+        places = [("blend %s %016x" % (spot["name"], spot["id"]), q)]
+        no_floor = []
+        if navs:
+            for line in sealed(places, navs[0], navs[1], kinds=("blend ",)):
+                reasons.append("sealed: " + line.split(": ", 1)[1])
+            for d, lost, line in la.navmesh_notes(places, navs[0], navs[1]):
+                notes.append("navmesh: " + line.split(": ", 1)[1])
+                if lost:
+                    no_floor.append(d)
+        clashes, near = la.audit(scene, content, places, {}, no_floor, None)
+        reasons += ["prop on it: " + x.split(": ", 1)[1] for x in clashes]
+        notes += ["near: " + x.split(": ", 1)[1] for x in near[:2]]
+    return out
+
+
+def blend_line(spot, reasons, notes):
+    """The audit's line for one blend spot: "BLEND keep ..." or "BLEND drop ...: reasons"."""
+    return "BLEND %s %016x %s%s%s" % ("drop" if reasons else "keep", spot["id"], spot["name"],
+                                      ": " + " | ".join(reasons) if reasons else "",
+                                      "  [notes: %s]" % " | ".join(notes) if notes else "")
+
+
+# --- Blend spots against Freelancer's own trespassing areas (--base-blend) --------------------------------------------
+
+BASE_BLEND_VERDICTS = ("ok", "TRESPASS-OK", "FAIL")
+
+
+def zone_line(z):
+    """A zones_at hit described: hostile or trespassing, whether 47's suit is allowed, off at load, its volumes, the
+    rule."""
+    allowed = getattr(z, "allowed", ())
+    return "%s area \"%s\" (%s): suit %s%s; rule %s" % (
+        "HOSTILE" if z[1] else "trespassing", z[3], ", ".join(z[4]),
+        "allowed" if getattr(z, "suit", False) else "NOT allowed" if None not in allowed else
+        "not among the read professions (some not read)", " (off at load)" if z[2] else "", z[0])
+
+
+def base_blend_findings(base, names, spots, zones=None):
+    """[(spot, verdict, reasons, notes)] of each blend spot (blend_places' rows) against Freelancer's own scene base:
+    reasons the areas on at load at its hero point (landslide_audit.zones_at, boxes and polygons) whose rule does not
+    allow 47's suit, or that are hostile (deep trespassing) without allowing it; notes the other areas there (the suit
+    allowed, off at load). Verdict: "ok" without reasons; "FAIL" for a Clean spot with reasons, or any spot in a
+    hostile one; "TRESPASS-OK" for a TrespassOk spot in a trespassing one (its grade allows that). A spot not in
+    Freelancer's scene, or one it deletes, is FAIL."""
+    if zones is None:
+        zones = la.trespass_zones(base, names, set(base.B))
+    out = []
+    for spot in spots:
+        reasons, notes = [], []
+        at = locate_blend(base, spot)
+        if at is None:
+            out.append((spot, "FAIL", ["not in Freelancer's scene"], notes))
+            continue
+        if base.gone(*at):
+            reasons.append("deleted in Freelancer's scene")
+        hostile = False
+        for z in la.zones_at(spot["hero"], zones):
+            if not z[2] and not getattr(z, "suit", False):
+                reasons.append(zone_line(z))
+                hostile = hostile or z[1]
+            else:
+                notes.append(zone_line(z))
+        if not reasons:
+            verdict = "ok"
+        elif spot["grade"] == "TrespassOk" and not hostile and len(reasons) == sum(
+                1 for r in reasons if r.startswith("trespassing area")):
+            verdict = "TRESPASS-OK"
+        else:
+            verdict = "FAIL"
+        out.append((spot, verdict, reasons, notes))
+    return out
+
+
+def base_blend_line(spot, verdict, reasons, notes):
+    return "%-11s %016x %-40s %-10s %s%s" % (verdict, spot["id"], spot["name"], spot["grade"],
+                                            " | ".join(reasons) or "no trespassing area for the suit",
+                                            "  [notes: %s]" % " | ".join(notes) if notes else "")
+
+
+def run_base_blend(ctx, map_name, scenes):
+    """The base blend check of one map's blend spots on its mild and hot scenes: {kind: base_blend_findings}, with
+    the lines printed; a scene not read is left out (a line says so)."""
+    spots = ctx.blend_spots(map_name)
+    out = {}
+    for kind in ("mild", "hot"):
+        if kind not in scenes:
+            continue
+        path = scenes[kind][0]
+        title = "%s %s" % (map_name, kind)
+        if rid("[%s].pc_entitytemplate" % path) not in ctx.newest:
+            print("=== %s: NOT CHECKED: the scene is in no package of the metadata cache" % title)
+            continue
+        start = freelancer_start(ctx.newest, ctx.args.contracts, path)
+        fl = bb.scene_closure(ctx.newest, ctx.names, start)
+        fb, unread = load(ctx.reader, fl, start)
+        base = Scene(fb)
+        zones = la.trespass_zones(base, ctx.names, set(base.B))
+        print("=== %s (%s): %d bricks read%s; %d trespassing zones (%d with polygons)" % (
+            title, path.rsplit("/", 1)[-1], len(fb),
+            ", not read: %s" % ", ".join(bb.gp_name(h) for h in unread) if unread else "", len(zones),
+            sum(1 for z in zones if any(isinstance(s, la.ZonePolygon) for _, _, s in z[4]))))
+        found = base_blend_findings(base, ctx.names, spots, zones)
+        for x in found:
+            print("  " + base_blend_line(*x))
+        out[kind] = found
+    return out
+
+
+def base_blend_table(results):
+    """Lines of the flagged spots (any verdict but ok on some scene) of results [(map, {kind: findings})]: one per
+    spot, its verdict per kind, the worst first in each map's order."""
+    lines = []
+    for map_name, by_kind in results:
+        spots, verdicts = [], {}
+        for kind, found in by_kind.items():
+            for spot, verdict, reasons, _ in found:
+                if spot["id"] not in verdicts:
+                    spots.append(spot)
+                    verdicts[spot["id"]] = {}
+                verdicts[spot["id"]][kind] = (verdict, reasons)
+        for s in spots:
+            v = verdicts[s["id"]]
+            if all(x[0] == "ok" for x in v.values()):
+                continue
+            worst = max((x[0] for x in v.values()), key=BASE_BLEND_VERDICTS.index)
+            reasons = []
+            for x in v.values():
+                reasons += [r for r in x[1] if r not in reasons]
+            lines.append("%-11s %-16s %016x %-40s %-10s %s: %s" % (
+                worst, map_name, s["id"], s["name"], s["grade"],
+                ", ".join("%s %s" % (k, x[0]) for k, x in v.items()), " | ".join(reasons)))
+    return lines
+
+
+def option_navmeshes(reader, newest, fl, var):
+    """((Freelancer's navmesh, the option's), what) when the option loads one replacement navmesh of its own and both
+    are read; (None, why not) otherwise."""
+    fn, vn = navps(newest, fl), navps(newest, var) - navps(newest, fl)
+    if not vn:
+        return None, "no navmesh of its own"
+    if len(fn) != 1 or len(vn) != 1:
+        return None, "navmeshes NOT compared (Freelancer's %s, the option's %s)" % (
+            ", ".join("%016X" % h for h in sorted(fn)), ", ".join("%016X" % h for h in sorted(vn)))
+    a, v = reader.navmesh(next(iter(fn))), reader.navmesh(next(iter(vn)))
+    if a is None or v is None:
+        return None, "navmesh not read"
+    if len(v.areas) < EXTRA_NAV_SHARE * len(a.areas):
+        return None, "an extra navmesh (%d areas against %d), not a replacement" % (len(v.areas), len(a.areas))
+    return (a, v), "the option's navmesh %016X against Freelancer's %016X" % (next(iter(vn)), next(iter(fn)))
+
+
+def blend_option(ctx, map_name, kind, scene_path, opt_name, opt, spots, rule="strict"):
+    """(blend_findings or None, lines) of one appended option (with its fix brick, as the mod loads it) on a map's
+    mild or hot scene; None when it cannot be checked (a brick not mounted or not read)."""
+    newest, names, reader = ctx.newest, ctx.names, ctx.reader
+    title = "%s %s: %s" % (map_name, kind, opt_name)
+    if rid("[%s].pc_entitytemplate" % scene_path) not in newest:
+        return None, ["%s: NOT CHECKED: the scene is in no package of the metadata cache" % title]
+    start = freelancer_start(newest, ctx.args.contracts, scene_path)
+    fl = bb.scene_closure(newest, names, start)
+    skipped = [n for n, _, h in opt["bricks"] if h not in newest and n.startswith("outfits_")]
+    missing = [n for n, _, h in opt["bricks"] if h not in newest and n not in skipped]
+    if missing:
+        return None, ["%s: NOT CHECKED: %s in no mounted package" % (title, ", ".join(missing))]
+    opt_hashes = [h for n, _, h in opt["bricks"] if n not in skipped]
+    var = fl | bb.scene_closure(newest, names, opt_hashes)
+    own = var - fl
+    fb, fl_unread = load(reader, fl, start)
+    vb, var_unread = load(reader, var, start + sorted(fl) + opt_hashes)
+    unread_own = [bb.gp_name(h) for h in var_unread if h in own]
+    if unread_own:
+        return None, ["%s: NOT CHECKED: the option's %s not read" % (title, ", ".join(unread_own))]
+    lines = []
+    if fl_unread:
+        lines.append("%s: Freelancer's %s not read" % (title, ", ".join(bb.gp_name(h) for h in fl_unread)))
+    fix = FIX_SPECS.get(opt_name)
+    deletes = {(h, eid) for h, eid, _, _ in fix.DELETES} if fix else set()
+    bricks = vb
+    if fix is not None and getattr(fix, "SPOT_FIX", False):
+        bricks = dict(vb)
+        bricks.update(spot_fix.audit_brick(fix, vb, names, Scene))
+    scene, base = Scene(bricks, deletes), Scene(fb)
+    navs, navnote = option_navmeshes(reader, newest, fl, var)
+    found = blend_findings(scene, base, names, own, spots, navs, None, rule)
+    lines.append("%s%s: %d of its bricks (%s); %s; %d of %d blend spots kept (%s rule)" % (
+        title, " (+fix %s)" % fix.__name__ if fix else "", len(own), ", ".join(sorted(bb.gp_name(h) for h in own)),
+        navnote, sum(1 for _, r, _ in found if not r), len(found), rule))
+    lines += ["  " + blend_line(*x) for x in found]
+    return found, lines
+
+
 # --- Runs ------------------------------------------------------------------------------------------------------------
 
 def freelancer_start(newest, contracts, scene_path):
@@ -1001,6 +1443,16 @@ def run_appended(ctx, map_name, kind, scene_path, opt_name, opt):
             print("  CLASH zone  " + line)
         for line in company:
             print("  CLASH npc   " + line)
+        spots = ctx.blend_spots(map_name)
+        if spots and label == runs[-1][0]:
+            # The blend spots under the option as the mod loads it (with its fix brick when it has one):
+            # tools/landslide/blend_variant_spots.py makes src/core/BlendVariantSpots.inc from the same check.
+            found = blend_findings(scene, base, names, own, spots, navs, content, ctx.blend_rule)
+            kept = sum(1 for _, r, _ in found if not r)
+            summary["blend kept"] = "%d/%d" % (kept, len(found))
+            print("Blend spots (%s rule): %d of %d kept" % (ctx.blend_rule, kept, len(found)))
+            for x in found:
+                print("  " + blend_line(*x))
         if label == "as appended":
             summary["busy"] = len(busy)
             for line in busy:
@@ -1071,6 +1523,15 @@ class Context:
         self._base_index = {}
         self.last_official = None
         self.extents = None
+        self.blend_rule = getattr(args, "blend_rule", None) or "strict"
+        self._blend = None
+
+    def blend_spots(self, map_name):
+        """The map's rows of BlendSpots.inc (in the --src folder; none when it has no such file)."""
+        if self._blend is None:
+            src = getattr(self.args, "src", None) or os.path.join(REPO, "src", "core")
+            self._blend = blend_places(src) if os.path.exists(os.path.join(src, "BlendSpots.inc")) else []
+        return [s for s in self._blend if s["map"] == map_name]
 
     def base_index(self, h, base):
         if h not in self._base_index:
@@ -1160,17 +1621,28 @@ def main():
     ap.add_argument("--src", default=os.path.join(REPO, "src", "core"), help="the folder of Variants.cpp")
     ap.add_argument("--patch-level", type=int, default=4)
     ap.add_argument("--hot", action="store_true", help="also each option's showdown scene, where it is offered")
+    ap.add_argument("--blend-rule", choices=BLEND_RULES, default="strict",
+                    help="the blend spots' NPC rule: strict (no new NPC within %.0f m, %.0f m in a trespassing area; "
+                         "the default) or share (none within %.1f m)" % (BLEND_NPC_M, BLEND_TRESPASS_NPC_M,
+                                                                         BLEND_SHARE_M))
     ap.add_argument("--deck-files", action="store_true", help="only print the packages to copy per map")
+    ap.add_argument("--base-blend", action="store_true",
+                    help="only the blend spots against Freelancer's own mild and hot scenes' trespassing areas (no "
+                         "option): a Clean spot in an area on at load that does not allow 47's suit fails")
     args = ap.parse_args()
     maps, options, full = parse_variants(args.src)
+    maps = parse_scenes(args.src)  # New York too (no options: only --base-blend and --deck-files read it)
     if args.deck_files:
         return deck_files(args, [m for m in maps if not args.map or m in args.map])
     names = bb.load_names(args.names)
     bb.NAMES.update(names)
     ctx = Context(args, names)
     results = []
+    base_results = []
     for map_name, scenes in maps.items():
         if args.map and map_name not in args.map:
+            continue
+        if args.base_blend and not ctx.blend_spots(map_name):
             continue
         chunk = CHUNKS.get(map_name)
         if chunk is None or not glob.glob(os.path.join(args.cache, "chunk%d.rpkg.*.meta" % chunk)):
@@ -1181,6 +1653,14 @@ def main():
         ctx.newest, _ = bb.gp.load_newest(args.cache, args.patch_level, (0, chunk))
         ctx.reader = Reader(args, chunk, ctx.newest)
         ctx.extents = Extents(ctx.reader, ctx.newest)
+        if args.base_blend:
+            found = run_base_blend(ctx, map_name, scenes)
+            base_results.append((map_name, found))
+            if set(found) != {k for k in ("mild", "hot") if k in scenes}:
+                results.append({"title": map_name, "error": "a scene not read"})
+            if ctx.reader.failed:
+                print("Could not extract: %s" % ", ".join("%016X (%s)" % kv for kv in sorted(ctx.reader.failed.items())))
+            continue
         for kind in ("mild", "hot"):
             if kind not in scenes or (kind == "hot" and not args.hot):
                 continue
@@ -1198,6 +1678,12 @@ def main():
                 results.append(run_appended(ctx, map_name, kind, path, opt_name, options[opt_name]))
         if ctx.reader.failed:
             print("Could not extract: %s" % ", ".join("%016X (%s)" % kv for kv in sorted(ctx.reader.failed.items())))
+    if args.base_blend:
+        table = base_blend_table(base_results)
+        print("=== Blend spots in Freelancer's own trespassing areas for the suit (%d flagged; %d maps checked)" % (
+            len(table), len(base_results)))
+        for line in table:
+            print("  " + line)
     print("=== Summary")
     for r in results:
         print("  %s: %s" % (r["title"], ", ".join("%s %s" % (k, v) for k, v in r.items() if k != "title")))

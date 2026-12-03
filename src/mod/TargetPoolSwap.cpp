@@ -158,10 +158,6 @@ void TargetPoolSwap::OnSceneClear() noexcept {
     m_ExclusionsOnly = false;
 }
 
-void TargetPoolSwap::Tick(double p_Dt) noexcept {
-    Contained(kTag, "stash probe tick", [&] { m_Probe.Tick(p_Dt); });
-}
-
 void TargetPoolSwap::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                                   const std::optional<fr::SeedResolution>& p_Seed) {
     if (!p_Context)
@@ -173,17 +169,8 @@ void TargetPoolSwap::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContex
         case ESceneLoadingStage::eLoading_AssetsLoaded: {
             m_Done = false;
             m_ExclusionsOnly = false;
-            const std::string s_Scene = SceneOf(p_Context);
-
-            if (fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene) &&
-                fr::IsMildMissionScene(s_Scene))
-                m_Probe.OnAssetsLoaded(p_Context);
-            else
-                m_Probe.Forget();
-
             return;
         }
-        case ESceneLoadingStage::eLoading_ScenePlaying: m_Probe.OnScenePlaying(); return;
         case ESceneLoadingStage::eLoading_SceneAllocated: s_Stage = "eLoading_SceneAllocated"; break;
         // Only when the bricks had no entities at eLoading_SceneAllocated.
         case ESceneLoadingStage::eLoading_SceneStarted: s_Stage = "eLoading_SceneStarted"; break;
@@ -777,20 +764,6 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         s_PoolInfo.push_back(std::move(s_Info));
     }
 
-    // The stash probe (logging only): the pool as read and controls, before anything is written.
-    {
-        std::vector<const void*> s_PoolActors;
-        std::vector<const void*> s_OtherActors;
-
-        for (const ActorInfo& s_Info : s_PoolInfo)
-            s_PoolActors.push_back(s_Info.actor);
-
-        for (const ActorInfo& s_Info : s_Actors)
-            s_OtherActors.push_back(s_Info.actor);
-
-        m_Probe.BeforeSwap(s_Scene, s_PoolActors, s_OtherActors);
-    }
-
     std::vector<fr::TargetCandidate> s_Candidates;
 
     for (const ActorInfo& s_Info : s_Actors) {
@@ -1165,20 +1138,6 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     }
 
     m_LastWritten = s_Expected;
-
-    // The stash probe (logging only): each pair and the pool as written.
-    {
-        std::vector<std::pair<const void*, const void*>> s_ProbePairs;
-        std::vector<const void*> s_ProbePool;
-
-        for (const fr::TargetSwap& s_Swap : s_Plan.swaps)
-            s_ProbePairs.emplace_back(s_PoolInfo[s_Swap.slot].actor, s_Actors[s_Swap.candidate].actor);
-
-        for (const RawElement& s_Element : s_Final)
-            s_ProbePool.push_back(s_Element.actor);
-
-        m_Probe.AfterSwap(s_ProbePairs, s_ProbePool);
-    }
 
     for (const fr::TargetSwap& s_Swap : s_Plan.swaps) {
         const auto& s_NewRepo = s_Candidates[s_Swap.candidate].repo;

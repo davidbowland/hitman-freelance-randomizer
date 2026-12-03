@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure parts of the NPC movement recorder (probe_roles, "Log: NPC roles";
+// Pure parts of the NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
 // src/mod/RolesProbe.h): behavior types, movement summaries and their
 // mover/stationary classification, the good-mover bar, the census labels and
 // the GUID values of an event. scripts/gen-mover-table.py turns the census

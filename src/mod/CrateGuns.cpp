@@ -7,6 +7,7 @@
 #include "ActorReads.h" // SafeOwning
 #include "Collections.h"
 #include "EngineText.h"
+#include "EntitlementStore.h"
 #include "EntityWalk.h"
 #include "GameIds.h"
 #include "Guard.h"
@@ -1069,6 +1070,9 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
     for (const RepoLoadoutEntry& s_Entry : p_Repo)
         s_ById.emplace(s_Entry.guid, &s_Entry);
 
+    // Each item's pack string, for the entitlement book's users (the loadout's hand-out check).
+    Entitlements().NoteItems(p_Repo);
+
     // The owned lists' ids and their names (an item with the same name as one you own is the same thing to you).
     fr::CrateOwnedItems s_Listed;
 
@@ -1170,6 +1174,7 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
             s_Item.aloneWhy = fr::DescribeCrateItemFit(s_Fit, s_Entry.grip);
 
         s_Item.runtime = fr::ParseRuntimeId(s_Entry.runtime).value_or(0);
+        s_Item.entitlement = s_Entry.entitlement; // judged by RefreshEntitlement
 
         // Firearms: the owned flags and the CPD's lists (unknown counts as owned); any other item: in the CPD's lists.
         // Listed: by its id, or by its name (another id with the same name is listed).
@@ -1220,27 +1225,37 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
         s_UnloadedTools += s_Tool ? 1 : 0;
     }
 
-    // The log: the loaded guns you don't own, the Freelancer tools.
-    std::string s_Guns;
-    std::string s_Tools;
+    // The log: counts of the loaded guns you don't own, the Freelancer tools and the items that come alone
+    // (too big for a three-item crate's slot); the picked items are named when the crates are planned.
     size_t s_GunCount = 0;
+    size_t s_LargeGuns = 0;
     size_t s_ToolCount = 0;
+    size_t s_ToolsNotLoaded = 0;
+    size_t s_AloneCount = 0;
     size_t s_FlagsRead = 0;
 
     for (const fr::CrateCandidate& s_Item : m_Candidates) {
         if (s_Item.firearm && s_Item.loaded) {
             s_FlagsRead += s_Loaded[s_Item.item] ? 1 : 0;
 
-            if (!s_Item.owned && s_GunCount++ < kMaxListed)
-                s_Guns += fmt::format("{}{} ({}{})", s_Guns.empty() ? "" : ", ", s_Item.name,
-                                      fr::CrateRarityName(s_Item.rarity), s_Item.large ? ", large" : "");
+            if (!s_Item.owned) {
+                ++s_GunCount;
+                s_LargeGuns += s_Item.large ? 1 : 0;
+            }
         }
 
-        if (s_Item.tool && s_ToolCount++ < kMaxListed)
-            s_Tools +=
-                fmt::format("{}{}{}", s_Tools.empty() ? "" : ", ", s_Item.name, s_Item.loaded ? "" : " (not loaded)");
+        if (s_Item.tool) {
+            ++s_ToolCount;
+            s_ToolsNotLoaded += s_Item.loaded ? 0 : 1;
+        }
+
+        if (s_Item.large && s_Item.loaded && !s_Item.firearm && !s_Item.name.empty())
+            ++s_AloneCount;
     }
 
+    // Scene playing: the entitled flags are not set yet, so the book judges (an unknown pack is left out).
+    m_UnentitledText.clear();
+    RefreshEntitlement(false, "scene playing");
     const fr::CratePools s_Pools = fr::BuildCratePools(m_Candidates, m_Items, m_Config.on);
     LogTo(
         fr::LogTopic::SupplierCrates,
@@ -1258,22 +1273,11 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
                               s_Listed.names.size(), s_OwnedByName)
                 : std::string("none seen (guns without owned flags count as owned)"),
         fr::DescribeCratePools(s_Pools));
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: loaded guns you don't own ({}): {}; Freelancer tools ({}): {}",
-          kItemsTag, s_Scene, s_GunCount, s_Guns.empty() ? std::string("none") : s_Guns, s_ToolCount,
-          s_Tools.empty() ? std::string("none") : s_Tools);
-
-    // The loaded items that come alone (they do not fit a three-item crate's slot), and why.
-    std::string s_Alone;
-    size_t s_AloneCount = 0;
-
-    for (const fr::CrateCandidate& s_Item : m_Candidates) {
-        if (s_Item.large && s_Item.loaded && !s_Item.firearm && !s_Item.name.empty() && s_AloneCount++ < kMaxListed)
-            s_Alone += fmt::format("{}{} ({})", s_Alone.empty() ? "" : ", ", s_Item.name, s_Item.aloneWhy);
-    }
-
     LogTo(fr::LogTopic::SupplierCrates,
-          "{}: {}: loaded items that come alone, too big for a slot ({}, a slot holds {:.2f} m): {}", kItemsTag,
-          s_Scene, s_AloneCount, fr::kCrateSlotLengthMeters, s_Alone.empty() ? std::string("none") : s_Alone);
+          "{}: {}: {} loaded guns you don't own ({} large); {} Freelancer tools ({} not loaded); {} loaded items "
+          "that come alone, too big for a slot (a slot holds {:.2f} m)",
+          kItemsTag, s_Scene, s_GunCount, s_LargeGuns, s_ToolCount, s_ToolsNotLoaded, s_AloneCount,
+          fr::kCrateSlotLengthMeters);
 }
 
 // Under m_Mutex, at scene playing: each item spawner the walk kept outside the
@@ -1487,8 +1491,78 @@ bool CrateGuns::SetEligible(Option& p_Option, bool p_On) {
     return s_Ok;
 }
 
+// Under m_Mutex: see the header.
+void CrateGuns::RefreshEntitlement(bool p_ReadFlags, const char* p_When) {
+    // Each item's entitled flag readings, from the option helpers whose flags are about that item: the mission's
+    // other option helpers (never written by the mod), and the crate's own options still holding their own item
+    // (one whose keys the mod wrote may read its old item's flag).
+    std::map<fr::Guid, std::vector<bool>> s_Reads;
+
+    if (p_ReadFlags) {
+        const auto s_Read = [&](const fr::Guid& p_Item, ZEntityType** p_Flag) {
+            if (!p_Flag)
+                return;
+            if (const std::optional<bool> s_Value = ReadBoolAt(RawBoolAddress(p_Flag, "m_bValue")))
+                s_Reads[p_Item].push_back(*s_Value);
+        };
+
+        for (const SceneOption& s_Option : m_SceneOptions) {
+            if (s_Option.item)
+                s_Read(*s_Option.item, s_Option.entitledFlag);
+        }
+
+        for (size_t i = 0; i < m_Options.size(); ++i) {
+            const Option& s_Option = m_Options[i];
+            if (s_Option.item && OptionItemNow(i) == s_Option.item)
+                s_Read(*s_Option.item, s_Option.entitledFlag);
+        }
+    }
+
+    // Teach the book first (one item's readings may settle another's pack), then judge.
+    for (const fr::CrateCandidate& s_Item : m_Candidates) {
+        const auto s_Found = s_Reads.find(s_Item.item);
+
+        if (s_Item.entitlement.empty() || s_Found == s_Reads.end())
+            continue;
+
+        for (const bool s_Value : s_Found->second)
+            Entitlements().Learn(s_Item.entitlement, s_Value,
+                                 fmt::format("crate items: {} \"{}\"", fr::FormatGuid(s_Item.item), s_Item.name));
+    }
+
+    const fr::EntitlementBook s_Book = Entitlements().Book();
+    std::string s_Text;
+    size_t s_Count = 0;
+
+    for (fr::CrateCandidate& s_Item : m_Candidates) {
+        std::optional<bool> s_Own;
+
+        if (const auto s_Found = s_Reads.find(s_Item.item); s_Found != s_Reads.end() && !s_Found->second.empty())
+            s_Own = std::find(s_Found->second.begin(), s_Found->second.end(), false) == s_Found->second.end();
+
+        const fr::Entitled s_Entitled = fr::JudgeEntitled(s_Item.entitlement, s_Own, s_Book);
+        s_Item.entitled = fr::CrateMayOffer(s_Entitled);
+
+        if (!s_Item.entitled && !s_Item.name.empty() && s_Count++ < kMaxListed)
+            s_Text += fmt::format("{}{} ({}: {}, {})", s_Text.empty() ? "" : ", ", s_Item.name, s_Item.entitlement,
+                                  fr::EntitledName(s_Entitled),
+                                  s_Own ? "its option helpers' entitled flag" : "the entitlement book");
+    }
+
+    if (s_Text == m_UnentitledText)
+        return;
+
+    m_UnentitledText = s_Text;
+    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: {}: left out, not entitled or not known to be ({}): {}", kItemsTag,
+          ShortSceneName(m_Scene), p_When, s_Count, s_Text.empty() ? std::string("none") : s_Text);
+}
+
 // Under m_Mutex: the plan for crate number p_Crate.
 CrateGuns::Prepared CrateGuns::PlanItems(uint32_t p_Crate, const char* p_When) {
+    // At an open the entitled flags are set: read them (at scene playing, BuildCandidates judged by the book).
+    if (std::string_view(p_When) != "scene playing")
+        RefreshEntitlement(true, p_When);
+
     fr::CratePools s_Pools = fr::BuildCratePools(m_Candidates, m_Items, m_Config.on, m_Planned);
     const std::optional<size_t> s_OneItemHeld = OneItemHeldElsewhere(std::nullopt);
     const bool s_ToolOut = ToolItemOut();

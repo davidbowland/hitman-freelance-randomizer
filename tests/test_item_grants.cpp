@@ -24,6 +24,9 @@ const fr::Guid kLethalSyringe = Id("af9ad679-6a7c-4f8e-9700-ceb5e6887666");
 const fr::Guid kEmeticVial = Id("999e005f-d49f-4606-a929-6387bf511c72");
 const fr::Guid kExplosiveRemote = Id("1e02f373-d6c8-4dfe-9d82-845f4ecd50d3");
 const fr::Guid kFish = Id("4d0d6b2a-dd81-474c-a412-3bf19af8233d");
+const fr::Guid kFuguFish = Id("5c7474ad-d245-43ca-948d-8800b2324e8c");
+const fr::Guid kFishingLine = Id("2147b6cd-5a42-4cd6-b366-2c5c50d97db7");
+const fr::Guid kStarfishShuriken = Id("cad726d7-331d-4601-9723-6b8a17e5f91b");
 
 } // namespace
 
@@ -32,6 +35,9 @@ TEST_CASE("item grants: the given items, names and settings") {
     CHECK(fr::GrantItemId(fr::GrantItem::LethalPoison) == kVial);
     CHECK(fr::GrantItemId(fr::GrantItem::Coin) == kClassicCoin);
     CHECK(fr::GrantItemName(fr::GrantItem::Coin) == std::string_view("Classic Coin"));
+    CHECK(fr::GrantItemId(fr::GrantItem::Fish) == kFish);
+    CHECK(fr::GrantItemName(fr::GrantItem::Fish) == std::string_view("Fish"));
+    CHECK(fr::GrantItemSetting(fr::GrantItem::Fish) == std::string_view("grant_fish"));
     CHECK(fr::GrantItemSetting(fr::GrantItem::MakeshiftExplosive) == std::string_view("grant_makeshift_explosive"));
     CHECK(fr::GrantItemSetting(fr::GrantItem::LethalPoison) == std::string_view("grant_lethal_poison"));
     CHECK(fr::GrantItemSetting(fr::GrantItem::Coin) == std::string_view("grant_coin"));
@@ -57,6 +63,12 @@ TEST_CASE("item grants: any coin is a coin; the known ids count without pro.repo
 
     CHECK(fr::IsGrantKindId(fr::GrantItem::MakeshiftExplosive, kExplosive));
     CHECK_FALSE(fr::IsGrantKindId(fr::GrantItem::MakeshiftExplosive, kExplosiveRemote));
+
+    // Any fish: the fishing spot's Fish and the Lethal fugu fish; not the other catches.
+    for (const fr::Guid& fish : {kFish, kFuguFish})
+        CHECK(fr::IsGrantKindId(fr::GrantItem::Fish, fish));
+    for (const fr::Guid& other : {kFishingLine, kStarfishShuriken, kClassicCoin})
+        CHECK_FALSE(fr::IsGrantKindId(fr::GrantItem::Fish, other));
 }
 
 TEST_CASE("item grants: pro.repo names and traits (as the logs show them)") {
@@ -88,6 +100,15 @@ TEST_CASE("item grants: pro.repo names and traits (as the logs show them)") {
     CHECK_FALSE(fr::IsGrantKindItem(GrantItem::MakeshiftExplosive, "The Makeshift Scrap Shotgun", "", "shotgun"));
     CHECK_FALSE(fr::IsGrantKindItem(GrantItem::MakeshiftExplosive, "ICA Remote Explosive Mk III", "",
                                     "explosive, explosive_device"));
+
+    // Fish: the word "fish" in a name; not a fishing line, a starfish or a key.
+    CHECK(fr::IsGrantKindItem(GrantItem::Fish, "Fish", "Melee_Fish", "melee_nonlethal,throw_nonlethal_deprecated"));
+    CHECK(fr::IsGrantKindItem(GrantItem::Fish, "", "Melee_Fish_Fugu", ""));
+    CHECK(fr::IsGrantKindItem(GrantItem::Fish, "Lethal fugu fish", "Lethal fugu fish", ""));
+    CHECK_FALSE(fr::IsGrantKindItem(GrantItem::Fish, "(Fiberwire) Fishing Line", "", "fiberwire"));
+    CHECK_FALSE(fr::IsGrantKindItem(GrantItem::Fish, "Starfish Shuriken", "Melee_StarfishShuriken", "melee"));
+    CHECK_FALSE(fr::IsGrantKindItem(GrantItem::Fish, "Lion Fish Hut Key", "", "key"));
+    CHECK_FALSE(fr::IsGrantKindItem(GrantItem::Coin, "Fish", "Melee_Fish", ""));
 }
 
 TEST_CASE("item grants: traits are whole entries") {
@@ -160,6 +181,15 @@ TEST_CASE("settings table: the item grants are free item switches, on by default
     CHECK(config.grantMakeshiftExplosive);
     CHECK(config.grantLethalPoison);
     CHECK(config.grantCoin);
+    CHECK(config.grantFish);
+
+    // The labels say where the safehouse has each item; the group says why the grants exist.
+    CHECK(fr::FindSetting("grant_coin")->label == "Free coin (bird's nest)");
+    CHECK(fr::FindSetting("grant_fish")->label == "Free fish (fishing)");
+    CHECK(fr::FindSetting("grant_lethal_poison")->label == "Free lethal poison (shack distilled mushroom)");
+    CHECK(fr::FindSetting("grant_makeshift_explosive")->label == "Free makeshift explosive (garage explosive bench)");
+    CHECK(fr::SettingGroupIntro(fr::SettingGroup::FreeItems) ==
+          "Start each mission with items you'd otherwise fetch from the safehouse.");
 }
 
 TEST_CASE("item grants: the start gate waits for the loadout's CreateItems, not its 15 s confirm window") {

@@ -43,7 +43,7 @@ inline constexpr std::string_view kWeaponRarityPartnerFeature = "weapon rarity e
 
 // weapon_rarity_keep_min / weapon_rarity_keep_max defaults.
 inline constexpr double kDefaultWeaponRarityKeepMin = 0.05;
-inline constexpr double kDefaultWeaponRarityKeepMax = 0.10;
+inline constexpr double kDefaultWeaponRarityKeepMax = 0.15;
 
 // "common", "rare", "epic", "legendary", or "rarity <n>".
 std::string RarityName(int32_t rarity);

@@ -9,6 +9,9 @@
 // also names the NPC's keys and keycards (PickupItemFacts::key) that 47 does not carry now (by id or level/wall twin
 // only, not by name as for the other items: many keys share a name; a key has no place on the wall, so only carrying
 // it counts).
+//
+// With probe_npc_item_labels_all (Advanced > Testing tools, for checking the labels), the owned and carried filters
+// are bypassed: every keepable item and every key (keys on or off) an NPC carries is named (NpcItemVerdictOf).
 
 #include "Guid.h"
 #include "PickupNotice.h"
@@ -33,7 +36,8 @@ inline constexpr double kNpcLabelRangeMin = 5.0;
 inline constexpr double kNpcLabelRangeMax = 50.0;
 inline constexpr double kNpcLabelRangeStep = 5.0; // the range moves in steps of this (the menu's slider too)
 
-enum class NpcItemVerdict : uint8_t { Unowned, Key, Skip };
+// Owned: a keepable item the player owns, 47 carries or the mod excluded, named only with the testing tool (all).
+enum class NpcItemVerdict : uint8_t { Unowned, Key, Owned, Skip };
 
 struct NpcItemJudgment {
     NpcItemVerdict verdict = NpcItemVerdict::Skip;
@@ -44,11 +48,17 @@ struct NpcItemJudgment {
     bool carried = false; // a key 47 carries now (PickupNoticeJudge::Carrying)
 };
 
-// One item an NPC carries: Unowned (the judge says Notice), else Key (keys on, a key, and 47 does not carry it), else
-// Skip.
-NpcItemJudgment JudgeNpcItem(const PickupNoticeJudge& judge, const Guid& id, std::span<const Guid> carried, bool keys);
+// Whether one item an NPC carries is labeled, and how: Unowned (the judge says Notice), else Key (a key, with keys on
+// and 47 not carrying it; with all, any key), else Owned (all, and the judge says it is keepable but owned, excluded
+// or carried), else Skip (never labeled: not a pro.repo item, or no place on the wall and not a key).
+NpcItemVerdict NpcItemVerdictOf(PickupVerdict why, bool key, bool carried, bool keys, bool all);
 
-// For the log: "not yet owned", "key", "key (on 47 now)", "key (keys off)", else the judge's PickupVerdictName.
+// One item an NPC carries, judged (NpcItemVerdictOf).
+NpcItemJudgment JudgeNpcItem(const PickupNoticeJudge& judge, const Guid& id, std::span<const Guid> carried, bool keys,
+                             bool all = false);
+
+// For the log: "not yet owned", "key", "key (on 47 now)", "key (keys off)", the judge's PickupVerdictName plus
+// " (labeled: every item)" for Owned, else the judge's PickupVerdictName.
 std::string NpcItemVerdictName(const NpcItemJudgment& item);
 
 // One NPC's items judged: each distinct id once (in the order given), and the label's lines.
@@ -57,10 +67,10 @@ struct NpcItemLabel {
     std::vector<std::string> lines; // empty: no label
 };
 
-// The label's lines: distinct names (NpcItemJudgment::name: the game's where known), Unowned ones first, then Key
-// ones, each group sorted by name; at most kNpcLabelMaxLines, the last replaced by "+N more" when more remain.
+// The label's lines: distinct names (NpcItemJudgment::name: the game's where known), Unowned and Owned ones first,
+// then Key ones, each group sorted by name; at most kNpcLabelMaxLines, the last replaced by "+N more" when more remain.
 NpcItemLabel JudgeNpcItems(const PickupNoticeJudge& judge, std::span<const Guid> items, std::span<const Guid> carried,
-                           bool keys);
+                           bool keys, bool all = false);
 
 // The mission's answer for one NPC (RandomLoadout::NpcLabelLines), with the judge's sizes for the log.
 struct NpcLabelReply {
@@ -72,14 +82,14 @@ struct NpcLabelReply {
 
 // JudgeNpcItems with what 47 carries already folded (PickupNoticeJudge::CarriedSet): one fold for a walk's actors.
 NpcItemLabel JudgeNpcItemsCarrying(const PickupNoticeJudge& judge, std::span<const Guid> items,
-                                   const PickupCarried& carried, bool keys);
+                                   const PickupCarried& carried, bool keys, bool all = false);
 
 // For the log's caps: the NPC carries an item the label names as not yet owned, or a key (keys on or off).
 bool NpcLabelNotable(const NpcItemLabel& label);
 
 // JudgeNpcItems' lines alone.
 std::vector<std::string> NpcLabelLines(const PickupNoticeJudge& judge, std::span<const Guid> items,
-                                       std::span<const Guid> carried, bool keys);
+                                       std::span<const Guid> carried, bool keys, bool all = false);
 
 // The lines joined with '\n'.
 std::string NpcLabelText(std::span<const std::string> lines);

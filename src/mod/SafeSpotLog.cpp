@@ -196,13 +196,13 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
                 m_Variant = p_Variant.scene == s_Scene ? p_Variant : AppliedVariant {};
                 Find(p_Context);
                 Read(false);
-                Report("scene start", true);
+                Report("scene start", SpotLines::None);
                 m_Armed = !m_Spots.empty();
 
                 if (m_Armed && !m_Variant.scene.empty())
                     LogTo(fr::LogTopic::SafeSpots,
-                          "safe spots: map variant {}{} on this load; its entities near each spot are listed after "
-                          "{:.0f} s of play",
+                          "safe spots: map variant {}{} on this load; its entities near the picked spot are listed "
+                          "after {:.0f} s of play",
                           m_Variant.option, m_Variant.full ? " (full version)" : "", fr::kSafeCheckSeconds);
             });
             return;
@@ -214,7 +214,7 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
                 m_Playing = true;
                 m_Play = 0.0;
                 Read(false);
-                Report("scene playing", false);
+                Report("scene playing", SpotLines::None);
             });
             return;
         default: return;
@@ -232,7 +232,7 @@ void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
         Contained(kTag, "play check", [&] {
             const std::string s_Moment = fmt::format("{:.0f} s of play", fr::kSafeCheckSeconds);
             Read(true);
-            Report(s_Moment.c_str(), true);
+            Report(s_Moment.c_str(), SpotLines::Unread);
             Near(s_Moment.c_str());
 
             // Nothing picked yet: once more later.
@@ -247,7 +247,7 @@ void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
         Contained(kTag, "late check", [&] {
             const std::string s_Moment = fmt::format("{:.0f} s of play", fr::kSafeLateCheckSeconds);
             Read(true);
-            Report(s_Moment.c_str(), true);
+            Report(s_Moment.c_str(), SpotLines::All);
         });
     }
 }
@@ -372,14 +372,21 @@ void SafeSpotLog::Read(bool p_Refresh) {
     }
 }
 
-void SafeSpotLog::Report(const char* p_Moment, bool p_Spots) {
+void SafeSpotLog::Report(const char* p_Moment, SpotLines p_Lines) {
     std::vector<fr::SafeSpot> s_Reads;
 
     for (const Spot& s_Spot : m_Spots)
         s_Reads.push_back(s_Spot.read);
 
-    if (p_Spots) {
-        for (size_t i = 0; i < s_Reads.size() && i < fr::kSafeMaxSpots; ++i)
+    size_t s_Lines = 0;
+
+    for (size_t i = 0; i < s_Reads.size(); ++i) {
+        const bool s_Unread = !s_Reads[i].at || fr::ActivityOf(s_Reads[i].signals) == fr::SafeActivity::Unknown;
+
+        if (p_Lines == SpotLines::None || (p_Lines == SpotLines::Unread && !s_Unread))
+            continue;
+
+        if (s_Lines++ < fr::kSafeMaxSpots)
             LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}", p_Moment,
                   fr::SafeSpotText(i, s_Reads.size(), s_Reads[i]));
     }
@@ -504,8 +511,19 @@ void SafeSpotLog::Near(const char* p_Moment) {
     const std::vector<fr::PlacedPiece> s_Pieces = CollectVariantPieces(m_Variant, &s_Summary);
     LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}: {}", p_Moment, m_Variant.option, s_Summary);
 
-    for (size_t i = 0; i < m_Spots.size() && i < fr::kSafeMaxSpots; ++i) {
+    // The picked spot (what a variant could bury); every spot when none looks picked.
+    const bool s_AnyPicked = std::any_of(m_Spots.begin(), m_Spots.end(), [](const Spot& p_Spot) {
+        return fr::ActivityOf(p_Spot.read.signals) == fr::SafeActivity::Active;
+    });
+    size_t s_Lines = 0;
+
+    for (size_t i = 0; i < m_Spots.size() && s_Lines < fr::kSafeMaxSpots; ++i) {
         const fr::SafeSpot& s_Read = m_Spots[i].read;
+
+        if (s_AnyPicked && fr::ActivityOf(s_Read.signals) != fr::SafeActivity::Active)
+            continue;
+
+        ++s_Lines;
         const std::string s_Head = fmt::format("near spot {}/{} ({}, {})", i + 1, m_Spots.size(), fr::HexId(s_Read.id),
                                                fr::ActivityName(fr::ActivityOf(s_Read.signals)));
 

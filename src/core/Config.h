@@ -107,6 +107,13 @@ struct Config {
     bool enforcersIncludeTargets = true;  // fr::kDefaultEnforcerIncludeTargets: possible targets take part
     bool enforcersIncludeLate = true;     // fr::kDefaultEnforcerIncludeLate: start-disabled actors take part
     bool enforcersIncludeSentries = true; // fr::kDefaultEnforcerIncludeSentries: sentries take part
+    // Blend starts (Starting locations; mod/BlendStart.h, core/BlendStartPlan.h): a mission may start 47 blended in
+    // at a hide in plain sight spot instead of at Freelancer's start. blend_starts is the master switch: off, none;
+    // on, the share is blendStartChance (blend_start_chance, a fraction), unless even_starting_locations is on too:
+    // then the spots count as extra starting locations, each start as likely, and the chance is ignored.
+    bool evenStartingLocations = true;
+    bool blendStarts = true;
+    double blendStartChance = 0.35;
     // Door lock shuffle (door_locks): in missions and showdowns, a drawn
     // share of the locked lockpickable doors unlock and as many unlocked ones
     // lock (DoorLocks.h).
@@ -125,7 +132,8 @@ struct Config {
     // (ClientReqs.h). On by default; the game's picks and the planned ones are
     // logged either way.
     bool clientReqs = true;
-    std::set<int32_t> clientReqsExclude {3, 4, 18}; // never picked (client_reqs_exclude, fr::kDefaultClientReqExclude)
+    std::set<int32_t> clientReqsExclude {3, 4, 18,
+                                         72}; // never picked (client_reqs_exclude, fr::kDefaultClientReqExclude)
     ClientReqMode clientReqsMode = kDefaultClientReqMode;   // client_reqs_mode: campaign pool or per mission
     int32_t clientReqsPoolSize = kDefaultClientReqPoolSize; // client_reqs_pool_size: 0 or less is the default
     // Weapon rarity shuffle: firearms' Evergreen_Rarity permuted per campaign
@@ -159,6 +167,7 @@ struct Config {
     bool grantMakeshiftExplosive = true; // grant_makeshift_explosive: a Makeshift Explosive
     bool grantLethalPoison = true;       // grant_lethal_poison: a Lethal Poison Vial
     bool grantCoin = true;               // grant_coin: a Classic Coin
+    bool grantFish = true;               // grant_fish: a Fish
     // Safehouse coin: the bird's nest coin always spawns (SafehouseCoin.h). On by
     // default.
     bool safehouseCoin = true;
@@ -196,12 +205,20 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The NPC movement recorder (probe_roles, "Log: NPC roles"; mod/RolesProbe.h): off by default. Also the
-    // variant spot report (core/SpotProbe.h) and the crate spot lines (mod/CrateGuns.h).
+    // The four probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
+    // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
+    // (mod/CrateGuns.h).
     bool probeRoles = false;
-    // The effective-value check (probe_effective_values, "Log: effective AI values"; mod/EffectiveValues.h): off by
-    // default (it spawns the game's difficulty readers in each mission).
+    // The effective-value check (probe_effective_values, "Verify the AI uses the mod's difficulty"; mod/EffectiveValues.h):
+    // it spawns the game's difficulty readers in each mission.
     bool probeEffectiveValues = false;
+    // The blend start probe (probe_blend_start, "Start at each blend spot in turn"; mod/BlendStart.h): it moves a
+    // hero spawn onto a HIPS setpiece and tries to start 47 blended in there, in each Freelancer mission.
+    bool probeBlendStart = false;
+    // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the
+    // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.
+    bool probeNpcItemLabelsAll = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;
@@ -210,7 +227,7 @@ struct Config {
     // Before a showdown, the prestige cards are showdown objectives (showdown_prestige_shuffle).
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
-    std::set<int32_t> showdownPrestigeExclude {};
+    std::set<int32_t> showdownPrestigeExclude {126};
     // arrange_meeting_fix (MeetingWatch.h): while the prestige objective is 135 Arrange Meeting, a meeting the game
     // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
     bool arrangeMeetingFix = true;

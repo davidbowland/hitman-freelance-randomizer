@@ -887,7 +887,7 @@ TEST_CASE("prestige cards: showdown draws") {
         for (uint32_t counter = 0; counter < 300; ++counter) {
             const auto cards = ShowdownDraw(seed, counter);
             REQUIRE(cards);
-            // Default lists: 126, 101 or 116 (prestige_exclude's default leaves 115 out).
+            // No showdown exclusions, default prestige_exclude: 126, 101 or 116 (that default leaves 115 out).
             CHECK(std::set<int32_t> {126, 101, 116}.contains((*cards)[0]));
             CHECK((*cards)[1] != (*cards)[2]);
 

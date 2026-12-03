@@ -153,8 +153,8 @@ bool PrestigeInPickPool(const PrestigeChoice& p_Choice, PrestigePool p_Pool);
 // (showdown_prestige_exclude). Other entries of either list are ignored.
 std::set<int32_t> ShowdownPickExclude(const std::set<int32_t>& p_Regular, const std::set<int32_t>& p_Showdown);
 
-// showdown_prestige_exclude's default: nothing.
-inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "";
+// showdown_prestige_exclude's default: 126 (Timed - Pacify Suspects - Silent).
+inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "126";
 
 // The safehouse brick and the ids of the chain around the card pickers
 // (g_snug.txt connections 1378-1433).

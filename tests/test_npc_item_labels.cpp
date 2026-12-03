@@ -209,6 +209,57 @@ TEST_CASE("npc labels: repeats count once; unowned lines first, then keys, each 
     CHECK(s_Label.items[1].second.verdict == fr::NpcItemVerdict::Skip);
 }
 
+TEST_CASE("npc labels: label every item (testing tool): owned, carried and excluded items and every key shown") {
+    fr::PickupNoticeJudge s_Judge = MakeJudge({G(2), G(6), kWallKalmer});
+    s_Judge.Exclude(G(1));
+    const auto s_All = [&](const std::vector<fr::Guid>& p_Items, const std::vector<fr::Guid>& p_Carried = {}) {
+        return fr::NpcLabelLines(s_Judge, p_Items, p_Carried, false, true);
+    };
+
+    CHECK(LinesOf(s_Judge, {G(2)}).empty()); // owned by id: hidden normally
+    CHECK(s_All({G(2)}) == Lines {"Sieger 300 Viper"});
+    CHECK(s_All({G(5)}) == Lines {"(Tool) Crowbar Professional"}); // owned by name
+    CHECK(s_All({kLevelKalmer}) == Lines {"Kalmer level"});        // owned as its twin
+    CHECK(s_All({G(1)}) == Lines {"DAK X2"});                      // the mod's own item
+    CHECK(s_All({G(10)}, {G(10)}) == Lines {"Bartoli 75R"});       // carried by 47
+    CHECK(s_All({G(10)}) == Lines {"Bartoli 75R"});                // not yet owned: as always
+    // Keys whatever the keys switch says, carried by 47 or not; guns and tools before keys.
+    CHECK(s_All({G(7), G(2)}, {G(7)}) == Lines {"Sieger 300 Viper", "Key (Oldtown House)"});
+
+    // Never: no place on the wall and not a key, merces (a merces key too), not a pro.repo item.
+    CHECK(s_All({G(3), G(4), G(9), G(99)}).empty());
+
+    const fr::NpcItemJudgment s_Owned = fr::JudgeNpcItem(s_Judge, G(2), {}, false, true);
+    CHECK(s_Owned.verdict == fr::NpcItemVerdict::Owned);
+    CHECK(fr::NpcItemVerdictName(s_Owned) == "owned (labeled: every item)");
+    const fr::NpcItemJudgment s_Key = fr::JudgeNpcItem(s_Judge, G(7), std::vector<fr::Guid> {G(7)}, false, true);
+    CHECK(s_Key.verdict == fr::NpcItemVerdict::Key);
+    CHECK(fr::NpcItemVerdictName(s_Key) == "key (on 47 now)");
+}
+
+TEST_CASE("npc labels: whether an item is labeled, with and without label every item") {
+    using V = fr::PickupVerdict;
+    using N = fr::NpcItemVerdict;
+
+    for (const bool s_All : {false, true}) {
+        CHECK(fr::NpcItemVerdictOf(V::Notice, false, false, false, s_All) == N::Unowned);
+        CHECK(fr::NpcItemVerdictOf(V::Unknown, false, false, true, s_All) == N::Skip);
+        CHECK(fr::NpcItemVerdictOf(V::NoPlace, false, false, true, s_All) == N::Skip);
+        CHECK(fr::NpcItemVerdictOf(V::NoPlace, true, false, true, s_All) == N::Key);
+    }
+
+    for (const V s_Owned : {V::OwnedId, V::OwnedName, V::OwnedTwin, V::Excluded, V::Carried}) {
+        CHECK(fr::NpcItemVerdictOf(s_Owned, false, false, true, false) == N::Skip);
+        CHECK(fr::NpcItemVerdictOf(s_Owned, false, false, false, true) == N::Owned);
+    }
+
+    // Keys: normally only with keys on and not on 47; with all, always.
+    CHECK(fr::NpcItemVerdictOf(V::NoPlace, true, false, false, false) == N::Skip);
+    CHECK(fr::NpcItemVerdictOf(V::NoPlace, true, true, true, false) == N::Skip);
+    CHECK(fr::NpcItemVerdictOf(V::NoPlace, true, false, false, true) == N::Key);
+    CHECK(fr::NpcItemVerdictOf(V::NoPlace, true, true, false, true) == N::Key);
+}
+
 TEST_CASE("npc labels: five lines give two names and \"+3 more\"") {
     const fr::PickupNoticeJudge s_Judge = MakeJudge({});
     CHECK(LinesOf(s_Judge, {G(1), G(2), G(10), G(11), G(12)}) == Lines {"Bartoli 75R", "DAK X2", "+3 more"});

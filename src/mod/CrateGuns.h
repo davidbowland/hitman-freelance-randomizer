@@ -17,7 +17,7 @@
 // under it may re-enter the hooks on the same thread, which then return at
 // once (HeldLock in the .cpp). Lines "crate items" and "crate guns" go to
 // log_supplier_crates. Every engine read and write is guarded. With
-// probe_roles ("Log: NPC roles") and crate_items on, about a second after each
+// probe_roles ("Record NPC movement (for mapping new variants)") and crate_items on, about a second after each
 // open a "crate spot:" line says where the crate stands and which actors and
 // map variant entities are within 1.5 m of it (a variant's NPC standing on a
 // crate spot, or a stash to match).
@@ -304,6 +304,11 @@ private:
     std::optional<fr::Guid> OptionItemNow(size_t p_Option) const;
     // crate_items: the plan for crate number p_Crate (its items' resources requested).
     Prepared PlanItems(uint32_t p_Crate, const char* p_When);
+    // Each candidate's entitlement (fr::JudgeEntitled, core/Entitlements.h): the base game's items always; a pack's
+    // item by its option helpers' entitled flags when p_ReadFlags (read now; each reading taught to the book), else
+    // by the book. Not entitled, or not known to be: never offered (CrateCandidate::entitled). The ones left out are
+    // logged when they change.
+    void RefreshEntitlement(bool p_ReadFlags, const char* p_When);
     // A crate's plan into the options (p_Crate empty: crate #1's keys at scene playing, no flags).
     void ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate, const char* p_When);
     // An open's crate: found by its seed or new (planned), and its plan applied.
@@ -444,6 +449,7 @@ private:
     std::vector<size_t> m_SingleOptions;            // the weapon pool's merces option(s): a one-item crate
     std::vector<KeySlot> m_Keys;
     std::vector<fr::CrateCandidate> m_Candidates;
+    std::string m_UnentitledText;     // the candidates RefreshEntitlement last left out, as logged
     std::vector<fr::Guid> m_Planned;  // guns and large items planned this load (each once)
     std::vector<LearnedRest> m_Rests; // items' rests learned this load (RestOf)
     // crate_items: items' middles measured where they spawned this load, in their spawner's axes (CenterOffers).

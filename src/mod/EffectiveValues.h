@@ -1,7 +1,7 @@
 #pragma once
 
-// The effective-value check (probe C; probe_effective_values, "Log: effective
-// AI values", off by default): the only check that the engine's AI uses the
+// The effective-value check (probe C; probe_effective_values, "Check the AI
+// difficulty values", off by default): the only check that the engine's AI uses the
 // difficulty values the mod writes (the AI dials, the footstep ranges). In a
 // Freelancer mission it spawns the game's own ZDifficultyParameterReaderEntity
 // under the scene, one fresh reader per parameter at scene playing, 5 s and

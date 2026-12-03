@@ -68,6 +68,13 @@ TEST_CASE("safe spots: the summary names the picked spot") {
     spots[1].signals = {5, 3, 3};
     CHECK(fr::SafeSummaryText(spots) == "3 spots, picked: spot 2 (0000000000000002)");
 
+    // The picked spot's position, once read (an uncomputed transform is none).
+    spots[1].at = fr::SpotPoint {1.0f, -2.5f, 3.25f};
+    CHECK(fr::SafeSummaryText(spots) == "3 spots, picked: spot 2 (0000000000000002) at (1.00, -2.50, 3.25)");
+    spots[1].at = fr::SpotPoint {0.0f, 0.0f, 0.0f};
+    CHECK(fr::SafeSummaryText(spots) == "3 spots, picked: spot 2 (0000000000000002)");
+    spots[1].at.reset();
+
     spots[2].signals = {5, 3, 3};
     spots[0].signals = {};
     CHECK(fr::SafeSummaryText(spots) ==

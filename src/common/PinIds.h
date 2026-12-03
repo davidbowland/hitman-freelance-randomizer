@@ -42,6 +42,11 @@ inline constexpr uint32_t kPinOut06 = Hash::Crc32("Out06");
 static_assert(kPinOut06 == 0x03640BCD);
 inline constexpr uint32_t kPinPoll = Hash::Crc32("Poll");
 static_assert(kPinPoll == 0x248E557B);
+// A ValueBool_Poll's answer (the safehouse hand-out's "Poll gameflow index", core/HandoutRoute.h).
+inline constexpr uint32_t kPinPollTrue = Hash::Crc32("PollTrue");
+static_assert(kPinPollTrue == 0x12847961);
+inline constexpr uint32_t kPinPollFalse = Hash::Crc32("PollFalse");
+static_assert(kPinPollFalse == 0x829EBE56);
 inline constexpr uint32_t kPinTrigger = Hash::Crc32("Trigger");
 static_assert(kPinTrigger == 0xD5D636C1);
 inline constexpr uint32_t kPinEventOccurred = Hash::Crc32("EventOccurred");
@@ -160,6 +165,38 @@ inline constexpr uint32_t kPinEnableHardcore = Hash::Crc32("enableHardcore");
 static_assert(kPinEnableHardcore == 0xFC98D8FB);
 inline constexpr uint32_t kPinDisableHardcore = Hash::Crc32("disableHardcore");
 static_assert(kPinDisableHardcore == 0xEB6CD5D2);
+
+// HIPS setpieces (setpieces_hideinplainsight; blend starts, BlendStart.h).
+inline constexpr uint32_t kPinEnterSafeZoneNoAnim = Hash::Crc32("EnterSafeZoneNoAnim");
+static_assert(kPinEnterSafeZoneNoAnim == 0x3A1FA8FD);
+// The root's animated entry: helper DEBUG_EnterSafeZone -> the safe zone's EnterSafeZone, the input the blend prompt
+// ends in (fr::BlendEntry::Animated).
+inline constexpr uint32_t kPinDebugEnterSafeZone = Hash::Crc32("DEBUG_EnterSafeZone");
+static_assert(kPinDebugEnterSafeZone == 0xA52B5DFC);
+inline constexpr uint32_t kPinOnEntering = Hash::Crc32("OnEntering");
+static_assert(kPinOnEntering == 0xCD9708DC);
+inline constexpr uint32_t kPinOnEntered = Hash::Crc32("OnEntered");
+static_assert(kPinOnEntered == 0x030499A6);
+inline constexpr uint32_t kPinInLoop = Hash::Crc32("InLoop");
+static_assert(kPinInLoop == 0x9FBE5EE7);
+inline constexpr uint32_t kPinOnLeaving = Hash::Crc32("OnLeaving");
+static_assert(kPinOnLeaving == 0x7C7908D5);
+inline constexpr uint32_t kPinOnLeft = Hash::Crc32("OnLeft");
+static_assert(kPinOnLeft == 0x92DF477C);
+inline constexpr uint32_t kPinForceEject = Hash::Crc32("ForceEject");
+static_assert(kPinForceEject == 0x6CCA4B4C);
+// A SequenceDirector's (and a HeroSpawnSequenceDirector's) stop (herospawn director templates: TimerSimple 1 Out ->
+// SequenceDirector Stop).
+inline constexpr uint32_t kPinStop = Hash::Crc32("Stop");
+static_assert(kPinStop == 0x1964B988);
+// A HIPS setpiece instance's visibility conditions (core/BlendStart.h, BlendVisibilityProperties): the
+// setpiece helper's ValueBool_OtherConditions_Visible / _Usable m_aValues, or a wrapper's own alias.
+inline constexpr uint32_t kPropConditionsVisible = Hash::Crc32("m_aValuesconditionsvisible");
+static_assert(kPropConditionsVisible == 0x07119314);
+inline constexpr uint32_t kPropOtherCond = Hash::Crc32("m_aValuesothercond");
+static_assert(kPropOtherCond == 0xD2201DC0);
+inline constexpr uint32_t kPropVisibilityConditions = Hash::Crc32("VisibilityConditions");
+static_assert(kPropVisibilityConditions == 0x85CB105B);
 
 // Properties.
 inline constexpr uint32_t kPropValue = Hash::Crc32("m_bValue");

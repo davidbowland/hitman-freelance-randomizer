@@ -635,7 +635,7 @@ const VariantOption kReflection {
 const VariantOption kHerbalistParty {
     "herbalist_party",
     {&kScenarioGreentiniBrick, &kScenarioGreentiniEaBrick, &kScenarioGreentiniLightingBrick},
-    55,
+    45,
     true,
     {"36e7a631-e72b-4dfa-a0f8-574422b919f9"}}; // the target
 // Never targets: CHONGQING/ELUSIVE/THERAGE.
@@ -902,7 +902,7 @@ const VariantOption kSloth {"sloth", {&kAncestralHarebellBrick, &kOutfitsSkunkBr
 // Never targets: AMBROSE/ELUSIVE/THEMUTINY_ASSIGNMENT.
 const VariantOption kTheMutiny {"the_mutiny",
                                 {&kMissionGrogBrick},
-                                25,
+                                40,
                                 true,
                                 {"50751716-3fe4-4a60-8c05-5b70aefb1e69",   // Zui
                                  "7c8dae23-d119-4ee9-8343-333ed84f61f4",   // Oswald Spoon

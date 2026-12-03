@@ -3,15 +3,17 @@
 // Safe spot log (log_safe_spots; on by default), log only: changes
 // nothing in the game. In a Freelancer mission, the game picks one of the
 // map's safe spots (instances of the safe setpiece) and a map variant's set
-// dressing can bury it, so this logs, as "safe spots:" lines:
-// - at eLoading_SceneStarted, every safe spot: its entity, brick, position
-//   and whether it looks picked (core/SafeSpots.h says by which values);
+// dressing can bury it, so this logs, as "safe spots:" lines, one summary
+// per check (how many spots, which looks picked and where; core/SafeSpots.h
+// says by which values):
+// - at eLoading_SceneStarted, how many spots the walk found and the summary;
 // - at eLoading_ScenePlaying, the summary again;
-// - after fr::kSafeCheckSeconds of play, every spot again with the summary
-//   and, when the load applied an appended map variant (Variants::Applied),
-//   the variant's placed entities within fr::kSafeNearRadius of each spot
-//   (one line per spot); again after fr::kSafeLateCheckSeconds when nothing
-//   looked picked at the first check.
+// - after fr::kSafeCheckSeconds of play, the summary (with a line for each
+//   spot it could not read) and, when the load applied an appended map
+//   variant (Variants::Applied), the variant's placed entities within
+//   fr::kSafeNearRadius of the picked spot (of every spot when none looks
+//   picked); again after fr::kSafeLateCheckSeconds when nothing looked
+//   picked at the first check, then with a line for every spot.
 // The safes are direct sub-entities of their bricks (all 1912 safe instances
 // measured in game were), so one pass over each loaded brick's own
 // sub-entities finds them; the variant's entities are its bricks' own
@@ -66,7 +68,14 @@ private:
     void FindMembers(Spot& p_Spot);
     // p_Refresh (in play only): stale world transforms are refreshed by the engine first.
     void Read(bool p_Refresh);
-    void Report(const char* p_Moment, bool p_Spots);
+    // Which spot lines come before the summary line.
+    enum class SpotLines {
+        None,   // the summary only
+        Unread, // the spots whose position or values could not be read
+        All,    // every spot
+    };
+
+    void Report(const char* p_Moment, SpotLines p_Lines);
     void Near(const char* p_Moment);
 
     bool m_On = true;

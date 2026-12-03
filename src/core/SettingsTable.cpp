@@ -78,6 +78,9 @@ constexpr std::string_view kVariantForces =
     "|landslide|tod_ebola_night|the_bad_boy|the_congressman|the_deceivers|the_enforcer|the_guru|lighting_copperhead"
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
+// The rows leave out the trailing fields they don't use (lockedBy, lockedNote): their defaults are meant.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
 const std::array kTable = {
     // --- General --------------------------------------------------------------------------------------------------
@@ -95,28 +98,19 @@ const std::array kTable = {
         "picked up another one in the mission does it come back in your loadout). Freelancer tools are not lent: "
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.randomLoadout)},
-    SettingInfo {"random_loadout_lockpick_first", G::Loadout, "Lockpick first",
-        "The loadout's first pick is your own lockpick from the gear wall: the Lockpick Mk III, or else the "
-        "Collector's Lockpick. It skips this if you packed a lockpick. Off: you get a lockpick only if the random "
-        "fill picks one.",
-        T::Bool, "true", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutLockpickFirst)},
+    SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
+        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
+        T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "
         "one that pays most in that mission first), right after the lockpick. Off: it skips these, and random "
         "items fill the slots left (a no-firearms objective still keeps guns out).",
         T::Bool, "true", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutObjectiveItems)},
-    SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
-        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
-        T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},
-    SettingInfo {"pickup_notice", G::Loadout, "Say when a pickup is new",
-        "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
-        "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
-        "\"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows it the "
-        "first time you pick it up in a mission. Picking up the same item again shows it again only after 5 minutes "
-        "of play since its last message. A large item bought from a supplier shows it when the supplier hands you "
-        "its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
-        "keep show nothing.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
+    SettingInfo {"random_loadout_lockpick_first", G::Loadout, "Lockpick first",
+        "The loadout's first pick is your own lockpick from the gear wall: the Lockpick Mk III, or else the "
+        "Collector's Lockpick. It skips this if you packed a lockpick. Off: you get a lockpick only if the random "
+        "fill picks one.",
+        T::Bool, "true", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutLockpickFirst)},
     SettingInfo {"npc_item_labels", G::Loadout, "Label NPCs' new items",
         "In a Freelancer mission, a short label over the head of each NPC within range names the weapons and tools "
         "they carry that could go on your gear wall or into your Freelancer tools but that you don't own yet, by the "
@@ -128,6 +122,15 @@ const std::array kTable = {
     SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
         T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
+    SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
+        "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
+        "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
+        "\"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows it the "
+        "first time you pick it up in a mission. Picking up the same item again shows it again only after 5 minutes "
+        "of play since its last message. A large item bought from a supplier shows it when the supplier hands you "
+        "its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
+        "keep show nothing.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"lockpick_grant", G::FreeItems, "Lockpick when you bring none",
@@ -144,18 +147,23 @@ const std::array kTable = {
         "usual, and the lock opens a little after he finishes; until then the Unlock and Open prompts stay "
         "hidden, as during a normal pick. 1: normal speed. Any other lockpick opens at normal speed.",
         T::Int, "2", 1, 4, 1, false, {}, {}, {}, "x", FR_GET(c.lockpickSlowPicks)},
-    SettingInfo {"grant_makeshift_explosive", G::FreeItems, "Free Makeshift Explosive",
-        "If 47 starts a Freelancer mission without a makeshift explosive, he gets one for that mission only. It "
-        "takes no gear slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantMakeshiftExplosive)},
-    SettingInfo {"grant_lethal_poison", G::FreeItems, "Free Lethal Poison Vial",
-        "If 47 starts a Freelancer mission without a lethal poison (vial or pills), he gets a Lethal Poison Vial "
-        "for that mission only. It takes no gear slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantLethalPoison)},
-    SettingInfo {"grant_coin", G::FreeItems, "Free Classic Coin",
-        "If 47 starts a Freelancer mission without a coin, he gets a Classic Coin for that mission only. It takes "
-        "no gear slot.",
+    SettingInfo {"grant_coin", G::FreeItems, "Free coin (bird's nest)",
+        "If 47 starts a Freelancer mission without a coin, he gets a Classic Coin for that mission only, instead "
+        "of you taking the coin from the safehouse's bird's nest. It takes no gear slot.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantCoin)},
+    SettingInfo {"grant_fish", G::FreeItems, "Free fish (fishing)",
+        "If 47 starts a Freelancer mission without a fish, he gets a Fish for that mission only, instead of you "
+        "catching one at the safehouse's fishing spot. It takes no gear slot.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantFish)},
+    SettingInfo {"grant_lethal_poison", G::FreeItems, "Free lethal poison (shack distilled mushroom)",
+        "If 47 starts a Freelancer mission without a lethal poison (vial or pills), he gets a Lethal Poison Vial "
+        "for that mission only, instead of you distilling one from the safehouse's mushrooms. It takes no gear "
+        "slot.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantLethalPoison)},
+    SettingInfo {"grant_makeshift_explosive", G::FreeItems, "Free makeshift explosive (garage explosive bench)",
+        "If 47 starts a Freelancer mission without a makeshift explosive, he gets one for that mission only, "
+        "instead of you taking one from the explosive bench in the safehouse garage. It takes no gear slot.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantMakeshiftExplosive)},
 
     // --- Weapons & gear: Supplier ---------------------------------------------------------------------------------
     SettingInfo {"supplier_steer", G::Supplier, "Even odds on new guns",
@@ -176,6 +184,33 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.supplierSmallZone)},
 
     // --- Weapons & gear: Supply crates ----------------------------------------------------------------------------
+    // Gun crates.
+    SettingInfo {"crate_guns", G::Crates, "Guns in supply crates",
+        "Supply crates can offer a gun you don't own, alone in its crate. With New items in supply crates on, any "
+        "gun can turn up, and once you own them all, a gun crate offers three other items instead. With it off, "
+        "only the 13 guns the crates hold on their own can, and once you own them all, crates stay as usual.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.crateGuns.on)},
+    SettingInfo {"crate_gun_chance", G::Crates, "Gun crate chance",
+        "The percent chance that an opened crate offers a gun you don't own, alone.",
+        T::Int, "5", 0, 100, 5, false, {}, "crate_guns", {}, "%", FR_PCT(c.crateGuns.poolChance)},
+    SettingInfo {"crate_guns_share", G::Crates, "Gun odds in a gun crate",
+        "Only with New items in supply crates off: in a gun crate, how likely the offer is a gun rather than "
+        "merces, in percent. 100: always a gun.",
+        T::Int, "80", 0, 100, 5, false, {}, "crate_guns", {}, "%", FR_PCT(c.crateGuns.gunShare)},
+    SettingInfo {"crate_guns_mult_common", G::Crates, "Common gun odds",
+        "Multiplies how often a gun crate offers a common gun (the game's weight: 70).", T::Number, "1", 0, 50, 0.5,
+        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[0])},
+    SettingInfo {"crate_guns_mult_rare", G::Crates, "Rare gun odds",
+        "Multiplies how often a gun crate offers a rare gun (the game's weight: 20).", T::Number, "2", 0, 50, 0.5,
+        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[1])},
+    SettingInfo {"crate_guns_mult_epic", G::Crates, "Epic gun odds",
+        "Multiplies how often a gun crate offers an epic gun (the game's weight: 9).", T::Number, "5", 0, 50, 0.5,
+        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[2])},
+    SettingInfo {"crate_guns_mult_legendary", G::Crates, "Legendary gun odds",
+        "Multiplies how often a gun crate offers a legendary gun (the game's weight: 1).", T::Number, "25", 0, 50,
+        0.5, true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[3])},
+
+    // Item crates.
     SettingInfo {"crate_items", G::Crates, "New items in supply crates",
         "The mod fills each supply crate you open. Most crates offer three random items from what the crates and "
         "the supplier hold and items found around the map. Some offer a gun you don't own instead, some Freelancer "
@@ -210,32 +245,6 @@ const std::array kTable = {
         "before. Off: each box keeps the size the game gives it.",
         T::Bool, "true", 0, 0, 0, false, {}, "crate_items", {}, {}, FR_GET(c.crateItems.evenBoxes)},
 
-    // Gun crates.
-    SettingInfo {"crate_guns", G::Crates, "Guns in supply crates",
-        "Supply crates can offer a gun you don't own, alone in its crate. With New items in supply crates on, any "
-        "gun can turn up, and once you own them all, a gun crate offers three other items instead. With it off, "
-        "only the 13 guns the crates hold on their own can, and once you own them all, crates stay as usual.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.crateGuns.on)},
-    SettingInfo {"crate_gun_chance", G::Crates, "Gun crate chance",
-        "The percent chance that an opened crate offers a gun you don't own, alone.",
-        T::Int, "5", 0, 100, 5, false, {}, "crate_guns", {}, "%", FR_PCT(c.crateGuns.poolChance)},
-    SettingInfo {"crate_guns_share", G::Crates, "Gun odds in a gun crate",
-        "Only with New items in supply crates off: in a gun crate, how likely the offer is a gun rather than "
-        "merces, in percent. 100: always a gun.",
-        T::Int, "80", 0, 100, 5, false, {}, "crate_guns", {}, "%", FR_PCT(c.crateGuns.gunShare)},
-    SettingInfo {"crate_guns_mult_common", G::Crates, "Common gun odds",
-        "Multiplies how often a gun crate offers a common gun (the game's weight: 70).", T::Number, "1", 0, 50, 0.5,
-        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[0])},
-    SettingInfo {"crate_guns_mult_rare", G::Crates, "Rare gun odds",
-        "Multiplies how often a gun crate offers a rare gun (the game's weight: 20).", T::Number, "2", 0, 50, 0.5,
-        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[1])},
-    SettingInfo {"crate_guns_mult_epic", G::Crates, "Epic gun odds",
-        "Multiplies how often a gun crate offers an epic gun (the game's weight: 9).", T::Number, "5", 0, 50, 0.5,
-        true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[2])},
-    SettingInfo {"crate_guns_mult_legendary", G::Crates, "Legendary gun odds",
-        "Multiplies how often a gun crate offers a legendary gun (the game's weight: 1).", T::Number, "25", 0, 50,
-        0.5, true, {}, "crate_guns", {}, "x", FR_GET(c.crateGuns.rarityMult[3])},
-
     // --- Weapons & gear: Weapon rarity ----------------------------------------------------------------------------
     SettingInfo {"weapon_rarity", G::Rarity, "Shuffle weapon rarities",
         "Each campaign shuffles the firearms' rarities. Each rarity keeps its number of guns, except that one more "
@@ -248,23 +257,12 @@ const std::array kTable = {
         T::Int, "5", 0, 100, 5, false, {}, "weapon_rarity", {}, "%", FR_PCT(c.weaponRarityKeepMin)},
     SettingInfo {"weapon_rarity_keep_max", G::Rarity, "Largest share unchanged",
         "The largest percent of firearms that keep their rarity.",
-        T::Int, "10", 0, 100, 5, false, {}, "weapon_rarity", {}, "%", FR_PCT(c.weaponRarityKeepMax)},
+        T::Int, "15", 0, 100, 5, false, {}, "weapon_rarity", {}, "%", FR_PCT(c.weaponRarityKeepMax)},
     SettingInfo {"weapon_rarity_capacity", G::Rarity, "Slot cost follows rarity",
         "A gun costs one gear slot less for each step its rarity goes up, and one more for each step down.",
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, FR_GET(c.weaponRarityCapacity)},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
-    SettingInfo {"legal_sniper_rifles", G::WeaponsMisc, "Sniper rifles legal where guns are",
-        "In a disguise that lets 47 carry a gun openly, such as most guards', a sniper rifle in his hands is legal "
-        "too, not only in the few disguises that already allow one.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.legalSniperRifles)},
-    SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
-        "47 can holster the mace, so it no longer comes in a briefcase.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
-    SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
-        "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
-        "the ones their outfit allows. Assassins keep their own gun.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.guardWeapons)},
     SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Emetic poison: sick NPCs go where you can kill them",
         "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
         "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
@@ -273,6 +271,17 @@ const std::array kTable = {
         "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
         "to reach one. 0: no preference.",
         T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
+    SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
+        "47 can holster the mace, so it no longer comes in a briefcase.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
+    SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
+        "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
+        "the ones their outfit allows. Assassins keep their own gun.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.guardWeapons)},
+    SettingInfo {"legal_sniper_rifles", G::WeaponsMisc, "Sniper rifles legal where guns are",
+        "In a disguise that lets 47 carry a gun openly, such as most guards', a sniper rifle in his hands is legal "
+        "too, not only in the few disguises that already allow one.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.legalSniperRifles)},
 
     // --- Maps: Map variants ---------------------------------------------------------------------------------------
     SettingInfo {"variants", G::Variants, "Map variants",
@@ -301,7 +310,7 @@ const std::array kTable = {
         "people take most of the targets' places, and many safes, stashes and money mules move to spots near those "
         "people. The one exit is the boat at the dock. The Mutiny's story is off: no Diana lines, objectives or "
         "treasure hunt. Not in showdowns.",
-        T::Int, "25", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kTheMutiny))},
+        T::Int, "40", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kTheMutiny))},
     SettingInfo {"variant_chance_the_ex_dictator", G::Variants, "Bangkok: The Ex-Dictator",
         "Percent of Bangkok missions set up as in the elusive target mission The Ex-Dictator. It changes who is "
         "on the map, so a target may be missing.",
@@ -395,7 +404,7 @@ const std::array kTable = {
         "Percent of Haven missions set up as in the elusive target mission The Herbalist: the party dressing "
         "and lights, its guests, staff and story. It changes who is on the map and where NPCs can walk, so a "
         "target may be missing.",
-        T::Int, "55", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kHerbalistParty))},
+        T::Int, "45", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kHerbalistParty))},
     SettingInfo {"variant_chance_patient_zero", G::Variants, "Hokkaido: Patient Zero",
         "Percent of Hokkaido missions played in Patient Zero's outbreak: the quarantined hospital with its biosuit "
         "staff, doctors and quarantine guards, and the outbreak's lighting. Nobody gets infected. Some hospital "
@@ -593,6 +602,30 @@ const std::array kTable = {
         "normal daylight. It changes who is on the map, so a target may be missing.",
         T::Int, "40", 0, 100, 5, false, {}, "variants", {}, "%", FR_GET(ChanceOf(c.variantChances, kSerialKiller))},
 
+    // --- Maps: Starting locations --------------------------------------------------------------------------------
+    SettingInfo {"even_starting_locations", G::Starts, "Even starting locations",
+        "The mod picks where 47 starts, and every one of Freelancer's starting locations on the map has about the "
+        "same chance. With Start blended in on, the hide in plain sight spots (a bench, a railing, a bar table) count "
+        "as extra starting locations with about the same chance too: on a map with 4 starting locations and 4 such "
+        "spots, half the missions start 47 blended in at one of the spots, and maps with many spots, such as "
+        "Mumbai, start blended in most of the time. Blend start chance is then ignored. The campaign decides in "
+        "advance, so restarting a mission keeps the same start. Not with a map variant that replaces the map. "
+        "With another map variant, only the starting locations and spots it leaves usable count "
+        "(no spots with the Reflection). Showdowns use only Freelancer's starting locations, never the spots.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.evenStartingLocations)},
+    SettingInfo {"blend_starts", G::Starts, "Start blended in",
+        "Some missions start 47 blended in at a hide in plain sight spot, in his suit, instead of at a normal "
+        "starting location. Blend start chance, or Even starting locations, sets how often. The campaign "
+        "decides in advance, so restarting a mission keeps the same start. With a map variant, "
+        "only the spots it leaves clear; none with the Reflection or a variant that replaces the map. Not in "
+        "showdowns.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.blendStarts)},
+    SettingInfo {"blend_start_chance", G::Starts, "Blend start chance",
+        "Percent of missions that start 47 blended in, on maps that have such spots. Ignored while Even starting "
+        "locations is on.",
+        T::Int, "35", 0, 100, 5, false, {}, "blend_starts", {}, "%", FR_PCT(c.blendStartChance),
+        "even_starting_locations", "Set by Even starting locations"},
+
     // --- Maps: Doors & locks --------------------------------------------------------------------------------------
     SettingInfo {"door_locks", G::Doors, "Shuffle door locks",
         "In missions and showdowns, the mod unlocks some locked doors you could pick open and locks as many "
@@ -643,19 +676,19 @@ const std::array kTable = {
         "The most a mission moves, in percent of its enforcers. Below Fewest moved, it counts as Fewest moved. "
         "100: up to all of them.",
         T::Int, "90", 0, 100, 5, false, {}, "enforcers", {}, "%", FR_PCT(c.enforcersShareMax)},
+    SettingInfo {"enforcers_include_late", G::Enforcers, "Include NPCs who arrive later",
+        "NPCs who arrive after the mission starts take part, but swap only with each other.",
+        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeLate)},
+    SettingInfo {"enforcers_include_targets", G::Enforcers, "Include possible targets",
+        "Possible targets may lose or gain the enforcer role.",
+        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeTargets)},
+    SettingInfo {"enforcers_include_sentries", G::Enforcers, "Include sentries",
+        "Checkpoint guards (who frisk you or check invitations) take part.",
+        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeSentries)},
     SettingInfo {"enforcers_any_brick", G::Enforcers, "Move across NPC groups",
         "An enforcer with no one to swap with in its own group of NPCs may hand its role to an NPC from another "
         "group.",
         T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersAnyBrick)},
-    SettingInfo {"enforcers_include_targets", G::Enforcers, "Include possible targets",
-        "Possible targets may lose or gain the enforcer role.",
-        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeTargets)},
-    SettingInfo {"enforcers_include_late", G::Enforcers, "Include NPCs who arrive later",
-        "NPCs who arrive after the mission starts take part, but swap only with each other.",
-        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeLate)},
-    SettingInfo {"enforcers_include_sentries", G::Enforcers, "Include sentries",
-        "Checkpoint guards (who frisk you or check invitations) take part.",
-        T::Bool, "true", 0, 0, 0, false, {}, "enforcers", {}, {}, FR_GET(c.enforcersIncludeSentries)},
 
     // --- Guards & AI: AI difficulty -------------------------------------------------------------------------------
     SettingInfo {"dials", G::Dials, "Random AI difficulty",
@@ -695,24 +728,12 @@ const std::array kTable = {
         "With Random AI difficulty on: guards hear 47's footsteps for the movements checked below, at a random "
         "range each mission. Off: as in the normal game, guards never hear footsteps in Freelancer.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.footsteps.on)},
-    SettingInfo {"footsteps_walk", G::Footsteps, "Walking heard",
-        "Guards hear 47 walking.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
-        FR_GET(c.footsteps.enabled[0])},
-    SettingInfo {"footsteps_walk_slow", G::Footsteps, "Slow walking heard",
-        "Guards hear 47 walking slowly.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
-        FR_GET(c.footsteps.enabled[1])},
-    SettingInfo {"footsteps_run", G::Footsteps, "Running heard",
-        "Guards hear 47 running.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
-        FR_GET(c.footsteps.enabled[2])},
-    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
-        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
-        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, FR_GET(c.footsteps.enabled[3])},
-    SettingInfo {"footsteps_crouch_walk_slow", G::Footsteps, "Slow crouch walking heard",
-        "Guards hear 47 crouch walking slowly.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {},
-        FR_GET(c.footsteps.enabled[4])},
     SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
         "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {},
         FR_GET(c.footsteps.enabled[5])},
+    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
+        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
+        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, FR_GET(c.footsteps.enabled[3])},
 
     // --- Footsteps: a heard footstep is investigated (Investigations.h) ---
     SettingInfo {"footsteps_investigate", G::Footsteps, "Guards investigate footsteps",
@@ -724,6 +745,18 @@ const std::array kTable = {
     SettingInfo {"footsteps_investigate_chance", G::Footsteps, "Investigate chance",
         "How often a guard who hears 47's footsteps comes over to check, instead of only turning to look.",
         T::Int, "70", 0, 100, 5, false, {}, "footsteps_investigate", {}, "%", FR_GET(c.footstepsInvestigateChance)},
+    SettingInfo {"footsteps_run", G::Footsteps, "Running heard",
+        "Guards hear 47 running.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
+        FR_GET(c.footsteps.enabled[2])},
+    SettingInfo {"footsteps_crouch_walk_slow", G::Footsteps, "Slow crouch walking heard",
+        "Guards hear 47 crouch walking slowly.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {},
+        FR_GET(c.footsteps.enabled[4])},
+    SettingInfo {"footsteps_walk_slow", G::Footsteps, "Slow walking heard",
+        "Guards hear 47 walking slowly.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
+        FR_GET(c.footsteps.enabled[1])},
+    SettingInfo {"footsteps_walk", G::Footsteps, "Walking heard",
+        "Guards hear 47 walking.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {},
+        FR_GET(c.footsteps.enabled[0])},
 
     // Footstep ranges.
     SettingInfo {"footsteps_walk_range", G::Footsteps, "Walk range",
@@ -801,7 +834,7 @@ const std::array kTable = {
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
         "Check the common objectives the shuffle must never pick. At least three must stay unchecked; Kill Only "
         "Targets and Do Not Pacify count as one, since a campaign never gets both.",
-        T::List, "3,4,18", 0, 0, 0, false, {}, "client_reqs", {}, {},
+        T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", {}, {},
         +[](const Config& c) { return FormatClientReqIds(c.clientReqsExclude); }},
 
     // --- Objectives & money: Prestige objectives ------------------------------------------------------------------
@@ -818,6 +851,7 @@ const std::array kTable = {
         "Shuffle showdown prestige cards (below) is on.",
         T::List, "115,117,118,119,120", 0, 0, 0, false, {}, "prestige_shuffle", {}, {},
         +[](const Config& c) { return FormatClientReqIds(c.prestigeExclude); }},
+
     // Showdowns: their own switch and list, after the regular ones.
     SettingInfo {"showdown_prestige_shuffle", G::Prestige, "Shuffle showdown prestige cards",
         "Before a showdown, the safehouse laptop offers three random showdown objectives, such as Eliminate Leader "
@@ -835,15 +869,16 @@ const std::array kTable = {
         "the second and third cards. Timed - Pacify Suspects - Silent can be checked while the regular Never pick "
         "list above leaves a Silent Assassin or Timed objective for the first card. If the game turns "
         "down one you left unchecked, a card may show one you checked.",
-        T::List, "", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {},
+        T::List, "126", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {},
         +[](const Config& c) { return FormatClientReqIds(c.showdownPrestigeExclude); }},
+
+    // Kept after the shuffle switches on purpose (an exception to the A-Z checkbox order).
     SettingInfo {"arrange_meeting_fix", G::Prestige, "Fix Arrange Meeting",
         "Sometimes the game confirms a meeting you set up with a burner phone but never starts it, and Arrange "
         "Meeting fails. With this on, the mod starts the meeting a second later, so the objective completes. It "
         "only acts while Arrange Meeting is the mission's prestige objective, and not while the leader is "
         "escaping.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.arrangeMeetingFix)},
-
 
     // --- Objectives & money: Payouts ------------------------------------------------------------------------------
     SettingInfo {"payouts", G::Money, "Random objective payouts",
@@ -926,8 +961,20 @@ const std::array kTable = {
         "later catches are random. The order starts over on every safehouse visit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
 
-    // --- Advanced: Logs (for troubleshooting) ---------------------------------------------------------------------
-    // One switch per topic (LogTopics.h), in the order of the topics.
+    // --- Advanced: Logs -------------------------------------------------------------------------------------------
+    // One switch per topic (LogTopics.h), each a "Log: " row, A-Z by label as every checkbox list in the menu is
+    // (test_settings_table checks it). The probes, which are no topic, are under Testing tools below.
+    SettingInfo {"log_ai_difficulty", G::Logs, "Log: AI difficulty rolls",
+        "Writes the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "
+        "where poisoned NPCs go to throw up, to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty)},
+    SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
+        "Writes each campaign's common objectives, the game's and the mod's, to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
+    SettingInfo {"log_door_locks", G::Logs, "Log: door lock swaps",
+        "Writes which doors the mod locks and unlocks, and why it left the doors alone when it did, to the log "
+        "file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logDoorLocks)},
     SettingInfo {"log_missions", G::Logs, "Log: level loads and campaign seeds",
         "Writes each level load (with the bricks the game loads for it), the campaign seed and which of the mod's "
         "features run in it to the log file, for troubleshooting.",
@@ -936,67 +983,72 @@ const std::array kTable = {
         "Writes the random loadout's plan, the items 47 gets and the gear wall items the mission lends him to the "
         "log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logLoadout)},
+    SettingInfo {"log_map_variants", G::Logs, "Log: map variant picks and loading",
+        "Writes which map variant each mission gets, how it loads and what it changes (Diana's briefing, mission "
+        "stories, closed areas) to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMapVariants)},
+    SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
+        "Writes the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule "
+        "and vault to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney)},
+    SettingInfo {"log_prestige_cards", G::Logs, "Log: prestige card picks",
+        "Writes the prestige cards the laptop offers and how they were drawn to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards)},
+    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin and fishing",
+        "Writes where the bird's nest coin appears, each fishing catch and why either was left as the game made "
+        "it to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafehouse)},
     SettingInfo {"log_supplier_crates", G::Logs, "Log: supplier and supply crates",
         "Writes how the mod changes the supplier's odds and picks, what each supply crate offers (its items and "
         "guns) and what you take, and why any of it was left as the game made it, to the log file, for "
         "troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSupplierCrates)},
-    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace and sniper rifles",
-        "Writes the shuffled weapon rarities, the holsterable mace and the disguises where sniper rifles were made "
-        "legal to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
-    SettingInfo {"log_map_variants", G::Logs, "Log: map variant picks and loading",
-        "Writes which map variant each mission gets, how it loads and what it changes (Diana's briefing, mission "
-        "stories, closed areas) to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMapVariants)},
-    SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",
-        "Writes where each safe can appear, which spot the game picked and what a map variant placed nearby to the "
-        "log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafeSpots)},
-    SettingInfo {"log_door_locks", G::Logs, "Log: door lock swaps",
-        "Writes which doors the mod locks and unlocks, and why it left the doors alone when it did, to the log "
-        "file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logDoorLocks)},
     SettingInfo {"log_targets", G::Logs, "Log: target, enforcer and guard weapon swaps",
         "Writes which NPCs become possible targets, which enforcers swap and which weapons guards get to the log "
         "file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logTargets)},
-    SettingInfo {"log_ai_difficulty", G::Logs, "Log: AI difficulty rolls",
-        "Writes the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "
-        "where poisoned NPCs go to throw up, to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty)},
-    SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
-        "Writes each campaign's common objectives, the game's and the mod's, to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
-    SettingInfo {"log_prestige_cards", G::Logs, "Log: prestige card picks",
-        "Writes the prestige cards the laptop offers and how they were drawn to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards)},
-    SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
-        "Writes the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule "
-        "and vault to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney)},
-    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin and fishing",
-        "Writes where the bird's nest coin appears, each fishing catch and why either was left as the game made "
-        "it to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafehouse)},
-    // Not a log topic: a large recording for building the mover table and checking map variants, off by default.
-    SettingInfo {"probe_roles", G::Logs, "Log: NPC roles",
-        "Records how every NPC moves around the map (positions every 5 s for the whole mission, and who is knocked "
-        "out or killed) to the log file, for scripts/gen-mover-table.py, which builds the target pool's table of "
-        "NPCs that walk around. Also, after a map variant loads, standing still for 8 s logs the 8 NPCs nearest 47 "
-        "(\"variant spot:\"), and opening a supply crate with supply crate items on logs what stands near it "
-        "(\"crate spot:\"). A large log; off unless you are recording a map.",
+    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace and sniper rifles",
+        "Writes the shuffled weapon rarities, the holsterable mace and the disguises where sniper rifles were made "
+        "legal to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
+    SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",
+        "Writes how many places each mission has for its safe, which one the game picked and where, and what a map "
+        "variant placed near it to the log file, for troubleshooting.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafeSpots)},
+
+    // --- Advanced: Testing tools ----------------------------------------------------------------------------------
+    // The probes: no log topics but switches of their own, off by default (one changes where 47 starts, one labels
+    // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
+    // keys keep their probe_* names.
+    SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
+        "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
+        "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
+        "\"npc labels:\" lines written to the log (Log: loadout and free items) mark the items only this shows. Off "
+        "for normal play.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeNpcItemLabelsAll)},
+    SettingInfo {"probe_roles", G::Testing, "Record NPC movement (for mapping new variants)",
+        "Writes where every NPC is every 5 s for the whole mission, and who is knocked out or killed, to the log "
+        "for scripts/gen-mover-table.py, which builds the target pool's table of NPCs that walk around. After a "
+        "map variant loads, standing still for 8 s also logs the 8 NPCs nearest 47 (\"variant spot:\"), and "
+        "opening a supply crate with supply crate items on logs what stands near it (\"crate spot:\"). A large "
+        "log.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeRoles)},
-    // Not a log topic either: it spawns the game's own difficulty readers in each mission, so it is off by default.
-    SettingInfo {"probe_effective_values", G::Logs, "Log: effective AI values",
-        "Checks that the game's AI uses the difficulty values the mod sets: in each Freelancer mission the mod asks "
-        "the game's own difficulty readers for a few values (guards' attention gain, how far running and walking "
-        "footsteps and a gunshot are heard) at the start of play, after 5 s and after 30 s, and writes them, with "
-        "what the mod wrote, to the log file (\"effective value at\" lines). The guard senses are not covered. "
-        "Off unless you are checking the AI difficulty dials or footsteps.",
+    SettingInfo {"probe_blend_start", G::Testing, "Start at each blend spot in turn",
+        "Every Freelancer mission starts 47 blended in at the map's next blend spot; restart the mission to move "
+        "on to the one after. Overrides Starting locations while on. Writes what happened at each spot to the log "
+        "(\"blend probe:\" lines), so a bad spot can be reported. With a map variant, only the spots it allows, so "
+        "none with the Reflection or a variant that replaces the map. Ambrose Island, Berlin, Chongqing, Colorado, "
+        "Marrakesh and Paris have no spots to test.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBlendStart)},
+    SettingInfo {"probe_effective_values", G::Testing, "Verify the AI uses the mod's difficulty",
+        "In each Freelancer mission, asks the game's own difficulty readers for a few values (guards' attention "
+        "gain, how far footsteps and a gunshot are heard) at the start of play, after 5 s and after 30 s, and "
+        "writes them to the log beside what the mod set (\"effective value at\" lines). Guard senses are not "
+        "covered.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeEffectiveValues)},
 };
 // clang-format on
+#pragma GCC diagnostic pop
 
 #undef FR_GET
 #undef FR_PCT
@@ -1067,6 +1119,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Rarity: return "Weapon rarity";
         case SettingGroup::WeaponsMisc: return "Miscellaneous";
         case SettingGroup::Variants: return "Map variants";
+        case SettingGroup::Starts: return "Starting locations";
         case SettingGroup::Doors: return "Doors & locks";
         case SettingGroup::Targets: return "Possible targets";
         case SettingGroup::Enforcers: return "Enforcers";
@@ -1079,7 +1132,8 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Money: return "Payouts";
         case SettingGroup::Loot: return "Loot money";
         case SettingGroup::Safehouse: return "Coin and fishing";
-        case SettingGroup::Logs: return "Logs (for troubleshooting)";
+        case SettingGroup::Logs: return "Logs";
+        case SettingGroup::Testing: return "Testing tools";
         case SettingGroup::Count: break;
     }
 
@@ -1087,15 +1141,24 @@ std::string_view SettingGroupName(SettingGroup group) {
 }
 
 std::string_view SettingGroupIntro(SettingGroup group) {
+    if (group == SettingGroup::FreeItems)
+        return "Start each mission with items you'd otherwise fetch from the safehouse.";
+
+    if (group == SettingGroup::Starts)
+        return "Where 47 starts each mission. Freelancer picks a starting location; these settings can start him "
+               "blended in at a bench, railing or table instead, or spread his starts evenly. With both off, "
+               "47 always starts where Freelancer puts him.";
+
     if (group == SettingGroup::Logs)
         return "These switches decide what goes into the log file, FreelancerRandomizer.log, next to the mod; they "
                "change nothing in the game. A few essential lines are always written: the mod loading, the settings "
                "it read, and errors. The switches are on by default and write what each feature did and why it did "
-               "nothing "
-               "when it didn't, enough to look into a problem; the last two, NPC roles and effective AI values, are "
-               "off by default: a large recording of how NPCs move, for building the mod's tables, and a check that "
-               "the game uses the AI values the mod sets. The log holds your items, loadouts, objectives and "
-               "campaign seeds and file paths on your PC: check it before you share it.";
+               "nothing when it didn't, enough to look into a problem. The log holds your items, loadouts, "
+               "objectives and campaign seeds and file paths on your PC: check it before you share it.";
+
+    if (group == SettingGroup::Testing)
+        return "For testing the mod. Leave these off when you play: They change behavior or perform a lot of work "
+               "that isn't necessary for normal play.";
 
     return {};
 }
@@ -1110,6 +1173,7 @@ SettingSection SettingSectionOf(SettingGroup group) {
         case SettingGroup::Rarity:
         case SettingGroup::WeaponsMisc: return SettingSection::WeaponsGear;
         case SettingGroup::Variants:
+        case SettingGroup::Starts:
         case SettingGroup::Doors:
         case SettingGroup::Targets:
         case SettingGroup::Enforcers: return SettingSection::Maps;
@@ -1122,7 +1186,8 @@ SettingSection SettingSectionOf(SettingGroup group) {
         case SettingGroup::Money:
         case SettingGroup::Loot: return SettingSection::ObjectivesMoney;
         case SettingGroup::Safehouse: return SettingSection::Safehouse;
-        case SettingGroup::Logs: return SettingSection::Advanced;
+        case SettingGroup::Logs:
+        case SettingGroup::Testing: return SettingSection::Advanced;
         case SettingGroup::Count: break;
     }
 
@@ -1146,7 +1211,7 @@ std::string_view SettingSectionName(SettingSection section) {
 
 std::string_view SettingSectionIntro(SettingSection section) {
     if (section == SettingSection::Advanced)
-        return "For troubleshooting: most players never need to change these.";
+        return "For troubleshooting and testing: most players never need to change these.";
 
     return {};
 }

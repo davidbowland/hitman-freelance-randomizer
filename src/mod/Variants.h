@@ -14,7 +14,7 @@
 // NPCs it strands are switched off (VariantCleanup.h), the hero's start is
 // fixed (HeroStart.h) and its exits run Freelancer's exit flow (VariantExits.h).
 // A heavy option's target pool is checked at scene start and in play. With
-// probe_roles ("Log: NPC roles") after a checked option, the play check also
+// probe_roles ("Record NPC movement (for mapping new variants)") after a checked option, the play check also
 // logs each pool actor's position, and every time 47 stands still for
 // fr::kSpotStillSeconds a "variant spot:" line lists the NPCs nearest him
 // (name, id, repository id, position, distance), so an NPC seen in game can

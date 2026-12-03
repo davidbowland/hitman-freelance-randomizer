@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure part of the variant spot report (probe_roles, "Log: NPC roles", after a
+// Pure part of the variant spot report (probe_roles, "Record NPC movement (for mapping new variants)", after a
 // checked map variant loads): when 47 stands still for kSpotStillSeconds, the mod logs the
 // NPCs nearest that spot, so an NPC seen in game (one a variant left
 // stranded, say) can be named in the log by walking up to it and waiting.

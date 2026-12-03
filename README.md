@@ -4,21 +4,25 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode that makes every mission a little different.
 
-If you're bored with doing repetitive runs, being incentivized to choose the Silent Assassin objective, or using the same path you've taken 100 times, this mod encourages a new and unique playstyle.
+To keep runs from getting repetitive, this mod encourages a new and unique playstyle through new map variants, adjusted incentives, variable AI senses, and random map changes like enforcers or locked doors.
+
+Freelancer Randomizer keeps itself current: by default it offers new versions as a one-click update in the game, or it can update automatically.
 
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Download `FreelancerRandomizer-<version>.zip` from [Releases](../../releases).
+2. Download `FreelancerRandomizer-<version>.zip` from the [latest release](../../releases/latest).
 3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode) and copy the zip's `Retail` folder into it. If asked whether to replace files, choose **Replace**.
 4. Start the game, press `~` (the key under Esc), turn on **FreelancerRandomizer** in the mod list, and restart the game.
-5. Press `~` and click **FL RANDOMIZER** for the settings. Changes apply from the next mission start, restart or safehouse visit.
+5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart or safehouse visit.
 
-Works on Windows, and on Linux and the Steam Deck through Proton. On a Steam Deck, press Steam+X for the keyboard to type `~`, or bind `~` to a back button.
+Works on Windows, and on Linux and the Steam Deck through Proton.
 
-To update, repeat step 3.
+### Updating
 
-To uninstall:
+Freelancer Randomizer updates itself from the in-game menu, with one click or automatically.
+
+### Uninstalling
 
 1. Turn off **Full map variants** (Settings tab, Maps > Map variants).
 2. Restart the game once. This removes the map files the mod made in the game's `Runtime` folder.
@@ -29,7 +33,7 @@ If you already removed the mod before step 1, its map files are still there: put
 
 ## Features
 
-Every feature can be turned on or tuned in the in-game menu. In that menu, the **Status** tab shows what the current mission picked at random, the objective payouts, and each campaign's common objectives when picking a syndicate. The **Settings** tab allows you to configure or enable mod features.
+Every feature can be turned on or tuned in the in-game menu. In that menu, the **Status** tab shows what the current mission picked at random, the objective payouts, and each campaign's common objectives when picking a syndicate. The **Settings** tab is where you turn features on and configure them.
 
 The mod changes Freelancer missions and the Freelancer safehouse only. Most random picks are fixed for the whole campaign, so restarting a mission gives the same picks. In showdowns, targets aren't shuffled and the map variants marked `*` ("Not in showdowns") aren't available.
 
@@ -42,9 +46,9 @@ Options this mod provides:
 - empty gear slots are filled with a random loadout of items you own
   - gear wall items are only lent and go back on the wall after the mission
   - gear is matched to objectives
-- a free lockpick, a makeshift explosive, a lethal poison and a coin when you bring none (all found at the safehouse)
+- start each mission with items you'd otherwise fetch from the safehouse: a lockpick, a makeshift explosive, a lethal poison, a coin and a fish, each when you bring none
   - if you have no lockpick, you get rusty nails or a slow lockpick (one that takes longer to pick)
-- a message is displayed when picking up unowned weapons or tools
+- a message appears when you pick up unowned weapons or tools
 - NPCs with unowned weapons, tools, or mission keys are labeled
 
 **Suppliers**
@@ -68,6 +72,8 @@ Options this mod provides:
   - elusive targets
   - escalations
   - special assignments
+- missions may start with 47 blended in at a bench, railing or table (hide in plain sight spots), in his suit (not in showdowns)
+- starting locations may be picked evenly from each map's starts (and the blend spots, when blend starts are on)
 - door locks are shuffled
 - target NPCs are shuffled with other NPCs on the map
 - enforcer roles are shuffled with other NPCs on the map
@@ -96,7 +102,7 @@ Options this mod provides:
 
 ## Troubleshooting
 
-- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. The switches under **Advanced** > **Logs (for troubleshooting)** only change what goes in them.
+- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. The switches under **Advanced** > **Logs** only change what goes in them. The switches under **Advanced** > **Testing tools** are for testing the mod and are off by default; leave them off when you play, since one of them changes where 47 starts.
 - **Reporting a bug**: [open an issue](../../issues), attach both logs, and say what you did and roughly when. The logs hold your items, campaign seeds and file paths on your PC, so check them before you share them.
 - **The mod does nothing**: it can't change missions until you restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab; when it's off, the Status tab says so.
 
@@ -115,7 +121,7 @@ scripts/package.sh        # pack build/FreelancerRandomizer.dll into build/Freel
 
 Extra arguments to `scripts/test.sh` go to the doctest runner. `FR_SANITIZE=address,undefined scripts/test.sh` or `FR_SANITIZE=thread scripts/test.sh` runs the tests under those sanitizers. `scripts/build.sh` also embeds DWARF debug info in the DLL, for debugging under Proton with GDB; `FR_DWARF=OFF scripts/build.sh` leaves it out, as the release build does.
 
-The container gets two thirds of Docker's CPUs; set `DOCKER_CPUS` to change that. To run builds from several checkouts or worktrees one at a time, wrap them in `scripts/locked.sh`, for example `scripts/locked.sh scripts/build.sh`.
+The container gets two thirds of Docker's CPUs; set `DOCKER_CPUS` to change that. `scripts/build.sh`, `scripts/test.sh`, `scripts/format.sh` and `scripts/build-landslide-pkg.sh` take a machine-wide lock, so builds from several checkouts or worktrees (and other HITMAN mod repos) run one at a time. To hold it across several of them, wrap them in `scripts/locked.sh`, for example `scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'`.
 
 ### The map package
 
