@@ -74,7 +74,8 @@ private:
     void Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::string_view p_Choice = {});
     // A List of ids with options (fr::SettingListOptions): one checkbox per id
     // under the row's header, while it is open. p_Blocked: drawn inside the guard's block.
-    void DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked);
+    // p_Disabled: the row is disabled, and so is every box.
+    void DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked, bool p_Disabled);
 
     Writer m_Writer;
     std::atomic<bool> m_Changed {false};

@@ -191,6 +191,12 @@ std::function<std::string(const fr::SettingInfo&)> ValueOf(const std::map<std::s
     };
 }
 
+// Why a row is disabled while its switch (p_Parent) is off; empty for no switch.
+std::string OnlyWithNote(std::string_view p_Parent) {
+    const fr::SettingInfo* s_Parent = p_Parent.empty() ? nullptr : fr::FindSetting(p_Parent);
+    return s_Parent ? fmt::format("Only with \"{}\" on.", s_Parent->label) : std::string();
+}
+
 // While p_Blocked, the items drawn in its lifetime take no input, so an item under the finger
 // cannot activate from the same tap. BeginDisabled's flag without its dimming.
 class InputBlock {
@@ -210,6 +216,34 @@ public:
 
 private:
     bool m_Blocked;
+};
+
+// While p_Disabled, the items drawn in its lifetime are disabled and dimmed. Inside a guard block
+// (p_Blocked), BeginDisabled does not dim: the disabled alpha is pushed then.
+class DisabledScope {
+public:
+    DisabledScope(bool p_Disabled, bool p_Blocked) : m_Disabled(p_Disabled), m_Dim(p_Disabled && p_Blocked) {
+        if (m_Dim)
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
+
+        if (m_Disabled)
+            ImGui::BeginDisabled();
+    }
+
+    ~DisabledScope() {
+        if (m_Disabled)
+            ImGui::EndDisabled();
+
+        if (m_Dim)
+            ImGui::PopStyleVar();
+    }
+
+    DisabledScope(const DisabledScope&) = delete;
+    DisabledScope& operator=(const DisabledScope&) = delete;
+
+private:
+    bool m_Disabled;
+    bool m_Dim;
 };
 
 } // namespace
@@ -511,7 +545,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
 
         // Set by another switch of this group while that one and its own parent are on (Blend start chance under
         // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
-        // only dimmed under its parent.
+        // disabled for that instead.
         bool s_Locked = false;
 
         if (s_ParentOn && !s_Info->lockedBy.empty()) {
@@ -519,8 +553,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
                 s_Locked = fr::SettingBoolOr(*s_By, s_ValueOf(*s_By));
         }
 
-        // Indented under its switch when the switch is in this group; one in another group (a
-        // footstep range, or in Advanced) is not: its help names the switch.
+        // Indented under its switch when the switch is in this group.
         DrawRow(*s_Info, s_ValueOf(*s_Info), p_Pending.count(std::string(s_Info->key)) > 0, s_ParentOn, p_Live,
                 s_Parent && s_Parent->group == p_Group, {}, s_Locked);
     }
@@ -575,6 +608,10 @@ void SettingsMenu::DrawVariantPlaces(const std::vector<const fr::SettingInfo*>& 
             WrappedTextAvail(UnavailableLegend(s_Why));
     }
 
+    // Once for all the chance rows, not under each.
+    if (!s_VariantsOn)
+        WrappedTextDisabled(OnlyWithNote("variants"), ImGui::GetContentRegionAvail().x);
+
     for (const Place& s_Place : s_Places) {
         // Not folded: a heading with a divider, its sliders right under it. The heading says what is left
         // for the normal map, or that the chances are over 100 %.
@@ -583,21 +620,20 @@ void SettingsMenu::DrawVariantPlaces(const std::vector<const fr::SettingInfo*>& 
             s_Sum <= 100 ? fmt::format("normal map {}%", 100 - s_Sum) : fmt::format("chances add up to {}%", s_Sum);
         const std::string s_Label = fmt::format("{}: {}", s_Place.name, s_Share);
 
-        if (!s_VariantsOn)
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
+        {
+            // Dimmed as its rows are while the switch is off.
+            const DisabledScope s_Off(!s_VariantsOn, false);
 
-        if (s_Sum > 100)
-            ImGui::PushStyleColor(ImGuiCol_Text, kPendingColor);
+            if (s_Sum > 100)
+                ImGui::PushStyleColor(ImGuiCol_Text, kPendingColor);
 
-        ImGui::Spacing();
-        // The style's own divider thickness (the SDK's ImGui has no SeparatorTextBorderSize var).
-        ImGui::SeparatorText(s_Label.c_str());
+            ImGui::Spacing();
+            // The style's own divider thickness (the SDK's ImGui has no SeparatorTextBorderSize var).
+            ImGui::SeparatorText(s_Label.c_str());
 
-        if (s_Sum > 100)
-            ImGui::PopStyleColor();
-
-        if (!s_VariantsOn)
-            ImGui::PopStyleVar();
+            if (s_Sum > 100)
+                ImGui::PopStyleColor();
+        }
 
         // Wrapped at the window's edge, never cut off.
         if (s_Sum > 100) {
@@ -635,10 +671,8 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
             WrappedText(UnavailableTip(s_It->second), s_Width);
     }
 
-    if (!p_Info.parent.empty()) {
-        if (const fr::SettingInfo* s_Parent = fr::FindSetting(p_Info.parent))
-            WrappedText(fmt::format("Only with \"{}\" on.", s_Parent->label), s_Width);
-    }
+    if (const std::string s_OnlyWith = OnlyWithNote(p_Info.parent); !s_OnlyWith.empty())
+        WrappedText(s_OnlyWith, s_Width);
 
     if (!p_Info.lockedBy.empty()) {
         if (const fr::SettingInfo* s_By = fr::FindSetting(p_Info.lockedBy))
@@ -664,24 +698,15 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const std::string s_Label = fmt::format("{}{}{}", p_Shown.empty() ? p_Info.label : p_Shown,
                                             s_Chance && !fr::OfferedInShowdowns(*s_Chance) ? kNotInShowdownsMark : "",
                                             s_Missing ? kUnavailableMark : "");
-    // Unavailable, or set by another switch (p_Locked): disabled as one.
-    const bool s_Disabled = s_Missing || p_Locked;
-    // Inside the row's guard block, BeginDisabled does not dim: the disabled alpha is pushed then.
-    const bool s_DisabledDim = s_Disabled && s_Blocked;
-    const bool s_Dim = !p_ParentOn && !s_Disabled;
+    // Its switch off, unavailable, or set by another switch (p_Locked): disabled as one.
+    const bool s_Disabled = !p_ParentOn || s_Missing || p_Locked;
     ImGui::PushID(s_Key.c_str());
 
     if (p_Indent)
         ImGui::Indent();
 
-    // A setting whose switch is off still edits; it is only dimmed.
-    if (s_Dim)
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
-
-    if (s_DisabledDim)
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
-
-    ImGui::BeginDisabled(s_Disabled);
+    // Ended before the tooltip, which would draw dimmed under it.
+    std::optional<DisabledScope> s_Off(std::in_place, s_Disabled, s_Blocked);
 
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     // A Now row is never pending, so it never shows a mark.
@@ -882,16 +907,10 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
             Commit(p_Info, fr::SettingBoolOr(p_Info, p_Value) ? "false" : "true");
     }
 
-    ImGui::EndDisabled();
-
-    if (s_DisabledDim)
-        ImGui::PopStyleVar();
+    s_Off.reset();
 
     if (s_Hovered)
         Tooltip(p_Info, p_Live, s_ShortenedChoice);
-
-    if (s_Dim)
-        ImGui::PopStyleVar();
 
     // The help mark: a tap shows the tooltip without touching the setting.
     ImGui::SameLine();
@@ -913,15 +932,8 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (p_Locked && !p_Info.lockedNote.empty())
         WrappedTextDisabled(p_Info.lockedNote, ImGui::GetContentRegionAvail().x);
 
-    if (!s_Options.empty() && m_ListOpen[s_Key]) {
-        if (!p_ParentOn)
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
-
-        DrawChecklist(p_Info, p_Value, s_Blocked);
-
-        if (!p_ParentOn)
-            ImGui::PopStyleVar();
-    }
+    if (!s_Options.empty() && m_ListOpen[s_Key])
+        DrawChecklist(p_Info, p_Value, s_Blocked, s_Disabled);
 
     if (p_Indent)
         ImGui::Unindent();
@@ -929,7 +941,8 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     ImGui::PopID();
 }
 
-void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked) {
+void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked,
+                                 bool p_Disabled) {
     const std::set<int32_t> s_Ids = fr::SettingListIds(p_Info, p_Value);
     bool s_AnyLocked = false;
     // A showdown pick's card A also takes what prestige_exclude leaves: its ids count too.
@@ -956,23 +969,15 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
         s_AnyLocked = s_AnyLocked || s_Locked;
 
         ImGui::PushID(s_Option.id);
-        // Inside the row's guard block, BeginDisabled does not dim: a locked box keeps its look.
-        const bool s_Dim = s_Locked && p_Blocked;
 
-        if (s_Dim)
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha);
+        {
+            const DisabledScope s_Off(p_Disabled || s_Locked, p_Blocked);
 
-        ImGui::BeginDisabled(s_Locked);
-
-        // A choice in the unfolded list: the other boxes and rows ignore the rest of the tap.
-        if (ImGui::Checkbox(s_Option.name.c_str(), &s_On) && Accept()) {
-            Commit(p_Info, fr::SettingListToggle(p_Info, p_Value, s_Option.id, s_On));
+            // A choice in the unfolded list: the other boxes and rows ignore the rest of the tap.
+            if (ImGui::Checkbox(s_Option.name.c_str(), &s_On) && Accept()) {
+                Commit(p_Info, fr::SettingListToggle(p_Info, p_Value, s_Option.id, s_On));
+            }
         }
-
-        ImGui::EndDisabled();
-
-        if (s_Dim)
-            ImGui::PopStyleVar();
 
         if (s_Locked && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Uncheck another first: the shuffle needs enough left to pick from.");
