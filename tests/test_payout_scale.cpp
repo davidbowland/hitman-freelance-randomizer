@@ -699,3 +699,88 @@ TEST_CASE("payout_same_base: on by default, kept by sanitizing") {
     off.sameBase = false;
     CHECK_FALSE(fr::SanitizePayoutScaleConfig(off).sameBase);
 }
+
+TEST_CASE("prestige bonus: what an observe pass after activation tells") {
+    fr::LearnResult learn;
+    learn.bonus = kBonus;
+    learn.trusted = true;
+    learn.withBonus = 34;
+    learn.knownRead = 34;
+    learn.knownWithBonus = 34;
+    CHECK(fr::AppliedBonusOf(learn) == kBonus);
+
+    // Too few entries: the pass cannot tell.
+    learn.trusted = false;
+    CHECK_FALSE(fr::AppliedBonusOf(learn).has_value());
+
+    // Changes disagree: the pass cannot tell.
+    fr::LearnResult disagree;
+    disagree.disagree = true;
+    CHECK_FALSE(fr::AppliedBonusOf(disagree).has_value());
+
+    // Nothing rose, known prestige entries read: the game added nothing.
+    fr::LearnResult none;
+    none.knownRead = 5;
+    CHECK(fr::AppliedBonusOf(none) == 0);
+
+    // Nothing rose, no known prestige entry read: the pass cannot tell.
+    CHECK_FALSE(fr::AppliedBonusOf(fr::LearnResult {}).has_value());
+}
+
+TEST_CASE("prestige bonus: before and after the game adds it") {
+    // A scene start: the remembered bonus, none of it in the table yet.
+    const fr::PrestigeBonus before = fr::PrestigeBonusFor(kBonus, std::nullopt);
+    CHECK(before.bonus == kBonus);
+    CHECK(before.applied == 0);
+    CHECK(fr::PrestigeBonusFor(std::nullopt, std::nullopt).bonus == 0);
+
+    // After activation: what the game added, all of it applied.
+    const fr::PrestigeBonus after = fr::PrestigeBonusFor(kBonus, kBonus);
+    CHECK(after.bonus == kBonus);
+    CHECK(after.applied == kBonus);
+
+    // The game added nothing in this scene: nothing to add, whatever was remembered.
+    const fr::PrestigeBonus zero = fr::PrestigeBonusFor(kBonus, 0);
+    CHECK(zero.bonus == 0);
+    CHECK(zero.applied == 0);
+}
+
+TEST_CASE("prestige bonus: the value written once the game has added it") {
+    using fr::PayoutKind;
+    CHECK(fr::LiveValueFor(2000, PayoutKind::Prestige, 0) == 2000);
+    CHECK(fr::LiveValueFor(2000, PayoutKind::Prestige, kBonus) == 4000);
+    // Normal entries never get the bonus.
+    CHECK(fr::LiveValueFor(7400, PayoutKind::Normal, kBonus) == 7400);
+    CHECK_FALSE(fr::LiveValueFor(std::numeric_limits<int32_t>::max(), PayoutKind::Prestige, 1).has_value());
+    CHECK_FALSE(fr::LiveValueFor(2000, PayoutKind::Prestige, -1).has_value());
+}
+
+TEST_CASE("prestige bonus: a re-roll after activation shows the planned amount") {
+    // Silent Assassin, vanilla 5000 stored, scaled from the shared 2950 (4950
+    // shown) by 4000 / 4950: it should show 4000.
+    fr::PayoutScaleConfig cfg;
+    cfg.min = 0.5;
+    cfg.max = 2.5;
+    fr::TruncatedDraw roll;
+    roll.value = 4000.0 / 4950.0;
+
+    const fr::PrestigeBonus after = fr::PrestigeBonusFor(kBonus, kBonus);
+    const std::optional<int32_t> stored = fr::RolledPayout(2950, roll, cfg, fr::PayoutKind::Prestige, after.bonus);
+    REQUIRE(stored.has_value());
+    CHECK(*stored == 2000);
+    CHECK(fr::ShownPayout(*stored, fr::PayoutKind::Prestige, after.bonus) == 4000);
+
+    // The game adds nothing more, so the write carries the bonus: m_nValue 4000.
+    const std::optional<int32_t> live = fr::LiveValueFor(*stored, fr::PayoutKind::Prestige, after.applied);
+    REQUIRE(live.has_value());
+    CHECK(*live == 4000);
+    // Above payout_min (0.5) of the shared base as shown (4950).
+    CHECK(*live >= 0.5 * 4950);
+
+    // The table back to vanilla after activation: 5000 stored shows 7000.
+    CHECK(fr::LiveValueFor(5000, fr::PayoutKind::Prestige, after.applied) == 7000);
+
+    // At a scene start the same plan is written as stored, and the game adds the bonus.
+    const fr::PrestigeBonus before = fr::PrestigeBonusFor(kBonus, std::nullopt);
+    CHECK(fr::LiveValueFor(*stored, fr::PayoutKind::Prestige, before.applied) == 2000);
+}

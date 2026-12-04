@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "Merces.h"
+#include "PrestigeCards.h"
 #include "support/PayoutTestUtil.h"
 
 #include <array>
@@ -422,6 +423,24 @@ TEST_CASE("merces_prestige_display_ids") {
     CHECK(std::string(fr::PrestigeObjectiveName(105)) == "Sub Machine Gun Kill - Epic");
     CHECK(std::string(fr::PrestigeObjectiveName(133)) == "Neutralize Lookout");
     CHECK(fr::PrestigeObjectiveName(100) == nullptr);
+}
+
+TEST_CASE("merces_unused_prestige_objectives") {
+    CHECK(fr::IsUnusedPrestigeObjective(124)); // Shoot Target into Water: never in the game
+    CHECK_FALSE(fr::IsUnusedPrestigeObjective(101));
+    CHECK_FALSE(fr::IsUnusedPrestigeObjective(113)); // no picker offers it, but it is not on the list
+    CHECK_FALSE(fr::IsUnusedPrestigeObjective(134));
+    CHECK_FALSE(fr::IsUnusedPrestigeObjective(0));
+
+    // Each one is a named prestige objective that no pick draws.
+    for (const int32_t objective : fr::kUnusedPrestigeObjectives) {
+        CHECK(objective >= fr::kPrestigeObjectiveFirst);
+        CHECK(objective <= fr::kPrestigeObjectiveLast);
+        CHECK(fr::PrestigeObjectiveName(objective) != nullptr);
+        const fr::PrestigeChoice* choice = fr::PrestigeChoiceByObjective(objective);
+        REQUIRE(choice != nullptr);
+        CHECK(choice->excluded != nullptr);
+    }
 }
 
 TEST_CASE("merces_plan_display_write") {

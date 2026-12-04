@@ -346,6 +346,17 @@ std::optional<int32_t> PrestigeHelperObjective(uint64_t id);
 // (kPrestigeChoices, PrestigeCards.h: "Silent Assassin - Suit Only"), or nullptr.
 const char* PrestigeObjectiveName(int32_t objective);
 
+// Prestige objectives the game never uses: no picker offers them and no card
+// shows them (124 Shoot Target into Water: never seen in play), yet the
+// safehouse's prestige wall still has display entries for them, whose copies
+// hold an amount no table entry explains (124: 2030). The wall's rescale, pin
+// and checks leave those copies alone and do not check them. Add an objective
+// here once play shows it never appears.
+inline constexpr std::array<int32_t, 1> kUnusedPrestigeObjectives {124};
+
+// Whether objective is in kUnusedPrestigeObjectives.
+bool IsUnusedPrestigeObjective(int32_t objective);
+
 enum class DisplayAction {
     Write,        // store target
     InStep,       // already shows what the table pays (this mod's earlier write, with or without the bonus)

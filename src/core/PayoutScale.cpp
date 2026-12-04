@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <unordered_set>
 
 namespace fr {
@@ -170,6 +171,35 @@ int32_t VanillaBaseOf(int32_t current, PayoutKind kind, int32_t bonus, std::opti
 
 int64_t ShownPayout(int32_t value, PayoutKind kind, int32_t bonus) {
     return static_cast<int64_t>(value) + (kind == PayoutKind::Prestige ? bonus : 0);
+}
+
+std::optional<int32_t> AppliedBonusOf(const LearnResult& learn) {
+    if (learn.disagree)
+        return std::nullopt;
+
+    if (learn.bonus)
+        return learn.trusted ? learn.bonus : std::nullopt;
+
+    return learn.knownRead > 0 ? std::optional<int32_t>(0) : std::nullopt;
+}
+
+PrestigeBonus PrestigeBonusFor(std::optional<int32_t> remembered, std::optional<int32_t> applied) {
+    if (applied)
+        return {*applied, *applied};
+
+    return {remembered.value_or(0), 0};
+}
+
+std::optional<int32_t> LiveValueFor(int32_t stored, PayoutKind kind, int32_t applied) {
+    if (applied < 0)
+        return std::nullopt;
+
+    const int64_t live = static_cast<int64_t>(stored) + (kind == PayoutKind::Prestige ? applied : 0);
+
+    if (live > std::numeric_limits<int32_t>::max())
+        return std::nullopt;
+
+    return static_cast<int32_t>(live);
 }
 
 } // namespace fr

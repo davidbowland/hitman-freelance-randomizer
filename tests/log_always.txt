@@ -146,10 +146,10 @@ src/mod/MaceConceal.cpp: Log("concealable mace: {}: restore failed: {}", p_When,
 src/mod/MaceConceal.cpp: Log("concealable mace: {}: restore failed: unknown exception", p_When);
 
 # src/mod/MercesPayouts.cpp: errors: hooks that threw, and writes to the game that faulted or left it changed
-src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: {}", s_Tag, s_Label, s_Child.start, s_Plan.target, FaultText(s_Code));
-src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: write failed", s_Tag, s_Label, s_Child.start, s_Plan.target);
-src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id, s_Written, s_Base,
-src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id, s_Written,
+src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: {}", s_Tag, s_Label, s_Child.start, *s_Live, FaultText(s_Code));
+src/mod/MercesPayouts.cpp: Log("{}: {} {} -> {}: write failed", s_Tag, s_Label, s_Child.start, *s_Live);
+src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id,
+src/mod/MercesPayouts.cpp: Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id,
 src/mod/MercesPayouts.cpp: Log("merces prestige wall pin: {} emits {}: rewriting the signal: {}", s_Label, p_Value, FaultText(s_Code));
 
 # src/mod/MoneyItems.cpp: the setting as read (loot amounts: on: ...); hooks that threw

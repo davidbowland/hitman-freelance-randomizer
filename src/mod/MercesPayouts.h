@@ -218,6 +218,11 @@ private:
     void DropUntrustedInstances(size_t p_LearnedSize);
     void WriteTable(const std::string& p_Scene);
     void Rescale(int32_t p_MissionSeed);
+    void RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls);
+    // The prestige bonus a table write uses now: the remembered one, none of it
+    // applied, until an observe pass saw what the game added to this scene's
+    // table (m_AppliedBonus); then that, already applied (fr::PrestigeBonusFor).
+    fr::PrestigeBonus CurrentBonus() const { return fr::PrestigeBonusFor(m_Memory.bonus, m_AppliedBonus); }
     // The objectives' table entries (a prestige entry first), and the
     // prestige objectives' vanilla bases when p_Bases is given.
     std::map<int32_t, DisplayAmounts> TableAmounts(std::vector<fr::PrestigeBase>* p_Bases) const;
@@ -245,7 +250,11 @@ private:
     void CollectObjectiveNumbers(ZEntityType** p_Entity, std::vector<int32_t>& p_Out);
     std::optional<DisplayAmounts> DisplayAmountsOf(DisplayEntry& p_Entry, int32_t p_Shown, std::string* p_Why);
     std::optional<int32_t> DisplayPin(ZEntityType** p_Poll, const ZObjectRef& p_Data, int32_t p_Value);
-    void CheckDisplayEntries(const char* p_Moment);
+    // p_Repair: a copy holding the vanilla amount is written (the scene start
+    // checks); false only reads and logs.
+    void CheckDisplayEntries(const char* p_Moment, bool p_Repair = true);
+    // The table entry's m_nValue now (the first child with that id), or why not.
+    std::string LiveTableText(uint64_t p_EntryId) const;
     // The table child's vanilla stored value and this mod's write (an
     // earlier load's for a kept table), or empty when it was not written.
     std::optional<std::pair<int32_t, int32_t>> BaseAndWritten(const Child& p_Child) const;
@@ -260,6 +269,10 @@ private:
     // Game thread.
     fr::PrestigeMemory m_Memory;
     std::unordered_map<uint64_t, LastWrite> m_LastWritten; // per entry id: this mod's last write this session
+    // The bonus the game added to this scene's prestige entries at
+    // eLoading_SceneActivated, as an observe pass saw it (fr::AppliedBonusOf);
+    // empty before one could tell. Writes after it include the bonus.
+    std::optional<int32_t> m_AppliedBonus;
     bool m_TypesResolved = false;
     size_t m_LastVisited = 0;          // the largest walk so far: the next walk's visited-set reserve
     std::set<uint64_t> m_TableBricks;  // runtime resource ids of bricks that held a table instance this session
@@ -297,6 +310,9 @@ private:
     int32_t m_DisplayBonus = 0;
     uint64_t m_DisplayPinLines = 0;
     std::map<std::string, size_t> m_DisplayCounts; // display poll signals by outcome
+    uint64_t m_DisplaySignals = 0;                 // display poll signals this scene
+    bool m_DisplayRescaled = false;                // a campaign pick rescaled the table in this scene
+    uint64_t m_DisplaySignalsSinceRescale = 0;     // display poll signals after the last rescale
 
     // Any thread.
     std::atomic<bool> m_PinsOn {false};

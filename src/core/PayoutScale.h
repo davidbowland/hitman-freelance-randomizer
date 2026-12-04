@@ -93,7 +93,8 @@ std::optional<int64_t> RoundPayout(double amount);
 // amount plus its jitter steps), at least kPayoutMinShown, plus jackpot for a
 // normal entry (never for prestige). Prestige: the game adds the bonus at
 // eLoading_SceneActivated, so the stored value is that minus bonus, never
-// below kPayoutStep (so it shows at least bonus + kPayoutStep). Empty for an
+// below kPayoutStep (so it shows at least bonus + kPayoutStep); a write after
+// the game added the bonus puts it back on (LiveValueFor). Empty for an
 // unknown kind, base <= 0, a draw that is not finite and positive, a negative
 // bonus, a jackpot that is negative or not a multiple of kPayoutStep, or a
 // result above kPayoutLimit.
@@ -136,5 +137,32 @@ int32_t VanillaBaseOf(int32_t current, PayoutKind kind, int32_t bonus, std::opti
 
 // What the player sees for a stored value: value, plus bonus for prestige.
 int64_t ShownPayout(int32_t value, PayoutKind kind, int32_t bonus);
+
+// The bonus the game added to this scene's prestige entries, as an observe
+// pass after eLoading_SceneActivated saw it (fr::LearnFromScene's result for
+// that pass): the common change when it is trusted; 0 when no entry rose and
+// known prestige entries were read (the game added nothing); else empty
+// (changes disagree, too few entries, or no known prestige entry read: the
+// pass cannot tell).
+std::optional<int32_t> AppliedBonusOf(const LearnResult& learn);
+
+// The prestige bonus for one table write.
+struct PrestigeBonus {
+    int32_t bonus = 0;   // what the game adds to a prestige entry: it shows its stored value plus bonus
+    int32_t applied = 0; // the part of bonus already in the entries' m_nValue (the game added it at activation)
+};
+
+// Before an observe pass told what the game added to this scene's table
+// (applied empty: a scene start, before eLoading_SceneActivated), the
+// remembered bonus (0 when unknown), none of it applied yet: the game adds
+// it later. After (applied set), the game added applied and adds nothing
+// more: bonus and applied are both that.
+PrestigeBonus PrestigeBonusFor(std::optional<int32_t> remembered, std::optional<int32_t> applied);
+
+// The m_nValue to write for a stored value (RolledPayout's, before the bonus):
+// stored, plus applied for a prestige entry, so that an entry the game has
+// already added the bonus to shows stored + bonus as planned. Empty when that
+// is above INT32_MAX or applied is negative.
+std::optional<int32_t> LiveValueFor(int32_t stored, PayoutKind kind, int32_t applied);
 
 } // namespace fr

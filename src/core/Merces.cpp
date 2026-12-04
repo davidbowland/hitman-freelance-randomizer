@@ -430,6 +430,11 @@ const char* PrestigeObjectiveName(int32_t objective) {
     return choice ? choice->name : nullptr;
 }
 
+bool IsUnusedPrestigeObjective(int32_t objective) {
+    return std::find(kUnusedPrestigeObjectives.begin(), kUnusedPrestigeObjectives.end(), objective) !=
+           kUnusedPrestigeObjectives.end();
+}
+
 const char* DisplayActionName(DisplayAction action) {
     switch (action) {
         case DisplayAction::Write: return "write";

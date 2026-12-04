@@ -67,6 +67,9 @@ inline constexpr uint32_t kPinSetValue = Hash::Crc32("SetValue");
 static_assert(kPinSetValue == 0xED2287F4);
 inline constexpr uint32_t kPinGetValue = Hash::Crc32("GetValue");
 static_assert(kPinGetValue == 0x15D3B825);
+// A ValueInt_Poll's input: it emits its value on GetValue ("MildCPDsLoaded" .OnTrue -> "ValueInt_Poll" .Get).
+inline constexpr uint32_t kPinGet = Hash::Crc32("Get");
+static_assert(kPinGet == 0xC5766890);
 inline constexpr uint32_t kPinOnValue = Hash::Crc32("OnValue");
 static_assert(kPinOnValue == 0x074534E9);
 inline constexpr uint32_t kPinNoValue = Hash::Crc32("NoValue");

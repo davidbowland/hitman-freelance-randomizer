@@ -12,6 +12,7 @@
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
+#include "PinIds.h"
 #include "EntityReads.h"
 #include "Scene.h"
 #include "SettingsTable.h" // fr::PercentText
@@ -461,9 +462,13 @@ void MercesPayouts::ForgetScene() {
         m_DisplayBases.clear();
         m_DisplayCounts.clear();
         m_DisplayPinLines = 0;
+        m_DisplaySignals = 0;
+        m_DisplayRescaled = false;
+        m_DisplaySignalsSinceRescale = 0;
     }
     m_SceneHandled = false;
     m_TableScene.clear();
+    m_AppliedBonus.reset();
     m_LateArmed = false;
     m_UsedSeed.reset();
     m_LiveSeedDiffers = false;
@@ -914,7 +919,11 @@ void MercesPayouts::OnCampaignPicked(int32_t p_MissionSeed) noexcept {
 // The table back to its vanilla amounts (each entry's base: this load's scene
 // start value, or an earlier load's base for a kept write), this mod's writes
 // for it forgotten, then written again with the new seed as at a scene start.
-// The prestige wall's copies holding the first scale's amount get the new one.
+// The prestige wall's copies holding the first scale's amount get the new
+// one, and its display polls are sent Get so the cards show it.
+// A campaign pick comes long after eLoading_SceneActivated, where the game
+// added the prestige bonus to the table once: when an observe pass saw it do
+// so (m_AppliedBonus), prestige entries are written with the bonus included.
 void MercesPayouts::Rescale(int32_t p_MissionSeed) {
     const std::optional<fr::SeedResolution> s_Seed = fr::PickRescaleSeed(m_UsedSeed, p_MissionSeed);
 
@@ -944,6 +953,18 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
     // What the prestige wall's entries show now, before the table changes.
     const std::map<int32_t, DisplayAmounts> s_Before = TableAmounts(nullptr);
 
+    // The game added the prestige bonus to this table at activation and adds
+    // it no more: vanilla and the new amounts are written with it included.
+    const fr::PrestigeBonus s_PrestigeBonus = CurrentBonus();
+    LogTo(fr::LogTopic::Money, "merces scale: rescale: {}",
+          m_AppliedBonus
+              ? fmt::format("the game added bonus {} to this table's prestige entries at activation (merces observe) "
+                            "and adds it no more, so they are written with it included (m_nValue is what they show)",
+                            *m_AppliedBonus)
+              : fmt::format("no observe pass told whether the game added the bonus to this table; prestige entries "
+                            "are written without it, as at a scene start (bonus {} assumed still to come)",
+                            s_PrestigeBonus.bonus));
+
     // Every base first: two instances may share an entry id (one m_LastWritten entry).
     std::vector<std::optional<std::pair<int32_t, int32_t>>> s_Bases;
     s_Bases.reserve(m_Children.size());
@@ -969,27 +990,42 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
         if (s_Written == s_Base || !s_Child.readable)
             continue;
 
-        SetValueArgs s_Args {s_Child.entity, s_Base, false};
+        // m_nValue values: the bonus the game already added is in both.
+        const std::optional<int32_t> s_LiveWritten = fr::LiveValueFor(s_Written, s_Child.kind, s_PrestigeBonus.applied);
+        const std::optional<int32_t> s_LiveBase = fr::LiveValueFor(s_Base, s_Child.kind, s_PrestigeBonus.applied);
+
+        if (!s_LiveBase) {
+            ++s_Failed;
+            LogTo(fr::LogTopic::Money,
+                  "merces scale: {:016x} {} (back to vanilla for the rescale): {} plus bonus {} is too large; left",
+                  s_Child.id, s_Written, s_Base, s_PrestigeBonus.applied);
+            continue;
+        }
+
+        SetValueArgs s_Args {s_Child.entity, *s_LiveBase, false};
 
         if (const DWORD s_Code = SafeSetValue(&s_Args)) {
             ++s_Failed;
             s_Child.readable = false;
-            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id, s_Written, s_Base,
-                FaultText(s_Code));
+            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): {}", s_Child.id,
+                s_LiveWritten.value_or(s_Written), *s_LiveBase, FaultText(s_Code));
             continue;
         }
 
         if (!s_Args.ok) {
             ++s_Failed;
-            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id, s_Written,
-                s_Base);
+            Log("merces scale: {:016x} {} -> {} (back to vanilla for the rescale): write failed", s_Child.id,
+                s_LiveWritten.value_or(s_Written), *s_LiveBase);
             continue;
         }
 
         ++s_Restored;
     }
 
-    LogTo(fr::LogTopic::Money, "merces scale: rescale: {} entries put back to vanilla{}", s_Restored,
+    LogTo(fr::LogTopic::Money, "merces scale: rescale: {} entries put back to vanilla{}{}", s_Restored,
+          s_PrestigeBonus.applied
+              ? fmt::format(" (prestige entries with the bonus {} the game already added)", s_PrestigeBonus.applied)
+              : std::string(),
           s_Failed ? fmt::format(", {} failed", s_Failed) : std::string());
 
     // The scene's remembered seed is the new one: a reload of this scene keeps it.
@@ -1000,55 +1036,209 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
 
     // The prestige wall: the table's new amounts, and the copies moved from
     // the first scale's amount to the new one (fr::PlanDisplayWrite with the
-    // first write as the base).
-    std::lock_guard s_Lock(m_DisplayMutex);
+    // first write as the base). Released before the polls are sent Get:
+    // each poll's signal takes it again in DisplayPin.
+    std::unique_lock s_Lock(m_DisplayMutex);
 
-    if (m_DisplayEntries.empty())
+    if (m_DisplayEntries.empty()) {
+        LogTo(fr::LogTopic::Money,
+              "merces prestige wall: rescale: no display entries in this scene; no copies to move");
         return;
+    }
 
     std::vector<fr::PrestigeBase> s_DisplayBases;
     m_DisplayAmounts = TableAmounts(&s_DisplayBases);
     m_DisplayBases = std::move(s_DisplayBases);
+    // The bonus WriteTable just planned with (the copies show stored + bonus).
+    m_DisplayBonus = s_PrestigeBonus.bonus;
     size_t s_Moved = 0;
     size_t s_Left = 0;
+    size_t s_Unused = 0;
+    // Per objective (-1: not named): what each copy held and what became of it.
+    std::map<int32_t, std::string> s_CopyTexts;
+    const auto s_AddCopy = [&](int32_t p_Objective, const std::string& p_Text) {
+        std::string& s_Text = s_CopyTexts[p_Objective];
+        s_Text += (s_Text.empty() ? "" : "; ") + p_Text;
+    };
+    const auto s_LastText = [](const std::optional<int32_t>& p_Last) {
+        return p_Last ? fmt::format("{}", *p_Last) : std::string("none");
+    };
 
     for (DisplayEntry& s_Entry : m_DisplayEntries) {
-        if (!s_Entry.copy || !s_Entry.objective)
+        const std::string s_Poll = fmt::format("poll {}", static_cast<const void*>(s_Entry.poll));
+
+        if (!s_Entry.objective) {
+            s_AddCopy(-1, fmt::format("{} entry {:016x}: not named; left", s_Poll, s_Entry.ownerId));
             continue;
+        }
+
+        if (fr::IsUnusedPrestigeObjective(*s_Entry.objective)) {
+            ++s_Unused;
+            continue;
+        }
+
+        if (!s_Entry.copy) {
+            s_AddCopy(*s_Entry.objective, s_Poll + ": no copy; left");
+            continue;
+        }
 
         const auto s_Old = s_Before.find(*s_Entry.objective);
         const auto s_New = m_DisplayAmounts.find(*s_Entry.objective);
 
-        if (s_Old == s_Before.end() || s_New == m_DisplayAmounts.end())
+        if (s_Old == s_Before.end() || s_New == m_DisplayAmounts.end()) {
+            s_AddCopy(*s_Entry.objective,
+                      fmt::format("{}: no table entry {}; left", s_Poll,
+                                  s_Old == s_Before.end() ? "before the rescale" : "after the rescale"));
             continue;
+        }
 
         const ValueRead s_Now = ReadValue(s_Entry.copy);
 
-        if (s_Now.status != ValueRead::Status::Ok)
+        if (s_Now.status != ValueRead::Status::Ok) {
+            s_AddCopy(*s_Entry.objective,
+                      fmt::format("{}: copy unreadable (last write {}); left", s_Poll, s_LastText(s_Entry.lastWrite)));
             continue;
+        }
 
         const int32_t s_OldAmount = s_Old->second.written.value_or(s_Old->second.base);
         const int32_t s_NewAmount = s_New->second.written.value_or(s_New->second.base);
         const fr::DisplayPlan s_Plan =
             fr::PlanDisplayWrite(s_Now.value, s_OldAmount, s_NewAmount, m_DisplayBonus, std::nullopt);
+        const std::string s_Held =
+            fmt::format("{}: held {} (last write {})", s_Poll, s_Now.value, s_LastText(s_Entry.lastWrite));
 
         if (s_Plan.action != fr::DisplayAction::Write) {
             s_Left += s_Plan.action == fr::DisplayAction::Unchanged ? 0 : 1;
+            s_AddCopy(*s_Entry.objective,
+                      fmt::format("{}: {}; left{}", s_Held, fr::DisplayActionName(s_Plan.action),
+                                  s_Plan.action == fr::DisplayAction::Unrecognized
+                                      ? fmt::format(" (neither {} nor {}, with or without bonus {})", s_OldAmount,
+                                                    s_NewAmount, m_DisplayBonus)
+                                      : std::string()));
             continue;
         }
 
         SetValueArgs s_Args {s_Entry.copy, s_Plan.target, false};
+        const DWORD s_Code = SafeSetValue(&s_Args);
 
-        if (!SafeSetValue(&s_Args) && s_Args.ok) {
+        if (!s_Code && s_Args.ok) {
             s_Entry.lastWrite = s_Plan.target;
             ++s_Moved;
+            const ValueRead s_After = ReadValue(s_Entry.copy);
+            s_AddCopy(*s_Entry.objective,
+                      fmt::format("{} -> {} (reads back {})", s_Held, s_Plan.target,
+                                  s_After.status == ValueRead::Status::Ok ? fmt::format("{}", s_After.value)
+                                                                          : std::string("unreadable")));
+        }
+        else {
+            s_AddCopy(*s_Entry.objective, fmt::format("{} -> {}: {}; left", s_Held, s_Plan.target,
+                                                      s_Code ? FaultText(s_Code) : std::string("write failed")));
         }
     }
 
+    // One line per objective: the table entry's old and new amounts, and its copies.
+    for (const auto& [s_Objective, s_Copies] : s_CopyTexts) {
+        if (s_Objective < 0) {
+            LogTo(fr::LogTopic::Money, "merces prestige wall: rescale: entries not named: {}", s_Copies);
+            continue;
+        }
+
+        const char* s_Name = fr::PrestigeObjectiveName(s_Objective);
+        const auto s_Old = s_Before.find(s_Objective);
+        const auto s_New = m_DisplayAmounts.find(s_Objective);
+        const auto s_Written = [](const std::optional<int32_t>& p_Written) {
+            return p_Written ? fmt::format("{}", *p_Written) : std::string("not written");
+        };
+
+        LogTo(fr::LogTopic::Money,
+              "merces prestige wall: rescale: objective {} {}: table entry {}; planned {} -> {} before the bonus {}; "
+              "{}; copies: {}",
+              s_Objective, s_Name ? s_Name : "?",
+              s_New != m_DisplayAmounts.end()
+                  ? fmt::format("{:016x} base {}", s_New->second.entryId, s_New->second.base)
+                  : std::string("none"),
+              s_Old != s_Before.end() ? s_Written(s_Old->second.written) : std::string("none"),
+              s_New != m_DisplayAmounts.end() ? s_Written(s_New->second.written) : std::string("none"), m_DisplayBonus,
+              s_New != m_DisplayAmounts.end() ? LiveTableText(s_New->second.entryId) : std::string("no live value"),
+              s_Copies);
+    }
+
     LogTo(fr::LogTopic::Money,
-          "merces prestige wall: rescale: {} copies moved to the new amounts, {} left for the pin and the checks "
-          "(a card already drawn may show its amount until the game reads its copy again)",
-          s_Moved, s_Left);
+          "merces prestige wall: rescale: {} copies moved to the new amounts, {} left for the pin and the checks, {} "
+          "skipped as unused by the game; display poll signals this scene so far: {}; the pin logs each display poll "
+          "signal from here on (up to its cap; an unused objective's are counted only)",
+          s_Moved, s_Left, s_Unused, m_DisplaySignals);
+
+    m_DisplayRescaled = true;
+    m_DisplaySignalsSinceRescale = 0;
+    CheckDisplayEntries("after the rescale", false);
+
+    // The cards got their amounts from the polls' one signal at activation,
+    // and nothing polls again: each poll is sent Get so that it emits its
+    // copy's new amount (the pin sees it in step with its last write).
+    std::vector<ZEntityType**> s_Polls;
+    s_Polls.reserve(m_DisplayEntries.size());
+
+    for (const DisplayEntry& s_Entry : m_DisplayEntries)
+        s_Polls.push_back(s_Entry.poll);
+
+    s_Lock.unlock();
+    RefireDisplayPolls(s_Polls);
+}
+
+// Sends Get to each display poll (game thread, m_DisplayMutex not held: the
+// poll's GetValue signal reaches DisplayPin, which takes it).
+void MercesPayouts::RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls) {
+    size_t s_Sent = 0;
+    size_t s_Faults = 0;
+    std::string s_FaultText;
+
+    for (ZEntityType** s_Poll : p_Polls) {
+        if (const uint32_t s_Code = SendInputPin(s_Poll, fr::kPinGet)) {
+            if (++s_Faults <= 3)
+                s_FaultText += fmt::format("{}poll {}: {}", s_FaultText.empty() ? " (" : "; ",
+                                           static_cast<const void*>(s_Poll), FaultText(s_Code));
+
+            continue;
+        }
+
+        ++s_Sent;
+    }
+
+    if (!s_FaultText.empty())
+        s_FaultText += ")";
+
+    std::lock_guard s_Lock(m_DisplayMutex);
+    LogTo(fr::LogTopic::Money,
+          "merces prestige wall: rescale: {} of {} display polls sent Get, {} faults{}; display poll signals since the "
+          "rescale: {} (each poll that emitted its copy's new amount counts once; the cards changing is the test)",
+          s_Sent, p_Polls.size(), s_Faults, s_FaultText, m_DisplaySignalsSinceRescale);
+}
+
+std::string MercesPayouts::LiveTableText(uint64_t p_EntryId) const {
+    for (const Child& s_Child : m_Children) {
+        if (s_Child.id != p_EntryId || !s_Child.hasValue)
+            continue;
+
+        const ValueRead s_Now = ReadValue(s_Child.entity);
+
+        if (s_Now.status != ValueRead::Status::Ok)
+            return "its m_nValue unreadable now";
+
+        if (s_Child.kind != fr::PayoutKind::Prestige)
+            return fmt::format("its m_nValue now {} (shows {}: no bonus, not a prestige entry)", s_Now.value,
+                               s_Now.value);
+
+        // After activation the game's bonus is in m_nValue already.
+        if (m_AppliedBonus)
+            return fmt::format("its m_nValue now {} (shows {}: the game added its bonus {} at activation)", s_Now.value,
+                               s_Now.value, *m_AppliedBonus);
+
+        return fmt::format("its m_nValue now {} (shows {} once the game adds the bonus {})", s_Now.value,
+                           static_cast<int64_t>(s_Now.value) + m_DisplayBonus, m_DisplayBonus);
+    }
+
+    return "no table child with that id";
 }
 
 void MercesPayouts::PublishOverlay(OverlaySnapshot p_Snapshot) {
@@ -1103,7 +1293,11 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
         s_SeedText = fmt::format("seed {}, {}", s_Seed, fr::SeedSourceName(s_Resolution->source));
     }
 
-    const int32_t s_Bonus = m_Memory.bonus.value_or(0);
+    // After activation the game has added the bonus to the prestige entries and
+    // adds it no more: what is written then includes it (s_Applied).
+    const fr::PrestigeBonus s_PrestigeBonus = CurrentBonus();
+    const int32_t s_Bonus = s_PrestigeBonus.bonus;
+    const int32_t s_Applied = s_PrestigeBonus.applied;
     // Writes of earlier loads only: two instances in one scene each get their own write.
     const std::unordered_map<uint64_t, LastWrite> s_Earlier = m_LastWritten;
     std::vector<OverlayEntry> s_Overlay;
@@ -1219,7 +1413,7 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
                                                 s_Class.kind == fr::PayoutKind::Unknown ? ""
                                                 : s_Class.observed                      ? " (observed)"
                                                                                         : " (by value)");
-        const int32_t s_Applied = fr::JackpotFor(s_Class.kind, s_Jackpot);
+        const int32_t s_JackpotShown = fr::JackpotFor(s_Class.kind, s_Jackpot);
         const std::string s_FactorText =
             m_Mode != fr::PayoutMode::Scale
                 ? std::string()
@@ -1231,7 +1425,7 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
                                                 fr::ScaledFrom(s_ScaleBase, s_Class.kind, s_Bonus),
                                                 s_ScaleBase != s_Child.start ? " shared" : "")
                                   : std::string(),
-                              s_Applied ? fmt::format(" JACKPOT +{}", s_Applied) : std::string());
+                              s_JackpotShown ? fmt::format(" JACKPOT +{}", s_JackpotShown) : std::string());
 
         switch (s_Plan.action) {
             case fr::PayoutAction::NotAnAmount:
@@ -1276,24 +1470,36 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
             case fr::PayoutAction::Write: break;
         }
 
-        SetValueArgs s_Args {s_Child.entity, s_Plan.target, false};
+        // The plan is the stored value before the bonus (s_Child.written,
+        // m_LastWritten); m_nValue gets the bonus the game already added on top.
+        const std::optional<int32_t> s_Live = fr::LiveValueFor(s_Plan.target, s_Class.kind, s_Applied);
+
+        if (!s_Live) {
+            ++s_NoTarget;
+            LogTo(fr::LogTopic::Money,
+                  "{}: {} {}{}: {} plus the bonus {} the game already added is too large; not written", s_Tag, s_Label,
+                  s_Child.start, s_FactorText, s_Plan.target, s_Applied);
+            continue;
+        }
+
+        SetValueArgs s_Args {s_Child.entity, *s_Live, false};
 
         if (const DWORD s_Code = SafeSetValue(&s_Args)) {
             ++s_Failed;
             s_Child.readable = false;
-            Log("{}: {} {} -> {}: {}", s_Tag, s_Label, s_Child.start, s_Plan.target, FaultText(s_Code));
+            Log("{}: {} {} -> {}: {}", s_Tag, s_Label, s_Child.start, *s_Live, FaultText(s_Code));
             continue;
         }
 
         if (!s_Args.ok) {
             ++s_Failed;
-            Log("{}: {} {} -> {}: write failed", s_Tag, s_Label, s_Child.start, s_Plan.target);
+            Log("{}: {} {} -> {}: write failed", s_Tag, s_Label, s_Child.start, *s_Live);
             continue;
         }
 
         s_Child.written = s_Plan.target;
         s_Child.wroteNow = true;
-        m_LastWritten[s_Child.id] = {s_Child.start, s_Plan.target, s_Roll, s_Applied, s_Class.kind, s_ScaleBase};
+        m_LastWritten[s_Child.id] = {s_Child.start, s_Plan.target, s_Roll, s_JackpotShown, s_Class.kind, s_ScaleBase};
         s_Show(s_Child.id, s_Child.objective, s_Child.start, s_Plan.target, s_Roll, s_Jackpot, s_Class.kind, false,
                s_ScaleBase);
         ++(s_Class.kind == fr::PayoutKind::Prestige ? s_Prestige
@@ -1303,7 +1509,7 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
         const ValueRead s_Back = ReadValue(s_Child.entity);
 
         // A write that reads back as written is counted in the per-table line below.
-        if (s_Back.status == ValueRead::Status::Ok && s_Back.value == s_Plan.target)
+        if (s_Back.status == ValueRead::Status::Ok && s_Back.value == *s_Live)
             continue;
 
         ++s_BackDiffers;
@@ -1312,11 +1518,12 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
                                                                                    : std::string("<not raw>");
 
         LogTo(fr::LogTopic::Money, "{}: {} {} -> {}{} written, READ BACK DIFFERS: {}{}", s_Tag, s_Label, s_Child.start,
-              s_Plan.target, s_FactorText, s_BackText,
-              s_Class.kind == fr::PayoutKind::Prestige
-                  ? fmt::format(" (shows {} -> {} with bonus {})", s_Child.start + s_Bonus, s_Plan.target + s_Bonus,
-                                s_Bonus)
-                  : std::string());
+              *s_Live, s_FactorText, s_BackText,
+              s_Class.kind != fr::PayoutKind::Prestige ? std::string()
+              : s_Applied ? fmt::format(" (stored {} plus the bonus {} the game already added; shows {} -> {})",
+                                        s_Plan.target, s_Applied, s_Child.start + s_Bonus, *s_Live)
+                          : fmt::format(" (shows {} -> {} with bonus {})", s_Child.start + s_Bonus,
+                                        s_Plan.target + s_Bonus, s_Bonus));
     }
 
     const size_t s_Written = s_NormalByValue + s_NormalObserved + s_Prestige;
@@ -1332,8 +1539,10 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
           "bonus {}), {} already written, {} unchanged, {} skipped as unknown, {} no valid target, {} not a payout "
           "amount, {} failed, {} children not ZValueInt with an int32 m_nValue{}",
           s_Tag, s_Written, s_NormalByValue, s_NormalObserved, s_Prestige,
-          m_Memory.bonus ? fmt::format("{}", *m_Memory.bonus) : std::string("unknown"), s_Already, s_Unchanged,
-          s_Unknown, s_NoTarget, s_NotAmount, s_Failed, s_Other,
+          m_AppliedBonus   ? fmt::format("{}, already added by the game, so written with it included", s_Bonus)
+          : m_Memory.bonus ? fmt::format("{}, which the game adds at activation", *m_Memory.bonus)
+                           : std::string("unknown"),
+          s_Already, s_Unchanged, s_Unknown, s_NoTarget, s_NotAmount, s_Failed, s_Other,
           s_Scale ? fmt::format("; {} jackpots (+{}) among the shown entries", s_Jackpots, m_Scale.jackpotBonus)
                   : std::string());
 
@@ -1486,6 +1695,10 @@ void MercesPayouts::Observe(const char* p_Moment) {
     const std::optional<int32_t> s_Before = m_Memory.bonus;
     fr::PrestigeMemory s_Scratch = m_Memory;
     const fr::LearnResult s_Learn = fr::LearnFromScene(s_Learns ? m_Memory : s_Scratch, s_Changes);
+    // What the game added to this table (kept from an earlier pass when this one cannot tell).
+    if (const std::optional<int32_t> s_Applied = fr::AppliedBonusOf(s_Learn))
+        m_AppliedBonus = s_Applied;
+
     size_t s_Unchanged = 0;
     size_t s_OtherChange = 0;
 
@@ -1533,13 +1746,15 @@ void MercesPayouts::Observe(const char* p_Moment) {
 
     LogTo(fr::LogTopic::Money,
           "merces observe {}: {} read, {} unchanged, {} changed by {} ({} of {} known prestige), {} other changes, {} "
-          "faults; {}; memory: bonus {}, {} prestige ids, {} normal ids{}",
+          "faults; {}; memory: bonus {}, {} prestige ids, {} normal ids{}; bonus the game added to this table: {}",
           p_Moment, s_Readings.size(), s_Unchanged, s_Learn.withBonus,
           s_Learn.bonus ? fmt::format("{}", *s_Learn.bonus) : std::string("(none)"), s_Learn.knownWithBonus,
           s_Learn.knownRead, s_OtherChange, s_Faults,
           s_Learns ? s_Verdict : s_Verdict + " (not kept: no table-id instance in this scene)",
           s_BonusText(m_Memory.bonus), m_Memory.prestige.size(), m_Memory.normal.size(),
-          s_Learns && s_Learn.changed ? " (updated, saved)" : "");
+          s_Learns && s_Learn.changed ? " (updated, saved)" : "",
+          m_AppliedBonus ? fmt::format("{} (later writes include it)", *m_AppliedBonus)
+                         : std::string("not known (later writes leave it to the game)"));
 
     if (s_Learns && s_Learn.changed && m_Save)
         m_Save(m_Memory);
@@ -1809,6 +2024,20 @@ void MercesPayouts::FindDisplayEntries() {
                   : std::string("none"));
     }
 
+    // Objectives the game never uses (fr::kUnusedPrestigeObjectives): their
+    // copies hold an amount no table entry explains, so they are left alone.
+    for (const int32_t s_Objective : fr::kUnusedPrestigeObjectives) {
+        const char* s_Name = fr::PrestigeObjectiveName(s_Objective);
+        const auto s_Count = std::count_if(s_Entries.begin(), s_Entries.end(), [&](const DisplayEntry& p_Entry) {
+            return p_Entry.objective == s_Objective;
+        });
+
+        LogTo(fr::LogTopic::Money,
+              "merces prestige wall: objective {} {} is not used by the game: its copies ({} named at scene start) are "
+              "left and not checked",
+              s_Objective, s_Name ? s_Name : "?", s_Count);
+    }
+
     std::lock_guard s_Lock(m_DisplayMutex);
     m_DisplayEntries = std::move(s_Entries);
     m_DisplayAmounts = std::move(s_Amounts);
@@ -1895,6 +2124,10 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
     const auto s_Index = m_DisplayIndex.find(p_Poll);
     // Only lines written count toward the cap: a pin whose copy was written is counted, not logged.
     const auto s_Log = [this] { return ++m_DisplayPinLines <= kMaxDisplayPinLines; };
+    ++m_DisplaySignals;
+
+    if (m_DisplayRescaled)
+        ++m_DisplaySignalsSinceRescale;
 
     if (s_Index == m_DisplayIndex.end()) {
         if (s_Log())
@@ -1911,6 +2144,12 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
     const std::string s_Label = fmt::format("entry {:016x} (objective {}{})", s_Entry.ownerId,
                                             s_Entry.objective ? fmt::format("{}", *s_Entry.objective) : "?",
                                             s_Entry.objective ? ", " + s_Entry.objectiveFrom : std::string());
+
+    // Counted, not logged (named once at scene start).
+    if (s_Entry.objective && fr::IsUnusedPrestigeObjective(*s_Entry.objective)) {
+        ++m_DisplayCounts["left: unused by the game"];
+        return std::nullopt;
+    }
 
     if (!s_Amounts) {
         ++m_DisplayCounts["left: " + s_Why.substr(0, s_Why.find(':'))];
@@ -1929,8 +2168,11 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
 
         if (s_Log())
             LogTo(fr::LogTopic::Money,
-                  "merces prestige wall pin: {} emits {}; table base {} written {} (bonus {}): {}; left", s_Label,
-                  p_Value, s_Amounts->base, *s_Amounts->written, m_DisplayBonus, fr::DisplayActionName(s_Plan.action));
+                  "merces prestige wall pin: {} emits {}; table base {} written {} (bonus {}), last write {}: {}; "
+                  "left{}",
+                  s_Label, p_Value, s_Amounts->base, *s_Amounts->written, m_DisplayBonus,
+                  s_Entry.lastWrite ? fmt::format("{}", *s_Entry.lastWrite) : std::string("none"),
+                  fr::DisplayActionName(s_Plan.action), m_DisplayRescaled ? " (after the rescale)" : "");
 
         return std::nullopt;
     }
@@ -1958,8 +2200,15 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
             s_CopyText = "copy write failed";
         else {
             s_Entry.lastWrite = s_Plan.target;
-            // Counted, and logged once in CheckDisplayEntries' summary.
+            // Counted, and logged once in CheckDisplayEntries' summary (each one after a rescale).
             ++m_DisplayCounts["sent, copy written"];
+
+            if (m_DisplayRescaled && s_Log())
+                LogTo(fr::LogTopic::Money,
+                      "merces prestige wall pin: {} emits {} -> sent as {} (table base {} written {} + bonus {}); "
+                      "copy written (after the rescale)",
+                      s_Label, p_Value, s_Plan.target, s_Amounts->base, *s_Amounts->written, m_DisplayBonus);
+
             return s_Plan.target;
         }
     }
@@ -1979,7 +2228,7 @@ std::optional<int32_t> MercesPayouts::DisplayPin(ZEntityType** p_Poll, const ZOb
 // looked at again (its instance's values are set by now); a copy holding the
 // vanilla amount is written (late: a card may already show what the poll
 // sent), so a later poll or read gets the scaled amount. Game thread.
-void MercesPayouts::CheckDisplayEntries(const char* p_Moment) {
+void MercesPayouts::CheckDisplayEntries(const char* p_Moment, bool p_Repair) {
     std::lock_guard s_Lock(m_DisplayMutex);
 
     if (m_DisplayEntries.empty())
@@ -1994,6 +2243,7 @@ void MercesPayouts::CheckDisplayEntries(const char* p_Moment) {
     size_t s_Late = 0;
     size_t s_Other = 0;
     size_t s_Unnamed = 0;
+    size_t s_Unused = 0;
     size_t s_Lines = 0;
 
     for (DisplayEntry& s_Entry : m_DisplayEntries) {
@@ -2012,6 +2262,11 @@ void MercesPayouts::CheckDisplayEntries(const char* p_Moment) {
         std::string s_Why;
         const std::optional<DisplayAmounts> s_Amounts = DisplayAmountsOf(s_Entry, s_Now.value, &s_Why);
 
+        if (s_Entry.objective && fr::IsUnusedPrestigeObjective(*s_Entry.objective)) {
+            ++s_Unused;
+            continue;
+        }
+
         if (!s_Amounts) {
             ++s_Unnamed;
             continue;
@@ -2027,7 +2282,7 @@ void MercesPayouts::CheckDisplayEntries(const char* p_Moment) {
         const fr::DisplayPlan s_Plan =
             fr::PlanDisplayWrite(s_Now.value, s_Amounts->base, *s_Amounts->written, m_DisplayBonus, s_Entry.lastWrite);
 
-        if (s_Plan.action == fr::DisplayAction::Write && Writes()) {
+        if (s_Plan.action == fr::DisplayAction::Write && Writes() && p_Repair) {
             SetValueArgs s_Args {s_Entry.copy, s_Plan.target, false};
 
             if (!SafeSetValue(&s_Args) && s_Args.ok) {
@@ -2047,18 +2302,23 @@ void MercesPayouts::CheckDisplayEntries(const char* p_Moment) {
         ++s_Other;
 
         if (++s_Lines <= kMaxDisplayCheckLines)
-            LogTo(
-                fr::LogTopic::Money,
-                "merces prestige wall check {}: entry {:016x} (objective {}) copy holds {}, its table entry shows {}: "
-                "MISMATCH ({})",
-                p_Moment, s_Entry.ownerId, *s_Entry.objective, s_Now.value, s_Shows,
-                fr::DisplayActionName(s_Plan.action));
+            LogTo(fr::LogTopic::Money,
+                  "merces prestige wall check {}: entry {:016x} (objective {}) poll {} copy holds {} (last write {}), "
+                  "its "
+                  "table entry shows {}: MISMATCH ({}{})",
+                  p_Moment, s_Entry.ownerId, *s_Entry.objective, static_cast<const void*>(s_Entry.poll), s_Now.value,
+                  s_Entry.lastWrite ? fmt::format("{}", *s_Entry.lastWrite) : std::string("none"), s_Shows,
+                  fr::DisplayActionName(s_Plan.action),
+                  s_Plan.action == fr::DisplayAction::Write ? "; read only, not written" : "");
     }
 
     LogTo(fr::LogTopic::Money,
           "merces prestige wall check {}: {} entries: {} copies show what their table entry shows, {} written late, "
-          "{} mismatches, {} not named or without a written table entry; display poll signals so far: {}",
-          p_Moment, m_DisplayEntries.size(), s_Ok, s_Late, s_Other, s_Unnamed, s_Counts.empty() ? "none" : s_Counts);
+          "{} mismatches, {} not named or without a written table entry, {} skipped as unused by the game; display "
+          "poll signals so far: {} ({} in all{})",
+          p_Moment, m_DisplayEntries.size(), s_Ok, s_Late, s_Other, s_Unnamed, s_Unused,
+          s_Counts.empty() ? "none" : s_Counts, m_DisplaySignals,
+          m_DisplayRescaled ? fmt::format(", {} since the rescale", m_DisplaySignalsSinceRescale) : std::string());
 }
 
 void MercesPayouts::OnOutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) noexcept {
