@@ -2,7 +2,7 @@
 
 #include "support/FullVariantTestUtil.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "MoverTable.h"
 #include "SceneAlias.h"
 #include "TargetPool.h"
@@ -1160,7 +1160,7 @@ TEST_CASE("Mover table: the full Landslide's rows, keyed by _scene_mamba as the 
         CHECK_FALSE(bingo->contains(repo));
 
     // Its never-targets (Marco Abiatti) are never rows.
-    for (const fr::LandslideNeverTarget& target : fr::LandslideFull().neverTargets) {
+    for (const fr::NeverTarget& target : fr::LandslideFull().neverTargets) {
         CAPTURE(target.name);
         CHECK_FALSE(tiers->contains(*fr::ParseGuid(target.repo)));
     }
@@ -1185,7 +1185,7 @@ TEST_CASE("Mover table: the full Author uses mild Sapienza's rows until it has i
     REQUIRE(rows.has_value());
 
     // Its never-target (Craig Black) is never a row of the table it uses.
-    for (const fr::LandslideNeverTarget& target : fr::test::Full("author").neverTargets) {
+    for (const fr::NeverTarget& target : fr::test::Full("author").neverTargets) {
         CAPTURE(target.name);
         CHECK_FALSE(rows->contains(*fr::ParseGuid(target.repo)));
     }
@@ -1209,7 +1209,7 @@ TEST_CASE("Mover table: the full Icon uses only its own scene's rows (the census
 
     // Its never-targets (Dino Bosco, Sophia Wilde) are never rows of its scene.
     if (const auto rows = fr::SceneMovers(alias.actual)) {
-        for (const fr::LandslideNeverTarget& target : fr::test::Full("icon").neverTargets) {
+        for (const fr::NeverTarget& target : fr::test::Full("icon").neverTargets) {
             CAPTURE(target.name);
             CHECK_FALSE(rows->contains(*fr::ParseGuid(target.repo)));
         }
@@ -1233,7 +1233,7 @@ TEST_CASE("Mover table: the full Bad Boy's rows are its own, apart from the full
     REQUIRE(rows);
     CHECK_FALSE(rows->empty());
     // Never targets under the full Bad Boy (The Icon's two and Argus) are never its rows.
-    for (const fr::LandslideNeverTarget& target : fr::test::Full("badboy").neverTargets) {
+    for (const fr::NeverTarget& target : fr::test::Full("badboy").neverTargets) {
         CAPTURE(target.name);
         CHECK_FALSE(rows->contains(*fr::ParseGuid(target.repo)));
     }

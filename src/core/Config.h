@@ -5,7 +5,7 @@
 #include "CrateItems.h"
 #include "Dials.h"
 #include "Footsteps.h"
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
 #include "Variants.h"
@@ -36,7 +36,7 @@ struct Config {
     bool guardWeapons = true;
     // Official map variant bricks in Freelancer missions, independent of Mode.
     bool variants = true;
-    // The full map variants (core/LandslideFull.h): their packages are built
+    // The full map variants (core/FullVariant.h): their packages are built
     // from the game's files at game start (full_map_variants). A pick always
     // loads the full version (the normal map when its checks fail). Off: the
     // mod removes its packages and never picks them; one its game files can't

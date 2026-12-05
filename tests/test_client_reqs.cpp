@@ -975,8 +975,13 @@ TEST_CASE("client_reqs_repair_detection") {
 
 TEST_CASE("client_reqs_check_due") {
     CHECK(fr::ClientReqCheckDue(true, -1927756609, false, ""));
-    CHECK(fr::ClientReqCheckDue(true, -1927756609, false, "308605890"));
-    CHECK_FALSE(fr::ClientReqCheckDue(true, -1927756609, false, " -1927756609 "));
+    CHECK(fr::ClientReqCheckDue(true, -1927756609, false, "308605890 v2"));
+    CHECK_FALSE(fr::ClientReqCheckDue(true, -1927756609, false, " -1927756609 v2 "));
+    CHECK_FALSE(fr::ClientReqCheckDue(true, -1927756609, false, fr::ClientReqCheckedText(-1927756609)));
+    // Checked under the older rules (a bare seed, before the map variant blacklists): checked again.
+    CHECK(fr::ClientReqCheckDue(true, -1927756609, false, "-1927756609"));
+    CHECK(fr::ClientReqCheckedText(-1927756609) == "-1927756609 v2");
+    CHECK(fr::ClientReqCheckedText(0).empty());
     CHECK_FALSE(fr::ClientReqCheckDue(false, -1927756609, false, ""));
     CHECK_FALSE(fr::ClientReqCheckDue(true, std::nullopt, false, ""));
     CHECK_FALSE(fr::ClientReqCheckDue(true, 0, false, ""));

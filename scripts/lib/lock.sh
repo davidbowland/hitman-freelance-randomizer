@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The machine-wide lock that makes Docker builds from several checkouts or worktrees take
 # turns (several at once can run the Docker VM out of memory). Sourced by locked.sh,
-# docker.sh and build-landslide-pkg.sh.
+# docker.sh and build-variant-pkg.sh.
 #
 # The lock is a symlink whose target is the owner's PID, so taking it and recording the
 # owner are one atomic step; a lock whose owner has exited is broken. Other HITMAN mod repos

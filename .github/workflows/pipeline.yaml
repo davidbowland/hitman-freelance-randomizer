@@ -4,7 +4,7 @@ name: Pipeline
 # manifest (manifest.json, which the mod's updater reads) as artifacts.
 # A push to main also releases: it publishes the version CMakeLists.txt sets as a GitHub
 # Release (tag v<version>), then bumps the minor version for the next one.
-# The DLL carries only the full map variants' recipes (src/mod/LandslideRecipes.inc) and
+# The DLL carries only the full map variants' recipes (src/mod/VariantRecipes.inc) and
 # builds their packages from the player's game files at game start.
 on: push
 

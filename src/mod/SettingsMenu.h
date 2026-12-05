@@ -9,7 +9,7 @@
 // the mod re-reads the ini at the next scene load (TakeChanged).
 
 #include "Debounce.h"
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "SettingsTable.h"
 
 #include <array>

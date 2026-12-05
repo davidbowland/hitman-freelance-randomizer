@@ -114,7 +114,7 @@ constexpr std::array<uint64_t, 5> kShogiExits {
 // The other variants that delete the exit sequences Freelancer's exits start, with the exits themselves kept: a
 // brick's delete takes the deleted entity's subtree in its own brick, not another brick's entities parented under it
 // (Lust deletes scenario_fox's "Exit locations", the logical parent of override_meyer's eight exits, and the exit
-// walk still finds all eight). From tools/landslide/variant_audit.py's exit-seq findings; the exits these variants leave unusable are switched off instead
+// walk still finds all eight). From tools/variants/variant_audit.py's exit-seq findings; the exits these variants leave unusable are switched off instead
 // (kSwitchOffs), so only the usable ones are listed.
 constexpr std::array<uint64_t, 3> kMeyerExits {
     0x6EA77A30C4C7828Aull, // Water Tower Road_Bike Evergreen (Exit_Road_Bike)
@@ -154,7 +154,7 @@ constexpr std::array<uint64_t, 2> kGuruBricks {
 };
 
 // The other variants' bricks (as Variants.cpp's VariantBrick rids), each with the Freelancer exits it leaves
-// unusable (tools/landslide/variant_audit.py).
+// unusable (tools/variants/variant_audit.py).
 constexpr std::array<uint64_t, 1> kBelliniBricks {0x002DAF48CF0FD7E6ull}; // hokkaido/scenario_bellini (The Reflection)
 constexpr std::array<uint64_t, 1> kSmoothsnakeBricks {
     0x00E56CA467419D97ull};                                             // ancestral/scenario_smoothsnake (Garden Show)

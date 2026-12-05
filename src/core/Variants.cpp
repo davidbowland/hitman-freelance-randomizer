@@ -1,5 +1,5 @@
 #include "Variants.h"
-#include "LandslideFull.h" // FullVariant, NeverTargetRepos
+#include "FullVariant.h" // FullVariant, NeverTargetRepos
 
 #include "Rng.h"
 #include "Scene.h"
@@ -15,7 +15,7 @@ namespace {
 
 // Scene resources as the Freelancer contracts name them (Peacock
 // contractdata/SNUG, Metadata.ScenePath). Each option applies to both scenes
-// of its map, except the ones with a full version (LandslideFull.h: The
+// of its map, except the ones with a full version (FullVariant.h: The
 // Author, Landslide, The Icon, The Bad Boy, Patient Zero, Marrakesh's night,
 // The Entertainer, The Mutiny), which only the mild scene offers: the full version is
 // made for the mild contract, and there is no lighting-only version for the
@@ -518,7 +518,7 @@ const VariantBrick kMissionGrogBrick {"mission_grog", "assembly:/_pro/scenes/mis
 // Dead by Punch", elusive_skittlebomb's "DianaSpeak ID Jimmy Chen",
 // elusive_goldendoublet's "Is Jamison Alive"); "the target" where no log has
 // seen it yet. Options without such a list: lighting only, the full versions
-// (their never-targets are in core/LandslideFull.h) and the escalations
+// (their never-targets are in core/FullVariant.h) and the escalations
 // (their targets change by level).
 // The Source in full: the bricks scene_zika lists beyond Freelancer Bangkok
 // (mission_tiger is already there), in its order. mission_zika brings the
@@ -531,7 +531,7 @@ const VariantOption kTheSource {"the_source",
                                 true,
                                 {"010e451b-99de-4a73-a6df-520158636654",   // Oybek Nabazov
                                  "893ecd0c-9a13-42a6-b3f5-72c6059d4b16"}}; // Sister Yulduz
-// The options with a full version (core/LandslideFull.h: Patient Zero, The
+// The options with a full version (core/FullVariant.h: Patient Zero, The
 // Author, Landslide, The Icon, The Bad Boy, Marrakesh's night, The
 // Entertainer, The Mutiny) are offered on their mild map only, and a pick always loads
 // the full version (the normal map when its checks fail): their bricks are
@@ -594,7 +594,7 @@ const VariantOption kLightingCopperhead {
 // The Bad Boy (Bartholomew Argus on The Icon's set, an elusive target
 // mission): its scene is The Icon's (the same bricks); the full version is
 // the full Icon with his own brick (mission_caipirinha) appended
-// (core/LandslideFull.h). Added last on Sapienza, so the other options roll
+// (core/FullVariant.h). Added last on Sapienza, so the other options roll
 // as before.
 const VariantOption kTheBadBoy {"the_bad_boy", {&kTodSummerNightClearBrick, &kLightingCopperheadBrick}, 10, false};
 // Holiday Hoarders is _scene_paris (all inside Freelancer Paris) plus this one
@@ -771,11 +771,11 @@ const VariantOption kTheExtractor {
     "the_extractor", {&kMissionGinfizzBrick}, 10, true, {"756f6462-9c1f-460e-bbf4-331f2916508a"}}; // the target
 // Removed: Marrakesh at night alone (marrakesh_night, the night level without
 // The Entertainer). Its full version, the full Marrakesh night, stays as the
-// full Entertainer's base (core/LandslideFull.h).
+// full Entertainer's base (core/FullVariant.h).
 // The Entertainer (an elusive target mission on the night level, _scene_python,
 // A House Built on Sand's base, which loads Marrakesh's own night time of
 // day): the full version is the full Marrakesh night with his own brick
-// (mission_marrakesh_maitai) appended (core/LandslideFull.h). Added last on
+// (mission_marrakesh_maitai) appended (core/FullVariant.h). Added last on
 // Marrakesh, so the other options roll as before. The Brothers, the other elusive target mission
 // on the night level, cannot be added: chunk25patch1 deletes its brick
 // (mission_marrakesh_negroni) and its outfits from the game.
@@ -885,11 +885,11 @@ const VariantOption kEmbraceOfTheSerpent {"embrace_of_the_serpent",
 // Never targets: MIAMI/ASILVERTONGUE.
 const VariantOption kASilverTongue {
     "a_silver_tongue", {&kScenarioCottonmouthBrick}, 40, true, {"466b652d-cea0-47eb-823a-2aba9f67b5ad"}}; // the target
-// Gluttony has a full version that appends (LandslideFull.h, GluttonyFull):
+// Gluttony has a full version that appends (FullVariant.h, GluttonyFull):
 // after scenario_azalea, the package's fr_gluttony deletes the props of the
 // set and of Freelancer's Chongqing that would stand in each other; a pick
 // plays the normal map when its checks fail. So do nine more (their spot
-// fixes, LandslideFull.h: reflection, revolutionary, embrace_of_the_serpent,
+// fixes, FullVariant.h: reflection, revolutionary, embrace_of_the_serpent,
 // garden_show, sloth, illusions_of_grandeur, the_undying,
 // the_undying_returns, the_banker): after the option's bricks, the package's
 // fr_<option> moves or re-points the territory spots the option spoils.
@@ -1287,6 +1287,32 @@ VariantChances AvailableVariantChances(const VariantMap& map, const VariantChanc
             SetChance(out, *option, 0);
     }
     return out;
+}
+
+VariantPlan PlanAvailableVariant(const VariantMap& map, int32_t seed, std::string_view scene,
+                                 const VariantChances& chances, std::span<const std::string> bricks,
+                                 std::string_view force, const FullVariantAvailable& available,
+                                 bool* forceUnavailable) {
+    bool unavailable = false;
+    if (const VariantOption* forced = FindVariantOption(force); forced && VariantUnavailable(*forced, map, available)) {
+        unavailable = true;
+        force = {};
+    }
+    if (forceUnavailable)
+        *forceUnavailable = unavailable;
+    return PlanVariant(map, seed, scene, AvailableVariantChances(map, chances, available), bricks, force);
+}
+
+const VariantMap* FindMildVariantMap(std::string_view code) {
+    if (code.empty())
+        return nullptr;
+    const std::string ending = "_mild_" + ToLower(code) + ".entity";
+    for (const VariantMap& map : Maps()) {
+        const std::string scene = ToLower(map.scene);
+        if (scene.size() >= ending.size() && scene.compare(scene.size() - ending.size(), ending.size(), ending) == 0)
+            return &map;
+    }
+    return nullptr;
 }
 
 VariantAppend ResolveVariantAppend(const VariantPlan& plan, const VariantBrickCheck& check) {

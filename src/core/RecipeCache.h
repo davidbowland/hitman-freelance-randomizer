@@ -3,7 +3,7 @@
 // The packages' cache (freelancerrandomizer-packages.txt next to the DLL): one
 // line per partition saying what the last start installed and from which
 // sources, so a start with nothing changed decodes no source and builds no
-// package (src/mod/LandslidePackage.h).
+// package (src/mod/VariantPackage.h).
 
 #include "Recipe.h"
 
@@ -85,7 +85,7 @@ std::vector<PackageCacheLine> ParsePackageCache(std::string_view p_Text);
 // A partition's id: the 16 hex digits of its installed package's hash, or "empty".
 std::string PartitionIdText(const std::optional<uint64_t>& p_PackageHash);
 
-// The build a full variant's crash sentinel names (fr::LandslideBuildId of
+// The build a full variant's crash sentinel names (fr::PackageBuildId of
 // its PartitionIdText): the mod's version and the hash of the variant's own
 // entries in its installed package (empty: none installed), so another
 // variant's package changing leaves it as it is.

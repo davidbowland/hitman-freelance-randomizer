@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "Recipe.h"
 #include "RecipeCache.h"
 #include "Rng.h"
@@ -178,7 +178,7 @@ TEST_CASE("variant_build_id_names_its_own_entries") {
     const std::string s_Id = fr::VariantBuildId("1.0.0", 0xABull);
     const std::string_view s_Text = "00000000000000AB";
     CHECK(s_Id ==
-          fr::LandslideBuildId("1.0.0", std::span(reinterpret_cast<const uint8_t*>(s_Text.data()), s_Text.size())));
+          fr::PackageBuildId("1.0.0", std::span(reinterpret_cast<const uint8_t*>(s_Text.data()), s_Text.size())));
     CHECK(fr::VariantBuildId("1.0.0", 0xABull) == s_Id);
     CHECK(fr::VariantBuildId("1.0.0", 0xACull) != s_Id);
     CHECK(fr::VariantBuildId("1.0.0", std::nullopt) != s_Id);

@@ -330,7 +330,7 @@ bool ClientReqShuffle::CheckDue() const {
 }
 
 void ClientReqShuffle::MarkChecked(int32_t p_Seed) {
-    m_CheckedText = p_Seed ? fmt::format("{}", p_Seed) : std::string();
+    m_CheckedText = fr::ClientReqCheckedText(p_Seed);
 
     if (m_PersistChecked)
         m_PersistChecked(p_Seed);
@@ -743,11 +743,14 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: picks held for {} ms; planning",
                   s_Seed, fr::kClientReqSettleMs);
             m_CampaignSeed = s_Seed;
-            const ApplyOutcome s_Outcome = Apply(s_Seed, ApplyKind::Pick);
-            Finish(m_On ? "picks replaced or kept, see above" : "picks logged", m_On);
 
+            // First: the pick adopts the campaign's own seed, which its missions roll their map variants with
+            // (the plan predicts them).
             if (m_OnPicked)
                 m_OnPicked(s_Seed);
+
+            const ApplyOutcome s_Outcome = Apply(s_Seed, ApplyKind::Pick);
+            Finish(m_On ? "picks replaced or kept, see above" : "picks logged", m_On);
 
             if (!m_On)
                 return;
@@ -879,7 +882,8 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
     m_CheckedThisVisit = true;
     LogTo(fr::LogTopic::CommonObjectives,
           "client reqs: campaign seed {}: checking the campaign's locations for ids the rules never allow (not client "
-          "requirements, or in client_reqs_exclude)",
+          "requirements, in client_reqs_exclude, or blacklisted for the destination, a predicted map variant's "
+          "included)",
           s_Seed);
     ClearPins();
     const ApplyOutcome s_Outcome = Apply(s_Seed, ApplyKind::Repair);
@@ -887,8 +891,8 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
     if (s_Outcome.complete) {
         MarkChecked(s_Seed);
         LogTo(fr::LogTopic::CommonObjectives,
-              "client reqs: campaign seed {}: check done; client_reqs_checked = {} (not checked again)", s_Seed,
-              s_Seed);
+              "client reqs: campaign seed {}: check done; client_reqs_checked = \"{}\" (not checked again)", s_Seed,
+              fr::ClientReqCheckedText(s_Seed));
     }
     else {
         LogTo(fr::LogTopic::CommonObjectives,
@@ -1400,6 +1404,39 @@ bool ClientReqShuffle::ReadSlots(std::vector<int32_t>& p_Flat, std::string& p_Wh
     return true;
 }
 
+std::vector<fr::ClientReqDef> ClientReqShuffle::VariantDefs(const std::vector<fr::ClientReqSite>& p_Sites,
+                                                            bool& p_Unsettled) {
+    p_Unsettled = false;
+
+    if (!m_VariantContext)
+        return m_Watch->defs;
+
+    const fr::ClientReqVariantContext s_Context = m_VariantContext();
+    const fr::ClientReqVariantPrediction s_Prediction = fr::PredictClientReqVariants(p_Sites, s_Context);
+    const std::string s_SeedText =
+        s_Context.seed ? fmt::format("variant seed {}{}", *s_Context.seed, s_Context.settled ? "" : ", not settled")
+                       : std::string("variant seed unknown");
+
+    for (const fr::ClientReqVariantExclusion& s_Exclusion : s_Prediction.exclusions)
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} ({}, {})", fr::DescribeVariantExclusion(s_Exclusion),
+              s_Exclusion.key, s_SeedText);
+
+    for (const std::string& s_Key : s_Prediction.unsettled)
+        LogTo(fr::LogTopic::CommonObjectives,
+              "client reqs: {}: its map can roll a variant without cameras or recorder, and the seed its missions roll "
+              "with is not the campaign's own yet ({}); the campaign is checked again at a later safehouse visit",
+              s_Key, s_SeedText);
+
+    if (s_Prediction.exclusions.empty() && s_Prediction.unsettled.empty())
+        LogTo(fr::LogTopic::CommonObjectives,
+              "client reqs: map variants: no campaign location is predicted a variant without cameras or recorder "
+              "({}{})",
+              s_SeedText, s_Context.variantsOn ? "" : ", map variants off");
+
+    p_Unsettled = !s_Prediction.unsettled.empty();
+    return fr::WithVariantExclusions(m_Watch->defs, s_Prediction.exclusions);
+}
+
 ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind p_Kind) {
     const auto s_Start = std::chrono::steady_clock::now();
     Watch& s_Watch = *m_Watch;
@@ -1484,13 +1521,17 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             "was NOT previewed",
             s_Watch.type.how, fr::ClientReqCampaignKey(std::nullopt));
 
+    // The definitions with the campaign's predicted map variants' blacklists.
+    bool s_Unsettled = false;
+    const std::vector<fr::ClientReqDef> s_Defs = VariantDefs(s_Sites, s_Unsettled);
+
     // What to plan: every campaign location, or for a repair only those
     // holding an id the rules never allow.
     std::vector<fr::ClientReqSite> s_PlanSites;
     std::vector<size_t> s_PlanLocation; // index into s_Sites
 
     if (p_Kind == ApplyKind::Repair) {
-        for (const size_t s_Index : fr::ClientReqSitesToRepair(s_Sites, m_Exclude)) {
+        for (const size_t s_Index : fr::ClientReqSitesToRepair(s_Sites, m_Exclude, s_Defs)) {
             s_PlanSites.push_back(s_Sites[s_Index]);
             s_PlanLocation.push_back(s_Index);
         }
@@ -1507,7 +1548,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     }
 
     const fr::ClientReqCampaignPlan s_Campaign =
-        fr::PlanClientReqTypeCampaign(p_Seed, s_Watch.defs, s_PlanSites, BaseOptions(), s_Watch.type.name);
+        fr::PlanClientReqTypeCampaign(p_Seed, s_Defs, s_PlanSites, BaseOptions(), s_Watch.type.name);
     const std::vector<fr::ClientReqPlan>& s_Plans = s_Campaign.plans;
 
     for (const int32_t s_Id : s_Campaign.blocked)
@@ -1661,9 +1702,10 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         s_After.push_back(std::move(s_Site));
     }
 
-    const std::vector<size_t> s_Invalid = fr::ClientReqSitesToRepair(s_After, m_Exclude);
-    // Nothing read (every slot 0) proves nothing.
-    s_Outcome.complete = m_On && s_SlotsComplete && s_Invalid.empty() && !s_Sites.empty();
+    const std::vector<size_t> s_Invalid = fr::ClientReqSitesToRepair(s_After, m_Exclude, s_Defs);
+    // Nothing read (every slot 0) proves nothing; a map variant prediction
+    // that may still change is made again at a later visit.
+    s_Outcome.complete = m_On && s_SlotsComplete && s_Invalid.empty() && !s_Sites.empty() && !s_Unsettled;
 
     for (const size_t s_Index : s_Invalid)
         LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} still holds an id the rules never allow: {}",

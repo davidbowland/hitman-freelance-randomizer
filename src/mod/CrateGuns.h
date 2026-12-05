@@ -254,6 +254,13 @@ private:
         std::array<bool, fr::kCrateGroups> picked {}; // an item was picked up from this slot of it
     };
 
+    // A supply crate (setpiece_evergreen_stash_unique) found at scene playing:
+    // an open's line names the one the stash items stand in.
+    struct SupplyCrate {
+        ZEntityType** entity = nullptr;
+        uint64_t id = 0; // its sub-entity id
+    };
+
     // How an open was seen: at the crate seed's pin (before the slots draw),
     // at a crate option activating (after the draw, before the spawns), or by
     // the frame's seed poll (late: the spawns may be done).
@@ -389,6 +396,10 @@ private:
     int32_t SeedValue() const;
 
     void BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_Seen);
+    // log_supplier_crates, at scene playing: m_SupplyCrates from the loaded bricks' own sub-entities.
+    void FindSupplyCrates(ZEntitySceneContext* p_Context);
+    // log_supplier_crates, at an open: "; supply crate entity ... at (x, y, z)" for its line (empty when off).
+    std::string OpenedCrateText();
     bool ItemsOn() const { return m_Items.on && m_SlotOptions.size() >= 3; } // crate_items plans the crates
     bool Managed() const { return ItemsOn(); }
     // Writes the branch weights for the open: crate_items' plan (p_Plan; the
@@ -465,6 +476,7 @@ private:
     int32_t m_LastSeed = 0;
     uint32_t m_Opens = 0;
     std::optional<Open> m_Open;
+    std::vector<SupplyCrate> m_SupplyCrates; // log_supplier_crates: the map's supply crates
     // The crate spot lines (probe_roles).
     bool m_CrateSpots = false;
     VariantSource m_VariantSource;

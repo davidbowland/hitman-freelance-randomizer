@@ -1,7 +1,7 @@
 #pragma once
 
 // The scene alias of a swapped load (pure logic; src/mod/SceneOf.h holds the
-// current one). The full Landslide (core/LandslideFull.h) loads
+// current one). The full Landslide (core/FullVariant.h) loads
 // _scene_mamba.entity in place of the contract's scene, mild Sapienza's
 // scene_costaltown_mild_bingo.entity; the full Author loads scene_ebola.entity and the full Icon
 // _scene_copperhead.entity (so does the full Bad Boy, with one more brick: its mover rows are tagged

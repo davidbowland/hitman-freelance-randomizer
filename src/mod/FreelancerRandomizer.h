@@ -13,7 +13,7 @@
 #include "FishingSpot.h"
 #include "GuardWeapons.h"
 #include "InvestigationFeatures.h"
-#include "LandslidePackage.h"
+#include "VariantPackage.h"
 #include "MoneyItems.h"
 #include "CrateGuns.h"
 #include "CrateLamps.h"
@@ -196,7 +196,7 @@ private:
                           ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory,
                           ZTemplateEntityBlueprintFactory* th, STemplateEntityBlueprint* pTemplateEntityBlueprint,
                           ZResourcePending& ResourcePending);
-    // Defined in LandslidePackage.cpp; added only when a full variants' package was installed.
+    // Defined in VariantPackage.cpp; added only when a full variants' package was installed.
     DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
                           IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
                           IPackageManager::EPartitionType type, int32_t patchLevel);
@@ -420,7 +420,7 @@ private:
     ProRepository m_Repo;
 
     GuardWeapons m_GuardWeapons {m_Repo};        // guard weapon swap (guard_weapons)
-    LandslidePackage m_LandslidePackage;         // the full variants' packages and checks
+    VariantPackage m_VariantPackage;             // the full variants' packages and checks
     Variants m_Variants;                         // official map variants (variants)
     MercesPayouts m_Merces;                      // payout table: random scale (payouts)
     SafeSpotLog m_SafeSpots;                     // where each safe can appear and which one did (log_safe_spots)

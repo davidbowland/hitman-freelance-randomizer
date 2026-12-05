@@ -275,7 +275,7 @@ size_t ExitsLeft(std::span<const uint64_t> loaded, std::span<const uint64_t> exi
 }
 
 // Each map's Freelancer exits (the exit_evergreen_* instances of its override brick; the mod's exit walk, or
-// tools/landslide/variant_audit.py).
+// tools/variants/variant_audit.py).
 constexpr uint64_t kShogi[] = {0x88C6DBAC409FFE6Aull, 0x1464774A68528B34ull, 0xA64BA5D053FD8C7Eull,
                                0x26B240F303F218F7ull, 0x55BD6CCDAD588E93ull};
 constexpr uint64_t kBridge[] = {0xF1A9EF80B4754D59ull, 0x0D527460820C4056ull, 0x611EEFD9E524DC7Eull,

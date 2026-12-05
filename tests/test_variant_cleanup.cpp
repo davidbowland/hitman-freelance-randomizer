@@ -3,7 +3,7 @@
 #include "support/VariantTestUtil.h"
 
 #include "Guid.h"
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "VariantCleanup.h"
 #include "Variants.h"
 

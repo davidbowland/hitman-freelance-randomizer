@@ -3,7 +3,7 @@
 # Docker image (native Linux compiler, not clang-cl), building the image if needed.
 # FR_SANITIZE=address,undefined or FR_SANITIZE=thread builds them with those sanitizers, in
 # build-host-asan or build-host-tsan. FR_RECIPE_E2E=<folder in the repository, relative to it> runs the
-# end-to-end recipe check on real game files (tests/test_landslide_recipes.cpp says what the folder holds).
+# end-to-end recipe check on real game files (tests/test_variant_recipes.cpp says what the folder holds).
 # Extra arguments are passed to the doctest runner.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -86,7 +86,7 @@ std::optional<uint32_t> BlendStartPoolSize(std::string_view sceneKey);
 // --- the vanilla starts open under a map variant ----------------------------------------------------------------
 
 // A vanilla start's spawn an appended map variant deletes (by the option and the herospawn instance's entity id),
-// from tools/landslide/variant_audit.py's "Starts of Freelancer's scene the option deletes" (build-variants/audit).
+// from tools/variants/variant_audit.py's "Starts of Freelancer's scene the option deletes" (build-variants/audit).
 struct VariantDeletedStart {
     std::string_view option;   // "snow_festival"
     std::string_view sceneKey; // "snowcrane"

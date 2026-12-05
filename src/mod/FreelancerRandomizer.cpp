@@ -244,7 +244,7 @@ void StatusNone(const char* p_Text) {
 }
 
 // The map variant options that can't come up this session, and why (a full version of theirs can't be picked).
-SettingsMenu::UnavailableOptions UnavailableVariantOptions(const LandslidePackage& p_Package) {
+SettingsMenu::UnavailableOptions UnavailableVariantOptions(const VariantPackage& p_Package) {
     SettingsMenu::UnavailableOptions s_Out;
 
     for (const fr::VariantOption* s_Option : fr::AllVariantOptions()) {
@@ -447,8 +447,8 @@ void FreelancerRandomizer::Init() {
             m_Config.fullMapVariants = LoadBool("full_map_variants", true);
 
             if (!m_Config.fullMapVariants) {
-                m_LandslidePackage.Install(kVersion, false);
-                m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_LandslidePackage));
+                m_VariantPackage.Install(kVersion, false);
+                m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
             }
 
             Log("FreelancerRandomizer {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true "
@@ -470,19 +470,19 @@ void FreelancerRandomizer::Init() {
                   [&] { InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate); });
         // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
         // load is watched, so with Full map variants off no exception handler is added.
-        load_fault::Install(LandslidePackage::BuiltIn() && m_Config.fullMapVariants);
+        load_fault::Install(VariantPackage::BuiltIn() && m_Config.fullMapVariants);
         PublishSettings();
         ResumeClientReqs();
 
         // The full variants' packages: built from the game's files and written (or, with Full map variants off,
         // removed) before the game creates its partitions; the partition detour only when one is installed. What
         // can't come up is fixed for the session from here on.
-        m_Variants.SetLandslidePackage(&m_LandslidePackage);
+        m_Variants.SetVariantPackage(&m_VariantPackage);
         m_Variants.SetRepository(&m_Repo);
-        m_LandslidePackage.Install(kVersion, m_Config.fullMapVariants);
-        m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_LandslidePackage));
+        m_VariantPackage.Install(kVersion, m_Config.fullMapVariants);
+        m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
 
-        if (m_LandslidePackage.Installed()) {
+        if (m_VariantPackage.Installed()) {
             Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->AddDetour(
                 this, &FreelancerRandomizer::IPackageManager_SPartitionInfo_SPartitionInfo);
             Log("detour added (the full map variants' packages): IPackageManager_SPartitionInfo_SPartitionInfo");
@@ -1725,10 +1725,12 @@ void FreelancerRandomizer::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32
     m_SeedAlias = fr::SeedAlias {s_Generated, p_Seed};
 
     if (HasSetting(kCampaign, "client_reqs_checked") &&
-        Trim(GetSetting(kCampaign, "client_reqs_checked", "").ToStringView()) == fmt::format("{}", s_Generated)) {
-        SetSettingInt(kCampaign, "client_reqs_checked", p_Seed);
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: client_reqs_checked {} now reads {} (the same campaign)",
-              s_Generated, p_Seed);
+        Trim(GetSetting(kCampaign, "client_reqs_checked", "").ToStringView()) ==
+            fr::ClientReqCheckedText(s_Generated)) {
+        SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(p_Seed));
+        LogTo(fr::LogTopic::CommonObjectives,
+              "client reqs: client_reqs_checked \"{}\" now reads \"{}\" (the same campaign)",
+              fr::ClientReqCheckedText(s_Generated), fr::ClientReqCheckedText(p_Seed));
     }
 
     m_Prestige.RekeyCampaign(s_Generated, p_Seed);
@@ -1774,9 +1776,27 @@ void FreelancerRandomizer::ResumeClientReqs() {
                              // campaign's own seed is adopted, that is what the next session reads.
                              [this](int32_t p_Seed) {
                                  const int32_t s_Seed = fr::ApplySeedAlias(p_Seed, m_SeedAlias);
-                                 SetSetting(kCampaign, "client_reqs_checked",
-                                            s_Seed ? fmt::format("{}", s_Seed) : std::string());
+                                 SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(s_Seed));
                              });
+    // What the campaign's missions roll their map variants with (Variants::LoadScene), so the plan leaves out
+    // requirements a predicted variant can't support (fr::PredictClientReqVariants).
+    m_ClientReqs.SetVariantContext([this] {
+        fr::ClientReqVariantContext s_Context;
+        s_Context.variantsOn = m_Config.variants;
+        // A mission's LoadScene resolves its seed before the live seed entity exists: generated > persisted.
+        const fr::SeedResolution s_Seed = fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed());
+
+        if (s_Seed.source != fr::SeedSource::Fallback)
+            s_Context.seed = s_Seed.seed;
+
+        // Settled: the campaign's own mission seed (adopted at the pick or at a mission's live read, and bound
+        // to the weapon rarities' campaign then), not a generated seed the first live read replaces.
+        s_Context.settled = s_Seed.source == fr::SeedSource::Persisted && m_Rarity.live == s_Seed.seed;
+        s_Context.chances = m_Config.variantChances;
+        s_Context.force = m_Config.variantForce;
+        s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
+        return s_Context;
+    });
 
     if (!HasSetting(kCampaign, "client_reqs_pending"))
         return;
@@ -3376,7 +3396,7 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
             const auto s_AnyIs = [&](fr::FullAvailability p_Why) {
                 return std::any_of(
                     fr::FullVariants().begin(), fr::FullVariants().end(), [&](const fr::FullVariant* p_Full) {
-                        return !p_Full->option.empty() && m_LandslidePackage.Availability(*p_Full) == p_Why;
+                        return !p_Full->option.empty() && m_VariantPackage.Availability(*p_Full) == p_Why;
                     });
             };
 
@@ -3395,7 +3415,7 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
             // A full variant turned off by a load that did not finish: one tap
             // tries it again at its next load.
             for (const fr::FullVariant* s_Full : fr::FullVariants()) {
-                if (!m_LandslidePackage.TurnedOff(*s_Full))
+                if (!m_VariantPackage.TurnedOff(*s_Full))
                     continue;
 
                 ImGui::PushID(s_Full->key.data(), s_Full->key.data() + s_Full->key.size());
@@ -3406,7 +3426,7 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
                 const std::string s_Label = fmt::format(ICON_MD_REPLAY " Try {} again", s_Full->display);
 
                 if (ImGui::Button(s_Label.c_str()) && m_RearmDebounce.Accept(ImGui::GetTime()))
-                    m_LandslidePackage.Rearm(*s_Full);
+                    m_VariantPackage.Rearm(*s_Full);
 
                 ImGui::PopID();
                 ImGui::Separator();

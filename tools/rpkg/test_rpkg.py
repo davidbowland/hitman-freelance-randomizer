@@ -311,7 +311,7 @@ class PackageTest(unittest.TestCase):
             rpkg.main(["extract", "--dir", self.dir, "--chunks", "6", "--vanilla", "--out", out, "A3"])
 
     def test_resource_id(self):
-        # The full Gluttony's fix brick (tools/landslide/gluttony_spec.FIX_IDS), and a path's case does not matter.
+        # The full Gluttony's fix brick (tools/variants/gluttony_spec.FIX_IDS), and a path's case does not matter.
         self.assertEqual(rpkg.resource_id("[assembly:/_pro/scenes/missions/wet/fr_gluttony.brick].pc_entitytype"),
                          0x004A22FBEC6ACD93)
         self.assertEqual(rpkg.parse_hash("[ASSEMBLY:/_pro/scenes/missions/wet/scenario_azalea.brick].pc_entitytype"),

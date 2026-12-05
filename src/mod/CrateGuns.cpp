@@ -42,17 +42,20 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <limits>
 #include <map>
 #include <set>
 #include <string_view>
 
 namespace {
 
-constexpr int kMaxParentSteps = 12;          // logical parents climbed for an offer's option
-constexpr double kReportSeconds = 3.0;       // an open's report window (offers spawn ~0.1 s after the open)
-constexpr double kSpotSeconds = 1.0;         // the crate spot line (probe_roles), once the offers are placed
-constexpr double kSpotRadius = 1.5;          // m: actors and variant entities this close to a crate are listed
-constexpr size_t kSpotMax = 8;               // of each, listed per crate
+constexpr int kMaxParentSteps = 12;       // logical parents climbed for an offer's option
+constexpr double kReportSeconds = 3.0;    // an open's report window (offers spawn ~0.1 s after the open)
+constexpr double kSpotSeconds = 1.0;      // the crate spot line (probe_roles), once the offers are placed
+constexpr double kSpotRadius = 1.5;       // m: actors and variant entities this close to a crate are listed
+constexpr size_t kSpotMax = 8;            // of each, listed per crate
+constexpr double kCrateMatchMeters = 3.0; // m: an open's crate is the one this close to the stash items' spawners
+constexpr int64_t kMaxBrickSubEntities = 2'000'000; // more in one brick is a bad read: the brick is skipped
 constexpr double kCenterDelaySeconds = 0.05; // crate_items: an offered item is measured this long after it spawned
 constexpr double kCenterGiveUpSeconds = 0.9; // ... and left as it lies when still unread this long after
 // ItemBoxCenter's *p_From for a middle measured this load (not a box: fr::kCrateCenterSlackMeters).
@@ -871,6 +874,8 @@ void CrateGuns::Setup(ZEntitySceneContext* p_Context, const std::optional<std::v
           m_SeedAddress ? fmt::format("{}", m_LastSeed) : std::string("not readable (opens found by option pins)"),
           s_Problems.empty() ? std::string() : fmt::format("; {}", s_Problems),
           m_Items.on ? "; crate_items plans the crates (no gun roll here)" : "");
+
+    FindSupplyCrates(p_Context);
 
     if (Wide()) {
         MapSlots();
@@ -2121,8 +2126,8 @@ void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_See
 
     m_Open = std::move(s_Open);
     m_Window.store(true, std::memory_order_release);
-    LogTo(fr::LogTopic::SupplierCrates, "{}: crate open #{} (crate seed {}, seen by {})", kTag, m_Open->index + 1,
-          p_SeedValue, p_Via);
+    LogTo(fr::LogTopic::SupplierCrates, "{}: crate open #{} (crate seed {}, seen by {}){}", kTag, m_Open->index + 1,
+          p_SeedValue, p_Via, OpenedCrateText());
 
     if (!Managed()) {
         // Crate guns: written again in any case: the branch pick follows the seed. A hit that finds every firearm
@@ -2142,6 +2147,118 @@ void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_See
 
     const Crate& s_Crate = m_Crates[*m_Open->crate];
     WriteBranch(m_Open->index, p_Via, s_Crate.plan ? &*s_Crate.plan : nullptr, OneItemHeldElsewhere(*m_Open->crate));
+}
+
+// Under m_Mutex, at scene playing (log_supplier_crates): one pass over each
+// loaded brick's own sub-entities, as CrateLamps::Find: the supply crate
+// template's instances, with their sub-entity ids.
+void CrateGuns::FindSupplyCrates(ZEntitySceneContext* p_Context) {
+    m_SupplyCrates.clear();
+
+    if (!fr::LogTopicOn(fr::LogTopic::SupplierCrates))
+        return;
+
+    const auto& s_Bricks = p_Context->m_aLoadedBricks;
+    size_t s_Faults = 0;
+    size_t s_Skipped = 0;
+    std::string s_Class;
+
+    for (size_t b = 0; b < s_Bricks.size(); ++b) {
+        ZEntityType** s_Root = s_Bricks[b].m_EntityRef.m_pObj;
+        ZEntityBlueprintFactoryBase* s_Factory = nullptr;
+        int64_t s_Count = 0;
+
+        if (!s_Root || ReadOwnBlueprintFactory(s_Root, &s_Factory) || !s_Factory ||
+            ReadSubEntityCount(s_Factory, &s_Count) || s_Count < 0 || s_Count > kMaxBrickSubEntities) {
+            ++s_Skipped;
+            continue;
+        }
+
+        for (int i = 0; i < s_Count; ++i) {
+            ZEntityType** s_Sub = nullptr;
+            ZEntityBlueprintFactoryBase* s_SubFactory = nullptr;
+            uint64_t s_Rid = 0;
+
+            if (ReadSubEntityAt(s_Factory, s_Root, i, &s_Sub, &s_SubFactory) || ReadFactoryRid(s_SubFactory, &s_Rid)) {
+                ++s_Faults;
+                continue;
+            }
+
+            const fr::LootTemplate* s_Template = fr::FindLootTemplate(s_Rid);
+
+            if (!s_Sub || !s_Template || s_Template->kind != fr::LootKind::Stash)
+                continue;
+
+            SupplyCrate s_Crate;
+            s_Crate.entity = s_Sub;
+
+            if (ReadEntityClassName(s_Sub, s_Class, &s_Crate.id))
+                ++s_Faults;
+
+            m_SupplyCrates.push_back(s_Crate);
+        }
+    }
+
+    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: {} supply crates found (an open names its crate){}{}", kTag,
+          ShortSceneName(m_Scene), m_SupplyCrates.size(), s_Faults ? fmt::format("; {} read faults", s_Faults) : "",
+          s_Skipped ? fmt::format("; {} bricks skipped (unreadable)", s_Skipped) : "");
+}
+
+// Under m_Mutex, at an open (log_supplier_crates; positions refreshed through
+// the engine): the crate the shared stash items stand in now (Freelancer moves
+// them into the crate that opens), told by the nearest supply crate to an
+// option's item spawner.
+std::string CrateGuns::OpenedCrateText() {
+    if (!fr::LogTopicOn(fr::LogTopic::SupplierCrates))
+        return {};
+
+    if (m_SupplyCrates.empty())
+        return "; supply crate unknown (none found at scene playing)";
+
+    std::optional<fr::SpotPoint> s_Stash;
+
+    for (size_t i = 0; i < m_Options.size() && !s_Stash; ++i) {
+        for (ZEntityType** s_Spawner : m_Options[i].spawners) {
+            const PositionRead s_Read = ReadPosition(s_Spawner, true);
+
+            if (s_Read.at && fr::IsReadPoint({s_Read.at->x, s_Read.at->y, s_Read.at->z})) {
+                s_Stash = fr::SpotPoint {s_Read.at->x, s_Read.at->y, s_Read.at->z};
+                break;
+            }
+        }
+    }
+
+    if (!s_Stash)
+        return "; supply crate unknown (no item spawner of the stash items read)";
+
+    std::vector<fr::SpotPoint> s_Points;
+    std::vector<size_t> s_Crates; // the m_SupplyCrates index of each point
+
+    for (size_t c = 0; c < m_SupplyCrates.size(); ++c) {
+        const PositionRead s_Read = ReadPosition(m_SupplyCrates[c].entity, true);
+
+        if (s_Read.at && fr::IsReadPoint({s_Read.at->x, s_Read.at->y, s_Read.at->z})) {
+            s_Points.push_back({s_Read.at->x, s_Read.at->y, s_Read.at->z});
+            s_Crates.push_back(c);
+        }
+    }
+
+    const std::vector<size_t> s_Nearest =
+        fr::NearestPoints(s_Points, *s_Stash, 1, std::numeric_limits<double>::infinity());
+
+    if (s_Nearest.empty())
+        return "; supply crate unknown (no crate's position read)";
+
+    const size_t k = s_Nearest.front();
+    const SupplyCrate& s_Crate = m_SupplyCrates[s_Crates[k]];
+    const double s_Distance = fr::SpotDistance(s_Points[k], *s_Stash);
+
+    if (s_Distance > kCrateMatchMeters)
+        return fmt::format(
+            "; supply crate unknown (the nearest, entity {:016x} at {}, is {:.2f} m from the stash items)", s_Crate.id,
+            fr::PointText(s_Points[k]), s_Distance);
+
+    return fmt::format("; supply crate entity {:016x} at {}", s_Crate.id, fr::PointText(s_Points[k]));
 }
 
 double CrateGuns::CostOf(const Option& p_Option) const {
@@ -3305,6 +3422,7 @@ void CrateGuns::Forget() {
     m_LastSeed = 0;
     m_Opens = 0;
     m_Open.reset();
+    m_SupplyCrates.clear();
     m_BranchFor.reset();
     m_ForcedWeapon = 0;
     m_HitsNoGun = 0;

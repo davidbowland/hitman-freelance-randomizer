@@ -4,7 +4,7 @@
 #include "TargetPoolSwap.h"
 
 #include "../core/GuardWeapons.h"  // fr::ActorTypeName
-#include "../core/LandslideFull.h" // fr::FullVariant
+#include "../core/FullVariant.h"   // fr::FullVariant
 #include "../core/MoverTable.h"    // the scene's movers
 #include "../core/SceneKinds.h"    // mild scenes, mission brick, known helper ids, role names
 #include "../core/SettingsTable.h" // fr::PercentText

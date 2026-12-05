@@ -26,7 +26,7 @@ std::span<const DeletedSpawn> KnownDeletedSpawns() {
 }
 
 std::span<const SealedSpawn> KnownSealedSpawns() {
-    // Navmesh evidence (tools/landslide/variant_audit.py): floor
+    // Navmesh evidence (tools/variants/variant_audit.py): floor
     // under Freelancer's navmesh at the spawn, none within 3 m under the
     // variant's. Watched starts (variant_audit.py's "zone" and "npc" findings):
     // the spawn stands inside a trespassing or hostile area the

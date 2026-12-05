@@ -37,7 +37,7 @@ once it is down, so an early knockout looks stationary). Each "npc down:" line
 census makes that actor MoverTier::Good on the census's table, with "taken down
 at N s" in the row's comment. The exclusions below still win.
 
-Full map variants (src/core/LandslideFull.cpp, read by this script): a full
+Full map variants (src/core/FullVariant.cpp, read by this script): a full
 variant that swaps in its own scene (The Mutiny's scene_grog, the full
 Landslide's _scene_mamba, ...) counts as mild when the census logged it so and
 its mission brick (the package's) was found; its rows are its own scene's
@@ -170,7 +170,7 @@ RETIRED_LIGHTING_BRICKS = {"tod_zika_night", "tod_flu", "gfx_flu"}
 REMOVED_VARIANTS = {"colorado_day", "the_vector"}
 
 
-# --- What the C++ sources say (src/core/LandslideFull.{h,cpp}, src/core/Variants.cpp) ---
+# --- What the C++ sources say (src/core/FullVariant.{h,cpp}, src/core/Variants.cpp) ---
 
 def strip_comments(text):
     """C++ text without // and /* */ comments (string literals kept)."""
@@ -228,32 +228,32 @@ def unquote(field):
 
 
 def read_full_variants(root):
-    """Every fr::FullVariant of src/core/LandslideFull.cpp as a dict: key, display, option, scene (lower case),
+    """Every fr::FullVariant of src/core/FullVariant.cpp as a dict: key, display, option, scene (lower case),
     full_name, never ({repo: name}), layer_of, appends."""
-    header = strip_comments(open(os.path.join(root, "src/core/LandslideFull.h"), encoding="utf-8").read())
-    source = strip_comments(open(os.path.join(root, "src/core/LandslideFull.cpp"), encoding="utf-8").read())
+    header = strip_comments(open(os.path.join(root, "src/core/FullVariant.h"), encoding="utf-8").read())
+    source = strip_comments(open(os.path.join(root, "src/core/FullVariant.cpp"), encoding="utf-8").read())
     consts = {m["name"]: m["value"] for m in re.finditer(
         r'constexpr std::string_view (?P<name>k\w+)\s*=\s*"(?P<value>[^"]*)"\s*;', header + source)}
     never = {}
-    for m in re.finditer(r"std::array<LandslideNeverTarget, \d+> (?P<name>k\w+) \{\{(?P<body>.*?)\}\};", source, re.S):
+    for m in re.finditer(r"std::array<NeverTarget, \d+> (?P<name>k\w+) \{\{(?P<body>.*?)\}\};", source, re.S):
         never[m["name"]] = {t["repo"]: t["who"] for t in re.finditer(
             r'\{"(?P<who>[^"]*)", "(?P<repo>[0-9a-f-]{36})"', m["body"])}
     variants = []
     for m in re.finditer(r"constexpr FullVariant (?P<name>k\w+) \{(?P<body>.*?)\n\};", source, re.S):
         f = split_fields(m["body"])
         if len(f) < 9:
-            raise SystemExit(f"gen-mover-table: cannot read {m['name']} in src/core/LandslideFull.cpp")
+            raise SystemExit(f"gen-mover-table: cannot read {m['name']} in src/core/FullVariant.cpp")
         scene = unquote(f[4])
         if scene is None:
             scene = consts.get(f[4])
         if scene is None or unquote(f[0]) is None:
             raise SystemExit(f"gen-mover-table: cannot read the key or scene of {m['name']} in "
-                             f"src/core/LandslideFull.cpp")
+                             f"src/core/FullVariant.cpp")
         targets = {} if f[8] in ("{}", "") else never.get(f[8])
         if targets is None:
             raise SystemExit(f"gen-mover-table: {m['name']}'s never-targets {f[8]} not found in "
-                             f"src/core/LandslideFull.cpp")
-        # Fields after the never-targets (core/LandslideFull.h): sharesCrowd, partition, partitionId, location,
+                             f"src/core/FullVariant.cpp")
+        # Fields after the never-targets (core/FullVariant.h): sharesCrowd, partition, partitionId, location,
         # contractBrick, droppable, layerOf, droppedWhy, appends, alsoMap; trailing ones may be left out.
         layer_of = unquote(f[15]) if len(f) > 15 else None
         variants.append({
@@ -262,7 +262,7 @@ def read_full_variants(root):
             "layer_of": layer_of or "", "appends": len(f) > 17 and f[17] == "true",
         })
     if not variants:
-        raise SystemExit("gen-mover-table: no FullVariant found in src/core/LandslideFull.cpp")
+        raise SystemExit("gen-mover-table: no FullVariant found in src/core/FullVariant.cpp")
     return variants
 
 

@@ -2,7 +2,7 @@
 
 // A full variant by key, as the mod finds one (fr::FullVariantOfKey).
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 
 #include <stdexcept>
 #include <string>

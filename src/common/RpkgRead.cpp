@@ -1,6 +1,6 @@
 #include "RpkgRead.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "PatchPackage.h"
 #include "TextNoCase.h"
 

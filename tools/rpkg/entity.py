@@ -1,11 +1,11 @@
 """Reads HITMAN 3 entity templates and blueprints (TEMP: STemplateEntityFactory, TBLU: STemplateEntityBlueprint) from
 their binary form (ResourceLib "BIN1"), standard library only, into dicts shaped like ZHMTools ResourceTool's JSON for
-the parts tools/landslide reads: sub-entities with their logical parent, type index, properties (by name when known,
+the parts tools/variants reads: sub-entities with their logical parent, type index, properties (by name when known,
 else "0x<crc32>"), the TBLU's ids and names, the external scenes and the overrides. Property values of the common
 types are decoded (SMatrix43, SEntityTemplateReference, bool, numbers, ZString, ZGuid, ZRuntimeResourceID, SVector*,
 TArray of those); any other type is {"$type": name, "$raw": offset} (not decoded).
 
-Read only: tools/landslide/build_bricks.py still edits ResourceTool's JSON (converted by scripts/build-landslide-pkg.sh),
+Read only: tools/variants/build_bricks.py still edits ResourceTool's JSON (converted by scripts/build-variant-pkg.sh),
 since only ResourceTool writes the binary back. This reader is for looking: where a brick's entities are and what they
 are, without Docker.
 
@@ -23,7 +23,7 @@ NULL = 0xFFFFFFFFFFFFFFFF
 TYPE_SEGMENT = 0x3989BF9F
 RELOC_SEGMENT = 0x12EBA5ED
 
-# Property names tools/landslide and the rpkg tools read (the binary keeps only their crc32).
+# Property names tools/variants and the rpkg tools read (the binary keeps only their crc32).
 PROPERTY_NAMES = [
     "m_mTransform", "m_eidParent", "m_bVisible", "m_bStartEnabled", "m_sActorName", "m_bEnabled", "m_eRoomBehaviour",
     "m_PrimitiveScale", "m_vGlobalSize", "m_vSize", "m_ResourceID", "m_IDHigh", "m_IDLow", "m_eidSubjectEntity",
@@ -35,7 +35,7 @@ PROPERTY_NAMES = [
     "m_rHelper", "m_bAllowGlobalUsage", "m_OutfitRepositoryID", "m_bVisibleInScene", "m_eGlobalTimeOfDay",
 ]
 # Freelancer's helpers (the territory randomizer's slots, a safe's clues, a supplier's NPC and private volume) and the
-# collision volumes, for tools/landslide/variant_audit.py on bricks that have no ResourceTool JSON.
+# collision volumes, for tools/variants/variant_audit.py on bricks that have no ResourceTool JSON.
 PROPERTY_NAMES += ["available%s%02d" % (kind, n) for kind in ("Stash", "Safe", "Supplier", "Mule") for n in range(1, 41)]
 PROPERTY_NAMES += ["Clue%02d" % n for n in range(1, 21)] + [
     "Stash_GivenNumber", "Safe_GivenNumber", "Supplier_GivenNumber", "Mule_GivenNumber", "m_rSeedEntity",

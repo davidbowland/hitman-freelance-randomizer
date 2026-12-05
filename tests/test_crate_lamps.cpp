@@ -1,7 +1,7 @@
 #include "doctest.h"
 
 #include "CrateLamps.h"
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "Variants.h"
 
 #include <limits>

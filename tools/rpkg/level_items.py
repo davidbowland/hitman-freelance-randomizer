@@ -15,7 +15,7 @@ EnablePickUpOnSpawn false (spawned with pick-up off: an NPC's phone). pro.repo i
 reference tables from the metadata cache (--cache), so chunk0.rpkg itself is not needed.
 
 The walk (--walk): an approximation of CrateGuns' scene-playing walk, map by map: Freelancer's mild scene and its
-contract's bricks (tools/landslide/variant_audit.py's), every entity of every brick and of every template instance
+contract's bricks (tools/variants/variant_audit.py's), every entity of every brick and of every template instance
 inside them, each ZItemSpawner outside the stash items and the crate option helpers, with its m_bSpawnOnStart (unset:
 true, the class default; the runtime walk reads it), its m_rMainItemKey's m_RepositoryId, brick property overrides,
 template instance aliases and brick deletes. A template whose TEMP is in chunk0.rpkg (only byte ranges of it are
@@ -36,7 +36,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "landslide"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "variants"))
 import entity  # noqa: E402
 import rpkg  # noqa: E402
 
@@ -78,7 +78,7 @@ def read_repo(deck, cache):
 
 def reference_tables(cache, chunks):
     """hash -> [referenced hashes], the newest copy across the chunks' vanilla packages (metadata cache only)."""
-    import gen_package_inc as gp  # tools/landslide
+    import gen_package_inc as gp  # tools/variants
     refs = {}
     for ch in chunks:
         newest, _ = gp.load_newest(cache, 4, (ch,))
@@ -370,8 +370,8 @@ def scene_spawners(walker, closure, first):
 
 
 def run_map(args, name, items, refs, names):
-    import build_bricks as bb  # tools/landslide
-    import variant_audit as va  # tools/landslide
+    import build_bricks as bb  # tools/variants
+    import variant_audit as va  # tools/variants
     chunk = va.CHUNKS[name]
     newest, _ = bb.gp.load_newest(args.cache, 4, (0, chunk))
     dirs = [os.path.join(args.deck, d) for d in ("chunk%d" % chunk, "chunk0sparse", "chunk0")]
@@ -456,7 +456,7 @@ def main(argv=None):
         rows = write_inc(args.inc, items, refs)
         print("%s: %d items" % (args.inc, len(rows)))
     if args.walk:
-        import build_bricks as bb  # tools/landslide
+        import build_bricks as bb  # tools/variants
         names = bb.load_names(args.names)
         bb.NAMES.update(names)
         for name in args.map or MAPS:

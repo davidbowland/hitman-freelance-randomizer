@@ -3,7 +3,7 @@
 #include "support/FullVariantTestUtil.h"
 #include "support/VariantTestUtil.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "MoverTable.h"
 #include "Scene.h" // ToLower
 #include "SettingsTable.h"
@@ -1481,7 +1481,7 @@ TEST_CASE("variant target exclusions: a variant's own story targets are never Fr
     CHECK(!excludedWith(fr::kStowaway).contains(*fr::ParseGuid("1ebca75b-d68f-44ca-adf3-6c994059518d"))); // Emily Patel
 
     // Every option has its contract's targets listed, except the ones with no such list: lighting only, the full
-    // versions (core/LandslideFull.h) and the escalations.
+    // versions (core/FullVariant.h) and the escalations.
     const std::set<std::string_view> without {"tod_ebola_night",
                                               "lighting_copperhead",
                                               "patient_zero",
@@ -2541,7 +2541,7 @@ TEST_CASE("variants left out of showdowns say so in their help") {
     }
 }
 
-// --- NPCs a map variant shuts in (SealedActors.inc, tools/landslide/sealed_actors.py) ---
+// --- NPCs a map variant shuts in (SealedActors.inc, tools/variants/sealed_actors.py) ---
 
 namespace {
 

@@ -86,7 +86,7 @@ constexpr FreelancerBlendEntrance kOwnBlendEntrances[] = {
     {"raccoon", {0xe0d0e391, 0xa816, 0x48c0, {0xad, 0x62, 0x1f, 0xb9, 0x44, 0xe1, 0x08, 0xf4}}, "Start_WaitingHall"},
 };
 
-// The vanilla starts' spawns the appended map variants delete, from tools/landslide/variant_audit.py's "Starts of
+// The vanilla starts' spawns the appended map variants delete, from tools/variants/variant_audit.py's "Starts of
 // Freelancer's scene the option deletes" lines: build-variants/audit/{dartmoor,hokkaido,chongqing}.2026-11-27.txt,
 // and for Bangkok, Berlin and Mendoza build-variants/stale-extract-2026-11-26/audit/{bangkok,berlin,mendoza}.txt.
 // Only the rows of BlendStartPools.inc; the other deleted spawns are not Freelancer's pool. The Reflection deletes

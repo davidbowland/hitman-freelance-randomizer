@@ -4,12 +4,12 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
 
 - `rpkg.py`: reads the game's packages (`Runtime/chunk<N>.rpkg`, `chunk<N>patch<K>.rpkg`), resolves which copy of a
   resource the game uses, lists resources and their references, and extracts resources decompressed. It also writes
-  the package metadata cache that `scripts/build-landslide-pkg.sh --cache`, `tools/landslide/build_bricks.py` and
+  the package metadata cache that `scripts/build-variant-pkg.sh --cache`, `tools/variants/build_bricks.py` and
   `gen_package_inc.py` read.
 - `entity.py`: reads entity templates and blueprints (TEMP, TBLU) from their binary form into dicts shaped like
   ZHMTools ResourceTool's JSON: entities, names, ids, parents, positions (`m_mTransform`), the common property types,
   overrides, deletes and pins. Read only: editing still goes through ResourceTool's JSON, converted under Docker by
-  `scripts/build-landslide-pkg.sh`.
+  `scripts/build-variant-pkg.sh`.
 - `sparse_parts.py`: rebuilds byte ranges copied out of the Deck's packages (`<package>.<offset>.part` files) as
   sparse files of the packages' full sizes (sizes from the metadata cache), so `rpkg.py --cache` extracts every
   resource lying wholly inside the ranges. `python3 -I tools/rpkg/sparse_parts.py --parts build-variants/deckcopy/chunk0
@@ -33,7 +33,7 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
   src/core/NotPickupItems.inc` writes the items the player gets no pick-up for (pro.repo items whose runtime
   template is built on a poisonable item core, from the packages' reference tables, and those spawned with
   `EnablePickUpOnSpawn` false); `--walk` approximates the mod's level item walk map by map from the bricks (templates in chunk0.rpkg, which the Deck copy lacks, are counted, not read). It
-  imports tools/landslide's `build_bricks`, `gen_package_inc` and `variant_audit` (read only). `python3 -I
+  imports `build_bricks`, `gen_package_inc` and `variant_audit` from tools/variants (read only). `python3 -I
   tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache --names
   third_party/zhmtools/hash_list.txt --inc src/core/NotPickupItems.inc --walk`.
 
@@ -83,7 +83,7 @@ HASH is 16 hex digits (`00CAFC0C93568981`) or a resource path in brackets
 bytes 1 to 7 of the MD5 of the lower-case path).
 
 `extract` writes `<package stem>_<HASH>.<TYPE>` (`chunk6patch4_00CAFC0C93568981.TEMP`), the newest copy, decompressed:
-the names `scripts/build-landslide-pkg.sh --raw` and `--bin` and `tools/landslide/gluttony_audit.py --raw` expect.
+the names `scripts/build-variant-pkg.sh --raw` and `--bin` and `tools/variants/gluttony_audit.py --raw` expect.
 
 ## How the game resolves a resource
 

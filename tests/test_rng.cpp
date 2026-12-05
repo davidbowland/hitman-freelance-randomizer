@@ -25,7 +25,7 @@ TEST_CASE("fnv1a_known_vector") {
     CHECK(fr::Fnv1a64("a") == 0xaf63dc4c8601ec8cull);
 }
 
-// The generator (tools/landslide) pins the same value for the same bytes.
+// The generator (tools/variants) pins the same value for the same bytes.
 TEST_CASE("fnv1a_bytes_known_vector") {
     constexpr std::array<uint8_t, 10> kBytes {'f', 'r', 'e', 'e', 'l', 'a', 'n', 'c', 'e', 'r'};
     CHECK(fr::Fnv1a64(std::span<const uint8_t>(kBytes)) == 0xEC246B4D3C3EC404ull);

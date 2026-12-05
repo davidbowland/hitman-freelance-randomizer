@@ -4,8 +4,8 @@
 // map has variant options, picks one option or none per campaign seed and map
 // (core/Variants.h) and appends the option's bricks to the scene's additional
 // bricks, after checking that each one's resource is in a chunk. An option with
-// a full version (core/LandslideFull.h) loads the mod's package instead
-// (LandslidePackage.h): its own scene, or the option's bricks plus a fix brick,
+// a full version (core/FullVariant.h) loads the mod's package instead
+// (VariantPackage.h): its own scene, or the option's bricks plus a fix brick,
 // once its checks pass, and the normal map otherwise. Once the scene's entities
 // exist, the variant's own story is kept out of Freelancer's mission: Diana's
 // briefing and lines (core/DianaBriefing.h), its mission stories
@@ -26,7 +26,7 @@
 #include "BriefingGraphs.h"
 #include "Config.h"
 #include "HeroStart.h"
-#include "LandslidePackage.h"
+#include "VariantPackage.h"
 #include "Seed.h"
 #include "VariantCleanup.h"
 #include "VariantExits.h"
@@ -109,7 +109,7 @@ public:
     const AppliedVariant& Applied() const { return m_Applied; }
 
     // Init: the full variants' packages and checks.
-    void SetLandslidePackage(LandslidePackage* p_Package) { m_LandslidePackage = p_Package; }
+    void SetVariantPackage(VariantPackage* p_Package) { m_VariantPackage = p_Package; }
 
     // Init: pro.repo, for the start fix (HeroStart.h).
     void SetRepository(ProRepository* p_Repo) { m_HeroStart.SetRepository(p_Repo); }
@@ -153,7 +153,7 @@ private:
     void LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
                    const std::optional<fr::SeedResolution>& p_Seed, const fr::Config& p_Config);
 
-    // A full variant that does not append (core/LandslideFull.h): runs the
+    // A full variant that does not append (core/FullVariant.h): runs the
     // checks and, when they pass, writes its crash sentinel and loads its own
     // scene with its package's bricks instead of the contract's (a
     // difficulty's brick of the contract is left out, logged). True when
@@ -175,7 +175,7 @@ private:
                           std::vector<std::string>* p_Dropped, std::string* p_Overlay);
 
     std::string m_SwappedScene;
-    LandslidePackage* m_LandslidePackage = nullptr;
+    VariantPackage* m_VariantPackage = nullptr;
     const fr::FullVariant* m_FullPending = nullptr; // game thread: a full variant's load has not reached play yet
     const fr::FullVariant* m_FullLoaded = nullptr;  // game thread: the full variant this load swapped in or appended
 

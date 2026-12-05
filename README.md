@@ -81,7 +81,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
-**Full map variants.** Some variants, like Sapienza: Landslide, need map files built from your own game files. The mod builds them when **Full map variants** is on, and again after a game or mod update. It takes a few seconds. If a game update breaks a variant, it shows as (unavailable) until a mod update fixes it.
+**Full map variants.** Some variants, like Sapienza: Landslide, need map files built from your own game files. The mod builds them when **Full map variants** is on, and again after a game or mod update. It takes a few seconds. If a game update breaks a variant, it shows as (unavailable) until a mod update fixes it. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
 
 ## Installation
 
@@ -119,6 +119,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 - **Reporting a bug**: [open an issue](../../issues), attach both logs, and say what you did and roughly when. Logs hold your items, campaign seeds, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; one of them changes where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
+- **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source
@@ -147,7 +148,7 @@ scripts/package.sh    # make the player zip and manifest.json in build/
 
 ### The Docker lock
 
-`test.sh`, `build.sh`, `format.sh`, and `build-landslide-pkg.sh` share one machine-wide lock with other HITMAN mod checkouts, so only one runs at a time. To hold the lock across several commands, wrap them in `scripts/locked.sh`:
+`test.sh`, `build.sh`, `format.sh`, and `build-variant-pkg.sh` share one machine-wide lock with other HITMAN mod checkouts, so only one runs at a time. To hold the lock across several commands, wrap them in `scripts/locked.sh`:
 
 ```sh
 scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'
@@ -155,7 +156,7 @@ scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'
 
 ### The map package
 
-Some map variants need game files the mod can't ship. So the DLL carries recipes instead, in `src/mod/LandslideRecipes.inc`. A recipe copies pieces of the player's own game files. Its literal bytes never hold a run of 32 or more bytes from any of its sources.
+Some map variants need game files the mod can't ship. So the DLL carries recipes instead, in `src/mod/VariantRecipes.inc`. A recipe copies pieces of the player's own game files. Its literal bytes never hold a run of 32 or more bytes from any of its sources.
 
 At game start, the mod:
 
@@ -170,7 +171,7 @@ Later starts skip all this until a source or the mod changes.
 - Turning off **Full map variants** removes the packages.
 - If loading a variant never finishes (a crash or quit), the mod turns it off at the next start. The Settings tab then offers to try it again.
 
-**Making recipes.** `scripts/build-landslide-pkg.sh` makes them from your own extracted game files; `--help` lists what it needs. It runs outside Docker and needs host `python3`, ZHMTools ResourceTool, and a hash list. On arm64 it runs an amd64 container under emulation. Its intermediates hold game data, so they stay in a gitignored work folder (`build-variants/` by default). `package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
+**Making recipes.** `scripts/build-variant-pkg.sh` makes them from your own extracted game files; `--help` lists what it needs. It runs outside Docker and needs host `python3`, ZHMTools ResourceTool, and a hash list. On arm64 it runs an amd64 container under emulation. Its intermediates hold game data, so they stay in a gitignored work folder (`build-variants/` by default). `package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
 
 **Testing recipes.** `FR_RECIPE_E2E=<folder> scripts/test.sh` rebuilds every package from real game files. Each must match a known-good copy. `<folder>` is a gitignored `build-*/` folder, given relative to the repository. It holds:
 

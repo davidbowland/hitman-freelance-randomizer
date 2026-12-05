@@ -1,6 +1,6 @@
 #include "CrateLamps.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "Variants.h"
 
 #include <algorithm>

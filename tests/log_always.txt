@@ -115,13 +115,6 @@ src/mod/FreelancerRandomizer.cpp: Log("config: target_pool {}, target_pool_swap_
 src/mod/FreelancerRandomizer.cpp: Log("settings: invalid AI difficulty roll values reset to defaults (loaded dials_sigma {} dials_lean {} "
 src/mod/FreelancerRandomizer.cpp: Log("settings: unknown parameter \"{}\" in dials_off; ignored", s_Name);
 
-# src/mod/LandslidePackage.cpp: the full map variants' package install (a variant the game's files can't build) and its crash recorder (a load that never finished turns the full version off); errors
-src/mod/LandslidePackage.cpp: Log("{}: full version can't be built from the game's files ({}){}; missions never pick it", s_Keys[i],
-src/mod/LandslidePackage.cpp: Log("{}: full version turned off: the last {} load did not finish (crash or quit while loading; {} {}). "
-src/mod/LandslidePackage.cpp: Log("{}: not installed: {}", s_Log, s_WriteError);
-src/mod/LandslidePackage.cpp: Log("{}: could not write the crash sentinel: {}; a crash during this load will not turn the full version "
-src/mod/LandslidePackage.cpp: Log("{}: could not remove the crash sentinel {}: {}; the next game start will turn the full version off",
-
 # src/mod/LegalSniperKits.cpp: errors: hooks that threw, and writes to the game that faulted or left it changed
 src/mod/LegalSniperKits.cpp: Log("legal sniper rifles: {}: failed: {}", p_When, e.what());
 src/mod/LegalSniperKits.cpp: Log("legal sniper rifles: {}: failed: unknown exception", p_When);
@@ -228,6 +221,13 @@ src/mod/UpdateUi.cpp: Log("updates: install {} retried in the overlay", s_Newest
 
 # src/mod/VariantExits.cpp: an exit that waited out its time or faulted
 src/mod/VariantExits.cpp: Log("{}", s_Text);
+
+# src/mod/VariantPackage.cpp: the full map variants' package install (a variant the game's files can't build) and its crash recorder (a load that never finished turns the full version off); errors
+src/mod/VariantPackage.cpp: Log("{}: full version can't be built from the game's files ({}){}; missions never pick it", s_Keys[i],
+src/mod/VariantPackage.cpp: Log("{}: full version turned off: the last {} load did not finish (crash or quit while loading; {} {}). "
+src/mod/VariantPackage.cpp: Log("{}: not installed: {}", s_Log, s_WriteError);
+src/mod/VariantPackage.cpp: Log("{}: could not write the crash sentinel: {}; a crash during this load will not turn the full version "
+src/mod/VariantPackage.cpp: Log("{}: could not remove the crash sentinel {}: {}; the next game start will turn the full version off",
 
 # src/mod/Variants.cpp: errors: writes to the game that faulted or left it changed
 src/mod/Variants.cpp: Log("variant: appending {}: {}; the brick list may be damaged; {} of {} bricks added", s_Path,

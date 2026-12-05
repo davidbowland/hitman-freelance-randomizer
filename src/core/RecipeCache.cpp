@@ -1,6 +1,6 @@
 #include "RecipeCache.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "Rng.h"
 
 #include <algorithm>
@@ -188,7 +188,7 @@ std::string PartitionIdText(const std::optional<uint64_t>& p_PackageHash) {
 
 std::string VariantBuildId(std::string_view p_Version, const std::optional<uint64_t>& p_VariantHash) {
     const std::string s_Text = PartitionIdText(p_VariantHash);
-    return LandslideBuildId(p_Version, std::span(reinterpret_cast<const uint8_t*>(s_Text.data()), s_Text.size()));
+    return PackageBuildId(p_Version, std::span(reinterpret_cast<const uint8_t*>(s_Text.data()), s_Text.size()));
 }
 
 std::optional<std::vector<RecipeOutcome>> KeptOutcomes(const PackageCacheLine* p_Previous, uint64_t p_RecipeKey,

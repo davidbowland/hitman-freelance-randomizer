@@ -3,7 +3,7 @@
 
 Checks that each census is tagged with the map variant its scene load applied, that a variant's census builds only
 that variant's rows and a normal-map census only the normal rows, that a full variant's census stays on its own
-scene's rows (The Mutiny's scene_grog among them, read from src/core/LandslideFull.cpp), that an NPC taken down during
+scene's rows (The Mutiny's scene_grog among them, read from src/core/FullVariant.cpp), that an NPC taken down during
 a recording (an "npc down:" line of the same scene load) is a good mover unless an exclusion leaves it out, and that
 rows added by hand survive a rebuild.
 """
@@ -574,7 +574,7 @@ class GenMoverTableTest(unittest.TestCase):
 
     def test_full_mutiny_gets_its_own_scene_rows_without_its_never_targets(self):
         # The Mutiny swaps in scene_grog (counted as mild Ambrose Island): its census builds scene_grog's own
-        # untagged rows, never mild Ambrose's; Zui (a never-target, src/core/LandslideFull.cpp) is left out.
+        # untagged rows, never mild Ambrose's; Zui (a never-target, src/core/FullVariant.cpp) is left out.
         swap = [stamped(f"mutiny: full version: scene now {GROG}; bricks "
                         "[assembly:/_pro/scenes/missions/rocky/fr_mission_mild_mutiny.brick] (the contract's "
                         "were [])")]
@@ -634,7 +634,7 @@ class SourcesTest(unittest.TestCase):
         self.src = gen.Sources(REPO)
 
     def test_every_full_variant_is_read(self):
-        with open(os.path.join(REPO, "src/core/LandslideFull.h"), encoding="utf-8") as f:
+        with open(os.path.join(REPO, "src/core/FullVariant.h"), encoding="utf-8") as f:
             count = int(re.search(r"kFullVariantCount = (\d+);", f.read())[1])
         self.assertEqual(len(self.src.full), count)
         keys = {v["key"] for v in self.src.full}

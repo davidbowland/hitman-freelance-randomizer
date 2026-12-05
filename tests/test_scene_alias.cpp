@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "SceneAlias.h"
 
 namespace {

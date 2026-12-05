@@ -48,10 +48,18 @@
 // the seed, never from the values in the CPD, so they cannot compound.
 // Anything unreadable leaves the game's picks.
 //
-// Repair: once per campaign (until [campaign] client_reqs_checked holds the
-// campaign seed), a safehouse visit with no pick awaited walks the brick and
-// rewrites, from the same plan, every location holding an id the rules never
-// allow (a prestige objective id >= 100, an excluded id).
+// Map variants: a location whose map variant is predicted to have no cameras
+// or recorder (fr::PredictClientReqVariants, from the seed its mission will
+// roll with) gets those requirements blacklisted for its destination, for this
+// campaign only (fr::WithVariantExclusions); the plan then picks others.
+//
+// Repair: once per campaign (until [campaign] client_reqs_checked holds
+// fr::ClientReqCheckedText of the campaign seed), a safehouse visit with no
+// pick awaited walks the brick and rewrites, from the same plan, every
+// location holding an id the rules never allow (a prestige objective id >=
+// 100, an excluded id, one its destination blacklists, a predicted variant's
+// included). A prediction that may still change (the campaign's mission seed
+// not known yet) leaves the campaign unchecked, so a later visit repairs it.
 //
 // The campaign pool depends on the campaign type (the book's name,
 // fr::ClientReqCampaignKey), so each book gets its own. Right after the walk
@@ -63,6 +71,7 @@
 // CPDCrimeSectorIndex (fr::ResolveClientReqCampaignType), and shows what each
 // location got.
 
+#include "ClientReqVariants.h"
 #include "ClientReqs.h"
 #include "Debounce.h"
 #include "PinWatchTable.h"
@@ -108,6 +117,12 @@ public:
     // 0 clears it).
     void SetCampaign(std::optional<int32_t> p_Seed, std::string p_CheckedText,
                      std::function<void(int32_t)> p_PersistChecked);
+
+    // At init: what the campaign's missions will roll their map variants
+    // with, read at each plan (after the pick's seed adoption).
+    void SetVariantContext(std::function<fr::ClientReqVariantContext()> p_Context) {
+        m_VariantContext = std::move(p_Context);
+    }
 
     // At init: a generation of an earlier session whose picks were never seen
     // (fr::ResumableClientReqSeed); watched at the next safehouse visit.
@@ -213,6 +228,11 @@ private:
         bool complete = false;     // every campaign location holds only allowed ids
     };
 
+    // The definitions with the destinations of the campaign's predicted map
+    // variants blacklisted (logged); p_Unsettled set when a prediction may
+    // still change.
+    std::vector<fr::ClientReqDef> VariantDefs(const std::vector<fr::ClientReqSite>& p_Sites, bool& p_Unsettled);
+
     // Starts m_Watch from this scene's walk, walking the safehouse brick
     // first when none is cached; false when there is nothing to watch.
     bool Walk(ZEntitySceneContext* p_Context);
@@ -279,6 +299,7 @@ private:
     std::function<void(int32_t)> m_Persist;
     std::function<void(int32_t)> m_PersistChecked;
     std::function<void(int32_t)> m_OnPicked;
+    std::function<fr::ClientReqVariantContext()> m_VariantContext;
     std::optional<int32_t> m_CampaignSeed;
     std::string m_CheckedText;
     bool m_CheckedThisVisit = false; // a check ran (or cannot run) this safehouse visit

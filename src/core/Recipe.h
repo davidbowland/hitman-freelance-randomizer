@@ -1,8 +1,8 @@
 #pragma once
 
 // Recipes that rebuild the mod's package resources from vanilla resources the
-// player already has, plus literal bytes (src/mod/LandslideRecipes.inc, made by
-// tools/landslide/gen_package_inc.py --recipes).
+// player already has, plus literal bytes (src/mod/VariantRecipes.inc, made by
+// tools/variants/gen_package_inc.py --recipes).
 
 #include <cstdint>
 #include <functional>

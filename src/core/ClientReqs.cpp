@@ -789,11 +789,19 @@ std::vector<ClientReqTypePreview> PreviewClientReqCampaignTypes(int32_t seed, st
     return previews;
 }
 
-std::vector<size_t> ClientReqSitesToRepair(std::span<const ClientReqSite> sites, const std::set<int32_t>& excluded) {
+std::vector<size_t> ClientReqSitesToRepair(std::span<const ClientReqSite> sites, const std::set<int32_t>& excluded,
+                                           std::span<const ClientReqDef> defs) {
+    const auto blacklisted = [&](int32_t id, int32_t destination) {
+        return std::any_of(defs.begin(), defs.end(), [&](const ClientReqDef& def) {
+            return def.id == id && std::find(def.destinationBlacklist.begin(), def.destinationBlacklist.end(),
+                                             destination) != def.destinationBlacklist.end();
+        });
+    };
     std::vector<size_t> out;
     for (size_t i = 0; i < sites.size(); ++i) {
-        if (std::any_of(sites[i].gamePicks.begin(), sites[i].gamePicks.end(),
-                        [&](int32_t id) { return InvalidClientReq(id, excluded); }))
+        if (std::any_of(sites[i].gamePicks.begin(), sites[i].gamePicks.end(), [&](int32_t id) {
+                return InvalidClientReq(id, excluded) || (id != 0 && blacklisted(id, sites[i].destination));
+            }))
             out.push_back(i);
     }
     return out;
@@ -901,10 +909,16 @@ std::optional<int32_t> ResumableClientReqSeed(std::string_view pendingText, std:
     return seed;
 }
 
+std::string ClientReqCheckedText(int32_t campaignSeed) {
+    if (campaignSeed == 0)
+        return {};
+    return std::to_string(campaignSeed) + " v" + std::to_string(kClientReqCheckRules);
+}
+
 bool ClientReqCheckDue(bool on, std::optional<int32_t> campaignSeed, bool pickAwaited, std::string_view checkedText) {
     if (!on || !campaignSeed || *campaignSeed == 0 || pickAwaited)
         return false;
-    return Trim(checkedText) != std::to_string(*campaignSeed);
+    return Trim(checkedText) != ClientReqCheckedText(*campaignSeed);
 }
 
 } // namespace fr

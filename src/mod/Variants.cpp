@@ -412,22 +412,19 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
         // A full variant that can't be picked this session (Full map variants off, not built from the game's
         // files, or its package not installed) never is: its chance counts as 0, and forcing it falls back to the chances.
         const fr::FullVariantAvailable s_Available = [this](const fr::FullVariant& p_Full) {
-            return m_LandslidePackage && m_LandslidePackage->Available(p_Full);
+            return m_VariantPackage && m_VariantPackage->Available(p_Full);
         };
-        const fr::VariantChances s_Chances = fr::AvailableVariantChances(*s_Map, p_Config.variantChances, s_Available);
-        std::string_view s_Force = p_Config.variantForce;
+        // The same plan the client requirements predicted at the campaign pick (ClientReqVariants.h).
+        bool s_ForceUnavailable = false;
+        const fr::VariantPlan s_Plan =
+            fr::PlanAvailableVariant(*s_Map, p_Seed->seed, p_Scene, p_Config.variantChances, s_Before.paths,
+                                     p_Config.variantForce, s_Available, &s_ForceUnavailable);
 
-        if (const fr::VariantOption* s_Forced = fr::FindVariantOption(s_Force);
-            s_Forced && fr::VariantUnavailable(*s_Forced, *s_Map, s_Available)) {
+        if (s_ForceUnavailable)
             LogTo(fr::LogTopic::MapVariants,
                   "variant: variant_force = {} is unavailable this session (see the package lines at game start); "
                   "using the chances",
-                  s_Force);
-            s_Force = {};
-        }
-
-        const fr::VariantPlan s_Plan =
-            fr::PlanVariant(*s_Map, p_Seed->seed, p_Scene, s_Chances, s_Before.paths, s_Force);
+                  p_Config.variantForce);
         const std::string_view s_Name = fr::VariantName(s_Plan.option);
         std::string s_Shown =
             fmt::format("{}{}", ShownVariant(s_Plan.option), s_Plan.forced ? " (forced in Settings)" : "");
@@ -489,7 +486,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
                 return;
             }
 
-            for (const std::string_view s_Path : LandslidePackage::SwapBricks(*s_Full)) {
+            for (const std::string_view s_Path : VariantPackage::SwapBricks(*s_Full)) {
                 const auto s_Same = [&](const fr::VariantBrick* p_Brick) {
                     return fr::ToLower(p_Brick->path) == fr::ToLower(s_Path);
                 };
@@ -503,7 +500,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
                       "{}: full version not used: the package's table adds no brick of its own; playing the normal map "
                       "instead",
                       s_Full->key);
-                Publish(fmt::format("{}{}", fr::FullOverlay(*s_Full, fr::LandslideBlock::NotBuiltIn),
+                Publish(fmt::format("{}{}", fr::FullOverlay(*s_Full, fr::FullBlock::NotBuiltIn),
                                     s_Plan.forced ? " (forced in Settings)" : ""));
                 return;
             }
@@ -566,7 +563,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
         s_Paths.insert(s_Paths.end(), s_PackageBricks.begin(), s_PackageBricks.end());
 
         if (s_Full) {
-            m_LandslidePackage->WriteSentinel(*s_Full, p_Scene);
+            m_VariantPackage->WriteSentinel(*s_Full, p_Scene);
             m_FullPending = s_Full;
             m_FullLoaded = s_Full;
         }
@@ -631,11 +628,11 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
 
 bool Variants::CheckFullVariant(const fr::FullVariant& p_Variant, const BrickList& p_Before, bool p_Forced,
                                 std::vector<std::string>* p_Dropped, std::string* p_Overlay) {
-    if (!m_LandslidePackage) {
+    if (!m_VariantPackage) {
         LogTo(fr::LogTopic::MapVariants,
               "{}: full version not used: the package manager is not set up; playing the normal map instead",
               p_Variant.key);
-        *p_Overlay = fr::FullOverlay(p_Variant, fr::LandslideBlock::NotInstalled);
+        *p_Overlay = fr::FullOverlay(p_Variant, fr::FullBlock::NotInstalled);
         return false;
     }
 
@@ -643,30 +640,29 @@ bool Variants::CheckFullVariant(const fr::FullVariant& p_Variant, const BrickLis
     // the contract's bricks, whatever they are), then the map's chunk (the
     // walk below needs it mounted to see the package), then the resource
     // container.
-    fr::LandslideVerdict s_Verdict = fr::CheckFullGate(p_Variant, m_LandslidePackage->Gate(p_Variant, p_Forced));
+    fr::FullVerdict s_Verdict = fr::CheckFullGate(p_Variant, m_VariantPackage->Gate(p_Variant, p_Forced));
 
-    if (s_Verdict.block == fr::LandslideBlock::None && !p_Variant.appends) {
+    if (s_Verdict.block == fr::FullBlock::None && !p_Variant.appends) {
         fr::ContractVerdict s_Contract = fr::CheckFullContract(p_Variant, p_Before.paths);
         s_Verdict = std::move(s_Contract.verdict);
         *p_Dropped = std::move(s_Contract.dropped);
     }
 
-    if (s_Verdict.block == fr::LandslideBlock::None) {
+    if (s_Verdict.block == fr::FullBlock::None) {
         bool s_Mounted = false;
         const uint32_t s_Chunk = static_cast<uint32_t>(p_Variant.partition);
 
         if (const DWORD s_Code = SafeMountChunk(s_Chunk, &s_Mounted))
-            s_Verdict = {fr::LandslideBlock::ReadFault,
-                         fmt::format("mounting chunk{}: {}", s_Chunk, FaultText(s_Code))};
+            s_Verdict = {fr::FullBlock::ReadFault, fmt::format("mounting chunk{}: {}", s_Chunk, FaultText(s_Code))};
         else if (!s_Mounted)
-            s_Verdict = {fr::LandslideBlock::NotMounted,
+            s_Verdict = {fr::FullBlock::NotMounted,
                          fmt::format("chunk{} ({}) could not be mounted", s_Chunk, p_Variant.location)};
     }
 
-    if (s_Verdict.block == fr::LandslideBlock::None)
-        s_Verdict = m_LandslidePackage->CheckResources(p_Variant);
+    if (s_Verdict.block == fr::FullBlock::None)
+        s_Verdict = m_VariantPackage->CheckResources(p_Variant);
 
-    if (s_Verdict.block != fr::LandslideBlock::None) {
+    if (s_Verdict.block != fr::FullBlock::None) {
         LogTo(fr::LogTopic::MapVariants, "{}: full version not used: {}; playing the normal map instead", p_Variant.key,
               s_Verdict.why);
         *p_Overlay = fr::FullOverlay(p_Variant, s_Verdict.block);
@@ -691,13 +687,13 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
               fr::DroppedBrickNote(s_Brick, p_Variant.droppedWhy));
 
     // The sentinel first: a crash inside the swap or the load leaves it.
-    m_LandslidePackage->WriteSentinel(p_Variant, p_Variant.scene);
+    m_VariantPackage->WriteSentinel(p_Variant, p_Variant.scene);
     // Its faults (with module and offset) go to a file the next game start reports (LoadFaultWatch.h).
     load_fault::Arm(fmt::format("{} (full version)", p_Variant.key));
     m_FullPending = &p_Variant;
     m_FullLoaded = &p_Variant;
 
-    const std::vector<std::string_view> s_Bricks = LandslidePackage::SwapBricks(p_Variant);
+    const std::vector<std::string_view> s_Bricks = VariantPackage::SwapBricks(p_Variant);
     const SwapSceneArgs s_Args {&p_Parameters, p_Variant.scene, s_Bricks.data(), s_Bricks.size()};
 
     if (const DWORD s_Code = SafeSwapScene(&s_Args)) {
@@ -722,7 +718,7 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
     s_Alias.fullKey = std::string(p_Variant.key);
     s_Alias.sharesCrowd = p_Variant.sharesCrowd;
 
-    if (LandslidePackage::FreelancerLayer() && !s_Bricks.empty())
+    if (VariantPackage::FreelancerLayer() && !s_Bricks.empty())
         s_Alias.missionBrick = fr::ToLower(s_Bricks.front());
 
     LogTo(fr::LogTopic::MapVariants, "{}: full version: the mod's features treat {} as {} (mission brick {})",
@@ -740,14 +736,14 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
 
     // The variant check walks the package's mission brick (its target pool)
     // at scene start and after 10 s of play.
-    if (LandslidePackage::FreelancerLayer() && !s_Bricks.empty()) {
+    if (VariantPackage::FreelancerLayer() && !s_Bricks.empty()) {
         m_CheckScene = m_SwappedScene;
         m_CheckOption = fmt::format("{} (full version)", p_Variant.key);
         m_CheckBrick = std::string(s_Bricks.front());
     }
     // Without the Freelancer layer (the test package) there are no targets.
-    Publish(fmt::format("{}{}{}", fr::FullOverlay(p_Variant, fr::LandslideBlock::None),
-                        LandslidePackage::FreelancerLayer() ? "" : " (full version test: no targets)",
+    Publish(fmt::format("{}{}{}", fr::FullOverlay(p_Variant, fr::FullBlock::None),
+                        VariantPackage::FreelancerLayer() ? "" : " (full version test: no targets)",
                         p_Forced ? " (forced in Settings)" : ""));
     return true;
 }
@@ -802,10 +798,10 @@ void Variants::ClearOverlay() {
 
 void Variants::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
     // A full variant's load reached play: its crash sentinel goes.
-    if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_FullPending && m_LandslidePackage) {
+    if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_FullPending && m_VariantPackage) {
         const fr::FullVariant* s_Variant = m_FullPending;
         m_FullPending = nullptr;
-        m_LandslidePackage->ClearSentinel(*s_Variant);
+        m_VariantPackage->ClearSentinel(*s_Variant);
         load_fault::Disarm("the load reached play");
     }
 
@@ -867,9 +863,9 @@ void Variants::ArmStories(std::string_view p_Scene, const fr::FullVariant& p_Var
 
     // The whole scene is the variant's but for the package's Freelancer layer (its mission brick, first in the
     // swap's list): Freelancer's own logic, never searched.
-    const std::vector<std::string_view> s_Bricks = LandslidePackage::SwapBricks(p_Variant);
+    const std::vector<std::string_view> s_Bricks = VariantPackage::SwapBricks(p_Variant);
 
-    if (LandslidePackage::FreelancerLayer() && !s_Bricks.empty())
+    if (VariantPackage::FreelancerLayer() && !s_Bricks.empty())
         m_StoryKeepRids.push_back(ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Bricks.front())).GetID());
 
     // Diana's briefing and lines: in the vanilla bricks the swap appends after the package's (a layer's contract
@@ -886,7 +882,7 @@ void Variants::ArmStories(std::string_view p_Scene, const fr::FullVariant& p_Var
                              std::string(s_Slash == std::string_view::npos ? s_Path : s_Path.substr(s_Slash + 1)));
     }
 
-    for (const LandslidePackage::OwnBrick& s_Brick : LandslidePackage::OwnBricks(p_Variant))
+    for (const VariantPackage::OwnBrick& s_Brick : VariantPackage::OwnBricks(p_Variant))
         s_Own.push_back(s_Brick.rid);
 
     m_DianaRids = fr::FullDianaBricks(s_Swap, s_Own);
@@ -2273,12 +2269,12 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
                                     s_Slash == std::string_view::npos ? p_Path : p_Path.substr(s_Slash + 1),
                                     s_In ? "loaded" : "NOT LOADED");
         };
-        const std::vector<LandslidePackage::OwnBrick> s_Own = LandslidePackage::OwnBricks(*m_FullLoaded);
+        const std::vector<VariantPackage::OwnBrick> s_Own = VariantPackage::OwnBricks(*m_FullLoaded);
 
-        for (const LandslidePackage::OwnBrick& s_Brick : s_Own)
+        for (const VariantPackage::OwnBrick& s_Brick : s_Own)
             s_Note(s_Brick.rid, s_Brick.path);
 
-        for (const std::string_view s_Path : LandslidePackage::SwapBricks(*m_FullLoaded)) {
+        for (const std::string_view s_Path : VariantPackage::SwapBricks(*m_FullLoaded)) {
             const uint64_t s_Rid = ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID();
 
             if (std::none_of(s_Own.begin(), s_Own.end(), [&](const auto& p_Own) { return p_Own.rid == s_Rid; }))

@@ -19,12 +19,12 @@ Patch order: chunkN.rpkg, then chunkNpatch1, chunkNpatch2, ... by number. A patc
 deletion list from the older packages, then adds its own resources (a newer copy of a hash replaces the older one).
 
 The metadata cache holds each package's leading bytes (header, deletion list, resource index, resource info), named
-<package>.rpkg.<file size>.meta, the form tools/landslide/gen_package_inc.py, build_bricks.py and
-scripts/build-landslide-pkg.sh --cache read. A file whose size changed gets a new cache name, so a stale cache is never
+<package>.rpkg.<file size>.meta, the form tools/variants/gen_package_inc.py, build_bricks.py and
+scripts/build-variant-pkg.sh --cache read. A file whose size changed gets a new cache name, so a stale cache is never
 read for it. `meta` writes the cache of every package of the chunks (--vanilla and --patch-level apply).
 
 extract writes <package stem>_<HASH>.<TYPE> (chunk6patch4_00CAFC0C93568981.TEMP), decompressed and de-obfuscated, the
-names scripts/build-landslide-pkg.sh --raw expects; HASH is 16 hex digits, or a resource path
+names scripts/build-variant-pkg.sh --raw expects; HASH is 16 hex digits, or a resource path
 ([assembly:/...].pc_entitytype), hashed as the game does.
 """
 import argparse

@@ -35,7 +35,7 @@
 // when none is left nothing changes (StartAction::OffMapOnly).
 //
 // A variant can also keep a Freelancer spawn but close the area it stands in
-// (its own navmesh has no floor there; tools/landslide/variant_audit.py's
+// (its own navmesh has no floor there; tools/variants/variant_audit.py's
 // "seal" findings): the Garden Show closes Dartmoor's mansion with
 // Evergreen_AlexaBalcony in it, Illusions of Grandeur closes Mumbai's barge and
 // the Bollywood set with HeroSpawn_Barge and HeroSpawn_Bollywood_Dancer. A

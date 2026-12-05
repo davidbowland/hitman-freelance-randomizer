@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "LandslideFull.h"
+#include "FullVariant.h"
 #include "PatchPackage.h"
 #include "support/PatchPackageTestUtil.h"
 
@@ -59,7 +59,7 @@ std::vector<uint8_t> FakeBin1(uint32_t p_DataSize, uint32_t p_Tail) {
     return s_Out;
 }
 
-// Two resources the way the Landslide package will hold them: a TEMP with a
+// Two resources the way a full variant's package holds them: a TEMP with a
 // reference table (its blueprint and a template) and a TBLU without.
 std::vector<pkg::PackageResource> TwoResources() {
     pkg::PackageResource s_Temp;

@@ -332,8 +332,12 @@ std::vector<ClientReqTypePreview> PreviewClientReqCampaignTypes(int32_t seed, st
                                                                 std::span<const ClientReqBook> books = {});
 
 // The sites (indexes) holding an id the rules never allow
-// (InvalidClientReq): the ones a repair rewrites.
-std::vector<size_t> ClientReqSitesToRepair(std::span<const ClientReqSite> sites, const std::set<int32_t>& excluded);
+// (InvalidClientReq), or an id a definition of defs blacklists for the
+// site's destination (the game's blacklists, and the ones the campaign's
+// predicted map variants add: ClientReqVariants.h): the ones a repair
+// rewrites.
+std::vector<size_t> ClientReqSitesToRepair(std::span<const ClientReqSite> sites, const std::set<int32_t>& excluded,
+                                           std::span<const ClientReqDef> defs = {});
 
 // Parses client_reqs_exclude: comma-separated ids ("3, 18,38"); entries are
 // whitespace-trimmed, empty ones ignored, others that are not a positive
@@ -432,10 +436,21 @@ private:
 // another campaign was generated since).
 std::optional<int32_t> ResumableClientReqSeed(std::string_view pendingText, std::optional<int32_t> persistedSeed);
 
+// The check's rules version, in the "client_reqs_checked" text. Raised when
+// the check learns to repair more, so campaigns checked before are checked
+// again: 2 added the destination blacklists of predicted map variants.
+inline constexpr int32_t kClientReqCheckRules = 2;
+
+// The "client_reqs_checked" text of a completed check of the campaign seed:
+// "<seed> v<kClientReqCheckRules>" ("-1927756609 v2"); empty for 0.
+std::string ClientReqCheckedText(int32_t campaignSeed);
+
 // Whether a safehouse visit checks the campaign's locations for ids the rules
 // never allow (and repairs them): client_reqs on, a known campaign seed
 // (non-zero), no pick awaited, and the persisted "client_reqs_checked" text
-// is not that seed (each campaign is checked until one check completes).
+// (trimmed) is not ClientReqCheckedText of that seed (each campaign is checked
+// until one check completes under the current rules; a bare seed is an older
+// check's).
 bool ClientReqCheckDue(bool on, std::optional<int32_t> campaignSeed, bool pickAwaited, std::string_view checkedText);
 
 } // namespace fr
