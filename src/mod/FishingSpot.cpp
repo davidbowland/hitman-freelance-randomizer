@@ -16,11 +16,7 @@
 
 #include <Glacier/ZObject.h>
 
-#include <cmath>
-#include <cstring>
-#include <exception>
 #include <map>
-#include <span>
 
 namespace {
 

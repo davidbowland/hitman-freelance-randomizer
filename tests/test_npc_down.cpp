@@ -50,7 +50,6 @@ TEST_CASE("DownWatch stops watching new actors at the cap") {
     CHECK_FALSE(watch.Observe(fr::kNpcDownMaxWatched, true));
     CHECK_FALSE(watch.Observe(fr::kNpcDownMaxWatched, false));
     CHECK(watch.NotWatched() == 2);
-    CHECK_FALSE(watch.Watches(fr::kNpcDownMaxWatched));
     CHECK(watch.Observe(0, false)); // the watched ones still report
 
     watch.Reset();

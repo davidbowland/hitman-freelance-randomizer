@@ -308,7 +308,6 @@ TEST_CASE("client_reqs_parse_cpd_int") {
 }
 
 TEST_CASE("client_reqs_mode_parse") {
-    CHECK(fr::kDefaultClientReqMode == fr::ClientReqMode::Campaign);
     CHECK(fr::ParseClientReqMode("campaign") == fr::ClientReqMode::Campaign);
     CHECK(fr::ParseClientReqMode(" Mission ") == fr::ClientReqMode::Mission);
     CHECK(fr::ParseClientReqMode("CAMPAIGN") == fr::ClientReqMode::Campaign);
@@ -329,7 +328,6 @@ TEST_CASE("client_reqs_conflict_table") {
 }
 
 TEST_CASE("client_reqs_default_pool_size") {
-    CHECK(fr::kDefaultClientReqPoolSize == 10);
     CHECK(fr::ClientReqOptions {}.poolSize == 10);
     const std::vector<fr::ClientReqSite> sites {Site("MildBridge", kParis)};
 

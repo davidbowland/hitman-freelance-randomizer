@@ -25,7 +25,6 @@
 #include "Dials.h"
 
 #include <cstdint>
-#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -52,12 +51,6 @@ constexpr int32_t kSensorDialParamBase = 0x10000;
 
 std::span<const SensorDial> SensorDialTable();
 const SensorDial* FindSensorDial(std::string_view key);
-
-// The difficulty parameter a dial stands in for: the four sight thresholds
-// have no professional pro.repo entry, so the AI dials' roll of them changes
-// nothing in Freelancer, and this dial is what reaches the professional
-// sensor. Empty for the other dials.
-std::optional<int32_t> SensorDialParam(const SensorDial& dial);
 
 // "m_fSightReactionMinAttention" or "m_VisibilitySetting[APS_AMBIENT].m_fFocusConeRange".
 std::string SensorDialLabel(const SensorDial& dial);

@@ -74,9 +74,6 @@ struct VanillaStart {
     std::string_view note;     // its verdict in existing-starts.md ("IN POOL (seen 8)")
 };
 
-// Every row, grouped by map.
-std::span<const VanillaStart> VanillaStarts();
-
 // A map's vanilla starts, in table order; empty: no rows (unknown maps are gated off).
 std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey);
 
@@ -210,10 +207,7 @@ bool BlendSpotSkipped(std::string_view sceneKey, uint64_t id);
 struct FreelancerBlendEntrance {
     std::string_view sceneKey;
     Guid entrance;
-    std::string_view label; // the hero spawn's name, for the log
 };
-
-std::span<const FreelancerBlendEntrance> FreelancerOwnBlendEntrances();
 
 bool IsFreelancerOwnBlendEntrance(std::string_view sceneKey, const Guid& entrance);
 

@@ -4,6 +4,8 @@
 #include "PrestigeCards.h"
 #include "support/PayoutTestUtil.h"
 
+#include <Glacier/Hash.h>
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -482,9 +484,8 @@ TEST_CASE("merces_plan_display_write") {
     CHECK(plan.target == 2100);
 }
 
-TEST_CASE("merces_value_property_id") {
-    // CRC32 of "m_nValue", as the engine hashes property names.
-    CHECK(fr::kValueIntValueId == 0xd33b1d5au);
+TEST_CASE("merces: the value property id is the CRC32 of m_nValue, as the engine hashes property names") {
+    CHECK(fr::kValueIntValueId == Hash::Crc32("m_nValue"));
 }
 
 TEST_CASE("merces_table_brick_order") {

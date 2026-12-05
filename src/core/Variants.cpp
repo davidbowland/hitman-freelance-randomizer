@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
 #include <utility>
 
 namespace fr {
@@ -885,7 +884,7 @@ const VariantOption kEmbraceOfTheSerpent {"embrace_of_the_serpent",
 // Never targets: MIAMI/ASILVERTONGUE.
 const VariantOption kASilverTongue {
     "a_silver_tongue", {&kScenarioCottonmouthBrick}, 40, true, {"466b652d-cea0-47eb-823a-2aba9f67b5ad"}}; // the target
-// Gluttony has a full version that appends (FullVariant.h, GluttonyFull):
+// Gluttony has a full version that appends (FullVariant.cpp, kGluttonyFull):
 // after scenario_azalea, the package's fr_gluttony deletes the props of the
 // set and of Freelancer's Chongqing that would stand in each other; a pick
 // plays the normal map when its checks fail. So do nine more (their spot

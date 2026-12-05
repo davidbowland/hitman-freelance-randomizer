@@ -14,20 +14,17 @@ TEST_CASE("variant damage: the damage over time class, in any case") {
     CHECK_FALSE(fr::IsDamageOverTimeClass(""));
 }
 
-TEST_CASE("variant damage: what it is set to never hurts and never ticks") {
-    CHECK(fr::kDamageOff == 0.0f);
+TEST_CASE("variant damage: the interval it is set to never ticks") {
     CHECK(fr::kIntervalOff >= 1.0e6f); // longer than any mission
-    CHECK(fr::kDamageProperty == "m_fDamage");
-    CHECK(fr::kIntervalProperty == "m_fInterval");
 }
 
-TEST_CASE("variant damage: values before") {
+TEST_CASE("variant damage: the values before are written as damage every interval, ? when unread") {
     CHECK(fr::DamageBeforeText({10.0f, 1.0f}) == "10 every 1 s");
     CHECK(fr::DamageBeforeText({std::nullopt, 0.01f}) == "? every 0.01 s");
     CHECK(fr::DamageBeforeText({}) == "? every ? s");
 }
 
-TEST_CASE("variant damage: read back") {
+TEST_CASE("variant damage: a read-back matches the value set; unreadable counts as set") {
     CHECK(fr::DamageReadBackOk(0.0f, fr::kDamageOff));
     CHECK_FALSE(fr::DamageReadBackOk(10.0f, fr::kDamageOff));
     CHECK(fr::DamageReadBackOk(fr::kIntervalOff, fr::kIntervalOff));

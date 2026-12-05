@@ -31,11 +31,9 @@ struct VariantReqGap {
     std::string_view why; // for the log
 };
 
-// The table: the_mutiny and the_entertainer, each ruling out 33 Destroy Cameras
-// and 34 Destroy Surveillance Recorder.
-std::span<const VariantReqGap> VariantReqGaps();
-
-// The row of the option named name, or null.
+// The row of the option named name, or null. The table: the_mutiny and
+// the_entertainer, each ruling out 33 Destroy Cameras and 34 Destroy
+// Surveillance Recorder.
 const VariantReqGap* FindVariantReqGap(std::string_view name);
 
 // What a mission's LoadScene will roll its variant with.

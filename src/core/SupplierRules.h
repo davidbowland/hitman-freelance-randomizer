@@ -60,9 +60,6 @@ struct LooseLayout {
     const char* source;           // the game version it was read from
 };
 
-// The layouts above, oldest first.
-std::span<const LooseLayout> KnownLooseLayouts();
-
 // The layout of that many options in no selector, or null for none known.
 const LooseLayout* LooseLayoutOf(size_t count);
 

@@ -9,21 +9,21 @@
 #include <string_view>
 #include <vector>
 
-TEST_CASE("off_list_parse") {
+TEST_CASE("config: the off list parses parameter names into ids") {
     std::vector<std::string> unknown;
     const auto off = fr::ParseOffList("EDP_PlayerHitPointsMax, EDP_HearRangeGunShot", unknown);
     CHECK(off == std::set<int32_t> {131, 107});
     CHECK(unknown.empty());
 }
 
-TEST_CASE("off_list_unknown_names") {
+TEST_CASE("config: the off list skips empty entries and reports unknown names") {
     std::vector<std::string> unknown;
     const auto off = fr::ParseOffList("EDP_HearRangeGunshot,,EDP_PlayerHitPointsMax", unknown);
     CHECK(off == std::set<int32_t> {131});
     CHECK(unknown == std::vector<std::string> {"EDP_HearRangeGunshot"});
 }
 
-TEST_CASE("config_defaults") {
+TEST_CASE("config: the defaults turn the main features on") {
     const fr::Config cfg;
     CHECK(cfg.enabled);
     CHECK(cfg.dials);
@@ -51,7 +51,7 @@ TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
     CHECK(fr::ChooseMode(cfg, true) == fr::Mode::Dials);
 }
 
-TEST_CASE("choose_mode") {
+TEST_CASE("config: a Freelancer mission rolls dials unless dials are off; elsewhere nothing changes") {
     using fr::Mode;
 
     fr::Config cfg;
@@ -63,14 +63,14 @@ TEST_CASE("choose_mode") {
     CHECK(fr::ChooseMode(cfg, false) == Mode::NotMission);
 }
 
-TEST_CASE("mode_names") {
+TEST_CASE("config: each mode has a display name") {
     using fr::Mode;
     CHECK(std::string_view(fr::ModeName(Mode::Dials)) == "Random AI values");
     CHECK(std::string_view(fr::ModeName(Mode::DialsOff)) == "AI values off");
     CHECK(std::string_view(fr::ModeName(Mode::NotMission)) == "No changes (not a Freelancer mission)");
 }
 
-TEST_CASE("mode_factor") {
+TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls it") {
     using fr::Mode;
     constexpr int32_t attention = 1;   // EDP_AIAttentionGainMultiplier: not a dial
     constexpr int32_t gunShot = 107;   // EDP_HearRangeGunShot
@@ -103,14 +103,14 @@ TEST_CASE("mode_factor") {
     CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, run, 18.0) == step.multiplier);
 }
 
-TEST_CASE("mode_writes") {
+TEST_CASE("config: only the dials mode writes values") {
     using fr::Mode;
     CHECK(fr::ModeWrites(Mode::Dials));
     CHECK_FALSE(fr::ModeWrites(Mode::DialsOff));
     CHECK_FALSE(fr::ModeWrites(Mode::NotMission));
 }
 
-TEST_CASE("checked_params") {
+TEST_CASE("config: every mode checks the same three parameters") {
     using fr::Mode;
     using P = std::array<int32_t, 3>;
     // EDP_AIAttentionGainMultiplier, EDP_HearRangeFootstepRun, EDP_HearRangeGunShot.

@@ -95,7 +95,6 @@ import os
 import re
 import struct
 import sys
-import zlib
 
 sys.dont_write_bytecode = True
 

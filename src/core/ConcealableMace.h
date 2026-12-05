@@ -36,7 +36,7 @@ bool IsMeleeIcon(std::string_view inventoryCategoryIcon);
 // the rule of the loadout planner.
 bool IsLargeItemSize(std::string_view itemSize);
 
-// The ItemSize a concealable mace gets: the most common one in p_Counts (the
+// The ItemSize a concealable mace gets: the most common one in `counts` (the
 // ItemSize of each melee item that allows holstering; large ones are ignored),
 // ties broken toward the smaller size (SMALL, then MEDIUM, then by name);
 // ITEMSIZE_SMALL when there is none.

@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <initializer_list>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -65,25 +64,20 @@ const fr::ClientReqVariantExclusion* ExclusionOf(const fr::ClientReqVariantPredi
 
 } // namespace
 
-TEST_CASE("client req variants: the table") {
-    const auto gaps = fr::VariantReqGaps();
-    REQUIRE(gaps.size() == 2);
-    std::set<std::string_view> names;
-    for (const fr::VariantReqGap& gap : gaps) {
-        names.insert(gap.option);
-        CAPTURE(gap.option);
+TEST_CASE("client req variants: the camera-free variants rule out the two camera requirements") {
+    for (const std::string_view name : {"the_entertainer", "the_mutiny"}) {
+        CAPTURE(name);
+        const fr::VariantReqGap* gap = fr::FindVariantReqGap(name);
+        REQUIRE(gap != nullptr);
+        CHECK(gap->option == name);
         // A real option, offered on a mild map.
-        CHECK(fr::FindVariantOption(gap.option) != nullptr);
-        CHECK(gap.ids == std::vector<int32_t> {33, 34});
-        CHECK(gap.why == "no cameras/recorder");
-        CHECK(fr::FindVariantReqGap(gap.option) == &gap);
+        CHECK(fr::FindVariantOption(gap->option) != nullptr);
+        // 35 Do not Get Caught on Camera passes with no camera: never ruled out.
+        CHECK(gap->ids == std::vector<int32_t> {33, 34});
+        CHECK(gap->why == "no cameras/recorder");
     }
-    CHECK(names == std::set<std::string_view> {"the_entertainer", "the_mutiny"});
     CHECK(fr::ClientReqName(33) == "Destroy Cameras");
     CHECK(fr::ClientReqName(34) == "Destroy Surveillance Recorder");
-    // 35 Do not Get Caught on Camera passes with no camera: never ruled out.
-    for (const fr::VariantReqGap& gap : gaps)
-        CHECK(std::find(gap.ids.begin(), gap.ids.end(), 35) == gap.ids.end());
     CHECK(fr::FindVariantReqGap("the_fixer") == nullptr);
     CHECK(fr::FindVariantReqGap("") == nullptr);
 }

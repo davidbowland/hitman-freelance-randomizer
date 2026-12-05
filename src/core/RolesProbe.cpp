@@ -1,7 +1,6 @@
 #include "RolesProbe.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -71,54 +70,6 @@ std::optional<double> TrackSummary::MovingShare() const {
     return static_cast<double>(movingSamples) / static_cast<double>(behaviorSamples);
 }
 
-TrackSummary SummarizeTrack(std::span<const PositionSample> samples) {
-    TrackSummary summary;
-    summary.samples = samples.size();
-
-    if (samples.empty())
-        return summary;
-
-    const PositionSample& first = samples.front();
-    double minX = first.x;
-    double maxX = first.x;
-    double minY = first.y;
-    double maxY = first.y;
-    std::set<std::pair<int64_t, int64_t>> cells;
-    const size_t lateStart = samples.size() * 2 / 3;
-
-    for (size_t i = 0; i < samples.size(); ++i) {
-        const PositionSample& s = samples[i];
-
-        if (i > 0) {
-            const PositionSample& p = samples[i - 1];
-            const double step = std::hypot(double(s.x) - p.x, double(s.y) - p.y, double(s.z) - p.z);
-            summary.traveled += step;
-
-            if (i - 1 >= lateStart)
-                summary.lateTraveled += step;
-        }
-
-        summary.maxDisplacement = std::max(
-            summary.maxDisplacement, std::hypot(double(s.x) - first.x, double(s.y) - first.y, double(s.z) - first.z));
-        minX = std::min<double>(minX, s.x);
-        maxX = std::max<double>(maxX, s.x);
-        minY = std::min<double>(minY, s.y);
-        maxY = std::max<double>(maxY, s.y);
-        cells.emplace(static_cast<int64_t>(std::floor(s.x / kMoverCellSize)),
-                      static_cast<int64_t>(std::floor(s.y / kMoverCellSize)));
-
-        if (s.behavior) {
-            ++summary.behaviorSamples;
-            summary.movingSamples += IsMovementBehavior(*s.behavior) ? 1 : 0;
-            ++summary.behaviors[*s.behavior];
-        }
-    }
-
-    summary.diagonal = std::hypot(maxX - minX, maxY - minY);
-    summary.cells = cells.size();
-    return summary;
-}
-
 std::string CensusWhen(CensusKind kind, double playSeconds) {
     char text[48];
 
@@ -142,7 +93,6 @@ void MotionTally::Add(const PositionSample& s) {
         m_MinY = m_MaxY = s.y;
     }
     else {
-        // The same sums, in the same order, as SummarizeTrack.
         const PositionSample& p = m_Last;
         const double step = std::hypot(double(s.x) - p.x, double(s.y) - p.y, double(s.z) - p.z);
         m_Traveled += step;

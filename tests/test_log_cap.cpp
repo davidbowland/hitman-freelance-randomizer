@@ -44,11 +44,9 @@ TEST_CASE("log cap: always-written lines alone also stop topic lines at the hard
 }
 
 TEST_CASE("log cap: 7 MiB of topic lines, 8 MiB in all per session") {
-    CHECK(LogCap::kTopicBytes == 7ull * 1024 * 1024);
-    CHECK(LogCap::kMaxBytes == 8ull * 1024 * 1024);
     LogCap cap;
-    CHECK(cap.TopicBytes() == LogCap::kTopicBytes);
-    CHECK(cap.MaxBytes() == LogCap::kMaxBytes);
+    CHECK(cap.TopicBytes() == 7ull * 1024 * 1024);
+    CHECK(cap.MaxBytes() == 8ull * 1024 * 1024);
     const uint64_t fit = LogCap::kTopicBytes / 100;
 
     for (uint64_t i = 0; i < fit; ++i)

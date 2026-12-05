@@ -12,10 +12,7 @@
 #include "Scene.h"
 #include "SceneOf.h"
 
-#include <algorithm>
 #include <cmath>
-#include <exception>
-#include <span>
 #include <string_view>
 
 namespace {

@@ -90,7 +90,7 @@ bool LooksLikeSetpiece(std::string_view p_Name) {
     return s_Lower.find("setpiece") != std::string::npos || s_Lower.find("hips") != std::string::npos;
 }
 
-// Sub-entity p_Index's mates in its factory whose class is p_Class (the first), or null.
+// Sub-entity p_Skip's mates in its factory whose class is p_Class (the first), or null.
 ZEntityType** MateOfClass(ZEntityBlueprintFactoryBase* p_Factory, ZEntityType** p_Owner, int p_Skip,
                           const char* p_Class, int64_t p_Max) {
     int64_t s_Count = 0;
@@ -554,7 +554,7 @@ void BlendStart::OnSceneClear() noexcept {
             LogIf(m_Probe,
                   "blend probe: {}: the scene was cleared after {:.1f} s of play, before the probe finished "
                   "(signaled {}, OnEntered {}, 47's blend state bit {})",
-                  m_Spot, m_Played, m_Clock.Signalled() ? fr::BlendSpotEntryPin(m_Pins, m_Clock.Entry()) : "no",
+                  m_Spot, m_Played, m_Clock.Signaled() ? fr::BlendSpotEntryPin(m_Pins, m_Clock.Entry()) : "no",
                   m_Entered.load() ? "came" : "never came", m_BlendBitSeen ? "seen" : "never seen");
 
         Disarm();
@@ -1496,7 +1496,7 @@ void BlendStart::Step(double p_GameSeconds) {
     // How the entry went, for the feature's outcome line.
     const auto s_EntryText = [&] {
         return m_Clock.EnteredByConditions() ? std::string("the visibility conditions")
-               : m_Clock.Signalled()         ? std::string(fr::BlendSpotEntryPin(m_Pins, m_Clock.Entry()))
+               : m_Clock.Signaled()          ? std::string(fr::BlendSpotEntryPin(m_Pins, m_Clock.Entry()))
                                              : std::string("before the signal");
     };
 
@@ -1516,7 +1516,7 @@ void BlendStart::Step(double p_GameSeconds) {
 
         if (m_LastBriefcase != s_Case.held) {
             m_LastBriefcase = s_Case.held;
-            const bool s_Started = m_Clock.Signalled() || m_Clock.EnteredByConditions();
+            const bool s_Started = m_Clock.Signaled() || m_Clock.EnteredByConditions();
 
             if (m_Probe) {
                 LogIf(
@@ -1540,7 +1540,7 @@ void BlendStart::Step(double p_GameSeconds) {
     fr::BlendHandoutFacts s_Handout;
     std::string s_HandoutWhy;
 
-    if (!m_Clock.Signalled() && !m_Clock.Done()) {
+    if (!m_Clock.Signaled() && !m_Clock.Done()) {
         if (m_Handout)
             s_Handout = m_Handout();
         else
@@ -1549,7 +1549,7 @@ void BlendStart::Step(double p_GameSeconds) {
 
     const fr::BlendStartStep s_Step = m_Clock.Advance(p_GameSeconds, m_SpawnEvent.load(std::memory_order_relaxed),
                                                       s_At.has_value(), s_Intro, s_Entered, s_Case.held, s_Handout);
-    const bool s_Animated = m_Clock.Signalled() && m_Clock.Entry() == fr::BlendEntry::Animated;
+    const bool s_Animated = m_Clock.Signaled() && m_Clock.Entry() == fr::BlendEntry::Animated;
     // After the animated entry, the reports say whether the briefcase check still says holding.
     const std::string s_CaseText =
         s_Animated ? fmt::format("; briefcase check now: {} ({})", fr::HeroBriefcaseName(s_Case.held), s_Case.why)

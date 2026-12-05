@@ -9,9 +9,7 @@
 #include "Scene.h"
 
 #include <algorithm>
-#include <iterator>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cstdio>
 #include <set>

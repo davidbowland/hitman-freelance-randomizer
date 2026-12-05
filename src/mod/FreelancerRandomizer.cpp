@@ -1092,18 +1092,18 @@ void FreelancerRandomizer::RestoreWeaponRepo(const char* p_When) {
 void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.randomLoadout = LoadBool("random_loadout", true);
     // Not in the Settings tab: a troubleshooting value set by hand in the ini.
-    double s_Delay = ReadIniOnlyDouble("random_loadout_delay", 1.0);
+    double s_DelaySeconds = ReadIniOnlyDouble("random_loadout_delay", 1.0);
 
-    if (!(s_Delay >= 0.0 && s_Delay <= 60.0)) {
-        Log("settings: random_loadout_delay = {} is outside 0..60 seconds; using 1", s_Delay);
-        s_Delay = 1.0;
+    if (!(s_DelaySeconds >= 0.0 && s_DelaySeconds <= 60.0)) {
+        Log("settings: random_loadout_delay = {} is outside 0..60 seconds; using 1", s_DelaySeconds);
+        s_DelaySeconds = 1.0;
     }
 
-    m_Config.randomLoadoutDelay = s_Delay;
+    m_Config.randomLoadoutDelay = s_DelaySeconds;
     m_Config.randomLoadoutHolsterableOnly = LoadBool("random_loadout_holsterable_only", false);
     m_Config.randomLoadoutLockpickFirst = LoadBool("random_loadout_lockpick_first", true);
     m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
-    m_Loadout.Configure(m_Config.randomLoadout, s_Delay, !m_Config.randomLoadoutHolsterableOnly,
+    m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
@@ -1127,9 +1127,10 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}",
-        m_Config.randomLoadout, s_Delay, m_Config.randomLoadoutHolsterableOnly, m_Config.randomLoadoutLockpickFirst,
-        m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
-        m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll);
+        m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
+        m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice,
+        m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
+        m_Config.probeNpcItemLabelsAll);
 
     // The item grants (independent of random_loadout).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);

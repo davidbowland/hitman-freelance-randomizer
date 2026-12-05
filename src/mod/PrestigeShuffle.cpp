@@ -23,10 +23,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
-#include <exception>
-#include <memory>
 #include <set>
-#include <span>
 #include <string_view>
 
 namespace {
@@ -162,7 +159,7 @@ uint32_t ReadRelative(ZEntityType** p_Entity, bool p_Owning, ZEntityType*** p_Ou
     return p_Owning ? static_cast<uint32_t>(SafeOwning(p_Entity, p_Out)) : ReadLogicalParent(p_Entity, p_Out);
 }
 
-// The sub-entity ids of p_Entity and its owning entities (p_Out[0] its own),
+// The sub-entity ids of p_Entity and its owning entities ([0] its own),
 // up to kMaxChain steps; the rest stays 0.
 std::array<uint64_t, kMaxChain + 1> OwnerChainIds(ZEntityType** p_Entity) {
     std::array<uint64_t, kMaxChain + 1> s_Ids {};

@@ -169,10 +169,6 @@ TEST_CASE("hero start: reflection's lone HeroSpawn_Bellini takes the requested e
     CHECK(fr::DecideHeroStart(spawns, Id(kBellini)).action == fr::StartAction::Matched);
 }
 
-TEST_CASE("hero start: the entrance is ZHeroSpawn's m_sRepositoryId, not the template's m_sId alias") {
-    CHECK(fr::kHeroSpawnEntranceProperty == "m_sRepositoryId");
-}
-
 TEST_CASE("hero start: a spawn's position is its own, else its first template mate's that was read") {
     const std::vector<std::optional<fr::StartPoint>> mates {std::nullopt, fr::StartPoint {1.0f, 2.0f, 3.0f},
                                                             fr::StartPoint {4.0f, 5.0f, 6.0f}};

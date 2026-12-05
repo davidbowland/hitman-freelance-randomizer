@@ -72,18 +72,12 @@ constexpr std::array<BlendSpotSkip, 24> kBlendSpotSkips {{
 // - New York override_blackjack Sequence_Start_WaitingHall (Start_WaitingHall, spawn f76a26694bd35bad: the newspaper
 //   sofa 81e6714c2c47ac8f; random-starts/new-york/spawns.json, blend/out/nopins_mild.txt).
 constexpr FreelancerBlendEntrance kOwnBlendEntrances[] = {
-    {"tiger", {0x719e22d9, 0x4de1, 0x4ab9, {0xbe, 0x77, 0xfe, 0x45, 0xc9, 0x75, 0x0f, 0xc1}}, "HeroSpawn_AtriumBar"},
-    {"edgy", {0x16e5ab63, 0x330f, 0x48e5, {0x8d, 0x7a, 0xf3, 0xff, 0x20, 0x2f, 0x52, 0x1b}}, "Start_Evergreen_Bar"},
-    {"edgy",
-     {0x22e52ffa, 0x3c35, 0x4cb4, {0x94, 0xa7, 0x2d, 0x49, 0x3e, 0x14, 0xbe, 0xb2}},
-     "Start_Evergreen_Biker_Rooftop"},
-    {"ancestral",
-     {0x7e17b82c, 0x56a6, 0x4c6c, {0x96, 0x66, 0xb4, 0xae, 0x2a, 0x8c, 0x0a, 0xc3}},
-     "Start Evergreen_AlexaBalcony"},
-    {"elegant",
-     {0x3d4de881, 0x48fb, 0x4bb8, {0x81, 0x21, 0xe4, 0xfb, 0x2d, 0xcd, 0x18, 0x2d}},
-     "Start Evergreen_FermentationOverlook"},
-    {"raccoon", {0xe0d0e391, 0xa816, 0x48c0, {0xad, 0x62, 0x1f, 0xb9, 0x44, 0xe1, 0x08, 0xf4}}, "Start_WaitingHall"},
+    {"tiger", {0x719e22d9, 0x4de1, 0x4ab9, {0xbe, 0x77, 0xfe, 0x45, 0xc9, 0x75, 0x0f, 0xc1}}},
+    {"edgy", {0x16e5ab63, 0x330f, 0x48e5, {0x8d, 0x7a, 0xf3, 0xff, 0x20, 0x2f, 0x52, 0x1b}}},
+    {"edgy", {0x22e52ffa, 0x3c35, 0x4cb4, {0x94, 0xa7, 0x2d, 0x49, 0x3e, 0x14, 0xbe, 0xb2}}},
+    {"ancestral", {0x7e17b82c, 0x56a6, 0x4c6c, {0x96, 0x66, 0xb4, 0xae, 0x2a, 0x8c, 0x0a, 0xc3}}},
+    {"elegant", {0x3d4de881, 0x48fb, 0x4bb8, {0x81, 0x21, 0xe4, 0xfb, 0x2d, 0xcd, 0x18, 0x2d}}},
+    {"raccoon", {0xe0d0e391, 0xa816, 0x48c0, {0xad, 0x62, 0x1f, 0xb9, 0x44, 0xe1, 0x08, 0xf4}}},
 };
 
 // The vanilla starts' spawns the appended map variants delete, from tools/variants/variant_audit.py's "Starts of
@@ -157,10 +151,6 @@ BlendStartMode BlendStartModeOf(const BlendStartSettings& s) {
         return s.even ? BlendStartMode::EvenNoBlend : BlendStartMode::Off;
 
     return s.even ? BlendStartMode::Even : BlendStartMode::Chance;
-}
-
-std::span<const VanillaStart> VanillaStarts() {
-    return kVanillaStarts;
 }
 
 std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey) {
@@ -346,10 +336,6 @@ bool BlendSpotSkipped(std::string_view sceneKey, uint64_t id) {
     const std::span<const BlendSpotSkip> skips = BlendSpotSkips();
     return std::any_of(skips.begin(), skips.end(),
                        [&](const BlendSpotSkip& skip) { return skip.sceneKey == sceneKey && skip.id == id; });
-}
-
-std::span<const FreelancerBlendEntrance> FreelancerOwnBlendEntrances() {
-    return kOwnBlendEntrances;
 }
 
 bool IsFreelancerOwnBlendEntrance(std::string_view sceneKey, const Guid& entrance) {

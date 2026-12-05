@@ -71,7 +71,7 @@ TEST_CASE("force pick: only a silent slot with eligible guns that never picked i
     CHECK(SlotsToForce(s_Slots) == std::vector<size_t> {2});
 }
 
-TEST_CASE("force pick: verdicts") {
+TEST_CASE("force pick: forced only when unanswered, never picked, something eligible and not yet forced") {
     // Answered in this burst (either signal): never forced.
     CHECK(fr::JudgeForcePick({1, 0, false, 6, false}) == fr::ForcePickVerdict::Signaled);
     CHECK(fr::JudgeForcePick({0, 1, false, 6, false}) == fr::ForcePickVerdict::Signaled);
@@ -121,11 +121,11 @@ TEST_CASE("force pick: the alternative stands are the melee blocks C and E") {
 }
 
 TEST_CASE("force pick: every copy of a category is the same kind of stand") {
-    for (const fr::LooseLayout& s_Layout : fr::KnownLooseLayouts()) {
-        CAPTURE(s_Layout.count);
+    for (const size_t s_Count : {size_t {279}, size_t {287}}) {
+        CAPTURE(s_Count);
 
-        for (size_t p = 0; p < s_Layout.count; ++p) {
-            const char s_Block = fr::LooseBlockOf(p, s_Layout.count);
+        for (size_t p = 0; p < s_Count; ++p) {
+            const char s_Block = fr::LooseBlockOf(p, s_Count);
             CHECK(fr::IsAlternativeStandBlock(s_Block) == (s_Block == 'C' || s_Block == 'E'));
         }
     }

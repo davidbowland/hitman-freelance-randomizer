@@ -6,7 +6,7 @@
 // Mild<Loc>_ClientReq01..03. When a campaign is chosen, each location's picks
 // are replaced by picks drawn from the campaign seed: never an excluded id,
 // never one blacklisted for the location's destination, never two ids that
-// conflict (kClientReqConflicts) in one campaign. In campaign mode (the
+// conflict (ClientReqConflicts) in one campaign. In campaign mode (the
 // default) the seed first draws one pool of ids for the whole campaign and the
 // locations pick from it; in mission mode each location draws from every
 // allowed id. The pool depends on the campaign type (the book's name, the

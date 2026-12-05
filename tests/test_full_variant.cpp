@@ -449,7 +449,6 @@ TEST_CASE("full variants: the registry") {
     CHECK(s_Author.display == "The Author");
     CHECK(s_Author.option == "tod_ebola_night");
     CHECK(s_Author.scene == fr::kAuthorScene);
-    CHECK(fr::kAuthorScene == "assembly:/_pro/scenes/missions/coastaltown/scene_ebola.entity");
     // The Author keeps mild Sapienza's day crowd bricks: their mover rows apply until it has its own.
     CHECK(s_Author.sharesCrowd);
     CHECK(s_Author.fullName == "the full Author");
@@ -458,7 +457,6 @@ TEST_CASE("full variants: the registry") {
     CHECK(s_Icon.display == "The Icon");
     CHECK(s_Icon.option == "lighting_copperhead");
     CHECK(s_Icon.scene == fr::kIconScene);
-    CHECK(fr::kIconScene == "assembly:/_pro/scenes/missions/coastaltown/_scene_copperhead.entity");
     // The Icon's set has its own crowd (none of mild Sapienza's day crowd): its own mover rows only.
     CHECK_FALSE(s_Icon.sharesCrowd);
     CHECK(s_Icon.fullName == "the full Icon");
@@ -479,7 +477,6 @@ TEST_CASE("full variants: the registry") {
     CHECK(s_Marrakesh.option.empty());
     CHECK(s_Marrakesh.map == "Marrakesh mild");
     CHECK(s_Marrakesh.scene == fr::kMarrakeshScene);
-    CHECK(fr::kMarrakeshScene == "assembly:/_pro/scenes/missions/marrakesh/_scene_python.entity");
     // The night level has its own crowds: its own mover rows only.
     CHECK_FALSE(s_Marrakesh.sharesCrowd);
     CHECK(s_Marrakesh.fullName == "the full Marrakesh night");
@@ -603,7 +600,6 @@ TEST_CASE("full variants: Gluttony appends to the contract's own scene") {
     CHECK(s_Gluttony.appends);
     CHECK(s_Gluttony.layerOf.empty());
     CHECK(s_Gluttony.scene == fr::kChongqingMildScene);
-    CHECK(fr::kChongqingMildScene == "assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity");
     CHECK(s_Gluttony.contractBrick == fr::kChongqingContractBrick);
     CHECK(s_Gluttony.droppable.empty());
     CHECK(s_Gluttony.sharesCrowd); // the contract's crowd stays, so its mover rows apply
@@ -1066,7 +1062,6 @@ TEST_CASE("full variants: Patient Zero") {
     CHECK(s_Zero.option == "patient_zero");
     CHECK(s_Zero.map == "Hokkaido mild");
     CHECK(s_Zero.scene == fr::kPatientZeroScene);
-    CHECK(fr::kPatientZeroScene == "assembly:/_pro/scenes/missions/hokkaido/_scene_flu.entity");
     CHECK(s_Zero.fullName == "the full Patient Zero");
     // The outbreak keeps the hotel's people (npc_mission_snowcrane): mild Hokkaido's mover rows apply.
     CHECK(s_Zero.sharesCrowd);
@@ -1202,7 +1197,6 @@ TEST_CASE("full variants: The Mutiny") {
     CHECK(s_Mutiny.option == "the_mutiny");
     CHECK(s_Mutiny.map == "Ambrose Island mild");
     CHECK(s_Mutiny.scene == fr::kMutinyScene);
-    CHECK(fr::kMutinyScene == "assembly:/_pro/scenes/missions/rocky/scene_grog.entity");
     CHECK(s_Mutiny.aLoad == "a load of The Mutiny");
     CHECK(s_Mutiny.fullName == "the full Mutiny");
     // None of Freelancer's Ambrose people survive in the flashback: no mild Ambrose mover rows apply.

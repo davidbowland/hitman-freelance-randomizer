@@ -32,7 +32,7 @@ constexpr BlendSpot kSpots[] = {
 //   HeroSpawn_Slums_Skywalk and Miami location Start_Marina (the Marina bench).
 // This id list is the guard: the mod's parentedToSetpiece name check (LooksLikeSetpiece on the Orientation's
 // parent) can't fire at runtime, since NameOf returns "<id> (<type>)" rather than the entity's name.
-// - Freelancer's override NoAnim blend starts (fr::FreelancerOwnBlendEntrances; spawn ids from
+// - Freelancer's override NoAnim blend starts (fr::IsFreelancerOwnBlendEntrance; spawn ids from
 //   random-starts/spawns.json): Bangkok override_sicbo HeroSpawn_AtriumBar, Berlin override_meyer
 //   Start_Evergreen_Bar and Start_Evergreen_Biker_Rooftop, Dartmoor override_bridge Start Evergreen_AlexaBalcony,
 //   Mendoza override_sapo Start Evergreen_FermentationOverlook, New York override_blackjack Start_WaitingHall (its
@@ -718,7 +718,7 @@ BlendStartStep BlendStartClock::Advance(double dt, bool spawnEvent, bool heroRea
                 if (m_Path == BlendStartPath::NoAnimNow || m_Path == BlendStartPath::AnimatedNow) {
                     step.signal = true;
                     step.entry = ChooseBlendEntry(m_Path, briefcase);
-                    m_Signalled = true;
+                    m_Signaled = true;
                     m_Entry = step.entry.entry;
                     m_Phase = Phase::Watch;
                     m_Since = 0.0;
@@ -749,7 +749,7 @@ BlendStartStep BlendStartClock::Advance(double dt, bool spawnEvent, bool heroRea
                 // The one signal: its entry by the path (the briefcase verdict of this frame for the log).
                 step.signal = true;
                 step.entry = ChooseBlendEntry(m_Path, briefcase);
-                m_Signalled = true;
+                m_Signaled = true;
                 m_Entry = step.entry.entry;
             }
 
@@ -768,7 +768,7 @@ BlendStartStep BlendStartClock::Advance(double dt, bool spawnEvent, bool heroRea
                 // The last report, or not entered by kBlendEnterWaitSeconds after EnterSafeZoneNoAnim: done (no
                 // second signal). The animated entry plays an animation first: it gets every report.
                 const bool gaveUpWaiting = !entered && *step.report >= kBlendEnterWaitSeconds &&
-                                           !(m_Signalled && m_Entry == BlendEntry::Animated);
+                                           !(m_Signaled && m_Entry == BlendEntry::Animated);
 
                 if (m_Reports == kReports || gaveUpWaiting) {
                     step.last = true;

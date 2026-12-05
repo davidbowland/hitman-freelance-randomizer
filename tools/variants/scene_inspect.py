@@ -15,7 +15,6 @@ python3 -I tools/variants/scene_inspect.py --variant icon navmap 66 92 -46 -10 1
 
 The defaults are the repo's build-variants folders (--built build-variants/built, the Sapienza read)."""
 import argparse
-import math
 import os
 import sys
 

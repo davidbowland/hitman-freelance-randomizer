@@ -170,12 +170,6 @@ inline constexpr uint32_t kPinDisableHardcore = Hash::Crc32("disableHardcore");
 static_assert(kPinDisableHardcore == 0xEB6CD5D2);
 
 // HIPS setpieces (setpieces_hideinplainsight; blend starts, BlendStart.h).
-inline constexpr uint32_t kPinEnterSafeZoneNoAnim = Hash::Crc32("EnterSafeZoneNoAnim");
-static_assert(kPinEnterSafeZoneNoAnim == 0x3A1FA8FD);
-// The root's animated entry: helper DEBUG_EnterSafeZone -> the safe zone's EnterSafeZone, the input the blend prompt
-// ends in (fr::BlendEntry::Animated).
-inline constexpr uint32_t kPinDebugEnterSafeZone = Hash::Crc32("DEBUG_EnterSafeZone");
-static_assert(kPinDebugEnterSafeZone == 0xA52B5DFC);
 inline constexpr uint32_t kPinOnEntering = Hash::Crc32("OnEntering");
 static_assert(kPinOnEntering == 0xCD9708DC);
 inline constexpr uint32_t kPinOnEntered = Hash::Crc32("OnEntered");

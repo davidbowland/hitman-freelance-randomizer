@@ -87,18 +87,20 @@ TEST_CASE("LooseBlockOf: an unknown count is '?' everywhere") {
     CHECK(fr::LooseLayoutOf(280) == nullptr);
 }
 
-TEST_CASE("the known layouts add up") {
-    for (const fr::LooseLayout& s_Layout : fr::KnownLooseLayouts()) {
-        CAPTURE(s_Layout.count);
+TEST_CASE("each known loose layout is found by its count and has rising starts inside it") {
+    for (const size_t s_Count : {size_t {279}, size_t {287}}) {
+        CAPTURE(s_Count);
+        const fr::LooseLayout* s_Layout = fr::LooseLayoutOf(s_Count);
+        REQUIRE(s_Layout != nullptr);
+        CHECK(s_Layout->count == s_Count);
         size_t s_Last = 0;
 
-        for (const size_t s_Start : s_Layout.starts) {
+        for (const size_t s_Start : s_Layout->starts) {
             CHECK(s_Start > s_Last);
             s_Last = s_Start;
         }
 
-        CHECK(s_Last < s_Layout.count);
-        CHECK(fr::LooseLayoutOf(s_Layout.count) == &s_Layout);
+        CHECK(s_Last < s_Count);
     }
 }
 

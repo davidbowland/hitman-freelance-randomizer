@@ -21,8 +21,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
-#include <exception>
 #include <string_view>
 
 namespace {
@@ -806,7 +804,7 @@ void StockSteer::OnOffer(size_t p_Option) noexcept {
                 "{:.0f} s after the first offer since the steer under an option in no selector, {} at t={:.2f} s",
                 fr::kGearRestoreAfterOffer, m_Options[p_Option].name, m_Play);
 
-        // Force pick: any offer during the gun selectors' burst holds its judgement off (the offers can lag
+        // Force pick: any offer during the gun selectors' burst holds its judgment off (the offers can lag
         // the burst by over 1 s, and the stands must be filled before a silent selector is judged).
         if (m_ForcePickOn && m_GunBurst.Open() &&
             std::find(m_BurstOffers.begin(), m_BurstOffers.end(), p_Option) == m_BurstOffers.end()) {

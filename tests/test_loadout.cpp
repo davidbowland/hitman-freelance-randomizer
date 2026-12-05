@@ -2482,7 +2482,7 @@ TEST_CASE("loadout: the briefcase is held while 47 is in a blend spot or an act"
     }
 
     SUBCASE("the blend start probe's entry under way: held whatever the bits say") {
-        // At the delivery: the probe signalled, the blend state bit not set yet.
+        // At the delivery: the probe signaled, the blend state bit not set yet.
         CHECK(fr::JudgeBlendHold(walking, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);
         CHECK(fr::JudgeBlendHold(std::nullopt, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);
         CHECK(fr::JudgeBlendHold(blend, 0, 0, 0, 0, true) == BlendHoldVerdict::Entry);

@@ -204,7 +204,7 @@ private:
         bool atRadio = false;                          // backup: moved to the radio spot already
     };
 
-    // A living, enabled, standing guard near a spot (ReadGuardsNear).
+    // A living, enabled, standing guard near a spot (ReadPeopleNear).
     struct NearGuard {
         float distance = 0.0f;
         float height = 0.0f; // above the spot

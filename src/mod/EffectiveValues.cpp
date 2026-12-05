@@ -30,7 +30,7 @@ constexpr uint32_t kPinFloatValue = Hash::Crc32("FloatValue");
 constexpr uint32_t kPinGetFloat = Hash::Crc32("GetFloat");
 constexpr const char* kMomentNames[] = {"scene playing", "5 s of play", "30 s of play"};
 constexpr double kMomentAt[] = {0.0, 5.0, 30.0}; // s of play
-constexpr double kReportDelay = 2.0;             // s of play after GetFloat before a missing output is reported
+constexpr double kReportDelaySeconds = 2.0;      // s of play after GetFloat before a missing output is reported
 
 // The parameters read: attention gain (no longer a dial: Freelancer reads a
 // built-in 0.5, so it is a control the mod never writes), two footstep ranges
@@ -287,10 +287,10 @@ void EffectiveValues::Spawn(int p_Moment, ZEntitySceneContext* p_Context) {
         }
     }
 
-    // Outputs seen so far now; the rest after kReportDelay s of play.
+    // Outputs seen so far now; the rest after kReportDelaySeconds of play.
     Report(p_Moment, false);
     m_ReportMoment = p_Moment;
-    m_ReportAt = m_Elapsed + kReportDelay;
+    m_ReportAt = m_Elapsed + kReportDelaySeconds;
 }
 
 // After the first fault in a spawn, property write or signal, not run again this session.
@@ -327,7 +327,7 @@ void EffectiveValues::Report(int p_Moment, bool p_Final) {
         else if (p_Final) {
             s_Slot.reported = true;
             LogIf(m_On, "effective value at {}: {}: no FloatValue output by {:.0f} s of play after GetFloat ({})",
-                  s_Label, fr::ParamLabel(s_Slot.param), kReportDelay, s_Written);
+                  s_Label, fr::ParamLabel(s_Slot.param), kReportDelaySeconds, s_Written);
         }
     }
 }

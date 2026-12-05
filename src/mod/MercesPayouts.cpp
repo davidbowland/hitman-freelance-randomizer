@@ -35,7 +35,6 @@
 #include <array>
 #include <chrono>
 #include <cstring>
-#include <exception>
 #include <limits>
 #include <map>
 #include <set>

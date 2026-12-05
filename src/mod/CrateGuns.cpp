@@ -41,7 +41,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <exception>
 #include <limits>
 #include <map>
 #include <set>
@@ -1339,7 +1338,7 @@ std::vector<fr::Guid> CrateGuns::ReadLevelItems(const std::vector<RepoLoadoutEnt
     return s_Kept;
 }
 
-// Under m_Mutex: the keys of p_Options set to p_Item, or (p_Restore) to their own items.
+// Under m_Mutex: the item p_Option's keys hold now (the mod's last write), or the option's own item.
 std::optional<fr::Guid> CrateGuns::OptionItemNow(size_t p_Option) const {
     for (const KeySlot& s_Key : m_Keys) {
         if (s_Key.option == p_Option)

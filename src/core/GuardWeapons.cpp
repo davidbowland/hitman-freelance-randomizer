@@ -130,22 +130,6 @@ bool RoleFlags::Any() const {
            dynamicEnforcer;
 }
 
-std::string DescribeRoles(const RoleFlags& roles) {
-    std::string text;
-    const auto add = [&](bool set, const char* name) {
-        if (set)
-            text += (text.empty() ? "" : ", ") + std::string(name);
-    };
-
-    add(roles.contractTarget, "contract target");
-    add(roles.contractTargetLive, "contract target live");
-    add(roles.contractTargetHidden, "contract target hidden");
-    add(roles.activeEnforcer, "active enforcer");
-    add(roles.potentialEnforcer, "potential enforcer");
-    add(roles.dynamicEnforcer, "dynamic enforcer");
-    return text.empty() ? "none" : text;
-}
-
 const char* WeaponSkipName(WeaponSkip skip) {
     switch (skip) {
         case WeaponSkip::SeedNotResolved: return "seed not resolved";
@@ -188,30 +172,6 @@ std::string ActorTypeName(int32_t type) {
         default: break;
     }
     return "actor type " + std::to_string(type);
-}
-
-std::string ActorRankName(int32_t rank) {
-    switch (rank) {
-        case 0: return "AR_Default";
-        case 1: return "AR_Elite";
-        case 2: return "AR_Cop";
-        case 3: return "AR_Goon";
-        default: break;
-    }
-    return "actor rank " + std::to_string(rank);
-}
-
-std::string OutfitTypeName(int32_t type) {
-    switch (type) {
-        case 0: return "eOT_None";
-        case 1: return "eOT_Suit";
-        case 2: return "eOT_Guard";
-        case 3: return "eOT_Worker";
-        case 4: return "eOT_Waiter";
-        case 5: return "eOT_LucasGrey";
-        default: break;
-    }
-    return "outfit type " + std::to_string(type);
 }
 
 ItemCache::ItemCache(std::vector<ItemInfo> items) : m_Items(std::move(items)) {

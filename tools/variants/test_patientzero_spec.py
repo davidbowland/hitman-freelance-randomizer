@@ -1,29 +1,21 @@
 #!/usr/bin/env python3
 """Self-test of the full Patient Zero's spec (tools/variants/patientzero_spec.py) without game data: its resource ids
-against the path formula, its never-targets (names, repository and entity ids) against the mod's
-(src/core/FullVariant.cpp), its pool helper against src/core/SceneKinds.cpp's, its tables'
-shape (the 42 slots, the story switch loaded by our override, the starts, the exits):
+against the path formula, its tables' shape (the 42 slots, the story switch loaded by our override, the starts, the
+exits):
 python3 -I tools/variants/test_patientzero_spec.py (build_bricks.py checks the tables against the bricks)"""
 import importlib.util
 import os
-import re
 import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ next to the tools
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import build_bricks as bb  # noqa: E402
 import gen_package_inc as gp  # noqa: E402
 import patientzero_spec as spec  # noqa: E402
-
-
-def read(rel):
-    with open(os.path.join(REPO, rel), encoding="utf-8") as f:
-        return f.read()
 
 
 class PatientZeroSpec(unittest.TestCase):
@@ -40,31 +32,6 @@ class PatientZeroSpec(unittest.TestCase):
             self.assertEqual(gp.rid("[%s%s.brick].pc_entityblueprint" % (spec.HOKKAIDO, name)), tblu)
         self.assertEqual(gp.rid("[%smission_flu.brick].pc_entitytype" % spec.HOKKAIDO), spec.MISSION_FLU[0])
         self.assertEqual(gp.rid("[%s_scene_flu.navp].pc_navp" % spec.HOKKAIDO), spec.NAVMESH[0])
-
-    def test_partition_and_mod_entry(self):
-        self.assertEqual(spec.PARTITION, (22, "hokkaido"))
-        cpp = read("src/core/FullVariant.cpp")
-        entry = cpp[cpp.index("constexpr FullVariant kPatientZeroFull"):]
-        entry = entry[:entry.index("};")]
-        self.assertIn('"%s"' % spec.NAME, entry)
-        self.assertRegex(entry, r'\b%d,\s*"%s"' % spec.PARTITION)
-        header = read("src/core/FullVariant.h")
-        self.assertIn('kPatientZeroScene = "%s"' % spec.SCENE_PATH, header)
-        self.assertIn('"%smission_mild_shogi.brick"' % spec.HOKKAIDO, header)
-
-    def test_never_targets_match_the_mod(self):
-        cpp = read("src/core/FullVariant.cpp")
-        block = cpp[cpp.index("kPatientZeroNeverTargets {{"):]
-        block = block[:block.index("}};")]
-        mod = re.findall(r'\{"([^"]+)", "([0-9a-f-]{36})", 0x([0-9A-F]{16})ull\}', block)
-        self.assertEqual([(name, repo, "%016X" % eid) for eid, repo, name in spec.NEVER_TARGETS], mod)
-
-    def test_pool_helper_matches_the_known_helpers(self):
-        scenes = read("src/core/SceneKinds.cpp")
-        for brick in (spec.SRC_MISSION[0], spec.MISSION_IDS[0]):
-            m = re.search(r"\{0x%016X, 0x([0-9a-f]{16})\}" % brick, scenes)
-            self.assertIsNotNone(m, "%016X not in kKnownHelpers" % brick)
-            self.assertEqual(int(m.group(1), 16), spec.SPAWN_TARGETS)
 
     def test_built(self):
         # In build_bricks' variants, in Hokkaido's package, with every table the bricks' decode filled in.

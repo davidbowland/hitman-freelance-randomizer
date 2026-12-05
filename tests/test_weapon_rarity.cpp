@@ -208,7 +208,7 @@ TEST_CASE("at least one is kept, and fewer than two movers means nothing moves")
     }
 }
 
-TEST_CASE("epic pistol rule") {
+TEST_CASE("the plan makes an unsilenced pistol epic when none is: swapped with an epic mover, else forced") {
     SUBCASE("a vanilla epic pistol that is kept satisfies it") {
         // keep everything (share 1): only the rule may change anything.
         std::vector<fr::RarityWeapon> weapons {

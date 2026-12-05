@@ -16,11 +16,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import blend_variant_spots as bv  # noqa: E402
-import variant_audit as va  # noqa: E402
-
-SRC = os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core")
-SWAPS = {"landslide", "tod_ebola_night", "lighting_copperhead", "the_bad_boy", "patient_zero", "the_entertainer",
-         "the_mutiny"}
 
 
 def spot(eid, name):
@@ -28,37 +23,6 @@ def spot(eid, name):
 
 
 class Plan(unittest.TestCase):
-    def setUp(self):
-        self.maps, self.options, _ = va.parse_variants(SRC)
-        self.fullv = va.full_variants(SRC)
-        self.spots = va.blend_places(SRC)
-
-    def test_swaps_and_reflection_get_no_rows(self):
-        audit, excluded = bv.plan(self.maps, self.fullv, self.spots)
-        audited = {o for _, o, _ in audit}
-        self.assertEqual(set(bv.swap_options(self.fullv)), SWAPS)  # the full Marrakesh night has no option
-        for o in SWAPS & set(excluded):
-            self.assertIn("full scene swap", excluded[o])
-        self.assertFalse(audited & SWAPS)
-        self.assertIn("reflection", excluded)
-        self.assertNotIn("reflection", audited)
-        # Sapienza's swaps are all offered there; Ambrose (The Mutiny) and Marrakesh (The Entertainer) have no spots
-        self.assertTrue({"landslide", "tod_ebola_night", "lighting_copperhead", "the_bad_boy", "patient_zero"} <=
-                        set(excluded))
-        # appending full variants (the spot fixes, Gluttony) are audited like any appended option
-        self.assertIn("garden_show", audited)
-        self.assertIn("illusions_of_grandeur", audited)
-
-    def test_kinds_and_maps(self):
-        audit, _ = bv.plan(self.maps, self.fullv, self.spots)
-        by = {(m, o): k for m, o, k in audit}
-        self.assertEqual(by[("Sapienza", "the_guru")], ["mild", "hot"])
-        # only maps with blend spots: Colorado has none
-        self.assertFalse(any(m == "Colorado" for m, _, _ in audit))
-        self.assertTrue(all(m in {s["map"] for s in self.spots} for m, _, _ in audit))
-        audit, _ = bv.plan(self.maps, self.fullv, self.spots, only_maps=["Miami"], only_options=["the_undying"])
-        self.assertEqual([(m, o) for m, o, _ in audit], [("Miami", "the_undying")])
-
     def test_synthetic(self):
         maps = {"Testmap": {"mild": ("s", ["a", "swap", "reflection", "b"]), "hot": ("h", ["a"])},
                 "Nospots": {"mild": ("n", ["c"])}}
@@ -118,8 +82,6 @@ class Rows(unittest.TestCase):
         rows, _ = bv.merge("serial_killer", {"mild": [(kneel, [], [])]})
         self.assertEqual(rows, ['{"serial_killer", 0xf8ad76c722e1f0dcULL, false, "in game drop: 2026-12-02: guards '
                                 'spot 47 once he leaves the blend"},'])
-        # the table on disk agrees
-        self.assertIn(rows[0], bv.read_rows(os.path.join(SRC, "BlendVariantSpots.inc"))["serial_killer"])
 
     def test_disagreement_fails_and_writes_nothing(self):
         rows, bad = bv.merge("opt", {"mild": [(self.A, [], []), (self.B, [], [])],

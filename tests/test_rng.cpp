@@ -68,7 +68,7 @@ TEST_CASE("dial_hash_lowercases_scene") {
           fr::DialHash(42, "assembly:/_pro/scenes/x.entity", "ai", 95));
 }
 
-TEST_CASE("normal_moments") {
+TEST_CASE("NormalFromHash has mean 0 and standard deviation 1") {
     constexpr int n = 10000;
     uint64_t state = 12345;
     double sum = 0.0;

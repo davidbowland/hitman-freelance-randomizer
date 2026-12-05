@@ -2,10 +2,8 @@
 
 #include "Scene.h"
 
-#include <algorithm>
 #include <array>
 #include <cstdio>
-#include <utility>
 
 namespace fr {
 

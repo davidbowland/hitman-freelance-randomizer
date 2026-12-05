@@ -20,8 +20,6 @@
 #include <Glacier/SExternalReferences.h>
 #include <Glacier/ZResource.h>
 
-#include <exception>
-
 namespace {
 
 // The entity's sub-entity id (0 without a type).

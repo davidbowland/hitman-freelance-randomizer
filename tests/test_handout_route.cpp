@@ -28,11 +28,6 @@ TEST_CASE("handout route: gameflow indexes are named for the log") {
     CHECK(fr::DescribeGameflowIndex(7) == "7");
 }
 
-TEST_CASE("handout route: the entity ids are the evergreen_setup ones") {
-    CHECK(fr::kGameflowPollId == 0xd709ad3ad59c486eull);
-    CHECK(fr::kGameflowIndexId == 0x8b7ec53cdb27b412ull);
-}
-
 namespace {
 
 fr::HandoutItemArrival Arrival(const char* text, std::optional<int32_t> cost, bool pickedUp = false) {

@@ -2,11 +2,7 @@
 
 #include "Rng.h"
 
-#include <Glacier/Enums.h>
-
 #include <algorithm>
-#include <cmath>
-#include <utility>
 
 namespace fr {
 
@@ -123,22 +119,6 @@ const SensorDial* FindSensorDial(std::string_view key) {
             return &dial;
     }
     return nullptr;
-}
-
-std::optional<int32_t> SensorDialParam(const SensorDial& dial) {
-    using enum EDifficultyParameter;
-    constexpr std::pair<std::string_view, EDifficultyParameter> kStandsIn[] = {
-        {"force_look_at", EDP_MinAttentionToForceLookAt},
-        {"force_look_at_rising", EDP_MinAttentionToForceLookAtIfIncreasing},
-        {"sight_reaction", EDP_SightReactionMinAttention},
-        {"sight_investigation", EDP_SightInvestigationMinAttention},
-    };
-
-    for (const auto& [key, param] : kStandsIn) {
-        if (dial.key == key)
-            return static_cast<int32_t>(param);
-    }
-    return std::nullopt;
 }
 
 std::string SensorDialLabel(const SensorDial& dial) {

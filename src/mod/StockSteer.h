@@ -33,7 +33,6 @@
 
 #include <Glacier/ZEntity.h>
 
-#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>

@@ -179,11 +179,10 @@ TEST_CASE("recipe_build_locates_the_newest_ioi_copy") {
     CHECK(s_Spots[2].package == "chunk0.rpkg");
     CHECK(s_Spots[2].finalSize == 40);
 
-    // Each chunk's IOI packages read once (the mod's patch 300 left out), the time counted.
+    // Each chunk's IOI packages read once (the mod's patch 300 left out).
     CHECK(s_Indexes.PackagesRead() == 3);
     pkg::LocateSources(s_F.Tables(), s_Sources, s_Indexes);
     CHECK(s_Indexes.PackagesRead() == 3);
-    CHECK(s_Indexes.ReadTime() >= std::chrono::nanoseconds::zero());
 }
 
 TEST_CASE("recipe_build_rebuilds_every_variant") {

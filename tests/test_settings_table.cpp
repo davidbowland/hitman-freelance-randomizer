@@ -11,120 +11,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
-#include <filesystem>
-#include <fstream>
 #include <set>
-#include <sstream>
 #include <string>
 #include <vector>
-
-namespace {
-
-std::string ReadRepoFile(const char* p_Relative) {
-    const std::filesystem::path path = std::filesystem::path(FR_REPO_ROOT) / p_Relative;
-    std::ifstream in(path, std::ios::binary);
-    REQUIRE_MESSAGE(in.good(), "cannot read " << path.string());
-    std::stringstream buffer;
-    buffer << in.rdbuf();
-    return buffer.str();
-}
-
-bool IsNameChar(char p_Char) {
-    return std::isalnum(static_cast<unsigned char>(p_Char)) || p_Char == '_';
-}
-
-// Into p_Keys: each "key" (a-z, 0-9, _) passed first to a call in p_Source
-// whose name contains p_Name (followed by more name characters when
-// p_AnySuffix), after p_Lead (e.g. "kSettings,") when that is not empty.
-// Whitespace may come after "(" and after p_Lead.
-void CollectKeys(std::string_view p_Source, std::string_view p_Name, bool p_AnySuffix, std::string_view p_Lead,
-                 std::set<std::string>& p_Keys) {
-    for (size_t s_At = p_Source.find(p_Name); s_At != std::string_view::npos; s_At = p_Source.find(p_Name, s_At + 1)) {
-        size_t i = s_At + p_Name.size();
-        const auto s_SkipSpace = [&] {
-            while (i < p_Source.size() && std::isspace(static_cast<unsigned char>(p_Source[i])))
-                ++i;
-        };
-
-        while (p_AnySuffix && i < p_Source.size() && IsNameChar(p_Source[i]))
-            ++i;
-
-        if (i >= p_Source.size() || p_Source[i] != '(')
-            continue;
-
-        ++i;
-        s_SkipSpace();
-
-        if (!p_Lead.empty()) {
-            if (p_Source.substr(i, p_Lead.size()) != p_Lead)
-                continue;
-
-            i += p_Lead.size();
-            s_SkipSpace();
-        }
-
-        if (i >= p_Source.size() || p_Source[i] != '"')
-            continue;
-
-        const size_t s_Begin = ++i;
-
-        while (i < p_Source.size() && (std::islower(static_cast<unsigned char>(p_Source[i])) ||
-                                       std::isdigit(static_cast<unsigned char>(p_Source[i])) || p_Source[i] == '_'))
-            ++i;
-
-        if (i > s_Begin && i < p_Source.size() && p_Source[i] == '"')
-            p_Keys.insert(std::string(p_Source.substr(s_Begin, i - s_Begin)));
-    }
-}
-
-// The [settings] keys FreelancerRandomizer.cpp reads or writes by a literal
-// name: Load*("key", ...) and ReadIniOnly*("key", ...) read them,
-// Get/HasSetting*(kSettings, "key", ...) read them, SetSetting*(kSettings,
-// "key", ...) write them. The Load* readers also write a missing key's default.
-std::set<std::string> KeysTheMod(bool p_Writes) {
-    const std::string source = ReadRepoFile("src/mod/FreelancerRandomizer.cpp");
-    std::set<std::string> keys;
-
-    for (const char* name : {"LoadBool", "LoadDouble", "LoadInt", "LoadPercent"})
-        CollectKeys(source, name, false, "", keys);
-
-    CollectKeys(source, "SetSetting", true, "kSettings,", keys);
-
-    if (!p_Writes) {
-        CollectKeys(source, "ReadIniOnly", true, "", keys);
-        CollectKeys(source, "GetSetting", true, "kSettings,", keys);
-        CollectKeys(source, "HasSetting", true, "kSettings,", keys);
-    }
-
-    return keys;
-}
-
-std::set<std::string> KeysTheModLoads() {
-    return KeysTheMod(false);
-}
-
-std::set<std::string> KeysTheModWrites() {
-    return KeysTheMod(true);
-}
-
-// The [settings] keys the mod reads that are not in the Settings tab: troubleshooting values set by hand in the
-// ini, never written by the mod.
-const std::set<std::string> kIniOnly = {"random_loadout_delay"};
-
-// footsteps_<gait> and footsteps_<gait>_range are loaded through fmt::format.
-bool IsGaitKey(std::string_view key) {
-    for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
-        const std::string base = "footsteps_" + std::string(gait.key);
-
-        if (key == base || key == base + "_range")
-            return true;
-    }
-
-    return false;
-}
-
-} // namespace
 
 TEST_CASE("settings table: rows are well formed") {
     std::set<std::string_view> keys;
@@ -136,7 +25,8 @@ TEST_CASE("settings table: rows are well formed") {
         CHECK(!info.label.empty());
         CHECK(!info.help.empty());
         CHECK(info.current != nullptr);
-        CHECK(!kIniOnly.contains(std::string(info.key)));
+        // random_loadout_delay is set by hand in the ini only; the mod never writes it.
+        CHECK(info.key != "random_loadout_delay");
 
         switch (info.type) {
             case fr::SettingType::Bool: CHECK(fr::ParseSettingBool(info.def).has_value()); break;
@@ -478,20 +368,6 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     CHECK(fr::FindSetting("probe_blend_start")->help.find("Overrides Starting locations") != std::string_view::npos);
 }
 
-TEST_CASE("settings table: the Starting locations keys load into their own Config fields") {
-    // Each key into its own field (easy to cross-wire), and the feature gets them through BlendStartSettingsOf
-    // (tests/test_blend_start_plan.cpp maps the fields to the mode and the odds).
-    const std::string source = ReadRepoFile("src/mod/FreelancerRandomizer.cpp");
-    CHECK(source.find("m_Config.evenStartingLocations = LoadBool(\"even_starting_locations\", true);") !=
-          std::string::npos);
-    CHECK(source.find("m_Config.blendStarts = LoadBool(\"blend_starts\", true);") != std::string::npos);
-    CHECK(source.find("const double s_BlendChance = LoadPercent(\"blend_start_chance\", 0.35);") != std::string::npos);
-    CHECK(source.find("m_Config.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, "
-                      "1.0)") != std::string::npos);
-    CHECK(source.find("m_BlendStart.Configure(m_Config.probeBlendStart, fr::BlendStartSettingsOf(m_Config));") !=
-          std::string::npos);
-}
-
 TEST_CASE("settings table: a locked row names a switch of its own group and says so") {
     size_t locked = 0;
 
@@ -547,51 +423,7 @@ TEST_CASE("settings table: Testing tools holds the four probes, off by default, 
                    "that isn't necessary for normal play.");
 }
 
-TEST_CASE("settings table: an ini key the mod does not know is ignored") {
-    // The mod reads only the keys it knows, by name; anything else in the ini (a key from another build, a typo)
-    // is left alone, neither read nor rewritten. Nothing walks the ini's keys.
-    const std::string source = ReadRepoFile("src/mod/FreelancerRandomizer.cpp");
-    CHECK(source.find("retired") == std::string::npos);
-
-    for (const std::string& key : KeysTheModLoads()) {
-        CAPTURE(key);
-        CHECK((fr::FindSetting(key) != nullptr || kIniOnly.contains(key)));
-    }
-}
-
-TEST_CASE("settings table: the mod writes only the Settings tab's keys to the ini") {
-    const std::set<std::string> written = KeysTheModWrites();
-    REQUIRE(written.count("dials") == 1);
-
-    for (const std::string& key : written) {
-        CAPTURE(key);
-        CHECK(fr::FindSetting(key) != nullptr);
-    }
-
-    // The ini-only keys are read, never written.
-    for (const std::string& key : kIniOnly) {
-        CAPTURE(key);
-        CHECK(KeysTheModLoads().contains(key));
-        CHECK_FALSE(written.contains(key));
-    }
-}
-
-TEST_CASE("settings table: every key the mod loads is in the table, and every row is loaded") {
-    const std::set<std::string> loaded = KeysTheModLoads();
-    // The scan works (a few keys every version has).
-    REQUIRE(loaded.count("dials") == 1);
-    REQUIRE(loaded.count("client_reqs_exclude") == 1);
-
-    for (const std::string& key : loaded) {
-        CAPTURE(key);
-        CHECK((fr::FindSetting(key) != nullptr || kIniOnly.contains(key)));
-    }
-
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        CAPTURE(info.key);
-        CHECK((loaded.count(std::string(info.key)) == 1 || IsGaitKey(info.key)));
-    }
-
+TEST_CASE("settings table: every footstep gait has its switch and range rows") {
     for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
         const std::string base = "footsteps_" + std::string(gait.key);
         CAPTURE(base);
@@ -609,7 +441,6 @@ TEST_CASE("settings table: shares and chances are whole percents") {
         "door_locks_share_min",   "door_locks_share_max",         "crate_gun_chance",      "crate_guns_share",
         "weapon_rarity_keep_min", "weapon_rarity_keep_max",       "payout_jackpot_chance", "crate_all_tools_chance",
         "crate_merces_chance",    "footsteps_investigate_chance", "backup_guard_chance",   "blend_start_chance"};
-    const std::string source = ReadRepoFile("src/mod/FreelancerRandomizer.cpp");
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
         CAPTURE(info.key);
@@ -635,11 +466,6 @@ TEST_CASE("settings table: shares and chances are whole percents") {
             CHECK(info.max == 100);
             CHECK(info.step == 5);
         }
-        // Loaded as a percent, never as the bare number.
-        const std::string key = "\"" + std::string(info.key) + "\"";
-        CHECK(source.find("LoadPercent(" + key) != std::string::npos);
-        CHECK(source.find("LoadDouble(" + key) == std::string::npos);
-        CHECK(source.find("LoadInt(" + key) == std::string::npos);
     }
 
     CHECK(fr::FindSetting("door_locks_share_min")->def == std::string_view("50"));

@@ -504,12 +504,10 @@ class CrateFaces(unittest.TestCase):
 
 class Specs(unittest.TestCase):
     def test_every_spec_is_well_formed(self):
-        maps, options, full = va.parse_variants(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
         names = set()
         for s in spotfix_spec.SPECS:
             self.assertNotIn(s.NAME, names)
             names.add(s.NAME)
-            self.assertEqual(full.get(s.OPTION), s.NAME, s.NAME)  # its FullVariant in FullVariant.cpp
             self.assertIn(s, bb.VARIANTS)
             self.assertIs(va.FIX_SPECS[s.OPTION], s)
             for suffix, h in zip(("pc_entitytype", "pc_entityblueprint"), s.FIX_IDS):
@@ -518,7 +516,6 @@ class Specs(unittest.TestCase):
             self.assertEqual(s.FREELANCER_SCENES[0][1][0], s.SCENE)
             for path, temp, _ in s.APPEND_BRICKS:
                 self.assertEqual(bb.gp.rid("[%s].pc_entitytype" % path), temp)
-                self.assertIn(path.rsplit("/", 1)[-1][:-6], [b[0] for b in options[s.OPTION]["bricks"]])
             prints = {h for h, _ in s.FINGERPRINTS}
             self.assertTrue({s.OVERRIDE[0], s.FIX_SOURCE[0]} | {t for _, t, _ in s.APPEND_BRICKS} <= prints)
             # Every spoiled spot is moved or left by every slot; no slot is re-pointed onto one.

@@ -122,7 +122,7 @@ TEST_CASE("supplier zone: long side follows the box's own longer floor axis") {
     CHECK(a[1] == doctest::Approx(kLong).epsilon(1e-3));
 }
 
-TEST_CASE("supplier zone: never bigger") {
+TEST_CASE("supplier zone: the fitted zone is never bigger than the box on any side") {
     const std::array<double, 6> s_Sides {0.5, 2, 3, 8, 12, 20};
 
     for (const double x : s_Sides) {
@@ -145,7 +145,7 @@ TEST_CASE("supplier zone: never bigger") {
     }
 }
 
-TEST_CASE("supplier zone: bottom kept") {
+TEST_CASE("supplier zone: the fitted zone keeps the box's bottom") {
     const std::array<double, 6> s_Sides {0.5, 2, 3, 8, 12, 20};
 
     for (const double x : s_Sides) {
@@ -166,7 +166,7 @@ TEST_CASE("supplier zone: bottom kept") {
     }
 }
 
-TEST_CASE("supplier zone: unfit boxes") {
+TEST_CASE("supplier zone: a box with a bad size or axes gets no zone") {
     const double s_NaN = std::numeric_limits<double>::quiet_NaN();
     const double s_Inf = std::numeric_limits<double>::infinity();
 
@@ -184,7 +184,7 @@ TEST_CASE("supplier zone: unfit boxes") {
     CHECK_FALSE(fr::FitSupplierZone(s_NaNAxes));
 }
 
-TEST_CASE("supplier zone: tilted") {
+TEST_CASE("supplier zone: a tilted box fits around its axis nearest world up") {
     // Rolled 60 degrees about its x axis: y is the axis nearest world up (z 0.87).
     const auto c = static_cast<float>(std::cos(std::numbers::pi / 3));
     const auto s = static_cast<float>(std::sin(std::numbers::pi / 3));

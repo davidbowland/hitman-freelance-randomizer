@@ -13,7 +13,6 @@
 #include <Globals.h>
 
 #include <algorithm>
-#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <string_view>

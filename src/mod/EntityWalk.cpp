@@ -342,8 +342,8 @@ FoundParam ReadFoundParam(ZEntityType** p_Entity, const char* p_MatchedBy, uint6
     return s_Found;
 }
 
-// What one walk collects: difficulty-parameter entities (into p_Params),
-// entities of one concrete class (into p_ClassOut), or whatever a visitor
+// What one walk collects: difficulty-parameter entities (into params),
+// entities of one concrete class (into classOut), or whatever a visitor
 // counts as matched.
 struct WalkTarget {
     const STypeID* difficultyTypeId;

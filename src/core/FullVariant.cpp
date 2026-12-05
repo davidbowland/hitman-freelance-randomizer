@@ -400,7 +400,7 @@ SentinelAction JudgeSentinel(const std::string* p_Text, bool p_Readable, std::st
 
 namespace {
 
-constexpr std::array<NeverTarget, 1> kNeverTargets {{
+constexpr std::array<NeverTarget, 1> kLandslideNeverTargets {{
     {"Marco Abiatti", "853b4070-99b1-45da-938b-6fa7947eb7cd", 0x33160A4D0FD92760ull}, // NPC/MainCharacters/Target
 }};
 
@@ -441,7 +441,7 @@ constexpr FullVariant kLandslideFull {
     "the full Landslide",
     "Landslide is off: a Landslide mission did not finish loading last time. Until you try again, "
     "Sapienza missions that pick Landslide play the normal map.",
-    kNeverTargets,
+    kLandslideNeverTargets,
     false,
     26,
     "coastaltown",

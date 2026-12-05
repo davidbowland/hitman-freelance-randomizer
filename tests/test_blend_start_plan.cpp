@@ -102,7 +102,7 @@ Found AllFound(std::string_view key, bool value = true) {
 
 } // namespace
 
-TEST_CASE("blend start plan: the mode") {
+TEST_CASE("blend start plan: the two switches pick Even, EvenNoBlend, Chance or Off") {
     // Start blended in is the master switch for blend starts; Even starting locations alone picks among Freelancer's
     // starts.
     CHECK(fr::BlendStartModeOf({true, true, 0.35}) == fr::BlendStartMode::Even);
@@ -173,7 +173,7 @@ TEST_CASE("blend start plan: the two checkboxes, from the settings as loaded to 
     }
 }
 
-TEST_CASE("blend start plan: the odds") {
+TEST_CASE("blend start plan: the blend share is blends over all starts when even, else the chance") {
     const fr::BlendOdds even = fr::BlendStartOdds(fr::BlendStartMode::Even, 5u, 14, 0.35);
     CHECK(even.share == doctest::Approx(14.0 / 19.0));
     CHECK(even.why == "14/(5+14) = 74% (Even starting locations, N 5 from the start table)");
@@ -338,37 +338,28 @@ TEST_CASE("blend start plan: the start pool table") {
         {"peacock", 4},  {"spider", 3},    {"bull", 4},       {"edgy", 4},      {"wet", 4},
         {"rocky", 4},    {"opulent", 3},   {"golden", 3},     {"raccoon", 2},
     };
-    std::map<std::string_view, uint32_t> rows;
     std::set<std::string> entrances;
     std::set<std::pair<std::string_view, uint64_t>> spawns;
-    std::string_view lastKey;
-    std::set<std::string_view> finished;
-
-    for (const fr::VanillaStart& start : fr::VanillaStarts()) {
-        CAPTURE(start.name);
-        ++rows[start.sceneKey];
-        const std::optional<fr::Guid> id = fr::ParseGuid(start.entrance);
-        REQUIRE(id);
-        CHECK(fr::FormatGuid(*id) == start.entrance);
-        // No entrance twice, anywhere; no spawn twice on a map (two maps share one template id).
-        CHECK(entrances.insert(std::string(start.entrance)).second);
-        CHECK(spawns.insert({start.sceneKey, start.spawn}).second);
-        CHECK(start.spawn != 0);
-        CHECK_FALSE(start.map.empty());
-        CHECK_FALSE(start.name.empty());
-        CHECK_FALSE(start.note.empty());
-        // A map's rows are together.
-        if (start.sceneKey != lastKey) {
-            CHECK(finished.insert(start.sceneKey).second);
-            lastKey = start.sceneKey;
-        }
-    }
-
-    CHECK(rows == counts);
 
     for (const auto& [key, n] : counts) {
         CHECK(fr::BlendStartPoolSize(key) == n);
-        CHECK(fr::VanillaStartsOf(key).size() == n);
+        const std::vector<fr::VanillaStart> starts = fr::VanillaStartsOf(key);
+        CHECK(starts.size() == n);
+
+        for (const fr::VanillaStart& start : starts) {
+            CAPTURE(start.name);
+            CHECK(start.sceneKey == key);
+            const std::optional<fr::Guid> id = fr::ParseGuid(start.entrance);
+            REQUIRE(id);
+            CHECK(fr::FormatGuid(*id) == start.entrance);
+            // No entrance twice, anywhere; no spawn twice on a map (two maps share one template id).
+            CHECK(entrances.insert(std::string(start.entrance)).second);
+            CHECK(spawns.insert({start.sceneKey, start.spawn}).second);
+            CHECK(start.spawn != 0);
+            CHECK_FALSE(start.map.empty());
+            CHECK_FALSE(start.name.empty());
+            CHECK_FALSE(start.note.empty());
+        }
     }
 
     // Left out: Sapienza's hidden AbandonedShop and Hokkaido's gown start.
@@ -380,10 +371,6 @@ TEST_CASE("blend start plan: the start pool table") {
                              "a72bd197-f996-4e3b-b494-11f62296a2b3", "f1de2373-eebe-4448-808a-8c2764b2c931",
                              "7e17b82c-56a6-4c6c-9666-b4ae2a8c0ac3", "81370220-1fd2-4c59-9e82-d35f9b975c95"})
         CHECK_MESSAGE(entrances.count(seen) == 1, seen);
-
-    // Freelancer's own override blend starts are vanilla starts too (an even pick may give them).
-    for (const fr::FreelancerBlendEntrance& own : fr::FreelancerOwnBlendEntrances())
-        CHECK_MESSAGE(entrances.count(fr::FormatGuid(own.entrance)) == 1, own.label);
 
     for (const fr::BlendSpot& spot : fr::BlendSpots()) {
         const auto n = fr::BlendStartPoolSize(spot.sceneKey);
@@ -419,8 +406,9 @@ TEST_CASE("blend start plan: Haven's and Dubai's start pool rows") {
 
     // Left out: the disguise starts and Dubai's skydiving Outside_Default.
     std::set<std::string_view> entrances;
-    for (const fr::VanillaStart& start : fr::VanillaStarts())
-        entrances.insert(start.entrance);
+    for (const std::vector<fr::VanillaStart>* starts : {&haven, &dubai})
+        for (const fr::VanillaStart& start : *starts)
+            entrances.insert(start.entrance);
     for (const char* out : {"272a52f4-e93e-4d73-8d39-612594bd1013", "0cf9b2b4-e440-40d8-a466-a2e374b9f6af",
                             "544329a2-d961-461d-a254-a1712ecca3bb", "43bed210-4415-40ee-8222-2cefaf4dda87",
                             "72a17d68-42b4-4ecd-8582-5d97bd93851b", "fae63964-9978-4cea-a927-198b4095036c",
@@ -452,7 +440,7 @@ TEST_CASE("blend start plan: New York's start pool rows") {
     // Left out: the disguise starts (garage, deposit box room, maintenance, audit area, investment floor) and
     // mission_mild_blackjack's RogueStartingPoint1_Dummy.
     std::set<std::string_view> entrances;
-    for (const fr::VanillaStart& start : fr::VanillaStarts())
+    for (const fr::VanillaStart& start : newYork)
         entrances.insert(start.entrance);
     for (const char* out : {"8df094e1-e4c9-4673-9341-f18594b31fa7", "6dffa391-45c7-4254-8be5-96908d959023",
                             "735d751e-7c3d-4587-819b-d2d3c3a506f2", "8d92827f-3231-4933-b9cd-130e0e9806f5",
@@ -744,7 +732,7 @@ TEST_CASE("blend start plan: the eligible spots") {
     }
 }
 
-TEST_CASE("blend start plan: GuidKey") {
+TEST_CASE("blend start plan: GuidKey is the FNV-1a hash of the formatted id") {
     const fr::Guid id = Id("719e22d9-4de1-4ab9-be77-fe45c9750fc1");
     CHECK(fr::GuidKey(id) == fr::Fnv1a64(fr::FormatGuid(id)));
     CHECK(fr::GuidKey(id) == 0x6761933aa0987e5dull);
@@ -783,28 +771,27 @@ TEST_CASE("blend start plan: the briefcase veto") {
 }
 
 TEST_CASE("blend start plan: Freelancer's own blend entrances") {
-    const auto rows = fr::FreelancerOwnBlendEntrances();
-    REQUIRE(rows.size() == 6);
-    std::set<std::string> entrances;
-
-    for (const fr::FreelancerBlendEntrance& own : rows) {
-        CHECK_MESSAGE(fr::BlendStartPoolSize(own.sceneKey), own.sceneKey);
-        CHECK_MESSAGE(entrances.insert(fr::FormatGuid(own.entrance)).second, own.label);
-        CHECK(fr::IsFreelancerOwnBlendEntrance(own.sceneKey, own.entrance));
-        const std::string_view otherKey = own.sceneKey == "tiger" ? "mongoose" : "tiger";
-        CHECK_FALSE(fr::IsFreelancerOwnBlendEntrance(otherKey, own.entrance));
-    }
-
     // The entrances as the research and the logs write them.
-    const std::set<std::string> expected = {
-        "719e22d9-4de1-4ab9-be77-fe45c9750fc1", // Bangkok HeroSpawn_AtriumBar
-        "16e5ab63-330f-48e5-8d7a-f3ff202f521b", // Berlin Start_Evergreen_Bar
-        "22e52ffa-3c35-4cb4-94a7-2d493e14beb2", // Berlin Start_Evergreen_Biker_Rooftop
-        "7e17b82c-56a6-4c6c-9666-b4ae2a8c0ac3", // Dartmoor Start Evergreen_AlexaBalcony
-        "3d4de881-48fb-4bb8-8121-e4fb2dcd182d", // Mendoza Start Evergreen_FermentationOverlook
-        "e0d0e391-a816-48c0-ad62-1fb944e108f4", // New York Start_WaitingHall
+    const std::pair<std::string_view, const char*> own[] = {
+        {"tiger", "719e22d9-4de1-4ab9-be77-fe45c9750fc1"},     // Bangkok HeroSpawn_AtriumBar
+        {"edgy", "16e5ab63-330f-48e5-8d7a-f3ff202f521b"},      // Berlin Start_Evergreen_Bar
+        {"edgy", "22e52ffa-3c35-4cb4-94a7-2d493e14beb2"},      // Berlin Start_Evergreen_Biker_Rooftop
+        {"ancestral", "7e17b82c-56a6-4c6c-9666-b4ae2a8c0ac3"}, // Dartmoor Start Evergreen_AlexaBalcony
+        {"elegant", "3d4de881-48fb-4bb8-8121-e4fb2dcd182d"},   // Mendoza Start Evergreen_FermentationOverlook
+        {"raccoon", "e0d0e391-a816-48c0-ad62-1fb944e108f4"},   // New York Start_WaitingHall
     };
-    CHECK(entrances == expected);
+
+    for (const auto& [key, entrance] : own) {
+        CAPTURE(entrance);
+        CHECK(fr::BlendStartPoolSize(key));
+        CHECK(fr::IsFreelancerOwnBlendEntrance(key, Id(entrance)));
+        const std::string_view otherKey = key == "tiger" ? "mongoose" : "tiger";
+        CHECK_FALSE(fr::IsFreelancerOwnBlendEntrance(otherKey, Id(entrance)));
+        // A vanilla start too (an even pick may give it).
+        const std::vector<fr::VanillaStart> starts = fr::VanillaStartsOf(key);
+        CHECK(std::any_of(starts.begin(), starts.end(),
+                          [&](const fr::VanillaStart& start) { return start.entrance == entrance; }));
+    }
 
     // Another entrance of the same map: Bangkok's seen default, Dartmoor's default suit start.
     CHECK_FALSE(fr::IsFreelancerOwnBlendEntrance("tiger", Id("9ddbd515-2519-4c16-98aa-0f87af5d8ef5")));

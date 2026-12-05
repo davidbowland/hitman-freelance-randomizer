@@ -53,7 +53,7 @@ TEST_CASE("multiplier_deterministic") {
     }
 }
 
-TEST_CASE("seeds_differ") {
+TEST_CASE("dials: different seeds roll different multipliers") {
     const fr::RollConfig cfg;
     uint64_t state = 777;
     int differ = 0;
@@ -187,14 +187,14 @@ TEST_CASE("narrow_range_rerolls_and_falls_back") {
     CHECK(fellBack > 0);
 }
 
-TEST_CASE("roll_note") {
+TEST_CASE("dials: the roll note says how many re-rolls, or that the default was kept") {
     CHECK(fr::RollNote({1.5, 1, false}).empty());
     CHECK(fr::RollNote({1.5, 3, false}) == "re-rolled 2 times");
     CHECK(fr::RollNote({1.5, 2, false}) == "re-rolled 1 time");
     CHECK(fr::RollNote({1.0, fr::kMaxRollAttempts, true}) == "no valid roll, kept default");
 }
 
-TEST_CASE("table_valid") {
+TEST_CASE("dials: the table holds each tunable AI parameter once, no counts, switches or player damage") {
     std::set<int32_t> seen;
     for (const auto& dial : fr::test::AllDials()) {
         const std::string name(fr::ParamName(dial.param));
@@ -246,7 +246,7 @@ TEST_CASE("table_valid") {
     }
 }
 
-TEST_CASE("table_directions") {
+TEST_CASE("dials: each table group raises or lowers difficulty in its known direction") {
     // One representative per group of the dial table.
     const std::pair<const char*, int8_t> expected[] = {
         {"EDP_HearRangeGunShot", +1},
@@ -346,7 +346,7 @@ TEST_CASE("sanitize_clamps_as_pair") {
     }
 }
 
-TEST_CASE("skips") {
+TEST_CASE("dials: a dial outside the table, switched off or at zero is skipped with its reason") {
     const fr::RollConfig cfg;
     const std::set<int32_t> none;
 
@@ -444,7 +444,7 @@ TEST_CASE("dial_bands_from_clamps") {
     CHECK(fr::BandsFor(bad).extremeHigh == b.extremeHigh);
 }
 
-TEST_CASE("rate_levels") {
+TEST_CASE("dials: a multiplier rates normal, notable or extreme at the band edges") {
     using fr::DialLevel;
     const fr::RollConfig cfg;
     const fr::DialBands b = fr::BandsFor(cfg);
@@ -490,7 +490,7 @@ TEST_CASE("rate_levels_follow_clamps") {
     CHECK(fr::RateMultiplier(0.9, 1, noUp).level == fr::DialLevel::Normal);
 }
 
-TEST_CASE("rate_sides") {
+TEST_CASE("dials: a multiplier rates harder, easier or neutral by direction, with its reach to the clamp") {
     using fr::DialSide;
     const fr::RollConfig cfg;
     CHECK(fr::RateMultiplier(2.5, +1, cfg).side == DialSide::Harder);
@@ -540,7 +540,7 @@ TEST_CASE("rate_invalid_multiplier") {
     }
 }
 
-TEST_CASE("dial_marker") {
+TEST_CASE("dials: the marker word names the level and side") {
     const fr::RollConfig cfg;
     CHECK(fr::DialMarker(fr::RateMultiplier(1.1, +1, cfg)) == "");
     CHECK(fr::DialMarker(fr::RateMultiplier(1.5, +1, cfg)) == "Harder");
@@ -551,7 +551,7 @@ TEST_CASE("dial_marker") {
     CHECK(fr::DialMarker(fr::RateMultiplier(2.5, 0, cfg)) == "Big change");
 }
 
-TEST_CASE("wilder_first") {
+TEST_CASE("dials: WilderFirst sorts by level, then harder before easier, then reach") {
     const fr::RollConfig cfg;
     const fr::DialRating normal = fr::RateMultiplier(1.1, 1, cfg);
     const fr::DialRating notableBig = fr::RateMultiplier(0.55, 1, cfg);  // easier
@@ -584,7 +584,7 @@ TEST_CASE("wilder_first") {
     }
 }
 
-TEST_CASE("harder_first") {
+TEST_CASE("dials: HarderFirst sorts from much harder to much easier, ignoring reach") {
     const fr::RollConfig cfg;
     // In the order the overlay lists them with "Biggest first" off.
     const fr::DialRating steps[] = {

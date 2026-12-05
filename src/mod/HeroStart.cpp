@@ -23,11 +23,9 @@
 #include <Glacier/ZString.h>
 #include <Glacier/ZContract.h>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstring>
-#include <exception>
 #include <set>
 
 namespace {

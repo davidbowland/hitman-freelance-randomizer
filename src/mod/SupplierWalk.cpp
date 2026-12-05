@@ -30,7 +30,6 @@
 #include <chrono>
 #include <cstring>
 #include <deque>
-#include <exception>
 #include <set>
 #include <string_view>
 

@@ -629,13 +629,6 @@ def back_dir(kind, yaw):
     return ay[0] * s, ay[1] * s
 
 
-def back_yaw(kind, back):
-    """The yaw that turns the object's back to the plan direction back (a unit vector)."""
-    s = OBJECTS[kind]["back"]
-    # local Y = (-sin, cos) = back * s
-    return round(math.degrees(math.atan2(-back[0] * s, back[1] * s)), 1)
-
-
 def back_edges(mesh, kind, pos, yaw, reach=2.5):
     """[(offset across, the navmesh's end behind it in m from the origin, or None: floor all the way to reach)] on
     the kind's OBJECTS lines; a line whose start (CRATE_CUT_M in front of the origin) has no floor: (offset, -inf)."""

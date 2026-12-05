@@ -514,7 +514,6 @@ class BackToAWallTest(unittest.TestCase):
         m = mesh()
         # Yaw 0: local -Y is -Y, toward the wall at y = 0, 1.12 m from its origin (OBJECTS' 0.9-1.35 m).
         self.assertEqual(pl.back_dir("safe", 0.0), (-0.0, -1.0))
-        self.assertEqual(pl.back_yaw("safe", (0.0, -1.0)), 0.0)
         self.assertIsNone(pl.moved_problem(m, "safe", (5.0, 1.12, 0.0), 0.0))
         self.assertTrue(all(abs(e - 1.15) < 1e-6 for _, e in pl.back_edges(m, "safe", (5.0, 1.12, 0.0), 0.0)))
         # Turned half round its back is to the room.

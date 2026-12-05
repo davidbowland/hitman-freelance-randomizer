@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <set>
-#include <utility>
 
 namespace fr {
 
@@ -46,10 +44,6 @@ bool CanRollGap(const VariantMap& map, const VariantChances& chances, const Full
 }
 
 } // namespace
-
-std::span<const VariantReqGap> VariantReqGaps() {
-    return Gaps();
-}
 
 const VariantReqGap* FindVariantReqGap(std::string_view name) {
     for (const VariantReqGap& gap : Gaps()) {

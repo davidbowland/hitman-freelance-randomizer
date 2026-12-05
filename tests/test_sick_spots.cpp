@@ -100,9 +100,6 @@ TEST_CASE("sick spots: a toilet core spot is a toilet, else the nearest counting
     // Ties: the lower index.
     const std::vector<fr::KillGuide> tie {Guide(1.0f, 0.0f, 0.0f, 0), Guide(-1.0f, 0.0f, 0.0f, 2)};
     CHECK(*fr::ClassifySickSpot(false, fr::SpotPoint {0.0f, 0.0f, 0.0f}, tie).nearest == 0);
-
-    // The default radius.
-    CHECK(fr::kSickKillGuideRadius == 2.0);
 }
 
 TEST_CASE("sick spots: toilets and push spots are kill spots alike") {

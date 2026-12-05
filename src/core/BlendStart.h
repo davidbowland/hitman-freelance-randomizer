@@ -124,7 +124,7 @@ bool BlendConditionTakesSetTrue(std::string_view className);
 // Start_Main Expo Entrance, Sapienza's MainSquare_HeroSpawn, Haven's 47 HUT and
 // Pool) and Freelancer's
 // override NoAnim blend starts (Bangkok, Berlin, Dartmoor, Mendoza; the
-// entrances in BlendStartPlan.h's FreelancerOwnBlendEntrances).
+// entrances in BlendStartPlan.h's IsFreelancerOwnBlendEntrance).
 std::span<const uint64_t> KnownBlendStartSpawns();
 
 // One hero spawn of the loaded scene, as the blend start reads it.
@@ -490,11 +490,10 @@ public:
                            HeroBriefcase briefcase = HeroBriefcase::No, const BlendHandoutFacts& handout = {});
 
     bool Done() const { return m_Phase == Phase::Done; }
-    bool Signalled() const { return m_Signalled; }
-    // The entry signaled (meaningful once Signalled()).
+    bool Signaled() const { return m_Signaled; }
+    // The entry signaled (meaningful once Signaled()).
     BlendEntry Entry() const { return m_Entry; }
     bool EnteredByConditions() const { return m_ByConditions; }
-    bool IntroStopped() const { return m_StopSent; }
     // Game seconds the signal has waited for the hand-out (meaningful from BlendStartStep::handoutWait on).
     double HandoutWaited() const { return m_HandoutWaited; }
     // Trace lines are still to come (the blend start keeps ticking after Done for them).
@@ -510,7 +509,7 @@ private:
     double m_Readable = 0.0;      // play seconds in a row with 47 readable
     double m_Since = 0.0;         // Conditions: seconds since they were set; Watch: seconds since the start
     size_t m_Reports = 0;         // reports given
-    bool m_Signalled = false;
+    bool m_Signaled = false;
     BlendEntry m_Entry = BlendEntry::NoAnim;
     bool m_ByConditions = false;
     bool m_Trace = false;

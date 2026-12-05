@@ -22,7 +22,6 @@
 #include <Glacier/ZResourceID.h>
 #include <Glacier/ZTypeRegistry.h>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>

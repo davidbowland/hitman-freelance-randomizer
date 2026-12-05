@@ -5,7 +5,6 @@
 #include <Glacier/Enums.h>
 
 #include <cmath>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +16,16 @@ fr::PositionSample At(double t, float x, float y, std::optional<int32_t> behavio
 
 int32_t B(ECompiledBehaviorType type) {
     return static_cast<int32_t>(type);
+}
+
+// The summary of a track, the samples added to a MotionTally one at a time.
+fr::TrackSummary Summarize(const std::vector<fr::PositionSample>& p_Samples) {
+    fr::MotionTally tally;
+
+    for (const fr::PositionSample& sample : p_Samples)
+        tally.Add(sample);
+
+    return tally.Summary();
 }
 
 } // namespace
@@ -50,9 +59,9 @@ TEST_CASE("BehaviorsText") {
     CHECK(text.starts_with("BT_ConditionScope x1, BT_Random x1"));
 }
 
-TEST_CASE("SummarizeTrack") {
+TEST_CASE("MotionTally summary") {
     SUBCASE("empty") {
-        const fr::TrackSummary s = fr::SummarizeTrack({});
+        const fr::TrackSummary s = Summarize({});
         CHECK(s.samples == 0);
         CHECK(s.cells == 0);
         CHECK(s.traveled == 0.0);
@@ -61,7 +70,7 @@ TEST_CASE("SummarizeTrack") {
 
     SUBCASE("one sample") {
         const std::vector<fr::PositionSample> samples {At(0, 1.0f, 1.0f, 53)};
-        const fr::TrackSummary s = fr::SummarizeTrack(samples);
+        const fr::TrackSummary s = Summarize(samples);
         CHECK(s.samples == 1);
         CHECK(s.cells == 1);
         CHECK(s.diagonal == 0.0);
@@ -72,7 +81,7 @@ TEST_CASE("SummarizeTrack") {
 
     SUBCASE("straight walk") {
         const std::vector<fr::PositionSample> samples {At(0, 0, 0, 58), At(5, 3, 4, 58), At(10, 6, 8, 53)};
-        const fr::TrackSummary s = fr::SummarizeTrack(samples);
+        const fr::TrackSummary s = Summarize(samples);
         CHECK(s.traveled == doctest::Approx(10.0));
         CHECK(s.maxDisplacement == doctest::Approx(10.0));
         CHECK(s.diagonal == doctest::Approx(10.0));
@@ -85,7 +94,7 @@ TEST_CASE("SummarizeTrack") {
 
     SUBCASE("back and forth: traveled exceeds displacement") {
         const std::vector<fr::PositionSample> samples {At(0, 0, 0), At(5, 8, 0), At(10, 0, 0), At(15, 8, 0)};
-        const fr::TrackSummary s = fr::SummarizeTrack(samples);
+        const fr::TrackSummary s = Summarize(samples);
         CHECK(s.traveled == doctest::Approx(24.0));
         CHECK(s.maxDisplacement == doctest::Approx(8.0));
         CHECK(s.diagonal == doctest::Approx(8.0));
@@ -97,14 +106,14 @@ TEST_CASE("SummarizeTrack") {
     SUBCASE("late traveled: only steps within the last third of the samples") {
         const std::vector<fr::PositionSample> samples {At(0, 0, 0),   At(5, 10, 0),  At(10, 20, 0), At(15, 30, 0),
                                                        At(20, 40, 0), At(25, 40, 0), At(30, 43, 0)};
-        const fr::TrackSummary s = fr::SummarizeTrack(samples); // the last third starts at sample 7 * 2 / 3 = 4
+        const fr::TrackSummary s = Summarize(samples); // the last third starts at sample 7 * 2 / 3 = 4
         CHECK(s.traveled == doctest::Approx(43.0));
         CHECK(s.lateTraveled == doctest::Approx(3.0));
     }
 
     SUBCASE("height counts for distances, not for the diagonal or cells") {
         const std::vector<fr::PositionSample> samples {At(0, 0, 0, std::nullopt, 0), At(5, 0, 0, std::nullopt, 6)};
-        const fr::TrackSummary s = fr::SummarizeTrack(samples);
+        const fr::TrackSummary s = Summarize(samples);
         CHECK(s.traveled == doctest::Approx(6.0));
         CHECK(s.maxDisplacement == doctest::Approx(6.0));
         CHECK(s.diagonal == 0.0);
@@ -114,40 +123,7 @@ TEST_CASE("SummarizeTrack") {
     SUBCASE("cells on negative coordinates and boundaries") {
         const std::vector<fr::PositionSample> samples {At(0, -0.5f, -0.5f), At(5, 0.5f, 0.5f), At(10, 1.9f, 1.9f),
                                                        At(15, 2.0f, 0.0f)};
-        CHECK(fr::SummarizeTrack(samples).cells == 3); // (-1,-1), (0,0) twice, (1,0)
-    }
-}
-
-namespace {
-
-void CheckSame(const fr::TrackSummary& a, const fr::TrackSummary& b) {
-    CHECK(a.samples == b.samples);
-    CHECK(a.traveled == b.traveled); // the same sums in the same order: exactly equal
-    CHECK(a.lateTraveled == b.lateTraveled);
-    CHECK(a.maxDisplacement == b.maxDisplacement);
-    CHECK(a.diagonal == b.diagonal);
-    CHECK(a.cells == b.cells);
-    CHECK(a.behaviorSamples == b.behaviorSamples);
-    CHECK(a.movingSamples == b.movingSamples);
-    CHECK(a.behaviors == b.behaviors);
-}
-
-} // namespace
-
-TEST_CASE("MotionTally equals SummarizeTrack after every sample") {
-    std::vector<fr::PositionSample> samples;
-    fr::MotionTally tally;
-    CheckSame(tally.Summary(), fr::SummarizeTrack(samples));
-
-    // Stands, walks a loop, pauses, walks on: uneven steps so every late-window start shows.
-    for (int i = 0; i < 200; ++i) {
-        const float x = i < 40 ? 0.3f * static_cast<float>(i % 2) : static_cast<float>((i * 7) % 23) - 11.0f;
-        const float y = i < 40 ? 0.0f : static_cast<float>((i * i) % 17) * 0.9f;
-        const std::optional<int32_t> behavior = i % 3 ? std::optional<int32_t>(i % 5 ? 58 : 57) : std::nullopt;
-        samples.push_back(At(i * 5.0, x, y, behavior, static_cast<float>(i % 4) * 0.1f));
-        tally.Add(samples.back());
-        CHECK(tally.Samples() == samples.size());
-        CheckSame(tally.Summary(), fr::SummarizeTrack(samples));
+        CHECK(Summarize(samples).cells == 3); // (-1,-1), (0,0) twice, (1,0)
     }
 }
 
@@ -204,7 +180,7 @@ TEST_CASE("ClassifyMotion thresholds") {
     s.diagonal = fr::kMoverMinDiagonal;
     s.cells = fr::kMoverMinCells;
 
-    SUBCASE("mover at every threshold, no behaviour read") {
+    SUBCASE("mover at every threshold, no behavior read") {
         CHECK(fr::ClassifyMotion(s) == fr::Motion::Mover);
     }
 
@@ -249,8 +225,8 @@ TEST_CASE("ClassifyMotion thresholds") {
             stander.push_back(At(i * 5.0, 0.3f * static_cast<float>(i % 2), 0.0f, 57));
         }
 
-        CHECK(fr::ClassifyMotion(fr::SummarizeTrack(patrol)) == fr::Motion::Mover);
-        CHECK(fr::ClassifyMotion(fr::SummarizeTrack(stander)) == fr::Motion::Stationary);
+        CHECK(fr::ClassifyMotion(Summarize(patrol)) == fr::Motion::Mover);
+        CHECK(fr::ClassifyMotion(Summarize(stander)) == fr::Motion::Stationary);
     }
 
     CHECK(std::string(fr::MotionName(fr::Motion::Mover)) == "mover");

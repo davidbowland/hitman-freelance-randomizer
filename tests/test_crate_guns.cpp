@@ -58,7 +58,7 @@ TEST_CASE("crate guns: rarity values are the vanilla curve") {
     CHECK(std::string_view(fr::CrateRarityName(4)) == "legendary");
 }
 
-TEST_CASE("crate guns: sanitize") {
+TEST_CASE("crate guns: sanitizing clamps chances and multipliers, defaulting NaN") {
     fr::CrateGunsConfig cfg;
     cfg.poolChance = 1.5;
     cfg.gunShare = std::numeric_limits<double>::quiet_NaN();
@@ -183,7 +183,7 @@ TEST_CASE("crate guns: cheaper firearms weigh more, as in vanilla") {
     CHECK(u[0] == doctest::Approx(u[1]));
 }
 
-TEST_CASE("crate guns: edge cases") {
+TEST_CASE("crate guns: weights at zero or full share, zero multipliers and no firearms") {
     const std::vector<fr::CrateGun> guns = LoggedWeaponPool();
     fr::CrateGunsConfig cfg;
 

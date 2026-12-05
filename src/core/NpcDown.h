@@ -46,8 +46,6 @@ public:
     // seen alive and not yet reported pacified.
     bool MarkPacified(uint64_t key);
 
-    bool Watches(uint64_t key) const { return m_States.contains(key); }
-
     size_t Watched() const { return m_States.size(); }
     size_t DeadAtFirstSight() const { return m_DeadAtFirstSight; }
     size_t NotWatched() const { return m_NotWatched; }

@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-TEST_CASE("entity_ref_types") {
+TEST_CASE("collections: entity ref types have their sizes, other types none") {
     CHECK(fr::EntityRefSize("ZEntityRef") == 8u);
     CHECK(fr::EntityRefSize("TEntityRef<ZDifficultyParameterEntity>") == 16u);
     CHECK(fr::EntityRefSize("TEntityRef<IDifficultyCondition>") == 16u);
@@ -15,7 +15,7 @@ TEST_CASE("entity_ref_types") {
     CHECK_FALSE(fr::EntityRefSize("TArray<ZEntityRef>").has_value());
 }
 
-TEST_CASE("entity_ref_array_element") {
+TEST_CASE("collections: arrays of entity refs have their element size, other types none") {
     CHECK(fr::EntityRefArrayElementSize("TArray<ZEntityRef>") == 8u);
     CHECK(fr::EntityRefArrayElementSize("TArray<TEntityRef<ZDifficultyParameterEntity>>") == 16u);
     CHECK(fr::EntityRefArrayElementSize("TArray<TEntityRef<ZDifficultyParameterEntity> >") == 16u);
@@ -24,7 +24,7 @@ TEST_CASE("entity_ref_array_element") {
     CHECK_FALSE(fr::EntityRefArrayElementSize("TArray<ZEntityRef").has_value());
 }
 
-TEST_CASE("array_count") {
+TEST_CASE("collections: an array count needs a sane, whole, bounded span") {
     // (end - begin) / element size, only for a sane, whole, bounded span.
     CHECK(fr::ArrayCount(0x1000, 0x1000 + 16 * 5, 16, 4096) == 5u);
     CHECK(fr::ArrayCount(0x1000, 0x1000, 8, 4096) == 0u);

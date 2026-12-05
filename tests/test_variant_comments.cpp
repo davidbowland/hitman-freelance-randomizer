@@ -19,7 +19,6 @@ TEST_CASE("variant comments: the hint class, its pins and the vitality helper") 
     CHECK_FALSE(fr::IsHintClass("ZIntelEntity"));
     CHECK_FALSE(fr::IsHintClass(""));
 
-    CHECK(fr::kHintStartedPin == "OnHintStarted");
     CHECK(fr::IsHintQueuePin("QueueHintWithoutContext"));
     CHECK(fr::IsHintQueuePin("QueueHint"));
     CHECK_FALSE(fr::IsHintQueuePin("UnqueueHint"));

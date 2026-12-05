@@ -132,20 +132,13 @@ TEST_CASE("pick_spreads_over_candidates") {
         CHECK(count > n / 6 - n / 20);
 }
 
-TEST_CASE("role_flags_describe") {
+TEST_CASE("role_flags_any") {
     fr::RoleFlags roles;
     CHECK_FALSE(roles.Any());
-    CHECK(fr::DescribeRoles(roles) == "none");
 
     roles.contractTarget = true;
     roles.potentialEnforcer = true;
     CHECK(roles.Any());
-    CHECK(fr::DescribeRoles(roles) == "contract target, potential enforcer");
-
-    fr::RoleFlags all {true, true, true, true, true, true};
-    CHECK(fr::DescribeRoles(all) ==
-          "contract target, contract target live, contract target hidden, active enforcer, potential enforcer, "
-          "dynamic enforcer");
 }
 
 TEST_CASE("eligibility_order_follows_the_skip_reasons") {
@@ -226,14 +219,10 @@ TEST_CASE("bucket_counts_text") {
     CHECK(fr::DescribeBucketCounts({1, 2, 3, 4, 5}) == "pistol 1, smg 2, assaultrifle 3, shotgun 4, other 5");
 }
 
-TEST_CASE("kit_enum_names") {
+TEST_CASE("actor_type_names") {
     CHECK(fr::ActorTypeName(0) == "eAT_Civilian");
     CHECK(fr::ActorTypeName(1) == "eAT_Guard");
     CHECK(fr::ActorTypeName(9) == "actor type 9");
-    CHECK(fr::ActorRankName(1) == "AR_Elite");
-    CHECK(fr::ActorRankName(-1) == "actor rank -1");
-    CHECK(fr::OutfitTypeName(2) == "eOT_Guard");
-    CHECK(fr::OutfitTypeName(7) == "outfit type 7");
 }
 
 TEST_CASE("item_cache_lookup") {

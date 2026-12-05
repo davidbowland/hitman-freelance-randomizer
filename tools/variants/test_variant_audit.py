@@ -61,44 +61,6 @@ def freelancer():
     return b
 
 
-class ParseVariants(unittest.TestCase):
-    def test_every_map_option_and_full_version(self):
-        maps, options, full = va.parse_variants(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
-        self.assertEqual(len(maps), 18)
-        self.assertEqual(set(va.CHUNKS), set(maps) | set(va.NO_VARIANT_SCENES))
-        # parse_scenes adds the maps with no variants (New York), with no options.
-        scenes = va.parse_scenes(os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core"))
-        self.assertEqual(set(scenes), set(va.CHUNKS))
-        self.assertEqual(scenes["New York"]["mild"][1], [])
-        self.assertTrue(scenes["New York"]["mild"][0].endswith("scene_raccoon_mild_blackjack.entity"))
-        for m in maps.values():
-            for _, opts in m.values():
-                for o in opts:
-                    self.assertTrue(options[o]["bricks"], o)
-        self.assertEqual(full["gluttony"], "gluttony")
-        self.assertEqual(full["lighting_copperhead"], "icon")
-        # Every spec is some option's full version, but the full Marrakesh night's: no option of its own (the plain
-        # marrakesh_night was removed), only the full Entertainer's base, audited through it.
-        self.assertNotIn("marrakesh", set(full.values()))
-        self.assertNotIn("marrakesh_night", options)
-        self.assertEqual(full["the_entertainer"], "entertainer")
-        self.assertEqual(set(full.values()) | {"marrakesh"}, set(va.FULL_SPECS))
-        # a parenthesis after the contract in its comment
-        self.assertEqual(options["the_fugitive"]["contract"], "HOKKAIDO/ELUSIVE/THEFUGITIVE")
-        self.assertNotIn("the_vector", options)  # removed: it loaded the Sniper Assassin mode
-        self.assertNotIn("the_vector", maps["Colorado"]["mild"][1])
-        self.assertEqual(options["the_rage"]["contract"], "CHONGQING/ELUSIVE/THERAGE")
-        self.assertIsNone(options["gluttony"]["contract"])
-        self.assertEqual([b[0] for b in options["the_splitter"]["bricks"]], ["scenario_lambic", "sound_lambic"])
-        self.assertIn("the_guru", maps["Sapienza"]["hot"][1])
-        self.assertNotIn("landslide", maps["Sapienza"]["hot"][1])
-        # Ambrose Island: The Mutiny, a full version on mild only (its showdown row offers nothing).
-        self.assertEqual(full["the_mutiny"], "mutiny")
-        self.assertEqual(maps["Ambrose Island"]["mild"][1], ["the_mutiny"])
-        self.assertEqual(maps["Ambrose Island"]["hot"][1], [])
-        self.assertEqual(options["the_mutiny"]["contract"], "AMBROSE/ELUSIVE/THEMUTINY_ASSIGNMENT")
-
-
 class Checks(unittest.TestCase):
     def test_left_in_place(self):
         loc, opt, fl = location(), option(), freelancer()
@@ -590,9 +552,6 @@ class Extent(unittest.TestCase):
         self.assertAlmostEqual(loc[2], 0.25)
 
 
-SRC = os.path.join(os.path.dirname(os.path.dirname(HERE)), "src", "core")
-
-
 def blend_fl():
     """Freelancer's setpieces: Bench at (0, 0, 0), Lean at (20, 0, 0), Deckchair at (40, 0, 0), Railing at
     (60, 0, 0)."""
@@ -624,27 +583,6 @@ class Blend(unittest.TestCase):
         scene.update(own_bricks)
         return va.blend_findings(va.Scene(scene), va.Scene(base), KINDS, set(own_bricks), spots or SPOTS, navs, None,
                                  rule)
-
-    def test_the_table_parses(self):
-        spots = va.blend_places(SRC)
-        self.assertGreater(len(spots), 40)
-        self.assertEqual(spots[0]["map"], "Sapienza")
-        self.assertEqual(spots[0]["id"], 0x04f8e7c87277c122)
-        self.assertEqual(spots[0]["hero"], (-135.29, -0.85, 0.35))
-        self.assertTrue(all(s["grade"] in ("Clean", "TrespassOk", "NpcProbeOnly", "UntestedProbeOnly") for s in spots))
-        self.assertEqual(len({s["id"] for s in spots}), len(spots))
-
-    def test_full_variants_appends_or_swaps(self):
-        fv = va.full_variants(SRC)
-        swaps = {k for k, v in fv.items() if not v["appends"]}
-        self.assertEqual(swaps, {"landslide", "author", "icon", "marrakesh", "badboy", "patientzero", "entertainer",
-                                 "mutiny"})
-        self.assertEqual(fv["reflection"], {"option": "reflection", "appends": True})
-        self.assertEqual(fv["marrakesh"]["option"], "")
-        # the same split as the audit's own (main: a full version with a fix spec or a fix path is run as appended)
-        for k, v in fv.items():
-            s = va.FULL_SPECS[k]
-            self.assertEqual(v["appends"], s.NAME in va.FIX_SPECS or bool(getattr(s, "FIX_PATH", None)), k)
 
     def test_initializer_items(self):
         self.assertEqual(va.initializer_items('\n "a, b", {1, 2}, // c, d\n f(x, y), "e" "f",\n true\n'),

@@ -108,9 +108,6 @@ struct RoleFlags {
     bool Any() const;
 };
 
-// The set flags, comma-separated ("contract target, active enforcer"), or "none".
-std::string DescribeRoles(const RoleFlags& roles);
-
 // Why an actor with a weapon key keeps it, in the order checked.
 enum class WeaponSkip {
     SeedNotResolved,
@@ -149,11 +146,8 @@ struct StreamInFacts {
 // eligible, or empty when it is. Unreadable role flags count as set.
 std::optional<WeaponSkip> WeaponEligibility(const StreamInFacts& facts);
 
-// Enumerator names of EActorType, EActorRank and EOutfitType, or
-// "actor type <n>", "actor rank <n>", "outfit type <n>" for other values.
+// The EActorType enumerator's name, or "actor type <n>" for other values.
 std::string ActorTypeName(int32_t type);
-std::string ActorRankName(int32_t rank);
-std::string OutfitTypeName(int32_t type);
 
 // One repository item: its Title, InventoryCategoryIcon and ItemType.
 struct ItemInfo {

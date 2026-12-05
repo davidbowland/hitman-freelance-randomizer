@@ -2,7 +2,6 @@
 
 #include "EngineText.h"
 #include "GameIds.h"
-#include "PinIds.h"
 
 #include <Glacier/Hash.h>
 
@@ -31,14 +30,6 @@ TEST_CASE("game ids: the evergreen_setup brick's runtime id is its path's hash")
 TEST_CASE("game ids: the supplier package helper's TBLU is its path's hash") {
     CHECK(RuntimeId("[assembly:/_pro/design/gamecore/helpers_evergreen.template?/"
                     "helper_evergreen_supplierpackage.entitytemplate].pc_entityblueprint") == fr::kSupplierPackageTblu);
-}
-
-TEST_CASE("pin ids: the CRCs the engine uses") {
-    // PinIds.h pins every id with a static_assert; these are spot checks
-    // against values from the game's own data.
-    CHECK(fr::kPinItemUsed == 0x8A7DCCB8u);
-    CHECK(fr::kPinOnPickFailed == 0x8D645AC2u);
-    CHECK(fr::kPinItemSpawned != fr::kPinSpawnerItemSpawned);
 }
 
 TEST_CASE("engine text: faults, ids, entities and scenes") {

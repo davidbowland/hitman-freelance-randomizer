@@ -5,7 +5,7 @@
 // Logs") turns its lines on or off. src/mod writes such a line with
 // LogTo(fr::LogTopic::..., ...) (common/ModLog.h); the essential lines (the
 // mod loading, the settings it read, errors, the load fault recorder) use Log
-// and are always written; tests/log_always.txt lists them.
+// and are always written.
 //
 // Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one
 // per feature a player can name (a settings group or two), holding the

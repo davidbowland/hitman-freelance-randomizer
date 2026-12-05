@@ -27,7 +27,7 @@ TEST_CASE("hold is (N - 1) x the pick's span") {
     CHECK(fr::LockpickHoldSeconds(0.0, 0.04, 2) == 0.0);  // hold below the minimum
 }
 
-TEST_CASE("1: never held") {
+TEST_CASE("a slow lockpick multiple of 1 frees the pick and never holds it") {
     fr::LockpickTiming t(1);
     t.Started(3, 100.0, true);
     const auto c = t.Completed(3, 104.0);

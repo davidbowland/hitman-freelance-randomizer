@@ -533,7 +533,7 @@ TEST_CASE("blend start clock: spawn, settle, conditions, one signal, reports") {
     CHECK_FALSE(step.signal);
     step = clock.Advance(0.3, true, true, false, false);
     CHECK(step.signal);
-    CHECK(clock.Signalled());
+    CHECK(clock.Signaled());
     CHECK_FALSE(clock.EnteredByConditions());
 
     step = clock.Advance(1.0, true, true, false, true);
@@ -584,7 +584,7 @@ TEST_CASE("blend start clock: the conditions entered the setpiece: no signal") {
     CHECK(step.enteredByConditions);
     CHECK_FALSE(step.signal);
     CHECK(clock.EnteredByConditions());
-    CHECK_FALSE(clock.Signalled());
+    CHECK_FALSE(clock.Signaled());
 
     int signals = 0;
 
@@ -637,7 +637,7 @@ TEST_CASE("blend start clock: waits for an intro to end, gives up after 30 s") {
     REQUIRE(step.giveUp.has_value());
     CHECK(step.giveUpKind == fr::BlendGiveUp::SequenceStayed);
     CHECK(stuck.Done());
-    CHECK_FALSE(stuck.Signalled());
+    CHECK_FALSE(stuck.Signaled());
 
     fr::BlendStartClock never;
     step = never.Advance(31.0, false, false, false, false);
@@ -693,7 +693,7 @@ TEST_CASE("blend start clock: the give-up kind tells never readable from a seque
 
         REQUIRE(last.has_value());
         CHECK(last->giveUpKind == fr::BlendGiveUp::SequenceStayed);
-        CHECK_FALSE(clock.Signalled());
+        CHECK_FALSE(clock.Signaled());
     }
 }
 
@@ -722,7 +722,6 @@ TEST_CASE("blend start clock: the third tier traces, stops a sequence once, and 
 
     CHECK(signals == 1);
     CHECK(stops == 1);
-    CHECK(clock.IntroStopped());
     // The first frame, then every 0.5 s up to 12 s (the frame landing on 12.0 may or may not count, by rounding).
     CHECK(traces >= 24);
     CHECK(traces <= 25);
@@ -1051,7 +1050,7 @@ TEST_CASE("blend start clock: a briefcase in 47's hands: the conditions, then on
     REQUIRE(step.signal);
     CHECK(step.entry.entry == fr::BlendEntry::Animated);
     CHECK(step.entry.why == "animated entry: 47 holds a briefcase");
-    CHECK(clock.Signalled());
+    CHECK(clock.Signaled());
     CHECK(clock.Entry() == fr::BlendEntry::Animated);
 
     // Never a second signal, whatever the briefcase does after.
@@ -1126,7 +1125,7 @@ TEST_CASE("blend start clock: the briefcase path: animated whatever the check on
     step = entered.Advance(0.1, true, true, false, true, fr::HeroBriefcase::Holding);
     CHECK(step.enteredByConditions);
     CHECK_FALSE(step.signal);
-    CHECK_FALSE(entered.Signalled());
+    CHECK_FALSE(entered.Signaled());
 }
 
 TEST_CASE("blend start: 47 holds a briefcase when any source says so") {
@@ -1272,7 +1271,7 @@ TEST_CASE("blend start clock: the signal waits for the hand-out's OnDone and the
     REQUIRE(step.wait.has_value());
     CHECK(*step.wait == fr::EntryWait::Wait);
     CHECK_FALSE(step.signal);
-    CHECK_FALSE(clock.Signalled());
+    CHECK_FALSE(clock.Signaled());
 
     // Items #6-#9, then OnDone: settling.
     step = clock.Advance(0.8, true, true, false, false, fr::HeroBriefcase::No, handout);
@@ -1353,5 +1352,5 @@ TEST_CASE("blend start clock: nothing packed: no wait; entered during the wait: 
     CHECK(step.enteredByConditions);
     CHECK_FALSE(step.signal);
     CHECK(entered.EnteredByConditions());
-    CHECK_FALSE(entered.Signalled());
+    CHECK_FALSE(entered.Signaled());
 }

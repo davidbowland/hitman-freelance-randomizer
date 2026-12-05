@@ -44,7 +44,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <exception>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -5700,7 +5699,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
 // after the drop is not destroyed (that could crash the game): it is logged
 // and treated as delivered, so the save stays consistent.
 void RandomLoadout::BriefcaseUndo(double p_Seconds) {
-    constexpr double kDropWait = 2.0;
+    constexpr double kDropWaitSeconds = 2.0;
     m_Job.undoTimer += p_Seconds;
     Planned& s_Planned = m_Plan[m_Job.plan];
 
@@ -5736,14 +5735,14 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
                 return;
             }
 
-            if (m_Job.undoTimer - p_DropAt < kDropWait)
+            if (m_Job.undoTimer - p_DropAt < kDropWaitSeconds)
                 return;
 
             LogTo(
                 fr::LogTopic::Loadout,
                 "loadout briefcase undo: {} {}: 47 STILL holds it {:.0f} s after the drop; NOT destroyed (a held item "
                 "could crash the game)",
-                p_What, fmt::ptr(p_Entity), kDropWait);
+                p_What, fmt::ptr(p_Entity), kDropWaitSeconds);
             p_Handled = true;
 
             if (p_Entity == m_Job.item) {

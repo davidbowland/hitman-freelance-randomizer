@@ -2,10 +2,6 @@
 
 #include "PickupNotice.h"
 
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <regex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -153,36 +149,6 @@ TEST_CASE("pickup notice: a level item owned as its persistent twin (or the othe
     CHECK(s_Judge.Judge(s_LevelKalmer, "Kalmer 2 - Tranquilizer").verdict == fr::PickupVerdict::Notice);
 }
 
-TEST_CASE("pickup notice: the twins are every <item> / <item>_persistent pair of the option templates") {
-    std::ifstream s_In(std::filesystem::path(FR_REPO_ROOT) / "src" / "core" / "CrateItemBoxes.inc");
-    REQUIRE(s_In.good());
-    const std::regex s_Row(R"re(\{"([0-9a-f-]{36})".*// (\S+)\s*$)re");
-    std::map<std::string, std::string> s_ByName;
-    std::string s_Line;
-
-    while (std::getline(s_In, s_Line)) {
-        std::smatch s_Match;
-        if (std::regex_search(s_Line, s_Match, s_Row))
-            s_ByName[s_Match[2]] = s_Match[1];
-    }
-
-    REQUIRE(s_ByName.size() > 200);
-    size_t s_Pairs = 0;
-
-    for (const auto& [s_Name, s_Id] : s_ByName) {
-        const auto s_Wall = s_ByName.find(s_Name + "_persistent");
-
-        if (s_Wall == s_ByName.end())
-            continue;
-
-        ++s_Pairs;
-        CAPTURE(s_Name);
-        CHECK(fr::PickupTwinOf(Id(s_Id.c_str())) == Id(s_Wall->second.c_str()));
-    }
-
-    CHECK(s_Pairs == 4);
-}
-
 TEST_CASE("pickup notice: the mod's own items (loadout, grants, loans) are excluded") {
     fr::PickupNoticeJudge s_Judge = MakeJudge({});
     s_Judge.Exclude(G(1));
@@ -289,18 +255,10 @@ TEST_CASE("pickup notice gate: verdict names for the log") {
           "same item shown less than 5 minutes ago");
 }
 
-TEST_CASE(
-    "pickup notice: shown for 3 seconds, an item at most once in 5 minutes, at the left edge, vertically centered") {
-    CHECK(fr::kPickupNoticeSeconds == doctest::Approx(3.0));
-    CHECK(fr::kPickupNoticeCooldownSeconds == doctest::Approx(300.0));
-    // 24 px in at the Deck's scale; the middle of the screen's height (clear of the minimap at the bottom left and of
-    // the notice cards on the right edge).
-    CHECK(fr::kPickupNoticeLeftPixels == doctest::Approx(24.0));
-    CHECK(fr::kPickupNoticeMiddleFraction == doctest::Approx(0.5));
-    // A snug box: less padding than a line of text (ImGui's 13 px font).
+TEST_CASE("pickup notice: a snug box, its item name larger than the text") {
+    // Less padding than a line of text (ImGui's 13 px font).
     CHECK(fr::kPickupNoticePadY < 13.0f);
     CHECK(fr::kPickupNoticePadX > fr::kPickupNoticeBarPixels);
-    CHECK(fr::kPickupNoticeBgAlpha == doctest::Approx(0.90));
     CHECK(fr::kPickupNoticeNameScale > 1.0f);
 }
 

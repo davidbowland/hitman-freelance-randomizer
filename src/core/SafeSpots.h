@@ -95,7 +95,7 @@ struct PlacedPiece {
     SpotPoint at;
 };
 
-// What of p_Pieces lies within radius of safe, nearest first, at most max:
+// What of `pieces` lies within radius of safe, nearest first, at most max:
 // "2 from holiday_hoarders within 2.5 m, nearest first: 0.84 m ZGeomEntity 0123... at (x, y, z); 2.10 m ..."
 // (", +N more" past max), or "nothing from holiday_hoarders within 2.50 m (nearest 4.20 m ZGeomEntity ...)".
 // Pieces whose position IsReadPoint rejects are left out ("; 3 with position unread, not compared"); a

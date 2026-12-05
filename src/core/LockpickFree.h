@@ -57,7 +57,7 @@
 // (packed, found, bought, nails) a pick is vanilla. The given item is told
 // apart by the item ledger, not its id.
 //
-// nails: kRustyNail ("Tool_Rusty_Nail_OneTimeUse", "Rusty Old Nail" in game,
+// nails: kRustyNailId ("Tool_Rusty_Nail_OneTimeUse", "Rusty Old Nail" in game,
 // a vanilla one-use lockpick from Freelancer's stash crates), N of them, each
 // its own item; the game uses one up per pick. No slowdown, and no save
 // protection: vanilla nails never come back to the safehouse (the save is
@@ -183,11 +183,11 @@ class HeroItemLedger {
 public:
     void Clear() { m_Items.clear(); }
 
-    // An item the mod knows is about to reach 47; p_Given: one the grant gives.
+    // An item the mod knows is about to reach 47; `given`: one the grant gives.
     void Expect(const Guid& id, bool given = false);
     // An Expect whose CreateItem faulted.
     void Retract(const Guid& id, bool given = false);
-    // An item event at p_At seconds (the event's Timestamp).
+    // An item event at `at` seconds (the event's Timestamp).
     void Event(HeroItemEvent event, const Guid& id, double at);
 
     size_t Own(const Guid& id) const;
@@ -237,10 +237,10 @@ class LockpickTiming {
 public:
     explicit LockpickTiming(int32_t picks = kDefaultLockpickSlowPicks) : m_Picks(ClampLockpickSlowPicks(picks)) {}
 
-    // 47 chose the lockpick for door p_Door in the Unlock menu (ItemUsed).
+    // 47 chose the lockpick for door `door` in the Unlock menu (ItemUsed).
     void Chosen(size_t door, double now);
 
-    // The lockpick subaction of door p_Door started; p_Free: a free pick
+    // The lockpick subaction of door `door` started; `free`: a free pick
     // (IsFreePick; empty: unknown, treated as not free). Timed from the
     // door's choice when it came at most kLockpickChoiceToStartSeconds
     // before (returned), else from now (empty).
@@ -251,28 +251,28 @@ public:
         double holdSeconds = 0;        // when hold
         bool seenStart = false;        // a Started of this door was pending
         bool free = false;             // the pick was a free one
-        bool freeAtCompletion = false; // free was decided by p_FreeNow (else by the start's check)
+        bool freeAtCompletion = false; // free was decided by `freeNow` (else by the start's check)
         double span = 0;               // the start to now, when seenStart
         bool fromChoice = false;       // the start is the lockpick's choice (else the Started)
     };
 
-    // Door p_Door's LockpickCompleted output, about to pass. p_FreeNow: a free
+    // Door `door`'s LockpickCompleted output, about to pass. `freeNow`: a free
     // pick, checked now (at pick time); it decides when known, else the
     // start's check does (empty there too: not free).
     Completion Completed(size_t door, double now, std::optional<bool> freeNow = std::nullopt);
 
-    // The held completions due at p_Now (each given once), in hold order.
+    // The held completions due at `now` (each given once), in hold order.
     std::vector<size_t> Due(double now);
 
     // Starts with no completion for longer than kLockpickStartedExpirySeconds
     // (old choices are forgotten too, silently).
     std::vector<size_t> Expired(double now);
 
-    // The lockpick subaction of door p_Door completed: its hide, when one is
+    // The lockpick subaction of door `door` completed: its hide, when one is
     // pending, is due now.
     void SubactionDone(size_t door, double now);
 
-    // The held doors whose Unlock entry is due to be hidden at p_Now (each
+    // The held doors whose Unlock entry is due to be hidden at `now` (each
     // given once; a door released first is never given).
     std::vector<size_t> HidesDue(double now);
 
@@ -327,7 +327,7 @@ bool LockpickFlagFallback(bool animatingSet, UnlockEntryState entry);
 // is set true again. Game thread only.
 class AnimatingResets {
 public:
-    // SetTrue was sent to door p_Door's Animating (a new hold starts its count again).
+    // SetTrue was sent to door `door`'s Animating (a new hold starts its count again).
     void Start(size_t door);
 
     struct Step {
@@ -337,10 +337,10 @@ public:
         size_t unlogged = 0;  // re-sets since the last logged one, this one included (when log)
     };
 
-    // Door p_Door's Animating read p_Value at p_Now (empty: unreadable, no re-set).
+    // Door `door`'s Animating read `value` at `now` (empty: unreadable, no re-set).
     Step Read(size_t door, std::optional<bool> value, double now);
 
-    // Stops watching door p_Door (release, fault, scene end): its re-set
+    // Stops watching door `door` (release, fault, scene end): its re-set
     // count, or empty when it was not watched (then no SetFalse is due).
     std::optional<size_t> Stop(size_t door);
 

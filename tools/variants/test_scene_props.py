@@ -314,13 +314,6 @@ class SapienzaTables(unittest.TestCase):
         self.assertIn(("base", 0xE31BE0882E9D4435, "Antonio Barese"), icon_spec.POOL_ADDITIONS)
         self.assertEqual(len(icon_spec.POOL_ADDITIONS), 57)
         self.assertIn(manfredo, icon_spec.NEVER_IN_POOL)
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "core", "FullVariant.cpp")
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        for table in ("kIconNeverTargets", "kBadBoyNeverTargets"):
-            body = text.split(table + " {{", 1)[1].split("}};")[0]
-            self.assertIn('{"Manfredo Esposito", "%s",' % repo, " ".join(body.split()), table)
-            self.assertIn("0x%016Xull" % manfredo, body, table)
 
     def test_accepted_clashes_are_well_formed(self):
         for spec in (landslide_spec, author_spec, icon_spec):

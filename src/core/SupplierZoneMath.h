@@ -41,7 +41,7 @@ struct SupplierZoneFit {
 std::optional<SupplierZoneFit> FitSupplierZone(const CrateBox& p_Box,
                                                const SupplierZoneTarget& p_Target = kSupplierZoneTarget);
 
-// Whether a world point is inside a box (full size p_Size centered on p_World, along its axes).
+// Whether a world point is inside a box (full size p_Box.size centered on p_Box.world.at, along its axes).
 bool InSupplierBox(const WorldPoint& p_Point, const CrateBox& p_Box);
 
 // The smaller of two boxes by volume, ties by floor area (x times y; for the "smallest seen" line).

@@ -2,7 +2,6 @@
 
 #include "DialInfo.h"
 #include "Dials.h"
-#include "ParamNames.h"
 #include "SensorDials.h"
 
 #include <cmath>
@@ -210,19 +209,4 @@ TEST_CASE("sensor_own_bounds") {
     const fr::RollConfig ambient = fr::SensorRollConfig(*fr::FindSensorDial("cone_ambient"), cfg);
     CHECK(ambient.clampMin == doctest::Approx(cfg.clampMin));
     CHECK(ambient.clampMax == doctest::Approx(cfg.clampMax));
-}
-
-TEST_CASE("sensor_dial_param: the sight thresholds stand in for their AI dials") {
-    const auto param = [](std::string_view key) { return fr::SensorDialParam(*fr::FindSensorDial(key)); };
-    CHECK(param("force_look_at") == fr::ParamFromName("EDP_MinAttentionToForceLookAt"));
-    CHECK(param("force_look_at_rising") == fr::ParamFromName("EDP_MinAttentionToForceLookAtIfIncreasing"));
-    CHECK(param("sight_reaction") == fr::ParamFromName("EDP_SightReactionMinAttention"));
-    CHECK(param("sight_investigation") == fr::ParamFromName("EDP_SightInvestigationMinAttention"));
-
-    size_t covering = 0;
-
-    for (const fr::SensorDial& dial : fr::SensorDialTable())
-        covering += fr::SensorDialParam(dial) ? 1 : 0;
-
-    CHECK(covering == 4);
 }

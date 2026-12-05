@@ -90,7 +90,7 @@ fr::MeetingFixFacts FireFacts() {
 
 } // namespace
 
-TEST_CASE("meeting fix: the decision") {
+TEST_CASE("meeting fix: it fires when every gate passes, whatever the leader's state; the event already sent wins") {
     using A = fr::MeetingFixAction;
     CHECK(fr::DecideMeetingFix(FireFacts(), false).action == A::Fire);
 

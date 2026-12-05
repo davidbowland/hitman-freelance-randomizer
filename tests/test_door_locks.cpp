@@ -227,7 +227,7 @@ TEST_CASE("door locks: capped by the unlocked doors") {
     CHECK(LockedCount(ApplyDoorMoves(doors, plan)) == 4);
 }
 
-TEST_CASE("door locks: nothing to do") {
+TEST_CASE("door locks: no moves when every door is locked, none is, or there are no doors") {
     CHECK(fr::PlanDoorLocks(1, kScene, Doors(5, 0), kMissionBrick, 1.0).moves.empty());
     CHECK(fr::PlanDoorLocks(1, kScene, Doors(5, 5), kMissionBrick, 1.0).moves.empty());
     CHECK(fr::PlanDoorLocks(1, kScene, std::vector<fr::DoorInput> {}, kMissionBrick, 1.0).moves.empty());
@@ -281,7 +281,7 @@ TEST_CASE("door locks: deterministic in (seed, scene), independent of input orde
     CHECK(locked1 != LockedHandles(doors, ApplyDoorMoves(doors, otherScene)));
 }
 
-TEST_CASE("door locks: share draw") {
+TEST_CASE("door locks: the share draw stays within its clamped bounds and repeats for a seed") {
     for (int32_t seed = 1; seed < 200; ++seed) {
         const double s = fr::DrawDoorLockShare(seed, kScene, {0.33, 1.0});
         CHECK(s >= 0.33);

@@ -302,7 +302,7 @@ TEST_CASE("npc labels: the text joins the lines") {
     CHECK(fr::NpcLabelText(Lines {"DAK X2", "+3 more"}) == "DAK X2\n+3 more");
 }
 
-TEST_CASE("npc labels: the range") {
+TEST_CASE("npc labels: the range snaps to 5 m steps within 5-50 m, 20 m when not finite") {
     CHECK(fr::ClampNpcLabelRange(20.0) == 20.0);
     CHECK(fr::ClampNpcLabelRange(5.0) == 5.0);
     CHECK(fr::ClampNpcLabelRange(50.0) == 50.0);
@@ -317,8 +317,7 @@ TEST_CASE("npc labels: the range") {
     CHECK(fr::ClampNpcLabelRange(51.0) == 50.0);
     CHECK(fr::ClampNpcLabelRange(-10.0) == 5.0);
     CHECK(fr::ClampNpcLabelRange(1000.0) == 50.0);
-    // Not a number, or infinite: the default.
-    CHECK(fr::ClampNpcLabelRange(std::numeric_limits<double>::quiet_NaN()) == fr::kNpcLabelRangeDefault);
-    CHECK(fr::ClampNpcLabelRange(std::numeric_limits<double>::infinity()) == fr::kNpcLabelRangeDefault);
-    CHECK(fr::kNpcLabelRangeDefault == 20.0);
+    // Not a number, or infinite: the default, 20 m.
+    CHECK(fr::ClampNpcLabelRange(std::numeric_limits<double>::quiet_NaN()) == 20.0);
+    CHECK(fr::ClampNpcLabelRange(std::numeric_limits<double>::infinity()) == 20.0);
 }

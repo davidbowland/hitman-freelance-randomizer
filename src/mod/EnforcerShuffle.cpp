@@ -23,10 +23,8 @@
 #include <Glacier/ZResourceID.h>
 #include <Glacier/ZTypeRegistry.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cstring>
-#include <exception>
 #include <map>
 #include <set>
 #include <string>

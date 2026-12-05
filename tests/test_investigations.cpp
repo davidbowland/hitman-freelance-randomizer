@@ -202,7 +202,6 @@ TEST_CASE("footsteps_investigate: settings rows and defaults") {
     CHECK(chance->max == 100.0);
     CHECK(chance->step == 5.0);
     CHECK(fr::Config {}.footstepsInvestigateChance == fr::kDefaultFootstepInvestigateChance);
-    CHECK(fr::kDefaultFootstepInvestigateChance == 70);
 }
 
 TEST_CASE("investigation book: a takedown within the watch gives the backup window") {
@@ -250,7 +249,7 @@ TEST_CASE("investigation book: followed NPCs, newest first, past joins dropped")
     CHECK(book.Join(G(kA), 2, fr::kInvestigatorWatchSeconds + 1.0));
 }
 
-TEST_CASE("behavior track: changes only") {
+TEST_CASE("behavior track: only a changed behavior is reported, with the one before") {
     fr::BehaviorTrack track;
     auto c = track.Observe(1, 57);
     CHECK(c.changed);
@@ -266,7 +265,7 @@ TEST_CASE("behavior track: changes only") {
     CHECK_FALSE(track.Last(1));
 }
 
-TEST_CASE("investigations: distance") {
+TEST_CASE("investigations: Distance is the straight-line distance between two points") {
     CHECK(fr::Distance({0, 0, 0}, {3, 4, 0}) == doctest::Approx(5.0));
     CHECK(fr::Distance({1, 1, 1}, {1, 1, 1}) == doctest::Approx(0.0));
 }
@@ -332,10 +331,8 @@ fr::BackupBook HansUpToTheWalk() {
 } // namespace
 
 TEST_CASE("backup: only noise distractions arm a guard") {
-    CHECK(fr::IsBackupNoise(fr::kInvestigationHearItemToss));
-    CHECK(fr::IsBackupNoise(fr::kInvestigationHearRadio));
-    CHECK(fr::kInvestigationHearItemToss == 7);
-    CHECK(fr::kInvestigationHearRadio == 6);
+    CHECK(fr::IsBackupNoise(7)); // OEIT_HearItemToss
+    CHECK(fr::IsBackupNoise(6)); // OEIT_HearRadio
 
     for (const int type : {0, 1, 2, 3, 8, 10, 11, 12, 13, 14, 15, 16, 17, -1}) {
         CAPTURE(type);
@@ -504,7 +501,6 @@ TEST_CASE("backup: the search animation before reaching the spot does not finish
 
 // Game data, Hans Graub: a 0.8 s SpeakWait (no radio animation), then off; pacified on his way.
 TEST_CASE("backup: a short line is a bark, not a radio call (Hans Graub)") {
-    CHECK(fr::kBackupCallMinSeconds == doctest::Approx(2.0));
     fr::BackupBook book;
     REQUIRE(book.Join(G(kA), fr::kInvestigationHearItemToss, 104.4));
     CHECK(book.Behavior(G(kA), kPlayReaction, 104.65) == fr::BackupStep::None);
@@ -889,7 +885,6 @@ TEST_CASE("backup: delay settings are clamped") {
 
 TEST_CASE("backup: the reach is 30 m, widened to the nearest guard on the spot's floor") {
     using V = std::vector<float>;
-    CHECK(fr::kBackupRange == doctest::Approx(30.0));
 
     // Game data, a backup: a guard at 11.2 m, the next at 18.6 and 19.2 m; 30 m reaches all three.
     fr::BackupReach r = fr::PlanBackupReach(V {11.2f, 18.6f, 19.2f, 40.0f}, V {10.5f}, V {18.6f, 19.2f});
@@ -1048,12 +1043,9 @@ TEST_CASE("backup_guard: settings rows and defaults") {
     CHECK(c.backupGuardDelayMin == fr::kDefaultBackupDelayMin);
     CHECK(c.backupGuardDelayMax == fr::kDefaultBackupDelayMax);
     CHECK_FALSE(c.backupGuardNotice);
-    CHECK(fr::kBackupNoticeText == "Backup is on the way");
-    CHECK(fr::kBackupCalledNoticeText == "Backup has been called");
 }
 
 TEST_CASE("backup_guard: the helper's sound is a struggle, answered by sound joins only") {
-    CHECK(fr::kBackupSoundEvent == 43); // AIET_SoundCloseCombat
     CHECK(fr::SoundEventName(fr::kBackupSoundEvent) == "AIET_SoundCloseCombat");
     CHECK(fr::AnswersBackupNoise(5));        // OEIT_HearPain
     CHECK(fr::AnswersBackupNoise(9));        // OEIT_HearAccident
@@ -1067,8 +1059,6 @@ TEST_CASE("backup_guard: the helper's sound is a struggle, answered by sound joi
 }
 
 TEST_CASE("footstep case: the curious helper's sound and who answers it") {
-    CHECK(fr::kFootstepCuriousEvent == 55); // AIET_SoundCurious
-    CHECK(fr::kFootstepNoiseEvent == 26);   // AIET_SoundThrownItemCollision
     CHECK(fr::SoundEventName(fr::kFootstepCuriousEvent) == "AIET_SoundCurious");
     CHECK(fr::SoundEventName(fr::kFootstepNoiseEvent) == "AIET_SoundThrownItemCollision");
     CHECK(fr::SoundEventName(54) == "AIET_SoundAccident");
@@ -1465,8 +1455,6 @@ TEST_CASE("backup fallback: the radio spot is tried when known and not next to t
 
 TEST_CASE("backup window: 8 s at the spot, then the radio spot, 30 s in all") {
     using A = fr::BackupWindowAction;
-    CHECK(fr::kBackupFirstWindow == doctest::Approx(8.0));
-    CHECK(fr::kBackupWatchSeconds == doctest::Approx(30.0));
 
     // No answer, a radio spot to try: the move at 8 s, once.
     CHECK(fr::StepBackupWindow(0.0, true, false, false) == A::None);

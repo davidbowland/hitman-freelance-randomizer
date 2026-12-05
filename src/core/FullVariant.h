@@ -98,7 +98,7 @@ inline constexpr std::string_view kSapienzaHardBrick = "assembly:/_pro/scenes/mi
 // on Sand's base, Contracts mode's night), which the full Marrakesh night loads.
 inline constexpr std::string_view kMarrakeshScene = "assembly:/_pro/scenes/missions/marrakesh/_scene_python.entity";
 // The mild Marrakesh contract's mission brick; an easy or hard contract adds
-// one of kMarrakeshDifficultyBricks (Peacock SNUG/MILD/MANCALA.json).
+// kMarrakeshEasyBrick or kMarrakeshHardBrick (Peacock SNUG/MILD/MANCALA.json).
 inline constexpr std::string_view kMarrakeshContractBrick =
     "assembly:/_pro/scenes/missions/marrakesh/mission_mild_mancala.brick";
 inline constexpr std::string_view kMarrakeshEasyBrick =
@@ -264,25 +264,25 @@ enum class SentinelAction : uint8_t {
 // p_Readable false: it exists but could not be read, which turns off too).
 SentinelAction JudgeSentinel(const std::string* p_Text, bool p_Readable, std::string_view p_Build);
 
-// --- Never targets under the full Landslide ---
+// --- Never targets under a full variant ---
 
-// One of Landslide's own characters that the target pool swap never swaps in
-// (or keeps in the pool) under the full Landslide: Marco Abiatti, Landslide's
-// own target, whose story keeps running there. The rest of its cast (Abiatti's
-// entourage, the band, the stage crew and its guards) may be targets: their
-// "fail" states in mission_mamba (Lawyer_Failed, Priest_Failed, ...) only close
-// Landslide's own opportunities, never the mission. Measured in game in the
-// full Landslide, and from mission_mamba's entity tree.
+// One of a full variant's own characters that the target pool swap never swaps
+// in (or keeps in the pool) under it. Under the full Landslide: Marco Abiatti,
+// Landslide's own target, whose story keeps running there. The rest of its cast
+// (Abiatti's entourage, the band, the stage crew and its guards) may be targets:
+// their "fail" states in mission_mamba (Lawyer_Failed, Priest_Failed, ...) only
+// close Landslide's own opportunities, never the mission. Measured in game in
+// the full Landslide, and from mission_mamba's entity tree.
 struct NeverTarget {
     std::string_view name;
     std::string_view repo; // repository id
-    uint64_t entityId;     // its sub-entity id in mission_mamba
+    uint64_t entityId;     // its sub-entity id in the variant's mission brick
 };
 
 // --- The full map variants ---
 
 // A map variant the mod can load as its official scene, with its own copies
-// of Freelancer's bricks (one package for all of them, chunk26patch290).
+// of Freelancer's bricks (in its map's package, chunk<partition>patch290).
 struct FullVariant {
     std::string_view key;      // "landslide": the package's table, the log prefix, the crash sentinel's file
     std::string_view display;  // "Landslide": the overlay and Settings

@@ -28,7 +28,6 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
-#include <exception>
 #include <initializer_list>
 #include <mutex>
 #include <string_view>

@@ -21,7 +21,6 @@
 #include <Glacier/ZString.h>
 #include <Glacier/ZTypeRegistry.h>
 
-#include <algorithm>
 #include <chrono>
 #include <map>
 #include <set>

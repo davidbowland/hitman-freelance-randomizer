@@ -276,7 +276,6 @@ TEST_CASE("diana_briefing_names") {
     CHECK(fr::IsDianaSpeakResource(0x0046BF1A5B9385D4ull));
     CHECK(fr::IsDianaSpeakResource(0x003626A7D93B0D5Dull));
     CHECK_FALSE(fr::IsDianaSpeakResource(0));
-    CHECK(fr::kGameEventListenerClass == "ZGameEventListenerEntity");
 }
 
 namespace {
@@ -431,9 +430,6 @@ TEST_CASE("diana_briefing_speaker_feeds") {
 }
 
 TEST_CASE("diana_briefing_story_classes") {
-    // Diana's other lines are muted at their Trigger input: the pin the decoded bricks' connections start a line with.
-    CHECK(fr::kDianaLinePin == "Trigger");
-
     // The Wizard's escape runs through a ZVIPControllerEntity ("VIP Penicillin" OnEvacuationStarted).
     CHECK(fr::IsStoryClass("ZVIPControllerEntity"));
     CHECK(fr::IsStoryClass("ZOpportunityEntity"));

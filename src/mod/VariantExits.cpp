@@ -22,7 +22,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <exception>
 #include <set>
 #include <span>
 

@@ -63,10 +63,6 @@ constexpr std::array<LooseLayout, 2> kLooseLayouts {{
 
 } // namespace
 
-std::span<const LooseLayout> KnownLooseLayouts() {
-    return kLooseLayouts;
-}
-
 const LooseLayout* LooseLayoutOf(size_t count) {
     for (const LooseLayout& s_Layout : kLooseLayouts) {
         if (s_Layout.count == count)

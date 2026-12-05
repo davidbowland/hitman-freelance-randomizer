@@ -83,18 +83,14 @@ struct TrackSummary {
     std::optional<double> MovingShare() const;
 };
 
-TrackSummary SummarizeTrack(std::span<const PositionSample> samples);
-
-// SummarizeTrack's figures, kept up to date one sample at a time without
+// A track's TrackSummary, kept up to date one sample at a time without
 // keeping the samples (the census samples for the whole mission): only the
 // steps from the last third's start on (lateTraveled; that start only moves
-// forward) and the visited cells, up to kMaxCellsCounted. Summary() equals
-// SummarizeTrack over every sample added while under that many cells.
+// forward) and the visited cells, up to kMaxCellsCounted.
 class MotionTally {
 public:
     void Add(const PositionSample& sample);
     TrackSummary Summary() const;
-    size_t Samples() const { return m_Samples; }
 
 private:
     size_t m_Samples = 0;
