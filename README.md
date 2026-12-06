@@ -219,7 +219,7 @@ After the restart in step 3, the target release shows no "updated to" notice, si
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. It:
+GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build (`.github/workflows/build.yaml`, which **Release minor** also runs):
 
 1. runs the Python tool tests;
 2. runs the unit tests, plain and under the sanitizers;

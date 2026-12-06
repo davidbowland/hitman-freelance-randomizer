@@ -36,7 +36,7 @@ std::optional<Version> ParseVersion(std::string_view p_Text);
 // "1.6.0".
 std::string VersionText(const Version& p_Version);
 
-// Which releases the updater offers (update_channel): Stable only full releases, Beta every release.
+// Which releases the updater offers (update_channel): Stable only stable releases, Beta every release.
 enum class UpdateChannel : uint8_t { Stable, Beta };
 
 // "stable" / "beta": the update_channel values.
