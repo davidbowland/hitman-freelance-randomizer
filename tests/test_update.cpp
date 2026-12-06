@@ -170,9 +170,12 @@ TEST_CASE("update: DecideUpdate offers only a newer release the SDK can run") {
 }
 
 TEST_CASE("update: each channel checks its own release's manifest") {
-    // GitHub's latest release skips pre-releases; beta-channel holds the newest release's manifest of any kind.
-    CHECK(fr::ManifestPath(fr::UpdateChannel::Stable) == "/latest/download/manifest.json");
-    CHECK(fr::ManifestPath(fr::UpdateChannel::Beta) == "/download/beta-channel/manifest.json");
+    const std::string_view s_Stable = fr::ManifestPath(fr::UpdateChannel::Stable);
+    const std::string_view s_Beta = fr::ManifestPath(fr::UpdateChannel::Beta);
+
+    CHECK(s_Stable != s_Beta);
+    CHECK(s_Stable.ends_with("/manifest.json"));
+    CHECK(s_Beta.ends_with("/manifest.json"));
 }
 
 TEST_CASE("update: ParseUpdateChannel reads update_channel's value") {

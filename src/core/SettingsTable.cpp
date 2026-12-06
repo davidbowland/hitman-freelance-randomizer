@@ -93,8 +93,8 @@ const std::array kTable = {
         "safehouse and in this window. Nothing is downloaded unless you choose to update.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, kNow, {}, FR_GET(c.checkForUpdates)},
     SettingInfo {"update_channel", G::General, "Update channel",
-        "Stable: only full releases, which have had time to be tested. Beta: every change as soon as it's made, "
-        "for fixes and features sooner, with a little more risk.",
+        "Stable: only stable releases. Beta: every change as soon as it's released, for fixes and features sooner, "
+        "with a little more risk. Switching back to Stable keeps your version until a newer stable release is out.",
         T::Choice, "stable", 0, 0, 0, false, "stable|beta", "check_for_updates", kNow, {},
         +[](const Config& c) { return std::string(UpdateChannelName(c.updateChannel)); }},
     SettingInfo {"auto_update", G::General, "Install updates automatically",

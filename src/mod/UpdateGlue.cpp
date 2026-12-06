@@ -292,28 +292,50 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
 
     // The thread before this one has finished (m_UpdateBusy was clear), so replacing it joins at once.
     m_UpdateThread = std::jthread([this, p_Install](std::stop_token p_Stop) {
-        Contained("updates", p_Install ? "the install" : "the check", [&] {
-            if (p_Install)
-                RunUpdateInstall(p_Stop);
-            else
-                RunUpdateCheck(p_Stop);
-        });
+        while (true) {
+            // The channel the check used (the current one, should it throw before returning).
+            fr::UpdateChannel s_Checked = m_UpdateChannel.load();
 
-        // An exception above may have left the status mid-way.
-        {
-            std::lock_guard s_Lock(m_UpdateMutex);
+            Contained("updates", p_Install ? "the install" : "the check", [&] {
+                if (p_Install)
+                    RunUpdateInstall(p_Stop);
+                else
+                    s_Checked = RunUpdateCheck(p_Stop);
+            });
 
-            if (m_Update.status == fr::UpdateStatus::Checking) {
-                m_Update.status = fr::UpdateStatus::CheckFailed;
+            fr::UpdateChannel s_Now;
+            {
+                std::lock_guard s_Lock(m_UpdateMutex);
+
+                // An exception above may have left the status mid-way.
+                if (m_Update.status == fr::UpdateStatus::Checking) {
+                    m_Update.status = fr::UpdateStatus::CheckFailed;
+                }
+                else if (m_Update.status == fr::UpdateStatus::Downloading) {
+                    m_Update.status = fr::UpdateStatus::InstallFailed;
+                    m_Update.error = kInstallBroke;
+                    m_Update.dllMissing = false;
+                }
+
+                // A channel change after the check's last look at it isn't lost: ApplyUpdateChannel stores the
+                // channel and reads the status under this lock, so either it saw this worker done (busy clear) and
+                // starts its own check, or this sees the new channel here and checks again. An install from the
+                // old result stays (its statuses don't qualify).
+                s_Now = m_UpdateChannel.load();
+                const fr::UpdateStatus s_Status = m_Update.status;
+                const bool s_Finished =
+                    s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Available ||
+                    s_Status == fr::UpdateStatus::NeedsSdk || s_Status == fr::UpdateStatus::CheckFailed;
+
+                if (p_Install || s_Checked == s_Now || p_Stop.stop_requested() || !s_Finished) {
+                    m_UpdateBusy.store(false);
+                    return;
+                }
             }
-            else if (m_Update.status == fr::UpdateStatus::Downloading) {
-                m_Update.status = fr::UpdateStatus::InstallFailed;
-                m_Update.error = kInstallBroke;
-                m_Update.dllMissing = false;
-            }
+
+            Log("updates: the channel changed as the check finished; checking the {} channel",
+                fr::UpdateChannelName(s_Now));
         }
-
-        m_UpdateBusy.store(false);
     });
     return true;
 }
@@ -348,14 +370,20 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
 }
 
 // Render thread. A finished check (up to date, available, needs-SDK or failed) is run again on the new channel; a
-// running one switches to it after its download (RunUpdateCheck).
+// running one switches to it after its download (RunUpdateCheck) or as it finishes (StartUpdateWork).
 void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
-    m_UpdateChannel.store(p_Channel);
+    // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
+    fr::UpdateStatus s_Status;
+    {
+        std::lock_guard s_Lock(m_UpdateMutex);
+        m_UpdateChannel.store(p_Channel);
+        s_Status = m_Update.status;
+    }
 
     if (!m_CheckForUpdates.load())
         return;
 
-    switch (ReadUpdate().status) {
+    switch (s_Status) {
         case fr::UpdateStatus::Off: return;
 
         case fr::UpdateStatus::Checking:
@@ -371,7 +399,10 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
                 return;
             }
 
-            break;
+            // A worker is still finishing: a check runs again on the new channel (StartUpdateWork); an install
+            // keeps going.
+            Log("updates: update_channel changed while the updater is busy; a finishing check switches to it");
+            return;
 
         // The download, the restart prompt or the install error stays.
         case fr::UpdateStatus::Downloading:
@@ -382,7 +413,7 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     Log("updates: update_channel changed; applies at the next check");
 }
 
-void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
+fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
     SetUpdateStatus(fr::UpdateStatus::Checking);
 
     // A channel changed during the check (after the download, or after reading the manifest) starts it over on the
@@ -414,7 +445,7 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
             Log("updates: couldn't check for updates on the {} channel: {}", fr::UpdateChannelName(s_Channel),
                 s_Response.error);
             SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-            return;
+            return s_Channel;
         }
 
         std::string s_Why;
@@ -427,7 +458,7 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
         if (!s_Release) {
             LogError("updates: the {} channel's manifest is unreadable: {}", fr::UpdateChannelName(s_Channel), s_Why);
             SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-            return;
+            return s_Channel;
         }
 
         break;
@@ -446,13 +477,13 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
         case fr::UpdateOffer::UpToDate:
             Log("updates: up to date on the {} channel (the newest release is {})", s_ChannelName, s_Newest);
             SetUpdateStatus(fr::UpdateStatus::UpToDate);
-            return;
+            return s_Channel;
 
         case fr::UpdateOffer::NeedsSdk:
             Log("updates: {} is out on the {} channel but needs ZHMModSDK {} or newer", s_Newest, s_ChannelName,
                 fr::VersionText(s_Release->minSdk));
             SetUpdateStatus(fr::UpdateStatus::NeedsSdk);
-            return;
+            return s_Channel;
 
         case fr::UpdateOffer::Available: break;
     }
@@ -460,12 +491,13 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
     if (!m_AutoUpdate.load() || !m_CheckForUpdates.load()) {
         Log("updates: {} is out on the {} channel", s_Newest, s_ChannelName);
         SetUpdateStatus(fr::UpdateStatus::Available);
-        return;
+        return s_Channel;
     }
 
     // Still inside this worker's m_UpdateBusy window, so nothing else can start an install meanwhile.
     Log("updates: {} is out on the {} channel; installing it (auto_update is on)", s_Newest, s_ChannelName);
     RunUpdateInstall(p_Stop);
+    return s_Channel;
 }
 
 void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {

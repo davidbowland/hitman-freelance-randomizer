@@ -349,7 +349,8 @@ private:
     void StopUpdates();
     // Runs the check (p_Install false) or the install on m_UpdateThread, unless one is running; false when one is.
     bool StartUpdateWork(bool p_Install);
-    void RunUpdateCheck(const std::stop_token& p_Stop);
+    // Returns the channel it checked.
+    fr::UpdateChannel RunUpdateCheck(const std::stop_token& p_Stop);
     void RunUpdateInstall(const std::stop_token& p_Stop);
     void SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error = {}, bool p_DllMissing = false);
     // A copy of m_Update (any thread).
