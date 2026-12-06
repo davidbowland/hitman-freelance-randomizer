@@ -169,6 +169,28 @@ TEST_CASE("update: DecideUpdate offers only a newer release the SDK can run") {
     CHECK(fr::DecideUpdate(s_Current, Release({1, 4, 0}, {9, 0, 0}), Version {4, 2, 1}) == fr::UpdateOffer::UpToDate);
 }
 
+TEST_CASE("update: each channel checks its own release's manifest") {
+    // GitHub's latest release skips pre-releases; beta-channel holds the newest release's manifest of any kind.
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Stable) == "/latest/download/manifest.json");
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Beta) == "/download/beta-channel/manifest.json");
+}
+
+TEST_CASE("update: ParseUpdateChannel reads update_channel's value") {
+    CHECK(fr::ParseUpdateChannel("stable") == fr::UpdateChannel::Stable);
+    CHECK(fr::ParseUpdateChannel(" Beta\t") == fr::UpdateChannel::Beta);
+    CHECK(fr::ParseUpdateChannel("STABLE\r\n") == fr::UpdateChannel::Stable);
+    CHECK_FALSE(fr::ParseUpdateChannel("").has_value());
+    CHECK_FALSE(fr::ParseUpdateChannel("nightly").has_value());
+    CHECK_FALSE(fr::ParseUpdateChannel("beta channel").has_value());
+}
+
+TEST_CASE("update: UpdateChannelName round-trips through ParseUpdateChannel") {
+    for (const fr::UpdateChannel s_Channel : {fr::UpdateChannel::Stable, fr::UpdateChannel::Beta})
+        CHECK(fr::ParseUpdateChannel(fr::UpdateChannelName(s_Channel)) == s_Channel);
+
+    CHECK(fr::UpdateChannelName(fr::UpdateChannel::Stable) != fr::UpdateChannelName(fr::UpdateChannel::Beta));
+}
+
 TEST_CASE("update: HexDigest writes lower-case hex") {
     const std::array<uint8_t, 4> s_Digest {0x00, 0x0f, 0xa5, 0xff};
     CHECK(fr::HexDigest(s_Digest) == "000fa5ff");

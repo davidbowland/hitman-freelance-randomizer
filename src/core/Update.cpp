@@ -219,6 +219,35 @@ std::string VersionText(const Version& p_Version) {
            std::to_string(p_Version.patch);
 }
 
+std::string_view UpdateChannelName(UpdateChannel p_Channel) {
+    return p_Channel == UpdateChannel::Beta ? "beta" : "stable";
+}
+
+std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text) {
+    while (!p_Text.empty() && IsSpace(p_Text.front()))
+        p_Text.remove_prefix(1);
+
+    while (!p_Text.empty() && IsSpace(p_Text.back()))
+        p_Text.remove_suffix(1);
+
+    std::string s_Lower(p_Text);
+
+    for (char& s_Char : s_Lower)
+        s_Char = static_cast<char>(std::tolower(static_cast<unsigned char>(s_Char)));
+
+    if (s_Lower == "stable")
+        return UpdateChannel::Stable;
+
+    if (s_Lower == "beta")
+        return UpdateChannel::Beta;
+
+    return std::nullopt;
+}
+
+std::string_view ManifestPath(UpdateChannel p_Channel) {
+    return p_Channel == UpdateChannel::Beta ? "/download/beta-channel/manifest.json" : "/latest/download/manifest.json";
+}
+
 std::optional<UpdateManifest> ParseUpdateManifest(std::string_view p_Json, std::string* p_Error) {
     const auto s_Fail = [&](std::string p_Why) {
         if (p_Error)

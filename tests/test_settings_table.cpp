@@ -568,7 +568,7 @@ TEST_CASE("settings table: with the mod off, everything but Now waits for a game
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }
 
-TEST_CASE("settings table: Mod enabled heads General, the update switches follow and act at once") {
+TEST_CASE("settings table: Mod enabled heads General, the update settings follow and act at once") {
     const fr::SettingInfo* check = fr::FindSetting("check_for_updates");
     REQUIRE(check != nullptr);
     CHECK(check->group == fr::SettingGroup::General);
@@ -593,7 +593,20 @@ TEST_CASE("settings table: Mod enabled heads General, the update switches follow
     CHECK(autoUpdate->applies == fr::SettingApplies::Now);
     CHECK_FALSE(fr::Config {}.autoUpdate);
 
-    // General's rows, in table order: Mod enabled heads it, then the update switches.
+    const fr::SettingInfo* channel = fr::FindSetting("update_channel");
+    REQUIRE(channel != nullptr);
+    CHECK(channel->group == fr::SettingGroup::General);
+    CHECK(channel->type == fr::SettingType::Choice);
+    CHECK(channel->label == "Update channel");
+    CHECK(channel->def == "stable");
+    CHECK(channel->parent == "check_for_updates");
+    CHECK(channel->applies == fr::SettingApplies::Now);
+    CHECK(fr::SettingChoices(*channel) == std::vector<std::string_view> {"stable", "beta"});
+    CHECK(fr::SettingChoiceLabel(*channel, "stable") == "Stable");
+    CHECK(fr::SettingChoiceLabel(*channel, "beta") == "Beta");
+    CHECK(fr::Config {}.updateChannel == fr::UpdateChannel::Stable);
+
+    // General's rows, in table order: Mod enabled heads it, then the update switches with the channel between them.
     std::vector<std::string_view> general;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -601,7 +614,7 @@ TEST_CASE("settings table: Mod enabled heads General, the update switches follow
             general.push_back(info.key);
     }
 
-    CHECK(general == std::vector<std::string_view> {"enabled", "check_for_updates", "auto_update"});
+    CHECK(general == std::vector<std::string_view> {"enabled", "check_for_updates", "update_channel", "auto_update"});
 }
 
 TEST_CASE("settings table: the loadout's lockpick-first switch") {

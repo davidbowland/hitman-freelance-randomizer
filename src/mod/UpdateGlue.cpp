@@ -23,8 +23,6 @@
 namespace {
 
 constexpr std::string_view kReleases = "https://github.com/davidbowland/hitman-freelance-randomizer/releases";
-// The newest release's manifest. GitHub's "latest" skips drafts and pre-releases.
-constexpr std::string_view kManifestPath = "/latest/download/manifest.json";
 constexpr const wchar_t* kUserAgent = L"FreelancerRandomizer-updater";
 // WinHttpSetTimeouts: name resolution, connect, send, and each receive.
 constexpr int kResolveMs = 10'000;
@@ -229,9 +227,11 @@ void FreelancerRandomizer::OpenUrl(const std::string& p_Url) {
         LogError("updates: couldn't open {} (error {})", p_Url, s_Code);
 }
 
-void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate) {
+void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
+                                       fr::UpdateChannel p_Channel) {
     m_CheckForUpdates.store(p_CheckForUpdates);
     m_AutoUpdate.store(p_AutoUpdate);
+    m_UpdateChannel.store(p_Channel);
     m_Version = fr::ParseVersion(FR_VERSION).value_or(fr::Version {});
     m_SdkVersion = fr::ParseVersion(SDKVersion());
     m_CheckVersion = m_Version;
@@ -266,10 +266,10 @@ void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUp
     const std::filesystem::path s_Dll = ModFile();
     const int s_Removed = s_Dll.empty() ? 0 : fr::RemoveUpdateLeftovers(s_Dll);
 
-    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}{}{}", fr::VersionText(m_Version),
-        m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
+    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
+        fr::VersionText(m_Version), m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
-        m_JustUpdated ? "; announcing the update" : "",
+        fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
 
     if (m_CheckForUpdates.load())
@@ -347,28 +347,93 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
     }
 }
 
+// Render thread. A finished check (up to date, available, needs-SDK or failed) is run again on the new channel; a
+// running one switches to it after its download (RunUpdateCheck).
+void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
+    m_UpdateChannel.store(p_Channel);
+
+    if (!m_CheckForUpdates.load())
+        return;
+
+    switch (ReadUpdate().status) {
+        case fr::UpdateStatus::Off: return;
+
+        case fr::UpdateStatus::Checking:
+            Log("updates: update_channel changed; the running check switches to it");
+            return;
+
+        case fr::UpdateStatus::UpToDate:
+        case fr::UpdateStatus::Available:
+        case fr::UpdateStatus::NeedsSdk:
+        case fr::UpdateStatus::CheckFailed:
+            if (StartUpdateWork(false)) {
+                Log("updates: update_channel changed; checking again");
+                return;
+            }
+
+            break;
+
+        // The download, the restart prompt or the install error stays.
+        case fr::UpdateStatus::Downloading:
+        case fr::UpdateStatus::Installed:
+        case fr::UpdateStatus::InstallFailed: break;
+    }
+
+    Log("updates: update_channel changed; applies at the next check");
+}
+
 void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
     SetUpdateStatus(fr::UpdateStatus::Checking);
 
-    const std::string s_Url = fmt::format("{}{}", kReleases, kManifestPath);
-    const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
+    // A channel changed during the check (after the download, or after reading the manifest) starts it over on the
+    // new one, so the result always matches the dropdown. A stop request ends it through the download's "stopped"
+    // failure.
+    fr::UpdateChannel s_Channel = m_UpdateChannel.load();
+    std::optional<fr::UpdateManifest> s_Release;
+    const auto s_Changed = [&] {
+        const fr::UpdateChannel s_Now = m_UpdateChannel.load();
 
-    if (!s_Response.ok) {
-        // Offline, GitHub down, or a release from before the updater (no manifest: HTTP 404). The player sees
-        // nothing.
-        Log("updates: couldn't check for updates: {}", s_Response.error);
-        SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-        return;
+        if (s_Now == s_Channel || p_Stop.stop_requested())
+            return false;
+
+        s_Channel = s_Now;
+        Log("updates: the channel changed during the check; checking the {} channel", fr::UpdateChannelName(s_Now));
+        return true;
+    };
+
+    while (true) {
+        const std::string s_Url = fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel));
+        const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
+
+        if (s_Changed())
+            continue;
+
+        if (!s_Response.ok) {
+            // Offline, GitHub down, a release from before the updater (no manifest: HTTP 404), or beta-channel's
+            // manifest mid-replacement. The player sees nothing.
+            Log("updates: couldn't check for updates on the {} channel: {}", fr::UpdateChannelName(s_Channel),
+                s_Response.error);
+            SetUpdateStatus(fr::UpdateStatus::CheckFailed);
+            return;
+        }
+
+        std::string s_Why;
+        s_Release = fr::ParseUpdateManifest(s_Response.body, &s_Why);
+
+        // Rather than offer or install the old channel's release.
+        if (s_Changed())
+            continue;
+
+        if (!s_Release) {
+            LogError("updates: the {} channel's manifest is unreadable: {}", fr::UpdateChannelName(s_Channel), s_Why);
+            SetUpdateStatus(fr::UpdateStatus::CheckFailed);
+            return;
+        }
+
+        break;
     }
 
-    std::string s_Why;
-    const std::optional<fr::UpdateManifest> s_Release = fr::ParseUpdateManifest(s_Response.body, &s_Why);
-
-    if (!s_Release) {
-        LogError("updates: the newest release's manifest is unreadable: {}", s_Why);
-        SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-        return;
-    }
+    const std::string_view s_ChannelName = fr::UpdateChannelName(s_Channel);
 
     {
         std::lock_guard s_Lock(m_UpdateMutex);
@@ -379,12 +444,13 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
 
     switch (fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion)) {
         case fr::UpdateOffer::UpToDate:
-            Log("updates: up to date (the newest release is {})", s_Newest);
+            Log("updates: up to date on the {} channel (the newest release is {})", s_ChannelName, s_Newest);
             SetUpdateStatus(fr::UpdateStatus::UpToDate);
             return;
 
         case fr::UpdateOffer::NeedsSdk:
-            Log("updates: {} is out but needs ZHMModSDK {} or newer", s_Newest, fr::VersionText(s_Release->minSdk));
+            Log("updates: {} is out on the {} channel but needs ZHMModSDK {} or newer", s_Newest, s_ChannelName,
+                fr::VersionText(s_Release->minSdk));
             SetUpdateStatus(fr::UpdateStatus::NeedsSdk);
             return;
 
@@ -392,13 +458,13 @@ void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
     }
 
     if (!m_AutoUpdate.load() || !m_CheckForUpdates.load()) {
-        Log("updates: {} is out", s_Newest);
+        Log("updates: {} is out on the {} channel", s_Newest, s_ChannelName);
         SetUpdateStatus(fr::UpdateStatus::Available);
         return;
     }
 
     // Still inside this worker's m_UpdateBusy window, so nothing else can start an install meanwhile.
-    Log("updates: {} is out; installing it (auto_update is on)", s_Newest);
+    Log("updates: {} is out on the {} channel; installing it (auto_update is on)", s_Newest, s_ChannelName);
     RunUpdateInstall(p_Stop);
 }
 
