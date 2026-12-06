@@ -338,8 +338,9 @@ private:
     static constexpr double kUpdateNoticeSeconds = 12.0;
     struct UpdateShared {
         fr::UpdateStatus status = fr::UpdateStatus::Off;
-        std::optional<fr::UpdateManifest> release; // the channel's release, once checked
-        std::string error;                         // InstallFailed: what to tell the player
+        std::optional<fr::UpdateManifest> release;                    // the channel's release, once checked
+        fr::UpdateChannel releaseChannel = fr::UpdateChannel::Stable; // the channel release came from
+        std::string error;                                            // InstallFailed: what to tell the player
         bool dllMissing = false; // InstallFailed: the DLL couldn't be put back, so error says how to; no retry
     };
     // Init (enabled or not): the versions, the last update's leftovers, and the start-up check.
@@ -358,7 +359,7 @@ private:
     // check_for_updates or auto_update changed in the Settings tab (render thread): turning one on acts at once.
     void ApplyUpdateSetting(std::string_view p_Key, bool p_On);
     // update_channel changed in the Settings tab (render thread): with check_for_updates on, the channel's release
-    // is checked again at once unless a download, a restart prompt or an install error is showing.
+    // is checked again at once unless a download, a restart prompt or a "rename the DLL back" error is showing.
     void ApplyUpdateChannel(fr::UpdateChannel p_Channel);
     static std::string ReleaseUrl(const fr::Version& p_Version);
     static void OpenUrl(const std::string& p_Url);

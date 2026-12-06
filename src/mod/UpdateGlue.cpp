@@ -292,18 +292,21 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
 
     // The thread before this one has finished (m_UpdateBusy was clear), so replacing it joins at once.
     m_UpdateThread = std::jthread([this, p_Install](std::stop_token p_Stop) {
+        bool s_Install = p_Install;
+
         while (true) {
             // The channel the check used (the current one, should it throw before returning).
             fr::UpdateChannel s_Checked = m_UpdateChannel.load();
 
-            Contained("updates", p_Install ? "the install" : "the check", [&] {
-                if (p_Install)
+            Contained("updates", s_Install ? "the install" : "the check", [&] {
+                if (s_Install)
                     RunUpdateInstall(p_Stop);
                 else
                     s_Checked = RunUpdateCheck(p_Stop);
             });
 
             fr::UpdateChannel s_Now;
+            bool s_AfterFailedInstall = false;
             {
                 std::lock_guard s_Lock(m_UpdateMutex);
 
@@ -317,24 +320,34 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
                     m_Update.dllMissing = false;
                 }
 
-                // A channel change after the check's last look at it isn't lost: ApplyUpdateChannel stores the
+                // A channel change after the work's last look at it isn't lost: ApplyUpdateChannel stores the
                 // channel and reads the status under this lock, so either it saw this worker done (busy clear) and
-                // starts its own check, or this sees the new channel here and checks again. An install from the
-                // old result stays (its statuses don't qualify).
+                // starts its own check, or this sees the new channel here and checks again:
+                // - a finished check (up to date, available, needs-SDK or failed) on another channel than s_Now;
+                // - a failed install (one that left the DLL in place) of another channel's release, whether the
+                //   install was asked for or the check started it (auto_update).
+                // An Installed or "rename the DLL back" status stays. Each re-check needs the channel to differ
+                // from the last result's, and a check's result is on the channel it returns (a failed install
+                // after it is of the release it stored, with that channel), so it ends unless the channel changes
+                // again.
                 s_Now = m_UpdateChannel.load();
                 const fr::UpdateStatus s_Status = m_Update.status;
                 const bool s_Finished =
                     s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Available ||
                     s_Status == fr::UpdateStatus::NeedsSdk || s_Status == fr::UpdateStatus::CheckFailed;
+                const bool s_CheckStale = !s_Install && s_Finished && s_Checked != s_Now;
+                s_AfterFailedInstall = s_Status == fr::UpdateStatus::InstallFailed && !m_Update.dllMissing &&
+                                       m_Update.release && m_Update.releaseChannel != s_Now;
 
-                if (p_Install || s_Checked == s_Now || p_Stop.stop_requested() || !s_Finished) {
+                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall)) {
                     m_UpdateBusy.store(false);
                     return;
                 }
             }
 
-            Log("updates: the channel changed as the check finished; checking the {} channel",
-                fr::UpdateChannelName(s_Now));
+            s_Install = false;
+            Log("updates: the channel changed as the {} finished; checking the {} channel",
+                s_AfterFailedInstall ? "failed install" : "check", fr::UpdateChannelName(s_Now));
         }
     });
     return true;
@@ -369,15 +382,18 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
     }
 }
 
-// Render thread. A finished check (up to date, available, needs-SDK or failed) is run again on the new channel; a
-// running one switches to it after its download (RunUpdateCheck) or as it finishes (StartUpdateWork).
+// Render thread. A finished check (up to date, available, needs-SDK or failed) or a failed install that left the
+// DLL in place is followed by a check on the new channel; a running check switches to it after its download
+// (RunUpdateCheck) or as it finishes (StartUpdateWork).
 void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
     fr::UpdateStatus s_Status;
+    bool s_DllMissing;
     {
         std::lock_guard s_Lock(m_UpdateMutex);
         m_UpdateChannel.store(p_Channel);
         s_Status = m_Update.status;
+        s_DllMissing = m_Update.dllMissing;
     }
 
     if (!m_CheckForUpdates.load())
@@ -387,8 +403,16 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
         case fr::UpdateStatus::Off: return;
 
         case fr::UpdateStatus::Checking:
-            Log("updates: update_channel changed; the running check switches to it");
+            Log("updates: update_channel changed; the running check switches to it, unless it installs an update "
+                "first (then the next game start checks the new channel)");
             return;
+
+        case fr::UpdateStatus::InstallFailed:
+            // Its "rename the DLL back" instructions stay until the next game start.
+            if (s_DllMissing)
+                break;
+
+            [[fallthrough]];
 
         case fr::UpdateStatus::UpToDate:
         case fr::UpdateStatus::Available:
@@ -399,18 +423,23 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
                 return;
             }
 
-            // A worker is still finishing: a check runs again on the new channel (StartUpdateWork); an install
-            // keeps going.
-            Log("updates: update_channel changed while the updater is busy; a finishing check switches to it");
+            // A worker is still finishing: StartUpdateWork's worker checks again on the new channel, unless what
+            // it's running installs an update.
+            Log("updates: update_channel changed while the updater is busy; it checks the new channel when the "
+                "running work ends, unless that work installs an update (then the next game start does)");
             return;
 
-        // The download, the restart prompt or the install error stays.
         case fr::UpdateStatus::Downloading:
-        case fr::UpdateStatus::Installed:
-        case fr::UpdateStatus::InstallFailed: break;
+            // StartUpdateWork's worker checks the new channel if the install fails.
+            Log("updates: update_channel changed during the download; the new channel is checked if the install "
+                "fails, or at the next game start if it succeeds");
+            return;
+
+        case fr::UpdateStatus::Installed: break;
     }
 
-    Log("updates: update_channel changed; applies at the next check");
+    // The restart prompt or the "rename the DLL back" error stays.
+    Log("updates: update_channel changed; the next game start checks the new channel");
 }
 
 fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
@@ -469,6 +498,7 @@ fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_
     {
         std::lock_guard s_Lock(m_UpdateMutex);
         m_Update.release = s_Release;
+        m_Update.releaseChannel = s_Channel;
     }
 
     const std::string s_Newest = fr::VersionText(s_Release->version);

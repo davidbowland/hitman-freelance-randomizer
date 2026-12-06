@@ -1,13 +1,13 @@
 name: Release minor
 
 # Started by hand (Actions > "Release minor" > "Run workflow") on main. Commits the next minor
-# version (or reuses an X.Y.0 version main already says, if it isn't tagged yet), builds that
-# commit, and publishes it as the stable release marked Latest. Then it points the beta-channel
-# release at the newest release and commits the first patch version (X.Y.1).
+# version (or reuses an X.Y.0 version main already says), builds that commit, and publishes it as
+# the stable release marked Latest. Then it points the beta-channel release at the newest release
+# and commits the first patch version (X.Y.1).
 #
-# After a failed run, recover with "Re-run failed jobs" (or simply the next push to main, which
-# finishes the bump). Once vX.Y.0 is tagged, a new run or "Re-run all jobs" doesn't retry it: it
-# publishes the next minor version instead.
+# To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
+# extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that
+# commit, and release.sh skips what's already done. The next push to main also finishes the bump.
 on: workflow_dispatch
 
 # Read-only by default; prepare and release write. Actions are pinned to commits (the tag each
@@ -41,7 +41,6 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
-          fetch-depth: 0
 
       - name: Set git name and email
         env:
@@ -50,26 +49,23 @@ jobs:
           git config --local user.email "${GIT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
           git config --local user.name "github-actions[bot]"
 
-      # An untagged X.Y.0 version on main is a manual major bump, or this version from an earlier
-      # run that failed before tagging, so that commit is released as is. Otherwise (including an
-      # X.Y.0 already tagged, whose bump failed) the next minor version is committed; a push
-      # rejected because main moved fetches and recomputes from the new tip. A push with the
-      # workflow's token starts no new run.
+      # An X.Y.0 version on main is a manual major bump, or this version from an earlier run that
+      # failed (tagged or not: release.sh skips what that run already did), so that commit is
+      # released as is. Otherwise the next minor version is committed; a push rejected because main
+      # moved fetches and recomputes from the new tip. A push with the workflow's token starts no
+      # new run.
       - name: Commit the next minor version
         id: version
         run: |
           for attempt in 1 2 3; do
-            git fetch --quiet --force --tags origin main
+            git fetch --quiet origin main
             git checkout --quiet --detach origin/main
             version="$(scripts/version.sh)"
             case "${version}" in
               *.*.0)
-                if ! git rev-parse --verify --quiet "refs/tags/v${version}" > /dev/null; then
-                  echo "main already says ${version}, which isn't tagged yet; releasing it as is"
-                  echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
-                  exit 0
-                fi
-                echo "v${version} is already tagged; committing the next minor version"
+                echo "main already says ${version}; releasing it as is"
+                echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+                exit 0
                 ;;
             esac
             next="$(scripts/version.sh --next-minor)"
@@ -120,8 +116,8 @@ jobs:
           git config --local user.email "${GIT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
           git config --local user.name "github-actions[bot]"
 
-      # release.sh skips what an earlier run already did, so "Re-run failed jobs" finishes the
-      # rest without publishing twice.
+      # release.sh skips what an earlier run already did, so a new run or "Re-run failed jobs"
+      # finishes the rest without publishing twice.
       - name: Publish the stable release and bump the version
         env:
           GH_TOKEN: ${{ github.token }}
