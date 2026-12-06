@@ -1,0 +1,107 @@
+name: Build
+
+# Tests, builds and packages a commit, and uploads the DLL, the PDB, the player package and the
+# update manifest (manifest.json, which the mod's updater reads) as artifacts. The push pipeline
+# and "Release minor" both call it. The DLL carries only the full map variants' recipes
+# (src/mod/VariantRecipes.inc) and builds their packages from the player's game files at game
+# start.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build; empty builds the caller's commit.
+        type: string
+        default: ""
+
+# Actions are pinned to commits (the tag each one was at is in the comment).
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test, build and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # The Python tools' self-tests use synthetic data only (no game files). Every directory
+      # with a tracked test_*.py runs its own discovery.
+      - name: Run tool tests
+        run: |
+          dirs="$(git ls-files ':(glob)**/test_*.py' | xargs -n1 dirname | sort -u)"
+          if [ -z "${dirs}" ]; then
+            echo "No tool tests found" >&2
+            exit 1
+          fi
+          for d in ${dirs}; do
+            python3 -I -m unittest discover -s "$d" -p 'test_*.py'
+          done
+
+      # The scripts fetch the DevPkg themselves. The first step builds the Docker image from
+      # scratch (no layer cache between runs, so it downloads the Windows SDK every time);
+      # the later steps reuse that image.
+      - name: Run unit tests
+        run: scripts/test.sh
+
+      # GCC 13's TSan and ASan crash on runner kernels that use 32 bits of mmap ASLR entropy.
+      - name: Lower ASLR entropy for the sanitizers
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      # test.sh sets UBSAN_OPTIONS (halt_on_error, print_stacktrace).
+      - name: Run unit tests (address and undefined behavior sanitizers)
+        run: scripts/test.sh
+        env:
+          FR_SANITIZE: address,undefined
+
+      - name: Run unit tests (thread sanitizer)
+        run: scripts/test.sh
+        env:
+          FR_SANITIZE: thread
+
+      # No DWARF in the release DLL; its debug info is in FreelancerRandomizer.pdb.
+      - name: Build the DLL
+        run: scripts/build.sh
+        env:
+          FR_DWARF: "OFF"
+
+      # The players' download (Retail/mods/FreelancerRandomizer.dll and install steps) and the
+      # updater's manifest.json.
+      - name: Package for players
+        run: scripts/package.sh
+
+      # After the build, so a formatting failure doesn't hide the test and build results.
+      - name: Check formatting
+        run: scripts/format.sh --check
+
+      - name: Upload FreelancerRandomizer.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerRandomizer
+          path: build/FreelancerRandomizer.dll
+          if-no-files-found: error
+
+      - name: Upload the player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerRandomizer-package
+          path: build/FreelancerRandomizer-*.zip
+          if-no-files-found: error
+
+      - name: Upload the update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerRandomizer-manifest
+          path: build/manifest.json
+          if-no-files-found: error
+
+      - name: Upload FreelancerRandomizer.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerRandomizer-pdb
+          path: build/FreelancerRandomizer.pdb
+          if-no-files-found: error
