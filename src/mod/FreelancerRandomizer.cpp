@@ -443,6 +443,7 @@ void FreelancerRandomizer::Init() {
             // The updater runs while the mod is off, so a player who turned off a broken version still gets the fix.
             m_Config.checkForUpdates = LoadBool("check_for_updates", true);
             m_Config.autoUpdate = LoadBool("auto_update", false);
+            m_Config.updateChannel = LoadUpdateChannel();
             // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
             // the rest of the mod on.
             m_Config.fullMapVariants = LoadBool("full_map_variants", true);
@@ -456,8 +457,9 @@ void FreelancerRandomizer::Init() {
                 "under [settings] in {} and restart the game)",
                 kVersion, ZHMMODSDK_VER, kSettingsFile);
             // Contained: an updater failure must not skip the Settings tab below.
-            Contained("updates", "the start-up",
-                      [&] { InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate); });
+            Contained("updates", "the start-up", [&] {
+                InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+            });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
             UpdateSnapshot([](OverlaySnapshot& p_Snapshot) { p_Snapshot.enabled = false; });
@@ -467,8 +469,9 @@ void FreelancerRandomizer::Init() {
         Log("FreelancerRandomizer {} loaded (SDK {})", kVersion, ZHMMODSDK_VER);
         LoadConfig();
         // Contained: an updater failure must not skip the detours below.
-        Contained("updates", "the start-up",
-                  [&] { InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate); });
+        Contained("updates", "the start-up", [&] {
+            InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+        });
         // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
         // load is watched, so with Full map variants off no exception handler is added.
         load_fault::Install(VariantPackage::BuiltIn() && m_Config.fullMapVariants);
@@ -560,6 +563,7 @@ void FreelancerRandomizer::OnEngineInitialized() {
 void FreelancerRandomizer::LoadConfig() {
     m_Config.checkForUpdates = LoadBool("check_for_updates", true);
     m_Config.autoUpdate = LoadBool("auto_update", false);
+    m_Config.updateChannel = LoadUpdateChannel();
     m_Config.dials = LoadBool("dials", true);
     m_Config.guardWeapons = LoadBool("guard_weapons", true);
     m_Config.variants = LoadBool("variants", true);
@@ -913,6 +917,20 @@ void FreelancerRandomizer::PublishSettings() {
     m_SettingsMenu.Loaded(std::move(s_Values));
 }
 
+fr::UpdateChannel FreelancerRandomizer::LoadUpdateChannel() {
+    if (!HasSetting(kSettings, "update_channel"))
+        SetSetting(kSettings, "update_channel", std::string(fr::UpdateChannelName(fr::UpdateChannel::Stable)));
+
+    const ZString s_Channel = GetSetting(kSettings, "update_channel", "");
+    const std::optional<fr::UpdateChannel> s_Parsed = fr::ParseUpdateChannel(s_Channel.ToStringView());
+
+    if (!s_Parsed)
+        Log("settings: update_channel = \"{}\" is not stable or beta; using {}", s_Channel.ToStringView(),
+            fr::UpdateChannelName(fr::UpdateChannel::Stable));
+
+    return s_Parsed.value_or(fr::UpdateChannel::Stable);
+}
+
 void FreelancerRandomizer::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::string& p_Text) {
     try {
         std::lock_guard s_Lock(m_SettingsMutex);
@@ -922,6 +940,8 @@ void FreelancerRandomizer::WriteMenuSetting(const fr::SettingInfo& p_Info, const
 
         if (p_Info.key == "check_for_updates" || p_Info.key == "auto_update")
             ApplyUpdateSetting(p_Info.key, fr::SettingBoolOr(p_Info, p_Text));
+        else if (p_Info.key == "update_channel")
+            ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable));
     }
     catch (const std::exception& e) {
         LogError("settings: writing {} failed: {}", p_Info.key, e.what());

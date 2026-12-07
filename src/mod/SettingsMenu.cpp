@@ -364,6 +364,8 @@ void SettingsMenu::Draw(bool p_Live) {
                               "name or " ICON_MD_HELP_OUTLINE " for what it does."
                             : "The mod is off: changes save now and take effect after you restart the game, except "
                               "the update switches, which apply at once.");
+    WrappedTextAvail(fmt::format("You're running Freelancer Randomizer {}.", FR_VERSION),
+                     &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
 
     // Changes waiting for a game restart, then those waiting for the next load (only while the mod is live).
     size_t s_ForRestart = 0;

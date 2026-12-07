@@ -203,6 +203,9 @@ private:
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
 
     void LoadConfig();
+    // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
+    // mod-off start-up and LoadConfig read it.
+    fr::UpdateChannel LoadUpdateChannel();
     // A setting changed in the menu: the whole ini is read again (LoadConfig),
     // missing hooks are added, and the menu gets the values read. Called on the
     // game thread at a scene load (LoadScene, or a restart's assets loaded).
@@ -330,29 +333,34 @@ private:
     // version the player last saw a notice for.
     static constexpr std::string_view kLastVersionKey = "last_version";
     // For testing the updater, an undocumented [updates] key the mod never writes: the version the update check
-    // compares the newest release against, in place of this build's ("1.0.0" is offered 1.1.0).
+    // compares the channel's release against, in place of this build's ("1.0.0" is offered 1.1.0).
     static constexpr std::string_view kTestVersionKey = "test_current_version";
     static constexpr double kUpdateNoticeSeconds = 12.0;
     struct UpdateShared {
         fr::UpdateStatus status = fr::UpdateStatus::Off;
-        std::optional<fr::UpdateManifest> release; // the newest release, once checked
-        std::string error;                         // InstallFailed: what to tell the player
+        std::optional<fr::UpdateManifest> release;                    // the channel's release, once checked
+        fr::UpdateChannel releaseChannel = fr::UpdateChannel::Stable; // the channel release came from
+        std::string error;                                            // InstallFailed: what to tell the player
         bool dllMissing = false; // InstallFailed: the DLL couldn't be put back, so error says how to; no retry
     };
     // Init (enabled or not): the versions, the last update's leftovers, and the start-up check.
     // p_ExistingInstall: the ini had the mod's settings before this start.
-    void InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate);
+    void InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate, fr::UpdateChannel p_Channel);
     // The destructor, first: stops the check or download and waits for it.
     void StopUpdates();
     // Runs the check (p_Install false) or the install on m_UpdateThread, unless one is running; false when one is.
     bool StartUpdateWork(bool p_Install);
-    void RunUpdateCheck(const std::stop_token& p_Stop);
+    // Returns the channel it checked.
+    fr::UpdateChannel RunUpdateCheck(const std::stop_token& p_Stop);
     void RunUpdateInstall(const std::stop_token& p_Stop);
     void SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error = {}, bool p_DllMissing = false);
     // A copy of m_Update (any thread).
     UpdateShared ReadUpdate();
     // check_for_updates or auto_update changed in the Settings tab (render thread): turning one on acts at once.
     void ApplyUpdateSetting(std::string_view p_Key, bool p_On);
+    // update_channel changed in the Settings tab (render thread): with check_for_updates on, the channel's release
+    // is checked again at once unless a download, a restart prompt or a "rename the DLL back" error is showing.
+    void ApplyUpdateChannel(fr::UpdateChannel p_Channel);
     static std::string ReleaseUrl(const fr::Version& p_Version);
     static void OpenUrl(const std::string& p_Url);
     // Render thread: picks the first safehouse visit's notice, draws it, and draws the window's update box.
@@ -496,9 +504,10 @@ private:
     bool m_HookedInputPin = false;   // EnsureDetours (game thread)
     bool m_HookedActivate = false;
 
-    // The updater. check_for_updates and auto_update: read at start, changed by the Settings tab.
+    // The updater. check_for_updates, auto_update and update_channel: read at start, changed by the Settings tab.
     std::atomic<bool> m_CheckForUpdates = true;
     std::atomic<bool> m_AutoUpdate = false;
+    std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;
     // The Freelancer safehouse is playing: set at its eLoading_ScenePlaying (game thread), cleared at the next
     // LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_SafehousePlaying = false;

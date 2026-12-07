@@ -23,8 +23,6 @@
 namespace {
 
 constexpr std::string_view kReleases = "https://github.com/davidbowland/hitman-freelance-randomizer/releases";
-// The newest release's manifest. GitHub's "latest" skips drafts and pre-releases.
-constexpr std::string_view kManifestPath = "/latest/download/manifest.json";
 constexpr const wchar_t* kUserAgent = L"FreelancerRandomizer-updater";
 // WinHttpSetTimeouts: name resolution, connect, send, and each receive.
 constexpr int kResolveMs = 10'000;
@@ -229,9 +227,11 @@ void FreelancerRandomizer::OpenUrl(const std::string& p_Url) {
         LogError("updates: couldn't open {} (error {})", p_Url, s_Code);
 }
 
-void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate) {
+void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
+                                       fr::UpdateChannel p_Channel) {
     m_CheckForUpdates.store(p_CheckForUpdates);
     m_AutoUpdate.store(p_AutoUpdate);
+    m_UpdateChannel.store(p_Channel);
     m_Version = fr::ParseVersion(FR_VERSION).value_or(fr::Version {});
     m_SdkVersion = fr::ParseVersion(SDKVersion());
     m_CheckVersion = m_Version;
@@ -266,10 +266,10 @@ void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUp
     const std::filesystem::path s_Dll = ModFile();
     const int s_Removed = s_Dll.empty() ? 0 : fr::RemoveUpdateLeftovers(s_Dll);
 
-    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}{}{}", fr::VersionText(m_Version),
-        m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
+    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
+        fr::VersionText(m_Version), m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
-        m_JustUpdated ? "; announcing the update" : "",
+        fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
 
     if (m_CheckForUpdates.load())
@@ -292,28 +292,63 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
 
     // The thread before this one has finished (m_UpdateBusy was clear), so replacing it joins at once.
     m_UpdateThread = std::jthread([this, p_Install](std::stop_token p_Stop) {
-        Contained("updates", p_Install ? "the install" : "the check", [&] {
-            if (p_Install)
-                RunUpdateInstall(p_Stop);
-            else
-                RunUpdateCheck(p_Stop);
-        });
+        bool s_Install = p_Install;
 
-        // An exception above may have left the status mid-way.
-        {
-            std::lock_guard s_Lock(m_UpdateMutex);
+        while (true) {
+            // The channel the check used (the current one, should it throw before returning).
+            fr::UpdateChannel s_Checked = m_UpdateChannel.load();
 
-            if (m_Update.status == fr::UpdateStatus::Checking) {
-                m_Update.status = fr::UpdateStatus::CheckFailed;
+            Contained("updates", s_Install ? "the install" : "the check", [&] {
+                if (s_Install)
+                    RunUpdateInstall(p_Stop);
+                else
+                    s_Checked = RunUpdateCheck(p_Stop);
+            });
+
+            fr::UpdateChannel s_Now;
+            bool s_AfterFailedInstall = false;
+            {
+                std::lock_guard s_Lock(m_UpdateMutex);
+
+                // An exception above may have left the status mid-way.
+                if (m_Update.status == fr::UpdateStatus::Checking) {
+                    m_Update.status = fr::UpdateStatus::CheckFailed;
+                }
+                else if (m_Update.status == fr::UpdateStatus::Downloading) {
+                    m_Update.status = fr::UpdateStatus::InstallFailed;
+                    m_Update.error = kInstallBroke;
+                    m_Update.dllMissing = false;
+                }
+
+                // A channel change after the work's last look at it isn't lost: ApplyUpdateChannel stores the
+                // channel and reads the status under this lock, so either it saw this worker done (busy clear) and
+                // starts its own check, or this sees the new channel here and checks again:
+                // - a finished check (up to date, available, needs-SDK or failed) on another channel than s_Now;
+                // - a failed install (one that left the DLL in place) of another channel's release, whether the
+                //   install was asked for or the check started it (auto_update).
+                // An Installed or "rename the DLL back" status stays. Each re-check needs the channel to differ
+                // from the last result's, and a check's result is on the channel it returns (a failed install
+                // after it is of the release it stored, with that channel), so it ends unless the channel changes
+                // again.
+                s_Now = m_UpdateChannel.load();
+                const fr::UpdateStatus s_Status = m_Update.status;
+                const bool s_Finished =
+                    s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Available ||
+                    s_Status == fr::UpdateStatus::NeedsSdk || s_Status == fr::UpdateStatus::CheckFailed;
+                const bool s_CheckStale = !s_Install && s_Finished && s_Checked != s_Now;
+                s_AfterFailedInstall = s_Status == fr::UpdateStatus::InstallFailed && !m_Update.dllMissing &&
+                                       m_Update.release && m_Update.releaseChannel != s_Now;
+
+                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall)) {
+                    m_UpdateBusy.store(false);
+                    return;
+                }
             }
-            else if (m_Update.status == fr::UpdateStatus::Downloading) {
-                m_Update.status = fr::UpdateStatus::InstallFailed;
-                m_Update.error = kInstallBroke;
-                m_Update.dllMissing = false;
-            }
+
+            s_Install = false;
+            Log("updates: the channel changed as the {} finished; checking the {} channel",
+                s_AfterFailedInstall ? "failed install" : "check", fr::UpdateChannelName(s_Now));
         }
-
-        m_UpdateBusy.store(false);
     });
     return true;
 }
@@ -347,59 +382,152 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
     }
 }
 
-void FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
+// Render thread. A finished check (up to date, available, needs-SDK or failed) or a failed install that left the
+// DLL in place is followed by a check on the new channel; a running check switches to it after its download
+// (RunUpdateCheck) or as it finishes (StartUpdateWork).
+void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
+    // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
+    fr::UpdateStatus s_Status;
+    bool s_DllMissing;
+    {
+        std::lock_guard s_Lock(m_UpdateMutex);
+        m_UpdateChannel.store(p_Channel);
+        s_Status = m_Update.status;
+        s_DllMissing = m_Update.dllMissing;
+    }
+
+    if (!m_CheckForUpdates.load())
+        return;
+
+    switch (s_Status) {
+        case fr::UpdateStatus::Off: return;
+
+        case fr::UpdateStatus::Checking:
+            Log("updates: update_channel changed; the running check switches to it, unless it installs an update "
+                "first (then the next game start checks the new channel)");
+            return;
+
+        case fr::UpdateStatus::InstallFailed:
+            // Its "rename the DLL back" instructions stay until the next game start.
+            if (s_DllMissing)
+                break;
+
+            [[fallthrough]];
+
+        case fr::UpdateStatus::UpToDate:
+        case fr::UpdateStatus::Available:
+        case fr::UpdateStatus::NeedsSdk:
+        case fr::UpdateStatus::CheckFailed:
+            if (StartUpdateWork(false)) {
+                Log("updates: update_channel changed; checking again");
+                return;
+            }
+
+            // A worker is still finishing: StartUpdateWork's worker checks again on the new channel, unless what
+            // it's running installs an update.
+            Log("updates: update_channel changed while the updater is busy; it checks the new channel when the "
+                "running work ends, unless that work installs an update (then the next game start does)");
+            return;
+
+        case fr::UpdateStatus::Downloading:
+            // StartUpdateWork's worker checks the new channel if the install fails.
+            Log("updates: update_channel changed during the download; the new channel is checked if the install "
+                "fails, or at the next game start if it succeeds");
+            return;
+
+        case fr::UpdateStatus::Installed: break;
+    }
+
+    // The restart prompt or the "rename the DLL back" error stays.
+    Log("updates: update_channel changed; the next game start checks the new channel");
+}
+
+fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
     SetUpdateStatus(fr::UpdateStatus::Checking);
 
-    const std::string s_Url = fmt::format("{}{}", kReleases, kManifestPath);
-    const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
+    // A channel changed during the check (after the download, or after reading the manifest) starts it over on the
+    // new one, so the result always matches the dropdown. A stop request ends it through the download's "stopped"
+    // failure.
+    fr::UpdateChannel s_Channel = m_UpdateChannel.load();
+    std::optional<fr::UpdateManifest> s_Release;
+    const auto s_Changed = [&] {
+        const fr::UpdateChannel s_Now = m_UpdateChannel.load();
 
-    if (!s_Response.ok) {
-        // Offline, GitHub down, or a release from before the updater (no manifest: HTTP 404). The player sees
-        // nothing.
-        Log("updates: couldn't check for updates: {}", s_Response.error);
-        SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-        return;
+        if (s_Now == s_Channel || p_Stop.stop_requested())
+            return false;
+
+        s_Channel = s_Now;
+        Log("updates: the channel changed during the check; checking the {} channel", fr::UpdateChannelName(s_Now));
+        return true;
+    };
+
+    while (true) {
+        const std::string s_Url = fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel));
+        const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
+
+        if (s_Changed())
+            continue;
+
+        if (!s_Response.ok) {
+            // Offline, GitHub down, a release from before the updater (no manifest: HTTP 404), or beta-channel's
+            // manifest mid-replacement. The player sees nothing.
+            Log("updates: couldn't check for updates on the {} channel: {}", fr::UpdateChannelName(s_Channel),
+                s_Response.error);
+            SetUpdateStatus(fr::UpdateStatus::CheckFailed);
+            return s_Channel;
+        }
+
+        std::string s_Why;
+        s_Release = fr::ParseUpdateManifest(s_Response.body, &s_Why);
+
+        // Rather than offer or install the old channel's release.
+        if (s_Changed())
+            continue;
+
+        if (!s_Release) {
+            LogError("updates: the {} channel's manifest is unreadable: {}", fr::UpdateChannelName(s_Channel), s_Why);
+            SetUpdateStatus(fr::UpdateStatus::CheckFailed);
+            return s_Channel;
+        }
+
+        break;
     }
 
-    std::string s_Why;
-    const std::optional<fr::UpdateManifest> s_Release = fr::ParseUpdateManifest(s_Response.body, &s_Why);
-
-    if (!s_Release) {
-        LogError("updates: the newest release's manifest is unreadable: {}", s_Why);
-        SetUpdateStatus(fr::UpdateStatus::CheckFailed);
-        return;
-    }
+    const std::string_view s_ChannelName = fr::UpdateChannelName(s_Channel);
 
     {
         std::lock_guard s_Lock(m_UpdateMutex);
         m_Update.release = s_Release;
+        m_Update.releaseChannel = s_Channel;
     }
 
     const std::string s_Newest = fr::VersionText(s_Release->version);
 
     switch (fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion)) {
         case fr::UpdateOffer::UpToDate:
-            Log("updates: up to date (the newest release is {})", s_Newest);
+            Log("updates: up to date on the {} channel (the newest release is {})", s_ChannelName, s_Newest);
             SetUpdateStatus(fr::UpdateStatus::UpToDate);
-            return;
+            return s_Channel;
 
         case fr::UpdateOffer::NeedsSdk:
-            Log("updates: {} is out but needs ZHMModSDK {} or newer", s_Newest, fr::VersionText(s_Release->minSdk));
+            Log("updates: {} is out on the {} channel but needs ZHMModSDK {} or newer", s_Newest, s_ChannelName,
+                fr::VersionText(s_Release->minSdk));
             SetUpdateStatus(fr::UpdateStatus::NeedsSdk);
-            return;
+            return s_Channel;
 
         case fr::UpdateOffer::Available: break;
     }
 
     if (!m_AutoUpdate.load() || !m_CheckForUpdates.load()) {
-        Log("updates: {} is out", s_Newest);
+        Log("updates: {} is out on the {} channel", s_Newest, s_ChannelName);
         SetUpdateStatus(fr::UpdateStatus::Available);
-        return;
+        return s_Channel;
     }
 
     // Still inside this worker's m_UpdateBusy window, so nothing else can start an install meanwhile.
-    Log("updates: {} is out; installing it (auto_update is on)", s_Newest);
+    Log("updates: {} is out on the {} channel; installing it (auto_update is on)", s_Newest, s_ChannelName);
     RunUpdateInstall(p_Stop);
+    return s_Channel;
 }
 
 void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {

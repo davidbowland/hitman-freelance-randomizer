@@ -95,11 +95,12 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 ### Updating
 
-Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
+Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates. Under **Update channel**, choose **Stable** for stable releases only, or **Beta** for every change as soon as it's released. Switching back to Stable keeps your version until a newer stable release is out.
 
-Two switches in the Settings tab (**General**) control this:
+Three settings in the Settings tab (**General**) control this:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
+- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
 To update by hand, download the latest release and repeat installation steps 2 and 3.
@@ -197,34 +198,15 @@ Environment variables override `local.env`.
 
 ### Testing the updater
 
-The updater needs a release newer than the build under test. So use an older release as the target instead.
+The updater only offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
 
-1. **Give that release a manifest** if it predates the updater (v1.0.0 does).
-   - Run `gh release download v1.0.0 -p FreelancerRandomizer.dll`.
-   - Write a `manifest.json` in the format `scripts/package.sh` uses. `min_sdk` is the DevPkg that release was built with. `sha256` and `size` are the downloaded DLL's.
-   - Run `gh release upload v1.0.0 manifest.json`.
-
-   It must be the **latest** release. The mod reads only `releases/latest/download/manifest.json`.
-2. **Deploy the build under test.** Start the game and visit the safehouse once. Expect the green "Freelancer Randomizer updated to &lt;build version&gt;" notice. Posting it writes the `[updates]` section. Quit, then fake an older version: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`.
-3. **Manual path.** Start the game. At the first safehouse visit, expect the amber "available" notice, and the update box in the mod's window. Click **Update to 1.0.0**. Expect a progress bar, then "Update installed". Check `FreelancerRandomizer.log`.
-4. **Check the files.** `Retail/mods` now holds the release's DLL (same SHA-256, same spelling as before) and `FreelancerRandomizer.dll.old` (the build under test). After a restart, the log's first line names the older version.
-5. **Auto path.** Redeploy, run `scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=true`, and start the game. The log shows the install during startup. The first safehouse visit shows the green "has been installed" notice.
-   - Turning on **Install updates automatically** while the box shows "Update available" installs at once instead. Then the log shows no startup install.
-6. **Clean up.** Redeploy, then run:
-
-   ```sh
-   scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=false
-   scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=
-   gh release delete-asset v1.0.0 manifest.json
-   ```
-
-   Skip the first two, and the next start installs the old release again.
-
-"Updated to X" shows only in step 2. The old release has no updater, so it can't show it.
+- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, the newest release of either kind. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
+- The log's `updates:` lines (`scripts/fetch-log.sh`) name the channel and the result.
+- Clear the override afterward, or the next start offers or installs that release again: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=`. Reset `update_channel` and `auto_update` too if you changed them.
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. It:
+GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build (`.github/workflows/build.yaml`, which **Release minor** also runs):
 
 1. runs the Python tool tests;
 2. runs the unit tests, plain and under the sanitizers;
@@ -234,9 +216,9 @@ GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. It:
 
 A newer push cancels an older run, except on `main`, where runs wait their turn.
 
-`manifest.json` holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. The in-game updater reads it from the latest release. It installs that release's DLL only if it matches.
+`manifest.json` holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. The in-game updater reads it from the latest stable release, or from the `beta-channel` release on the Beta channel. It installs that release's DLL only if it matches.
 
-A push to `main` also makes a release. It publishes the version `CMakeLists.txt` sets as a GitHub Release tagged `v<version>`, with all four files. Then it commits the next minor version to `main`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), with all four files, and points the `beta-channel` release at the newest release's `manifest.json`. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 
