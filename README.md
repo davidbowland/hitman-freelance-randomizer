@@ -198,24 +198,11 @@ Environment variables override `local.env`.
 
 ### Testing the updater
 
-The updater needs a release newer than the build under test, so the build fakes an older version. The target is the channel's release: the latest stable release on **Stable**, or `beta-channel` (the newest release of any kind) on **Beta**. Both have a `manifest.json` once **Release minor** has published the first stable release.
+The updater only offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
 
-1. **Deploy the build under test.** Start the game and visit the safehouse once. Expect the green "Freelancer Randomizer updated to &lt;build version&gt;" notice. Posting it writes the `[updates]` section. Quit, then fake an older version: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. To test Beta, also run `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
-2. **Manual path.** Start the game. At the first safehouse visit, expect the amber "available" notice, and the update box in the mod's window. Click **Update to &lt;target version&gt;**. Expect a progress bar, then "Update installed". Check `FreelancerRandomizer.log`: its updates lines name the channel.
-3. **Check the files.** `Retail/mods` now holds the target release's DLL (same SHA-256, same spelling as before) and `FreelancerRandomizer.dll.old` (the build under test). After a restart, the log's first line names the target version.
-4. **Auto path.** Redeploy, run `scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=true`, and start the game. The log shows the install during startup. The first safehouse visit shows the green "has been installed" notice.
-   - Turning on **Install updates automatically** while the box shows "Update available" installs at once instead. Then the log shows no startup install.
-5. **Channel change.** Redeploy, run `scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=false` (step 4 turned it on), and start the game. Once the box shows "Update available" (or the log says up to date), switch **Update channel**. The log says `update_channel changed; checking again`, then the other channel's result.
-6. **Clean up.** Redeploy, then run:
-
-   ```sh
-   scripts/ini-set.sh freelancerrandomizer.ini settings auto_update=false update_channel=stable
-   scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=
-   ```
-
-   Skip these, and the next start installs the target release again.
-
-After the restart in step 3, the target release shows no "updated to" notice, since it is older than the build under test. While `test_current_version` is set, it offers itself again.
+- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, the newest release of either kind. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
+- The log's `updates:` lines (`scripts/fetch-log.sh`) name the channel and the result.
+- Clear the override afterward, or the next start offers or installs that release again: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=`. Reset `update_channel` and `auto_update` too if you changed them.
 
 ### Continuous integration
 
