@@ -45,6 +45,7 @@ struct ActorCore {
     bool contractTarget;
     int32_t runtimeId;
     fr::Guid outfit;
+    float hitPoints; // m_fCurrentHitPoints
 };
 
 DWORD SafeActorCore(const ZActor* p_Actor, ActorCore* p_Out);

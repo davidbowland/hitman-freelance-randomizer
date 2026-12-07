@@ -18,10 +18,10 @@
 // a separate copy). Elements are overwritten in place: no allocation. The
 // pool's excluded entries (never targets here), then its stationary ones
 // (with a mover table: the start-enabled civilians it does not list), are the
-// first slots swapped, beyond the share: by eligible actors while they last,
-// then by still NPCs (unlisted civilians of the pool's bricks, only for those
-// slots). Stationary entries are never dropped; the excluded ones nothing
-// replaces are, however short the pool gets (an error is logged below
+// first slots swapped, beyond the share, by eligible actors while they last
+// (never by an unlisted civilian: one stands in place all mission). A
+// stationary entry nothing replaces stays as it is; the excluded ones nothing
+// replaces are dropped, however short the pool gets (an error is logged below
 // fr::kMinTargetPoolLength, five entries), by moving each TArray's end down
 // (kept entries from the tail fill their slots), only when m_aVolumes is
 // empty and every header holds the list as read (otherwise they stay, logged
@@ -37,6 +37,7 @@
 // main story mission's targets at each location (fr::StoryTargets: the
 // Washington twins at Sgail, ...) are never targets, whatever is loaded.
 
+#include "TargetPicks.h" // fr::PoolBook
 #include "TargetPool.h"
 #include "Seed.h"
 
@@ -75,6 +76,11 @@ public:
     // the same stage.
     bool WaitingForLaterStage() const noexcept { return (m_On || m_ExclusionsOnly) && !m_Done; }
 
+    // Game thread: the pool of this load as the mod left it (each actor's slot, brick and whether the mod swapped
+    // it in), for the target watch (TargetWatch.h). Not read: a load whose pool the mod did not read (not a mild
+    // mission, or it stopped before reading it).
+    const fr::PoolBook& Book() const noexcept { return m_Book; }
+
 private:
     // One TArray<TEntityRef<ZActor>> m_aActors, read raw.
     struct RawElement {
@@ -110,8 +116,11 @@ private:
     // Per load.
     bool m_Done = false;           // ran (wrote or decided not to) this load
     bool m_ExclusionsOnly = false; // this load runs without swaps (taking people out only)
+    fr::PoolBook m_Book;           // the pool as read, then as written
 
     // The last list this mod wrote (entity pointers in pool order), across
     // loads: a pool found holding exactly it was not rebuilt and is left alone.
     std::vector<ZEntityType**> m_LastWritten;
+    // The book of that list (each actor's slot, brick and origin), restored with it.
+    fr::PoolBook m_LastWrittenBook;
 };

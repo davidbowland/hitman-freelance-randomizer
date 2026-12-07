@@ -35,7 +35,7 @@
 #include <string>
 #include <vector>
 
-class ZDynamicObject;
+class EventText;
 
 class MeetingWatch {
 public:
@@ -65,7 +65,7 @@ public:
 
     // One relaxed load unless the mission's objective is 135.
     bool EventsOn() const noexcept { return m_EventsOn.load(std::memory_order_relaxed); }
-    void OnEventSent(const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(const EventText& p_Event) noexcept;
 
 private:
     static constexpr size_t kMaxPhones = 8;            // burner phones 47 picks up, watched per load

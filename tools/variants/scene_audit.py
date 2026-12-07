@@ -689,6 +689,188 @@ def scene_acts(scene, names):
     return out
 
 
+# --- Vehicles: no spot, act, NPC or start inside a parked vehicle -----------------------------------------------------
+#
+# A place a variant moves can land in a vehicle that no collision box marks (a car's collision is its model's), which
+# neither the blocker check nor the clash audit catches: the clash audit counts only what the variant's scene places
+# that Freelancer's does not (a parked car of location is in both), and a prop only by its origin (CLASH_M) when its
+# model is not readable, while a car's origin is mid-car, 2 m from its ends. So every vehicle of the scene (an entity
+# whose template is under /vehicles/: cars, vans, trucks, scooters, bicycles, the movie set's cars), wherever its
+# brick, is a box: its model's bounds (the extent function's, scene_audit.audit's) when readable, else VEHICLE_SIZES'
+# footprint for its kind, centered on its origin with the length along its local y, from VEHICLE_BELOW under its
+# origin to its height above it. Few models are readable from the local package copies (vehicles' meshes are mostly in
+# chunk0 and chunk1); those that are lie along y: minhatsu_yoyo_family_a_00 is 4.5 m along y and 2.0 m along x, its
+# origin 0.08 m off center, and the longtail boats 9.1 m along y and 2.8 m along x, their origin 1 m off center. A place inside a box (VEHICLE_MARGIN in plan) is a finding:
+# a territory spot or clue, an act or an NPC of the given bricks (ours), and every hero spawn of the scene, hidden ones
+# included. Exit buttons are left out (a car exit stands by its car's door), and so are the NPCs that never spawn (a
+# spec's DROP_LOCAL_TARGETS: dedicated targets left in the brick, disabled, out of the pool) with their acts. A finding
+# Freelancer's own scene has too (the same place by the same vehicle, neither moved) is a note: vanilla Freelancer
+# plays with it.
+VEHICLE_MARGIN = 0.3
+VEHICLE_BELOW = 0.5
+# (words of the template's file name, (length, width, height) in m); the first match wins; a vehicle that matches none
+# is a car (VEHICLE_CAR).
+VEHICLE_SIZES = (
+    (("bicycle", "bike_"), (1.8, 0.6, 1.1)),
+    (("scooter", "moped", "vespa", "motorbike", "motorcycle"), (2.0, 0.8, 1.3)),
+    (("tractor",), (2.6, 1.3, 1.5)),
+    (("van_", "_van", "minibus"), (5.5, 2.1, 2.5)),
+    (("truck", "tigre", "semi", "goliath", "apc", "apv", "bus_", "trailer", "lorry"), (9.0, 2.6, 3.5)),
+    (("seaplane", "plane", "helicopter"), (10.0, 10.0, 3.0)),
+    # the longtail boats' model (Ambrose Island's, read from the Deck's chunk28): 2.8 m across x, 9.1 m along y
+    (("boat", "longtail", "yacht", "ship"), (9.0, 2.8, 2.1)),
+)
+VEHICLE_CAR = (4.8, 2.0, 1.8)
+
+
+def is_vehicle(path):
+    return "/vehicles/" in (path or "").lower()
+
+
+def vehicle_box(path, model=None):
+    """((min x, y, z), (max x, y, z)) of a vehicle in its own frame, and where it comes from ("model" bounds or the
+    "approximate" footprint of VEHICLE_SIZES)."""
+    if model is not None:
+        return model, "model"
+    lf = leaf(path)
+    length, width, height = next((size for words, size in VEHICLE_SIZES if any(w in lf for w in words)), VEHICLE_CAR)
+    return ((-width / 2, -length / 2, 0.0), (width / 2, length / 2, height)), "approximate"
+
+
+def scene_vehicles(scene, names, extent=None):
+    """[(brick, index, world matrix, box, source)] of every vehicle of the scene that is not gone and has a place.
+    extent: (scene, brick, index) -> model bounds or None (variant_audit.SurfaceExtents: geometry only, not a car's 4 m oil
+    leak plane)."""
+    out = []
+    for h, b in scene.B.items():
+        for i, e in enumerate(b.temp["subEntities"]):
+            path = names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")
+            if not is_vehicle(path) or scene.gone(h, i):
+                continue
+            w = scene.world(h, i)
+            if w is None or (abs(w[0][3]) < 0.01 and abs(w[1][3]) < 0.01):
+                continue
+            box, source = vehicle_box(path, extent(scene, h, i) if extent else None)
+            out.append((h, i, w, box, source))
+    return out
+
+
+def in_vehicle(q, w, box, margin=VEHICLE_MARGIN):
+    """(inside, place in the vehicle's frame): q inside the box (margin in plan, VEHICLE_BELOW under its bottom)."""
+    inv = inverse3(w)
+    if inv is None:
+        return False, None
+    v = [q[k] - w[k][3] for k in range(3)]
+    loc = [sum(inv[r][c] * v[c] for c in range(3)) for r in range(3)]
+    lo, hi = box
+    inside = lo[0] - margin <= loc[0] <= hi[0] + margin and lo[1] - margin <= loc[1] <= hi[1] + margin and \
+        lo[2] - VEHICLE_BELOW <= loc[2] <= hi[2]
+    return inside, loc
+
+
+def vehicle_places(scene, names, bricks, skip_npcs=()):
+    """[(key, description, position)] of the places the vehicle check judges: the territory spots and clues of the
+    override among bricks (the spots a slot names), every act and NPC of bricks, and every hero spawn of the scene.
+    Left out: the NPCs of skip_npcs (entity ids of NPCs that never spawn), a spot no slot names (re-pointed away: it
+    never spawns) and the NPCs placed on it, and the acts only these play. key: (kind, entity id), the same for our
+    copy of a brick and its source."""
+    out = []
+    for h in bricks:
+        b = scene.B.get(h)
+        if b is None:
+            continue
+        idle = set()  # indices of what never spawns
+        try:
+            territory_index(b)
+        except be.BrickError:
+            pass
+        else:
+            for desc, q in spots(b, names, scene):
+                if q is not None:  # "<kind> <entity id> <name> ..."
+                    out.append((("spot", int(desc.split(" ")[1], 16)), desc, q))
+            named = set(slot_spots(b, scene))
+            for i, e in enumerate(b.temp["subEntities"]):
+                lf = leaf(names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], ""))
+                if i not in named and any(lf.startswith(prefix) for prefix, _ in SPOT_KINDS):
+                    idle.add(i)
+        for i, e in enumerate(b.temp["subEntities"]):
+            path = names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")
+            what = "act" if kind_of(path) == "act" else "npc" if is_npc(path) else None
+            if what is None or scene.gone(h, i):
+                continue
+            eid = b.tblu["subEntities"][i]["entityId"]
+            if what == "npc":
+                par = scene.P[h][i].get("m_eidParent")
+                if eid in skip_npcs or (be.is_ref(par) and par["externalSceneIndex"] < 0 and par["entityIndex"] in idle):
+                    idle.add(i)
+                    continue
+        for i, e in enumerate(b.temp["subEntities"]):
+            path = names.get(b.temp_refs[e["entityTypeResourceIndex"]][1], "")
+            what = "act" if kind_of(path) == "act" else "npc" if is_npc(path) else None
+            if what is None or i in idle or scene.gone(h, i):
+                continue
+            if what == "act":
+                actors = actors_of(scene, h, i)
+                if actors and all((a == h and j in idle) or scene.B[a].tblu["subEntities"][j]["entityId"] in skip_npcs
+                                  for a, j in actors):
+                    continue
+            p = scene.pos(h, i)
+            if p is not None and (abs(p[0]) > 0.01 or abs(p[1]) > 0.01):
+                out.append(((what, b.tblu["subEntities"][i]["entityId"]), "%s %s %s" % (what, b.name, b.describe(i)),
+                            p))
+    for desc, (h, i), p, _ in hero_starts(scene):
+        out.append((("start", scene.B[h].tblu["subEntities"][i]["entityId"]), desc, p))
+    return out
+
+
+def vehicle_findings(scene, names, bricks, extent=None, skip_npcs=()):
+    """[(place key, place position, vehicle (brick, entity id), vehicle position, line)] of every place
+    (vehicle_places) inside a vehicle (scene_vehicles, in_vehicle). extent: scene_vehicles'."""
+    cars = scene_vehicles(scene, names, extent)
+    out = []
+    for key, desc, q in vehicle_places(scene, names, bricks, skip_npcs):
+        for h, i, w, box, source in cars:
+            reach = max(abs(x) for x in box[0][:2] + box[1][:2]) * 1.5 + VEHICLE_MARGIN
+            if abs(w[0][3] - q[0]) > reach or abs(w[1][3] - q[1]) > reach:
+                continue
+            inside, loc = in_vehicle(q, w, box)
+            if not inside:
+                continue
+            b = scene.B[h]
+            eid = b.tblu["subEntities"][i]["entityId"]
+            size = tuple(box[1][k] - box[0][k] for k in range(3))
+            line = "%s at %s is inside %s %016x \"%s\" (%s) at (%.2f, %.2f, %.2f): %s bounds %.1f x %.1f x %.1f m " \
+                   "(length along its y), the place at (%.2f, %.2f, %.2f) in its frame, %.2f m from its origin in " \
+                   "plan" % ((desc, "(%.2f, %.2f, %.2f)" % q, bb.gp_name(h), eid, b.entity_name(i),
+                              leaf(names.get(b.temp_refs[b.temp["subEntities"][i]["entityTypeResourceIndex"]][1], "")),
+                              w[0][3], w[1][3], w[2][3], source) + size + tuple(loc) +
+                             (math.hypot(q[0] - w[0][3], q[1] - w[1][3]),))
+            out.append((key, q, (h, eid), (w[0][3], w[1][3], w[2][3]), line))
+    return out
+
+
+def vehicle_check(scene, names, bricks, extent=None, base=None, base_bricks=(), skip_npcs=()):
+    """(audit lines, problems) of the vehicle check: vehicle_findings on the scene for the places of bricks (ours;
+    skip_npcs: vehicle_places'); base: Freelancer's own scene, whose findings for the places of base_bricks (the
+    sources of ours) are what vanilla Freelancer plays with: the same place (key) at the same position by the same
+    vehicle at the same position is a line, not a problem. extent: scene_vehicles'."""
+    found = vehicle_findings(scene, names, bricks, extent, skip_npcs)
+    vanilla = vehicle_findings(base, names, base_bricks, extent, skip_npcs) if base is not None and found else []
+    lines, problems = [], []
+    for key, q, car, cq, line in found:
+        if any(k == key and c == car and math.dist(q, x) < SAME_M and math.dist(cq, y) < SAME_M
+               for k, x, c, y, _ in vanilla):
+            lines.append("vehicles: as under Freelancer: %s" % line)
+        else:
+            problems.append(line)
+    cars = scene_vehicles(scene, names, extent)
+    lines.append("vehicles: %d places against %d vehicles (%d by model bounds, the rest by their kind's footprint): "
+                 "%d inside one, %d of them as under Freelancer" % (
+                     len(vehicle_places(scene, names, bricks, skip_npcs)), len(cars), sum(1 for c in cars if c[4] == "model"),
+                     len(found), len(found) - len(problems)))
+    return lines, problems
+
+
 # --- Start company: no NPC there to spot 47 the moment he spawns ------------------------------------------------------
 #
 # Every variant's scene (full swaps, layers, appended options and their fix bricks) keeps hero spawns the game may put

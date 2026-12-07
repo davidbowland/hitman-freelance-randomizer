@@ -35,6 +35,7 @@
 #include "SettingsTable.h"
 #include "SickSpotSteer.h"
 #include "TargetPoolSwap.h"
+#include "TargetWatch.h"
 #include "ScreenNotice.h"
 #include "TouchScroll.h"
 #include "Update.h"
@@ -448,9 +449,12 @@ private:
                                    return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
                                },
                                [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
-    PrestigeShuffle m_Prestige;           // prestige card shuffle (prestige_shuffle)
-    MeetingWatch m_Meeting;               // Arrange Meeting fix (arrange_meeting_fix)
-    RolesProbe m_RolesProbe;              // NPC movement recorder for the mover table (probe_roles; logging only)
+    PrestigeShuffle m_Prestige; // prestige card shuffle (prestige_shuffle)
+    MeetingWatch m_Meeting;     // Arrange Meeting fix (arrange_meeting_fix)
+    RolesProbe m_RolesProbe;    // NPC movement recorder for the mover table (probe_roles; logging only)
+    // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
+    // through m_Loadout).
+    TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)

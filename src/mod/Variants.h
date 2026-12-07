@@ -54,6 +54,7 @@ struct BrickList {
 // The additional bricks' paths, read guarded (game thread).
 BrickList ReadBricks(const TArray<ZString>* p_Bricks);
 
+class EventText;
 class ZActor;
 
 // The map variant a load applied, for the features that depend on it (crate
@@ -116,7 +117,7 @@ public:
 
     // The start fix's HeroSpawn_Location check (HeroStart.h): any thread.
     bool StartEventsWanted() const noexcept { return m_HeroStart.EventsWanted(); }
-    void OnStartEvent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+    void OnStartEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
         m_HeroStart.OnEventSent(p_EventIndex, p_Event);
     }
 
@@ -144,7 +145,7 @@ public:
 
     // The variant exit fix's game events (exit_gate, EvergreenExitTriggered, the level's end): any thread.
     bool ExitEventsWanted() const noexcept { return m_Exits.EventsWanted(); }
-    void OnExitEvent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+    void OnExitEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
         m_Exits.OnEventSent(p_EventIndex, p_Event);
     }
 

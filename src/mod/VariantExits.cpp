@@ -2,6 +2,7 @@
 // the guard pattern in Guard.h.
 
 #include "VariantExits.h"
+#include "EventText.h"
 
 #include "../core/Guid.h"
 #include "../core/Merces.h"   // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
@@ -928,14 +929,14 @@ void VariantExits::Tick(double p_GameSeconds) noexcept {
     });
 }
 
-void VariantExits::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void VariantExits::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "sent event", [&] {
-        std::string s_Json;
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (ReadDynamicObjectJson(p_Event, &s_Json))
+        if (!s_Json)
             return;
 
-        const std::string_view s_Text = s_Json;
+        const std::string_view s_Text = *s_Json;
         const std::string_view s_Name = fr::JsonEventName(s_Text);
 
         if (s_Name == "exit_gate") {

@@ -2,6 +2,7 @@
 // write and call follows the guard pattern in Guard.h.
 
 #include "InvestigationFeatures.h"
+#include "EventText.h"
 
 #include "ActorReads.h"
 #include "BlueprintRead.h"
@@ -537,15 +538,17 @@ void InvestigationFeatures::Forget() {
     m_ScanLines = 0;
 }
 
-void InvestigationFeatures::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void InvestigationFeatures::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     if (!m_SceneOn.load(std::memory_order_acquire))
         return;
 
     Contained(kTag, "event", [&] {
-        ZString s_Json;
-        // ZDynamicObject_ToString takes a non-const pointer and only reads it.
-        Functions::ZDynamicObject_ToString->Call(const_cast<ZDynamicObject*>(&p_Event), s_Json);
-        const std::string_view s_Text = s_Json.ToStringView();
+        const std::optional<std::string_view> s_Json = p_Event.Json();
+
+        if (!s_Json)
+            return;
+
+        const std::string_view s_Text = *s_Json;
         const std::string_view s_Name = fr::JsonEventName(s_Text);
         std::optional<fr::SituationEvent> s_Situation = fr::ParseSituationEvent(s_Text);
         const bool s_Takedown = fr::IsTakedownEventName(s_Name);

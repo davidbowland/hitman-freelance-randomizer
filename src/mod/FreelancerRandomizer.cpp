@@ -1,4 +1,5 @@
 #include "FreelancerRandomizer.h"
+#include "EventText.h"
 
 #include "DialRows.h"
 #include "Dials.h"
@@ -2227,6 +2228,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_Prestige.OnLoadingStage(stage, th);
     m_Meeting.OnLoadingStage(stage, th);
     m_RolesProbe.OnLoadingStage(stage, th);
+    // After the target pool: reads the pool it left.
+    m_TargetWatch.OnLoadingStage(stage, th);
     m_ClientReqs.OnLoadingStage(stage, th);
 
     // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
@@ -2270,6 +2273,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_Prestige.OnSceneClear(m_Loadout.LiveOptinObjective());
         m_Meeting.OnSceneClear();
         m_RolesProbe.OnSceneClear();
+        m_TargetWatch.OnSceneClear();
         m_Effective.Reset(); // its readers go with the scene
 
         // A clear after LoadScene (the engine normally clears the old scene
@@ -2340,38 +2344,44 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
 DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEventSent,
                      ZAchievementManagerSimple* /*th*/, uint32_t eventIndex, const ZDynamicObject& event) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    // The event's JSON is serialized once, the first time a listener reads it, and shared (none reading it: never).
+    const EventText s_Event(event);
     // Each catches everything itself.
     if (m_SupplierWalk.On())
-        m_SupplierWalk.OnEventSent(eventIndex, event);
+        m_SupplierWalk.OnEventSent(eventIndex, s_Event);
 
     if (m_ClientReqs.On())
-        m_ClientReqs.OnEventSent(eventIndex, event);
+        m_ClientReqs.OnEventSent(eventIndex, s_Event);
 
-    m_Loadout.OnEventSent(eventIndex, event);
+    m_Loadout.OnEventSent(eventIndex, s_Event);
 
     // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
     if (m_Meeting.EventsOn())
-        m_Meeting.OnEventSent(event);
+        m_Meeting.OnEventSent(s_Event);
 
     if (m_Investigations.EventsWanted())
-        m_Investigations.OnEventSent(eventIndex, event);
+        m_Investigations.OnEventSent(eventIndex, s_Event);
 
     if (m_CrateGuns.PickupsWanted())
-        m_CrateGuns.OnEventSent(eventIndex, event);
+        m_CrateGuns.OnEventSent(eventIndex, s_Event);
 
     if (m_Variants.StartEventsWanted())
-        m_Variants.OnStartEvent(eventIndex, event);
+        m_Variants.OnStartEvent(eventIndex, s_Event);
 
     // Blend starts: the HeroSpawn_Location of a blended load.
     if (m_BlendStart.EventsWanted())
-        m_BlendStart.OnEventSent(eventIndex, event);
+        m_BlendStart.OnEventSent(eventIndex, s_Event);
 
     if (m_Variants.ExitEventsWanted())
-        m_Variants.OnExitEvent(eventIndex, event);
+        m_Variants.OnExitEvent(eventIndex, s_Event);
 
     // Logging only (probe_roles): Pacify events for the NPC-down lines.
     if (m_RolesProbe.EventsWanted())
-        m_RolesProbe.OnEventSent(eventIndex, event);
+        m_RolesProbe.OnEventSent(eventIndex, s_Event);
+
+    // Always (log only): Kill and Pacify events for the target down lines.
+    if (m_TargetWatch.EventsWanted())
+        m_TargetWatch.OnEventSent(s_Event);
 
     return HookResult<void>(HookAction::Continue());
 }
@@ -3062,6 +3072,7 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Prestige.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Meeting.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_RolesProbe.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_TargetWatch.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_NpcLabels.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());

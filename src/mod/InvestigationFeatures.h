@@ -95,7 +95,7 @@
 #include <vector>
 
 class ZActor;
-class ZDynamicObject;
+class EventText;
 class ZObjectRef;
 
 class InvestigationFeatures {
@@ -127,7 +127,7 @@ public:
     void Tick(double p_Dt) noexcept;
 
     // Any thread, from the OnEventSent detour.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
     // The pin detours: a pin of a watched entity (the helper and its sub-entities) is logged.
     void OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input) noexcept;
 

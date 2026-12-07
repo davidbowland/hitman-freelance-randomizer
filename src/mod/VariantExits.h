@@ -47,7 +47,7 @@
 #include <utility>
 #include <vector>
 
-class ZDynamicObject;
+class EventText;
 
 class VariantExits {
 public:
@@ -82,7 +82,7 @@ public:
     bool EventsWanted() const noexcept { return m_EventsWanted.load(std::memory_order_relaxed); }
 
     // Any sent event: exit_gate, EvergreenExitTriggered, the level's end.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
 private:
     // One exit found at scene allocation.

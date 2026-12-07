@@ -38,6 +38,30 @@ BASE = MISSION_MAMBA  # the scene's content: its acts, NPCs and exits
 # (build-variants/audit/sapienza holds them).
 CRATE_NAVMESH = (0x00AC273EDE6FDC08, "_scene_mission_mamba.navp")
 FREELANCER_NAVMESH = (0x008980F97BE736B2, "mission01.navp")
+# The navmesh the spot moves below are judged on (build_bricks.apply_spot_moves; placement.Placement): Landslide's own.
+# Nothing else of Landslide is placed by it (no NAVMESH: its spots stay where the town has them).
+MOVES_NAVMESH = CRATE_NAVMESH
+
+# Spots moved off something of Landslide's (entity -> dict(kind, to=nominal world position, anchor, why), as in
+# icon_spec.SPOT_MOVES; the placement snaps each onto the navmesh with its clearance, off Landslide's acts):
+# - availableMule03's start (Setpiece_Evergreen_MoneyMuleSetup_Unique_02, vanilla (-43.66, 8.72, 0.35), where its mule
+#   stands at load) was inside dressing_beach_mamba's parked Cafard_Baudet_A_00 ea659d30c15836ce (-42.97, 6.70, 0.35),
+#   0.2 m off its flank by the 2.0 m width the vehicle check takes for a car (scene_audit.vehicle_check): it moves 1 m
+#   out from that flank. A mule moves with its acts (apply_spot_moves), so its three acts are listed at their vanilla
+#   places (the placement steps one off the Landslide guard act beside it).
+SPOT_MOVES = {
+    0xF498E3B273437A5F: dict(kind="mule", to=(-44.63, 8.98, 0.35), anchor=0xF414FF5F0179042F,
+                             why="availableMule03's start, 1 m out from the parked Cafard_Baudet_A_00's flank (at its "
+                                 "vanilla place it stood in the car)"),
+    0xFA9EC36BA2A9FBD7: dict(kind="act", to=(-32.61, 32.93, 1.35), anchor=0xE531BF070BA3C821,
+                             why="availableMule03 act act_fr_stand_look_far, its vanilla place"),
+    0x5099851A2A4D0FDD: dict(kind="act", to=(-20.76, 30.02, 1.34), anchor=0x549DBBBEE811D5B4,
+                             why="availableMule03 act act_fr_stand_clapping_01, its vanilla place (the placement steps "
+                                 "it off the Landslide act_mr_guard_stand_idle there)"),
+    0x4DFB949A9AEB793F: dict(kind="act", to=(-7.03, 34.61, 1.61), anchor=0x5CA5C06B605375EE,
+                             why="availableMule03 act act_fr_stand_smoke, its vanilla place"),
+}
+
 # Freelancer's scene (the contract's), for the own-NPC check's prop test (build_bricks.npc_prop_check: what Landslide's
 # scene places that it does not, against our NPCs' places).
 FREELANCER_SCENE = 0x004B6755A8F753FA  # scene_costaltown_mild_bingo.entity
@@ -386,6 +410,7 @@ FINGERPRINTS = [
     (0x00B6D38769189EA2, "agencymarkup_location.brick"),
     (0x0085BEC4E9BBCCF9, "blockedoff_mansion.brick"),
     (0x000C38D90184DD2C, "dressing_mission_mamba.brick"),
+    (MOVES_NAVMESH[0], MOVES_NAVMESH[1]),  # the moved spots' places depend on it
     # The Freelancer sources the bricks copy (and the vanilla scene they belong with).
     (0x00D15B6A8159D00D, "mission_mild_bingo.brick"),
     (0x00AC32D2CCC449A7, "override_bingo.brick"),

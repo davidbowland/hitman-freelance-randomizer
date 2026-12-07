@@ -2,6 +2,7 @@
 // the engine. Raw-pointer steps follow the guard pattern in Guard.h.
 
 #include "SupplierWalk.h"
+#include "EventText.h"
 
 #include "ActorReads.h"  // SafeOwning
 #include "Collections.h" // fr::ArrayElements
@@ -61,13 +62,6 @@ void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
     }
 
     p_Out[i] = '\0';
-}
-
-// An event as JSON (empty on a fault).
-std::string EventJson(const ZDynamicObject& p_Event) {
-    std::string s_Json;
-    ReadDynamicObjectJson(p_Event, &s_Json);
-    return s_Json;
 }
 
 constexpr std::string_view kTag = "supplier walk";
@@ -908,14 +902,14 @@ void SupplierWalk::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
 
 // --- Events (any thread) ---
 
-void SupplierWalk::OnEventSent(uint32_t, const ZDynamicObject& p_Event) noexcept {
+void SupplierWalk::OnEventSent(uint32_t, const EventText& p_Event) noexcept {
     if (On() && m_EventsOn.load(std::memory_order_relaxed))
         Contained(kTag, "event", [&] { EventSent(p_Event); });
 }
 
-void SupplierWalk::EventSent(const ZDynamicObject& p_Event) {
+void SupplierWalk::EventSent(const EventText& p_Event) {
     // The next frame tells the steering.
-    if (fr::IsSupplierVisitEvent(fr::JsonEventName(EventJson(p_Event))))
+    if (fr::IsSupplierVisitEvent(fr::JsonEventName(p_Event.JsonOrEmpty())))
         m_VisitPending.store(true, std::memory_order_relaxed);
 }
 

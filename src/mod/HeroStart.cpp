@@ -2,6 +2,7 @@
 // pattern in Guard.h.
 
 #include "HeroStart.h"
+#include "EventText.h"
 
 #include "../core/Merces.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
 #include "../core/Scene.h"  // fr::ToLower
@@ -870,14 +871,14 @@ void HeroStart::CheckPosition() {
     }
 }
 
-void HeroStart::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void HeroStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "sent event", [&] {
-        std::string s_Json;
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (ReadDynamicObjectJson(p_Event, &s_Json))
+        if (!s_Json)
             return;
 
-        const std::string_view s_Text = s_Json;
+        const std::string_view s_Text = *s_Json;
 
         if (fr::JsonEventName(s_Text) != "HeroSpawn_Location")
             return;

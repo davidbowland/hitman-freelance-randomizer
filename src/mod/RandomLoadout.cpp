@@ -2,6 +2,7 @@
 // signals go through guarded steps (Guard.h).
 
 #include "RandomLoadout.h"
+#include "EventText.h"
 
 #include "ClientReqs.h"
 #include "EngineText.h"
@@ -147,13 +148,6 @@ __declspec(noinline) DWORD SafeEventName(const ZDynamicObject* p_Event, EventNam
     }
 
     return s_Code;
-}
-
-// An event as JSON (empty on a fault).
-std::string EventJson(const ZDynamicObject& p_Event) {
-    std::string s_Json;
-    ReadDynamicObjectJson(p_Event, &s_Json);
-    return s_Json;
 }
 
 struct RepoIdSignal {
@@ -4324,17 +4318,17 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
 
 // --- events --------------------------------------------------------------------------------
 
-void RandomLoadout::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void RandomLoadout::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
 }
 
-void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) {
+void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
     if (!m_Freelancer.load(std::memory_order_relaxed))
         return;
 
     EventNameOut s_Name {};
 
-    if (SafeEventName(&p_Event, &s_Name))
+    if (SafeEventName(&p_Event.Event(), &s_Name))
         return;
 
     const std::string_view s_EventName = s_Name.name;
@@ -4360,7 +4354,7 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Eve
         return;
     }
 
-    const std::string s_Json = EventJson(p_Event);
+    const std::string s_Json(p_Event.JsonOrEmpty());
     std::lock_guard s_Lock(m_Mutex);
 
     if (s_Held) {

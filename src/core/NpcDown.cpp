@@ -97,6 +97,30 @@ const char* YesNo(const std::optional<bool>& value) {
 
 } // namespace
 
+std::string DownPlaceText(const std::optional<SpotPoint>& at, bool atStale, const std::optional<SpotPoint>& hero) {
+    std::string out = "at ";
+    out += at ? PointText(*at) + (atStale ? " (stale)" : "") : std::string("(unknown)");
+    out += "; 47 at ";
+
+    if (hero) {
+        out += PointText(*hero);
+
+        if (at) {
+            char away[48];
+            std::snprintf(away, sizeof(away), ", %.1f m away", SpotDistance(*at, *hero));
+            out += away;
+        }
+        else {
+            out += ", distance unknown";
+        }
+    }
+    else {
+        out += "(unknown), distance unknown";
+    }
+
+    return out;
+}
+
 std::string FormatNpcDown(const NpcDownFacts& facts) {
     std::string out = "npc down: ";
     out += facts.name;
@@ -112,26 +136,8 @@ std::string FormatNpcDown(const NpcDownFacts& facts) {
     }
 
     out += " [" + facts.actorType + "] repo " + GuidOrNone(facts.repo) + " outfit " + GuidOrNone(facts.outfit);
-    out += " at ";
-    out += facts.at ? PointText(*facts.at) + (facts.atStale ? " (stale)" : "") : std::string("(unknown)");
-    out += "; 47 at ";
-
-    if (facts.hero) {
-        out += PointText(*facts.hero);
-
-        if (facts.at) {
-            char away[48];
-            std::snprintf(away, sizeof(away), ", %.1f m away", SpotDistance(*facts.at, *facts.hero));
-            out += away;
-        }
-        else {
-            out += ", distance unknown";
-        }
-    }
-    else {
-        out += "(unknown), distance unknown";
-    }
-
+    out += ' ';
+    out += DownPlaceText(facts.at, facts.atStale, facts.hero);
     out += "; ";
     out += DownKindName(facts.kind);
     out += "; target pool ";

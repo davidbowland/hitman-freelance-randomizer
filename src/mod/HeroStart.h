@@ -21,7 +21,7 @@
 #include <vector>
 
 class ProRepository;
-class ZDynamicObject;
+class EventText;
 
 // Shared with the blend start (BlendStart.h). Game thread; every
 // engine step guarded.
@@ -64,7 +64,7 @@ public:
     bool EventsWanted() const noexcept { return m_EventsWanted.load(std::memory_order_relaxed); }
 
     // Any sent event: logs the game's HeroSpawn_Location.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
 private:
     // One ZHeroSpawn found at scene allocation: the one inside a herospawn

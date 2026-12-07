@@ -5,9 +5,10 @@
 // are replaced by which other scene actors, and which are dropped.
 // Deterministic in (seed, scene), independent of engine pointers and walk
 // order. No actor is ever in the pool twice (a duplicate RepositoryId breaks
-// the target count). An excluded entry (never a target here) never stays: one
+// the target count). Only an eligible actor (a listed mover or a guard) ever
+// joins the pool. An excluded entry (never a target here) never stays: one
 // nothing replaces is dropped, however short the pool gets. A stationary entry
-// is never dropped.
+// nothing replaces stays as it is: it is never dropped.
 
 #include "Guid.h"
 #include "ShareRange.h"
@@ -91,9 +92,9 @@ enum class CandidateReject {
     OtherBrick,    // not in a brick that supplies start-enabled pool actors (TargetSourceBricks), and not a
                    // listed mover of another brick (never the mission brick or brick 0)
     NotAMover,     // in a pool actors' brick, neither a guard (with anyGuard) nor a mover in the scene's mover table,
-                   // nor a still NPC
-    Still,         // a still NPC: a civilian of a pool actors' brick the scene's mover table does not list (only with
-                   // a table). Not eligible: only the fallback for excluded and stationary slots (TargetOrder::still)
+                   // and not Unlisted
+    Unlisted,      // a civilian of a pool actors' brick the scene's mover table does not list (only with a table):
+                   // one who stands in place all mission
 };
 
 const char* CandidateRejectName(CandidateReject reject);
@@ -115,7 +116,6 @@ struct TargetSwap {
     size_t slot = 0;      // pool index replaced
     size_t candidate = 0; // index into the candidates passed in
     bool fill = false;    // beyond the share: an excluded or stationary slot past the rolled count
-    bool still = false;   // the candidate is a still NPC (TargetOrder::still)
 
     bool operator==(const TargetSwap&) const = default;
 };
@@ -137,18 +137,17 @@ struct TargetOrder {
     std::vector<size_t> stationary; // slots of stationary NPCs (IsStationaryEntry) that are not excluded
     std::vector<size_t> other;      // every other replaceable slot
     std::vector<size_t> primary;    // eligible candidates (CandidateReject::None): listed movers and guards
-    std::vector<size_t> still;      // still NPCs (CandidateReject::Still)
 
     bool operator==(const TargetOrder&) const = default;
 };
 
 // A load's draw: each list of order shuffled in place (seeded Fisher-Yates,
-// one stream through excluded, stationary, other, primary, still in turn),
+// one stream through excluded, stationary, other, primary in turn),
 // deterministic in (seed, scene).
 void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order);
 
 struct TargetAssignment {
-    std::vector<TargetSwap> swaps; // in the order made: the primary ones, then the still ones
+    std::vector<TargetSwap> swaps; // in the order made
     std::vector<size_t> unfilled;  // the excluded slots nothing replaced, ascending
 };
 
@@ -156,10 +155,9 @@ struct TargetAssignment {
 // excluded first, stationary next, then the others; the first
 // max(wanted, excluded + stationary) of them each take the next primary
 // candidate while those last (any slot any actor, guard or civilian, none
-// twice). The excluded and stationary slots still left then each take the
-// next still NPC while those last; an other slot never takes one, so a mover
-// or guard is never replaced by a still NPC. The excluded slots left after
-// that are unfilled. fill marks a swap at or past position wanted.
+// twice). The excluded slots left after that are unfilled; the stationary and
+// other slots left keep their actors. fill marks a swap at or past position
+// wanted.
 TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted);
 
 // The trim's moves: drops (ascending, distinct, each below poolSize) leave
@@ -182,8 +180,6 @@ struct TargetPoolPlan {
     size_t replaceable = 0;             // pool entries that may be replaced
     size_t eligible = 0;                // candidates passing every rule (TargetOrder::primary)
     size_t eligibleGuards = 0;          // of those, guards (kGuardActorKind)
-    size_t stillEligible = 0;           // still NPCs (TargetOrder::still)
-    size_t stillSwaps = 0;              // of swaps, those given a still NPC
     bool capped = false;                // fewer eligible actors than wanted
     size_t filled = 0;                  // swaps beyond wanted (excluded or stationary slots past the share)
     // The other bricks an eligible listed mover came from (not sourceBricks,
@@ -200,13 +196,13 @@ struct TargetPoolPlan {
     size_t excludedKept = 0;     // of those, left in: only without the trim
     // Stationary entries (TargetOrder::stationary): inPool = replaced + kept, never dropped.
     size_t stationaryInPool = 0;
-    size_t stationaryReplaced = 0;              // swapped (by an eligible actor or a still NPC)
-    size_t stationaryKept = 0;                  // left as they are (nothing left to replace them)
+    size_t stationaryReplaced = 0;              // swapped (by an eligible actor)
+    size_t stationaryKept = 0;                  // left as they are (no eligible actor left for them)
     std::vector<size_t> drops;                  // slots the trim dropped (excluded entries only), ascending
     std::vector<PoolMove> moves;                // by the trim (TrimMoves), applied after the swaps
     size_t length = 0;                          // the pool's length after the plan (its size without drops)
     std::vector<CandidateReject> verdicts;      // per candidate passed in
-    std::map<CandidateReject, size_t> rejected; // counts, rejected candidates only (not None, not Still)
+    std::map<CandidateReject, size_t> rejected; // counts, rejected candidates only (not None)
 };
 
 // Sorts the candidates and slots into a TargetOrder and plans the swaps and
@@ -214,8 +210,8 @@ struct TargetPoolPlan {
 // anyGuard is set, and any actor (guard or civilian) when its repository id
 // is in movers (the scene's mover table, core/MoverTable.h); movers null (no
 // table) leaves guards only (none without anyGuard). A civilian there that
-// passes every other rule but is not in movers is a still NPC (with a table
-// only). In any other brick (never the mission brick, never brick 0) only an
+// passes every other rule but is not in movers is rejected as Unlisted (with
+// a table only; NotAMover without one). In any other brick (never the mission brick, never brick 0) only an
 // actor in movers is eligible, guard or civilian (moverBricks, addedByTable):
 // the table vouches for those it recorded moving in this scene, not for the
 // rest of their brick (a story or other mission's brick a variant loads), so

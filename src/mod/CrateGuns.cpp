@@ -3,6 +3,7 @@
 // Guard.h.
 
 #include "CrateGuns.h"
+#include "EventText.h"
 
 #include "ActorReads.h" // SafeOwning
 #include "Collections.h"
@@ -3453,22 +3454,19 @@ void CrateGuns::Forget() {
     m_PickupWatch.store(false, std::memory_order_release);
 }
 
-void CrateGuns::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void CrateGuns::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     if (!PickupsWanted() || Reentered(Hook::Event))
         return;
 
     Contained(kTag, "event", [&] {
-        std::string s_Json;
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (ReadDynamicObjectJson(p_Event, &s_Json))
+        if (!s_Json || fr::JsonEventName(*s_Json) != "ItemPickedUp")
             return;
 
-        if (fr::JsonEventName(s_Json) != "ItemPickedUp")
-            return;
-
-        const std::optional<std::string_view> s_IdText = fr::JsonStringField(s_Json, "RepositoryId");
+        const std::optional<std::string_view> s_IdText = fr::JsonStringField(*s_Json, "RepositoryId");
         const std::optional<fr::Guid> s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
-        const std::string s_Name(fr::JsonStringField(s_Json, "ItemName").value_or(""));
+        const std::string s_Name(fr::JsonStringField(*s_Json, "ItemName").value_or(""));
         const HeldLock s_Lock(m_Mutex);
 
         // A pickup of an item a crate holds: its option is free again.

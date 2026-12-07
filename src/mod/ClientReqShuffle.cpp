@@ -2,6 +2,7 @@
 // and call follows the guard pattern in Guard.h.
 
 #include "ClientReqShuffle.h"
+#include "EventText.h"
 
 #include "EngineText.h"
 #include "EntityWalk.h"
@@ -1813,20 +1814,19 @@ bool ClientReqShuffle::WriteSlot(const std::string& p_Key, Slot& p_Slot, int32_t
     return true;
 }
 
-void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "sent event", [&] {
         std::lock_guard s_Lock(m_VerifyMutex);
 
         if (m_Verify.empty())
             return;
 
-        ZString s_Json;
-        // ZDynamicObject_ToString takes a non-const pointer and only reads it.
-        Functions::ZDynamicObject_ToString->Call(const_cast<ZDynamicObject*>(&p_Event), s_Json);
-        const std::string_view s_Text = s_Json.ToStringView();
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (fr::JsonEventName(s_Text) != "CpdSet")
+        if (!s_Json || fr::JsonEventName(*s_Json) != "CpdSet")
             return;
+
+        const std::string_view s_Text = *s_Json;
 
         size_t s_Saved = 0;
         size_t s_Present = 0;

@@ -121,7 +121,7 @@
 #include <string>
 #include <vector>
 
-class ZDynamicObject;
+class EventText;
 struct AppliedVariant;
 
 class BlendStart {
@@ -170,7 +170,7 @@ public:
     bool EntryInProgress() const noexcept { return m_EntryPending.load(std::memory_order_relaxed); }
 
     // Any sent event: the game's HeroSpawn_Location.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
     // Any output pin: the setpiece's own (OnEntered and the like).
     void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;

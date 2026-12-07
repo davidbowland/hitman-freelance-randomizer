@@ -2,6 +2,7 @@
 // raw engine read follows the guard pattern in Guard.h.
 
 #include "RolesProbe.h"
+#include "EventText.h"
 
 #include "ActorReads.h"
 #include "EntityReads.h" // ReadPosition, ReadHeroEntity
@@ -86,7 +87,7 @@ void RolesProbe::Tick(double p_GameSeconds) noexcept {
         Contained(kTag, "census", [&] { FrameTick(p_GameSeconds); });
 }
 
-void RolesProbe::OnEventSent(uint32_t /*p_EventIndex*/, const ZDynamicObject& p_Event) noexcept {
+void RolesProbe::OnEventSent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept {
     if (m_On && m_SceneOn.load(std::memory_order_acquire))
         Contained(kTag, "event", [&] { EventSent(p_Event); });
 }
@@ -591,16 +592,13 @@ void RolesProbe::LogCensus(fr::CensusKind p_Kind) {
 }
 
 // Any NPC pacified: the next NPC-down poll names it.
-void RolesProbe::EventSent(const ZDynamicObject& p_Event) {
-    std::string s_Json;
+void RolesProbe::EventSent(const EventText& p_Event) {
+    const std::optional<std::string_view> s_Json = p_Event.Json();
 
-    if (ReadDynamicObjectJson(p_Event, &s_Json))
+    if (!s_Json || !fr::IsPacifyEventName(fr::JsonEventName(*s_Json)))
         return;
 
-    if (!fr::IsPacifyEventName(fr::JsonEventName(s_Json)))
-        return;
-
-    const std::vector<fr::GuidValue> s_Values = fr::GuidValues(s_Json, kMaxEventGuids);
+    const std::vector<fr::GuidValue> s_Values = fr::GuidValues(*s_Json, kMaxEventGuids);
     const auto s_Repo = fr::EventRepositoryId(s_Values);
 
     if (!s_Repo)

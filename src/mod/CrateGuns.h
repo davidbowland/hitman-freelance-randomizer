@@ -46,7 +46,7 @@
 
 class ProRepository;
 struct AppliedVariant;
-class ZDynamicObject;
+class EventText;
 class ZObjectRef;
 struct RepoLoadoutEntry;
 
@@ -95,7 +95,7 @@ public:
 
     // Any thread, from the OnEventSent detour while PickupsWanted(): pickups
     // from the crates (their options free again).
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
 private:
     using Clock = std::chrono::steady_clock;

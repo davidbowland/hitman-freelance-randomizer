@@ -87,6 +87,12 @@ struct NpcDownFacts {
     double playSeconds = 0.0;
 };
 
+// "at (x, y, z); 47 at (x, y, z), <d> m away": where an actor went down and how
+// far 47 was ("(unknown)" and "distance unknown" for what was not read; a stale
+// cached position is marked "(stale)"). The "npc down:" and "target down:"
+// lines share it.
+std::string DownPlaceText(const std::optional<SpotPoint>& at, bool atStale, const std::optional<SpotPoint>& hero);
+
 // npc down: "<name>" <id> [<type>] repo <repo> outfit <outfit> at (x, y, z); 47
 // at (x, y, z), <d> m away; <dead|pacified>; target pool <yes|no|unknown>;
 // contract target <yes|no|unknown>; at <t> s of play

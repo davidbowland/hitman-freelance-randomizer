@@ -101,7 +101,7 @@
 #include <string_view>
 #include <vector>
 
-class ZDynamicObject;
+class EventText;
 class ZWorldInventory;
 class IItemBase;
 struct STypeID;
@@ -152,7 +152,7 @@ public:
     std::optional<std::vector<fr::Guid>> OwnedItemIds();
 
     // From the OnEventSent detour.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
     // From the SignalOutputPin detour (hot: one relaxed load when nothing is watched).
     void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
@@ -421,7 +421,7 @@ private:
     void SceneLoad(const std::string& p_Scene, const std::string& p_Type,
                    const std::optional<fr::SeedResolution>& p_Seed, const char* p_When);
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
-    void EventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event);
+    void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     void FindEntities(ZEntitySceneContext* p_Context, const char* p_Stage);
     void DeliveryTick(double p_Seconds);
     bool Deliver();

@@ -25,6 +25,7 @@ __declspec(noinline) void ActorCoreOf(const ZActor* p_Actor, ActorCore* p_Out) {
     p_Out->activated = p_Actor->m_bActorActivated;
     p_Out->enabled = p_Actor->m_bEnabled;
     p_Out->alive = p_Actor->m_bAlive;
+    p_Out->hitPoints = p_Actor->m_fCurrentHitPoints;
     p_Out->startEnabled = p_Actor->m_bStartEnabled;
     p_Out->crowd = p_Actor->m_bCrowdCharacter;
     p_Out->named = p_Actor->m_bIsNamedNPC;

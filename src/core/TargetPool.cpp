@@ -38,7 +38,7 @@ const char* CandidateRejectName(CandidateReject reject) {
         case CandidateReject::RoleActor: return "role actor";
         case CandidateReject::OtherBrick: return "not in a pool actors' brick nor a listed mover";
         case CandidateReject::NotAMover: return "not a guard or a known mover";
-        case CandidateReject::Still: return "still NPC (only for excluded and stationary entries)";
+        case CandidateReject::Unlisted: return "civilian the mover table does not list (stands still)";
     }
     return "unknown";
 }
@@ -90,7 +90,6 @@ void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order
     Shuffle(order.stationary, state);
     Shuffle(order.other, state);
     Shuffle(order.primary, state);
-    Shuffle(order.still, state);
 }
 
 TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted) {
@@ -105,15 +104,10 @@ TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted) {
     TargetAssignment out;
 
     for (size_t i = 0; i < count; ++i)
-        out.swaps.push_back({slots[i], order.primary[i], i >= wanted, false});
+        out.swaps.push_back({slots[i], order.primary[i], i >= wanted});
 
-    // The excluded and stationary slots left: still NPCs, while they last.
-    size_t next = count;
-
-    for (size_t i = 0; next < urgent && i < order.still.size(); ++i, ++next)
-        out.swaps.push_back({slots[next], order.still[i], next >= wanted, true});
-
-    for (; next < order.excluded.size(); ++next)
+    // The excluded slots no eligible actor was left for (the stationary and other ones left keep their actors).
+    for (size_t next = count; next < order.excluded.size(); ++next)
         out.unfilled.push_back(slots[next]);
 
     std::sort(out.unfilled.begin(), out.unfilled.end());
@@ -217,10 +211,10 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         else if (c.role)
             verdict = CandidateReject::RoleActor;
         else if (std::binary_search(plan.sourceBricks.begin(), plan.sourceBricks.end(), c.brickRid)) {
-            // A civilian the table does not list stands still: only a fallback.
+            // A civilian the table does not list stands still: never a target.
             if (!(anyGuard && c.kind == kGuardActorKind) && !(movers && movers->contains(*c.repo))) {
-                const bool still = movers && c.kind == kCivilianActorKind;
-                verdict = still ? CandidateReject::Still : CandidateReject::NotAMover;
+                const bool unlisted = movers && c.kind == kCivilianActorKind;
+                verdict = unlisted ? CandidateReject::Unlisted : CandidateReject::NotAMover;
             }
         }
         // Another brick: a listed mover only (never the mission brick's dedicated targets or an unknown brick).
@@ -240,20 +234,17 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     for (size_t i = 0; i < candidates.size(); ++i) {
         if (plan.verdicts[i] == CandidateReject::None)
             order.primary.push_back(i);
-        else if (plan.verdicts[i] == CandidateReject::Still)
-            order.still.push_back(i);
         else
             ++plan.rejected[plan.verdicts[i]];
     }
 
     // A canonical order first: the seeded draw then does not depend on walk order.
-    // (Every primary and still candidate has a repository id.)
+    // (Every primary candidate has a repository id.)
     const auto canonical = [&](size_t a, size_t b) {
         return std::tie(candidates[a].brickRid, candidates[a].entityId, *candidates[a].repo) <
                std::tie(candidates[b].brickRid, candidates[b].entityId, *candidates[b].repo);
     };
     std::stable_sort(order.primary.begin(), order.primary.end(), canonical);
-    std::stable_sort(order.still.begin(), order.still.end(), canonical);
 
     for (const size_t c : order.primary)
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
@@ -282,7 +273,6 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
 
     plan.replaceable = order.excluded.size() + order.stationary.size() + order.other.size();
     plan.eligible = order.primary.size();
-    plan.stillEligible = order.still.size();
     plan.stationaryInPool = order.stationary.size();
     plan.wanted = TargetSwapCount(plan.replaceable, share);
     plan.capped = plan.eligible < plan.wanted;
@@ -294,7 +284,6 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     plan.swaps = std::move(assigned.swaps);
 
     for (const TargetSwap& swap : plan.swaps) {
-        plan.stillSwaps += swap.still ? 1 : 0;
         plan.filled += swap.fill ? 1 : 0;
         plan.excludedReplaced += isExcluded(pool[swap.slot].repo) ? 1 : 0;
         plan.stationaryReplaced += stationary[swap.slot] ? 1 : 0;

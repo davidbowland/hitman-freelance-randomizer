@@ -134,13 +134,12 @@ std::vector<fr::TargetCandidate> Candidates(size_t n) {
 }
 
 fr::TargetOrder Order(std::vector<size_t> excluded, std::vector<size_t> stationary, std::vector<size_t> other,
-                      std::vector<size_t> primary, std::vector<size_t> still) {
+                      std::vector<size_t> primary) {
     fr::TargetOrder order;
     order.excluded = std::move(excluded);
     order.stationary = std::move(stationary);
     order.other = std::move(other);
     order.primary = std::move(primary);
-    order.still = std::move(still);
     return order;
 }
 
@@ -160,73 +159,61 @@ TEST_CASE("TargetSwapCount rounds the share of the pool and clamps it") {
 }
 
 TEST_CASE("AssignTargetSlots: excluded slots first, stationary next, then the rest up to the share") {
-    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103, 104, 105}, {200});
+    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103, 104, 105});
 
     // Three wanted: exactly the excluded and stationary slots.
     const auto three = fr::AssignTargetSlots(order, 3);
-    const std::vector<fr::TargetSwap> first {{7, 100, false, false}, {2, 101, false, false}, {5, 102, false, false}};
+    const std::vector<fr::TargetSwap> first {{7, 100, false}, {2, 101, false}, {5, 102, false}};
     CHECK(three.swaps == first);
     CHECK(three.unfilled.empty());
 
     // Five wanted: then the first two other slots, in order.
     const auto five = fr::AssignTargetSlots(order, 5);
     auto more = first;
-    more.push_back({0, 103, false, false});
-    more.push_back({1, 104, false, false});
+    more.push_back({0, 103, false});
+    more.push_back({1, 104, false});
     CHECK(five.swaps == more);
     CHECK(five.unfilled.empty());
 }
 
 TEST_CASE("AssignTargetSlots: excluded and stationary slots are all swapped beyond the share") {
-    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103}, {200});
+    const auto order = Order({7, 2}, {5}, {0, 1, 3, 4}, {100, 101, 102, 103});
     const auto none = fr::AssignTargetSlots(order, 0);
-    const std::vector<fr::TargetSwap> beyond {{7, 100, true, false}, {2, 101, true, false}, {5, 102, true, false}};
+    const std::vector<fr::TargetSwap> beyond {{7, 100, true}, {2, 101, true}, {5, 102, true}};
     CHECK(none.swaps == beyond);
 
     // One wanted: the first is within the share, the other two beyond it.
     const auto one = fr::AssignTargetSlots(order, 1);
-    const std::vector<fr::TargetSwap> mixed {{7, 100, false, false}, {2, 101, true, false}, {5, 102, true, false}};
+    const std::vector<fr::TargetSwap> mixed {{7, 100, false}, {2, 101, true}, {5, 102, true}};
     CHECK(one.swaps == mixed);
 }
 
-TEST_CASE("AssignTargetSlots: still NPCs take the excluded and stationary slots the primary candidates left") {
-    // One primary candidate for six wanted: it takes the first excluded slot; the other excluded slot and the
-    // first stationary one take still NPCs; the second stationary slot and the other slots keep their actors.
-    const auto order = Order({7, 2}, {5, 6}, {0, 1, 3}, {100}, {200, 201});
+TEST_CASE("AssignTargetSlots: a stationary slot no eligible actor is left for keeps its actor") {
+    // Two eligible actors for six wanted: they take the excluded slot and the first stationary one; the second
+    // stationary slot and the other slots keep their actors.
+    const auto order = Order({7}, {5, 6}, {0, 1, 3}, {100, 101});
     const auto plan = fr::AssignTargetSlots(order, 6);
-    const std::vector<fr::TargetSwap> expected {{7, 100, false, false}, {2, 200, false, true}, {5, 201, false, true}};
+    const std::vector<fr::TargetSwap> expected {{7, 100, false}, {5, 101, false}};
     CHECK(plan.swaps == expected);
     CHECK(plan.unfilled.empty());
 
-    // The primary candidates run out inside the stationary slots: past the share, still NPCs go on.
-    const auto late = fr::AssignTargetSlots(Order({1}, {2, 3}, {0}, {100, 101}, {200}), 1);
-    const std::vector<fr::TargetSwap> after {{1, 100, false, false}, {2, 101, true, false}, {3, 200, true, true}};
-    CHECK(late.swaps == after);
+    // No eligible actor at all: every stationary slot keeps its actor, none is unfilled.
+    const auto none = fr::AssignTargetSlots(Order({}, {2, 3}, {0}, {}), 3);
+    CHECK(none.swaps.empty());
+    CHECK(none.unfilled.empty());
 }
 
-TEST_CASE("AssignTargetSlots: a mover or guard is never replaced by a still NPC") {
-    // No excluded or stationary slot: the spare still NPCs stay unused, the share is capped by the primary ones.
-    const auto order = Order({}, {}, {0, 1, 2}, {100}, {200, 201, 202});
-    const auto plan = fr::AssignTargetSlots(order, 3);
-    const std::vector<fr::TargetSwap> expected {{0, 100, false, false}};
-    CHECK(plan.swaps == expected);
-    CHECK(plan.unfilled.empty());
-
-    // No primary candidate at all: nothing.
-    CHECK(fr::AssignTargetSlots(Order({}, {}, {0, 1, 2}, {}, {200, 201}), 3).swaps.empty());
-}
-
-TEST_CASE("AssignTargetSlots: the excluded slots nothing replaces are unfilled, stationary ones never") {
-    // No primary candidate and one still NPC: the first excluded slot takes it; the other two are unfilled
-    // (ascending), and the stationary slot is left as it is.
-    const auto order = Order({4, 1, 9}, {3}, {0}, {}, {200});
+TEST_CASE("AssignTargetSlots: the excluded slots no eligible actor is left for are unfilled") {
+    // One eligible actor: the first excluded slot takes it; the other two are unfilled (ascending), and the
+    // stationary slot is left as it is.
+    const auto order = Order({4, 1, 9}, {3}, {0}, {100});
     const auto plan = fr::AssignTargetSlots(order, 1);
-    const std::vector<fr::TargetSwap> expected {{4, 200, false, true}};
+    const std::vector<fr::TargetSwap> expected {{4, 100, false}};
     CHECK(plan.swaps == expected);
     CHECK(plan.unfilled == std::vector<size_t> {1, 9});
 
     // Nothing at all: every excluded slot is unfilled.
-    const auto none = fr::AssignTargetSlots(Order({4, 1, 9}, {3}, {0}, {}, {}), 1);
+    const auto none = fr::AssignTargetSlots(Order({4, 1, 9}, {3}, {0}, {}), 1);
     CHECK(none.swaps.empty());
     CHECK(none.unfilled == std::vector<size_t> {1, 4, 9});
 
@@ -253,12 +240,12 @@ TEST_CASE("TrimMoves: each dropped slot before the new end takes the next kept e
     CHECK(fr::TrimMoves(10, {}).empty());
 }
 
-TEST_CASE("ShuffleTargetOrder: one seeded stream through the five lists, the same for a seed and scene") {
-    const auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14}, {20, 21, 22});
+TEST_CASE("ShuffleTargetOrder: one seeded stream through the four lists, the same for a seed and scene") {
+    const auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14});
 
     auto a = canonical;
     fr::ShuffleTargetOrder(1234, kScene, a);
-    CHECK(a == Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {11, 14, 12, 10, 13}, {20, 22, 21}));
+    CHECK(a == Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {11, 14, 12, 10, 13}));
 
     // The scene's case does not matter.
     auto upper = canonical;
@@ -267,7 +254,7 @@ TEST_CASE("ShuffleTargetOrder: one seeded stream through the five lists, the sam
 
     auto b = canonical;
     fr::ShuffleTargetOrder(1235, kScene, b);
-    CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {13, 10, 14, 11, 12}, {20, 22, 21}));
+    CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {13, 10, 14, 11, 12}));
 }
 
 TEST_CASE("PlanTargetSwaps replaces the share, keeps the size and repeats no actor") {
@@ -284,7 +271,7 @@ TEST_CASE("PlanTargetSwaps replaces the share, keeps the size and repeats no act
     std::vector<fr::TargetSwap> expected;
 
     for (size_t i = 0; i < 10; ++i)
-        expected.push_back({i, i, false, false});
+        expected.push_back({i, i, false});
 
     CHECK(plan.swaps == expected);
 
@@ -426,7 +413,7 @@ TEST_CASE("PlanTargetSwaps: a guard can take a civilian slot and a civilian a gu
     std::vector<fr::TargetSwap> expected;
 
     for (size_t i = 0; i < 8; ++i)
-        expected.push_back({i, i, false, false});
+        expected.push_back({i, i, false});
 
     CHECK(plan.swaps == expected);
     CHECK(pool[1].kind == kGuard);
@@ -444,7 +431,7 @@ TEST_CASE("PlanTargetSwaps: a guard can take a civilian slot and a civilian a gu
     std::vector<fr::TargetSwap> onGuards;
 
     for (size_t i = 0; i < 4; ++i)
-        onGuards.push_back({i, i, false, false});
+        onGuards.push_back({i, i, false});
 
     CHECK(half.swaps == onGuards);
 }
@@ -696,7 +683,7 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     const auto candidates = Candidates(60);
 
     // Every third candidate (the guards) is in the table, plus ids of actors not in this load (and the pool's own
-    // movers). The 40 unlisted civilians are still NPCs: no pool entry is stationary, so none is used.
+    // movers). The 40 unlisted civilians are rejected as unlisted.
     std::set<fr::Guid> movers = PoolRepos(pool);
     movers.insert(Repo(77'777));
     movers.insert(Repo(88'888));
@@ -707,15 +694,14 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     const auto plan = fr::PlanTargetSwaps(3, kScene, pool, candidates, 0.25, kMissionBrick, &movers);
     CHECK(plan.moverTable);
     CHECK(plan.eligible == 20);
-    CHECK(plan.stillEligible == 40);
-    CHECK(plan.rejected.empty());
+    CHECK(plan.rejected.size() == 1);
+    CHECK(plan.rejected.at(fr::CandidateReject::Unlisted) == 40);
     REQUIRE(plan.swaps.size() == 10);
-    CHECK(plan.stillSwaps == 0);
     CHECK(plan.filled == 0);
 
     for (size_t i = 0; i < candidates.size(); ++i) {
         const bool listed = movers.contains(*candidates[i].repo);
-        CHECK(plan.verdicts[i] == (listed ? fr::CandidateReject::None : fr::CandidateReject::Still));
+        CHECK(plan.verdicts[i] == (listed ? fr::CandidateReject::None : fr::CandidateReject::Unlisted));
     }
 
     for (const auto& swap : plan.swaps)
@@ -727,20 +713,20 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known movers") {
     CHECK(fr::PlanTargetSwaps(3, kScene, pool, crowd, 0.25, kMissionBrick, &movers).verdicts[0] ==
           fr::CandidateReject::Crowd);
 
-    // An empty table: nothing is eligible, and every pool entry (the guards too, any guard off) is stationary, so
-    // all 40 take the 40 still NPCs (30 of them beyond the share of 10).
+    // An empty table: nothing is eligible, and every pool entry (the guards too, any guard off) is stationary;
+    // with no eligible actor every one keeps its actor (none dropped).
     const std::set<fr::Guid> none;
     const auto empty = fr::PlanTargetSwaps(3, kScene, pool, candidates, 0.25, kMissionBrick, &none);
     CHECK(empty.moverTable);
     CHECK(empty.eligible == 0);
-    CHECK(empty.stillEligible == 40);
+    CHECK(empty.rejected.at(fr::CandidateReject::Unlisted) == 40);
     CHECK(empty.rejected.at(fr::CandidateReject::NotAMover) == 20); // the unlisted guards
     CHECK(empty.stationaryInPool == 40);
-    CHECK(empty.stationaryReplaced == 40);
-    CHECK(empty.swaps.size() == 40);
-    CHECK(empty.stillSwaps == 40);
-    CHECK(empty.filled == 30);
+    CHECK(empty.stationaryReplaced == 0);
+    CHECK(empty.stationaryKept == 40);
+    CHECK(empty.swaps.empty());
     CHECK(empty.drops.empty());
+    CHECK(empty.length == 40);
 }
 
 TEST_CASE("PlanTargetSwaps swaps nothing in a scene without a mover table") {
@@ -837,7 +823,7 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
     const auto pool = Pool(8);
     std::vector<fr::TargetCandidate> c {
         Candidate(1001, kGuard),    // 0: guard, not in the table
-        Candidate(1002, kCivilian), // 1: stationary civilian (not in the table): a still NPC
+        Candidate(1002, kCivilian), // 1: stationary civilian (not in the table): unlisted
         Candidate(1003, kGuard),    // 2: crowd guard
         Candidate(1004, kCivilian), // 3: civilian mover
         Candidate(1005, kGuard),    // 4: start-disabled guard
@@ -853,7 +839,7 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
 
     const auto plan = PlanAnyGuard(5, pool, c, 0.5, &movers);
     CHECK(plan.verdicts[0] == fr::CandidateReject::None);
-    CHECK(plan.verdicts[1] == fr::CandidateReject::Still);
+    CHECK(plan.verdicts[1] == fr::CandidateReject::Unlisted);
     CHECK(plan.verdicts[2] == fr::CandidateReject::Crowd);
     CHECK(plan.verdicts[3] == fr::CandidateReject::None);
     CHECK(plan.verdicts[4] == fr::CandidateReject::StartDisabled);
@@ -862,12 +848,12 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
     CHECK(plan.verdicts[7] == fr::CandidateReject::None);
     CHECK(plan.eligibleGuards == 2);
     CHECK(plan.eligible == 3);
-    CHECK(plan.stillEligible == 1);
+    CHECK(plan.rejected.at(fr::CandidateReject::Unlisted) == 1);
 
     // Setting off: table only (the listed guard in, the unlisted one out).
     const auto off = fr::PlanTargetSwaps(5, kScene, pool, c, 0.5, kMissionBrick, &movers, false);
     CHECK(off.verdicts[0] == fr::CandidateReject::NotAMover);
-    CHECK(off.verdicts[1] == fr::CandidateReject::Still);
+    CHECK(off.verdicts[1] == fr::CandidateReject::Unlisted);
     CHECK(off.verdicts[3] == fr::CandidateReject::None);
     CHECK(off.verdicts[7] == fr::CandidateReject::None);
     CHECK(off.eligibleGuards == 1);
@@ -900,7 +886,7 @@ TEST_CASE("any guard: a scene without a mover table gets guards only, onto any s
     CHECK_FALSE(plan.moverTable);
     CHECK(plan.eligible == 20);
     CHECK(plan.eligibleGuards == 20);
-    CHECK(plan.stillEligible == 0); // no table: no still NPC either
+    CHECK_FALSE(plan.rejected.contains(fr::CandidateReject::Unlisted)); // no table: no civilian is unlisted
     CHECK(plan.rejected.at(fr::CandidateReject::NotAMover) == 40);
     CHECK(plan.wanted == 40);
     CHECK(plan.capped);
@@ -911,7 +897,7 @@ TEST_CASE("any guard: a scene without a mover table gets guards only, onto any s
     size_t onCivilianSlots = 0;
 
     for (size_t i = 0; i < 20; ++i) {
-        expected.push_back({i, 3 * i, false, false});
+        expected.push_back({i, 3 * i, false});
         onCivilianSlots += pool[i].kind == kCivilian ? 1 : 0;
     }
 
@@ -961,7 +947,7 @@ TEST_CASE("one share drives the total swaps, guards and civilians from one set")
     size_t guards = 0;
 
     for (size_t i = 0; i < 20; ++i) {
-        expected.push_back({i, i, false, false});
+        expected.push_back({i, i, false});
         guards += candidates[i].kind == kGuard ? 1 : 0;
     }
 
@@ -1039,7 +1025,7 @@ TEST_CASE("excluded actors: never a candidate, swapped first, and dropped when n
         CHECK(plan.rejected.at(fr::CandidateReject::Excluded) == 2);
         CHECK(plan.wanted == 0);
         // The first eligible candidates are 2 and 3.
-        const std::vector<fr::TargetSwap> expected {{0, 2, true, false}, {1, 3, true, false}};
+        const std::vector<fr::TargetSwap> expected {{0, 2, true}, {1, 3, true}};
         CHECK(plan.swaps == expected);
         CHECK(plan.filled == 2);
         CHECK(plan.excludedInPool == 2);
@@ -1056,7 +1042,7 @@ TEST_CASE("excluded actors: never a candidate, swapped first, and dropped when n
         std::vector<fr::TargetSwap> expected;
 
         for (size_t i = 0; i < 20; ++i)
-            expected.push_back({i, i + 2, false, false});
+            expected.push_back({i, i + 2, false});
 
         CHECK(plan.swaps == expected);
         CHECK(plan.filled == 0);
@@ -1084,7 +1070,7 @@ TEST_CASE("excluded actors: never a candidate, swapped first, and dropped when n
         const std::vector<fr::TargetCandidate> one {Candidate(1001, kGuard)};
         const std::set<fr::Guid> both {*pool[0].repo, *pool[4].repo};
         const auto plan = PlanAnyGuardCanonical(pool, one, 0.0, nullptr, &both);
-        const std::vector<fr::TargetSwap> swaps {{0, 0, true, false}};
+        const std::vector<fr::TargetSwap> swaps {{0, 0, true}};
         CHECK(plan.swaps == swaps);
         CHECK(plan.excludedInPool == 2);
         CHECK(plan.excludedReplaced == 1);
@@ -1460,8 +1446,8 @@ std::set<uint64_t> StationaryHandles(std::span<const fr::PoolEntry> pool, const 
     return out;
 }
 
-// Still NPC candidates: civilians with handles 2001..2000+n, none listed.
-std::vector<fr::TargetCandidate> StillNpcs(size_t n) {
+// Unlisted civilian candidates (ones who stand still): handles 2001..2000+n.
+std::vector<fr::TargetCandidate> UnlistedCivilians(size_t n) {
     std::vector<fr::TargetCandidate> out;
 
     for (size_t i = 0; i < n; ++i)
@@ -1523,7 +1509,7 @@ TEST_CASE("stationary entries are the first slots swapped after excluded ones, e
         std::vector<fr::TargetSwap> expected;
 
         for (size_t k = 0; k < 10; ++k)
-            expected.push_back({2 + 4 * k, k, true, false});
+            expected.push_back({2 + 4 * k, k, true});
 
         CHECK(plan.swaps == expected);
         CHECK(plan.filled == 10);
@@ -1535,11 +1521,10 @@ TEST_CASE("stationary entries are the first slots swapped after excluded ones, e
     SUBCASE("share 0.5: the stationary slots take the first ten actors, the first ten other slots the next") {
         const auto plan = PlanAnyGuardCanonical(pool, candidates, 0.5, &movers);
         const std::vector<fr::TargetSwap> expected {
-            {0, 10, false, false},  {1, 11, false, false}, {2, 0, false, false},  {3, 12, false, false},
-            {4, 13, false, false},  {5, 14, false, false}, {6, 1, false, false},  {7, 15, false, false},
-            {8, 16, false, false},  {9, 17, false, false}, {10, 2, false, false}, {11, 18, false, false},
-            {12, 19, false, false}, {14, 3, false, false}, {18, 4, false, false}, {22, 5, false, false},
-            {26, 6, false, false},  {30, 7, false, false}, {34, 8, false, false}, {38, 9, false, false},
+            {0, 10, false}, {1, 11, false},  {2, 0, false},   {3, 12, false}, {4, 13, false},
+            {5, 14, false}, {6, 1, false},   {7, 15, false},  {8, 16, false}, {9, 17, false},
+            {10, 2, false}, {11, 18, false}, {12, 19, false}, {14, 3, false}, {18, 4, false},
+            {22, 5, false}, {26, 6, false},  {30, 7, false},  {34, 8, false}, {38, 9, false},
         };
         CHECK(plan.swaps == expected);
         CHECK(plan.filled == 0);
@@ -1580,50 +1565,60 @@ TEST_CASE("stationary entries are the first slots swapped after excluded ones, e
     }
 }
 
-TEST_CASE("still NPCs: stationary slots take them once movers and guards run out, other slots never") {
+TEST_CASE("unlisted civilians never join: a stationary slot no eligible actor is left for keeps its actor") {
     // Pool(12): guards at 0, 4, 8; listed civilians at odd slots; stationary civilians at 2, 6, 10. One listed
-    // mover and four still NPCs.
+    // mover and four unlisted civilians.
     const auto pool = Pool(12);
     const auto movers = Union(PoolMoversOf(pool), {Repo(1001)});
     std::vector<fr::TargetCandidate> c {Candidate(1001)};
 
-    for (const auto& still : StillNpcs(4))
-        c.push_back(still);
+    for (const auto& unlisted : UnlistedCivilians(4))
+        c.push_back(unlisted);
 
     using R = fr::CandidateReject;
-    const std::vector<R> verdicts {R::None, R::Still, R::Still, R::Still, R::Still};
+    const std::vector<R> verdicts {R::None, R::Unlisted, R::Unlisted, R::Unlisted, R::Unlisted};
 
-    // All wanted: the mover takes the first stationary slot, two still NPCs the other two; the other nine slots
-    // (movers and guards) keep their actors though the share wants them.
+    // All wanted: the mover takes the first stationary slot; the other two stationary slots and the nine others
+    // keep their actors though the share wants them.
     const auto plan = PlanAnyGuardCanonical(pool, c, 1.0, &movers);
     CHECK(plan.verdicts == verdicts);
     CHECK(plan.eligible == 1);
-    CHECK(plan.stillEligible == 4);
-    CHECK(plan.rejected.empty());
+    CHECK(plan.rejected.at(R::Unlisted) == 4);
     CHECK(plan.wanted == 12);
     CHECK(plan.capped);
-    const std::vector<fr::TargetSwap> expected {{2, 0, false, false}, {6, 1, false, true}, {10, 2, false, true}};
+    const std::vector<fr::TargetSwap> expected {{2, 0, false}};
     CHECK(plan.swaps == expected);
-    CHECK(plan.stillSwaps == 2);
     CHECK(plan.stationaryInPool == 3);
-    CHECK(plan.stationaryReplaced == 3);
-    CHECK(plan.stationaryKept == 0);
+    CHECK(plan.stationaryReplaced == 1);
+    CHECK(plan.stationaryKept == 2);
     CHECK(plan.drops.empty());
     CHECK(plan.length == 12);
 
     const auto after = Applied(pool, c, plan);
-    const std::vector<uint64_t> written {1, 2, 1001, 4, 5, 6, 2001, 8, 9, 10, 2002, 12};
+    const std::vector<uint64_t> written {1, 2, 1001, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     CHECK(after == written);
 
-    // Share 0: the same swaps, all beyond the share.
+    // Share 0: the same swap, beyond the share.
     const auto none = PlanAnyGuardCanonical(pool, c, 0.0, &movers);
-    const std::vector<fr::TargetSwap> beyond {{2, 0, true, false}, {6, 1, true, true}, {10, 2, true, true}};
+    const std::vector<fr::TargetSwap> beyond {{2, 0, true}};
     CHECK(none.swaps == beyond);
-    CHECK(none.filled == 3);
-    CHECK_FALSE(none.capped);
+    CHECK(none.filled == 1);
+    CHECK(none.stationaryKept == 2);
+
+    // Drawn, at every share: no unlisted civilian is ever swapped in.
+    for (const double share : {0.0, 0.25, 0.5, 1.0}) {
+        for (int32_t seed = 0; seed < 20; ++seed) {
+            CAPTURE(share);
+            CAPTURE(seed);
+            const auto drawn = PlanAnyGuard(seed, pool, c, share, &movers);
+
+            for (const auto& swap : drawn.swaps)
+                CHECK(swap.candidate == 0);
+        }
+    }
 }
 
-TEST_CASE("stationary entries are never dropped: with nothing left they stay") {
+TEST_CASE("stationary entries are never dropped: with no eligible actor left they stay") {
     auto pool = Pool(16); // 4 guards, 12 civilians, none listed: 12 stationary
     const std::set<fr::Guid> movers {Repo(9999)};
     REQUIRE(StationaryHandles(pool, &movers).size() == 12);
@@ -1637,27 +1632,33 @@ TEST_CASE("stationary entries are never dropped: with nothing left they stay") {
     CHECK(alone.stationaryInPool == 12);
     CHECK(alone.stationaryKept == 12);
 
-    // Two still NPCs: the first two stationary slots (1 and 2) take them, the other ten stay.
-    const auto two = StillNpcs(2);
+    // Two unlisted civilians: rejected, so every stationary slot stays as it is.
+    const auto two = UnlistedCivilians(2);
     const auto plan = PlanAnyGuardCanonical(pool, two, 0.0, &movers);
-    const std::vector<fr::TargetSwap> expected {{1, 0, true, true}, {2, 1, true, true}};
-    CHECK(plan.swaps == expected);
-    CHECK(plan.stationaryReplaced == 2);
-    CHECK(plan.stationaryKept == 10);
+    CHECK(plan.swaps.empty());
+    CHECK(plan.rejected.at(fr::CandidateReject::Unlisted) == 2);
+    CHECK(plan.stationaryReplaced == 0);
+    CHECK(plan.stationaryKept == 12);
     CHECK(plan.drops.empty());
     CHECK(plan.length == 16);
 }
 
-TEST_CASE("excluded slots take still NPCs before stationary ones; the rest are dropped below five") {
+TEST_CASE("excluded slots take eligible actors before stationary ones; the rest are dropped below five") {
     // Pool(6): guards at 0 and 4, civilians 1, 2, 3, 5, none listed. Excluded: 0, 3, 5; stationary: 1, 2; other: 4.
+    // One listed mover and one unlisted civilian.
     const auto pool = Pool(6);
-    const std::set<fr::Guid> movers {Repo(9999)};
+    const std::set<fr::Guid> movers {Repo(1001)};
     const std::set<fr::Guid> excluded {*pool[0].repo, *pool[3].repo, *pool[5].repo};
-    const auto one = StillNpcs(1);
+    std::vector<fr::TargetCandidate> c {Candidate(1001)};
 
-    const auto plan = PlanAnyGuardCanonical(pool, one, 0.0, &movers, &excluded);
-    const std::vector<fr::TargetSwap> expected {{0, 0, true, true}};
+    for (const auto& unlisted : UnlistedCivilians(1))
+        c.push_back(unlisted);
+
+    // The mover takes the first excluded slot; the unlisted civilian takes none, so the other two are dropped.
+    const auto plan = PlanAnyGuardCanonical(pool, c, 0.0, &movers, &excluded);
+    const std::vector<fr::TargetSwap> expected {{0, 0, true}};
     CHECK(plan.swaps == expected);
+    CHECK(plan.verdicts[1] == fr::CandidateReject::Unlisted);
     CHECK(plan.excludedInPool == 3);
     CHECK(plan.excludedReplaced == 1);
     CHECK(plan.excludedDropped == 2);
@@ -1671,18 +1672,27 @@ TEST_CASE("excluded slots take still NPCs before stationary ones; the rest are d
     CHECK(plan.length == 4);
     CHECK(plan.length < fr::kMinTargetPoolLength);
 
-    const std::vector<uint64_t> written {2001, 2, 3, 5};
-    CHECK(Applied(pool, one, plan) == written);
+    const std::vector<uint64_t> written {1001, 2, 3, 5};
+    CHECK(Applied(pool, c, plan) == written);
 
     // Without the trim they stay, counted as kept.
-    const auto kept = PlanAnyGuardCanonical(pool, one, 0.0, &movers, &excluded, false);
+    const auto kept = PlanAnyGuardCanonical(pool, c, 0.0, &movers, &excluded, false);
     CHECK(kept.swaps == expected);
     CHECK(kept.excludedKept == 2);
     CHECK(kept.drops.empty());
     CHECK(kept.length == 6);
+
+    // Only the unlisted civilian: every excluded entry is dropped, none replaced; the stationary ones stay.
+    const auto unlisted = UnlistedCivilians(1);
+    const auto alone = PlanAnyGuardCanonical(pool, unlisted, 0.0, &movers, &excluded);
+    CHECK(alone.swaps.empty());
+    CHECK(alone.drops == std::vector<size_t> {0, 3, 5});
+    CHECK(alone.stationaryKept == 2);
+    const std::vector<uint64_t> trimmed {5, 2, 3};
+    CHECK(Applied(pool, unlisted, alone) == trimmed);
 }
 
-TEST_CASE("without a mover table: no stationary entry, no still NPC; excluded entries go when guards run out") {
+TEST_CASE("without a mover table: no stationary entry; excluded entries go when guards run out") {
     const auto pool = Pool(6);
     const std::set<fr::Guid> excluded {*pool[1].repo, *pool[2].repo};
     const std::vector<fr::TargetCandidate> c {Candidate(1001, kGuard), Candidate(2001, kCivilian)};
@@ -1691,8 +1701,7 @@ TEST_CASE("without a mover table: no stationary entry, no still NPC; excluded en
     const std::vector<fr::CandidateReject> verdicts {fr::CandidateReject::None, fr::CandidateReject::NotAMover};
     CHECK(plan.verdicts == verdicts);
     CHECK(plan.stationaryInPool == 0);
-    CHECK(plan.stillEligible == 0);
-    const std::vector<fr::TargetSwap> expected {{1, 0, true, false}};
+    const std::vector<fr::TargetSwap> expected {{1, 0, true}};
     CHECK(plan.swaps == expected);
     CHECK(plan.drops == std::vector<size_t> {2});
     const std::vector<fr::PoolMove> moves {{5, 2}};
@@ -1700,7 +1709,7 @@ TEST_CASE("without a mover table: no stationary entry, no still NPC; excluded en
     CHECK(plan.length == 5);
 }
 
-TEST_CASE("still NPCs: civilians of the pool's bricks the table does not list, after every other rule") {
+TEST_CASE("unlisted civilians: of the pool's bricks the table does not list, rejected after every other rule") {
     const auto pool = Pool(8);
     const std::set<fr::Guid> movers {Repo(1001)};
     const std::set<fr::Guid> excluded {Repo(1006)};
@@ -1725,43 +1734,42 @@ TEST_CASE("still NPCs: civilians of the pool's bricks the table does not list, a
     using R = fr::CandidateReject;
     const auto plan = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &movers, false, &excluded);
     const std::vector<R> expected {
-        R::None,     R::Still,     R::NotAMover, R::OtherBrick,   R::Crowd,
+        R::None,     R::Unlisted,  R::NotAMover, R::OtherBrick,   R::Crowd,
         R::Excluded, R::RoleActor, R::NotAMover, R::SharedRepoId, R::StartDisabled,
     };
     CHECK(plan.verdicts == expected);
     CHECK(plan.eligible == 1);
-    CHECK(plan.stillEligible == 1);
-    CHECK_FALSE(plan.rejected.contains(R::Still));
+    CHECK(plan.rejected.at(R::Unlisted) == 1);
     CHECK_FALSE(plan.rejected.contains(R::None));
-    // Every pool entry is stationary (none listed, guards too with any guard off): one mover, one still NPC.
+    // Every pool entry is stationary (none listed, guards too with any guard off): the one mover takes one.
     CHECK(plan.stationaryInPool == 8);
-    CHECK(plan.swaps.size() == 2);
-    CHECK(plan.stillSwaps == 1);
-    CHECK(plan.stationaryKept == 6);
+    REQUIRE(plan.swaps.size() == 1);
+    CHECK(plan.swaps[0].candidate == 0);
+    CHECK(plan.stationaryKept == 7);
 
-    // Without a table no civilian is a still NPC (nor a mover).
+    // Without a table no civilian is unlisted (nor a mover).
     const auto noTable = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, nullptr, false, &excluded);
     CHECK(noTable.verdicts[0] == R::NotAMover);
     CHECK(noTable.verdicts[1] == R::NotAMover);
-    CHECK(noTable.stillEligible == 0);
+    CHECK_FALSE(noTable.rejected.contains(R::Unlisted));
 
     // Any guard on: the unlisted guard is eligible.
     const auto anyGuard = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded);
     CHECK(anyGuard.verdicts[2] == R::None);
-    CHECK(anyGuard.verdicts[1] == R::Still);
+    CHECK(anyGuard.verdicts[1] == R::Unlisted);
 }
 
 TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns it") {
-    // Pool(12): excluded 1 and 4; stationary 2, 6, 10; one guard and one listed civilian; three still NPCs.
+    // Pool(12): excluded 1 and 4; stationary 2, 6, 10; one guard and one listed civilian; three unlisted civilians.
     const auto pool = Pool(12);
     const std::set<fr::Guid> excluded {*pool[1].repo, *pool[4].repo};
     const auto movers = Union(PoolMoversOf(pool), {Repo(1002)});
     std::vector<fr::TargetCandidate> c {Candidate(1001, kGuard), Candidate(1002)};
 
-    for (const auto& still : StillNpcs(3))
-        c.push_back(still);
+    for (const auto& unlisted : UnlistedCivilians(3))
+        c.push_back(unlisted);
 
-    auto order = Order({1, 4}, {2, 6, 10}, {0, 3, 5, 7, 8, 9, 11}, {0, 1}, {2, 3, 4});
+    auto order = Order({1, 4}, {2, 6, 10}, {0, 3, 5, 7, 8, 9, 11}, {0, 1});
     fr::ShuffleTargetOrder(99, kScene, order);
     auto expected = fr::AssignTargetSlots(order, 6).swaps;
     std::sort(expected.begin(), expected.end(),
@@ -1770,11 +1778,11 @@ TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns
     const auto plan = fr::PlanTargetSwaps(99, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded);
     CHECK(plan.wanted == 6);
     CHECK(plan.swaps == expected);
-    // Every excluded and stationary slot: the two eligible actors and three still NPCs, whatever the draw.
-    CHECK(plan.swaps.size() == 5);
-    CHECK(plan.stillSwaps == 3);
+    // The two eligible actors take the two excluded slots, whatever the draw; the stationary ones keep theirs.
+    CHECK(plan.swaps.size() == 2);
     CHECK(plan.excludedReplaced == 2);
-    CHECK(plan.stationaryReplaced == 3);
+    CHECK(plan.stationaryReplaced == 0);
+    CHECK(plan.stationaryKept == 3);
     CHECK(plan.drops.empty());
 
     // Deterministic, and independent of the candidates' order.
@@ -1840,7 +1848,7 @@ TEST_CASE("stationary rule: a pool like the full Bad Boy's swaps every eligible 
     const auto stationary = StationaryHandles(pool, &movers);
     REQUIRE(stationary.size() == 25);
 
-    // 25 wanted, 25 stationary, 15 eligible actors and no still NPC: all 15 go to stationary slots, 10 stay.
+    // 25 wanted, 25 stationary, 15 eligible actors: all 15 go to stationary slots, 10 stay.
     const auto plan = PlanAnyGuard(-291838821, pool, candidates, 0.489, &movers);
     CHECK(plan.stationaryInPool == 25);
     CHECK(plan.wanted == 25);

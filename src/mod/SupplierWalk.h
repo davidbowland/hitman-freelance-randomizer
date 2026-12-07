@@ -37,7 +37,7 @@
 class ProRepository;
 class StockSteer;
 class SupplierZone;
-class ZDynamicObject;
+class EventText;
 
 class SupplierWalk {
 public:
@@ -59,7 +59,7 @@ public:
     void Tick(double p_GameSeconds) noexcept;
 
     // Any thread.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
     // Any thread, from the ZEntityManager_ActivateEntity detour: an entity
     // activated under an option during play is that option's offer.
@@ -126,7 +126,7 @@ private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
     void SceneClear();
     void FrameTick(double p_GameSeconds);
-    void EventSent(const ZDynamicObject& p_Event);
+    void EventSent(const EventText& p_Event);
 
     void Arm(bool p_Mission, std::string_view p_Scene);
     void Forget();

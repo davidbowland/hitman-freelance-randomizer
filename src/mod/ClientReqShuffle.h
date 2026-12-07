@@ -92,7 +92,7 @@
 #include <string_view>
 #include <vector>
 
-class ZDynamicObject;
+class EventText;
 
 class ClientReqShuffle {
 public:
@@ -151,7 +151,7 @@ public:
     void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
 
     // From the sent-events hook: checks the first CpdSets after a write.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
     // Render thread, inside the overlay window: the "Next campaign
     // objectives" section (each campaign type's list before the pick, each

@@ -1022,6 +1022,32 @@ def fail_company(display, sca, problems):
              display, len(problems), sca.START_NPC_M, sca.START_TRESPASS_NPC_M, "\n  ".join(problems)))
 
 
+def freelancer_scene(spec, args, newest, names):
+    """(scene_audit.Scene of Freelancer's scene: spec.FREELANCER_SCENE with the source mission brick, [TEMP hashes not
+    read]); (None, []) for a spec without FREELANCER_SCENE."""
+    import scene_audit as sca  # scene_audit imports this module
+    if not getattr(spec, "FREELANCER_SCENE", None):
+        return None, []
+    fstart = [spec.FREELANCER_SCENE, src_mission(spec)[0]]
+    fb, unread = read_scene_bricks(args, newest, scene_closure(newest, names, fstart,
+                                                               closure_scenes_of(spec, args, newest)), fstart)
+    return sca.Scene(fb), unread
+
+
+def check_vehicles(spec, display, scene, names, ours, extents, audit, base=None, base_bricks=()):
+    """scene_audit.vehicle_check on a variant's whole scene: stops the build when a territory spot or clue, an act or
+    an NPC of ours (brick hashes; not the spec's DROP_LOCAL_TARGETS, which never spawn) or a start of the scene stands
+    inside a vehicle of any loaded brick, unless Freelancer's own scene (base, with base_bricks for ours) has it there
+    too. extents: model_extents'."""
+    import scene_audit as sca  # scene_audit imports this module
+    lines, problems = sca.vehicle_check(scene, names, set(ours), extents, base, set(base_bricks),
+                                        set(getattr(spec, "DROP_LOCAL_TARGETS", ())))
+    audit += lines
+    if problems:
+        fail("%s: %d places inside a vehicle (the vehicle check, scene_audit.vehicle_check: an NPC or a spot there "
+             "stands in the car; move the place clear of it):\n  %s" % (display, len(problems), "\n  ".join(problems)))
+
+
 def npc_prop_check(spec, args, newest, names, ours, vmesh, fmesh, audit, extra=()):
     """check_own_npcs' props: a function of NPC places [(description, position)] -> {description: [clash lines]}:
     scene_audit.audit's tests (a solid prop's origin within CLASH_M, a collision box or capsule that holds the
@@ -1034,16 +1060,12 @@ def npc_prop_check(spec, args, newest, names, ours, vmesh, fmesh, audit, extra=(
     if not getattr(spec, "FREELANCER_SCENE", None):
         fail("%s: no FREELANCER_SCENE (the contract's Freelancer scene, for the own-NPC check's prop test)" % spec.NAME)
     import scene_audit as sca  # scene_audit imports this module
-    fstart = [spec.FREELANCER_SCENE, src_mission(spec)[0]]
-    fb, funread = read_scene_bricks(args, newest, scene_closure(newest, names, fstart, closure_scenes_of(spec, args,
-                                                                                                         newest)),
-                                    fstart)
+    base, funread = freelancer_scene(spec, args, newest, names)
     scene, vunread = variant_scene(spec, args, newest, names, ours, extra)
     unread = sorted(set(funread) | set(vunread))
     if unread:
         audit.append("npcs: not read for the prop check (their entities are not checked; the same in both scenes): "
                      "%s" % ", ".join("%s (%016X)" % (gp_name(h), h) for h in unread))
-    base = sca.Scene(fb)
     content = sca.new_content(scene, base, names, set(ours))
     audit.append("npcs: %d entities %s's scene%s places that Freelancer's (%s) does not, against the NPCs' places" %
                  (len(content), spec.DISPLAY, " with %s" % ", ".join(gp_name(h) for h in extra) if extra else "",
@@ -1127,7 +1149,7 @@ def apply_property_overrides(spec, b, scene_brick, audit):
 
 
 def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blockers, sources, placement=None,
-                   scene_brick=None):
+                   scene_brick=None, move_placement=None):
     b = ovb
     vanilla_pin_deletes = copy.deepcopy(ovb.tblu["pinConnectionOverrideDeletes"])
     vanilla_scenes = list(ovb.scenes)
@@ -1176,7 +1198,7 @@ def build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blocker
         audit.append("override: %s -> %s: %s" % (slot, b.describe(b.index_of(new)), why))
 
     # Spots moved into a set-only map (the full Icon).
-    moved = apply_spot_moves(spec, b, base, placement, audit)
+    moved = apply_spot_moves(spec, b, base, move_placement or placement, audit)
 
     # Every spot a slot can spawn must be reachable; a safe's clues and guard and a mule's acts too.
     w = World(b.temp)
@@ -2356,12 +2378,12 @@ def check_crates(spec, b, meshes, audit):
     audit.append("crates: %d supply crates checked on %s and Freelancer's %s" % (n, vname, fname))
 
 
-def make_placement(spec, args, newest, base, reach, avoid=(), floor=()):
-    """The spec's placement judge: with its navmesh when the NAVP is in --navp (it must be the newest copy's size),
-    without (and a loud warning) otherwise. The playable island is that of the default start. avoid: more act
-    positions (layer_acts) that moved entities keep clear of; floor: litter positions (floor_refs) for the floor
-    height."""
-    h, name = spec.NAVMESH
+def make_placement(spec, args, newest, base, reach, avoid=(), floor=(), navmesh=None):
+    """The spec's placement judge: with its navmesh (navmesh, else spec.NAVMESH: (hash, name)) when the NAVP is in
+    --navp (it must be the newest copy's size), without (and a loud warning) otherwise. The playable island is that of
+    the default start. avoid: more act positions (layer_acts) that moved entities keep clear of; floor: litter
+    positions (floor_refs) for the floor height."""
+    h, name = navmesh or spec.NAVMESH
     if h not in newest or newest[h]["type"] != "NAVP":
         fail("%s's navmesh %016X (%s) is not a NAVP in a mounted package" % (spec.NAME, h, name))
     home = World(base.temp).pos(base.index_of(spec.DEFAULT_HERO_SPAWN))
@@ -2444,6 +2466,20 @@ def build_variant(spec, args, newest, every, names, out):
         floor, floor_line = floor_refs(spec, args, newest, base, names)
         crowd_audit.append(floor_line)
         placement = make_placement(spec, args, newest, base, reach, avoid, floor)
+    # A spec that judges nothing else on a navmesh (no NAVMESH) but moves a few spots (the full Landslide's mule start
+    # off a parked car) judges those moves alone on MOVES_NAVMESH, which must be read.
+    move_placement = placement
+    if placement is None and getattr(spec, "SPOT_MOVES", None):
+        if not getattr(spec, "MOVES_NAVMESH", None):
+            fail("%s: SPOT_MOVES without NAVMESH or MOVES_NAVMESH (the navmesh the moves are judged on)" % spec.NAME)
+        avoid, avoid_lines = layer_acts(spec, args, newest, names)
+        crowd_audit += avoid_lines
+        floor, floor_line = floor_refs(spec, args, newest, base, names)
+        crowd_audit.append(floor_line)
+        move_placement = make_placement(spec, args, newest, base, reach, avoid, floor, spec.MOVES_NAVMESH)
+        if not move_placement.checked:
+            fail("%s: its SPOT_MOVES need MOVES_NAVMESH %016X (%s) in a --navp folder" % ((spec.NAME,) +
+                                                                                      spec.MOVES_NAVMESH))
 
     def npc_ids(b):
         out = {}
@@ -2533,7 +2569,7 @@ def build_variant(spec, args, newest, every, names, out):
         return read_scenes[h]
 
     override = build_override(spec, ovb, base, reach, audit, spawn_bricks, deleted, blockers, sources, placement,
-                              scene_brick)
+                              scene_brick, move_placement)
     meshes = crate_meshes(spec, args, newest, placement)
     check_crates(spec, override, meshes, audit)
     own = own_npc_placement(spec, base, placement, meshes)
@@ -2562,6 +2598,9 @@ def build_variant(spec, args, newest, every, names, out):
                         getattr(spec, "START_COMPANY_ALLOWANCES", {}), audit)
     check_moved_in_scene(spec, company_scene, names, hashes[(spec.OVERRIDE_PATH, "TEMP")], placement, audit,
                          extents=model_extents(args, newest))
+    fscene, _ = freelancer_scene(spec, args, newest, names)
+    check_vehicles(spec, spec.DISPLAY, company_scene, names, ours, model_extents(args, newest), audit, fscene,
+                   [src_mission(spec)[0], src_override(spec)[0]])
     if getattr(spec, "KEYCARD_DOORS", None):
         doors = keycard_doors(spec, args, newest, override, parents, audit)
         if doors:
@@ -2850,6 +2889,11 @@ def build_layer(spec, args, newest, names):
         # the layer behind a safe, on a clue's table).
         check_moved_in_scene(base_spec, scene, names, built["override_rid"], built.get("placement"), audit,
                              "%s (with %s)" % (base_spec.DISPLAY, spec.DISPLAY), model_extents(args, newest))
+        # The vehicle check with the layer's bricks in the scene (a car of the layer parked on one of our places).
+        fscene, _ = freelancer_scene(base_spec, args, newest, names)
+        check_vehicles(base_spec, "%s (with %s)" % (base_spec.DISPLAY, spec.DISPLAY), scene, names, ours,
+                       model_extents(args, newest), audit, fscene,
+                       [src_mission(base_spec)[0], src_override(base_spec)[0]])
     entry = {"name": spec.NAME, "display": spec.DISPLAY, "scene": spec.SCENE_PATH, "sceneRid": "%016X" % spec.SCENE,
              "partition": list(partition(spec)), "layerOf": spec.LAYER_OF, "layerBricks": layer_bricks,
              "swapBricks": [base_spec.MISSION_PATH] + [b["path"] for b in layer_bricks],
@@ -3081,6 +3125,12 @@ def build_fix(spec, args, newest, every, names, out):
                                                                                  len(mesh.areas)))
             audit += ["check " + line for line in lines]
             problems += found
+            # The vehicle check: Freelancer's override brick (its spots, mules' acts, suppliers) and every start
+            # against the option's vehicles and the scene's; what Freelancer's own scene has is a line.
+            lines, found = sca.vehicle_check(scene, names, {spec.OVERRIDE[0]}, extents, freelancer,
+                                             {spec.OVERRIDE[0]})
+            audit += ["check %s: %s" % (label, line) for line in lines]
+            problems += ["%s: %s" % (label, line) for line in found]
             lines, found, used = sca.start_company_check(scene, names, (), company_allow, "%s: " % label, unused=False,
                                                         base=freelancer)
             audit += lines

@@ -38,7 +38,7 @@
 #include <vector>
 
 class ZActor;
-class ZDynamicObject;
+class EventText;
 struct STypeID;
 
 class RolesProbe {
@@ -64,7 +64,7 @@ public:
     void Tick(double p_GameSeconds) noexcept;
 
     // Any thread, from the OnEventSent detour: Pacify events only.
-    void OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept;
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
 private:
     // A ZActor reached by the walk.
@@ -102,7 +102,7 @@ private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
     void SceneClear();
     void FrameTick(double p_GameSeconds);
-    void EventSent(const ZDynamicObject& p_Event);
+    void EventSent(const EventText& p_Event);
 
     void Begin(ZEntitySceneContext* p_Context, const char* p_Stage);
     void EnsureBegun(ZEntitySceneContext* p_Context, const char* p_Stage);

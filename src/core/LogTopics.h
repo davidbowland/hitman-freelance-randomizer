@@ -4,8 +4,9 @@
 // to one topic, and the topic's setting (SettingGroup::Logs, "Advanced:
 // Logs") turns its lines on or off. src/mod writes such a line with
 // LogTo(fr::LogTopic::..., ...) (common/ModLog.h); the essential lines (the
-// mod loading, the settings it read, errors, the load fault recorder) use Log
-// and are always written.
+// mod loading, the settings it read, errors, the load fault recorder, and the
+// target watch's few "target picks (game):", "target pool (mod):" and
+// "target down" lines, mod/TargetWatch.h) use Log and are always written.
 //
 // Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one
 // per feature a player can name (a settings group or two), holding the

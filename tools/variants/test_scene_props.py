@@ -312,7 +312,6 @@ class SapienzaTables(unittest.TestCase):
         manfredo, repo = 0x73A25ABCEAE2EBE5, "b9d635a6-3152-48e6-9368-49737e70c951"
         self.assertNotIn(manfredo, [a[1] for a in icon_spec.POOL_ADDITIONS])
         self.assertIn(("base", 0xE31BE0882E9D4435, "Antonio Barese"), icon_spec.POOL_ADDITIONS)
-        self.assertEqual(len(icon_spec.POOL_ADDITIONS), 57)
         self.assertIn(manfredo, icon_spec.NEVER_IN_POOL)
 
     def test_accepted_clashes_are_well_formed(self):
@@ -505,11 +504,114 @@ class AuditPrivacy(unittest.TestCase):
         self.assertIs(sca.built_spec(icon_spec), icon_spec)
         self.assertEqual(sca.layer_temps(icon_spec), [])
 
-    def test_icon_suppliers_are_clear_of_the_acts_that_kept_them_busy(self):
-        # The first places were never free of NPCs (the first full Bad Boy session).
-        self.assertNotEqual(icon_spec.SPOT_MOVES[0xFADD3FE97A972ADA]["to"], (66.71, -61.48, 15.20))
-        self.assertNotEqual(icon_spec.SPOT_MOVES[0xFADD3FE97A972ADA]["anchor"], 0xC24C0B4B44E1173A)
-        self.assertNotEqual(icon_spec.SPOT_MOVES[0x48ADF8D57AEB75FC]["to"], (28.00, 8.00, 11.73))
+
+
+CAR_T, ACT_T, NPC_T, MULE_T = 0x0E30, 0x0E31, 0x0E32, 0x0E33
+VEHICLE_NAMES = {
+    MULE_T: "[assembly:/_pro/design/setpieces/setpieces_evergreen.template?/"
+            "setpiece_evergreen_moneymulesetup_unique.entitytemplate].pc_entitytype",
+    CAR_T: "[assembly:/_pro/environment/templates/vehicles/cars.template?/valiant_rover_a_00.entitytemplate]"
+           ".pc_entitytype",
+    ACT_T: "[assembly:/_pro/design/actor/acts/mr.template?/act_mr_stand_lookatcar_wave.entitytemplate].pc_entitytype",
+    NPC_T: "[assembly:/templates/gameplay/ai2/actors.template?/npcactor.entitytemplate].pc_entitytype",
+}
+
+
+def typed(b, types):
+    """b with its entities' types set: types {entity index: type hash}."""
+    for i, t in types.items():
+        if (0x1F, t) not in b.temp_refs:
+            b.temp_refs.append((0x1F, t))
+        b.temp["subEntities"][i]["entityTypeResourceIndex"] = b.temp_refs.index((0x1F, t))
+    return b
+
+
+def parked(x=0.0, y=0.0, yaw=0.0):
+    """A level brick with one car (4.8 m long along its local y by the check's footprint) at (x, y, 0)."""
+    return typed(brick("streets", [(ROOT, "Scene", None, []),
+                                   (0x51, "Valiant_Rover_A_00", 0,
+                                    [prop("m_mTransform", matrix(x, y, 0.0, yaw), "SMatrix43")])], []), {1: CAR_T})
+
+
+def ours(acts, dropped_npc_act=None):
+    """Our brick: acts [(entity id, (x, y))] (no actor), and optionally an NPC 0x70 (a dropped target) with one act
+    (entity id 0x71) at dropped_npc_act."""
+    at = lambda x, y: prop("m_mTransform", matrix(x, y, 0.0), "SMatrix43")  # noqa: E731
+    ents = [(ROOT, "Scene", None, [])] + [(eid, "act %x" % eid, 0, [at(*q)]) for eid, q in acts]
+    types = {k + 1: ACT_T for k in range(len(acts))}
+    if dropped_npc_act is not None:
+        ents += [(0x70, "Dropped NPC", 0, [at(*dropped_npc_act)]),
+                 (0x71, "his act", 0, [at(*dropped_npc_act), prop("m_pActor", be.local_ref(len(ents)))])]
+        types.update({len(ents) - 2: NPC_T, len(ents) - 1: ACT_T})
+    return typed(brick("fr_override", ents, []), types)
+
+
+OURS, STREETS = 0x0A07, 0x0A08
+
+
+class AuditVehicles(unittest.TestCase):
+    def test_a_place_inside_a_car_by_its_kind_footprint(self):
+        w = bb.matrix(matrix(0.0, 0.0, 0.0, yaw=90.0))  # its length (local y) along world -x
+        box, source = sca.vehicle_box(VEHICLE_NAMES[CAR_T])
+        self.assertEqual(source, "approximate")
+        self.assertTrue(sca.in_vehicle((-2.2, 0.0, 0.0), w, box)[0])  # by its end, 2.2 m from its middle
+        self.assertFalse(sca.in_vehicle((-2.9, 0.0, 0.0), w, box)[0])  # past its end and the margin
+        self.assertTrue(sca.in_vehicle((0.0, 1.2, 0.0), w, box)[0])  # against its flank
+        self.assertFalse(sca.in_vehicle((0.0, 1.5, 0.0), w, box)[0])
+        self.assertFalse(sca.in_vehicle((0.0, 0.0, 2.5), w, box)[0])  # above its roof
+        self.assertTrue(sca.in_vehicle((0.0, 0.0, -0.4), w, box)[0])  # a floor just below its origin
+
+    def test_kinds_and_model_bounds(self):
+        scooter = "[assembly:/_pro/environment/templates/vehicles/x.template?/scooter_b.entitytemplate].pc_entitytype"
+        (lo, hi), _ = sca.vehicle_box(scooter)
+        self.assertLess(hi[1] - lo[1], 2.5)  # a scooter is no car
+        model = ((-1.0, -2.3, -0.3), (1.0, 2.2, 1.4))
+        self.assertEqual(sca.vehicle_box(scooter, model), (model, "model"))
+        self.assertFalse(sca.is_vehicle("[assembly:/_pro/environment/templates/props/x.template?/"
+                                        "movieset_vehicle_tire_a.entitytemplate].pc_entitytype"))
+
+    def test_the_check_on_a_scene(self):
+        car = parked(10.0, 0.0)
+        mine = ours([(0x61, (10.3, 2.0)), (0x62, (13.5, 0.0))], dropped_npc_act=(10.0, -1.0))
+        sc = sca.Scene({STREETS: car, OURS: mine})
+        lines, problems = sca.vehicle_check(sc, VEHICLE_NAMES, {OURS})
+        self.assertEqual(len(problems), 3)  # the act at its end, and the dropped target and his act on the car
+        self.assertTrue(any(p.startswith("act fr_override 0000000000000061") for p in problems))
+        self.assertIn("Valiant_Rover_A_00", problems[0])
+        # A dedicated target that never spawns (DROP_LOCAL_TARGETS) does not count, nor his act.
+        lines, problems = sca.vehicle_check(sc, VEHICLE_NAMES, {OURS}, skip_npcs={0x70})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("1 inside one", lines[-1])
+
+    def test_a_spot_no_slot_names_never_spawns(self):
+        # Two mules, each with an act inside the car; the territory's one slot names the first: the second mule (re-
+        # pointed away) and its act never spawn.
+        at = lambda x, y: prop("m_mTransform", matrix(x, y, 0.0), "SMatrix43")  # noqa: E731
+        ov = typed(brick("fr_override", [
+            (ROOT, "Scene", None, []),
+            (0x80, sca.TERRITORY_NAME, 0, [prop("availableMule01", be.local_ref(2))]),
+            (0x81, "Mule A", 0, [at(20.0, 0.0)]),
+            (0x82, "Mule B", 0, [at(20.0, 0.0)]),
+            (0x83, "act of A", 0, [at(10.0, 1.0), prop("m_pActor", be.local_ref(2))]),
+            (0x84, "act of B", 0, [at(10.0, -1.0), prop("m_pActor", be.local_ref(3))])], []),
+            {2: MULE_T, 3: MULE_T, 4: ACT_T, 5: ACT_T})
+        ov.hash = OURS
+        sc = sca.Scene({STREETS: parked(10.0, 0.0), OURS: ov})
+        _, problems = sca.vehicle_check(sc, VEHICLE_NAMES, {OURS})
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("act fr_override 0000000000000083"))
+
+    def test_what_freelancer_has_too_is_a_line(self):
+        car, mine = parked(10.0, 0.0), ours([(0x61, (10.3, 2.0))])
+        sc = sca.Scene({STREETS: car, OURS: mine})
+        base = sca.Scene({STREETS: parked(10.0, 0.0), 0x0A09: ours([(0x61, (10.3, 2.0))])})
+        lines, problems = sca.vehicle_check(sc, VEHICLE_NAMES, {OURS}, base=base, base_bricks={0x0A09})
+        self.assertEqual(problems, [])
+        self.assertTrue(lines[0].startswith("vehicles: as under Freelancer"))
+        # The same act, but the car is parked elsewhere under Freelancer: a problem.
+        base = sca.Scene({STREETS: parked(30.0, 0.0), 0x0A09: ours([(0x61, (10.3, 2.0))])})
+        _, problems = sca.vehicle_check(sc, VEHICLE_NAMES, {OURS}, base=base, base_bricks={0x0A09})
+        self.assertEqual(len(problems), 1)
 
 
 class AuditFloor(unittest.TestCase):

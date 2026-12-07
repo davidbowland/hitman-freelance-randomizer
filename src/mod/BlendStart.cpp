@@ -2,6 +2,7 @@
 // step follows the guard pattern in Guard.h.
 
 #include "BlendStart.h"
+#include "EventText.h"
 
 #include "../core/Collections.h" // fr::EntityRefSize
 #include "../core/Loadout.h"     // HeroStateBit, kHgsInSequence, kHgsMvDisguiseSafeZone
@@ -1790,14 +1791,14 @@ void BlendStart::SetVisibilityConditions() {
     }
 }
 
-void BlendStart::OnEventSent(uint32_t p_EventIndex, const ZDynamicObject& p_Event) noexcept {
+void BlendStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "sent event", [&] {
-        std::string s_Json;
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (ReadDynamicObjectJson(p_Event, &s_Json))
+        if (!s_Json)
             return;
 
-        const std::string_view s_Text = s_Json;
+        const std::string_view s_Text = *s_Json;
 
         if (fr::JsonEventName(s_Text) != "HeroSpawn_Location")
             return;

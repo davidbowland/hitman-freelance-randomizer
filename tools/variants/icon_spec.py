@@ -27,7 +27,8 @@ place); the delivery-man supplier (an upstairs room the navmesh does not reach) 
 same upstairs) goes. Without the NAVP, the nominal places of the design are used as they are, each checked to be
 within a few meters of an act of The Icon, and the build says loudly that the navmesh check did not run. Either way
 no spot or start may be inside a collision box or pathfinder obstacle of mission_copperhead or blockedoff_mansion,
-and every spawnable entity must be within build_bricks.REACH_M of The Icon's acts. build_bricks.py prints that audit
+no spot, act, NPC or start of the scene inside a vehicle of any loaded brick (scene_audit.vehicle_check), and every
+spawnable entity must be within build_bricks.REACH_M of The Icon's acts. build_bricks.py prints that audit
 (--audit).
 
 Design: from vanilla IOI data only.
@@ -86,16 +87,17 @@ POOL_BRICKS = {"streets_night": STREETS_NIGHT[0]}
 
 SPAWN_TARGETS = 0x98CA7BAED06A1211  # Helper_Evergreen_Spawn_Targets: m_aActors keeps its 59 slots
 
-# The brick's own 21 dedicated targets: these 2 have every act within 5 m of an act of The Icon (Rosita Masi 3-5 m,
-# Massimo Dugo 0-3 m), on its navmesh and clear of its props (build_bricks.check_own_npcs), and keep their slot (39,
-# 45); the other 19 have acts 17-161 m from every Icon act (the mansion, the lab, the harbor, the church, the old town)
-# or, Gregorio Fricano (slot 50, now Cupido Genovesi's), an act in the canteen kitchen on a folding table of The
-# Icon's, and leave the pool, staying in the brick, disabled.
-KEEP_LOCAL_TARGETS = [
-    0xA0A21A86D45CA1D1,  # Rosita Masi
-    0x578582BDCD3C4407,  # Massimo Dugo
-]
+# The brick's own 21 dedicated targets all leave the pool, staying in the brick, disabled: they are townspeople, and
+# The Icon's set is not their town. 19 have acts 17-161 m from every Icon act (the mansion, the lab, the harbor, the
+# church, the old town) or, Gregorio Fricano, an act in the canteen kitchen on a folding table of The Icon's. Rosita
+# Masi (slot 39) and Massimo Dugo (slot 45) have every act within 5 m of an Icon act and on its navmesh, but their
+# acts are the town's: Rosita Masi sits on a bench the movie set does not have, on the stage, where the set's
+# fire-breathing robot burned her to death when the game picked her (2026-12-06). Their slots take two of The Icon's
+# own people (POOL_ADDITIONS).
+KEEP_LOCAL_TARGETS = []
 DROP_LOCAL_TARGETS = [
+    0xA0A21A86D45CA1D1,  # Rosita Masi: a town bench on the movie set's stage
+    0x578582BDCD3C4407,  # Massimo Dugo
     0xFD6E378953306ABA,  # Tristano Fiorini
     0x3CCC05C0250A9972,  # Efrem Paolini
     0x753E250C0D7CE218,  # Paulo Coletta, mansion guard
@@ -122,7 +124,7 @@ DROP_LOCAL_TARGETS = [
 # which The Icon does not load).
 KEEP_SCENE_TARGETS = []
 
-# The 57 NPCs of mission_copperhead that take the other slots, in slot order (the comment is how each was picked),
+# The 59 NPCs of mission_copperhead that take every slot, in slot order (the comment is how each was picked),
 # re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good and 9 other
 # movers from 2 recordings, and its rows tagged badboy, 3 recordings of the full Bad Boy, which shares this pool):
 # - the 22 movers of either section that mission_copperhead has: 9 good movers and 2 more of the Bad Boy rows (Achille
@@ -132,7 +134,16 @@ KEEP_SCENE_TARGETS = []
 # - 16 guards of The Icon's sentry posts that the table does not list (Berto Russo and Eustorgio Onio left out:
 #   their outfit is the figurine reveal of the action-doll storyboard scene; Manfredo Esposito's slot, below, holds
 #   Antonio Barese);
-# - 18 of the earlier picks that the census found stationary, the ones that moved most in any recording first.
+# - 18 of the earlier picks that the census found stationary, the ones that moved most in any recording first;
+# - in the dedicated targets' slots (39 and 45, Rosita Masi's and Massimo Dugo's until 2026-12-06), two people far
+#   from the stage: Enrico Nucci (slot 39; a local on the Q&A square, (76.4, -63.0, 16.6), whose one act is
+#   act_mr_sit_sleeping 1 m from his start, so he barely moves; 47 m from the fire-breathing robot's walk corridor,
+#   (43.02, -29.44) to (37.76, -17.55), and its flames reach about 5 m past it) and Quinzio Ricci (slot 45; movie crew,
+#   on the canteen terrace (75.8, -35.2, 16.6); 7 m traveled in every census). Sebastiano Lombardi (movie crew, by the
+#   green screen at (51.4, -21.3)), who held slot 39 first (he moved in every census, 37 to 110 m), is out: his acts
+#   come within 6.3 m of the robot's corridor (an act at (47.35, -23.66)) and his recorded range within about 4.5 m.
+#   Virginio Ricci, who moved in every census too (8 to 53 m), is left out: he starts on the stage's south edge (41.7,
+#   -36.3), among its fire effects, where Rosita Masi burned.
 # The night street crowd's seven, picked before any recording, are gone: mission_copperhead deletes their group
 # (npc_ambient_streets_night's Ambient_Streets_Night 346478b9b787d4bf), so they never load (no census saw one). Left
 # out besides: Adam Nilsson, Derek Archambault, Francesco Palerma, Brunilde Genovesi, Ileana Fiorentini and Christian
@@ -181,11 +192,13 @@ POOL_ADDITIONS = [
     ("base", 0x89E7BE391E6BC3B0, "Tarquinio Colombo"),  # guard
     ("base", 0xFDEB78897FBE3534, "Vinicio Greece"),  # guard
     ("base", 0xA71C3481D1549A70, "Virgilio Pagnotto"),  # guard
+    ("base", 0xD06FF63C3E63B2E7, "Enrico Nucci"),  # in Rosita Masi's slot (39): on the Q&A square, far from the stage
     ("base", 0x6C5747E093E1C20D, "Abramo Endrizzi"),  # stationary
     ("base", 0x3A6FC0211DBD27A0, "Basilio Genovesi"),  # stationary
     ("base", 0xF6FBFB23E3E31767, "Camillo Lettiere"),  # stationary
     ("base", 0x643D521CB80A66F6, "Alfredo Napolitano"),  # stationary
     ("base", 0x21C0D8667C488E31, "Daniele Angelo"),  # stationary
+    ("base", 0xF6D8D03CBD926618, "Quinzio Ricci"),  # in Massimo Dugo's slot (45): moved in every census
     ("base", 0x40BB0649A28FE2DE, "Azeglio Mancini"),  # stationary
     ("base", 0x677515B52A9F2550, "Vincenza Lombardi"),  # stationary
     ("base", 0x6CB58C64CEF78BD4, "Tabita Costa"),  # stationary
@@ -247,9 +260,10 @@ REACH_EXCEPTIONS = {
 
 # Kept as they are (already inside the set): Safe08 0f267931bf1e8322 (town hall top floor, 73, -24, 26) with its
 # clues, guard and guard acts, Stash01 039d7058a2fd4843 (town hall office, 70, -19, 26), Stash03 c28246124b27b84a
-# (canteen roof), Stash13 49461e39c9eb2d3a (glass store), Stash14 9509f27c773be8a1 (north street), Mule02
-# a2934d7ce8135e3c and Mule06 31620c5d0d9f9e80. (Stash02 f4bfbc679e57741e, the toilet, was kept too until the clash
-# audit found it inside a blocker: SPOT_MOVES has it now.) The navmesh check passes all of them, the town
+# (canteen roof), Stash13 49461e39c9eb2d3a (glass store), Stash14 9509f27c773be8a1 (north street) and Mule06
+# 31620c5d0d9f9e80. (Stash02 f4bfbc679e57741e, the toilet, was kept too until the clash audit found it inside a
+# blocker, and Mule02 a2934d7ce8135e3c until the vehicle check found its first act inside a parked SUV: SPOT_MOVES has
+# them now.) The navmesh check passes all of them, the town
 # hall's top floor (z 26) included (unused fallbacks of the design: Safe08 to (78.0, -29.0, 21.4) and Stash01 to
 # (73.5, -33.0, 21.4) in the Mayor's office). Supplier02 48adf8d57aeb75fc (the delivery man, upstairs at 16, 15, 17)
 # was to stay, but The Icon's navmesh has no floor within 9 m of it (the upstairs rooms above the SFX street are not
@@ -517,6 +531,30 @@ SPOT_MOVES = {
             why="availableMule04 act act_mr_crouch_inspect_0cm, by an Icon act_mr_stand_clipboard"),
     0xB49FA56336150245: dict(kind="act", to=(17.11, -7.94, 13.51), anchor=0x67EFE433D69F9E88,
             why="availableMule04 act act_mr_sit_phone_text_lean_forward, by an Icon act_mr_stand_inspect_100cm"),
+    # availableMule02: Setpiece_Evergreen_MoneyMuleSetup_Unique_01 a2934d7ce8135e3c (Gianmario Mule), inside the set and
+    # kept until its first act, Act_MR_Stand_LookAtCar_Wave 94c4a5e67d676818 (44.91, -56.26, 12.82), was found inside
+    # mission_copperhead's parked SUV Valiant_Rover_A_00 4242080ec28f2b5b (46.37, -54.70), 2.1 m from its middle along
+    # its length (the vehicle check, scene_audit.vehicle_check; an NPC was seen standing inside an SUV in game,
+    # 2026-12-06). That act moves about 1 m past the SUV's end (taking the SUV as 4.8 m long, the check's footprint for
+    # a car), still by it. The SUV is cut out of The Icon's navmesh (none under its footprint), so the mule walks around
+    # it. An act can only move with its mule (build_bricks.apply_spot_moves), so the mule and its other two acts are
+    # listed. Its second act, act_mr_stand_think_100cm, stood on the stage at (47.69, -21.25), 7.6 m from the fire-
+    # breathing robot's walk corridor ((43.02, -29.44) to (37.76, -17.55); its flames reach about 5 m past it): it moves
+    # off the stage to the street between the mule's first act and its third, 26 m from the corridor (11 m from the
+    # first act, 30 m from the third; its vanilla place was 38 m from the third), so the walk runs start, SUV, that
+    # street, the canteen terrace. The third act keeps its vanilla place (the placement steps it off the Icon act on
+    # it).
+    0xA2934D7CE8135E3C: dict(kind="mule", to=(42.72, -61.15, 12.82), anchor=0xE4E8A94DD9D55A8A,
+            why="availableMule02's start, at its vanilla place (listed so its first act can move)"),
+    0x94C4A5E67D676818: dict(kind="act", to=(43.96, -57.10, 12.82), anchor=0x52C633D4B9225469,
+            why="availableMule02 act act_mr_stand_lookatcar_wave, 3.4 m behind the middle of mission_copperhead's "
+                "Valiant_Rover_A_00 (at (44.91, -56.26) it stood inside that SUV), by an Icon act_mr_stand_confused"),
+    0x70A3B5047DEDAEAE: dict(kind="act", to=(54.40, -52.80, 12.82), anchor=0xDF9D24C756DB6249,
+            why="availableMule02 act act_mr_stand_think_100cm, off the stage (its vanilla place (47.69, -21.25) is "
+                "7.6 m from the robot's corridor) to the street on its walk, by an Icon act_mr_stand_inspect_front"),
+    0xBEE71BBB40983EBE: dict(kind="act", to=(81.38, -38.54, 16.60), anchor=0xD2B63BD0A56E3BA5,
+            why="availableMule02 act act_mr_stand_look_up, its vanilla place (the placement steps it off the Icon "
+                "act_mr_stand_look_up there)"),
     # availableMule05: Setpiece_Evergreen_MoneyMuleSetup_Unique_07 56d0c7a495270ef9 (Gianmario Mule) -> north street a
     0x56D0C7A495270EF9: dict(kind="mule", to=(60.23, 38.58, 9.45), anchor=0x2A129BDAB689DF47,
             why="availableMule05's start, at its first act"),

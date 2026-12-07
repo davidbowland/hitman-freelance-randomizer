@@ -2,6 +2,7 @@
 // raw engine read follows the guard pattern in Guard.h.
 
 #include "MeetingWatch.h"
+#include "EventText.h"
 
 #include "ActorReads.h"
 #include "EngineText.h"
@@ -387,17 +388,17 @@ void MeetingWatch::OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, bool p_In
     });
 }
 
-void MeetingWatch::OnEventSent(const ZDynamicObject& p_Event) noexcept {
+void MeetingWatch::OnEventSent(const EventText& p_Event) noexcept {
     if (!m_EventsOn.load(std::memory_order_acquire))
         return;
 
     Contained(kTag, "event", [&] {
-        std::string s_Json;
+        const std::optional<std::string_view> s_Json = p_Event.Json();
 
-        if (ReadDynamicObjectJson(p_Event, &s_Json))
+        if (!s_Json)
             return;
 
-        const std::string_view s_Name = fr::JsonEventName(s_Json);
+        const std::string_view s_Name = fr::JsonEventName(*s_Json);
 
         // The fallback's facts: the meeting started, the leader's escape, a burner phone picked up.
         if (s_Name == fr::kMeetingStartedEvent)
@@ -407,7 +408,7 @@ void MeetingWatch::OnEventSent(const ZDynamicObject& p_Event) noexcept {
         m_Escape.store(static_cast<uint8_t>(fr::LeaderEscapeAfter(s_Escape, s_Name)), std::memory_order_relaxed);
 
         if (s_Name == "ItemPickedUp") {
-            const std::optional<std::string_view> s_Item = fr::JsonStringField(s_Json, "ItemName");
+            const std::optional<std::string_view> s_Item = fr::JsonStringField(*s_Json, "ItemName");
 
             if (s_Item && fr::IsBurnerPhoneItemName(*s_Item))
                 m_BurnerPickups.fetch_add(1, std::memory_order_relaxed);
