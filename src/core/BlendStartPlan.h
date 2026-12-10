@@ -9,12 +9,15 @@
 // - DecideBlendStart rolls them with fr::DialHash from the campaign seed, the scene and the requested entrance, so
 //   a restart repeats the result. Nothing is kept for the session. Under Even starting locations the mod picks the
 //   start itself, uniformly over the N vanilla starts (VanillaStartsOf) and, with Start blended in on, the M spots.
-// - On an appended map variant's load (a full one replaces the map and is skipped: BlendStartVariantSkip), only the
-//   vanilla starts open under it count (VariantVanillaStarts: not sealed, not deleted, found in the loaded bricks; a
-//   closed requested one is dropped too), and only the spots its rows in BlendVariantSpots.inc allow (M 0 for an
-//   option with no rows, such as the Reflection). Even: 1/(open N + allowed M) each; Chance: the chance over the
-//   allowed spots. ChooseVanillaCarrier then finds a picked vanilla start's spawn: by its id when that spawn answers
-//   the picked or the requested entrance, else by the picked entrance.
+// - On an appended map variant's load (a full one replaces the map and is skipped, BlendStartVariantSkip, unless it
+//   has a start table of its own, see below), only the vanilla starts open under it count (VariantVanillaStarts: not
+//   sealed, not deleted, found in the loaded bricks; a closed requested one is dropped too), and only the spots its
+//   rows in BlendVariantSpots.inc allow (M 0 for an option with no rows, such as the Reflection). Even: 1/(open N +
+//   allowed M) each; Chance: the chance over the allowed spots. ChooseVanillaCarrier then finds a picked vanilla
+//   start's spawn: by its id when that spawn answers the picked or the requested entrance, else by the picked entrance.
+// - The full Patient Zero has a start table of its own (VanillaStartsOf with its option), no blend spots (M 0, none was
+//   audited there), and the map's own start blends to restore (VariantStartBlendsOf). Even: 1/N over its open starts.
+//   Even off: DecideClosedStart keeps an open requested start and spreads a closed one evenly over the open ones.
 // - After the pick: BlendBriefcaseVeto (a spot without the animated entry cannot take a briefcase), and the undo
 //   plan the mod restores from when a pre-spawn write fails (BlendUndoPlan).
 
@@ -74,8 +77,14 @@ struct VanillaStart {
     std::string_view note;     // its verdict in existing-starts.md ("IN POOL (seen 8)")
 };
 
-// A map's vanilla starts, in table order; empty: no rows (unknown maps are gated off).
-std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey);
+// The loaded variant's option as the start fix and KnownSealedSpawns name it: an appended variant's option as it is, a
+// full variant's key with " (full version)" ("patientzero (full version)", as mod/Variants.cpp arms them).
+std::string VariantOptionName(std::string_view option, bool full);
+
+// A map's vanilla starts, in table order; empty: no rows (unknown maps are gated off). option: the loaded variant
+// (VariantOptionName); a full variant with a start table of its own (Patient Zero) gives that table instead, every
+// other option the map's.
+std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey, std::string_view option = {});
 
 // N, the number of VanillaStartsOf(sceneKey); empty: no rows.
 std::optional<uint32_t> BlendStartPoolSize(std::string_view sceneKey);
@@ -104,14 +113,14 @@ enum class VanillaDropWhy : uint8_t {
 const char* VanillaDropWhyText(VanillaDropWhy why);
 
 struct VanillaDrop {
-    size_t start; // index into VanillaStartsOf(sceneKey)
+    size_t start; // index into VanillaStartsOf(sceneKey, option)
     VanillaDropWhy why;
 };
 
-// The vanilla starts open under an appended map variant.
+// The vanilla starts open under an appended map variant, or a full one with a start table of its own.
 struct VariantVanillaPool {
     std::string option;
-    std::vector<size_t> open;         // indices into VanillaStartsOf(sceneKey), in table order
+    std::vector<size_t> open;         // indices into VanillaStartsOf(sceneKey, option), in table order
     std::vector<VanillaDrop> dropped; // the others, in table order
 };
 
@@ -126,12 +135,30 @@ VariantVanillaPool VariantVanillaStarts(std::string_view sceneKey, std::string_v
                                         std::span<const VariantDeletedStart> deleted = VariantDeletedStarts());
 
 // "HeroSpawn_Kashmirian (sealed), HeroSpawn_Restaurant (deleted by the variant)"; empty when none was dropped.
-std::string VanillaDropsText(std::string_view sceneKey, std::span<const VanillaDrop> dropped);
+// option: the pool's (VariantVanillaPool::option).
+std::string VanillaDropsText(std::string_view sceneKey, std::span<const VanillaDrop> dropped,
+                             std::string_view option = {});
 
 // Whether a map-variant load gets no Starting locations pick (empty: it goes on). option: the loaded variant (empty:
-// none, go on); full: a full version, which replaces the map (always skipped). An appended variant goes on in every
-// mode, over its open vanilla starts and its allowed spots (BlendVariantSpots).
+// none, go on), as AppliedVariant has it (a full one's key); full: a full version, which replaces the map: skipped
+// unless it has a start table of its own. An appended variant goes on in every mode, over its open vanilla starts and
+// its allowed spots (BlendVariantSpots).
 std::optional<std::string> BlendStartVariantSkip(std::string_view option, bool full);
+
+// --- the map's own start blends a variant breaks ----------------------------------------------------------------
+
+// A start the map itself blends 47 in at, whose trigger the variant deletes while the setpiece stays: the mod signals
+// the setpiece as the map would (BlendStart::ArmOwnBlend), whenever 47 gets that start.
+struct VariantStartBlend {
+    std::string_view option; // VariantOptionName's
+    uint64_t spawn;          // the herospawn instance's entity id
+    std::string_view start;  // the spawn's name, for the log
+    uint64_t setpiece;       // the setpiece's entity id
+    std::string_view name;   // the setpiece's name (its entry inputs: BlendSpotEntry)
+};
+
+// The option's rows, in table order; empty for most.
+std::vector<VariantStartBlend> VariantStartBlendsOf(std::string_view option);
 
 // --- the blend spots on map variants (BlendVariantSpots.inc) ---------------------------------------------------
 
@@ -260,16 +287,24 @@ struct BlendStartDecision {
 //   k - M. Each of the N + M starts gets exactly 1/(N+M); M may be 0.
 // - EvenNoBlend: the same roll picks vanilla start floor(u * N), 1/N each.
 // The same seed, scene and entrance always give the same result, so a restart repeats it.
-// variant: on an appended map variant's load, the vanilla starts open under it (VariantVanillaStarts), and eligible
-// is the spots allowed under it (EligibleBlendSpots with the option). With the same rolls: Even picks uniformly over
-// the allowed spots then the open starts (1/(open N + M) each); EvenNoBlend over the open starts; Chance blends at
-// one of the allowed spots (none when M is 0). vanilla indexes VanillaStartsOf(key) as always. The odds line names
-// the option and the counts. Null: no variant (as before).
+// variant: on an appended map variant's load (or a full one's with a start table of its own, eligible then 0), the
+// vanilla starts open under it (VariantVanillaStarts), and eligible is the spots allowed under it (EligibleBlendSpots
+// with the option). With the same rolls: Even picks uniformly over the allowed spots then the open starts
+// (1/(open N + M) each); EvenNoBlend over the open starts; Chance blends at one of the allowed spots (none when M is
+// 0). vanilla indexes VanillaStartsOf(key, variant.option). The odds line names the option and the counts. Null:
+// no variant (as before).
 // A showdown (BlendSpotsBarred) counts as M 0 whatever eligible says: Chance gives no blend start ("showdown", no
 // roll), Even picks among the (open) vanilla starts alone, 1/N each.
 BlendStartDecision DecideBlendStart(const std::optional<SeedResolution>& seed, std::string_view scene,
                                     const Guid& entrance, size_t eligible, const BlendStartSettings& settings,
                                     const VariantVanillaPool* variant = nullptr);
+
+// With Even starting locations off, on a full variant with a start table of its own. variant: its open starts
+// (VariantVanillaStarts). The requested start, when it is one of them, is kept: no pick, no roll. Any other (closed
+// under the variant, or not in its table) goes to one of the open starts, 1/N each, by EvenNoBlend's roll, so a restart
+// repeats it. vanilla stays empty with no usable seed or no open start: the start fix's pick stands.
+BlendStartDecision DecideClosedStart(const std::optional<SeedResolution>& seed, std::string_view scene,
+                                     const Guid& entrance, const VariantVanillaPool& variant);
 
 // After the pick: "the spot can't take a briefcase" when the picked spot cannot take the animated entry
 // (animatedForwarded: BlendSpotEntry's animated pin is null) and a briefcase is expected or unknown. Empty otherwise.

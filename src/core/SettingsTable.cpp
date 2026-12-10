@@ -622,8 +622,10 @@ const std::array kTable = {
         "as extra starting locations with about the same chance too: on a map with 4 starting locations and 4 such "
         "spots, half the missions start 47 blended in at one of the spots, and maps with many spots, such as "
         "Mumbai, start blended in most of the time. Blend start chance is then ignored. The campaign decides in "
-        "advance, so restarting a mission keeps the same start. Not with a map variant that replaces the map. "
-        "With another map variant, only the starting locations and spots it leaves usable count "
+        "advance, so restarting a mission keeps the same start. Of the map variants that replace the map, only "
+        "Patient Zero takes part, with its own starting locations and no spots. Even with this off, "
+        "a mission that asks for a starting location Patient Zero closes gets one of its open ones, evenly. With "
+        "another map variant, only the starting locations and spots it leaves usable count "
         "(no spots with the Reflection). Showdowns use only Freelancer's starting locations, never the spots.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.evenStartingLocations)},
     SettingInfo {"blend_starts", G::Starts, "Start blended in",

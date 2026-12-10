@@ -968,7 +968,7 @@ const fr::Guid kDartmoorDefault = Id("0aec817c-738e-4381-bbd4-a13b5d1c6730");
 
 // The names of the open starts.
 std::vector<std::string> OpenNames(std::string_view key, const fr::VariantVanillaPool& pool) {
-    const auto starts = fr::VanillaStartsOf(key);
+    const auto starts = fr::VanillaStartsOf(key, pool.option);
     std::vector<std::string> names;
     for (const size_t i : pool.open)
         names.emplace_back(starts.at(i).name);
@@ -977,7 +977,7 @@ std::vector<std::string> OpenNames(std::string_view key, const fr::VariantVanill
 
 std::optional<fr::VanillaDropWhy> DropOf(std::string_view key, const fr::VariantVanillaPool& pool,
                                          std::string_view name) {
-    const auto starts = fr::VanillaStartsOf(key);
+    const auto starts = fr::VanillaStartsOf(key, pool.option);
     for (const fr::VanillaDrop& drop : pool.dropped) {
         if (starts.at(drop.start).name == name)
             return drop.why;
@@ -1081,9 +1081,136 @@ TEST_CASE("blend start plan: which map-variant loads get a Starting locations pi
     CHECK_FALSE(fr::BlendStartVariantSkip("snow_festival", false));
     CHECK_FALSE(fr::BlendStartVariantSkip("illusions_of_grandeur", false));
 
-    // A full version replaces the map: always skipped.
+    // A full version replaces the map: skipped, unless it has a start table of its own.
     CHECK(fr::BlendStartVariantSkip("reflection", true) == "map variant reflection (replaces the map)");
     CHECK(fr::BlendStartVariantSkip("landslide", true) == "map variant landslide (replaces the map)");
+    CHECK_FALSE(fr::BlendStartVariantSkip("patientzero", true));
+
+    for (const fr::FullVariant* full : fr::FullVariants()) {
+        if (full->key != "patientzero")
+            CHECK_MESSAGE(fr::BlendStartVariantSkip(full->key, true), full->key);
+    }
+}
+
+TEST_CASE("blend start plan: the full Patient Zero's own starts") {
+    constexpr int32_t kSeeds = 21000;
+    const std::string option = fr::VariantOptionName("patientzero", true);
+    const auto starts = fr::VanillaStartsOf("snowcrane", option);
+    const auto pool = fr::VariantVanillaStarts("snowcrane", option);
+    const std::vector<std::string> good {"HeroSpawn_Spa", "HeroSpawn_PatientRoom", "HeroSpawn_Restaurant",
+                                         "HeroSpawn_Flu"};
+    const fr::Guid ninja = Id("0e7dd303-c9bb-42cc-aca0-70499931d098");  // closed, not in the table
+    const fr::Guid morgue = Id("bdc80464-31dd-440d-ad79-2767b923a0a4"); // closed, in the table
+    const auto names = [&](const std::map<size_t, size_t>& perStart) {
+        std::set<std::string> out;
+        for (const auto& [start, count] : perStart)
+            out.emplace(starts.at(start).name);
+        return out;
+    };
+    const std::set<std::string> goodSet(good.begin(), good.end());
+
+    SUBCASE("open: the four good ones; the morgue is sealed; the normal map and other variants keep the map's table") {
+        CHECK(OpenNames("snowcrane", pool) == good);
+        CHECK(DropOf("snowcrane", pool, "HeroSpawn_Morgue") == fr::VanillaDropWhy::Sealed);
+        CHECK(fr::VanillaDropsText("snowcrane", pool.dropped, option) == "HeroSpawn_Morgue (sealed)");
+
+        const auto hasFlu = [](const std::vector<fr::VanillaStart>& rows) {
+            return std::any_of(rows.begin(), rows.end(),
+                               [](const fr::VanillaStart& s) { return s.name == "HeroSpawn_Flu"; });
+        };
+        CHECK_FALSE(hasFlu(fr::VanillaStartsOf("snowcrane")));
+        CHECK_FALSE(hasFlu(fr::VanillaStartsOf("snowcrane", "the_surgeons")));
+        CHECK(fr::VanillaStartsOf("mongoose", option).empty());
+    }
+
+    SUBCASE("Even on: 1/4 each over the good starts, whatever was requested, the same pick on a restart") {
+        for (const fr::Guid& requested : {ninja, morgue, kSpa}) {
+            std::map<size_t, size_t> perStart;
+            for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+                const auto d = fr::DecideBlendStart(Seed(seed), kHokkaidoMild, requested, 0, EvenNoBlend(), &pool);
+                REQUIRE(d.vanilla);
+                CHECK_FALSE(d.blend);
+                ++perStart[*d.vanilla];
+            }
+            CHECK(names(perStart) == goodSet);
+            for (const auto& [start, count] : perStart)
+                CHECK(std::abs(static_cast<double>(count) / kSeeds - 0.25) <= 0.015);
+        }
+    }
+
+    SUBCASE("Even off: an open requested start is kept, seed or no seed") {
+        for (const size_t i : pool.open) {
+            const fr::Guid requested = Id(std::string(starts[i].entrance).c_str());
+            for (int32_t seed = 1; seed <= 50; ++seed) {
+                const auto d = fr::DecideClosedStart(Seed(seed), kHokkaidoMild, requested, pool);
+                CHECK_FALSE(d.vanilla);
+                CHECK_FALSE(d.roll);
+                CHECK_FALSE(d.blend);
+            }
+            CHECK_FALSE(fr::DecideClosedStart(std::nullopt, kHokkaidoMild, requested, pool).vanilla);
+        }
+    }
+
+    SUBCASE("Even off: a closed requested start spreads evenly over the good ones, the same one on a restart") {
+        for (const fr::Guid& requested : {ninja, morgue}) {
+            std::map<size_t, size_t> perStart;
+            for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+                const auto d = fr::DecideClosedStart(Seed(seed), kHokkaidoMild, requested, pool);
+                REQUIRE(d.vanilla);
+                CHECK_FALSE(d.blend);
+                CHECK(d.vanilla == fr::DecideClosedStart(Seed(seed), kHokkaidoMild, requested, pool).vanilla);
+                ++perStart[*d.vanilla];
+            }
+            CHECK(names(perStart) == goodSet);
+            for (const auto& [start, count] : perStart)
+                CHECK(std::abs(static_cast<double>(count) / kSeeds - 0.25) <= 0.015);
+        }
+    }
+
+    SUBCASE("Even off: a good start missing from the bricks is never picked, and is closed when requested") {
+        Found found(starts.size());
+        found[0] = false; // HeroSpawn_Spa
+        const auto three = fr::VariantVanillaStarts("snowcrane", option, found.Span());
+        REQUIRE(three.open.size() == 3);
+        CHECK(DropOf("snowcrane", three, "HeroSpawn_Spa") == fr::VanillaDropWhy::NotFound);
+        std::map<size_t, size_t> perStart;
+        for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+            const auto d = fr::DecideClosedStart(Seed(seed), kHokkaidoMild, kSpa, three);
+            REQUIRE(d.vanilla);
+            ++perStart[*d.vanilla];
+        }
+        CHECK(perStart.size() == 3);
+        CHECK(perStart.count(0) == 0);
+        for (const auto& [start, count] : perStart)
+            CHECK(std::abs(static_cast<double>(count) / kSeeds - 1.0 / 3.0) <= 0.015);
+    }
+
+    SUBCASE("Even off: no pick for a closed start with no usable seed, or with nothing open") {
+        CHECK_FALSE(fr::DecideClosedStart(std::nullopt, kHokkaidoMild, ninja, pool).vanilla);
+        const Found none(starts.size(), false);
+        const auto empty = fr::VariantVanillaStarts("snowcrane", option, none.Span());
+        CHECK(empty.open.empty());
+        CHECK_FALSE(fr::DecideClosedStart(Seed(5), kHokkaidoMild, ninja, empty).vanilla);
+    }
+
+    SUBCASE("the start blends to restore: each at a start of the table, with the no-animation entry") {
+        const auto blends = fr::VariantStartBlendsOf(option);
+        std::set<std::string> at;
+        for (const fr::VariantStartBlend& blend : blends) {
+            CHECK_MESSAGE(
+                std::any_of(starts.begin(), starts.end(),
+                            [&](const fr::VanillaStart& s) { return s.spawn == blend.spawn && s.name == blend.start; }),
+                blend.start);
+            const auto pins = fr::BlendSpotEntry(blend.name);
+            REQUIRE(pins);
+            CHECK(std::string(fr::BlendSpotEntryPin(*pins, fr::BlendEntry::NoAnim)) == "EnterSafeZoneNoAnim");
+            at.emplace(blend.start);
+        }
+        CHECK(at == std::set<std::string> {"HeroSpawn_Morgue", "HeroSpawn_Spa"});
+        CHECK(fr::VariantStartBlendsOf("").empty());
+        CHECK(fr::VariantStartBlendsOf("the_surgeons").empty());
+        CHECK(fr::VariantStartBlendsOf(fr::VariantOptionName("landslide", true)).empty());
+    }
 }
 
 TEST_CASE("blend start plan: even picks on a map variant") {

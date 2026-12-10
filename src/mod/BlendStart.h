@@ -9,7 +9,7 @@
 // never the safehouse or another mode), after the map variant's start fix,
 // the requested entrance is read first, then the gates in order: the mode
 // (fr::BlendStartModeOf; off: none), not a full map variant (one that replaces
-// the map: fr::BlendStartVariantSkip), a start pool row
+// the map: fr::BlendStartVariantSkip; Patient Zero, below, goes on), a start pool row
 // (fr::BlendStartPoolSize), the entrance read,
 // not one of Freelancer's own override blend starts
 // (fr::IsFreelancerOwnBlendEntrance), the eligible spots found
@@ -31,6 +31,15 @@
 // writes are read back and undone on any failure. Under Even, Freelancer's
 // own override blend start is one of the N; only a spot picked on its load
 // gives way to it.
+//
+// The full Patient Zero has a start table of its own (fr::VanillaStartsOf with its option) and no blend spots. Even:
+// uniform over its open starts. Even off: an open requested start stays, and a closed one, which the start fix moved to
+// the variant's default, goes to one of the open starts evenly (fr::DecideClosedStart). It also deletes what blends 47
+// in at two of Hokkaido's starts, the spa chair and the morgue table (fr::VariantStartBlendsOf), so when 47 gets one of
+// them (ArmOwnBlend: whatever the settings, under the spawn probe too), the setpiece is signaled as below from step 3
+// on, with the spawn left where it is; he counts as there once he stands within fr::kBlendOwnStartReachMeters of it.
+// The signal is the setpiece's own EnterSafeZoneNoAnim, not SetTrue on the map's bool that sends it: the clock knows
+// that one, sends it once, and skips it when a visibility condition already entered.
 //
 // The blend start probe (probe_blend_start, "Start at each blend spot in turn", off by
 // default) is a debug override of all that: every Freelancer mission takes
@@ -209,6 +218,12 @@ private:
     void ArrangeSpawnProbe(const TArray<SBrickAllocationInfo>& p_Bricks, const std::string& p_Loaded,
                            const std::optional<fr::Guid>& p_Requested, const std::string& p_RequestedText,
                            const AppliedVariant& p_Variant);
+    // After Arrange: when the start 47 gets is one the map blends him in at and the loaded variant breaks that blend
+    // (fr::VariantStartBlendsOf), arms the entry there. Whatever the settings, the spawn probe's loads included.
+    void ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVariant& p_Variant);
+    // Starts the clock and the watches for m_Path's entry on the setpiece. p_IntroDirectors: a third-tier carrier's.
+    void ArmEntry(ZEntityType** p_Setpiece, std::vector<ZEntityType**> p_Watch, bool p_ThirdTier,
+                  std::vector<ZEntityType**> p_IntroDirectors, const std::string& p_Requested);
     // The spawn probe's check after fr::kStartCheckPlaySeconds of play.
     void StepSpawnProbe(double p_GameSeconds);
     // The feature's line once play starts (not in probe mode), once per load.
@@ -239,6 +254,7 @@ private:
     // This load (game thread).
     bool m_Armed = false;
     bool m_Probe = false;         // this load is the probe's (else the feature's)
+    bool m_OwnStart = false;      // the blend is the start's own (ArmOwnBlend): nothing was moved
     bool m_OutcomeLogged = false; // the feature's outcome line was written
     std::string m_Spot;           // the spot, for the log ("<scene label> <spot name> <id>")
     std::string m_OutcomeTag;     // "<scene label>: <spot name> <id>", the feature's outcome line

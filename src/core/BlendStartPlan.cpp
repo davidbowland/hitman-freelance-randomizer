@@ -19,6 +19,52 @@ constexpr VanillaStart kVanillaStarts[] = {
 #include "BlendStartPools.inc"
 };
 
+// The full Patient Zero (VariantOptionName's name for it).
+constexpr std::string_view kPatientZeroOption = "patientzero (full version)";
+
+// The start tables of the full variants that have one. Patient Zero: the starts found good in a walk of all ten in play
+// (2026-12-10); its other ones are in KnownSealedSpawns. mission_flu's own default start is HeroSpawn_Flu, by the
+// helipad. HeroSpawn_Morgue is in the table but sealed (HeroStart.cpp): without its blend 47 is stuck in the table, so
+// it opens (its sealed row deleted) only once its restored blend (kVariantStartBlends) is seen to work in game.
+struct VariantOwnStart {
+    std::string_view option;
+    VanillaStart start;
+};
+
+constexpr VariantOwnStart kVariantOwnStarts[] = {
+    {kPatientZeroOption,
+     {"snowcrane", "Hokkaido", "85ef518f-0e94-4e5e-9fd2-66fb84d2d0bb", 0x11c4c56c3a255baf, "HeroSpawn_Spa",
+      "walked 2026-12-10"}},
+    {kPatientZeroOption,
+     {"snowcrane", "Hokkaido", "a786fc74-b379-41f4-a4ac-ce970ee88b2c", 0x31385350009ab916, "HeroSpawn_PatientRoom",
+      "walked 2026-12-10 (the bed's setpiece is deleted: no blend)"}},
+    {kPatientZeroOption,
+     {"snowcrane", "Hokkaido", "be6045fd-26ab-4a3b-a6ce-b1ccdf405d09", 0x5901c4eb74132892, "HeroSpawn_Restaurant",
+      "walked 2026-12-10"}},
+    {kPatientZeroOption,
+     {"snowcrane", "Hokkaido", "faf13436-43ec-4d49-9d6f-decf29011642", 0x896c372a50983183, "HeroSpawn_Flu",
+      "walked 2026-12-10 (the variant's default)"}},
+    {kPatientZeroOption,
+     {"snowcrane", "Hokkaido", "bdc80464-31dd-440d-ad79-2767b923a0a4", 0x07c7453eb5e842fa, "HeroSpawn_Morgue",
+      "sealed until its blend is tested"}},
+};
+
+// Patient Zero's mission_flu deletes agencymarkup_snowcrane's SnowCrane_StartingPoints: each start's director and the
+// bool it set (HMStartsAsPatient, ...), which set a bool in location.brick whose OnTrue signals the setpiece's
+// EnterSafeZoneNoAnim (VBB_HMStartedAsPatient 7b44256e19cf0d07, VBB_StartedAsSuit_Morgue 10b1b1df068c3bef). The
+// setpieces are in location.brick, untouched. The patient room's bed (7128489be44daa9c) is in the deleted group.
+constexpr VariantStartBlend kVariantStartBlends[] = {
+    {kPatientZeroOption, 0x11c4c56c3a255baf, "HeroSpawn_Spa", 0xc6509a41998be697,
+     "Setpiece_Hokkaido_Hips_Sit_SpaChair"},
+    {kPatientZeroOption, 0x07c7453eb5e842fa, "HeroSpawn_Morgue", 0xf4c2949693da0b9d,
+     "Setpiece_Hips_Lie_Morgue_Table_A_00"},
+};
+
+bool HasOwnStarts(std::string_view option) {
+    return std::any_of(std::begin(kVariantOwnStarts), std::end(kVariantOwnStarts),
+                       [&](const VariantOwnStart& own) { return own.option == option; });
+}
+
 // A spot found bad in game: one line each, {scene key, setpiece id, why (date, what was seen)}. Adding an
 // entry means bumping N, the array's size (a std::array, so the list can be empty).
 constexpr std::array<BlendSpotSkip, 24> kBlendSpotSkips {{
@@ -153,8 +199,21 @@ BlendStartMode BlendStartModeOf(const BlendStartSettings& s) {
     return s.even ? BlendStartMode::Even : BlendStartMode::Chance;
 }
 
-std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey) {
+std::string VariantOptionName(std::string_view option, bool full) {
+    return std::string(option) + (full ? " (full version)" : "");
+}
+
+std::vector<VanillaStart> VanillaStartsOf(std::string_view sceneKey, std::string_view option) {
     std::vector<VanillaStart> out;
+
+    if (HasOwnStarts(option)) {
+        for (const VariantOwnStart& own : kVariantOwnStarts) {
+            if (own.option == option && own.start.sceneKey == sceneKey)
+                out.push_back(own.start);
+        }
+
+        return out;
+    }
 
     for (const VanillaStart& start : kVanillaStarts) {
         if (start.sceneKey == sceneKey)
@@ -192,7 +251,7 @@ VariantVanillaPool VariantVanillaStarts(std::string_view sceneKey, std::string_v
                                         std::span<const VariantDeletedStart> deleted) {
     VariantVanillaPool pool;
     pool.option = std::string(option);
-    const std::vector<VanillaStart> starts = VanillaStartsOf(sceneKey);
+    const std::vector<VanillaStart> starts = VanillaStartsOf(sceneKey, option);
 
     for (size_t i = 0; i < starts.size(); ++i) {
         const VanillaStart& start = starts[i];
@@ -213,8 +272,8 @@ VariantVanillaPool VariantVanillaStarts(std::string_view sceneKey, std::string_v
     return pool;
 }
 
-std::string VanillaDropsText(std::string_view sceneKey, std::span<const VanillaDrop> dropped) {
-    const std::vector<VanillaStart> starts = VanillaStartsOf(sceneKey);
+std::string VanillaDropsText(std::string_view sceneKey, std::span<const VanillaDrop> dropped, std::string_view option) {
+    const std::vector<VanillaStart> starts = VanillaStartsOf(sceneKey, option);
     std::string text;
 
     for (const VanillaDrop& drop : dropped) {
@@ -231,10 +290,17 @@ std::string VanillaDropsText(std::string_view sceneKey, std::span<const VanillaD
 }
 
 std::optional<std::string> BlendStartVariantSkip(std::string_view option, bool full) {
-    if (option.empty() || !full)
+    if (option.empty() || !full || HasOwnStarts(VariantOptionName(option, full)))
         return std::nullopt;
 
     return "map variant " + std::string(option) + " (replaces the map)";
+}
+
+std::vector<VariantStartBlend> VariantStartBlendsOf(std::string_view option) {
+    std::vector<VariantStartBlend> out;
+    std::copy_if(std::begin(kVariantStartBlends), std::end(kVariantStartBlends), std::back_inserter(out),
+                 [&](const VariantStartBlend& row) { return row.option == option; });
+    return out;
 }
 
 std::span<const BlendVariantSpot> BlendVariantSpots() {
@@ -450,7 +516,7 @@ void PickByChance(BlendStartDecision& decision, const SeedResolution& seed, std:
     decision.spot = std::min(k, eligible - 1);
 }
 
-// DecideBlendStart on an appended map variant's load, with the usual rolls: Even picks uniformly over the m allowed
+// DecideBlendStart on a map variant's load, with the usual rolls: Even picks uniformly over the m allowed
 // spots then the open vanilla starts, EvenNoBlend over the open starts, Chance blends at one of the allowed spots.
 BlendStartDecision DecideOnVariant(const std::optional<SeedResolution>& seed, std::string_view scene,
                                    const Guid& entrance, size_t m, const BlendStartSettings& settings,
@@ -526,7 +592,7 @@ BlendStartDecision DecideOnVariant(const std::optional<SeedResolution>& seed, st
                       "%zu/(%zu+%zu) = %s (Even starting locations under %s: N %zu open of the start table's %u, M "
                       "%zu allowed)",
                       spots, n, spots, Percent(static_cast<double>(spots) / static_cast<double>(total)).c_str(), option,
-                      n, static_cast<unsigned>(*BlendStartPoolSize(BlendSceneKey(scene))), spots);
+                      n, static_cast<unsigned>(VanillaStartsOf(BlendSceneKey(scene), variant.option).size()), spots);
 
     decision.odds = {static_cast<double>(spots) / static_cast<double>(total), text};
 
@@ -633,6 +699,32 @@ BlendStartDecision DecideBlendStart(const std::optional<SeedResolution>& seed, s
     }
 
     PickByChance(decision, *seed, scene, key, eligible);
+    return decision;
+}
+
+BlendStartDecision DecideClosedStart(const std::optional<SeedResolution>& seed, std::string_view scene,
+                                     const Guid& entrance, const VariantVanillaPool& variant) {
+    const std::vector<VanillaStart> starts = VanillaStartsOf(BlendSceneKey(scene), variant.option);
+
+    for (const size_t i : variant.open) {
+        if (ParseGuid(starts[i].entrance) != entrance)
+            continue;
+
+        BlendStartDecision kept;
+        kept.odds.why = "Even starting locations off: an open requested start is kept";
+        kept.why = "the requested start " + std::string(starts[i].name) + " is open under " + variant.option;
+        return kept;
+    }
+
+    // The same roll and pick as Even starting locations alone.
+    BlendStartDecision decision = DecideOnVariant(seed, scene, entrance, 0, {true, false, 0.0}, variant);
+
+    if (!variant.open.empty()) {
+        const std::string n = std::to_string(variant.open.size());
+        decision.odds.why = "Even starting locations off, but the requested start is closed under " + variant.option +
+                            ": even over its " + n + " open starts, 1/" + n + " each";
+    }
+
     return decision;
 }
 
