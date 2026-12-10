@@ -186,6 +186,13 @@ static_assert(kPinForceEject == 0x6CCA4B4C);
 // SequenceDirector Stop).
 inline constexpr uint32_t kPinStop = Hash::Crc32("Stop");
 static_assert(kPinStop == 0x1964B988);
+// evergreen_setup's charge for a non-target's death (core/DeathCharge.h): the dead actor, and what ActorData tells.
+inline constexpr uint32_t kPinActor = Hash::Crc32("Actor");
+static_assert(kPinActor == 0x85B479FD);
+inline constexpr uint32_t kPinDeathContext = Hash::Crc32("DeathContext");
+static_assert(kPinDeathContext == 0x49DB559F);
+inline constexpr uint32_t kPinKillClass = Hash::Crc32("KillClass");
+static_assert(kPinKillClass == 0xACE21AD2);
 // A HIPS setpiece instance's visibility conditions (core/BlendStart.h, BlendVisibilityProperties): the
 // setpiece helper's ValueBool_OtherConditions_Visible / _Usable m_aValues, or a wrapper's own alias.
 inline constexpr uint32_t kPropConditionsVisible = Hash::Crc32("m_aValuesconditionsvisible");

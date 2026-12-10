@@ -925,6 +925,11 @@ const std::array kTable = {
     SettingInfo {"payout_jackpot_bonus", G::Money, "Jackpot bonus",
         "Merces a jackpot adds to the objective's payout (in steps of 50).",
         T::Number, "5000", 0, 10000, 50, false, {}, "payouts", {}, {}, FR_GET(c.payoutScale.jackpotBonus)},
+    SettingInfo {"waive_death_penalty", G::Money, "Skip the penalty for deaths you didn't cause",
+        "The game takes 50 merces when a bystander dies (1,000 for a suspect), even when you had nothing to do with "
+        "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
+        "still cost merces, and so do deaths in a crowd.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.waiveDeathPenalty)},
 
     // --- Objectives & money: Loot money ---------------------------------------------------------------------------
     SettingInfo {"loot_amounts", G::Loot, "Random loot money",
@@ -1004,7 +1009,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMapVariants)},
     SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
         "Writes the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule "
-        "and vault to the log file, for troubleshooting.",
+        "and vault, and whether each bystander's death costs merces, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney)},
     SettingInfo {"log_prestige_cards", G::Logs, "Log: prestige card picks",
         "Writes the prestige cards the laptop offers and how they were drawn to the log file, for troubleshooting.",

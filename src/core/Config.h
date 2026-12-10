@@ -60,6 +60,8 @@ struct Config {
     // payout_sigma 0.5 and payout_lean -0.1; also what invalid ini values fall
     // back to.
     PayoutScaleConfig payoutScale {0.5, 0.5, 2.5, -0.1};
+    // waive_death_penalty (DeathCharge.h): a non-target's death the game says 47 did not cause takes no Merces.
+    bool waiveDeathPenalty = true;
     // log_safe_spots, log only: where each safe can
     // appear in a Freelancer mission, which one the game picked, and a map
     // variant's entities near each (SafeSpots.h).

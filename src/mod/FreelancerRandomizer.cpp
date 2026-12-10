@@ -1425,6 +1425,10 @@ void FreelancerRandomizer::LoadPayoutConfig() {
             fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus);
     }
 
+    m_Config.waiveDeathPenalty = LoadBool("waive_death_penalty", true);
+    m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
+    Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
+
     const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_Config.payouts);
 
     Log("config: payouts {}, payout_sigma {}, payout_lean {}, payout_min {}, payout_max {}, payout_jackpot_chance {}, "
@@ -2251,6 +2255,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_Investigations.OnLoadingStage(stage, th, m_SceneSeed);
     m_Prestige.OnLoadingStage(stage, th);
     m_Meeting.OnLoadingStage(stage, th);
+    m_DeathPenalty.OnLoadingStage(stage, th);
     m_RolesProbe.OnLoadingStage(stage, th);
     // After the target pool: reads the pool it left.
     m_TargetWatch.OnLoadingStage(stage, th);
@@ -2296,6 +2301,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_Investigations.OnSceneClear();
         m_Prestige.OnSceneClear(m_Loadout.LiveOptinObjective());
         m_Meeting.OnSceneClear();
+        m_DeathPenalty.OnSceneClear();
         m_RolesProbe.OnSceneClear();
         m_TargetWatch.OnSceneClear();
         m_Effective.Reset(); // its readers go with the scene

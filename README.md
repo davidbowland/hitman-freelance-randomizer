@@ -64,6 +64,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, crates, couriers, and New York's vault
+- No penalty for deaths you didn't cause
 
 ### Miscellaneous
 

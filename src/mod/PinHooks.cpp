@@ -87,6 +87,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
     if (m_Variants.ExitPinsOn() && m_Variants.OnExitPin(entity, pinId, data))
         return HookResult<bool>(HookAction::Return(), false);
 
+    // waive_death_penalty: the charge for a death 47 did not cause (DeathPenalty.h).
+    if (m_DeathPenalty.PinsOn() && m_DeathPenalty.OnOutputPin(entity, pinId, data))
+        return HookResult<bool>(HookAction::Return(), false);
+
     // The safehouse hand-out route (RandomLoadout.h): after a menu exit, the hand-out's PollTrue is sent on as
     // PollFalse, so 47's saved items reach him.
     if (m_Loadout.RoutePinsOn() && m_Loadout.OnRoutePin(entity, pinId))
