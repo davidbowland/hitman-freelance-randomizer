@@ -38,9 +38,10 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
     // Patient Zero's are from a walk of all its starts in play (2026-12-10),
     // for wider reasons: 47 is soon seen in an area that is off limits on the
     // normal map too (the cliff top, and the kitchen and sleeping quarters,
-    // which are disguise starts); the variant deletes the start's intro (the
-    // morgue) or its parent entity (the operating theater); or it is a disguise
-    // start that makes no sense in the suit, though not dangerous (the garden).
+    // which are disguise starts), or getting up from the morgue table; the
+    // variant deletes the start's parent entity (the operating theater); or it
+    // is a disguise start that makes no sense in the suit, though not dangerous
+    // (the garden).
     static const std::array<SealedSpawn, 14> s_Spawns {{
         {"garden_show", 0x44bc69efb5aa958dull, "Start Evergreen_AlexaBalcony",
          "the Garden Show closes the mansion (override_bridge)"},
@@ -69,8 +70,7 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
          "Patient Zero has two guards (Yasuaki Inagaki, Oliver Drablos) and a handyman stop about 1 m from the spawn, "
          "on a cliff top in a trespassing area (Zone_Outside_Cliffs)"},
         {"patientzero (full version)", 0x07c7453eb5e842faull, "HeroSpawn_Morgue",
-         "Patient Zero deletes the start intro that lays 47 on the morgue table (SnowCrane_StartingPoints), so he "
-         "stands inside the table and can't move"},
+         "an NPC stands looking at the morgue table 47 lies on, so he can't get up without being noticed"},
         {"patientzero (full version)", 0x6b2cbf6c68a5bb35ull, "HeroSpawn_Kitchen",
          "a chef-disguise start: in his suit 47 trespasses among the chefs and is seen at once"},
         {"patientzero (full version)", 0x7b38d3ef77d58fbeull, "HeroSpawn_Sleeping_Quarters",

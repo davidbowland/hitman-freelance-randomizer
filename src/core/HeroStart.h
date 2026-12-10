@@ -49,11 +49,10 @@
 //
 // The full Patient Zero closes six of Hokkaido's nine Freelancer starts:
 // HeroSpawn_Ninja, HeroSpawn_Kitchen and HeroSpawn_Sleeping_Quarters, where 47
-// is soon seen trespassing; HeroSpawn_Morgue, stuck in the morgue table without
-// the start blend the variant breaks (the mod restores it, BlendStartPlan.h's
-// VariantStartBlendsOf, but only the spawn probe goes there until it is
-// tested); HeroSpawn_OperatingTheater, at the map's origin without the parent
-// entity it deletes; and HeroSpawn_Garden, a disguise's start that makes no sense in the suit.
+// is soon seen trespassing; HeroSpawn_Morgue, where an NPC looking at the table
+// notices him getting up; HeroSpawn_OperatingTheater, at the map's origin
+// without the parent entity it deletes; and HeroSpawn_Garden, a disguise's start
+// that makes no sense in the suit.
 //
 // A closed (sealed) spawn
 // (KnownSealedSpawns, by the option and the spawn instance's entity id) never

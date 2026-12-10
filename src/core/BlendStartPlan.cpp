@@ -24,8 +24,7 @@ constexpr std::string_view kPatientZeroOption = "patientzero (full version)";
 
 // The start tables of the full variants that have one. Patient Zero: the starts found good in a walk of all ten in play
 // (2026-12-10); its other ones are in KnownSealedSpawns. mission_flu's own default start is HeroSpawn_Flu, by the
-// helipad. HeroSpawn_Morgue is in the table but sealed (HeroStart.cpp): without its blend 47 is stuck in the table, so
-// it opens (its sealed row deleted) only once its restored blend (kVariantStartBlends) is seen to work in game.
+// helipad. HeroSpawn_Morgue is in the table but sealed (HeroStart.cpp says why).
 struct VariantOwnStart {
     std::string_view option;
     VanillaStart start;
@@ -46,13 +45,14 @@ constexpr VariantOwnStart kVariantOwnStarts[] = {
       "walked 2026-12-10 (the variant's default)"}},
     {kPatientZeroOption,
      {"snowcrane", "Hokkaido", "bdc80464-31dd-440d-ad79-2767b923a0a4", 0x07c7453eb5e842fa, "HeroSpawn_Morgue",
-      "sealed until its blend is tested"}},
+      "walked 2026-12-10: sealed"}},
 };
 
 // Patient Zero's mission_flu deletes agencymarkup_snowcrane's SnowCrane_StartingPoints: each start's director and the
 // bool it set (HMStartsAsPatient, ...), which set a bool in location.brick whose OnTrue signals the setpiece's
 // EnterSafeZoneNoAnim (VBB_HMStartedAsPatient 7b44256e19cf0d07, VBB_StartedAsSuit_Morgue 10b1b1df068c3bef). The
 // setpieces are in location.brick, untouched. The patient room's bed (7128489be44daa9c) is in the deleted group.
+// Both restored blends work in game (2026-12-10); the morgue's is only for the spawn probe, its start being sealed.
 constexpr VariantStartBlend kVariantStartBlends[] = {
     {kPatientZeroOption, 0x11c4c56c3a255baf, "HeroSpawn_Spa", 0xc6509a41998be697,
      "Setpiece_Hokkaido_Hips_Sit_SpaChair"},
