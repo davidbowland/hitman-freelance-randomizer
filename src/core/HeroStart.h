@@ -45,11 +45,18 @@
 // (Evergreen_Spawn_House), The Undying's and The Undying Returns' Kronstad
 // room (Start_Kronstad_Engineer), Embrace of the Serpent's jungle
 // (HeroSpawn_Jungle), Illusions of Grandeur's chawl (HeroSpawn_Kashmirian).
-// The full Patient Zero does it on Hokkaido's cliff top (HeroSpawn_Ninja), off
-// limits on the normal map too, but with no one near.
-// An off-limits start with no one beside it stays. Such a
-// spawn (KnownSealedSpawns, by the option and the spawn instance's entity id)
-// never answers the requested entrance and is never re-pointed: when it is the
+// An off-limits start with no one beside it stays.
+//
+// The full Patient Zero closes six of Hokkaido's nine Freelancer starts:
+// HeroSpawn_Ninja, HeroSpawn_Kitchen and HeroSpawn_Sleeping_Quarters, where 47
+// is soon seen trespassing; HeroSpawn_Morgue, stuck in the morgue table without
+// the start intro the variant deletes; HeroSpawn_OperatingTheater, at the map's
+// origin without the parent entity it deletes; and HeroSpawn_Garden, a
+// disguise's start that makes no sense in the suit.
+//
+// A closed (sealed) spawn
+// (KnownSealedSpawns, by the option and the spawn instance's entity id) never
+// answers the requested entrance and is never re-pointed: when it is the
 // requested one, another spawn is re-pointed to its entrance as for a deleted
 // one, and the sealed spawn takes that spawn's old entrance (a swap), so only
 // one spawn answers the request.
@@ -95,7 +102,7 @@ struct HeroSpawnFacts {
     std::optional<StartPoint> where; // world position, when read
     bool inVariantBrick = false;     // in one of the loaded map variant's bricks
     uint64_t id = 0;                 // the herospawn instance's entity id in its brick; 0 when unread
-    bool sealed = false;             // FindSealedSpawn: out of reach under the loaded variant, never used
+    bool sealed = false;             // FindSealedSpawn: closed under the loaded variant, never used
 };
 
 // Off the playable map: a spawn this far up or down (m, |z|). Dartmoor's
@@ -151,8 +158,9 @@ struct DeletedSpawn {
 // The deleted spawns known so far (snow_festival's HeroSpawn_Restaurant).
 std::span<const DeletedSpawn> KnownDeletedSpawns();
 
-// A Freelancer spawn a variant keeps but seals off (by its herospawn
-// instance's entity id), under that variant only.
+// A Freelancer spawn a variant keeps but the mod closes (by its herospawn
+// instance's entity id), under that variant only; `why` says what is wrong
+// with it there.
 struct SealedSpawn {
     std::string_view option; // the variant option ("garden_show"), or "<key> (full version)" for a full variant
     uint64_t id;

@@ -449,38 +449,92 @@ TEST_CASE("hero start: the garden show's balcony start goes to the variant's sta
     CHECK(decision.spawn == 0);
 }
 
-TEST_CASE("hero start: the full Patient Zero's cliff start goes to the variant's start") {
-    const char* const kNinja = "0e7dd303-c9bb-42cc-aca0-70499931d098";
-    const char* const kFlu = "0e1f2a3b-0000-4000-8000-000000000007"; // made up
-    // A full variant has no brick of its own to prefer, and mission_flu clears the patient room's default flag.
-    std::vector<fr::HeroSpawnFacts> spawns {
-        {Id(kPatientRoom), false, fr::StartPoint {-104.36f, -34.75f, -4.87f}, false, 0x31385350009ab916ull},
-        {Id(kNinja), false, fr::StartPoint {-17.84f, 96.34f, 23.28f}, false, 0x4cdba5a4bcb9ffc1ull},
-        {Id(kFlu), true, fr::StartPoint {-109.0f, 96.0f, -0.5f}, false, 0x896c372a50983183ull},
+TEST_CASE("hero start: the full Patient Zero's closed starts go to the variant's start, its open ones stay") {
+    struct Start {
+        const char* name;
+        fr::HeroSpawnFacts facts;
+        bool closed;
+    };
+
+    // Hokkaido's nine and mission_flu's own. A full variant has no brick of its own to prefer, and mission_flu clears
+    // the patient room's default flag. The operating theater's parent entity is deleted: no position.
+    const std::vector<Start> starts {
+        {"Morgue", {Id(kMorgue), false, fr::StartPoint {-72.56f, 61.83f, -0.47f}, false, 0x07c7453eb5e842faull}, true},
+        {"Spa",
+         {Id("85ef518f-0e94-4e5e-9fd2-66fb84d2d0bb"), false, fr::StartPoint {-36.63f, 25.28f, -0.45f}, false,
+          0x11c4c56c3a255bafull},
+         false},
+        {"PatientRoom",
+         {Id(kPatientRoom), false, fr::StartPoint {-104.36f, -34.75f, -4.87f}, false, 0x31385350009ab916ull},
+         false},
+        {"Ninja",
+         {Id("0e7dd303-c9bb-42cc-aca0-70499931d098"), false, fr::StartPoint {-17.84f, 96.34f, 23.28f}, false,
+          0x4cdba5a4bcb9ffc1ull},
+         true},
+        {"Restaurant",
+         {Id(kRestaurant), false, fr::StartPoint {-117.0f, 34.79f, -0.47f}, false, 0x5901c4eb74132892ull},
+         false},
+        {"Kitchen",
+         {Id("74b1ad25-06cd-41a2-9cf5-9dd5dac7345d"), false, fr::StartPoint {-106.18f, 14.59f, -4.85f}, false,
+          0x6b2cbf6c68a5bb35ull},
+         true},
+        {"Sleeping_Quarters",
+         {Id("fedf6cd3-d076-4037-b7d8-1449726b4c0a"), false, fr::StartPoint {-79.13f, 26.12f, -4.88f}, false,
+          0x7b38d3ef77d58fbeull},
+         true},
+        {"Flu",
+         {Id("faf13436-43ec-4d49-9d6f-decf29011642"), true, fr::StartPoint {-109.0f, 96.0f, -0.5f}, false,
+          0x896c372a50983183ull},
+         false},
+        {"Garden",
+         {Id("df752dfa-623d-4750-83a6-8b4aba1d8e08"), false, fr::StartPoint {-80.50f, 47.03f, 1.64f}, false,
+          0xb96ba9047d384e00ull},
+         true},
+        {"OperatingTheater",
+         {Id("2fc483c8-500c-4475-ba5d-e2cdd6ccc64c"), false, std::nullopt, false, 0xe44851f374b30e01ull},
+         true},
+    };
+    const size_t flu = 7;
+
+    // The spawns with the closed ones marked, as the start fix does under this option.
+    const auto spawnsUnder = [&](const std::string& option) {
+        std::vector<fr::HeroSpawnFacts> spawns;
+
+        for (const Start& start : starts) {
+            spawns.push_back(start.facts);
+            spawns.back().sealed = fr::FindSealedSpawn(option, start.facts.id) != nullptr;
+        }
+
+        return spawns;
     };
 
     // The option as mod/Variants.cpp arms the start fix for a full variant.
     const fr::FullVariant* full = fr::FullVariantOfScene(fr::kPatientZeroScene);
     REQUIRE(full != nullptr);
-    const std::string option = std::string(full->key) + " (full version)";
+    const auto patientZero = spawnsUnder(std::string(full->key) + " (full version)");
+    // Normal Hokkaido (no variant): every start is open.
+    const auto normal = spawnsUnder("");
 
-    for (fr::HeroSpawnFacts& spawn : spawns)
-        spawn.sealed = fr::FindSealedSpawn(option, spawn.id) != nullptr;
+    for (size_t i = 0; i < starts.size(); ++i) {
+        CAPTURE(starts[i].name);
+        const fr::StartDecision decision = fr::DecideHeroStart(patientZero, starts[i].facts.entrance);
+        CHECK(decision.sealedRequest == starts[i].closed);
 
-    fr::StartDecision decision = fr::DecideHeroStart(spawns, Id(kNinja));
-    CHECK(decision.action == fr::StartAction::Repoint);
-    CHECK(decision.spawn == 2);
-    CHECK(decision.sealedRequest);
-    CHECK(decision.sealedSpawn == 1);
+        if (starts[i].closed) {
+            CHECK(decision.action == fr::StartAction::Repoint);
+            CHECK(decision.spawn == flu);
+            CHECK(decision.sealedSpawn == i);
+        }
+        else {
+            CHECK(decision.action == fr::StartAction::Matched);
+            CHECK(decision.spawn == i);
+        }
 
-    // On normal Hokkaido (no variant) the cliff top is open: it answers.
-    for (fr::HeroSpawnFacts& spawn : spawns)
-        spawn.sealed = fr::FindSealedSpawn("", spawn.id) != nullptr;
-
-    decision = fr::DecideHeroStart(spawns, Id(kNinja));
-    CHECK(decision.action == fr::StartAction::Matched);
-    CHECK(decision.spawn == 1);
-    CHECK_FALSE(decision.sealedRequest);
+        const fr::StartDecision open = fr::DecideHeroStart(normal, starts[i].facts.entrance);
+        CHECK(open.action == fr::StartAction::Matched);
+        CHECK(open.spawn == i);
+        CHECK_FALSE(open.sealedRequest);
+    }
 }
 
 namespace {
