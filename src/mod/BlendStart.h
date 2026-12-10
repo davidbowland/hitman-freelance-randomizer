@@ -104,10 +104,18 @@
 //    spawn and 1, 3 and 10 s after, his items at spawn and at the end, and
 //    every OnEntering / OnEntered / InLoop / OnLeaving / OnLeft / ForceEject
 //    from the setpiece's entities as it comes.
+//
+// The spawn probe (probe_hero_spawn, "Start at each spawn in turn", off by default) is a simpler debug override, ahead
+// of all the above, the blend start probe included: every Freelancer mission starts 47 at the loaded scene's next hero
+// spawn (fr::NextSpawnInTurn; a cursor per scene and variant, kept for the session), whatever the map or its variant,
+// starts closed under the variant (fr::KnownSealedSpawns) included. Entrance ids are swapped as for a vanilla pick, so
+// the picked spawn alone answers the contract's entrance; nothing is moved. "spawn probe:" lines say what was picked,
+// the whole order, and after fr::kStartCheckPlaySeconds of play where 47 is against the picked spawn.
 // Every engine step is guarded; the entry points catch everything.
 
 #include "../core/BlendStart.h"
 #include "../core/BlendStartPlan.h"
+#include "../core/HeroStart.h" // fr::HeroSpawnFacts, fr::StartPoint
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -123,6 +131,18 @@
 
 class EventText;
 struct AppliedVariant;
+
+// The spawn probe's pick on one load, until its check (game thread; the entities live until the scene clears).
+struct SpawnProbeWatch {
+    std::string tag;   // "<scene label>, <variant>: spawn 3 of 10, <name> <id>", for the log
+    size_t picked = 0; // index into the lists below, one entry per hero spawn
+    std::vector<fr::HeroSpawnFacts> facts;
+    std::vector<std::string> names;
+    std::vector<ZEntityType**> points;     // the entity its position is read from
+    double played = 0.0;                   // play seconds so far
+    std::optional<fr::StartPoint> firstAt; // 47's first readable position in play, not in the sky
+    double firstAfter = 0.0;               // play seconds when it was read
+};
 
 class BlendStart {
 public:
@@ -141,9 +161,11 @@ public:
         : m_State(std::move(p_State)), m_Inventory(std::move(p_Inventory)), m_Briefcase(std::move(p_Briefcase)),
           m_Handout(std::move(p_Handout)), m_Expect(std::move(p_Expect)) {}
 
-    // At config load: probe_blend_start (p_Probe) and the Starting locations settings.
-    void Configure(bool p_Probe, const fr::BlendStartSettings& p_Settings) {
+    // At config load: probe_blend_start (p_Probe), probe_hero_spawn (p_SpawnProbe) and the Starting locations
+    // settings.
+    void Configure(bool p_Probe, bool p_SpawnProbe, const fr::BlendStartSettings& p_Settings) {
         m_On.store(p_Probe, std::memory_order_relaxed);
+        m_SpawnProbeOn.store(p_SpawnProbe, std::memory_order_relaxed);
         m_Even.store(p_Settings.even, std::memory_order_relaxed);
         m_BlendOn.store(p_Settings.on, std::memory_order_relaxed);
         m_Chance.store(p_Settings.chance, std::memory_order_relaxed);
@@ -154,7 +176,8 @@ public:
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed, const AppliedVariant& p_Variant) noexcept;
 
-    // Game thread, at a scene clear (a restart allocates the scene again; under the probe it takes the next spot).
+    // Game thread, at a scene clear (a restart allocates the scene again; under a probe it takes the next spot or
+    // spawn).
     void OnSceneClear() noexcept;
 
     // Game thread, every play-mode frame.
@@ -182,6 +205,12 @@ private:
     void Disarm();
     void Arrange(ZEntitySceneContext* p_Context, const std::optional<fr::SeedResolution>& p_Seed,
                  const AppliedVariant& p_Variant);
+    // probe_hero_spawn: starts 47 at the scene's next hero spawn (p_Loaded: the loaded scene's path).
+    void ArrangeSpawnProbe(const TArray<SBrickAllocationInfo>& p_Bricks, const std::string& p_Loaded,
+                           const std::optional<fr::Guid>& p_Requested, const std::string& p_RequestedText,
+                           const AppliedVariant& p_Variant);
+    // The spawn probe's check after fr::kStartCheckPlaySeconds of play.
+    void StepSpawnProbe(double p_GameSeconds);
     // The feature's line once play starts (not in probe mode), once per load.
     void LogOutcome(const std::string& p_What);
     void Step(double p_GameSeconds);
@@ -193,7 +222,8 @@ private:
     BriefcaseRead m_Briefcase;
     HandoutRead m_Handout;
     ExpectRead m_Expect;
-    std::atomic<bool> m_On {false}; // probe_blend_start
+    std::atomic<bool> m_On {false};           // probe_blend_start
+    std::atomic<bool> m_SpawnProbeOn {false}; // probe_hero_spawn
     std::atomic<bool> m_Even {true};
     std::atomic<bool> m_BlendOn {true};
     std::atomic<double> m_Chance {0.35};
@@ -201,6 +231,10 @@ private:
     // The next spot per scene and map variant ("<lower-case scene path>|<option>", the option empty without one), for
     // the session.
     std::map<std::string, size_t> m_Cursor;
+    // The spawn probe's next spawn, keyed alike.
+    std::map<std::string, size_t> m_SpawnCursor;
+
+    std::optional<SpawnProbeWatch> m_SpawnWatch; // this load's, until its check (game thread)
 
     // This load (game thread).
     bool m_Armed = false;

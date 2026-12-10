@@ -818,6 +818,8 @@ void FreelancerRandomizer::LoadConfig() {
     m_Effective.Configure(m_Config.probeEffectiveValues);
     // Not a topic either: the blend start probe (it moves a hero spawn and blends 47 in; BlendStart.h).
     m_Config.probeBlendStart = LoadBool("probe_blend_start", false);
+    // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
+    m_Config.probeHeroSpawn = LoadBool("probe_hero_spawn", false);
     // Starting locations: blend starts (BlendStart.h, core/BlendStartPlan.h). LoadPercent does not clamp.
     m_Config.evenStartingLocations = LoadBool("even_starting_locations", true);
     m_Config.blendStarts = LoadBool("blend_starts", true);
@@ -830,7 +832,7 @@ void FreelancerRandomizer::LoadConfig() {
         Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
             fr::FractionToPercent(m_Config.blendStartChance));
 
-    m_BlendStart.Configure(m_Config.probeBlendStart, fr::BlendStartSettingsOf(m_Config));
+    m_BlendStart.Configure(m_Config.probeBlendStart, m_Config.probeHeroSpawn, fr::BlendStartSettingsOf(m_Config));
     LogTo(fr::LogTopic::Missions,
           "blend start: config: even_starting_locations {}, blend_starts {}, blend_start_chance {}%",
           m_Config.evenStartingLocations, m_Config.blendStarts,
@@ -842,8 +844,10 @@ void FreelancerRandomizer::LoadConfig() {
             s_LogsOff += fmt::format("{}{}", s_LogsOff.empty() ? "" : ", ", fr::LogTopicKey(s_Topic));
     }
 
-    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}", s_LogsOff,
-        m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart);
+    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
+        "probe_hero_spawn {}",
+        s_LogsOff, m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart,
+        m_Config.probeHeroSpawn);
 }
 
 void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {

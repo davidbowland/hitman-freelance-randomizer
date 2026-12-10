@@ -300,8 +300,8 @@ void HeroStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
     if (m_Scene.empty())
         return;
 
-    // After the fix, the blend start's Even starting locations may swap spawn entrances (it runs after this, at
-    // the same stage): read them again before the game reports its start.
+    // After the fix, the blend start's Even starting locations or the spawn probe may swap spawn entrances (they run
+    // after this, at the same stage): read them again before the game reports its start.
     if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && m_Watching && !m_Refreshed) {
         m_Refreshed = true;
         Contained(kTag, "scene start", [&] {
@@ -319,7 +319,7 @@ void HeroStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
             const std::optional<size_t> s_Answer = s_Requested ? AnsweringSpawn(*s_Requested) : std::optional<size_t>();
             LogTo(fr::LogTopic::MapVariants,
                   "start check: at scene start, spawn entrances differ from the start fix's read (the blend start "
-                  "swaps them): {}; the requested entrance {} is answered by {}",
+                  "or the spawn probe swaps them): {}; the requested entrance {} is answered by {}",
                   s_Changed, EntranceText(s_Requested), s_Answer ? SpawnLabel(*s_Answer) : std::string("no spawn"));
         });
         return;
@@ -763,8 +763,8 @@ void HeroStart::CheckPosition() {
         return;
     }
 
-    // Which spawn answers the requested entrance now (the blend start may have swapped entrances after the fix),
-    // and whether the game reported starting there.
+    // Which spawn answers the requested entrance now (the blend start or the spawn probe may have swapped entrances
+    // after the fix), and whether the game reported starting there.
     RefreshEntrances();
     std::optional<fr::Guid> s_Requested;
     std::optional<fr::Guid> s_ReportedId;
@@ -782,7 +782,7 @@ void HeroStart::CheckPosition() {
         s_Authored.push_back(s_Spawn.authored);
 
     // HeroSpawn_Location names the answering spawn's authored entrance, not the requested one, when it was
-    // re-pointed (the fix) or swapped (Even starting locations).
+    // re-pointed (the fix) or swapped (Even starting locations, the spawn probe).
     const bool s_Reported = fr::LocationNamesStart(s_ReportedId, s_Authored, s_Answer);
 
     std::vector<fr::HeroSpawnFacts> s_Facts;
@@ -862,7 +862,8 @@ void HeroStart::CheckPosition() {
                   "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}, {}: he "
                   "did NOT start at a spawn (likely the scene's placeholder, in the sky){}; the mod does not move him "
                   "(it has no safe way to set 47's position); a restart repeats the same start (the campaign seed "
-                  "fixes it), so turn this map variant (or Even starting locations) off in Settings",
+                  "fixes it) unless Start at each spawn in turn is on, so turn this map variant (or Even starting "
+                  "locations) off in Settings",
                   m_Played, PointText(s_At), s_Check.distance, s_Spawned,
                   s_Check.offMapHero ? std::string("off the playable map")
                                      : fmt::format("{:.0f} m above the highest spawn", s_Check.aboveTop),

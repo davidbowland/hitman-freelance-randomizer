@@ -258,6 +258,29 @@ StartDecision DecideHeroStart(std::span<const HeroSpawnFacts> spawns, const std:
     return out;
 }
 
+SpawnTurn NextSpawnInTurn(std::span<const HeroSpawnFacts> spawns, size_t cursor, std::span<const OffMapSpawn> offMap) {
+    SpawnTurn out;
+    out.nextCursor = cursor;
+
+    for (size_t i = 0; i < spawns.size(); ++i) {
+        if (spawns[i].entrance && SpawnPlaceOf(spawns, i, offMap) != SpawnPlace::OffMap)
+            out.order.push_back(i);
+    }
+
+    if (out.order.empty())
+        return out;
+
+    std::stable_sort(out.order.begin(), out.order.end(), [&](size_t a, size_t b) {
+        return spawns[a].id != spawns[b].id ? spawns[a].id < spawns[b].id : *spawns[a].entrance < *spawns[b].entrance;
+    });
+
+    const size_t at = cursor % out.order.size();
+    out.spawn = out.order[at];
+    out.ordinal = at + 1;
+    out.nextCursor = (at + 1) % out.order.size();
+    return out;
+}
+
 std::string_view RepointWhyText(RepointWhy why) {
     switch (why) {
         case RepointWhy::None: return "none";

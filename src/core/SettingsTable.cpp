@@ -1030,7 +1030,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafeSpots)},
 
     // --- Advanced: Testing tools ----------------------------------------------------------------------------------
-    // The probes: no log topics but switches of their own, off by default (one changes where 47 starts, one labels
+    // The probes: no log topics but switches of their own, off by default (two change where 47 starts, one labels
     // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
     // keys keep their probe_* names.
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
@@ -1053,6 +1053,12 @@ const std::array kTable = {
         "none with the Reflection or a variant that replaces the map. Ambrose Island, Berlin, Chongqing, Colorado, "
         "Marrakesh and Paris have no spots to test.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBlendStart)},
+    SettingInfo {"probe_hero_spawn", G::Testing, "Start at each spawn in turn",
+        "Every Freelancer mission starts 47 at the map's next start; restart the mission to move on to the one after. "
+        "Works with every map variant, and includes starts the mod normally avoids. Overrides Starting locations and "
+        "Start at each blend spot in turn while on. Writes each start's name, position and place in the order to the "
+        "log (\"spawn probe:\" lines), so a bad start can be reported.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeHeroSpawn)},
     SettingInfo {"probe_effective_values", G::Testing, "Verify the AI uses the mod's difficulty",
         "In each Freelancer mission, asks the game's own difficulty readers for a few values (guards' attention "
         "gain, how far footsteps and a gunshot are heard) at the start of play, after 5 s and after 30 s, and "

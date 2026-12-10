@@ -61,6 +61,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace fr {
 
@@ -203,6 +204,20 @@ struct StartDecision {
 StartDecision DecideHeroStart(std::span<const HeroSpawnFacts> spawns, const std::optional<Guid>& requested,
                               std::span<const DeletedSpawn> deleted = KnownDeletedSpawns(),
                               std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
+
+// The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; mod/BlendStart.h): the spawn this load starts 47
+// at, going through the scene's spawns one load at a time.
+struct SpawnTurn {
+    std::vector<size_t> order;   // the spawns taken in turn (indices into spawns), by instance id, then entrance
+    std::optional<size_t> spawn; // this load's (index into spawns); empty: none to take
+    size_t ordinal = 0;          // its place in order, from 1; 0 without one
+    size_t nextCursor = 0;       // the cursor for the next load: the one after, or the first after the last
+};
+
+// cursor: any number, taken modulo the spawns in order. Left out: a spawn whose entrance is unread, and one off the
+// map (SpawnPlaceOf; one whose position is unknown stays in). A sealed one stays in, so a closed start can be checked.
+SpawnTurn NextSpawnInTurn(std::span<const HeroSpawnFacts> spawns, size_t cursor,
+                          std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
 
 // "it stands where HeroSpawn_Restaurant stood", "the variant's default spawn", ...
 std::string_view RepointWhyText(RepointWhy why);

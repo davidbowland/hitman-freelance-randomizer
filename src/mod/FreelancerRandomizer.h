@@ -469,9 +469,9 @@ private:
     SupplierZone m_SupplierZone;          // each supplier's busy box made small (supplier_small_zone)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
     SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
-    // Blend starts and the blend start probe (probe_blend_start): 47's state bits, items and briefcase through the
-    // loadout's reads; the packed items' hand-out, which its entry signal waits for; whether a briefcase is expected,
-    // before the spawn.
+    // Blend starts, the blend start probe (probe_blend_start) and the spawn probe (probe_hero_spawn): 47's state bits,
+    // items and briefcase through the loadout's reads; the packed items' hand-out, which its entry signal waits for;
+    // whether a briefcase is expected, before the spawn.
     BlendStart m_BlendStart {[this](std::optional<uint64_t>* p_Mask) { return m_Loadout.BlendHeroState(p_Mask); },
                              [this] { return m_Loadout.ProbeInventory(); },
                              [this] { return m_Loadout.BlendBriefcase(); }, [this] { return m_Loadout.BlendHandout(); },

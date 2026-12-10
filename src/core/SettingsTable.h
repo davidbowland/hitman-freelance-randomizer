@@ -75,7 +75,7 @@ enum class SettingGroup : uint8_t {
     Safehouse,
     // Advanced
     Logs,
-    Testing, // testing tools: the probes, off by default (one changes where 47 starts)
+    Testing, // testing tools: the probes, off by default (two change where 47 starts)
     Count,
 };
 

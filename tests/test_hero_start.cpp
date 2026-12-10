@@ -4,9 +4,11 @@
 #include "Guid.h"
 #include "HeroStart.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -678,4 +680,88 @@ TEST_CASE("hero start check: HeroSpawn_Location names the answering spawn's auth
     CHECK_FALSE(fr::LocationNamesStart(requested, plain, 5));
     const std::vector<std::optional<fr::Guid>> unread {std::nullopt};
     CHECK_FALSE(fr::LocationNamesStart(requested, unread, 0));
+}
+
+TEST_CASE("spawn probe: the order is by instance id, then entrance, whatever order the spawns come in") {
+    const fr::StartPoint at {1.0f, 2.0f, 3.0f};
+    std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, at, false, 30},
+        {Id(kPatientRoom), true, at, false, 10},
+        {Id(kMamushi), false, at, true, 20},
+        {Id(kRestaurant), false, at, false, 20},
+    };
+    const auto walk = [&] {
+        std::vector<fr::Guid> seen;
+        size_t cursor = 0;
+
+        for (size_t load = 0; load < spawns.size(); ++load) {
+            const fr::SpawnTurn turn = fr::NextSpawnInTurn(spawns, cursor);
+            REQUIRE(turn.spawn);
+            CHECK(turn.ordinal == load + 1);
+            seen.push_back(*spawns[*turn.spawn].entrance);
+            cursor = turn.nextCursor;
+        }
+
+        return seen;
+    };
+    const std::vector<fr::Guid> first = walk();
+    CHECK(first.front() == Id(kPatientRoom));
+    CHECK(first.back() == Id(kMorgue));
+
+    std::reverse(spawns.begin(), spawns.end());
+    CHECK(walk() == first);
+    std::rotate(spawns.begin(), spawns.begin() + 1, spawns.end());
+    CHECK(walk() == first);
+}
+
+TEST_CASE("spawn probe: each load takes the next spawn, then starts over") {
+    const std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, std::nullopt, false, 1},
+        {Id(kPatientRoom), false, std::nullopt, false, 2},
+        {Id(kMamushi), false, std::nullopt, false, 3},
+    };
+    std::vector<size_t> taken;
+    size_t cursor = 0;
+
+    for (int load = 0; load < 5; ++load) {
+        const fr::SpawnTurn turn = fr::NextSpawnInTurn(spawns, cursor);
+        REQUIRE(turn.spawn);
+        taken.push_back(*turn.spawn);
+        cursor = turn.nextCursor;
+    }
+
+    CHECK(taken == std::vector<size_t> {0, 1, 2, 0, 1});
+
+    // A cursor past the end (the scene has fewer spawns than it had) still takes one.
+    CHECK(fr::NextSpawnInTurn(spawns, 7).spawn == 1u);
+}
+
+TEST_CASE("spawn probe: sealed and unplaced spawns are taken, off-map and unreadable ones are not") {
+    std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 5},
+        {Id(kPatientRoom), false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 4, true}, // sealed
+        {Id(kMamushi), false, std::nullopt, false, 3},                                // position unread
+        {Id(kRestaurant), true, fr::StartPoint {1.0f, 2.0f, 900.0f}, false, 2},       // in the sky
+        {std::nullopt, false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 1},           // entrance unread
+    };
+    CHECK(fr::NextSpawnInTurn(spawns, 0).order == std::vector<size_t> {2, 1, 0});
+
+    // A known off-map spawn goes by its id, its position unread.
+    REQUIRE_FALSE(fr::KnownOffMapSpawns().empty());
+    spawns[2].id = fr::KnownOffMapSpawns().front().id;
+    CHECK(fr::NextSpawnInTurn(spawns, 0).order == std::vector<size_t> {1, 0});
+}
+
+TEST_CASE("spawn probe: with no spawn to take, the cursor stays") {
+    const std::vector<fr::HeroSpawnFacts> spawns {
+        {std::nullopt, false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 1},
+    };
+
+    for (const size_t count : {size_t {0}, spawns.size()}) {
+        const fr::SpawnTurn turn = fr::NextSpawnInTurn(std::span<const fr::HeroSpawnFacts>(spawns).first(count), 2);
+        CHECK_FALSE(turn.spawn);
+        CHECK(turn.order.empty());
+        CHECK(turn.ordinal == 0);
+        CHECK(turn.nextCursor == 2);
+    }
 }
