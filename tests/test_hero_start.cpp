@@ -1,11 +1,13 @@
 #include "doctest.h"
 
+#include "FullVariant.h"
 #include "Guid.h"
 #include "HeroStart.h"
 
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace {
@@ -443,6 +445,40 @@ TEST_CASE("hero start: the garden show's balcony start goes to the variant's sta
     decision = fr::DecideHeroStart(spawns, Id(kBalcony));
     CHECK(decision.action == fr::StartAction::Matched);
     CHECK(decision.spawn == 0);
+}
+
+TEST_CASE("hero start: the full Patient Zero's cliff start goes to the variant's start") {
+    const char* const kNinja = "0e7dd303-c9bb-42cc-aca0-70499931d098";
+    const char* const kFlu = "0e1f2a3b-0000-4000-8000-000000000007"; // made up
+    // A full variant has no brick of its own to prefer, and mission_flu clears the patient room's default flag.
+    std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kPatientRoom), false, fr::StartPoint {-104.36f, -34.75f, -4.87f}, false, 0x31385350009ab916ull},
+        {Id(kNinja), false, fr::StartPoint {-17.84f, 96.34f, 23.28f}, false, 0x4cdba5a4bcb9ffc1ull},
+        {Id(kFlu), true, fr::StartPoint {-109.0f, 96.0f, -0.5f}, false, 0x896c372a50983183ull},
+    };
+
+    // The option as mod/Variants.cpp arms the start fix for a full variant.
+    const fr::FullVariant* full = fr::FullVariantOfScene(fr::kPatientZeroScene);
+    REQUIRE(full != nullptr);
+    const std::string option = std::string(full->key) + " (full version)";
+
+    for (fr::HeroSpawnFacts& spawn : spawns)
+        spawn.sealed = fr::FindSealedSpawn(option, spawn.id) != nullptr;
+
+    fr::StartDecision decision = fr::DecideHeroStart(spawns, Id(kNinja));
+    CHECK(decision.action == fr::StartAction::Repoint);
+    CHECK(decision.spawn == 2);
+    CHECK(decision.sealedRequest);
+    CHECK(decision.sealedSpawn == 1);
+
+    // On normal Hokkaido (no variant) the cliff top is open: it answers.
+    for (fr::HeroSpawnFacts& spawn : spawns)
+        spawn.sealed = fr::FindSealedSpawn("", spawn.id) != nullptr;
+
+    decision = fr::DecideHeroStart(spawns, Id(kNinja));
+    CHECK(decision.action == fr::StartAction::Matched);
+    CHECK(decision.spawn == 1);
+    CHECK_FALSE(decision.sealedRequest);
 }
 
 namespace {

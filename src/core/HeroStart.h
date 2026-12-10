@@ -45,6 +45,8 @@
 // (Evergreen_Spawn_House), The Undying's and The Undying Returns' Kronstad
 // room (Start_Kronstad_Engineer), Embrace of the Serpent's jungle
 // (HeroSpawn_Jungle), Illusions of Grandeur's chawl (HeroSpawn_Kashmirian).
+// The full Patient Zero does it on Hokkaido's cliff top (HeroSpawn_Ninja), off
+// limits on the normal map too, but with no one near.
 // An off-limits start with no one beside it stays. Such a
 // spawn (KnownSealedSpawns, by the option and the spawn instance's entity id)
 // never answers the requested entrance and is never re-pointed: when it is the
@@ -151,13 +153,13 @@ std::span<const DeletedSpawn> KnownDeletedSpawns();
 // A Freelancer spawn a variant keeps but seals off (by its herospawn
 // instance's entity id), under that variant only.
 struct SealedSpawn {
-    std::string_view option; // the variant option ("garden_show")
+    std::string_view option; // the variant option ("garden_show"), or "<key> (full version)" for a full variant
     uint64_t id;
     std::string_view name;
     std::string_view why;
 };
 
-// The sealed spawns known so far (the Garden Show's, Illusions of Grandeur's).
+// The sealed spawns known so far (the Garden Show's, Illusions of Grandeur's, the full Patient Zero's, ...).
 std::span<const SealedSpawn> KnownSealedSpawns();
 
 // The sealed spawn with this instance id under this option, or null.

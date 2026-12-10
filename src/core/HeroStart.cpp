@@ -32,9 +32,11 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
     // the spawn stands inside a trespassing or hostile area the
     // variant adds AND one of the variant's NPCs or acts is within 3 m, so
     // 47 (never disguised in Freelancer) is seen at once. A Bitter Pill's was
-    // seen in play (47 started behind Galen Vholes); the others are from the
-    // game files only. An off-limits start with no one beside it is fine.
-    static const std::array<SealedSpawn, 8> s_Spawns {{
+    // seen in play (47 started behind Galen Vholes), and so was Patient Zero's
+    // (2026-12-10; its area is off limits on the normal map too, but nobody
+    // is near the spawn there); the others are from the game files only. An
+    // off-limits start with no one beside it is fine.
+    static const std::array<SealedSpawn, 9> s_Spawns {{
         {"garden_show", 0x44bc69efb5aa958dull, "Start Evergreen_AlexaBalcony",
          "the Garden Show closes the mansion (override_bridge)"},
         {"illusions_of_grandeur", 0x86566aaa4894f5bbull, "HeroSpawn_Barge",
@@ -56,6 +58,11 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
         {"illusions_of_grandeur", 0x033d8b8196931cdfull, "HeroSpawn_Kashmirian",
          "Illusions of Grandeur makes the chawl a trespassing area, with Kunal 0.5 m from the spawn "
          "(scenario_kingcobra)"},
+        // A full variant arms the start fix with "<FullVariant::key> (full version)" (mod/Variants.cpp), not with its
+        // option's name ("patient_zero").
+        {"patientzero (full version)", 0x4cdba5a4bcb9ffc1ull, "HeroSpawn_Ninja",
+         "Patient Zero has two guards (Yasuaki Inagaki, Oliver Drablos) and a handyman stop about 1 m from the spawn, "
+         "on a cliff top in a trespassing area (Zone_Outside_Cliffs)"},
     }};
     return s_Spawns;
 }
