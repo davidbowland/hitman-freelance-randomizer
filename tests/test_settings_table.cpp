@@ -364,8 +364,11 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     CHECK(defaults.blendStartChance == doctest::Approx(0.35));
     CHECK(chance->current(defaults) == "35");
 
-    // The probe's help says it overrides these settings.
+    // The probes' help says they override these settings, and the spawn probe's the blend spot one by its label.
+    const std::string_view spawnHelp = fr::FindSetting("probe_hero_spawn")->help;
     CHECK(fr::FindSetting("probe_blend_start")->help.find("Overrides Starting locations") != std::string_view::npos);
+    CHECK(spawnHelp.find("Overrides Starting locations") != std::string_view::npos);
+    CHECK(spawnHelp.find(fr::FindSetting("probe_blend_start")->label) != std::string_view::npos);
 }
 
 TEST_CASE("settings table: a locked row names a switch of its own group and says so") {
@@ -396,7 +399,7 @@ TEST_CASE("settings table: the Logs group says which lines no switch turns off")
     CHECK(fr::SettingGroupIntro(fr::SettingGroup::Logs).find("always written") != std::string_view::npos);
 }
 
-TEST_CASE("settings table: Testing tools holds the four probes, off by default, under an intro") {
+TEST_CASE("settings table: Testing tools holds the five probes, off by default, under an intro") {
     std::vector<std::string_view> keys;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -412,11 +415,12 @@ TEST_CASE("settings table: Testing tools holds the four probes, off by default, 
 
     // A-Z by label; the ini keys kept from when they were Logs rows.
     CHECK(keys == std::vector<std::string_view> {"probe_npc_item_labels_all", "probe_roles", "probe_blend_start",
-                                                 "probe_effective_values"});
+                                                 "probe_hero_spawn", "probe_effective_values"});
     CHECK(fr::FindSetting("probe_npc_item_labels_all")->label == "Label every item NPCs carry");
     CHECK(fr::FindSetting("probe_effective_values")->label == "Verify the AI uses the mod's difficulty");
     CHECK(fr::FindSetting("probe_roles")->label == "Record NPC movement (for mapping new variants)");
     CHECK(fr::FindSetting("probe_blend_start")->label == "Start at each blend spot in turn");
+    CHECK(fr::FindSetting("probe_hero_spawn")->label == "Start at each spawn in turn");
 
     const std::string_view intro = fr::SettingGroupIntro(fr::SettingGroup::Testing);
     CHECK(intro == "For testing the mod. Leave these off when you play: They change behavior or perform a lot of work "

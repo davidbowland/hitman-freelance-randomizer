@@ -1,11 +1,15 @@
 #include "doctest.h"
 
+#include "FullVariant.h"
 #include "Guid.h"
 #include "HeroStart.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -445,6 +449,94 @@ TEST_CASE("hero start: the garden show's balcony start goes to the variant's sta
     CHECK(decision.spawn == 0);
 }
 
+TEST_CASE("hero start: the full Patient Zero's closed starts go to the variant's start, its open ones stay") {
+    struct Start {
+        const char* name;
+        fr::HeroSpawnFacts facts;
+        bool closed;
+    };
+
+    // Hokkaido's nine and mission_flu's own. A full variant has no brick of its own to prefer, and mission_flu clears
+    // the patient room's default flag. The operating theater's parent entity is deleted: no position.
+    const std::vector<Start> starts {
+        {"Morgue", {Id(kMorgue), false, fr::StartPoint {-72.56f, 61.83f, -0.47f}, false, 0x07c7453eb5e842faull}, true},
+        {"Spa",
+         {Id("85ef518f-0e94-4e5e-9fd2-66fb84d2d0bb"), false, fr::StartPoint {-36.63f, 25.28f, -0.45f}, false,
+          0x11c4c56c3a255bafull},
+         false},
+        {"PatientRoom",
+         {Id(kPatientRoom), false, fr::StartPoint {-104.36f, -34.75f, -4.87f}, false, 0x31385350009ab916ull},
+         false},
+        {"Ninja",
+         {Id("0e7dd303-c9bb-42cc-aca0-70499931d098"), false, fr::StartPoint {-17.84f, 96.34f, 23.28f}, false,
+          0x4cdba5a4bcb9ffc1ull},
+         true},
+        {"Restaurant",
+         {Id(kRestaurant), false, fr::StartPoint {-117.0f, 34.79f, -0.47f}, false, 0x5901c4eb74132892ull},
+         false},
+        {"Kitchen",
+         {Id("74b1ad25-06cd-41a2-9cf5-9dd5dac7345d"), false, fr::StartPoint {-106.18f, 14.59f, -4.85f}, false,
+          0x6b2cbf6c68a5bb35ull},
+         true},
+        {"Sleeping_Quarters",
+         {Id("fedf6cd3-d076-4037-b7d8-1449726b4c0a"), false, fr::StartPoint {-79.13f, 26.12f, -4.88f}, false,
+          0x7b38d3ef77d58fbeull},
+         true},
+        {"Flu",
+         {Id("faf13436-43ec-4d49-9d6f-decf29011642"), true, fr::StartPoint {-109.0f, 96.0f, -0.5f}, false,
+          0x896c372a50983183ull},
+         false},
+        {"Garden",
+         {Id("df752dfa-623d-4750-83a6-8b4aba1d8e08"), false, fr::StartPoint {-80.50f, 47.03f, 1.64f}, false,
+          0xb96ba9047d384e00ull},
+         true},
+        {"OperatingTheater",
+         {Id("2fc483c8-500c-4475-ba5d-e2cdd6ccc64c"), false, std::nullopt, false, 0xe44851f374b30e01ull},
+         true},
+    };
+    const size_t flu = 7;
+
+    // The spawns with the closed ones marked, as the start fix does under this option.
+    const auto spawnsUnder = [&](const std::string& option) {
+        std::vector<fr::HeroSpawnFacts> spawns;
+
+        for (const Start& start : starts) {
+            spawns.push_back(start.facts);
+            spawns.back().sealed = fr::FindSealedSpawn(option, start.facts.id) != nullptr;
+        }
+
+        return spawns;
+    };
+
+    // The option as mod/Variants.cpp arms the start fix for a full variant.
+    const fr::FullVariant* full = fr::FullVariantOfScene(fr::kPatientZeroScene);
+    REQUIRE(full != nullptr);
+    const auto patientZero = spawnsUnder(std::string(full->key) + " (full version)");
+    // Normal Hokkaido (no variant): every start is open.
+    const auto normal = spawnsUnder("");
+
+    for (size_t i = 0; i < starts.size(); ++i) {
+        CAPTURE(starts[i].name);
+        const fr::StartDecision decision = fr::DecideHeroStart(patientZero, starts[i].facts.entrance);
+        CHECK(decision.sealedRequest == starts[i].closed);
+
+        if (starts[i].closed) {
+            CHECK(decision.action == fr::StartAction::Repoint);
+            CHECK(decision.spawn == flu);
+            CHECK(decision.sealedSpawn == i);
+        }
+        else {
+            CHECK(decision.action == fr::StartAction::Matched);
+            CHECK(decision.spawn == i);
+        }
+
+        const fr::StartDecision open = fr::DecideHeroStart(normal, starts[i].facts.entrance);
+        CHECK(open.action == fr::StartAction::Matched);
+        CHECK(open.spawn == i);
+        CHECK_FALSE(open.sealedRequest);
+    }
+}
+
 namespace {
 
 // Mumbai under illusions_of_grandeur, as the log had it: HeroSpawn_OnTrain
@@ -642,4 +734,88 @@ TEST_CASE("hero start check: HeroSpawn_Location names the answering spawn's auth
     CHECK_FALSE(fr::LocationNamesStart(requested, plain, 5));
     const std::vector<std::optional<fr::Guid>> unread {std::nullopt};
     CHECK_FALSE(fr::LocationNamesStart(requested, unread, 0));
+}
+
+TEST_CASE("spawn probe: the order is by instance id, then entrance, whatever order the spawns come in") {
+    const fr::StartPoint at {1.0f, 2.0f, 3.0f};
+    std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, at, false, 30},
+        {Id(kPatientRoom), true, at, false, 10},
+        {Id(kMamushi), false, at, true, 20},
+        {Id(kRestaurant), false, at, false, 20},
+    };
+    const auto walk = [&] {
+        std::vector<fr::Guid> seen;
+        size_t cursor = 0;
+
+        for (size_t load = 0; load < spawns.size(); ++load) {
+            const fr::SpawnTurn turn = fr::NextSpawnInTurn(spawns, cursor);
+            REQUIRE(turn.spawn);
+            CHECK(turn.ordinal == load + 1);
+            seen.push_back(*spawns[*turn.spawn].entrance);
+            cursor = turn.nextCursor;
+        }
+
+        return seen;
+    };
+    const std::vector<fr::Guid> first = walk();
+    CHECK(first.front() == Id(kPatientRoom));
+    CHECK(first.back() == Id(kMorgue));
+
+    std::reverse(spawns.begin(), spawns.end());
+    CHECK(walk() == first);
+    std::rotate(spawns.begin(), spawns.begin() + 1, spawns.end());
+    CHECK(walk() == first);
+}
+
+TEST_CASE("spawn probe: each load takes the next spawn, then starts over") {
+    const std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, std::nullopt, false, 1},
+        {Id(kPatientRoom), false, std::nullopt, false, 2},
+        {Id(kMamushi), false, std::nullopt, false, 3},
+    };
+    std::vector<size_t> taken;
+    size_t cursor = 0;
+
+    for (int load = 0; load < 5; ++load) {
+        const fr::SpawnTurn turn = fr::NextSpawnInTurn(spawns, cursor);
+        REQUIRE(turn.spawn);
+        taken.push_back(*turn.spawn);
+        cursor = turn.nextCursor;
+    }
+
+    CHECK(taken == std::vector<size_t> {0, 1, 2, 0, 1});
+
+    // A cursor past the end (the scene has fewer spawns than it had) still takes one.
+    CHECK(fr::NextSpawnInTurn(spawns, 7).spawn == 1u);
+}
+
+TEST_CASE("spawn probe: sealed and unplaced spawns are taken, off-map and unreadable ones are not") {
+    std::vector<fr::HeroSpawnFacts> spawns {
+        {Id(kMorgue), false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 5},
+        {Id(kPatientRoom), false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 4, true}, // sealed
+        {Id(kMamushi), false, std::nullopt, false, 3},                                // position unread
+        {Id(kRestaurant), true, fr::StartPoint {1.0f, 2.0f, 900.0f}, false, 2},       // in the sky
+        {std::nullopt, false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 1},           // entrance unread
+    };
+    CHECK(fr::NextSpawnInTurn(spawns, 0).order == std::vector<size_t> {2, 1, 0});
+
+    // A known off-map spawn goes by its id, its position unread.
+    REQUIRE_FALSE(fr::KnownOffMapSpawns().empty());
+    spawns[2].id = fr::KnownOffMapSpawns().front().id;
+    CHECK(fr::NextSpawnInTurn(spawns, 0).order == std::vector<size_t> {1, 0});
+}
+
+TEST_CASE("spawn probe: with no spawn to take, the cursor stays") {
+    const std::vector<fr::HeroSpawnFacts> spawns {
+        {std::nullopt, false, fr::StartPoint {1.0f, 2.0f, 3.0f}, false, 1},
+    };
+
+    for (const size_t count : {size_t {0}, spawns.size()}) {
+        const fr::SpawnTurn turn = fr::NextSpawnInTurn(std::span<const fr::HeroSpawnFacts>(spawns).first(count), 2);
+        CHECK_FALSE(turn.spawn);
+        CHECK(turn.order.empty());
+        CHECK(turn.ordinal == 0);
+        CHECK(turn.nextCursor == 2);
+    }
 }

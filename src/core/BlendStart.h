@@ -225,6 +225,9 @@ constexpr double kBlendSignalSettleSeconds = 1.0;
 constexpr double kBlendConditionsSettleSeconds = 0.5;
 // Play seconds to wait for 47 (or for his intro to end) before giving up.
 constexpr double kBlendSpawnWaitSeconds = 30.0;
+// A start's own blend (BlendStartPlan.h, VariantStartBlendsOf): 47 counts as there only this close (m) to the spawn. He
+// is first readable at the scene's placeholder, far off, for a moment.
+constexpr double kBlendOwnStartReachMeters = 3.0;
 // Seconds after the start (the signal, or the conditions when they entered the
 // setpiece): the reports. Not entered by the second one after EnterSafeZoneNoAnim,
 // the clock ends there (the entry is never signaled twice: a second one can

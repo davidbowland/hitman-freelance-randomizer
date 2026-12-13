@@ -95,7 +95,7 @@ TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by defa
 
     // A-Z by label (test_settings_table checks the order).
     REQUIRE(others == std::vector<std::string_view> {"probe_npc_item_labels_all", "probe_roles", "probe_blend_start",
-                                                     "probe_effective_values"});
+                                                     "probe_hero_spawn", "probe_effective_values"});
 
     for (const std::string_view key : others) {
         const fr::SettingInfo* info = fr::FindSetting(key);
@@ -109,6 +109,7 @@ TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by defa
     CHECK_FALSE(fr::Config {}.probeRoles);
     CHECK_FALSE(fr::Config {}.probeEffectiveValues);
     CHECK_FALSE(fr::Config {}.probeBlendStart);
+    CHECK_FALSE(fr::Config {}.probeHeroSpawn);
     CHECK_FALSE(fr::Config {}.probeNpcItemLabelsAll);
     // The item labels check says it overrides the labels' own switch and names its log lines.
     const fr::SettingInfo* labels = fr::FindSetting("probe_npc_item_labels_all");
@@ -125,6 +126,8 @@ TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by defa
     const fr::SettingInfo* blend = fr::FindSetting("probe_blend_start");
     CHECK(blend->label == "Start at each blend spot in turn");
     CHECK(blend->help.find("blend probe:") != std::string_view::npos);
+    // So does the spawn probe.
+    CHECK(fr::FindSetting("probe_hero_spawn")->help.find("spawn probe:") != std::string_view::npos);
 }
 
 TEST_CASE("log topics: every topic is in AllLogTopics once, in the enum's order") {

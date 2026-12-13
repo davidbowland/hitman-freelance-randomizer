@@ -60,6 +60,8 @@ struct Config {
     // payout_sigma 0.5 and payout_lean -0.1; also what invalid ini values fall
     // back to.
     PayoutScaleConfig payoutScale {0.5, 0.5, 2.5, -0.1};
+    // waive_death_penalty (DeathCharge.h): a non-target's death the game says 47 did not cause takes no Merces.
+    bool waiveDeathPenalty = true;
     // log_safe_spots, log only: where each safe can
     // appear in a Freelancer mission, which one the game picked, and a map
     // variant's entities near each (SafeSpots.h).
@@ -212,7 +214,7 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The four probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The five probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
     // (mod/CrateGuns.h).
@@ -223,6 +225,9 @@ struct Config {
     // The blend start probe (probe_blend_start, "Start at each blend spot in turn"; mod/BlendStart.h): it moves a
     // hero spawn onto a HIPS setpiece and tries to start 47 blended in there, in each Freelancer mission.
     bool probeBlendStart = false;
+    // The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; mod/BlendStart.h): it starts 47 at the loaded
+    // scene's next hero spawn in each Freelancer mission, ahead of the blend start probe.
+    bool probeHeroSpawn = false;
     // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the
     // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.
     bool probeNpcItemLabelsAll = false;

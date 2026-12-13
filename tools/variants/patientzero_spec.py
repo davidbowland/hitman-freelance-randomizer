@@ -297,6 +297,9 @@ DELETE_HERO_SPAWNS = {}
 # Starts with an NPC on them that the start-company check (scene_audit.start_company: an NPC up at load or pooled
 # within 3 m of a start, 8 m in a trespassing area) lets pass: {(start entity id, NPC entity id): why}. Found when the
 # check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
+# Since 2026-12-10 the mod never starts 47 at HeroSpawn_Ninja, HeroSpawn_Morgue, HeroSpawn_Kitchen,
+# HeroSpawn_Sleeping_Quarters, HeroSpawn_Garden or HeroSpawn_OperatingTheater under Patient Zero (KnownSealedSpawns in
+# src/core/HeroStart.cpp); the package still contains them, so the check still finds them and their rows stay.
 START_COMPANY_ALLOWANCES = {
     (0x07C7453EB5E842FA, 0xE04680F45356B477): "HeroSpawn_Morgue: Yukio Matsushima "
                                               "(NoteMortician_CHAR_Hokkaido_Worker_MorgueDoctor_M_HPA2507), its start "

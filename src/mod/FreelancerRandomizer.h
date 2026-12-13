@@ -44,6 +44,7 @@
 #include "EnforcerShuffle.h"
 #include "Variants.h"
 #include "LegalSniperKits.h"
+#include "DeathPenalty.h"
 #include "MeetingWatch.h"
 #include "MaceConceal.h"
 #include "WeaponRarityShuffle.h"
@@ -457,9 +458,10 @@ private:
                                    return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
                                },
                                [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
-    PrestigeShuffle m_Prestige; // prestige card shuffle (prestige_shuffle)
-    MeetingWatch m_Meeting;     // Arrange Meeting fix (arrange_meeting_fix)
-    RolesProbe m_RolesProbe;    // NPC movement recorder for the mover table (probe_roles; logging only)
+    PrestigeShuffle m_Prestige;  // prestige card shuffle (prestige_shuffle)
+    MeetingWatch m_Meeting;      // Arrange Meeting fix (arrange_meeting_fix)
+    DeathPenalty m_DeathPenalty; // no Merces taken for deaths 47 did not cause (waive_death_penalty)
+    RolesProbe m_RolesProbe;     // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Loadout).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
@@ -469,9 +471,9 @@ private:
     SupplierZone m_SupplierZone;          // each supplier's busy box made small (supplier_small_zone)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
     SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
-    // Blend starts and the blend start probe (probe_blend_start): 47's state bits, items and briefcase through the
-    // loadout's reads; the packed items' hand-out, which its entry signal waits for; whether a briefcase is expected,
-    // before the spawn.
+    // Blend starts, the blend start probe (probe_blend_start) and the spawn probe (probe_hero_spawn): 47's state bits,
+    // items and briefcase through the loadout's reads; the packed items' hand-out, which its entry signal waits for;
+    // whether a briefcase is expected, before the spawn.
     BlendStart m_BlendStart {[this](std::optional<uint64_t>* p_Mask) { return m_Loadout.BlendHeroState(p_Mask); },
                              [this] { return m_Loadout.ProbeInventory(); },
                              [this] { return m_Loadout.BlendBriefcase(); }, [this] { return m_Loadout.BlendHandout(); },

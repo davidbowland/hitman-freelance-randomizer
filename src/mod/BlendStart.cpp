@@ -1,5 +1,5 @@
-// Blend starts and the blend start probe (see BlendStart.h). Every raw engine
-// step follows the guard pattern in Guard.h.
+// Blend starts, the blend start probe and the spawn probe (see BlendStart.h).
+// Every raw engine step follows the guard pattern in Guard.h.
 
 #include "BlendStart.h"
 #include "EventText.h"
@@ -114,6 +114,16 @@ ZEntityType** MateOfClass(ZEntityBlueprintFactoryBase* p_Factory, ZEntityType** 
     return nullptr;
 }
 
+// An entity's world position (a stale cached transform refreshed), or empty when unread.
+std::optional<fr::StartPoint> ReadSpawnPoint(ZEntityType** p_Entity) {
+    const std::optional<fr::SpatialTransform> s_Transform = ReadSpatial(p_Entity);
+
+    if (!s_Transform || !fr::IsSpawnPointRead(PointOf(*s_Transform)))
+        return std::nullopt;
+
+    return PointOf(*s_Transform);
+}
+
 // A ValueBool's m_bValue read raw: "true", "false", or why not.
 std::string BoolValueText(ZEntityType** p_Entity) {
     const PropertyLocation s_Location = LocateProperty(p_Entity, "m_bValue");
@@ -224,7 +234,8 @@ bool RestoreBypass(const SavedBypass& p_Saved, std::string* p_Why) {
 // destructor undoes what was written, so 47 starts at Freelancer's own start.
 class PreSpawnWrites {
 public:
-    explicit PreSpawnWrites(std::string p_Tag) : m_Tag(std::move(p_Tag)) {}
+    explicit PreSpawnWrites(std::string p_Tag, std::string_view p_Prefix = kTag)
+        : m_Prefix(p_Prefix), m_Tag(std::move(p_Tag)) {}
     PreSpawnWrites(const PreSpawnWrites&) = delete;
     PreSpawnWrites& operator=(const PreSpawnWrites&) = delete;
 
@@ -234,7 +245,7 @@ public:
 
         try {
             const std::string s_Text = Undo();
-            LogError("blend start: {}: left before the spawn without arming; {}", m_Tag, s_Text);
+            LogError("{}: {}: left before the spawn without arming; {}", m_Prefix, m_Tag, s_Text);
         }
         catch (...) {
         }
@@ -297,7 +308,7 @@ public:
             }
 
             ++s_NotRestored;
-            LogError("blend start: {}: could not restore {} ({}); the start may be wrong", m_Tag, s_Step.what, s_Why);
+            LogError("{}: {}: could not restore {} ({}); the start may be wrong", m_Prefix, m_Tag, s_Step.what, s_Why);
         }
 
         if (m_Plan.Empty())
@@ -308,7 +319,8 @@ public:
     }
 
 private:
-    std::string m_Tag; // for the log: the spot, or the vanilla start
+    std::string m_Prefix; // of its log lines
+    std::string m_Tag;    // for the log: the spot, the vanilla start or the probed spawn
     fr::BlendUndoPlan m_Plan;
     std::vector<SavedBypass> m_Bypasses;
     std::vector<std::pair<ZEntityType**, fr::SpatialTransform>> m_Transforms;
@@ -316,6 +328,87 @@ private:
     bool m_Committed = false;
     bool m_Undone = false;
 };
+
+// A ZHeroSpawn of the loaded bricks, for the swaps that move nothing (ArrangeVanilla, the spawn probe).
+struct HeroSpawnFound {
+    ZEntityType** entity = nullptr;
+    ZEntityType** owner = nullptr; // the herospawn template instance's root; null without one
+    ZEntityBlueprintFactoryBase* ownerFactory = nullptr;
+    int index = -1;
+    std::string name;
+    uint64_t id = 0; // the instance's entity id in its brick
+};
+
+std::vector<HeroSpawnFound> FindHeroSpawns(const TArray<SBrickAllocationInfo>& p_Bricks, WalkStats* p_Walk) {
+    std::vector<HeroSpawnFound> s_Spawns;
+    *p_Walk = VisitAllEntities(p_Bricks, [&](const VisitedEntity& p_Visit) {
+        EntityClassCheck s_Check {};
+
+        if (CheckEntityClass(p_Visit.entity, kSpawnClass, &s_Check) || !s_Check.matches)
+            return false;
+
+        HeroSpawnFound s_Spawn;
+        s_Spawn.entity = p_Visit.entity;
+        s_Spawn.owner = p_Visit.parent;
+        s_Spawn.ownerFactory = p_Visit.parentFactory;
+        s_Spawn.index = p_Visit.index;
+        s_Spawn.name = p_Visit.parent ? NameOf(p_Visit.parent, &s_Spawn.id) : std::string("HeroSpawn (no template)");
+        s_Spawns.push_back(std::move(s_Spawn));
+        return true;
+    });
+    return s_Spawns;
+}
+
+struct CarrierSwap {
+    std::string failed; // why nothing changed (what was written is undone); empty: the carrier alone answers
+    size_t writes = 0;
+    std::string text; // each write, for the log
+};
+
+// Makes spawn p_Carrier the only one answering p_Requested (fr::PlanCarrierSwap over p_Entrances, each spawn's entrance
+// as just read). Every write is read back; one that does not take undoes them all, and a throw undoes them through the
+// guard. p_Prefix and p_Tag start the undo's log lines.
+CarrierSwap SwapToCarrier(const std::vector<HeroSpawnFound>& p_Spawns,
+                          const std::vector<std::optional<fr::Guid>>& p_Entrances, size_t p_Carrier,
+                          const fr::Guid& p_Requested, std::string_view p_Prefix, const std::string& p_Tag) {
+    CarrierSwap s_Swap;
+    const std::vector<fr::EntranceWrite> s_Writes = fr::PlanCarrierSwap(p_Entrances, p_Carrier, p_Requested);
+
+    if (!fr::OnlyCarrierAnswersAfter(p_Entrances, s_Writes, p_Carrier, p_Requested)) {
+        s_Swap.failed = fmt::format(
+            "the swap would leave {} spawn(s) answering the requested entrance, not {} alone; nothing was written",
+            fr::AnsweringAfter(p_Entrances, s_Writes, p_Requested), p_Spawns[p_Carrier].name);
+        return s_Swap;
+    }
+
+    PreSpawnWrites s_Undo(p_Tag, p_Prefix);
+
+    for (const fr::EntranceWrite& s_Write : s_Writes) {
+        const HeroSpawnFound& s_Swapped = p_Spawns[s_Write.spawn];
+        const std::string s_Was = EntranceText(p_Entrances[s_Write.spawn]);
+        s_Undo.Entrance(s_Swapped.entity, *p_Entrances[s_Write.spawn],
+                        fmt::format("{}'s entrance {}", s_Swapped.name, s_Was));
+        std::string s_How;
+        std::string s_ReadWhy;
+        const std::optional<fr::Guid> s_Back = WriteSpawnEntrance(s_Swapped.entity, s_Write.entrance, s_How, s_ReadWhy);
+
+        if (s_Back != s_Write.entrance) {
+            const std::string s_UndoText = s_Undo.Undo();
+            s_Swap.failed = fmt::format("{} did not take entrance {} (written with {}; reads back {}{}); {}",
+                                        s_Swapped.name, fr::FormatGuid(s_Write.entrance), s_How, EntranceText(s_Back),
+                                        s_ReadWhy.empty() ? std::string() : ", " + s_ReadWhy, s_UndoText);
+            return s_Swap;
+        }
+
+        ++s_Swap.writes;
+        s_Swap.text +=
+            fmt::format("{}{} now answers {} (was {}; written with {}, read back)", s_Swap.text.empty() ? "" : "; ",
+                        s_Swapped.name, fr::FormatGuid(s_Write.entrance), s_Was, s_How);
+    }
+
+    s_Undo.Commit();
+    return s_Swap;
+}
 
 // Even starting locations picked one of Freelancer's own starts (fr::DecideBlendStart's vanilla pick, a row of
 // fr::VanillaStartsOf). The requested entrance itself: nothing is written. Otherwise the spawn that answers the
@@ -354,28 +447,8 @@ std::string ArrangeVanilla(const TArray<SBrickAllocationInfo>& p_Bricks, const f
     if (*s_Picked == p_Requested)
         return s_Pick + ": the requested entrance itself; nothing written";
 
-    struct SpawnFound {
-        ZEntityType** entity = nullptr;
-        std::string name;
-        uint64_t id = 0;
-    };
-    std::vector<SpawnFound> s_Spawns;
-    const WalkStats s_Walk = VisitAllEntities(p_Bricks, [&](const VisitedEntity& p_Visit) {
-        EntityClassCheck s_Check {};
-
-        if (CheckEntityClass(p_Visit.entity, kSpawnClass, &s_Check) || !s_Check.matches)
-            return false;
-
-        s_Spawns.push_back(
-            {p_Visit.entity, p_Visit.parent ? std::string() : std::string("HeroSpawn (no template)"), 0});
-        SpawnFound& s_Spawn = s_Spawns.back();
-
-        if (p_Visit.parent)
-            s_Spawn.name = NameOf(p_Visit.parent, &s_Spawn.id);
-
-        return true;
-    });
-
+    WalkStats s_Walk;
+    const std::vector<HeroSpawnFound> s_Spawns = FindHeroSpawns(p_Bricks, &s_Walk);
     std::vector<std::optional<fr::Guid>> s_Entrances(s_Spawns.size());
     std::vector<fr::VanillaSpawnFacts> s_Facts(s_Spawns.size());
     size_t s_Answering = 0;
@@ -418,47 +491,25 @@ std::string ArrangeVanilla(const TArray<SBrickAllocationInfo>& p_Bricks, const f
                            s_Pick, IdText(p_Start.spawn), p_Start.entrance, s_WalkText);
 
     const size_t s_Carrier = *s_Choice.spawn;
-    const SpawnFound& s_Chosen = s_Spawns[s_Carrier];
+    const HeroSpawnFound& s_Chosen = s_Spawns[s_Carrier];
 
     // The carrier alone answers the request afterwards: a duplicate the start fix left is re-pointed too.
-    const std::vector<fr::EntranceWrite> s_Writes = fr::PlanCarrierSwap(s_Entrances, s_Carrier, p_Requested);
+    const CarrierSwap s_Swap = SwapToCarrier(s_Spawns, s_Entrances, s_Carrier, p_Requested, kTag, s_Pick);
 
-    if (!fr::OnlyCarrierAnswersAfter(s_Entrances, s_Writes, s_Carrier, p_Requested))
-        return fmt::format("Freelancer's own start (fallback: {}: the swap would leave {} spawn(s) answering the "
-                           "requested entrance, not {} alone ({}); nothing was written)",
-                           s_Pick, fr::AnsweringAfter(s_Entrances, s_Writes, p_Requested), s_Chosen.name, s_WalkText);
+    if (!s_Swap.failed.empty())
+        return fmt::format("Freelancer's own start (fallback: {}: {} ({}))", s_Pick, s_Swap.failed, s_WalkText);
 
-    if (s_Choice.answersRequested && s_Writes.empty())
+    if (s_Choice.answersRequested && !s_Swap.writes)
         return fmt::format("{}: the requested entrance is carried by the start fix's spawn {} (re-pointed to it); "
                            "nothing written ({})",
                            s_Pick, s_Chosen.name, s_WalkText);
 
-    PreSpawnWrites s_Undo(s_Pick);
-
-    for (const fr::EntranceWrite& s_Write : s_Writes) {
-        const SpawnFound& s_Swapped = s_Spawns[s_Write.spawn];
-        s_Undo.Entrance(s_Swapped.entity, *s_Entrances[s_Write.spawn],
-                        fmt::format("{}'s entrance {}", s_Swapped.name, EntranceText(s_Entrances[s_Write.spawn])));
-        std::string s_How;
-        std::string s_ReadWhy;
-        const std::optional<fr::Guid> s_Back = WriteSpawnEntrance(s_Swapped.entity, s_Write.entrance, s_How, s_ReadWhy);
-
-        if (s_Back != s_Write.entrance) {
-            const std::string s_UndoText = s_Undo.Undo();
-            return fmt::format("Freelancer's own start (fallback: {}: {} did not take entrance {} (written with {}; "
-                               "reads back {}{}); {})",
-                               s_Pick, s_Swapped.name, fr::FormatGuid(s_Write.entrance), s_How, EntranceText(s_Back),
-                               s_ReadWhy.empty() ? std::string() : ", " + s_ReadWhy, s_UndoText);
-        }
-    }
-
-    s_Undo.Commit();
     const std::string s_Answers =
         s_Choice.answersRequested
             ? fmt::format("{} already answers the requested entrance; {} duplicate(s) re-pointed ({})", s_Chosen.name,
-                          s_Writes.size(), s_WalkText)
+                          s_Swap.writes, s_WalkText)
             : fmt::format("{} now answers the requested entrance ({} entrance write(s); {})", s_Chosen.name,
-                          s_Writes.size(), s_WalkText);
+                          s_Swap.writes, s_WalkText);
     return fmt::format(
         "{}: {}{}", s_Pick, s_Answers,
         s_Choice.how == fr::VanillaCarrierHow::ById
@@ -466,16 +517,85 @@ std::string ArrangeVanilla(const TArray<SBrickAllocationInfo>& p_Bricks, const f
             : fmt::format("; NOTE: not the table's spawn {} (found by the picked entrance)", IdText(p_Start.spawn)));
 }
 
-// Whether a spawn (by its herospawn instance id) is in one of the loaded bricks.
-bool SpawnInBricks(const TArray<SBrickAllocationInfo>& p_Bricks, uint64_t p_Id) {
+// The entity with this id in the loaded bricks (the first brick that has one), with its own factory and the brick's
+// runtime resource id; null when none has.
+struct BrickEntity {
+    ZEntityType** entity = nullptr;
+    ZEntityBlueprintFactoryBase* factory = nullptr;
+    uint64_t brick = 0;
+};
+
+BrickEntity FindInBricks(const TArray<SBrickAllocationInfo>& p_Bricks, uint64_t p_Id) {
     for (size_t b = 0; b < p_Bricks.size(); ++b) {
         ZEntityType** const s_Root = p_Bricks[b].m_EntityRef.m_pObj;
 
-        if (s_Root && LookUpSubEntity(s_Root, nullptr, p_Id).entity)
-            return true;
+        if (!s_Root)
+            continue;
+
+        const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, p_Id);
+
+        if (s_Lookup.entity)
+            return {s_Lookup.entity, s_Lookup.factory, p_Bricks[b].m_RuntimeResourceID.GetID()};
     }
 
-    return false;
+    return {};
+}
+
+// Whether a spawn (by its herospawn instance id) is in one of the loaded bricks.
+bool SpawnInBricks(const TArray<SBrickAllocationInfo>& p_Bricks, uint64_t p_Id) {
+    return FindInBricks(p_Bricks, p_Id).entity != nullptr;
+}
+
+// A setpiece as read before the spawn: its transform, its HIPS position (the ZHM5DisguiseSafeZoneEntity's
+// m_pSafeZoneOrigin) and its entities, whose pins are watched.
+struct SetpieceRead {
+    std::optional<fr::SpatialTransform> root;
+    std::optional<fr::SpatialTransform> origin;
+    std::string originText; // where the HIPS position came from, or why there is none
+    std::vector<ZEntityType**> watch;
+    size_t safeZones = 0;
+    bool capped = false; // the walk stopped at kSetpieceTreeCap
+};
+
+SetpieceRead ReadSetpiece(ZEntityType** p_Setpiece) {
+    SetpieceRead s_Read;
+    s_Read.root = ReadSpatial(p_Setpiece);
+    s_Read.watch.push_back(p_Setpiece);
+    std::vector<ZEntityType**> s_SafeZones;
+    const WalkStats s_Tree = VisitEntityTree(
+        p_Setpiece, 0,
+        [&](const VisitedEntity& p_Visit) {
+            s_Read.watch.push_back(p_Visit.entity);
+            EntityClassCheck s_Check {};
+
+            if (CheckEntityClass(p_Visit.entity, kSafeZoneClass, &s_Check) || !s_Check.matches)
+                return false;
+
+            s_SafeZones.push_back(p_Visit.entity);
+            return true;
+        },
+        kSetpieceTreeCap);
+    s_Read.safeZones = s_SafeZones.size();
+    s_Read.capped = s_Tree.capped;
+
+    if (s_SafeZones.empty()) {
+        s_Read.originText = "no ZHM5DisguiseSafeZoneEntity in the setpiece";
+        return s_Read;
+    }
+
+    const RefRead s_Origin = ReadEntityRefProperty(s_SafeZones.front(), "m_pSafeZoneOrigin");
+
+    if (!s_Origin.why.empty())
+        s_Read.originText = "m_pSafeZoneOrigin " + s_Origin.why;
+    else if (!s_Origin.entity)
+        s_Read.originText = "m_pSafeZoneOrigin is empty";
+    else if ((s_Read.origin = ReadSpatial(s_Origin.entity)))
+        s_Read.originText = fmt::format("{} at {}", NameOf(s_Origin.entity), PointText(PointOf(*s_Read.origin)));
+    else
+        s_Read.originText =
+            fmt::format("{}: transform unread ({})", NameOf(s_Origin.entity), PositionText(s_Origin.entity));
+
+    return s_Read;
 }
 
 // Whether each of p_Starts' spawns is in the loaded bricks, by its instance id (a deleted one is not, assumed and
@@ -533,8 +653,10 @@ void BlendStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
         if (!p_Context)
             p_Context = CurrentSceneContext();
 
-        if (p_Context)
+        if (p_Context) {
             Arrange(p_Context, p_Seed, p_Variant);
+            ArmOwnBlend(p_Context, p_Variant);
+        }
     });
 }
 
@@ -568,6 +690,7 @@ void BlendStart::Disarm() {
     m_EntryPending.store(false, std::memory_order_relaxed);
     m_Armed = false;
     m_Probe = false;
+    m_OwnStart = false;
     m_OutcomeLogged = false;
     m_Spot.clear();
     m_OutcomeTag.clear();
@@ -581,6 +704,7 @@ void BlendStart::Disarm() {
     m_LastWait.reset();
     m_LateWatch.reset();
     m_LateOutcome.clear();
+    m_SpawnWatch.reset();
     m_SpawnEvent.store(false, std::memory_order_relaxed);
     m_Entered.store(false, std::memory_order_relaxed);
     m_Entering.store(false, std::memory_order_relaxed);
@@ -609,6 +733,13 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
     std::string s_Requested;
     const std::optional<fr::Guid> s_RequestedId = ReadRequestedEntrance(&s_Requested);
     const std::string s_Entrance = s_RequestedId ? fr::FormatGuid(*s_RequestedId) : std::string("(unreadable)");
+
+    // probe_hero_spawn overrides everything below, probe_blend_start too (debug).
+    if (m_SpawnProbeOn.load(std::memory_order_relaxed)) {
+        ArrangeSpawnProbe(p_Context->m_aLoadedBricks, s_Loaded, s_RequestedId, s_Requested, p_Variant);
+        return;
+    }
+
     const std::string s_Key = fr::BlendSceneKey(s_Scene);
     const fr::BlendStartSettings s_Settings = Settings();
     // probe_blend_start overrides the settings (debug).
@@ -632,14 +763,20 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
     // blended in is on); M may be 0.
     const bool s_Even = s_Mode == fr::BlendStartMode::Even || s_Mode == fr::BlendStartMode::EvenNoBlend;
     const std::string s_ModeText = fmt::format("mode {}", fr::BlendStartModeName(s_Mode));
+    // Why this load gets no Starting locations pick: a full map variant, unless it has a start table of its own.
+    const std::optional<std::string> s_Skip =
+        p_Variant.scene.empty() ? std::nullopt : fr::BlendStartVariantSkip(p_Variant.option, p_Variant.full);
+    const bool s_OwnStarts = !s_Probe && !p_Variant.scene.empty() && p_Variant.full && !s_Skip;
     // The loaded map variant's option; empty: none.
-    const std::string s_Option = p_Variant.scene.empty() ? std::string() : p_Variant.option;
+    const std::string s_Option = p_Variant.scene.empty() ? std::string()
+                                 : s_OwnStarts           ? fr::VariantOptionName(p_Variant.option, p_Variant.full)
+                                                         : p_Variant.option;
     // A showdown: the feature counts no blend spots (M 0; fr::BlendSpotsBarred). The probe still runs.
     const bool s_Showdown = fr::BlendSpotsBarred(s_Scene);
 
     // The decision named a vanilla start: arrange it and write the decision line.
     const auto s_Vanilla = [&](size_t p_Index) {
-        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key);
+        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key, s_Option);
 
         if (p_Index >= s_Starts.size()) {
             s_Full("Freelancer's own start (fallback: pick: the vanilla start is not in the table)");
@@ -654,7 +791,7 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         s_Full(s_Outcome + (s_Listed ? "" : "; the requested entrance is not in the start table"));
     };
 
-    // On an appended map variant: the vanilla starts open under it (fr::VariantVanillaStarts), and the dropped ones
+    // On a map variant: the vanilla starts open under it (fr::VariantVanillaStarts), and the dropped ones
     // for the odds line. Empty pool: no variant.
     std::optional<fr::VariantVanillaPool> s_Pool;
     std::string s_VanillaDropped;
@@ -662,10 +799,10 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         if (s_Option.empty())
             return;
 
-        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key);
+        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key, s_Option);
         const std::unique_ptr<bool[]> s_Found = FindVanillaSpawns(p_Context->m_aLoadedBricks, s_Starts);
         s_Pool = fr::VariantVanillaStarts(s_Key, s_Option, std::span<const bool>(s_Found.get(), s_Starts.size()));
-        s_VanillaDropped = fr::VanillaDropsText(s_Key, s_Pool->dropped);
+        s_VanillaDropped = fr::VanillaDropsText(s_Key, s_Pool->dropped, s_Option);
         const std::string s_Deleted = DeletedSpawnsText(p_Context->m_aLoadedBricks, s_Key, s_Option);
 
         if (!s_Deleted.empty())
@@ -679,28 +816,30 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         if (!s_Pool)
             return false;
 
-        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key);
+        const std::vector<fr::VanillaStart> s_Starts = fr::VanillaStartsOf(s_Key, s_Option);
         return std::any_of(s_Pool->dropped.begin(), s_Pool->dropped.end(), [&](const fr::VanillaDrop& p_Drop) {
             return p_Drop.start < s_Starts.size() && fr::ParseGuid(s_Starts[p_Drop.start].entrance) == s_RequestedId;
         });
     };
 
     if (!s_Probe) {
-        if (s_Mode == fr::BlendStartMode::Off) {
+        // A variant with starts of its own goes on in every mode: a closed requested start is spread over them.
+        if (s_Mode == fr::BlendStartMode::Off && !s_OwnStarts) {
             s_Short(fr::BlendStartOdds(s_Mode, std::nullopt, 0, s_Settings.chance).why);
             return;
         }
 
         // Chance in a showdown: no blend start (some spots stand where a lookout spawns). Even goes on over
         // Freelancer's starts alone.
-        if (s_Showdown && s_Mode == fr::BlendStartMode::Chance) {
+        if (s_Showdown && s_Mode == fr::BlendStartMode::Chance && !s_OwnStarts) {
             s_Short("showdown");
             return;
         }
 
-        // A map variant: a full version replaces the map; an appended one goes on over the vanilla starts open under
-        // it and the spots its rows allow (fr::BlendVariantSpots).
-        if (const std::optional<std::string> s_Skip = fr::BlendStartVariantSkip(s_Option, p_Variant.full)) {
+        // A map variant: a full version replaces the map (one with a start table of its own goes on over that); an
+        // appended one goes on over the vanilla starts open under it and the spots its rows allow
+        // (fr::BlendVariantSpots).
+        if (s_Skip) {
             s_Short(*s_Skip);
             return;
         }
@@ -719,6 +858,41 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         // spawn not in the loaded bricks; a closed requested one too).
         s_MakePool();
 
+        // The decision over vanilla starts alone: log the odds and the roll, and arrange the pick.
+        const auto s_VanillaOnly = [&](fr::BlendStartDecision p_Decision, const std::string& p_NoPick) {
+            s_Decision = std::move(p_Decision);
+            s_Decision->odds.why = s_ModeText + "; " + s_Decision->odds.why;
+
+            if (!s_VanillaDropped.empty())
+                s_Decision->odds.why += "; dropped: " + s_VanillaDropped;
+
+            if (s_Decision->roll)
+                s_RollText = fmt::format("{:.2f}", *s_Decision->roll);
+
+            if (s_Decision->vanilla)
+                s_Vanilla(*s_Decision->vanilla);
+            else
+                s_Full(p_NoPick + s_Decision->why);
+        };
+
+        if (s_OwnStarts) {
+            std::string s_Open;
+
+            for (const fr::VanillaStart& s_Start : fr::VanillaStartsOf(s_Key, s_Option))
+                s_Open += fmt::format("{}{} {}", s_Open.empty() ? "" : ", ", s_Start.name, IdText(s_Start.spawn));
+
+            LogTo(fr::LogTopic::Missions, "blend start: {}: {} has a start table of its own: {}; {} open; closed: {}",
+                  s_SceneName, s_Option, s_Open, s_Pool->open.size(),
+                  s_VanillaDropped.empty() ? std::string("none") : s_VanillaDropped);
+
+            // Even: uniform over the open ones, and no blend spots (none was audited under it: M 0). Else an open
+            // requested start stays, and a closed one goes to one of them.
+            s_VanillaOnly(s_Even ? fr::DecideBlendStart(p_Seed, s_Scene, *s_RequestedId, 0, s_Settings, &*s_Pool)
+                                 : fr::DecideClosedStart(p_Seed, s_Scene, *s_RequestedId, *s_Pool),
+                          "the start stays as the start fix left it: ");
+            return;
+        }
+
         // Chance: Freelancer's own override blend start keeps its load (D3), unless the variant closed it. Under Even
         // it is one of the N starts the roll picks among; only a blend pick on its load gives way to it (below).
         if (!s_Even && fr::IsFreelancerOwnBlendEntrance(s_Key, *s_RequestedId)) {
@@ -736,21 +910,9 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
 
         // Even starting locations alone: no spots, one of the N vanilla starts (on a variant, of its open ones).
         if (s_Mode == fr::BlendStartMode::EvenNoBlend) {
-            s_Decision =
-                fr::DecideBlendStart(p_Seed, s_Scene, *s_RequestedId, 0, s_Settings, s_Pool ? &*s_Pool : nullptr);
-            s_Decision->odds.why = s_ModeText + "; " + s_Decision->odds.why;
-
-            if (!s_VanillaDropped.empty())
-                s_Decision->odds.why += "; dropped: " + s_VanillaDropped;
-
-            if (s_Decision->roll)
-                s_RollText = fmt::format("{:.2f}", *s_Decision->roll);
-
-            if (s_Decision->vanilla)
-                s_Vanilla(*s_Decision->vanilla);
-            else
-                s_Full("Freelancer's own start: " + s_Decision->why);
-
+            s_VanillaOnly(
+                fr::DecideBlendStart(p_Seed, s_Scene, *s_RequestedId, 0, s_Settings, s_Pool ? &*s_Pool : nullptr),
+                "Freelancer's own start: ");
             return;
         }
     }
@@ -781,23 +943,10 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
     const auto s_Flags = std::make_unique<bool[]>(s_Spots.size());
 
     for (size_t k = 0; k < s_Spots.size(); ++k) {
-        const uint64_t s_Id = s_All[s_Spots[k]].id;
-
-        for (size_t b = 0; b < s_Bricks.size() && !s_Found[k]; ++b) {
-            ZEntityType** const s_Root = s_Bricks[b].m_EntityRef.m_pObj;
-
-            if (!s_Root)
-                continue;
-
-            const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, s_Id);
-
-            if (s_Lookup.entity) {
-                s_Found[k] = s_Lookup.entity;
-                s_FoundBrick[k] = s_Bricks[b].m_RuntimeResourceID.GetID();
-            }
-        }
-
-        s_Flags[k] = s_Found[k] != nullptr;
+        const BrickEntity s_At = FindInBricks(s_Bricks, s_All[s_Spots[k]].id);
+        s_Found[k] = s_At.entity;
+        s_FoundBrick[k] = s_At.brick;
+        s_Flags[k] = s_At.entity != nullptr;
     }
 
     const std::span<const bool> s_FoundFlags(s_Flags.get(), s_Spots.size());
@@ -987,43 +1136,13 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
     };
 
     // The setpiece's transform, its entities (the pins watched), and its HIPS position.
-    const std::optional<fr::SpatialTransform> s_RootT = ReadSpatial(s_Setpiece);
-    std::vector<ZEntityType**> s_Watch {s_Setpiece};
-    std::vector<ZEntityType**> s_SafeZones;
-    const WalkStats s_Tree = VisitEntityTree(
-        s_Setpiece, 0,
-        [&](const VisitedEntity& p_Visit) {
-            s_Watch.push_back(p_Visit.entity);
-            EntityClassCheck s_Check {};
-
-            if (CheckEntityClass(p_Visit.entity, kSafeZoneClass, &s_Check) || !s_Check.matches)
-                return false;
-
-            s_SafeZones.push_back(p_Visit.entity);
-            return true;
-        },
-        kSetpieceTreeCap);
-
-    std::optional<fr::SpatialTransform> s_OriginT;
-    std::string s_OriginText = "no ZHM5DisguiseSafeZoneEntity in the setpiece";
-
-    if (!s_SafeZones.empty()) {
-        const RefRead s_Origin = ReadEntityRefProperty(s_SafeZones.front(), "m_pSafeZoneOrigin");
-
-        if (!s_Origin.why.empty())
-            s_OriginText = "m_pSafeZoneOrigin " + s_Origin.why;
-        else if (!s_Origin.entity)
-            s_OriginText = "m_pSafeZoneOrigin is empty";
-        else if ((s_OriginT = ReadSpatial(s_Origin.entity)))
-            s_OriginText = fmt::format("{} at {}", NameOf(s_Origin.entity), PointText(PointOf(*s_OriginT)));
-        else
-            s_OriginText =
-                fmt::format("{}: transform unread ({})", NameOf(s_Origin.entity), PositionText(s_Origin.entity));
-    }
+    SetpieceRead s_Read = ReadSetpiece(s_Setpiece);
+    const std::optional<fr::SpatialTransform>& s_RootT = s_Read.root;
+    const std::optional<fr::SpatialTransform>& s_OriginT = s_Read.origin;
 
     if (!s_RootT && !s_OriginT) {
         s_Fail("setpiece", fmt::format("its transform is unread ({}) and its HIPS position too ({})",
-                                       PositionText(s_Setpiece), s_OriginText));
+                                       PositionText(s_Setpiece), s_Read.originText));
         return;
     }
 
@@ -1036,10 +1155,10 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         LogIf(true,
               "blend probe: {}: setpiece root at {}; HIPS position: {}; target {} (the {}), {:.2f} m from the root, "
               "{:.2f} m from the research's hero point; {} safe zone(s), {} entities in the setpiece{}",
-              m_Spot, s_RootT ? PointText(PointOf(*s_RootT)) : std::string("(unread)"), s_OriginText,
+              m_Spot, s_RootT ? PointText(PointOf(*s_RootT)) : std::string("(unread)"), s_Read.originText,
               PointText(m_Target), s_OriginT ? "HIPS position" : "setpiece root", fr::StartDistance(m_Target, m_Root),
-              fr::StartDistance(m_Target, s_Spot.hero), s_SafeZones.size(), s_Watch.size(),
-              s_Tree.capped ? " (walk capped)" : "");
+              fr::StartDistance(m_Target, s_Spot.hero), s_Read.safeZones, s_Read.watch.size(),
+              s_Read.capped ? " (walk capped)" : "");
     }
 
     // What the setpiece hangs off (a spawn holding it must not be moved).
@@ -1378,26 +1497,323 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
 
     // Armed: the writes stay, and the clock runs from the first play frame.
     s_Undo.Commit();
-    std::sort(s_Watch.begin(), s_Watch.end());
-    {
-        std::lock_guard s_Lock(m_Mutex);
-        m_Setpiece = s_Setpiece;
-        m_IntroDirectors =
-            s_Choice.kind == fr::CarrierKind::WithSequence ? s_Carrier.introDirectors : std::vector<ZEntityType**> {};
-        m_Watch = std::move(s_Watch);
-        m_Requested = s_Requested;
-    }
-
-    m_Clock = fr::BlendStartClock(s_Choice.kind == fr::CarrierKind::WithSequence, m_Path);
-    m_Armed = true;
-    m_EntryPending.store(true, std::memory_order_release);
-    m_EventsWanted.store(true, std::memory_order_release);
-    m_PinsOn.store(true, std::memory_order_release);
+    ArmEntry(s_Setpiece, std::move(s_Read.watch), s_Choice.kind == fr::CarrierKind::WithSequence,
+             std::move(s_Carrier.introDirectors), s_Requested);
 
     if (!s_Probe)
         s_Full(fmt::format("BLENDED IN at {} ({}, spot {} of {}, {}); carrier {} (tier {}), path {}", s_SpotName,
                            s_Spot.brick, s_Ordinal, s_M, fr::BlendGradeName(s_Spot.grade), s_Carrier.name,
                            static_cast<int>(s_Choice.kind) + 1, fr::BlendStartPathName(m_Path)));
+}
+
+void BlendStart::ArmEntry(ZEntityType** p_Setpiece, std::vector<ZEntityType**> p_Watch, bool p_ThirdTier,
+                          std::vector<ZEntityType**> p_IntroDirectors, const std::string& p_Requested) {
+    std::sort(p_Watch.begin(), p_Watch.end());
+    {
+        std::lock_guard s_Lock(m_Mutex);
+        m_Setpiece = p_Setpiece;
+        m_IntroDirectors = p_ThirdTier ? std::move(p_IntroDirectors) : std::vector<ZEntityType**> {};
+        m_Watch = std::move(p_Watch);
+        m_Requested = p_Requested;
+    }
+
+    m_Clock = fr::BlendStartClock(p_ThirdTier, m_Path);
+    m_Armed = true;
+    m_EntryPending.store(true, std::memory_order_release);
+    m_EventsWanted.store(true, std::memory_order_release);
+    m_PinsOn.store(true, std::memory_order_release);
+}
+
+void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVariant& p_Variant) {
+    if (m_Armed || p_Variant.scene.empty())
+        return;
+
+    const std::string s_Option = fr::VariantOptionName(p_Variant.option, p_Variant.full);
+    const std::vector<fr::VariantStartBlend> s_Rows = fr::VariantStartBlendsOf(s_Option);
+
+    if (s_Rows.empty() ||
+        !fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), SceneOf(p_Context)))
+        return;
+
+    const std::string s_SceneName = SceneLabelOf(p_Context->m_SceneInitParameters.m_SceneResource.ToStringView());
+    std::string s_Requested;
+    const std::optional<fr::Guid> s_RequestedId = ReadRequestedEntrance(&s_Requested);
+
+    if (!s_RequestedId) {
+        LogTo(fr::LogTopic::Missions, "blend start: {}: {}: entrance {}: no start blend restored", s_SceneName,
+              s_Option, s_Requested);
+        return;
+    }
+
+    // The start 47 gets: the spawn answering the requested entrance now, after every swap. Looked up by the rows' ids
+    // (a walk of every entity takes about a second).
+    const auto& s_Bricks = p_Context->m_aLoadedBricks;
+    const fr::VariantStartBlend* s_Row = nullptr;
+    BrickEntity s_Spawn;
+    std::string s_Others;
+
+    for (const fr::VariantStartBlend& s_Candidate : s_Rows) {
+        const BrickEntity s_At = FindInBricks(s_Bricks, s_Candidate.spawn);
+        ZEntityType** const s_HeroSpawn = MateOfClass(s_At.factory, s_At.entity, -1, kSpawnClass, kMaxSpawnMates);
+        std::string s_Why = s_At.entity ? "no ZHeroSpawn in it" : "not in the loaded bricks";
+        const std::optional<fr::Guid> s_Entrance =
+            s_HeroSpawn ? ReadSpawnEntrance(s_HeroSpawn, &s_Why) : std::optional<fr::Guid>();
+
+        if (s_Entrance == s_RequestedId) {
+            s_Row = &s_Candidate;
+            s_Spawn = s_At;
+            break;
+        }
+
+        s_Others +=
+            fmt::format("{}{} {} ({})", s_Others.empty() ? "" : ", ", s_Candidate.start, IdText(s_Candidate.spawn),
+                        s_Entrance ? "answers " + fr::FormatGuid(*s_Entrance) : s_Why);
+    }
+
+    if (!s_Row) {
+        LogTo(fr::LogTopic::Missions,
+              "blend start: {}: {}: 47 doesn't get a start whose own blend the variant breaks: {}", s_SceneName,
+              s_Option, s_Others);
+        return;
+    }
+
+    const std::string s_Start = fmt::format("{} {}", s_Row->start, IdText(s_Row->spawn));
+    const std::string s_Name = fmt::format("{} {}", s_Row->name, IdText(s_Row->setpiece));
+    const BrickEntity s_Setpiece = FindInBricks(s_Bricks, s_Row->setpiece);
+
+    if (!s_Setpiece.entity) {
+        LogTo(fr::LogTopic::Missions,
+              "blend start: {}: {}: 47 starts at {}, whose own blend the variant breaks; NOT restored: its setpiece {} "
+              "is not in the loaded bricks",
+              s_SceneName, s_Option, s_Start, s_Name);
+        return;
+    }
+
+    // Where he stands before the entry: the spawn, not moved (on both starts it is the setpiece's HIPS position).
+    SetpieceRead s_Read = ReadSetpiece(s_Setpiece.entity);
+    const std::optional<fr::StartPoint> s_SpawnAt =
+        ReadSpawnPoint(MateOfClass(s_Spawn.factory, s_Spawn.entity, -1, kOrientationClass, kMaxSpawnMates));
+
+    if (!s_SpawnAt) {
+        LogTo(fr::LogTopic::Missions,
+              "blend start: {}: {}: 47 starts at {}, whose own blend the variant breaks; NOT restored: the spawn's "
+              "position is unread, so when he stands there can't be told",
+              s_SceneName, s_Option, s_Start);
+        return;
+    }
+
+    // From here on the feature's lines and outcome, whatever the settings and the probes.
+    m_Probe = false;
+    m_OwnStart = true;
+    m_Spot = fmt::format("{} {}", s_SceneName, s_Name);
+    m_OutcomeTag = fmt::format("{}: {} at {}", s_SceneName, s_Name, s_Start);
+    m_Target = *s_SpawnAt;
+    m_Root = s_Read.root ? PointOf(*s_Read.root) : m_Target;
+    m_Hips = s_Read.origin ? PointOf(*s_Read.origin) : m_Root;
+    m_Pins = fr::BlendSpotEntry(s_Row->name).value_or(fr::kBlendDefaultPins);
+
+    fr::BriefcaseExpectation s_Expect;
+
+    if (m_Expect)
+        s_Expect = m_Expect();
+    else
+        s_Expect.why = "no expectation reader";
+
+    const fr::BlendStartChoice s_Begin =
+        fr::ChooseBlendStart(s_Expect.expected, m_Pins, fr::StartDistance(m_Target, m_Root));
+    m_Path = s_Begin.path;
+    ArmEntry(s_Setpiece.entity, std::move(s_Read.watch), false, {}, s_Requested);
+    LogTo(fr::LogTopic::Missions,
+          "blend start: {}: {}: 47 starts at {} {}, whose own blend the variant breaks; restoring it at {} in brick "
+          "{:016X} (HIPS position {:.2f} m from the spawn); briefcase expected: {} ({}); path {}; nothing moved",
+          s_SceneName, s_Option, s_Start, PointText(m_Target), s_Name, s_Setpiece.brick,
+          fr::StartDistance(m_Target, m_Hips), fr::BriefcaseExpectedName(s_Expect.expected), s_Expect.why,
+          fr::BlendStartPathName(m_Path));
+}
+
+void BlendStart::ArrangeSpawnProbe(const TArray<SBrickAllocationInfo>& p_Bricks, const std::string& p_Loaded,
+                                   const std::optional<fr::Guid>& p_Requested, const std::string& p_RequestedText,
+                                   const AppliedVariant& p_Variant) {
+    const bool s_HasVariant = !p_Variant.scene.empty();
+    // The option as the start fix is armed with it (Variants.cpp), which fr::KnownSealedSpawns names.
+    const std::string s_Option = s_HasVariant ? fr::VariantOptionName(p_Variant.option, p_Variant.full) : std::string();
+    const std::string s_Where = fmt::format("{}, {}", SceneLabelOf(p_Loaded),
+                                            s_HasVariant ? "map variant " + s_Option : std::string("no map variant"));
+
+    if (!p_Requested) {
+        LogIf(true, "spawn probe: {}: the contract's entrance is {}; nothing changed", s_Where, p_RequestedText);
+        return;
+    }
+
+    WalkStats s_Walk;
+    const std::vector<HeroSpawnFound> s_Spawns = FindHeroSpawns(p_Bricks, &s_Walk);
+    std::vector<std::optional<fr::Guid>> s_Entrances(s_Spawns.size());
+    SpawnProbeWatch s_Watch;
+    size_t s_Unread = 0;
+
+    // Read now, after the start fix: it may have re-pointed some.
+    for (size_t i = 0; i < s_Spawns.size(); ++i) {
+        const HeroSpawnFound& s_Spawn = s_Spawns[i];
+        std::string s_Why;
+        s_Entrances[i] = ReadSpawnEntrance(s_Spawn.entity, &s_Why);
+        s_Unread += s_Entrances[i] ? 0 : 1;
+
+        // The position: the template's Orientation, which 47 starts from; without one, the spawn's own.
+        ZEntityType** const s_Orientation =
+            MateOfClass(s_Spawn.ownerFactory, s_Spawn.owner, s_Spawn.index, kOrientationClass, kMaxSpawnMates);
+        s_Watch.points.push_back(s_Orientation ? s_Orientation : s_Spawn.entity);
+        s_Watch.names.push_back(s_Spawn.name);
+
+        fr::HeroSpawnFacts s_Fact;
+        s_Fact.entrance = s_Entrances[i];
+        s_Fact.where = ReadSpawnPoint(s_Watch.points.back());
+        s_Fact.id = s_Spawn.id;
+        s_Fact.sealed = fr::FindSealedSpawn(s_Option, s_Spawn.id) != nullptr;
+        s_Watch.facts.push_back(s_Fact);
+    }
+
+    // One cursor per scene and variant; it moves on even when the swap below fails, so the next load tries another.
+    size_t& s_Cursor = m_SpawnCursor[fr::ToLower(p_Loaded) + "|" + s_Option];
+    const fr::SpawnTurn s_Turn = fr::NextSpawnInTurn(s_Watch.facts, s_Cursor);
+    s_Cursor = s_Turn.nextCursor;
+
+    const auto s_Describe = [&](size_t i) {
+        const fr::SealedSpawn* const s_Sealed = fr::FindSealedSpawn(s_Option, s_Spawns[i].id);
+        return fmt::format("{} entrance {} at {}{}", s_Spawns[i].name, EntranceText(s_Entrances[i]),
+                           PointText(s_Watch.facts[i].where),
+                           s_Sealed ? fmt::format(" (closed by the mod: {})", s_Sealed->why) : std::string());
+    };
+    std::string s_Order;
+    std::string s_LeftOut;
+
+    for (size_t n = 0; n < s_Turn.order.size(); ++n)
+        s_Order += fmt::format("{}{}. {}", n ? "; " : "", n + 1, s_Describe(s_Turn.order[n]));
+
+    for (size_t i = 0; i < s_Spawns.size(); ++i) {
+        if (std::find(s_Turn.order.begin(), s_Turn.order.end(), i) == s_Turn.order.end())
+            s_LeftOut += fmt::format("{}{}: {}", s_LeftOut.empty() ? "" : "; ", s_Describe(i),
+                                     s_Entrances[i] ? "off the map" : "entrance unread");
+    }
+
+    LogIf(true, "spawn probe: {}: {} hero spawns (walk {} entities, {} faults{}), {} in turn: {}; left out: {}",
+          s_Where, s_Spawns.size(), s_Walk.visited, s_Walk.faults, s_Walk.capped ? ", capped" : "", s_Turn.order.size(),
+          s_Order.empty() ? "none" : s_Order, s_LeftOut.empty() ? "none" : s_LeftOut);
+
+    if (!s_Turn.spawn) {
+        LogIf(true, "spawn probe: {}: no hero spawn to start at; nothing changed", s_Where);
+        return;
+    }
+
+    const size_t s_Picked = *s_Turn.spawn;
+    s_Watch.picked = s_Picked;
+    s_Watch.tag =
+        fmt::format("{}: spawn {} of {}, {}", s_Where, s_Turn.ordinal, s_Turn.order.size(), s_Spawns[s_Picked].name);
+
+    // An unread spawn may answer the requested entrance: after the swap, two spawns could answer it.
+    if (s_Unread) {
+        LogIf(true,
+              "spawn probe: {}: {} spawn entrance(s) could not be read, so another spawn may answer the requested "
+              "entrance too; nothing changed",
+              s_Watch.tag, s_Unread);
+        return;
+    }
+
+    const CarrierSwap s_Swap = SwapToCarrier(s_Spawns, s_Entrances, s_Picked, *p_Requested, "spawn probe", s_Watch.tag);
+
+    if (!s_Swap.failed.empty()) {
+        LogIf(true, "spawn probe: {}: {}; the start is left as it was", s_Watch.tag, s_Swap.failed);
+        return;
+    }
+
+    const fr::SealedSpawn* const s_Sealed = fr::FindSealedSpawn(s_Option, s_Spawns[s_Picked].id);
+    LogIf(true,
+          "spawn probe: {} at {}; {}; requested entrance {}: {}; Starting locations and the blend start probe are "
+          "overridden; restart the mission for the next spawn",
+          s_Watch.tag, PointText(s_Watch.facts[s_Picked].where),
+          s_Sealed ? fmt::format("CLOSED by the mod in normal play: {}", s_Sealed->why) : std::string("not closed"),
+          p_RequestedText, s_Swap.writes ? s_Swap.text : std::string("it answers it already; nothing written"));
+
+    m_SpawnWatch = std::move(s_Watch);
+}
+
+void BlendStart::StepSpawnProbe(double p_GameSeconds) {
+    SpawnProbeWatch& s_Watch = *m_SpawnWatch;
+
+    // Where 47 is first seen in play (an intro can move him before the check); in the sky, he is at the scene's
+    // placeholder and has not started yet.
+    if (!s_Watch.firstAt) {
+        if (ZEntityType** const s_Hero = ReadHeroEntity()) {
+            const std::optional<fr::StartPoint> s_At = ReadSpawnPoint(s_Hero);
+
+            if (s_At && s_At->z <= fr::kOffMapHeightMeters) {
+                s_Watch.firstAt = s_At;
+                s_Watch.firstAfter = s_Watch.played;
+            }
+        }
+    }
+
+    s_Watch.played += p_GameSeconds;
+
+    if (s_Watch.played < fr::kStartCheckPlaySeconds)
+        return;
+
+    // Once per load.
+    const SpawnProbeWatch s_Done = std::move(s_Watch);
+    m_SpawnWatch.reset();
+
+    ZEntityType** const s_Hero = ReadHeroEntity();
+    const std::optional<fr::StartPoint> s_At = s_Hero ? ReadSpawnPoint(s_Hero) : std::nullopt;
+
+    if (!s_At) {
+        LogIf(true, "spawn probe: {}: after {:.0f} s of play 47's position is unreadable ({})", s_Done.tag,
+              s_Done.played, s_Hero ? PositionText(s_Hero) : std::string("no hero entity"));
+        return;
+    }
+
+    // Read again: a transform may not have been set yet at scene allocation.
+    std::vector<fr::HeroSpawnFacts> s_Facts = s_Done.facts;
+
+    for (size_t i = 0; i < s_Facts.size(); ++i) {
+        if (const std::optional<fr::StartPoint> s_Now = ReadSpawnPoint(s_Done.points[i]))
+            s_Facts[i].where = s_Now;
+    }
+
+    const std::optional<fr::StartPoint>& s_Want = s_Facts[s_Done.picked].where;
+    const auto s_FromPicked = [&](const fr::StartPoint& p_Point) {
+        return s_Want ? fmt::format("{:.1f} m from the picked spawn", fr::StartDistance(p_Point, *s_Want))
+                      : std::string("the picked spawn's position is unread");
+    };
+
+    fr::StartCheckInput s_Input;
+    s_Input.hero = *s_At;
+    s_Input.spawns = s_Facts;
+    s_Input.answering = s_Done.picked;
+    s_Input.firstSeen = s_Done.firstAt;
+    const fr::StartCheck s_Check = fr::JudgeStart(s_Input);
+    const std::string s_Which = s_Check.spawn == s_Done.picked
+                                    ? std::string("the picked spawn")
+                                    : fmt::format("{} {} (not the picked one)", s_Done.names[s_Check.spawn],
+                                                  PointText(s_Facts[s_Check.spawn].where));
+    std::string s_Verdict;
+
+    switch (s_Check.verdict) {
+        case fr::StartVerdict::NoSpawnPoint: s_Verdict = "no hero spawn position to compare with"; break;
+        case fr::StartVerdict::AtSpawn: s_Verdict = "the nearest spawn is " + s_Which; break;
+        case fr::StartVerdict::LeftSpawn:
+            s_Verdict = fmt::format("he started at {}, then moved (its intro moved him, or he moved)", s_Which);
+            break;
+        case fr::StartVerdict::Away: s_Verdict = "he is far from every spawn; where he started is unconfirmed"; break;
+        case fr::StartVerdict::Placeholder:
+            s_Verdict = "he did NOT start at a spawn (likely the scene's placeholder, in the sky)";
+            break;
+    }
+
+    LogIf(true, "spawn probe: {}: after {:.0f} s of play 47 is at {}, {}; {}; {}", s_Done.tag, s_Done.played,
+          PointText(*s_At), s_FromPicked(*s_At),
+          s_Done.firstAt ? fmt::format("first seen at {} after {:.1f} s, {}", PointText(*s_Done.firstAt),
+                                       s_Done.firstAfter, s_FromPicked(*s_Done.firstAt))
+                         : std::string("his first position in play was not read"),
+          s_Verdict);
 }
 
 void BlendStart::LogOutcome(const std::string& p_What) {
@@ -1424,6 +1840,10 @@ std::string BlendStart::HeroText(std::optional<fr::StartPoint>* p_At) {
 }
 
 void BlendStart::Tick(double p_GameSeconds) noexcept {
+    // The spawn probe's check; on its loads only a start's own blend can be armed too (ArmOwnBlend).
+    if (m_SpawnWatch && !Contained(kTag, "spawn probe check", [&] { StepSpawnProbe(p_GameSeconds); }))
+        m_SpawnWatch.reset();
+
     if (!m_Armed || (m_Clock.Done() && !m_Clock.Tracing() && !m_LateWatch))
         return;
 
@@ -1548,8 +1968,11 @@ void BlendStart::Step(double p_GameSeconds) {
             s_HandoutWhy = " (no hand-out reader: taken as nothing packed)";
     }
 
+    // A start's own blend: 47 is there only once he stands at the spawn (he is readable at the scene's placeholder
+    // first, for Patient Zero 174 m up).
+    const bool s_There = s_At && (!m_OwnStart || fr::StartDistance(*s_At, m_Target) <= fr::kBlendOwnStartReachMeters);
     const fr::BlendStartStep s_Step = m_Clock.Advance(p_GameSeconds, m_SpawnEvent.load(std::memory_order_relaxed),
-                                                      s_At.has_value(), s_Intro, s_Entered, s_Case.held, s_Handout);
+                                                      s_There, s_Intro, s_Entered, s_Case.held, s_Handout);
     const bool s_Animated = m_Clock.Signaled() && m_Clock.Entry() == fr::BlendEntry::Animated;
     // After the animated entry, the reports say whether the briefcase check still says holding.
     const std::string s_CaseText =

@@ -87,9 +87,9 @@ private:
 
     void Fix(ZEntitySceneContext* p_Context);
     void CheckPosition();
-    // Every spawn's entrance read again (the blend start's Even starting locations swaps them after the fix), for
-    // AnsweringSpawn; returns "<spawn> now answers <id> (was <id>)" for each change. The HeroSpawn_Location
-    // lookup stays keyed by the authored ids.
+    // Every spawn's entrance read again (the blend start's Even starting locations or the spawn probe swaps them after
+    // the fix), for AnsweringSpawn; returns "<spawn> now answers <id> (was <id>)" for each change. The
+    // HeroSpawn_Location lookup stays keyed by the authored ids.
     std::string RefreshEntrances();
     // The spawn answering p_Requested as last read (one not sealed first), if any.
     std::optional<size_t> AnsweringSpawn(const fr::Guid& p_Requested) const;

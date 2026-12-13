@@ -622,8 +622,10 @@ const std::array kTable = {
         "as extra starting locations with about the same chance too: on a map with 4 starting locations and 4 such "
         "spots, half the missions start 47 blended in at one of the spots, and maps with many spots, such as "
         "Mumbai, start blended in most of the time. Blend start chance is then ignored. The campaign decides in "
-        "advance, so restarting a mission keeps the same start. Not with a map variant that replaces the map. "
-        "With another map variant, only the starting locations and spots it leaves usable count "
+        "advance, so restarting a mission keeps the same start. Of the map variants that replace the map, only "
+        "Patient Zero takes part, with its own starting locations and no spots. Even with this off, "
+        "a mission that asks for a starting location Patient Zero closes gets one of its open ones, evenly. With "
+        "another map variant, only the starting locations and spots it leaves usable count "
         "(no spots with the Reflection). Showdowns use only Freelancer's starting locations, never the spots.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.evenStartingLocations)},
     SettingInfo {"blend_starts", G::Starts, "Start blended in",
@@ -923,6 +925,11 @@ const std::array kTable = {
     SettingInfo {"payout_jackpot_bonus", G::Money, "Jackpot bonus",
         "Merces a jackpot adds to the objective's payout (in steps of 50).",
         T::Number, "5000", 0, 10000, 50, false, {}, "payouts", {}, {}, FR_GET(c.payoutScale.jackpotBonus)},
+    SettingInfo {"waive_death_penalty", G::Money, "Skip the penalty for deaths you didn't cause",
+        "The game takes 50 merces when a bystander dies (1,000 for a suspect), even when you had nothing to do with "
+        "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
+        "still cost merces, and so do deaths in a crowd.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.waiveDeathPenalty)},
 
     // --- Objectives & money: Loot money ---------------------------------------------------------------------------
     SettingInfo {"loot_amounts", G::Loot, "Random loot money",
@@ -1002,7 +1009,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMapVariants)},
     SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
         "Writes the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule "
-        "and vault to the log file, for troubleshooting.",
+        "and vault, and whether each bystander's death costs merces, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney)},
     SettingInfo {"log_prestige_cards", G::Logs, "Log: prestige card picks",
         "Writes the prestige cards the laptop offers and how they were drawn to the log file, for troubleshooting.",
@@ -1030,7 +1037,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafeSpots)},
 
     // --- Advanced: Testing tools ----------------------------------------------------------------------------------
-    // The probes: no log topics but switches of their own, off by default (one changes where 47 starts, one labels
+    // The probes: no log topics but switches of their own, off by default (two change where 47 starts, one labels
     // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
     // keys keep their probe_* names.
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
@@ -1053,6 +1060,12 @@ const std::array kTable = {
         "none with the Reflection or a variant that replaces the map. Ambrose Island, Berlin, Chongqing, Colorado, "
         "Marrakesh and Paris have no spots to test.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBlendStart)},
+    SettingInfo {"probe_hero_spawn", G::Testing, "Start at each spawn in turn",
+        "Every Freelancer mission starts 47 at the map's next start; restart the mission to move on to the one after. "
+        "Works with every map variant, and includes starts the mod normally avoids. Overrides Starting locations and "
+        "Start at each blend spot in turn while on. Writes each start's name, position and place in the order to the "
+        "log (\"spawn probe:\" lines), so a bad start can be reported.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeHeroSpawn)},
     SettingInfo {"probe_effective_values", G::Testing, "Verify the AI uses the mod's difficulty",
         "In each Freelancer mission, asks the game's own difficulty readers for a few values (guards' attention "
         "gain, how far footsteps and a gunshot are heard) at the start of play, after 5 s and after 30 s, and "

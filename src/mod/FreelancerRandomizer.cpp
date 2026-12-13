@@ -818,6 +818,8 @@ void FreelancerRandomizer::LoadConfig() {
     m_Effective.Configure(m_Config.probeEffectiveValues);
     // Not a topic either: the blend start probe (it moves a hero spawn and blends 47 in; BlendStart.h).
     m_Config.probeBlendStart = LoadBool("probe_blend_start", false);
+    // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
+    m_Config.probeHeroSpawn = LoadBool("probe_hero_spawn", false);
     // Starting locations: blend starts (BlendStart.h, core/BlendStartPlan.h). LoadPercent does not clamp.
     m_Config.evenStartingLocations = LoadBool("even_starting_locations", true);
     m_Config.blendStarts = LoadBool("blend_starts", true);
@@ -830,7 +832,7 @@ void FreelancerRandomizer::LoadConfig() {
         Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
             fr::FractionToPercent(m_Config.blendStartChance));
 
-    m_BlendStart.Configure(m_Config.probeBlendStart, fr::BlendStartSettingsOf(m_Config));
+    m_BlendStart.Configure(m_Config.probeBlendStart, m_Config.probeHeroSpawn, fr::BlendStartSettingsOf(m_Config));
     LogTo(fr::LogTopic::Missions,
           "blend start: config: even_starting_locations {}, blend_starts {}, blend_start_chance {}%",
           m_Config.evenStartingLocations, m_Config.blendStarts,
@@ -842,8 +844,10 @@ void FreelancerRandomizer::LoadConfig() {
             s_LogsOff += fmt::format("{}{}", s_LogsOff.empty() ? "" : ", ", fr::LogTopicKey(s_Topic));
     }
 
-    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}", s_LogsOff,
-        m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart);
+    Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
+        "probe_hero_spawn {}",
+        s_LogsOff, m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart,
+        m_Config.probeHeroSpawn);
 }
 
 void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
@@ -1420,6 +1424,10 @@ void FreelancerRandomizer::LoadPayoutConfig() {
             s_Loaded.jackpotBonus, s_Safe.sigma, s_Safe.min, s_Safe.max, s_Safe.lean,
             fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus);
     }
+
+    m_Config.waiveDeathPenalty = LoadBool("waive_death_penalty", true);
+    m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
+    Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
 
     const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_Config.payouts);
 
@@ -2247,6 +2255,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_Investigations.OnLoadingStage(stage, th, m_SceneSeed);
     m_Prestige.OnLoadingStage(stage, th);
     m_Meeting.OnLoadingStage(stage, th);
+    m_DeathPenalty.OnLoadingStage(stage, th);
     m_RolesProbe.OnLoadingStage(stage, th);
     // After the target pool: reads the pool it left.
     m_TargetWatch.OnLoadingStage(stage, th);
@@ -2292,6 +2301,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_Investigations.OnSceneClear();
         m_Prestige.OnSceneClear(m_Loadout.LiveOptinObjective());
         m_Meeting.OnSceneClear();
+        m_DeathPenalty.OnSceneClear();
         m_RolesProbe.OnSceneClear();
         m_TargetWatch.OnSceneClear();
         m_Effective.Reset(); // its readers go with the scene

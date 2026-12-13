@@ -13,12 +13,13 @@
 // feature's decisions and every reason it did nothing or failed, enough to
 // tell from a player's log what went wrong. Two features log under their own
 // setting rather than a topic (LogIf): footsteps_investigate and
-// backup_guard, whose lines are written whenever they run. So do the three
+// backup_guard, whose lines are written whenever they run. So do four
 // probes in Advanced > Testing tools (SettingGroup::Testing, off by default):
 // the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
 // mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
-// check (probe_effective_values) and the blend start probe (probe_blend_start).
-// The fourth Testing tool, probe_npc_item_labels_all, changes what the NPC item
+// check (probe_effective_values), the blend start probe (probe_blend_start) and
+// the spawn probe (probe_hero_spawn).
+// The fifth Testing tool, probe_npc_item_labels_all, changes what the NPC item
 // labels show; their "npc labels:" lines stay under log_loadout.
 
 #include <cstddef>
@@ -43,7 +44,7 @@ enum class LogTopic : uint8_t {
     AiDifficulty,     // log_ai_difficulty: the rolled AI difficulty values, guard senses, footsteps, sick spots
     CommonObjectives, // log_common_objectives: the common objective shuffle
     PrestigeCards,    // log_prestige_cards: the prestige card shuffle
-    Money,            // log_money: objective payouts and loot amounts as the mod sets them, payout read faults
+    Money,            // log_money: payouts and loot amounts as the mod sets them, read faults, death penalties
     Safehouse,        // log_safehouse: the bird's nest coin and the fishing script
     Count,
 };

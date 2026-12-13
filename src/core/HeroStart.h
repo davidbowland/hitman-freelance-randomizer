@@ -45,12 +45,23 @@
 // (Evergreen_Spawn_House), The Undying's and The Undying Returns' Kronstad
 // room (Start_Kronstad_Engineer), Embrace of the Serpent's jungle
 // (HeroSpawn_Jungle), Illusions of Grandeur's chawl (HeroSpawn_Kashmirian).
-// An off-limits start with no one beside it stays. Such a
-// spawn (KnownSealedSpawns, by the option and the spawn instance's entity id)
-// never answers the requested entrance and is never re-pointed: when it is the
+// An off-limits start with no one beside it stays.
+//
+// The full Patient Zero closes six of Hokkaido's nine Freelancer starts:
+// HeroSpawn_Ninja, HeroSpawn_Kitchen and HeroSpawn_Sleeping_Quarters, where 47
+// is soon seen trespassing; HeroSpawn_Morgue, where an NPC looking at the table
+// notices him getting up; HeroSpawn_OperatingTheater, at the map's origin
+// without the parent entity it deletes; and HeroSpawn_Garden, a disguise's start
+// that makes no sense in the suit.
+//
+// A closed (sealed) spawn
+// (KnownSealedSpawns, by the option and the spawn instance's entity id) never
+// answers the requested entrance and is never re-pointed: when it is the
 // requested one, another spawn is re-pointed to its entrance as for a deleted
 // one, and the sealed spawn takes that spawn's old entrance (a swap), so only
-// one spawn answers the request.
+// one spawn answers the request. Under Patient Zero, the blend start then
+// spreads a closed request over the variant's open starts (BlendStartPlan.h's
+// DecideClosedStart).
 
 #include "Guid.h"
 
@@ -59,6 +70,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace fr {
 
@@ -92,7 +104,7 @@ struct HeroSpawnFacts {
     std::optional<StartPoint> where; // world position, when read
     bool inVariantBrick = false;     // in one of the loaded map variant's bricks
     uint64_t id = 0;                 // the herospawn instance's entity id in its brick; 0 when unread
-    bool sealed = false;             // FindSealedSpawn: out of reach under the loaded variant, never used
+    bool sealed = false;             // FindSealedSpawn: closed under the loaded variant, never used
 };
 
 // Off the playable map: a spawn this far up or down (m, |z|). Dartmoor's
@@ -148,16 +160,17 @@ struct DeletedSpawn {
 // The deleted spawns known so far (snow_festival's HeroSpawn_Restaurant).
 std::span<const DeletedSpawn> KnownDeletedSpawns();
 
-// A Freelancer spawn a variant keeps but seals off (by its herospawn
-// instance's entity id), under that variant only.
+// A Freelancer spawn a variant keeps but the mod closes (by its herospawn
+// instance's entity id), under that variant only; `why` says what is wrong
+// with it there.
 struct SealedSpawn {
-    std::string_view option; // the variant option ("garden_show")
+    std::string_view option; // the variant option ("garden_show"), or "<key> (full version)" for a full variant
     uint64_t id;
     std::string_view name;
     std::string_view why;
 };
 
-// The sealed spawns known so far (the Garden Show's, Illusions of Grandeur's).
+// The sealed spawns known so far (the Garden Show's, Illusions of Grandeur's, the full Patient Zero's, ...).
 std::span<const SealedSpawn> KnownSealedSpawns();
 
 // The sealed spawn with this instance id under this option, or null.
@@ -201,6 +214,20 @@ struct StartDecision {
 StartDecision DecideHeroStart(std::span<const HeroSpawnFacts> spawns, const std::optional<Guid>& requested,
                               std::span<const DeletedSpawn> deleted = KnownDeletedSpawns(),
                               std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
+
+// The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; mod/BlendStart.h): the spawn this load starts 47
+// at, going through the scene's spawns one load at a time.
+struct SpawnTurn {
+    std::vector<size_t> order;   // the spawns taken in turn (indices into spawns), by instance id, then entrance
+    std::optional<size_t> spawn; // this load's (index into spawns); empty: none to take
+    size_t ordinal = 0;          // its place in order, from 1; 0 without one
+    size_t nextCursor = 0;       // the cursor for the next load: the one after, or the first after the last
+};
+
+// cursor: any number, taken modulo the spawns in order. Left out: a spawn whose entrance is unread, and one off the
+// map (SpawnPlaceOf; one whose position is unknown stays in). A sealed one stays in, so a closed start can be checked.
+SpawnTurn NextSpawnInTurn(std::span<const HeroSpawnFacts> spawns, size_t cursor,
+                          std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
 
 // "it stands where HeroSpawn_Restaurant stood", "the variant's default spawn", ...
 std::string_view RepointWhyText(RepointWhy why);

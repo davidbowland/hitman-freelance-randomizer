@@ -31,10 +31,18 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
     // variant's. Watched starts (variant_audit.py's "zone" and "npc" findings):
     // the spawn stands inside a trespassing or hostile area the
     // variant adds AND one of the variant's NPCs or acts is within 3 m, so
-    // 47 (never disguised in Freelancer) is seen at once. A Bitter Pill's was
-    // seen in play (47 started behind Galen Vholes); the others are from the
-    // game files only. An off-limits start with no one beside it is fine.
-    static const std::array<SealedSpawn, 8> s_Spawns {{
+    // 47 (never disguised in Freelancer) is seen at once. An off-limits start
+    // with no one beside it is fine. A Bitter Pill's was seen in play (47
+    // started behind Galen Vholes); the other options' are from the game files
+    // only.
+    // Patient Zero's are from a walk of all its starts in play (2026-12-10),
+    // for wider reasons: 47 is soon seen in an area that is off limits on the
+    // normal map too (the cliff top, and the kitchen and sleeping quarters,
+    // which are disguise starts), or getting up from the morgue table; the
+    // variant deletes the start's parent entity (the operating theater); or it
+    // is a disguise start that makes no sense in the suit, though not dangerous
+    // (the garden).
+    static const std::array<SealedSpawn, 14> s_Spawns {{
         {"garden_show", 0x44bc69efb5aa958dull, "Start Evergreen_AlexaBalcony",
          "the Garden Show closes the mansion (override_bridge)"},
         {"illusions_of_grandeur", 0x86566aaa4894f5bbull, "HeroSpawn_Barge",
@@ -56,6 +64,22 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
         {"illusions_of_grandeur", 0x033d8b8196931cdfull, "HeroSpawn_Kashmirian",
          "Illusions of Grandeur makes the chawl a trespassing area, with Kunal 0.5 m from the spawn "
          "(scenario_kingcobra)"},
+        // A full variant arms the start fix with "<FullVariant::key> (full version)" (mod/Variants.cpp), not with its
+        // option's name ("patient_zero").
+        {"patientzero (full version)", 0x4cdba5a4bcb9ffc1ull, "HeroSpawn_Ninja",
+         "Patient Zero has two guards (Yasuaki Inagaki, Oliver Drablos) and a handyman stop about 1 m from the spawn, "
+         "on a cliff top in a trespassing area (Zone_Outside_Cliffs)"},
+        {"patientzero (full version)", 0x07c7453eb5e842faull, "HeroSpawn_Morgue",
+         "an NPC stands looking at the morgue table 47 lies on, so he can't get up without being noticed"},
+        {"patientzero (full version)", 0x6b2cbf6c68a5bb35ull, "HeroSpawn_Kitchen",
+         "a chef-disguise start: in his suit 47 trespasses among the chefs and is seen at once"},
+        {"patientzero (full version)", 0x7b38d3ef77d58fbeull, "HeroSpawn_Sleeping_Quarters",
+         "a staff-disguise start in a trespassing area: two NPCs walk up and spot 47 in his suit within 10 s"},
+        {"patientzero (full version)", 0xb96ba9047d384e00ull, "HeroSpawn_Garden",
+         "a handyman-disguise start (raking) that makes no sense in 47's suit"},
+        {"patientzero (full version)", 0xe44851f374b30e01ull, "HeroSpawn_OperatingTheater",
+         "Patient Zero deletes the surgery setpiece the spawn hangs off (Setpiece_Hips_Stand_LookAtObjects_160cm "
+         "83c7ee519200d2f9), so 47 starts at the map's origin, off the playable map"},
     }};
     return s_Spawns;
 }
@@ -248,6 +272,29 @@ StartDecision DecideHeroStart(std::span<const HeroSpawnFacts> spawns, const std:
     out.action = out.sealedRequest ? StartAction::SealedOnly
                  : out.offMap > 0  ? StartAction::OffMapOnly
                                    : StartAction::NoSpawn;
+    return out;
+}
+
+SpawnTurn NextSpawnInTurn(std::span<const HeroSpawnFacts> spawns, size_t cursor, std::span<const OffMapSpawn> offMap) {
+    SpawnTurn out;
+    out.nextCursor = cursor;
+
+    for (size_t i = 0; i < spawns.size(); ++i) {
+        if (spawns[i].entrance && SpawnPlaceOf(spawns, i, offMap) != SpawnPlace::OffMap)
+            out.order.push_back(i);
+    }
+
+    if (out.order.empty())
+        return out;
+
+    std::stable_sort(out.order.begin(), out.order.end(), [&](size_t a, size_t b) {
+        return spawns[a].id != spawns[b].id ? spawns[a].id < spawns[b].id : *spawns[a].entrance < *spawns[b].entrance;
+    });
+
+    const size_t at = cursor % out.order.size();
+    out.spawn = out.order[at];
+    out.ordinal = at + 1;
+    out.nextCursor = (at + 1) % out.order.size();
     return out;
 }
 

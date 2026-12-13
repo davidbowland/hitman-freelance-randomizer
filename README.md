@@ -64,6 +64,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, crates, couriers, and New York's vault
+- No penalty for deaths you didn't cause
 
 ### Miscellaneous
 
@@ -118,7 +119,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 - **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before.
 - **Reporting a bug**: [open an issue](../../issues), attach both logs, and say what you did and roughly when. Logs hold your items, campaign seeds, and file paths, so check them before you share them.
-- **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; one of them changes where 47 starts.
+- **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
