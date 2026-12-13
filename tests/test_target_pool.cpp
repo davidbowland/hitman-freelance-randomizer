@@ -258,7 +258,7 @@ TEST_CASE("ShuffleTargetOrder: one seeded stream through the four lists, the sam
     CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {12, 10, 14, 13, 11}));
 }
 
-TEST_CASE("ShuffleTargetOrder: walkers weigh more in the primary draw; the slot lists do not move") {
+TEST_CASE("ShuffleTargetOrder: the weighted primary draw is fixed for a seed and scene; the slot lists do not move") {
     auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14});
     canonical.walkers = {10, 12};
 
@@ -2141,4 +2141,46 @@ TEST_CASE("weighted draw: a listed guard and a listed mover of another brick are
     const double rate = static_cast<double>(unlisted) / kSeeds;
     CHECK(rate > 0.13);
     CHECK(rate < 0.20);
+}
+
+TEST_CASE("weighted draw: with any guard off, only listed walkers join and each is equally likely") {
+    const auto pool = Pool(4);
+    auto candidates = WalkersAndGuards(5, 3);      // 0-4: listed civilians; 5-7: unlisted guards
+    candidates.push_back(Candidate(3001, kGuard)); // 8: a guard the table lists
+    std::set<fr::Guid> movers = WalkerTable(pool, candidates);
+    movers.insert(*candidates[8].repo);
+
+    const auto plan = fr::PlanTargetSwaps(1, kScene, pool, candidates, 0.25, kMissionBrick, &movers, false);
+    CHECK(plan.moverTable);
+    CHECK(plan.eligible == 6);
+    CHECK(plan.eligibleWalkers == plan.eligible);
+    CHECK(plan.eligibleGuards == 1);
+
+    for (size_t i = 5; i < 8; ++i)
+        CHECK(plan.verdicts[i] == fr::CandidateReject::NotAMover);
+
+    CHECK(plan.rejected.at(fr::CandidateReject::NotAMover) == 3);
+
+    // The first pick over many seeds: every walker, each about a sixth of the time.
+    constexpr int32_t kSeeds = 3000;
+    std::vector<size_t> firsts(candidates.size(), 0);
+
+    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+        const auto swaps =
+            fr::PlanTargetSwaps(seed, kScene, pool, candidates, 0.25, kMissionBrick, &movers, false).swaps;
+        REQUIRE(swaps.size() == 1);
+        ++firsts[swaps[0].candidate];
+    }
+
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        CAPTURE(i);
+
+        if (i >= 5 && i < 8) {
+            CHECK(firsts[i] == 0);
+        }
+        else {
+            CHECK(firsts[i] > 400);
+            CHECK(firsts[i] < 600);
+        }
+    }
 }
