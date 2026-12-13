@@ -243,9 +243,10 @@ TEST_CASE("TrimMoves: each dropped slot before the new end takes the next kept e
 TEST_CASE("ShuffleTargetOrder: one seeded stream through the four lists, the same for a seed and scene") {
     const auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14});
 
+    // No walkers (no mover table): every candidate weighs the same.
     auto a = canonical;
     fr::ShuffleTargetOrder(1234, kScene, a);
-    CHECK(a == Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {11, 14, 12, 10, 13}));
+    CHECK(a == Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {13, 11, 14, 10, 12}));
 
     // The scene's case does not matter.
     auto upper = canonical;
@@ -254,7 +255,24 @@ TEST_CASE("ShuffleTargetOrder: one seeded stream through the four lists, the sam
 
     auto b = canonical;
     fr::ShuffleTargetOrder(1235, kScene, b);
-    CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {13, 10, 14, 11, 12}));
+    CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {12, 10, 14, 13, 11}));
+}
+
+TEST_CASE("ShuffleTargetOrder: walkers weigh more in the primary draw; the slot lists do not move") {
+    auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14});
+    canonical.walkers = {10, 12};
+
+    auto a = canonical;
+    fr::ShuffleTargetOrder(1234, kScene, a);
+    auto expected = Order({1, 2, 0}, {3, 4}, {8, 7, 6, 5}, {12, 10, 14, 13, 11});
+    expected.walkers = {10, 12};
+    CHECK(a == expected);
+
+    auto b = canonical;
+    fr::ShuffleTargetOrder(1235, kScene, b);
+    expected = Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {14, 10, 12, 13, 11});
+    expected.walkers = {10, 12};
+    CHECK(b == expected);
 }
 
 TEST_CASE("PlanTargetSwaps replaces the share, keeps the size and repeats no actor") {
@@ -1769,7 +1787,9 @@ TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns
     for (const auto& unlisted : UnlistedCivilians(3))
         c.push_back(unlisted);
 
+    // Candidate 1 is a walker (listed); candidate 0 a stationary guard.
     auto order = Order({1, 4}, {2, 6, 10}, {0, 3, 5, 7, 8, 9, 11}, {0, 1});
+    order.walkers = {1};
     fr::ShuffleTargetOrder(99, kScene, order);
     auto expected = fr::AssignTargetSlots(order, 6).swaps;
     std::sort(expected.begin(), expected.end(),
@@ -1777,6 +1797,7 @@ TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns
 
     const auto plan = fr::PlanTargetSwaps(99, kScene, pool, c, 0.5, kMissionBrick, &movers, true, &excluded);
     CHECK(plan.wanted == 6);
+    CHECK(plan.eligibleWalkers == 1);
     CHECK(plan.swaps == expected);
     // The two eligible actors take the two excluded slots, whatever the draw; the stationary ones keep theirs.
     CHECK(plan.swaps.size() == 2);
@@ -1936,4 +1957,188 @@ TEST_CASE("ShareAt puts the per-load roll between the least and most swap") {
     CHECK(fr::ShareAt(all, fr::DrawSwapShare(1234, kScene)) == fr::DrawSwapShare(1234, kScene));
     // The least and most equal: a fixed share.
     CHECK(fr::ShareAt(fr::ClampShareRange(0.3, 0.3, {}), 0.9) == doctest::Approx(0.3));
+}
+
+namespace {
+
+// Walkers: civilians 1001.. the mover table lists. Stationary guards: guards
+// 2001.. it does not list (eligible through anyGuard only).
+std::vector<fr::TargetCandidate> WalkersAndGuards(size_t walkers, size_t guards) {
+    std::vector<fr::TargetCandidate> out;
+
+    for (size_t i = 0; i < walkers; ++i)
+        out.push_back(Candidate(1001 + i, kCivilian));
+
+    for (size_t i = 0; i < guards; ++i)
+        out.push_back(Candidate(2001 + i, kGuard));
+
+    return out;
+}
+
+// The pool's entries and the walkers listed: no pool entry is stationary.
+std::set<fr::Guid> WalkerTable(std::span<const fr::PoolEntry> pool, std::span<const fr::TargetCandidate> candidates) {
+    std::set<fr::Guid> movers = PoolRepos(pool);
+
+    for (const auto& c : candidates) {
+        if (c.kind == kCivilian)
+            movers.insert(*c.repo);
+    }
+
+    return movers;
+}
+
+struct PickCounts {
+    size_t walkers = 0;
+    size_t guards = 0;
+};
+
+// Over seeds 1..seeds, who the plan's swaps picked, by kind.
+PickCounts CountPicks(int32_t seeds, std::span<const fr::PoolEntry> pool,
+                      std::span<const fr::TargetCandidate> candidates, double share, const std::set<fr::Guid>* movers) {
+    PickCounts counts;
+
+    for (int32_t seed = 1; seed <= seeds; ++seed) {
+        for (const fr::TargetSwap& swap : PlanAnyGuard(seed, pool, candidates, share, movers).swaps) {
+            if (candidates[swap.candidate].kind == kGuard)
+                ++counts.guards;
+            else
+                ++counts.walkers;
+        }
+    }
+
+    return counts;
+}
+
+} // namespace
+
+TEST_CASE("weighted draw: with as many walkers as stationary guards, a guard is picked about 1 time in 6") {
+    const auto pool = Pool(4); // a quarter of it: one swap per load
+    const auto candidates = WalkersAndGuards(10, 10);
+    const auto movers = WalkerTable(pool, candidates);
+
+    const auto plan = PlanAnyGuard(1, pool, candidates, 0.25, &movers);
+    CHECK(plan.eligible == 20);
+    CHECK(plan.eligibleWalkers == 10);
+    CHECK(plan.eligibleGuards == 10);
+    REQUIRE(plan.swaps.size() == 1);
+
+    constexpr int32_t kSeeds = 3000;
+    const PickCounts one = CountPicks(kSeeds, pool, candidates, 0.25, &movers);
+    REQUIRE(one.walkers + one.guards == static_cast<size_t>(kSeeds));
+    const double guardRate = static_cast<double>(one.guards) / kSeeds;
+    CHECK(guardRate > 0.13);
+    CHECK(guardRate < 0.20);
+
+    // Four swaps per load: walkers still take far more of them.
+    const PickCounts four = CountPicks(kSeeds, pool, candidates, 1.0, &movers);
+    CHECK(four.walkers + four.guards == static_cast<size_t>(4 * kSeeds));
+    CHECK(four.walkers > 3 * four.guards);
+}
+
+TEST_CASE("weighted draw: a stationary guard is still picked when walkers outnumber the slots") {
+    const auto pool = Pool(4);
+    const auto candidates = WalkersAndGuards(10, 1);
+    const auto movers = WalkerTable(pool, candidates);
+
+    // Ten walkers for four slots: strict tiers would never reach the guard.
+    // The guard's chance to be among the four: about 9% weighted (about 45 of 500), 4 in 11 uniform (about 182).
+    const PickCounts counts = CountPicks(500, pool, candidates, 1.0, &movers);
+    CHECK(counts.guards > 0);
+    CHECK(counts.guards < 75);
+    CHECK(counts.walkers > counts.guards);
+}
+
+TEST_CASE("weighted draw: without a mover table every eligible guard is equally likely") {
+    const auto pool = Pool(4);
+    const auto candidates = WalkersAndGuards(0, 6);
+
+    const auto plan = PlanAnyGuard(1, pool, candidates, 0.25, nullptr);
+    CHECK_FALSE(plan.moverTable);
+    CHECK(plan.eligible == 6);
+    CHECK(plan.eligibleWalkers == 0);
+
+    // The first pick over many seeds: every guard, each about a sixth of the time.
+    constexpr int32_t kSeeds = 3000;
+    std::vector<size_t> firsts(candidates.size(), 0);
+
+    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+        const auto swaps = PlanAnyGuard(seed, pool, candidates, 0.25, nullptr).swaps;
+        REQUIRE(swaps.size() == 1);
+        ++firsts[swaps[0].candidate];
+    }
+
+    for (const size_t count : firsts) {
+        CHECK(count > 400);
+        CHECK(count < 600);
+    }
+
+    // Over a whole draw, every guard is reached.
+    std::set<size_t> reached;
+
+    for (int32_t seed = 1; seed <= 50; ++seed) {
+        for (const auto& swap : PlanAnyGuard(seed, pool, candidates, 1.0, nullptr).swaps)
+            reached.insert(swap.candidate);
+    }
+
+    CHECK(reached.size() == candidates.size());
+}
+
+TEST_CASE("weighted draw: the same for a seed and scene, whatever the candidates' order") {
+    const auto pool = Pool(8);
+    const auto candidates = WalkersAndGuards(6, 6);
+    const auto movers = WalkerTable(pool, candidates);
+    const std::vector<fr::TargetCandidate> reversed(candidates.rbegin(), candidates.rend());
+
+    for (int32_t seed = 1; seed <= 20; ++seed) {
+        const auto plan = PlanAnyGuard(seed, pool, candidates, 0.5, &movers);
+        CHECK(PlanAnyGuard(seed, pool, candidates, 0.5, &movers).swaps == plan.swaps);
+
+        const auto again = PlanAnyGuard(seed, pool, reversed, 0.5, &movers);
+        CHECK(Applied(pool, reversed, again) == Applied(pool, candidates, plan));
+    }
+}
+
+TEST_CASE("weighted draw: a listed guard and a listed mover of another brick are walkers") {
+    constexpr uint64_t kOtherBrick = 0x55;
+    const auto pool = Pool(4);
+    std::vector<fr::TargetCandidate> candidates;
+
+    // Six walkers: three guards the table lists, three listed civilians of another brick.
+    for (uint64_t i = 0; i < 3; ++i)
+        candidates.push_back(Candidate(3001 + i, kGuard));
+
+    for (uint64_t i = 0; i < 3; ++i) {
+        auto mover = Candidate(4001 + i, kCivilian);
+        mover.brickRid = kOtherBrick;
+        candidates.push_back(mover);
+    }
+
+    // Six stationary guards: not in the table.
+    for (uint64_t i = 0; i < 6; ++i)
+        candidates.push_back(Candidate(5001 + i, kGuard));
+
+    std::set<fr::Guid> movers = PoolRepos(pool);
+
+    for (size_t i = 0; i < 6; ++i)
+        movers.insert(*candidates[i].repo);
+
+    const auto plan = PlanAnyGuard(1, pool, candidates, 0.25, &movers);
+    CHECK(plan.eligible == 12);
+    CHECK(plan.eligibleWalkers == 6);
+    CHECK(plan.eligibleGuards == 9);
+    CHECK(plan.addedByTable == 3);
+
+    // As many walkers as stationary guards: the one pick is an unlisted guard about 1 time in 6.
+    constexpr int32_t kSeeds = 3000;
+    size_t unlisted = 0;
+
+    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+        const auto swaps = PlanAnyGuard(seed, pool, candidates, 0.25, &movers).swaps;
+        REQUIRE(swaps.size() == 1);
+        unlisted += swaps[0].candidate >= 6 ? 1 : 0;
+    }
+
+    const double rate = static_cast<double>(unlisted) / kSeeds;
+    CHECK(rate > 0.13);
+    CHECK(rate < 0.20);
 }

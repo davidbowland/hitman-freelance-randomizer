@@ -21,6 +21,30 @@ void Shuffle(std::vector<T>& items, uint64_t& state) {
     }
 }
 
+// Seeded weighted draw without replacement: position by position, the next
+// item is drawn from those left with chance weight / (weights left). Integer
+// weights, so the draw is exact and the same on every platform.
+void WeightedShuffle(std::vector<size_t>& items, std::vector<uint64_t>& weights, uint64_t& state) {
+    uint64_t total = 0;
+
+    for (const uint64_t weight : weights)
+        total += weight;
+
+    for (size_t pos = 0; pos + 1 < items.size(); ++pos) {
+        uint64_t roll = SplitMix64(state) % total;
+        size_t pick = pos;
+
+        while (roll >= weights[pick]) {
+            roll -= weights[pick];
+            ++pick;
+        }
+
+        total -= weights[pick];
+        std::swap(items[pos], items[pick]);
+        std::swap(weights[pos], weights[pick]);
+    }
+}
+
 } // namespace
 
 const char* CandidateRejectName(CandidateReject reject) {
@@ -89,7 +113,16 @@ void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order
     Shuffle(order.excluded, state);
     Shuffle(order.stationary, state);
     Shuffle(order.other, state);
-    Shuffle(order.primary, state);
+
+    std::vector<uint64_t> weights;
+    weights.reserve(order.primary.size());
+
+    for (const size_t c : order.primary) {
+        const bool walker = std::binary_search(order.walkers.begin(), order.walkers.end(), c);
+        weights.push_back(walker ? kWalkerTargetWeight : kStationaryGuardTargetWeight);
+    }
+
+    WeightedShuffle(order.primary, weights, state);
 }
 
 TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted) {
@@ -246,8 +279,16 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     };
     std::stable_sort(order.primary.begin(), order.primary.end(), canonical);
 
-    for (const size_t c : order.primary)
+    for (const size_t c : order.primary) {
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
+
+        // A walker: in the mover table (any eligible one not in it is a guard through anyGuard).
+        if (movers && movers->contains(*candidates[c].repo))
+            order.walkers.push_back(c);
+    }
+
+    std::sort(order.walkers.begin(), order.walkers.end());
+    plan.eligibleWalkers = order.walkers.size();
 
     // The slots: excluded entries, then stationary ones (not excluded), then the rest.
     std::vector<bool> stationary(pool.size(), false);

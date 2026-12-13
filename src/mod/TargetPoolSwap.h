@@ -9,7 +9,9 @@
 // always-present scene actors, drawn at random from one set: the actors the
 // scene's mover table (core/MoverTable.h) lists as movers, guards or
 // civilians, and (target_pool_any_guard) any guard; any slot may take any of
-// them. A scene without a table gets guards only. Listed movers come from any
+// them. The draw favors those listed movers (walkers) over the unlisted guards
+// (stationary), fr::kWalkerTargetWeight to fr::kStationaryGuardTargetWeight
+// per actor. A scene without a table gets guards only. Listed movers come from any
 // loaded brick but the mission brick; unlisted guards only from the bricks of
 // the pool's start-enabled actors.
 // The write target is the ZVsTargetPicker in the mission brick (the
