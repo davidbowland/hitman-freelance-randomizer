@@ -195,7 +195,7 @@ struct TargetPoolPlan {
     size_t replaceable = 0;             // pool entries that may be replaced
     size_t eligible = 0;                // candidates passing every rule (TargetOrder::primary)
     size_t eligibleGuards = 0;          // of those, guards (kGuardActorKind)
-    size_t eligibleWalkers = 0;         // of those, walkers (TargetOrder::walkers); the rest are stationary guards
+    size_t eligibleWalkers = 0;         // of those, walkers (TargetOrder::walkers); with a table, the rest stand still
     bool capped = false;                // fewer eligible actors than wanted
     size_t filled = 0;                  // swaps beyond wanted (excluded or stationary slots past the share)
     // The other bricks an eligible listed mover came from (not sourceBricks,

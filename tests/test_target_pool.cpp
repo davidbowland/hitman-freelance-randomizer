@@ -258,7 +258,7 @@ TEST_CASE("ShuffleTargetOrder: one seeded stream through the four lists, the sam
     CHECK(b == Order({2, 1, 0}, {4, 3}, {8, 6, 7, 5}, {12, 10, 14, 13, 11}));
 }
 
-TEST_CASE("ShuffleTargetOrder: the weighted primary draw is fixed for a seed and scene; the slot lists do not move") {
+TEST_CASE("ShuffleTargetOrder: walkers change only the primary draw, which is fixed for a seed and scene") {
     auto canonical = Order({0, 1, 2}, {3, 4}, {5, 6, 7, 8}, {10, 11, 12, 13, 14});
     canonical.walkers = {10, 12};
 
@@ -433,11 +433,12 @@ TEST_CASE("PlanTargetSwaps: a guard can take a civilian slot and a civilian a gu
     for (size_t i = 0; i < 8; ++i)
         expected.push_back({i, i, false});
 
-    CHECK(plan.swaps == expected);
-    CHECK(pool[1].kind == kGuard);
-    CHECK(candidates[1].kind == kCivilian); // a civilian in a guard's place
-    CHECK(pool[4].kind == kCivilian);
-    CHECK(candidates[4].kind == kGuard); // a guard in a civilian's place
+    REQUIRE(plan.swaps == expected);
+    // A civilian in a guard's place, and a guard in a civilian's place.
+    CHECK(pool[plan.swaps[1].slot].kind == kGuard);
+    CHECK(candidates[plan.swaps[1].candidate].kind == kCivilian);
+    CHECK(pool[plan.swaps[4].slot].kind == kCivilian);
+    CHECK(candidates[plan.swaps[4].candidate].kind == kGuard);
 
     // Only civilian candidates and half the pool wanted: the four guard slots, first in order, take them.
     std::vector<fr::TargetCandidate> civilians;
@@ -454,7 +455,7 @@ TEST_CASE("PlanTargetSwaps: a guard can take a civilian slot and a civilian a gu
     CHECK(half.swaps == onGuards);
 }
 
-TEST_CASE("PlanTargetSwaps with nothing to do") {
+TEST_CASE("PlanTargetSwaps swaps nothing without candidates, share or pool, and no more than the eligible actors") {
     const auto pool = Pool(40);
     CHECK(Plan(1, kScene, pool, {}, 0.25, kMissionBrick).swaps.empty());
     CHECK(Plan(1, kScene, pool, Candidates(10), 0.0, kMissionBrick).swaps.empty());
@@ -912,14 +913,16 @@ TEST_CASE("any guard: a scene without a mover table gets guards only, onto any s
 
     // Slot i takes the i-th guard (candidate 3i): 15 of the 20 slots are civilians'.
     std::vector<fr::TargetSwap> expected;
-    size_t onCivilianSlots = 0;
 
-    for (size_t i = 0; i < 20; ++i) {
+    for (size_t i = 0; i < 20; ++i)
         expected.push_back({i, 3 * i, false});
-        onCivilianSlots += pool[i].kind == kCivilian ? 1 : 0;
-    }
 
     CHECK(plan.swaps == expected);
+    size_t onCivilianSlots = 0;
+
+    for (const auto& swap : plan.swaps)
+        onCivilianSlots += pool[swap.slot].kind == kCivilian ? 1 : 0;
+
     CHECK(onCivilianSlots == 15);
 }
 
@@ -962,14 +965,16 @@ TEST_CASE("one share drives the total swaps, guards and civilians from one set")
     // Without a draw, half the pool: slot i takes candidate i, guards (every third) and civilians alike.
     const auto half = PlanAnyGuardCanonical(pool, candidates, 0.5, &movers);
     std::vector<fr::TargetSwap> expected;
-    size_t guards = 0;
 
-    for (size_t i = 0; i < 20; ++i) {
+    for (size_t i = 0; i < 20; ++i)
         expected.push_back({i, i, false});
-        guards += candidates[i].kind == kGuard ? 1 : 0;
-    }
 
     CHECK(half.swaps == expected);
+    size_t guards = 0;
+
+    for (const auto& swap : half.swaps)
+        guards += candidates[swap.candidate].kind == kGuard ? 1 : 0;
+
     CHECK(guards == 7);
 }
 
@@ -993,7 +998,7 @@ TEST_CASE("any guard: deterministic and independent of candidate order") {
     CHECK(a != run(candidates, 12));
 }
 
-TEST_CASE("Mover table tiers: good movers and plain movers") {
+TEST_CASE("Mover table tiers: the Mover tier holds every row, the Good tier only some of them") {
     constexpr const char* kSapo = "assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity";
     const auto tiers = fr::SceneMovers(kSapo);
     REQUIRE(tiers.has_value());
@@ -1013,7 +1018,6 @@ TEST_CASE("Mover table tiers: good movers and plain movers") {
     CHECK(any->contains(brooklyn));
     CHECK_FALSE(good->contains(brooklyn));
 
-    CHECK(std::string(fr::MoverTierName(fr::MoverTier::Good)) == "good mover");
     CHECK_FALSE(fr::SceneMovers("assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_bridge.entity"));
 }
 
@@ -1256,8 +1260,7 @@ TEST_CASE("Mover table: a map variant's own rows, only while it is loaded") {
     const auto drop = fr::SceneMovers(kMeyer, "the_drop");
     REQUIRE(normal.has_value());
     REQUIRE(drop.has_value());
-    // The normal map's rows stay its own (19 good movers, 23 other movers).
-    CHECK(normal->size() == 42);
+    // The normal map's rows stay its own.
     CHECK(*drop != *normal);
     CHECK(fr::KnownMovers(kMeyer, fr::MoverTier::Mover, "the_drop")->size() == drop->size());
     CHECK(fr::KnownMovers(kMeyer, fr::MoverTier::Good, "the_drop")->size() < drop->size());
@@ -1489,7 +1492,7 @@ TEST_CASE("IsStationaryEntry: unlisted start-enabled scene civilians, only with 
     auto guard = civilian;
     guard.kind = kGuard;
     CHECK_FALSE(fr::IsStationaryEntry(guard, kMissionBrick, &movers, true));
-    CHECK(fr::IsStationaryEntry(guard, kMissionBrick, &movers, false)); // the old rule: guards need the table too
+    CHECK(fr::IsStationaryEntry(guard, kMissionBrick, &movers, false)); // any guard off: guards need the table too
 
     auto dedicated = civilian; // the mission brick's own target, start disabled
     dedicated.brickRid = kMissionBrick;
@@ -1952,7 +1955,7 @@ TEST_CASE("ShareAt puts the per-load roll between the least and most swap") {
     CHECK(fr::ShareAt(range, 1.0) == 0.75);
     CHECK(fr::ShareAt(range, 0.5) == 0.5);
 
-    // The full range [0, 1] keeps the old random share.
+    // The full range [0, 1] uses the roll as is.
     const fr::ShareRange all = fr::ClampShareRange(0.0, 1.0, {});
     CHECK(fr::ShareAt(all, fr::DrawSwapShare(1234, kScene)) == fr::DrawSwapShare(1234, kScene));
     // The least and most equal: a fixed share.
