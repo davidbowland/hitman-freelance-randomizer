@@ -98,8 +98,10 @@ precedence: in the given logs, or already in the table (a block not marked
 Tables (scene and variant) the given logs have a complete census for are rebuilt
 from those logs; every other table already in the file is kept as it is, so new
 logs only add. A showdown-built block is rebuilt whenever its showdown logs are
-given. A rebuilt block keeps the rows its old version marked "added by hand" (in
-the row's comment) that the new censuses do not list at the same tier or a
+given. A kept block of a removed variant, or of an option that now always
+loads its full version (its rows are the full version's own scene's), is
+dropped. A rebuilt block keeps the rows its old version marked "added by hand"
+(in the row's comment) that the new censuses do not list at the same tier or a
 higher one, at its end (replacing a lower generated row): an actor the census
 cannot judge, such as one that only starts walking after a cutscene.
 The block's counts line counts the generated rows only.
@@ -779,7 +781,18 @@ def main(argv=None):
             ["complete showdown census of a variant for " + "; ".join(from_showdown)] if from_showdown else [])
         print(f"{os.path.basename(log)}: " + ("; ".join(parts) or "nothing usable"), file=sys.stderr)
 
-    blocks = {key: block for key, block in kept_blocks(table).items() if key[1] not in REMOVED_VARIANTS}
+    blocks = {}
+    for key, block in kept_blocks(table).items():
+        if key[1] in REMOVED_VARIANTS:
+            continue
+        # A block tagged with an option whose pick always loads its full version (Patient Zero from when it was
+        # appended to mild Hokkaido): that load's scene is the full version's own, whose untagged rows are its rows,
+        # so nothing looks this (scene, variant) up any more.
+        if key[1] in src.full_only_options:
+            print(f"dropped {table_name(*key)}: map variant {key[1]} now always loads its full version, whose own "
+                  f"scene has the rows", file=sys.stderr)
+            continue
+        blocks[key] = block
     for key, runs in sorted((k, r) for k, r in by_scene.items() if r):
         block, counts, promoted = build_scene(src, *key, list(runs.values()))
         verb = "rebuilt" if key in blocks else "added"

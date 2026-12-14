@@ -580,6 +580,25 @@ class GenMoverTableTest(unittest.TestCase):
         self.assertNotIn("(variant landslide)", table)
         self.assertIn("always loads its full version", err)
 
+    def test_carried_over_block_of_an_option_with_a_full_version_is_dropped(self):
+        # A table from when Patient Zero was appended to mild Hokkaido: its tagged block on the normal scene is never
+        # looked up now (a pick loads _scene_flu), so a rerun drops it and keeps every other block as it was.
+        stale = f'{{"{SHOGI}", "{DROP_REPO}", MoverTier::Good, "patient_zero"}}, // "Stale" old overlay census'
+        shogi = f'{{"{SHOGI}", "{NORMAL_REPO}", MoverTier::Good}}, // "Hotel Walker" normal map'
+        with open(self.table, "w", encoding="utf-8") as f:
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good movers, 0 other movers; old census\n{OLD_ROW}\n"
+                    f"\n// scene: {SHOGI}\n// 1 good movers, 0 movers, 0 stoppers; old census\n{shogi}\n"
+                    f"\n// scene: {SHOGI} (variant patient_zero)\n// 1 good movers, 0 movers, 0 stoppers; old census\n"
+                    f"{stale}\n")
+        log = self.write_log("FreelancerRandomizer-70.log", load(BERLIN) + census(BERLIN, NORMAL_REPO))
+        table, err = self.run_gen(log)
+        self.assertNotIn("patient_zero", table)
+        self.assertNotIn(DROP_REPO, table)
+        self.assertIn(f"// scene: {SHOGI}\n", table)
+        self.assertIn(shogi, table)  # the normal map's carried-over rows stay
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn("map variant patient_zero now always loads its full version", err)
+
     def test_full_mutiny_gets_its_own_scene_rows_without_its_never_targets(self):
         # The Mutiny swaps in scene_grog (counted as mild Ambrose Island): its census builds scene_grog's own
         # untagged rows, never mild Ambrose's; Zui (a never-target, src/core/FullVariant.cpp) is left out.
