@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -35,13 +34,12 @@ fr::UpdateManifest Release(Version p_Version, Version p_MinSdk = {4, 2, 1}) {
     return s_Manifest;
 }
 
-// A fresh directory under the system temp folder, removed at scope exit.
+// A fresh, empty directory under the system temp folder, named for its test and removed at scope exit.
 struct TempDir {
     std::filesystem::path path;
 
-    TempDir() {
-        std::random_device s_Random;
-        path = std::filesystem::temp_directory_path() / ("fr-update-test-" + std::to_string(s_Random()));
+    explicit TempDir(const char* p_Name) : path(std::filesystem::temp_directory_path() / p_Name) {
+        std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
 
@@ -260,7 +258,7 @@ TEST_CASE("update: PickUpdateSection") {
 }
 
 TEST_CASE("update: InstallUpdate swaps the DLL and keeps the old one as .old") {
-    TempDir s_Dir;
+    TempDir s_Dir("fr-update-test-install-swaps");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
     WriteFile(s_Dll, "old build");
     // A .old from an earlier update is replaced.
@@ -278,7 +276,7 @@ TEST_CASE("update: InstallUpdate swaps the DLL and keeps the old one as .old") {
 }
 
 TEST_CASE("update: InstallUpdate changes nothing when the DLL isn't there") {
-    TempDir s_Dir;
+    TempDir s_Dir("fr-update-test-install-no-dll");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
 
     const fr::InstallResult s_Result = fr::InstallUpdate(s_Dll, Bytes("new build"));
@@ -291,7 +289,7 @@ TEST_CASE("update: InstallUpdate changes nothing when the DLL isn't there") {
 }
 
 TEST_CASE("update: InstallUpdate changes nothing when the .old file can't be replaced") {
-    TempDir s_Dir;
+    TempDir s_Dir("fr-update-test-install-old-locked");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
     WriteFile(s_Dll, "old build");
     // A non-empty directory in the .old file's place can't be removed as a file.
@@ -306,7 +304,7 @@ TEST_CASE("update: InstallUpdate changes nothing when the .old file can't be rep
 }
 
 TEST_CASE("update: RemoveUpdateLeftovers deletes the .old and .new files only") {
-    TempDir s_Dir;
+    TempDir s_Dir("fr-update-test-remove-leftovers");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
     WriteFile(s_Dll, "build");
     WriteFile(fr::UpdateOldPath(s_Dll), "old");
@@ -320,7 +318,7 @@ TEST_CASE("update: RemoveUpdateLeftovers deletes the .old and .new files only") 
 }
 
 TEST_CASE("update: OnDiskName keeps the file's own spelling") {
-    TempDir s_Dir;
+    TempDir s_Dir("fr-update-test-on-disk-name");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
     WriteFile(s_Dll, "build");
 
