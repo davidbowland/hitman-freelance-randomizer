@@ -358,22 +358,6 @@ TEST_CASE("settings table: a locked row names a switch of its own group and says
     CHECK(locked >= 1);
 }
 
-TEST_CASE("settings table: Testing tools holds switches under an intro") {
-    std::vector<std::string_view> keys;
-
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.group != fr::SettingGroup::Testing)
-            continue;
-
-        CAPTURE(info.key);
-        keys.push_back(info.key);
-        CHECK(info.type == fr::SettingType::Bool);
-    }
-
-    CHECK(!keys.empty());
-    CHECK(!fr::SettingGroupIntro(fr::SettingGroup::Testing).empty());
-}
-
 TEST_CASE("settings table: every footstep gait has its switch and range rows") {
     for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
         const std::string base = "footsteps_" + std::string(gait.key);

@@ -394,11 +394,12 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // Civilians must be known walkers (stationary ones may be real crowds: party
     // guests in groups); guards need no table with target_pool_any_guard.
-    // The good movers and the movers walk (fr::TargetPoolWalkers; the draw
-    // takes the good movers first): a MoverTier::Stopper row walks somewhere
-    // early and then stands, so its civilian never joins the pool and its
-    // guard is a stationary guard (in another brick too: the table vouches for
-    // it at any tier, s_ListedMovers). None without swaps: no candidate, no
+    // The GoodWalker and Walker rows are the walkers (fr::TargetPoolWalkers;
+    // the draw takes the good walkers first): a MoverTier::Stopper row walks
+    // somewhere early and then stands, so its civilian never joins the pool
+    // and its guard is a stationary guard, eligible only with
+    // target_pool_any_guard (in another brick too: the table vouches for it at
+    // any tier, s_ListedMovers). None without swaps: no candidate, no
     // stationary entry.
     const auto s_MoverTiers = p_Swaps ? fr::SceneMovers(s_TableScene, s_Choice.variant) : std::nullopt;
     const std::optional<fr::TargetPoolWalkerSets> s_Walkers =
@@ -528,7 +529,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         "{} {}",
         s_Scene, p_Stage, p_Seed.seed, fr::SeedSourceName(p_Seed.source),
         s_Walkers
-            ? fmt::format("{} actors, {} of them walkers ({} good movers, {} movers; the {} stoppers stand)",
+            ? fmt::format("{} actors, {} of them walkers ({} good walkers, {} others; the {} stoppers stand)",
                           s_MoverTiers->size(), s_Walkers->all.size(), s_Walkers->good.size(),
                           s_Walkers->all.size() - s_Walkers->good.size(), s_MoverTiers->size() - s_Walkers->all.size())
             : std::string("none"),
@@ -916,8 +917,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
               "brick): {}",
               s_Text.empty() ? std::string("none") : s_Text, s_Sources.empty() ? std::string("none") : s_Sources);
 
-        // The mover table's reach beyond those bricks (not the mission brick): its walkers (good movers and
-        // movers), guards or civilians, and, with target_pool_any_guard, the guards it lists as stoppers, who stand.
+        // The mover table's reach beyond those bricks (not the mission brick): its walkers (good walkers and
+        // others), guards or civilians, and, with target_pool_any_guard, the guards it lists as stoppers, who stand.
         const size_t s_AddedStanders = s_Plan.addedByTable - s_Plan.addedWalkers;
         std::string s_MoverBricks;
 
@@ -954,9 +955,10 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     for (const auto& [s_Kind, s_Count] : s_EligibleKinds)
         s_Kinds += fmt::format("{}{} {}", s_Kinds.empty() ? "" : ", ", KindText(s_Kind), s_Count);
 
-    const char* s_Reach = m_AnyGuard ? "walkers (good movers, then movers), any guard of the pool's bricks, guards the "
-                                       "table lists in other bricks"
-                                     : "walkers only (target_pool_any_guard off)";
+    const char* s_Reach = m_AnyGuard
+                              ? "walkers (good walkers, then others), any guard of the pool's bricks, guards the "
+                                "table lists in other bricks"
+                              : "walkers only (target_pool_any_guard off)";
     // Without a mover table no walker is known: every eligible actor is equally likely.
     const size_t s_Standers = s_Plan.eligible - s_Plan.eligibleWalkers;
     const char* s_Mix = s_Plan.eligible == 0          ? "no one to draw"
@@ -964,7 +966,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                         : s_Standers == 0             ? "walkers only"
                                                       : nullptr;
     const std::string s_Walking =
-        fmt::format("{} walkers ({} good movers first, then {} movers), {} stationary guards", s_Plan.eligibleWalkers,
+        fmt::format("{} walkers ({} good walkers first, then {} others), {} stationary guards", s_Plan.eligibleWalkers,
                     s_Plan.eligibleGood, s_Plan.eligibleWalkers - s_Plan.eligibleGood, s_Standers);
     const std::string s_Draw =
         !s_Plan.moverTable ? std::string("walkers unknown, uniform draw")
@@ -1189,8 +1191,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         if (s_Swap.fill)
             s_Why += " (beyond the share)";
 
-        // Walker or stander as the draw had it (the walkers: good movers and movers), by its tier: "table good
-        // mover: walker", "table mover: walker", "table stopper: stands", "stands" (not listed).
+        // Walker or stander as the draw had it (the walkers: good walkers and others), by its tier: "table good
+        // walker", "table walker", "table stopper: stands", "stands" (not listed).
         std::optional<fr::MoverTier> s_Tier;
 
         if (s_MoverTiers && s_NewRepo) {

@@ -126,7 +126,7 @@ Motion ClassifyMotion(const TrackSummary& summary);
 
 const char* MotionName(Motion motion); // "mover", "stationary", "too few samples"
 
-// The good-mover bar (MoverTier::Good in src/core/MoverTable.inc), stricter
+// The good-mover bar (MoverTier::GoodWalker in src/core/MoverTable.inc), stricter
 // than the census's mover bar (diagonal 10 m, 3 cells). Over 3 minutes of
 // play sampled every 5 s:
 // - diagonal >= 15 m: the route spans more than one room; the census's

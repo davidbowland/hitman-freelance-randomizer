@@ -38,8 +38,9 @@ const char* CandidateRejectName(CandidateReject reject) {
         case CandidateReject::SharedRepoId: return "shared repository id";
         case CandidateReject::RoleActor: return "role actor";
         case CandidateReject::OtherBrick: return "not in a pool actors' brick, nor a walker or a listed guard";
-        case CandidateReject::NotAMover: return "not a guard or a walker";
-        case CandidateReject::Unlisted: return "civilian the mover table does not list as a walker (stands still)";
+        case CandidateReject::NotGuardOrWalker: return "not a guard or a walker";
+        case CandidateReject::StandingCivilian:
+            return "civilian the mover table does not list as a walker (stands still)";
     }
     return "unknown";
 }
@@ -254,8 +255,8 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         else if (std::binary_search(plan.sourceBricks.begin(), plan.sourceBricks.end(), c.brickRid)) {
             // A civilian who is not a walker stands still: never a target.
             if (!(anyGuard && c.kind == kGuardActorKind) && !isWalker(*c.repo)) {
-                const bool unlisted = walkers && c.kind == kCivilianActorKind;
-                verdict = unlisted ? CandidateReject::Unlisted : CandidateReject::NotAMover;
+                const bool standing = walkers && c.kind == kCivilianActorKind;
+                verdict = standing ? CandidateReject::StandingCivilian : CandidateReject::NotGuardOrWalker;
             }
         }
         // Another brick (never the mission brick's dedicated targets or an unknown brick): a walker, or, with

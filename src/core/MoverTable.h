@@ -4,14 +4,13 @@
 // scripts/gen-mover-table.py from NPC movement recorded in game with "Record NPC
 // movement", probe_roles, src/mod/RolesProbe.h): for each Freelancer mild mission scene
 // recorded so far, the repository ids of the actors that moved in every
-// recording of the scene, each with a tier that says how it moves:
-// MoverTier::Good for those that moved enough to make a target worth hunting
-// ("good movers"), MoverTier::Mover for those that keep moving all mission in
-// a smaller area (a guard pacing a loop), MoverTier::Stopper for those that
-// walk somewhere and then stand. The target pool shuffle counts the good
-// movers and the movers as walkers (TargetPoolWalkers), drawing the good
-// movers first; a stopper stands there, like an actor the table does not
-// list. It swaps in the walkers and, with target_pool_any_guard, any guard of
+// recording of the scene (its movers), each with a tier that says how it moves:
+// MoverTier::GoodWalker for those that moved enough to make a target worth
+// hunting, MoverTier::Walker for those that keep moving all mission in a
+// smaller area (a guard pacing a loop), MoverTier::Stopper for those that walk
+// somewhere and then stand. The target pool shuffle treats the GoodWalker and
+// Walker rows as walkers (TargetPoolWalkers), drawing the good walkers first;
+// a stopper stands there, like an actor the table does not list. It swaps in the walkers and, with target_pool_any_guard, any guard of
 // the pool's bricks and the stopper guards the table lists from other bricks
 // (as standers, fr::PlanTargetSwaps); a scene without a table gets guards
 // only. Stationary actors are never listed (party guests standing in groups).
@@ -46,14 +45,14 @@ namespace fr {
 
 // A row's tier; higher is stricter.
 enum class MoverTier : uint8_t {
-    Stopper = 0, // moved in every recording of the scene, then stood
-    Mover = 1,   // kept moving all mission in every recording, however small its area
-    Good = 2,    // moved far enough to be worth hunting in every recording (or was taken down in one)
+    Stopper = 0,    // moved in every recording of the scene, then stood
+    Walker = 1,     // kept moving all mission in every recording, however small its area
+    GoodWalker = 2, // moved far enough to be worth hunting in every recording (or was taken down in one)
 };
 
 // How the target pool treats an actor of that tier, for its logs: "table good
-// mover: walker", "table mover: walker", "table stopper: stands", and "stands"
-// for an actor the table does not list (no tier).
+// walker", "table walker", "table stopper: stands", and "stands" for an actor
+// the table does not list (no tier).
 const char* TargetPoolTierTag(std::optional<MoverTier> tier);
 
 // The scene's listed movers with their tiers (scene path compared without
@@ -62,23 +61,24 @@ const char* TargetPoolTierTag(std::optional<MoverTier> tier);
 // variant. No fallback here: see ChooseMoverTable.
 std::optional<std::map<Guid, MoverTier>> SceneMovers(std::string_view scene, std::string_view variant = {});
 
-// The scene's movers of at least minTier (by default the good movers) for a
+// The scene's movers of at least minTier (by default the good walkers) for a
 // map variant (empty: the normal map), or empty when the table has no entry
 // for that scene and variant.
-std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minTier = MoverTier::Good,
+std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minTier = MoverTier::GoodWalker,
                                           std::string_view variant = {});
 
 // The target pool's walkers among a scene's listed movers (SceneMovers): the
-// good movers (everyone taken down in a recording among them) and the movers,
-// split by tier: the draw takes the good movers first (fr::PlanTargetSwaps).
+// good walkers (everyone taken down in a recording among them) and the other
+// walkers, split by tier: the draw takes the good walkers first
+// (fr::PlanTargetSwaps).
 // A MoverTier::Stopper row is not a walker: the pool treats that civilian as
 // standing still (never a candidate; swapped out first when in the pool) and
 // that guard as a stationary guard, eligible only with target_pool_any_guard:
 // pool bricks take any guard, other bricks (never the mission brick) the
 // guards the table lists (fr::PlanTargetSwaps).
 struct TargetPoolWalkerSets {
-    std::set<Guid> all;  // the Good and Mover rows
-    std::set<Guid> good; // of those, the Good rows
+    std::set<Guid> all;  // the GoodWalker and Walker rows
+    std::set<Guid> good; // of those, the GoodWalker rows
 };
 
 TargetPoolWalkerSets TargetPoolWalkers(const std::map<Guid, MoverTier>& movers);

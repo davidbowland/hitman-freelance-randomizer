@@ -35,9 +35,9 @@ constexpr bool kDefaultTargetPoolAnyGuard = true;
 // Each swap's pick (ShuffleTargetOrder): this percent of swaps take the next
 // stationary guard (eligible only through target_pool_any_guard: any guard of
 // a pool brick, or a guard of another brick the mover table lists as a
-// stopper), the rest the next walker (a good mover or a mover of the scene's
-// mover table, guard or civilian: fr::TargetPoolWalkers; the good movers
-// first), while both last. Per swap, however many of each there are.
+// stopper), the rest the next walker (a good walker or other walker of the
+// scene's mover table, guard or civilian: fr::TargetPoolWalkers; the good
+// walkers first), while both last. Per swap, however many of each there are.
 constexpr uint64_t kStanderSwapPercent = 10;
 static_assert(kStanderSwapPercent > 0 && kStanderSwapPercent <= 100);
 
@@ -87,22 +87,23 @@ struct TargetCandidate {
 
 enum class CandidateReject {
     None,
-    NoHandle,      // no entity
-    Duplicate,     // the same entity was passed twice (only the first counts)
-    InPool,        // already one of the pool's elements
-    StartDisabled, // not always present: m_bStartEnabled false
-    Unreadable,    // start enabled or crowd flag not read
-    Crowd,         // a crowd character
-    NoRepoId,      // no readable, non-empty repository id (target events carry it)
-    Excluded,      // never a target here: the main story's targets, this load's map variant's (TargetPoolExclusions)
-    SharedRepoId,  // its repository id is also another actor's (pool or candidate)
-    RoleActor,     // a supplier, mule, lookout, assassin or suspect
-    OtherBrick,    // not in a brick that supplies start-enabled pool actors (TargetSourceBricks), and neither a
-                   // walker nor (with anyGuard) a listed guard of another brick (never the mission brick or
-                   // brick 0)
-    NotAMover,     // in a pool actors' brick, neither a guard (with anyGuard) nor a walker, and not Unlisted
-    Unlisted,      // a civilian of a pool actors' brick who is not a walker (only with a table: the table does not
-                   // list it as a good mover or a mover): one who stands in place
+    NoHandle,         // no entity
+    Duplicate,        // the same entity was passed twice (only the first counts)
+    InPool,           // already one of the pool's elements
+    StartDisabled,    // not always present: m_bStartEnabled false
+    Unreadable,       // start enabled or crowd flag not read
+    Crowd,            // a crowd character
+    NoRepoId,         // no readable, non-empty repository id (target events carry it)
+    Excluded,         // never a target here: the main story's targets, this load's map variant's (TargetPoolExclusions)
+    SharedRepoId,     // its repository id is also another actor's (pool or candidate)
+    RoleActor,        // a supplier, mule, lookout, assassin or suspect
+    OtherBrick,       // not in a brick that supplies start-enabled pool actors (TargetSourceBricks), and neither a
+                      // walker nor (with anyGuard) a listed guard of another brick (never the mission brick or
+                      // brick 0)
+    NotGuardOrWalker, // in a pool actors' brick, neither a guard (with anyGuard) nor a walker, and not a
+                      // StandingCivilian
+    StandingCivilian, // a civilian of a pool actors' brick who is not a walker (only with a table: the table does
+                      // not list it as a good walker or a walker): one who stands in place
 };
 
 const char* CandidateRejectName(CandidateReject reject);
@@ -146,12 +147,12 @@ struct TargetOrder {
     std::vector<size_t> other;      // every other replaceable slot
     std::vector<size_t> primary;    // eligible candidates (CandidateReject::None): walkers and stationary guards
     // Of primary, the walkers (candidates in PlanTargetSwaps' walkers: the
-    // good movers and the movers), sorted ascending; the rest are stationary
+    // good walkers and the other walkers), sorted ascending; the rest are stationary
     // guards (through anyGuard: of a pool brick, or listed as a stopper in
     // another brick). The draw reads it to split primary, never reorders it.
     // Empty without a mover table: no walker is known.
     std::vector<size_t> walkers;
-    // Of walkers, the good movers (in PlanTargetSwaps' goodWalkers), sorted
+    // Of walkers, the good walkers (in PlanTargetSwaps' goodWalkers), sorted
     // ascending: the draw takes them before the other walkers.
     std::vector<size_t> good;
 
@@ -204,7 +205,7 @@ struct TargetPoolPlan {
     size_t eligible = 0;                // candidates passing every rule (TargetOrder::primary)
     size_t eligibleGuards = 0;          // of those, guards (kGuardActorKind)
     size_t eligibleWalkers = 0;         // of those, walkers (TargetOrder::walkers); with a table, the rest stand still
-    size_t eligibleGood = 0;            // of the walkers, good movers (TargetOrder::good)
+    size_t eligibleGood = 0;            // of the walkers, good walkers (TargetOrder::good)
     bool capped = false;                // fewer eligible actors than wanted
     size_t filled = 0;                  // swaps beyond wanted (excluded or stationary slots past the share)
     // The other bricks an eligible candidate came from (not sourceBricks,
@@ -236,11 +237,12 @@ struct TargetPoolPlan {
 // Sorts the candidates and slots into a TargetOrder and plans the swaps and
 // the trim. In TargetSourceBricks, a guard (kGuardActorKind) is eligible when
 // anyGuard is set, and any actor (guard or civilian) when its repository id
-// is in walkers (the scene's good movers and movers of its mover table,
+// is in walkers (the scene's good walkers and other walkers of its mover table,
 // fr::TargetPoolWalkers in core/MoverTable.h; a MoverTier::Stopper row is
 // not one); walkers null (no table) leaves guards only (none without
 // anyGuard). A civilian there that passes every other rule but is not in
-// walkers is rejected as Unlisted (with a table only; NotAMover without one).
+// walkers is rejected as StandingCivilian (with a table only; NotGuardOrWalker
+// without one).
 // In any other brick (never the mission brick, never brick 0) an actor in
 // walkers is eligible as a walker, guard or civilian, and, with anyGuard, a
 // guard in listed (every actor the table lists, at any tier; null: walkers
@@ -253,7 +255,7 @@ struct TargetPoolPlan {
 // other rule applies alike. Walkers are always listed, whatever listed holds.
 //
 // goodWalkers (null or empty: every walker alike): the walkers the draw takes
-// first (the good movers); the other walkers follow them.
+// first (the good walkers); the other walkers follow them.
 //
 // excluded (repository ids; null or empty: no effect): a candidate listed
 // there is rejected (Excluded); a pool entry listed there is an excluded slot

@@ -53,8 +53,8 @@ const char* TargetPoolTierTag(std::optional<MoverTier> tier) {
 
     switch (*tier) {
         case MoverTier::Stopper: return "table stopper: stands";
-        case MoverTier::Mover: return "table mover: walker";
-        case MoverTier::Good: return "table good mover: walker";
+        case MoverTier::Walker: return "table walker";
+        case MoverTier::GoodWalker: return "table good walker";
     }
     return "stands";
 }
@@ -94,7 +94,7 @@ TargetPoolWalkerSets TargetPoolWalkers(const std::map<Guid, MoverTier>& movers) 
 
         out.all.insert(repo);
 
-        if (tier == MoverTier::Good)
+        if (tier == MoverTier::GoodWalker)
             out.good.insert(repo);
     }
 

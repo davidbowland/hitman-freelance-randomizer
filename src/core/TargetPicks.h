@@ -48,7 +48,7 @@ struct PoolOrigin {
     size_t slot = 0;       // its index in the pool
     uint64_t brickRid = 0; // the brick the walk found it in; 0 when unknown
     bool swapped = false;  // the mod put it in the pool
-    std::string source;    // swapped: what it is ("table good mover: walker", "guard", ...)
+    std::string source;    // swapped: what it is ("table good walker", "guard", ...)
     std::string replaced;  // swapped: the entry it replaced ("\"Name\" <id> repo <guid> [eAT_...]")
     std::string reason;    // swapped: why that slot ("a stationary NPC", ...); empty: the rolled share
 };
@@ -80,7 +80,7 @@ private:
 std::string PoolBrickText(uint64_t brickRid, uint64_t missionBrickRid);
 
 // Where the actor stands in the pool as the mod left it: "vanilla entry [12], scene NPC brick ...",
-// "swapped in at [49] (table good mover: walker), replacing ... (a stationary NPC); scene NPC brick ...",
+// "swapped in at [49] (table good walker), replacing ... (a stationary NPC); scene NPC brick ...",
 // "not in the pool as the mod left it" or "the mod read no pool this load".
 std::string PoolOriginText(const PoolBook& book, uint64_t handle);
 
