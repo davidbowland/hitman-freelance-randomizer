@@ -100,10 +100,13 @@ enum class CandidateReject {
     OtherBrick,       // not in a brick that supplies start-enabled pool actors (TargetSourceBricks), and neither a
                       // walker nor (with anyGuard) a listed guard of another brick (never the mission brick or
                       // brick 0)
-    NotGuardOrWalker, // in a pool actors' brick, neither a guard (with anyGuard) nor a walker, and not a
-                      // StandingCivilian
+    GuardNotWalker,   // a guard of a pool actors' brick that is not a walker, with anyGuard off (with a table: the
+                      // table does not list it as a good walker or a walker; without one, no guard is known to walk)
     StandingCivilian, // a civilian of a pool actors' brick who is not a walker (only with a table: the table does
                       // not list it as a good walker or a walker): one who stands in place
+    UnknownMovement,  // a civilian of a pool actors' brick in a scene with no mover table: not known to walk
+    OtherKind,        // in a pool actors' brick, not a walker, and neither a guard nor a civilian: its kind is
+                      // unknown (no outfit kit read, kUnknownActorKind) or another actor type
 };
 
 const char* CandidateRejectName(CandidateReject reject);
@@ -240,9 +243,10 @@ struct TargetPoolPlan {
 // is in walkers (the scene's good walkers and other walkers of its mover table,
 // fr::TargetPoolWalkers in core/MoverTable.h; a MoverTier::Stopper row is
 // not one); walkers null (no table) leaves guards only (none without
-// anyGuard). A civilian there that passes every other rule but is not in
-// walkers is rejected as StandingCivilian (with a table only; NotGuardOrWalker
-// without one).
+// anyGuard). An actor there that passes every other rule but is not
+// eligible is rejected by what it is: a guard (anyGuard off) as
+// GuardNotWalker, a civilian as StandingCivilian with a table and
+// UnknownMovement without one, any other kind as OtherKind.
 // In any other brick (never the mission brick, never brick 0) an actor in
 // walkers is eligible as a walker, guard or civilian, and, with anyGuard, a
 // guard in listed (every actor the table lists, at any tier; null: walkers

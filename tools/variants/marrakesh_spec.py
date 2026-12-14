@@ -133,7 +133,7 @@ DROP_LOCAL_TARGETS = [
 # VIP 37876784e5f76210: Khair al Din Yusef Sarkis fc5256a80e0af85b), so they never load (no census saw them). Kevin
 # Goertzen (npc_ambient_streets_generic) keeps his slot again: dressing_streets_python, which also references
 # npc_ambient_streets_generic, is read now and deletes nothing there, and the full Entertainer's recording saw him walk
-# (a good mover).
+# (a good walker).
 KEEP_SCENE_TARGETS = [
     ("market_generic", 0x07795E8F2A6B5FF6),  # Faarooq Omer
     ("shisha_generic", 0x3D816D869E89EC47),  # Mirna Camirand
@@ -144,51 +144,51 @@ KEEP_SCENE_TARGETS = [
 # The 33 night NPCs that take the other slots (the 11 dropped dedicated targets, the three gone generic crowd actors,
 # and the 19 that lived in npc_mission_spider and npc_ambient_plaza_spider, which the night does not load), in slot
 # order: (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table
-# (src/core/MoverTable.inc, 2026-11-29: _scene_python's rows tagged entertainer, 36 good and 30 other movers from one
+# (src/core/MoverTable.inc, 2026-11-29: _scene_python's rows tagged entertainer, 36 good walkers and 30 other movers from one
 # recording of the full Entertainer; the full Marrakesh night is only ever loaded as The Entertainer): its 32 good
-# movers in mission_marrakesh_python, the two night crowd bricks and the three generic crowd bricks that are not kept
+# walkers in mission_marrakesh_python, the two night crowd bricks and the three generic crowd bricks that are not kept
 # above (tourists, shoppers, food vendors, waiters, police, soldiers of the bazaar and the streets), then the other
 # mover that walked farthest (Laurent Courcelle). The table's movers of mission_marrakesh_maitai (Amin Shafeeq
 # Mikhail, Philip Giggles) are the layer's, which this pool cannot name. The earlier picks that the recording found
 # stationary, and six other movers (Adilah 'Adawiyah Botros, Aziz Shamoon, Connor Taber, Hayat Uwaysah Maloof, Jakob
-# Lystbak, Koby Darbyshire), left the pool for good movers.
+# Lystbak, Koby Darbyshire), left the pool for good walkers.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): Kong Tuo-Kwang and
 # Matthieu Mendola (A House Built on Sand's targets), Kong's bodyguard Guang Tseng (a mover of the table), the landlord,
 # the fortune teller and the snail vendor (scripted), and NPCs with no place of their own (attached to a sequence or a
 # setpiece).
 POOL_ADDITIONS = [
-    ("market_generic", 0xD7E1524579AC5FA8, "Aarif Akram"),  # good mover
-    ("market_generic", 0x93E02D2BE7570533, "Aarif Ghazi"),  # good mover
-    ("market_night", 0x9BF3133597C9A6ED, "Alexander Ege"),  # good mover
-    ("market_night", 0x9CDF142E3B1B366F, "Alexander Tyas"),  # good mover
-    ("base", 0x485926BAE3E07BFC, "Alice Sanders"),  # good mover
-    ("market_generic", 0xA65CC0A16BB3E4CD, "Baaqir Ismael"),  # good mover
-    ("market_generic", 0x825A401A75544AB8, "Basmah Beshara"),  # good mover
-    ("market_night", 0x2C9157CBD6E584DD, "Dahab Yumna Kalb"),  # good mover
-    ("market_night", 0x06727962D3756286, "F?ldesi Bartalan"),  # good mover
-    ("base", 0x846FAD250A2DE66C, "Fakhiri Sajjad Mustafa"),  # good mover
-    ("market_generic", 0x4AB9F430F27DB0C7, "Ikraam Dawood"),  # good mover
-    ("base", 0xDD041606A68E2B4D, "Jett Fairbridge"),  # good mover
-    ("market_night", 0xEF6B81DA3FD4C9C5, "Katie Clements"),  # good mover
-    ("base", 0x9AA9194CE2C2DC54, "Marcel Decker"),  # good mover
-    ("base", 0x4DD43E6EE4FCD463, "May A'mal Shamon"),  # good mover
-    ("base", 0x4A501FE917B177D5, "Nasuh Usama Mustafa"),  # good mover
-    ("market_night", 0xB7ED2E36E24C75C3, "Poppy Lanigan"),  # good mover
-    ("base", 0x40A1CF6A977A0168, "Rizq Harith Shadid"),  # good mover
-    ("base", 0x3212E0C72E39A869, "Sandra Parrish"),  # good mover
-    ("base", 0xF4609179A3EDC989, "Suhaym Taqiy Kalb"),  # good mover
-    ("base", 0x52C9F334011869FE, "Yazid Rafi Arian"),  # good mover
-    ("streets_generic", 0x27BC7C0A05E592D9, "Andreana Corey"),  # good mover
-    ("streets_generic", 0xCFC98911C30C43B6, "Carrie Brodfuehrer"),  # good mover
-    ("streets_generic", 0x4E91FCC37D712D73, "Dabir Wasim Abboud"),  # good mover
-    ("streets_generic", 0x693D37748C255293, "Evin Kingdon"),  # good mover
-    ("streets_generic", 0x043A1B079D4934E1, "Faraj Budail Saliba"),  # good mover
-    ("streets_generic", 0x67EC9E9E1B6C71E5, "Kimmie Soumis"),  # good mover
-    ("streets_generic", 0xC6A71946DB8B8BF5, "Nabhan Shamim Sleiman"),  # good mover
-    ("streets_generic", 0xF0B0A0CAEC9F6DA9, "Rashid Labib Gaber"),  # good mover
-    ("streets_generic", 0xFB63CCE1A6549B1E, "Ree Stutts"),  # good mover
-    ("streets_generic", 0x2C7095C7517C5CE8, "Vincenz Senten"),  # good mover
-    ("streets_generic", 0x16AF2B9E82B3E82D, "Yusef Sultan Asker"),  # good mover
+    ("market_generic", 0xD7E1524579AC5FA8, "Aarif Akram"),  # good walker
+    ("market_generic", 0x93E02D2BE7570533, "Aarif Ghazi"),  # good walker
+    ("market_night", 0x9BF3133597C9A6ED, "Alexander Ege"),  # good walker
+    ("market_night", 0x9CDF142E3B1B366F, "Alexander Tyas"),  # good walker
+    ("base", 0x485926BAE3E07BFC, "Alice Sanders"),  # good walker
+    ("market_generic", 0xA65CC0A16BB3E4CD, "Baaqir Ismael"),  # good walker
+    ("market_generic", 0x825A401A75544AB8, "Basmah Beshara"),  # good walker
+    ("market_night", 0x2C9157CBD6E584DD, "Dahab Yumna Kalb"),  # good walker
+    ("market_night", 0x06727962D3756286, "F?ldesi Bartalan"),  # good walker
+    ("base", 0x846FAD250A2DE66C, "Fakhiri Sajjad Mustafa"),  # good walker
+    ("market_generic", 0x4AB9F430F27DB0C7, "Ikraam Dawood"),  # good walker
+    ("base", 0xDD041606A68E2B4D, "Jett Fairbridge"),  # good walker
+    ("market_night", 0xEF6B81DA3FD4C9C5, "Katie Clements"),  # good walker
+    ("base", 0x9AA9194CE2C2DC54, "Marcel Decker"),  # good walker
+    ("base", 0x4DD43E6EE4FCD463, "May A'mal Shamon"),  # good walker
+    ("base", 0x4A501FE917B177D5, "Nasuh Usama Mustafa"),  # good walker
+    ("market_night", 0xB7ED2E36E24C75C3, "Poppy Lanigan"),  # good walker
+    ("base", 0x40A1CF6A977A0168, "Rizq Harith Shadid"),  # good walker
+    ("base", 0x3212E0C72E39A869, "Sandra Parrish"),  # good walker
+    ("base", 0xF4609179A3EDC989, "Suhaym Taqiy Kalb"),  # good walker
+    ("base", 0x52C9F334011869FE, "Yazid Rafi Arian"),  # good walker
+    ("streets_generic", 0x27BC7C0A05E592D9, "Andreana Corey"),  # good walker
+    ("streets_generic", 0xCFC98911C30C43B6, "Carrie Brodfuehrer"),  # good walker
+    ("streets_generic", 0x4E91FCC37D712D73, "Dabir Wasim Abboud"),  # good walker
+    ("streets_generic", 0x693D37748C255293, "Evin Kingdon"),  # good walker
+    ("streets_generic", 0x043A1B079D4934E1, "Faraj Budail Saliba"),  # good walker
+    ("streets_generic", 0x67EC9E9E1B6C71E5, "Kimmie Soumis"),  # good walker
+    ("streets_generic", 0xC6A71946DB8B8BF5, "Nabhan Shamim Sleiman"),  # good walker
+    ("streets_generic", 0xF0B0A0CAEC9F6DA9, "Rashid Labib Gaber"),  # good walker
+    ("streets_generic", 0xFB63CCE1A6549B1E, "Ree Stutts"),  # good walker
+    ("streets_generic", 0x2C7095C7517C5CE8, "Vincenz Senten"),  # good walker
+    ("streets_generic", 0x16AF2B9E82B3E82D, "Yusef Sultan Asker"),  # good walker
     ("base", 0xFEAE29714DC6D192, "Laurent Courcelle"),  # mover
 ]
 

@@ -158,7 +158,7 @@ KEEP_SCENE_TARGETS = [
 # The 50 NPCs that take the other slots (the 14 dropped dedicated targets, the 14 deleted or stationary day actors,
 # and the 22 that lived in npc_mission_octopus and octopus_pro1, which our copy no longer loads), in slot order:
 # (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table (src/core/MoverTable.inc,
-# 2026-11-29: scene_ebola's rows, 30 good and 20 other movers from 3 recordings): the 25 good and 19 other movers of
+# 2026-11-29: scene_ebola's rows, 30 good walkers and 20 other movers from 3 recordings): the 25 good walkers and 19 other movers of
 # scenario_ebola and the day crowd that are not kept above or left out below (bodyguards, the audience, waiters, the
 # church staff, the lawyer, townspeople about the square, the café, the beach and the pier), then the 6 guards the
 # table does not list that moved most in any recording (Tulio Paluzzi, Cesare Alessi, Erik Carson, Enzo Angelo,
@@ -172,31 +172,31 @@ KEEP_SCENE_TARGETS = [
 # sample's guard), and the plumbers Mario and Luigi Saltatore in the sewers. James Wolfe, James King, Jeff and
 # Fabrizio Biondi are movers of the table, left out for those reasons.
 POOL_ADDITIONS = [
-    ("beach", 0x52165DAA44460AE7, "Angelo Pagliarini"),  # good mover
-    ("base", 0x664F4054565565E2, "Brady Grant"),  # good mover
-    ("beachsquare", 0xCA710D3ABC5FFF1E, "Dani Iniesta"),  # good mover
-    ("base", 0x900CE5A8AED0C2E2, "David Warren"),  # good mover
-    ("base", 0x25360AD604716D91, "Ernest Maddox"),  # good mover
-    ("base", 0x3A033CFE230061E7, "Frank Wilcox"),  # good mover
-    ("base", 0x15E50AA11A3CE08E, "Gastone Davide"),  # good mover
-    ("base", 0xAA12FDC9459C7614, "Hunter McDowell"),  # good mover
-    ("beachshop", 0x33C5CF36F87C2344, "Ignazio Alberti"),  # good mover
-    ("smallshops", 0xF5B5D4E8FE8524EE, "Jack Please"),  # good mover
-    ("base", 0x72A58FDC4349A688, "Lavinia Di Traglia"),  # good mover
-    ("cafe", 0xE245578B753E1BBF, "Leopardo Nigro"),  # good mover
-    ("base", 0x7F015D8AA4E25BF4, "Lorenzo Nucci"),  # good mover
-    ("base", 0x0A3307BC8B789CD6, "Mark Barrett"),  # good mover
-    ("streets", 0xE8F4278E528AA8F1, "Michael Brumm"),  # good mover
-    ("beachsquare", 0x4B1F18F591932403, "Paciano Anzaldo"),  # good mover
-    ("beachsquare", 0x9A85BAE66068F686, "Paciano Giovanelli"),  # good mover
-    ("beach", 0x09315AD0403DCD54, "Paciano Sagese"),  # good mover
-    ("beachsquare", 0xC870D9374661E712, "Renardo Palmiero"),  # good mover
-    ("streets", 0x7AF11941C556B8C9, "Rinaldo Lucchese"),  # good mover
-    ("beachsquare", 0x551E8F442F49F9A9, "Romeo Palmiero"),  # good mover
-    ("streets", 0x5A0B944E25D79100, "Rossana Franchi"),  # good mover
-    ("pier", 0x1B7CF6F051301D79, "Sergio Pantalone"),  # good mover
-    ("cafe", 0x60DCE6FC494391FF, "Stephan Ampburner"),  # good mover
-    ("base", 0x23BA422C7A581BD2, "William Pearce"),  # good mover
+    ("beach", 0x52165DAA44460AE7, "Angelo Pagliarini"),  # good walker
+    ("base", 0x664F4054565565E2, "Brady Grant"),  # good walker
+    ("beachsquare", 0xCA710D3ABC5FFF1E, "Dani Iniesta"),  # good walker
+    ("base", 0x900CE5A8AED0C2E2, "David Warren"),  # good walker
+    ("base", 0x25360AD604716D91, "Ernest Maddox"),  # good walker
+    ("base", 0x3A033CFE230061E7, "Frank Wilcox"),  # good walker
+    ("base", 0x15E50AA11A3CE08E, "Gastone Davide"),  # good walker
+    ("base", 0xAA12FDC9459C7614, "Hunter McDowell"),  # good walker
+    ("beachshop", 0x33C5CF36F87C2344, "Ignazio Alberti"),  # good walker
+    ("smallshops", 0xF5B5D4E8FE8524EE, "Jack Please"),  # good walker
+    ("base", 0x72A58FDC4349A688, "Lavinia Di Traglia"),  # good walker
+    ("cafe", 0xE245578B753E1BBF, "Leopardo Nigro"),  # good walker
+    ("base", 0x7F015D8AA4E25BF4, "Lorenzo Nucci"),  # good walker
+    ("base", 0x0A3307BC8B789CD6, "Mark Barrett"),  # good walker
+    ("streets", 0xE8F4278E528AA8F1, "Michael Brumm"),  # good walker
+    ("beachsquare", 0x4B1F18F591932403, "Paciano Anzaldo"),  # good walker
+    ("beachsquare", 0x9A85BAE66068F686, "Paciano Giovanelli"),  # good walker
+    ("beach", 0x09315AD0403DCD54, "Paciano Sagese"),  # good walker
+    ("beachsquare", 0xC870D9374661E712, "Renardo Palmiero"),  # good walker
+    ("streets", 0x7AF11941C556B8C9, "Rinaldo Lucchese"),  # good walker
+    ("beachsquare", 0x551E8F442F49F9A9, "Romeo Palmiero"),  # good walker
+    ("streets", 0x5A0B944E25D79100, "Rossana Franchi"),  # good walker
+    ("pier", 0x1B7CF6F051301D79, "Sergio Pantalone"),  # good walker
+    ("cafe", 0x60DCE6FC494391FF, "Stephan Ampburner"),  # good walker
+    ("base", 0x23BA422C7A581BD2, "William Pearce"),  # good walker
     ("cafe", 0xC3FB4F554799B566, "Alessio Biagioni"),  # mover
     ("beachsquare", 0xAD9EA7AD6BD315DF, "Carla Spinato"),  # mover
     ("base", 0x99BD91CCF6352EC2, "Daria Boni"),  # mover

@@ -34,11 +34,11 @@ TEST_CASE("PoolOriginText names vanilla and swapped entries and their bricks") {
     book.Begin(0x99);
     book.Set(1, fr::PoolOrigin {3, 0xabc, false, {}, {}, {}});
     book.Set(2, fr::PoolOrigin {0, 0x99, false, {}, {}, {}});
-    book.Set(3, fr::PoolOrigin {49, 0xdef, true, "table mover", "\"Giuliano Pisano\"", "a stationary NPC"});
+    book.Set(3, fr::PoolOrigin {49, 0xdef, true, "table walker", "\"Giuliano Pisano\"", "a stationary NPC"});
 
     CHECK(fr::PoolOriginText(book, 1) == "vanilla entry [3], scene NPC brick 0000000000000ABC");
     CHECK(fr::PoolOriginText(book, 2) == "vanilla entry [0], mission brick (dedicated target)");
-    CHECK(fr::PoolOriginText(book, 3) == "swapped in at [49] (table mover), replacing \"Giuliano Pisano\" (a "
+    CHECK(fr::PoolOriginText(book, 3) == "swapped in at [49] (table walker), replacing \"Giuliano Pisano\" (a "
                                          "stationary NPC); scene NPC brick 0000000000000DEF");
     CHECK(fr::PoolOriginText(book, 4) == "not in the pool as the mod left it");
 

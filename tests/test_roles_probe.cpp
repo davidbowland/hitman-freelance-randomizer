@@ -163,8 +163,8 @@ TEST_CASE("a late starter: stationary for the first census, a mover over the who
     CHECK(fr::ClassifyMotion(atComplete) == fr::Motion::Stationary); // 7 m walked by 180 s
     const fr::TrackSummary whole = tally.Summary();
     CHECK(fr::ClassifyMotion(whole) == fr::Motion::Mover);
-    CHECK(fr::IsGoodMover(whole));
-    CHECK(whole.lateTraveled > fr::kGoodMoverMinLateTraveled); // still walking in the last third
+    CHECK(fr::IsGoodWalker(whole));
+    CHECK(whole.lateTraveled > fr::kGoodWalkerMinLateTraveled); // still walking in the last third
 }
 
 TEST_CASE("CensusWhen: the labels scripts/gen-mover-table.py reads") {
@@ -287,43 +287,43 @@ TEST_CASE("SuspectBehavior") {
         CHECK(d->type == 57);
     }
 }
-TEST_CASE("IsGoodMover: diagonal, distance walked, walk ratio, cells and late movement together") {
+TEST_CASE("IsGoodWalker: diagonal, distance walked, walk ratio, cells and late movement together") {
     fr::TrackSummary s;
     s.samples = 37;
     s.diagonal = 15.0;
     s.traveled = 60.0;
     s.cells = 8;
     s.lateTraveled = 10.0;
-    CHECK(fr::IsGoodMover(s));
+    CHECK(fr::IsGoodWalker(s));
 
     auto longWalk = s; // crosses the map once (Duncan Lindsay)
     longWalk.diagonal = 127.0;
     longWalk.traveled = 150.7;
-    CHECK_FALSE(fr::IsGoodMover(longWalk));
+    CHECK_FALSE(fr::IsGoodWalker(longWalk));
     longWalk.traveled = 1.5 * 127.0;
-    CHECK(fr::IsGoodMover(longWalk));
+    CHECK(fr::IsGoodWalker(longWalk));
 
     auto settled = s; // stopped walking before the last minute
     settled.lateTraveled = 9.9;
-    CHECK_FALSE(fr::IsGoodMover(settled));
+    CHECK_FALSE(fr::IsGoodWalker(settled));
 
     auto pacer = s; // walks a lot within one room
     pacer.diagonal = 11.6;
     pacer.traveled = 97.7;
-    CHECK_FALSE(fr::IsGoodMover(pacer));
+    CHECK_FALSE(fr::IsGoodWalker(pacer));
 
     auto once = s; // walks once, then stands
     once.diagonal = 25.5;
     once.traveled = 25.6;
-    CHECK_FALSE(fr::IsGoodMover(once));
+    CHECK_FALSE(fr::IsGoodWalker(once));
 
     auto teleport = s; // spawned far away
     teleport.diagonal = 103.0;
     teleport.traveled = 418.0;
     teleport.cells = 3;
-    CHECK_FALSE(fr::IsGoodMover(teleport));
+    CHECK_FALSE(fr::IsGoodWalker(teleport));
 
     auto few = s;
     few.samples = 2;
-    CHECK_FALSE(fr::IsGoodMover(few));
+    CHECK_FALSE(fr::IsGoodWalker(few));
 }

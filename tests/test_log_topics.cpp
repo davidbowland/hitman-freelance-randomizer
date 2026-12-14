@@ -65,23 +65,29 @@ TEST_CASE("log topics: AllLogTopics holds every topic but Count") {
         CHECK(topic != fr::LogTopic::Count);
 }
 
-TEST_CASE("log topics: the probes are no topics: Testing tools switches") {
-    std::vector<std::string_view> others;
+TEST_CASE("log topics: the probe_* rows are on/off switches in Testing tools, and none is a log topic") {
+    std::vector<std::string_view> probes;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
         if (info.key.substr(0, 6) == "probe_") {
             CHECK(info.group == fr::SettingGroup::Testing);
-            others.push_back(info.key);
+            probes.push_back(info.key);
         }
     }
 
-    REQUIRE(!others.empty());
+    REQUIRE(!probes.empty());
 
-    for (const std::string_view key : others) {
+    std::set<std::string_view> topicKeys;
+
+    for (const fr::LogTopic topic : fr::AllLogTopics())
+        topicKeys.insert(fr::LogTopicKey(topic));
+
+    for (const std::string_view key : probes) {
         const fr::SettingInfo* info = fr::FindSetting(key);
         REQUIRE(info != nullptr);
         CAPTURE(key);
         CHECK(info->type == fr::SettingType::Bool);
+        CHECK_FALSE(topicKeys.contains(key));
     }
 }
 

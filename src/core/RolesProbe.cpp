@@ -160,10 +160,11 @@ Motion ClassifyMotion(const TrackSummary& summary) {
     return PassesPositionThresholds(summary) ? Motion::Mover : Motion::Stationary;
 }
 
-bool IsGoodMover(const TrackSummary& summary) {
-    return summary.samples >= kMinSamplesToClassify && summary.diagonal >= kGoodMoverMinDiagonal &&
-           summary.traveled >= kGoodMoverMinTraveled && summary.traveled >= kGoodMoverMinWalkRatio * summary.diagonal &&
-           summary.cells >= kGoodMoverMinCells && summary.lateTraveled >= kGoodMoverMinLateTraveled;
+bool IsGoodWalker(const TrackSummary& summary) {
+    return summary.samples >= kMinSamplesToClassify && summary.diagonal >= kGoodWalkerMinDiagonal &&
+           summary.traveled >= kGoodWalkerMinTraveled &&
+           summary.traveled >= kGoodWalkerMinWalkRatio * summary.diagonal && summary.cells >= kGoodWalkerMinCells &&
+           summary.lateTraveled >= kGoodWalkerMinLateTraveled;
 }
 
 bool CensusSuspicious(size_t movers, size_t actors) {

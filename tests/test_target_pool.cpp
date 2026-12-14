@@ -740,7 +740,7 @@ TEST_CASE("PlanTargetSwaps takes only the scene's known walkers") {
     CHECK(empty.moverTable);
     CHECK(empty.eligible == 0);
     CHECK(empty.rejected.at(fr::CandidateReject::StandingCivilian) == 40);
-    CHECK(empty.rejected.at(fr::CandidateReject::NotGuardOrWalker) == 20); // the unlisted guards
+    CHECK(empty.rejected.at(fr::CandidateReject::GuardNotWalker) == 20); // the unlisted guards, any guard off
     CHECK(empty.stationaryInPool == 40);
     CHECK(empty.stationaryReplaced == 0);
     CHECK(empty.stationaryKept == 40);
@@ -757,7 +757,8 @@ TEST_CASE("PlanTargetSwaps swaps nothing in a scene without a mover table") {
     CHECK(plan.wanted == 10);
     CHECK(plan.eligible == 0);
     CHECK(plan.swaps.empty());
-    CHECK(plan.rejected.at(fr::CandidateReject::NotGuardOrWalker) == 60);
+    CHECK(plan.rejected.at(fr::CandidateReject::GuardNotWalker) == 20);  // any guard off
+    CHECK(plan.rejected.at(fr::CandidateReject::UnknownMovement) == 40); // civilians: not known to walk
     fr::TargetPoolPlan unchanged;
     unchanged.length = pool.size();
     CHECK(Applied(pool, candidates, plan) == Applied(pool, candidates, unchanged));
@@ -872,7 +873,7 @@ TEST_CASE("any guard: eligibility by kind and mover table") {
 
     // Setting off: table only (the listed guard in, the unlisted one out).
     const auto off = fr::PlanTargetSwaps(5, kScene, pool, c, 0.5, kMissionBrick, &walkers, false);
-    CHECK(off.verdicts[0] == fr::CandidateReject::NotGuardOrWalker);
+    CHECK(off.verdicts[0] == fr::CandidateReject::GuardNotWalker);
     CHECK(off.verdicts[1] == fr::CandidateReject::StandingCivilian);
     CHECK(off.verdicts[3] == fr::CandidateReject::None);
     CHECK(off.verdicts[7] == fr::CandidateReject::None);
@@ -907,7 +908,7 @@ TEST_CASE("any guard: a scene without a mover table gets guards only, onto any s
     CHECK(plan.eligible == 20);
     CHECK(plan.eligibleGuards == 20);
     CHECK_FALSE(plan.rejected.contains(fr::CandidateReject::StandingCivilian)); // no table: no civilian is unlisted
-    CHECK(plan.rejected.at(fr::CandidateReject::NotGuardOrWalker) == 40);
+    CHECK(plan.rejected.at(fr::CandidateReject::UnknownMovement) == 40);
     CHECK(plan.wanted == 40);
     CHECK(plan.capped);
     CHECK(plan.stationaryInPool == 0); // no table: no civilian is known to stand still
@@ -1721,7 +1722,7 @@ TEST_CASE("without a mover table: no stationary entry; excluded entries go when 
     const std::vector<fr::TargetCandidate> c {Candidate(1001, kGuard), Candidate(2001, kCivilian)};
 
     const auto plan = PlanAnyGuardCanonical(pool, c, 0.0, nullptr, &excluded);
-    const std::vector<fr::CandidateReject> verdicts {fr::CandidateReject::None, fr::CandidateReject::NotGuardOrWalker};
+    const std::vector<fr::CandidateReject> verdicts {fr::CandidateReject::None, fr::CandidateReject::UnknownMovement};
     CHECK(plan.verdicts == verdicts);
     CHECK(plan.stationaryInPool == 0);
     const std::vector<fr::TargetSwap> expected {{1, 0, true}};
@@ -1757,8 +1758,8 @@ TEST_CASE("unlisted civilians: of the pool's bricks the table does not list, rej
     using R = fr::CandidateReject;
     const auto plan = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &walkers, false, &excluded);
     const std::vector<R> expected {
-        R::None,     R::StandingCivilian, R::NotGuardOrWalker, R::OtherBrick,   R::Crowd,
-        R::Excluded, R::RoleActor,        R::NotGuardOrWalker, R::SharedRepoId, R::StartDisabled,
+        R::None,     R::StandingCivilian, R::GuardNotWalker, R::OtherBrick,   R::Crowd,
+        R::Excluded, R::RoleActor,        R::OtherKind,      R::SharedRepoId, R::StartDisabled,
     };
     CHECK(plan.verdicts == expected);
     CHECK(plan.eligible == 1);
@@ -1770,16 +1771,62 @@ TEST_CASE("unlisted civilians: of the pool's bricks the table does not list, rej
     CHECK(plan.swaps[0].candidate == 0);
     CHECK(plan.stationaryKept == 7);
 
-    // Without a table no civilian is a standing civilian (nor a walker).
+    // Without a table no civilian is a standing civilian (nor a walker): its movement is unknown.
     const auto noTable = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, nullptr, false, &excluded);
-    CHECK(noTable.verdicts[0] == R::NotGuardOrWalker);
-    CHECK(noTable.verdicts[1] == R::NotGuardOrWalker);
+    CHECK(noTable.verdicts[0] == R::UnknownMovement);
+    CHECK(noTable.verdicts[1] == R::UnknownMovement);
+    CHECK(noTable.verdicts[2] == R::GuardNotWalker);
+    CHECK(noTable.verdicts[7] == R::OtherKind);
     CHECK_FALSE(noTable.rejected.contains(R::StandingCivilian));
 
     // Any guard on: the unlisted guard is eligible.
     const auto anyGuard = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &walkers, true, &excluded);
     CHECK(anyGuard.verdicts[2] == R::None);
     CHECK(anyGuard.verdicts[1] == R::StandingCivilian);
+}
+
+TEST_CASE("each non-walker of a pool brick gets the reject reason of its own situation, and the counts add up") {
+    const auto pool = Pool(8);
+    const std::set<fr::Guid> walkers {Repo(1001)};
+    const std::vector<fr::TargetCandidate> c {
+        Candidate(1001, kGuard),                // 0: a guard the table lists as a walker
+        Candidate(1002, kGuard),                // 1: a guard the table does not list
+        Candidate(1003, kGuard),                // 2: another
+        Candidate(1004, kCivilian),             // 3: a civilian the table does not list
+        Candidate(1005, fr::kUnknownActorKind), // 4: kind unknown
+        Candidate(1006, 2),                     // 5: another actor type (eAT_Hitman)
+    };
+    using R = fr::CandidateReject;
+    const auto rejectedTotal = [](const fr::TargetPoolPlan& plan) {
+        size_t total = 0;
+        for (const auto& [reject, count] : plan.rejected)
+            total += count;
+        return total;
+    };
+
+    // Any guard off: the unlisted guards are rejected as guards, not lumped in with the other kinds.
+    const auto off = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &walkers, false);
+    CHECK(off.verdicts == std::vector<R> {R::None, R::GuardNotWalker, R::GuardNotWalker, R::StandingCivilian,
+                                          R::OtherKind, R::OtherKind});
+    CHECK(off.rejected.at(R::GuardNotWalker) == 2);
+    CHECK(off.rejected.at(R::StandingCivilian) == 1);
+    CHECK(off.rejected.at(R::OtherKind) == 2);
+    CHECK(off.eligible + rejectedTotal(off) == c.size());
+
+    // Any guard on: the guards join; the civilian and the other kinds keep their reasons.
+    const auto on = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, &walkers, true);
+    CHECK(on.verdicts == std::vector<R> {R::None, R::None, R::None, R::StandingCivilian, R::OtherKind, R::OtherKind});
+    CHECK_FALSE(on.rejected.contains(R::GuardNotWalker));
+    CHECK(on.eligible + rejectedTotal(on) == c.size());
+
+    // No table, any guard off: the guards are still rejected as guards; the civilian is not known to walk.
+    const auto noTable = fr::PlanTargetSwaps(1, kScene, pool, c, 0.5, kMissionBrick, nullptr, false);
+    CHECK(noTable.verdicts == std::vector<R> {R::GuardNotWalker, R::GuardNotWalker, R::GuardNotWalker,
+                                              R::UnknownMovement, R::OtherKind, R::OtherKind});
+    CHECK(noTable.rejected.at(R::GuardNotWalker) == 3);
+    CHECK(noTable.rejected.at(R::UnknownMovement) == 1);
+    CHECK_FALSE(noTable.rejected.contains(R::StandingCivilian));
+    CHECK(noTable.eligible + rejectedTotal(noTable) == c.size());
 }
 
 TEST_CASE("PlanTargetSwaps draws its order with ShuffleTargetOrder, then assigns it") {
@@ -2260,9 +2307,9 @@ TEST_CASE("stander share: with any guard off, only listed walkers join and each 
     CHECK(plan.eligibleGuards == 1);
 
     for (size_t i = 5; i < 8; ++i)
-        CHECK(plan.verdicts[i] == fr::CandidateReject::NotGuardOrWalker);
+        CHECK(plan.verdicts[i] == fr::CandidateReject::GuardNotWalker);
 
-    CHECK(plan.rejected.at(fr::CandidateReject::NotGuardOrWalker) == 3);
+    CHECK(plan.rejected.at(fr::CandidateReject::GuardNotWalker) == 3);
 
     // The first pick over many seeds: every walker, each about a sixth of the time.
     constexpr int32_t kSeeds = 3000;
@@ -2358,7 +2405,7 @@ TEST_CASE("TargetPoolWalkers: with any guard off, a stopper guard of the pool's 
 
     const auto off = fr::PlanTargetSwaps(1, kScene, pool, c, 0.25, kMissionBrick, &walkers.all, false);
     const auto on = fr::PlanTargetSwaps(1, kScene, pool, c, 0.25, kMissionBrick, &walkers.all, true);
-    CHECK(off.verdicts[1] == fr::CandidateReject::NotGuardOrWalker);
+    CHECK(off.verdicts[1] == fr::CandidateReject::GuardNotWalker);
     CHECK(on.verdicts[1] == fr::CandidateReject::None);
     CHECK(off.eligible == 1);
     CHECK(off.eligibleWalkers == on.eligibleWalkers);

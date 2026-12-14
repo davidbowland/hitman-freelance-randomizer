@@ -38,9 +38,11 @@ const char* CandidateRejectName(CandidateReject reject) {
         case CandidateReject::SharedRepoId: return "shared repository id";
         case CandidateReject::RoleActor: return "role actor";
         case CandidateReject::OtherBrick: return "not in a pool actors' brick, nor a walker or a listed guard";
-        case CandidateReject::NotGuardOrWalker: return "not a guard or a walker";
+        case CandidateReject::GuardNotWalker: return "a guard not listed as a walker (any guard off)";
         case CandidateReject::StandingCivilian:
             return "civilian the mover table does not list as a walker (stands still)";
+        case CandidateReject::UnknownMovement: return "civilian with no mover table for this map, so not known to walk";
+        case CandidateReject::OtherKind: return "neither a guard nor a civilian (kind unknown or other), not a walker";
     }
     return "unknown";
 }
@@ -253,10 +255,15 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         else if (c.role)
             verdict = CandidateReject::RoleActor;
         else if (std::binary_search(plan.sourceBricks.begin(), plan.sourceBricks.end(), c.brickRid)) {
-            // A civilian who is not a walker stands still: never a target.
+            // Eligible: a walker, or with anyGuard a guard. A civilian who is not a walker stands still (or, with
+            // no table, is not known to walk): never a target.
             if (!(anyGuard && c.kind == kGuardActorKind) && !isWalker(*c.repo)) {
-                const bool standing = walkers && c.kind == kCivilianActorKind;
-                verdict = standing ? CandidateReject::StandingCivilian : CandidateReject::NotGuardOrWalker;
+                if (c.kind == kGuardActorKind)
+                    verdict = CandidateReject::GuardNotWalker;
+                else if (c.kind == kCivilianActorKind)
+                    verdict = walkers ? CandidateReject::StandingCivilian : CandidateReject::UnknownMovement;
+                else
+                    verdict = CandidateReject::OtherKind;
             }
         }
         // Another brick (never the mission brick's dedicated targets or an unknown brick): a walker, or, with

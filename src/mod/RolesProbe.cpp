@@ -504,7 +504,7 @@ void RolesProbe::LogCensus(fr::CensusKind p_Kind) {
 
     std::array<size_t, 3> s_ByMotion {};
     std::map<int32_t, size_t> s_AllBehaviors; // every behavior sample of every actor (information only)
-    std::set<fr::Guid> s_GoodMovers;          // walked actors passing the good-mover bar, by repository id
+    std::set<fr::Guid> s_GoodWalkers;         // walked actors passing the good-walker bar, by repository id
 
     // Names the scene as loaded (a full variant's NPCs are its own scene's, so they get their own rows).
     const auto s_Alias = CurrentSceneAlias();
@@ -521,8 +521,8 @@ void RolesProbe::LogCensus(fr::CensusKind p_Kind) {
         for (const auto& [s_Type, s_Count] : s_Summary.behaviors)
             s_AllBehaviors[s_Type] += s_Count;
 
-        if (s_Track.repo && s_Track.brickRid && fr::IsGoodMover(s_Summary))
-            s_GoodMovers.insert(*s_Track.repo);
+        if (s_Track.repo && s_Track.brickRid && fr::IsGoodWalker(s_Summary))
+            s_GoodWalkers.insert(*s_Track.repo);
 
         if (++m_CensusLines > kMaxCensusLines) {
             if (m_CensusLines == kMaxCensusLines + 1)
@@ -563,16 +563,16 @@ void RolesProbe::LogCensus(fr::CensusKind p_Kind) {
         const auto s_Table = fr::KnownMovers(m_Scene);
         size_t s_Listed = 0;
 
-        for (const fr::Guid& s_Repo : s_GoodMovers)
+        for (const fr::Guid& s_Repo : s_GoodWalkers)
             s_Listed += s_Table && s_Table->contains(s_Repo) ? 1 : 0;
 
         LogIf(m_On,
-              "roles census mover table: {} good movers here (diagonal >= {:.0f} m, traveled >= {:.0f} m and >= "
+              "roles census mover table: {} good walkers here (diagonal >= {:.0f} m, traveled >= {:.0f} m and >= "
               "{:.1f} x diagonal, cells >= {}, late traveled >= {:.0f} m); {}; scripts/gen-mover-table.py adds the "
               "longest census of a load (whole mission, else complete) to src/core/MoverTable.inc",
-              s_GoodMovers.size(), fr::kGoodMoverMinDiagonal, fr::kGoodMoverMinTraveled, fr::kGoodMoverMinWalkRatio,
-              fr::kGoodMoverMinCells, fr::kGoodMoverMinLateTraveled,
-              s_Table ? fmt::format("the table lists {} good movers for this scene's normal map, {} of them good "
+              s_GoodWalkers.size(), fr::kGoodWalkerMinDiagonal, fr::kGoodWalkerMinTraveled, fr::kGoodWalkerMinWalkRatio,
+              fr::kGoodWalkerMinCells, fr::kGoodWalkerMinLateTraveled,
+              s_Table ? fmt::format("the table lists {} good walkers for this scene's normal map, {} of them good "
                                     "movers here",
                                     s_Table->size(), s_Listed)
                       : std::string("no table for this scene's normal map yet"));

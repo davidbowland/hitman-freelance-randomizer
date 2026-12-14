@@ -22,8 +22,8 @@ trimmed log) counts once, with the longer census. Lists, per scene, the
 repository ids of the actors that moved in every census of that scene that
 sampled them, each with a tier that says how it moves (not how far it
 ranges):
-- MoverTier::GoodWalker: passes the good-mover bar in every such census. The bar
-  matches fr::IsGoodMover (src/core/RolesProbe.h): diagonal >= 15 m, traveled
+- MoverTier::GoodWalker: passes the good-walker bar in every such census. The bar
+  matches fr::IsGoodWalker (src/core/RolesProbe.h): diagonal >= 15 m, traveled
   >= 60 m and >= 1.5 x diagonal, cells >= 8, and (when the census line has it)
   late traveled >= 10 m in the last third of the samples.
 - MoverTier::Walker: not a GoodWalker, but keeps moving all mission, however small its
@@ -513,7 +513,7 @@ def keeps_moving(actor):
 
 def tier_of(seen):
     """The row's tier over every census of the actor (GoodWalker, Walker or Stopper), or None when it is not listed.
-    GoodWalker needs the good-mover bar in every census; Walker and Stopper skip the censuses with fewer than MIN_SAMPLES samples. A census
+    GoodWalker needs the good-walker bar in every census; Walker and Stopper skip the censuses with fewer than MIN_SAMPLES samples. A census
     line without late traveled (an older recorder's) cannot show that the actor kept moving: the other censuses
     decide, at least one must have it, and the actor must pass the census's mover bar in the line without it."""
     if all(good(a) for a in seen):
