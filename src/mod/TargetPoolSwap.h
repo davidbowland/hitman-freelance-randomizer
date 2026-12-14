@@ -6,12 +6,12 @@
 // unchanged at eLoading_SceneStarted, long before the first target event),
 // replaces one seeded share of the target pool (drawn per mission load from
 // the scene seed, between target_pool_swap_min and _max) with other
-// always-present scene actors, drawn at random from one set: the actors the
+// always-present scene actors, drawn at random from these: the actors the
 // scene's mover table (core/MoverTable.h) lists as movers, guards or
 // civilians, and (target_pool_any_guard) any guard; any slot may take any of
-// them. The draw favors those listed movers (walkers) over the unlisted guards
-// (stationary), fr::kWalkerTargetWeight to fr::kStationaryGuardTargetWeight
-// per actor. A scene without a table gets guards only. Listed movers come from any
+// them. About 1 swap in 10 (fr::kStanderSwapPercent) takes an unlisted guard
+// (stationary) and the rest take listed movers (walkers), while both last.
+// A scene without a table gets guards only. Listed movers come from any
 // loaded brick but the mission brick; unlisted guards only from the bricks of
 // the pool's start-enabled actors.
 // The write target is the ZVsTargetPicker in the mission brick (the

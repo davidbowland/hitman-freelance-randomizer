@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -18,30 +19,6 @@ void Shuffle(std::vector<T>& items, uint64_t& state) {
     for (size_t i = items.size(); i > 1; --i) {
         const size_t j = static_cast<size_t>(SplitMix64(state) % i);
         std::swap(items[i - 1], items[j]);
-    }
-}
-
-// Seeded weighted draw without replacement: position by position, the next
-// item is drawn from those left with chance weight / (weights left). Integer
-// weights, so the draw is exact and the same on every platform.
-void WeightedShuffle(std::vector<size_t>& items, std::vector<uint64_t>& weights, uint64_t& state) {
-    uint64_t total = 0;
-
-    for (const uint64_t weight : weights)
-        total += weight;
-
-    for (size_t pos = 0; pos + 1 < items.size(); ++pos) {
-        uint64_t roll = SplitMix64(state) % total;
-        size_t pick = pos;
-
-        while (roll >= weights[pick]) {
-            roll -= weights[pick];
-            ++pick;
-        }
-
-        total -= weights[pick];
-        std::swap(items[pos], items[pick]);
-        std::swap(weights[pos], weights[pick]);
     }
 }
 
@@ -114,15 +91,33 @@ void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order
     Shuffle(order.stationary, state);
     Shuffle(order.other, state);
 
-    std::vector<uint64_t> weights;
-    weights.reserve(order.primary.size());
+    // primary last: split into walkers and standers (stationary guards), each in its own seeded
+    // order, then merged by one roll per pick while both last.
+    std::vector<size_t> walkers;
+    std::vector<size_t> standers;
 
     for (const size_t c : order.primary) {
         const bool walker = std::binary_search(order.walkers.begin(), order.walkers.end(), c);
-        weights.push_back(walker ? kWalkerTargetWeight : kStationaryGuardTargetWeight);
+        (walker ? walkers : standers).push_back(c);
     }
 
-    WeightedShuffle(order.primary, weights, state);
+    Shuffle(walkers, state);
+    Shuffle(standers, state);
+    order.primary.clear();
+    size_t nextWalker = 0;
+    size_t nextStander = 0;
+
+    while (nextWalker < walkers.size() && nextStander < standers.size()) {
+        if (SplitMix64(state) % 100 < kStanderSwapPercent)
+            order.primary.push_back(standers[nextStander++]);
+        else
+            order.primary.push_back(walkers[nextWalker++]);
+    }
+
+    // One pool ran out: the other's rest, in its order.
+    order.primary.insert(order.primary.end(), walkers.begin() + static_cast<std::ptrdiff_t>(nextWalker), walkers.end());
+    order.primary.insert(order.primary.end(), standers.begin() + static_cast<std::ptrdiff_t>(nextStander),
+                         standers.end());
 }
 
 TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted) {

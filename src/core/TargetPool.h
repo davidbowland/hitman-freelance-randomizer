@@ -32,12 +32,11 @@ constexpr double kDefaultTargetPoolSwapMin = 0.35;
 constexpr double kDefaultTargetPoolSwapMax = 1.0;
 // By default any guard of the pool's bricks may join the pool (target_pool_any_guard), mover table or not.
 constexpr bool kDefaultTargetPoolAnyGuard = true;
-// The draw's weights (ShuffleTargetOrder): each eligible walker (a listed
-// mover, guard or civilian) is this many times as likely to be drawn next as
-// each stationary guard (one eligible through target_pool_any_guard only). So
-// with as many of each, the first pick is a stationary guard about 1 time in 6.
-constexpr uint64_t kWalkerTargetWeight = 5;
-constexpr uint64_t kStationaryGuardTargetWeight = 1;
+// Each swap's pick (ShuffleTargetOrder): this percent of swaps take the next
+// stationary guard (one eligible through target_pool_any_guard only), the
+// rest the next walker (a listed mover, guard or civilian), while both last.
+// Per swap, however many of each there are.
+constexpr uint64_t kStanderSwapPercent = 10;
 
 // The Rng feature tag of the shuffle's rolls (its own stream: other
 // features' rolls never move when this one changes).
@@ -144,8 +143,9 @@ struct TargetOrder {
     std::vector<size_t> other;      // every other replaceable slot
     std::vector<size_t> primary;    // eligible candidates (CandidateReject::None): listed movers and guards
     // Of primary, the walkers (candidates in the scene's mover table), sorted
-    // ascending; the rest are stationary guards. The draw weighs them, never
-    // reorders them. Empty without a mover table: no walker is known.
+    // ascending; the rest are stationary guards. The draw reads it to split
+    // primary, never reorders it. Empty without a mover table: no walker is
+    // known.
     std::vector<size_t> walkers;
 
     bool operator==(const TargetOrder&) const = default;
@@ -153,12 +153,12 @@ struct TargetOrder {
 
 // A load's draw, deterministic in (seed, scene), one seeded stream through
 // excluded, stationary, other, primary in turn. The three slot lists are
-// shuffled uniformly (Fisher-Yates). primary is a weighted draw without
-// replacement: each next candidate is drawn from those left, a walker with
-// weight kWalkerTargetWeight, a stationary guard with
-// kStationaryGuardTargetWeight. Walkers tend to come first, but any guard
-// may still come early. With no walkers (no mover table) every candidate is
-// equally likely, like the slot lists.
+// shuffled uniformly (Fisher-Yates). primary is split into its walkers and
+// its stationary guards, each shuffled the same way, then merged pick by
+// pick: a roll below kStanderSwapPercent (of 100) takes the next stationary
+// guard, any other the next walker; once either runs out, the other's rest
+// follow. With no walkers (no mover table) primary is a uniform shuffle, like
+// the slot lists.
 void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order);
 
 struct TargetAssignment {

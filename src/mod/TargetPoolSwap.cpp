@@ -787,8 +787,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     }
 
     // Excluded and stationary entries: swapped first (beyond the share if need
-    // be), only by movers and guards (walkers drawn first more often than
-    // stationary guards: kWalkerTargetWeight). The excluded ones nothing replaces are
+    // be), only by movers and guards (about 1 swap in 10 takes a stationary
+    // guard, the rest walkers: kStanderSwapPercent). The excluded ones nothing replaces are
     // dropped, however short the pool gets (never an actor twice: a duplicate
     // breaks the target count); the stationary ones nothing replaces stay.
     const fr::TargetPoolPlan s_Plan =
@@ -953,12 +953,12 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     const char* s_Reach =
         m_AnyGuard ? "any guard of the pool's bricks, listed movers" : "listed movers only (target_pool_any_guard off)";
-    // Without a mover table no walker is known: every eligible actor weighs the same.
-    const std::string s_Draw = s_Plan.moverTable
-                                   ? fmt::format("{} walkers, {} stationary guards, drawn {}:{}",
-                                                 s_Plan.eligibleWalkers, s_Plan.eligible - s_Plan.eligibleWalkers,
-                                                 fr::kWalkerTargetWeight, fr::kStationaryGuardTargetWeight)
-                                   : std::string("walkers unknown, uniform draw");
+    // Without a mover table no walker is known: every eligible actor is equally likely.
+    const std::string s_Draw =
+        s_Plan.moverTable ? fmt::format("{} walkers, {} stationary guards; about 1 swap in {} takes a stationary guard",
+                                        s_Plan.eligibleWalkers, s_Plan.eligible - s_Plan.eligibleWalkers,
+                                        100 / fr::kStanderSwapPercent)
+                          : std::string("walkers unknown, uniform draw");
     LogTo(fr::LogTopic::Targets,
           "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}; {}; {}), rejected: {}",
           s_Entries.size(), s_Plan.replaceable, s_Plan.wanted, s_Actors.size(), s_Plan.eligible,
