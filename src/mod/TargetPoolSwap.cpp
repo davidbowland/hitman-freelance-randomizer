@@ -929,8 +929,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // No candidate then; the people who can never be targets here are still taken out.
     if (s_Plan.sourceBricks.empty() && s_Plan.moverBricks.empty() && s_Plan.drops.empty())
-        return s_Untouched(
-            "no brick other than the mission brick supplies a start-enabled pool actor or an eligible listed mover");
+        return s_Untouched("no brick other than the mission brick supplies a start-enabled pool actor or an eligible "
+                           "walker or listed guard");
 
     std::string s_Rejected;
 
@@ -950,8 +950,10 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     for (const auto& [s_Kind, s_Count] : s_EligibleKinds)
         s_Kinds += fmt::format("{}{} {}", s_Kinds.empty() ? "" : ", ", KindText(s_Kind), s_Count);
 
-    const char* s_Reach =
-        m_AnyGuard ? "any guard of the pool's bricks, listed movers" : "listed movers only (target_pool_any_guard off)";
+    const char* s_Reach = m_AnyGuard
+                              ? "walkers (good movers), any guard of the pool's bricks, guards the table lists in "
+                                "other bricks"
+                              : "walkers only (target_pool_any_guard off)";
     // Without a mover table no walker is known: every eligible actor is equally likely.
     const size_t s_Standers = s_Plan.eligible - s_Plan.eligibleWalkers;
     const char* s_Mix = s_Plan.eligible == 0          ? "no one to draw"
@@ -1000,7 +1002,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         LogTo(fr::LogTopic::Targets,
               "target pool: stationary NPCs (civilians the mover table does not list as good movers{}): {} in the "
               "pool; {} replaced "
-              "(swapped first), {} left as they are (no mover or guard left for them; never dropped)",
+              "(swapped first), {} left as they are (no walker or guard left for them; never dropped)",
               m_AnyGuard ? "" : ", guards too", s_Plan.stationaryInPool, s_Plan.stationaryReplaced,
               s_Plan.stationaryKept);
     }

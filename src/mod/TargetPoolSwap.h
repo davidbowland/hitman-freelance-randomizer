@@ -12,10 +12,11 @@
 // still), guards or civilians, and (target_pool_any_guard) any guard; any slot
 // may take any of them. About 1 swap in 10 (fr::kStanderSwapPercent) takes a
 // guard who is not a walker (stationary) and the rest take walkers, while both
-// last. A scene without a table gets guards only. Walkers, and guards the
-// table lists as plain movers (who stand), come from any loaded brick but the
-// mission brick; other guards only from the bricks of the pool's
-// start-enabled actors.
+// last. A scene without a table gets guards only. Walkers come from any
+// loaded brick but the mission brick. Other guards join only with
+// target_pool_any_guard: the bricks of the pool's start-enabled actors give
+// any guard, other bricks (never the mission brick) the guards the table
+// lists (who stand).
 // The write target is the ZVsTargetPicker in the mission brick (the
 // C++ entity that picks, m_aActors at 0x2A8), cross-checked against the
 // Helper_Evergreen_Spawn_Targets template's m_aActors (written too when it is

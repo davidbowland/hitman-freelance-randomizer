@@ -10,8 +10,9 @@
 // pool shuffle counts only the good movers as walkers (TargetPoolWalkers): a
 // MoverTier::Mover row may walk somewhere early and then stand all mission, so
 // it counts as standing still there. It swaps in the walkers and, with
-// target_pool_any_guard, any guard; a scene without a table gets guards
-// only. Stationary actors are never listed (party guests standing in groups).
+// target_pool_any_guard, any guard of the pool's bricks and the guards the
+// table lists from other bricks (as standers, fr::PlanTargetSwaps); a scene
+// without a table gets guards only. Stationary actors are never listed (party guests standing in groups).
 //
 // A map variant (VariantOption, Variants.h) brings its own crowd, so its
 // recordings build rows of their own, tagged with the option's name (The Drop:
@@ -65,8 +66,9 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
 // good movers only, which include everyone taken down in a recording. A
 // MoverTier::Mover row is not a walker: the pool treats that civilian as
 // standing still (never a candidate; swapped out first when in the pool) and
-// that guard as a stationary guard (eligible from any brick but the mission
-// brick, as the table vouches for it).
+// that guard as a stationary guard, eligible only with target_pool_any_guard:
+// pool bricks take any guard, other bricks (never the mission brick) the
+// guards the table lists (fr::PlanTargetSwaps).
 std::set<Guid> TargetPoolWalkers(const std::map<Guid, MoverTier>& movers);
 
 // Whose rows the target pool uses in a scene loaded with loadedVariants

@@ -2027,7 +2027,7 @@ PickCounts CountPicks(int32_t seeds, std::span<const fr::PoolEntry> pool,
 // Five swaps per load over 4000 loads: 20000 picks, each a stationary guard
 // with chance 0.1 while both kinds last, independently. Binomial(20000, 0.1):
 // mean 2000, sd sqrt(20000 x 0.1 x 0.9) = 42.4, so 5 sd either side is
-// (1788, 2212). The old 5:1 per-actor draw gives about 3333.
+// (1788, 2212). A uniform draw over the 80 actors gives about 10000.
 constexpr int32_t kShareSeeds = 4000;
 constexpr size_t kShareGuardsLow = 1788;
 constexpr size_t kShareGuardsHigh = 2212;
@@ -2199,7 +2199,7 @@ TEST_CASE("stander share: the same for a seed and scene, whatever the candidates
     }
 }
 
-TEST_CASE("stander share: a listed guard and a listed mover of another brick are walkers") {
+TEST_CASE("stander share: a guard and a civilian the table lists as good movers, one from another brick, are walkers") {
     constexpr uint64_t kOtherBrick = 0x55;
     const auto pool = Pool(4);
     std::vector<fr::TargetCandidate> candidates;
@@ -2230,7 +2230,7 @@ TEST_CASE("stander share: a listed guard and a listed mover of another brick are
     CHECK(plan.addedByTable == 3);
 
     // The one pick is an unlisted guard with chance 0.1: over 3000 loads mean 300, sd 16.4, so 5 sd either
-    // side is (218, 382). The old 5:1 per-actor draw gives about 500.
+    // side is (218, 382). A uniform draw over the 12 actors gives about 1500.
     constexpr int32_t kSeeds = 3000;
     size_t unlisted = 0;
 
@@ -2326,6 +2326,35 @@ TEST_CASE("TargetPoolWalkers: only good movers walk; a plain mover's civilian st
     CHECK(plan.stationaryInPool == 2);
 }
 
+TEST_CASE("TargetPoolWalkers: with any guard off, a plain mover guard of the pool's brick is not a mover") {
+    const fr::Guid moverGuard = Repo(1002);
+    const fr::Guid moverGuardInPool = Repo(1);
+    const std::map<fr::Guid, fr::MoverTier> tiers {
+        {Repo(1001), fr::MoverTier::Good}, {moverGuard, fr::MoverTier::Mover}, {moverGuardInPool, fr::MoverTier::Mover},
+        {Repo(2), fr::MoverTier::Good},    {Repo(3), fr::MoverTier::Good},     {Repo(4), fr::MoverTier::Good},
+    };
+    const std::set<fr::Guid> walkers = fr::TargetPoolWalkers(tiers);
+
+    // Pool(4): entry 0 is a guard, here the plain mover one.
+    const auto pool = Pool(4);
+    REQUIRE(pool[0].repo == moverGuardInPool);
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002, kGuard)};
+
+    const auto off = fr::PlanTargetSwaps(1, kScene, pool, c, 0.25, kMissionBrick, &walkers, false);
+    const auto on = fr::PlanTargetSwaps(1, kScene, pool, c, 0.25, kMissionBrick, &walkers, true);
+    CHECK(off.verdicts[1] == fr::CandidateReject::NotAMover);
+    CHECK(on.verdicts[1] == fr::CandidateReject::None);
+    CHECK(off.eligible == 1);
+    CHECK(off.eligibleWalkers == on.eligibleWalkers);
+    CHECK(off.eligibleWalkers == 1);
+
+    // In the pool it stands still: swapped first with any guard off, like an unlisted civilian.
+    CHECK(fr::IsStationaryEntry(pool[0], kMissionBrick, &walkers, false));
+    CHECK_FALSE(fr::IsStationaryEntry(pool[0], kMissionBrick, &walkers, true));
+    CHECK(off.stationaryInPool == 1);
+    CHECK(on.stationaryInPool == 0);
+}
+
 TEST_CASE("TargetPoolWalkers: a plain mover guard is drawn about as often as any stationary guard") {
     // One good mover civilian and one plain mover guard; every pool entry a good mover (none stationary), so a
     // share of 1 in 4 makes exactly one swap: the draw's first pick.
@@ -2354,7 +2383,8 @@ TEST_CASE("TargetPoolWalkers: a plain mover guard is drawn about as often as any
 }
 
 TEST_CASE("TargetPoolWalkers on the recorded table: a mover who stops is not a walker, a takedown always is") {
-    // Paris: Bruce Idle walked 50 m early, then stood in a crowd all mission (a plain mover row).
+    // Paris: Bruce Idle walked 50 m early, then stood in a crowd all mission (a plain mover row). A re-record may
+    // make him a good mover or drop him: then pick another MoverTier::Mover row here.
     constexpr const char* kCraps = "assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity";
     const auto paris = fr::SceneMovers(kCraps);
     REQUIRE(paris.has_value());
@@ -2433,7 +2463,7 @@ DrawnPlan PlanWithTable(std::span<const fr::PoolEntry> pool, std::span<const fr:
 
 } // namespace
 
-TEST_CASE("another brick: a guard the table lists as a plain mover is eligible as a stander") {
+TEST_CASE("another brick: a guard the table lists as a plain mover is a stander, only with any guard") {
     const auto pool = Pool(4);
     // 0-2: good mover civilians of the pool's brick (walkers); 3: a plain mover guard of a story brick.
     const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002), Candidate(1003),
@@ -2443,18 +2473,24 @@ TEST_CASE("another brick: a guard the table lists as a plain mover is eligible a
                                            {Repo(1003), fr::MoverTier::Good},
                                            {Repo(1004), fr::MoverTier::Mover}});
 
-    // Vouched for by the table, so eligible with any guard off too.
-    for (const bool anyGuard : {true, false}) {
-        CAPTURE(anyGuard);
-        const DrawnPlan got = PlanWithTable(pool, c, table, anyGuard);
-        CHECK(got.plan.verdicts[3] == fr::CandidateReject::None);
-        CHECK(got.plan.eligible == 4);
-        CHECK(got.plan.eligibleWalkers == 3);
-        CHECK(got.drawn.walkers == std::vector<size_t> {0, 1, 2});
-        CHECK(got.plan.moverBricks == std::vector<uint64_t> {kStoryBrick});
-        CHECK(got.plan.addedByTable == 1);
-        CHECK(got.plan.addedWalkers == 0);
-    }
+    // Any guard on: vouched for by the table, a stander.
+    const DrawnPlan on = PlanWithTable(pool, c, table, true);
+    CHECK(on.plan.verdicts[3] == fr::CandidateReject::None);
+    CHECK(on.plan.eligible == 4);
+    CHECK(on.plan.eligibleWalkers == 3);
+    CHECK(on.drawn.walkers == std::vector<size_t> {0, 1, 2});
+    CHECK(on.plan.moverBricks == std::vector<uint64_t> {kStoryBrick});
+    CHECK(on.plan.addedByTable == 1);
+    CHECK(on.plan.addedWalkers == 0);
+
+    // Any guard off: only walkers join, from any brick.
+    const DrawnPlan off = PlanWithTable(pool, c, table, false);
+    CHECK(off.plan.verdicts[3] == fr::CandidateReject::OtherBrick);
+    CHECK(off.plan.eligible == 3);
+    CHECK(off.plan.eligibleWalkers == 3);
+    CHECK(off.drawn.walkers == std::vector<size_t> {0, 1, 2});
+    CHECK(off.plan.moverBricks.empty());
+    CHECK(off.plan.addedByTable == 0);
 
     // One swap per load: the guard is the first pick about 1 time in 10 (kStanderSwapPercent), not 1 in 4 as a
     // walker would be. Over 4000 loads the share's sd is 0.0047, so (0.06, 0.14) is over 8 sd either side.

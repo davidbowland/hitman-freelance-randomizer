@@ -250,10 +250,10 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
                 verdict = unlisted ? CandidateReject::Unlisted : CandidateReject::NotAMover;
             }
         }
-        // Another brick (never the mission brick's dedicated targets or an unknown brick): a walker, or a guard
-        // the table lists at any tier (a stander).
+        // Another brick (never the mission brick's dedicated targets or an unknown brick): a walker, or, with
+        // anyGuard, a guard the table lists at any tier (a stander).
         else if (c.brickRid != 0 && c.brickRid != missionBrickRid &&
-                 (isWalker(*c.repo) || (c.kind == kGuardActorKind && isListed(*c.repo)))) {
+                 (isWalker(*c.repo) || (anyGuard && c.kind == kGuardActorKind && isListed(*c.repo)))) {
             moverBricks.insert(c.brickRid);
             ++plan.addedByTable;
             plan.addedWalkers += isWalker(*c.repo) ? 1 : 0;
@@ -285,8 +285,8 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     for (const size_t c : order.primary) {
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
 
-        // A walker: in movers (any eligible one not in it is a stander: a guard through anyGuard, or one listed at
-        // a lower tier in another brick).
+        // A walker: in movers (any eligible one not in it is a stander, a guard through anyGuard: of a pool brick,
+        // or listed at a lower tier in another brick).
         if (isWalker(*candidates[c].repo))
             order.walkers.push_back(c);
     }
