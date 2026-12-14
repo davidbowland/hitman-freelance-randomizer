@@ -135,7 +135,7 @@ KEEP_SCENE_TARGETS = []
 # census of the swapped scene (alive and enabled after 3 minutes, most of them
 # moving about): townspeople of the night ambient bricks, and mission_mamba's wine shop and booth guests, church
 # workers, kitchen staff and patrolling guards, plus four of Abiatti's guests (Carlo Vassallo, Luca Mannucci, and
-# Professor Antonio and Monia Bellini, good movers of the mover table, as is the balcony's Jessica Gaskell: the three
+# Professor Antonio and Monia Bellini, good walkers of the mover table, as is the balcony's Jessica Gaskell: the three
 # took the slots of the dedicated targets the own-NPC check dropped, 2026-11-28).
 # Left out: Marco Abiatti (Landslide's own target), the rest of NPC/MainCharacters (Lawyer, Secretary,
 # Assistant, priest, photographer, Abiatti's bodyguard and fans), the band, the stage crew and its guards, and the

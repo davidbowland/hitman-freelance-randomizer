@@ -168,7 +168,7 @@ KEEP_SCENE_TARGETS = [("hotel", eid) for eid in KEEP_SCENE_NAMES]
 # Redman's), in slot order: (brick, entity id, name), all npcactors of mission_flu, every one start-enabled (none
 # switches it off) and standing on the outbreak's navmesh: the biosuit workers of the surgery room and the intensive
 # care ward, the doctor and the surgeon, the quarantine's guards in the corridors, two patients (Olivier Damon, a good
-# mover of the mover table, took Melissa Redman's slot, 2026-11-28) and the resort staff member among the patients.
+# walker of the mover table, took Melissa Redman's slot, 2026-11-28) and the resort staff member among the patients.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): Owen Cage and
 # Klaus Liebleid (Patient Zero's targets), Jeff (Contracts mode's item chest, STORY_SWITCH), Kokoro the heart patient
 # (on a part of the navmesh the start cannot reach), and, for depth, the other biosuit workers, the two helipad guards

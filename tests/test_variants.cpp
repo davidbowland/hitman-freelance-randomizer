@@ -1591,7 +1591,7 @@ TEST_CASE("target pool exclusions: the main story mission's targets, with no map
     const fr::Guid zoe = *fr::ParseGuid("7eb39f2d-1030-44d2-be82-6df608085ec0");        // Zoe Washington
     const fr::Guid bernadette = *fr::ParseGuid("8e39a621-8bbd-43b4-badc-3d6e73e43fd8"); // Bernadette Craig (pool)
 
-    // Sophia Washington is a good mover of Sgail's own table, so the swap drew her.
+    // Sophia Washington is a good walker of Sgail's own table, so the swap drew her.
     const auto movers = fr::SceneMovers(kSgail);
     REQUIRE(movers);
     CHECK(movers->contains(sophia));

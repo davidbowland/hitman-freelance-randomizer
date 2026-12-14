@@ -190,7 +190,7 @@ KEEP_SCENE_NAMES = {}
 # townspeople's; Mahika Lodi's slot leaves the pool, DROP_POOL_SLOTS), in slot order: (brick, entity id, name; the
 # comment is how each was picked), all npcactors of scenario_grog with a name no other NPC of the flashback has (its
 # guards, "Nero Pamperin" and the like, share names) and every one start-enabled. Re-picked from the mover table
-# (src/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good and 5 other movers from 2 recordings): the 6 movers
+# (src/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good walkers and 5 other movers from 2 recordings): the 6 movers
 # with a name of their own (4 good, 2 other), then the 14 guards with a name of their own that the table does not list,
 # then 22 of the earlier picks that both recordings found stationary, the ones that moved most first. Every one stands
 # on grog's navmesh, on the start's island.
@@ -204,10 +204,10 @@ KEEP_SCENE_NAMES = {}
 # Candrakanta Sitompul, Amar Panchal, Indukala Dani, Aaarti Bal, Nirmal Lad). The table's three Maliwan Wongkrachang
 # rows are override_poker's guards (our override brick's, all of that name), never pool additions.
 POOL_ADDITIONS = [
-    ("base", 0x04A7A26936517912, "Amar Bains"),  # good mover
-    ("base", 0x073E54F108E841ED, "Lakshminath Halder"),  # good mover
-    ("base", 0x4255F0D46428A89D, "Manmohan Nadig"),  # good mover
-    ("base", 0x6F764EC2BD34D0CE, "Sadashiv Kohli"),  # good mover (guard)
+    ("base", 0x04A7A26936517912, "Amar Bains"),  # good walker
+    ("base", 0x073E54F108E841ED, "Lakshminath Halder"),  # good walker
+    ("base", 0x4255F0D46428A89D, "Manmohan Nadig"),  # good walker
+    ("base", 0x6F764EC2BD34D0CE, "Sadashiv Kohli"),  # good walker (guard)
     ("base", 0x9BEC9B8A871CCD91, "Giri Parekh"),  # mover
     ("base", 0xE763A96D38273ABF, "Vaishvi More"),  # mover
     ("base", 0xDE8B7CD1BE30CD20, "Arvalan Mand"),  # guard

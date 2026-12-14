@@ -659,8 +659,9 @@ const std::array kTable = {
         "In missions other than showdowns, some possible targets (the NPCs who can become targets) are swapped "
         "for other NPCs who are always on the map: people who walk around, and guards. Possible targets who are "
         "out of reach or must never be targets are always swapped, or taken out when no one is left. On maps "
-        "whose walkers are known, possible targets who stand still are always swapped too, for other NPCs who "
-        "stand still once walkers and guards run out. A new target may be hard or impossible to reach.",
+        "whose walkers are known, possible targets who stand still are swapped too while walkers and guards last. "
+        "On those maps, about 1 swap in 10 brings in a guard who stands still instead of a walker. A new target may "
+        "be hard or impossible to reach.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.targetPool)},
     SettingInfo {"target_pool_swap_min", G::Targets, "Fewest swapped",
         "Each mission swaps one random share of its possible targets, between this percent and Most swapped; "
@@ -673,9 +674,7 @@ const std::array kTable = {
         "swapped. 100: up to all of them.",
         T::Int, "100", 0, 100, 5, false, {}, "target_pool", {}, "%", FR_PCT(c.targetPoolSwapMax)},
     SettingInfo {"target_pool_any_guard", G::Targets, "Any guard may become a target",
-        "On every map, any guard can join the possible targets. Off: only NPCs known to walk around that map "
-        "can (civilians who stand still may still take the place of possible targets who are out of reach or "
-        "stand still).",
+        "On every map, any guard can join the possible targets. Off: only NPCs known to walk around that map can.",
         T::Bool, "true", 0, 0, 0, false, {}, "target_pool", {}, {}, FR_GET(c.targetPoolAnyGuard)},
 
     // --- Maps: Enforcers ------------------------------------------------------------------------------------------

@@ -74,7 +74,7 @@ struct VanillaStart {
     std::string_view entrance; // the entrance GUID as text (the spawn's m_sRepositoryId)
     uint64_t spawn;            // the herospawn template instance id that answers it (spawns.json "id")
     std::string_view name;     // the spawn's name, for the log
-    std::string_view note;     // its verdict in existing-starts.md ("IN POOL (seen 8)")
+    std::string_view note;     // its verdict in existing-starts.md ("IN POOL (seen 8)"), or a variant's walk of it
 };
 
 // The loaded variant's option as the start fix and KnownSealedSpawns name it: an appended variant's option as it is, a

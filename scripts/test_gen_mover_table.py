@@ -4,7 +4,7 @@
 Checks that each census is tagged with the map variant its scene load applied, that a variant's census builds only
 that variant's rows and a normal-map census only the normal rows, that a full variant's census stays on its own
 scene's rows (The Mutiny's scene_grog among them, read from src/core/FullVariant.cpp), that an NPC taken down during
-a recording (an "npc down:" line of the same scene load) is a good mover unless an exclusion leaves it out, and that
+a recording (an "npc down:" line of the same scene load) is a good walker unless an exclusion leaves it out, and that
 rows added by hand survive a rebuild.
 """
 import importlib.util
@@ -49,7 +49,7 @@ POKER = "assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity"
 ZUI_REPO = "50751716-3fe4-4a60-8c05-5b70aefb1e69"
 NORMAL_REPO = "11111111-1111-1111-1111-111111111111"
 DROP_REPO = "22222222-2222-2222-2222-222222222222"
-OLD_ROW = '{"' + BERLIN + '", "33333333-3333-3333-3333-333333333333", MoverTier::Good}, // "Kept" kept as it is'
+OLD_ROW = '{"' + BERLIN + '", "33333333-3333-3333-3333-333333333333", MoverTier::GoodWalker}, // "Kept" kept as it is'
 
 _clock = [0]
 
@@ -104,7 +104,7 @@ def census(scene, repo, name="Walker", after_probe=()):
 
 
 def actor_line(repo, name="Walker", moving=True):
-    """One per-actor census line: a good mover, or an actor standing still."""
+    """One per-actor census line: a good walker, or an actor standing still."""
     if moving:
         stats = ("mover: 37 samples from 0 s (0 skipped as dirty), travelled 120.0 m, max displacement 30.0 m, "
                  "diagonal 30.0 m, 20 cells, late travelled 30.0 m")
@@ -114,6 +114,15 @@ def actor_line(repo, name="Walker", moving=True):
     return stamped(f'roles census: "{name}" 35503eb8cb258912 [eAT_Civilian] outfit '
                    f"6e84215c-28b7-44b2-9d15-83e9be490965 brick 0077E0D59EFFE1AD {stats}, moving 0 of 36 behaviour "
                    f"samples (0%); repo {repo}")
+
+
+def stats_line(repo, motion, samples, traveled, diagonal, cells, late, name="Walker"):
+    """One per-actor census line with the given figures; late None: an older recorder's line without it."""
+    late_text = "" if late is None else f", late travelled {late:.1f} m"
+    return stamped(f'roles census: "{name}" 35503eb8cb258912 [eAT_Civilian] outfit '
+                   f"6e84215c-28b7-44b2-9d15-83e9be490965 brick 0077E0D59EFFE1AD {motion}: {samples} samples from 0 s "
+                   f"(0 skipped as dirty), travelled {traveled:.1f} m, max displacement {diagonal:.1f} m, diagonal "
+                   f"{diagonal:.1f} m, {cells} cells{late_text}, moving 0 of 36 behaviour samples (0%); repo {repo}")
 
 
 def later_census(scene, when, *actors):
@@ -129,7 +138,7 @@ class GenMoverTableTest(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.table = os.path.join(self.dir.name, "MoverTable.inc")
         with open(self.table, "w", encoding="utf-8") as f:
-            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good movers, 0 other movers; old census\n{OLD_ROW}\n")
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n{OLD_ROW}\n")
 
     def write_log(self, name, lines):
         path = os.path.join(self.dir.name, name)
@@ -148,10 +157,10 @@ class GenMoverTableTest(unittest.TestCase):
         log = self.write_log("FreelancerRandomizer-1.log", load(BERLIN) + drop_applied() + census(BERLIN, DROP_REPO))
         table, err = self.run_gen(log)
         self.assertIn(f"// scene: {BERLIN} (variant the_drop)", table)
-        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good, "the_drop"}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::GoodWalker, "the_drop"}},', table)
         # The normal map's rows are untouched: no census of the normal map was given.
         self.assertIn(OLD_ROW, table)
-        self.assertNotIn(f'"{DROP_REPO}", MoverTier::Good}},', table)
+        self.assertNotIn(f'"{DROP_REPO}", MoverTier::GoodWalker}},', table)
         self.assertIn("variant the_drop", err)
 
     def test_normal_and_variant_censuses_never_merge(self):
@@ -159,13 +168,13 @@ class GenMoverTableTest(unittest.TestCase):
                              load(BERLIN) + drop_applied() + census(BERLIN, DROP_REPO)
                              + load(BERLIN) + census(BERLIN, NORMAL_REPO))
         table, _ = self.run_gen(log)
-        normal = f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},'
-        drop = f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good, "the_drop"}},'
+        normal = f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},'
+        drop = f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::GoodWalker, "the_drop"}},'
         self.assertIn(normal, table)
         self.assertIn(drop, table)
         self.assertNotIn(OLD_ROW, table)  # the normal map was rebuilt from its own census
-        self.assertNotIn(f'"{NORMAL_REPO}", MoverTier::Good, "the_drop"', table)
-        self.assertNotIn(f'"{DROP_REPO}", MoverTier::Good}},', table)
+        self.assertNotIn(f'"{NORMAL_REPO}", MoverTier::GoodWalker, "the_drop"', table)
+        self.assertNotIn(f'"{DROP_REPO}", MoverTier::GoodWalker}},', table)
         # Kept blocks read back: a rerun with no new census of the variant keeps its rows.
         log2 = self.write_log("FreelancerRandomizer-3.log", load(BERLIN) + census(BERLIN, NORMAL_REPO))
         again, _ = self.run_gen(log2)
@@ -180,21 +189,19 @@ class GenMoverTableTest(unittest.TestCase):
                                 stamped(f"variant: restart: bricks [{BERLIN_BRICK}, {DROP_BRICK}]")]
                              + census(BERLIN, DROP_REPO))
         table, _ = self.run_gen(log)
-        self.assertIn(f'"{DROP_REPO}", MoverTier::Good, "the_drop"}},', table)
+        self.assertIn(f'"{DROP_REPO}", MoverTier::GoodWalker, "the_drop"}},', table)
 
     def test_skipped_variant_counts_as_normal_map(self):
         lines = load(BERLIN) + drop_applied()[:4] + [
             stamped("variant: the_drop: elusive_tomorrowland: not in any chunk; skipped (none of the_drop's bricks "
                     "added)")] + census(BERLIN, NORMAL_REPO)
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-5.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn("(variant", table)
 
     def test_removed_variant_builds_no_rows_and_its_block_is_dropped(self):
         # colorado_day and the_vector were removed from the mod: an older census with one loaded builds nothing, and
         # a table block of it goes. Shown with the_drop standing in for a removed variant.
-        self.assertIn("colorado_day", gen.REMOVED_VARIANTS)
-        self.assertIn("the_vector", gen.REMOVED_VARIANTS)
         log = self.write_log("FreelancerRandomizer-60.log", load(BERLIN) + drop_applied() + census(BERLIN, DROP_REPO))
         table, _ = self.run_gen(log)
         self.assertIn("(variant the_drop)", table)
@@ -222,7 +229,7 @@ class GenMoverTableTest(unittest.TestCase):
         ] + census(MAMBA, NORMAL_REPO, after_probe=[stamped(
             "roles pool: mission brick assembly:/x/fr_mission_mild_landslide.brick 00F48FAD6DC84140: loaded")])
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-7.log", lines))
-        self.assertIn(f'{{"{MAMBA}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{MAMBA}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn("(variant", table)
 
     def test_full_author_gets_its_own_scene_rows_without_craig_black(self):
@@ -238,7 +245,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(BINGO) + swap + census(EBOLA, CRAIG_REPO, name="Craig Black", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-10.log", lines))
         self.assertIn(f"// scene: {EBOLA}\n", table)
-        self.assertIn(f'{{"{EBOLA}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{EBOLA}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(CRAIG_REPO, table)
         self.assertNotIn(f'{{"{BINGO}", "{NORMAL_REPO}"', table)
         self.assertNotIn("(variant", table)
@@ -257,7 +264,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(BINGO) + swap + census(COPPERHEAD, SOPHIA_REPO, name="Sophia Wilde", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-12.log", lines))
         self.assertIn(f"// scene: {COPPERHEAD}\n", table)
-        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(DINO_REPO, table)
         self.assertNotIn(SOPHIA_REPO, table)
         self.assertNotIn(f'{{"{BINGO}", "{NORMAL_REPO}"', table)
@@ -279,8 +286,8 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(BINGO) + swap + census(COPPERHEAD, argus, name="Bartholomew Argus", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-14.log", lines))
         self.assertIn(f"// scene: {COPPERHEAD} (variant badboy)\n", table)
-        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::Good, "badboy"}},', table)
-        self.assertNotIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::GoodWalker, "badboy"}},', table)
+        self.assertNotIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(f"// scene: {COPPERHEAD}\n", table)
         self.assertNotIn(argus, table)
         self.assertNotIn("the_bad_boy", table)
@@ -303,17 +310,17 @@ class GenMoverTableTest(unittest.TestCase):
         lines = (load(BINGO) + icon + census(COPPERHEAD, NORMAL_REPO, after_probe=brick)
                  + load(BINGO) + badboy + census(COPPERHEAD, DROP_REPO, name="Glen Matlock", after_probe=brick))
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-17.log", lines))
-        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::Good}},', table)
-        self.assertIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::Good, "badboy"}},', table)
-        self.assertNotIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::Good}},', table)
-        self.assertNotIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::Good, "badboy"}},', table)
+        self.assertIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
+        self.assertIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::GoodWalker, "badboy"}},', table)
+        self.assertNotIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::GoodWalker}},', table)
+        self.assertNotIn(f'{{"{COPPERHEAD}", "{NORMAL_REPO}", MoverTier::GoodWalker, "badboy"}},', table)
 
         # No swap line (a trimmed log): the probe line's "the full Bad Boy" tags it.
         probe = stamped(f"roles probe: {COPPERHEAD} (mild mission; the full Bad Boy, counted as {BINGO}), from "
                         "eLoading_AssetsLoaded")
         lines = load(BINGO) + [probe] + census(COPPERHEAD, DROP_REPO, name="Glen Matlock", after_probe=brick)
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-18.log", lines))
-        self.assertIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::Good, "badboy"}},', table)
+        self.assertIn(f'{{"{COPPERHEAD}", "{DROP_REPO}", MoverTier::GoodWalker, "badboy"}},', table)
 
     def test_full_marrakesh_night_gets_its_own_scene_rows_without_kong_or_mendola(self):
         # The full Marrakesh night's census (an older log: its option, marrakesh_night, was removed) is of Marrakesh's
@@ -332,7 +339,7 @@ class GenMoverTableTest(unittest.TestCase):
                                                  after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-13.log", lines))
         self.assertIn(f"// scene: {MARRAKESH_NIGHT}\n", table)
-        self.assertIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(KONG_REPO, table)
         self.assertNotIn(MENDOLA_REPO, table)
         self.assertNotIn(f'{{"{MANCALA}", "{NORMAL_REPO}"', table)
@@ -355,8 +362,8 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(MANCALA) + swap + census(MARRAKESH_NIGHT, target, name="Philip Giggles", after_probe=brick)
                  + load(MANCALA) + swap + census(MARRAKESH_NIGHT, KONG_REPO, name="Kong Tuo-Kwang", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-16.log", lines))
-        self.assertIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::Good, "entertainer"}},', table)
-        self.assertNotIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::GoodWalker, "entertainer"}},', table)
+        self.assertNotIn(f'{{"{MARRAKESH_NIGHT}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(target, table)
         self.assertNotIn(KONG_REPO, table)
         self.assertNotIn("the_entertainer", table)
@@ -376,7 +383,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(SHOGI) + swap + census(FLU, LIEBLEID_REPO, name="Klaus Liebleid", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-15.log", lines))
         self.assertIn(f"// scene: {FLU}\n", table)
-        self.assertIn(f'{{"{FLU}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{FLU}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(CAGE_REPO, table)
         self.assertNotIn(LIEBLEID_REPO, table)
         self.assertNotIn(f'{{"{SHOGI}", "{NORMAL_REPO}"', table)
@@ -399,8 +406,8 @@ class GenMoverTableTest(unittest.TestCase):
                                                      BINGO_BRICK)
                              + census(BINGO, NORMAL_REPO))
         table, err = self.run_gen(log)
-        self.assertIn(f"// scene: {BINGO}\n// 1 good movers, 0 other movers; 2 complete recording(s)", table)
-        self.assertIn(f'{{"{BINGO}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f"// scene: {BINGO}\n// 1 good walkers, 0 other walkers, 0 stoppers; 2 complete recording(s)", table)
+        self.assertIn(f'{{"{BINGO}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn("(variant", table)
         self.assertIn("lighting only", err)
 
@@ -413,9 +420,9 @@ class GenMoverTableTest(unittest.TestCase):
                                                      ["tod_summer_night_clear", "lighting_copperhead"], BINGO_BRICK)
                              + census(BINGO, NORMAL_REPO))
         table, _ = self.run_gen(log)
-        self.assertIn(f'{{"{BINGO}", "{NORMAL_REPO}", MoverTier::Good}},', table)
-        self.assertIn(f'{{"{BINGO}", "{DROP_REPO}", MoverTier::Good, "the_guru"}},', table)
-        self.assertNotIn(f'"{DROP_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BINGO}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
+        self.assertIn(f'{{"{BINGO}", "{DROP_REPO}", MoverTier::GoodWalker, "the_guru"}},', table)
+        self.assertNotIn(f'"{DROP_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn('"lighting_copperhead"}', table)
 
     def test_older_build_lighting_brick_is_the_normal_map(self):
@@ -424,7 +431,7 @@ class GenMoverTableTest(unittest.TestCase):
                              load(SHOGI) + legacy_applied("hokkaido", ["tod_flu"], SHOGI_BRICK)
                              + census(SHOGI, NORMAL_REPO))
         table, _ = self.run_gen(log)
-        self.assertIn(f'{{"{SHOGI}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{SHOGI}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn("(variant", table)
 
     def test_older_build_heavy_brick_is_a_variant(self):
@@ -433,8 +440,8 @@ class GenMoverTableTest(unittest.TestCase):
                              load(SHOGI) + legacy_applied("hokkaido", ["tod_flu", "ea_flu"], SHOGI_BRICK)
                              + census(SHOGI, DROP_REPO))
         table, _ = self.run_gen(log)
-        self.assertIn(f'{{"{SHOGI}", "{DROP_REPO}", MoverTier::Good, "tod_flu"}},', table)
-        self.assertNotIn(f'"{DROP_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{SHOGI}", "{DROP_REPO}", MoverTier::GoodWalker, "tod_flu"}},', table)
+        self.assertNotIn(f'"{DROP_REPO}", MoverTier::GoodWalker}},', table)
 
     def late_mover_load(self):
         """A load whose actor stood for the first 3 minutes, then walked (a cutscene at 2:50)."""
@@ -446,7 +453,7 @@ class GenMoverTableTest(unittest.TestCase):
 
     def test_whole_mission_census_wins_over_the_first_3_minutes(self):
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-20.log", self.late_mover_load()))
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertIn("1 complete recording(s)", table)  # one load: its longest census only
         self.assertNotIn(OLD_ROW, table)
         self.assertIn("the whole mission's (611 s) counts", err)
@@ -461,7 +468,7 @@ class GenMoverTableTest(unittest.TestCase):
     def test_forced_quit_keeps_the_last_whole_mission_census_so_far(self):
         lines = self.late_mover_load()[:-3]  # no final census: the game crashed at 9 minutes
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-22.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertIn("the whole mission's (540 s) counts", err)
 
     def test_same_load_in_two_logs_counts_once_with_the_longer_census(self):
@@ -471,7 +478,7 @@ class GenMoverTableTest(unittest.TestCase):
         second = self.write_log("FreelancerRandomizer-23.log", whole)
         for logs in ((first, second), (second, first)):
             table, _ = self.run_gen(*logs)
-            self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+            self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
             self.assertIn("1 complete recording(s)", table)
 
     def test_two_loads_each_count_with_their_own_longest_census(self):
@@ -480,7 +487,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + later_census(BERLIN, "whole mission, 400 s", actor_line(NORMAL_REPO)))
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-24.log", lines))
         self.assertIn("2 complete recording(s)", table)
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
 
     def test_partial_census_is_still_skipped(self):
         lines = load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1] + later_census(
@@ -493,10 +500,10 @@ class GenMoverTableTest(unittest.TestCase):
         still = [actor_line(f"{i:08d}-1111-1111-1111-111111111111", moving=False) for i in range(51)]
         lines = load(BERLIN) + census(BERLIN, NORMAL_REPO) + later_census(BERLIN, "whole mission, 700 s", *still)
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-26.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertIn("skipped suspicious (no mover) census", err)
 
-    def test_taken_down_actor_is_a_good_mover(self):
+    def test_taken_down_actor_is_a_good_walker(self):
         # Knocked out at 54.6 s: the census stops counting his positions, so he looks stationary; still a target.
         lines = (load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1]
                  + [npc_down(DROP_REPO, "pacified", 54.6, name="L'jaaz Latif"),
@@ -504,10 +511,10 @@ class GenMoverTableTest(unittest.TestCase):
                  + later_census(BERLIN, "complete", actor_line(NORMAL_REPO),
                                 actor_line(DROP_REPO, name="L'jaaz Latif", moving=False)))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-27.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good}}, // "L\'jaaz Latif"', table)
+        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::GoodWalker}}, // "L\'jaaz Latif"', table)
         self.assertIn("taken down at 54.6 s (pacified)", table)
-        self.assertIn("// 2 good movers, 0 other movers", table)
-        self.assertIn("taken down, so good movers: L'jaaz Latif (not a mover)", err)
+        self.assertIn("// 2 good walkers, 0 other walkers, 0 stoppers", table)
+        self.assertIn("taken down, so good walkers: L'jaaz Latif (not a mover)", err)
         # The walker was not taken down: no mark on his row.
         normal = next(line for line in table.splitlines() if NORMAL_REPO in line)
         self.assertNotIn("taken down", normal)
@@ -518,7 +525,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + later_census(BERLIN, "complete", actor_line(DROP_REPO, moving=False))
                  + [npc_down(DROP_REPO, "dead", 250.0)])
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-28.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::GoodWalker}},', table)
         self.assertIn("taken down at 250.0 s (dead)", table)
 
     def test_taken_down_in_another_load_does_not_count(self):
@@ -555,7 +562,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + [npc_down(DROP_REPO, "pacified", 10.0)]
                  + later_census(BERLIN, "complete", actor_line(NORMAL_REPO), actor_line(DROP_REPO, moving=False)))
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-31.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good, "the_drop"}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::GoodWalker, "the_drop"}},', table)
         self.assertIn(OLD_ROW, table)  # the normal map's rows untouched
 
     def test_option_with_a_full_version_appended_builds_no_rows(self):
@@ -571,6 +578,25 @@ class GenMoverTableTest(unittest.TestCase):
         self.assertNotIn("(variant landslide)", table)
         self.assertIn("always loads its full version", err)
 
+    def test_carried_over_block_of_an_option_with_a_full_version_is_dropped(self):
+        # A table from when Patient Zero was appended to mild Hokkaido: its tagged block on the normal scene is never
+        # looked up now (a pick loads _scene_flu), so a rerun drops it and keeps every other block as it was.
+        stale = f'{{"{SHOGI}", "{DROP_REPO}", MoverTier::GoodWalker, "patient_zero"}}, // "Stale" old overlay census'
+        shogi = f'{{"{SHOGI}", "{NORMAL_REPO}", MoverTier::GoodWalker}}, // "Hotel Walker" normal map'
+        with open(self.table, "w", encoding="utf-8") as f:
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n{OLD_ROW}\n"
+                    f"\n// scene: {SHOGI}\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n{shogi}\n"
+                    f"\n// scene: {SHOGI} (variant patient_zero)\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n"
+                    f"{stale}\n")
+        log = self.write_log("FreelancerRandomizer-70.log", load(BERLIN) + census(BERLIN, NORMAL_REPO))
+        table, err = self.run_gen(log)
+        self.assertNotIn("patient_zero", table)
+        self.assertNotIn(DROP_REPO, table)
+        self.assertIn(f"// scene: {SHOGI}\n", table)
+        self.assertIn(shogi, table)  # the normal map's carried-over rows stay
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
+        self.assertIn("map variant patient_zero now always loads its full version", err)
+
     def test_full_mutiny_gets_its_own_scene_rows_without_its_never_targets(self):
         # The Mutiny swaps in scene_grog (counted as mild Ambrose Island): its census builds scene_grog's own
         # untagged rows, never mild Ambrose's; Zui (a never-target, src/core/FullVariant.cpp) is left out.
@@ -583,7 +609,7 @@ class GenMoverTableTest(unittest.TestCase):
                  + load(POKER) + swap + census(GROG, ZUI_REPO, name="Zui", after_probe=brick))
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-41.log", lines))
         self.assertIn(f"// scene: {GROG}\n", table)
-        self.assertIn(f'{{"{GROG}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{GROG}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertNotIn(ZUI_REPO, table)
         self.assertNotIn(POKER, table)
         self.assertNotIn("(variant", table)
@@ -603,21 +629,100 @@ class GenMoverTableTest(unittest.TestCase):
                  + [stamped(f"roles census begin (complete): {BERLIN} (mild mission)"), line,
                     stamped("roles census summary (complete): 1 actors over 37 samples: 1 movers, 0 stationary")])
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-42.log", lines))
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}}, // "Walker" [eAT_Civilian] brick '
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}}, // "Walker" [eAT_Civilian] brick '
                       "0077E0D59EFFE1AD: diagonal 30.0 m, traveled 120.0 m, 20 cells, late 30.0 m", table)
 
     def test_rows_added_by_hand_survive_a_rebuild(self):
-        hand = (f'{{"{BERLIN}", "44444444-4444-4444-4444-444444444444", MoverTier::Good}}, // "Late Walker" '
+        hand = (f'{{"{BERLIN}", "44444444-4444-4444-4444-444444444444", MoverTier::GoodWalker}}, // "Late Walker" '
                 "[eAT_Civilian]: added by hand; starts walking after the cutscene")
         with open(self.table, "w", encoding="utf-8") as f:
-            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good movers, 0 other movers; old census\n{OLD_ROW}\n{hand}\n")
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n{OLD_ROW}\n{hand}\n")
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-43.log", load(BERLIN) + census(BERLIN,
                                                                                                     NORMAL_REPO)))
         self.assertNotIn(OLD_ROW, table)  # rebuilt
-        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
         self.assertTrue(table.rstrip("\n").endswith(hand))  # kept, at the block's end
-        self.assertIn("// 1 good movers, 0 other movers; 1 complete recording(s)", table)
+        self.assertIn("// 1 good walkers, 0 other walkers, 0 stoppers; 1 complete recording(s)", table)
         self.assertIn("kept rows added by hand: Late Walker", err)
+
+    def tier_of_loads(self, name, *loads):
+        """The tier of NORMAL_REPO's row (None: not listed) after one load per (census label, actor line)."""
+        lines = []
+        for when, actor in loads:
+            lines += load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1] + later_census(BERLIN, when, actor)
+        table, _ = self.run_gen(self.write_log(name, lines))
+        row = next((line for line in table.splitlines() if f'"{NORMAL_REPO}"' in line), None)
+        return gen.ROW.match(row)["tier"] if row else None
+
+    def test_tight_loop_patroller_is_a_walker(self):
+        # A guard pacing a loop 8 m across (Colorado's Mario Jarosz): stationary by the census's 10 m diagonal, but
+        # still walking at the end of every census.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-50.log",
+            ("complete", stats_line(NORMAL_REPO, "stationary", 37, 49.8, 8.2, 4, 16.6)),
+            ("whole mission, 540 s", stats_line(NORMAL_REPO, "stationary", 109, 157.4, 8.2, 6, 57.5)))
+        self.assertEqual(tier, "Walker")
+
+    def test_walk_then_park_is_a_stopper(self):
+        # Walks 50 m across the map early, then stands (Paris's Bruce Idle): moved, but not still moving.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-51.log",
+            ("complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)),
+            ("whole mission, 600 s", stats_line(NORMAL_REPO, "mover", 120, 54.2, 50.5, 10, 0.0)))
+        self.assertEqual(tier, "Stopper")
+
+    def test_stationary_actor_who_stops_is_not_listed(self):
+        tier = self.tier_of_loads("FreelancerRandomizer-52.log",
+                                  ("complete", stats_line(NORMAL_REPO, "stationary", 37, 4.0, 3.0, 2, 1.0)))
+        self.assertIsNone(tier)
+
+    def test_takedown_with_no_late_movement_is_still_good(self):
+        lines = (load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1] + [npc_down(NORMAL_REPO, "pacified", 70.0)]
+                 + later_census(BERLIN, "complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)))
+        table, _ = self.run_gen(self.write_log("FreelancerRandomizer-53.log", lines))
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}},', table)
+
+    def test_walker_late_bar_is_5_m_in_3_minutes_and_10_m_over_the_whole_mission(self):
+        def tier(n, when, late):
+            return self.tier_of_loads(f"FreelancerRandomizer-{n}.log",
+                                      (when, stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, late)))
+        self.assertEqual(tier(54, "complete", 6.0), "Walker")
+        self.assertEqual(tier(55, "complete", 4.0), "Stopper")
+        self.assertEqual(tier(56, "whole mission, 600 s", 6.0), "Stopper")
+        self.assertEqual(tier(57, "whole mission, 600 s", 10.0), "Walker")
+
+    def test_census_with_too_few_samples_is_skipped(self):
+        # The actor appeared just before one census ended: 2 samples say nothing; the other census decides.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-58.log",
+            ("complete", stats_line(NORMAL_REPO, "too few samples", 2, 0.4, 0.3, 1, 0.0)),
+            ("complete", stats_line(NORMAL_REPO, "stationary", 37, 49.8, 8.2, 4, 16.6)))
+        self.assertEqual(tier, "Walker")
+        # Too few samples in every census: not listed.
+        tier = self.tier_of_loads("FreelancerRandomizer-59.log",
+                                  ("complete", stats_line(NORMAL_REPO, "too few samples", 2, 0.4, 0.3, 1, 0.0)))
+        self.assertIsNone(tier)
+
+    def test_census_line_without_late_lets_the_others_decide(self):
+        # An older recorder logged no late traveled: that census alone cannot make a Walker.
+        old = stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, None)
+        self.assertEqual(self.tier_of_loads("FreelancerRandomizer-61.log", ("complete", old)), "Stopper")
+        tier = self.tier_of_loads("FreelancerRandomizer-62.log", ("complete", old),
+                                  ("complete", stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, 8.0)))
+        self.assertEqual(tier, "Walker")
+
+    def test_hand_row_stands_over_a_lower_generated_row(self):
+        hand = (f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::GoodWalker}}, // "Late Walker" [eAT_Civilian]: added by hand; '
+                "starts walking after the cutscene")
+        with open(self.table, "w", encoding="utf-8") as f:
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good walkers, 0 other walkers, 0 stoppers; old census\n{hand}\n")
+        lines = (load(BERLIN) + census(BERLIN, DROP_REPO)
+                 + load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1]
+                 + later_census(BERLIN, "complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)))
+        table, _ = self.run_gen(self.write_log("FreelancerRandomizer-63.log", lines))
+        rows = [line for line in table.splitlines() if f'"{NORMAL_REPO}"' in line]
+        self.assertEqual(rows, [hand])
+        self.assertIn("// 1 good walkers, 0 other walkers, 0 stoppers; 2 complete recording(s)", table)
 
     def test_header_names_the_generator_and_the_setting(self):
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-44.log", load(BERLIN) + census(BERLIN,

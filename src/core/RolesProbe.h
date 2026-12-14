@@ -2,7 +2,7 @@
 
 // Pure parts of the NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
 // src/mod/RolesProbe.h): behavior types, movement summaries and their
-// mover/stationary classification, the good-mover bar, the census labels and
+// mover/stationary classification, the good-walker bar, the census labels and
 // the GUID values of an event. scripts/gen-mover-table.py turns the census
 // lines into src/core/MoverTable.inc and applies the same numbers.
 
@@ -126,7 +126,7 @@ Motion ClassifyMotion(const TrackSummary& summary);
 
 const char* MotionName(Motion motion); // "mover", "stationary", "too few samples"
 
-// The good-mover bar (MoverTier::Good in src/core/MoverTable.inc), stricter
+// The good-walker bar (MoverTier::GoodWalker in src/core/MoverTable.inc), stricter
 // than the census's mover bar (diagonal 10 m, 3 cells). Over 3 minutes of
 // play sampled every 5 s:
 // - diagonal >= 15 m: the route spans more than one room; the census's
@@ -140,20 +140,20 @@ const char* MotionName(Motion motion); // "mover", "stationary", "too few sample
 //   once and settling (Calvino Roca 61.3 m walked over 48.4 m across, Duncan
 //   Lindsay 150.7 over 127.0); a there-and-back route gives 2 or more.
 // - late traveled >= 10 m (the last third of the samples, about 60 s):
-//   still on the move when the census ends: half the average good mover's
+//   still on the move when the census ends: half the average good walker's
 //   pace, which allows a pause at a stop of the route but not an actor that
 //   has settled.
 // The numbers were set on 3-minute censuses; a whole-mission census (the
 // generator prefers it) applies them over the whole run.
 // scripts/gen-mover-table.py applies the same numbers.
-constexpr double kGoodMoverMinDiagonal = 15.0; // m
-constexpr double kGoodMoverMinTraveled = 60.0; // m
-constexpr double kGoodMoverMinWalkRatio = 1.5; // traveled / diagonal
-constexpr size_t kGoodMoverMinCells = 8;
-constexpr double kGoodMoverMinLateTraveled = 10.0; // m
+constexpr double kGoodWalkerMinDiagonal = 15.0; // m
+constexpr double kGoodWalkerMinTraveled = 60.0; // m
+constexpr double kGoodWalkerMinWalkRatio = 1.5; // traveled / diagonal
+constexpr size_t kGoodWalkerMinCells = 8;
+constexpr double kGoodWalkerMinLateTraveled = 10.0; // m
 
-// The summary passes the good-mover bar (and has enough samples).
-bool IsGoodMover(const TrackSummary& summary);
+// The summary passes the good-walker bar (and has enough samples).
+bool IsGoodWalker(const TrackSummary& summary);
 
 // A census of more than kSuspiciousCensusActors actors with no mover cannot be
 // a real scene: the positions are wrong.

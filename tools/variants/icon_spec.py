@@ -125,9 +125,9 @@ DROP_LOCAL_TARGETS = [
 KEEP_SCENE_TARGETS = []
 
 # The 59 NPCs of mission_copperhead that take every slot, in slot order (the comment is how each was picked),
-# re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good and 9 other
+# re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good walkers and 9 other
 # movers from 2 recordings, and its rows tagged badboy, 3 recordings of the full Bad Boy, which shares this pool):
-# - the 22 movers of either section that mission_copperhead has: 9 good movers and 2 more of the Bad Boy rows (Achille
+# - the 22 movers of either section that mission_copperhead has: 9 good walkers and 2 more of the Bad Boy rows (Achille
 #   Ferri and Benilde Giordano, good because a recording took them down), then 9 other movers and 2 more of the Bad Boy
 #   rows (Isidoro Lorenzo, Piero Cocci). The Bad Boy rows' Alvaro Lombardo and Glen Matlock are mission_caipirinha's,
 #   which the Icon does not load: this pool cannot name them;
@@ -153,17 +153,17 @@ KEEP_SCENE_TARGETS = []
 # takes Antonio Barese (SFX crew): every recorded mover of the table is in the pool already, and he moved in every
 # census (43 to 164 m traveled, though within 12 m, so never a listed mover).
 POOL_ADDITIONS = [
-    ("base", 0xA3479DE5B13B3174, "Aladino Calabresi"),  # good mover (guard)
-    ("base", 0x103E7B37047AC78D, "Amaranto 'Tony' Mazzi"),  # good mover
-    ("base", 0x20FAA987F535C321, "Concordio Romani"),  # good mover
-    ("base", 0x834677F896CC8803, "Cupido Genovesi"),  # good mover
-    ("base", 0xA4C81028B6403D72, "Doroteo Milani"),  # good mover (taken down in a recording)
-    ("base", 0x4D5B4CEB405FCF5A, "Giuseppe Monaldo"),  # good mover (guard; taken down in a recording)
-    ("base", 0xC044EECD2FDD8512, "Norberto Lucciano"),  # good mover
-    ("base", 0x2FB9921472547418, "Silvestro Muraro"),  # good mover
-    ("base", 0xBFCAD8A62BEC1EAC, "Uriele Castiglione"),  # good mover
-    ("base", 0xC3139D7540510B4F, "Achille Ferri"),  # good mover of the Bad Boy rows (taken down in a recording)
-    ("base", 0xC872CE8A283AB898, "Benilde Giordano"),  # good mover of the Bad Boy rows (taken down in a recording)
+    ("base", 0xA3479DE5B13B3174, "Aladino Calabresi"),  # good walker (guard)
+    ("base", 0x103E7B37047AC78D, "Amaranto 'Tony' Mazzi"),  # good walker
+    ("base", 0x20FAA987F535C321, "Concordio Romani"),  # good walker
+    ("base", 0x834677F896CC8803, "Cupido Genovesi"),  # good walker
+    ("base", 0xA4C81028B6403D72, "Doroteo Milani"),  # good walker (taken down in a recording)
+    ("base", 0x4D5B4CEB405FCF5A, "Giuseppe Monaldo"),  # good walker (guard; taken down in a recording)
+    ("base", 0xC044EECD2FDD8512, "Norberto Lucciano"),  # good walker
+    ("base", 0x2FB9921472547418, "Silvestro Muraro"),  # good walker
+    ("base", 0xBFCAD8A62BEC1EAC, "Uriele Castiglione"),  # good walker
+    ("base", 0xC3139D7540510B4F, "Achille Ferri"),  # good walker of the Bad Boy rows (taken down in a recording)
+    ("base", 0xC872CE8A283AB898, "Benilde Giordano"),  # good walker of the Bad Boy rows (taken down in a recording)
     ("base", 0x8758AE8BC0903C35, "Arnaldo Monaldo"),  # mover
     ("base", 0xC8395D5FB09AE98B, "Arturo Tossi"),  # mover
     ("base", 0x7D010A7961AF5D14, "Cosima Rotolo"),  # mover

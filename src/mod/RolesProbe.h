@@ -16,7 +16,7 @@
 // - NPC down: every activated or spawned actor's alive bit about once a
 //   second for the whole mission, and the Pacify events' repository ids: one
 //   "npc down:" line per actor going down (core/NpcDown.h). The generator
-//   makes an actor taken down in a recording a good mover.
+//   makes an actor taken down in a recording a good walker.
 // A full variant's swapped-in scene counts as a mild mission (SceneOf.h; the
 // walk finds the package's mission brick); its census is named by the scene
 // as loaded (_scene_mamba, scene_grog, ...), so its mover table rows are its

@@ -87,6 +87,9 @@ TEST_CASE("screen notice: a post is shown at a time that rounds against its dura
     CHECK(s_Notice.Visible(0.001));
 }
 
+// The render thread polls at a fixed frame time while the post lands, so the post is never seen at one time and
+// checked at a later one; once the poster's flag is visible, the post is too. The checks run once each, however
+// the threads interleave.
 TEST_CASE("screen notice: posts from another thread are seen") {
     fr::ScreenNotice s_Notice(6.0);
     std::atomic<bool> s_Posted = false;
@@ -96,19 +99,13 @@ TEST_CASE("screen notice: posts from another thread are seen") {
         s_Posted.store(true);
     });
 
-    double s_Now = 0.0;
-    bool s_Seen = false;
+    constexpr double kNow = 1.0;
 
-    while (!s_Seen) {
-        const bool s_Done = s_Posted.load();
-        s_Seen = s_Notice.Visible(s_Now);
+    while (!s_Posted.load())
+        s_Notice.Visible(kNow);
 
-        if (s_Done)
-            REQUIRE(s_Seen);
-
-        s_Now += 0.001;
-    }
+    CHECK(s_Notice.Visible(kNow));
 
     s_Poster.join();
-    CHECK(s_Notice.Visible(s_Now));
+    CHECK(s_Notice.Visible(kNow));
 }

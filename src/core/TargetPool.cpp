@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -36,9 +37,12 @@ const char* CandidateRejectName(CandidateReject reject) {
         case CandidateReject::Excluded: return "never a target here (main story target or map variant)";
         case CandidateReject::SharedRepoId: return "shared repository id";
         case CandidateReject::RoleActor: return "role actor";
-        case CandidateReject::OtherBrick: return "not in a pool actors' brick nor a listed mover";
-        case CandidateReject::NotAMover: return "not a guard or a known mover";
-        case CandidateReject::Unlisted: return "civilian the mover table does not list (stands still)";
+        case CandidateReject::OtherBrick: return "not in a pool actors' brick, nor a walker or a listed guard";
+        case CandidateReject::GuardNotWalker: return "a guard not listed as a walker (any guard off)";
+        case CandidateReject::StandingCivilian:
+            return "civilian the mover table does not list as a walker (stands still)";
+        case CandidateReject::UnknownMovement: return "civilian with no mover table for this map, so not known to walk";
+        case CandidateReject::OtherKind: return "neither a guard nor a civilian (kind unknown or other), not a walker";
     }
     return "unknown";
 }
@@ -60,17 +64,17 @@ size_t TargetSwapCount(size_t poolSize, double share) {
     return std::min(poolSize, static_cast<size_t>(std::floor(exact + 0.5)));
 }
 
-bool IsStationaryEntry(const PoolEntry& entry, uint64_t missionBrickRid, const std::set<Guid>* movers, bool anyGuard) {
+bool IsStationaryEntry(const PoolEntry& entry, uint64_t missionBrickRid, const std::set<Guid>* walkers, bool anyGuard) {
     // Without a table a civilian is unknown; the mission brick's dedicated
     // targets and actors of an unknown brick are never stationary here.
-    if (!movers || !entry.replaceable || !entry.startEnabled.value_or(false) || entry.brickRid == 0 ||
+    if (!walkers || !entry.replaceable || !entry.startEnabled.value_or(false) || entry.brickRid == 0 ||
         entry.brickRid == missionBrickRid)
         return false;
 
     if (anyGuard && entry.kind == kGuardActorKind)
         return false;
 
-    return !(entry.repo && !entry.repo->IsEmpty() && movers->contains(*entry.repo));
+    return !(entry.repo && !entry.repo->IsEmpty() && walkers->contains(*entry.repo));
 }
 
 std::vector<uint64_t> TargetSourceBricks(std::span<const PoolEntry> pool, uint64_t missionBrickRid) {
@@ -89,7 +93,41 @@ void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order
     Shuffle(order.excluded, state);
     Shuffle(order.stationary, state);
     Shuffle(order.other, state);
-    Shuffle(order.primary, state);
+
+    // primary last: split into good walkers, other walkers and standers (stationary guards), each in its own seeded
+    // order; the walkers line up good ones first, then merge with the standers by one roll per pick while both last.
+    std::vector<size_t> walkers;
+    std::vector<size_t> others;
+    std::vector<size_t> standers;
+
+    for (const size_t c : order.primary) {
+        if (std::binary_search(order.good.begin(), order.good.end(), c))
+            walkers.push_back(c);
+        else if (std::binary_search(order.walkers.begin(), order.walkers.end(), c))
+            others.push_back(c);
+        else
+            standers.push_back(c);
+    }
+
+    Shuffle(walkers, state);
+    Shuffle(others, state);
+    Shuffle(standers, state);
+    walkers.insert(walkers.end(), others.begin(), others.end());
+    order.primary.clear();
+    size_t nextWalker = 0;
+    size_t nextStander = 0;
+
+    while (nextWalker < walkers.size() && nextStander < standers.size()) {
+        if (SplitMix64(state) % 100 < kStanderSwapPercent)
+            order.primary.push_back(standers[nextStander++]);
+        else
+            order.primary.push_back(walkers[nextWalker++]);
+    }
+
+    // One pool ran out: the other's rest, in its order.
+    order.primary.insert(order.primary.end(), walkers.begin() + static_cast<std::ptrdiff_t>(nextWalker), walkers.end());
+    order.primary.insert(order.primary.end(), standers.begin() + static_cast<std::ptrdiff_t>(nextStander),
+                         standers.end());
 }
 
 TargetAssignment AssignTargetSlots(const TargetOrder& order, size_t wanted) {
@@ -135,21 +173,27 @@ std::vector<PoolMove> TrimMoves(size_t poolSize, std::span<const size_t> drops) 
 
 TargetPoolPlan PlanTargetSwaps(int32_t seed, std::string_view scene, std::span<const PoolEntry> pool,
                                std::span<const TargetCandidate> candidates, double share, uint64_t missionBrickRid,
-                               const std::set<Guid>* movers, bool anyGuard, const std::set<Guid>* excluded, bool trim) {
+                               const std::set<Guid>* walkers, bool anyGuard, const std::set<Guid>* excluded, bool trim,
+                               const std::set<Guid>* listed, const std::set<Guid>* goodWalkers) {
     const TargetOrderDraw shuffle = [&](TargetOrder& order) { ShuffleTargetOrder(seed, scene, order); };
-    return PlanTargetSwapsWithDraw(shuffle, pool, candidates, share, missionBrickRid, movers, anyGuard, excluded, trim);
+    return PlanTargetSwapsWithDraw(shuffle, pool, candidates, share, missionBrickRid, walkers, anyGuard, excluded, trim,
+                                   listed, goodWalkers);
 }
 
 TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<const PoolEntry> pool,
                                        std::span<const TargetCandidate> candidates, double share,
-                                       uint64_t missionBrickRid, const std::set<Guid>* movers, bool anyGuard,
-                                       const std::set<Guid>* excluded, bool trim) {
+                                       uint64_t missionBrickRid, const std::set<Guid>* walkers, bool anyGuard,
+                                       const std::set<Guid>* excluded, bool trim, const std::set<Guid>* listed,
+                                       const std::set<Guid>* goodWalkers) {
     const auto isExcluded = [&](const std::optional<Guid>& repo) {
         return excluded && repo && !repo->IsEmpty() && excluded->contains(*repo);
     };
+    const auto isWalker = [&](const Guid& repo) { return walkers && walkers->contains(repo); };
+    // Every walker is listed, whatever listed holds.
+    const auto isListed = [&](const Guid& repo) { return isWalker(repo) || (listed && listed->contains(repo)); };
 
     TargetPoolPlan plan;
-    plan.moverTable = movers != nullptr;
+    plan.moverTable = walkers != nullptr;
     plan.sourceBricks = TargetSourceBricks(pool, missionBrickRid);
     plan.verdicts.assign(candidates.size(), CandidateReject::None);
 
@@ -211,16 +255,24 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         else if (c.role)
             verdict = CandidateReject::RoleActor;
         else if (std::binary_search(plan.sourceBricks.begin(), plan.sourceBricks.end(), c.brickRid)) {
-            // A civilian the table does not list stands still: never a target.
-            if (!(anyGuard && c.kind == kGuardActorKind) && !(movers && movers->contains(*c.repo))) {
-                const bool unlisted = movers && c.kind == kCivilianActorKind;
-                verdict = unlisted ? CandidateReject::Unlisted : CandidateReject::NotAMover;
+            // Eligible: a walker, or with anyGuard a guard. A civilian who is not a walker stands still (or, with
+            // no table, is not known to walk): never a target.
+            if (!(anyGuard && c.kind == kGuardActorKind) && !isWalker(*c.repo)) {
+                if (c.kind == kGuardActorKind)
+                    verdict = CandidateReject::GuardNotWalker;
+                else if (c.kind == kCivilianActorKind)
+                    verdict = walkers ? CandidateReject::StandingCivilian : CandidateReject::UnknownMovement;
+                else
+                    verdict = CandidateReject::OtherKind;
             }
         }
-        // Another brick: a listed mover only (never the mission brick's dedicated targets or an unknown brick).
-        else if (c.brickRid != 0 && c.brickRid != missionBrickRid && movers && movers->contains(*c.repo)) {
+        // Another brick (never the mission brick's dedicated targets or an unknown brick): a walker, or, with
+        // anyGuard, a guard the table lists at any tier (a stander).
+        else if (c.brickRid != 0 && c.brickRid != missionBrickRid &&
+                 (isWalker(*c.repo) || (anyGuard && c.kind == kGuardActorKind && isListed(*c.repo)))) {
             moverBricks.insert(c.brickRid);
             ++plan.addedByTable;
+            plan.addedWalkers += isWalker(*c.repo) ? 1 : 0;
         }
         else
             verdict = CandidateReject::OtherBrick;
@@ -246,8 +298,23 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     };
     std::stable_sort(order.primary.begin(), order.primary.end(), canonical);
 
-    for (const size_t c : order.primary)
+    for (const size_t c : order.primary) {
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
+
+        // A walker: in walkers (any eligible one not in it is a stander, a guard through anyGuard: of a pool brick,
+        // or listed as a stopper in another brick); a good one also in goodWalkers.
+        if (isWalker(*candidates[c].repo)) {
+            order.walkers.push_back(c);
+
+            if (goodWalkers && goodWalkers->contains(*candidates[c].repo))
+                order.good.push_back(c);
+        }
+    }
+
+    std::sort(order.walkers.begin(), order.walkers.end());
+    std::sort(order.good.begin(), order.good.end());
+    plan.eligibleWalkers = order.walkers.size();
+    plan.eligibleGood = order.good.size();
 
     // The slots: excluded entries, then stationary ones (not excluded), then the rest.
     std::vector<bool> stationary(pool.size(), false);
@@ -263,7 +330,7 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         }
         else if (never)
             order.excluded.push_back(i);
-        else if (IsStationaryEntry(pool[i], missionBrickRid, movers, anyGuard)) {
+        else if (IsStationaryEntry(pool[i], missionBrickRid, walkers, anyGuard)) {
             stationary[i] = true;
             order.stationary.push_back(i);
         }
