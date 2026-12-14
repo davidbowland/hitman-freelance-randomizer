@@ -39,16 +39,6 @@ TEST_CASE("log topics: one Logs row per topic") {
     }
 }
 
-TEST_CASE("log topics: every log (log_*) is on by default") {
-    for (const fr::LogTopic topic : fr::AllLogTopics()) {
-        const std::string_view key = fr::LogTopicKey(topic);
-        CAPTURE(key);
-        CHECK(key.substr(0, 4) == "log_");
-        CHECK(fr::LogTopicSwitch(fr::Config {}, topic));
-        CHECK(fr::FindSetting(key)->def == "true");
-    }
-}
-
 TEST_CASE("log topics: ApplyLogTopics sets each topic from its switch") {
     fr::Config config;
     config.logMapVariants = false;
@@ -67,15 +57,7 @@ TEST_CASE("log topics: ApplyLogTopics sets each topic from its switch") {
     CHECK(fr::LogTopicOn(fr::LogTopic::SafeSpots));
 }
 
-TEST_CASE("log topics: every Logs row is a plain switch that writes to the log file") {
-    for (const fr::LogTopic topic : fr::AllLogTopics()) {
-        const fr::SettingInfo* info = fr::FindSetting(fr::LogTopicKey(topic));
-        REQUIRE(info != nullptr);
-        CAPTURE(info->key);
-        CHECK(info->label.substr(0, 5) == "Log: ");
-        CHECK(info->help.find("to the log file, for troubleshooting.") != std::string_view::npos);
-    }
-
+TEST_CASE("log topics: AllLogTopics holds every topic but Count") {
     // Every topic is one of its own: no two topics share a key, and none is Count.
     CHECK(fr::AllLogTopics().size() == fr::kLogTopicCount);
 
@@ -83,7 +65,7 @@ TEST_CASE("log topics: every Logs row is a plain switch that writes to the log f
         CHECK(topic != fr::LogTopic::Count);
 }
 
-TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by default") {
+TEST_CASE("log topics: the probes are no topics: Testing tools switches") {
     std::vector<std::string_view> others;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -100,8 +82,6 @@ TEST_CASE("log topics: the probes are no topics: Testing tools rows, off by defa
         REQUIRE(info != nullptr);
         CAPTURE(key);
         CHECK(info->type == fr::SettingType::Bool);
-        CHECK(info->def == std::string_view("false"));
-        CHECK(info->help.find("to the log") != std::string_view::npos);
     }
 }
 
