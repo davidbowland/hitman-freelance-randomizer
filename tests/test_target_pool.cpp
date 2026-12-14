@@ -2038,6 +2038,28 @@ TEST_CASE("weighted draw: with as many walkers as stationary guards, a guard is 
     CHECK(four.walkers > 3 * four.guards);
 }
 
+TEST_CASE("weighted draw: every pick of a load favors walkers 5 to 1, not just the first") {
+    const auto pool = Pool(41); // all of it: 41 swaps per load
+    const auto candidates = WalkersAndGuards(84, 85);
+    const auto movers = WalkerTable(pool, candidates);
+
+    const auto plan = PlanAnyGuard(1, pool, candidates, 1.0, &movers);
+    CHECK(plan.eligibleWalkers == 84);
+    CHECK(plan.eligible == 169);
+    REQUIRE(plan.swaps.size() == 41);
+
+    // Walkers among the 41 picks, from the exact distribution of successive
+    // weighted sampling without replacement (walker 5, guard 1): mean 32.97,
+    // sd 2.32, so over 1000 loads the mean's standard error is 0.073 and
+    // 4 of them is 0.29. A 3:1 draw gives 29.58; a uniform one 20.38.
+    constexpr int32_t kSeeds = 1000;
+    const PickCounts counts = CountPicks(kSeeds, pool, candidates, 1.0, &movers);
+    REQUIRE(counts.walkers + counts.guards == static_cast<size_t>(41 * kSeeds));
+    const double meanWalkers = static_cast<double>(counts.walkers) / kSeeds;
+    CHECK(meanWalkers > 32.68);
+    CHECK(meanWalkers < 33.26);
+}
+
 TEST_CASE("weighted draw: a stationary guard is still picked when walkers outnumber the slots") {
     const auto pool = Pool(4);
     const auto candidates = WalkersAndGuards(10, 1);
