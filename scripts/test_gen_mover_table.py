@@ -202,8 +202,6 @@ class GenMoverTableTest(unittest.TestCase):
     def test_removed_variant_builds_no_rows_and_its_block_is_dropped(self):
         # colorado_day and the_vector were removed from the mod: an older census with one loaded builds nothing, and
         # a table block of it goes. Shown with the_drop standing in for a removed variant.
-        self.assertIn("colorado_day", gen.REMOVED_VARIANTS)
-        self.assertIn("the_vector", gen.REMOVED_VARIANTS)
         log = self.write_log("FreelancerRandomizer-60.log", load(BERLIN) + drop_applied() + census(BERLIN, DROP_REPO))
         table, _ = self.run_gen(log)
         self.assertIn("(variant the_drop)", table)

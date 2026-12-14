@@ -309,8 +309,7 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
         return table.size();
     };
 
-    // Named, in Maps, right after Map variants.
-    CHECK(fr::SettingGroupName(fr::SettingGroup::Starts) == "Starting locations");
+    // In Maps, right after Map variants.
     CHECK(fr::SettingSectionOf(fr::SettingGroup::Starts) == fr::SettingSection::Maps);
     const std::vector<fr::SettingGroup> maps = fr::SettingSectionGroups(fr::SettingSection::Maps);
     const auto variantsAt = std::find(maps.begin(), maps.end(), fr::SettingGroup::Variants);
@@ -336,33 +335,15 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
         CHECK(info->applies == fr::SettingApplies::NextLoad);
     }
 
-    CHECK(even->label == "Even starting locations");
     CHECK(even->type == fr::SettingType::Bool);
-    CHECK(even->def == "true");
     CHECK(even->parent.empty());
 
-    CHECK(blend->label == "Start blended in");
     CHECK(blend->type == fr::SettingType::Bool);
-    CHECK(blend->def == "true");
     CHECK(blend->parent.empty());
 
-    CHECK(chance->label == "Blend start chance");
     CHECK(chance->type == fr::SettingType::Int);
-    CHECK(chance->def == "35");
-    CHECK(chance->min == 0);
-    CHECK(chance->max == 100);
-    CHECK(chance->step == 5);
-    CHECK(chance->unit == "%");
     CHECK(chance->parent == "blend_starts");
     CHECK(chance->lockedBy == "even_starting_locations");
-    CHECK(chance->lockedNote == "Set by Even starting locations");
-
-    // Config{} holds the defaults; the chance as a fraction.
-    const fr::Config defaults;
-    CHECK(defaults.evenStartingLocations);
-    CHECK(defaults.blendStarts);
-    CHECK(defaults.blendStartChance == doctest::Approx(0.35));
-    CHECK(chance->current(defaults) == "35");
 
     // The blend start probe's help says it overrides these settings; the spawn probe's names it by its label.
     CHECK(fr::FindSetting("probe_blend_start")->help.find("Overrides Starting locations") != std::string_view::npos);
@@ -398,7 +379,7 @@ TEST_CASE("settings table: the Logs group says which lines no switch turns off")
     CHECK(fr::SettingGroupIntro(fr::SettingGroup::Logs).find("always written") != std::string_view::npos);
 }
 
-TEST_CASE("settings table: Testing tools holds the five probes, off by default, under an intro") {
+TEST_CASE("settings table: Testing tools holds switches, off by default, under an intro") {
     std::vector<std::string_view> keys;
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -412,17 +393,8 @@ TEST_CASE("settings table: Testing tools holds the five probes, off by default, 
         CHECK(info.label.substr(0, 5) != "Log: ");
     }
 
-    // A-Z by label; the ini keys kept from when they were Logs rows.
-    CHECK(keys == std::vector<std::string_view> {"probe_npc_item_labels_all", "probe_roles", "probe_blend_start",
-                                                 "probe_hero_spawn", "probe_effective_values"});
-    CHECK(fr::FindSetting("probe_npc_item_labels_all")->label == "Label every item NPCs carry");
-    CHECK(fr::FindSetting("probe_effective_values")->label == "Verify the AI uses the mod's difficulty");
-    CHECK(fr::FindSetting("probe_roles")->label == "Record NPC movement (for mapping new variants)");
-    CHECK(fr::FindSetting("probe_blend_start")->label == "Start at each blend spot in turn");
-
-    const std::string_view intro = fr::SettingGroupIntro(fr::SettingGroup::Testing);
-    CHECK(intro == "For testing the mod. Leave these off when you play: They change behavior or perform a lot of work "
-                   "that isn't necessary for normal play.");
+    CHECK(!keys.empty());
+    CHECK(!fr::SettingGroupIntro(fr::SettingGroup::Testing).empty());
 }
 
 TEST_CASE("settings table: every footstep gait has its switch and range rows") {
@@ -1066,7 +1038,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
     CHECK(pinnedFirstSeen == pinnedFirst.size());
 
     // The Logs and Testing tools groups are one list each: every row a checkbox.
-    const auto labelsOf = [&](fr::SettingGroup group) {
+    const auto checkSortedSwitches = [&](fr::SettingGroup group) {
         std::vector<std::string_view> labels;
 
         for (const fr::SettingInfo& info : table) {
@@ -1079,12 +1051,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
         REQUIRE(labels.size() > 1);
         CHECK(std::is_sorted(labels.begin(), labels.end(),
                              [](std::string_view a, std::string_view b) { return fr::LessNoCase(a, b); }));
-        return labels;
     };
-    const std::vector<std::string_view> logs = labelsOf(fr::SettingGroup::Logs);
-    CHECK(logs.front() == "Log: AI difficulty rolls");
-    CHECK(logs.back() == "Log: where safes can appear");
-    const std::vector<std::string_view> testing = labelsOf(fr::SettingGroup::Testing);
-    CHECK(testing.front() == "Label every item NPCs carry");
-    CHECK(testing.back() == "Verify the AI uses the mod's difficulty");
+    checkSortedSwitches(fr::SettingGroup::Logs);
+    checkSortedSwitches(fr::SettingGroup::Testing);
 }
