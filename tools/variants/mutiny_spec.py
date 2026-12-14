@@ -6,14 +6,14 @@ mission_mild_poker (and its hard brick, made for the normal island): our copy of
 turn loads our copy of override_poker, fr_override_mutiny. As for the other full variants (landslide_spec.py,
 patientzero_spec.py), both copies keep every entity id of the original, so the game's CPD keys and the mod's tables
 still apply. Both bricks go into Ambrose Island's own package, Runtime/chunk28patch290.rpkg (partition 28, "dugong", an
-addon partition at patch level 1: chunk28patch1 came with the 2026-11-26 update).
+addon partition at patch level 1: chunk28patch1 came with the 2026-11-26 update and was rebuilt by the 2026-12-11 one).
 
 How The Mutiny differs from Freelancer's Ambrose Island, from the bricks (docs/variants/mutiny-research.md and the
 design note docs/superpowers/specs/2026-11-27-mutiny-exits-starts-spec.md):
 - scene_grog loads scenario_grog (the flashback: 98 NPCs, its starts, exits, items and navmesh), an unnamed look brick
   (lighting and dressing) and scenario_grog_audio, which loads mission_grog (the story). All three and scenario_grog
   itself load scenario_dugong, the level Freelancer's scene loads too. Their deletes, with each deleted entity's
-  logical subtree in scenario_dugong (SUBTREE_BRICKS), take 20,916 of scenario_dugong's 44,999 entities: all its NPCs
+  logical subtree in scenario_dugong (SUBTREE_BRICKS), take 20,966 of scenario_dugong's 45,003 entities: all its NPCs
   (the 24 pool slots that named them), every start (Gameplay/Starting locations), every exit (Gameplay/Exit
   locations, which all six of Freelancer's exits and their sequences, keys and keywords hang off) and the militia cave.
   build_bricks counts the deletes of every one of those bricks (LOADED_BRICKS) and finds the unnamed look brick by
@@ -34,8 +34,8 @@ pool must stand and play every act on grog's navmesh (build_bricks.check_own_npc
 build_bricks.OWN_NPC_FLOOR_M, or about as far as Freelancer's own navmesh's; not on ground grog blocks off; no solid
 prop or blocker of grog's on the place): the six that did not (five of override_poker's guards, inside the
 flashback's cliffs and rocks, and the Secret Lovers' buddy) are deleted (DELETE_OVERRIDE, DELETE_MISSION); the welder
-Jayant Kannan, hemmed in by grog's props, leaves the pool (DROP_LOCAL_TARGETS); one place of Mahika Lodi, kept in the
-pool, is allowed (OWN_NPC_ALLOWANCES). The supply crates open toward floor (build_bricks.check_crates,
+Jayant Kannan, hemmed in by grog's props, and Mahika Lodi, beside a beam frame the 2026-12-11 update added to the
+tavern, leave the pool (DROP_LOCAL_TARGETS). The supply crates open toward floor (build_bricks.check_crates,
 against Freelancer's navmesh). The flashback's people live in the town and the pirate camp (x -60..60, y 80..220);
 the beaches, the jungle paths and the ruins stand open (grog's navmesh has floor there on the start's island) but
 empty, so the spots there are reach exceptions.
@@ -64,12 +64,12 @@ PARTITION = (28, "dugong")
 SRC_MISSION = (0x00EC6F39AB4C993D, 0x00B37E6B96CDA6B1)   # mission_mild_poker
 SRC_OVERRIDE = (0x005764DFC88FED44, 0x00EAC09F607BD5E0)  # override_poker
 SRC_NAMES = ("mission_mild_poker", "override_poker")
-SCENARIO_GROG = (0x008E2D6C60CD0074, 0x0021DC20B4C35DA3)        # the flashback (9313 entities)
+SCENARIO_GROG = (0x008E2D6C60CD0074, 0x0021DC20B4C35DA3)        # the flashback (9472 entities)
 LOOK_GROG = (0x00C515781B880277, 0x008A608320F17367)            # the look brick (unnamed: lights, fog, dressing)
 SCENARIO_GROG_AUDIO = (0x00D68CE8A8AF0E12, 0x00ABF4CE2ED7AB99)  # music states; loads mission_grog
 MISSION_GROG = (0x00E6BC115A34EA21, 0x00DCABB1D7436466)         # the story (412 entities)
 OUTFITS_GROG = (0x00C9EFE559A793C3, 0x00DE4F4DED58D97A)
-SCENARIO_DUGONG = (0x00D4CB4858E849BE, 0x003C5911B9591221)      # the level both scenes load (44999 entities)
+SCENARIO_DUGONG = (0x00D4CB4858E849BE, 0x003C5911B9591221)      # the level both scenes load (45003 entities)
 
 SCENE = 0x00022817C26FEF69  # scene_grog.entity, the scene the swap loads
 SCENE_TBLU = 0x00E1578394001711
@@ -84,7 +84,7 @@ SCENE_ROCKY_MILD_POKER = (0x0083E8004D67AF65, 0x00507EAA3CBD08C3)  # the contrac
 FREELANCER_SCENE = SCENE_ROCKY_MILD_POKER[0]
 DIFFICULTY_HARD = 0x008075B16E3D2D49  # difficulty_hard_dugong (left out by the swap)
 
-# grog's navmesh (scene_grog.navp, 1047004 bytes in chunk28patch1): build_bricks.py finds *<HASH>.NAVP in its --navp
+# grog's navmesh (scene_grog.navp, 1060268 bytes in chunk28patch1): build_bricks.py finds *<HASH>.NAVP in its --navp
 # folders. Freelancer's (scene_rocky_mild_poker.navp, override_poker's) for the crate check.
 NAVMESH = (0x00889921D7E72641, "scene_grog.navp")
 FREELANCER_NAVMESH = (0x00EB68B0CB7348A3, "scene_rocky_mild_poker.navp")
@@ -108,20 +108,21 @@ CLOSURE_BY_SCENES = True
 MISSION_SCENES = [EVERGREEN_SETUP, "OVERRIDE", SCENARIO_DUGONG[0], SCENARIO_GROG[0]]
 
 SPAWN_TARGETS = 0x2A4C5AE131266493  # Helper_Evergreen_Spawn_Targets (src/core/SceneKinds.cpp kKnownHelpers)
-POOL_SIZE = 47  # 23 dedicated targets, 24 scenario_dugong NPCs (one listed twice)
+# mission_mild_poker's pool has 47 slots (its 23 dedicated targets, 24 scenario_dugong NPCs, one listed twice); ours has
+# 46: 4 kept dedicated targets and 42 POOL_ADDITIONS.
+POOL_SIZE = 46
 
-# The brick's 23 dedicated targets: these 5 have every act on grog's navmesh (floor within 1.5 m, on the start's
-# island) and within 15 m of an act of scenario_grog (the town, the market and the dock side) and keep their slot
-# (Mahika Lodi with her OWN_NPC_ALLOWANCES place). Jayant Kannan, the welder, left the pool when the own-NPC check
-# found his welding yard hemmed in by grog's props (2026-11-28).
+# The brick's 23 dedicated targets: these 4 have every act on grog's navmesh (floor within 1.5 m, on the start's
+# island) and within 15 m of an act of scenario_grog (the town, the market and the dock side) and keep their slot.
+# Jayant Kannan, the welder, left the pool when the own-NPC check found his welding yard hemmed in by grog's props
+# (2026-11-28), and Mahika Lodi when it found the beam frame the 2026-12-11 update added to the tavern (2026-12-13).
 KEEP_LOCAL_TARGETS = [
     0x5D12653785F5A4FA,  # Civilian_LocalFox_F (Lin Singh): 4 acts
     0x1C087E8A22D6F0B7,  # Civilian_LocalAnnoyedHousewife_F (Rajalaksmi Vasa): 6 acts
-    0x22F9317A98A81A7D,  # CustomTarget_Local_VIP_F (Mahika Lodi): 7 acts
     0x188CB33C2EC153BA,  # Civilian_Local_F (Aradhana Anand): 6 acts
     0x1C396A9DD831B639,  # CustomTarget_Civilian_VillageCook_F (Padma Sarin): 5 acts
 ]
-# The other 17 have acts where grog's navmesh has no floor (the militia cave and the ruins, which grog deletes, the
+# The other 18 have acts where grog's navmesh has no floor (the militia cave and the ruins, which grog deletes, the
 # shrine, the north beach, the pirate camp's roofs) or 18-72 m from every act of the flashback, or (Bobbie Haddox)
 # acts that look for an item scenario_grog deletes: they leave the pool, staying in the brick, disabled (Aroon Ratana
 # is deleted with his lover: DELETE_MISSION).
@@ -148,6 +149,15 @@ DROP_LOCAL_TARGETS = [
     0x5DBAA1743A3BD2D0,  # CustomTarget_Worker_LeadWelder_M (Jayant Kannan): his start and his welding act in the
                          # welding yard, hemmed in by scenario_grog's crate, workbench and buckets (19, 147, 1.6),
                          # where grog's navmesh has no floor (the own-NPC check, build_bricks.check_own_npcs)
+    0x22F9317A98A81A7D,  # CustomTarget_Local_VIP_F (Mahika Lodi): the 2026-12-11 update added a beam frame under
+                         # scenario_grog's Room_113_Bar_D on the tavern's upper floor; its Ceiling_Beam_B_4m_05
+                         # (9db48fa02e7a2fec, 0.93 m up) is 0.58 m from her Act_FR_Stand_Look_Far (16.31, 125.67, 5.94)
+                         # (the own-NPC check), and another of her acts is on floor grog blocks off
+]
+# Dropped dedicated targets whose slot leaves the pool rather than taking a POOL_ADDITIONS NPC (build_bricks
+# build_mission): the pool is POOL_SIZE, this many slots shorter than mission_mild_poker's.
+DROP_POOL_SLOTS = [
+    0x22F9317A98A81A7D,  # Mahika Lodi (2026-12-13)
 ]
 
 # The mission brick's NPCs the flashback has no place for, deleted (build_bricks.build_mission, after the pool is set):
@@ -170,26 +180,20 @@ DELETE_MISSION = [
 # still fail, or the build stops): {(NPC entity id, place entity id): why}. An allowance is only for an NPC that stays
 # in the pool (or stays enabled in the map) for a stated reason; one that fails otherwise leaves the pool
 # (DROP_LOCAL_TARGETS) or the map (DELETE_MISSION, DELETE_OVERRIDE).
-OWN_NPC_ALLOWANCES = {
-    # Mahika Lodi (KEEP_LOCAL_TARGETS) stays in the pool: one of her seven acts is a step off grog's floor on the
-    # tavern's upper floor, with no prop of grog's on it (a blocked-off strip of floor, not a clash), and she is one of
-    # only five dedicated targets The Mutiny keeps in the flashback's town.
-    (0x22F9317A98A81A7D, 0xB9C1FF601FC42F83):
-        "Mahika Lodi's Act_FR_Stand_Emotion_Mad (3.35, 122.90, 4.67), the tavern's upper floor: grog's floor 0.35 m "
-        "away, Freelancer's under it; no solid prop of grog's within 0.6 m (its chairs and tables 1.4-1.5 m off)",
-}
+OWN_NPC_ALLOWANCES = {}
 
 # No scenario_dugong NPC survives: the 24 slots that named one (one NPC twice) take the flashback's people.
 KEEP_SCENE_TARGETS = []
 KEEP_SCENE_NAMES = {}
 
-# The 42 flashback NPCs that take the other slots (the 18 dropped dedicated targets' and the 24 deleted townspeople's),
-# in slot order: (brick, entity id, name; the comment is how each was picked), all npcactors of scenario_grog with a
-# name no other NPC of the flashback has (its guards, "Nero Pamperin" and the like, share names) and every one
-# start-enabled. Re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good and 5
-# other movers from 2 recordings): the 6 movers with a name of their own (4 good, 2 other), then the 14 guards with a
-# name of their own that the table does not list, then 22 of the earlier picks that both recordings found stationary,
-# the ones that moved most first. Every one stands on grog's navmesh, on the start's island.
+# The 42 flashback NPCs that take the other slots (18 of the 19 dropped dedicated targets' and the 24 deleted
+# townspeople's; Mahika Lodi's slot leaves the pool, DROP_POOL_SLOTS), in slot order: (brick, entity id, name; the
+# comment is how each was picked), all npcactors of scenario_grog with a name no other NPC of the flashback has (its
+# guards, "Nero Pamperin" and the like, share names) and every one start-enabled. Re-picked from the mover table
+# (src/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good and 5 other movers from 2 recordings): the 6 movers
+# with a name of their own (4 good, 2 other), then the 14 guards with a name of their own that the table does not list,
+# then 22 of the earlier picks that both recordings found stationary, the ones that moved most first. Every one stands
+# on grog's navmesh, on the start's island.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): The Mutiny's
 # three targets and its story's people (NEVER_TARGETS), Auntie Farah (Ambrose Island's story character), Zui's
 # bodyguard (Chandrayan Bora 5412406faf9339ec) and Spoon's friend (Abhaijeet Oak 9f6c713305f7cd6d), the NPCs that

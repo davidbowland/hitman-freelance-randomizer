@@ -678,8 +678,14 @@ def build_mission(spec, mmb, override_rid, base_ids, pool_ids, reach, audit, del
     b.replace_scene(src_override(spec)[0], override_rid)
     pool = b.find_property(spec.SPAWN_TARGETS, "m_aActors")["value"]["$val"]
     size = getattr(spec, "POOL_SIZE", 59)
-    if len(pool) != size:
-        fail("%s's pool has %d slots, not %d: the game changed it" % (src_names(spec)[0], len(pool), size))
+    # Dropped dedicated targets whose slot leaves the pool instead of taking an addition (DROP_POOL_SLOTS): our pool
+    # is that many slots shorter than the vanilla one.
+    gone_slots = list(getattr(spec, "DROP_POOL_SLOTS", []))
+    if len(set(gone_slots)) != len(gone_slots) or not set(gone_slots) <= set(spec.DROP_LOCAL_TARGETS):
+        fail("%s: DROP_POOL_SLOTS must name distinct DROP_LOCAL_TARGETS" % spec.NAME)
+    if len(pool) != size + len(gone_slots):
+        fail("%s's pool has %d slots, not %d (POOL_SIZE %d and %d DROP_POOL_SLOTS): the game changed it" %
+             (src_names(spec)[0], len(pool), size + len(gone_slots), size, len(gone_slots)))
     locals_in = [b.tblu["subEntities"][r["entityIndex"]]["entityId"] for r in pool if r["externalSceneIndex"] < 0]
     if sorted(locals_in) != sorted(spec.KEEP_LOCAL_TARGETS + spec.DROP_LOCAL_TARGETS):
         fail("%s's dedicated targets differ from the spec's" % src_names(spec)[0])
@@ -690,18 +696,21 @@ def build_mission(spec, mmb, override_rid, base_ids, pool_ids, reach, audit, del
     if len(keep_scene) != len(spec.KEEP_SCENE_TARGETS):
         fail("%s: a kept scene target is listed twice" % spec.NAME)
 
-    # The slots: kept dedicated targets and kept scene actors stay where they are, the rest take the additions in
-    # order.
+    # The slots: kept dedicated targets and kept scene actors stay where they are, DROP_POOL_SLOTS' leave the pool,
+    # the rest take the additions in order.
     slots = []
     additions = list(spec.POOL_ADDITIONS)
-    if len(additions) + len(spec.KEEP_LOCAL_TARGETS) + len(keep_scene) != len(pool):
+    if len(additions) + len(spec.KEEP_LOCAL_TARGETS) + len(keep_scene) != size:
         fail("%d additions + %d kept targets + %d kept scene actors != %d slots" %
-             (len(additions), len(spec.KEEP_LOCAL_TARGETS), len(keep_scene), len(pool)))
+             (len(additions), len(spec.KEEP_LOCAL_TARGETS), len(keep_scene), size))
     if len({a[1] for a in additions}) != len(additions):
         fail("an addition is listed twice")
     found_scene = set()
     for r in pool:
-        if r["externalSceneIndex"] < 0 and b.tblu["subEntities"][r["entityIndex"]]["entityId"] in \
+        if r["externalSceneIndex"] < 0 and b.tblu["subEntities"][r["entityIndex"]]["entityId"] in gone_slots:
+            audit.append("pool: dedicated target %016x's slot leaves the pool (DROP_POOL_SLOTS)" %
+                         b.tblu["subEntities"][r["entityIndex"]]["entityId"])
+        elif r["externalSceneIndex"] < 0 and b.tblu["subEntities"][r["entityIndex"]]["entityId"] in \
                 spec.KEEP_LOCAL_TARGETS:
             slots.append(("local", b.tblu["subEntities"][r["entityIndex"]]["entityId"], None))
         elif r["externalSceneIndex"] >= 0 and (b.scenes[r["externalSceneIndex"]], r["entityID"]) in keep_scene:

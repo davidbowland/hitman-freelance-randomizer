@@ -362,13 +362,6 @@ class OwnNpcsTest(unittest.TestCase):
         bb.check_own_npcs(OwnSpec, [own_brick(act=(120.0, 20.0, 0.0))], TYPES, None, audit)
         self.assertEqual(audit, [])
 
-    def test_the_mutiny_keeps_mahika_lodi_and_drops_jayant_kannan(self):
-        import mutiny_spec as m
-        self.assertIn(0x22F9317A98A81A7D, m.KEEP_LOCAL_TARGETS)
-        self.assertEqual(list(m.OWN_NPC_ALLOWANCES), [(0x22F9317A98A81A7D, 0xB9C1FF601FC42F83)])
-        self.assertIn(0x5DBAA1743A3BD2D0, m.DROP_LOCAL_TARGETS)
-        self.assertEqual(len(m.KEEP_LOCAL_TARGETS) + len(m.POOL_ADDITIONS), m.POOL_SIZE)
-
 
 if __name__ == "__main__":
     unittest.main()
