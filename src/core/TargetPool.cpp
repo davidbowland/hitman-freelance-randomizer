@@ -37,9 +37,9 @@ const char* CandidateRejectName(CandidateReject reject) {
         case CandidateReject::Excluded: return "never a target here (main story target or map variant)";
         case CandidateReject::SharedRepoId: return "shared repository id";
         case CandidateReject::RoleActor: return "role actor";
-        case CandidateReject::OtherBrick: return "not in a pool actors' brick nor a listed mover";
-        case CandidateReject::NotAMover: return "not a guard or a known mover";
-        case CandidateReject::Unlisted: return "civilian the mover table does not list (stands still)";
+        case CandidateReject::OtherBrick: return "not in a pool actors' brick nor a walker";
+        case CandidateReject::NotAMover: return "not a guard or a walker";
+        case CandidateReject::Unlisted: return "civilian the mover table does not list as a walker (stands still)";
     }
     return "unknown";
 }
@@ -239,13 +239,13 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         else if (c.role)
             verdict = CandidateReject::RoleActor;
         else if (std::binary_search(plan.sourceBricks.begin(), plan.sourceBricks.end(), c.brickRid)) {
-            // A civilian the table does not list stands still: never a target.
+            // A civilian who is not a walker stands still: never a target.
             if (!(anyGuard && c.kind == kGuardActorKind) && !(movers && movers->contains(*c.repo))) {
                 const bool unlisted = movers && c.kind == kCivilianActorKind;
                 verdict = unlisted ? CandidateReject::Unlisted : CandidateReject::NotAMover;
             }
         }
-        // Another brick: a listed mover only (never the mission brick's dedicated targets or an unknown brick).
+        // Another brick: a walker only (never the mission brick's dedicated targets or an unknown brick).
         else if (c.brickRid != 0 && c.brickRid != missionBrickRid && movers && movers->contains(*c.repo)) {
             moverBricks.insert(c.brickRid);
             ++plan.addedByTable;
@@ -277,7 +277,7 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
     for (const size_t c : order.primary) {
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
 
-        // A walker: in the mover table (any eligible one not in it is a guard through anyGuard).
+        // A walker: in movers (any eligible one not in it is a guard through anyGuard).
         if (movers && movers->contains(*candidates[c].repo))
             order.walkers.push_back(c);
     }

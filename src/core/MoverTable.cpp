@@ -81,6 +81,17 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
     return out;
 }
 
+std::set<Guid> TargetPoolWalkers(const std::map<Guid, MoverTier>& movers) {
+    std::set<Guid> out;
+
+    for (const auto& [repo, tier] : movers) {
+        if (tier == MoverTier::Good)
+            out.insert(repo);
+    }
+
+    return out;
+}
+
 MoverTableChoice ChooseMoverTable(std::string_view scene, std::span<const std::string_view> loadedVariants) {
     MoverTableChoice out;
 

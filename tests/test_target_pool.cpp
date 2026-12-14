@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <set>
 #include <span>
 #include <string>
@@ -2283,4 +2284,104 @@ TEST_CASE("stander share: with any guard off, only listed walkers join and each 
             CHECK(firsts[i] < 600);
         }
     }
+}
+
+TEST_CASE("TargetPoolWalkers: only good movers walk; a plain mover's civilian stands, its guard is a stander") {
+    // The scene's rows: a civilian and a guard of each tier.
+    const fr::Guid moverCivilian = Repo(1001);
+    const fr::Guid moverGuard = Repo(1002);
+    const fr::Guid goodCivilian = Repo(1003);
+    const fr::Guid goodGuard = Repo(1004);
+    const fr::Guid moverInPool = Repo(2);
+    const fr::Guid goodInPool = Repo(3);
+    const std::map<fr::Guid, fr::MoverTier> tiers {
+        {moverCivilian, fr::MoverTier::Mover}, {moverGuard, fr::MoverTier::Mover},  {goodCivilian, fr::MoverTier::Good},
+        {goodGuard, fr::MoverTier::Good},      {moverInPool, fr::MoverTier::Mover}, {goodInPool, fr::MoverTier::Good},
+    };
+    const std::set<fr::Guid> walkers = fr::TargetPoolWalkers(tiers);
+    CHECK(walkers == std::set<fr::Guid> {goodCivilian, goodGuard, goodInPool});
+
+    // Pool(4): a guard at 0, civilians at 1 (plain mover), 2 (good mover) and 3 (unlisted).
+    auto pool = Pool(4);
+    pool[1].repo = moverInPool;
+    pool[2].repo = goodInPool;
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002, kGuard), Candidate(1003),
+                                              Candidate(1004, kGuard)};
+
+    fr::TargetOrder drawn;
+    const fr::TargetOrderDraw keep = [&](fr::TargetOrder& order) { drawn = order; };
+    const auto plan = fr::PlanTargetSwapsWithDraw(keep, pool, c, 0.0, kMissionBrick, &walkers, true);
+
+    using R = fr::CandidateReject;
+    // The plain mover civilian never joins the pool; the plain mover guard does, through any guard.
+    CHECK(plan.verdicts == std::vector<R> {R::Unlisted, R::None, R::None, R::None});
+    CHECK(plan.eligible == 3);
+    // Walkers: the good movers only; the plain mover guard is on the stander side of the draw.
+    CHECK(plan.eligibleWalkers == 2);
+    CHECK(drawn.walkers == std::vector<size_t> {2, 3});
+    // The plain mover in the pool stands still: swapped first, like the unlisted civilian.
+    CHECK(fr::IsStationaryEntry(pool[1], kMissionBrick, &walkers, true));
+    CHECK_FALSE(fr::IsStationaryEntry(pool[2], kMissionBrick, &walkers, true));
+    CHECK(drawn.stationary == std::vector<size_t> {1, 3});
+    CHECK(plan.stationaryInPool == 2);
+}
+
+TEST_CASE("TargetPoolWalkers: a plain mover guard is drawn about as often as any stationary guard") {
+    // One good mover civilian and one plain mover guard; every pool entry a good mover (none stationary), so a
+    // share of 1 in 4 makes exactly one swap: the draw's first pick.
+    auto pool = Pool(4);
+    std::map<fr::Guid, fr::MoverTier> tiers {{Repo(1001), fr::MoverTier::Good}, {Repo(1002), fr::MoverTier::Mover}};
+
+    for (const auto& entry : pool)
+        tiers[*entry.repo] = fr::MoverTier::Good;
+
+    const std::set<fr::Guid> walkers = fr::TargetPoolWalkers(tiers);
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002, kGuard)};
+
+    constexpr int32_t kSeeds = 4000;
+    size_t guardFirst = 0;
+
+    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+        const auto plan = fr::PlanTargetSwaps(seed, kScene, pool, c, 0.25, kMissionBrick, &walkers, true);
+        REQUIRE(plan.swaps.size() == 1);
+        guardFirst += plan.swaps[0].candidate == 1 ? 1 : 0;
+    }
+
+    // kStanderSwapPercent of the picks, not half of them as a walker would get.
+    const double share = static_cast<double>(guardFirst) / kSeeds;
+    CHECK(share > 0.06);
+    CHECK(share < 0.14);
+}
+
+TEST_CASE("TargetPoolWalkers on the recorded table: a mover who stops is not a walker, a takedown always is") {
+    // Paris: Bruce Idle walked 50 m early, then stood in a crowd all mission (a plain mover row).
+    constexpr const char* kCraps = "assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity";
+    const auto paris = fr::SceneMovers(kCraps);
+    REQUIRE(paris.has_value());
+    const auto bruce = *fr::ParseGuid("1495eec0-764f-4646-a456-c2cf63d41d32");
+    REQUIRE(paris->at(bruce) == fr::MoverTier::Mover);
+    const auto parisWalkers = fr::TargetPoolWalkers(*paris);
+    CHECK_FALSE(parisWalkers.contains(bruce));
+
+    auto pool = Pool(4);
+    auto candidate = Candidate(1001);
+    candidate.repo = bruce;
+    const auto asCandidate =
+        fr::PlanTargetSwaps(1, kCraps, pool, std::span(&candidate, 1), 1.0, kMissionBrick, &parisWalkers, true);
+    CHECK(asCandidate.verdicts[0] == fr::CandidateReject::Unlisted);
+    pool[1].repo = bruce;
+    CHECK(fr::IsStationaryEntry(pool[1], kMissionBrick, &parisWalkers, true));
+
+    // The Icon: Doroteo Milani was killed 8 s in, before he could move: a good mover row all the same.
+    const auto icon = fr::SceneMovers(fr::kIconScene);
+    REQUIRE(icon.has_value());
+    const auto doroteo = *fr::ParseGuid("7592b04e-4ba6-4559-a8d4-661a55e3f8a0");
+    const auto iconWalkers = fr::TargetPoolWalkers(*icon);
+    CHECK(iconWalkers.contains(doroteo));
+    auto taken = Candidate(1001);
+    taken.repo = doroteo;
+    const auto asWalker =
+        fr::PlanTargetSwaps(1, fr::kIconScene, Pool(4), std::span(&taken, 1), 1.0, kMissionBrick, &iconWalkers, false);
+    CHECK(asWalker.verdicts[0] == fr::CandidateReject::None);
+    CHECK(asWalker.eligibleWalkers == 1);
 }

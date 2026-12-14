@@ -6,22 +6,24 @@
 // unchanged at eLoading_SceneStarted, long before the first target event),
 // replaces one seeded share of the target pool (drawn per mission load from
 // the scene seed, between target_pool_swap_min and _max) with other
-// always-present scene actors, drawn at random from these: the actors the
-// scene's mover table (core/MoverTable.h) lists as movers, guards or
-// civilians, and (target_pool_any_guard) any guard; any slot may take any of
-// them. About 1 swap in 10 (fr::kStanderSwapPercent) takes an unlisted guard
-// (stationary) and the rest take listed movers (walkers), while both last.
-// A scene without a table gets guards only. Listed movers come from any
-// loaded brick but the mission brick; unlisted guards only from the bricks of
+// always-present scene actors, drawn at random from these: the walkers, the
+// actors the scene's mover table (core/MoverTable.h) lists as good movers
+// (fr::TargetPoolWalkers; a plain MoverTier::Mover row counts as standing
+// still), guards or civilians, and (target_pool_any_guard) any guard; any slot
+// may take any of them. About 1 swap in 10 (fr::kStanderSwapPercent) takes a
+// guard who is not a walker (stationary) and the rest take walkers, while both
+// last. A scene without a table gets guards only. Walkers come from any
+// loaded brick but the mission brick; other guards only from the bricks of
 // the pool's start-enabled actors.
 // The write target is the ZVsTargetPicker in the mission brick (the
 // C++ entity that picks, m_aActors at 0x2A8), cross-checked against the
 // Helper_Evergreen_Spawn_Targets template's m_aActors (written too when it is
 // a separate copy). Elements are overwritten in place: no allocation. The
 // pool's excluded entries (never targets here), then its stationary ones
-// (with a mover table: the start-enabled civilians it does not list), are the
-// first slots swapped, beyond the share, by eligible actors while they last
-// (never by an unlisted civilian: one stands in place all mission). A
+// (with a mover table: the start-enabled civilians it does not list as
+// walkers), are the first slots swapped, beyond the share, by eligible actors
+// while they last (never by such a civilian: one stands in place all
+// mission). A
 // stationary entry nothing replaces stays as it is; the excluded ones nothing
 // replaces are dropped, however short the pool gets (an error is logged below
 // fr::kMinTargetPoolLength, five entries), by moving each TArray's end down
