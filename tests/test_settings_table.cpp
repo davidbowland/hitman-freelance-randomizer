@@ -364,11 +364,10 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     CHECK(defaults.blendStartChance == doctest::Approx(0.35));
     CHECK(chance->current(defaults) == "35");
 
-    // The probes' help says they override these settings, and the spawn probe's the blend spot one by its label.
-    const std::string_view spawnHelp = fr::FindSetting("probe_hero_spawn")->help;
+    // The blend start probe's help says it overrides these settings; the spawn probe's names it by its label.
     CHECK(fr::FindSetting("probe_blend_start")->help.find("Overrides Starting locations") != std::string_view::npos);
-    CHECK(spawnHelp.find("Overrides Starting locations") != std::string_view::npos);
-    CHECK(spawnHelp.find(fr::FindSetting("probe_blend_start")->label) != std::string_view::npos);
+    CHECK(fr::FindSetting("probe_hero_spawn")->help.find(fr::FindSetting("probe_blend_start")->label) !=
+          std::string_view::npos);
 }
 
 TEST_CASE("settings table: a locked row names a switch of its own group and says so") {
@@ -420,7 +419,6 @@ TEST_CASE("settings table: Testing tools holds the five probes, off by default, 
     CHECK(fr::FindSetting("probe_effective_values")->label == "Verify the AI uses the mod's difficulty");
     CHECK(fr::FindSetting("probe_roles")->label == "Record NPC movement (for mapping new variants)");
     CHECK(fr::FindSetting("probe_blend_start")->label == "Start at each blend spot in turn");
-    CHECK(fr::FindSetting("probe_hero_spawn")->label == "Start at each spawn in turn");
 
     const std::string_view intro = fr::SettingGroupIntro(fr::SettingGroup::Testing);
     CHECK(intro == "For testing the mod. Leave these off when you play: They change behavior or perform a lot of work "

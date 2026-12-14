@@ -80,8 +80,8 @@ private:
 std::string PoolBrickText(uint64_t brickRid, uint64_t missionBrickRid);
 
 // Where the actor stands in the pool as the mod left it: "vanilla entry [12], scene NPC brick ...",
-// "swapped in at [49] (table good mover, walker), replacing ... (a stationary NPC); scene NPC brick ...", "not in the pool as
-// the mod left it" or "the mod read no pool this load".
+// "swapped in at [49] (table good mover, walker), replacing ... (a stationary NPC); scene NPC brick ...",
+// "not in the pool as the mod left it" or "the mod read no pool this load".
 std::string PoolOriginText(const PoolBook& book, uint64_t handle);
 
 // --- Picks: the contract-target bit ---

@@ -78,7 +78,7 @@ std::set<fr::Guid> MoversOf(std::span<const fr::TargetCandidate> candidates) {
     return movers;
 }
 
-// Every pool entry's repository id, as listed movers: no pool entry is stationary.
+// Every pool entry's repository id, as walkers: no pool entry is stationary.
 std::set<fr::Guid> PoolRepos(std::span<const fr::PoolEntry> pool) {
     std::set<fr::Guid> repos;
 
@@ -565,9 +565,9 @@ TEST_CASE("TargetSourceBricks: bricks of start-enabled pool actors, never the mi
     CHECK(fr::TargetSourceBricks(pool, kMissionBrick) == std::vector<uint64_t> {0x33, kSceneBrick});
 }
 
-TEST_CASE("PlanTargetSwaps: listed movers from any brick but the mission brick, others from the pool's bricks") {
+TEST_CASE("PlanTargetSwaps: walkers from any brick but the mission brick, others from the pool's bricks") {
     const auto pool = Pool(8);
-    auto candidates = Candidates(6);        // every one a listed mover (Plan)
+    auto candidates = Candidates(6);        // every one a walker (Plan)
     candidates[1].brickRid = kMissionBrick; // a mission-brick actor (a dedicated target)
     candidates[2].brickRid = 0x1234;        // a brick no pool actor is in
     candidates[3].brickRid = 0;             // an unknown brick
@@ -585,7 +585,7 @@ TEST_CASE("PlanTargetSwaps: listed movers from any brick but the mission brick, 
         CHECK(candidates[swap.candidate].brickRid != 0);
     }
 
-    // No start-enabled pool actor outside the mission brick: only listed movers, from wherever they are.
+    // No start-enabled pool actor outside the mission brick: only walkers, from wherever they are.
     auto dedicated = pool;
 
     for (auto& entry : dedicated)
@@ -608,7 +608,7 @@ TEST_CASE("PlanTargetSwaps: listed movers from any brick but the mission brick, 
     CHECK(none.rejected.at(fr::CandidateReject::OtherBrick) == 6);
 }
 
-TEST_CASE("PlanTargetSwaps: in a brick no pool actor is in, only a listed mover the other rules let through") {
+TEST_CASE("PlanTargetSwaps: in a brick no pool actor is in, only a walker the other rules let through") {
     // A layer's own brick (the full Bad Boy's mission_caipirinha, The Entertainer's): the pool names none of its NPCs.
     constexpr uint64_t kLayerBrick = 0x5246;
     const auto pool = Pool(8);
@@ -807,7 +807,7 @@ TEST_CASE("KnownMovers reads the mover table") {
     CHECK_FALSE(fr::KnownMovers("assembly:/_pro/scenes/missions/ancestral/scene_ancestral_hot_bridge.entity"));
 }
 
-// --- target_pool_any_guard: guards without a table, listed movers from it, one share ---
+// --- target_pool_any_guard: guards without a table, walkers from it, one share ---
 
 namespace {
 

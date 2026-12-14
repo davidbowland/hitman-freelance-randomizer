@@ -792,10 +792,11 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     }
 
     // Excluded and stationary entries: swapped first (beyond the share if need
-    // be), only by movers and guards (about 1 swap in 10 takes a stationary
-    // guard, the rest walkers: kStanderSwapPercent). The excluded ones nothing replaces are
-    // dropped, however short the pool gets (never an actor twice: a duplicate
-    // breaks the target count); the stationary ones nothing replaces stay.
+    // be), only by walkers and guards (about 1 swap in 10 takes a stationary
+    // guard, the rest walkers: kStanderSwapPercent). The excluded ones nothing
+    // replaces are dropped, however short the pool gets (never an actor twice:
+    // a duplicate breaks the target count); the stationary ones nothing
+    // replaces stay.
     const fr::TargetPoolPlan s_Plan = fr::PlanTargetSwaps(p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share,
                                                           s_BrickRid, s_Walkers ? &*s_Walkers : nullptr, s_AnyGuard,
                                                           &s_Excluded, s_NoTrim.empty(), &s_ListedMovers);
@@ -973,7 +974,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // The plan in one line.
     LogTo(fr::LogTopic::Targets,
-          "target pool: plan: share {:.3f} of {} replaceable entries -> wanted {}; swaps: {} from movers and guards, "
+          "target pool: plan: share {:.3f} of {} replaceable entries -> wanted {}; swaps: {} from walkers and guards, "
           "{} of them beyond the share; {} excluded entries dropped (pool {} -> {})",
           s_Share, s_Plan.replaceable, s_Plan.wanted, s_Plan.swaps.size(), s_Plan.filled, s_Plan.excludedDropped,
           s_Entries.size(), s_Plan.length);

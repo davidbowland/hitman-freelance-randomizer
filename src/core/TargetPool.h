@@ -35,10 +35,9 @@ constexpr bool kDefaultTargetPoolAnyGuard = true;
 // Each swap's pick (ShuffleTargetOrder): this percent of swaps take the next
 // stationary guard (eligible only through target_pool_any_guard: any guard of
 // a pool brick, or a guard of another brick the mover table lists below the
-// good tier), the rest the next
-// walker (a good mover of the scene's mover table, guard or
-// civilian: fr::TargetPoolWalkers), while both last.
-// Per swap, however many of each there are.
+// good tier), the rest the next walker (a good mover of the scene's mover
+// table, guard or civilian: fr::TargetPoolWalkers), while both last. Per
+// swap, however many of each there are.
 constexpr uint64_t kStanderSwapPercent = 10;
 static_assert(kStanderSwapPercent > 0 && kStanderSwapPercent <= 100);
 
@@ -146,11 +145,11 @@ struct TargetOrder {
     std::vector<size_t> stationary; // slots of stationary NPCs (IsStationaryEntry) that are not excluded
     std::vector<size_t> other;      // every other replaceable slot
     std::vector<size_t> primary;    // eligible candidates (CandidateReject::None): walkers and stationary guards
-    // Of primary, the walkers (candidates in movers: the good movers), sorted
-    // ascending; the rest are stationary guards (through anyGuard: of a pool
-    // brick, or listed below the good tier in another brick). The draw reads it to split
-    // primary, never reorders it. Empty without a mover table: no walker is
-    // known.
+    // Of primary, the walkers (candidates in PlanTargetSwaps' walkers: the
+    // good movers), sorted ascending; the rest are stationary guards (through
+    // anyGuard: of a pool brick, or listed below the good tier in another
+    // brick). The draw reads it to split primary, never reorders it. Empty
+    // without a mover table: no walker is known.
     std::vector<size_t> walkers;
 
     bool operator==(const TargetOrder&) const = default;
@@ -232,16 +231,16 @@ struct TargetPoolPlan {
 // Sorts the candidates and slots into a TargetOrder and plans the swaps and
 // the trim. In TargetSourceBricks, a guard (kGuardActorKind) is eligible when
 // anyGuard is set, and any actor (guard or civilian) when its repository id
-// is in movers (the scene's walkers: the good movers of its mover table,
+// is in walkers (the scene's good movers of its mover table,
 // fr::TargetPoolWalkers in core/MoverTable.h; a plain MoverTier::Mover row is
-// not one); movers null (no table) leaves guards only (none without
-// anyGuard). A civilian there that
-// passes every other rule but is not in movers is rejected as Unlisted (with
-// a table only; NotAMover without one). In any other brick (never the mission
-// brick, never brick 0) an actor in movers is eligible as a walker, guard or
-// civilian, and, with anyGuard, a guard in listed (every actor the table
-// lists, at any tier; null: movers only) as a stander (moverBricks,
-// addedByTable, addedWalkers); without anyGuard only walkers join, from any brick:
+// not one); walkers null (no table) leaves guards only (none without
+// anyGuard). A civilian there that passes every other rule but is not in
+// walkers is rejected as Unlisted (with a table only; NotAMover without one).
+// In any other brick (never the mission brick, never brick 0) an actor in
+// walkers is eligible as a walker, guard or civilian, and, with anyGuard, a
+// guard in listed (every actor the table lists, at any tier; null: walkers
+// only) as a stander (moverBricks, addedByTable, addedWalkers); without
+// anyGuard only walkers join, from any brick:
 // the table vouches for those it recorded moving in this scene, not for the
 // rest of their brick (a story or other mission's brick a variant loads), so
 // an unlisted guard there stays out even with anyGuard, and so does a
@@ -260,7 +259,7 @@ struct TargetPoolPlan {
 // pool gets; without it they stay (excludedKept). Nothing else is dropped.
 TargetPoolPlan PlanTargetSwaps(int32_t seed, std::string_view scene, std::span<const PoolEntry> pool,
                                std::span<const TargetCandidate> candidates, double share, uint64_t missionBrickRid,
-                               const std::set<Guid>* movers, bool anyGuard = false,
+                               const std::set<Guid>* walkers, bool anyGuard = false,
                                const std::set<Guid>* excluded = nullptr, bool trim = true,
                                const std::set<Guid>* listed = nullptr);
 
@@ -271,15 +270,15 @@ using TargetOrderDraw = std::function<void(TargetOrder&)>;
 // ShuffleTargetOrder with its seed and scene).
 TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<const PoolEntry> pool,
                                        std::span<const TargetCandidate> candidates, double share,
-                                       uint64_t missionBrickRid, const std::set<Guid>* movers, bool anyGuard = false,
+                                       uint64_t missionBrickRid, const std::set<Guid>* walkers, bool anyGuard = false,
                                        const std::set<Guid>* excluded = nullptr, bool trim = true,
                                        const std::set<Guid>* listed = nullptr);
 
 // Whether a pool entry is stationary: a start-enabled scene NPC (not the
 // mission brick's dedicated targets, not an unknown brick) that is neither a
-// guard (with anyGuard) nor in movers (the scene's walkers). Never without a mover
-// table: without one a civilian is unknown, not stationary.
-bool IsStationaryEntry(const PoolEntry& entry, uint64_t missionBrickRid, const std::set<Guid>* movers, bool anyGuard);
+// guard (with anyGuard) nor in walkers (the scene's walkers). Never without a
+// mover table: without one a civilian is unknown, not stationary.
+bool IsStationaryEntry(const PoolEntry& entry, uint64_t missionBrickRid, const std::set<Guid>* walkers, bool anyGuard);
 
 // The pool after the plan: each swap puts candidateAt(swap.candidate) in its
 // slot, then the trim's moves are applied and the pool cut to plan.length.
