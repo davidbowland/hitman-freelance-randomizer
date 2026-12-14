@@ -2385,3 +2385,133 @@ TEST_CASE("TargetPoolWalkers on the recorded table: a mover who stops is not a w
     CHECK(asWalker.verdicts[0] == fr::CandidateReject::None);
     CHECK(asWalker.eligibleWalkers == 1);
 }
+
+namespace {
+
+constexpr uint64_t kStoryBrick = 0x55; // a brick no pool actor is in (a story or variant brick)
+
+// A candidate of kStoryBrick.
+fr::TargetCandidate StoryCandidate(uint64_t handle, int32_t kind) {
+    auto c = Candidate(handle, kind);
+    c.brickRid = kStoryBrick;
+    return c;
+}
+
+// A scene's mover table as the swap passes it: the walkers (good movers) and every listed actor.
+struct TableSets {
+    std::set<fr::Guid> walkers;
+    std::set<fr::Guid> listed;
+};
+
+// The rows given, plus every pool entry as a good mover (none stationary).
+TableSets TableOf(std::span<const fr::PoolEntry> pool, std::map<fr::Guid, fr::MoverTier> tiers) {
+    for (const auto& entry : pool)
+        tiers[*entry.repo] = fr::MoverTier::Good;
+
+    TableSets sets {fr::TargetPoolWalkers(tiers), {}};
+
+    for (const auto& [repo, tier] : tiers)
+        sets.listed.insert(repo);
+
+    return sets;
+}
+
+// The plan and its canonical order, as the draw received it.
+struct DrawnPlan {
+    fr::TargetPoolPlan plan;
+    fr::TargetOrder drawn;
+};
+
+DrawnPlan PlanWithTable(std::span<const fr::PoolEntry> pool, std::span<const fr::TargetCandidate> candidates,
+                        const TableSets& table, bool anyGuard) {
+    DrawnPlan out;
+    const fr::TargetOrderDraw keep = [&](fr::TargetOrder& order) { out.drawn = order; };
+    out.plan = fr::PlanTargetSwapsWithDraw(keep, pool, candidates, 0.25, kMissionBrick, &table.walkers, anyGuard,
+                                           nullptr, true, &table.listed);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("another brick: a guard the table lists as a plain mover is eligible as a stander") {
+    const auto pool = Pool(4);
+    // 0-2: good mover civilians of the pool's brick (walkers); 3: a plain mover guard of a story brick.
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002), Candidate(1003),
+                                              StoryCandidate(1004, kGuard)};
+    const TableSets table = TableOf(pool, {{Repo(1001), fr::MoverTier::Good},
+                                           {Repo(1002), fr::MoverTier::Good},
+                                           {Repo(1003), fr::MoverTier::Good},
+                                           {Repo(1004), fr::MoverTier::Mover}});
+
+    // Vouched for by the table, so eligible with any guard off too.
+    for (const bool anyGuard : {true, false}) {
+        CAPTURE(anyGuard);
+        const DrawnPlan got = PlanWithTable(pool, c, table, anyGuard);
+        CHECK(got.plan.verdicts[3] == fr::CandidateReject::None);
+        CHECK(got.plan.eligible == 4);
+        CHECK(got.plan.eligibleWalkers == 3);
+        CHECK(got.drawn.walkers == std::vector<size_t> {0, 1, 2});
+        CHECK(got.plan.moverBricks == std::vector<uint64_t> {kStoryBrick});
+        CHECK(got.plan.addedByTable == 1);
+        CHECK(got.plan.addedWalkers == 0);
+    }
+
+    // One swap per load: the guard is the first pick about 1 time in 10 (kStanderSwapPercent), not 1 in 4 as a
+    // walker would be. Over 4000 loads the share's sd is 0.0047, so (0.06, 0.14) is over 8 sd either side.
+    constexpr int32_t kSeeds = 4000;
+    size_t guardFirst = 0;
+
+    for (int32_t seed = 1; seed <= kSeeds; ++seed) {
+        const auto plan = fr::PlanTargetSwaps(seed, kScene, pool, c, 0.25, kMissionBrick, &table.walkers, true, nullptr,
+                                              true, &table.listed);
+        REQUIRE(plan.swaps.size() == 1);
+        guardFirst += plan.swaps[0].candidate == 3 ? 1 : 0;
+    }
+
+    const double share = static_cast<double>(guardFirst) / kSeeds;
+    CHECK(share > 0.06);
+    CHECK(share < 0.14);
+}
+
+TEST_CASE("another brick: a civilian the table lists as a plain mover is rejected") {
+    const auto pool = Pool(4);
+    const std::vector<fr::TargetCandidate> c {StoryCandidate(1001, kCivilian)};
+    const TableSets table = TableOf(pool, {{Repo(1001), fr::MoverTier::Mover}});
+
+    const DrawnPlan got = PlanWithTable(pool, c, table, true);
+    CHECK(got.plan.verdicts[0] == fr::CandidateReject::OtherBrick);
+    CHECK(got.plan.eligible == 0);
+    CHECK(got.plan.swaps.empty());
+    CHECK(got.plan.moverBricks.empty());
+    CHECK(got.plan.addedByTable == 0);
+}
+
+TEST_CASE("another brick: a guard the table lists as a good mover is a walker") {
+    const auto pool = Pool(4);
+    const std::vector<fr::TargetCandidate> c {StoryCandidate(1001, kGuard)};
+    const TableSets table = TableOf(pool, {{Repo(1001), fr::MoverTier::Good}});
+
+    const DrawnPlan got = PlanWithTable(pool, c, table, true);
+    CHECK(got.plan.verdicts[0] == fr::CandidateReject::None);
+    CHECK(got.plan.eligibleWalkers == 1);
+    CHECK(got.drawn.walkers == std::vector<size_t> {0});
+    CHECK(got.plan.addedByTable == 1);
+    CHECK(got.plan.addedWalkers == 1);
+    REQUIRE(got.plan.swaps.size() == 1);
+    CHECK(got.plan.swaps[0].candidate == 0);
+}
+
+TEST_CASE("another brick: a guard the table does not list is rejected, even with any guard") {
+    const auto pool = Pool(4);
+    // 0: unlisted guard of a story brick; 1: an unlisted guard of the pool's brick, who any guard lets in.
+    const std::vector<fr::TargetCandidate> c {StoryCandidate(1001, kGuard), Candidate(1002, kGuard)};
+    const TableSets table = TableOf(pool, {});
+
+    const DrawnPlan got = PlanWithTable(pool, c, table, true);
+    CHECK(got.plan.verdicts[0] == fr::CandidateReject::OtherBrick);
+    CHECK(got.plan.verdicts[1] == fr::CandidateReject::None);
+    CHECK(got.plan.moverBricks.empty());
+    CHECK(got.plan.addedByTable == 0);
+    REQUIRE(got.plan.swaps.size() == 1);
+    CHECK(got.plan.swaps[0].candidate == 1);
+}

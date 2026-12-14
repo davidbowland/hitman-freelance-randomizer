@@ -65,7 +65,8 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
 // good movers only, which include everyone taken down in a recording. A
 // MoverTier::Mover row is not a walker: the pool treats that civilian as
 // standing still (never a candidate; swapped out first when in the pool) and
-// that guard as a stationary guard.
+// that guard as a stationary guard (eligible from any brick but the mission
+// brick, as the table vouches for it).
 std::set<Guid> TargetPoolWalkers(const std::map<Guid, MoverTier>& movers);
 
 // Whose rows the target pool uses in a scene loaded with loadedVariants

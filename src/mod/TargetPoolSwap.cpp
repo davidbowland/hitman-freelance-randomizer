@@ -396,11 +396,19 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     // guests in groups); guards need no table with target_pool_any_guard.
     // Only the good movers walk (fr::TargetPoolWalkers): a MoverTier::Mover row
     // may walk somewhere early and then stand all mission, so its civilian
-    // never joins the pool and its guard is a stationary guard. None without
-    // swaps: no candidate, no stationary entry.
+    // never joins the pool and its guard is a stationary guard (in another
+    // brick too: the table vouches for it at either tier, s_ListedMovers).
+    // None without swaps: no candidate, no stationary entry.
     const auto s_MoverTiers = p_Swaps ? fr::SceneMovers(s_TableScene, s_Choice.variant) : std::nullopt;
     const std::optional<std::set<fr::Guid>> s_Walkers =
         s_MoverTiers ? std::optional<std::set<fr::Guid>>(fr::TargetPoolWalkers(*s_MoverTiers)) : std::nullopt;
+    std::set<fr::Guid> s_ListedMovers;
+
+    if (s_MoverTiers) {
+        for (const auto& [s_Repo, s_Tier] : *s_MoverTiers)
+            s_ListedMovers.insert(s_Repo);
+    }
+
     const std::string s_Listed =
         s_MoverTiers ? fmt::format("{} movers listed", s_MoverTiers->size()) : std::string("none recorded yet");
 
@@ -788,9 +796,9 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     // guard, the rest walkers: kStanderSwapPercent). The excluded ones nothing replaces are
     // dropped, however short the pool gets (never an actor twice: a duplicate
     // breaks the target count); the stationary ones nothing replaces stay.
-    const fr::TargetPoolPlan s_Plan =
-        fr::PlanTargetSwaps(p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share, s_BrickRid,
-                            s_Walkers ? &*s_Walkers : nullptr, s_AnyGuard, &s_Excluded, s_NoTrim.empty());
+    const fr::TargetPoolPlan s_Plan = fr::PlanTargetSwaps(p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share,
+                                                          s_BrickRid, s_Walkers ? &*s_Walkers : nullptr, s_AnyGuard,
+                                                          &s_Excluded, s_NoTrim.empty(), &s_ListedMovers);
 
     // The pool as read, every entry vanilla (what the target watch names until the write below marks its swaps).
     m_Book.Begin(s_BrickRid);
@@ -904,24 +912,18 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
               "brick): {}",
               s_Text.empty() ? std::string("none") : s_Text, s_Sources.empty() ? std::string("none") : s_Sources);
 
-        // The mover table's reach beyond those bricks: its listed movers anywhere else (not the mission brick).
-        size_t s_AddedGuards = 0;
-
-        for (size_t i = 0; i < s_Candidates.size(); ++i) {
-            if (s_Plan.verdicts[i] == fr::CandidateReject::None && s_Candidates[i].kind == fr::kGuardActorKind &&
-                !std::binary_search(s_Plan.sourceBricks.begin(), s_Plan.sourceBricks.end(), s_Candidates[i].brickRid))
-                ++s_AddedGuards;
-        }
-
+        // The mover table's reach beyond those bricks (not the mission brick): its walkers, guards or civilians,
+        // and the guards it lists below the good tier, who stand.
+        const size_t s_AddedStanders = s_Plan.addedByTable - s_Plan.addedWalkers;
         std::string s_MoverBricks;
 
         for (const uint64_t s_Brick : s_Plan.moverBricks)
             s_MoverBricks += fmt::format("{}{:016X}", s_MoverBricks.empty() ? "" : ", ", s_Brick);
 
         LogTo(fr::LogTopic::Targets,
-              "target pool: mover table beyond the candidate bricks: {} eligible listed movers added ({} guards, {} "
-              "others) from {} more bricks{}{}",
-              s_Plan.addedByTable, s_AddedGuards, s_Plan.addedByTable - s_AddedGuards, s_Plan.moverBricks.size(),
+              "target pool: mover table beyond the candidate bricks: {} added: {} walkers, {} standing guards, from {} "
+              "more bricks{}{}",
+              s_Plan.addedByTable, s_Plan.addedWalkers, s_AddedStanders, s_Plan.moverBricks.size(),
               s_MoverBricks.empty() ? "" : ": ", s_MoverBricks);
     }
 
