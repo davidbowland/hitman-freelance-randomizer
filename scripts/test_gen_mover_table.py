@@ -116,6 +116,15 @@ def actor_line(repo, name="Walker", moving=True):
                    f"samples (0%); repo {repo}")
 
 
+def stats_line(repo, motion, samples, traveled, diagonal, cells, late, name="Walker"):
+    """One per-actor census line with the given figures; late None: an older recorder's line without it."""
+    late_text = "" if late is None else f", late travelled {late:.1f} m"
+    return stamped(f'roles census: "{name}" 35503eb8cb258912 [eAT_Civilian] outfit '
+                   f"6e84215c-28b7-44b2-9d15-83e9be490965 brick 0077E0D59EFFE1AD {motion}: {samples} samples from 0 s "
+                   f"(0 skipped as dirty), travelled {traveled:.1f} m, max displacement {diagonal:.1f} m, diagonal "
+                   f"{diagonal:.1f} m, {cells} cells{late_text}, moving 0 of 36 behaviour samples (0%); repo {repo}")
+
+
 def later_census(scene, when, *actors):
     """A census after the probe line: when is its label, actors its per-actor lines."""
     return [stamped(f"roles census begin ({when}): {scene} (mild mission)"), *actors,
@@ -399,7 +408,7 @@ class GenMoverTableTest(unittest.TestCase):
                                                      BINGO_BRICK)
                              + census(BINGO, NORMAL_REPO))
         table, err = self.run_gen(log)
-        self.assertIn(f"// scene: {BINGO}\n// 1 good movers, 0 other movers; 2 complete recording(s)", table)
+        self.assertIn(f"// scene: {BINGO}\n// 1 good movers, 0 movers, 0 stoppers; 2 complete recording(s)", table)
         self.assertIn(f'{{"{BINGO}", "{NORMAL_REPO}", MoverTier::Good}},', table)
         self.assertNotIn("(variant", table)
         self.assertIn("lighting only", err)
@@ -506,7 +515,7 @@ class GenMoverTableTest(unittest.TestCase):
         table, err = self.run_gen(self.write_log("FreelancerRandomizer-27.log", lines))
         self.assertIn(f'{{"{BERLIN}", "{DROP_REPO}", MoverTier::Good}}, // "L\'jaaz Latif"', table)
         self.assertIn("taken down at 54.6 s (pacified)", table)
-        self.assertIn("// 2 good movers, 0 other movers", table)
+        self.assertIn("// 2 good movers, 0 movers, 0 stoppers", table)
         self.assertIn("taken down, so good movers: L'jaaz Latif (not a mover)", err)
         # The walker was not taken down: no mark on his row.
         normal = next(line for line in table.splitlines() if NORMAL_REPO in line)
@@ -616,8 +625,87 @@ class GenMoverTableTest(unittest.TestCase):
         self.assertNotIn(OLD_ROW, table)  # rebuilt
         self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
         self.assertTrue(table.rstrip("\n").endswith(hand))  # kept, at the block's end
-        self.assertIn("// 1 good movers, 0 other movers; 1 complete recording(s)", table)
+        self.assertIn("// 1 good movers, 0 movers, 0 stoppers; 1 complete recording(s)", table)
         self.assertIn("kept rows added by hand: Late Walker", err)
+
+    def tier_of_loads(self, name, *loads):
+        """The tier of NORMAL_REPO's row (None: not listed) after one load per (census label, actor line)."""
+        lines = []
+        for when, actor in loads:
+            lines += load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1] + later_census(BERLIN, when, actor)
+        table, _ = self.run_gen(self.write_log(name, lines))
+        row = next((line for line in table.splitlines() if f'"{NORMAL_REPO}"' in line), None)
+        return gen.ROW.match(row)["tier"] if row else None
+
+    def test_tight_loop_patroller_is_a_mover(self):
+        # A guard pacing a loop 8 m across (Colorado's Mario Jarosz): stationary by the census's 10 m diagonal, but
+        # still walking at the end of every census.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-50.log",
+            ("complete", stats_line(NORMAL_REPO, "stationary", 37, 49.8, 8.2, 4, 16.6)),
+            ("whole mission, 540 s", stats_line(NORMAL_REPO, "stationary", 109, 157.4, 8.2, 6, 57.5)))
+        self.assertEqual(tier, "Mover")
+
+    def test_walk_then_park_is_a_stopper(self):
+        # Walks 50 m across the map early, then stands (Paris's Bruce Idle): moved, but not still moving.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-51.log",
+            ("complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)),
+            ("whole mission, 600 s", stats_line(NORMAL_REPO, "mover", 120, 54.2, 50.5, 10, 0.0)))
+        self.assertEqual(tier, "Stopper")
+
+    def test_stationary_actor_who_stops_is_not_listed(self):
+        tier = self.tier_of_loads("FreelancerRandomizer-52.log",
+                                  ("complete", stats_line(NORMAL_REPO, "stationary", 37, 4.0, 3.0, 2, 1.0)))
+        self.assertIsNone(tier)
+
+    def test_takedown_with_no_late_movement_is_still_good(self):
+        lines = (load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1] + [npc_down(NORMAL_REPO, "pacified", 70.0)]
+                 + later_census(BERLIN, "complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)))
+        table, _ = self.run_gen(self.write_log("FreelancerRandomizer-53.log", lines))
+        self.assertIn(f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}},', table)
+
+    def test_mover_late_bar_is_5_m_in_3_minutes_and_10_m_over_the_whole_mission(self):
+        def tier(n, when, late):
+            return self.tier_of_loads(f"FreelancerRandomizer-{n}.log",
+                                      (when, stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, late)))
+        self.assertEqual(tier(54, "complete", 6.0), "Mover")
+        self.assertEqual(tier(55, "complete", 4.0), "Stopper")
+        self.assertEqual(tier(56, "whole mission, 600 s", 6.0), "Stopper")
+        self.assertEqual(tier(57, "whole mission, 600 s", 10.0), "Mover")
+
+    def test_census_with_too_few_samples_is_skipped(self):
+        # The actor appeared just before one census ended: 2 samples say nothing; the other census decides.
+        tier = self.tier_of_loads(
+            "FreelancerRandomizer-58.log",
+            ("complete", stats_line(NORMAL_REPO, "too few samples", 2, 0.4, 0.3, 1, 0.0)),
+            ("complete", stats_line(NORMAL_REPO, "stationary", 37, 49.8, 8.2, 4, 16.6)))
+        self.assertEqual(tier, "Mover")
+        # Too few samples in every census: not listed.
+        tier = self.tier_of_loads("FreelancerRandomizer-59.log",
+                                  ("complete", stats_line(NORMAL_REPO, "too few samples", 2, 0.4, 0.3, 1, 0.0)))
+        self.assertIsNone(tier)
+
+    def test_census_line_without_late_lets_the_others_decide(self):
+        # An older recorder logged no late traveled: that census alone cannot make a Mover.
+        old = stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, None)
+        self.assertEqual(self.tier_of_loads("FreelancerRandomizer-61.log", ("complete", old)), "Stopper")
+        tier = self.tier_of_loads("FreelancerRandomizer-62.log", ("complete", old),
+                                  ("complete", stats_line(NORMAL_REPO, "mover", 37, 30.0, 12.0, 4, 8.0)))
+        self.assertEqual(tier, "Mover")
+
+    def test_hand_row_stands_over_a_lower_generated_row(self):
+        hand = (f'{{"{BERLIN}", "{NORMAL_REPO}", MoverTier::Good}}, // "Late Walker" [eAT_Civilian]: added by hand; '
+                "starts walking after the cutscene")
+        with open(self.table, "w", encoding="utf-8") as f:
+            f.write(f"// header\n\n// scene: {BERLIN}\n// 1 good movers, 0 other movers; old census\n{hand}\n")
+        lines = (load(BERLIN) + census(BERLIN, DROP_REPO)
+                 + load(BERLIN) + census(BERLIN, NORMAL_REPO)[:1]
+                 + later_census(BERLIN, "complete", stats_line(NORMAL_REPO, "mover", 37, 54.1, 50.6, 10, 0.0)))
+        table, _ = self.run_gen(self.write_log("FreelancerRandomizer-63.log", lines))
+        rows = [line for line in table.splitlines() if f'"{NORMAL_REPO}"' in line]
+        self.assertEqual(rows, [hand])
+        self.assertIn("// 1 good movers, 0 movers, 0 stoppers; 2 complete recording(s)", table)
 
     def test_header_names_the_generator_and_the_setting(self):
         table, _ = self.run_gen(self.write_log("FreelancerRandomizer-44.log", load(BERLIN) + census(BERLIN,

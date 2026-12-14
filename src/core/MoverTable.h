@@ -4,15 +4,17 @@
 // scripts/gen-mover-table.py from NPC movement recorded in game with "Record NPC
 // movement", probe_roles, src/mod/RolesProbe.h): for each Freelancer mild mission scene
 // recorded so far, the repository ids of the actors that moved in every
-// recording of the scene, each with a tier: MoverTier::Good for those that
-// moved enough to make a target worth hunting ("good movers"),
-// MoverTier::Mover for the rest. The target
-// pool shuffle counts only the good movers as walkers (TargetPoolWalkers): a
-// MoverTier::Mover row may walk somewhere early and then stand all mission, so
-// it counts as standing still there. It swaps in the walkers and, with
-// target_pool_any_guard, any guard of the pool's bricks and the guards the
-// table lists from other bricks (as standers, fr::PlanTargetSwaps); a scene
-// without a table gets guards only. Stationary actors are never listed (party guests standing in groups).
+// recording of the scene, each with a tier that says how it moves:
+// MoverTier::Good for those that moved enough to make a target worth hunting
+// ("good movers"), MoverTier::Mover for those that keep moving all mission in
+// a smaller area (a guard pacing a loop), MoverTier::Stopper for those that
+// walk somewhere and then stand. The target pool shuffle counts the good
+// movers and the movers as walkers (TargetPoolWalkers), drawing the good
+// movers first; a stopper stands there, like an actor the table does not
+// list. It swaps in the walkers and, with target_pool_any_guard, any guard of
+// the pool's bricks and the stopper guards the table lists from other bricks
+// (as standers, fr::PlanTargetSwaps); a scene without a table gets guards
+// only. Stationary actors are never listed (party guests standing in groups).
 //
 // A map variant (VariantOption, Variants.h) brings its own crowd, so its
 // recordings build rows of their own, tagged with the option's name (The Drop:
@@ -44,11 +46,15 @@ namespace fr {
 
 // A row's tier; higher is stricter.
 enum class MoverTier : uint8_t {
-    Mover = 1, // moved in every recording of the scene
-    Good = 2,  // and moved far enough to be worth hunting in every one
+    Stopper = 0, // moved in every recording of the scene, then stood
+    Mover = 1,   // kept moving all mission in every recording, however small its area
+    Good = 2,    // moved far enough to be worth hunting in every recording (or was taken down in one)
 };
 
-const char* MoverTierName(MoverTier tier);
+// How the target pool treats an actor of that tier, for its logs: "table good
+// mover: walker", "table mover: walker", "table stopper: stands", and "stands"
+// for an actor the table does not list (no tier).
+const char* TargetPoolTierTag(std::optional<MoverTier> tier);
 
 // The scene's listed movers with their tiers (scene path compared without
 // case) for a map variant (VariantOption::name, exactly; empty: the normal
@@ -63,13 +69,19 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
                                           std::string_view variant = {});
 
 // The target pool's walkers among a scene's listed movers (SceneMovers): the
-// good movers only, which include everyone taken down in a recording. A
-// MoverTier::Mover row is not a walker: the pool treats that civilian as
+// good movers (everyone taken down in a recording among them) and the movers,
+// split by tier: the draw takes the good movers first (fr::PlanTargetSwaps).
+// A MoverTier::Stopper row is not a walker: the pool treats that civilian as
 // standing still (never a candidate; swapped out first when in the pool) and
 // that guard as a stationary guard, eligible only with target_pool_any_guard:
 // pool bricks take any guard, other bricks (never the mission brick) the
 // guards the table lists (fr::PlanTargetSwaps).
-std::set<Guid> TargetPoolWalkers(const std::map<Guid, MoverTier>& movers);
+struct TargetPoolWalkerSets {
+    std::set<Guid> all;  // the Good and Mover rows
+    std::set<Guid> good; // of those, the Good rows
+};
+
+TargetPoolWalkerSets TargetPoolWalkers(const std::map<Guid, MoverTier>& movers);
 
 // Whose rows the target pool uses in a scene loaded with loadedVariants
 // (option names, most specific first: fr::LoadedVariants): the first loaded

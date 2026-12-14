@@ -47,12 +47,16 @@ const std::map<TableKey, std::map<Guid, MoverTier>>& Table() {
 
 } // namespace
 
-const char* MoverTierName(MoverTier tier) {
-    switch (tier) {
-        case MoverTier::Mover: return "mover";
-        case MoverTier::Good: return "good mover";
+const char* TargetPoolTierTag(std::optional<MoverTier> tier) {
+    if (!tier)
+        return "stands";
+
+    switch (*tier) {
+        case MoverTier::Stopper: return "table stopper: stands";
+        case MoverTier::Mover: return "table mover: walker";
+        case MoverTier::Good: return "table good mover: walker";
     }
-    return "unknown";
+    return "stands";
 }
 
 std::optional<std::map<Guid, MoverTier>> SceneMovers(std::string_view scene, std::string_view variant) {
@@ -81,12 +85,17 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
     return out;
 }
 
-std::set<Guid> TargetPoolWalkers(const std::map<Guid, MoverTier>& movers) {
-    std::set<Guid> out;
+TargetPoolWalkerSets TargetPoolWalkers(const std::map<Guid, MoverTier>& movers) {
+    TargetPoolWalkerSets out;
 
     for (const auto& [repo, tier] : movers) {
+        if (tier == MoverTier::Stopper)
+            continue;
+
+        out.all.insert(repo);
+
         if (tier == MoverTier::Good)
-            out.insert(repo);
+            out.good.insert(repo);
     }
 
     return out;

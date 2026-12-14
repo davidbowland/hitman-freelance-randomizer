@@ -19,16 +19,31 @@ its longest usable census counts: the whole mission's when the log has one (an
 actor that started walking late, after a cutscene, counts as a mover there),
 else the 3-minute one; the same load read from two logs (a .prev.log copy, a
 trimmed log) counts once, with the longer census. Lists, per scene, the
-repository ids of the actors that the census classified as movers in every
-census of that scene that sampled them, each with a tier:
+repository ids of the actors that moved in every census of that scene that
+sampled them, each with a tier that says how it moves (not how far it
+ranges):
 - MoverTier::Good: passes the good-mover bar in every such census. The bar
   matches fr::IsGoodMover (src/core/RolesProbe.h): diagonal >= 15 m, traveled
   >= 60 m and >= 1.5 x diagonal, cells >= 8, and (when the census line has it)
   late traveled >= 10 m in the last third of the samples.
-- MoverTier::Mover: only the census's own mover bar (fr::ClassifyMotion:
-  diagonal >= 10 m, cells >= 3) in every such census.
-Actors the census called stationary (or too few samples) in any census are not
-listed: they are the real-crowd risk (party guests standing in groups).
+- MoverTier::Mover: not Good, but keeps moving all mission, however small its
+  area: in every census with at least MIN_SAMPLES samples (fewer are skipped),
+  late traveled >= 10 m in a whole-mission census or >= 5 m in a 3-minute
+  ("complete") one. This holds even when the census called it stationary for a
+  diagonal under 10 m: a guard pacing a tight loop is a mover. A census line
+  without a late traveled figure (an older recorder's) cannot show that: the
+  censuses with one decide (at least one must have it), and in the line
+  without it the actor must pass the census's mover bar.
+- MoverTier::Stopper: not Good and not a Mover, but passed the census's own
+  mover bar (fr::ClassifyMotion: diagonal >= 10 m, cells >= 3) in every census
+  with at least MIN_SAMPLES samples: it walks somewhere and parks. The mod
+  treats it as standing still, like an unlisted actor; it is listed so that
+  the logs can name it and a guard of it can stand in from another brick.
+  "Every" rather than "any" census: an actor that moved in one recording only
+  (an alarm, 47's chaos) is no more listed than before the tiers split.
+Anyone else is not listed: actors the census called stationary in some
+census and who do not keep moving are the real-crowd risk (party guests
+standing in groups).
 
 Taken down: anybody knocked out or killed during a recording is a valid target
 whatever the census measured (the census stops counting an actor's positions
@@ -84,8 +99,9 @@ Tables (scene and variant) the given logs have a complete census for are rebuilt
 from those logs; every other table already in the file is kept as it is, so new
 logs only add. A showdown-built block is rebuilt whenever its showdown logs are
 given. A rebuilt block keeps the rows its old version marked "added by hand" (in
-the row's comment) that the new censuses do not list, at its end: an actor the
-census cannot judge, such as one that only starts walking after a cutscene.
+the row's comment) that the new censuses do not list at the same tier or a
+higher one, at its end (replacing a lower generated row): an actor the census
+cannot judge, such as one that only starts walking after a cutscene.
 The block's counts line counts the generated rows only.
 """
 import argparse
@@ -101,6 +117,10 @@ MIN_CELLS = 8
 MIN_WALK_RATIO = 1.5
 MIN_LATE_TRAVELED = 10.0
 MIN_SAMPLES = 3
+# MoverTier::Mover: late traveled in the last third of the samples, by census (a whole-mission census's last third is
+# longer than the 3-minute one's 60 s).
+MOVER_MIN_LATE_WHOLE = 10.0
+MOVER_MIN_LATE_COMPLETE = 5.0
 SUSPICIOUS_ACTORS = 50
 
 REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -137,9 +157,9 @@ LANDSLIDE = re.compile(r"/coastaltown/_scene_mamba\.entity$")
 LANDSLIDE_SWAP = re.compile(STAMP + r"landslide: full version: scene now \S+/_scene_mamba\.entity; bricks \[\S+/fr_mission_mild_landslide\.brick\]")
 LANDSLIDE_MISSION_BRICK = "00F48FAD6DC84140"
 
-ROW = re.compile(r'^\s*\{"(?P<scene>[^"]+)", "(?P<repo>[^"]+)"(?:, MoverTier::(?P<tier>Good|Mover))?'
+ROW = re.compile(r'^\s*\{"(?P<scene>[^"]+)", "(?P<repo>[^"]+)"(?:, MoverTier::(?P<tier>Good|Mover|Stopper))?'
                  r'(?:, "(?P<variant>[^"]*)")?\},')
-TIERS = ("Good", "Mover")
+TIERS = ("Good", "Mover", "Stopper")
 # A showdown scene and the mild scene of the same map (src/core/Variants.cpp pairs them: the same options).
 HOT = re.compile(r"(?P<head>/scene_[^/]+)_hot_(?P<tail>[^/]+\.entity)$")
 # Marks a variant block built from a showdown census (its comment line), so that a real mild census replaces it.
@@ -455,6 +475,8 @@ def all_censuses(path, src):
                     load = None  # a load's first census: it starts the load (older logs may lack the probe line)
                 if scene and seconds is not None and not suspicious and actors:
                     load = load or m["stamp"]
+                    for a in actors:
+                        a["whole"] = m["when"] != "complete"
                     tagged, lighting = variant, None
                     if variant and applied and src.lighting_only(applied[1]):
                         tagged, lighting = "", variant
@@ -481,12 +503,28 @@ def good(actor):
             and trav >= MIN_WALK_RATIO * diag and int(actor["cells"]) >= MIN_CELLS and late_ok)
 
 
+def keeps_moving(actor):
+    """Still walking at the end of the census: late traveled at the Mover bar of its census's length."""
+    bar = MOVER_MIN_LATE_WHOLE if actor.get("whole") else MOVER_MIN_LATE_COMPLETE
+    return float(actor["late"]) >= bar
+
+
 def tier_of(seen):
-    """The row's tier over every census of the actor, or None when some census did not call it a mover."""
+    """The row's tier over every census of the actor (Good, Mover or Stopper), or None when it is not listed. Good
+    needs the bar in every census; Mover and Stopper skip the censuses with fewer than MIN_SAMPLES samples. A census
+    line without late traveled (an older recorder's) cannot show that the actor kept moving: the other censuses
+    decide, at least one must have it, and the actor must pass the census's mover bar in the line without it."""
     if all(good(a) for a in seen):
         return "Good"
-    if all(a["motion"] == "mover" for a in seen):
+    counted = [a for a in seen if int(a["samples"]) >= MIN_SAMPLES]
+    if not counted:
+        return None
+    with_late = [a for a in counted if a["late"] is not None]
+    if (with_late and all(keeps_moving(a) for a in with_late)
+            and all(a["motion"] == "mover" for a in counted if a["late"] is None)):
         return "Mover"
+    if all(a["motion"] == "mover" for a in counted):
+        return "Stopper"
     return None
 
 
@@ -496,6 +534,11 @@ def c_string(text):
 
 def comment_text(text):
     return "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in text)
+
+
+def counts_text(counts):
+    """A block's counts: "3 good movers, 2 movers, 1 stoppers"."""
+    return f"{counts['Good']} good movers, {counts['Mover']} movers, {counts['Stopper']} stoppers"
 
 
 def table_name(scene, variant):
@@ -542,13 +585,13 @@ def build_scene(src, scene, variant, runs, only=None):
             promoted.append(f"{seen[0]['name']} ({tier.lower() if tier else 'not a mover'})")
             tier = "Good"
         rows.append((seen[0]["name"], repo, tier, seen))
-    # Good movers first, then the plain movers; by name within a tier.
+    # Good movers first, then the movers, then the stoppers; by name within a tier.
     rows.sort(key=lambda r: (TIERS.index(r[2]), r[0].lower(), r[1]))
     counts = {t: sum(1 for r in rows if r[2] == t) for t in TIERS}
 
     out = [] if only is not None else [
         f"// scene: {table_name(scene, variant)}",
-        f"// {counts['Good']} good movers, {counts['Mover']} other movers; {len(runs)} complete recording(s) of "
+        f"// {counts_text(counts)}; {len(runs)} complete recording(s) of "
         f"{'/'.join(map(str, actor_counts))} actors"]
     for name, repo, tier, seen in rows:
         first = seen[0]
@@ -596,11 +639,11 @@ def build_showdown_variant(src, scene, variant, normal, runs):
             continue
         rows.append((m["tier"], row_name(line), m["repo"], line))
         names.append(f"{row_name(line)} ({m['tier']})")
-    # Good movers first, then the plain movers; by name within a tier (as build_scene).
+    # Good movers first, then the movers, then the stoppers; by name within a tier (as build_scene).
     rows.sort(key=lambda r: (TIERS.index(r[0]), r[1].lower(), r[2]))
     counts = {t: sum(1 for r in rows if r[0] == t) for t in TIERS}
     out = [f"// scene: {table_name(scene, variant)}",
-           f"// {counts['Good']} good movers, {counts['Mover']} other movers; {SHOWDOWN_MARK}: the normal map's "
+           f"// {counts_text(counts)}; {SHOWDOWN_MARK}: the normal map's "
            f"{normal_count} rows plus {len(names)} movers on the variant's bricks "
            f"({', '.join(sorted(bricks)) or 'none logged'}) in {len(runs)} showdown recording(s) of "
            f"{'/'.join(str(len(r[2])) for r in runs)} actors"]
@@ -636,10 +679,20 @@ def kept_blocks(table_path):
 
 def with_hand_rows(new, old):
     """The rebuilt block new with the rows of the old block whose comment says "added by hand" (an actor the census
-    cannot judge, say one that only starts walking after a cutscene) and that new does not list, appended at the
-    end as they were. Returns (block, the hand rows' names)."""
-    have = {m["repo"] for m in map(ROW.match, new) if m}
-    hand = [line for line in old or [] if HAND_MARK in line and (m := ROW.match(line)) and m["repo"] not in have]
+    cannot judge, say one that only starts walking after a cutscene) appended at the end as they were, unless new
+    lists that actor at the same tier or a higher one (a hand row replaces a lower generated row; the counts line,
+    of the generated rows, is redone). Returns (block, the hand rows' names)."""
+    tiers = {m["repo"]: m["tier"] for m in map(ROW.match, new) if m}
+    hand = [line for line in old or [] if HAND_MARK in line and (m := ROW.match(line)) and (
+        m["repo"] not in tiers or TIERS.index(m["tier"] or "Good") < TIERS.index(tiers[m["repo"]] or "Good"))]
+    replaced = {ROW.match(line)["repo"] for line in hand} & set(tiers)
+    if replaced:
+        new = [line for line in new if not ((m := ROW.match(line)) and m["repo"] in replaced)]
+        counts = {t: 0 for t in TIERS}
+        for m in filter(None, map(ROW.match, new)):
+            counts[m["tier"] or "Good"] += 1
+        new = [re.sub(r"^// \d+ good movers, \d+ movers, \d+ stoppers", f"// {counts_text(counts)}", line)
+               if i == 1 else line for i, line in enumerate(new)]
     return new + hand, [row_name(line) or ROW.match(line)["repo"] for line in hand]
 
 
@@ -655,9 +708,10 @@ def keep_longer(seconds_of, key, seconds):
 HEADER_LINES = [
     "// Generated by scripts/gen-mover-table.py from NPC movement recordings (the setting",
     "// \"Record NPC movement (for mapping new variants)\", probe_roles); rerun it with new logs to add scenes and variants.",
-    "// Rows: {lower-case scene path, repository id, tier[, map variant]}: an actor that moved in every recording of",
-    "// the scene; MoverTier::Good when it also moved far enough to be worth hunting in every one of them (or was",
-    "// taken down, knocked out or killed while the scene loaded: always a valid target).",
+    "// Rows: {lower-case scene path, repository id, tier[, map variant]}, by how the actor moved in every recording of",
+    "// the scene: MoverTier::Good when it moved far enough to be worth hunting in every one of them (or was taken",
+    "// down, knocked out or killed while the scene loaded: always a valid target); MoverTier::Mover when it kept",
+    "// moving all mission, however small its area; MoverTier::Stopper when it walked somewhere and then stood.",
 ]
 
 
@@ -730,7 +784,7 @@ def main(argv=None):
         block, counts, promoted = build_scene(src, *key, list(runs.values()))
         verb = "rebuilt" if key in blocks else "added"
         blocks[key], hand = with_hand_rows(block, blocks.get(key))
-        print(f"{verb} {table_name(*key)}: {counts['Good']} good movers, {counts['Mover']} other movers from "
+        print(f"{verb} {table_name(*key)}: {counts_text(counts)} from "
               f"{len(runs)} census(es); taken down, so good movers: {', '.join(promoted) or 'none'}; kept rows "
               f"added by hand: {', '.join(hand) or 'none'}", file=sys.stderr)
 
@@ -753,8 +807,7 @@ def main(argv=None):
         blocks[key], hand = with_hand_rows(block, blocks.get(key))
         if hand:
             print(f"  {table_name(*key)}: kept rows added by hand: {', '.join(hand)}", file=sys.stderr)
-        print(f"{verb} {table_name(*key)} from {len(runs)} showdown census(es): {counts['Good']} good movers, "
-              f"{counts['Mover']} other movers (the mild scene's normal rows plus the movers on the variant's bricks: "
+        print(f"{verb} {table_name(*key)} from {len(runs)} showdown census(es): {counts_text(counts)} (the mild scene's normal rows plus the movers on the variant's bricks: "
               f"{', '.join(names) or 'none'}; taken down, so good movers: {', '.join(promoted) or 'none'})",
               file=sys.stderr)
 

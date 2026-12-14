@@ -7,16 +7,16 @@
 // replaces one seeded share of the target pool (drawn per mission load from
 // the scene seed, between target_pool_swap_min and _max) with other
 // always-present scene actors, drawn at random from these: the walkers, the
-// actors the scene's mover table (core/MoverTable.h) lists as good movers
-// (fr::TargetPoolWalkers; a plain MoverTier::Mover row counts as standing
+// actors the scene's mover table (core/MoverTable.h) lists as good movers or
+// movers (fr::TargetPoolWalkers; a MoverTier::Stopper row counts as standing
 // still), guards or civilians, and (target_pool_any_guard) any guard; any slot
 // may take any of them. About 1 swap in 10 (fr::kStanderSwapPercent) takes a
-// guard who is not a walker (stationary) and the rest take walkers, while both
-// last. A scene without a table gets guards only. Walkers come from any
+// guard who is not a walker (stationary) and the rest take walkers, the good
+// movers before the movers, while both last. A scene without a table gets guards only. Walkers come from any
 // loaded brick but the mission brick. Other guards join only with
 // target_pool_any_guard: the bricks of the pool's start-enabled actors give
-// any guard, other bricks (never the mission brick) the guards the table
-// lists (who stand).
+// any guard, other bricks (never the mission brick) the stopper guards the
+// table lists (who stand).
 // The write target is the ZVsTargetPicker in the mission brick (the
 // C++ entity that picks, m_aActors at 0x2A8), cross-checked against the
 // Helper_Evergreen_Spawn_Targets template's m_aActors (written too when it is

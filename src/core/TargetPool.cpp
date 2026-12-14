@@ -91,18 +91,25 @@ void ShuffleTargetOrder(int32_t seed, std::string_view scene, TargetOrder& order
     Shuffle(order.stationary, state);
     Shuffle(order.other, state);
 
-    // primary last: split into walkers and standers (stationary guards), each in its own seeded
-    // order, then merged by one roll per pick while both last.
+    // primary last: split into good walkers, other walkers and standers (stationary guards), each in its own seeded
+    // order; the walkers line up good ones first, then merge with the standers by one roll per pick while both last.
     std::vector<size_t> walkers;
+    std::vector<size_t> others;
     std::vector<size_t> standers;
 
     for (const size_t c : order.primary) {
-        const bool walker = std::binary_search(order.walkers.begin(), order.walkers.end(), c);
-        (walker ? walkers : standers).push_back(c);
+        if (std::binary_search(order.good.begin(), order.good.end(), c))
+            walkers.push_back(c);
+        else if (std::binary_search(order.walkers.begin(), order.walkers.end(), c))
+            others.push_back(c);
+        else
+            standers.push_back(c);
     }
 
     Shuffle(walkers, state);
+    Shuffle(others, state);
     Shuffle(standers, state);
+    walkers.insert(walkers.end(), others.begin(), others.end());
     order.primary.clear();
     size_t nextWalker = 0;
     size_t nextStander = 0;
@@ -164,16 +171,17 @@ std::vector<PoolMove> TrimMoves(size_t poolSize, std::span<const size_t> drops) 
 TargetPoolPlan PlanTargetSwaps(int32_t seed, std::string_view scene, std::span<const PoolEntry> pool,
                                std::span<const TargetCandidate> candidates, double share, uint64_t missionBrickRid,
                                const std::set<Guid>* walkers, bool anyGuard, const std::set<Guid>* excluded, bool trim,
-                               const std::set<Guid>* listed) {
+                               const std::set<Guid>* listed, const std::set<Guid>* goodWalkers) {
     const TargetOrderDraw shuffle = [&](TargetOrder& order) { ShuffleTargetOrder(seed, scene, order); };
     return PlanTargetSwapsWithDraw(shuffle, pool, candidates, share, missionBrickRid, walkers, anyGuard, excluded, trim,
-                                   listed);
+                                   listed, goodWalkers);
 }
 
 TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<const PoolEntry> pool,
                                        std::span<const TargetCandidate> candidates, double share,
                                        uint64_t missionBrickRid, const std::set<Guid>* walkers, bool anyGuard,
-                                       const std::set<Guid>* excluded, bool trim, const std::set<Guid>* listed) {
+                                       const std::set<Guid>* excluded, bool trim, const std::set<Guid>* listed,
+                                       const std::set<Guid>* goodWalkers) {
     const auto isExcluded = [&](const std::optional<Guid>& repo) {
         return excluded && repo && !repo->IsEmpty() && excluded->contains(*repo);
     };
@@ -286,13 +294,19 @@ TargetPoolPlan PlanTargetSwapsWithDraw(const TargetOrderDraw& draw, std::span<co
         plan.eligibleGuards += candidates[c].kind == kGuardActorKind ? 1 : 0;
 
         // A walker: in walkers (any eligible one not in it is a stander, a guard through anyGuard: of a pool brick,
-        // or listed at a lower tier in another brick).
-        if (isWalker(*candidates[c].repo))
+        // or listed as a stopper in another brick); a good one also in goodWalkers.
+        if (isWalker(*candidates[c].repo)) {
             order.walkers.push_back(c);
+
+            if (goodWalkers && goodWalkers->contains(*candidates[c].repo))
+                order.good.push_back(c);
+        }
     }
 
     std::sort(order.walkers.begin(), order.walkers.end());
+    std::sort(order.good.begin(), order.good.end());
     plan.eligibleWalkers = order.walkers.size();
+    plan.eligibleGood = order.good.size();
 
     // The slots: excluded entries, then stationary ones (not excluded), then the rest.
     std::vector<bool> stationary(pool.size(), false);

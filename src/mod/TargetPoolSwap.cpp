@@ -394,14 +394,15 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // Civilians must be known walkers (stationary ones may be real crowds: party
     // guests in groups); guards need no table with target_pool_any_guard.
-    // Only the good movers walk (fr::TargetPoolWalkers): a MoverTier::Mover row
-    // may walk somewhere early and then stand all mission, so its civilian
-    // never joins the pool and its guard is a stationary guard (in another
-    // brick too: the table vouches for it at either tier, s_ListedMovers).
-    // None without swaps: no candidate, no stationary entry.
+    // The good movers and the movers walk (fr::TargetPoolWalkers; the draw
+    // takes the good movers first): a MoverTier::Stopper row walks somewhere
+    // early and then stands, so its civilian never joins the pool and its
+    // guard is a stationary guard (in another brick too: the table vouches for
+    // it at any tier, s_ListedMovers). None without swaps: no candidate, no
+    // stationary entry.
     const auto s_MoverTiers = p_Swaps ? fr::SceneMovers(s_TableScene, s_Choice.variant) : std::nullopt;
-    const std::optional<std::set<fr::Guid>> s_Walkers =
-        s_MoverTiers ? std::optional<std::set<fr::Guid>>(fr::TargetPoolWalkers(*s_MoverTiers)) : std::nullopt;
+    const std::optional<fr::TargetPoolWalkerSets> s_Walkers =
+        s_MoverTiers ? std::optional<fr::TargetPoolWalkerSets>(fr::TargetPoolWalkers(*s_MoverTiers)) : std::nullopt;
     std::set<fr::Guid> s_ListedMovers;
 
     if (s_MoverTiers) {
@@ -526,9 +527,11 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         "target pool: {} at {}: seed {} ({}); mover table {}; any guard {}; mission brick {} ({} entities, {} faults): "
         "{} {}",
         s_Scene, p_Stage, p_Seed.seed, fr::SeedSourceName(p_Seed.source),
-        s_Walkers ? fmt::format("{} actors, {} of them walkers (good movers; the rest stand)", s_MoverTiers->size(),
-                                s_Walkers->size())
-                  : std::string("none"),
+        s_Walkers
+            ? fmt::format("{} actors, {} of them walkers ({} good movers, {} movers; the {} stoppers stand)",
+                          s_MoverTiers->size(), s_Walkers->all.size(), s_Walkers->good.size(),
+                          s_Walkers->all.size() - s_Walkers->good.size(), s_MoverTiers->size() - s_Walkers->all.size())
+            : std::string("none"),
         s_AnyGuard, *s_BrickPath, s_PickerWalk.visited, s_PickerWalk.faults, s_Found.pickers.size(),
         kTargetPickerClass);
 
@@ -797,9 +800,9 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     // replaces are dropped, however short the pool gets (never an actor twice:
     // a duplicate breaks the target count); the stationary ones nothing
     // replaces stay.
-    const fr::TargetPoolPlan s_Plan = fr::PlanTargetSwaps(p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share,
-                                                          s_BrickRid, s_Walkers ? &*s_Walkers : nullptr, s_AnyGuard,
-                                                          &s_Excluded, s_NoTrim.empty(), &s_ListedMovers);
+    const fr::TargetPoolPlan s_Plan = fr::PlanTargetSwaps(
+        p_Seed.seed, s_Scene, s_Entries, s_Candidates, s_Share, s_BrickRid, s_Walkers ? &s_Walkers->all : nullptr,
+        s_AnyGuard, &s_Excluded, s_NoTrim.empty(), &s_ListedMovers, s_Walkers ? &s_Walkers->good : nullptr);
 
     // The pool as read, every entry vanilla (what the target watch names until the write below marks its swaps).
     m_Book.Begin(s_BrickRid);
@@ -913,8 +916,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
               "brick): {}",
               s_Text.empty() ? std::string("none") : s_Text, s_Sources.empty() ? std::string("none") : s_Sources);
 
-        // The mover table's reach beyond those bricks (not the mission brick): its walkers, guards or civilians,
-        // and the guards it lists below the good tier, who stand.
+        // The mover table's reach beyond those bricks (not the mission brick): its walkers (good movers and
+        // movers), guards or civilians, and, with target_pool_any_guard, the guards it lists as stoppers, who stand.
         const size_t s_AddedStanders = s_Plan.addedByTable - s_Plan.addedWalkers;
         std::string s_MoverBricks;
 
@@ -951,21 +954,22 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     for (const auto& [s_Kind, s_Count] : s_EligibleKinds)
         s_Kinds += fmt::format("{}{} {}", s_Kinds.empty() ? "" : ", ", KindText(s_Kind), s_Count);
 
-    const char* s_Reach = m_AnyGuard
-                              ? "walkers (good movers), any guard of the pool's bricks, guards the table lists in "
-                                "other bricks"
-                              : "walkers only (target_pool_any_guard off)";
+    const char* s_Reach = m_AnyGuard ? "walkers (good movers, then movers), any guard of the pool's bricks, guards the "
+                                       "table lists in other bricks"
+                                     : "walkers only (target_pool_any_guard off)";
     // Without a mover table no walker is known: every eligible actor is equally likely.
     const size_t s_Standers = s_Plan.eligible - s_Plan.eligibleWalkers;
     const char* s_Mix = s_Plan.eligible == 0          ? "no one to draw"
                         : s_Plan.eligibleWalkers == 0 ? "stationary guards only"
                         : s_Standers == 0             ? "walkers only"
                                                       : nullptr;
+    const std::string s_Walking =
+        fmt::format("{} walkers ({} good movers first, then {} movers), {} stationary guards", s_Plan.eligibleWalkers,
+                    s_Plan.eligibleGood, s_Plan.eligibleWalkers - s_Plan.eligibleGood, s_Standers);
     const std::string s_Draw =
         !s_Plan.moverTable ? std::string("walkers unknown, uniform draw")
-        : s_Mix ? fmt::format("{} walkers, {} stationary guards; {}", s_Plan.eligibleWalkers, s_Standers, s_Mix)
-                : fmt::format("{} walkers, {} stationary guards; {}% of swaps take a stationary guard",
-                              s_Plan.eligibleWalkers, s_Standers, fr::kStanderSwapPercent);
+        : s_Mix            ? fmt::format("{}; {}", s_Walking, s_Mix)
+                : fmt::format("{}; {}% of swaps take a stationary guard", s_Walking, fr::kStanderSwapPercent);
     LogTo(fr::LogTopic::Targets,
           "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}; {}; {}), rejected: {}",
           s_Entries.size(), s_Plan.replaceable, s_Plan.wanted, s_Actors.size(), s_Plan.eligible,
@@ -1001,7 +1005,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     }
     else {
         LogTo(fr::LogTopic::Targets,
-              "target pool: stationary NPCs (civilians the mover table does not list as good movers{}): {} in the "
+              "target pool: stationary NPCs (civilians the mover table does not list as walkers{}): {} in the "
               "pool; {} replaced "
               "(swapped first), {} left as they are (no walker or guard left for them; never dropped)",
               m_AnyGuard ? "" : ", guards too", s_Plan.stationaryInPool, s_Plan.stationaryReplaced,
@@ -1175,7 +1179,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
         if (s_PoolInfo[s_Swap.slot].repo && s_Excluded.contains(*s_PoolInfo[s_Swap.slot].repo))
             s_Reason = "an actor who can never be a target here";
-        else if (fr::IsStationaryEntry(s_Entries[s_Swap.slot], s_BrickRid, s_Walkers ? &*s_Walkers : nullptr,
+        else if (fr::IsStationaryEntry(s_Entries[s_Swap.slot], s_BrickRid, s_Walkers ? &s_Walkers->all : nullptr,
                                        s_AnyGuard))
             s_Reason = "a stationary NPC";
 
@@ -1185,9 +1189,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         if (s_Swap.fill)
             s_Why += " (beyond the share)";
 
-        // Walker or stander as the draw had it (the walkers: good movers only); a listed
-        // plain mover is a stationary guard there, its tier shown for the record.
-        const bool s_Walker = s_Walkers && s_NewRepo && s_Walkers->contains(*s_NewRepo);
+        // Walker or stander as the draw had it (the walkers: good movers and movers), by its tier: "table good
+        // mover: walker", "table mover: walker", "table stopper: stands", "stands" (not listed).
         std::optional<fr::MoverTier> s_Tier;
 
         if (s_MoverTiers && s_NewRepo) {
@@ -1195,20 +1198,19 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                 s_Tier = s_It->second;
         }
 
-        const bool s_Guard = KindOf(s_Actors[s_Swap.candidate]) == fr::kGuardActorKind;
+        const bool s_Walker = s_Walkers && s_NewRepo && s_Walkers->all.contains(*s_NewRepo);
+        const char* s_Kind = KindOf(s_Actors[s_Swap.candidate]) == fr::kGuardActorKind ? "guard" : "eligible actor";
+        const char* s_Tag = fr::TargetPoolTierTag(s_Tier);
 
-        if (s_Walker)
-            s_Source = fmt::format("table {}, walker", fr::MoverTierName(*s_Tier));
-        else if (s_Tier)
-            s_Source =
-                fmt::format("{}, table {}, stands", s_Guard ? "guard" : "eligible actor", fr::MoverTierName(*s_Tier));
+        if (!s_Walkers)
+            s_Source = s_Kind;
+        else if (s_Walker)
+            s_Source = s_Tag;
         else
-            s_Source = s_Guard ? std::string("guard") : std::string("eligible actor");
+            s_Source = fmt::format("{}, {}", s_Kind, s_Tag);
 
         if (s_Walkers)
-            s_Why += s_Walker ? fmt::format("; table {}: walker", fr::MoverTierName(*s_Tier))
-                     : s_Tier ? fmt::format("; table {}: stands (only good movers walk)", fr::MoverTierName(*s_Tier))
-                              : std::string("; stands");
+            s_Why += fmt::format("; {}", s_Tag);
 
         if (s_Swap.fill)
             s_Source += ", beyond the share";
