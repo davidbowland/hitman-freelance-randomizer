@@ -37,6 +37,7 @@ constexpr bool kDefaultTargetPoolAnyGuard = true;
 // rest the next walker (a listed mover, guard or civilian), while both last.
 // Per swap, however many of each there are.
 constexpr uint64_t kStanderSwapPercent = 10;
+static_assert(kStanderSwapPercent > 0 && kStanderSwapPercent <= 100);
 
 // The Rng feature tag of the shuffle's rolls (its own stream: other
 // features' rolls never move when this one changes).

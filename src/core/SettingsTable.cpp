@@ -659,9 +659,9 @@ const std::array kTable = {
         "In missions other than showdowns, some possible targets (the NPCs who can become targets) are swapped "
         "for other NPCs who are always on the map: people who walk around, and guards. Possible targets who are "
         "out of reach or must never be targets are always swapped, or taken out when no one is left. On maps "
-        "whose walkers are known, possible targets who stand still are swapped too while walkers and guards last. "
-        "About 1 swap in 10 brings in a guard who stands still and the rest bring in walkers, while both last. A new "
-        "target may be hard or impossible to reach.",
+        "whose walkers are known, possible targets who stand still are swapped too while walkers and guards last, "
+        "and about 1 swap in 10 brings in a guard who stands still instead of a walker. A new target may be hard or "
+        "impossible to reach.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.targetPool)},
     SettingInfo {"target_pool_swap_min", G::Targets, "Fewest swapped",
         "Each mission swaps one random share of its possible targets, between this percent and Most swapped; "

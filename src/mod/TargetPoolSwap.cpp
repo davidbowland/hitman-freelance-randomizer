@@ -954,11 +954,16 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     const char* s_Reach =
         m_AnyGuard ? "any guard of the pool's bricks, listed movers" : "listed movers only (target_pool_any_guard off)";
     // Without a mover table no walker is known: every eligible actor is equally likely.
+    const size_t s_Standers = s_Plan.eligible - s_Plan.eligibleWalkers;
+    const char* s_Mix = s_Plan.eligible == 0          ? "no one to draw"
+                        : s_Plan.eligibleWalkers == 0 ? "stationary guards only"
+                        : s_Standers == 0             ? "walkers only"
+                                                      : nullptr;
     const std::string s_Draw =
-        s_Plan.moverTable ? fmt::format("{} walkers, {} stationary guards; about 1 swap in {} takes a stationary guard",
-                                        s_Plan.eligibleWalkers, s_Plan.eligible - s_Plan.eligibleWalkers,
-                                        100 / fr::kStanderSwapPercent)
-                          : std::string("walkers unknown, uniform draw");
+        !s_Plan.moverTable ? std::string("walkers unknown, uniform draw")
+        : s_Mix ? fmt::format("{} walkers, {} stationary guards; {}", s_Plan.eligibleWalkers, s_Standers, s_Mix)
+                : fmt::format("{} walkers, {} stationary guards; {}% of swaps take a stationary guard",
+                              s_Plan.eligibleWalkers, s_Standers, fr::kStanderSwapPercent);
     LogTo(fr::LogTopic::Targets,
           "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}; {}; {}), rejected: {}",
           s_Entries.size(), s_Plan.replaceable, s_Plan.wanted, s_Actors.size(), s_Plan.eligible,

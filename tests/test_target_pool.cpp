@@ -2026,7 +2026,7 @@ PickCounts CountPicks(int32_t seeds, std::span<const fr::PoolEntry> pool,
 // Five swaps per load over 4000 loads: 20000 picks, each a stationary guard
 // with chance 0.1 while both kinds last, independently. Binomial(20000, 0.1):
 // mean 2000, sd sqrt(20000 x 0.1 x 0.9) = 42.4, so 5 sd either side is
-// (1788, 2212). A 1-in-6 draw gives about 3333.
+// (1788, 2212). The old 5:1 per-actor draw gives about 3333.
 constexpr int32_t kShareSeeds = 4000;
 constexpr size_t kShareGuardsLow = 1788;
 constexpr size_t kShareGuardsHigh = 2212;
@@ -2053,8 +2053,11 @@ TEST_CASE("stander share: with plenty of both, about 1 swap in 10 takes a statio
 TEST_CASE("stander share: the same 1 in 10 however many walkers and stationary guards there are") {
     const auto pool = Pool(5); // five swaps per load: walkers and guards both last
 
-    // Ten walkers against 100 stationary guards (a uniform draw: about 18182 guards), and the reverse.
-    for (const std::pair<size_t, size_t>& mix : std::vector<std::pair<size_t, size_t>> {{10, 100}, {100, 10}}) {
+    // Both kinds outnumber the five swaps, so every pick is still a stationary guard with chance 0.1:
+    // Binomial(20000, 0.1), inside (1788, 2212) as above. A uniform draw lands outside on both sides: ten
+    // walkers against 100 stationary guards gives about 20000 x 100/110 = 18182 guards, and 100 walkers
+    // against 40 gives about 20000 x 40/140 = 5714.
+    for (const std::pair<size_t, size_t>& mix : std::vector<std::pair<size_t, size_t>> {{10, 100}, {100, 40}}) {
         CAPTURE(mix.first);
         CAPTURE(mix.second);
         const auto candidates = WalkersAndGuards(mix.first, mix.second);
@@ -2226,7 +2229,7 @@ TEST_CASE("stander share: a listed guard and a listed mover of another brick are
     CHECK(plan.addedByTable == 3);
 
     // The one pick is an unlisted guard with chance 0.1: over 3000 loads mean 300, sd 16.4, so 5 sd either
-    // side is (218, 382). A 1-in-6 draw gives about 500.
+    // side is (218, 382). The old 5:1 per-actor draw gives about 500.
     constexpr int32_t kSeeds = 3000;
     size_t unlisted = 0;
 
