@@ -1460,13 +1460,12 @@ void FreelancerRandomizer::LoadPayoutConfig() {
                 return fr::ResolvePayoutSeed(m_PayoutCampaign,
                                              fr::ResolveSeed(std::nullopt, m_GeneratedSeed, s_Persisted));
             },
-            // A picked campaign still without its missions' seed is paired with
-            // this one at the next late-seed check (CheckLateSeed).
+            // As the next late-seed check pairs it (CheckLateSeed).
             [this](int32_t p_Live) -> std::optional<int32_t> {
                 if (!m_IsMission)
                     return std::nullopt;
 
-                return fr::ResolvePayoutSeed(fr::PayoutOnMission(m_PayoutCampaign, p_Live),
+                return fr::ResolvePayoutSeed(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, p_Live),
                                              {fr::SeedSource::Live, p_Live})
                     .seed;
             });
@@ -1678,7 +1677,7 @@ void FreelancerRandomizer::LoadPayoutCampaign() {
     };
     m_PayoutCampaign = fr::LoadPayoutCampaign(s_Read("payout_seed"), s_Read("payout_live"));
     LogTo(fr::LogTopic::Money,
-          "merces scale: the last picked campaign's payouts use seed {}, its missions run with seed {}; any other "
+          "merces scale: the last paired campaign's payouts use seed {}, its missions run with seed {}; any other "
           "campaign's payouts use its own seed",
           OptionalText(m_PayoutCampaign.seed), OptionalText(m_PayoutCampaign.live));
 }
@@ -2839,10 +2838,11 @@ void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_B
     LogTo(fr::LogTopic::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
 
     // The weapon rarities' campaign: bound to (or, for another campaign, rolled from) the mission's live seed.
-    // The payouts' picked campaign is paired with it when its pick could not read it.
+    // The payouts' seed of this mission is paired with it unless the pick did that, so later missions (which start
+    // with the live seed persisted below) pay the same.
     if (m_IsMission && fr::IsKnownSeed(s_Live)) {
         OnRarityMission(*s_Live, true, p_Label);
-        SetPayoutCampaign(fr::PayoutOnMission(m_PayoutCampaign, s_Live), p_Label);
+        SetPayoutCampaign(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, s_Live), p_Label);
     }
 
     if (!m_SceneSeed)

@@ -4,9 +4,10 @@
 // seed the campaign was generated with, known in the safehouse before the
 // pick, from its generation to its last mission. The campaign's missions run
 // with another seed (Seed.h DecidePickSeed), known only from the pick on, so
-// the two are paired once the pick was seen ([campaign] payout_seed and
-// payout_live). A mission seed without a pairing (the pick was not seen, or
-// an earlier build saw it) is the payouts' seed itself.
+// the two are paired at the pick, or at the first mission when the pick was
+// not seen or could not read it ([campaign] payout_seed and payout_live). A
+// mission seed without a pairing (a campaign an earlier build started) is the
+// payouts' seed itself.
 
 #include "Seed.h"
 
@@ -16,7 +17,7 @@
 
 namespace fr {
 
-// The last campaign whose pick was seen.
+// The last campaign whose pick or first mission was seen.
 struct PayoutCampaign {
     std::optional<int32_t> seed; // the seed it was generated with: its payouts' (payout_seed)
     std::optional<int32_t> live; // its missions' seed (payout_live); empty until known
@@ -30,7 +31,7 @@ PayoutCampaign LoadPayoutCampaign(std::string_view seedText, std::string_view li
 
 // A campaign was generated: a picked campaign whose missions' seed was never
 // read is over, so it can't be paired with the new campaign's missions. A
-// complete pairing stays until the next pick.
+// complete pairing stays until the next one.
 PayoutCampaign PayoutOnGenerate(const PayoutCampaign& current, int32_t generated);
 
 // The pick of the campaign generated with `picked` was seen. live: its
@@ -38,9 +39,15 @@ PayoutCampaign PayoutOnGenerate(const PayoutCampaign& current, int32_t generated
 // mission tells it, PayoutOnMission). 0 (unknown) keeps the current state.
 PayoutCampaign PayoutOnPick(const PayoutCampaign& current, int32_t picked, std::optional<int32_t> live);
 
-// A mission's live seed was read: the picked campaign's when that is still
-// missing, else nothing changes.
-PayoutCampaign PayoutOnMission(const PayoutCampaign& current, std::optional<int32_t> live);
+// A mission's live seed was read. scene: the campaign seed the mission was
+// started with. A live seed found late (Seed.h DecideLateSeed) is paired with
+// the seed this mission's payouts used, so the campaign's later missions pay
+// the same: the pick was not seen, or read the previous campaign's seed.
+// Otherwise a picked campaign still without its missions' seed gets it.
+// Nothing changes once live is paired, nor for a mission started with live
+// itself and no pick waiting for it.
+PayoutCampaign PayoutOnMission(const PayoutCampaign& current, const std::optional<SeedResolution>& scene,
+                               std::optional<int32_t> live);
 
 // The payouts' seed for a scene whose campaign seed resolved to `campaign`:
 // the payout seed paired with it, else the seed itself. The source stays.

@@ -875,9 +875,8 @@ std::optional<fr::SeedResolution> MercesPayouts::ScaleSeed(const std::string& p_
 }
 
 // Reads a mission's live seed entity; when its campaign's payouts use another
-// seed than this load's table was scaled with (the campaign's pick was not
-// seen), says so once per load. A mission's table is not written again
-// mid-scene.
+// seed than this load's table was scaled with, says so once per load. A
+// mission's table is not written again mid-scene.
 void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
     if (!m_UsedSeed || m_LiveSeedDiffers)
         return;
@@ -907,6 +906,10 @@ void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
 }
 
 void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept {
+    // With payouts off too: turned on later, they must not reuse an older campaign's seed.
+    const size_t s_Forgotten = m_ScaleSeeds.Size();
+    m_ScaleSeeds.Clear();
+
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
@@ -914,8 +917,7 @@ void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexce
         LogTo(fr::LogTopic::Money,
               "merces scale: campaign generated with seed {}; forgetting {} remembered scene seeds, so the next scene "
               "start scales with it",
-              p_Seed, m_ScaleSeeds.Size());
-        m_ScaleSeeds.Clear();
+              p_Seed, s_Forgotten);
 
         if (p_Safehouse)
             FollowCampaign(p_Seed, "campaign generated");

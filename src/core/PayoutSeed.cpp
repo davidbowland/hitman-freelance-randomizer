@@ -31,8 +31,16 @@ PayoutCampaign PayoutOnPick(const PayoutCampaign& current, int32_t picked, std::
     return current.seed == picked ? current : PayoutCampaign {picked, std::nullopt};
 }
 
-PayoutCampaign PayoutOnMission(const PayoutCampaign& current, std::optional<int32_t> live) {
-    if (!IsKnownSeed(live) || !current.seed || current.live)
+PayoutCampaign PayoutOnMission(const PayoutCampaign& current, const std::optional<SeedResolution>& scene,
+                               std::optional<int32_t> live) {
+    if (!IsKnownSeed(live) || current.live == live)
+        return current;
+
+    // Without a known seed the mission's payouts were the game's own: nothing to pair.
+    if (scene && scene->source != SeedSource::Fallback && DecideLateSeed(*scene, live) == LateSeed::FoundLate)
+        return {ResolvePayoutSeed(current, *scene).seed, live};
+
+    if (!current.seed || current.live)
         return current;
 
     return {current.seed, live};

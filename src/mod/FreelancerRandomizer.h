@@ -387,7 +387,7 @@ private:
     std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed
-    fr::PayoutCampaign m_PayoutCampaign;      // the picked campaign: the payouts' seed and its missions' live seed
+    fr::PayoutCampaign m_PayoutCampaign;      // the last paired campaign: the payouts' seed and its missions' live seed
     bool m_FrameUpdateRegistered = false;
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive

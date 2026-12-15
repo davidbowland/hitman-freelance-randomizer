@@ -22,6 +22,11 @@ int32_t PayoutSeed(const PayoutCampaign& state, std::optional<int32_t> generated
     return fr::ResolvePayoutSeed(state, fr::ResolveSeed(std::nullopt, generated, persisted)).seed;
 }
 
+// The state after a mission started with the persisted seed `started` read `live`.
+PayoutCampaign AfterMission(const PayoutCampaign& state, int32_t started, std::optional<int32_t> live) {
+    return fr::PayoutOnMission(state, fr::ResolveSeed(std::nullopt, std::nullopt, started), live);
+}
+
 // The state as the next game session reads it from the ini.
 PayoutCampaign Restarted(const PayoutCampaign& state) {
     const auto text = [](std::optional<int32_t> seed) { return seed ? std::to_string(*seed) : std::string(); };
@@ -42,7 +47,7 @@ TEST_CASE("payouts keep the generated seed from the generation through the campa
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
 
     // Its missions' live reads change nothing, and neither does a restart of the game.
-    state = fr::PayoutOnMission(state, kMission);
+    state = AfterMission(state, kMission, kMission);
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
     CHECK(PayoutSeed(Restarted(state), std::nullopt, kMission) == kGenerated);
 
@@ -60,10 +65,10 @@ TEST_CASE("a mission seed unknown at the pick is paired at the first mission") {
     // A restart of the game before the first mission, and a read that says nothing yet.
     state = Restarted(state);
     CHECK(PayoutSeed(state, std::nullopt, kGenerated) == kGenerated);
-    state = fr::PayoutOnMission(state, 0);
-    state = fr::PayoutOnMission(state, std::nullopt);
+    state = AfterMission(state, kGenerated, 0);
+    state = AfterMission(state, kGenerated, std::nullopt);
 
-    state = fr::PayoutOnMission(state, kMission);
+    state = AfterMission(state, kGenerated, kMission);
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
     CHECK(PayoutSeed(Restarted(state), std::nullopt, kMission) == kGenerated);
 
@@ -71,23 +76,63 @@ TEST_CASE("a mission seed unknown at the pick is paired at the first mission") {
     CHECK(fr::PayoutOnPick({}, kGenerated, 0) == fr::PayoutOnPick({}, kGenerated, std::nullopt));
 }
 
-TEST_CASE("a campaign without a pairing keeps its mission seed") {
-    // In progress since an earlier build: nothing stored, and its missions pair nothing.
+TEST_CASE("a campaign in progress without a pairing keeps its mission seed") {
+    // Started by an earlier build: nothing stored, and its missions start with their own seed.
     PayoutCampaign state = fr::LoadPayoutCampaign("", "");
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kMission);
-    state = fr::PayoutOnMission(state, kMission);
-    CHECK(PayoutSeed(state, std::nullopt, kMission) == kMission);
 
-    // The pick was not seen: the previous campaign's pairing is not used for it.
-    state = fr::PayoutOnGenerate({kEarlier, kPreviousMission}, kGenerated);
-    state = fr::PayoutOnMission(state, kMission);
+    state = AfterMission(state, kMission, kMission);
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kMission);
-    CHECK(PayoutSeed(state, std::nullopt, kPreviousMission) == kEarlier);
+    CHECK(PayoutSeed(Restarted(state), std::nullopt, kMission) == kMission);
 
-    // Nor is a campaign picked earlier that never got its mission seed.
-    state = fr::PayoutOnGenerate({kEarlier, std::nullopt}, kGenerated);
-    state = fr::PayoutOnMission(state, kMission);
+    // Nor does another campaign's pairing change it.
+    state = AfterMission({kEarlier, kPreviousMission}, kMission, kMission);
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kMission);
+}
+
+TEST_CASE("after an unseen pick later missions pay what the first one paid") {
+    // Nothing stored, the previous campaign's pairing, and an earlier pick that never got its mission seed.
+    for (const PayoutCampaign& before : {PayoutCampaign {}, PayoutCampaign {kEarlier, kPreviousMission},
+                                         PayoutCampaign {kEarlier, std::nullopt}}) {
+        PayoutCampaign state = fr::PayoutOnGenerate(before, kGenerated);
+        const fr::SeedResolution first = fr::ResolveSeed(std::nullopt, kGenerated, kGenerated);
+        const int32_t paid = fr::ResolvePayoutSeed(state, first).seed;
+        CHECK(paid == kGenerated);
+
+        // The mission seed is found late and persisted; the mission's later reads change nothing.
+        state = fr::PayoutOnMission(state, first, kMission);
+        CHECK(fr::PayoutOnMission(state, first, kMission) == state);
+
+        CHECK(PayoutSeed(state, std::nullopt, kMission) == paid);
+        CHECK(PayoutSeed(Restarted(state), std::nullopt, kMission) == paid);
+    }
+}
+
+TEST_CASE("a previous campaign's mission seed read at the pick is corrected at the first mission") {
+    // The pick read the old seed as the campaign's own, so the first mission starts with it.
+    PayoutCampaign state = fr::PayoutOnPick({}, kGenerated, kPreviousMission);
+    CHECK(PayoutSeed(state, std::nullopt, kPreviousMission) == kGenerated);
+
+    state = AfterMission(state, kPreviousMission, kMission);
+    CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
+
+    // The same mission reads the live seed again (5 s and 60 s of play).
+    state = AfterMission(state, kPreviousMission, kMission);
+    CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
+    CHECK(PayoutSeed(Restarted(state), std::nullopt, kMission) == kGenerated);
+}
+
+TEST_CASE("a mission without a known seed pairs nothing with its vanilla payouts") {
+    const fr::SeedResolution unknown {SeedSource::Fallback, 0};
+    const PayoutCampaign previous {kEarlier, kPreviousMission};
+
+    CHECK(fr::PayoutOnMission({}, unknown, kMission) == PayoutCampaign {});
+    CHECK(fr::PayoutOnMission(previous, unknown, kMission) == previous);
+    CHECK(fr::PayoutOnMission(previous, std::nullopt, kMission) == previous);
+
+    // A seen pick still gets its missions' seed.
+    const PayoutCampaign picked {kGenerated, std::nullopt};
+    CHECK(fr::PayoutOnMission(picked, unknown, kMission) == PayoutCampaign {kGenerated, kMission});
 }
 
 TEST_CASE("the next campaign's pick replaces the pairing") {
