@@ -305,12 +305,13 @@ std::string RollText(const fr::TruncatedDraw& p_Roll) {
 } // namespace
 
 void MercesPayouts::Configure(fr::PayoutMode p_Mode, fr::PayoutScaleConfig p_Scale, fr::PrestigeMemory p_Memory,
-                              SaveMemory p_Save, SeedFor p_SeedFor) {
+                              SaveMemory p_Save, SeedFor p_SeedFor, SeedOfLive p_SeedOfLive) {
     m_Mode = p_Mode;
     m_Scale = fr::SanitizePayoutScaleConfig(p_Scale);
     m_Memory = std::move(p_Memory);
     m_Save = std::move(p_Save);
     m_SeedFor = std::move(p_SeedFor);
+    m_SeedOfLive = std::move(p_SeedOfLive);
 
     if (Writes()) {
         LogTo(fr::LogTopic::Money, "merces: payout table {}{}", fr::PayoutModeName(m_Mode),
@@ -408,6 +409,7 @@ void MercesPayouts::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
         m_LateArmed = true;
         m_LatePlay = 0.0;
+        RunPendingRescale();
 
         if (m_UsedSeed) {
             CheckLiveSeed("scene playing");
@@ -469,6 +471,8 @@ void MercesPayouts::ForgetScene() {
     m_TableScene.clear();
     m_AppliedBonus.reset();
     m_LateArmed = false;
+    m_ObservesDone = false;
+    m_PendingRescale.reset();
     m_UsedSeed.reset();
     m_LiveSeedDiffers = false;
     m_SeedCheckPlay = -1.0;
@@ -505,6 +509,8 @@ void MercesPayouts::FrameTick(double p_GameSeconds) {
     m_LateArmed = false;
     Observe("5 s of play");
     CheckDisplayEntries("5 s of play");
+    m_ObservesDone = true;
+    RunPendingRescale();
 }
 
 // The additional bricks named like evergreen, freelancer or mission bricks,
@@ -861,16 +867,17 @@ std::optional<fr::SeedResolution> MercesPayouts::ScaleSeed(const std::string& p_
         return std::nullopt;
     }
 
-    LogTo(fr::LogTopic::Money, "merces scale: campaign seed {} (source {}) for {}; kept for this scene",
+    LogTo(fr::LogTopic::Money, "merces scale: payout seed {} (campaign seed source {}) for {}; kept for this scene",
           s_Resolution.seed, fr::SeedSourceName(s_Resolution.source), p_Scene);
     m_ScaleSeeds.Remember(p_Scene, s_Resolution);
     m_UsedSeed = s_Resolution;
     return s_Resolution;
 }
 
-// Reads the live seed entity; when it is known and differs from the seed this
-// load's table was scaled with, says so once per load. The table is not
-// written again mid-scene.
+// Reads a mission's live seed entity; when its campaign's payouts use another
+// seed than this load's table was scaled with (the campaign's pick was not
+// seen), says so once per load. A mission's table is not written again
+// mid-scene.
 void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
     if (!m_UsedSeed || m_LiveSeedDiffers)
         return;
@@ -882,37 +889,78 @@ void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
 
     const std::optional<int32_t> s_Live = ReadLiveSeed(s_Context->m_aLoadedBricks);
 
-    if (!fr::IsKnownSeed(s_Live) || *s_Live == m_UsedSeed->seed)
+    if (!fr::IsKnownSeed(s_Live) || !m_SeedOfLive)
+        return;
+
+    const std::optional<int32_t> s_Later = m_SeedOfLive(*s_Live);
+
+    if (!s_Later || *s_Later == m_UsedSeed->seed)
         return;
 
     m_LiveSeedDiffers = true;
     LogTo(
         fr::LogTopic::Money,
-        "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, but this scene's payouts were scaled "
-        "with seed {} ({}); this scene keeps its amounts. If the live seed is persisted (the dials' late-seed check), "
-        "later scenes scale with {} and differ from what the safehouse board showed",
-        p_Moment, *s_Live, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Live);
+        "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, whose payouts use seed {}, but this "
+        "mission's payouts were scaled with seed {} ({}); this mission keeps its amounts. If the live seed is "
+        "persisted (the dials' late-seed check), later scenes scale with {} and differ from this mission",
+        p_Moment, *s_Live, *s_Later, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Later);
 }
 
-void MercesPayouts::OnCampaignGenerated(int32_t p_Seed) noexcept {
+void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept {
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
     Contained(kTag, "campaign generated", [&] {
         LogTo(fr::LogTopic::Money,
               "merces scale: campaign generated with seed {}; forgetting {} remembered scene seeds, so the next scene "
-              "start scales with it{}",
-              p_Seed, m_ScaleSeeds.Size(),
-              m_UsedSeed ? fmt::format(" (the current scene keeps seed {})", m_UsedSeed->seed) : std::string());
+              "start scales with it",
+              p_Seed, m_ScaleSeeds.Size());
         m_ScaleSeeds.Clear();
+
+        if (p_Safehouse)
+            FollowCampaign(p_Seed, "campaign generated");
     });
 }
 
-void MercesPayouts::OnCampaignPicked(int32_t p_MissionSeed) noexcept {
+void MercesPayouts::OnCampaignPicked(int32_t p_Seed) noexcept {
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
-    Contained(kTag, "campaign picked", [&] { Rescale(p_MissionSeed); });
+    Contained(kTag, "campaign picked", [&] { FollowCampaign(p_Seed, "campaign picked"); });
+}
+
+void MercesPayouts::FollowCampaign(int32_t p_Seed, const char* p_Why) {
+    // A newer campaign replaces the one a rescale was waiting for.
+    m_PendingRescale.reset();
+
+    const fr::PayoutTableState s_Table {m_SceneHandled && !m_TableScene.empty() && !m_Children.empty(), m_UsedSeed,
+                                        m_AppliedBonus.has_value(), !m_ObservesDone};
+
+    switch (fr::DecidePayoutRescale(s_Table, p_Seed)) {
+        case fr::PayoutRescale::Keep:
+            LogTo(fr::LogTopic::Money, "merces scale: {}: seed {}: {}", p_Why, p_Seed,
+                  fr::IsKnownSeed(p_Seed) ? "this scene's payouts already use it" : "unknown; amounts kept");
+            return;
+        case fr::PayoutRescale::NextSceneStart:
+            LogTo(fr::LogTopic::Money,
+                  "merces scale: {}: seed {}: no payout table scaled in this scene yet; the next scene start scales "
+                  "with it",
+                  p_Why, p_Seed);
+            return;
+        case fr::PayoutRescale::AfterObserve:
+            m_PendingRescale = p_Seed;
+            LogTo(fr::LogTopic::Money,
+                  "merces scale: {}: seed {}: this scene's payouts are scaled with it once merces observe told the "
+                  "prestige bonus the game added to the table",
+                  p_Why, p_Seed);
+            return;
+        case fr::PayoutRescale::Now: Rescale(p_Seed, p_Why); return;
+    }
+}
+
+void MercesPayouts::RunPendingRescale() {
+    if (const std::optional<int32_t> s_Seed = m_PendingRescale)
+        FollowCampaign(*s_Seed, "after merces observe");
 }
 
 // The table back to its vanilla amounts (each entry's base: this load's scene
@@ -920,34 +968,17 @@ void MercesPayouts::OnCampaignPicked(int32_t p_MissionSeed) noexcept {
 // for it forgotten, then written again with the new seed as at a scene start.
 // The prestige wall's copies holding the first scale's amount get the new
 // one, and its display polls are sent Get so the cards show it.
-// A campaign pick comes long after eLoading_SceneActivated, where the game
-// added the prestige bonus to the table once: when an observe pass saw it do
-// so (m_AppliedBonus), prestige entries are written with the bonus included.
-void MercesPayouts::Rescale(int32_t p_MissionSeed) {
-    const std::optional<fr::SeedResolution> s_Seed = fr::PickRescaleSeed(m_UsedSeed, p_MissionSeed);
-
-    if (!s_Seed) {
-        LogTo(fr::LogTopic::Money, "merces scale: campaign picked with mission seed {}: {}", p_MissionSeed,
-              fr::IsKnownSeed(p_MissionSeed) ? "this scene's payouts already use it" : "unknown; amounts kept");
-        return;
-    }
-
-    if (!m_SceneHandled || m_TableScene.empty() || m_Children.empty()) {
-        // The next scene start resolves the adopted (persisted) seed.
-        LogTo(fr::LogTopic::Money,
-              "merces scale: campaign picked with mission seed {}: no payout table scaled in this scene yet; the "
-              "next scene start scales with it",
-              p_MissionSeed);
-        return;
-    }
-
+// The game adds the prestige bonus to the table once, at
+// eLoading_SceneActivated: when an observe pass saw it do so (m_AppliedBonus),
+// prestige entries are written with the bonus included.
+void MercesPayouts::Rescale(int32_t p_Seed, const char* p_Why) {
     LogTo(fr::LogTopic::Money,
-          "merces scale: campaign picked with mission seed {}: this scene's payouts were scaled with {}; scaling "
-          "them again with {} so the safehouse shows what the first mission pays",
-          p_MissionSeed,
+          "merces scale: {}: this scene's payouts were scaled with {}; scaling them again with {} so the safehouse "
+          "shows what the campaign's missions pay",
+          p_Why,
           m_UsedSeed ? fmt::format("seed {} ({})", m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source))
                      : std::string("no seed"),
-          p_MissionSeed);
+          p_Seed);
 
     // What the prestige wall's entries show now, before the table changes.
     const std::map<int32_t, DisplayAmounts> s_Before = TableAmounts(nullptr);
@@ -1029,8 +1060,7 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
 
     // The scene's remembered seed is the new one: a reload of this scene keeps it.
     m_ScaleSeeds.Clear();
-    m_ScaleSeeds.Remember(m_TableScene, *s_Seed);
-    m_LiveSeedDiffers = false;
+    m_ScaleSeeds.Remember(m_TableScene, {fr::SeedSource::Generated, p_Seed});
     WriteTable(m_TableScene);
 
     // The prestige wall: the table's new amounts, and the copies moved from
