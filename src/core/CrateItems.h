@@ -19,9 +19,12 @@
 //   shared instance, and an option's spawned item hangs under it. So an
 //   option that still has an item out is written with the new crate's item
 //   (it re-spawns as that item) and is the one its slot draws
-//   (CrateSlotActions); and while a tool slot has an item out, the weapon pool
-//   is never taken (it does not draw the tool slots, so their items would lie
-//   beside the merces; CrateItemsBranch).
+//   (CrateSlotActions). Only the key change brings it there: an option whose
+//   keys already name the new crate's item does not re-spawn it, and the
+//   slot stays empty (seen in game), so a slot is not planned an item one of
+//   its options still holds (CrateHeldItems). And while a tool slot has an
+//   item out, the weapon pool is never taken (it does not draw the tool
+//   slots, so their items would lie beside the merces; CrateItemsBranch).
 // - A slot offers nothing (OnPickFailed) when no option's choice condition
 //   (kOptionConditionId, fed by the owned flags kUnownedFlagIds) holds. The
 //   game sets an option's owned flags when an item its keys name is picked
@@ -361,6 +364,9 @@ enum class CratePickPool : uint8_t { None, Regular, Tools, Gun };
 
 const char* CratePickPoolName(CratePickPool pool);
 
+// Per tool slot, the items its options still have out from other crates.
+using CrateHeldItems = std::array<std::vector<Guid>, 3>;
+
 struct CratePlan {
     CratePlanKind kind = CratePlanKind::Vanilla;
     std::array<std::optional<size_t>, 3> slots; // candidate per tool slot (Items, Tools)
@@ -381,10 +387,13 @@ struct CratePlan {
 // regular and large items together (a large one comes alone), the others
 // from the regular items. A kind with nothing to offer falls through to a
 // regular crate (the why says so). Fewer than 3 regular items to fill the
-// crate: Vanilla. Deterministic.
+// crate: Vanilla. A slot takes none of its held items (another slot may)
+// while anything else is left for it: a tool slot then takes a regular item,
+// and only with no other regular item either does it get a held one.
+// Deterministic.
 CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
-                    const CrateGunsConfig& guns);
+                    const CrateGunsConfig& guns, const CrateHeldItems& held = {});
 
 // "tools: slot 1 Lockpick (Freelancer tools, not loaded), slot 2 Coin (Freelancer tools, map), slot 3 Apple
 // (regular, vanilla crate) (roll 0.0812 in tools [0.05, 0.15) ...)"; "merces: the crate's own merces option (...)".

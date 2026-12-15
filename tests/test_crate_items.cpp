@@ -1097,6 +1097,120 @@ TEST_CASE(
     CHECK(vanilla.why.find("only 2") != std::string::npos);
 }
 
+TEST_CASE("crate items: a slot never gets an item its options still hold from another crate") {
+    const std::vector<fr::CrateCandidate> c = Mission();
+    fr::CratePools p = fr::BuildCratePools(c, LoadedOnly(), true);
+    fr::DropOneItemCrates(p); // as the mod does while an item is out
+    fr::CrateGunsConfig noGun;
+    noGun.on = false;
+
+    for (const double toolsChance : {0.0, 1.0}) {
+        fr::CrateItemsConfig cfg;
+        cfg.toolsChance = toolsChance;
+        cfg.mercesChance = 0.0;
+        const fr::CratePlanKind kind = toolsChance > 0.0 ? fr::CratePlanKind::Tools : fr::CratePlanKind::Items;
+
+        for (size_t slot = 0; slot < 3; ++slot) {
+            size_t repeats = 0;   // the same item rolled again with nothing held
+            size_t elsewhere = 0; // the held item in another slot
+
+            for (int32_t seed = 0; seed < 300; ++seed) {
+                CAPTURE(toolsChance);
+                CAPTURE(slot);
+                CAPTURE(seed);
+                // Crate #1's item left in the slot, then crate #2.
+                const fr::CratePlan first = fr::PlanCrate(seed, kScene, 0, c, p, cfg, noGun);
+                REQUIRE(first.slots[slot]);
+                const fr::Guid left = c[*first.slots[slot]].item;
+                fr::CrateHeldItems held;
+                held[slot].assign(1, left);
+
+                const fr::CratePlan free = fr::PlanCrate(seed, kScene, 1, c, p, cfg, noGun);
+                REQUIRE(free.slots[slot]);
+                repeats += c[*free.slots[slot]].item == left ? 1 : 0;
+
+                const fr::CratePlan plan = fr::PlanCrate(seed, kScene, 1, c, p, cfg, noGun, held);
+                REQUIRE(plan.kind == kind);
+                REQUIRE(plan.slots[slot]);
+                CHECK(c[*plan.slots[slot]].item != left);
+                CHECK(PlanItems(plan, c).size() == 3);
+                elsewhere += PlanItems(plan, c).count(left);
+            }
+
+            CHECK(repeats > 0);
+            CHECK(elsewhere > 0);
+        }
+    }
+}
+
+TEST_CASE("crate items: a held item no pool offers leaves every plan as it is with nothing held") {
+    const std::vector<fr::CrateCandidate> c = Mission();
+    const fr::CratePools p = fr::BuildCratePools(c, LoadedOnly(), true);
+    const fr::CrateItemsConfig cfg;
+    const fr::CrateGunsConfig guns;
+    fr::CrateHeldItems held;
+
+    for (std::vector<fr::Guid>& slot : held)
+        slot.assign(1, G(9999));
+
+    for (int32_t seed = 0; seed < 300; ++seed) {
+        for (uint32_t open = 0; open < 4; ++open) {
+            CAPTURE(seed);
+            CAPTURE(open);
+            const fr::CratePlan free = fr::PlanCrate(seed, kScene, open, c, p, cfg, guns);
+            const fr::CratePlan plan = fr::PlanCrate(seed, kScene, open, c, p, cfg, guns, held);
+            CHECK(plan.kind == free.kind);
+            CHECK(plan.slots == free.slots);
+            CHECK(plan.from == free.from);
+            CHECK(plan.single == free.single);
+            CHECK(plan.why == free.why);
+        }
+    }
+}
+
+TEST_CASE("crate items: with too few items to avoid a held one the crate is still filled") {
+    fr::CrateItemsConfig regular;
+    regular.toolsChance = 0.0;
+    regular.mercesChance = 0.0;
+    fr::CrateItemsConfig tools = regular;
+    tools.toolsChance = 1.0;
+    fr::CrateGunsConfig noGun;
+    noGun.on = false;
+
+    // Three regular items, one held by the last slot: always the three of them.
+    const std::vector<fr::CrateCandidate> three {Cand(1, "A"), Cand(2, "B"), Cand(3, "C")};
+    const fr::CratePools p3 = fr::BuildCratePools(three, LoadedOnly(), true);
+
+    // One tool, held by the first slot: that slot takes a regular item, another slot the tool.
+    const std::vector<fr::CrateCandidate> oneTool {Cand(1, "A"), Cand(2, "B"), Cand(3, "C"), Tool(4, true)};
+    const fr::CratePools p1 = fr::BuildCratePools(oneTool, LoadedOnly(), true);
+
+    // Three tools and no regular item: a held tool is better than no crate.
+    const std::vector<fr::CrateCandidate> onlyTools {Tool(1, true), Tool(2, true), Tool(3, true)};
+    fr::CratePools pt = fr::BuildCratePools(onlyTools, LoadedOnly(), true);
+    pt.regular.clear();
+
+    for (int32_t seed = 0; seed < 100; ++seed) {
+        CAPTURE(seed);
+        const fr::CratePlan small = fr::PlanCrate(seed, kScene, 1, three, p3, regular, noGun, {{{}, {}, {G(3)}}});
+        CHECK(small.kind == fr::CratePlanKind::Items);
+        CHECK(PlanItems(small, three).size() == 3);
+
+        const fr::CratePlan topped = fr::PlanCrate(seed, kScene, 1, oneTool, p1, tools, noGun, {{{G(4)}, {}, {}}});
+        REQUIRE(topped.kind == fr::CratePlanKind::Tools);
+        CHECK(PlanItems(topped, oneTool).size() == 3);
+        CHECK(topped.from[0] == fr::CratePickPool::Regular);
+        REQUIRE(topped.slots[1]);
+        CHECK(oneTool[*topped.slots[1]].item == G(4));
+        CHECK(topped.from[1] == fr::CratePickPool::Tools);
+
+        const fr::CratePlan all = fr::PlanCrate(seed, kScene, 1, onlyTools, pt, tools, noGun, {{{}, {}, {G(3)}}});
+        CHECK(all.kind == fr::CratePlanKind::Tools);
+        CHECK(PlanItems(all, onlyTools).size() == 3);
+        CHECK(all.why.find("3 Freelancer tools") != std::string::npos);
+    }
+}
+
 TEST_CASE("crate items: a slot's options when a crate opens") {
     using A = fr::CrateOptionAction;
     using H = std::optional<size_t>;
