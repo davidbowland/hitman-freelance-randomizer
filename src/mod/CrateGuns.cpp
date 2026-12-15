@@ -1578,7 +1578,19 @@ CrateGuns::Prepared CrateGuns::PlanItems(uint32_t p_Crate, const char* p_When) {
     if (s_OneItemHeld || s_ToolOut || m_SingleOptions.empty())
         fr::DropOneItemCrates(s_Pools);
 
-    fr::CratePlan s_Plan = fr::PlanCrate(SeedValue(), m_Scene, p_Crate, m_Candidates, s_Pools, m_Items, m_Config);
+    // A slot must not get an item one of its options still holds from an earlier crate: its keys would not change,
+    // so nothing would spawn.
+    fr::CrateHeldItems s_HeldItems;
+
+    for (size_t g = 0; g < s_HeldItems.size() && g < m_SlotOptions.size(); ++g) {
+        for (const size_t i : m_SlotOptions[g]) {
+            if (const std::optional<fr::Guid> s_Now = OptionItemNow(i); m_Options[i].heldBy && s_Now)
+                s_HeldItems[g].push_back(*s_Now);
+        }
+    }
+
+    fr::CratePlan s_Plan =
+        fr::PlanCrate(SeedValue(), m_Scene, p_Crate, m_Candidates, s_Pools, m_Items, m_Config, s_HeldItems);
 
     if (s_Plan.single && m_SingleOptions.empty()) {
         s_Plan.why += "; no one-item option found, so the crate stays as the game fills it";
@@ -1667,6 +1679,7 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
 
         const bool s_Picked = p_Crate && m_Crates[*p_Crate].picked[g];
         std::vector<fr::CrateOptionAction> s_Actions;
+        bool s_SameItem = false; // another crate's item out is the slot's item too
 
         // The one-item option is the weapon pool's only weighted choice: kept out only while this crate's item
         // still lies in it (opened again: drawn again, it would spawn a second one) or was taken; while another
@@ -1681,7 +1694,9 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
             s_Actions = fr::CrateSlotActions(s_Held, p_Crate.value_or(SIZE_MAX), s_Picked);
 
             // A reused option that holds the slot's item already would not change, and drawn again it would spawn
-            // that item a second time: the item lying there is this crate's now, and nothing is drawn.
+            // that item a second time: nothing is drawn. The item does not show in this crate (seen in game: the slot
+            // is empty), so PlanItems avoids it; left are a pool with nothing else for the slot, and a crate opened
+            // again after a later one got the same item.
             for (size_t k = 0; k < s_Actions.size(); ++k) {
                 Option& s_Option = m_Options[(*s_Options)[k]];
 
@@ -1691,7 +1706,7 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
 
                 s_Actions[k] = fr::CrateOptionAction::Exclude;
                 s_Option.heldBy = p_Crate;
-                s_Held[k] = p_Crate;
+                s_SameItem = true;
             }
         }
 
@@ -1865,9 +1880,11 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
                         : std::string(),
             s_Excluded
                 ? fmt::format(", {} {}", s_Excluded,
-                              s_Picked   ? "kept out (an item was taken from this slot)"
-                              : s_OwnOut ? "kept out (this crate's item lies in it already: drawn again, its option "
-                                           "would spawn a second one)"
+                              s_Picked     ? "kept out (an item was taken from this slot)"
+                              : s_SameItem ? "kept out (an option still holds this item from another crate: no key "
+                                             "changes, so the slot may stay empty)"
+                              : s_OwnOut   ? "kept out (this crate's item lies in it already: drawn again, its option "
+                                             "would spawn a second one)"
                               : g == fr::kCrateOneItemGroup ? "left as they are (another crate has their item out)"
                               : s_Reused                    ? "kept out (the reused option is drawn)"
                                                             : "kept out")

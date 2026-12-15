@@ -771,7 +771,7 @@ const char* CratePickPoolName(CratePickPool pool) {
 
 CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
-                    const CrateGunsConfig& guns) {
+                    const CrateGunsConfig& guns, const CrateHeldItems& held) {
     CratePlan s_Plan;
     s_Plan.roll = PlanUniform(seed, scene, openIndex, kSubKind);
     const CrateKindChances s_Chances = CrateKindChancesOf(cfg, guns);
@@ -786,25 +786,41 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
 
     const auto s_Why = [&](const char* p_Text) { s_Plan.why = s_Fell + p_Text + s_Scaled; };
 
-    // Distinct items of p_Pool into the empty slots (p_Taken: already placed); false when the pool runs out.
+    // p_Pool without the items slot p_Slot's options still hold.
+    const auto s_NotHeld = [&](std::span<const size_t> p_Pool, size_t p_Slot) {
+        std::vector<size_t> s_Left;
+        std::copy_if(p_Pool.begin(), p_Pool.end(), std::back_inserter(s_Left), [&](size_t i) {
+            return std::find(held[p_Slot].begin(), held[p_Slot].end(), candidates[i].item) == held[p_Slot].end();
+        });
+        return s_Left;
+    };
+
+    // Distinct items of p_Pool into the empty slots (p_Taken: already placed; p_HeldToo: a slot's held items too);
+    // false when a slot stays empty.
     const auto s_Fill = [&](std::span<const size_t> p_Pool, uint64_t p_Sub, CratePickPool p_From,
-                            std::vector<size_t>& p_Taken) {
+                            std::vector<size_t>& p_Taken, bool p_HeldToo = false) {
+        bool s_Full = true;
+
         for (size_t s = 0; s < 3; ++s) {
             if (s_Plan.slots[s])
                 continue;
 
+            const double s_U = PlanUniform(seed, scene, openIndex, p_Sub + s);
             const std::optional<size_t> s_Pick =
-                DrawDistinct(PlanUniform(seed, scene, openIndex, p_Sub + s), p_Pool, p_Taken);
+                p_HeldToo ? DrawDistinct(s_U, p_Pool, p_Taken) : DrawDistinct(s_U, s_NotHeld(p_Pool, s), p_Taken);
 
-            if (!s_Pick)
-                return false;
+            // Another slot may still take what this one must not.
+            if (!s_Pick) {
+                s_Full = false;
+                continue;
+            }
 
             s_Plan.slots[s] = s_Pick;
             s_Plan.from[s] = p_From;
             p_Taken.push_back(*s_Pick);
         }
 
-        return true;
+        return s_Full;
     };
 
     // A gun crate: one gun you don't own, alone in the weapon pool's one-item option, whatever its size.
@@ -854,9 +870,12 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
         if (!pools.tools.empty()) {
             std::vector<size_t> s_Taken;
             s_Fill(pools.tools, kSubSlots + 3, CratePickPool::Tools, s_Taken);
-            const size_t s_Tools = s_Taken.size();
 
-            if (s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken)) {
+            if (s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken) ||
+                s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken, true) ||
+                s_Fill(pools.tools, kSubSlots + 3, CratePickPool::Tools, s_Taken, true)) {
+                const auto s_Tools =
+                    static_cast<size_t>(std::count(s_Plan.from.begin(), s_Plan.from.end(), CratePickPool::Tools));
                 s_Plan.kind = CratePlanKind::Tools;
                 std::snprintf(s_Buf, sizeof(s_Buf),
                               "roll %.4f in tools [%g, %g): %zu Freelancer tools (%zu you don't own, %zu owned left "
@@ -894,6 +913,10 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
     s_First.insert(s_First.end(), pools.large.begin(), pools.large.end());
     std::sort(s_First.begin(), s_First.end(),
               [&](size_t a, size_t b) { return candidates[a].item < candidates[b].item; });
+
+    if (std::vector<size_t> s_Free = s_NotHeld(s_First, 0); !s_Free.empty())
+        s_First = std::move(s_Free);
+
     const char* s_Band = s_Plan.roll >= s_MercesEnd ? ">=" : "<"; // "<": a kind fell through (s_Fell says why)
 
     if (!s_First.empty()) {
@@ -919,7 +942,8 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
     if (s_Plan.slots[0])
         s_Taken.push_back(*s_Plan.slots[0]);
 
-    if (!s_Plan.slots[0] || !s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken)) {
+    if (!s_Plan.slots[0] || (!s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken) &&
+                             !s_Fill(pools.regular, kSubSlots, CratePickPool::Regular, s_Taken, true))) {
         s_Plan.slots = {};
         s_Plan.from = {};
         s_Plan.kind = CratePlanKind::Vanilla;
