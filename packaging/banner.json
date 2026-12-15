@@ -1,10 +1,54 @@
 {
   "title": "Freelancer Randomizer",
   "tagline": "No two Freelancer missions alike",
-  "shots": [
-    { "file": "20261129174038_1.jpg", "crop": [62, 58, 1079, 630], "note": "Dartmoor garden show with variant settings" },
-    { "file": "20261129174736_1.jpg", "crop": [62, 86, 1150, 698], "note": "The Wizard on Sgail with random values" },
-    { "file": "20261129173659_1.jpg", "crop": [300, 185, 1220, 703], "note": "Paris banker variant casino" },
-    { "file": "20261129201348_1.jpg", "crop": [170, 200, 1170, 763], "note": "Berlin Lust club with the Staff Area Key tag" }
+  "banners": [
+    {
+      "name": "banner",
+      "size": [1920, 1080],
+      "grid": [4, 4],
+      "box": [700, 250],
+      "title_size": 128,
+      "tagline_size": 44,
+      "shots": [
+        { "file": "dartmoor-garden-show-1.jpg", "crop": [300, 150, 1260, 687] },
+        { "file": "settings-rarities-and-variants.jpg", "crop": [0, 25, 1240, 718] },
+        { "file": "haven-island-herbalist-1.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "ambrose-island-mutiny-1.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "sapienza-landslide-1.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "paris-banker.jpg", "crop": [360, 150, 1280, 664] },
+        { "file": "updater-installed-message.jpg", "crop": [200, 100, 1190, 653] },
+        { "file": "paris-holiday-hoarders.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 759] },
+        { "file": "dartmoor-garden-show-2.jpg", "crop": [200, 190, 1160, 727] },
+        { "file": "isle-of-sgail-wizard-1.jpg", "crop": [320, 150, 1280, 687] },
+        { "file": "haven-island-herbalist-2.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "ambrose-island-mutiny-2.jpg", "crop": [300, 190, 1260, 727] },
+        { "file": "settings-ai-values.jpg", "crop": [0, 25, 1205, 698] },
+        { "file": "supply-crate-new-items-2.jpg", "crop": [30, 190, 1110, 793] },
+        { "file": "sapienza-landslide-2.jpg", "crop": [300, 190, 1260, 727] }
+      ]
+    },
+    {
+      "name": "banner-1300x372",
+      "size": [1300, 372],
+      "grid": [4, 2],
+      "gap": 4,
+      "bar": 6,
+      "pad": 28,
+      "line_gap": 12,
+      "box": [540, 150],
+      "title_size": 64,
+      "tagline_size": 26,
+      "shots": [
+        { "file": "dartmoor-garden-show-2.jpg", "crop": [280, 190, 1160, 693] },
+        { "file": "haven-island-herbalist-1.jpg", "crop": [300, 170, 1130, 644] },
+        { "file": "sapienza-landslide-1.jpg", "crop": [300, 110, 1190, 619] },
+        { "file": "paris-holiday-hoarders.jpg", "crop": [300, 90, 1160, 581] },
+        { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 771] },
+        { "file": "ambrose-island-mutiny-2.jpg", "crop": [290, 120, 1150, 611] },
+        { "file": "sapienza-landslide-2.jpg", "crop": [250, 150, 1150, 664] },
+        { "file": "isle-of-sgail-wizard-1.jpg", "crop": [330, 110, 1280, 653] }
+      ]
+    }
   ]
 }
