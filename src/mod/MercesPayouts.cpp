@@ -897,12 +897,11 @@ void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
         return;
 
     m_LiveSeedDiffers = true;
-    LogTo(
-        fr::LogTopic::Money,
-        "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, whose payouts use seed {}, but this "
-        "mission's payouts were scaled with seed {} ({}); this mission keeps its amounts. If the live seed is "
-        "persisted (the dials' late-seed check), later scenes scale with {} and differ from this mission",
-        p_Moment, *s_Live, *s_Later, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Later);
+    LogTo(fr::LogTopic::Money,
+          "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, whose payouts use seed {}, but this "
+          "mission's payouts were scaled with seed {} ({}); this mission keeps its amounts. If the live seed is "
+          "persisted (the dials' late-seed check), later scenes scale with {} and differ from this mission",
+          p_Moment, *s_Live, *s_Later, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Later);
 }
 
 void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept {

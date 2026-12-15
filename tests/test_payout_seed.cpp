@@ -92,8 +92,8 @@ TEST_CASE("a campaign in progress without a pairing keeps its mission seed") {
 
 TEST_CASE("after an unseen pick later missions pay what the first one paid") {
     // Nothing stored, the previous campaign's pairing, and an earlier pick that never got its mission seed.
-    for (const PayoutCampaign& before : {PayoutCampaign {}, PayoutCampaign {kEarlier, kPreviousMission},
-                                         PayoutCampaign {kEarlier, std::nullopt}}) {
+    for (const PayoutCampaign& before :
+         {PayoutCampaign {}, PayoutCampaign {kEarlier, kPreviousMission}, PayoutCampaign {kEarlier, std::nullopt}}) {
         PayoutCampaign state = fr::PayoutOnGenerate(before, kGenerated);
         const fr::SeedResolution first = fr::ResolveSeed(std::nullopt, kGenerated, kGenerated);
         const int32_t paid = fr::ResolvePayoutSeed(state, first).seed;
