@@ -277,8 +277,10 @@ private:
     void OnCampaignPicked(int32_t p_Seed, const char* p_How);
     // p_Seed is the campaign's own (mission) seed, found at the pick or late
     // in a mission: persisted and used from now on instead of the generated
-    // seed. What was keyed by the campaign's generated seed p_Generated (the
-    // client reqs check, the prestige pick state) carries over to it.
+    // seed, except by the payouts and the objectives' repair
+    // (m_PayoutCampaign). What was keyed by the campaign's generated seed
+    // p_Generated (the client reqs check, the prestige pick state) carries
+    // over to it.
     void AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated);
     // A Freelancer mission runs with campaign seed p_Seed (p_Live: read from
     // the live seed entity, else resolved at LoadScene): the picked campaign's

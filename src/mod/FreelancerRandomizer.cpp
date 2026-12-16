@@ -1445,7 +1445,7 @@ void FreelancerRandomizer::LoadPayoutConfig() {
             // In a mission, the seed the dials settled for the scene (resolved
             // before it loaded; a restart reuses it). Elsewhere (the safehouse)
             // generated > persisted: the live seed entity reads 0 at scene start.
-            // Either way the seed paired with it at the pick, if any.
+            // Either way the payout seed paired with it, if any.
             // MercesPayouts keeps the result per scene; nothing is persisted here.
             [this]() {
                 if (m_IsMission && m_SceneSeed) {
