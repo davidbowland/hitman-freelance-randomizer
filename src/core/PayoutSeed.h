@@ -8,6 +8,10 @@
 // not seen or could not read it ([campaign] payout_seed and payout_live). A
 // mission seed without a pairing (a campaign an earlier build started) is the
 // payouts' seed itself.
+//
+// The common objectives' repair (client_reqs) uses the same pairing, so after
+// a restart of the game it still draws from the pools the safehouse showed
+// before the pick. The pairing is kept whether or not payouts are on.
 
 #include "Seed.h"
 
@@ -50,7 +54,8 @@ PayoutCampaign PayoutOnMission(const PayoutCampaign& current, const std::optiona
                                std::optional<int32_t> live);
 
 // The payouts' seed for a scene whose campaign seed resolved to `campaign`:
-// the payout seed paired with it, else the seed itself. The source stays.
+// the payout seed paired with it, else the seed itself. The source stays. The
+// objectives' repair plans from it too.
 SeedResolution ResolvePayoutSeed(const PayoutCampaign& current, const SeedResolution& campaign);
 
 // The payout table of the scene now.

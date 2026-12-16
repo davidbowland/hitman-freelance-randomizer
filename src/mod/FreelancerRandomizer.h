@@ -287,8 +287,8 @@ private:
     // Applies fr::RarityDecision's state: kept in memory and in the ini.
     void SetRarityCampaign(const fr::RarityCampaign& p_Campaign);
     // The payouts' campaign ([campaign] payout_seed and payout_live,
-    // core/PayoutSeed.h): loaded at init, changed at a generation, at a pick
-    // and at a mission's live read.
+    // core/PayoutSeed.h), which the objectives' repair plans from too: loaded
+    // at init, changed at a generation, at a pick and at a mission's live read.
     void LoadPayoutCampaign();
     // Keeps p_Campaign in memory and in the ini (logged) when it is new.
     void SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When);

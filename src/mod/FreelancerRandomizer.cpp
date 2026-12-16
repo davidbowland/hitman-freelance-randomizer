@@ -1868,6 +1868,11 @@ void FreelancerRandomizer::ResumeClientReqs() {
         s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
         return s_Context;
     });
+    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
+    // missions' seed whether or not the payouts are on.
+    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
+        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
+    });
 
     if (!HasSetting(kCampaign, "client_reqs_pending"))
         return;

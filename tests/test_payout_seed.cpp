@@ -1,7 +1,9 @@
+#include "ClientReqs.h"
 #include "PayoutSeed.h"
 #include "doctest.h"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -159,6 +161,46 @@ TEST_CASE("the game generates again after a restart before the pick") {
     CHECK(PayoutSeed(state, kGenerated, kGenerated) == kGenerated);
     state = fr::PayoutOnPick(state, kGenerated, kMission);
     CHECK(PayoutSeed(state, std::nullopt, kMission) == kGenerated);
+}
+
+TEST_CASE("after a restart an objectives repair draws from the pool shown before the pick") {
+    constexpr int32_t kParis = 16;
+    constexpr int32_t kExcluded = 3;
+    std::vector<fr::ClientReqDef> defs;
+    for (const int32_t id : fr::ClientReqIds())
+        defs.push_back({id, {}});
+    fr::ClientReqOptions options;
+    options.excluded = {kExcluded};
+
+    // Generated and previewed, picked, then the game restarts with the mission seed persisted.
+    PayoutCampaign state = fr::PayoutOnGenerate({kEarlier, kPreviousMission}, kGenerated);
+    const auto previews = fr::PreviewClientReqCampaignTypes(kGenerated, defs, options);
+    state = Restarted(fr::PayoutOnPick(state, kGenerated, kMission));
+    const int32_t planSeed = PayoutSeed(state, std::nullopt, kMission);
+
+    REQUIRE_FALSE(previews.empty());
+    for (const fr::ClientReqTypePreview& preview : previews) {
+        CAPTURE(preview.name);
+        const std::vector<fr::ClientReqSite> game {{"MildBridge", kParis, {38, 43, 4}},
+                                                   {"MildWhist", kParis, {38, 43, 4}}};
+        const auto applied = fr::PlanClientReqTypeCampaign(kGenerated, defs, game, options, preview.name).plans;
+        REQUIRE(applied.size() == 2);
+
+        // One location no longer holds what the pick wrote.
+        std::vector<fr::ClientReqSite> held {{"MildBridge", kParis, applied[0].picks},
+                                             {"MildWhist", kParis, applied[1].picks}};
+        held[1].gamePicks[0] = kExcluded;
+        REQUIRE(fr::ClientReqSitesToRepair(held, options.excluded, defs) == std::vector<size_t> {1});
+
+        const std::vector<fr::ClientReqSite> repair {held[1]};
+        const auto repaired = fr::PlanClientReqTypeCampaign(planSeed, defs, repair, options, preview.name);
+        CHECK(repaired.pool == preview.plan.pool);
+        REQUIRE(repaired.plans.size() == 1);
+        CHECK(repaired.plans[0].picks == applied[1].picks);
+
+        // The mission seed alone would have drawn another pool.
+        CHECK(fr::PlanClientReqTypeCampaign(kMission, defs, repair, options, preview.name).pool != preview.plan.pool);
+    }
 }
 
 TEST_CASE("payout seeds that are not known seeds are dropped at load") {

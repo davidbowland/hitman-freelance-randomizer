@@ -1545,8 +1545,14 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             s_PlanLocation.push_back(i);
     }
 
+    // The pick and its rewrites run with the generated seed, which the preview used. A repair may run with the
+    // missions' seed (after a restart of the game): it plans from the generated one too.
+    const int32_t s_PlanSeed = p_Kind == ApplyKind::Repair && m_PlanSeed ? m_PlanSeed(p_Seed) : p_Seed;
+    const std::string s_PlanSeedText =
+        s_PlanSeed == p_Seed ? std::string() : fmt::format(", planned from its generated seed {}", s_PlanSeed);
+
     const fr::ClientReqCampaignPlan s_Campaign =
-        fr::PlanClientReqTypeCampaign(p_Seed, s_Defs, s_PlanSites, BaseOptions(), s_Watch.type.name);
+        fr::PlanClientReqTypeCampaign(s_PlanSeed, s_Defs, s_PlanSites, BaseOptions(), s_Watch.type.name);
     const std::vector<fr::ClientReqPlan>& s_Plans = s_Campaign.plans;
 
     for (const int32_t s_Id : s_Campaign.blocked)
@@ -1680,8 +1686,8 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     }
 
     LogTo(fr::LogTopic::CommonObjectives,
-          "client reqs: campaign seed {} ({}): {} locations rewritten, {} kept{}; {} ms", p_Seed, s_What, s_Written,
-          s_Kept, s_SlotsComplete ? "" : " (some slots were not readable)",
+          "client reqs: campaign seed {} ({}{}): {} locations rewritten, {} kept{}; {} ms", p_Seed, s_What,
+          s_PlanSeedText, s_Written, s_Kept, s_SlotsComplete ? "" : " (some slots were not readable)",
           MsBetween(s_Start, std::chrono::steady_clock::now()));
 
     // The outcome: every slot as it is now, and whether every campaign
