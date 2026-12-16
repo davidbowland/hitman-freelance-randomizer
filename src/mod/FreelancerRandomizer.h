@@ -272,12 +272,15 @@ private:
     // OnRarityMission (fr::RarityOnPick, fr::RarityOnMission).
     void LoadRaritySeed();
     // The client reqs watch saw the campaign pick: another campaign rolls its
-    // rarities, persisted and, in the safehouse, written at once.
+    // rarities, persisted and, in the safehouse, written at once. Its payouts
+    // keep its generated seed p_Seed, paired with its missions' seed.
     void OnCampaignPicked(int32_t p_Seed, const char* p_How);
     // p_Seed is the campaign's own (mission) seed, found at the pick or late
     // in a mission: persisted and used from now on instead of the generated
-    // seed. What was keyed by the campaign's generated seed p_Generated (the
-    // client reqs check, the prestige pick state) carries over to it.
+    // seed, except by the payouts and the objectives' repair
+    // (m_PayoutCampaign). What was keyed by the campaign's generated seed
+    // p_Generated (the client reqs check, the prestige pick state) carries
+    // over to it.
     void AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated);
     // A Freelancer mission runs with campaign seed p_Seed (p_Live: read from
     // the live seed entity, else resolved at LoadScene): the picked campaign's
@@ -285,6 +288,12 @@ private:
     void OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When);
     // Applies fr::RarityDecision's state: kept in memory and in the ini.
     void SetRarityCampaign(const fr::RarityCampaign& p_Campaign);
+    // The payouts' campaign ([campaign] payout_seed and payout_live,
+    // core/PayoutSeed.h), which the objectives' repair plans from too: loaded
+    // at init, changed at a generation, at a pick and at a mission's live read.
+    void LoadPayoutCampaign();
+    // Keeps p_Campaign in memory and in the ini (logged) when it is new.
+    void SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When);
 
     void OnSceneStarted(ZEntitySceneContext* p_Context);
     WalkStats WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found);
@@ -380,6 +389,7 @@ private:
     std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed
+    fr::PayoutCampaign m_PayoutCampaign;      // the last paired campaign: the payouts' seed and its missions' live seed
     bool m_FrameUpdateRegistered = false;
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive

@@ -302,15 +302,45 @@ std::string RollText(const fr::TruncatedDraw& p_Roll) {
                        p_Roll.tries > 1 ? fmt::format(" (draw {})", p_Roll.tries) : std::string());
 }
 
+struct GetsSent {
+    size_t sent = 0;
+    size_t faults = 0;
+    std::string faultText; // " (poll ...: ...)" for the first faults, or empty
+};
+
+// Sends Get to each poll. Game thread, without m_DisplayMutex: the polls'
+// GetValue signals come back through OnOutputPin.
+GetsSent SendGetToPolls(const std::vector<ZEntityType**>& p_Polls) {
+    GetsSent s_Out;
+
+    for (ZEntityType** s_Poll : p_Polls) {
+        if (const uint32_t s_Code = SendInputPin(s_Poll, fr::kPinGet)) {
+            if (++s_Out.faults <= 3)
+                s_Out.faultText += fmt::format("{}poll {}: {}", s_Out.faultText.empty() ? " (" : "; ",
+                                               static_cast<const void*>(s_Poll), FaultText(s_Code));
+
+            continue;
+        }
+
+        ++s_Out.sent;
+    }
+
+    if (!s_Out.faultText.empty())
+        s_Out.faultText += ")";
+
+    return s_Out;
+}
+
 } // namespace
 
 void MercesPayouts::Configure(fr::PayoutMode p_Mode, fr::PayoutScaleConfig p_Scale, fr::PrestigeMemory p_Memory,
-                              SaveMemory p_Save, SeedFor p_SeedFor) {
+                              SaveMemory p_Save, SeedFor p_SeedFor, SeedOfLive p_SeedOfLive) {
     m_Mode = p_Mode;
     m_Scale = fr::SanitizePayoutScaleConfig(p_Scale);
     m_Memory = std::move(p_Memory);
     m_Save = std::move(p_Save);
     m_SeedFor = std::move(p_SeedFor);
+    m_SeedOfLive = std::move(p_SeedOfLive);
 
     if (Writes()) {
         LogTo(fr::LogTopic::Money, "merces: payout table {}{}", fr::PayoutModeName(m_Mode),
@@ -408,6 +438,7 @@ void MercesPayouts::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
         m_LateArmed = true;
         m_LatePlay = 0.0;
+        RunPendingRescale();
 
         if (m_UsedSeed) {
             CheckLiveSeed("scene playing");
@@ -451,8 +482,10 @@ void MercesPayouts::ForgetScene() {
     m_Instances.clear();
     m_Children.clear();
     m_DisplayPolls.clear();
+    m_TablePolls.clear();
     m_DisplayEntriesFound = false;
     m_DisplayArmed.store(false, std::memory_order_release);
+    m_TableRefiring.store(false, std::memory_order_release);
     {
         std::lock_guard s_DisplayLock(m_DisplayMutex);
         m_DisplayEntries.clear();
@@ -464,11 +497,14 @@ void MercesPayouts::ForgetScene() {
         m_DisplaySignals = 0;
         m_DisplayRescaled = false;
         m_DisplaySignalsSinceRescale = 0;
+        m_TableEmitted.clear();
     }
     m_SceneHandled = false;
     m_TableScene.clear();
     m_AppliedBonus.reset();
     m_LateArmed = false;
+    m_ObservesDone = false;
+    m_PendingRescale.reset();
     m_UsedSeed.reset();
     m_LiveSeedDiffers = false;
     m_SeedCheckPlay = -1.0;
@@ -505,6 +541,8 @@ void MercesPayouts::FrameTick(double p_GameSeconds) {
     m_LateArmed = false;
     Observe("5 s of play");
     CheckDisplayEntries("5 s of play");
+    m_ObservesDone = true;
+    RunPendingRescale();
 }
 
 // The additional bricks named like evergreen, freelancer or mission bricks,
@@ -604,6 +642,10 @@ void MercesPayouts::FindTable(const TArray<SBrickAllocationInfo>& p_Bricks, cons
                 m_DisplayPolls.push_back(p_Visited.entity);
                 return false;
             }
+
+            // Noted only: in an entry's own template, so never a child of the table.
+            if (s_Id == fr::kTableEntryPollId)
+                m_TablePolls.push_back(p_Visited.entity);
 
             if (s_Id == fr::kPrestigeInfoEntityId ||
                 std::find(fr::kPrestigeInfoProviderIds.begin(), fr::kPrestigeInfoProviderIds.end(), s_Id) !=
@@ -861,16 +903,16 @@ std::optional<fr::SeedResolution> MercesPayouts::ScaleSeed(const std::string& p_
         return std::nullopt;
     }
 
-    LogTo(fr::LogTopic::Money, "merces scale: campaign seed {} (source {}) for {}; kept for this scene",
+    LogTo(fr::LogTopic::Money, "merces scale: payout seed {} (campaign seed source {}) for {}; kept for this scene",
           s_Resolution.seed, fr::SeedSourceName(s_Resolution.source), p_Scene);
     m_ScaleSeeds.Remember(p_Scene, s_Resolution);
     m_UsedSeed = s_Resolution;
     return s_Resolution;
 }
 
-// Reads the live seed entity; when it is known and differs from the seed this
-// load's table was scaled with, says so once per load. The table is not
-// written again mid-scene.
+// Reads a mission's live seed entity; when its campaign's payouts use another
+// seed than this load's table was scaled with, says so once per load. A
+// mission's table is not written again mid-scene.
 void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
     if (!m_UsedSeed || m_LiveSeedDiffers)
         return;
@@ -882,72 +924,99 @@ void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
 
     const std::optional<int32_t> s_Live = ReadLiveSeed(s_Context->m_aLoadedBricks);
 
-    if (!fr::IsKnownSeed(s_Live) || *s_Live == m_UsedSeed->seed)
+    if (!fr::IsKnownSeed(s_Live) || !m_SeedOfLive)
+        return;
+
+    const std::optional<int32_t> s_Later = m_SeedOfLive(*s_Live);
+
+    if (!s_Later || *s_Later == m_UsedSeed->seed)
         return;
 
     m_LiveSeedDiffers = true;
-    LogTo(
-        fr::LogTopic::Money,
-        "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, but this scene's payouts were scaled "
-        "with seed {} ({}); this scene keeps its amounts. If the live seed is persisted (the dials' late-seed check), "
-        "later scenes scale with {} and differ from what the safehouse board showed",
-        p_Moment, *s_Live, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Live);
+    LogTo(fr::LogTopic::Money,
+          "merces scale: LIVE SEED DIFFERS at {}: the live campaign seed is {}, whose payouts use seed {}, but this "
+          "mission's payouts were scaled with seed {} ({}); this mission keeps its amounts. If the live seed is "
+          "persisted (the dials' late-seed check), later scenes scale with {} and differ from this mission",
+          p_Moment, *s_Live, *s_Later, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Later);
 }
 
-void MercesPayouts::OnCampaignGenerated(int32_t p_Seed) noexcept {
+void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept {
+    // With payouts off too: turned on later, they must not reuse an older campaign's seed.
+    const size_t s_Forgotten = m_ScaleSeeds.Size();
+    m_ScaleSeeds.Clear();
+
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
     Contained(kTag, "campaign generated", [&] {
         LogTo(fr::LogTopic::Money,
               "merces scale: campaign generated with seed {}; forgetting {} remembered scene seeds, so the next scene "
-              "start scales with it{}",
-              p_Seed, m_ScaleSeeds.Size(),
-              m_UsedSeed ? fmt::format(" (the current scene keeps seed {})", m_UsedSeed->seed) : std::string());
-        m_ScaleSeeds.Clear();
+              "start scales with it",
+              p_Seed, s_Forgotten);
+
+        if (p_Safehouse)
+            FollowCampaign(p_Seed, "campaign generated");
     });
 }
 
-void MercesPayouts::OnCampaignPicked(int32_t p_MissionSeed) noexcept {
+void MercesPayouts::OnCampaignPicked(int32_t p_Seed) noexcept {
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
-    Contained(kTag, "campaign picked", [&] { Rescale(p_MissionSeed); });
+    Contained(kTag, "campaign picked", [&] { FollowCampaign(p_Seed, "campaign picked"); });
+}
+
+void MercesPayouts::FollowCampaign(int32_t p_Seed, const char* p_Why) {
+    // A newer campaign replaces the one a rescale was waiting for.
+    m_PendingRescale.reset();
+
+    const fr::PayoutTableState s_Table {m_SceneHandled && !m_TableScene.empty() && !m_Children.empty(), m_UsedSeed,
+                                        m_AppliedBonus.has_value(), !m_ObservesDone};
+
+    switch (fr::DecidePayoutRescale(s_Table, p_Seed)) {
+        case fr::PayoutRescale::Keep:
+            LogTo(fr::LogTopic::Money, "merces scale: {}: seed {}: {}", p_Why, p_Seed,
+                  fr::IsKnownSeed(p_Seed) ? "this scene's payouts already use it" : "unknown; amounts kept");
+            return;
+        case fr::PayoutRescale::NextSceneStart:
+            LogTo(fr::LogTopic::Money,
+                  "merces scale: {}: seed {}: no payout table scaled in this scene yet; the next scene start scales "
+                  "with it",
+                  p_Why, p_Seed);
+            return;
+        case fr::PayoutRescale::AfterObserve:
+            m_PendingRescale = p_Seed;
+            LogTo(fr::LogTopic::Money,
+                  "merces scale: {}: seed {}: this scene's payouts are scaled with it once merces observe told the "
+                  "prestige bonus the game added to the table",
+                  p_Why, p_Seed);
+            return;
+        case fr::PayoutRescale::Now: Rescale(p_Seed, p_Why); return;
+    }
+}
+
+void MercesPayouts::RunPendingRescale() {
+    if (const std::optional<int32_t> s_Seed = m_PendingRescale)
+        FollowCampaign(*s_Seed, "after merces observe");
 }
 
 // The table back to its vanilla amounts (each entry's base: this load's scene
 // start value, or an earlier load's base for a kept write), this mod's writes
 // for it forgotten, then written again with the new seed as at a scene start.
-// The prestige wall's copies holding the first scale's amount get the new
-// one, and its display polls are sent Get so the cards show it.
-// A campaign pick comes long after eLoading_SceneActivated, where the game
-// added the prestige bonus to the table once: when an observe pass saw it do
-// so (m_AppliedBonus), prestige entries are written with the bonus included.
-void MercesPayouts::Rescale(int32_t p_MissionSeed) {
-    const std::optional<fr::SeedResolution> s_Seed = fr::PickRescaleSeed(m_UsedSeed, p_MissionSeed);
-
-    if (!s_Seed) {
-        LogTo(fr::LogTopic::Money, "merces scale: campaign picked with mission seed {}: {}", p_MissionSeed,
-              fr::IsKnownSeed(p_MissionSeed) ? "this scene's payouts already use it" : "unknown; amounts kept");
-        return;
-    }
-
-    if (!m_SceneHandled || m_TableScene.empty() || m_Children.empty()) {
-        // The next scene start resolves the adopted (persisted) seed.
-        LogTo(fr::LogTopic::Money,
-              "merces scale: campaign picked with mission seed {}: no payout table scaled in this scene yet; the "
-              "next scene start scales with it",
-              p_MissionSeed);
-        return;
-    }
-
+// The prestige wall's copies holding the previous scale's amount get the new
+// one, and its display polls are sent Get so the cards show it; so are the
+// common entries' own polls, for the mission board (RefireTablePolls).
+// The game adds the prestige bonus to the table once, at
+// eLoading_SceneActivated: when an observe pass saw it do so (m_AppliedBonus),
+// prestige entries are written with the bonus included.
+void MercesPayouts::Rescale(int32_t p_Seed, const char* p_Why) {
     LogTo(fr::LogTopic::Money,
-          "merces scale: campaign picked with mission seed {}: this scene's payouts were scaled with {}; scaling "
-          "them again with {} so the safehouse shows what the first mission pays",
-          p_MissionSeed,
+          "merces scale: {}: this scene's payouts were scaled with {}; scaling them again with {} so the safehouse "
+          "shows what the campaign's missions pay",
+          p_Why,
           m_UsedSeed ? fmt::format("seed {} ({})", m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source))
                      : std::string("no seed"),
-          p_MissionSeed);
+          p_Seed);
 
     // What the prestige wall's entries show now, before the table changes.
     const std::map<int32_t, DisplayAmounts> s_Before = TableAmounts(nullptr);
@@ -1029,14 +1098,17 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
 
     // The scene's remembered seed is the new one: a reload of this scene keeps it.
     m_ScaleSeeds.Clear();
-    m_ScaleSeeds.Remember(m_TableScene, *s_Seed);
-    m_LiveSeedDiffers = false;
+    m_ScaleSeeds.Remember(m_TableScene, {fr::SeedSource::Generated, p_Seed});
     WriteTable(m_TableScene);
+    RescaleDisplay(s_Before, s_PrestigeBonus.bonus);
+    RefireTablePolls();
+}
 
-    // The prestige wall: the table's new amounts, and the copies moved from
-    // the first scale's amount to the new one (fr::PlanDisplayWrite with the
-    // first write as the base). Released before the polls are sent Get:
-    // each poll's signal takes it again in DisplayPin.
+// The prestige wall: the table's new amounts, and the copies moved from the
+// previous scale's amount to the new one (fr::PlanDisplayWrite with the
+// previous write as the base). The lock is released before the polls are sent Get:
+// each poll's signal takes it again in DisplayPin.
+void MercesPayouts::RescaleDisplay(const std::map<int32_t, DisplayAmounts>& p_Before, int32_t p_Bonus) {
     std::unique_lock s_Lock(m_DisplayMutex);
 
     if (m_DisplayEntries.empty()) {
@@ -1049,7 +1121,7 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
     m_DisplayAmounts = TableAmounts(&s_DisplayBases);
     m_DisplayBases = std::move(s_DisplayBases);
     // The bonus WriteTable just planned with (the copies show stored + bonus).
-    m_DisplayBonus = s_PrestigeBonus.bonus;
+    m_DisplayBonus = p_Bonus;
     size_t s_Moved = 0;
     size_t s_Left = 0;
     size_t s_Unused = 0;
@@ -1081,13 +1153,13 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
             continue;
         }
 
-        const auto s_Old = s_Before.find(*s_Entry.objective);
+        const auto s_Old = p_Before.find(*s_Entry.objective);
         const auto s_New = m_DisplayAmounts.find(*s_Entry.objective);
 
-        if (s_Old == s_Before.end() || s_New == m_DisplayAmounts.end()) {
+        if (s_Old == p_Before.end() || s_New == m_DisplayAmounts.end()) {
             s_AddCopy(*s_Entry.objective,
                       fmt::format("{}: no table entry {}; left", s_Poll,
-                                  s_Old == s_Before.end() ? "before the rescale" : "after the rescale"));
+                                  s_Old == p_Before.end() ? "before the rescale" : "after the rescale"));
             continue;
         }
 
@@ -1143,7 +1215,7 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
         }
 
         const char* s_Name = fr::PrestigeObjectiveName(s_Objective);
-        const auto s_Old = s_Before.find(s_Objective);
+        const auto s_Old = p_Before.find(s_Objective);
         const auto s_New = m_DisplayAmounts.find(s_Objective);
         const auto s_Written = [](const std::optional<int32_t>& p_Written) {
             return p_Written ? fmt::format("{}", *p_Written) : std::string("not written");
@@ -1156,7 +1228,7 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
               s_New != m_DisplayAmounts.end()
                   ? fmt::format("{:016x} base {}", s_New->second.entryId, s_New->second.base)
                   : std::string("none"),
-              s_Old != s_Before.end() ? s_Written(s_Old->second.written) : std::string("none"),
+              s_Old != p_Before.end() ? s_Written(s_Old->second.written) : std::string("none"),
               s_New != m_DisplayAmounts.end() ? s_Written(s_New->second.written) : std::string("none"), m_DisplayBonus,
               s_New != m_DisplayAmounts.end() ? LiveTableText(s_New->second.entryId) : std::string("no live value"),
               s_Copies);
@@ -1188,30 +1260,118 @@ void MercesPayouts::Rescale(int32_t p_MissionSeed) {
 // Sends Get to each display poll (game thread, m_DisplayMutex not held: the
 // poll's GetValue signal reaches DisplayPin, which takes it).
 void MercesPayouts::RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls) {
-    size_t s_Sent = 0;
-    size_t s_Faults = 0;
-    std::string s_FaultText;
-
-    for (ZEntityType** s_Poll : p_Polls) {
-        if (const uint32_t s_Code = SendInputPin(s_Poll, fr::kPinGet)) {
-            if (++s_Faults <= 3)
-                s_FaultText += fmt::format("{}poll {}: {}", s_FaultText.empty() ? " (" : "; ",
-                                           static_cast<const void*>(s_Poll), FaultText(s_Code));
-
-            continue;
-        }
-
-        ++s_Sent;
-    }
-
-    if (!s_FaultText.empty())
-        s_FaultText += ")";
-
+    const GetsSent s_Gets = SendGetToPolls(p_Polls);
     std::lock_guard s_Lock(m_DisplayMutex);
     LogTo(fr::LogTopic::Money,
           "merces prestige wall: rescale: {} of {} display polls sent Get, {} faults{}; display poll signals since the "
           "rescale: {} (each poll that emitted its copy's new amount counts once; the cards changing is the test)",
-          s_Sent, p_Polls.size(), s_Faults, s_FaultText, m_DisplaySignalsSinceRescale);
+          s_Gets.sent, p_Polls.size(), s_Gets.faults, s_Gets.faultText, m_DisplaySignalsSinceRescale);
+}
+
+// Sends Get to the poll of each common table entry that holds a payout
+// amount, also one the new seed left at vanilla (the board may still show the
+// old seed's amount), and logs what each emitted. The prestige entries' polls
+// are left alone (fr::kTableEntryPollId): an entry whose objective number is
+// a prestige objective's, or was not read, is skipped even if classed normal.
+void MercesPayouts::RefireTablePolls() {
+    struct CommonEntry {
+        int32_t objective;
+        int32_t amount; // the entry's m_nValue, which its poll should emit
+        ZEntityType** poll = nullptr;
+    };
+
+    std::unordered_map<ZEntityType**, CommonEntry> s_Entries;
+    size_t s_Skipped = 0;
+
+    for (const Child& s_Child : m_Children) {
+        if (!s_Child.hasValue || !s_Child.readable || s_Child.className != "ZValueInt" ||
+            s_Child.kind != fr::PayoutKind::Normal || !fr::PayoutAmountIndex(s_Child.start))
+            continue;
+
+        const ValueRead s_Now = ReadValue(s_Child.entity);
+
+        if (!s_Child.objective || s_Now.status != ValueRead::Status::Ok ||
+            (*s_Child.objective >= fr::kPrestigeObjectiveFirst && *s_Child.objective <= fr::kPrestigeObjectiveLast)) {
+            ++s_Skipped;
+            continue;
+        }
+
+        s_Entries.emplace(s_Child.entity, CommonEntry {*s_Child.objective, s_Now.value});
+    }
+
+    std::vector<ZEntityType**> s_Polls;
+
+    for (ZEntityType** s_Poll : m_TablePolls) {
+        const auto s_Entry = s_Entries.find(ReadEntityRefProperty(s_Poll, "m_rValueEntity").entity);
+
+        if (s_Entry == s_Entries.end() || s_Entry->second.poll)
+            continue;
+
+        s_Entry->second.poll = s_Poll;
+        s_Polls.push_back(s_Poll);
+    }
+
+    {
+        std::lock_guard s_Lock(m_DisplayMutex);
+        m_TableEmitted.clear();
+    }
+
+    // The pins are off in a scene without display entries: on while sending.
+    const bool s_PinsWereOn = m_PinsOn.exchange(true, std::memory_order_relaxed);
+    m_TableRefiring.store(true, std::memory_order_release);
+    const GetsSent s_Gets = SendGetToPolls(s_Polls);
+    m_TableRefiring.store(false, std::memory_order_release);
+    m_PinsOn.store(s_PinsWereOn, std::memory_order_relaxed);
+
+    std::unordered_map<ZEntityType**, int32_t> s_Emitted;
+    {
+        std::lock_guard s_Lock(m_DisplayMutex);
+        s_Emitted.swap(m_TableEmitted);
+    }
+
+    // By objective number: what the polls emitted, and what went wrong.
+    std::multimap<int32_t, std::string> s_InStep;
+    std::multimap<int32_t, std::string> s_Wrong;
+    size_t s_NoPoll = 0;
+
+    for (const auto& [s_Entity, s_Common] : s_Entries) {
+        const auto s_Amount = s_Emitted.find(s_Common.poll);
+        const bool s_Ok = s_Amount != s_Emitted.end() && s_Amount->second == s_Common.amount;
+        std::string s_Text =
+            fmt::format("{} {} {}", s_Common.objective, fr::PayoutObjectiveName(s_Common.objective), s_Common.amount);
+
+        if (!s_Common.poll) {
+            ++s_NoPoll;
+            s_Text += " (no poll found)";
+        }
+        else if (s_Amount == s_Emitted.end())
+            s_Text += " (sent Get, emitted nothing)";
+        else if (!s_Ok)
+            s_Text += fmt::format(" (emitted {})", s_Amount->second);
+
+        (s_Ok ? s_InStep : s_Wrong).emplace(s_Common.objective, std::move(s_Text));
+    }
+
+    const auto s_Join = [](const std::multimap<int32_t, std::string>& p_Texts) {
+        std::string s_Text;
+
+        for (const auto& [s_Objective, s_One] : p_Texts)
+            s_Text += (s_Text.empty() ? "" : ", ") + s_One;
+
+        return s_Text.empty() ? std::string("none") : s_Text;
+    };
+
+    LogTo(fr::LogTopic::Money,
+          "merces board: rescale: {} polls ({:016x}) in the walked bricks, {} of them of the {} common table entries; "
+          "{} sent Get, {} faults{}; {} emitted their entry's new amount; {} entries without a poll, {} skipped "
+          "(amount or objective number not read, or a prestige objective's)",
+          m_TablePolls.size(), fr::kTableEntryPollId, s_Polls.size(), s_Entries.size(), s_Gets.sent, s_Gets.faults,
+          s_Gets.faultText, s_InStep.size(), s_NoPoll, s_Skipped);
+    LogTo(fr::LogTopic::Money, "merces board: rescale: amounts emitted: {}", s_Join(s_InStep));
+
+    if (!s_Wrong.empty())
+        LogTo(fr::LogTopic::Money, "merces board: rescale: NOT REFRESHED (table amounts; the board may differ): {}",
+              s_Join(s_Wrong));
 }
 
 std::string MercesPayouts::LiveTableText(uint64_t p_EntryId) const {
@@ -2325,7 +2485,8 @@ void MercesPayouts::OnOutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_
 }
 
 // The prestige wall's display polls (payouts, safehouse):
-// their int32 signal is rewritten (DisplayPin).
+// their int32 signal is rewritten (DisplayPin). The table entries' polls:
+// what they emit during RefireTablePolls is noted for its log.
 void MercesPayouts::OutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) {
     const void* s_Int32 = m_Int32Type.load(std::memory_order_acquire);
 
@@ -2346,4 +2507,9 @@ void MercesPayouts::OutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Da
 
     if (s_Id == fr::kPrestigeDisplayPollId && m_DisplayArmed.load(std::memory_order_acquire))
         DisplayPin(p_Entity.m_pObj, p_Data, s_Value);
+
+    if (s_Id == fr::kTableEntryPollId && m_TableRefiring.load(std::memory_order_acquire)) {
+        std::lock_guard s_Lock(m_DisplayMutex);
+        m_TableEmitted[p_Entity.m_pObj] = s_Value;
+    }
 }

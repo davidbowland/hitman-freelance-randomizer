@@ -11,14 +11,21 @@
 // - payouts: at scene start each entry is written so the amount shown is
 //   scaled by its own seeded factor (fr::RollPayoutFactor, fr::RolledPayout,
 //   fr::PayoutJackpot). Without a known campaign seed nothing is written.
-//   Listed in the overlay's Payouts section.
+//   Listed in the overlay's Payouts section. A campaign keeps the seed it was
+//   generated with (core/PayoutSeed.h), so the safehouse shows before the pick
+//   what its missions pay: the safehouse's table is scaled again when a
+//   campaign is generated after its scene start.
 // - Prestige wall (safehouse): each card's display poll signal, and its copy,
 //   is rewritten to what the objective's table entry shows
 //   (fr::PlanDisplayWrite).
+// - Mission board (safehouse): it presumably keeps the common objectives'
+//   amounts their entries' polls emitted at activation, so after the table is
+//   scaled again those polls are sent Get (RefireTablePolls).
 
 #include "Debounce.h"
 #include "Merces.h"
 #include "PayoutScale.h"
+#include "PayoutSeed.h"
 #include "Seed.h"
 #include "EntityWalk.h"
 
@@ -49,30 +56,37 @@ public:
     // Called when observation changed the prestige memory.
     using SaveMemory = std::function<void(const fr::PrestigeMemory&)>;
 
-    // The campaign seed for the scene being started: in missions the seed the
-    // dials settled for the scene, elsewhere generated > persisted (the live
-    // seed entity reads 0 at scene start). A Fallback resolution means unknown.
+    // The payouts' seed for the scene being started (fr::ResolvePayoutSeed): of
+    // the seed the dials settled for the scene in missions, elsewhere of
+    // generated > persisted (the live seed entity reads 0 at scene start). A
+    // Fallback resolution means unknown.
     using SeedFor = std::function<fr::SeedResolution()>;
 
+    // The payouts' seed of the campaign whose missions run with the live seed
+    // p_Live; empty outside missions (the safehouse's live seed is the previous
+    // campaign's until the pick).
+    using SeedOfLive = std::function<std::optional<int32_t>(int32_t p_Live)>;
+
     // At config load: p_Mode (fr::ChoosePayoutMode of payouts) with its scale settings, the persisted memory
-    // and how to save it, and the seed source for the scale. Nothing runs
+    // and how to save it, and the seed sources for the scale. Nothing runs
     // when the mode is off. The entry points below catch everything they throw
     // (logged), so a failure never skips the calling detour's own work.
     void Configure(fr::PayoutMode p_Mode, fr::PayoutScaleConfig p_Scale, fr::PrestigeMemory p_Memory, SaveMemory p_Save,
-                   SeedFor p_SeedFor);
+                   SeedFor p_SeedFor, SeedOfLive p_SeedOfLive);
 
     // Game thread, from the OnGenerate detour: a new campaign seed was
     // generated; the seeds remembered per scene are forgotten so the next
-    // scene start scales with the new seed (the current scene keeps its amounts).
-    void OnCampaignGenerated(int32_t p_Seed) noexcept;
+    // scene start scales with the new seed. In the safehouse (p_Safehouse) a
+    // table already loaded is scaled again with it, at once or after the next
+    // observe pass (fr::DecidePayoutRescale), the overlay and the prestige
+    // wall's copies follow, and the common entries' polls are sent Get for the
+    // mission board.
+    void OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept;
 
-    // Game thread, at a campaign pick seen in the safehouse: p_MissionSeed is
-    // the seed the picked campaign's missions scale with (adopted and
-    // persisted). The loaded table, scaled at scene start with the seed known
-    // then, is scaled again with it (fr::PickRescaleSeed), remembered for the
-    // scene, and the overlay and the prestige wall's copies follow, so the
-    // safehouse shows what the first mission pays.
-    void OnCampaignPicked(int32_t p_MissionSeed) noexcept;
+    // Game thread, at a campaign pick seen in the safehouse: p_Seed is the
+    // seed the picked campaign was generated with. The table normally uses it
+    // already and keeps its amounts; otherwise as in OnCampaignGenerated.
+    void OnCampaignPicked(int32_t p_Seed) noexcept;
 
     // Render thread: the overlay's Payouts section (nothing before a scale
     // was planned in this scene).
@@ -217,8 +231,15 @@ private:
     void LogInstances();
     void DropUntrustedInstances(size_t p_LearnedSize);
     void WriteTable(const std::string& p_Scene);
-    void Rescale(int32_t p_MissionSeed);
+    // Scales the safehouse's table with p_Seed now, later or not at all (fr::DecidePayoutRescale).
+    void FollowCampaign(int32_t p_Seed, const char* p_Why);
+    // After an observe pass: the rescale waiting for it.
+    void RunPendingRescale();
+    void Rescale(int32_t p_Seed, const char* p_Why);
+    // Rescale's prestige wall part: p_Before is TableAmounts before the rescale, p_Bonus the bonus it wrote with.
+    void RescaleDisplay(const std::map<int32_t, DisplayAmounts>& p_Before, int32_t p_Bonus);
     void RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls);
+    void RefireTablePolls();
     // The prestige bonus a table write uses now: the remembered one, none of it
     // applied, until an observe pass saw what the game added to this scene's
     // table (m_AppliedBonus); then that, already applied (fr::PrestigeBonusFor).
@@ -265,6 +286,7 @@ private:
     fr::SharedPayoutBases m_Shared; // payout_same_base: this load's shared bases (game thread)
     SaveMemory m_Save;
     SeedFor m_SeedFor;
+    SeedOfLive m_SeedOfLive;
 
     // Game thread.
     fr::PrestigeMemory m_Memory;
@@ -283,6 +305,8 @@ private:
     std::string m_TableScene;          // the scene WriteTable ran for in this load ("" before)
     bool m_LateArmed = false;
     double m_LatePlay = 0.0;
+    bool m_ObservesDone = false;             // this scene's last observe pass ran
+    std::optional<int32_t> m_PendingRescale; // the seed of a rescale waiting for an observe pass
     // The scale's seed: one per scene resource (a restart reuses it; forgotten
     // when another scene's table is written or a campaign is generated), the
     // one this load used, and the play time of the live-seed checks.
@@ -295,6 +319,8 @@ private:
     std::vector<Child> m_Children;
     // The prestige wall's entities the table walk passed (safehouse).
     std::vector<ZEntityType**> m_DisplayPolls;
+    // Every fr::kTableEntryPollId the table walk passed, the table's entries' and others'.
+    std::vector<ZEntityType**> m_TablePolls;
     bool m_DisplayEntriesFound = false;
     std::unordered_map<uint64_t, OwnerObjective> m_OwnerObjectives; // display entry id -> objective (session)
 
@@ -311,12 +337,15 @@ private:
     uint64_t m_DisplayPinLines = 0;
     std::map<std::string, size_t> m_DisplayCounts; // display poll signals by outcome
     uint64_t m_DisplaySignals = 0;                 // display poll signals this scene
-    bool m_DisplayRescaled = false;                // a campaign pick rescaled the table in this scene
+    bool m_DisplayRescaled = false;                // the table was rescaled in this scene
     uint64_t m_DisplaySignalsSinceRescale = 0;     // display poll signals after the last rescale
+    // Table entry poll -> the last amount it emitted while m_TableRefiring.
+    std::unordered_map<ZEntityType**, int32_t> m_TableEmitted;
 
     // Any thread.
     std::atomic<bool> m_PinsOn {false};
     std::atomic<bool> m_DisplayArmed {false};       // DisplayPin rewrites the display polls' signals
+    std::atomic<bool> m_TableRefiring {false};      // RefireTablePolls is sending: OutputPin notes what the polls emit
     std::atomic<const void*> m_Int32Type {nullptr}; // STypeID* of int32
 
     // Render thread reads, game thread writes.

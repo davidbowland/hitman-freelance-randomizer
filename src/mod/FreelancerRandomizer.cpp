@@ -1445,18 +1445,29 @@ void FreelancerRandomizer::LoadPayoutConfig() {
             // In a mission, the seed the dials settled for the scene (resolved
             // before it loaded; a restart reuses it). Elsewhere (the safehouse)
             // generated > persisted: the live seed entity reads 0 at scene start.
+            // Either way the payout seed paired with it, if any.
             // MercesPayouts keeps the result per scene; nothing is persisted here.
             [this]() {
                 if (m_IsMission && m_SceneSeed) {
                     LogTo(fr::LogTopic::Money, "merces scale: using the dials' seed for this mission");
-                    return *m_SceneSeed;
+                    return fr::ResolvePayoutSeed(m_PayoutCampaign, *m_SceneSeed);
                 }
 
                 const auto s_Persisted = ReadPersistedSeed();
                 LogTo(fr::LogTopic::Money,
                       "merces scale: seed sources: live not read (0 at scene start), generated {}, persisted {}",
                       OptionalText(m_GeneratedSeed), OptionalText(s_Persisted));
-                return fr::ResolveSeed(std::nullopt, m_GeneratedSeed, s_Persisted);
+                return fr::ResolvePayoutSeed(m_PayoutCampaign,
+                                             fr::ResolveSeed(std::nullopt, m_GeneratedSeed, s_Persisted));
+            },
+            // As the next late-seed check pairs it (CheckLateSeed).
+            [this](int32_t p_Live) -> std::optional<int32_t> {
+                if (!m_IsMission)
+                    return std::nullopt;
+
+                return fr::ResolvePayoutSeed(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, p_Live),
+                                             {fr::SeedSource::Live, p_Live})
+                    .seed;
             });
     }
 }
@@ -1659,6 +1670,30 @@ void FreelancerRandomizer::SetRarityCampaign(const fr::RarityCampaign& p_Campaig
     SetSetting(kCampaign, "rarity_live", m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : std::string());
 }
 
+void FreelancerRandomizer::LoadPayoutCampaign() {
+    const auto s_Read = [this](std::string_view p_Key) {
+        return HasSetting(kCampaign, p_Key) ? std::string(GetSetting(kCampaign, p_Key, "").ToStringView())
+                                            : std::string();
+    };
+    m_PayoutCampaign = fr::LoadPayoutCampaign(s_Read("payout_seed"), s_Read("payout_live"));
+    LogTo(fr::LogTopic::Money,
+          "merces scale: the last paired campaign's payouts use seed {}, its missions run with seed {}; any other "
+          "campaign's payouts use its own seed",
+          OptionalText(m_PayoutCampaign.seed), OptionalText(m_PayoutCampaign.live));
+}
+
+void FreelancerRandomizer::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When) {
+    if (p_Campaign == m_PayoutCampaign)
+        return;
+
+    LogTo(fr::LogTopic::Money, "merces scale: {}: payout seed {} for missions with seed {} (was {} for {})", p_When,
+          OptionalText(p_Campaign.seed), OptionalText(p_Campaign.live), OptionalText(m_PayoutCampaign.seed),
+          OptionalText(m_PayoutCampaign.live));
+    m_PayoutCampaign = p_Campaign;
+    SetSetting(kCampaign, "payout_seed", p_Campaign.seed ? fmt::format("{}", *p_Campaign.seed) : std::string());
+    SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
+}
+
 void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     // The safehouse's live seed entity (CPD_RandomSeed) holds the picked
     // campaign's own seed at the pick, which its missions run with; the
@@ -1695,7 +1730,18 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
     const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
 
-    switch (fr::DecidePickSeed(s_Live, s_Persisted, s_Previous)) {
+    const fr::PickSeed s_Pick = fr::DecidePickSeed(s_Live, s_Persisted, s_Previous);
+
+    // The payouts keep the seed the campaign was generated with, which the
+    // safehouse showed: paired with its missions' seed now when the live seed
+    // holds it, else at the first mission (CheckLateSeed).
+    const bool s_OwnSeed = s_Pick == fr::PickSeed::Same || s_Pick == fr::PickSeed::Adopt;
+    SetPayoutCampaign(fr::PayoutOnPick(m_PayoutCampaign, p_Seed, s_OwnSeed ? s_Live : std::nullopt), "campaign pick");
+
+    if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
+        m_Merces.OnCampaignPicked(p_Seed);
+
+    switch (s_Pick) {
         case fr::PickSeed::Unknown:
             LogTo(fr::LogTopic::Missions,
                   "campaign pick: live seed {} unknown; missions use seed {} until the live seed is read in one",
@@ -1720,12 +1766,6 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     }
 
     AdoptCampaignSeed(*s_Live, p_Seed);
-
-    // The safehouse's payouts were scaled at its scene start with the seed
-    // known then (the previous campaign's, or the generated one): scaled again
-    // with the seed the picked campaign's first mission scales with.
-    if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
-        m_Merces.OnCampaignPicked(*s_Live);
 
     // Its missions' seed is known now: bound to the picked campaign, so the
     // first mission's LoadScene keeps the rarities.
@@ -1794,6 +1834,7 @@ void FreelancerRandomizer::OnRarityMission(int32_t p_Seed, bool p_Live, const ch
 // persisted campaign.
 void FreelancerRandomizer::ResumeClientReqs() {
     LoadRaritySeed();
+    LoadPayoutCampaign();
     m_ClientReqs.SetOnPicked([this](int32_t p_Seed) { OnCampaignPicked(p_Seed, "the campaign pick was seen"); });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
         SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
@@ -1826,6 +1867,11 @@ void FreelancerRandomizer::ResumeClientReqs() {
         s_Context.force = m_Config.variantForce;
         s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
         return s_Context;
+    });
+    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
+    // missions' seed whether or not the payouts are on.
+    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
+        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
     });
 
     if (!HasSetting(kCampaign, "client_reqs_pending"))
@@ -1927,7 +1973,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
             m_GeneratedSeed = s_Seed;
             PersistSeed(*s_Seed);
             LogTo(fr::LogTopic::Missions, "persisted generated seed {}", *s_Seed);
-            m_Merces.OnCampaignGenerated(*s_Seed);
+            SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
+            // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
+            m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Type) && !m_IsMission);
             // The weapon rarities wait for the pick (OnCampaignPicked): the
             // game generates a new campaign at every safehouse visit until
             // one is picked.
@@ -2795,8 +2843,12 @@ void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_B
     LogTo(fr::LogTopic::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
 
     // The weapon rarities' campaign: bound to (or, for another campaign, rolled from) the mission's live seed.
-    if (m_IsMission && fr::IsKnownSeed(s_Live))
+    // The payouts' seed of this mission is paired with it unless the pick did that, so later missions (which start
+    // with the live seed persisted below) pay the same.
+    if (m_IsMission && fr::IsKnownSeed(s_Live)) {
         OnRarityMission(*s_Live, true, p_Label);
+        SetPayoutCampaign(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, s_Live), p_Label);
+    }
 
     if (!m_SceneSeed)
         return;

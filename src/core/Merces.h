@@ -272,6 +272,14 @@ bool IsLikelyTableBrickPath(std::string_view path);
 // scaled one.
 inline constexpr uint64_t kPrestigeDisplayPollId = 0x5c0244fb1fcd5432ull;
 
+// The ZValueInt_Poll in the template of every payout table entry (its
+// m_rValueEntity is the entry): it emits the entry's amount once, at
+// eLoading_SceneActivated, where the mission board presumably gets the common
+// objectives' amounts. A prestige entry's is part of how the game adds the
+// prestige bonus, so this mod never sends it anything. ZValueInts outside the
+// table (such as `91f5941c6de8337c`) hold a poll with this id too.
+inline constexpr uint64_t kTableEntryPollId = 0x70595e03c2bd94bdull;
+
 // The ZEvergreenPrestigeObjectiveInfoEntity in every Help_Prestige_* helper,
 // and the three ZEvergreenPrestigeObjectiveInfoDataProvider entities (Left,
 // Middle, Right) whose Title, Description and ImageRID output pins drive the

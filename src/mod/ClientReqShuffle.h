@@ -58,8 +58,11 @@
 // pick awaited walks the brick and rewrites, from the same plan, every
 // location holding an id the rules never allow (a prestige objective id >=
 // 100, an excluded id, one its destination blacklists, a predicted variant's
-// included). A prediction that may still change (the campaign's mission seed
-// not known yet) leaves the campaign unchecked, so a later visit repairs it.
+// included). After a restart of the game the campaign seed is its missions'
+// seed, so the repair plans from the seed the campaign was generated with
+// (SetPlanSeed), which the previewed pools came from. A prediction that may
+// still change (the campaign's mission seed not known yet) leaves the campaign
+// unchecked, so a later visit repairs it.
 //
 // The campaign pool depends on the campaign type (the book's name,
 // fr::ClientReqCampaignKey), so each book gets its own. Right after the walk
@@ -123,6 +126,10 @@ public:
     void SetVariantContext(std::function<fr::ClientReqVariantContext()> p_Context) {
         m_VariantContext = std::move(p_Context);
     }
+
+    // At init: the seed a campaign was generated with, given its campaign
+    // seed (that seed itself when no other is known), read at each repair.
+    void SetPlanSeed(std::function<int32_t(int32_t)> p_PlanSeed) { m_PlanSeed = std::move(p_PlanSeed); }
 
     // At init: a generation of an earlier session whose picks were never seen
     // (fr::ResumableClientReqSeed); watched at the next safehouse visit.
@@ -247,6 +254,7 @@ private:
     void ReadBooks(const std::vector<std::pair<ZEntityType**, std::string>>& p_Entities);
     // Re-reads every cached slot; false when a value that read before no longer does.
     bool ReadSlots(std::vector<int32_t>& p_Flat, std::string& p_Why);
+    // p_Seed: the campaign seed; a repair plans from m_PlanSeed's seed for it.
     ApplyOutcome Apply(int32_t p_Seed, ApplyKind p_Kind);
     bool WriteSlot(const std::string& p_Key, Slot& p_Slot, int32_t p_Value);
     void TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin, uint32_t p_Pin);
@@ -300,6 +308,7 @@ private:
     std::function<void(int32_t)> m_PersistChecked;
     std::function<void(int32_t)> m_OnPicked;
     std::function<fr::ClientReqVariantContext()> m_VariantContext;
+    std::function<int32_t(int32_t)> m_PlanSeed;
     std::optional<int32_t> m_CampaignSeed;
     std::string m_CheckedText;
     bool m_CheckedThisVisit = false; // a check ran (or cannot run) this safehouse visit
