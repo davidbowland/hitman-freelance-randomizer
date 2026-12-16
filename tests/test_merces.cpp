@@ -706,7 +706,7 @@ TEST_CASE("merces_objective_by_unique_amount") {
 
 // A rescale in the safehouse (another campaign was generated): a prestige wall
 // copy holding the first scale's amount is moved to the new one by planning
-// with the first write as the base (MercesPayouts::Rescale).
+// with the first write as the base (MercesPayouts::RescaleDisplay).
 TEST_CASE("merces_display_follows_a_rescale") {
     using A = fr::DisplayAction;
 

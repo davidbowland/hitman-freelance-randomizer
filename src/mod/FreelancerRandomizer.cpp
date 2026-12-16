@@ -1974,7 +1974,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
             PersistSeed(*s_Seed);
             LogTo(fr::LogTopic::Missions, "persisted generated seed {}", *s_Seed);
             SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
-            // The payouts follow it at once: the safehouse shows what the campaign pays if it is picked.
+            // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
             m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Type) && !m_IsMission);
             // The weapon rarities wait for the pick (OnCampaignPicked): the
             // game generates a new campaign at every safehouse visit until

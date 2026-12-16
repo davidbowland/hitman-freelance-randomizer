@@ -78,8 +78,9 @@ public:
     // generated; the seeds remembered per scene are forgotten so the next
     // scene start scales with the new seed. In the safehouse (p_Safehouse) a
     // table already loaded is scaled again with it, at once or after the next
-    // observe pass (fr::DecidePayoutRescale), and the overlay, the prestige
-    // wall's copies and the mission board's common objectives follow.
+    // observe pass (fr::DecidePayoutRescale), the overlay and the prestige
+    // wall's copies follow, and the common entries' polls are sent Get for the
+    // mission board.
     void OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept;
 
     // Game thread, at a campaign pick seen in the safehouse: p_Seed is the

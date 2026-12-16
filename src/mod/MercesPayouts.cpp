@@ -1003,7 +1003,7 @@ void MercesPayouts::RunPendingRescale() {
 // The table back to its vanilla amounts (each entry's base: this load's scene
 // start value, or an earlier load's base for a kept write), this mod's writes
 // for it forgotten, then written again with the new seed as at a scene start.
-// The prestige wall's copies holding the first scale's amount get the new
+// The prestige wall's copies holding the previous scale's amount get the new
 // one, and its display polls are sent Get so the cards show it; so are the
 // common entries' own polls, for the mission board (RefireTablePolls).
 // The game adds the prestige bonus to the table once, at
@@ -1105,8 +1105,8 @@ void MercesPayouts::Rescale(int32_t p_Seed, const char* p_Why) {
 }
 
 // The prestige wall: the table's new amounts, and the copies moved from the
-// first scale's amount to the new one (fr::PlanDisplayWrite with the first
-// write as the base). The lock is released before the polls are sent Get:
+// previous scale's amount to the new one (fr::PlanDisplayWrite with the
+// previous write as the base). The lock is released before the polls are sent Get:
 // each poll's signal takes it again in DisplayPin.
 void MercesPayouts::RescaleDisplay(const std::map<int32_t, DisplayAmounts>& p_Before, int32_t p_Bonus) {
     std::unique_lock s_Lock(m_DisplayMutex);
@@ -1269,18 +1269,18 @@ void MercesPayouts::RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls
 }
 
 // Sends Get to the poll of each common table entry that holds a payout
-// amount, also one the new seed left at vanilla (the board still shows the
+// amount, also one the new seed left at vanilla (the board may still show the
 // old seed's amount), and logs what each emitted. The prestige entries' polls
 // are left alone (fr::kTableEntryPollId): an entry whose objective number is
-// a prestige objective's, or was not read, is skipped whatever its kind.
+// a prestige objective's, or was not read, is skipped even if classed normal.
 void MercesPayouts::RefireTablePolls() {
-    struct Target {
+    struct CommonEntry {
         int32_t objective;
         int32_t amount; // the entry's m_nValue, which its poll should emit
         ZEntityType** poll = nullptr;
     };
 
-    std::unordered_map<ZEntityType**, Target> s_Entries;
+    std::unordered_map<ZEntityType**, CommonEntry> s_Entries;
     size_t s_Skipped = 0;
 
     for (const Child& s_Child : m_Children) {
@@ -1296,7 +1296,7 @@ void MercesPayouts::RefireTablePolls() {
             continue;
         }
 
-        s_Entries.emplace(s_Child.entity, Target {*s_Child.objective, s_Now.value});
+        s_Entries.emplace(s_Child.entity, CommonEntry {*s_Child.objective, s_Now.value});
     }
 
     std::vector<ZEntityType**> s_Polls;
@@ -1334,13 +1334,13 @@ void MercesPayouts::RefireTablePolls() {
     std::multimap<int32_t, std::string> s_Wrong;
     size_t s_NoPoll = 0;
 
-    for (const auto& [s_Entity, s_Target] : s_Entries) {
-        const auto s_Amount = s_Emitted.find(s_Target.poll);
-        const bool s_Ok = s_Amount != s_Emitted.end() && s_Amount->second == s_Target.amount;
+    for (const auto& [s_Entity, s_Common] : s_Entries) {
+        const auto s_Amount = s_Emitted.find(s_Common.poll);
+        const bool s_Ok = s_Amount != s_Emitted.end() && s_Amount->second == s_Common.amount;
         std::string s_Text =
-            fmt::format("{} {} {}", s_Target.objective, fr::PayoutObjectiveName(s_Target.objective), s_Target.amount);
+            fmt::format("{} {} {}", s_Common.objective, fr::PayoutObjectiveName(s_Common.objective), s_Common.amount);
 
-        if (!s_Target.poll) {
+        if (!s_Common.poll) {
             ++s_NoPoll;
             s_Text += " (no poll found)";
         }
@@ -1349,7 +1349,7 @@ void MercesPayouts::RefireTablePolls() {
         else if (!s_Ok)
             s_Text += fmt::format(" (emitted {})", s_Amount->second);
 
-        (s_Ok ? s_InStep : s_Wrong).emplace(s_Target.objective, std::move(s_Text));
+        (s_Ok ? s_InStep : s_Wrong).emplace(s_Common.objective, std::move(s_Text));
     }
 
     const auto s_Join = [](const std::multimap<int32_t, std::string>& p_Texts) {
