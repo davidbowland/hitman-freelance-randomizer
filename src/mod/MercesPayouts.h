@@ -18,6 +18,9 @@
 // - Prestige wall (safehouse): each card's display poll signal, and its copy,
 //   is rewritten to what the objective's table entry shows
 //   (fr::PlanDisplayWrite).
+// - Mission board (safehouse): it presumably keeps the common objectives'
+//   amounts their entries' polls emitted at activation, so after the table is
+//   scaled again those polls are sent Get (RefireTablePolls).
 
 #include "Debounce.h"
 #include "Merces.h"
@@ -75,8 +78,8 @@ public:
     // generated; the seeds remembered per scene are forgotten so the next
     // scene start scales with the new seed. In the safehouse (p_Safehouse) a
     // table already loaded is scaled again with it, at once or after the next
-    // observe pass (fr::DecidePayoutRescale), and the overlay and the prestige
-    // wall's copies follow.
+    // observe pass (fr::DecidePayoutRescale), and the overlay, the prestige
+    // wall's copies and the mission board's common objectives follow.
     void OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept;
 
     // Game thread, at a campaign pick seen in the safehouse: p_Seed is the
@@ -232,7 +235,10 @@ private:
     // After an observe pass: the rescale waiting for it.
     void RunPendingRescale();
     void Rescale(int32_t p_Seed, const char* p_Why);
+    // Rescale's prestige wall part: p_Before is TableAmounts before the rescale, p_Bonus the bonus it wrote with.
+    void RescaleDisplay(const std::map<int32_t, DisplayAmounts>& p_Before, int32_t p_Bonus);
     void RefireDisplayPolls(const std::vector<ZEntityType**>& p_Polls);
+    void RefireTablePolls();
     // The prestige bonus a table write uses now: the remembered one, none of it
     // applied, until an observe pass saw what the game added to this scene's
     // table (m_AppliedBonus); then that, already applied (fr::PrestigeBonusFor).
@@ -312,6 +318,8 @@ private:
     std::vector<Child> m_Children;
     // The prestige wall's entities the table walk passed (safehouse).
     std::vector<ZEntityType**> m_DisplayPolls;
+    // Every fr::kTableEntryPollId the table walk passed, the table's entries' and others'.
+    std::vector<ZEntityType**> m_TablePolls;
     bool m_DisplayEntriesFound = false;
     std::unordered_map<uint64_t, OwnerObjective> m_OwnerObjectives; // display entry id -> objective (session)
 
@@ -330,10 +338,13 @@ private:
     uint64_t m_DisplaySignals = 0;                 // display poll signals this scene
     bool m_DisplayRescaled = false;                // the table was rescaled in this scene
     uint64_t m_DisplaySignalsSinceRescale = 0;     // display poll signals after the last rescale
+    // Table entry poll -> the last amount it emitted while m_TableRefiring.
+    std::unordered_map<ZEntityType**, int32_t> m_TableEmitted;
 
     // Any thread.
     std::atomic<bool> m_PinsOn {false};
     std::atomic<bool> m_DisplayArmed {false};       // DisplayPin rewrites the display polls' signals
+    std::atomic<bool> m_TableRefiring {false};      // RefireTablePolls is sending: OutputPin notes what the polls emit
     std::atomic<const void*> m_Int32Type {nullptr}; // STypeID* of int32
 
     // Render thread reads, game thread writes.
