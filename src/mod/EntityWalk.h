@@ -197,8 +197,9 @@ std::string EntityText(ZEntityType** p_Entity);
 uintptr_t Raw4Address(ZEntityType** p_Entity, std::string_view p_Name, const char* p_Type, std::string* p_Why);
 
 // The campaign seed from the evergreen_setup brick's seed entity, or empty
-// (reason logged) if the brick, the entity, or the property is not readable.
-std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks);
+// (reason logged unless p_LogFailure is false) if the brick, the entity, or
+// the property is not readable.
+std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks, bool p_LogFailure = true);
 
 // The sub-entities of the evergreen_setup brick with these ids (p_Out[i] for
 // p_Ids[i], null when not found), read guarded. Returns empty, or why

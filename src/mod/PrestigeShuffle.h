@@ -31,7 +31,8 @@
 //
 // Showdown pool (showdown_prestige_shuffle): right before the draw the mod
 // decides whether the next mission is a showdown (fr::PrestigeNextMissionKind).
-// The campaign first: each Freelancer mission load records its campaign seed,
+// The campaign first: each Freelancer mission load records its campaign seed
+// (corrected once the live one is read, SetLastMissionSeed),
 // CPD_CampaignStep and kind ([campaign] prestige_last_mission); when the step
 // is still that mission's, it did not count (quit to the menu with No
 // Penalty) and is played again, so its kind decides. Otherwise the
@@ -81,6 +82,15 @@ public:
     // The campaign whose pick state is stored as seed p_From is now known by
     // its own seed p_To (fr::RekeyPrestigePick); saved. Logs what it did.
     void RekeyCampaign(int32_t p_From, int32_t p_To);
+
+    // The game continues an earlier campaign: its pick state replaces the
+    // current one; saved. Cards already on show stay.
+    void RestoreState(const fr::PrestigePickState& p_State);
+
+    // The mission playing now runs with the campaign's own seed p_Seed (the
+    // live one): its last mission record gets it (fr::RekeyPrestigeLastMission),
+    // saved when it changed.
+    void SetLastMissionSeed(int32_t p_Seed);
 
     // Game thread, from the SetLoadingStage detour. Catches what it throws.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;

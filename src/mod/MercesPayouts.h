@@ -14,7 +14,7 @@
 //   Listed in the overlay's Payouts section. A campaign keeps the seed it was
 //   generated with (core/PayoutSeed.h), so the safehouse shows before the pick
 //   what its missions pay: the safehouse's table is scaled again when a
-//   campaign is generated after its scene start.
+//   campaign is generated, or an earlier one continues, after its scene start.
 // - Prestige wall (safehouse): each card's display poll signal, and its copy,
 //   is rewritten to what the objective's table entry shows
 //   (fr::PlanDisplayWrite).
@@ -63,8 +63,8 @@ public:
     using SeedFor = std::function<fr::SeedResolution()>;
 
     // The payouts' seed of the campaign whose missions run with the live seed
-    // p_Live; empty outside missions (the safehouse's live seed is the previous
-    // campaign's until the pick).
+    // p_Live; empty outside missions (after an abort, the safehouse's live seed
+    // is the aborted campaign's until the pick).
     using SeedOfLive = std::function<std::optional<int32_t>(int32_t p_Live)>;
 
     // At config load: p_Mode (fr::ChoosePayoutMode of payouts) with its scale settings, the persisted memory
@@ -81,7 +81,9 @@ public:
     // observe pass (fr::DecidePayoutRescale), the overlay and the prestige
     // wall's copies follow, and the common entries' polls are sent Get for the
     // mission board.
-    void OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept;
+    // Also when the game continues an earlier campaign, with its payouts' seed.
+    // p_Why: which of the two, for the log.
+    void OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse, const char* p_Why) noexcept;
 
     // Game thread, at a campaign pick seen in the safehouse: p_Seed is the
     // seed the picked campaign was generated with. The table normally uses it
@@ -308,8 +310,8 @@ private:
     bool m_ObservesDone = false;             // this scene's last observe pass ran
     std::optional<int32_t> m_PendingRescale; // the seed of a rescale waiting for an observe pass
     // The scale's seed: one per scene resource (a restart reuses it; forgotten
-    // when another scene's table is written or a campaign is generated), the
-    // one this load used, and the play time of the live-seed checks.
+    // when another scene's table is written, or a campaign is generated or
+    // continued), the one this load used, and the play time of the live-seed checks.
     fr::SceneSeedMemory m_ScaleSeeds;
     std::optional<fr::SeedResolution> m_UsedSeed;
     bool m_LiveSeedDiffers = false; // logged for this load

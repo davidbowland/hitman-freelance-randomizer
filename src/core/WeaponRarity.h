@@ -149,10 +149,12 @@ double CapacityAfter(double vanillaCost, int32_t vanillaRarity, int32_t newRarit
 // when the pick is seen, and hold until the next pick. The picked campaign's
 // missions run with another seed of their own (the evergreen_setup brick's
 // CPD_RandomSeed, the "live" seed; e.g. pick -951706414, missions
-// 216926673), which is not readable in the safehouse at
-// the pick. The first live seed a mission reads after the pick is bound to the
-// campaign (rarity_live) instead of rolling again; only a mission whose live
-// seed is another campaign's (its pick was missed) rolls new rarities.
+// 216926673). The live seed read at the pick, or else the first one a mission
+// reads after it, is bound to the campaign (rarity_live) instead of rolling
+// again; only a mission whose live seed is another campaign's (its pick was
+// missed) rolls new rarities. When the game discards a picked campaign that
+// was never started and goes on with the one before, that one's pair is
+// restored (HeldCampaign.h).
 
 // At load: the persisted rarity_seed when it is a non-zero 32-bit integer;
 // otherwise (blank, bad, or an ini of an earlier build) the persisted
@@ -163,6 +165,8 @@ std::optional<int32_t> InitialRaritySeed(std::string_view raritySeedText, std::o
 struct RarityCampaign {
     std::optional<int32_t> seed; // the seed the rarities are rolled from (rarity_seed)
     std::optional<int32_t> live; // the campaign's own seed as its missions read it (rarity_live); empty until bound
+
+    bool operator==(const RarityCampaign&) const = default;
 };
 
 enum class RarityStep {

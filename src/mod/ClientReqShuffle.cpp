@@ -323,6 +323,22 @@ void ClientReqShuffle::SetCampaign(std::optional<int32_t> p_Seed, std::string p_
               *m_CampaignSeed, m_CheckedText);
 }
 
+void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedText) {
+    Finish("the game continues an earlier campaign", true);
+    m_CampaignSeed = p_Seed;
+    m_CheckedText = std::move(p_CheckedText);
+    PublishOverlay({}); // it previews the discarded campaign
+
+    // The walk is this scene's, whatever the campaign: a check that is due uses it.
+    if (m_Watch) {
+        const auto s_Now = std::chrono::steady_clock::now();
+        m_Watch->picks = fr::ClientReqPickWatch(true);
+        m_Watch->guard.reset();
+        m_Watch->nextRead = s_Now;
+        m_Watch->watchedSince = s_Now;
+    }
+}
+
 bool ClientReqShuffle::CheckDue() const {
     return fr::ClientReqCheckDue(m_On, m_CampaignSeed, m_Pending.has_value(), m_CheckedText);
 }
@@ -534,14 +550,25 @@ void ClientReqShuffle::Finish(const char* p_Why, bool p_KeepWatch) {
         m_Persist(0);
 }
 
+void ClientReqShuffle::NotAPick() {
+    // ContinueCampaign finished the pending pick.
+    m_CheckedThisVisit = true;
+    DropWatch();
+}
+
 void ClientReqShuffle::Tick() noexcept {
     if (!m_ScenePlaying)
         return;
 
     const bool s_Guarding = m_Watch && m_Watch->guard.has_value();
 
-    if (!m_Pending && !s_Guarding && (m_CheckedThisVisit || !CheckDue()))
+    if (!m_Pending && !s_Guarding && (m_CheckedThisVisit || !CheckDue())) {
+        // Left by ContinueCampaign, with no check due.
+        if (m_Watch)
+            DropWatch();
+
         return;
+    }
 
     const auto s_Now = std::chrono::steady_clock::now();
 
@@ -698,8 +725,10 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             m_CampaignSeed = s_Seed;
             Finish("picks were there before the watch", true);
 
-            if (m_OnPicked)
-                m_OnPicked(s_Seed);
+            if (m_OnPicked && !m_OnPicked(s_Seed)) {
+                NotAPick();
+                return;
+            }
 
             // The check (if due) runs at the next read with this walk.
             if (CheckDue() && !m_CheckedThisVisit)
@@ -744,8 +773,10 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
 
             // First: the pick adopts the campaign's own seed, which its missions roll their map variants with
             // (the plan predicts them).
-            if (m_OnPicked)
-                m_OnPicked(s_Seed);
+            if (m_OnPicked && !m_OnPicked(s_Seed)) {
+                NotAPick();
+                return;
+            }
 
             const ApplyOutcome s_Outcome = Apply(s_Seed, ApplyKind::Pick);
             Finish(m_On ? "picks replaced or kept, see above" : "picks logged", m_On);

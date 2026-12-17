@@ -417,6 +417,35 @@ void PrestigeShuffle::RekeyCampaign(int32_t p_From, int32_t p_To) {
     SaveState();
 }
 
+void PrestigeShuffle::RestoreState(const fr::PrestigePickState& p_State) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_State = p_State;
+    SaveState();
+    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: the game continues an earlier campaign: pick state {}",
+          fr::FormatPrestigePickState(m_State));
+}
+
+void PrestigeShuffle::SetLastMissionSeed(int32_t p_Seed) {
+    std::lock_guard s_Lock(m_Mutex);
+
+    // With the module off this mission was not recorded: the record is an older one's.
+    if (!m_On || !m_LastMission)
+        return;
+
+    const fr::PrestigeLastMission s_Next = fr::RekeyPrestigeLastMission(*m_LastMission, p_Seed);
+
+    if (s_Next == m_LastMission)
+        return;
+
+    m_LastMission = s_Next;
+
+    if (m_SaveLast)
+        m_SaveLast(fr::FormatPrestigeLastMission(s_Next));
+
+    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: the last mission's record now has the live campaign seed: {}",
+          fr::FormatPrestigeLastMission(s_Next));
+}
+
 // A Freelancer mission is loading: a card taken in the safehouse is played,
 // so the next pick draws new cards (once: a restart finds nothing taken).
 // First, whether the last draw was for this kind of mission; then the

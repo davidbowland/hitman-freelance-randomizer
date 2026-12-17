@@ -993,7 +993,12 @@ uintptr_t Raw4Address(ZEntityType** p_Entity, std::string_view p_Name, const cha
     return s_Location.address;
 }
 
-std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks) {
+std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks, bool p_LogFailure) {
+    const auto s_Failed = [p_LogFailure]<class... A>(fmt::format_string<A...> p_Format, A&&... p_Args) {
+        if (p_LogFailure)
+            LogTo(fr::LogTopic::Missions, p_Format, std::forward<A>(p_Args)...);
+    };
+
     for (size_t i = 0; i < p_Bricks.size(); ++i) {
         const auto& s_Brick = p_Bricks[i];
 
@@ -1004,35 +1009,32 @@ std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks
         ZEntityBlueprintFactoryBase* s_Factory = nullptr;
 
         if (const DWORD s_Code = s_Root ? SafeGetBlueprintFactory(s_Root, &s_Factory) : 0) {
-            LogTo(fr::LogTopic::Missions, "live seed: fault reading the setup brick's factory (exception 0x{:08X})",
-                  static_cast<uint32_t>(s_Code));
+            s_Failed("live seed: fault reading the setup brick's factory (exception 0x{:08X})",
+                     static_cast<uint32_t>(s_Code));
             return std::nullopt;
         }
 
         if (!s_Factory) {
-            LogTo(fr::LogTopic::Missions, "live seed: evergreen_setup brick has no blueprint factory");
+            s_Failed("live seed: evergreen_setup brick has no blueprint factory");
             return std::nullopt;
         }
 
         int s_Index = -1;
 
         if (const DWORD s_Code = SafeGetSubEntityIndex(s_Factory, fr::kCampaignSeedEntityId, &s_Index)) {
-            LogTo(fr::LogTopic::Missions, "live seed: fault looking up the seed entity (exception 0x{:08X})",
-                  static_cast<uint32_t>(s_Code));
+            s_Failed("live seed: fault looking up the seed entity (exception 0x{:08X})", static_cast<uint32_t>(s_Code));
             return std::nullopt;
         }
 
         if (s_Index == -1) {
-            LogTo(fr::LogTopic::Missions, "live seed: seed entity {:016x} not in the evergreen_setup brick",
-                  fr::kCampaignSeedEntityId);
+            s_Failed("live seed: seed entity {:016x} not in the evergreen_setup brick", fr::kCampaignSeedEntityId);
             return std::nullopt;
         }
 
         ZEntityType** s_SeedEntity = nullptr;
 
         if (const DWORD s_Code = SafeGetSubEntity(s_Factory, s_Root, s_Index, &s_SeedEntity)) {
-            LogTo(fr::LogTopic::Missions, "live seed: fault reading the seed entity (exception 0x{:08X})",
-                  static_cast<uint32_t>(s_Code));
+            s_Failed("live seed: fault reading the seed entity (exception 0x{:08X})", static_cast<uint32_t>(s_Code));
             return std::nullopt;
         }
 
@@ -1040,24 +1042,20 @@ std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks
 
         switch (s_Seed.status) {
             case RawRead32::Status::Ok: return std::bit_cast<int32_t>(s_Seed.bits);
-            case RawRead32::Status::Missing:
-                LogTo(fr::LogTopic::Missions, "live seed: seed entity has no m_nValue");
-                break;
+            case RawRead32::Status::Missing: s_Failed("live seed: seed entity has no m_nValue"); break;
             case RawRead32::Status::NotRaw:
-                LogTo(fr::LogTopic::Missions,
-                      "live seed: seed entity's m_nValue has a getter or engine type size {}; not read raw",
-                      s_Seed.typeSize);
+                s_Failed("live seed: seed entity's m_nValue has a getter or engine type size {}; not read raw",
+                         s_Seed.typeSize);
                 break;
             case RawRead32::Status::Fault:
-                LogTo(fr::LogTopic::Missions, "live seed: fault reading m_nValue (exception 0x{:08X})",
-                      s_Seed.faultCode);
+                s_Failed("live seed: fault reading m_nValue (exception 0x{:08X})", s_Seed.faultCode);
                 break;
         }
 
         return std::nullopt;
     }
 
-    LogTo(fr::LogTopic::Missions, "live seed: evergreen_setup brick not loaded");
+    s_Failed("live seed: evergreen_setup brick not loaded");
     return std::nullopt;
 }
 

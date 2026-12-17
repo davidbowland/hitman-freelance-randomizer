@@ -12,6 +12,7 @@
 #include "EntityWalk.h"
 #include "FishingSpot.h"
 #include "GuardWeapons.h"
+#include "HeldCampaign.h"
 #include "InvestigationFeatures.h"
 #include "VariantPackage.h"
 #include "MoneyItems.h"
@@ -119,6 +120,13 @@ private:
         double elapsed = 0.0;
         bool did5 = false;
         bool did60 = false;
+    };
+
+    // The safehouse's live seed reads while a campaign is held: at eLoading_ScenePlaying, then once per second.
+    struct HeldCheckTimer {
+        bool armed = false;
+        double elapsed = 0.0;
+        double nextRead = 0.0;
     };
 
     // One parameter's writes (every difficulty's pro.repo entry, entity dials, or fallback entities).
@@ -253,8 +261,8 @@ private:
     void LoadClientReqsConfig();
     void LoadWeaponRarityConfig();
     // Game thread: the weapon pro.repo writes of a Freelancer scene (the
-    // holsterable mace, then the rarities) or their restore elsewhere.
-    void ApplyWeaponRepo(const char* p_When);
+    // holsterable mace, then the rarities of p_RaritySeed) or their restore elsewhere.
+    void ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When);
     void RestoreWeaponRepo(const char* p_When);
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
@@ -265,16 +273,18 @@ private:
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
     // generated > persisted (the safehouse's newest, maybe unpicked,
-    // campaign); empty when unknown. The prestige shuffle draws from it.
+    // campaign, or the held one once it continues); empty when unknown. The prestige shuffle draws from it.
     std::optional<int32_t> SafehouseSeed();
     // The weapon rarity shuffle's campaign ([campaign] rarity_seed and
-    // rarity_live): loaded at init, changed only by OnCampaignPicked and
-    // OnRarityMission (fr::RarityOnPick, fr::RarityOnMission).
+    // rarity_live): loaded at init, changed only by OnCampaignPicked,
+    // OnRarityMission (fr::RarityOnPick, fr::RarityOnMission) and
+    // ContinueHeldCampaign.
     void LoadRaritySeed();
     // The client reqs watch saw the campaign pick: another campaign rolls its
     // rarities, persisted and, in the safehouse, written at once. Its payouts
-    // keep its generated seed p_Seed, paired with its missions' seed.
-    void OnCampaignPicked(int32_t p_Seed, const char* p_How);
+    // keep its generated seed p_Seed, paired with its missions' seed. False:
+    // no pick, the game continues the held campaign (ContinueHeldCampaign).
+    bool OnCampaignPicked(int32_t p_Seed, const char* p_How);
     // p_Seed is the campaign's own (mission) seed, found at the pick or late
     // in a mission: persisted and used from now on instead of the generated
     // seed, except by the payouts and the objectives' repair
@@ -286,14 +296,35 @@ private:
     // the live seed entity, else resolved at LoadScene): the picked campaign's
     // own seed is bound to it, another campaign's rolls (its pick was missed).
     void OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When);
-    // Applies fr::RarityDecision's state: kept in memory and in the ini.
+    // Keeps p_Campaign (a fr::RarityDecision's state, or the held campaign's)
+    // in memory and in the ini.
     void SetRarityCampaign(const fr::RarityCampaign& p_Campaign);
     // The payouts' campaign ([campaign] payout_seed and payout_live,
     // core/PayoutSeed.h), which the objectives' repair plans from too: loaded
-    // at init, changed at a generation, at a pick and at a mission's live read.
+    // at init, changed at a generation, at a pick, at a mission's live read
+    // and when the held campaign continues.
     void LoadPayoutCampaign();
     // Keeps p_Campaign in memory and in the ini (logged) when it is new.
     void SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When);
+
+    // The started campaign, held while the mod follows a newer one that was
+    // not started (core/HeldCampaign.h; [campaign] started_seed and held).
+    void LoadHeldCampaign();
+    void SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held);
+    // What the mod follows now, for holding it.
+    fr::CampaignState FollowedCampaign();
+    // The live seed was read (p_When, for the log): when it is the held
+    // campaign's, the mod follows that campaign again, with its original
+    // rarities, payouts, client reqs check and prestige cards state. In the
+    // safehouse its rarities and payouts show at once; a mission keeps what it
+    // loaded with. False: nothing changed.
+    bool ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When);
+    // A mission of the campaign with mission seed p_Live is playing: it is the
+    // started campaign, and a campaign still held is over.
+    void OnCampaignStarted(int32_t p_Live);
+    // Safehouse: reads the live seed once per second of game time while
+    // m_HeldCheck is armed.
+    void TickHeldCheck(double p_Dt) noexcept;
 
     void OnSceneStarted(ZEntitySceneContext* p_Context);
     WalkStats WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found);
@@ -390,6 +421,10 @@ private:
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed
     fr::PayoutCampaign m_PayoutCampaign;      // the last paired campaign: the payouts' seed and its missions' live seed
+    std::optional<int32_t> m_StartedSeed;     // the mission seed of the last campaign a mission ran in (started_seed)
+    std::optional<fr::HeldCampaign> m_Held;   // that campaign, while the mod follows a newer one (held)
+    bool m_GeneratedThisVisit = false;        // a campaign was generated since the last scene clear
+    HeldCheckTimer m_HeldCheck;
     bool m_FrameUpdateRegistered = false;
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive
@@ -397,8 +432,9 @@ private:
     std::string m_Scene;
     std::string m_Type;
     bool m_IsMission = false;
-    bool m_LoadPending = false;        // between LoadScene and scene start
-    bool m_ClearedWithoutLoad = false; // a scene was cleared and no LoadScene followed yet (a restart, so far)
+    bool m_LoadPending = false;               // between LoadScene and scene start
+    bool m_ClearedWithoutLoad = false;        // a scene was cleared and no LoadScene followed yet (a restart, so far)
+    std::optional<int32_t> m_SceneRaritySeed; // the rarity seed this scene loaded with; its restarts keep it
     bool m_SceneStartedHandled = false;
     std::vector<Applied> m_Applied;                // entity writes: the scene-start fallback
     std::vector<RepoWrite> m_RepoWrites;           // pro.repo entries written for this mission
