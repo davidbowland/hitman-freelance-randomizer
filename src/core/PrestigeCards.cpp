@@ -563,6 +563,15 @@ const char* MissionKindText(bool p_Showdown) {
 
 } // namespace
 
+PrestigeLastMission RekeyPrestigeLastMission(const PrestigeLastMission& p_Last, int32_t p_Live) {
+    PrestigeLastMission next = p_Last;
+
+    if (p_Live != 0)
+        next.seed = p_Live;
+
+    return next;
+}
+
 std::string FormatPrestigeLastMission(const PrestigeLastMission& p_Last) {
     return (p_Last.seed ? std::to_string(*p_Last.seed) : std::string("-")) + " " + std::to_string(p_Last.step) + " " +
            (p_Last.showdown ? "hot" : "mild");

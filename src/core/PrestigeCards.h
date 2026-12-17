@@ -453,6 +453,11 @@ struct PrestigeLastMission {
     bool operator==(const PrestigeLastMission&) const = default;
 };
 
+// The record of a mission that runs with the live campaign seed p_Live: it was
+// made as the mission loaded, under the seed the mod followed then. 0 (unknown)
+// keeps it.
+PrestigeLastMission RekeyPrestigeLastMission(const PrestigeLastMission& p_Last, int32_t p_Live);
+
 // "<seed|-> <step> <mild|hot>" and back; empty for any other text.
 std::string FormatPrestigeLastMission(const PrestigeLastMission& p_Last);
 std::optional<PrestigeLastMission> ParsePrestigeLastMission(std::string_view p_Text);

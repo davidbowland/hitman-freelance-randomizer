@@ -47,7 +47,8 @@ constexpr std::string_view kMerces = "merces";
 // The SDK names a mod's settings file after its mods.ini section, which
 // mINI reads lowercased (ModLoader::LoadMod, ModSettings::Reload).
 constexpr const char* kSettingsFile = "Retail/mods/freelancerrandomizer.ini";
-constexpr double kSlowWalkMs = 250.0; // a walk slower than this is logged as a warning
+constexpr double kHeldCheckSeconds = 60.0; // of play, for the safehouse's live seed to be known
+constexpr double kSlowWalkMs = 250.0;      // a walk slower than this is logged as a warning
 constexpr const char* kStageNotReached =
     "The mod was enabled after the game started, so it can't change missions yet. Restart the game to use it.";
 
@@ -1099,13 +1100,13 @@ void FreelancerRandomizer::LoadWeaponRarityConfig() {
 // The holsterable mace (concealable_mace, independent of weapon_rarity) is
 // written first, so the rarity shuffle and the random loadout plan that
 // follow read its ItemSize.
-void FreelancerRandomizer::ApplyWeaponRepo(const char* p_When) {
+void FreelancerRandomizer::ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When) {
     if (m_Config.concealableMace)
         m_Mace.Apply(p_When);
     else
         m_Mace.Restore(p_When);
 
-    m_WeaponRarity.Apply(m_Rarity.seed, p_When);
+    m_WeaponRarity.Apply(p_RaritySeed, p_When);
 }
 
 void FreelancerRandomizer::RestoreWeaponRepo(const char* p_When) {
@@ -1322,7 +1323,8 @@ void FreelancerRandomizer::LoadPrestigeShuffleConfig() {
     m_Prestige.Configure(
         m_Config.prestigeShuffle, m_Config.prestigeExclude, m_Config.showdownPrestigeShuffle,
         m_Config.showdownPrestigeExclude, s_State,
-        // The safehouse's seed: generated this session > persisted (the live seed entity reads 0 there).
+        // The safehouse's seed: generated this session > persisted (the live seed entity reads 0 until the scene
+        // plays; a campaign it shows to be the held one is persisted then, ContinueHeldCampaign).
         [this]() { return SafehouseSeed(); },
         [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_shuffle", p_Text); },
         [this]() { return m_Loadout.LiveCampaignStep(); }, s_LastMission,
@@ -1694,7 +1696,7 @@ void FreelancerRandomizer::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaig
     SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
 }
 
-void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
+bool FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     // The safehouse's live seed entity (CPD_RandomSeed) holds the picked
     // campaign's own seed at the pick, which its missions run with; the
     // generated seed (p_Seed) is not it.
@@ -1705,6 +1707,12 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
     LogTo(fr::LogTopic::Weapons, "weapon rarity: live seed entity at the pick: {} (bound: {})", OptionalText(s_Live),
           OptionalText(m_Rarity.live));
+
+    // A pick awaited since an earlier session: the picks found are the held
+    // campaign's when the game went back to it. After a generation in this
+    // visit the live seed may still be the aborted campaign's.
+    if (!m_GeneratedThisVisit && ContinueHeldCampaign(s_Live, "campaign pick"))
+        return false;
 
     const fr::RarityDecision s_Decision = fr::RarityOnPick(m_Rarity, p_Seed);
     // A rerolled campaign's bound seed is the previous campaign's: a live
@@ -1725,7 +1733,7 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
         // In the safehouse the gear wall reads pro.repo, so the new rarities
         // show at once.
         if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
-            ApplyWeaponRepo("campaign picked");
+            ApplyWeaponRepo(m_Rarity.seed, "campaign picked");
     }
 
     const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
@@ -1746,7 +1754,7 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
             LogTo(fr::LogTopic::Missions,
                   "campaign pick: live seed {} unknown; missions use seed {} until the live seed is read in one",
                   OptionalText(s_Live), OptionalText(m_GeneratedSeed ? m_GeneratedSeed : s_Persisted));
-            return;
+            return true;
         case fr::PickSeed::Same:
             LogTo(fr::LogTopic::Missions, "campaign pick: live seed {} is already the persisted campaign seed",
                   *s_Live);
@@ -1756,7 +1764,7 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
                   "campaign pick: live seed {} is still the previous campaign's mission seed; not used (the first "
                   "mission reads it again)",
                   *s_Live);
-            return;
+            return true;
         case fr::PickSeed::Adopt:
             LogTo(fr::LogTopic::Missions,
                   "campaign pick: live seed {} is the picked campaign's own seed (generated {}, persisted {}): its "
@@ -1771,6 +1779,133 @@ void FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     // first mission's LoadScene keeps the rarities.
     if (!m_Rarity.live)
         OnRarityMission(*s_Live, true, "campaign pick");
+
+    return true;
+}
+
+// An ini of an earlier build has no started_seed: the campaign counts as
+// started when its own seed was bound to its rarities. The key is written
+// either way, so that rule runs once.
+void FreelancerRandomizer::LoadHeldCampaign() {
+    if (HasSetting(kCampaign, "started_seed")) {
+        m_StartedSeed = fr::InitialRaritySeed(GetSetting(kCampaign, "started_seed", "").ToStringView(), std::nullopt);
+    }
+    else {
+        m_StartedSeed = m_Rarity.live && m_Rarity.live == ReadPersistedSeed() ? m_Rarity.live : std::nullopt;
+        SetSetting(kCampaign, "started_seed", m_StartedSeed ? fmt::format("{}", *m_StartedSeed) : std::string());
+    }
+
+    if (HasSetting(kCampaign, "held")) {
+        const ZString s_Raw = GetSetting(kCampaign, "held", "");
+        m_Held = fr::ParseHeldCampaign(Trim(s_Raw.ToStringView()));
+
+        if (!m_Held && !Trim(s_Raw.ToStringView()).empty())
+            Log("campaign: persisted held campaign \"{}\" can't be read; none held", s_Raw.ToStringView());
+    }
+
+    LogTo(fr::LogTopic::Missions, "campaign: last started campaign {}; held campaign {}", OptionalText(m_StartedSeed),
+          m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string("none"));
+}
+
+void FreelancerRandomizer::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held) {
+    if (p_Held == m_Held)
+        return;
+
+    m_Held = p_Held;
+    SetSetting(kCampaign, "held", m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string());
+}
+
+fr::CampaignState FreelancerRandomizer::FollowedCampaign() {
+    const auto s_Read = [this](std::string_view p_Key) {
+        return HasSetting(kCampaign, p_Key) ? std::string(Trim(GetSetting(kCampaign, p_Key, "").ToStringView()))
+                                            : std::string();
+    };
+    return {ReadPersistedSeed(), m_Rarity, m_PayoutCampaign, s_Read("client_reqs_checked"), s_Read("prestige_shuffle")};
+}
+
+bool FreelancerRandomizer::ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When) {
+    if (!m_Held)
+        return false;
+
+    const std::optional<int32_t> s_Discarded = ReadPersistedSeed();
+
+    if (!fr::ContinuesHeld(m_Held, FollowedCampaign(), p_Live))
+        return false;
+
+    const fr::CampaignState s_State = fr::RestoredState(*m_Held, m_IsMission);
+    const int32_t s_Seed = m_Held->mission;
+
+    LogTo(fr::LogTopic::Missions,
+          "campaign: {}: the game continues the started campaign {}; campaign {} was never started and is discarded: "
+          "rarities from seed {} again{}",
+          p_When, s_Seed, OptionalText(s_Discarded), OptionalText(s_State.rarity.seed),
+          m_IsMission ? " from the next scene load (this mission keeps what it loaded with)" : "");
+
+    m_GeneratedSeed.reset();
+    m_SeedAlias.reset();
+    m_HeldCheck = {}; // nothing is held from here on
+    SetRarityCampaign(s_State.rarity);
+    SetPayoutCampaign(s_State.payout, p_When);
+    SetSetting(kCampaign, "client_reqs_checked", s_State.clientReqsChecked);
+    m_ClientReqs.ContinueCampaign(s_Seed, s_State.clientReqsChecked);
+    m_Prestige.RestoreState(fr::ParsePrestigePickState(s_State.prestige).value_or(fr::PrestigePickState {}));
+    // Last: until then the campaign still counts as held (fr::ContinuesHeld), so an interrupted restore runs again
+    // at the next live read. Nothing above reads the persisted seed.
+    PersistSeed(s_Seed);
+    OnCampaignStarted(s_Seed);
+
+    // The safehouse shows both at once, before the player packs.
+    if (fr::IsFreelancerScene(m_Type) && !m_IsMission) {
+        ApplyWeaponRepo(m_Rarity.seed, "campaign continued");
+        m_Merces.OnCampaignGenerated(fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, s_Seed}).seed,
+                                     true, "started campaign continued");
+    }
+
+    return true;
+}
+
+void FreelancerRandomizer::OnCampaignStarted(int32_t p_Live) {
+    if (m_StartedSeed != p_Live) {
+        m_StartedSeed = p_Live;
+        SetSettingInt(kCampaign, "started_seed", p_Live);
+        LogTo(fr::LogTopic::Missions, "campaign: campaign {} is started", p_Live);
+    }
+
+    SetHeldCampaign(std::nullopt);
+}
+
+void FreelancerRandomizer::TickHeldCheck(double p_Dt) noexcept {
+    if (!m_HeldCheck.armed)
+        return;
+
+    m_HeldCheck.elapsed += p_Dt;
+
+    if (m_HeldCheck.elapsed < m_HeldCheck.nextRead)
+        return;
+
+    const bool s_Ok = Contained("campaign", "the safehouse's live seed check", [&] {
+        const bool s_First = m_HeldCheck.nextRead == 0.0;
+        m_HeldCheck.nextRead = m_HeldCheck.elapsed + 1.0;
+        std::optional<int32_t> s_Live;
+
+        // Why it can't be read is logged at the first read only.
+        if (const ZEntitySceneContext* s_Context = CurrentSceneContext())
+            s_Live = ReadLiveSeed(s_Context->m_aLoadedBricks, s_First);
+
+        const bool s_Known = fr::IsKnownSeed(s_Live);
+
+        if (!s_Known && m_HeldCheck.elapsed < kHeldCheckSeconds)
+            return;
+
+        LogTo(fr::LogTopic::Missions, "campaign: the safehouse's live seed is {} after {:.1f} s of play{}",
+              OptionalText(s_Live), m_HeldCheck.elapsed,
+              s_Known ? "" : "; not read again this visit (the first mission tells which campaign continues)");
+        m_HeldCheck = {};
+        ContinueHeldCampaign(s_Live, "safehouse");
+    });
+
+    if (!s_Ok)
+        m_HeldCheck = {};
 }
 
 void FreelancerRandomizer::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
@@ -1835,7 +1970,8 @@ void FreelancerRandomizer::OnRarityMission(int32_t p_Seed, bool p_Live, const ch
 void FreelancerRandomizer::ResumeClientReqs() {
     LoadRaritySeed();
     LoadPayoutCampaign();
-    m_ClientReqs.SetOnPicked([this](int32_t p_Seed) { OnCampaignPicked(p_Seed, "the campaign pick was seen"); });
+    LoadHeldCampaign();
+    m_ClientReqs.SetOnPicked([this](int32_t p_Seed) { return OnCampaignPicked(p_Seed, "the campaign pick was seen"); });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
         SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
     });
@@ -1953,6 +2089,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
                      ZEvergreenCampaignManager* th) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     try {
+        // The live seed may be the aborted campaign's from here until the pick.
+        m_GeneratedThisVisit = true;
+        m_HeldCheck = {};
         const auto s_Seed = th ? ReadProperty<int32_t>(th->m_rSeed.m_entityRef, "m_nValue") : std::nullopt;
 
         if (!s_Seed) {
@@ -1966,6 +2105,13 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
         else {
             LogTo(fr::LogTopic::Missions, "campaign generated with seed {} (previously persisted: {})", *s_Seed,
                   OptionalText(ReadPersistedSeed()));
+            // Before anything follows the new campaign: the started one may still continue.
+            SetHeldCampaign(fr::HoldOnGenerate(m_Held, FollowedCampaign(), m_StartedSeed));
+
+            if (m_Held)
+                LogTo(fr::LogTopic::Missions, "campaign: holding the started campaign {} until a mission starts",
+                      m_Held->mission);
+
             // Not the seed the campaign's missions run with: it stands in
             // (and keys the client reqs watch and a pending pick across
             // sessions) until the pick, where OnCampaignPicked adopts the
@@ -1975,7 +2121,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
             LogTo(fr::LogTopic::Missions, "persisted generated seed {}", *s_Seed);
             SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
             // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
-            m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Type) && !m_IsMission);
+            m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Type) && !m_IsMission, "campaign generated");
             // The weapon rarities wait for the pick (OnCampaignPicked): the
             // game generates a new campaign at every safehouse visit until
             // one is picked.
@@ -2064,6 +2210,11 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
             p_Snapshot.readBack.clear();
         });
 
+        // The same mission again (only missions are remembered, until another scene loads): a restart that comes
+        // with a LoadScene. Its seed is the one the mission first started with, which the live read may have
+        // replaced since, so it says nothing about the rarities' campaign.
+        const bool s_Restart = m_FirstSeeds.Find(m_Scene).has_value();
+
         // pro.repo is resident and the globaldata difficulty
         // entities are built from it later in this load, so it is written now,
         // before the original LoadScene runs.
@@ -2074,11 +2225,15 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
         // rarities in every Freelancer scene, vanilla elsewhere. A mission
         // whose seed is another campaign's (its pick was missed) rolls new
         // ones; the picked campaign's own seed is bound at the live read.
-        if (m_IsMission && m_SceneSeed && m_SceneSeed->source != fr::SeedSource::Fallback)
+        if (m_IsMission && !s_Restart && m_SceneSeed && m_SceneSeed->source != fr::SeedSource::Fallback)
             OnRarityMission(m_SceneSeed->seed, m_SceneSeed->source == fr::SeedSource::Live, "LoadScene");
 
+        // A mission's restart keeps the rarities it loaded with: the player's packed guns must not change.
+        if (!s_Restart)
+            m_SceneRaritySeed = m_Rarity.seed;
+
         if (fr::IsFreelancerScene(m_Type))
-            ApplyWeaponRepo("LoadScene");
+            ApplyWeaponRepo(m_SceneRaritySeed, "LoadScene");
         else
             RestoreWeaponRepo("LoadScene (not a Freelancer scene)");
 
@@ -2145,6 +2300,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
             if (s_Scene != m_Scene)
                 m_FirstSeeds.ForgetOtherScenes(s_Scene);
 
+            // As at LoadScene: a mission's restart keeps the rarities it loaded with.
+            if (!s_IsMission || s_Scene != m_Scene)
+                m_SceneRaritySeed = m_Rarity.seed;
+
             m_Scene = s_Scene;
             m_Type = s_Type;
             m_IsMission = s_IsMission;
@@ -2165,7 +2324,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
             }
 
             if (fr::IsFreelancerScene(m_Type))
-                ApplyWeaponRepo("restart (eLoading_AssetsLoaded)");
+                ApplyWeaponRepo(m_SceneRaritySeed, "restart (eLoading_AssetsLoaded)");
             else
                 RestoreWeaponRepo("restart (not a Freelancer scene)");
 
@@ -2179,8 +2338,13 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
             // The updater's notice waits for the safehouse (CheckUpdateNotice).
-            if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
+            if (fr::IsFreelancerScene(m_Type) && !m_IsMission) {
                 m_SafehousePlaying.store(true);
+                // Which campaign the game loaded shows in its live seed, unless one was generated since.
+                m_HeldCheck = {};
+                m_HeldCheck.armed = m_Held && !m_GeneratedThisVisit;
+                TickHeldCheck(0.0);
+            }
 
             const size_t s_Written = CountWrites(m_Applied).first;
 
@@ -2320,6 +2484,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     m_SafehousePlaying.store(false);
+    m_GeneratedThisVisit = false;
+    m_HeldCheck = {};
 
     try {
         const std::string s_Scene =
@@ -2845,9 +3011,13 @@ void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_B
     // The weapon rarities' campaign: bound to (or, for another campaign, rolled from) the mission's live seed.
     // The payouts' seed of this mission is paired with it unless the pick did that, so later missions (which start
     // with the live seed persisted below) pay the same.
+    // First, a campaign the game went back to is restored: those two then find its seed bound already.
     if (m_IsMission && fr::IsKnownSeed(s_Live)) {
+        ContinueHeldCampaign(s_Live, p_Label);
         OnRarityMission(*s_Live, true, p_Label);
         SetPayoutCampaign(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, s_Live), p_Label);
+        // After every load, restarts included: the load recorded the mission under the seed it started with.
+        m_Prestige.SetLastMissionSeed(*s_Live);
     }
 
     if (!m_SceneSeed)
@@ -2876,6 +3046,9 @@ void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_B
             break;
         case fr::LateSeed::None: break;
     }
+
+    if (m_IsMission && fr::IsKnownSeed(s_Live))
+        OnCampaignStarted(*s_Live);
 }
 
 // The value to roll from: the entity's current value, or its original base
@@ -3158,6 +3331,8 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_NpcLabels.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+
+        TickHeldCheck(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
 
         if (!m_ReadBack.armed)
             return;

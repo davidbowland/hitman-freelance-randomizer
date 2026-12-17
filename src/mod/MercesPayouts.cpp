@@ -940,7 +940,7 @@ void MercesPayouts::CheckLiveSeed(const char* p_Moment) {
           p_Moment, *s_Live, *s_Later, m_UsedSeed->seed, fr::SeedSourceName(m_UsedSeed->source), *s_Later);
 }
 
-void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexcept {
+void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse, const char* p_Why) noexcept {
     // With payouts off too: turned on later, they must not reuse an older campaign's seed.
     const size_t s_Forgotten = m_ScaleSeeds.Size();
     m_ScaleSeeds.Clear();
@@ -948,14 +948,14 @@ void MercesPayouts::OnCampaignGenerated(int32_t p_Seed, bool p_Safehouse) noexce
     if (m_Mode != fr::PayoutMode::Scale)
         return;
 
-    Contained(kTag, "campaign generated", [&] {
+    Contained(kTag, p_Why, [&] {
         LogTo(fr::LogTopic::Money,
-              "merces scale: campaign generated with seed {}; forgetting {} remembered scene seeds, so the next scene "
+              "merces scale: {}: seed {}; forgetting {} remembered scene seeds, so the next scene "
               "start scales with it",
-              p_Seed, s_Forgotten);
+              p_Why, p_Seed, s_Forgotten);
 
         if (p_Safehouse)
-            FollowCampaign(p_Seed, "campaign generated");
+            FollowCampaign(p_Seed, p_Why);
     });
 }
 

@@ -111,8 +111,10 @@ public:
 
     // At init: told the campaign seed when the player's campaign pick is seen
     // (the picks settled, or were already there at a carried-over watch's
-    // first read). Runs whether or not client_reqs is on.
-    void SetOnPicked(std::function<void(int32_t)> p_OnPicked) { m_OnPicked = std::move(p_OnPicked); }
+    // first read). Runs whether or not client_reqs is on. False: that was no
+    // pick (the game went on with an earlier campaign, see ContinueCampaign),
+    // so nothing is planned and the watch ends.
+    void SetOnPicked(std::function<bool(int32_t)> p_OnPicked) { m_OnPicked = std::move(p_OnPicked); }
 
     // At init: the persisted campaign seed (the campaign under way, or the
     // last generated one), the persisted [campaign] client_reqs_checked text,
@@ -120,6 +122,13 @@ public:
     // 0 clears it).
     void SetCampaign(std::optional<int32_t> p_Seed, std::string p_CheckedText,
                      std::function<void(int32_t)> p_PersistChecked);
+
+    // Game thread: the game continues an earlier campaign instead of the last
+    // generated one. Its seed and client_reqs_checked text replace the current
+    // ones, and a pick still awaited is dropped (client_reqs_pending too). The
+    // watch is kept (its pick state starts over), since OnPicked may call this
+    // while the watch is in use.
+    void ContinueCampaign(int32_t p_Seed, std::string p_CheckedText);
 
     // At init: what the campaign's missions will roll their map variants
     // with, read at each plan (after the pick's seed adoption).
@@ -266,6 +275,8 @@ private:
     void ClearPins() noexcept;
     void DropWatch() noexcept;
     void Finish(const char* p_Why, bool p_KeepWatch = false);
+    // OnPicked said no: the watch ends, and nothing is checked this visit.
+    void NotAPick();
     void SetPending(int32_t p_Seed, bool p_ThisVisit);
     // The options every plan starts from (the config).
     fr::ClientReqOptions BaseOptions() const;
@@ -306,7 +317,7 @@ private:
 
     std::function<void(int32_t)> m_Persist;
     std::function<void(int32_t)> m_PersistChecked;
-    std::function<void(int32_t)> m_OnPicked;
+    std::function<bool(int32_t)> m_OnPicked;
     std::function<fr::ClientReqVariantContext()> m_VariantContext;
     std::function<int32_t(int32_t)> m_PlanSeed;
     std::optional<int32_t> m_CampaignSeed;
