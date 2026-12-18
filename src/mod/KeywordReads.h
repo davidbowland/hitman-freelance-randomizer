@@ -1,7 +1,7 @@
 #pragma once
 
-// Guarded raw reads of the game's keyword manager (ZGameKeywordManager), shared by the legal sniper rifles and the
-// showdown suspect probe. WalkNodes and CopyZStringText dereference engine memory: call them only from a noinline
+// Guarded raw reads of the game's keyword manager (ZGameKeywordManager), shared by the legal sniper rifles, the
+// suspect look marks and the showdown suspect probe. WalkNodes and CopyZStringText dereference engine memory: call them only from a noinline
 // worker behind a guard (Guard.h).
 
 #include "Guard.h"
@@ -70,3 +70,19 @@ struct KeywordNamesOut {
 
 // Every registered keyword's id and text.
 DWORD SafeKeywordNames(KeywordNamesOut* p_Out);
+
+constexpr size_t kMaxHolderKeywords = 64;    // keywords one holders read looks up
+constexpr size_t kMaxHoldersPerKeyword = 64; // holders kept per keyword (counts go on past it)
+
+struct KeywordHoldersOut {
+    bool noManager;
+    bool capped;
+    size_t idCount;
+    int32_t ids[kMaxHolderKeywords];
+    uint32_t counts[kMaxHolderKeywords]; // the keyword's own count of holders
+    ZEntityType** holders[kMaxHolderKeywords][kMaxHoldersPerKeyword];
+};
+
+// The entities that hold each of p_Out's first idCount keywords: one walk of the keyword -> holders map's keys, and of
+// the holder sets of those ids only (not THashMap::find: its hash is unverified). Fill ids and idCount, zero the rest.
+DWORD SafeKeywordHolders(KeywordHoldersOut* p_Out);

@@ -20,6 +20,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Don't own a lockpick? You get nails or a slow one
 - Notification when you pick up unowned weapons or tools
 - Labels on NPCs carrying unowned weapons, tools, or keys
+- Showdown camera marks each clue with a check or an X for the suspect in view
 
 ### Suppliers
 

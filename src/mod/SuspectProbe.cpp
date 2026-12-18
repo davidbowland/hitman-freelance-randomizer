@@ -48,12 +48,11 @@ constexpr float kHeadHeight = 1.7f;      // m above the actor's origin
 constexpr float kControlRayLength = 50.0f;
 constexpr size_t kMaxPendingEvents = 64;
 constexpr size_t kMaxSuspects = 12;
-constexpr size_t kMaxTargets = 96;         // entities whose keywords one dump looks up
-constexpr size_t kMaxIdsPerTarget = 48;    // keywords of one entity
-constexpr size_t kMaxSuspectKeywords = 64; // registered keywords with SUSPECT in them
-constexpr size_t kMaxHoldersShown = 12;    // holders of one keyword
-constexpr size_t kBrickWalkCap = 100'000;  // entities of one brick
-constexpr size_t kWalkCap = 600'000;       // entities of the whole descriptor walk
+constexpr size_t kMaxTargets = 96;        // entities whose keywords one dump looks up
+constexpr size_t kMaxIdsPerTarget = 48;   // keywords of one entity
+constexpr size_t kMaxHoldersShown = 12;   // holders of one keyword
+constexpr size_t kBrickWalkCap = 100'000; // entities of one brick
+constexpr size_t kWalkCap = 600'000;      // entities of the whole descriptor walk
 constexpr size_t kMaxDescriptorProperties = 32;
 constexpr size_t kMaxPendingPins = 256; // per frame
 constexpr size_t kMaxHandItems = 8;     // attached items written out
@@ -415,51 +414,6 @@ __declspec(noinline) DWORD SafeHeldKeywords(HeldKeywordsOut* p_Out) {
 
     __try {
         HeldKeywordsOf(p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-struct KeywordHoldersOut {
-    bool noManager;
-    bool capped;
-    size_t idCount;
-    int32_t ids[kMaxSuspectKeywords];
-    uint32_t counts[kMaxSuspectKeywords]; // the keyword's own count
-    ZEntityType** holders[kMaxSuspectKeywords][kMaxHoldersShown];
-};
-
-// The entities that hold each of p_Out's keywords.
-__declspec(noinline) void KeywordHoldersOf(KeywordHoldersOut* p_Out) {
-    const ZGameKeywordManager* s_Manager = Globals::GameKeywordManager;
-
-    if (!s_Manager) {
-        p_Out->noManager = true;
-        return;
-    }
-
-    p_Out->capped = !WalkNodes(s_Manager->m_KeywordToHolderMap.m_info, [p_Out](const auto& p_Pair) {
-        for (size_t i = 0; i < p_Out->idCount; ++i) {
-            if (p_Out->ids[i] != p_Pair.first)
-                continue;
-
-            WalkNodes(p_Pair.second.m_info, [p_Out, i](const ZEntityRef& p_Holder) {
-                if (p_Out->counts[i] < kMaxHoldersShown)
-                    p_Out->holders[i][p_Out->counts[i]] = p_Holder.m_pObj;
-
-                ++p_Out->counts[i];
-            });
-        }
-    });
-}
-
-__declspec(noinline) DWORD SafeKeywordHolders(KeywordHoldersOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        KeywordHoldersOf(p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }
@@ -1322,7 +1276,7 @@ void SuspectProbe::LogKeywords(const std::map<int32_t, std::string>& p_Names) {
 
         ++s_Matching;
 
-        if (s_Out->idCount < kMaxSuspectKeywords)
+        if (s_Out->idCount < kMaxHolderKeywords)
             s_Out->ids[s_Out->idCount++] = s_Id;
     }
 

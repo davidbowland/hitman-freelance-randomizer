@@ -1,0 +1,515 @@
+#include "doctest.h"
+
+#include "SuspectLooks.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <set>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using fr::looks::Look;
+using fr::looks::LookSet;
+
+namespace {
+
+LookSet SetOf(std::initializer_list<Look> p_Looks) {
+    LookSet s_Set;
+
+    for (const Look s_Look : p_Looks)
+        s_Set.Add(s_Look);
+
+    return s_Set;
+}
+
+// Within 1% of a value measured on a screenshot.
+void CheckRows(float p_Width, float p_Height, const std::array<float, 4>& p_Measured) {
+    const fr::looks::MarkRows rows = fr::looks::MarkLayout(p_Width, p_Height, 4);
+    REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
+    REQUIRE(rows.centers.size() == 4);
+
+    for (size_t i = 0; i < 4; ++i) {
+        CAPTURE(i);
+        CHECK(std::abs(rows.centers[i].y - p_Measured[i]) <= 0.01f * p_Measured[i]);
+        CHECK(rows.centers[i].x > 0.841f * p_Width); // past the bars' end
+        CHECK(rows.centers[i].x + rows.diameter / 2 < p_Width);
+    }
+}
+
+// A camera at p_At looking along world +X in Glacier's Z-up world, screen-up along +Z.
+fr::looks::CameraMatrix LookingAlongX(fr::looks::Vec3 p_At) {
+    // Local -Z is forward, so local Z is world -X; local Y (up) is world +Z; local X (right) = Y x Z = world -Y.
+    return {{0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 0.0f}, p_At};
+}
+
+} // namespace
+
+TEST_CASE("looks are read from identity keywords in any case") {
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_GLASSES") == Look::Glasses);
+    CHECK(fr::looks::ParseLook("evergreen_suspect_identity_earrings") == Look::Earrings);
+    CHECK(fr::looks::ParseLook("Evergreen_Suspect_Identity_Necklace") == Look::Necklace);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_WATCH") == Look::Watch);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAT") == Look::Hat);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_TATTOO") == Look::Tattoo);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_BLACK") == Look::BlackHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_BROWN") == Look::BrownHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_BLONDE") == Look::BlondeHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_GREY") == Look::GrayHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_GRAY") == Look::GrayHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_RED") == Look::RedHair);
+    CHECK(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR_BALD") == Look::Bald);
+}
+
+TEST_CASE("other keywords name no look") {
+    CHECK_FALSE(fr::looks::ParseLook("EVERGREEN_SUSPECT_TARGET"));
+    CHECK_FALSE(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_"));
+    CHECK_FALSE(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_BALD"));
+    CHECK_FALSE(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_HAIR"));
+    CHECK_FALSE(fr::looks::ParseLook("EVERGREEN_SUSPECT_IDENTITY_GLASSES_01"));
+    CHECK_FALSE(fr::looks::ParseLook("SUSPECT_IDENTITY_GLASSES"));
+    CHECK_FALSE(fr::looks::ParseLook("GLASSES"));
+    CHECK_FALSE(fr::looks::ParseLook(""));
+}
+
+TEST_CASE("the target keyword is told apart in any case") {
+    CHECK(fr::looks::IsTargetKeyword("EVERGREEN_SUSPECT_TARGET"));
+    CHECK(fr::looks::IsTargetKeyword("evergreen_suspect_target"));
+    CHECK_FALSE(fr::looks::IsTargetKeyword("EVERGREEN_SUSPECT_TARGET_2"));
+    CHECK_FALSE(fr::looks::IsTargetKeyword("EVERGREEN_SUSPECT_IDENTITY_HAT"));
+}
+
+TEST_CASE("an actor's looks skip other keywords and repeats") {
+    const std::array<std::string_view, 6> keywords {
+        "EVERGREEN_SUSPECT_IDENTITY_HAIR_RED", "EVERGREEN_SUSPECT_TARGET",
+        "EVERGREEN_SUSPECT_IDENTITY_GLASSES",  "SOMETHING_ELSE",
+        "evergreen_suspect_identity_glasses",  "EVERGREEN_SUSPECT_IDENTITY_WATCH",
+    };
+    const LookSet looks = fr::looks::LooksFromKeywords(keywords);
+    CHECK(looks.Count() == 3);
+    CHECK(looks.List() == std::vector<Look> {Look::Glasses, Look::Watch, Look::RedHair});
+    CHECK(fr::looks::LooksFromKeywords({}).Empty());
+}
+
+TEST_CASE("suspects are told by their outfit") {
+    CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f3f9061f-a630-4904-a825-f2b1bd09ab4d")));
+    CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("F7B58ECA-996C-426F-81A2-1A16310B5194")));
+    CHECK_FALSE(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f7b58eca-996c-426f-81a2-1a16310b5195")));
+    CHECK_FALSE(fr::looks::IsSuspectOutfit(fr::Guid {}));
+}
+
+TEST_CASE("the leader holds the target keyword and is a contract target") {
+    using F = fr::looks::SuspectFlags;
+    const std::array<F, 4> one {{{true, false}, {false, true}, {true, true}, {false, false}}};
+    const fr::looks::LeaderPick pick = fr::looks::LeaderOf(one);
+    CHECK(pick.index == 2u);
+
+    const std::array<F, 3> none {{{true, false}, {false, true}, {false, false}}};
+    const fr::looks::LeaderPick nobody = fr::looks::LeaderOf(none);
+    CHECK_FALSE(nobody.index);
+    CHECK(nobody.why.find("no suspect") != std::string_view::npos);
+
+    const std::array<F, 3> two {{{true, true}, {false, false}, {true, true}}};
+    const fr::looks::LeaderPick several = fr::looks::LeaderOf(two);
+    CHECK_FALSE(several.index);
+    CHECK(several.why.find("more than one") != std::string_view::npos);
+
+    CHECK_FALSE(fr::looks::LeaderOf({}).index);
+}
+
+TEST_CASE("the clue list leaves out the watch and puts hair last") {
+    const LookSet leader = SetOf({Look::BrownHair, Look::Watch, Look::Tattoo, Look::Glasses, Look::Hat});
+    const fr::looks::CluePick pick = fr::looks::ClueList(leader);
+    CHECK(pick.clues == std::vector<Look> {Look::Glasses, Look::Hat, Look::Tattoo, Look::BrownHair});
+
+    const fr::looks::CluePick bald =
+        fr::looks::ClueList(SetOf({Look::Bald, Look::Earrings, Look::Necklace, Look::Watch, Look::Tattoo}));
+    CHECK(bald.clues == std::vector<Look> {Look::Earrings, Look::Necklace, Look::Tattoo, Look::Bald});
+}
+
+TEST_CASE("the watch is never a clue") {
+    for (const Look hair :
+         {Look::BlackHair, Look::BrownHair, Look::BlondeHair, Look::GrayHair, Look::RedHair, Look::Bald}) {
+        const fr::looks::CluePick pick =
+            fr::looks::ClueList(SetOf({Look::Watch, Look::Glasses, Look::Necklace, Look::Hat, hair}));
+        REQUIRE(pick.clues.size() == 4);
+        CHECK(pick.clues.back() == hair);
+
+        for (const Look clue : pick.clues)
+            CHECK(clue != Look::Watch);
+    }
+}
+
+TEST_CASE("a clue list of other than 4 looks gives none, with the reason") {
+    const fr::looks::CluePick five = fr::looks::ClueList(
+        SetOf({Look::Glasses, Look::Earrings, Look::Necklace, Look::Hat, Look::RedHair, Look::Watch}));
+    CHECK(five.clues.empty());
+    CHECK(five.why.find("more than 4") != std::string_view::npos);
+
+    // The watch does not count toward the 4.
+    const fr::looks::CluePick three = fr::looks::ClueList(SetOf({Look::Glasses, Look::Hat, Look::Watch, Look::Bald}));
+    CHECK(three.clues.empty());
+    CHECK(three.why.find("fewer than 4") != std::string_view::npos);
+
+    CHECK(fr::looks::ClueList(LookSet {}).clues.empty());
+}
+
+TEST_CASE("marks say per clue whether the suspect has the look") {
+    const std::array<Look, 4> clues {Look::Glasses, Look::Earrings, Look::Hat, Look::BlondeHair};
+    const std::vector<fr::looks::Mark> marks =
+        fr::looks::Marks(clues, SetOf({Look::Hat, Look::Earrings, Look::BrownHair, Look::Watch}));
+    REQUIRE(marks.size() == 4);
+    CHECK(marks[0].clue == Look::Glasses);
+    CHECK_FALSE(marks[0].has);
+    CHECK(marks[1].clue == Look::Earrings);
+    CHECK(marks[1].has);
+    CHECK(marks[2].clue == Look::Hat);
+    CHECK(marks[2].has);
+    CHECK(marks[3].clue == Look::BlondeHair);
+    CHECK_FALSE(marks[3].has);
+}
+
+TEST_CASE("no marks when either side is unknown or empty") {
+    const std::array<Look, 4> clues {Look::Glasses, Look::Earrings, Look::Hat, Look::BlondeHair};
+    CHECK(fr::looks::Marks(clues, std::nullopt).empty());
+    CHECK(fr::looks::Marks(clues, LookSet {}).empty());
+    CHECK(fr::looks::Marks({}, SetOf({Look::Glasses, Look::RedHair})).empty());
+}
+
+TEST_CASE("every look has its own uppercase name for the fallback list") {
+    std::set<std::string_view> seen;
+
+    for (size_t i = 0; i < fr::looks::kLookCount; ++i) {
+        const std::string_view name = fr::looks::LookName(static_cast<Look>(i));
+        CAPTURE(i);
+        CHECK_FALSE(name.empty());
+        CHECK(std::none_of(name.begin(), name.end(), [](char c) { return c >= 'a' && c <= 'z'; }));
+        CHECK(std::any_of(name.begin(), name.end(), [](char c) { return c >= 'A' && c <= 'Z'; }));
+        CHECK(seen.insert(name).second);
+    }
+}
+
+TEST_CASE("marks line up with the rows measured on the three screenshots") {
+    SUBCASE("1920 x 1080") {
+        CheckRows(1920.0f, 1080.0f, {388.0f, 487.0f, 587.0f, 684.0f});
+    }
+    SUBCASE("Steam Deck 1280 x 800") {
+        CheckRows(1280.0f, 800.0f, {298.0f, 364.0f, 430.0f, 496.0f});
+    }
+    SUBCASE("1264 x 774") {
+        CheckRows(1264.0f, 774.0f, {286.0f, 352.0f, 418.0f, 482.0f});
+    }
+}
+
+TEST_CASE("mark rows run top to bottom, evenly spaced and the same size across") {
+    const fr::looks::MarkRows rows = fr::looks::MarkLayout(2560.0f, 1440.0f, 4);
+    REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
+    REQUIRE(rows.centers.size() == 4);
+
+    for (size_t i = 1; i < 4; ++i) {
+        CHECK(rows.centers[i].y > rows.centers[i - 1].y);
+        CHECK(rows.centers[i].y - rows.centers[i - 1].y == doctest::Approx(rows.centers[1].y - rows.centers[0].y));
+        CHECK(rows.centers[i].x == doctest::Approx(rows.centers[0].x));
+    }
+
+    // Far enough apart that neighboring marks never touch.
+    CHECK(rows.centers[1].y - rows.centers[0].y > rows.diameter);
+}
+
+TEST_CASE("screen shapes outside the measured range get the fallback") {
+    using fr::looks::MarkPlace;
+    const auto place = [](float w, float h) { return fr::looks::MarkLayout(w, h, 4).place; };
+    CHECK(place(1024.0f, 768.0f) == MarkPlace::Fallback);  // 4:3
+    CHECK(place(2560.0f, 1080.0f) == MarkPlace::Fallback); // 21:9
+    CHECK(place(1500.0f, 1000.0f) == MarkPlace::Fallback); // 1.5
+    CHECK(place(1800.0f, 1000.0f) == MarkPlace::Fallback); // 1.8
+    CHECK(place(2560.0f, 1600.0f) == MarkPlace::Rows);     // 1.60
+    CHECK(place(1780.0f, 1000.0f) == MarkPlace::Rows);     // 1.78
+    CHECK(fr::looks::MarkLayout(1024.0f, 768.0f, 4).centers.empty());
+}
+
+TEST_CASE("an unusable viewport gives nothing to draw, not the fallback") {
+    using fr::looks::MarkPlace;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    const std::array<std::pair<float, float>, 8> bad {{
+        {0.0f, 0.0f},
+        {1920.0f, 0.0f},
+        {0.0f, 1080.0f},
+        {-1920.0f, -1080.0f},
+        {1920.0f, -1080.0f},
+        {nan, 1080.0f},
+        {1920.0f, nan},
+        {inf, inf},
+    }};
+
+    for (const auto& [w, h] : bad) {
+        CAPTURE(w);
+        CAPTURE(h);
+        const fr::looks::MarkRows rows = fr::looks::MarkLayout(w, h, 4);
+        CHECK(rows.place == MarkPlace::Nothing);
+        CHECK(rows.centers.empty());
+        CHECK_FALSE(fr::looks::FallbackLayout(w, h, 4));
+    }
+
+    // No rows: nothing to mark either.
+    CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, 0).place == MarkPlace::Nothing);
+}
+
+TEST_CASE("the fallback row sits under STATUS, centered, clear of subtitles") {
+    for (const std::pair<float, float>& size : std::array<std::pair<float, float>, 4> {
+             {{1024.0f, 768.0f}, {2560.0f, 1080.0f}, {5760.0f, 1080.0f}, {800.0f, 1280.0f}}}) {
+        const float w = size.first;
+        const float h = size.second;
+        CAPTURE(w);
+        CAPTURE(h);
+        const std::optional<fr::looks::FallbackRow> found = fr::looks::FallbackLayout(w, h, 4);
+        REQUIRE(found);
+        const fr::looks::FallbackRow& row = *found;
+        REQUIRE(row.slotCenters.size() == 4);
+        CHECK(row.top == doctest::Approx(0.805f * h));
+        CHECK(row.bottom <= 0.88f * h + 0.01f);
+        CHECK(row.top + row.markDiameter <= row.bottom + 0.01f);
+        CHECK((row.slotCenters.front() + row.slotCenters.back()) / 2.0f == doctest::Approx(w / 2.0f));
+        CHECK(row.slotCenters.front() - row.slotWidth / 2.0f >= 0.0f);
+        CHECK(row.slotCenters.back() + row.slotWidth / 2.0f <= w);
+
+        for (size_t i = 1; i < 4; ++i)
+            CHECK(row.slotCenters[i] - row.slotCenters[i - 1] == doctest::Approx(row.slotWidth));
+    }
+
+    const std::optional<fr::looks::FallbackRow> none = fr::looks::FallbackLayout(1024.0f, 768.0f, 0);
+    REQUIRE(none);
+    CHECK(none->slotCenters.empty());
+}
+
+TEST_CASE("a check is one path of two strokes, an X two crossing lines, all inside the circle") {
+    const fr::looks::ScreenPoint center {1643.0f, 388.0f};
+    const fr::looks::MarkShape check = fr::looks::ShapeOfMark(true, center, 40.0f, 1080.0f);
+    const fr::looks::MarkShape cross = fr::looks::ShapeOfMark(false, center, 40.0f, 1080.0f);
+
+    REQUIRE(check.strokes.size() == 1);
+    CHECK(check.strokes[0].size() == 3);
+    REQUIRE(cross.strokes.size() == 2);
+    CHECK(cross.strokes[0].size() == 2);
+    CHECK(cross.strokes[1].size() == 2);
+
+    // The check's low point is below both ends (screen y grows down); its right arm ends above its left.
+    CHECK(check.strokes[0][1].y > check.strokes[0][0].y);
+    CHECK(check.strokes[0][1].y > check.strokes[0][2].y);
+    CHECK(check.strokes[0][2].y < check.strokes[0][0].y);
+
+    // The X's lines cross at the center.
+    const auto& a = cross.strokes[0];
+    const auto& b = cross.strokes[1];
+    CHECK((a[0].x + a[1].x) / 2.0f == doctest::Approx(center.x));
+    CHECK((a[0].y + a[1].y) / 2.0f == doctest::Approx(center.y));
+    CHECK((b[0].x + b[1].x) / 2.0f == doctest::Approx(center.x));
+    CHECK((b[0].y + b[1].y) / 2.0f == doctest::Approx(center.y));
+
+    for (const fr::looks::MarkShape& shape : {check, cross}) {
+        CHECK(shape.radius == doctest::Approx(20.0f));
+        CHECK(shape.stroke > 0.0f);
+
+        for (const auto& stroke : shape.strokes) {
+            for (const fr::looks::ScreenPoint& p : stroke)
+                CHECK(std::hypot(p.x - center.x, p.y - center.y) + shape.stroke / 2.0f < shape.radius);
+        }
+    }
+}
+
+TEST_CASE("marks' lines scale with the screen") {
+    const fr::looks::MarkShape at1080 = fr::looks::ShapeOfMark(true, {0.0f, 0.0f}, 40.0f, 1080.0f);
+    const fr::looks::MarkShape at2160 = fr::looks::ShapeOfMark(true, {0.0f, 0.0f}, 80.0f, 2160.0f);
+    const fr::looks::MarkShape deck = fr::looks::ShapeOfMark(false, {0.0f, 0.0f}, 27.0f, 800.0f);
+    CHECK(at1080.outline == doctest::Approx(1.5f));
+    CHECK(at2160.outline == doctest::Approx(2.0f * at1080.outline));
+    CHECK(at2160.stroke == doctest::Approx(2.0f * at1080.stroke));
+    CHECK(deck.outline < at1080.outline);
+    CHECK(deck.stroke < at1080.stroke);
+}
+
+TEST_CASE("the projection check warns past 20 px") {
+    const fr::looks::AxisCheck same = fr::looks::CompareProjections({960.0f, 540.0f}, {960.0f, 540.0f});
+    CHECK(same.pixels == doctest::Approx(0.0f));
+    CHECK_FALSE(same.warn);
+
+    const fr::looks::AxisCheck near = fr::looks::CompareProjections({960.0f, 540.0f}, {972.0f, 556.0f}); // 20 px
+    CHECK(near.pixels == doctest::Approx(20.0f));
+    CHECK_FALSE(near.warn);
+
+    // A forward axis read backwards mirrors the point through the center.
+    const fr::looks::AxisCheck mirrored = fr::looks::CompareProjections({1100.0f, 500.0f}, {820.0f, 580.0f});
+    CHECK(mirrored.warn);
+
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(fr::looks::CompareProjections({nan, 0.0f}, {0.0f, 0.0f}).warn);
+}
+
+TEST_CASE("a point straight ahead projects to the screen center") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({10.0f, 20.0f, 1.5f});
+    const std::optional<fr::looks::ScreenPoint> p =
+        fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {40.0f, 20.0f, 1.5f});
+    REQUIRE(p);
+    CHECK(p->x == doctest::Approx(960.0f));
+    CHECK(p->y == doctest::Approx(540.0f));
+}
+
+TEST_CASE("projection puts up at the top and right at the right, scaled by the field of view") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+    const float half = std::tan(30.0f * 3.14159265f / 180.0f); // half of a 60 degree view
+
+    // On the top edge: up by forward x tan(half the view).
+    const auto top = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, 0.0f, 10.0f * half});
+    REQUIRE(top);
+    CHECK(top->x == doctest::Approx(800.0f));
+    CHECK(top->y == doctest::Approx(0.0f).epsilon(0.01));
+
+    // On the right edge: world -Y is screen right for this camera, widened by the aspect.
+    const auto right = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, -10.0f * half * 16.0f / 9.0f, 0.0f});
+    REQUIRE(right);
+    CHECK(right->x == doctest::Approx(1600.0f));
+    CHECK(right->y == doctest::Approx(450.0f));
+
+    // Narrower view (zoomed in): the same point lands farther from the center.
+    const auto wide = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, -1.0f, 0.5f});
+    const auto zoomed = fr::looks::Project(camera, 20.0f, 1600.0f, 900.0f, {10.0f, -1.0f, 0.5f});
+    REQUIRE(wide);
+    REQUIRE(zoomed);
+    CHECK(zoomed->x > wide->x);
+    CHECK(zoomed->y < wide->y);
+}
+
+TEST_CASE("a uniformly scaled camera matrix projects like an unscaled one") {
+    fr::looks::CameraMatrix scaled = LookingAlongX({1.0f, 2.0f, 3.0f});
+    scaled.xAxis = {0.0f, -2.0f, 0.0f};
+    scaled.yAxis = {0.0f, 0.0f, 2.0f};
+    scaled.zAxis = {-2.0f, 0.0f, 0.0f};
+    const fr::looks::Vec3 point {12.0f, -1.0f, 4.0f};
+    const auto a = fr::looks::Project(LookingAlongX({1.0f, 2.0f, 3.0f}), 50.0f, 1280.0f, 800.0f, point);
+    const auto b = fr::looks::Project(scaled, 50.0f, 1280.0f, 800.0f, point);
+    REQUIRE(a);
+    REQUIRE(b);
+    CHECK(a->x == doctest::Approx(b->x));
+    CHECK(a->y == doctest::Approx(b->y));
+}
+
+TEST_CASE("points behind the camera, and bad inputs, project to none") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {-5.0f, 0.0f, 0.0f}));
+    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {0.0f, 3.0f, 0.0f})); // beside, not ahead
+    CHECK_FALSE(fr::looks::Project(camera, 0.0f, 1920.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
+    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 0.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
+
+    fr::looks::CameraMatrix flat = camera;
+    flat.zAxis = {0.0f, 0.0f, 0.0f};
+    CHECK_FALSE(fr::looks::Project(flat, 40.0f, 1920.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
+}
+
+TEST_CASE("the reticle is 0.073 of the width around the center") {
+    CHECK(fr::looks::InReticle({960.0f, 540.0f}, 1920.0f, 1080.0f));
+    CHECK(fr::looks::InReticle({960.0f + 130.0f, 540.0f}, 1920.0f, 1080.0f)); // 140 px is the edge
+    CHECK_FALSE(fr::looks::InReticle({960.0f + 150.0f, 540.0f}, 1920.0f, 1080.0f));
+    CHECK(fr::looks::InReticle({640.0f, 400.0f - 90.0f}, 1280.0f, 800.0f));               // 93 px is the edge
+    CHECK_FALSE(fr::looks::InReticle({640.0f + 70.0f, 400.0f + 70.0f}, 1280.0f, 800.0f)); // 99 px away
+}
+
+TEST_CASE("StillListed marks the cached entries the live list still has") {
+    const std::array<int, 3> cached {4, 8, 15};
+    const std::array<int, 4> live {15, 16, 23, 4};
+    CHECK(fr::looks::StillListed<int>(cached, live) == std::vector<bool> {true, false, true});
+    CHECK(fr::looks::StillListed<int>(cached, {}) == std::vector<bool> {false, false, false});
+    CHECK(fr::looks::StillListed<int>({}, live).empty());
+}
+
+TEST_CASE("NearestToCenter picks the visible suspect nearest the center") {
+    const std::array<fr::looks::ScreenSuspect, 3> suspects {{
+        {0, 500.0f, 500.0f, false}, // nearest, but hidden
+        {1, 700.0f, 500.0f, true},
+        {2, 300.0f, 400.0f, true},
+    }};
+    CHECK(fr::looks::NearestToCenter(suspects, 520.0f, 500.0f) == 1u);
+    CHECK(fr::looks::NearestToCenter(suspects, 320.0f, 420.0f) == 2u);
+
+    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, 1.0f, 1.0f, false}, {1, 2.0f, 2.0f, false}}};
+    CHECK_FALSE(fr::looks::NearestToCenter(hidden, 0.0f, 0.0f));
+    CHECK_FALSE(fr::looks::NearestToCenter({}, 0.0f, 0.0f));
+
+    const std::array<fr::looks::ScreenSuspect, 2> tie {{{7, 10.0f, 0.0f, true}, {3, -10.0f, 0.0f, true}}};
+    CHECK(fr::looks::NearestToCenter(tie, 0.0f, 0.0f) == 7u);
+}
+
+TEST_CASE("PollTimer is due once per period, and once after a long frame") {
+    fr::looks::PollTimer timer(0.25);
+    CHECK(timer.Due(0.0));
+    CHECK_FALSE(timer.Due(0.1));
+    CHECK(timer.Due(0.25));
+    CHECK(timer.Due(5.0));
+    CHECK_FALSE(timer.Due(5.1));
+    CHECK(timer.Due(5.25));
+
+    timer.Restart(10.0);
+    CHECK_FALSE(timer.Due(10.2));
+    CHECK(timer.Due(10.25));
+}
+
+TEST_CASE("SightGate shows after half a second of clear rays and hides after half a second of blocked ones") {
+    fr::looks::SightGate gate;
+    CHECK_FALSE(gate.Update(0.0, true, 20.0f));
+    CHECK_FALSE(gate.Update(0.25, true, 20.0f));
+    CHECK(gate.Update(0.5, true, 20.0f));
+
+    CHECK(gate.Update(0.75, false, 20.0f));
+    CHECK(gate.Update(1.0, false, 20.0f));
+    CHECK_FALSE(gate.Update(1.25, false, 20.0f));
+    CHECK_FALSE(gate.Shown());
+}
+
+TEST_CASE("SightGate needs the readings in a row: one flicker starts the wait over") {
+    fr::looks::SightGate gate;
+    gate.Update(0.0, true, 20.0f);
+    gate.Update(0.25, true, 20.0f);
+    CHECK_FALSE(gate.Update(0.5, false, 20.0f)); // blocked: the clear run is broken
+    CHECK_FALSE(gate.Update(0.75, true, 20.0f));
+    CHECK_FALSE(gate.Update(1.0, true, 20.0f));
+    CHECK(gate.Update(1.25, true, 20.0f));
+
+    CHECK(gate.Update(1.5, false, 20.0f));
+    CHECK(gate.Update(1.75, true, 20.0f)); // one clear reading cancels the hide
+    CHECK(gate.Update(2.0, false, 20.0f));
+    CHECK(gate.Update(2.25, false, 20.0f));
+    CHECK_FALSE(gate.Update(2.5, false, 20.0f));
+}
+
+TEST_CASE("SightGate treats a suspect past 80 m as blocked") {
+    fr::looks::SightGate gate;
+    gate.Update(0.0, true, 80.0f);
+    gate.Update(0.25, true, 80.0f);
+    CHECK(gate.Update(0.5, true, 80.0f));
+
+    gate.Update(0.75, true, 80.5f);
+    gate.Update(1.0, true, 90.0f);
+    CHECK_FALSE(gate.Update(1.25, true, 81.0f));
+
+    fr::looks::SightGate far;
+    for (double t = 0.0; t < 3.0; t += 0.25)
+        CHECK_FALSE(far.Update(t, true, 120.0f));
+}
+
+TEST_CASE("SightGate starts over hidden after a gap in its readings") {
+    fr::looks::SightGate gate;
+    gate.Update(0.0, true, 10.0f);
+    gate.Update(0.25, true, 10.0f);
+    CHECK(gate.Update(0.5, true, 10.0f));
+
+    // The camera was lowered for a while: a clear reading now must wait out its own half second.
+    CHECK_FALSE(gate.Update(5.0, true, 10.0f));
+    CHECK_FALSE(gate.Update(5.25, true, 10.0f));
+    CHECK(gate.Update(5.5, true, 10.0f));
+
+    gate.Reset();
+    CHECK_FALSE(gate.Shown());
+}

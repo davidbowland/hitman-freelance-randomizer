@@ -135,6 +135,10 @@ const std::array kTable = {
     SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
         T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
+    SettingInfo {"suspect_look_marks", G::Loadout, "Mark suspects' looks in the camera",
+        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in view has "
+        "that look, or an X if not.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
     SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
         "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
         "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "

@@ -1,4 +1,4 @@
-// The keyword names read (see KeywordReads.h); the guard pattern is in Guard.h.
+// The keyword names and holders reads (see KeywordReads.h); the guard pattern is in Guard.h.
 
 #include "KeywordReads.h"
 
@@ -29,6 +29,30 @@ __declspec(noinline) void KeywordNamesOf(KeywordNamesOut* p_Out) {
     }) || p_Out->capped;
 }
 
+__declspec(noinline) void KeywordHoldersOf(KeywordHoldersOut* p_Out) {
+    const ZGameKeywordManager* s_Manager = Globals::GameKeywordManager;
+
+    if (!s_Manager) {
+        p_Out->noManager = true;
+        return;
+    }
+
+    const size_t s_Ids = std::min(p_Out->idCount, kMaxHolderKeywords);
+    p_Out->capped = !WalkNodes(s_Manager->m_KeywordToHolderMap.m_info, [p_Out, s_Ids](const auto& p_Pair) {
+        for (size_t i = 0; i < s_Ids; ++i) {
+            if (p_Out->ids[i] != p_Pair.first)
+                continue;
+
+            WalkNodes(p_Pair.second.m_info, [p_Out, i](const ZEntityRef& p_Holder) {
+                if (p_Out->counts[i] < kMaxHoldersPerKeyword)
+                    p_Out->holders[i][p_Out->counts[i]] = p_Holder.m_pObj;
+
+                ++p_Out->counts[i];
+            });
+        }
+    });
+}
+
 } // namespace
 
 DWORD SafeKeywordNames(KeywordNamesOut* p_Out) {
@@ -36,6 +60,18 @@ DWORD SafeKeywordNames(KeywordNamesOut* p_Out) {
 
     __try {
         KeywordNamesOf(p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+DWORD SafeKeywordHolders(KeywordHoldersOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        KeywordHoldersOf(p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }

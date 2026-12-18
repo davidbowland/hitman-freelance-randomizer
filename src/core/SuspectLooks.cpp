@@ -1,0 +1,376 @@
+#include "SuspectLooks.h"
+
+#include "TextNoCase.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+namespace fr::looks {
+
+namespace {
+
+constexpr Guid kSuspectFemale {0xf3f9061f, 0xa630, 0x4904, {0xa8, 0x25, 0xf2, 0xb1, 0xbd, 0x09, 0xab, 0x4d}};
+constexpr Guid kSuspectMale {0xf7b58eca, 0x996c, 0x426f, {0x81, 0xa2, 0x1a, 0x16, 0x31, 0x0b, 0x51, 0x94}};
+
+constexpr std::string_view kIdentityPrefix = "EVERGREEN_SUSPECT_IDENTITY_";
+constexpr std::string_view kTargetKeyword = "EVERGREEN_SUSPECT_TARGET";
+
+struct LookWord {
+    std::string_view word;
+    Look look;
+};
+
+constexpr LookWord kLookWords[] {
+    {"GLASSES", Look::Glasses},
+    {"EARRINGS", Look::Earrings},
+    {"NECKLACE", Look::Necklace},
+    {"WATCH", Look::Watch},
+    {"HAT", Look::Hat},
+    {"TATTOO", Look::Tattoo},
+    {"HAIR_BLACK", Look::BlackHair},
+    {"HAIR_BROWN", Look::BrownHair},
+    {"HAIR_BLONDE", Look::BlondeHair},
+    {"HAIR_GREY", Look::GrayHair},
+    {"HAIR_GRAY", Look::GrayHair},
+    {"HAIR_RED", Look::RedHair},
+    {"HAIR_BALD", Look::Bald},
+};
+
+// The game's clue rows, measured (design.md): fractions of the viewport.
+constexpr float kRowsCenterY = 0.496f;  // of h: the middle of the rows
+constexpr float kRowPitch = 0.0515f;    // of w: one row to the next
+constexpr float kMarkX = 0.856f;        // of w: just past the bars' end at 0.841 w
+constexpr float kMarkDiameter = 0.021f; // of w
+// The aspect range the three screenshots span (1.600, 1.633, 1.778), with a hair of room for rounding.
+constexpr float kMinAspect = 1.60f - 0.001f;
+constexpr float kMaxAspect = 1.78f + 0.001f;
+
+// The fallback row, under the game's STATUS line and above the subtitles (0.90 h on the Deck).
+constexpr float kFallbackTop = 0.805f;   // of h
+constexpr float kFallbackBottom = 0.88f; // of h
+constexpr float kFallbackMark = 0.018f;  // of w
+constexpr float kFallbackSpan = 0.9f;    // of w: the most the row may take
+constexpr float kFallbackSlotMax = 0.3f; // of h: so wide screens do not spread the row out
+
+constexpr float kReticleRadius = 0.073f; // of w
+
+// A mark's look (design.md): a dark outline 1.5 px wide at 1080 lines, white strokes a third of the radius wide.
+constexpr float kOutlineAt1080 = 1.5f;
+constexpr float kStrokeOfRadius = 0.32f;
+
+// Nearer than this (meters, along the view) counts as behind: the projection blows up at the camera itself.
+constexpr float kNearMeters = 0.01f;
+
+// A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
+constexpr double kTimeSlack = 1e-6;
+
+float Dot(const Vec3& p_A, const Vec3& p_B) {
+    return p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
+}
+
+Vec3 Cross(const Vec3& p_A, const Vec3& p_B) {
+    return {p_A.y * p_B.z - p_A.z * p_B.y, p_A.z * p_B.x - p_A.x * p_B.z, p_A.x * p_B.y - p_A.y * p_B.x};
+}
+
+// A world point in the camera's local axes: solves world - T = x X + y Y + z Z (Cramer's rule) rather than assuming
+// unit axes, so a uniformly scaled camera matrix projects the same (the perspective divide cancels the scale). None
+// when the axes are degenerate.
+std::optional<Vec3> WorldToCameraLocal(const CameraMatrix& p_Camera, const Vec3& p_World) {
+    const Vec3 s_D {p_World.x - p_Camera.trans.x, p_World.y - p_Camera.trans.y, p_World.z - p_Camera.trans.z};
+    const Vec3& s_X = p_Camera.xAxis;
+    const Vec3& s_Y = p_Camera.yAxis;
+    const Vec3& s_Z = p_Camera.zAxis;
+    const float s_Det = Dot(s_X, Cross(s_Y, s_Z));
+
+    if (!std::isfinite(s_Det) || std::abs(s_Det) < 1e-12f)
+        return std::nullopt;
+
+    return Vec3 {Dot(s_D, Cross(s_Y, s_Z)) / s_Det, Dot(s_X, Cross(s_D, s_Z)) / s_Det,
+                 Dot(s_X, Cross(s_Y, s_D)) / s_Det};
+}
+
+// A point in the camera's view: right, up and forward (into the screen) distances.
+struct ViewPoint {
+    float right;
+    float up;
+    float forward;
+};
+
+// The Glacier camera convention, kept to this one function because ZHMModSDK's headers do not settle it.
+// Glacier/ZMath.h gives the matrix layout (rows X, Y, Z, T; world = x X + y Y + z Z + T) and ZCameraEntity.h gives
+// GetViewMatrix() as GetObjectToWorldMatrix().Inverse(), so the view space is the camera's local space, but neither
+// says which local axis looks into the scene. Taken here, as in Direct3D-style right-handed view spaces and the
+// common reading of Glacier cameras: local +X is screen right, +Y screen up, and the camera looks along local -Z.
+// Unverified in game: the first in-game test compares Project with the SDK's WorldToScreen in Draw; if it is wrong,
+// this is the only place to change.
+ViewPoint CameraLocalToView(const Vec3& p_Local) {
+    return {p_Local.x, p_Local.y, -p_Local.z};
+}
+
+} // namespace
+
+std::optional<Look> ParseLook(std::string_view p_Keyword) {
+    if (!StartsWithNoCase(p_Keyword, kIdentityPrefix))
+        return std::nullopt;
+
+    const std::string_view s_Rest = p_Keyword.substr(kIdentityPrefix.size());
+
+    for (const LookWord& s_Word : kLookWords) {
+        if (EqualsNoCase(s_Rest, s_Word.word))
+            return s_Word.look;
+    }
+
+    return std::nullopt;
+}
+
+bool IsTargetKeyword(std::string_view p_Keyword) {
+    return EqualsNoCase(p_Keyword, kTargetKeyword);
+}
+
+size_t LookSet::Count() const {
+    return static_cast<size_t>(std::popcount(m_Bits));
+}
+
+std::vector<Look> LookSet::List() const {
+    std::vector<Look> s_Out;
+
+    for (size_t i = 0; i < kLookCount; ++i) {
+        if (Has(static_cast<Look>(i)))
+            s_Out.push_back(static_cast<Look>(i));
+    }
+
+    return s_Out;
+}
+
+LookSet LooksFromKeywords(std::span<const std::string_view> p_Keywords) {
+    LookSet s_Looks;
+
+    for (const std::string_view s_Keyword : p_Keywords) {
+        if (const std::optional<Look> s_Look = ParseLook(s_Keyword))
+            s_Looks.Add(*s_Look);
+    }
+
+    return s_Looks;
+}
+
+std::string_view LookName(Look p_Look) {
+    switch (p_Look) {
+        case Look::Glasses: return "GLASSES";
+        case Look::Earrings: return "EARRINGS";
+        case Look::Necklace: return "NECKLACE";
+        case Look::Watch: return "WATCH";
+        case Look::Hat: return "HAT";
+        case Look::Tattoo: return "TATTOO";
+        case Look::BlackHair: return "BLACK HAIR";
+        case Look::BrownHair: return "BROWN HAIR";
+        case Look::BlondeHair: return "BLONDE HAIR";
+        case Look::GrayHair: return "GRAY HAIR";
+        case Look::RedHair: return "RED HAIR";
+        case Look::Bald: return "BALD";
+    }
+
+    return "?";
+}
+
+bool IsSuspectOutfit(const Guid& p_Outfit) {
+    return p_Outfit == kSuspectFemale || p_Outfit == kSuspectMale;
+}
+
+LeaderPick LeaderOf(std::span<const SuspectFlags> p_Suspects) {
+    std::optional<size_t> s_Leader;
+
+    for (size_t i = 0; i < p_Suspects.size(); ++i) {
+        if (!p_Suspects[i].holdsTarget || !p_Suspects[i].contractTarget)
+            continue;
+
+        if (s_Leader)
+            return {std::nullopt, "more than one suspect holds the target keyword and is a contract target"};
+
+        s_Leader = i;
+    }
+
+    if (!s_Leader)
+        return {std::nullopt, "no suspect holds the target keyword and is a contract target"};
+
+    return {s_Leader, "found"};
+}
+
+CluePick ClueList(const LookSet& p_Leader) {
+    std::vector<Look> s_Clues;
+
+    for (const Look s_Look : p_Leader.List()) {
+        if (s_Look != Look::Watch)
+            s_Clues.push_back(s_Look);
+    }
+
+    if (s_Clues.size() > kClueRows)
+        return {{}, "the leader has more than 4 looks besides the watch; which ones the camera lists is unknown"};
+
+    if (s_Clues.size() < kClueRows)
+        return {{}, "the leader has fewer than 4 looks besides the watch; the camera always lists 4"};
+
+    return {std::move(s_Clues), "found"};
+}
+
+std::vector<Mark> Marks(std::span<const Look> p_Clues, const std::optional<LookSet>& p_Suspect) {
+    if (p_Clues.empty() || !p_Suspect || p_Suspect->Empty())
+        return {};
+
+    std::vector<Mark> s_Marks;
+    s_Marks.reserve(p_Clues.size());
+
+    for (const Look s_Clue : p_Clues)
+        s_Marks.push_back({s_Clue, p_Suspect->Has(s_Clue)});
+
+    return s_Marks;
+}
+
+bool UsableViewport(float p_Width, float p_Height) {
+    return std::isfinite(p_Width) && std::isfinite(p_Height) && p_Width > 0.0f && p_Height > 0.0f;
+}
+
+MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
+    if (!UsableViewport(p_Width, p_Height) || p_Rows == 0)
+        return {};
+
+    const float s_Aspect = p_Width / p_Height;
+
+    if (s_Aspect < kMinAspect || s_Aspect > kMaxAspect)
+        return {MarkPlace::Fallback, {}, 0.0f};
+
+    MarkRows s_Rows {MarkPlace::Rows, {}, kMarkDiameter * p_Width};
+    s_Rows.centers.reserve(p_Rows);
+    const float s_Middle = (static_cast<float>(p_Rows) - 1.0f) / 2.0f;
+
+    for (size_t i = 0; i < p_Rows; ++i) {
+        s_Rows.centers.push_back(
+            {kMarkX * p_Width, kRowsCenterY * p_Height + (static_cast<float>(i) - s_Middle) * kRowPitch * p_Width});
+    }
+
+    return s_Rows;
+}
+
+std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t p_Items) {
+    if (!UsableViewport(p_Width, p_Height))
+        return std::nullopt;
+
+    FallbackRow s_Row {};
+    s_Row.top = kFallbackTop * p_Height;
+    s_Row.bottom = kFallbackBottom * p_Height;
+    s_Row.markDiameter = std::min(kFallbackMark * p_Width, s_Row.bottom - s_Row.top);
+
+    if (p_Items == 0)
+        return s_Row;
+
+    s_Row.slotWidth = std::min(kFallbackSpan * p_Width / static_cast<float>(p_Items), kFallbackSlotMax * p_Height);
+    const float s_Left = (p_Width - s_Row.slotWidth * static_cast<float>(p_Items)) / 2.0f;
+
+    for (size_t i = 0; i < p_Items; ++i)
+        s_Row.slotCenters.push_back(s_Left + (static_cast<float>(i) + 0.5f) * s_Row.slotWidth);
+
+    return s_Row;
+}
+
+MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight) {
+    const float s_R = std::max(0.0f, p_Diameter) / 2.0f;
+    MarkShape s_Shape {
+        p_Center, s_R, kOutlineAt1080 * std::max(0.0f, p_ViewHeight) / 1080.0f, kStrokeOfRadius * s_R, {}};
+    const auto s_At = [&](float p_X, float p_Y) {
+        return ScreenPoint {p_Center.x + p_X * s_R, p_Center.y + p_Y * s_R};
+    };
+
+    if (p_Has) {
+        // A check: down to the low point, then up to the right (screen y grows down).
+        s_Shape.strokes.push_back({s_At(-0.45f, 0.0f), s_At(-0.12f, 0.33f), s_At(0.45f, -0.30f)});
+    }
+    else {
+        s_Shape.strokes.push_back({s_At(-0.38f, -0.38f), s_At(0.38f, 0.38f)});
+        s_Shape.strokes.push_back({s_At(-0.38f, 0.38f), s_At(0.38f, -0.38f)});
+    }
+
+    return s_Shape;
+}
+
+AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk) {
+    const float s_Pixels = std::hypot(p_Ours.x - p_Sdk.x, p_Ours.y - p_Sdk.y);
+    return {s_Pixels, !(s_Pixels <= kAxisCheckWarnPixels)};
+}
+
+std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                   const Vec3& p_World) {
+    if (!(p_Width > 0.0f) || !(p_Height > 0.0f) || !(p_FovYDeg > 0.0f) || !(p_FovYDeg < 180.0f))
+        return std::nullopt;
+
+    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_World);
+
+    if (!s_Local)
+        return std::nullopt;
+
+    const ViewPoint s_View = CameraLocalToView(*s_Local);
+
+    if (!(s_View.forward > kNearMeters))
+        return std::nullopt;
+
+    const float s_TanHalf = std::tan(p_FovYDeg * std::numbers::pi_v<float> / 360.0f);
+    const float s_NdcY = s_View.up / (s_View.forward * s_TanHalf);
+    const float s_NdcX = s_View.right / (s_View.forward * s_TanHalf * (p_Width / p_Height));
+    const ScreenPoint s_Point {(1.0f + s_NdcX) * 0.5f * p_Width, (1.0f - s_NdcY) * 0.5f * p_Height};
+
+    if (!std::isfinite(s_Point.x) || !std::isfinite(s_Point.y))
+        return std::nullopt;
+
+    return s_Point;
+}
+
+bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height) {
+    return std::hypot(p_Point.x - p_Width / 2.0f, p_Point.y - p_Height / 2.0f) <= kReticleRadius * p_Width;
+}
+
+std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects, float p_CenterX, float p_CenterY) {
+    std::optional<size_t> s_Best;
+    float s_BestDistance = 0.0f;
+
+    for (const ScreenSuspect& s_Suspect : p_Suspects) {
+        if (!s_Suspect.visible)
+            continue;
+
+        const float s_Distance = std::hypot(s_Suspect.x - p_CenterX, s_Suspect.y - p_CenterY);
+
+        if (!s_Best || s_Distance < s_BestDistance) {
+            s_Best = s_Suspect.index;
+            s_BestDistance = s_Distance;
+        }
+    }
+
+    return s_Best;
+}
+
+bool SightGate::Update(double p_Now, bool p_RayClear, float p_Meters) {
+    // A clock that went back (a new session) or a long gap starts over.
+    if (m_Started && (p_Now < m_Last || p_Now - m_Last > kStaleSeconds))
+        Reset();
+
+    m_Started = true;
+    m_Last = p_Now;
+    const bool s_Clear = p_RayClear && p_Meters >= 0.0f && p_Meters <= kSightRangeMeters;
+
+    if (s_Clear == m_Shown) {
+        m_FlipSince.reset();
+        return m_Shown;
+    }
+
+    if (!m_FlipSince)
+        m_FlipSince = p_Now;
+
+    if (p_Now - *m_FlipSince + kTimeSlack >= kSettleSeconds) {
+        m_Shown = s_Clear;
+        m_FlipSince.reset();
+    }
+
+    return m_Shown;
+}
+
+} // namespace fr::looks

@@ -1154,13 +1154,15 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Loadout.ConfigureNpcLabels(s_LabelsOn);
     m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
                           m_Config.probeNpcItemLabelsAll);
+    m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
+    m_SuspectMarks.Configure(m_Config.suspectLookMarks);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
-        "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}",
+        "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
         m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice,
-        m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
-        m_Config.probeNpcItemLabelsAll);
+        m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll,
+        m_Config.suspectLookMarks);
 
     // The item grants (independent of random_loadout).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
@@ -2474,6 +2476,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_DeathPenalty.OnLoadingStage(stage, th);
     m_RolesProbe.OnLoadingStage(stage, th);
     m_SuspectProbe.OnLoadingStage(stage, th);
+    m_SuspectMarks.OnLoadingStage(stage, th);
     // After the target pool: reads the pool it left.
     m_TargetWatch.OnLoadingStage(stage, th);
     m_ClientReqs.OnLoadingStage(stage, th);
@@ -2523,6 +2526,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_DeathPenalty.OnSceneClear();
         m_RolesProbe.OnSceneClear();
         m_SuspectProbe.OnSceneClear();
+        m_SuspectMarks.OnSceneClear();
         m_TargetWatch.OnSceneClear();
         m_Effective.Reset(); // its readers go with the scene
 
@@ -3342,6 +3346,7 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_NpcLabels.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_SuspectMarks.Tick();
 
         TickHeldCheck(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
 
@@ -3561,6 +3566,7 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
     DrawUpdateNotice();
     DrawBackupNotice();
     m_NpcLabels.Draw();
+    m_SuspectMarks.Draw();
     m_PickupNotice.Draw();
 
     if (!p_HasFocus || !m_ShowWindow)

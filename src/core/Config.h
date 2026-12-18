@@ -171,6 +171,9 @@ struct Config {
     bool npcItemLabels = true;
     double npcItemLabelsRange = 20.0;
     bool npcItemLabelsKeys = false;
+    // suspect_look_marks (SuspectLooks.h): in showdowns, while 47 looks through the camera, a check or an X beside each
+    // of the camera's clue rows for the suspect in view.
+    bool suspectLookMarks = true;
     // Item grants (ItemGrants.h): in missions, 47 gets the item when he carries
     // none of its kind; no gear slot, never saved. Independent of random_loadout.
     bool grantMakeshiftExplosive = true; // grant_makeshift_explosive: a Makeshift Explosive
