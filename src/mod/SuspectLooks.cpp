@@ -809,7 +809,7 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
 }
 
 // One closest-hit ray from the camera to a suspect's head: clear when it hits nothing or the suspect. Every option
-// keeps the values the showdown probe measured with (ray filter 0, static and dynamic colliders, no details). A fault
+// keeps the values the earlier showdown probe runs measured with (ray filter 0, static and dynamic colliders, no details). A fault
 // turns rays off for the session; the output it half wrote is leaked, not destroyed (its destructor would release
 // whatever is in it).
 bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target) {

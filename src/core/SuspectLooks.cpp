@@ -106,8 +106,8 @@ struct ViewPoint {
 // GetViewMatrix() as GetObjectToWorldMatrix().Inverse(), so the view space is the camera's local space, but neither
 // says which local axis looks into the scene. Taken here, as in Direct3D-style right-handed view spaces and the
 // common reading of Glacier cameras: local +X is screen right, +Y screen up, and the camera looks along local -Z.
-// Unverified in game: the first in-game test compares Project with the SDK's WorldToScreen in Draw; if it is wrong,
-// this is the only place to change.
+// Unverified in game: the projection check (CheckAxis, run from Draw) compares Project with the SDK's WorldToScreen
+// and turns the marks off if they disagree; if this is wrong, it is the only place to change.
 ViewPoint CameraLocalToView(const Vec3& p_Local) {
     return {p_Local.x, p_Local.y, -p_Local.z};
 }

@@ -217,7 +217,7 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The six probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The five probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
     // (mod/CrateGuns.h).

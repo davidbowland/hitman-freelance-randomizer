@@ -38,7 +38,6 @@ public:
     const T& back() const { return m_Items[m_Count - 1]; }
     const T* begin() const { return m_Items.data(); }
     const T* end() const { return m_Items.data() + m_Count; }
-    const T* data() const { return m_Items.data(); }
 
 private:
     std::array<T, N> m_Items {};
@@ -196,8 +195,9 @@ struct MarkShape {
 
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight);
 
-// The check of Project against the SDK's WorldToScreen: a difference above this many pixels means the camera's
-// forward axis or field of view is read wrong, and the marks go off for the session.
+// The check of Project against the SDK's WorldToScreen: a sample more than this many pixels off disagrees, and
+// AxisGate::kFailsInARow such samples in a row mean the camera's forward axis or field of view is read wrong, and the
+// marks go off for the session.
 inline constexpr float kAxisCheckWarnPixels = 20.0f;
 
 // The distance between two screen points, and whether it is over kAxisCheckWarnPixels.
