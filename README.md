@@ -119,7 +119,8 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 ## Troubleshooting
 
 - **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before.
-- **Reporting a bug**: [fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. Copy them before you start the game again: after two more launches, the session with the bug is gone. Logs hold your items, campaign seeds, and file paths, so check them before you share them.
+- **Reporting a bug**: press `~`, click **Freelancer Randomizer**, and open the **Report a bug** tab. Click **Create bug report file**, then **Open GitHub bug form**, and drag the zip into **Logs**. Do it before you start the game again: after two more launches, the session with the bug is gone. The zip leaves out your Windows username and account IDs, but keeps your items, campaign seeds, and play times. Bug reports on GitHub are public.
+  - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, campaign seeds, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
