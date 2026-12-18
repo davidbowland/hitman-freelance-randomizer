@@ -9,6 +9,7 @@
 // Log lines are "[YYYY-MM-DD HH:MM:SS.mmm] text" (src/common/ModLog.cpp), stamped in local time with no UTC offset,
 // so every time here is a local one: the caller passes "now" in local time, and report.txt records the offset.
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +19,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace fr {
@@ -33,6 +33,23 @@ std::optional<LocalTime> LogLineTime(std::string_view p_Line);
 
 // The line's text after its time stamp (the whole line when it has none).
 std::string_view LogLineText(std::string_view p_Line);
+
+// p_Text up to and including its last '\n', so a line the logger is part-way through writing is left out. Empty
+// when it has no '\n'.
+std::string CompleteLines(std::string p_Text);
+
+// The log files to read, by name in the mod's folder.
+struct ReportLogNames {
+    std::string current;  // this launch's
+    std::string previous; // the launch before's
+};
+
+// ModLog.cpp renames the last launch's log to FreelancerRandomizer.prev.log; when it can't, it leaves it as
+// FreelancerRandomizer.log and writes FreelancerRandomizer.new.log. So .new.log is this launch's (and .log the
+// previous one) when it exists and was written no earlier than .log (or .log's time can't be read); an older one is
+// left from an earlier launch, and then .log and .prev.log are read. p_LogTime, p_NewTime: the last write times of
+// .log and .new.log on any one clock, empty when the file is missing or its time can't be read.
+ReportLogNames ChooseLogNames(std::optional<int64_t> p_LogTime, std::optional<int64_t> p_NewTime);
 
 // The lines the mod always writes (not a log topic, so log_missions and the topic cap never drop them) when a
 // Freelancer mission loads and when its scene clears: "mission marker: start <map>" and "mission marker: end".
@@ -89,7 +106,7 @@ struct ParsedLog {
     std::vector<Mission> missions;
 };
 
-// Both logs, parsed. The tab parses once when it opens or the logs change, not every frame.
+// Both logs, parsed once per read (the tab keeps only their Summarize, not the parse or the text).
 struct ParsedLogs {
     ParsedLog current;
     std::optional<ParsedLog> previous; // empty when there is no previous log, or it is empty
@@ -122,6 +139,34 @@ ReportRange DefaultRange(const ReportLogs& p_Logs);
 // unavailable.
 std::string Span(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now);
 std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now);
+
+// What the tab needs from the logs, without their text: each range's availability and the stamps its span is made
+// from, and the default range. The tab keeps this between reads; the zip reads the logs again.
+struct ReportRangeSummary {
+    RangeAvailability availability;
+    std::optional<LocalTime> start; // the first stamp (mission and launch ranges); empty when there is none
+    std::optional<LocalTime> end;   // the last stamp; empty while the range runs to now (This mission, This launch)
+};
+
+struct ReportLogSummary {
+    std::array<ReportRangeSummary, std::size(kReportRanges)> ranges {}; // in kReportRanges' order
+    ReportRange defaultRange = ReportRange::Last10Min;
+};
+
+ReportLogSummary Summarize(const ParsedLogs& p_Logs);
+
+// The same as Availability and Span on the logs the summary was made from.
+RangeAvailability Availability(ReportRange p_Range, const ReportLogSummary& p_Logs);
+std::string Span(ReportRange p_Range, const ReportLogSummary& p_Logs, LocalTime p_Now);
+
+// The tab's range once the logs are read again.
+struct RangeChoice {
+    ReportRange range = ReportRange::Last10Min;
+    bool picked = false; // the player picked it (until then the selection follows the default)
+};
+
+// p_Selected while the player picked it and the logs can build it; otherwise the logs' default range, not picked.
+RangeChoice ReconcileRange(ReportRange p_Selected, bool p_Picked, const ReportLogSummary& p_Logs);
 
 // The log lines for the range, each ending in '\n':
 // - Last 10 minutes, Last hour: this launch's lines stamped at or after p_Now minus the window (a line with no
@@ -157,7 +202,7 @@ struct ReportContext {
     std::string modVersion; // "1.4.2"
     std::string sdkVersion; // ZHMModSDK's
     std::string platform;   // "Windows", or "Linux/Proton (Wine 9.0)"
-    std::string map;        // the current or last map; empty when unknown
+    std::string map;        // the current or last map, as WhereText gives it; empty when unknown
     bool freelancerMission = false;
     LocalTime localTime {};   // when the report was made
     int utcOffsetMinutes = 0; // local time minus UTC
@@ -165,6 +210,12 @@ struct ReportContext {
     std::map<std::string, std::string, std::less<>> settings;
     std::vector<std::string> otherMods; // EnabledMods
 };
+
+// Where the player is, for the tab's summary, report.txt's map and the form's "where": "Mumbai: Freelancer mission
+// (mild)" for a Freelancer map's scene (its name from fr::FindVariantMap) in a mission, "Mumbai (mild)" for one
+// outside a mission, "Safehouse", "Main menu", and for any other scene its path (with " (Freelancer mission)" in a
+// mission). Empty when p_Scene is empty.
+std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission);
 
 // "UTC-05:00", "UTC+05:30".
 std::string UtcOffsetText(int p_Minutes);
@@ -191,7 +242,7 @@ struct GitHubFormFields {
 };
 
 // The form's fields from a report: the description, the range with its span and the report's date and time, the
-// map, the mod version, and the other mods.
+// map (as WhereText gives it), the mod version, and the other mods.
 GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                                std::string_view p_Span);
 
@@ -235,25 +286,25 @@ struct FailureMessage {
 // What the failed box says. p_Drive: the letter of the bug-reports folder's drive, for DiskFull.
 FailureMessage FailureText(ReportError p_Error, char p_Drive);
 
-struct BundleIdle {};
-struct BundleCreating {
+// Where the Create button is: never pressed, making the zip, done, or failed.
+enum class BundleKind : uint8_t { Idle, Creating, Created, Failed };
+
+// The Create button's state. Only the fields of the current kind are set; the others keep their defaults.
+struct BundleState {
+    BundleKind kind = BundleKind::Idle;
+    // Creating:
     size_t done = 0;  // files added to the zip so far
     size_t total = 0; // files the zip will hold
     double startedAt = 0.0;
-    bool createdBefore = false; // a file was created earlier this session
-};
-struct BundleCreated {
+    // Created: the zip's path.
     std::string path;
-    bool again = false; // a file was created before this one; it is still in the folder
-};
-struct BundleFailed {
+    // Failed:
     ReportError error = ReportError::Unknown;
     char drive = 'C';
+    // Creating, Failed: a file was created earlier this session. Created: a file was created before this one (it
+    // is still in the folder).
     bool createdBefore = false;
 };
-
-// Where the Create button is: never pressed, making the zip, done, or failed.
-using BundleState = std::variant<BundleIdle, BundleCreating, BundleCreated, BundleFailed>;
 
 // A zip is being made: Create does nothing.
 bool Busy(const BundleState& p_State);

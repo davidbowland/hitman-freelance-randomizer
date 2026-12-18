@@ -471,6 +471,129 @@ TEST_CASE("bug report: logs parsed once give the same ranges as the raw logs") {
     CHECK_FALSE(fr::Parse({s_Current, std::string_view()}).previous);
 }
 
+TEST_CASE("bug report: a summary of the logs gives the same ranges as the logs") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const std::string s_OneMission =
+        L("2026-12-18 21:00:00.000", kVersionLine) + StartLine("2026-12-18 21:10:00.000", "Miami");
+    const std::string s_Unstamped = "no stamp here\n";
+    const fr::ReportLogs s_Cases[] = {
+        {s_Current, s_Previous},    {s_Current, std::nullopt},   {s_OneMission, std::nullopt},
+        {s_OneMission, s_Previous}, {s_Unstamped, std::nullopt}, {"", std::nullopt},
+    };
+
+    for (const fr::ReportLogs& s_Raw : s_Cases) {
+        const fr::ParsedLogs s_Logs = fr::Parse(s_Raw);
+        const fr::ReportLogSummary s_Summary = fr::Summarize(s_Logs);
+        CHECK(s_Summary.defaultRange == fr::DefaultRange(s_Logs));
+
+        for (const ReportRange s_Range : fr::kReportRanges) {
+            CAPTURE(fr::Label(s_Range));
+            CHECK(fr::Availability(s_Range, s_Summary).available == fr::Availability(s_Range, s_Logs).available);
+            CHECK(fr::Availability(s_Range, s_Summary).reason == fr::Availability(s_Range, s_Logs).reason);
+            CHECK(fr::Span(s_Range, s_Summary, kNow) == fr::Span(s_Range, s_Raw, kNow));
+        }
+    }
+
+    // The summary's spans follow "now" with no log text.
+    const fr::ReportLogSummary s_Summary = fr::Summarize(fr::Parse({s_Current, s_Previous}));
+    CHECK(fr::Span(ReportRange::ThisMission, s_Summary, T("2026-12-18 21:51:00.000")) ==
+          "9:31 PM \xE2\x80\x93 now (20 min)");
+    CHECK(fr::Span(ReportRange::Last10Min, s_Summary, T("2026-12-18 21:51:00.000")) == "9:41 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::PreviousMission, s_Summary, kNow) == "8:52 PM \xE2\x80\x93 9:24 PM");
+    CHECK(fr::Span(ReportRange::PreviousLaunch, s_Summary, kNow) == "Dec 17, 1:00 PM \xE2\x80\x93 4:12 PM");
+    // A log with no stamped line: this launch runs from now.
+    CHECK(fr::Span(ReportRange::ThisLaunch, fr::Summarize(fr::Parse({s_Unstamped, std::nullopt})), kNow) ==
+          "9:45 PM \xE2\x80\x93 now");
+}
+
+TEST_CASE("bug report: the player's pick stays while the logs can build it, else the default takes over") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const std::string s_NoMission = L("2026-12-18 21:00:00.000", kVersionLine);
+    const fr::ReportLogSummary s_All = fr::Summarize(fr::Parse({s_Current, s_Previous}));
+    const fr::ReportLogSummary s_Bare = fr::Summarize(fr::Parse({s_NoMission, std::nullopt}));
+
+    // No pick: the default, which is This mission with a mission logged, else Last 10 minutes.
+    fr::RangeChoice s_Choice = fr::ReconcileRange(ReportRange::LastHour, false, s_All);
+    CHECK(s_Choice.range == ReportRange::ThisMission);
+    CHECK_FALSE(s_Choice.picked);
+    s_Choice = fr::ReconcileRange(ReportRange::ThisMission, false, s_Bare);
+    CHECK(s_Choice.range == ReportRange::Last10Min);
+    CHECK_FALSE(s_Choice.picked);
+
+    // A pick the logs build stays picked.
+    s_Choice = fr::ReconcileRange(ReportRange::PreviousLaunch, true, s_All);
+    CHECK(s_Choice.range == ReportRange::PreviousLaunch);
+    CHECK(s_Choice.picked);
+    s_Choice = fr::ReconcileRange(ReportRange::LastHour, true, s_Bare);
+    CHECK(s_Choice.range == ReportRange::LastHour);
+    CHECK(s_Choice.picked);
+
+    // A pick the new logs can't build gives way to the default and is forgotten.
+    s_Choice = fr::ReconcileRange(ReportRange::PreviousLaunch, true, s_Bare);
+    CHECK(s_Choice.range == ReportRange::Last10Min);
+    CHECK_FALSE(s_Choice.picked);
+}
+
+TEST_CASE("bug report: only complete log lines are kept") {
+    CHECK(fr::CompleteLines("one\ntwo\nthre") == "one\ntwo\n");
+    CHECK(fr::CompleteLines("one\ntwo\n") == "one\ntwo\n");
+    CHECK(fr::CompleteLines("one\r\npart") == "one\r\n");
+    CHECK(fr::CompleteLines("no line end yet").empty());
+    CHECK(fr::CompleteLines("").empty());
+}
+
+TEST_CASE("bug report: this launch's log is .new.log only when it is no older than .log") {
+    using Names = fr::ReportLogNames;
+    const auto s_Is = [](const Names& p_Names, std::string_view p_Current, std::string_view p_Previous) {
+        return p_Names.current == p_Current && p_Names.previous == p_Previous;
+    };
+
+    // The usual launch: .log, and the launch before's renamed to .prev.log.
+    CHECK(s_Is(fr::ChooseLogNames(100, std::nullopt), "FreelancerRandomizer.log", "FreelancerRandomizer.prev.log"));
+    CHECK(s_Is(fr::ChooseLogNames(std::nullopt, std::nullopt), "FreelancerRandomizer.log",
+               "FreelancerRandomizer.prev.log"));
+    // The rename failed: this launch writes .new.log, and .log is the launch before's.
+    CHECK(s_Is(fr::ChooseLogNames(100, 200), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
+    CHECK(s_Is(fr::ChooseLogNames(100, 100), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
+    CHECK(s_Is(fr::ChooseLogNames(std::nullopt, 200), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
+    // A .new.log older than .log is left from an earlier launch.
+    CHECK(s_Is(fr::ChooseLogNames(300, 200), "FreelancerRandomizer.log", "FreelancerRandomizer.prev.log"));
+}
+
+TEST_CASE("bug report: where the player is reads as the map's name") {
+    // Scene paths as the variant table lists them (Variants.cpp), any case.
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true) ==
+          "Mumbai: Freelancer mission (mild)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_hot_ludo.entity", true) ==
+          "Mumbai: Freelancer mission (hot)");
+    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/CoastalTown/scene_costaltown_mild_bingo.entity", true) ==
+          "Sapienza: Freelancer mission (mild)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/skunk/scene_skunk_hot_solitaire.entity", true) ==
+          "Whittleton Creek: Freelancer mission (hot)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", false) ==
+          "Isle of Sgail (mild)");
+
+    // The safehouse and the main menu.
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity", false) == "Safehouse");
+    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/SNUG/scene_snug_vanilla.entity", false) == "Safehouse");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/frontend/mainmenu.entity", false) == "Main menu");
+
+    // Any other scene: its path.
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mumbai.entity", false) ==
+          "assembly:/_pro/scenes/missions/mumbai/scene_mumbai.entity");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/x/scene_new.entity", true) ==
+          "assembly:/_pro/scenes/missions/x/scene_new.entity (Freelancer mission)");
+    CHECK(fr::WhereText("", true).empty());
+
+    // report.txt and the form carry it.
+    fr::ReportContext s_Context = Context();
+    s_Context.map = fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true);
+    CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "Map: Mumbai: Freelancer mission (mild)\n"));
+    CHECK(fr::FormFieldsFor(s_Context, "x", ReportRange::Last10Min, "").where == "Mumbai: Freelancer mission (mild)");
+}
+
 // --- Redaction (AC-031) ---
 
 TEST_CASE("bug report: user names in home folder paths become <user>") {
@@ -620,7 +743,11 @@ TEST_CASE("bug report: form fields come from the report") {
         fr::FormFieldsFor(Context(), "  It crashed.  ", ReportRange::ThisMission, "9:31 PM - now (14 min)");
     CHECK(s_Fields.whatHappened == "It crashed.");
     CHECK(s_Fields.when == "This mission, 9:31 PM - now (14 min); report made Dec 18, 2026, 9:45 PM (UTC-05:00)");
-    CHECK(s_Fields.where == "Miami, Freelancer mission");
+    CHECK(s_Fields.where == "Miami");
+
+    fr::ReportContext s_Unknown = Context();
+    s_Unknown.map.clear();
+    CHECK(fr::FormFieldsFor(s_Unknown, "", ReportRange::ThisMission, "").where == "(unknown)");
     CHECK(s_Fields.version == "1.4.2");
     CHECK(s_Fields.otherMods == "Editor, FreeCam");
 }
@@ -728,51 +855,80 @@ TEST_CASE("bug report: a second create while one is running does nothing") {
     CHECK(fr::Busy(s_State));
     // The Deck's doubled click.
     CHECK_FALSE(fr::BeginBundle(s_State, 10.01));
-    CHECK(std::get<fr::BundleCreating>(s_State).startedAt == 10.0);
+    CHECK(s_State.kind == fr::BundleKind::Creating);
+    CHECK(s_State.startedAt == 10.0);
 
     fr::FinishBundle(s_State, "C:\\mods\\bug-reports\\a.zip");
     CHECK_FALSE(fr::Busy(s_State));
-    CHECK(std::get<fr::BundleCreated>(s_State).path == "C:\\mods\\bug-reports\\a.zip");
+    CHECK(s_State.kind == fr::BundleKind::Created);
+    CHECK(s_State.path == "C:\\mods\\bug-reports\\a.zip");
 }
 
 TEST_CASE("bug report: finishing or failing does nothing unless a zip is being made") {
     fr::BundleState s_State;
     fr::FinishBundle(s_State, "x.zip");
-    CHECK(std::holds_alternative<fr::BundleIdle>(s_State));
+    CHECK(s_State.kind == fr::BundleKind::Idle);
+    CHECK(s_State.path.empty());
     fr::FailBundle(s_State, fr::ReportError::Write, 'C');
-    CHECK(std::holds_alternative<fr::BundleIdle>(s_State));
+    CHECK(s_State.kind == fr::BundleKind::Idle);
+
+    // A created file stays shown when a late failure comes in.
+    REQUIRE(fr::BeginBundle(s_State, 1.0));
+    fr::FinishBundle(s_State, "a.zip");
+    fr::FailBundle(s_State, fr::ReportError::Write, 'C');
+    CHECK(s_State.kind == fr::BundleKind::Created);
+    CHECK(s_State.path == "a.zip");
+}
+
+TEST_CASE("bug report: a failure keeps its error and drive, and a new create clears them") {
+    fr::BundleState s_State;
+    REQUIRE(fr::BeginBundle(s_State, 1.0));
+    fr::FailBundle(s_State, fr::ReportError::DiskFull, 'D');
+    CHECK(s_State.kind == fr::BundleKind::Failed);
+    CHECK(s_State.error == fr::ReportError::DiskFull);
+    CHECK(s_State.drive == 'D');
+    CHECK_FALSE(s_State.createdBefore);
+
+    REQUIRE(fr::BeginBundle(s_State, 2.0));
+    CHECK(s_State.kind == fr::BundleKind::Creating);
+    CHECK(s_State.error == fr::ReportError::Unknown);
+    CHECK(s_State.startedAt == 2.0);
+    CHECK(s_State.done == 0);
+    CHECK(s_State.total == 0);
 }
 
 TEST_CASE("bug report: creating again says the earlier file is kept") {
     fr::BundleState s_State;
     REQUIRE(fr::BeginBundle(s_State, 1.0));
     fr::FinishBundle(s_State, "a.zip");
-    CHECK_FALSE(std::get<fr::BundleCreated>(s_State).again);
+    CHECK_FALSE(s_State.createdBefore);
 
     REQUIRE(fr::BeginBundle(s_State, 2.0));
+    CHECK(s_State.path.empty());
     fr::FinishBundle(s_State, "b.zip");
-    CHECK(std::get<fr::BundleCreated>(s_State).again);
-    CHECK(std::get<fr::BundleCreated>(s_State).path == "b.zip");
+    CHECK(s_State.createdBefore);
+    CHECK(s_State.path == "b.zip");
 
     // A failure in between still remembers the earlier file.
     REQUIRE(fr::BeginBundle(s_State, 3.0));
     fr::FailBundle(s_State, fr::ReportError::DiskFull, 'D');
+    CHECK(s_State.createdBefore);
     REQUIRE(fr::BeginBundle(s_State, 4.0));
     fr::FinishBundle(s_State, "c.zip");
-    CHECK(std::get<fr::BundleCreated>(s_State).again);
+    CHECK(s_State.createdBefore);
 }
 
 TEST_CASE("bug report: progress shows only after a second") {
     fr::BundleState s_State;
+    CHECK(fr::ProgressText(s_State, 9.0).empty());
     REQUIRE(fr::BeginBundle(s_State, 5.0));
-    auto& s_Creating = std::get<fr::BundleCreating>(s_State);
-    s_Creating.done = 2;
-    s_Creating.total = 4;
+    s_State.done = 2;
+    s_State.total = 4;
 
     CHECK(fr::ProgressText(s_State, 5.5).empty());
     CHECK(fr::ProgressText(s_State, 5.99).empty());
     CHECK(fr::ProgressText(s_State, 6.0) == "Adding files to the zip: 2 of 4");
-    s_Creating.done = 3;
+    s_State.done = 3;
     CHECK(fr::ProgressText(s_State, 7.0) == "Adding files to the zip: 3 of 4");
 
     fr::FinishBundle(s_State, "a.zip");

@@ -406,8 +406,9 @@ private:
     // is checked again at once unless a download, a restart prompt or a "rename the DLL back" error is showing.
     void ApplyUpdateChannel(fr::UpdateChannel p_Channel);
     static std::string ReleaseUrl(const fr::Version& p_Version);
-    // Opens p_Url (ASCII) in the browser; a failure is logged as "<p_Tag>: couldn't open ...".
-    static void OpenUrl(std::string_view p_Tag, const std::string& p_Url);
+    // Opens p_Url (ASCII) in the browser; a failure is logged as "<p_Tag>: couldn't open <p_What> (error N)", never
+    // with p_Url itself (the bug form's link carries the player's description).
+    static void OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url);
     // Render thread: picks the first safehouse visit's notice, draws it, and draws the window's update box.
     void CheckUpdateNotice();
     void DrawUpdateNotice();
@@ -415,13 +416,11 @@ private:
 
     // The bug report (BugReportGlue.cpp does the work, BugReportUi.cpp draws the Report a bug tab; BugReport.h has
     // the rest).
-    // Both logs' text, read at once, and their parse, whose views point into the text: held by a shared_ptr, never
-    // moved or copied.
+    // Both logs' text, read at once. Held only while a read is summarized or a zip's entries are made: fr::Parse's
+    // views point into it, so it is not moved once parsed.
     struct ReportLogText {
         std::string current;
         std::optional<std::string> previous;
-        fr::ParsedLogs parsed;
-        uint64_t markers = 0;     // m_MissionMarkers before the read
         bool currentRead = false; // this launch's log was read (else current is empty)
     };
     // The local time, and local time minus UTC in minutes.
@@ -453,18 +452,19 @@ private:
     // Render thread: makes the zip on m_ReportThread, unless one is being made (false). p_Now: ImGui time.
     bool StartBundle(ReportInputs p_Inputs, double p_Now);
     void RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop);
-    // This launch's log and the one before (ModLog.cpp's .new.log taken into account), read to their last complete
-    // line while the mod still writes them, and parsed (any thread).
-    static std::shared_ptr<const ReportLogText> ReadReportLogs(uint64_t p_Markers);
-    // Render thread: reads the logs on m_ReportScanThread into m_ReportLogs for the tab's choices, unless a read or a
-    // zip is under way (false).
+    // This launch's log and the one before (fr::ChooseLogNames), read to their last complete line while the mod
+    // still writes them (any thread). p_Logs is filled in place, so its text never moves.
+    static void ReadReportLogs(ReportLogText& p_Logs);
+    // Render thread: reads the logs on m_ReportScanThread and keeps their summary in m_ReportSummary for the tab's
+    // choices, unless a read or a zip is under way, or the thread can't start (false).
     bool StartReportScan();
     // The destructor, first: stops the zip and the read and waits for them.
     void StopBugReport();
     // Explorer with the zip selected (p_Path: UTF-8).
     static void OpenReportFolder(const std::string& p_Path);
-    // Render thread: the Report a bug tab.
+    // Render thread: the Report a bug tab (its body inside Contained, so a throw doesn't reach the overlay).
     void DrawReportTab(const OverlaySnapshot& p_Snapshot);
+    void DrawReportBody(const OverlaySnapshot& p_Snapshot);
     void DrawReportRanges(bool p_Busy);
     void DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
                           const OverlaySnapshot& p_Snapshot);
@@ -651,14 +651,14 @@ private:
     std::mutex m_ReportMutex;
     fr::BundleState m_Bundle;    // the Create button's state; the result stays until the next Create
     std::string m_ReportFormUrl; // the created file's GitHub bug form link
-    std::shared_ptr<const ReportLogText> m_ReportLogs; // the newest read of the logs
-    std::atomic<bool> m_ReportBusy = false;            // m_ReportThread is making a zip
-    std::atomic<bool> m_ReportScanBusy = false;        // m_ReportScanThread is reading the logs
+    std::shared_ptr<const fr::ReportLogSummary> m_ReportSummary; // the newest read of the logs, without their text
+    std::atomic<bool> m_ReportBusy = false;                      // m_ReportThread is making a zip
+    std::atomic<bool> m_ReportScanBusy = false;                  // m_ReportScanThread is reading the logs
     // Render thread only: the tab's fields, its choices as last shown, and its buttons.
     std::string m_ReportDescription;
     fr::ReportRange m_ReportRange = fr::ReportRange::Last10Min;
     bool m_ReportRangePicked = false; // the player picked a range (until then it follows fr::DefaultRange)
-    std::shared_ptr<const ReportLogText> m_ReportRowsLogs; // the logs m_ReportRows were made from
+    std::shared_ptr<const fr::ReportLogSummary> m_ReportRowsSummary; // the read m_ReportRows were made from
     std::array<ReportRow, std::size(fr::kReportRanges)> m_ReportRows {};
     double m_ReportRowsAt = -1.0;                // ImGui time m_ReportRows were made ("now" moves on once a second)
     std::optional<uint64_t> m_ReportScanMarkers; // m_MissionMarkers when the tab last started a read of the logs

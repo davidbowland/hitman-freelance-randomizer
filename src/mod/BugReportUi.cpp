@@ -15,9 +15,9 @@
 #include <algorithm>
 #include <cfloat>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
-#include <variant>
 
 namespace {
 
@@ -69,6 +69,23 @@ void PathText(const std::string& p_Path, float p_Width) {
 } // namespace
 
 void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
+    // The Steam Deck's touch sizes for this tab's body only (the tab strip above is the window's). Pushed outside the
+    // guard, so they are popped even when the body throws.
+    const bool s_Touch = ImGui::GetIO().DisplaySize.y <= fr::kTouchDisplayHeight;
+
+    if (s_Touch) {
+        const fr::ReportPaddingStyle s_Padding = fr::ReportPadding(ImGui::GetIO().DisplaySize.y);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(s_Padding.framePadding.x, s_Padding.framePadding.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(s_Padding.itemSpacing.x, s_Padding.itemSpacing.y));
+    }
+
+    Contained("bug report", "drawing the tab", [&] { DrawReportBody(p_Snapshot); });
+
+    if (s_Touch)
+        ImGui::PopStyleVar(2);
+}
+
+void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     const double s_Now = ImGui::GetTime();
 
     // The logs are read when the tab opens and again when a mission marker was written since (a mission started or
@@ -78,54 +95,38 @@ void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
         m_ReportScanMarkers = s_Markers;
 
     fr::BundleState s_State;
-    std::shared_ptr<const ReportLogText> s_Logs;
+    std::shared_ptr<const fr::ReportLogSummary> s_Summary;
     std::string s_FormUrl;
     {
         std::lock_guard s_Lock(m_ReportMutex);
         s_State = m_Bundle;
-        s_Logs = m_ReportLogs;
+        s_Summary = m_ReportSummary;
         s_FormUrl = m_ReportFormUrl;
     }
 
     // The choices' availability and spans: from a new read at once, otherwise once a second for "now".
-    if (s_Logs != m_ReportRowsLogs || m_ReportRowsAt < 0.0 || s_Now < m_ReportRowsAt ||
+    if (s_Summary != m_ReportRowsSummary || m_ReportRowsAt < 0.0 || s_Now < m_ReportRowsAt ||
         s_Now - m_ReportRowsAt >= kRowsRefreshSeconds) {
-        m_ReportRowsLogs = s_Logs;
+        m_ReportRowsSummary = s_Summary;
         m_ReportRowsAt = s_Now;
         const fr::LocalTime s_LocalNow = ReportNow().time;
 
         for (size_t i = 0; i < std::size(fr::kReportRanges); ++i) {
             // Before the first read: every choice, with no span.
-            m_ReportRows[i] = s_Logs ? ReportRow {fr::Availability(fr::kReportRanges[i], s_Logs->parsed),
-                                                  fr::Span(fr::kReportRanges[i], s_Logs->parsed, s_LocalNow)}
-                                     : ReportRow {};
+            m_ReportRows[i] = s_Summary ? ReportRow {fr::Availability(fr::kReportRanges[i], *s_Summary),
+                                                     fr::Span(fr::kReportRanges[i], *s_Summary, s_LocalNow)}
+                                        : ReportRow {};
         }
 
-        if (s_Logs) {
-            const size_t s_Selected = static_cast<size_t>(
-                std::find(std::begin(fr::kReportRanges), std::end(fr::kReportRanges), m_ReportRange) -
-                std::begin(fr::kReportRanges));
-            const bool s_PickBuilds =
-                s_Selected < m_ReportRows.size() && m_ReportRows[s_Selected].availability.available;
-
-            // The default until the player picks one, and in place of a pick the logs can't build.
-            if (!m_ReportRangePicked || !s_PickBuilds) {
-                m_ReportRange = fr::DefaultRange(s_Logs->parsed);
-                m_ReportRangePicked = false;
-            }
+        // The default until the player picks one, and in place of a pick the logs can't build.
+        if (s_Summary) {
+            const fr::RangeChoice s_Choice = fr::ReconcileRange(m_ReportRange, m_ReportRangePicked, *s_Summary);
+            m_ReportRange = s_Choice.range;
+            m_ReportRangePicked = s_Choice.picked;
         }
     }
 
     const bool s_Busy = fr::Busy(s_State);
-
-    // The Steam Deck's touch sizes for this tab's body only (the tab strip above is the window's).
-    const bool s_Touch = ImGui::GetIO().DisplaySize.y <= fr::kTouchDisplayHeight;
-
-    if (s_Touch) {
-        const fr::ReportPaddingStyle s_Padding = fr::ReportPadding(ImGui::GetIO().DisplaySize.y);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(s_Padding.framePadding.x, s_Padding.framePadding.y));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(s_Padding.itemSpacing.x, s_Padding.itemSpacing.y));
-    }
 
     if (!p_Snapshot.enabled)
         WrappedTextAvail(kModOff, &kSecondaryColor);
@@ -151,12 +152,12 @@ void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
     DrawReportRanges(s_Busy);
 
     ReportHeading("What goes in the file");
+    const std::string s_Where = fr::WhereText(p_Snapshot.scene, p_Snapshot.isMission);
     WrappedTextAvail(fmt::format("A zip with the mod's logs from this launch and the previous one, plus a summary: "
                                  "your description, Freelancer Randomizer {}, ZHMModSDK {}, the date and time, your "
-                                 "settings, your other mods, and where you are ({}{}).",
+                                 "settings, your other mods, and where you are ({}).",
                                  FR_VERSION, m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown"),
-                                 p_Snapshot.scene.empty() ? std::string("unknown") : p_Snapshot.scene,
-                                 p_Snapshot.isMission ? ", Freelancer mission" : ""));
+                                 s_Where.empty() ? std::string("unknown") : s_Where));
     WrappedTextAvail(kPrivacy, &kSecondaryColor);
 
     ImGui::Spacing();
@@ -184,9 +185,6 @@ void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
     }
 
     DrawReportResult(s_State, s_FormUrl, p_Snapshot);
-
-    if (s_Touch)
-        ImGui::PopStyleVar(2);
 }
 
 void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
@@ -210,15 +208,16 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
         }
 
         PopFieldBorder();
+        ImGui::EndDisabled();
 
-        if (!s_Row.span.empty()) {
+        // Outside the disabled block, so the span keeps its full color while a zip is made; an unavailable row has
+        // none.
+        if (s_Row.availability.available && !s_Row.span.empty()) {
             ImGui::SameLine();
             WrappedTextAvail(s_Row.span, &kSecondaryColor);
         }
 
-        ImGui::EndDisabled();
-
-        // Outside the disabled block, so the reason keeps its full color (AC-078).
+        // Outside the disabled block too, so the reason keeps its full color (AC-078).
         if (!s_Row.availability.available) {
             ImGui::Indent(s_LabelIndent);
             WrappedTextAvail(s_Row.availability.reason, &kSecondaryColor);
@@ -232,31 +231,31 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
 // Under the Create button until the next Create, through closing the tab or the overlay.
 void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
                                             const OverlaySnapshot& p_Snapshot) {
-    if (const auto* s_Created = std::get_if<fr::BundleCreated>(&p_State)) {
+    if (p_State.kind == fr::BundleKind::Created) {
         ImGui::PushID("fr-report-created");
         Callout(kGoodColor, [&](float p_Width) {
             CalloutHeading(kGoodColor, ICON_MD_CHECK_CIRCLE, "Bug report file created", p_Width);
-            PathText(s_Created->path, p_Width);
+            PathText(p_State.path, p_Width);
 
-            if (s_Created->again)
+            if (p_State.createdBefore)
                 WrappedText("New file created. The earlier one is still in the folder.", p_Width);
 
             if (ImGui::Button(ICON_MD_FOLDER_OPEN " Open folder") && m_ReportDebounce.Accept(ImGui::GetTime()))
-                OpenReportFolder(s_Created->path);
+                OpenReportFolder(p_State.path);
 
             ImGui::SameLine();
 
             if (ImGui::Button(ICON_MD_OPEN_IN_NEW " Open GitHub bug form") &&
                 m_ReportDebounce.Accept(ImGui::GetTime()) && !p_FormUrl.empty())
-                OpenUrl("bug report", p_FormUrl);
+                OpenUrl("bug report", "the GitHub bug form", p_FormUrl);
 
             WrappedText("On the GitHub form, drag the zip into the Logs box, then submit the report.", p_Width);
             WrappedText("Changed something above? Create the file again to make a new one.", p_Width, &kSecondaryColor);
         });
         ImGui::PopID();
     }
-    else if (const auto* s_Failed = std::get_if<fr::BundleFailed>(&p_State)) {
-        const fr::FailureMessage s_Message = fr::FailureText(s_Failed->error, s_Failed->drive);
+    else if (p_State.kind == fr::BundleKind::Failed) {
+        const fr::FailureMessage s_Message = fr::FailureText(p_State.error, p_State.drive);
         ImGui::PushID("fr-report-failed");
         Callout(kNotableColor, [&](float p_Width) {
             CalloutHeading(kNotableColor, ICON_MD_ERROR_OUTLINE, "Couldn't create the bug report file", p_Width);

@@ -1,6 +1,8 @@
 #include "BugReport.h"
 
+#include "Scene.h"
 #include "SettingsTable.h"
+#include "Variants.h"
 
 #include <algorithm>
 #include <cmath>
@@ -351,6 +353,12 @@ std::string AssembleRange(const ParsedLog& p_Log, size_t p_Begin, size_t p_End) 
     return Assemble(p_Log, std::move(s_Include));
 }
 
+// The range's place in kReportRanges.
+size_t RangeIndex(ReportRange p_Range) {
+    const auto s_At = std::find(std::begin(kReportRanges), std::end(kReportRanges), p_Range);
+    return s_At == std::end(kReportRanges) ? 0 : static_cast<size_t>(s_At - std::begin(kReportRanges));
+}
+
 std::optional<std::chrono::minutes> Window(ReportRange p_Range) {
     switch (p_Range) {
         case ReportRange::Last10Min: return std::chrono::minutes {10};
@@ -686,6 +694,21 @@ std::string_view LogLineText(std::string_view p_Line) {
     return TextAfterStamp(p_Line, LogLineTime(p_Line).has_value());
 }
 
+std::string CompleteLines(std::string p_Text) {
+    const size_t s_End = p_Text.rfind('\n');
+    p_Text.resize(s_End == std::string::npos ? 0 : s_End + 1);
+    return p_Text;
+}
+
+ReportLogNames ChooseLogNames(std::optional<int64_t> p_LogTime, std::optional<int64_t> p_NewTime) {
+    const std::string s_Base = "FreelancerRandomizer";
+
+    if (p_NewTime && (!p_LogTime || *p_NewTime >= *p_LogTime))
+        return {s_Base + ".new.log", s_Base + ".log"};
+
+    return {s_Base + ".log", s_Base + ".prev.log"};
+}
+
 std::string MissionStartLine(std::string_view p_Map) {
     return std::string(kStartMarker) + std::string(p_Map);
 }
@@ -765,47 +788,93 @@ ReportRange DefaultRange(const ReportLogs& p_Logs) {
     return DefaultRange(Parse(p_Logs));
 }
 
-std::string Span(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now) {
-    if (!Availability(p_Range, p_Logs).available)
+ReportLogSummary Summarize(const ParsedLogs& p_Logs) {
+    ReportLogSummary s_Summary;
+    s_Summary.defaultRange = DefaultRange(p_Logs);
+
+    for (size_t i = 0; i < std::size(kReportRanges); ++i) {
+        const ReportRange s_Range = kReportRanges[i];
+        ReportRangeSummary& s_Out = s_Summary.ranges[i];
+        s_Out.availability = Availability(s_Range, p_Logs);
+
+        if (!s_Out.availability.available || Window(s_Range))
+            continue;
+
+        if (s_Range == ReportRange::ThisLaunch) {
+            if (const auto s_Stamps = StampRange(p_Logs.current, 0, p_Logs.current.lines.size()))
+                s_Out.start = s_Stamps->first;
+
+            continue;
+        }
+
+        if (s_Range == ReportRange::PreviousLaunch) {
+            if (const auto s_Stamps = StampRange(*p_Logs.previous, 0, p_Logs.previous->lines.size())) {
+                s_Out.start = s_Stamps->first;
+                s_Out.end = s_Stamps->second;
+            }
+
+            continue;
+        }
+
+        const std::optional<MissionPick> s_Pick = PickMission(s_Range, p_Logs);
+
+        if (!s_Pick)
+            continue;
+
+        if (const auto s_Stamps = StampRange(*s_Pick->log, s_Pick->mission.begin, s_Pick->mission.end)) {
+            s_Out.start = s_Stamps->first;
+
+            if (!s_Pick->running)
+                s_Out.end = s_Stamps->second;
+        }
+    }
+
+    return s_Summary;
+}
+
+RangeAvailability Availability(ReportRange p_Range, const ReportLogSummary& p_Logs) {
+    return p_Logs.ranges[RangeIndex(p_Range)].availability;
+}
+
+std::string Span(ReportRange p_Range, const ReportLogSummary& p_Logs, LocalTime p_Now) {
+    const ReportRangeSummary& s_Range = p_Logs.ranges[RangeIndex(p_Range)];
+
+    if (!s_Range.availability.available)
         return {};
 
     if (const auto s_Window = Window(p_Range))
         return SpanText(p_Now - *s_Window, std::nullopt, p_Now);
 
-    const ParsedLog& s_Current = p_Logs.current;
+    // Before its first stamped line, this launch runs from now.
+    if (p_Range == ReportRange::ThisLaunch)
+        return SpanText(s_Range.start.value_or(p_Now), std::nullopt, p_Now);
 
-    if (p_Range == ReportRange::ThisLaunch) {
-        const auto s_Stamps = StampRange(s_Current, 0, s_Current.lines.size());
-        return SpanText(s_Stamps ? s_Stamps->first : p_Now, std::nullopt, p_Now);
-    }
-
-    if (p_Range == ReportRange::PreviousLaunch) {
-        const auto s_Stamps = StampRange(*p_Logs.previous, 0, p_Logs.previous->lines.size());
-        return s_Stamps ? SpanText(s_Stamps->first, s_Stamps->second, p_Now) : std::string();
-    }
-
-    const std::optional<MissionPick> s_Pick = PickMission(p_Range, p_Logs);
-
-    if (!s_Pick)
+    if (!s_Range.start)
         return {};
 
-    const auto s_Stamps = StampRange(*s_Pick->log, s_Pick->mission.begin, s_Pick->mission.end);
+    if (s_Range.end)
+        return SpanText(*s_Range.start, s_Range.end, p_Now);
 
-    if (!s_Stamps)
-        return {};
-
-    if (!s_Pick->running)
-        return SpanText(s_Stamps->first, s_Stamps->second, p_Now);
-
-    std::string s_Text = SpanText(s_Stamps->first, std::nullopt, p_Now);
+    std::string s_Text = SpanText(*s_Range.start, std::nullopt, p_Now);
     // The start stamp and p_Now are both local wall-clock times with no UTC offset, so a mission running across a
     // daylight saving change reads an hour long or short. The log records no offset to correct it with.
-    const auto s_Minutes = std::chrono::floor<std::chrono::minutes>(p_Now - s_Stamps->first).count();
+    const auto s_Minutes = std::chrono::floor<std::chrono::minutes>(p_Now - *s_Range.start).count();
 
     if (s_Minutes >= 1)
         s_Text += " (" + std::to_string(s_Minutes) + " min)";
 
     return s_Text;
+}
+
+std::string Span(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now) {
+    return Span(p_Range, Summarize(p_Logs), p_Now);
+}
+
+RangeChoice ReconcileRange(ReportRange p_Selected, bool p_Picked, const ReportLogSummary& p_Logs) {
+    if (p_Picked && Availability(p_Selected, p_Logs).available)
+        return {p_Selected, true};
+
+    return {p_Logs.defaultRange, false};
 }
 
 std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now) {
@@ -862,6 +931,29 @@ std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf) {
 }
 
 // --- report.txt ---
+
+std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
+    if (p_Scene.empty())
+        return {};
+
+    if (ToLower(p_Scene).find("/snug/") != std::string::npos)
+        return "Safehouse";
+
+    if (IsMainMenuScene(p_Scene))
+        return "Main menu";
+
+    if (const VariantMap* s_Map = FindVariantMap(p_Scene)) {
+        // "Mumbai mild": the place, then the kind of scene.
+        const std::string_view s_Name = s_Map->name;
+        const size_t s_Space = s_Name.rfind(' ');
+        const std::string s_Place(s_Space == std::string_view::npos ? s_Name : s_Name.substr(0, s_Space));
+        const std::string s_Kind(s_Space == std::string_view::npos ? std::string_view() : s_Name.substr(s_Space + 1));
+        const std::string s_Paren = s_Kind.empty() ? std::string() : " (" + s_Kind + ")";
+        return p_FreelancerMission ? s_Place + ": Freelancer mission" + s_Paren : s_Place + s_Paren;
+    }
+
+    return std::string(p_Scene) + (p_FreelancerMission ? " (Freelancer mission)" : "");
+}
 
 std::string UtcOffsetText(int p_Minutes) {
     const int s_Abs = p_Minutes < 0 ? -p_Minutes : p_Minutes;
@@ -933,8 +1025,7 @@ GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view 
     s_Fields.whatHappened = std::string(Trim(p_Description));
     s_Fields.when = RangeLine(p_Range, p_Span) + "; report made " + DateClockText(p_Context.localTime) + " (" +
                     UtcOffsetText(p_Context.utcOffsetMinutes) + ")";
-    s_Fields.where = (p_Context.map.empty() ? std::string("(unknown)") : p_Context.map) +
-                     (p_Context.freelancerMission ? ", Freelancer mission" : ", not a Freelancer mission");
+    s_Fields.where = p_Context.map.empty() ? std::string("(unknown)") : p_Context.map;
     s_Fields.version = p_Context.modVersion;
     s_Fields.otherMods = Joined(p_Context.otherMods, ", ");
     return s_Fields;
@@ -1040,39 +1131,50 @@ FailureMessage FailureText(ReportError p_Error, char p_Drive) {
 }
 
 bool Busy(const BundleState& p_State) {
-    return std::holds_alternative<BundleCreating>(p_State);
+    return p_State.kind == BundleKind::Creating;
 }
 
 bool BeginBundle(BundleState& p_State, double p_Now) {
     if (Busy(p_State))
         return false;
 
-    bool s_CreatedBefore = std::holds_alternative<BundleCreated>(p_State);
-
-    if (const auto* s_Failed = std::get_if<BundleFailed>(&p_State))
-        s_CreatedBefore = s_Failed->createdBefore;
-
-    p_State = BundleCreating {0, 0, p_Now, s_CreatedBefore};
+    BundleState s_Creating;
+    s_Creating.kind = BundleKind::Creating;
+    s_Creating.startedAt = p_Now;
+    s_Creating.createdBefore =
+        p_State.kind == BundleKind::Created || (p_State.kind == BundleKind::Failed && p_State.createdBefore);
+    p_State = std::move(s_Creating);
     return true;
 }
 
 void FinishBundle(BundleState& p_State, std::string p_Path) {
-    if (const auto* s_Creating = std::get_if<BundleCreating>(&p_State))
-        p_State = BundleCreated {std::move(p_Path), s_Creating->createdBefore};
+    if (!Busy(p_State))
+        return;
+
+    BundleState s_Created;
+    s_Created.kind = BundleKind::Created;
+    s_Created.path = std::move(p_Path);
+    s_Created.createdBefore = p_State.createdBefore;
+    p_State = std::move(s_Created);
 }
 
 void FailBundle(BundleState& p_State, ReportError p_Error, char p_Drive) {
-    if (const auto* s_Creating = std::get_if<BundleCreating>(&p_State))
-        p_State = BundleFailed {p_Error, p_Drive, s_Creating->createdBefore};
+    if (!Busy(p_State))
+        return;
+
+    BundleState s_Failed;
+    s_Failed.kind = BundleKind::Failed;
+    s_Failed.error = p_Error;
+    s_Failed.drive = p_Drive;
+    s_Failed.createdBefore = p_State.createdBefore;
+    p_State = std::move(s_Failed);
 }
 
 std::string ProgressText(const BundleState& p_State, double p_Now) {
-    const auto* s_Creating = std::get_if<BundleCreating>(&p_State);
-
-    if (!s_Creating || s_Creating->total == 0 || p_Now - s_Creating->startedAt < kProgressDelaySeconds)
+    if (!Busy(p_State) || p_State.total == 0 || p_Now - p_State.startedAt < kProgressDelaySeconds)
         return {};
 
-    return "Adding files to the zip: " + std::to_string(s_Creating->done) + " of " + std::to_string(s_Creating->total);
+    return "Adding files to the zip: " + std::to_string(p_State.done) + " of " + std::to_string(p_State.total);
 }
 
 // --- Steam Deck sizes ---

@@ -17,17 +17,17 @@
 #include <filesystem>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
-#include <variant>
+#include <vector>
 
 namespace {
 
-// The base name ModLog.cpp opens the log under (InitModLog).
-constexpr std::string_view kLogBase = "FreelancerRandomizer";
-// A log is capped at 8 MiB as it is written (ModLogCap.h); a bigger file is not one of the mod's.
+// A log is capped at 8 MiB as it is written (ModLogCap.h); 32 MiB is deliberate headroom over that cap. A file
+// bigger than this is not one of the mod's, and is not read.
 constexpr uint64_t kMaxLogBytes = 32ull << 20;
 // ReadFile's chunk.
 constexpr DWORD kReadChunk = 1u << 20;
@@ -100,39 +100,27 @@ FileRead ReadSharedFile(const std::filesystem::path& p_Path) {
     return s_Read;
 }
 
-// Up to the last complete line: the logger may be part-way through one.
-std::string CompleteLines(std::string p_Text) {
-    const size_t s_End = p_Text.rfind('\n');
-    p_Text.resize(s_End == std::string::npos ? 0 : s_End + 1);
-    return p_Text;
-}
-
 struct LogPaths {
     std::filesystem::path current;  // this launch's
     std::filesystem::path previous; // the launch before's
 };
 
-// ModLog.cpp renames the last launch's log to .prev.log; when it can't, it leaves it as .log and writes .new.log.
-// A .new.log written after the .log is this launch's (an older one is left from an earlier launch).
-LogPaths ChooseLogs(const std::filesystem::path& p_Folder) {
-    const std::string s_Base(kLogBase);
-    const std::filesystem::path s_Log = p_Folder / (s_Base + ".log");
-    const std::filesystem::path s_New = p_Folder / (s_Base + ".new.log");
+// A file's last write time, or empty when it is missing or its time can't be read.
+std::optional<int64_t> WriteTime(const std::filesystem::path& p_Path) {
     std::error_code s_Error;
+    const auto s_Time = std::filesystem::last_write_time(p_Path, s_Error);
 
-    if (std::filesystem::exists(s_New, s_Error)) {
-        const auto s_NewTime = std::filesystem::last_write_time(s_New, s_Error);
+    if (s_Error)
+        return std::nullopt;
 
-        if (!s_Error) {
-            std::error_code s_LogError;
-            const auto s_LogTime = std::filesystem::last_write_time(s_Log, s_LogError);
+    return static_cast<int64_t>(s_Time.time_since_epoch().count());
+}
 
-            if (s_LogError || s_NewTime >= s_LogTime)
-                return {s_New, s_Log};
-        }
-    }
-
-    return {s_Log, p_Folder / (s_Base + ".prev.log")};
+// The logs to read in p_Folder (fr::ChooseLogNames says which).
+LogPaths ChooseLogs(const std::filesystem::path& p_Folder) {
+    const fr::ReportLogNames s_Names = fr::ChooseLogNames(WriteTime(p_Folder / "FreelancerRandomizer.log"),
+                                                          WriteTime(p_Folder / "FreelancerRandomizer.new.log"));
+    return {p_Folder / s_Names.current, p_Folder / s_Names.previous};
 }
 
 std::string Utf8(const std::filesystem::path& p_Path) {
@@ -146,13 +134,26 @@ std::filesystem::path PathOfUtf8(std::string_view p_Text) {
 
 // The game's folder (Retail), where ZHMModSDK keeps mods.ini; empty when it can't be found.
 std::filesystem::path GameDirectory() {
-    wchar_t s_Path[MAX_PATH * 4] = {};
-    const DWORD s_Length = GetModuleFileNameW(nullptr, s_Path, static_cast<DWORD>(std::size(s_Path)));
+    // A long path (\\?\ or a long-path-aware install) can pass MAX_PATH: the buffer doubles until it fits, up to
+    // the longest path Windows has (32,767 characters).
+    std::vector<wchar_t> s_Path(MAX_PATH);
 
-    if (s_Length == 0 || s_Length >= std::size(s_Path))
-        return {};
+    while (true) {
+        SetLastError(ERROR_SUCCESS);
+        const DWORD s_Length = GetModuleFileNameW(nullptr, s_Path.data(), static_cast<DWORD>(s_Path.size()));
 
-    return std::filesystem::path(s_Path).parent_path();
+        if (s_Length == 0)
+            return {};
+
+        // Cut short, the length is the whole buffer and the error ERROR_INSUFFICIENT_BUFFER: try a bigger one.
+        if (s_Length < s_Path.size() && GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            return std::filesystem::path(std::wstring(s_Path.data(), s_Length)).parent_path();
+
+        if (s_Path.size() >= 32768)
+            return {};
+
+        s_Path.resize(s_Path.size() * 2);
+    }
 }
 
 // "Windows", or under Proton "Linux (Proton, Wine 9.0)": Wine's ntdll has wine_get_version, Windows' doesn't.
@@ -231,6 +232,16 @@ std::string_view ZipErrorText(fr::ZipError p_Error) {
     return "stopped";
 }
 
+// Both logs' parse, its views pointing into the text.
+fr::ParsedLogs ParseReportLogs(const std::string& p_Current, const std::optional<std::string>& p_Previous) {
+    fr::ReportLogs s_View {p_Current, std::nullopt};
+
+    if (p_Previous)
+        s_View.previous = *p_Previous;
+
+    return fr::Parse(s_View);
+}
+
 std::string SizeText(uintmax_t p_Bytes) {
     if (p_Bytes < (1u << 20))
         return fmt::format("{} KB", (p_Bytes + 1023) / 1024);
@@ -256,31 +267,22 @@ FreelancerRandomizer::ReportClock FreelancerRandomizer::ReportNow() {
     return s_Clock;
 }
 
-std::shared_ptr<const FreelancerRandomizer::ReportLogText> FreelancerRandomizer::ReadReportLogs(uint64_t p_Markers) {
-    // Built in place: the parse's views point into the text.
-    auto s_Logs = std::make_shared<ReportLogText>();
-    s_Logs->markers = p_Markers;
+void FreelancerRandomizer::ReadReportLogs(ReportLogText& p_Logs) {
+    const std::filesystem::path s_Folder = ModDirectory();
 
-    if (const std::filesystem::path s_Folder = ModDirectory(); !s_Folder.empty()) {
-        const LogPaths s_Paths = ChooseLogs(s_Folder);
+    if (s_Folder.empty())
+        return;
 
-        if (FileRead s_Current = ReadSharedFile(s_Paths.current); s_Current.ok) {
-            s_Logs->current = CompleteLines(std::move(s_Current.bytes));
-            s_Logs->currentRead = true;
-        }
+    const LogPaths s_Paths = ChooseLogs(s_Folder);
 
-        // A finished file: kept whole. One that can't be read is left out, as if there were none.
-        if (FileRead s_Previous = ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
-            s_Logs->previous = std::move(s_Previous.bytes);
+    if (FileRead s_Current = ReadSharedFile(s_Paths.current); s_Current.ok) {
+        p_Logs.current = fr::CompleteLines(std::move(s_Current.bytes));
+        p_Logs.currentRead = true;
     }
 
-    fr::ReportLogs s_View {s_Logs->current, std::nullopt};
-
-    if (s_Logs->previous)
-        s_View.previous = *s_Logs->previous;
-
-    s_Logs->parsed = fr::Parse(s_View);
-    return s_Logs;
+    // A finished file: kept whole. One that can't be read is left out, as if there were none.
+    if (FileRead s_Previous = ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
+        p_Logs.previous = std::move(s_Previous.bytes);
 }
 
 FreelancerRandomizer::ReportInputs FreelancerRandomizer::SnapshotReportInputs(const OverlaySnapshot& p_Snapshot) {
@@ -360,23 +362,11 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
         return;
     }
 
-    const std::shared_ptr<const ReportLogText> s_Logs = ReadReportLogs(m_MissionMarkers.load());
-    {
-        // The tab's choices follow this read too.
-        std::lock_guard s_Lock(m_ReportMutex);
-        m_ReportLogs = s_Logs;
-    }
-
-    if (!s_Logs->currentRead) {
-        s_Fail(fr::ReportError::LogRead, "this launch's log can't be read");
-        return;
-    }
-
     fr::ReportContext s_Context;
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();
-    s_Context.map = p_Inputs.scene;
+    s_Context.map = fr::WhereText(p_Inputs.scene, p_Inputs.freelancerMission);
     s_Context.freelancerMission = p_Inputs.freelancerMission;
     s_Context.localTime = p_Inputs.now.time;
     s_Context.utcOffsetMinutes = p_Inputs.now.utcOffsetMinutes;
@@ -385,19 +375,39 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
     if (const std::filesystem::path s_Game = GameDirectory(); !s_Game.empty())
         s_Context.otherMods = fr::EnabledMods(ReadSharedFile(s_Game / "mods.ini").bytes);
 
-    // Every entry redacted as it is made; the raw text stays only in s_Logs, which the tab shares.
-    const std::vector<std::pair<std::string, std::string>> s_Entries = fr::ZipEntries(
-        s_Context, p_Inputs.description, p_Inputs.range, s_Logs->parsed, p_Inputs.now.time, p_Inputs.usernameLeaf);
-    const std::string s_Span = fr::Span(p_Inputs.range, s_Logs->parsed, p_Inputs.now.time);
-    std::string s_FormUrl =
-        fr::GitHubFormUrl(fr::FormFieldsFor(s_Context, p_Inputs.description, p_Inputs.range, s_Span));
+    std::vector<std::pair<std::string, std::string>> s_Entries;
+    std::string s_FormUrl;
+    {
+        // A fresh read, held only until the entries are made: the raw text is gone before the zip is written.
+        ReportLogText s_Logs;
+        ReadReportLogs(s_Logs);
+
+        if (!s_Logs.currentRead) {
+            s_Fail(fr::ReportError::LogRead, "this launch's log can't be read");
+            return;
+        }
+
+        const fr::ParsedLogs s_Parsed = ParseReportLogs(s_Logs.current, s_Logs.previous);
+        {
+            // The tab's choices follow this read too.
+            auto s_Summary = std::make_shared<const fr::ReportLogSummary>(fr::Summarize(s_Parsed));
+            std::lock_guard s_Lock(m_ReportMutex);
+            m_ReportSummary = std::move(s_Summary);
+        }
+
+        // Every entry is redacted as it is made.
+        s_Entries = fr::ZipEntries(s_Context, p_Inputs.description, p_Inputs.range, s_Parsed, p_Inputs.now.time,
+                                   p_Inputs.usernameLeaf);
+        const std::string s_Span = fr::Span(p_Inputs.range, s_Parsed, p_Inputs.now.time);
+        s_FormUrl = fr::GitHubFormUrl(fr::FormFieldsFor(s_Context, p_Inputs.description, p_Inputs.range, s_Span));
+    }
 
     const auto s_Progress = [this](size_t p_Done, size_t p_Total) {
         std::lock_guard s_Lock(m_ReportMutex);
 
-        if (auto* s_Creating = std::get_if<fr::BundleCreating>(&m_Bundle)) {
-            s_Creating->done = p_Done;
-            s_Creating->total = p_Total;
+        if (fr::Busy(m_Bundle)) {
+            m_Bundle.done = p_Done;
+            m_Bundle.total = p_Total;
         }
     };
     s_Progress(0, s_Entries.size());
@@ -451,9 +461,16 @@ bool FreelancerRandomizer::StartReportScan() {
     try {
         m_ReportScanThread = std::jthread([this] {
             Contained("bug report", "reading the logs", [&] {
-                std::shared_ptr<const ReportLogText> s_Logs = ReadReportLogs(m_MissionMarkers.load());
+                std::shared_ptr<const fr::ReportLogSummary> s_Summary;
+                {
+                    // Only the summary is kept: the text and its parse go when this block ends.
+                    ReportLogText s_Logs;
+                    ReadReportLogs(s_Logs);
+                    s_Summary = std::make_shared<const fr::ReportLogSummary>(
+                        fr::Summarize(ParseReportLogs(s_Logs.current, s_Logs.previous)));
+                }
                 std::lock_guard s_Lock(m_ReportMutex);
-                m_ReportLogs = std::move(s_Logs);
+                m_ReportSummary = std::move(s_Summary);
             });
             m_ReportScanBusy.store(false);
         });
@@ -461,6 +478,7 @@ bool FreelancerRandomizer::StartReportScan() {
     catch (const std::exception& e) {
         LogError("bug report: reading the logs couldn't start: {}", e.what());
         m_ReportScanBusy.store(false);
+        return false;
     }
 
     return true;

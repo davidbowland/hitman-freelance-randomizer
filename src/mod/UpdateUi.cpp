@@ -123,7 +123,8 @@ void FreelancerRandomizer::DrawUpdateSection() {
                 ImGui::AlignTextToFramePadding();
 
                 if (ImGui::TextLink("What's new") && s_Update.release && m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl("updates", ReleaseUrl(s_Update.release->version));
+                    OpenUrl("updates", fmt::format("the release notes of {}", s_Newest),
+                            ReleaseUrl(s_Update.release->version));
 
                 WrappedText("The game keeps running. The new version starts the next time you open the game.", p_Width,
                             &s_Disabled);
@@ -157,7 +158,7 @@ void FreelancerRandomizer::DrawUpdateSection() {
 
                 if (ImGui::Button(ICON_MD_OPEN_IN_NEW " ZHMModSDK releases") &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl("updates", kSdkReleases);
+                    OpenUrl("updates", "the ZHMModSDK releases page", kSdkReleases);
 
                 WrappedText("github.com/OrfeasZ/ZHMModSDK/releases. After updating ZHMModSDK, restart the game and "
                             "come back here.",
@@ -182,7 +183,7 @@ void FreelancerRandomizer::DrawUpdateSection() {
 
                 if (ImGui::TextLink(fmt::format("What's new in {}", s_Current).c_str()) &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl("updates", ReleaseUrl(m_Version));
+                    OpenUrl("updates", fmt::format("the release notes of {}", s_Current), ReleaseUrl(m_Version));
 
                 break;
 
