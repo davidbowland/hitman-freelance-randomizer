@@ -493,10 +493,11 @@ void FreelancerRandomizer::StopBugReport() {
 
 void FreelancerRandomizer::OpenReportFolder(const std::string& p_Path) {
     // Explorer opens the folder with the zip selected; the path is quoted for its spaces.
-    const std::wstring s_Arguments = L"/select,\"" + PathOfUtf8(p_Path).wstring() + L"\"";
+    const std::filesystem::path s_Path = PathOfUtf8(p_Path);
+    const std::wstring s_Arguments = L"/select,\"" + s_Path.wstring() + L"\"";
     const auto s_Code = reinterpret_cast<INT_PTR>(
         ShellExecuteW(nullptr, L"open", L"explorer.exe", s_Arguments.c_str(), nullptr, SW_SHOWNORMAL));
 
     if (s_Code <= 32)
-        LogError("bug report: couldn't open the folder of {} (error {})", p_Path, s_Code);
+        LogError("bug report: couldn't open the folder of {} (error {})", Utf8(s_Path.filename()), s_Code);
 }

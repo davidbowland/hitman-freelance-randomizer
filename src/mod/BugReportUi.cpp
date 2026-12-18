@@ -49,6 +49,8 @@ void ReportHeading(const char* p_Name) {
 }
 
 // The scoped ImGui pushes below end with their scope, so a throw from the controls between can't leave them open.
+// Callout (OverlayCallout.h) is the exception: its ChannelsSplit, Indent and BeginGroup are not scoped, so a throw
+// from inside its box leaves them open.
 
 // ImGui::BeginDisabled for the scope.
 class DisabledScope {
@@ -83,11 +85,41 @@ public:
     FieldBorderScope& operator=(const FieldBorderScope&) = delete;
 };
 
+// An ImGui ID for the scope.
+class IdScope {
+public:
+    explicit IdScope(int p_Id) { ImGui::PushID(p_Id); }
+    explicit IdScope(const char* p_Id) { ImGui::PushID(p_Id); }
+    ~IdScope() { ImGui::PopID(); }
+    IdScope(const IdScope&) = delete;
+    IdScope& operator=(const IdScope&) = delete;
+};
+
+// ImGui::Indent for the scope.
+class IndentScope {
+public:
+    explicit IndentScope(float p_Width) : m_Width(p_Width) { ImGui::Indent(m_Width); }
+    ~IndentScope() { ImGui::Unindent(m_Width); }
+    IndentScope(const IndentScope&) = delete;
+    IndentScope& operator=(const IndentScope&) = delete;
+
+private:
+    float m_Width;
+};
+
+// ImGui::PushTextWrapPos for the scope.
+class TextWrapScope {
+public:
+    explicit TextWrapScope(float p_WrapPos) { ImGui::PushTextWrapPos(p_WrapPos); }
+    ~TextWrapScope() { ImGui::PopTextWrapPos(); }
+    TextWrapScope(const TextWrapScope&) = delete;
+    TextWrapScope& operator=(const TextWrapScope&) = delete;
+};
+
 // A file path wrapped to p_Width: at spaces where it can, inside a folder name where one is wider than the line.
 void PathText(const std::string& p_Path, float p_Width) {
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + p_Width);
+    const TextWrapScope s_Wrap(ImGui::GetCursorPosX() + p_Width);
     ImGui::TextUnformatted(p_Path.c_str(), p_Path.c_str() + p_Path.size());
-    ImGui::PopTextWrapPos();
 }
 
 } // namespace
@@ -222,7 +254,7 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
         const ReportRow& s_Row = m_ReportRows[i];
         const std::string s_Name(fr::Label(s_Range));
 
-        ImGui::PushID(static_cast<int>(i));
+        const IdScope s_Id(static_cast<int>(i));
         {
             const DisabledScope s_Disabled(p_Busy || !s_Row.availability.available);
             const FieldBorderScope s_Border;
@@ -243,12 +275,9 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
 
         // Outside the disabled block too, so the reason keeps its full color.
         if (!s_Row.availability.available) {
-            ImGui::Indent(s_LabelIndent);
+            const IndentScope s_Indent(s_LabelIndent);
             WrappedTextAvail(s_Row.availability.reason, &kSecondaryColor);
-            ImGui::Unindent(s_LabelIndent);
         }
-
-        ImGui::PopID();
     }
 }
 
@@ -256,7 +285,7 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
 void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
                                             const OverlaySnapshot& p_Snapshot) {
     if (p_State.kind == fr::BundleKind::Created) {
-        ImGui::PushID("fr-report-created");
+        const IdScope s_Id("fr-report-created");
         Callout(kGoodColor, [&](float p_Width) {
             CalloutHeading(kGoodColor, ICON_MD_CHECK_CIRCLE, "Bug report file created", p_Width);
             PathText(p_State.path, p_Width);
@@ -276,11 +305,10 @@ void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, cons
             WrappedText("On the GitHub form, drag the zip into the Logs box, then submit the report.", p_Width);
             WrappedText("Changed something above? Create the file again to make a new one.", p_Width, &kSecondaryColor);
         });
-        ImGui::PopID();
     }
     else if (p_State.kind == fr::BundleKind::Failed) {
         const fr::FailureMessage s_Message = fr::FailureText(p_State.error, p_State.drive);
-        ImGui::PushID("fr-report-failed");
+        const IdScope s_Id("fr-report-failed");
         Callout(kNotableColor, [&](float p_Width) {
             CalloutHeading(kNotableColor, ICON_MD_ERROR_OUTLINE, "Couldn't create the bug report file", p_Width);
             WrappedText(s_Message.reason, p_Width);
@@ -289,6 +317,5 @@ void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, cons
             if (ImGui::Button(ICON_MD_REFRESH " Try again") && m_ReportDebounce.Accept(ImGui::GetTime()))
                 StartBundle(SnapshotReportInputs(p_Snapshot), ImGui::GetTime());
         });
-        ImGui::PopID();
     }
 }

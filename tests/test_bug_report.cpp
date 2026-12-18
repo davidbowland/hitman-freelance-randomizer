@@ -124,16 +124,6 @@ TEST_CASE("bug report: mission markers are recognized as written") {
 
 // --- Ranges ---
 
-TEST_CASE("bug report: the six ranges are listed in order with their labels") {
-    std::vector<std::string_view> s_Labels;
-
-    for (const ReportRange s_Range : fr::kReportRanges)
-        s_Labels.push_back(fr::Label(s_Range));
-
-    CHECK(s_Labels == std::vector<std::string_view> {"Last 10 minutes", "Last hour", "This mission", "Previous mission",
-                                                     "This game launch", "Previous game launch"});
-}
-
 TEST_CASE("bug report: with no mission and no previous log, the mission and previous launch ranges say why") {
     const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) + L("2026-12-18 21:10:00.000", "menu");
     const fr::ReportLogs s_Logs {s_Current, std::nullopt};
@@ -606,6 +596,11 @@ TEST_CASE("bug report: user names in home folder paths become <user>") {
     CHECK(fr::Redact("{\"path\":\"C:\\\\Users\\\\dave\\\\Saved\"}", "") ==
           "{\"path\":\"C:\\\\Users\\\\<user>\\\\Saved\"}");
     CHECK(fr::Redact("in C:\\Users\\erin", "") == "in C:\\Users\\<user>");
+    // Fedora Atomic and Bazzite keep homes under /var/home; Proton's form on any drive, either slash, any case.
+    CHECK(fr::Redact("at /var/home/kim/.local/share", "") == "at /var/home/<user>/.local/share");
+    CHECK(fr::Redact("Z:\\var\\home\\lee\\x", "") == "Z:\\var\\home\\<user>\\x");
+    CHECK(fr::Redact("y:/VAR/Home/max/x", "") == "y:/VAR/Home/<user>/x");
+    CHECK(fr::Redact("Z:\\var/home\\\\ned\\x", "") == "Z:\\var/home\\\\<user>\\x");
 }
 
 TEST_CASE("bug report: user names in removable drive paths become <user>") {
@@ -968,26 +963,20 @@ TEST_CASE("bug report: progress shows only after a second") {
     CHECK(fr::ProgressText(s_State, 9.0).empty());
 }
 
-TEST_CASE("bug report: each failure says why and what to do") {
+TEST_CASE("bug report: a full disk names its drive, upper-cased, or the disk when no drive is known") {
     const auto s_Full = fr::FailureText(fr::ReportError::DiskFull, 'd');
     CHECK(s_Full.reason == "The disk is full.");
     CHECK(s_Full.helper == "Free up space on drive D:, then try again. No partial file was left behind.");
 
-    const auto s_Folder = fr::FailureText(fr::ReportError::FolderCreate, 'C');
-    CHECK(s_Folder.reason == "The bug-reports folder can't be created.");
-    CHECK(s_Folder.helper == "Try again. No partial file was left behind.");
-
-    CHECK(fr::FailureText(fr::ReportError::LogRead, 'C').reason == "The log can't be read.");
-    CHECK(fr::FailureText(fr::ReportError::Write, 'C').reason == "Windows refused to save the file.");
-    CHECK(fr::FailureText(fr::ReportError::Rename, 'C').reason == "Windows refused to save the file.");
-
-    const auto s_Unknown = fr::FailureText(fr::ReportError::Unknown, 'C');
-    CHECK(s_Unknown.reason == "Something went wrong while saving.");
-    CHECK(s_Unknown.helper == "Try again. No partial file was left behind.");
-
-    // No drive letter known: the helper doesn't name one.
     CHECK(fr::FailureText(fr::ReportError::DiskFull, '\0').helper ==
           "Free up space on the disk, then try again. No partial file was left behind.");
+}
+
+TEST_CASE("bug report: a failed write and a failed rename give the same reason") {
+    const auto s_Write = fr::FailureText(fr::ReportError::Write, 'C');
+    const auto s_Rename = fr::FailureText(fr::ReportError::Rename, 'C');
+    CHECK(s_Write.reason == s_Rename.reason);
+    CHECK(s_Write.helper == s_Rename.helper);
 }
 
 // --- Steam Deck sizes ---

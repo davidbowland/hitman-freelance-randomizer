@@ -419,7 +419,9 @@ struct HomeFolder {
     bool driveOnly;
 };
 
-constexpr HomeFolder kHomeFolders[] = {{"users", true}, {"home", false}, {"media", false}, {"run/media", false}};
+// var/home is the home root on Fedora Atomic and Bazzite.
+constexpr HomeFolder kHomeFolders[] = {
+    {"users", true}, {"home", false}, {"var/home", false}, {"media", false}, {"run/media", false}};
 
 // The position after p_Folder at p_At and the slashes after it (ignoring case, a run of either slash for each '/'),
 // or npos when it isn't there.
@@ -445,8 +447,8 @@ size_t AfterFolder(std::string_view p_Text, size_t p_At, std::string_view p_Fold
     return SkipSlashes(p_Text, p_At);
 }
 
-// <drive>:\Users\<name>, and \home\<name>, \media\<name> and \run\media\<name> at a root or after a drive letter
-// (any slashes, any case), with <user> for the name.
+// <drive>:\Users\<name>, and \home\<name>, \var\home\<name>, \media\<name> and \run\media\<name> at a root or
+// after a drive letter (any slashes, any case), with <user> for the name.
 std::string RedactHomePaths(std::string_view p_Text) {
     std::string s_Out;
     s_Out.reserve(p_Text.size());
