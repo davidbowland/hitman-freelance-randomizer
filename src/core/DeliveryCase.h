@@ -1,6 +1,7 @@
 #pragma once
 
-// Pure logic of random_loadout_bouquets_bags: the container a loadout's
+// Pure logic of random_loadout_bouquet_chance and random_loadout_bag_chance:
+// the container a loadout's
 // briefcase item comes in (Loadout.h, "briefcase delivery"). The game's
 // purchase path spawns its container with the evergreen_setup "Briefcase"
 // ItemSpawner, whose key ("ItemKey__Container_ ICA Briefcase", used by that
@@ -52,11 +53,23 @@ struct CaseChoice {
     std::string why;
 };
 
-// The container for a briefcase item: the briefcase when the setting is off
+// random_loadout_bouquet_chance and random_loadout_bag_chance as fractions
+// (the ini's percents / 100): the chance that a briefcase item comes in the
+// Flower Bouquet or the Small Leather Bag; the briefcase gets the rest.
+struct CaseChances {
+    double bouquet = 0.0;
+    double bag = 0.0;
+};
+
+// Each chance clamped to [0, 1] (not a number: 0); when they add up to more
+// than 1, the bag gets what is left after the bouquet.
+CaseChances ClampCaseChances(CaseChances chances);
+
+// The container for a briefcase item: the briefcase when both chances are 0
 // or the item does not fit a small one; else one roll of the campaign seed,
 // scene and campaign step (DialHash, feature "loadout_case") picks the
-// briefcase, the bouquet or the bag, a third each.
-CaseChoice ChooseDeliveryCase(const LoadoutItem& item, bool on, int32_t seed, std::string_view scene,
+// bouquet, the bag or the briefcase by the chances (ClampCaseChances).
+CaseChoice ChooseDeliveryCase(const LoadoutItem& item, CaseChances chances, int32_t seed, std::string_view scene,
                               int32_t startCount);
 
 } // namespace fr

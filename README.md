@@ -15,6 +15,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Empty gear slots filled from gear you own
   - Gear wall items go back after the mission
   - Gear suits the objectives
+  - Briefcase items may come in a flower bouquet or a leather bag
 - Free lockpick, explosive, poison, coin, and fish
   - Only when you bring none
   - Don't own a lockpick? You get nails or a slow one

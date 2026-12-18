@@ -159,8 +159,10 @@ struct Config {
     double randomLoadoutDelay = 1.0;           // random_loadout_delay: game seconds after the packed items
     bool randomLoadoutHolsterableOnly = false; // random_loadout_holsterable_only: never an item 47 can't holster
         // (one that comes in a briefcase); was random_loadout_briefcase, inverted
-    bool randomLoadoutBouquetsBags = false; // random_loadout_bouquets_bags: a briefcase item may come in the Flower
-        // Bouquet or the Small Leather Bag instead (DeliveryCase.h)
+    // random_loadout_bouquet_chance, random_loadout_bag_chance (fractions): the chances that a briefcase item comes
+    // in the Flower Bouquet or the Small Leather Bag instead (DeliveryCase.h, fr::ClampCaseChances)
+    double randomLoadoutBouquetChance = 0.0;
+    double randomLoadoutBagChance = 0.0;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
     // pickup_notice (PickupNotice.h): "UNOWNED WEAPON" or "UNOWNED TOOL" over the item's name when 47 picks up an

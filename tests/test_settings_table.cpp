@@ -371,11 +371,24 @@ TEST_CASE("settings table: every footstep gait has its switch and range rows") {
 
 TEST_CASE("settings table: shares and chances are whole percents") {
     // The ini and the menu hold 33 for 33%; fr::Config keeps the fraction.
-    const std::set<std::string_view> percents = {
-        "target_pool_swap_min",   "target_pool_swap_max",         "enforcers_share_min",   "enforcers_share_max",
-        "door_locks_share_min",   "door_locks_share_max",         "crate_gun_chance",      "crate_guns_share",
-        "weapon_rarity_keep_min", "weapon_rarity_keep_max",       "payout_jackpot_chance", "crate_all_tools_chance",
-        "crate_merces_chance",    "footsteps_investigate_chance", "backup_guard_chance",   "blend_start_chance"};
+    const std::set<std::string_view> percents = {"target_pool_swap_min",
+                                                 "target_pool_swap_max",
+                                                 "enforcers_share_min",
+                                                 "enforcers_share_max",
+                                                 "door_locks_share_min",
+                                                 "door_locks_share_max",
+                                                 "crate_gun_chance",
+                                                 "crate_guns_share",
+                                                 "weapon_rarity_keep_min",
+                                                 "weapon_rarity_keep_max",
+                                                 "payout_jackpot_chance",
+                                                 "crate_all_tools_chance",
+                                                 "crate_merces_chance",
+                                                 "footsteps_investigate_chance",
+                                                 "backup_guard_chance",
+                                                 "blend_start_chance",
+                                                 "random_loadout_bouquet_chance",
+                                                 "random_loadout_bag_chance"};
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
         CAPTURE(info.key);
@@ -621,6 +634,31 @@ TEST_CASE("settings table: holsterable items only replaces the briefcase switch"
     CHECK(info->type == fr::SettingType::Bool);
     CHECK(info->parent == "random_loadout");
     CHECK(fr::FindSetting("random_loadout_briefcase") == nullptr);
+}
+
+TEST_CASE("settings table: the bouquet and bag chances sit under Holsterable items only, locked by it") {
+    const auto table = fr::SettingsTable();
+    const auto index = [&](std::string_view key) {
+        const fr::SettingInfo* info = fr::FindSetting(key);
+        REQUIRE(info != nullptr);
+        return info - table.data();
+    };
+
+    // Drawn right under it, the bouquet first, indented under Random loadout as it is.
+    CHECK(index("random_loadout_bouquet_chance") == index("random_loadout_holsterable_only") + 1);
+    CHECK(index("random_loadout_bag_chance") == index("random_loadout_bouquet_chance") + 1);
+
+    for (const std::string_view key : {"random_loadout_bouquet_chance", "random_loadout_bag_chance"}) {
+        CAPTURE(key);
+        const fr::SettingInfo& info = *fr::FindSetting(key);
+        CHECK(info.parent == "random_loadout");
+        CHECK(info.lockedBy == "random_loadout_holsterable_only");
+        // A slider of 5% steps, 0 to 100.
+        CHECK(fr::NormalizeSettingNumber(info, 37) == "35");
+        CHECK(fr::NormalizeSettingNumber(info, 140) == "100");
+    }
+
+    CHECK(fr::FindSetting("random_loadout_bouquets_bags") == nullptr);
 }
 
 TEST_CASE("settings values: booleans") {

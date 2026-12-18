@@ -1127,12 +1127,15 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
 
     m_Config.randomLoadoutDelay = s_DelaySeconds;
     m_Config.randomLoadoutHolsterableOnly = LoadBool("random_loadout_holsterable_only", false);
-    m_Config.randomLoadoutBouquetsBags = LoadBool("random_loadout_bouquets_bags", false);
+    const fr::CaseChances s_CaseChances = fr::ClampCaseChances(
+        {LoadPercent("random_loadout_bouquet_chance", 0.0), LoadPercent("random_loadout_bag_chance", 0.0)});
+    m_Config.randomLoadoutBouquetChance = s_CaseChances.bouquet;
+    m_Config.randomLoadoutBagChance = s_CaseChances.bag;
     m_Config.randomLoadoutLockpickFirst = LoadBool("random_loadout_lockpick_first", true);
     m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
     m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
-    m_Loadout.ConfigureBouquetsBags(m_Config.randomLoadoutBouquetsBags);
+    m_Loadout.ConfigureCaseChances(s_CaseChances);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
@@ -1153,13 +1156,15 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
                           m_Config.probeNpcItemLabelsAll);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
-        "random_loadout_bouquets_bags {}, random_loadout_lockpick_first {}, random_loadout_objective_items {}, "
+        "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_lockpick_first {}, "
+        "random_loadout_objective_items {}, "
         "pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}",
         m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
-        m_Config.randomLoadoutBouquetsBags, m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems,
-        m_Config.pickupNotice, m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
-        m_Config.probeNpcItemLabelsAll);
+        std::lround(fr::FractionToPercent(s_CaseChances.bouquet)),
+        std::lround(fr::FractionToPercent(s_CaseChances.bag)), m_Config.randomLoadoutLockpickFirst,
+        m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
+        m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll);
 
     // The item grants (independent of random_loadout).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);

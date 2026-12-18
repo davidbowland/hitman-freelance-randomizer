@@ -998,9 +998,9 @@ void RandomLoadout::Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase
     m_ObjectiveItems = p_ObjectiveItems;
 }
 
-void RandomLoadout::ConfigureBouquetsBags(bool p_On) {
+void RandomLoadout::ConfigureCaseChances(fr::CaseChances p_Chances) {
     std::lock_guard s_Lock(m_Mutex);
-    m_BouquetsBags = p_On;
+    m_CaseChances = fr::ClampCaseChances(p_Chances);
 }
 
 std::filesystem::path RandomLoadout::StatePath() const {
@@ -1500,7 +1500,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
 
         if (s_Item.briefcase) {
             const fr::CaseChoice s_Case =
-                fr::ChooseDeliveryCase(s_Item, m_BouquetsBags, s_Input.seed, s_Input.scene, s_Input.startCount);
+                fr::ChooseDeliveryCase(s_Item, m_CaseChances, s_Input.seed, s_Input.scene, s_Input.startCount);
             s_Planned.deliveryCase = s_Case.kind;
             LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
                   s_Item.name, fr::DeliveryCaseOf(s_Case.kind).name, s_Case.why);

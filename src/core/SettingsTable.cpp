@@ -111,13 +111,22 @@ const std::array kTable = {
         "picked up another one in the mission does it come back in your loadout). Freelancer tools are not lent: "
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.randomLoadout)},
-    SettingInfo {"random_loadout_bouquets_bags", G::Loadout, "Bouquets and bags",
-        "An item the loadout brings in a briefcase may come in a flower bouquet or a small leather bag instead, at "
-        "random, when it fits one (never a melee item). Off: always the briefcase.",
-        T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutBouquetsBags)},
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
-        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
+        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one. "
+        "The bouquet and leather bag chances only work with this off.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},
+    SettingInfo {"random_loadout_bouquet_chance", G::Loadout, "Bouquet chance",
+        "The percent chance that an item the loadout brings in a briefcase comes in a flower bouquet instead, when "
+        "it fits one (never a melee item). With the leather bag chance, the rest comes in the briefcase. If the two "
+        "add up to more than 100, the bag gets what's left after the bouquet.",
+        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBouquetChance),
+        "random_loadout_holsterable_only", "Off while Holsterable items only is on"},
+    SettingInfo {"random_loadout_bag_chance", G::Loadout, "Leather bag chance",
+        "The percent chance that an item the loadout brings in a briefcase comes in a small leather bag instead, "
+        "when it fits one (never a melee item). With the bouquet chance, the rest comes in the briefcase. If the two "
+        "add up to more than 100, the bag gets what's left after the bouquet.",
+        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBagChance),
+        "random_loadout_holsterable_only", "Off while Holsterable items only is on"},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "
         "one that pays most in that mission first), right after the lockpick. Off: it skips these, and random "

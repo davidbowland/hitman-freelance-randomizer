@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 
 namespace fr {
@@ -81,10 +82,18 @@ CaseFit JudgeSmallCaseFit(const LoadoutItem& item) {
     return {true, "fits a small container"};
 }
 
-CaseChoice ChooseDeliveryCase(const LoadoutItem& item, bool on, int32_t seed, std::string_view scene,
+CaseChances ClampCaseChances(CaseChances chances) {
+    const auto clamp = [](double chance) { return std::isnan(chance) ? 0.0 : std::clamp(chance, 0.0, 1.0); };
+    const double bouquet = clamp(chances.bouquet);
+    return {bouquet, std::min(clamp(chances.bag), 1.0 - bouquet)};
+}
+
+CaseChoice ChooseDeliveryCase(const LoadoutItem& item, CaseChances chances, int32_t seed, std::string_view scene,
                               int32_t startCount) {
-    if (!on)
-        return {DeliveryCase::Briefcase, "random_loadout_bouquets_bags off"};
+    const CaseChances odds = ClampCaseChances(chances);
+
+    if (odds.bouquet <= 0.0 && odds.bag <= 0.0)
+        return {DeliveryCase::Briefcase, "bouquet and bag chances 0"};
 
     const CaseFit fit = JudgeSmallCaseFit(item);
 
@@ -92,11 +101,12 @@ CaseChoice ChooseDeliveryCase(const LoadoutItem& item, bool on, int32_t seed, st
         return {DeliveryCase::Briefcase, "kept the briefcase: " + fit.why};
 
     const double roll = UniformFromHash(DialHash(seed, scene, "loadout_case", startCount));
-    const DeliveryCase kind = roll < 1.0 / 3   ? DeliveryCase::Briefcase
-                              : roll < 2.0 / 3 ? DeliveryCase::Bouquet
-                                               : DeliveryCase::LeatherBag;
+    const DeliveryCase kind = roll < odds.bouquet              ? DeliveryCase::Bouquet
+                              : roll < odds.bouquet + odds.bag ? DeliveryCase::LeatherBag
+                                                               : DeliveryCase::Briefcase;
     char text[96];
-    std::snprintf(text, sizeof(text), "roll %.3f: a third each for the briefcase, the bouquet and the bag", roll);
+    std::snprintf(text, sizeof(text), "roll %.3f: bouquet %.0f%%, bag %.0f%%, the rest the briefcase", roll,
+                  odds.bouquet * 100.0, odds.bag * 100.0);
     return {kind, text};
 }
 

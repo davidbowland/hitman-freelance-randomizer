@@ -115,8 +115,9 @@ public:
     void Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase, bool p_LockpickFirst, bool p_ObjectiveItems);
     bool On() const { return m_On; }
 
-    // random_loadout_bouquets_bags: a briefcase item may come in the Flower Bouquet or the Small Leather Bag.
-    void ConfigureBouquetsBags(bool p_On);
+    // random_loadout_bouquet_chance and random_loadout_bag_chance: the chances that a briefcase item comes in the
+    // Flower Bouquet or the Small Leather Bag (fractions; fr::ClampCaseChances).
+    void ConfigureCaseChances(fr::CaseChances p_Chances);
 
     // Init: reads the state file.
     void LoadState() noexcept;
@@ -535,10 +536,10 @@ private:
     ProRepository& m_Repo;
     bool m_On = false;
     double m_DelaySeconds = 1.0;
-    bool m_Briefcase = true;      // !random_loadout_holsterable_only
-    bool m_LockpickFirst = true;  // random_loadout_lockpick_first
-    bool m_ObjectiveItems = true; // random_loadout_objective_items
-    bool m_BouquetsBags = false;  // random_loadout_bouquets_bags
+    bool m_Briefcase = true;       // !random_loadout_holsterable_only
+    bool m_LockpickFirst = true;   // random_loadout_lockpick_first
+    bool m_ObjectiveItems = true;  // random_loadout_objective_items
+    fr::CaseChances m_CaseChances; // random_loadout_bouquet_chance, random_loadout_bag_chance
 
     // Guards everything below (events, pins, the CreateItem detour and the game thread).
     std::recursive_mutex m_Mutex;
