@@ -71,6 +71,7 @@
 
 #include "PeImage.h"
 #include "../core/BlendStart.h"
+#include "DeliveryCaseSwap.h"
 #include "Entitlements.h"
 #include "ItemGrants.h"
 #include "Loadout.h"
@@ -113,6 +114,9 @@ public:
     // At config load.
     void Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase, bool p_LockpickFirst, bool p_ObjectiveItems);
     bool On() const { return m_On; }
+
+    // random_loadout_bouquets_bags: a briefcase item may come in the Flower Bouquet or the Small Leather Bag.
+    void ConfigureBouquetsBags(bool p_On);
 
     // Init: reads the state file.
     void LoadState() noexcept;
@@ -253,6 +257,7 @@ private:
         fr::LoadoutSource source = fr::LoadoutSource::Persistent;
         bool briefcase = false;
         bool pocket = false; // a large holsterable item: the game's pocket call (fr::IsPocketDeliveryItem)
+        fr::DeliveryCase deliveryCase = fr::DeliveryCase::Briefcase; // a briefcase item's container (DeliveryCase.h)
         std::string why;
         std::string skipNote;            // why it was not requested ("47 already carries it", ...)
         bool requested = false;          // CreateItem called without a fault
@@ -399,6 +404,9 @@ private:
         bool itemHandled = false;
         bool briefcaseHandled = false;
         std::string lastProgress; // last logged BriefcaseProgressText
+        bool caseDecided = false; // the container was settled before SetItem (swapped or the briefcase kept)
+        double caseWait = 0;      // game time waited for the container's resource
+        bool caseSeen = false;    // the spawned container's item was logged
     };
 
     // One pocket item (fr::IsPocketDeliveryItem), this scene.
@@ -466,6 +474,10 @@ private:
     void BriefcaseTick(double p_Seconds);
     void BriefcaseUndo(double p_Seconds);
     void BriefcaseFinish(const char* p_Why);
+    // Before SetItem: the planned container swapped in, or the briefcase kept. False while its resource loads.
+    bool BriefcaseCase(Planned& p_Planned, double p_Seconds);
+    // After SetItem: the spawned container's item logged, the spawner's key written back.
+    void BriefcaseCaseAfter();
     void OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef& p_Data);
     // "Hero Holding Suitcase": its m_bValue located once it is found (logged), for BlendBriefcase.
     void LocateSuitcaseValue(const char* p_Stage);
@@ -526,6 +538,7 @@ private:
     bool m_Briefcase = true;      // !random_loadout_holsterable_only
     bool m_LockpickFirst = true;  // random_loadout_lockpick_first
     bool m_ObjectiveItems = true; // random_loadout_objective_items
+    bool m_BouquetsBags = false;  // random_loadout_bouquets_bags
 
     // Guards everything below (events, pins, the CreateItem detour and the game thread).
     std::recursive_mutex m_Mutex;
@@ -596,6 +609,7 @@ private:
     double m_HandsWatch = 0;              // game time left to report delivered items in 47's hands
     std::optional<fr::Guid> m_HandsItem;  // the delivered item last reported in 47's hands
     std::array<ZEntityType**, kFlowCount> m_FlowEntities {};
+    DeliveryCaseSwap m_Case; // the "Briefcase" spawner's key for a bouquet or bag delivery
     // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
     // (false), and its m_bValue's address once located (0: not there; m_SuitcaseValueWhy says why).
     std::optional<bool> m_SuitcasePin;

@@ -111,6 +111,10 @@ const std::array kTable = {
         "picked up another one in the mission does it come back in your loadout). Freelancer tools are not lent: "
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.randomLoadout)},
+    SettingInfo {"random_loadout_bouquets_bags", G::Loadout, "Bouquets and bags",
+        "An item the loadout brings in a briefcase may come in a flower bouquet or a small leather bag instead, at "
+        "random, when it fits one (never a melee item). Off: always the briefcase.",
+        T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutBouquetsBags)},
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
         "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},

@@ -998,6 +998,11 @@ void RandomLoadout::Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase
     m_ObjectiveItems = p_ObjectiveItems;
 }
 
+void RandomLoadout::ConfigureBouquetsBags(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_BouquetsBags = p_On;
+}
+
 std::filesystem::path RandomLoadout::StatePath() const {
     const std::filesystem::path s_Directory = ModDirectory();
     return s_Directory.empty() ? s_Directory : s_Directory / kStateFileName;
@@ -1146,6 +1151,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
               "loadout briefcase: a new scene loads while the item was still awaited from the world inventory; a late "
               "item is ignored");
     m_Job = BriefcaseJob {};
+    m_Case.Forget();
     m_Hold = BlendHold {};
     m_GrantListOn.store(false, std::memory_order_release);
     m_Grant = LockpickGrant {};
@@ -1491,6 +1497,15 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_Planned.briefcase = s_Item.briefcase;
         s_Planned.pocket = fr::IsPocketDeliveryItem(s_Item);
         s_Planned.why = s_Pick.why;
+
+        if (s_Item.briefcase) {
+            const fr::CaseChoice s_Case =
+                fr::ChooseDeliveryCase(s_Item, m_BouquetsBags, s_Input.seed, s_Input.scene, s_Input.startCount);
+            s_Planned.deliveryCase = s_Case.kind;
+            LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
+                  s_Item.name, fr::DeliveryCaseOf(s_Case.kind).name, s_Case.why);
+            m_Case.Hold(s_Case.kind);
+        }
         m_Pickup.Exclude(s_Planned.id); // its delivery raises ItemPickedUp too
         m_Plan.push_back(std::move(s_Planned));
     }
@@ -1734,6 +1749,7 @@ void RandomLoadout::OnSceneClear() noexcept {
                                                          : "UNFINISHED at the scene clear",
                   fr::BriefcaseProgressText(m_Job.progress), fmt::ptr(m_Job.briefcase), fmt::ptr(m_Job.item));
         m_Job = BriefcaseJob {};
+        m_Case.Forget();
 
         if (m_Hold.plan && *m_Hold.plan < m_Plan.size()) {
             Planned& s_Held = m_Plan[*m_Hold.plan];
@@ -5606,7 +5622,11 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
         return;
     }
 
-    // Watch: hand the item to the game's purchase path once.
+    // Watch: the container first (a bouquet or bag swapped into the spawner's key, or the briefcase kept).
+    if (!m_Job.caseDecided && !BriefcaseCase(s_Planned, p_Seconds))
+        return;
+
+    // Then hand the item to the game's purchase path once.
     if (!s_Progress.setItemSent) {
         ItemSignal s_Signal {m_FlowEntities[kFlowPurchased], fr::kPinSetItem, m_ItemRefType, m_Job.item, false, {}};
         const DWORD s_Code = SafeSignalItem(&s_Signal);
@@ -5618,11 +5638,14 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
                               : fmt::format("NOT sent: {}", s_Signal.why));
 
         if (!s_Progress.setItemSent) {
+            m_Case.Restore("SetItem not sent");
             m_Job.verdict = fr::BriefcaseVerdict::Failed;
             m_Job.step = BriefcaseJob::Step::Undo;
             return;
         }
     }
+
+    BriefcaseCaseAfter();
 
     // The item's owner (47 before the place: loose).
     ItemOut s_Info {};
@@ -5813,6 +5836,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
 
 void RandomLoadout::BriefcaseFinish(const char* p_Why) {
     m_Job.step = BriefcaseJob::Step::Done;
+    m_Case.Restore(p_Why);
     const Planned& s_Planned = m_Plan[m_Job.plan];
     LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": {} ({}): {}; briefcase {}, item {}; {}",
           fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BriefcaseVerdictName(m_Job.verdict), p_Why,
@@ -5820,6 +5844,79 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
           s_Planned.removeQueued || s_Planned.removed
               ? fmt::format("removed from the {}", fr::LoadoutSourceName(s_Planned.source))
               : fmt::format("stays on the {}", fr::LoadoutSourceName(s_Planned.source)));
+}
+
+// The planned container: a bouquet or bag is swapped into the "Briefcase" spawner's key once its resource is
+// loaded (waited for up to kCaseWaitSeconds), and the delivery then needs an owner read to count as placed; when
+// that cannot be done, the briefcase stays.
+bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
+    constexpr double kCaseWaitSeconds = 5.0;
+    const fr::DeliveryCase s_Kind = p_Planned.deliveryCase;
+
+    if (s_Kind == fr::DeliveryCase::Briefcase) {
+        m_Job.caseDecided = true;
+        return true;
+    }
+
+    const std::string_view s_Name = fr::DeliveryCaseOf(s_Kind).name;
+    std::string s_Why;
+
+    if (!m_Case.Ready(s_Kind, &s_Why)) {
+        m_Job.caseWait += p_Seconds;
+
+        if (m_Job.caseWait < kCaseWaitSeconds)
+            return false;
+
+        LogTo(fr::LogTopic::Loadout,
+              "loadout case: {} \"{}\": the {} is not loaded after {:.0f} s ({}); the ICA "
+              "Briefcase instead",
+              fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, kCaseWaitSeconds, s_Why);
+        p_Planned.deliveryCase = fr::DeliveryCase::Briefcase;
+        m_Job.caseDecided = true;
+        return true;
+    }
+
+    m_Job.caseDecided = true;
+
+    if (!m_Case.Swap(m_FlowEntities[kFlowBriefcase], s_Kind, &s_Why)) {
+        LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\": the {} not swapped in ({}); the ICA Briefcase instead",
+              fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why);
+        p_Planned.deliveryCase = fr::DeliveryCase::Briefcase;
+        return true;
+    }
+
+    m_Job.progress.ownerProofNeeded = true;
+    LogTo(fr::LogTopic::Loadout,
+          "loadout case: {} \"{}\": the \"Briefcase\" spawner will spawn the {} ({} after {:.1f} s); only an owner "
+          "read proves the place",
+          fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why, m_Job.caseWait);
+    return true;
+}
+
+// Once the game spawned the container: which item it is (the probe that the swap took), and the key written back.
+// Also written back when the delivery ends without a container.
+void RandomLoadout::BriefcaseCaseAfter() {
+    if (m_Job.briefcase && !m_Job.caseSeen) {
+        m_Job.caseSeen = true;
+        ItemOut s_Info {};
+        const DWORD s_Code = SafeItem(m_Job.briefcase, &s_Info);
+        fr::Guid s_Id {};
+        if (!s_Code && s_Info.hasId)
+            std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+        const fr::DeliveryCaseInfo& s_Asked = fr::DeliveryCaseOf(
+            m_Job.plan < m_Plan.size() ? m_Plan[m_Job.plan].deliveryCase : fr::DeliveryCase::Briefcase);
+        LogTo(fr::LogTopic::Loadout, "loadout case: the game spawned {} {} for the delivery (asked for the {}: {})",
+              fmt::ptr(m_Job.briefcase),
+              s_Code         ? FaultText(s_Code)
+              : s_Info.hasId ? fmt::format("{} \"{}\"", fr::FormatGuid(s_Id), NameOf(s_Id))
+                             : std::string("(no item config)"),
+              s_Asked.name,
+              !s_Code && s_Info.hasId && fr::FormatGuid(s_Id) == s_Asked.id ? "as asked" : "NOT as asked");
+    }
+
+    if (m_Case.Swapped() && (m_Job.progress.briefcaseSpawned || m_Job.verdict != fr::BriefcaseVerdict::Pending ||
+                             m_Job.progress.seconds >= fr::kBriefcaseTimeoutSeconds))
+        m_Case.Restore(m_Job.progress.briefcaseSpawned ? "the container spawned" : "no container spawned");
 }
 
 // An output pin of an entity on the briefcase path (or the packed items' path).

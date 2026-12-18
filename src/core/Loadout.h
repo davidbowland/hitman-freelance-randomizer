@@ -392,6 +392,10 @@ struct BriefcaseProgress {
     std::optional<bool> ownerIsStorage;   // ... is a ZItemStorageEntity (a container's storage; empty: not read)
     double seconds = 0;                   // game time since the request
     double secondsSincePlace = 0;         // game time since placeSent
+    // Only an owner read proves the place (ownerIsBriefcase, or ownerIsStorage once the container was spawned and
+    // set): no verdict from the settle time alone. Set for a container other than the ICA Briefcase
+    // (DeliveryCase.h), whose instant place has never been seen to work.
+    bool ownerProofNeeded = false;
 };
 
 enum class BriefcaseVerdict : uint8_t {
@@ -412,7 +416,7 @@ inline constexpr double kBriefcaseTimeoutSeconds = 20.0;
 // (ZItemStorageEntity: the briefcase holds its items there) once a briefcase
 // was spawned and its container set, or the place was
 // sent, the briefcase was spawned and the settle time passed without a loose
-// pickup; Failed after the timeout; else Pending.
+// pickup (never with ownerProofNeeded); Failed after the timeout; else Pending.
 BriefcaseVerdict JudgeBriefcase(const BriefcaseProgress& progress, double settleSeconds = kBriefcaseSettleSeconds,
                                 double timeoutSeconds = kBriefcaseTimeoutSeconds);
 const char* BriefcaseVerdictName(BriefcaseVerdict verdict);
