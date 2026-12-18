@@ -48,7 +48,7 @@ void ReportHeading(const char* p_Name) {
     ImGui::SeparatorText(p_Name);
 }
 
-// The 1 px #808080 edge on the framed controls drawn between these (AC-073).
+// The 1 px #808080 edge on the framed controls drawn between these.
 void PushFieldBorder() {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, kFieldBorderColor);
@@ -217,7 +217,7 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
             WrappedTextAvail(s_Row.span, &kSecondaryColor);
         }
 
-        // Outside the disabled block too, so the reason keeps its full color (AC-078).
+        // Outside the disabled block too, so the reason keeps its full color.
         if (!s_Row.availability.available) {
             ImGui::Indent(s_LabelIndent);
             WrappedTextAvail(s_Row.availability.reason, &kSecondaryColor);

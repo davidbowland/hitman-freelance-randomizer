@@ -197,11 +197,11 @@ std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf);
 
 // --- report.txt ---
 
-// What the report says about the game and the mod, gathered by the caller (AC-009).
+// What the report says about the game and the mod, gathered by the caller.
 struct ReportContext {
     std::string modVersion; // "1.4.2"
     std::string sdkVersion; // ZHMModSDK's
-    std::string platform;   // "Windows", or "Linux/Proton (Wine 9.0)"
+    std::string platform;   // "Windows", or "Linux (Proton, Wine 9.0)"
     std::string map;        // the current or last map, as WhereText gives it; empty when unknown
     bool freelancerMission = false;
     LocalTime localTime {};   // when the report was made

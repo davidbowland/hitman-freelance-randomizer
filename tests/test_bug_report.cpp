@@ -77,7 +77,7 @@ fr::ReportContext Context() {
     fr::ReportContext s_Context;
     s_Context.modVersion = "1.4.2";
     s_Context.sdkVersion = "4.2.1";
-    s_Context.platform = "Linux/Proton (Wine 9.0)";
+    s_Context.platform = "Linux (Proton, Wine 9.0)";
     s_Context.map = "Miami";
     s_Context.freelancerMission = true;
     s_Context.localTime = T("2026-12-18 21:45:12.000");
@@ -89,7 +89,7 @@ fr::ReportContext Context() {
 
 } // namespace
 
-// --- Log lines (AC-003, AC-005) ---
+// --- Log lines ---
 
 TEST_CASE("bug report: a log line's stamp is read as its local time") {
     const auto s_Time = fr::LogLineTime("[2026-12-18 21:35:07.250] text");
@@ -122,7 +122,7 @@ TEST_CASE("bug report: mission markers are recognized as written") {
     CHECK_FALSE(fr::IsMissionEnd("[2026-12-18 21:31:00.000] the mission ended"));
 }
 
-// --- Ranges (AC-077, AC-078) ---
+// --- Ranges ---
 
 TEST_CASE("bug report: the six ranges are listed in order with their labels") {
     std::vector<std::string_view> s_Labels;
@@ -221,7 +221,7 @@ TEST_CASE("bug report: a span reads midnight and noon as 12") {
     CHECK(fr::Span(ReportRange::LastHour, s_Logs, T("2026-12-18 00:30:00.000")) == "Dec 17, 11:30 PM \xE2\x80\x93 now");
 }
 
-// --- Slices (AC-003, AC-006, AC-079) ---
+// --- Slices ---
 
 TEST_CASE("bug report: last 10 minutes holds the window's lines and the session header, nothing else") {
     const std::string s_Current = CurrentLog();
@@ -594,7 +594,7 @@ TEST_CASE("bug report: where the player is reads as the map's name") {
     CHECK(fr::FormFieldsFor(s_Context, "x", ReportRange::Last10Min, "").where == "Mumbai: Freelancer mission (mild)");
 }
 
-// --- Redaction (AC-031) ---
+// --- Redaction ---
 
 TEST_CASE("bug report: user names in home folder paths become <user>") {
     CHECK(fr::Redact("loaded C:\\Users\\Alice\\AppData\\x.dll ok", "") ==
@@ -667,7 +667,7 @@ TEST_CASE("bug report: redaction keeps the rest of each line") {
               L("2026-12-18 21:00:01.000", "read C:\\Users\\<user>\\x.ini"));
 }
 
-// --- report.txt (AC-009, AC-063) ---
+// --- report.txt ---
 
 TEST_CASE("bug report: report text says no description was given when it is empty") {
     const std::string s_Text = fr::ReportText(Context(), "  \n\t ", ReportRange::Last10Min, "9:35 PM - now");
@@ -681,7 +681,7 @@ TEST_CASE("bug report: report text carries the context") {
     CHECK(Has(s_Text, "What happened:\nThe target never spawned.\n"));
     CHECK(Has(s_Text, "Freelancer Randomizer: 1.4.2\n"));
     CHECK(Has(s_Text, "ZHMModSDK: 4.2.1\n"));
-    CHECK(Has(s_Text, "Platform: Linux/Proton (Wine 9.0)\n"));
+    CHECK(Has(s_Text, "Platform: Linux (Proton, Wine 9.0)\n"));
     CHECK(Has(s_Text, "Map: Miami\n"));
     CHECK(Has(s_Text, "Freelancer mission: yes\n"));
     CHECK(Has(s_Text, "Local time: 2026-12-18 21:45:12 UTC-05:00\n"));
@@ -722,7 +722,7 @@ TEST_CASE("bug report: enabled mods are mods.ini's sections without the SDK and 
     CHECK(fr::EnabledMods("").empty());
 }
 
-// --- The GitHub bug form (AC-062) ---
+// --- The GitHub bug form ---
 
 TEST_CASE("bug report: the form link prefills the fields, percent-encoded") {
     fr::GitHubFormFields s_Fields;
@@ -765,7 +765,7 @@ TEST_CASE("bug report: a description too long for the link is left out of it") {
     CHECK(Has(s_Url, "&when=Last%20hour"));
     CHECK(Has(s_Url, "&other-mods=FreeCam"));
 
-    // Just under the cap: kept.
+    // Short enough for the link: kept.
     s_Fields.whatHappened = std::string(1000, 'a');
     CHECK(Has(fr::GitHubFormUrl(s_Fields), "what-happened=aaaa"));
 }
@@ -787,7 +787,7 @@ TEST_CASE("bug report: other mods are cut short when the link is still too long"
         CHECK(static_cast<unsigned char>(s_Char) < 0x80);
 }
 
-// --- The zip (AC-060, AC-076) ---
+// --- The zip ---
 
 TEST_CASE("bug report: the zip is named for its local time, with a number when the name is taken") {
     const fr::LocalTime s_Time = T("2026-12-08 09:05:07.900");
@@ -846,7 +846,7 @@ TEST_CASE("bug report: the zip leaves out the previous log when there is none") 
     CHECK(Lines(s_Entries[1].second).front() == "=== Focus: Last 10 minutes, 9:35 PM \xE2\x80\x93 now ===");
 }
 
-// --- The Create button (AC-064, AC-065, AC-075, AC-076) ---
+// --- The Create button ---
 
 TEST_CASE("bug report: a second create while one is running does nothing") {
     fr::BundleState s_State;
@@ -957,7 +957,7 @@ TEST_CASE("bug report: each failure says why and what to do") {
           "Free up space on the disk, then try again. No partial file was left behind.");
 }
 
-// --- Steam Deck sizes (AC-072) ---
+// --- Steam Deck sizes ---
 
 TEST_CASE("bug report: at Deck height and below, rows are at least 44 px tall and 8 px apart") {
     for (const float s_Height : {800.0f, 720.0f, 600.0f, 400.0f, 1.0f}) {

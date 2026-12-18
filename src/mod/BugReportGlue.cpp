@@ -52,8 +52,7 @@ private:
 };
 
 struct FileRead {
-    bool found = false; // the file exists
-    bool ok = false;    // and was read whole
+    bool ok = false; // the file was read whole
     std::string bytes;
 };
 
@@ -65,13 +64,9 @@ FileRead ReadSharedFile(const std::filesystem::path& p_Path) {
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                         FILE_ATTRIBUTE_NORMAL, nullptr));
 
-    if (!s_File) {
-        const DWORD s_Error = GetLastError();
-        s_Read.found = s_Error != ERROR_FILE_NOT_FOUND && s_Error != ERROR_PATH_NOT_FOUND;
+    if (!s_File)
         return s_Read;
-    }
 
-    s_Read.found = true;
     LARGE_INTEGER s_Size {};
 
     if (!GetFileSizeEx(s_File.get(), &s_Size) || s_Size.QuadPart < 0 ||
