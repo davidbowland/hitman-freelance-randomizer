@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <span>
 
 namespace fr {
@@ -205,43 +206,46 @@ std::string SpanText(LocalTime p_Start, std::optional<LocalTime> p_End, LocalTim
 
 // --- A parsed log ---
 
-struct Mission {
-    size_t begin = 0;   // the start marker's line
-    size_t end = 0;     // one past the mission's last line
-    bool ended = false; // it has an end marker
-};
+// The line's text after its stamp, given whether it has one.
+std::string_view TextAfterStamp(std::string_view p_Line, bool p_Stamped) {
+    if (!p_Stamped)
+        return p_Line;
 
-struct ParsedLog {
-    std::vector<std::string_view> lines;
-    // Each line's stamp, or the stamp of the stamped line before it; empty before the first stamp.
-    std::vector<std::optional<LocalTime>> times;
-    std::vector<Mission> missions;
-};
+    p_Line.remove_prefix(kStampChars);
+
+    if (!p_Line.empty() && p_Line.front() == ' ')
+        p_Line.remove_prefix(1);
+
+    return p_Line;
+}
 
 ParsedLog ParseLog(std::string_view p_Text) {
     ParsedLog s_Log;
+    s_Log.text = p_Text;
     s_Log.lines = SplitLines(p_Text);
-    s_Log.times.reserve(s_Log.lines.size());
-    std::optional<LocalTime> s_Last;
-
-    for (const std::string_view s_Line : s_Log.lines) {
-        if (const auto s_Time = LogLineTime(s_Line))
-            s_Last = s_Time;
-
-        s_Log.times.push_back(s_Last);
-    }
+    s_Log.stamps.reserve(s_Log.lines.size());
 
     for (size_t s_Index = 0; s_Index < s_Log.lines.size(); ++s_Index) {
         const std::string_view s_Line = s_Log.lines[s_Index];
+        const std::optional<LocalTime> s_Stamp = LogLineTime(s_Line);
+        s_Log.stamps.push_back(s_Stamp);
 
-        if (ParseMissionStart(s_Line)) {
+        if (s_Stamp)
+            s_Log.stamped.push_back(s_Index);
+
+        const std::string_view s_Text = TextAfterStamp(s_Line, s_Stamp.has_value());
+
+        if (s_Text.starts_with(kConfigPrefix)) {
+            s_Log.configLines.push_back(s_Index);
+        }
+        else if (s_Text.starts_with(kStartMarker)) {
             // A start without an end before it: the earlier mission stops where this one starts.
             if (!s_Log.missions.empty() && s_Log.missions.back().end == 0)
                 s_Log.missions.back().end = s_Index;
 
             s_Log.missions.push_back({s_Index, 0, false});
         }
-        else if (IsMissionEnd(s_Line) && !s_Log.missions.empty() && s_Log.missions.back().end == 0) {
+        else if (s_Text == kEndMarker && !s_Log.missions.empty() && s_Log.missions.back().end == 0) {
             s_Log.missions.back().end = s_Index + 1;
             s_Log.missions.back().ended = true;
         }
@@ -253,54 +257,43 @@ ParsedLog ParseLog(std::string_view p_Text) {
     return s_Log;
 }
 
-bool HasPrevious(const ReportLogs& p_Logs) {
-    return p_Logs.previous && !p_Logs.previous->empty();
-}
-
 // The mission a range covers, and the log it is in.
 struct MissionPick {
     const ParsedLog* log = nullptr;
-    Mission mission;
+    ParsedLog::Mission mission;
     bool running = false; // this launch's newest, with no end marker yet
 };
 
-std::optional<MissionPick> PickMission(ReportRange p_Range, const ParsedLog& p_Current,
-                                       const std::optional<ParsedLog>& p_Previous) {
-    const std::vector<Mission>& s_Missions = p_Current.missions;
+// This mission: this launch's newest. Previous mission: the newest before it, which is in the previous log when
+// this launch has logged fewer than two.
+std::optional<MissionPick> PickMission(ReportRange p_Range, const ParsedLogs& p_Logs) {
+    const std::vector<ParsedLog::Mission>& s_Missions = p_Logs.current.missions;
 
-    if (s_Missions.empty())
-        return std::nullopt;
+    if (p_Range == ReportRange::ThisMission) {
+        if (s_Missions.empty())
+            return std::nullopt;
 
-    if (p_Range == ReportRange::ThisMission)
-        return MissionPick {&p_Current, s_Missions.back(), !s_Missions.back().ended};
+        return MissionPick {&p_Logs.current, s_Missions.back(), !s_Missions.back().ended};
+    }
 
     if (s_Missions.size() >= 2)
-        return MissionPick {&p_Current, s_Missions[s_Missions.size() - 2], false};
+        return MissionPick {&p_Logs.current, s_Missions[s_Missions.size() - 2], false};
 
-    if (p_Previous && !p_Previous->missions.empty())
-        return MissionPick {&*p_Previous, p_Previous->missions.back(), false};
+    if (p_Logs.previous && !p_Logs.previous->missions.empty())
+        return MissionPick {&*p_Logs.previous, p_Logs.previous->missions.back(), false};
 
     return std::nullopt;
 }
 
 // The first and last stamps of lines [p_Begin, p_End).
 std::optional<std::pair<LocalTime, LocalTime>> StampRange(const ParsedLog& p_Log, size_t p_Begin, size_t p_End) {
-    std::optional<LocalTime> s_First;
-    std::optional<LocalTime> s_Last;
+    const auto s_First = std::lower_bound(p_Log.stamped.begin(), p_Log.stamped.end(), p_Begin);
+    const auto s_End = std::lower_bound(s_First, p_Log.stamped.end(), p_End);
 
-    for (size_t s_Index = p_Begin; s_Index < p_End && s_Index < p_Log.lines.size(); ++s_Index) {
-        if (const auto s_Time = LogLineTime(p_Log.lines[s_Index])) {
-            if (!s_First)
-                s_First = s_Time;
-
-            s_Last = s_Time;
-        }
-    }
-
-    if (!s_First)
+    if (s_First == s_End)
         return std::nullopt;
 
-    return std::pair {*s_First, *s_Last};
+    return std::pair {*p_Log.stamps[*s_First], *p_Log.stamps[*std::prev(s_End)]};
 }
 
 // The lines marked in p_Include, in order, plus the log's session header when the slice doesn't start the log.
@@ -314,15 +307,19 @@ std::string Assemble(const ParsedLog& p_Log, std::vector<bool> p_Include) {
     if (s_First > 0 && s_Count > 0) {
         p_Include[0] = true;
 
-        // The newest config block at or before the slice's first line: the settings in effect when it starts.
+        // The newest config block at or before the slice's first line (after the version line): the settings in
+        // effect when it starts.
         std::optional<LocalTime> s_Later;
         bool s_InBlock = false;
 
-        for (size_t s_Index = std::min(s_First + 1, s_Count); s_Index-- > 1;) {
-            if (!LogLineText(p_Log.lines[s_Index]).starts_with(kConfigPrefix))
-                continue;
+        for (auto s_At = std::upper_bound(p_Log.configLines.begin(), p_Log.configLines.end(), s_First);
+             s_At != p_Log.configLines.begin();) {
+            const size_t s_Index = *--s_At;
 
-            const std::optional<LocalTime> s_Time = LogLineTime(p_Log.lines[s_Index]);
+            if (s_Index == 0)
+                break;
+
+            const std::optional<LocalTime> s_Time = p_Log.stamps[s_Index];
 
             if (s_InBlock && (!s_Time || !s_Later || *s_Later - *s_Time > kConfigBlockGap))
                 break;
@@ -371,7 +368,10 @@ std::string RedactName(std::string_view p_Text, std::string_view p_Name) {
     size_t s_At = 0;
 
     while (s_At < p_Text.size()) {
-        const bool s_Starts = (s_At == 0 || !IsWordByte(p_Text[s_At - 1])) && HasNoCaseAt(p_Text, s_At, p_Name);
+        // A letter right after a backslash is a JSON escape ("\\nbobby"), not part of the word.
+        const bool s_Boundary = s_At == 0 || !IsWordByte(p_Text[s_At - 1]) ||
+                                (s_At >= 2 && p_Text[s_At - 2] == '\\' && IsAlpha(p_Text[s_At - 1]));
+        const bool s_Starts = s_Boundary && HasNoCaseAt(p_Text, s_At, p_Name);
         const size_t s_After = s_At + p_Name.size();
 
         if (s_Starts && (s_After == p_Text.size() || !IsWordByte(p_Text[s_After]))) {
@@ -386,10 +386,11 @@ std::string RedactName(std::string_view p_Text, std::string_view p_Name) {
     return s_Out;
 }
 
-// A character that ends a user name in a path: a slash, or one Windows doesn't allow in a name.
+// A character that ends a user name in a path: a slash, a control character, or one a Windows folder name can't
+// hold. An apostrophe can be in a name ("Dan O'Neil"); a double quote can't, and ends the JSON string a path is in.
 bool EndsName(char p_Char) {
-    return IsSlash(p_Char) || p_Char == '"' || p_Char == '\'' || p_Char == '<' || p_Char == '>' || p_Char == '|' ||
-           p_Char == '?' || p_Char == '*' || p_Char == ':' || static_cast<unsigned char>(p_Char) < 0x20;
+    return IsSlash(p_Char) || p_Char == '"' || p_Char == '<' || p_Char == '>' || p_Char == '|' || p_Char == '?' ||
+           p_Char == '*' || p_Char == ':' || static_cast<unsigned char>(p_Char) < 0x20;
 }
 
 // A character a folder name can end in, so a slash after it is not a path's root.
@@ -511,18 +512,34 @@ std::string RedactAccountIds(std::string_view p_Text) {
                 if (const std::optional<bool> s_Escaped = s_Quote()) {
                     const size_t s_Value = s_Cursor;
                     size_t s_ValueEnd = s_Value;
+                    bool s_Closed = false;
 
-                    // An escaped value ends at \", a plain one at a quote that isn't escaped.
-                    while (s_ValueEnd < p_Text.size()) {
-                        if (*s_Escaped ? (p_Text[s_ValueEnd] == '\\' && s_ValueEnd + 1 < p_Text.size() &&
-                                          p_Text[s_ValueEnd + 1] == '"')
-                                       : (p_Text[s_ValueEnd] == '"' && p_Text[s_ValueEnd - 1] != '\\'))
+                    // A plain value ends at a quote; a backslash escapes the character after it. An escaped value
+                    // (inside a JSON string) ends at \"; its own escapes are doubled, so a backslash takes the
+                    // character after it along. A value still open at the end of its line is not one.
+                    while (s_ValueEnd < p_Text.size() && p_Text[s_ValueEnd] != '\n' && p_Text[s_ValueEnd] != '\r') {
+                        if (p_Text[s_ValueEnd] == '\\') {
+                            if (*s_Escaped && s_ValueEnd + 1 < p_Text.size() && p_Text[s_ValueEnd + 1] == '"') {
+                                s_Closed = true;
+                                break;
+                            }
+
+                            // Never past the end of the line.
+                            const bool s_LineEnds = s_ValueEnd + 1 < p_Text.size() &&
+                                                    (p_Text[s_ValueEnd + 1] == '\n' || p_Text[s_ValueEnd + 1] == '\r');
+                            s_ValueEnd += s_LineEnds ? 1 : 2;
+                            continue;
+                        }
+
+                        if (!*s_Escaped && p_Text[s_ValueEnd] == '"') {
+                            s_Closed = true;
                             break;
+                        }
 
                         ++s_ValueEnd;
                     }
 
-                    if (s_ValueEnd < p_Text.size()) {
+                    if (s_Closed) {
                         s_Out.append(p_Text.substr(s_Copied, s_Value - s_Copied));
                         s_Out += "<redacted>";
                         s_Copied = s_ValueEnd;
@@ -666,15 +683,7 @@ std::optional<LocalTime> LogLineTime(std::string_view p_Line) {
 }
 
 std::string_view LogLineText(std::string_view p_Line) {
-    if (!LogLineTime(p_Line))
-        return p_Line;
-
-    p_Line.remove_prefix(kStampChars);
-
-    if (!p_Line.empty() && p_Line.front() == ' ')
-        p_Line.remove_prefix(1);
-
-    return p_Line;
+    return TextAfterStamp(p_Line, LogLineTime(p_Line).has_value());
 }
 
 std::string MissionStartLine(std::string_view p_Map) {
@@ -713,7 +722,16 @@ std::string_view Label(ReportRange p_Range) {
     return "";
 }
 
-RangeAvailability Availability(ReportRange p_Range, const ReportLogs& p_Logs) {
+ParsedLogs Parse(const ReportLogs& p_Logs) {
+    ParsedLogs s_Parsed {ParseLog(p_Logs.current), std::nullopt};
+
+    if (p_Logs.previous && !p_Logs.previous->empty())
+        s_Parsed.previous = ParseLog(*p_Logs.previous);
+
+    return s_Parsed;
+}
+
+RangeAvailability Availability(ReportRange p_Range, const ParsedLogs& p_Logs) {
     static constexpr std::string_view s_NoMission = "Unavailable: play a mission first";
     static constexpr std::string_view s_OneMission = "Unavailable: the mod has logged only one mission";
     static constexpr std::string_view s_NoPrevious = "Unavailable: the mod has no logs from an earlier launch";
@@ -721,52 +739,52 @@ RangeAvailability Availability(ReportRange p_Range, const ReportLogs& p_Logs) {
     switch (p_Range) {
         case ReportRange::ThisMission:
         case ReportRange::PreviousMission: {
-            const size_t s_Current = ParseLog(p_Logs.current).missions.size();
+            if (PickMission(p_Range, p_Logs))
+                return {};
 
-            if (s_Current == 0)
-                return {false, s_NoMission};
-
-            if (p_Range == ReportRange::PreviousMission && s_Current == 1 &&
-                (!HasPrevious(p_Logs) || ParseLog(*p_Logs.previous).missions.empty()))
-                return {false, s_OneMission};
-
-            return {};
+            // Previous mission can't be picked: either no log has a mission, or the only one is This mission.
+            const bool s_Any =
+                !p_Logs.current.missions.empty() || (p_Logs.previous && !p_Logs.previous->missions.empty());
+            return {false, p_Range == ReportRange::PreviousMission && s_Any ? s_OneMission : s_NoMission};
         }
         case ReportRange::PreviousLaunch:
-            return HasPrevious(p_Logs) ? RangeAvailability {} : RangeAvailability {false, s_NoPrevious};
+            return p_Logs.previous ? RangeAvailability {} : RangeAvailability {false, s_NoPrevious};
         default: return {};
     }
 }
 
-ReportRange DefaultRange(const ReportLogs& p_Logs) {
+RangeAvailability Availability(ReportRange p_Range, const ReportLogs& p_Logs) {
+    return Availability(p_Range, Parse(p_Logs));
+}
+
+ReportRange DefaultRange(const ParsedLogs& p_Logs) {
     return Availability(ReportRange::ThisMission, p_Logs).available ? ReportRange::ThisMission : ReportRange::Last10Min;
 }
 
-std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now) {
+ReportRange DefaultRange(const ReportLogs& p_Logs) {
+    return DefaultRange(Parse(p_Logs));
+}
+
+std::string Span(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now) {
     if (!Availability(p_Range, p_Logs).available)
         return {};
 
     if (const auto s_Window = Window(p_Range))
         return SpanText(p_Now - *s_Window, std::nullopt, p_Now);
 
-    const ParsedLog s_Current = ParseLog(p_Logs.current);
+    const ParsedLog& s_Current = p_Logs.current;
 
     if (p_Range == ReportRange::ThisLaunch) {
         const auto s_Stamps = StampRange(s_Current, 0, s_Current.lines.size());
         return SpanText(s_Stamps ? s_Stamps->first : p_Now, std::nullopt, p_Now);
     }
 
-    std::optional<ParsedLog> s_Previous;
-
-    if (HasPrevious(p_Logs))
-        s_Previous = ParseLog(*p_Logs.previous);
-
     if (p_Range == ReportRange::PreviousLaunch) {
-        const auto s_Stamps = StampRange(*s_Previous, 0, s_Previous->lines.size());
+        const auto s_Stamps = StampRange(*p_Logs.previous, 0, p_Logs.previous->lines.size());
         return s_Stamps ? SpanText(s_Stamps->first, s_Stamps->second, p_Now) : std::string();
     }
 
-    const std::optional<MissionPick> s_Pick = PickMission(p_Range, s_Current, s_Previous);
+    const std::optional<MissionPick> s_Pick = PickMission(p_Range, p_Logs);
 
     if (!s_Pick)
         return {};
@@ -779,44 +797,59 @@ std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now)
     if (!s_Pick->running)
         return SpanText(s_Stamps->first, s_Stamps->second, p_Now);
 
-    const auto s_Minutes = std::max(std::chrono::floor<std::chrono::minutes>(p_Now - s_Stamps->first).count(),
-                                    std::chrono::minutes::rep {0});
-    return SpanText(s_Stamps->first, std::nullopt, p_Now) + " (" + std::to_string(s_Minutes) + " min)";
+    std::string s_Text = SpanText(s_Stamps->first, std::nullopt, p_Now);
+    // The start stamp and p_Now are both local wall-clock times with no UTC offset, so a mission running across a
+    // daylight saving change reads an hour long or short. The log records no offset to correct it with.
+    const auto s_Minutes = std::chrono::floor<std::chrono::minutes>(p_Now - s_Stamps->first).count();
+
+    if (s_Minutes >= 1)
+        s_Text += " (" + std::to_string(s_Minutes) + " min)";
+
+    return s_Text;
 }
 
-std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now) {
+std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now) {
+    return Span(p_Range, Parse(p_Logs), p_Now);
+}
+
+std::string SliceLog(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now) {
     if (!Availability(p_Range, p_Logs).available)
         return {};
 
+    const ParsedLog& s_Current = p_Logs.current;
+
     if (p_Range == ReportRange::ThisLaunch)
-        return AssembleRange(ParseLog(p_Logs.current), 0, std::string_view::npos);
+        return AssembleRange(s_Current, 0, std::string_view::npos);
 
     if (p_Range == ReportRange::PreviousLaunch)
-        return AssembleRange(ParseLog(*p_Logs.previous), 0, std::string_view::npos);
-
-    const ParsedLog s_Current = ParseLog(p_Logs.current);
+        return AssembleRange(*p_Logs.previous, 0, std::string_view::npos);
 
     if (const auto s_Window = Window(p_Range)) {
         const LocalTime s_From = p_Now - *s_Window;
         std::vector<bool> s_Include(s_Current.lines.size(), false);
+        // A line with no stamp goes with the stamped line before it.
+        std::optional<LocalTime> s_Time;
 
-        for (size_t s_Index = 0; s_Index < s_Include.size(); ++s_Index)
-            s_Include[s_Index] = s_Current.times[s_Index] && *s_Current.times[s_Index] >= s_From;
+        for (size_t s_Index = 0; s_Index < s_Include.size(); ++s_Index) {
+            if (s_Current.stamps[s_Index])
+                s_Time = s_Current.stamps[s_Index];
+
+            s_Include[s_Index] = s_Time && *s_Time >= s_From;
+        }
 
         return Assemble(s_Current, std::move(s_Include));
     }
 
-    std::optional<ParsedLog> s_Previous;
-
-    if (HasPrevious(p_Logs))
-        s_Previous = ParseLog(*p_Logs.previous);
-
-    const std::optional<MissionPick> s_Pick = PickMission(p_Range, s_Current, s_Previous);
+    const std::optional<MissionPick> s_Pick = PickMission(p_Range, p_Logs);
 
     if (!s_Pick)
         return {};
 
     return AssembleRange(*s_Pick->log, s_Pick->mission.begin, s_Pick->mission.end);
+}
+
+std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now) {
+    return SliceLog(p_Range, Parse(p_Logs), p_Now);
 }
 
 // --- Redaction ---
@@ -958,7 +991,7 @@ std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
 
 std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
                                                             std::string_view p_Description, ReportRange p_Range,
-                                                            const ReportLogs& p_Logs, LocalTime p_Now,
+                                                            const ParsedLogs& p_Logs, LocalTime p_Now,
                                                             std::string_view p_UsernameLeaf) {
     const std::string s_Span = Span(p_Range, p_Logs, p_Now);
     std::vector<std::pair<std::string, std::string>> s_Entries;
@@ -967,12 +1000,19 @@ std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext&
     s_Entries.emplace_back(
         "focus.log", Redact("=== Focus: " + RangeLine(p_Range, s_Span) + " ===\n" + SliceLog(p_Range, p_Logs, p_Now),
                             p_UsernameLeaf));
-    s_Entries.emplace_back("FreelancerRandomizer.log", Redact(p_Logs.current, p_UsernameLeaf));
+    s_Entries.emplace_back("FreelancerRandomizer.log", Redact(p_Logs.current.text, p_UsernameLeaf));
 
-    if (HasPrevious(p_Logs))
-        s_Entries.emplace_back("FreelancerRandomizer.prev.log", Redact(*p_Logs.previous, p_UsernameLeaf));
+    if (p_Logs.previous)
+        s_Entries.emplace_back("FreelancerRandomizer.prev.log", Redact(p_Logs.previous->text, p_UsernameLeaf));
 
     return s_Entries;
+}
+
+std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
+                                                            std::string_view p_Description, ReportRange p_Range,
+                                                            const ReportLogs& p_Logs, LocalTime p_Now,
+                                                            std::string_view p_UsernameLeaf) {
+    return ZipEntries(p_Context, p_Description, p_Range, Parse(p_Logs), p_Now, p_UsernameLeaf);
 }
 
 // --- The Create button ---

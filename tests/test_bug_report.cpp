@@ -345,6 +345,132 @@ TEST_CASE("bug report: a start marker with no end before the next one ends that 
     CHECK_FALSE(Has(s_This, "Paris"));
 }
 
+TEST_CASE("bug report: previous mission is the newest mission before this mission, in either log") {
+    const std::string s_None = L("2026-12-18 21:00:00.000", kVersionLine) + L("2026-12-18 21:10:00.000", "menu");
+    const std::string s_One = L("2026-12-18 21:00:00.000", kVersionLine) +
+                              StartLine("2026-12-18 21:31:00.000", "Miami") + L("2026-12-18 21:40:00.000", "miami");
+    const std::string s_Two = L("2026-12-18 21:00:00.000", kVersionLine) +
+                              StartLine("2026-12-18 21:10:00.000", "Paris") + EndLine("2026-12-18 21:20:00.000") +
+                              StartLine("2026-12-18 21:31:00.000", "Miami") + L("2026-12-18 21:40:00.000", "miami");
+    const std::string s_PrevNone = L("2026-12-17 13:00:00.000", "old version") + L("2026-12-17 13:05:00.000", "menu");
+    const std::string s_PrevOne = L("2026-12-17 13:00:00.000", "old version") +
+                                  L("2026-12-17 13:00:00.100", "config: previous launch") +
+                                  StartLine("2026-12-17 15:00:00.000", "Sapienza") +
+                                  L("2026-12-17 15:30:00.000", "sapienza") + EndLine("2026-12-17 16:00:00.000");
+
+    SUBCASE("no mission in either log") {
+        for (const std::optional<std::string_view> s_Previous :
+             {std::optional<std::string_view>(), std::optional<std::string_view>(s_PrevNone)}) {
+            const fr::ParsedLogs s_Logs = fr::Parse({s_None, s_Previous});
+            CHECK(fr::Availability(ReportRange::ThisMission, s_Logs).reason == "Unavailable: play a mission first");
+            CHECK(fr::Availability(ReportRange::PreviousMission, s_Logs).reason == "Unavailable: play a mission first");
+            CHECK(fr::DefaultRange(s_Logs) == ReportRange::Last10Min);
+            CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow).empty());
+            CHECK(fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow).empty());
+        }
+    }
+
+    SUBCASE("none this launch: previous mission is the previous log's newest") {
+        const fr::ParsedLogs s_Logs = fr::Parse({s_None, s_PrevOne});
+        const auto s_This = fr::Availability(ReportRange::ThisMission, s_Logs);
+        CHECK_FALSE(s_This.available);
+        CHECK(s_This.reason == "Unavailable: play a mission first");
+        CHECK(fr::Availability(ReportRange::PreviousMission, s_Logs).available);
+        CHECK(fr::DefaultRange(s_Logs) == ReportRange::Last10Min);
+        CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "Dec 17, 3:00 PM \xE2\x80\x93 4:00 PM");
+        CHECK(Lines(fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow)) ==
+              std::vector<std::string_view> {
+                  "[2026-12-17 13:00:00.000] old version",
+                  "[2026-12-17 13:00:00.100] config: previous launch",
+                  "[2026-12-17 15:00:00.000] mission marker: start Sapienza",
+                  "[2026-12-17 15:30:00.000] sapienza",
+                  "[2026-12-17 16:00:00.000] mission marker: end",
+              });
+    }
+
+    SUBCASE("one this launch and none before it: only one mission") {
+        for (const std::optional<std::string_view> s_Previous :
+             {std::optional<std::string_view>(), std::optional<std::string_view>(s_PrevNone)}) {
+            const fr::ParsedLogs s_Logs = fr::Parse({s_One, s_Previous});
+            CHECK(fr::Availability(ReportRange::ThisMission, s_Logs).available);
+            CHECK(fr::Availability(ReportRange::PreviousMission, s_Logs).reason ==
+                  "Unavailable: the mod has logged only one mission");
+            CHECK(fr::DefaultRange(s_Logs) == ReportRange::ThisMission);
+            CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow).empty());
+        }
+    }
+
+    SUBCASE("one this launch and one before it: the previous log's") {
+        const fr::ParsedLogs s_Logs = fr::Parse({s_One, s_PrevOne});
+        CHECK(fr::Availability(ReportRange::PreviousMission, s_Logs).available);
+        CHECK(fr::DefaultRange(s_Logs) == ReportRange::ThisMission);
+        CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "Dec 17, 3:00 PM \xE2\x80\x93 4:00 PM");
+        CHECK(Has(fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow), "start Sapienza"));
+        CHECK(fr::Span(ReportRange::ThisMission, s_Logs, kNow) == "9:31 PM \xE2\x80\x93 now (14 min)");
+    }
+
+    SUBCASE("two this launch: the second-newest, whatever the previous log holds") {
+        for (const std::optional<std::string_view> s_Previous :
+             {std::optional<std::string_view>(), std::optional<std::string_view>(s_PrevNone),
+              std::optional<std::string_view>(s_PrevOne)}) {
+            const fr::ParsedLogs s_Logs = fr::Parse({s_Two, s_Previous});
+            CHECK(fr::DefaultRange(s_Logs) == ReportRange::ThisMission);
+            CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "9:10 PM \xE2\x80\x93 9:20 PM");
+            const std::string s_Slice = fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow);
+            CHECK(Has(s_Slice, "start Paris"));
+            CHECK_FALSE(Has(s_Slice, "Sapienza"));
+            CHECK_FALSE(Has(s_Slice, "Miami"));
+        }
+    }
+}
+
+TEST_CASE("bug report: a mission running for under a minute shows no minutes") {
+    const std::string s_Current =
+        L("2026-12-18 21:00:00.000", kVersionLine) + StartLine("2026-12-18 21:44:30.000", "Miami");
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, kNow) == "9:44 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, T("2026-12-18 21:45:30.000")) ==
+          "9:44 PM \xE2\x80\x93 now (1 min)");
+}
+
+TEST_CASE("bug report: logs parsed once give the same ranges as the raw logs") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const fr::ReportLogs s_Raw {s_Current, s_Previous};
+    const fr::ParsedLogs s_Logs = fr::Parse(s_Raw);
+
+    // The parse found the lines, the stamps, the config lines and both missions.
+    CHECK(s_Logs.current.lines.size() == 16);
+    CHECK(s_Logs.current.stamped.size() == 15);
+    CHECK(s_Logs.current.configLines == std::vector<size_t> {1, 2, 4, 6});
+    REQUIRE(s_Logs.current.missions.size() == 2);
+    CHECK(s_Logs.current.missions[0].ended);
+    CHECK_FALSE(s_Logs.current.missions[1].ended);
+    REQUIRE(s_Logs.previous);
+    CHECK(s_Logs.previous->missions.size() == 1);
+
+    // The spans the tab showed before logs were parsed once.
+    CHECK(fr::Span(ReportRange::Last10Min, s_Logs, kNow) == "9:35 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, kNow) == "9:31 PM \xE2\x80\x93 now (14 min)");
+    CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "8:52 PM \xE2\x80\x93 9:24 PM");
+    CHECK(fr::Span(ReportRange::ThisLaunch, s_Logs, kNow) == "7:02 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::PreviousLaunch, s_Logs, kNow) == "Dec 17, 1:00 PM \xE2\x80\x93 4:12 PM");
+    CHECK(fr::DefaultRange(s_Logs) == ReportRange::ThisMission);
+    CHECK(fr::SliceLog(ReportRange::ThisLaunch, s_Logs, kNow) == s_Current);
+
+    for (const ReportRange s_Range : fr::kReportRanges) {
+        CAPTURE(fr::Label(s_Range));
+        CHECK(fr::Availability(s_Range, s_Logs).available == fr::Availability(s_Range, s_Raw).available);
+        CHECK(fr::Span(s_Range, s_Logs, kNow) == fr::Span(s_Range, s_Raw, kNow));
+        CHECK(fr::SliceLog(s_Range, s_Logs, kNow) == fr::SliceLog(s_Range, s_Raw, kNow));
+        CHECK(fr::ZipEntries(Context(), "d", s_Range, s_Logs, kNow, "alice") ==
+              fr::ZipEntries(Context(), "d", s_Range, s_Raw, kNow, "alice"));
+    }
+
+    // An empty previous log parses as none.
+    CHECK_FALSE(fr::Parse({s_Current, std::string_view()}).previous);
+}
+
 // --- Redaction (AC-031) ---
 
 TEST_CASE("bug report: user names in home folder paths become <user>") {
@@ -359,6 +485,13 @@ TEST_CASE("bug report: user names in home folder paths become <user>") {
     CHECK(fr::Redact("in C:\\Users\\erin", "") == "in C:\\Users\\<user>");
 }
 
+TEST_CASE("bug report: an apostrophe in a home folder's name is part of the name") {
+    const std::string s_Out = fr::Redact("read C:\\Users\\Dan O'Neil\\x.ini", "");
+    CHECK(s_Out == "read C:\\Users\\<user>\\x.ini");
+    CHECK_FALSE(Has(s_Out, "Neil"));
+    CHECK_FALSE(Has(fr::Redact("at /home/o'brien/x", ""), "brien"));
+}
+
 TEST_CASE("bug report: paths that are not home folders are kept") {
     const std::string s_Text = "Retail\\home\\x, C:\\Games\\Users\\y, /opt/home/z, C:\\UsersX\\w, ab:\\Users\\v";
     CHECK(fr::Redact(s_Text, "") == s_Text);
@@ -370,6 +503,9 @@ TEST_CASE("bug report: the Windows user name is redacted as a whole word") {
     // Shorter than 3 characters: too likely to be part of ordinary text.
     CHECK(fr::Redact("ab cd ab", "ab") == "ab cd ab");
     CHECK(fr::Redact("F:\\Users\\steamuser\\x and steamuser", "steamuser") == "F:\\Users\\<user>\\x and <user>");
+    // After a JSON escape such as \n or \t.
+    CHECK(fr::Redact("\"x \\nbobby y\\tBobby\"", "bobby") == "\"x \\n<user> y\\t<user>\"");
+    CHECK(fr::Redact("anbobby", "bobby") == "anbobby");
 }
 
 TEST_CASE("bug report: account id values in JSON become <redacted>") {
@@ -381,6 +517,22 @@ TEST_CASE("bug report: account id values in JSON become <redacted>") {
     CHECK(fr::Redact("\"{\\\"UserId\\\":\\\"guid\\\"}\"", "") == "\"{\\\"UserId\\\":\\\"<redacted>\\\"}\"");
     // Not a string value, or not a whole key suffix: kept.
     CHECK(fr::Redact("{\"UserId\":42,\"UserIdx\":\"keep\"}", "") == "{\"UserId\":42,\"UserIdx\":\"keep\"}");
+}
+
+TEST_CASE("bug report: an account id value ends at its own closing quote, on its own line") {
+    // An escaped backslash at the value's end doesn't escape the closing quote.
+    CHECK(fr::Redact("{\"UserId\":\"a\\\\\",\"x\":\"keep\"}", "") == "{\"UserId\":\"<redacted>\",\"x\":\"keep\"}");
+    // An escaped quote inside the value does.
+    CHECK(fr::Redact("{\"UserId\":\"a\\\"b\",\"x\":1}", "") == "{\"UserId\":\"<redacted>\",\"x\":1}");
+    // Inside a JSON string, with a doubled backslash at the value's end.
+    CHECK(fr::Redact("\"{\\\"UserId\\\":\\\"g\\\\\\\"}\"", "") == "\"{\\\"UserId\\\":\\\"<redacted>\\\"}\"");
+
+    // A value not closed on its line is kept, and the lines after it are untouched.
+    const std::string s_Log = "first \"UserId\":\"open\nsecond \"quoted\" line\r\nthird \"PlayerId\":\"p\"\n";
+    CHECK(fr::Redact(s_Log, "") ==
+          "first \"UserId\":\"open\nsecond \"quoted\" line\r\nthird \"PlayerId\":\"<redacted>\"\n");
+    // A backslash at the line's end doesn't carry the value onto the next line.
+    CHECK(fr::Redact("\"UserId\":\"a\\\n\"b\"", "") == "\"UserId\":\"a\\\n\"b\"");
 }
 
 TEST_CASE("bug report: redaction keeps the rest of each line") {

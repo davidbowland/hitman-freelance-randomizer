@@ -72,6 +72,31 @@ struct ReportLogs {
     std::optional<std::string_view> previous;
 };
 
+// A log read once: its lines, their stamps, its "config:" lines and its missions. The views point into the log's
+// text, which must outlive it.
+struct ParsedLog {
+    struct Mission {
+        size_t begin = 0;   // the start marker's line
+        size_t end = 0;     // one past the mission's last line
+        bool ended = false; // it has an end marker
+    };
+
+    std::string_view text;
+    std::vector<std::string_view> lines;
+    std::vector<std::optional<LocalTime>> stamps; // each line's own stamp, or empty when it has none
+    std::vector<size_t> stamped;                  // the lines with a stamp, in order
+    std::vector<size_t> configLines;              // the lines whose text starts with "config:", in order
+    std::vector<Mission> missions;
+};
+
+// Both logs, parsed. The tab parses once when it opens or the logs change, not every frame.
+struct ParsedLogs {
+    ParsedLog current;
+    std::optional<ParsedLog> previous; // empty when there is no previous log, or it is empty
+};
+
+ParsedLogs Parse(const ReportLogs& p_Logs);
+
 struct RangeAvailability {
     bool available = true;
     // When unavailable: the line the tab shows under the choice.
@@ -79,18 +104,23 @@ struct RangeAvailability {
 };
 
 // Whether the range can be built from these logs. Last 10 minutes, Last hour and This game launch always can.
-// This mission needs a mission in this launch's log ("Unavailable: play a mission first"). Previous mission needs
-// that too, and one more mission before it, in this log or the previous one ("Unavailable: the mod has logged only
-// one mission"). Previous game launch needs a previous log ("Unavailable: the mod has no logs from an earlier
-// launch").
+// This mission needs a mission in this launch's log ("Unavailable: play a mission first"). Previous mission is the
+// newest mission before This mission: the second-newest in this launch's log, or, when this log has one mission or
+// none, the previous log's newest. It is unavailable with "Unavailable: play a mission first" when neither log has a
+// mission, and with "Unavailable: the mod has logged only one mission" when the only mission in either log is This
+// mission. Previous game launch needs a previous log ("Unavailable: the mod has no logs from an earlier launch").
+RangeAvailability Availability(ReportRange p_Range, const ParsedLogs& p_Logs);
 RangeAvailability Availability(ReportRange p_Range, const ReportLogs& p_Logs);
 
 // This mission when it is available, otherwise Last 10 minutes.
+ReportRange DefaultRange(const ParsedLogs& p_Logs);
 ReportRange DefaultRange(const ReportLogs& p_Logs);
 
 // The times the range covers, as the tab shows them: "9:35 PM – now", "9:31 PM – now (14 min)" (a mission still
-// running), "8:52 PM – 9:24 PM", "Dec 17, 1:00 PM – 4:12 PM" (a start on another day than p_Now carries its date;
-// an end on another day than its start carries its own). Empty when the range is unavailable.
+// running, the minutes left out under one), "8:52 PM – 9:24 PM", "Dec 17, 1:00 PM – 4:12 PM" (a start on another
+// day than p_Now carries its date; an end on another day than its start carries its own). Empty when the range is
+// unavailable.
+std::string Span(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now);
 std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now);
 
 // The log lines for the range, each ending in '\n':
@@ -98,11 +128,12 @@ std::string Span(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now)
 //   stamp goes with the stamped line before it).
 // - This mission: this launch's newest mission, from its start marker through its end marker, or through the end
 //   of the log (or the next start marker) when it has none.
-// - Previous mission: the mission before that one; when this launch's log has only one, the previous log's newest.
+// - Previous mission: the mission before that one (see Availability), from the log it is in.
 // - This game launch, Previous game launch: the whole log.
 // Every slice begins with its log's session header, when the slice doesn't already hold it: the log's first line
 // (the version line) and its newest block of "config:" lines at or before the slice's first line (config lines
 // logged less than 2 s apart): the settings in effect when the slice starts. Empty when the range is unavailable.
+std::string SliceLog(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now);
 std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now);
 
 // --- Redaction ---
@@ -110,11 +141,13 @@ std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_
 // p_Text with personal data replaced, the rest of each line kept:
 // - the user name in a home folder path, ignoring case, with either slash (or a run of them, as JSON escapes
 //   them), after any drive letter or a \\?\ prefix: <drive>:\Users\<name>, <drive>:\home\<name> (Proton) and
-//   /home/<name> become ...\<user>;
+//   /home/<name> become ...\<user>. The name runs to a slash, a control character, a double quote or one of
+//   <>|?*: (none of which a folder name can hold), so "Dan O'Neil" is one name;
 // - p_UsernameLeaf (the Windows user name) wherever it is a whole word, ignoring ASCII case, when it has at least
-//   3 characters;
+//   3 characters. A letter right after a backslash starts a word, for JSON escapes such as "\nbobby";
 // - the string value of every JSON member whose key ends in UserId, ProfileId, PlayerId or AccountId (ignoring
-//   case, any spacing around the colon, quotes escaped or not) becomes "<redacted>".
+//   case, any spacing around the colon, quotes escaped or not) becomes "<redacted>". A value not closed on its own
+//   line is kept.
 std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf);
 
 // --- report.txt ---
@@ -180,6 +213,10 @@ std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
 // The zip's files, as (name, bytes), every one redacted: report.txt; focus.log, the range's slice under the line
 // "=== Focus: <label>, <span> ==="; FreelancerRandomizer.log; and FreelancerRandomizer.prev.log when there is a
 // previous log.
+std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
+                                                            std::string_view p_Description, ReportRange p_Range,
+                                                            const ParsedLogs& p_Logs, LocalTime p_Now,
+                                                            std::string_view p_UsernameLeaf);
 std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
                                                             std::string_view p_Description, ReportRange p_Range,
                                                             const ReportLogs& p_Logs, LocalTime p_Now,
