@@ -7,6 +7,7 @@
 #include "EngineText.h"  // FaultText
 #include "EntityReads.h" // ReadPosition
 #include "EntityWalk.h"  // FindSetupBrickEntities, LocateProperty, ReadEngineBytes, ReadProperty
+#include "EventText.h"
 #include "Guard.h"
 #include "KeywordReads.h"
 #include "LogTopics.h"
@@ -15,6 +16,7 @@
 #include "SceneOf.h"
 
 #include "../core/PickupNotice.h" // fr::PickupNoticeFontScale
+#include "../core/TargetPicks.h"  // fr::ParseDownEvent
 
 #include <Functions.h>
 #include <Globals.h>
@@ -90,6 +92,57 @@ __declspec(noinline) DWORD SafeCamera(CameraOut* p_Out) {
     }
 
     return s_Code;
+}
+
+// The current camera's matrix (its cached transform, never refreshed: no write) and field of view, or why not.
+struct CameraRead {
+    std::optional<fr::looks::CameraMatrix> matrix;
+    float fov = 0.0f;
+    std::string_view why;       // with no matrix
+    uint32_t cameraFault = 0;   // GetCurrentCamera or GetFovYDeg faulted
+    uint32_t positionFault = 0; // reading its transform faulted
+};
+
+CameraRead ReadCamera() {
+    CameraRead s_Read;
+    CameraOut s_Camera {};
+
+    if (!Functions::GetCurrentCamera) {
+        s_Read.why = "no current camera";
+        return s_Read;
+    }
+
+    if (const DWORD s_Code = SafeCamera(&s_Camera)) {
+        s_Read.cameraFault = s_Code;
+        s_Read.why = "reading the current camera faulted";
+        return s_Read;
+    }
+
+    if (!s_Camera.entity) {
+        s_Read.why = "no current camera";
+        return s_Read;
+    }
+
+    if (!std::isfinite(s_Camera.fov) || !(s_Camera.fov > 0.0f) || !(s_Camera.fov < 180.0f)) {
+        s_Read.why = "the camera's field of view is not readable";
+        return s_Read;
+    }
+
+    const PositionRead s_Eye = ReadPosition(s_Camera.entity, false);
+    s_Read.positionFault = s_Eye.faultCode;
+
+    if (!s_Eye.at || !s_Eye.axes) {
+        s_Read.why = "the camera's position is not readable";
+        return s_Read;
+    }
+
+    const std::array<float, 9>& s_Axes = *s_Eye.axes;
+    s_Read.matrix = fr::looks::CameraMatrix {{s_Axes[0], s_Axes[1], s_Axes[2]},
+                                             {s_Axes[3], s_Axes[4], s_Axes[5]},
+                                             {s_Axes[6], s_Axes[7], s_Axes[8]},
+                                             {s_Eye.at->x, s_Eye.at->y, s_Eye.at->z}};
+    s_Read.fov = s_Camera.fov;
+    return s_Read;
 }
 
 // --- The ray ---
@@ -203,12 +256,23 @@ void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
     Contained(kTag, "loading stage", [&] {
         m_Playing = fr::IsShowdownScene(SceneOf(p_Context));
 
+        if (m_Playing) {
+            // An event thread past the m_EventsOn check when Forget ran may have queued one of the last play's
+            // events since: dropped before this play.
+            {
+                std::lock_guard s_Lock(m_EventMutex);
+                m_PendingDowns.clear();
+            }
+
+            m_EventsOn.store(true, std::memory_order_relaxed);
+        }
+
         if (m_Playing && m_On.load(std::memory_order_relaxed))
             LogTo(fr::LogTopic::Loadout, "suspect marks: a showdown: on{}{}{}",
                   m_RaysOff ? "; no marks (a ray faulted earlier this session)" : "",
                   m_CameraOff ? "; no marks (reading the camera faulted earlier this session)" : "",
                   m_AxisOff.load(std::memory_order_relaxed)
-                      ? "; no marks (the projection check failed earlier this session)"
+                      ? "; no marks (the projection check failed or could not run earlier this session)"
                       : "");
     });
 }
@@ -219,13 +283,43 @@ void SuspectLookMarks::OnSceneClear() noexcept {
 
 void SuspectLookMarks::Forget() {
     m_Playing = false;
+    m_EventsOn.store(false, std::memory_order_relaxed);
     m_CameraUp.store(false, std::memory_order_relaxed);
     Contained(kTag, "forget", [&] {
         m_Scene = Scene();
         std::lock_guard s_Lock(m_CacheMutex);
         m_Cache = Cache();
-        m_Cache.scene = ++m_Scenes;
     });
+}
+
+void SuspectLookMarks::OnEventSent(const EventText& p_Event) noexcept {
+    if (!m_EventsOn.load(std::memory_order_relaxed))
+        return;
+
+    Contained(kTag, "event", [&] {
+        const std::optional<std::string_view> s_Json = p_Event.Json();
+
+        if (!s_Json)
+            return;
+
+        const std::optional<fr::DownEvent> s_Event = fr::ParseDownEvent(*s_Json);
+
+        if (!s_Event || !s_Event->repo)
+            return;
+
+        std::lock_guard s_Lock(m_EventMutex);
+        m_PendingDowns.insert(*s_Event->repo);
+    });
+}
+
+void SuspectLookMarks::TakeDownEvents() {
+    std::set<fr::Guid> s_Downs;
+    {
+        std::lock_guard s_Lock(m_EventMutex);
+        s_Downs.swap(m_PendingDowns);
+    }
+
+    m_Scene.downed.merge(s_Downs);
 }
 
 void SuspectLookMarks::Tick() noexcept {
@@ -249,8 +343,14 @@ void SuspectLookMarks::Tick() noexcept {
     const bool s_Ok = Contained(kTag, "tick", [&] {
         const double s_Now = SteadySeconds();
 
-        if (m_Scene.poll.Due(s_Now))
+        if (m_Scene.poll.Due(s_Now)) {
             Poll(s_Now);
+        }
+        else if (m_CameraUp.load(std::memory_order_relaxed) && ReadPhoto() != true) {
+            // One byte (or its getter) a frame: the marks go the frame after the camera comes down.
+            m_CameraUp.store(false, std::memory_order_relaxed);
+            Clear("the camera is down");
+        }
     });
 
     if (!s_Ok)
@@ -267,6 +367,7 @@ void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
 void SuspectLookMarks::Poll(double p_Now) {
     // No head for the projection check until this poll finds one.
     PublishAxis(std::nullopt);
+    TakeDownEvents();
 
     if (!m_Scene.photoSearched)
         FindPhoto();
@@ -291,11 +392,10 @@ void SuspectLookMarks::Poll(double p_Now) {
     }
 
     if (m_AxisOff.load(std::memory_order_relaxed)) {
-        Clear("the projection check failed earlier this session");
+        Clear("the projection check failed or could not run earlier this session");
         return;
     }
 
-    ++m_Scene.polls;
     ReadLookIds(p_Now);
 
     if (m_Scene.lookIds.empty()) {
@@ -314,45 +414,29 @@ void SuspectLookMarks::Poll(double p_Now) {
     std::vector<Look> s_Clues;
     const std::optional<std::string> s_NoClues = LeaderClues(&s_Clues);
 
-    // The camera: its matrix (the cached transform, never refreshed: no write) and field of view.
-    CameraOut s_Camera {};
-
-    if (!m_CameraOff && Functions::GetCurrentCamera) {
-        if (const DWORD s_Code = SafeCamera(&s_Camera)) {
-            m_CameraOff = true;
-            s_Camera = {};
-            LogTo(fr::LogTopic::Loadout, "suspect marks: reading the current camera {}; not read again this session",
-                  FaultText(s_Code));
-        }
-    }
-
-    if (!s_Camera.entity) {
-        Clear("no current camera");
+    if (m_CameraOff) {
+        Clear("reading the current camera faulted earlier this session");
         return;
     }
 
-    if (!std::isfinite(s_Camera.fov) || !(s_Camera.fov > 0.0f) || !(s_Camera.fov < 180.0f)) {
-        Clear("the camera's field of view is not readable");
+    const CameraRead s_Camera = ReadCamera();
+
+    if (s_Camera.cameraFault) {
+        m_CameraOff = true;
+        LogTo(fr::LogTopic::Loadout, "suspect marks: reading the current camera {}; not read again this session",
+              FaultText(s_Camera.cameraFault));
+    }
+
+    if (s_Camera.positionFault)
+        Fault("reading the camera's position", s_Camera.positionFault);
+
+    if (!s_Camera.matrix) {
+        Clear(std::string(s_Camera.why));
         return;
     }
 
-    const PositionRead s_Eye = ReadPosition(s_Camera.entity, false);
-
-    if (s_Eye.faultCode)
-        Fault("reading the camera's position", s_Eye.faultCode);
-
-    if (!s_Eye.at || !s_Eye.axes) {
-        m_Scene.lastCamera.reset();
-        Clear("the camera's position is not readable");
-        return;
-    }
-
-    const std::array<float, 9>& s_Axes = *s_Eye.axes;
-    const fr::looks::Vec3 s_From {s_Eye.at->x, s_Eye.at->y, s_Eye.at->z};
-    const fr::looks::CameraMatrix s_Matrix {{s_Axes[0], s_Axes[1], s_Axes[2]},
-                                            {s_Axes[3], s_Axes[4], s_Axes[5]},
-                                            {s_Axes[6], s_Axes[7], s_Axes[8]},
-                                            s_From};
+    const fr::looks::CameraMatrix& s_Matrix = *s_Camera.matrix;
+    const fr::looks::Vec3& s_From = s_Matrix.trans;
     const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
     const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
 
@@ -361,23 +445,16 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    // Samples for the projection check come only from a camera that held still since the last poll: one moving
-    // between this poll and Draw's frame would make a right axis look wrong.
-    const bool s_Still =
-        m_Scene.lastCamera && fr::looks::CameraStill(*m_Scene.lastCamera, m_Scene.lastFov, s_Matrix, s_Camera.fov);
-    m_Scene.lastCamera = s_Matrix;
-    m_Scene.lastFov = s_Camera.fov;
-
-    // Each living suspect within range whose head is in the reticle: a ray, debounced. With no clue list, only the
+    // Each standing suspect within range whose head is in the reticle: a ray, debounced. With no clue list, only the
     // projection check's head is looked for.
     std::vector<fr::looks::ScreenSuspect> s_InReticle;
-    std::optional<AxisHead> s_Axis;
+    std::optional<fr::looks::Vec3> s_Axis;
     float s_AxisFromCenter = 0.0f;
 
     for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
         Suspect& s_Suspect = m_Scene.suspects[i];
 
-        if (!s_Suspect.alive)
+        if (!fr::looks::Standing(s_Suspect.alive, s_Suspect.repo, m_Scene.downed))
             continue;
 
         const PositionRead s_At = ReadPosition(s_Suspect.entity, false);
@@ -398,8 +475,8 @@ void SuspectLookMarks::Poll(double p_Now) {
         // The on-screen head nearest the center, for the projection check.
         const float s_FromCenter = std::hypot(s_Point->x - s_Width / 2.0f, s_Point->y - s_Height / 2.0f);
 
-        if (s_Still && (!s_Axis || s_FromCenter < s_AxisFromCenter)) {
-            s_Axis = AxisHead {s_Head, *s_Point, m_Scene.polls};
+        if (!s_Axis || s_FromCenter < s_AxisFromCenter) {
+            s_Axis = s_Head;
             s_AxisFromCenter = s_FromCenter;
         }
 
@@ -429,7 +506,7 @@ void SuspectLookMarks::Poll(double p_Now) {
     const std::optional<size_t> s_InView = fr::looks::NearestToCenter(s_InReticle, s_Width / 2.0f, s_Height / 2.0f);
 
     if (!s_InView) {
-        Clear(s_InReticle.empty() ? "no living suspect in the reticle within 80 m"
+        Clear(s_InReticle.empty() ? "no standing suspect in the reticle within 80 m"
                                   : "no suspect in the reticle in plain view");
         return;
     }
@@ -634,11 +711,15 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
         // Pointers compared only, never read through.
         for (const Suspect& s_Old : s_Cache) {
             if (s_Old.entity == s_Entity && s_Old.actor == s_Actor) {
+                s_Suspect.repo = s_Old.repo;
                 s_Suspect.holdsTarget = s_Old.holdsTarget;
                 s_Suspect.looks = s_Old.looks;
                 s_Suspect.sight = s_Old.sight;
             }
         }
+
+        if (!s_Suspect.repo)
+            s_Suspect.repo = ReadActorRepo(s_Entity);
 
         s_Next.push_back(std::move(s_Suspect));
     }
@@ -747,8 +828,8 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
                 s_Looks.Add(s_Look->second);
         }
 
-        // An empty read is a read too early: tried again at the next poll.
-        if (s_Looks.Empty())
+        // A read with no hair look, or several, is partial or wrong (read too early): tried again at the next poll.
+        if (!fr::looks::CountsAsRead(s_Looks))
             continue;
 
         s_Suspect.looks = s_Looks;
@@ -758,7 +839,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     const size_t s_Empty = static_cast<size_t>(std::count_if(m_Scene.suspects.begin(), m_Scene.suspects.end(),
                                                              [](const Suspect& p_One) { return !p_One.looks; }));
     s_Record(s_Empty ? Outcome::Missing : Outcome::Complete,
-             fmt::format("{} of {} suspects keep reading with no looks", s_Empty, m_Scene.suspects.size()));
+             fmt::format("{} of {} suspects' looks keep reading incomplete", s_Empty, m_Scene.suspects.size()));
 }
 
 // The clue list, or why there is none. Logs the leader and the clue list on change.
@@ -859,15 +940,23 @@ void SuspectLookMarks::Publish(const std::vector<fr::looks::Mark>& p_Marks, cons
             m_Cache.marks.push_back(s_Mark);
     }
 
-    if (p_Why != m_Scene.loggedMarks) {
-        m_Scene.loggedMarks = p_Why;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: {}", p_Why);
+    LogMarks(p_Why);
+}
+
+void SuspectLookMarks::LogMarks(const std::string& p_Text) {
+    switch (m_Scene.marksLog.Offer(SteadySeconds(), p_Text)) {
+        case fr::looks::MarksLog::Write::Nothing: break;
+        case fr::looks::MarksLog::Write::Line: LogTo(fr::LogTopic::Loadout, "suspect marks: {}", p_Text); break;
+        case fr::looks::MarksLog::Write::CapNote:
+            LogTo(fr::LogTopic::Loadout, "suspect marks: {} marks lines logged this scene; further changes not logged",
+                  fr::looks::MarksLog::kMaxLines);
+            break;
     }
 }
 
-void SuspectLookMarks::PublishAxis(const std::optional<AxisHead>& p_Axis) {
+void SuspectLookMarks::PublishAxis(const std::optional<fr::looks::Vec3>& p_Head) {
     std::lock_guard s_Lock(m_CacheMutex);
-    m_Cache.axis = p_Axis;
+    m_Cache.axisHead = p_Head;
 }
 
 void SuspectLookMarks::Clear(const std::string& p_Why) {
@@ -876,46 +965,51 @@ void SuspectLookMarks::Clear(const std::string& p_Why) {
         m_Cache.marks = {};
     }
 
-    if (p_Why != m_Scene.loggedMarks) {
-        m_Scene.loggedMarks = p_Why;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: none: {}", p_Why);
-    }
+    LogMarks("none: " + p_Why);
 }
 
-// The projection check: one sample per poll that published a head, until this scene's verdict is in. A failed check
+// The projection check, until the session's verdict is in: the published head projected with the camera read in this
+// frame, against WorldToScreen of the same point in the same frame. A fault reading the camera, or a failed check,
 // turns the marks off for the session (the game thread sees m_AxisOff at its next poll; Draw stops at once).
-void SuspectLookMarks::CheckAxis(const Cache& p_Cache, const fr::looks::ScreenPoint& p_Origin, float p_Width,
+void SuspectLookMarks::CheckAxis(const fr::looks::Vec3& p_Head, const fr::looks::ScreenPoint& p_Origin, float p_Width,
                                  float p_Height) {
-    if (p_Cache.scene != m_AxisScene) {
-        m_AxisScene = p_Cache.scene;
-        m_AxisGate = {};
-        m_AxisLastPoll = 0;
+    const CameraRead s_Camera = ReadCamera();
+
+    if (s_Camera.cameraFault || s_Camera.positionFault) {
+        m_AxisOff.store(true, std::memory_order_relaxed);
+        LogTo(fr::LogTopic::Loadout,
+              "suspect marks: reading the camera for the projection check {}; no marks for the rest of the session",
+              FaultText(s_Camera.cameraFault ? s_Camera.cameraFault : s_Camera.positionFault));
+        return;
     }
 
-    if (!p_Cache.axis || p_Cache.axis->poll == m_AxisLastPoll ||
-        m_AxisGate.Current() != fr::looks::AxisGate::Verdict::Undecided)
+    if (!s_Camera.matrix)
         return;
 
-    m_AxisLastPoll = p_Cache.axis->poll;
-    const fr::looks::Vec3& s_Head = p_Cache.axis->head;
-    const fr::looks::ScreenPoint& s_Ours = p_Cache.axis->ours; // from the viewport's corner
+    // From the viewport's corner, as are the marks.
+    const std::optional<fr::looks::ScreenPoint> s_Ours =
+        fr::looks::Project(*s_Camera.matrix, s_Camera.fov, p_Width, p_Height, p_Head);
+
+    if (!s_Ours || !OnScreen(*s_Ours, p_Width, p_Height))
+        return;
+
     SVector2 s_Sdk;
     std::optional<fr::looks::ScreenPoint> s_Theirs; // WorldToScreen's, moved to the viewport's corner too
 
-    if (SDK()->WorldToScreen(SVector3(s_Head.x, s_Head.y, s_Head.z), s_Sdk))
+    if (SDK()->WorldToScreen(SVector3(p_Head.x, p_Head.y, p_Head.z), s_Sdk))
         s_Theirs = fr::looks::ScreenPoint {s_Sdk.x - p_Origin.x, s_Sdk.y - p_Origin.y};
 
     const fr::looks::AxisGate::Verdict s_Verdict =
-        m_AxisGate.Add(fr::looks::JudgeProjection(s_Ours, s_Theirs, p_Width, p_Height));
+        m_AxisGate.Add(fr::looks::JudgeProjection(*s_Ours, s_Theirs, p_Width, p_Height));
 
     if (s_Verdict == fr::looks::AxisGate::Verdict::Undecided)
         return;
 
     const std::string s_Sample =
         s_Theirs
-            ? fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen ({:.0f}, {:.0f}), {:.1f} px apart", s_Ours.x, s_Ours.y,
-                          s_Theirs->x, s_Theirs->y, fr::looks::CompareProjections(s_Ours, *s_Theirs).pixels)
-            : fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen put the head behind the camera", s_Ours.x, s_Ours.y);
+            ? fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen ({:.0f}, {:.0f}), {:.1f} px apart", s_Ours->x,
+                          s_Ours->y, s_Theirs->x, s_Theirs->y, fr::looks::CompareProjections(*s_Ours, *s_Theirs).pixels)
+            : fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen put the head behind the camera", s_Ours->x, s_Ours->y);
 
     if (s_Verdict == fr::looks::AxisGate::Verdict::Passed) {
         LogTo(fr::LogTopic::Loadout, "suspect marks: projection check passed: {}", s_Sample);
@@ -957,9 +1051,13 @@ void SuspectLookMarks::Draw() {
     }
 
     const fr::looks::ScreenPoint s_Origin {s_Viewport->Pos.x, s_Viewport->Pos.y};
-    CheckAxis(s_Cache, s_Origin, s_Width, s_Height);
 
-    if (s_Cache.marks.empty() || m_AxisOff.load(std::memory_order_relaxed))
+    if (s_Cache.axisHead && m_AxisGate.Current() == fr::looks::AxisGate::Verdict::Undecided)
+        CheckAxis(*s_Cache.axisHead, s_Origin, s_Width, s_Height);
+
+    // Marks only once the projection check has passed.
+    if (s_Cache.marks.empty() || m_AxisGate.Current() != fr::looks::AxisGate::Verdict::Passed ||
+        m_AxisOff.load(std::memory_order_relaxed))
         return;
 
     ImDrawList* const s_Draw = ImGui::GetForegroundDrawList();

@@ -3,7 +3,6 @@
 #include "TextNoCase.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
@@ -132,10 +131,6 @@ bool IsTargetKeyword(std::string_view p_Keyword) {
     return EqualsNoCase(p_Keyword, kTargetKeyword);
 }
 
-size_t LookSet::Count() const {
-    return static_cast<size_t>(std::popcount(m_Bits));
-}
-
 std::vector<Look> LookSet::List() const {
     std::vector<Look> s_Out;
 
@@ -147,15 +142,10 @@ std::vector<Look> LookSet::List() const {
     return s_Out;
 }
 
-LookSet LooksFromKeywords(std::span<const std::string_view> p_Keywords) {
-    LookSet s_Looks;
-
-    for (const std::string_view s_Keyword : p_Keywords) {
-        if (const std::optional<Look> s_Look = ParseLook(s_Keyword))
-            s_Looks.Add(*s_Look);
-    }
-
-    return s_Looks;
+bool CountsAsRead(const LookSet& p_Looks) {
+    constexpr std::array<Look, 6> kHair {Look::BlackHair, Look::BrownHair, Look::BlondeHair,
+                                         Look::GrayHair,  Look::RedHair,   Look::Bald};
+    return std::count_if(kHair.begin(), kHair.end(), [&](Look p_Hair) { return p_Looks.Has(p_Hair); }) == 1;
 }
 
 std::string_view LookName(Look p_Look) {
@@ -218,7 +208,7 @@ CluePick ClueList(const LookSet& p_Leader) {
 }
 
 std::vector<Mark> Marks(std::span<const Look> p_Clues, const std::optional<LookSet>& p_Suspect) {
-    if (p_Clues.empty() || !p_Suspect || p_Suspect->Empty())
+    if (p_Clues.empty() || !p_Suspect || !CountsAsRead(*p_Suspect))
         return {};
 
     std::vector<Mark> s_Marks;
@@ -336,21 +326,6 @@ AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
     return m_Verdict;
 }
 
-bool CameraStill(const CameraMatrix& p_Before, float p_FovBefore, const CameraMatrix& p_Now, float p_FovNow) {
-    // A millimeter of movement, a thousandth of an axis's length, a hundredth of a degree.
-    constexpr float kMoveMeters = 0.001f;
-    constexpr float kAxisSlack = 0.001f;
-    constexpr float kFovSlack = 0.01f;
-    const auto s_Near = [](const Vec3& p_A, const Vec3& p_B, float p_Slack) {
-        return std::abs(p_A.x - p_B.x) <= p_Slack && std::abs(p_A.y - p_B.y) <= p_Slack &&
-               std::abs(p_A.z - p_B.z) <= p_Slack;
-    };
-
-    return std::abs(p_FovBefore - p_FovNow) <= kFovSlack && s_Near(p_Before.trans, p_Now.trans, kMoveMeters) &&
-           s_Near(p_Before.xAxis, p_Now.xAxis, kAxisSlack) && s_Near(p_Before.yAxis, p_Now.yAxis, kAxisSlack) &&
-           s_Near(p_Before.zAxis, p_Now.zAxis, kAxisSlack);
-}
-
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                    const Vec3& p_World) {
     if (!(p_Width > 0.0f) || !(p_Height > 0.0f) || !(p_FovYDeg > 0.0f) || !(p_FovYDeg < 180.0f))
@@ -400,6 +375,16 @@ std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects,
     return s_Best;
 }
 
+bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed) {
+    if (!p_Alive)
+        return false;
+
+    if (!p_Repo)
+        return p_Downed.empty();
+
+    return !p_Downed.contains(*p_Repo);
+}
+
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {
     if (p_State.gone || p_Now < p_LastScan)
         return true;
@@ -433,6 +418,27 @@ bool HolderRetry::Record(double p_Now, Outcome p_Outcome) {
     const bool s_WasSlow = m_Slow;
     m_Slow = m_Slow || p_Outcome == Outcome::Capped || m_Misses >= kQuickMisses;
     return m_Slow && !s_WasSlow;
+}
+
+MarksLog::Write MarksLog::Offer(double p_Now, std::string_view p_Text) {
+    if (m_LastAt && p_Text == m_Last)
+        return Write::Nothing;
+
+    if (m_LastAt && p_Now - *m_LastAt < kGapSeconds)
+        return Write::Nothing;
+
+    if (m_Lines >= kMaxLines) {
+        if (m_Capped)
+            return Write::Nothing;
+
+        m_Capped = true;
+        return Write::CapNote;
+    }
+
+    ++m_Lines;
+    m_Last = p_Text;
+    m_LastAt = p_Now;
+    return Write::Line;
 }
 
 bool SightGate::Update(double p_Now, bool p_RayClear, float p_Meters) {

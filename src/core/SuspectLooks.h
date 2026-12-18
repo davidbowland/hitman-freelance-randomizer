@@ -12,7 +12,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -34,8 +36,6 @@ public:
     size_t size() const { return m_Count; }
     bool empty() const { return m_Count == 0; }
     const T& operator[](size_t p_Index) const { return m_Items[p_Index]; }
-    const T& front() const { return m_Items[0]; }
-    const T& back() const { return m_Items[m_Count - 1]; }
     const T* begin() const { return m_Items.data(); }
     const T* end() const { return m_Items.data() + m_Count; }
 
@@ -76,7 +76,6 @@ public:
     void Add(Look p_Look) { m_Bits = static_cast<uint16_t>(m_Bits | Bit(p_Look)); }
     bool Has(Look p_Look) const { return (m_Bits & Bit(p_Look)) != 0; }
     bool Empty() const { return m_Bits == 0; }
-    size_t Count() const;
     std::vector<Look> List() const;
 
     bool operator==(const LookSet&) const = default;
@@ -87,8 +86,9 @@ private:
     uint16_t m_Bits = 0;
 };
 
-// The looks among an actor's keyword names; the others are skipped.
-LookSet LooksFromKeywords(std::span<const std::string_view> p_Keywords);
+// Whether a looks read counts: it holds exactly one hair look (a hair color or bald). Every suspect has one, so a
+// read with none or several is partial or wrong, and is treated as unread.
+bool CountsAsRead(const LookSet& p_Looks);
 
 // For the fallback list and the log: GLASSES, EARRINGS, NECKLACE, WATCH (logged only, never a clue), HAT, TATTOO,
 // BLACK HAIR, BROWN HAIR, BLONDE HAIR, GRAY HAIR (the game shows GREY), RED HAIR, BALD.
@@ -136,7 +136,7 @@ struct Mark {
 };
 
 // A mark per clue, in the clues' order. None (empty) when the clues are empty or the suspect's looks are unknown or
-// empty: every suspect has a hair look, so an empty set is a failed read, not a bald answer.
+// do not count as read (CountsAsRead).
 std::vector<Mark> Marks(std::span<const Look> p_Clues, const std::optional<LookSet>& p_Suspect);
 
 struct ScreenPoint {
@@ -209,7 +209,8 @@ struct AxisCheck {
 AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk);
 
 // One sample of the projection check: Project's point for a head (p_Ours, on a p_Width x p_Height screen) against
-// WorldToScreen's (none: WorldToScreen said no, as for a point behind the camera).
+// WorldToScreen's for the same point in the same frame (none: WorldToScreen said no, as for a point behind the
+// camera).
 enum class AxisSample : uint8_t {
     Agree,
     Disagree,     // over kAxisCheckWarnPixels apart, or WorldToScreen said no to a point Project put well on screen
@@ -220,8 +221,7 @@ AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<Screen
                            float p_Height);
 
 // The projection check's verdict from its samples: passed at the first agreeing one, failed after kFailsInARow
-// disagreeing ones with no agreeing one between (a camera that moved between the game thread's poll and the frame can
-// make one sample disagree). Inconclusive samples change nothing. Once decided, it stays decided.
+// disagreeing ones with no agreeing one between. Inconclusive samples change nothing. Once decided, it stays decided.
 class AxisGate {
 public:
     enum class Verdict : uint8_t { Undecided, Passed, Failed };
@@ -252,10 +252,6 @@ struct CameraMatrix {
     Vec3 trans;
 };
 
-// Whether the camera held still between two polls: the same field of view and matrix, within a hair. The projection
-// check only takes samples from a still camera.
-bool CameraStill(const CameraMatrix& p_Before, float p_FovBefore, const CameraMatrix& p_Now, float p_FovNow);
-
 // Where a world point shows on screen, or none when it is behind the camera (or the inputs are degenerate). The point
 // may be off screen. p_FovYDeg: the full vertical field of view (ZCameraEntity::GetFovYDeg).
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
@@ -263,6 +259,11 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
 
 // Inside the game's camera reticle: within 0.073 w of the screen center (measured on the 1080p and Deck screenshots).
 bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height);
+
+// Whether a suspect may get marks: alive, and not named by a Kill or Pacify event this scene (p_Downed: those
+// events' repository ids). A knocked-out suspect keeps its alive bit, so the events are what tell. A suspect whose
+// repository id is unread (p_Repo empty) cannot be told apart from a downed one, so gets none once any event came.
+bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed);
 
 // Which cached entries are still in the live list: true at i when p_Cached[i] is in p_Live.
 template <class T>
@@ -305,9 +306,6 @@ public:
         return true;
     }
 
-    // Next due one period after p_Now.
-    void Restart(double p_Now) { m_Next = p_Now + m_Period; }
-
 private:
     double m_Period;
     double m_Next = 0.0;
@@ -342,12 +340,32 @@ public:
     bool Due(double p_Now) const;
     // A read at p_Now; true when this read made it slow down.
     bool Record(double p_Now, Outcome p_Outcome);
-    bool Slow() const { return m_Slow; }
 
 private:
     bool m_Slow = false;
     size_t m_Misses = 0;
     std::optional<double> m_LastAt;
+};
+
+// Which "marks shown" or "no marks" lines to write: a line only when its text differs from the last one written, at
+// most one per kGapSeconds (a change that reverts within the gap is never written), and at most kMaxLines per scene,
+// then one note that further changes are not logged. Times are real seconds.
+class MarksLog {
+public:
+    enum class Write : uint8_t { Nothing, Line, CapNote };
+
+    static constexpr double kGapSeconds = 1.0;
+    static constexpr size_t kMaxLines = 40;
+
+    // The line p_Text at p_Now: what to write. Line: write p_Text. CapNote: the cap was reached; write the note
+    // instead (once).
+    Write Offer(double p_Now, std::string_view p_Text);
+
+private:
+    std::string m_Last;
+    std::optional<double> m_LastAt;
+    size_t m_Lines = 0;
+    bool m_Capped = false;
 };
 
 // Farther than this a suspect gets no marks, whatever the ray says: the blue icon has no readable range, and the

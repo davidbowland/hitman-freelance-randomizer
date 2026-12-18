@@ -82,18 +82,6 @@ TEST_CASE("the target keyword is told apart in any case") {
     CHECK_FALSE(fr::looks::IsTargetKeyword("EVERGREEN_SUSPECT_IDENTITY_HAT"));
 }
 
-TEST_CASE("an actor's looks skip other keywords and repeats") {
-    const std::array<std::string_view, 6> keywords {
-        "EVERGREEN_SUSPECT_IDENTITY_HAIR_RED", "EVERGREEN_SUSPECT_TARGET",
-        "EVERGREEN_SUSPECT_IDENTITY_GLASSES",  "SOMETHING_ELSE",
-        "evergreen_suspect_identity_glasses",  "EVERGREEN_SUSPECT_IDENTITY_WATCH",
-    };
-    const LookSet looks = fr::looks::LooksFromKeywords(keywords);
-    CHECK(looks.Count() == 3);
-    CHECK(looks.List() == std::vector<Look> {Look::Glasses, Look::Watch, Look::RedHair});
-    CHECK(fr::looks::LooksFromKeywords({}).Empty());
-}
-
 TEST_CASE("suspects are told by their outfit") {
     CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f3f9061f-a630-4904-a825-f2b1bd09ab4d")));
     CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("F7B58ECA-996C-426F-81A2-1A16310B5194")));
@@ -177,6 +165,30 @@ TEST_CASE("no marks when either side is unknown or empty") {
     CHECK(fr::looks::Marks(clues, std::nullopt).empty());
     CHECK(fr::looks::Marks(clues, LookSet {}).empty());
     CHECK(fr::looks::Marks({}, SetOf({Look::Glasses, Look::RedHair})).empty());
+}
+
+TEST_CASE("a looks read counts only with exactly one hair look") {
+    for (const Look hair :
+         {Look::BlackHair, Look::BrownHair, Look::BlondeHair, Look::GrayHair, Look::RedHair, Look::Bald}) {
+        CAPTURE(static_cast<int>(hair));
+        CHECK(fr::looks::CountsAsRead(SetOf({hair})));
+        CHECK(fr::looks::CountsAsRead(SetOf({Look::Glasses, Look::Watch, hair})));
+    }
+
+    CHECK_FALSE(fr::looks::CountsAsRead(LookSet {}));
+    CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::Glasses, Look::Hat, Look::Tattoo})));
+    CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::Glasses, Look::RedHair, Look::Bald})));
+    CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::BlackHair, Look::BrownHair})));
+}
+
+TEST_CASE("a partial looks read gives no marks rather than wrong Xs") {
+    const std::array<Look, 4> clues {Look::Glasses, Look::Earrings, Look::Hat, Look::BlondeHair};
+
+    // The hair keyword not read yet: every clue would show an X it may not deserve.
+    CHECK(fr::looks::Marks(clues, SetOf({Look::Glasses, Look::Hat})).empty());
+    // Two hair looks: a mixed-up read.
+    CHECK(fr::looks::Marks(clues, SetOf({Look::Glasses, Look::BlondeHair, Look::GrayHair})).empty());
+    CHECK(fr::looks::Marks(clues, SetOf({Look::Glasses, Look::BlondeHair})).size() == 4);
 }
 
 TEST_CASE("every look has its own uppercase name for the fallback list") {
@@ -273,9 +285,9 @@ TEST_CASE("the fallback row sits under STATUS, centered, clear of subtitles") {
         CHECK(row.top == doctest::Approx(0.805f * h));
         CHECK(row.bottom <= 0.88f * h + 0.01f);
         CHECK(row.top + row.markDiameter <= row.bottom + 0.01f);
-        CHECK((row.slotCenters.front() + row.slotCenters.back()) / 2.0f == doctest::Approx(w / 2.0f));
-        CHECK(row.slotCenters.front() - row.slotWidth / 2.0f >= 0.0f);
-        CHECK(row.slotCenters.back() + row.slotWidth / 2.0f <= w);
+        CHECK((row.slotCenters[0] + row.slotCenters[3]) / 2.0f == doctest::Approx(w / 2.0f));
+        CHECK(row.slotCenters[0] - row.slotWidth / 2.0f >= 0.0f);
+        CHECK(row.slotCenters[3] + row.slotWidth / 2.0f <= w);
 
         for (size_t i = 1; i < 4; ++i)
             CHECK(row.slotCenters[i] - row.slotCenters[i - 1] == doctest::Approx(row.slotWidth));
@@ -351,8 +363,8 @@ TEST_CASE("a fixed list keeps items in order and drops what does not fit") {
     CHECK(list.push_back(7));
     CHECK_FALSE(list.push_back(9));
     REQUIRE(list.size() == 2);
-    CHECK(list.front() == 5);
-    CHECK(list.back() == 7);
+    CHECK(list[0] == 5);
+    CHECK(list[1] == 7);
     CHECK(std::vector<int>(list.begin(), list.end()) == std::vector<int> {5, 7});
 }
 
@@ -411,18 +423,6 @@ TEST_CASE("the projection check passes at the first agreement and fails after tw
     fr::looks::AxisGate moved;
     CHECK(moved.Add(AxisSample::Disagree) == Verdict::Undecided);
     CHECK(moved.Add(AxisSample::Agree) == Verdict::Passed);
-}
-
-TEST_CASE("a camera is still only when its matrix and field of view held") {
-    const fr::looks::CameraMatrix at = LookingAlongX({10.0f, 20.0f, 1.5f});
-    CHECK(fr::looks::CameraStill(at, 40.0f, at, 40.0f));
-    CHECK(fr::looks::CameraStill(at, 40.0f, LookingAlongX({10.0f, 20.0f, 1.5005f}), 40.0f));
-    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, LookingAlongX({10.0f, 20.1f, 1.5f}), 40.0f));
-    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, at, 35.0f));
-
-    fr::looks::CameraMatrix turned = at;
-    turned.xAxis = {0.05f, -0.9987f, 0.0f};
-    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, turned, 40.0f));
 }
 
 TEST_CASE("a point straight ahead projects to the screen center") {
@@ -526,10 +526,57 @@ TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     CHECK(timer.Due(5.0));
     CHECK_FALSE(timer.Due(5.1));
     CHECK(timer.Due(5.25));
+}
 
-    timer.Restart(10.0);
-    CHECK_FALSE(timer.Due(10.2));
-    CHECK(timer.Due(10.25));
+TEST_CASE("a dead suspect, or one a Kill or Pacify event named, is not standing") {
+    const fr::Guid a = *fr::ParseGuid("11111111-2222-3333-4444-555555555555");
+    const fr::Guid b = *fr::ParseGuid("66666666-7777-8888-9999-aaaaaaaaaaaa");
+    const std::set<fr::Guid> none;
+    const std::set<fr::Guid> aDown {a};
+
+    CHECK(fr::looks::Standing(true, a, none));
+    CHECK(fr::looks::Standing(true, b, aDown));
+    CHECK_FALSE(fr::looks::Standing(true, a, aDown)); // knocked out: still alive
+    CHECK_FALSE(fr::looks::Standing(false, b, none));
+    CHECK_FALSE(fr::looks::Standing(false, std::nullopt, none));
+
+    // An unread repository id is fine until someone goes down; after that it could be the one.
+    CHECK(fr::looks::Standing(true, std::nullopt, none));
+    CHECK_FALSE(fr::looks::Standing(true, std::nullopt, aDown));
+}
+
+TEST_CASE("marks lines are written on change, at most once a second") {
+    using Write = fr::looks::MarksLog::Write;
+    fr::looks::MarksLog log;
+    CHECK(log.Offer(0.0, "none: the camera is down") == Write::Line);
+    CHECK(log.Offer(0.25, "none: the camera is down") == Write::Nothing);
+    CHECK(log.Offer(2.0, "none: the camera is down") == Write::Nothing);
+
+    // A change within the second waits; one that reverts in time is never written.
+    CHECK(log.Offer(2.25, "shown for suspect 1 of 6: 2 checks, 2 X") == Write::Line);
+    CHECK(log.Offer(2.5, "shown for suspect 2 of 6: 1 checks, 3 X") == Write::Nothing);
+    CHECK(log.Offer(2.75, "shown for suspect 1 of 6: 2 checks, 2 X") == Write::Nothing);
+    CHECK(log.Offer(3.0, "shown for suspect 1 of 6: 2 checks, 2 X") == Write::Nothing);
+
+    // One that lasts is written once the second is up.
+    CHECK(log.Offer(3.1, "none: no suspect in the reticle in plain view") == Write::Nothing);
+    CHECK(log.Offer(3.25, "none: no suspect in the reticle in plain view") == Write::Line);
+}
+
+TEST_CASE("marks lines stop at 40 a scene, with one note") {
+    using Write = fr::looks::MarksLog::Write;
+    fr::looks::MarksLog log;
+    double now = 0.0;
+
+    for (size_t i = 0; i < fr::looks::MarksLog::kMaxLines; ++i, now += 1.0)
+        REQUIRE(log.Offer(now, i % 2 ? "none: a" : "none: b") == Write::Line);
+
+    CHECK(log.Offer(now, "none: c") == Write::CapNote);
+    CHECK(log.Offer(now + 1.0, "none: d") == Write::Nothing);
+    CHECK(log.Offer(now + 2.0, "none: e") == Write::Nothing);
+
+    // A new scene's log starts over.
+    CHECK(fr::looks::MarksLog {}.Offer(now, "none: c") == Write::Line);
 }
 
 TEST_CASE("suspects are scanned for again at once when one leaves, and every few seconds while the set is incomplete") {
@@ -580,7 +627,7 @@ TEST_CASE("the holders read retries every poll at first, then every 3 s while a 
     // A complete read puts it back to every poll.
     CHECK_FALSE(retry.Record(now + 6.0, Outcome::Complete));
     CHECK(retry.Due(now + 6.25));
-    CHECK_FALSE(retry.Slow());
+    CHECK(retry.Due(now + 6.5));
 }
 
 TEST_CASE("a holders read cut short by the cap slows the retries at once") {
@@ -588,7 +635,6 @@ TEST_CASE("a holders read cut short by the cap slows the retries at once") {
     fr::looks::HolderRetry retry;
     CHECK(retry.Due(0.0));
     CHECK(retry.Record(0.0, Outcome::Capped));
-    CHECK(retry.Slow());
     CHECK_FALSE(retry.Due(0.25));
     CHECK(retry.Due(3.0));
 }
