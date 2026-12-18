@@ -8,6 +8,7 @@
 #include <memory>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 namespace fr {
 
@@ -47,13 +48,37 @@ void RenameWithRetry(const std::filesystem::path& p_From, const std::filesystem:
     }
 }
 
-} // namespace
-
+// "<p_Path>.tmp": where WriteZipAtomic writes before renaming.
 std::filesystem::path ZipTempPath(const std::filesystem::path& p_Path) {
     std::filesystem::path s_Path = p_Path;
     s_Path += ".tmp";
     return s_Path;
 }
+
+// Removes the temp file at scope exit, however it is left (an early return or an exception), unless dismissed once the
+// temp has taken its real name.
+class TempFileGuard {
+public:
+    explicit TempFileGuard(std::filesystem::path p_Path) : m_Path(std::move(p_Path)) {}
+
+    ~TempFileGuard() {
+        if (m_Armed) {
+            std::error_code s_Ignored;
+            std::filesystem::remove(m_Path, s_Ignored);
+        }
+    }
+
+    TempFileGuard(const TempFileGuard&) = delete;
+    TempFileGuard& operator=(const TempFileGuard&) = delete;
+
+    void Dismiss() { m_Armed = false; }
+
+private:
+    std::filesystem::path m_Path;
+    bool m_Armed = true;
+};
+
+} // namespace
 
 std::optional<ZipError> WriteZipAtomic(const std::filesystem::path& p_Path,
                                        const std::vector<std::pair<std::string, std::string>>& p_Entries,
@@ -61,6 +86,9 @@ std::optional<ZipError> WriteZipAtomic(const std::filesystem::path& p_Path,
                                        std::stop_token p_Stop) {
     const std::filesystem::path s_Folder = p_Path.parent_path();
     std::error_code s_Error;
+
+    if (p_Stop.stop_requested())
+        return ZipError::Stopped;
 
     if (!s_Folder.empty()) {
         std::filesystem::create_directories(s_Folder, s_Error);
@@ -104,12 +132,7 @@ std::optional<ZipError> WriteZipAtomic(const std::filesystem::path& p_Path,
         return ZipError::DiskFull;
 
     const std::filesystem::path s_Temp = ZipTempPath(p_Path);
-
-    const auto s_Fail = [&](ZipError p_Why) {
-        std::error_code s_Ignored;
-        std::filesystem::remove(s_Temp, s_Ignored);
-        return p_Why;
-    };
+    TempFileGuard s_TempGuard(s_Temp);
 
     {
         errno = 0;
@@ -121,18 +144,21 @@ std::optional<ZipError> WriteZipAtomic(const std::filesystem::path& p_Path,
         s_Out.close();
 
         if (!s_Out)
-            return s_Fail(errno == ENOSPC ? ZipError::DiskFull : ZipError::Write);
+            return errno == ENOSPC ? ZipError::DiskFull : ZipError::Write;
     }
 
-    // std::filesystem::rename replaces an existing file, so the name is checked first.
+    // std::filesystem::rename replaces an existing file (on Windows too: it uses MOVEFILE_REPLACE_EXISTING), so the name
+    // is checked first. That check and the rename are not one step: this assumes a single writer, so nothing else
+    // creates p_Path in between.
     if (std::filesystem::exists(p_Path, s_Error) || s_Error)
-        return s_Fail(s_Error ? ZipError::Rename : ZipError::NameTaken);
+        return s_Error ? ZipError::Rename : ZipError::NameTaken;
 
     RenameWithRetry(s_Temp, p_Path, s_Error);
 
     if (s_Error)
-        return s_Fail(ZipError::Rename);
+        return ZipError::Rename;
 
+    s_TempGuard.Dismiss();
     return std::nullopt;
 }
 

@@ -7,19 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
-# miniz, as the root CMakeLists.txt declares it (same release and definitions; keep the two in step). Its own
-# static library with warnings off, so -Wall -Wextra -Werror apply only to our sources.
-include(FetchContent)
-FetchContent_Declare(miniz
-    URL https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
-    URL_HASH SHA256=ada38db0b703a56d3dd6d57bf84a9c5d664921d870d8fea4db153979fb5332c5
-    DOWNLOAD_EXTRACT_TIMESTAMP ON
-)
-FetchContent_MakeAvailable(miniz)
-add_library(miniz STATIC "${miniz_SOURCE_DIR}/miniz.c")
-target_include_directories(miniz SYSTEM PUBLIC "${miniz_SOURCE_DIR}")
-target_compile_definitions(miniz PUBLIC MINIZ_NO_STDIO MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
-target_compile_options(miniz PRIVATE -w)
+# miniz, built as the root CMakeLists.txt builds it.
+include("${REPO_ROOT}/cmake/miniz.cmake")
 
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/core/*.cpp")
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")

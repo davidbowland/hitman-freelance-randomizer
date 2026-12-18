@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <utility>
@@ -167,6 +168,18 @@ TEST_CASE("bug report zip: progress is reported after each entry, counting up to
     CHECK(s_Calls == std::vector<std::pair<size_t, size_t>> {{1, 4}, {2, 4}, {3, 4}, {4, 4}});
 }
 
+TEST_CASE("bug report zip: a progress callback that throws propagates, and no zip or temp file is left") {
+    TempDir s_Dir("fr-bug-report-zip-test-progress-throws");
+    const std::filesystem::path s_Zip = s_Dir.path / "report.zip";
+    const auto s_OnProgress = [](size_t, size_t) { throw std::runtime_error("progress failed"); };
+
+    CHECK_THROWS_AS(fr::WriteZipAtomic(s_Zip, SampleEntries(), s_OnProgress, {}), std::runtime_error);
+
+    CHECK_FALSE(std::filesystem::exists(s_Zip));
+    CHECK_FALSE(std::filesystem::exists(s_Dir.path / "report.zip.tmp"));
+    CHECK(Listing(s_Dir.path).empty());
+}
+
 TEST_CASE("bug report zip: a stop request between entries writes nothing") {
     TempDir s_Dir("fr-bug-report-zip-test-stop");
     std::stop_source s_Stop;
@@ -187,14 +200,17 @@ TEST_CASE("bug report zip: a stop request between entries writes nothing") {
 
 TEST_CASE("bug report zip: a stop requested before the start writes nothing") {
     TempDir s_Dir("fr-bug-report-zip-test-stop-early");
+    // The zip's folder doesn't exist yet: a stop must not create it either.
+    const std::filesystem::path s_Folder = s_Dir.path / "bug-reports";
     std::stop_source s_Stop;
     s_Stop.request_stop();
     size_t s_Calls = 0;
     const auto s_OnProgress = [&](size_t, size_t) { ++s_Calls; };
 
-    CHECK(fr::WriteZipAtomic(s_Dir.path / "report.zip", SampleEntries(), s_OnProgress, s_Stop.get_token()) ==
+    CHECK(fr::WriteZipAtomic(s_Folder / "report.zip", SampleEntries(), s_OnProgress, s_Stop.get_token()) ==
           ZipError::Stopped);
 
     CHECK(s_Calls == 0);
+    CHECK_FALSE(std::filesystem::exists(s_Folder));
     CHECK(Listing(s_Dir.path).empty());
 }

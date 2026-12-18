@@ -31,14 +31,13 @@ enum class ZipError : uint8_t {
 // overwritten (NameTaken). On any failure the temp file is removed and nothing is left at p_Path.
 //
 // p_OnProgress (may be empty) is called after each entry is added, with (entries added, entry count). p_Stop is
-// checked before each entry and before the file is written; a stop request returns Stopped and writes nothing.
+// checked before anything is created and before each entry and the file write; a stop request returns Stopped and
+// writes no file (a stop already requested at the call creates no folder either). An exception thrown by p_OnProgress
+// propagates out of WriteZipAtomic; nothing but p_Path's folder is on disk at that point.
 //
 // Empty on success.
 std::optional<ZipError> WriteZipAtomic(const std::filesystem::path& p_Path,
                                        const std::vector<std::pair<std::string, std::string>>& p_Entries,
                                        const std::function<void(size_t, size_t)>& p_OnProgress, std::stop_token p_Stop);
-
-// "<p_Path>.tmp": where WriteZipAtomic writes before renaming.
-std::filesystem::path ZipTempPath(const std::filesystem::path& p_Path);
 
 } // namespace fr
