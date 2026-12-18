@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <utility>
 
@@ -57,7 +58,8 @@ constexpr float kFallbackSlotMax = 0.3f; // of h: so wide screens do not spread 
 
 constexpr float kReticleRadius = 0.073f; // of w
 
-// A mark's look (design.md): a dark outline 1.5 px wide at 1080 lines, white strokes a third of the radius wide.
+// A mark's look (design.md): a dark outline 1.5 px wide at 1080 lines (never thinner), white strokes a third of the
+// radius wide.
 constexpr float kOutlineAt1080 = 1.5f;
 constexpr float kStrokeOfRadius = 0.32f;
 
@@ -233,7 +235,7 @@ bool UsableViewport(float p_Width, float p_Height) {
 }
 
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
-    if (!UsableViewport(p_Width, p_Height) || p_Rows == 0)
+    if (!UsableViewport(p_Width, p_Height) || p_Rows == 0 || p_Rows > kMaxMarks)
         return {};
 
     const float s_Aspect = p_Width / p_Height;
@@ -242,7 +244,6 @@ MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
         return {MarkPlace::Fallback, {}, 0.0f};
 
     MarkRows s_Rows {MarkPlace::Rows, {}, kMarkDiameter * p_Width};
-    s_Rows.centers.reserve(p_Rows);
     const float s_Middle = (static_cast<float>(p_Rows) - 1.0f) / 2.0f;
 
     for (size_t i = 0; i < p_Rows; ++i) {
@@ -254,7 +255,7 @@ MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
 }
 
 std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t p_Items) {
-    if (!UsableViewport(p_Width, p_Height))
+    if (!UsableViewport(p_Width, p_Height) || p_Items > kMaxMarks)
         return std::nullopt;
 
     FallbackRow s_Row {};
@@ -276,19 +277,28 @@ std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t 
 
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight) {
     const float s_R = std::max(0.0f, p_Diameter) / 2.0f;
-    MarkShape s_Shape {
-        p_Center, s_R, kOutlineAt1080 * std::max(0.0f, p_ViewHeight) / 1080.0f, kStrokeOfRadius * s_R, {}};
+    const float s_Scaled = kOutlineAt1080 * p_ViewHeight / 1080.0f;
+    const float s_Outline = std::isfinite(s_Scaled) ? std::max(kOutlineAt1080, s_Scaled) : kOutlineAt1080;
+    MarkShape s_Shape {p_Center, s_R, s_Outline, kStrokeOfRadius * s_R, {}};
     const auto s_At = [&](float p_X, float p_Y) {
         return ScreenPoint {p_Center.x + p_X * s_R, p_Center.y + p_Y * s_R};
+    };
+    const auto s_Line = [&](std::initializer_list<ScreenPoint> p_Points) {
+        MarkShape::Stroke s_Stroke;
+
+        for (const ScreenPoint& s_Point : p_Points)
+            s_Stroke.push_back(s_Point);
+
+        s_Shape.strokes.push_back(s_Stroke);
     };
 
     if (p_Has) {
         // A check: down to the low point, then up to the right (screen y grows down).
-        s_Shape.strokes.push_back({s_At(-0.45f, 0.0f), s_At(-0.12f, 0.33f), s_At(0.45f, -0.30f)});
+        s_Line({s_At(-0.45f, 0.0f), s_At(-0.12f, 0.33f), s_At(0.45f, -0.30f)});
     }
     else {
-        s_Shape.strokes.push_back({s_At(-0.38f, -0.38f), s_At(0.38f, 0.38f)});
-        s_Shape.strokes.push_back({s_At(-0.38f, 0.38f), s_At(0.38f, -0.38f)});
+        s_Line({s_At(-0.38f, -0.38f), s_At(0.38f, 0.38f)});
+        s_Line({s_At(-0.38f, 0.38f), s_At(0.38f, -0.38f)});
     }
 
     return s_Shape;
@@ -297,6 +307,48 @@ MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter,
 AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk) {
     const float s_Pixels = std::hypot(p_Ours.x - p_Sdk.x, p_Ours.y - p_Sdk.y);
     return {s_Pixels, !(s_Pixels <= kAxisCheckWarnPixels)};
+}
+
+AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
+                           float p_Height) {
+    if (p_Sdk)
+        return CompareProjections(p_Ours, *p_Sdk).warn ? AxisSample::Disagree : AxisSample::Agree;
+
+    const float s_Margin = kAxisCheckWarnPixels;
+    const bool s_WellOn = p_Ours.x >= s_Margin && p_Ours.y >= s_Margin && p_Ours.x <= p_Width - s_Margin &&
+                          p_Ours.y <= p_Height - s_Margin;
+    return s_WellOn ? AxisSample::Disagree : AxisSample::Inconclusive;
+}
+
+AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
+    if (m_Verdict != Verdict::Undecided)
+        return m_Verdict;
+
+    switch (p_Sample) {
+        case AxisSample::Agree: m_Verdict = Verdict::Passed; break;
+        case AxisSample::Disagree:
+            if (++m_Fails >= kFailsInARow)
+                m_Verdict = Verdict::Failed;
+            break;
+        case AxisSample::Inconclusive: break;
+    }
+
+    return m_Verdict;
+}
+
+bool CameraStill(const CameraMatrix& p_Before, float p_FovBefore, const CameraMatrix& p_Now, float p_FovNow) {
+    // A millimeter of movement, a thousandth of an axis's length, a hundredth of a degree.
+    constexpr float kMoveMeters = 0.001f;
+    constexpr float kAxisSlack = 0.001f;
+    constexpr float kFovSlack = 0.01f;
+    const auto s_Near = [](const Vec3& p_A, const Vec3& p_B, float p_Slack) {
+        return std::abs(p_A.x - p_B.x) <= p_Slack && std::abs(p_A.y - p_B.y) <= p_Slack &&
+               std::abs(p_A.z - p_B.z) <= p_Slack;
+    };
+
+    return std::abs(p_FovBefore - p_FovNow) <= kFovSlack && s_Near(p_Before.trans, p_Now.trans, kMoveMeters) &&
+           s_Near(p_Before.xAxis, p_Now.xAxis, kAxisSlack) && s_Near(p_Before.yAxis, p_Now.yAxis, kAxisSlack) &&
+           s_Near(p_Before.zAxis, p_Now.zAxis, kAxisSlack);
 }
 
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
@@ -346,6 +398,41 @@ std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects,
     }
 
     return s_Best;
+}
+
+bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {
+    if (p_State.gone || p_Now < p_LastScan)
+        return true;
+
+    if (p_State.empty)
+        return p_Now - p_LastScan >= kEmptyScanSeconds;
+
+    if (p_State.looksUnread || !p_State.leaderFound)
+        return p_Now - p_LastScan >= kIncompleteScanSeconds;
+
+    return false;
+}
+
+bool HolderRetry::Due(double p_Now) const {
+    if (!m_Slow || !m_LastAt)
+        return true;
+
+    return p_Now < *m_LastAt || p_Now - *m_LastAt + kTimeSlack >= kSlowSeconds;
+}
+
+bool HolderRetry::Record(double p_Now, Outcome p_Outcome) {
+    m_LastAt = p_Now;
+
+    if (p_Outcome == Outcome::Complete) {
+        m_Slow = false;
+        m_Misses = 0;
+        return false;
+    }
+
+    ++m_Misses;
+    const bool s_WasSlow = m_Slow;
+    m_Slow = m_Slow || p_Outcome == Outcome::Capped || m_Misses >= kQuickMisses;
+    return m_Slow && !s_WasSlow;
 }
 
 bool SightGate::Update(double p_Now, bool p_RayClear, float p_Meters) {

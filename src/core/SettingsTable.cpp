@@ -136,8 +136,8 @@ const std::array kTable = {
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
         T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
     SettingInfo {"suspect_look_marks", G::Loadout, "Mark suspects' looks in the camera",
-        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in view has "
-        "that look, or an X if not.",
+        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in the "
+        "camera's center circle has that look, or an X if not.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
     SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
         "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
@@ -1056,12 +1056,6 @@ const std::array kTable = {
         "opening a supply crate with supply crate items on logs what stands near it (\"crate spot:\"). A large "
         "log.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeRoles)},
-    SettingInfo {"probe_suspect_looks", G::Testing, "Record showdown suspects' looks",
-        "In showdowns, writes what the game records about each suspect, what each one does and holds, the game's "
-        "events and tell signals, what the camera is doing and which suspects on screen are in plain view to the log "
-        "(\"suspect probe:\" lines), to prepare a camera panel that names a suspect's looks and tells. May stutter "
-        "for a moment at 10 s and 30 s of play. Changes nothing in the game.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeSuspectLooks)},
     SettingInfo {"probe_blend_start", G::Testing, "Start at each blend spot in turn",
         "Every Freelancer mission starts 47 blended in at the map's next blend spot; restart the mission to move "
         "on to the one after. Overrides Starting locations while on. Writes what happened at each spot to the log "

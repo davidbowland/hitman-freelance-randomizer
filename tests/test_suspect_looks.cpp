@@ -328,8 +328,32 @@ TEST_CASE("marks' lines scale with the screen") {
     CHECK(at1080.outline == doctest::Approx(1.5f));
     CHECK(at2160.outline == doctest::Approx(2.0f * at1080.outline));
     CHECK(at2160.stroke == doctest::Approx(2.0f * at1080.stroke));
-    CHECK(deck.outline < at1080.outline);
     CHECK(deck.stroke < at1080.stroke);
+}
+
+TEST_CASE("the mark outline is never thinner than 1.5 px") {
+    for (const float h : {800.0f, 720.0f, 480.0f, 0.0f, -10.0f, std::numeric_limits<float>::quiet_NaN()}) {
+        CAPTURE(h);
+        CHECK(fr::looks::ShapeOfMark(true, {0.0f, 0.0f}, 20.0f, h).outline == doctest::Approx(1.5f));
+    }
+}
+
+TEST_CASE("more marks than the layouts hold give nothing to draw") {
+    CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, fr::looks::kMaxMarks).centers.size() == fr::looks::kMaxMarks);
+    CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, fr::looks::kMaxMarks + 1).place == fr::looks::MarkPlace::Nothing);
+    CHECK_FALSE(fr::looks::FallbackLayout(1024.0f, 768.0f, fr::looks::kMaxMarks + 1));
+}
+
+TEST_CASE("a fixed list keeps items in order and drops what does not fit") {
+    fr::looks::FixedList<int, 2> list;
+    CHECK(list.empty());
+    CHECK(list.push_back(5));
+    CHECK(list.push_back(7));
+    CHECK_FALSE(list.push_back(9));
+    REQUIRE(list.size() == 2);
+    CHECK(list.front() == 5);
+    CHECK(list.back() == 7);
+    CHECK(std::vector<int>(list.begin(), list.end()) == std::vector<int> {5, 7});
 }
 
 TEST_CASE("the projection check warns past 20 px") {
@@ -347,6 +371,58 @@ TEST_CASE("the projection check warns past 20 px") {
 
     const float nan = std::numeric_limits<float>::quiet_NaN();
     CHECK(fr::looks::CompareProjections({nan, 0.0f}, {0.0f, 0.0f}).warn);
+}
+
+TEST_CASE("a projection sample agrees within 20 px and disagrees past it") {
+    using fr::looks::AxisSample;
+    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {970.0f, 545.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Agree);
+    CHECK(fr::looks::JudgeProjection({1100.0f, 500.0f}, fr::looks::ScreenPoint {820.0f, 580.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Disagree);
+}
+
+TEST_CASE("WorldToScreen refusing a head well on screen disagrees; one at the edge proves nothing") {
+    using fr::looks::AxisSample;
+    // A forward axis read backwards puts a head behind the camera on screen; WorldToScreen says no.
+    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Disagree);
+    CHECK(fr::looks::JudgeProjection({30.0f, 1050.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Disagree);
+    CHECK(fr::looks::JudgeProjection({5.0f, 540.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Inconclusive);
+    CHECK(fr::looks::JudgeProjection({960.0f, 1075.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Inconclusive);
+}
+
+TEST_CASE("the projection check passes at the first agreement and fails after two disagreements in a row") {
+    using fr::looks::AxisSample;
+    using Verdict = fr::looks::AxisGate::Verdict;
+
+    fr::looks::AxisGate good;
+    CHECK(good.Add(AxisSample::Inconclusive) == Verdict::Undecided);
+    CHECK(good.Add(AxisSample::Agree) == Verdict::Passed);
+    CHECK(good.Add(AxisSample::Disagree) == Verdict::Passed);
+    CHECK(good.Add(AxisSample::Disagree) == Verdict::Passed);
+
+    fr::looks::AxisGate bad;
+    CHECK(bad.Add(AxisSample::Disagree) == Verdict::Undecided);
+    CHECK(bad.Add(AxisSample::Inconclusive) == Verdict::Undecided);
+    CHECK(bad.Add(AxisSample::Disagree) == Verdict::Failed);
+    CHECK(bad.Add(AxisSample::Agree) == Verdict::Failed);
+    CHECK(bad.Current() == Verdict::Failed);
+
+    // One disagreement (a camera moving between the poll and the frame) followed by an agreement passes.
+    fr::looks::AxisGate moved;
+    CHECK(moved.Add(AxisSample::Disagree) == Verdict::Undecided);
+    CHECK(moved.Add(AxisSample::Agree) == Verdict::Passed);
+}
+
+TEST_CASE("a camera is still only when its matrix and field of view held") {
+    const fr::looks::CameraMatrix at = LookingAlongX({10.0f, 20.0f, 1.5f});
+    CHECK(fr::looks::CameraStill(at, 40.0f, at, 40.0f));
+    CHECK(fr::looks::CameraStill(at, 40.0f, LookingAlongX({10.0f, 20.0f, 1.5005f}), 40.0f));
+    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, LookingAlongX({10.0f, 20.1f, 1.5f}), 40.0f));
+    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, at, 35.0f));
+
+    fr::looks::CameraMatrix turned = at;
+    turned.xAxis = {0.05f, -0.9987f, 0.0f};
+    CHECK_FALSE(fr::looks::CameraStill(at, 40.0f, turned, 40.0f));
 }
 
 TEST_CASE("a point straight ahead projects to the screen center") {
@@ -454,6 +530,67 @@ TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     timer.Restart(10.0);
     CHECK_FALSE(timer.Due(10.2));
     CHECK(timer.Due(10.25));
+}
+
+TEST_CASE("suspects are scanned for again at once when one leaves, and every few seconds while the set is incomplete") {
+    using S = fr::looks::SuspectSetState;
+    const S complete {false, false, false, true};
+    const S gone {true, false, false, true};
+    const S empty {false, true, false, false};
+    const S unread {false, false, true, true};
+    const S noLeader {false, false, false, false};
+
+    CHECK(fr::looks::ScanDue(10.0, 9.9, gone));
+    CHECK_FALSE(fr::looks::ScanDue(100.0, 10.0, complete));
+
+    CHECK_FALSE(fr::looks::ScanDue(10.5, 10.0, empty));
+    CHECK(fr::looks::ScanDue(11.0, 10.0, empty));
+
+    for (const S& incomplete : {unread, noLeader}) {
+        CHECK_FALSE(fr::looks::ScanDue(11.0, 10.0, incomplete));
+        CHECK_FALSE(fr::looks::ScanDue(12.9, 10.0, incomplete));
+        CHECK(fr::looks::ScanDue(13.0, 10.0, incomplete));
+    }
+
+    // A clock that went back (a new session) scans.
+    CHECK(fr::looks::ScanDue(1.0, 10.0, noLeader));
+}
+
+TEST_CASE("the holders read retries every poll at first, then every 3 s while a suspect keeps reading empty") {
+    using Outcome = fr::looks::HolderRetry::Outcome;
+    fr::looks::HolderRetry retry;
+    double now = 0.0;
+
+    for (size_t i = 1; i < fr::looks::HolderRetry::kQuickMisses; ++i) {
+        REQUIRE(retry.Due(now));
+        CHECK_FALSE(retry.Record(now, Outcome::Missing));
+        now += 0.25;
+    }
+
+    REQUIRE(retry.Due(now));
+    CHECK(retry.Record(now, Outcome::Missing)); // slows down now
+    CHECK_FALSE(retry.Due(now + 0.25));
+    CHECK_FALSE(retry.Due(now + 2.9));
+    CHECK(retry.Due(now + 3.0));
+
+    // Still missing: stays slow without saying so again.
+    CHECK_FALSE(retry.Record(now + 3.0, Outcome::Missing));
+    CHECK_FALSE(retry.Due(now + 4.0));
+
+    // A complete read puts it back to every poll.
+    CHECK_FALSE(retry.Record(now + 6.0, Outcome::Complete));
+    CHECK(retry.Due(now + 6.25));
+    CHECK_FALSE(retry.Slow());
+}
+
+TEST_CASE("a holders read cut short by the cap slows the retries at once") {
+    using Outcome = fr::looks::HolderRetry::Outcome;
+    fr::looks::HolderRetry retry;
+    CHECK(retry.Due(0.0));
+    CHECK(retry.Record(0.0, Outcome::Capped));
+    CHECK(retry.Slow());
+    CHECK_FALSE(retry.Due(0.25));
+    CHECK(retry.Due(3.0));
 }
 
 TEST_CASE("SightGate shows after half a second of clear rays and hides after half a second of blocked ones") {

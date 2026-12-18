@@ -814,9 +814,6 @@ void FreelancerRandomizer::LoadConfig() {
     m_RolesProbe.Configure(m_Config.probeRoles);
     m_Variants.SetSpotReports(m_Config.probeRoles);
     m_CrateGuns.SetCrateSpots(m_Config.probeRoles);
-    // Not a topic either: the showdown suspect probe (it only logs; SuspectProbe.h).
-    m_Config.probeSuspectLooks = LoadBool("probe_suspect_looks", false);
-    m_SuspectProbe.Configure(m_Config.probeSuspectLooks);
     // Not a topic either: the effective-value check (it spawns the game's difficulty readers).
     m_Config.probeEffectiveValues = LoadBool("probe_effective_values", false);
     m_Effective.Configure(m_Config.probeEffectiveValues);
@@ -849,9 +846,9 @@ void FreelancerRandomizer::LoadConfig() {
     }
 
     Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
-        "probe_hero_spawn {}, probe_suspect_looks {}",
+        "probe_hero_spawn {}",
         s_LogsOff, m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart,
-        m_Config.probeHeroSpawn, m_Config.probeSuspectLooks);
+        m_Config.probeHeroSpawn);
 }
 
 void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
@@ -882,12 +879,11 @@ void FreelancerRandomizer::EnsureDetours() {
     // lockpick_grant and the item grants keep the given items out of the mission's saved inventory list.
     // The map variants mute Diana's lines of their own story at each line's Trigger input.
     // log_prestige_cards: the meeting watch logs the meeting chain's input pins; arrange_meeting_fix sees the
-    // used phone's Started .SetTrue. probe_suspect_looks logs the showdown's tell and agenda entities' input pins.
+    // used phone's Started .SetTrue.
     const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
-                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish ||
-                            m_Config.variants || m_SuspectProbe.InputPinsWanted();
+                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants;
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
@@ -895,7 +891,7 @@ void FreelancerRandomizer::EnsureDetours() {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-            "arrange_meeting_fix / lockpick_grant / grant_* / variants / probe_suspect_looks: SignalInputPin");
+            "arrange_meeting_fix / lockpick_grant / grant_* / variants: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
@@ -2475,7 +2471,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_Meeting.OnLoadingStage(stage, th);
     m_DeathPenalty.OnLoadingStage(stage, th);
     m_RolesProbe.OnLoadingStage(stage, th);
-    m_SuspectProbe.OnLoadingStage(stage, th);
     m_SuspectMarks.OnLoadingStage(stage, th);
     // After the target pool: reads the pool it left.
     m_TargetWatch.OnLoadingStage(stage, th);
@@ -2525,7 +2520,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_Meeting.OnSceneClear();
         m_DeathPenalty.OnSceneClear();
         m_RolesProbe.OnSceneClear();
-        m_SuspectProbe.OnSceneClear();
         m_SuspectMarks.OnSceneClear();
         m_TargetWatch.OnSceneClear();
         m_Effective.Reset(); // its readers go with the scene
@@ -2632,10 +2626,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
     // Logging only (probe_roles): Pacify events for the NPC-down lines.
     if (m_RolesProbe.EventsWanted())
         m_RolesProbe.OnEventSent(eventIndex, s_Event);
-
-    // Logging only (probe_suspect_looks): every showdown event by name, the suspect and tell ones in full.
-    if (m_SuspectProbe.EventsWanted())
-        m_SuspectProbe.OnEventSent(s_Event);
 
     // Always (log only): Kill and Pacify events for the target down lines.
     if (m_TargetWatch.EventsWanted())
@@ -3341,7 +3331,6 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_Prestige.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Meeting.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_RolesProbe.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
-        m_SuspectProbe.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_TargetWatch.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Effective.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_PickupNotice.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());

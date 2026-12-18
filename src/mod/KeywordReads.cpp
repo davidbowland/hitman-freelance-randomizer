@@ -43,14 +43,18 @@ __declspec(noinline) void KeywordHoldersOf(KeywordHoldersOut* p_Out) {
             if (p_Out->ids[i] != p_Pair.first)
                 continue;
 
-            WalkNodes(p_Pair.second.m_info, [p_Out, i](const ZEntityRef& p_Holder) {
+            const bool s_Whole = WalkNodes(p_Pair.second.m_info, [p_Out, i](const ZEntityRef& p_Holder) {
                 if (p_Out->counts[i] < kMaxHoldersPerKeyword)
                     p_Out->holders[i][p_Out->counts[i]] = p_Holder.m_pObj;
 
                 ++p_Out->counts[i];
             });
+
+            // A holder set cut short (implausible buckets, too many nodes) cuts the read short too.
+            if (!s_Whole)
+                p_Out->capped = true;
         }
-    });
+    }) || p_Out->capped;
 }
 
 } // namespace

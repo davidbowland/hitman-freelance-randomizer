@@ -9,23 +9,28 @@
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
-//   against the activated actor list before each read); their looks (one keyword -> holders read, the look ids only,
-//   until every suspect's looks are known; a suspect's looks are kept once the read is non-empty); the leader
-//   (fr::looks::LeaderOf) and the clue list; then for each living suspect within 80 m whose head projects into the
-//   camera's reticle (fr::looks::Project with the camera's matrix, its GetFovYDeg and the viewport size Draw last
-//   published), a ray from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the
-//   visible one nearest the center; its marks go to the render thread under m_CacheMutex.
+//   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
+//   every few real seconds while one may be missing); their looks (one keyword -> holders read, the look ids only,
+//   until every suspect's looks are known, retried as fr::looks::HolderRetry says; a suspect's looks are kept once
+//   the read is non-empty); the leader (fr::looks::LeaderOf) and the clue list; then for each living suspect within
+//   80 m whose head projects into the camera's reticle (fr::looks::Project with the camera's matrix, its GetFovYDeg
+//   and the viewport size Draw last published), a ray from the camera to the head, debounced by fr::looks::SightGate.
+//   The suspect in view is the visible one nearest the center; its marks go to the render thread under
+//   m_CacheMutex. So does, while the camera holds still (fr::looks::CameraStill), the head of the on-screen suspect
+//   nearest the center, marks or not, for the projection check.
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
-// Render thread (Draw): publishes the viewport size; with the setting on, the camera up, a Tick within
-// kStaleSeconds (real time) and marks to show, draws them on ImGui's foreground draw list. The first time a scene's
-// marks are drawn it compares Project's head point with the SDK's WorldToScreen and logs the difference once.
+// Render thread (Draw): publishes the viewport size; with the setting on, the camera up and a Tick within
+// kStaleSeconds (real time), checks Project's head point against the SDK's WorldToScreen until the scene's check is
+// decided (fr::looks::AxisGate), and draws any marks on ImGui's foreground draw list, with no heap allocation of its
+// own. A failed check turns the marks off for the session: a wrong forward axis could mark a suspect behind the
+// camera.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session. The log
 // ("suspect marks:", log_loadout): the suspect count, the leader or why none, the clue list, marks shown or why not
-// (each on change), faults once per step, and the keyword -> holders read time once per scene. No GUIDs, event JSON or
-// actor names.
+// (each on change), faults once per step, the keyword -> holders read time and holder counts once per scene, the
+// projection check's verdict. No GUIDs, event JSON or actor names.
 
 #include "../core/SuspectLooks.h"
 
@@ -74,11 +79,18 @@ private:
         fr::looks::SightGate sight;
     };
 
-    // What the render thread draws.
+    // A head for the projection check: where it is and where Project put it.
+    struct AxisHead {
+        fr::looks::Vec3 head {};
+        fr::looks::ScreenPoint ours {};
+        uint64_t poll = 0; // which poll published it: one sample per poll
+    };
+
+    // What the render thread draws and checks; trivially copyable, so Draw's copy allocates nothing.
     struct Cache {
-        std::vector<fr::looks::Mark> marks;
-        fr::looks::Vec3 head {};        // the suspect in view's head, for the projection check
-        fr::looks::ScreenPoint ours {}; // where Project put it in the poll that chose these marks
+        fr::looks::FixedList<fr::looks::Mark, fr::looks::kMaxMarks> marks;
+        std::optional<AxisHead> axis;
+        uint64_t scene = 0; // counts scenes, so Draw starts its check over in a new one
     };
 
     // What one scene gathers; dropped whole at its end.
@@ -97,7 +109,14 @@ private:
 
         std::vector<Suspect> suspects;
         double lastScanAt = -1'000.0;
+        bool leaderFound = false; // at the last poll
         bool holdersTimed = false;
+        fr::looks::HolderRetry holders;
+
+        // The camera at the last poll, for fr::looks::CameraStill.
+        std::optional<fr::looks::CameraMatrix> lastCamera;
+        float lastFov = 0.0f;
+        uint64_t polls = 0;
 
         std::set<std::string> faults;
         std::optional<size_t> loggedSuspects;
@@ -111,12 +130,13 @@ private:
     void FindPhoto();
     void ReadLookIds(double p_Now);
     void RefreshSuspects(double p_Now);
-    void ReadLooks();
+    void ReadLooks(double p_Now);
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
-    void Publish(std::vector<fr::looks::Mark> p_Marks, const fr::looks::Vec3& p_Head,
-                 const fr::looks::ScreenPoint& p_Ours, const std::string& p_Why);
+    void Publish(const std::vector<fr::looks::Mark>& p_Marks, const std::string& p_Why);
+    void PublishAxis(const std::optional<AxisHead>& p_Axis);
     void Clear(const std::string& p_Why);
+    void CheckAxis(const Cache& p_Cache, const fr::looks::ScreenPoint& p_Origin, float p_Width, float p_Height);
     void Forget();
     void Fault(const char* p_Step, uint32_t p_Code);
 
@@ -125,10 +145,17 @@ private:
     std::atomic<bool> m_CameraUp {false};
     std::atomic<float> m_ViewWidth {0.0f}; // published by Draw
     std::atomic<float> m_ViewHeight {0.0f};
-    std::atomic<bool> m_AxisChecked {false}; // this scene's projection check is done (Draw)
+    std::atomic<bool> m_AxisOff {false}; // the projection check failed: no marks for the rest of the session
+
+    // Render thread: this scene's projection check.
+    fr::looks::AxisGate m_AxisGate;
+    uint64_t m_AxisScene = 0;    // the Cache::scene m_AxisGate belongs to
+    uint64_t m_AxisLastPoll = 0; // the last poll it took a sample from
 
     // Game thread.
     bool m_Playing = false;   // a showdown is being played
+    bool m_WasOff = false;    // the setting was off at the last Tick: clear the marks before polling again
+    uint64_t m_Scenes = 0;    // scenes forgotten so far (Cache::scene)
     bool m_RaysOff = false;   // a ray faulted: none, so no marks, for the rest of the session
     bool m_CameraOff = false; // reading the current camera faulted: not read again this session
     Scene m_Scene;

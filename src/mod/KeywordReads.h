@@ -1,8 +1,8 @@
 #pragma once
 
-// Guarded raw reads of the game's keyword manager (ZGameKeywordManager), shared by the legal sniper rifles, the
-// suspect look marks and the showdown suspect probe. WalkNodes and CopyZStringText dereference engine memory: call them only from a noinline
-// worker behind a guard (Guard.h).
+// Guarded raw reads of the game's keyword manager (ZGameKeywordManager), shared by the legal sniper rifles and the
+// suspect look marks. WalkNodes and CopyZStringText dereference engine memory: call them only from a noinline worker
+// behind a guard (Guard.h).
 
 #include "Guard.h"
 

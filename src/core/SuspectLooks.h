@@ -5,12 +5,10 @@
 // for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
 // keywords), who the leader is, the clue list, the marks, where the marks go on screen, the projection the game thread
 // uses (ImGui's WorldToScreen is render-thread only), and the line-of-sight debounce.
-//
-// Everything sits in fr::looks, not fr: the showdown probe (src/core/SuspectProbe.h) still defines IsSuspectOutfit,
-// StillListed, NearestToCenter and PollTimer in fr until it is removed, and both are linked into one binary.
 
 #include "Guid.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -19,6 +17,33 @@
 #include <vector>
 
 namespace fr::looks {
+
+// Up to N items kept in place, with no heap allocation, so the render thread can copy and lay out marks every frame.
+// push_back past N drops the item and returns false.
+template <class T, size_t N>
+class FixedList {
+public:
+    bool push_back(const T& p_Item) {
+        if (m_Count >= N)
+            return false;
+
+        m_Items[m_Count++] = p_Item;
+        return true;
+    }
+
+    size_t size() const { return m_Count; }
+    bool empty() const { return m_Count == 0; }
+    const T& operator[](size_t p_Index) const { return m_Items[p_Index]; }
+    const T& front() const { return m_Items[0]; }
+    const T& back() const { return m_Items[m_Count - 1]; }
+    const T* begin() const { return m_Items.data(); }
+    const T* end() const { return m_Items.data() + m_Count; }
+    const T* data() const { return m_Items.data(); }
+
+private:
+    std::array<T, N> m_Items {};
+    size_t m_Count = 0;
+};
 
 // The game's 12 looks (ZEvergreenIntelWallDataProvider_ELook), in its order. Hair colors and bald come last.
 enum class Look : uint8_t {
@@ -97,6 +122,9 @@ struct CluePick {
 
 inline constexpr size_t kClueRows = 4;
 
+// The most marks the layouts place (the camera shows kClueRows).
+inline constexpr size_t kMaxMarks = 8;
+
 // The camera's clue rows: the leader's looks without the watch (the camera never lists it), in the game's order, so
 // hair color (bald included) comes last. Exactly kClueRows of them, else none: with more, which ones the game picked
 // is unknown; fewer never happened (the camera always showed four rows).
@@ -131,43 +159,45 @@ enum class MarkPlace : uint8_t {
 // Where the marks go beside the game's clue rows, in pixels.
 struct MarkRows {
     MarkPlace place = MarkPlace::Nothing;
-    std::vector<ScreenPoint> centers; // top row first; only with MarkPlace::Rows
+    FixedList<ScreenPoint, kMaxMarks> centers; // top row first; only with MarkPlace::Rows
     float diameter = 0.0f;
 };
 
 // The game's rows, measured on three screenshots (1920 x 1080, 1280 x 800, 1264 x 774): row i of n centered at
 // y = 0.496 h + (i - (n - 1) / 2) x 0.0515 w; the bars end at 0.841 w, so marks sit at 0.856 w, 0.021 w across.
 // Fallback outside aspect (w / h) 1.60 to 1.78, where the model is unmeasured; Nothing for an unusable viewport
-// (UsableViewport) or no rows.
+// (UsableViewport), no rows or more than kMaxMarks.
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows);
 
 // The fallback copy of the clue list: one row of n equal slots centered under the game's STATUS line. Each slot holds
 // a mark and the clue's name, drawn by the caller from the slot's left edge.
 struct FallbackRow {
-    std::vector<float> slotCenters; // x, left to right
+    FixedList<float, kMaxMarks> slotCenters; // x, left to right
     float slotWidth;
     float top;    // y
     float bottom; // y: the row stays above this, clear of subtitles
     float markDiameter;
 };
 
-// None: nothing to draw (an unusable viewport, UsableViewport).
+// None: nothing to draw (an unusable viewport, UsableViewport, or more than kMaxMarks items).
 std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t p_Items);
 
 // How one mark is drawn: a filled circle with an outline, and white strokes on it (a check: one polyline of three
 // points, two strokes; an X: two lines of two points). Sizes in pixels; they scale with the screen.
 struct MarkShape {
+    using Stroke = FixedList<ScreenPoint, 3>; // an open polyline
+
     ScreenPoint center;
     float radius;
-    float outline;                                 // the dark outline's width: 1.5 px at 1080 lines
-    float stroke;                                  // the white strokes' width
-    std::vector<std::vector<ScreenPoint>> strokes; // each an open polyline
+    float outline; // the dark outline's width: 1.5 px at 1080 lines and below, more on taller screens
+    float stroke;  // the white strokes' width
+    FixedList<Stroke, 2> strokes;
 };
 
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight);
 
-// The first in-game check of Project against the SDK's WorldToScreen: a difference above this many pixels is logged
-// as a warning (the camera's forward axis or field of view is read wrong).
+// The check of Project against the SDK's WorldToScreen: a difference above this many pixels means the camera's
+// forward axis or field of view is read wrong, and the marks go off for the session.
 inline constexpr float kAxisCheckWarnPixels = 20.0f;
 
 // The distance between two screen points, and whether it is over kAxisCheckWarnPixels.
@@ -177,6 +207,34 @@ struct AxisCheck {
 };
 
 AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk);
+
+// One sample of the projection check: Project's point for a head (p_Ours, on a p_Width x p_Height screen) against
+// WorldToScreen's (none: WorldToScreen said no, as for a point behind the camera).
+enum class AxisSample : uint8_t {
+    Agree,
+    Disagree,     // over kAxisCheckWarnPixels apart, or WorldToScreen said no to a point Project put well on screen
+    Inconclusive, // WorldToScreen said no to a point within kAxisCheckWarnPixels of the screen's edge
+};
+
+AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
+                           float p_Height);
+
+// The projection check's verdict from its samples: passed at the first agreeing one, failed after kFailsInARow
+// disagreeing ones with no agreeing one between (a camera that moved between the game thread's poll and the frame can
+// make one sample disagree). Inconclusive samples change nothing. Once decided, it stays decided.
+class AxisGate {
+public:
+    enum class Verdict : uint8_t { Undecided, Passed, Failed };
+
+    static constexpr size_t kFailsInARow = 2;
+
+    Verdict Add(AxisSample p_Sample);
+    Verdict Current() const { return m_Verdict; }
+
+private:
+    Verdict m_Verdict = Verdict::Undecided;
+    size_t m_Fails = 0;
+};
 
 struct Vec3 {
     float x;
@@ -193,6 +251,10 @@ struct CameraMatrix {
     Vec3 zAxis;
     Vec3 trans;
 };
+
+// Whether the camera held still between two polls: the same field of view and matrix, within a hair. The projection
+// check only takes samples from a still camera.
+bool CameraStill(const CameraMatrix& p_Before, float p_FovBefore, const CameraMatrix& p_Now, float p_FovNow);
 
 // Where a world point shows on screen, or none when it is behind the camera (or the inputs are degenerate). The point
 // may be off screen. p_FovYDeg: the full vertical field of view (ZCameraEntity::GetFovYDeg).
@@ -249,6 +311,43 @@ public:
 private:
     double m_Period;
     double m_Next = 0.0;
+};
+
+// What the suspect set looks like at a poll, for ScanDue.
+struct SuspectSetState {
+    bool gone;        // a cached suspect is no longer listed (or no longer a suspect)
+    bool empty;       // none cached
+    bool looksUnread; // a cached suspect's looks are not read yet
+    bool leaderFound; // the last poll found the leader
+};
+
+inline constexpr double kEmptyScanSeconds = 1.0;      // between outfit scans while none is found
+inline constexpr double kIncompleteScanSeconds = 3.0; // between them while a suspect may be missing
+
+// Whether to scan the actors for suspects again (real seconds; p_LastScan the last scan's time): at once when one left;
+// every kEmptyScanSeconds while none is cached; every kIncompleteScanSeconds while the set may be missing one (a
+// suspect's looks unread, or no leader yet); never while the set is complete. A clock that went back scans.
+bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State);
+
+// How often the keyword -> holders read is tried while it leaves looks unread: every poll at first, then once every
+// kSlowSeconds. A read that hit the holder cap slows down at once; one that read some suspect empty (read too early)
+// after kQuickMisses such reads in a row. A complete read resets it.
+class HolderRetry {
+public:
+    enum class Outcome : uint8_t { Complete, Missing, Capped };
+
+    static constexpr size_t kQuickMisses = 4;
+    static constexpr double kSlowSeconds = 3.0;
+
+    bool Due(double p_Now) const;
+    // A read at p_Now; true when this read made it slow down.
+    bool Record(double p_Now, Outcome p_Outcome);
+    bool Slow() const { return m_Slow; }
+
+private:
+    bool m_Slow = false;
+    size_t m_Misses = 0;
+    std::optional<double> m_LastAt;
 };
 
 // Farther than this a suspect gets no marks, whatever the ray says: the blue icon has no readable range, and the
