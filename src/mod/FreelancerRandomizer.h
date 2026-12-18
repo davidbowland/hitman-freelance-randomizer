@@ -30,6 +30,7 @@
 #include "StockSteer.h"
 #include "SupplierWalk.h"
 #include "SupplierZone.h"
+#include "SuspectProbe.h"
 #include "Seed.h"
 #include "SensorDials.h"
 #include "SettingsMenu.h"
@@ -508,6 +509,9 @@ private:
     MeetingWatch m_Meeting;      // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty; // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     RolesProbe m_RolesProbe;     // NPC movement recorder for the mover table (probe_roles; logging only)
+    // Showdown suspects' looks, tells and agendas, camera state, sight rays (probe_suspect_looks; log only); names what
+    // a suspect holds through m_Loadout.
+    SuspectProbe m_SuspectProbe {[this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Loadout).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};

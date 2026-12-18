@@ -65,6 +65,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
     if (m_Meeting.PinsOn())
         m_Meeting.OnPin(entity, pinId, false);
 
+    // Logging only (probe_suspect_looks): the showdown's tell and agenda entities, blocked signals included.
+    if (m_SuspectProbe.PinsOn())
+        m_SuspectProbe.OnPin(entity, pinId, data, false);
+
     // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. Hot: a pin id
     // compare first.
     if (fr::IsCampaignResetPin(pinId) && fr::LogTopicOn(fr::LogTopic::Missions))
@@ -158,6 +162,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef enti
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
         m_Meeting.OnPin(entity, pinId, true);
+
+    // Logging only (probe_suspect_looks): the showdown's tell and agenda entities, blocked signals included.
+    if (m_SuspectProbe.PinsOn())
+        m_SuspectProbe.OnPin(entity, pinId, data, true);
 
     // lockpick_grant: the given items' push or remove on the mission's "Inventory items" is skipped (never saved).
     if (m_Loadout.GrantPinsOn() && m_Loadout.OnInputPin(entity, pinId, data))
