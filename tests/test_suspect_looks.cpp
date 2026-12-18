@@ -350,12 +350,6 @@ TEST_CASE("the mark outline is never thinner than 1.5 px") {
     }
 }
 
-TEST_CASE("more marks than the layouts hold give nothing to draw") {
-    CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, fr::looks::kMaxMarks).centers.size() == fr::looks::kMaxMarks);
-    CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, fr::looks::kMaxMarks + 1).place == fr::looks::MarkPlace::Nothing);
-    CHECK_FALSE(fr::looks::FallbackLayout(1024.0f, 768.0f, fr::looks::kMaxMarks + 1));
-}
-
 TEST_CASE("a fixed list keeps items in order and drops what does not fit") {
     fr::looks::FixedList<int, 2> list;
     CHECK(list.empty());
@@ -387,10 +381,90 @@ TEST_CASE("the projection check warns past 20 px") {
 
 TEST_CASE("a projection sample agrees within 20 px and disagrees past it") {
     using fr::looks::AxisSample;
-    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {970.0f, 545.0f}, 1920.0f, 1080.0f) ==
+    // 0.15 h is 162 px at 1080 lines.
+    CHECK(fr::looks::JudgeProjection({1160.0f, 540.0f}, fr::looks::ScreenPoint {1170.0f, 545.0f}, 1920.0f, 1080.0f) ==
           AxisSample::Agree);
     CHECK(fr::looks::JudgeProjection({1100.0f, 500.0f}, fr::looks::ScreenPoint {820.0f, 580.0f}, 1920.0f, 1080.0f) ==
           AxisSample::Disagree);
+}
+
+TEST_CASE("an agreeing sample near the center or off screen proves nothing; a disagreeing one still counts") {
+    using fr::looks::AxisSample;
+    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {970.0f, 545.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Inconclusive);
+    CHECK(fr::looks::JudgeProjection({1100.0f, 540.0f}, fr::looks::ScreenPoint {1105.0f, 540.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Inconclusive); // 140 px out
+    CHECK(fr::looks::JudgeProjection({1990.0f, 540.0f}, fr::looks::ScreenPoint {1995.0f, 540.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Inconclusive); // past the right edge
+    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {990.0f, 540.0f}, 1920.0f, 1080.0f) ==
+          AxisSample::Disagree);
+}
+
+namespace {
+
+// The projection check's verdict over heads at p_Heads (world points) for a camera whose field of view is p_TrueFov
+// (what WorldToScreen uses) but was read as p_ReadFov (what Project is given).
+fr::looks::AxisGate::Verdict CheckFov(float p_ReadFov, float p_TrueFov,
+                                      std::initializer_list<fr::looks::Vec3> p_Heads) {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+    fr::looks::AxisGate gate;
+
+    for (const fr::looks::Vec3& head : p_Heads) {
+        const auto ours = fr::looks::Project(camera, p_ReadFov, 1920.0f, 1080.0f, head);
+        const auto sdk = fr::looks::Project(camera, p_TrueFov, 1920.0f, 1080.0f, head);
+        REQUIRE(ours);
+        gate.Add(fr::looks::JudgeProjection(*ours, sdk, 1920.0f, 1080.0f));
+    }
+
+    return gate.Current();
+}
+
+} // namespace
+
+TEST_CASE("a field of view read wrong never passes the projection check on heads near the center") {
+    using Verdict = fr::looks::AxisGate::Verdict;
+    // 10 m ahead, a little off center: with 60 degrees read for a true 40, each lands within 20 px of where it should.
+    const std::initializer_list<fr::looks::Vec3> nearCenter {
+        {10.0f, 0.0f, 0.1f}, {10.0f, -0.3f, 0.0f}, {10.0f, 0.2f, -0.15f}, {10.0f, -0.2f, 0.2f}};
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+
+    for (const fr::looks::Vec3& head : nearCenter) {
+        const auto ours = fr::looks::Project(camera, 60.0f, 1920.0f, 1080.0f, head);
+        const auto sdk = fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, head);
+        REQUIRE(ours);
+        REQUIRE(sdk);
+        CHECK_FALSE(fr::looks::CompareProjections(*ours, *sdk).warn);
+    }
+
+    CHECK(CheckFov(60.0f, 40.0f, nearCenter) == Verdict::Undecided);
+}
+
+TEST_CASE("a field of view read wrong fails the projection check on heads off center") {
+    using Verdict = fr::looks::AxisGate::Verdict;
+    // About a quarter of the height above and beside the center at the true 40 degrees.
+    const std::initializer_list<fr::looks::Vec3> offCenter {{10.0f, 0.0f, 1.8f}, {10.0f, -2.5f, 0.0f}};
+    CHECK(CheckFov(60.0f, 40.0f, offCenter) == Verdict::Failed);
+
+    // Read right, the same heads pass.
+    CHECK(CheckFov(40.0f, 40.0f, offCenter) == Verdict::Passed);
+}
+
+TEST_CASE("the projection check samples an on-screen head far enough off center when there is one") {
+    // 0.15 h is 162 px at 1080 lines; the center is (960, 540).
+    const std::array<fr::looks::ScreenPoint, 4> heads {{
+        {965.0f, 540.0f},  // near the center
+        {2500.0f, 540.0f}, // off screen
+        {960.0f, 900.0f},  // 360 px out
+        {960.0f, 740.0f},  // 200 px out
+    }};
+    CHECK(fr::looks::PickAxisSample(heads, 1920.0f, 1080.0f) == std::optional<size_t> {3});
+
+    // None far enough: the farthest on screen.
+    const std::array<fr::looks::ScreenPoint, 3> close {{{965.0f, 540.0f}, {1060.0f, 540.0f}, {-50.0f, 540.0f}}};
+    CHECK(fr::looks::PickAxisSample(close, 1920.0f, 1080.0f) == std::optional<size_t> {1});
+
+    const std::array<fr::looks::ScreenPoint, 1> gone {{{-50.0f, 540.0f}}};
+    CHECK_FALSE(fr::looks::PickAxisSample(gone, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("WorldToScreen refusing a head well on screen disagrees; one at the edge proves nothing") {

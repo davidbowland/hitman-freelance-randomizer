@@ -198,10 +198,6 @@ float Distance(const fr::looks::Vec3& p_A, const fr::looks::Vec3& p_B) {
     return std::hypot(p_A.x - p_B.x, p_A.y - p_B.y, p_A.z - p_B.z);
 }
 
-bool OnScreen(const fr::looks::ScreenPoint& p_Point, float p_Width, float p_Height) {
-    return p_Point.x >= 0.0f && p_Point.y >= 0.0f && p_Point.x <= p_Width && p_Point.y <= p_Height;
-}
-
 std::string LookNames(const std::vector<Look>& p_Looks) {
     std::string s_Out;
 
@@ -351,6 +347,9 @@ void SuspectLookMarks::Tick() noexcept {
             m_CameraUp.store(false, std::memory_order_relaxed);
             Clear("the camera is down");
         }
+        else if (m_Scene.shown && !ShownStillInReticle()) {
+            Clear("the suspect in view left the reticle, or could not be projected");
+        }
     });
 
     if (!s_Ok)
@@ -420,15 +419,7 @@ void SuspectLookMarks::Poll(double p_Now) {
     }
 
     const CameraRead s_Camera = ReadCamera();
-
-    if (s_Camera.cameraFault) {
-        m_CameraOff = true;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: reading the current camera {}; not read again this session",
-              FaultText(s_Camera.cameraFault));
-    }
-
-    if (s_Camera.positionFault)
-        Fault("reading the camera's position", s_Camera.positionFault);
+    NoteCameraFaults(s_Camera.cameraFault, s_Camera.positionFault);
 
     if (!s_Camera.matrix) {
         Clear(std::string(s_Camera.why));
@@ -448,8 +439,8 @@ void SuspectLookMarks::Poll(double p_Now) {
     // Each standing suspect within range whose head is in the reticle: a ray, debounced. With no clue list, only the
     // projection check's head is looked for.
     std::vector<fr::looks::ScreenSuspect> s_InReticle;
-    std::optional<fr::looks::Vec3> s_Axis;
-    float s_AxisFromCenter = 0.0f;
+    std::vector<fr::looks::Vec3> s_OnScreenHeads;
+    std::vector<fr::looks::ScreenPoint> s_OnScreenPoints;
 
     for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
         Suspect& s_Suspect = m_Scene.suspects[i];
@@ -469,17 +460,11 @@ void SuspectLookMarks::Poll(double p_Now) {
         const std::optional<fr::looks::ScreenPoint> s_Point =
             fr::looks::Project(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
-        if (!s_Point || !OnScreen(*s_Point, s_Width, s_Height))
+        if (!s_Point || !fr::looks::OnScreen(*s_Point, s_Width, s_Height))
             continue;
 
-        // The on-screen head nearest the center, for the projection check.
-        const float s_FromCenter = std::hypot(s_Point->x - s_Width / 2.0f, s_Point->y - s_Height / 2.0f);
-
-        if (!s_Axis || s_FromCenter < s_AxisFromCenter) {
-            s_Axis = s_Head;
-            s_AxisFromCenter = s_FromCenter;
-        }
-
+        s_OnScreenHeads.push_back(s_Head);
+        s_OnScreenPoints.push_back(*s_Point);
         const float s_Meters = Distance(s_From, s_Head);
 
         if (s_NoClues || s_Meters > fr::looks::kSightRangeMeters || !fr::looks::InReticle(*s_Point, s_Width, s_Height))
@@ -496,7 +481,8 @@ void SuspectLookMarks::Poll(double p_Now) {
         s_InReticle.push_back({i, s_Point->x, s_Point->y, s_Shown});
     }
 
-    PublishAxis(s_Axis);
+    if (const std::optional<size_t> s_Axis = fr::looks::PickAxisSample(s_OnScreenPoints, s_Width, s_Height))
+        PublishAxis(s_OnScreenHeads[*s_Axis]);
 
     if (s_NoClues) {
         Clear(*s_NoClues);
@@ -524,6 +510,53 @@ void SuspectLookMarks::Poll(double p_Now) {
     const std::string s_Why = fmt::format("shown for suspect {} of {}: {} checks, {} X", *s_InView + 1,
                                           m_Scene.suspects.size(), s_Has, s_Marks.size() - s_Has);
     Publish(s_Marks, s_Why);
+    m_Scene.shown = *s_InView;
+}
+
+// Game-thread camera faults: one reading the current camera stops camera reads for the session; one reading its
+// position is logged once per scene.
+void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault) {
+    if (p_CameraFault) {
+        m_CameraOff = true;
+        LogTo(fr::LogTopic::Loadout, "suspect marks: reading the current camera {}; not read again this session",
+              FaultText(p_CameraFault));
+    }
+
+    if (p_PositionFault)
+        Fault("reading the camera's position", p_PositionFault);
+}
+
+// Between polls, while marks are shown: whether the shown suspect's head still projects on screen and into the
+// reticle, so a fast pan cannot leave one suspect's marks over another until the next poll. No ray: those stay at the
+// poll's rate.
+bool SuspectLookMarks::ShownStillInReticle() {
+    if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
+        return false;
+
+    const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
+    const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
+
+    if (!fr::looks::UsableViewport(s_Width, s_Height))
+        return false;
+
+    const CameraRead s_Camera = ReadCamera();
+    NoteCameraFaults(s_Camera.cameraFault, s_Camera.positionFault);
+
+    if (!s_Camera.matrix)
+        return false;
+
+    const PositionRead s_At = ReadPosition(m_Scene.suspects[*m_Scene.shown].entity, false);
+
+    if (s_At.faultCode)
+        Fault("reading a suspect's position", s_At.faultCode);
+
+    if (!s_At.at)
+        return false;
+
+    const std::optional<fr::looks::ScreenPoint> s_Point = fr::looks::Project(
+        *s_Camera.matrix, s_Camera.fov, s_Width, s_Height, {s_At.at->x, s_At.at->y, s_At.at->z + kHeadHeight});
+    return s_Point && fr::looks::OnScreen(*s_Point, s_Width, s_Height) &&
+           fr::looks::InReticle(*s_Point, s_Width, s_Height);
 }
 
 void SuspectLookMarks::FindPhoto() {
@@ -679,7 +712,7 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 
     const fr::looks::SuspectSetState s_State {
         s_Gone > 0, s_Cache.empty(),
-        std::any_of(s_Cache.begin(), s_Cache.end(), [](const Suspect& p_One) { return !p_One.looks; }),
+        std::any_of(s_Cache.begin(), s_Cache.end(), [](const Suspect& p_One) { return p_One.LooksToRead(); }),
         m_Scene.leaderFound};
 
     if (!fr::looks::ScanDue(p_Now, m_Scene.lastScanAt, s_State))
@@ -714,6 +747,7 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
                 s_Suspect.repo = s_Old.repo;
                 s_Suspect.holdsTarget = s_Old.holdsTarget;
                 s_Suspect.looks = s_Old.looks;
+                s_Suspect.looksReads = s_Old.looksReads;
                 s_Suspect.sight = s_Old.sight;
             }
         }
@@ -733,12 +767,13 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 }
 
 // The looks of the suspects not read yet: one walk of the keyword -> holders map, for the look and target ids only.
-// Retried every poll at first, then every few seconds while it hits the holder cap or a suspect keeps reading empty.
+// Retried every poll at first, then every few seconds while it hits the holder cap or a suspect keeps reading empty;
+// a suspect whose looks read incomplete kMaxLooksReads times is not tried again this scene.
 void SuspectLookMarks::ReadLooks(double p_Now) {
     using Outcome = fr::looks::HolderRetry::Outcome;
 
-    if (std::all_of(m_Scene.suspects.begin(), m_Scene.suspects.end(),
-                    [](const Suspect& p_Suspect) { return p_Suspect.looks.has_value(); }))
+    if (std::none_of(m_Scene.suspects.begin(), m_Scene.suspects.end(),
+                     [](const Suspect& p_Suspect) { return p_Suspect.LooksToRead(); }))
         return;
 
     if (!m_Scene.holders.Due(p_Now))
@@ -809,9 +844,10 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     }
 
     for (Suspect& s_Suspect : m_Scene.suspects) {
-        if (s_Suspect.looks)
+        if (!s_Suspect.LooksToRead())
             continue;
 
+        ++s_Suspect.looksReads;
         fr::looks::LookSet s_Looks;
         bool s_Target = false;
 
@@ -828,9 +864,16 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
                 s_Looks.Add(s_Look->second);
         }
 
-        // A read with no hair look, or several, is partial or wrong (read too early): tried again at the next poll.
-        if (!fr::looks::CountsAsRead(s_Looks))
+        // A read with no hair look, or several, is partial or wrong (read too early): tried again at the next poll, up
+        // to kMaxLooksReads times.
+        if (!fr::looks::CountsAsRead(s_Looks)) {
+            if (!s_Suspect.LooksToRead() && m_Scene.faults.insert("looks reads capped").second)
+                LogTo(fr::LogTopic::Loadout,
+                      "suspect marks: a suspect's looks read incomplete {} times; not read again this scene (logged "
+                      "once per scene)",
+                      kMaxLooksReads);
             continue;
+        }
 
         s_Suspect.looks = s_Looks;
         s_Suspect.holdsTarget = s_Target;
@@ -960,6 +1003,7 @@ void SuspectLookMarks::PublishAxis(const std::optional<fr::looks::Vec3>& p_Head)
 }
 
 void SuspectLookMarks::Clear(const std::string& p_Why) {
+    m_Scene.shown.reset();
     {
         std::lock_guard s_Lock(m_CacheMutex);
         m_Cache.marks = {};
@@ -990,7 +1034,7 @@ void SuspectLookMarks::CheckAxis(const fr::looks::Vec3& p_Head, const fr::looks:
     const std::optional<fr::looks::ScreenPoint> s_Ours =
         fr::looks::Project(*s_Camera.matrix, s_Camera.fov, p_Width, p_Height, p_Head);
 
-    if (!s_Ours || !OnScreen(*s_Ours, p_Width, p_Height))
+    if (!s_Ours || !fr::looks::OnScreen(*s_Ours, p_Width, p_Height))
         return;
 
     SVector2 s_Sdk;
@@ -1085,6 +1129,11 @@ void SuspectLookMarks::Draw() {
         const float s_Size = ImGui::GetFontSize() * fr::PickupNoticeFontScale(s_Width, s_Height);
         const float s_Pad = s_Size * 0.3f;
         const float s_Line = std::max(s_Row->markDiameter, s_Size);
+        const float s_Bottom = s_Row->top + s_Line + 2.0f * s_Pad;
+
+        // Nothing rather than a box crossing into the subtitles.
+        if (s_Bottom > s_Row->bottom)
+            return;
 
         for (size_t i = 0; i < s_Cache.marks.size() && i < s_Row->slotCenters.size(); ++i) {
             const std::string_view s_Name = fr::looks::LookName(s_Cache.marks[i].clue);
@@ -1094,8 +1143,7 @@ void SuspectLookMarks::Draw() {
             const float s_Left = s_Row->slotCenters[i] - s_ItemWidth / 2.0f;
             const float s_Middle = s_Row->top + s_Pad + s_Line / 2.0f;
             const fr::looks::ScreenPoint s_Min = s_Shift(s_Left - s_Pad, s_Row->top);
-            const fr::looks::ScreenPoint s_Max =
-                s_Shift(s_Left + s_ItemWidth + s_Pad, s_Row->top + s_Line + 2.0f * s_Pad);
+            const fr::looks::ScreenPoint s_Max = s_Shift(s_Left + s_ItemWidth + s_Pad, s_Bottom);
             s_Draw->AddRectFilled(At(s_Min), At(s_Max), kTextBack);
             DrawMark(s_Draw, s_Cache.marks[i].has, s_Shift(s_Left + s_Row->markDiameter / 2.0f, s_Middle),
                      s_Row->markDiameter, s_Height);

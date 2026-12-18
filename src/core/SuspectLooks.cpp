@@ -68,6 +68,11 @@ constexpr float kNearMeters = 0.01f;
 // A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
 constexpr double kTimeSlack = 1e-6;
 
+// A screen point's distance from the screen's center.
+float FromCenter(const ScreenPoint& p_Point, float p_Width, float p_Height) {
+    return std::hypot(p_Point.x - p_Width / 2.0f, p_Point.y - p_Height / 2.0f);
+}
+
 float Dot(const Vec3& p_A, const Vec3& p_B) {
     return p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
 }
@@ -225,7 +230,7 @@ bool UsableViewport(float p_Width, float p_Height) {
 }
 
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
-    if (!UsableViewport(p_Width, p_Height) || p_Rows == 0 || p_Rows > kMaxMarks)
+    if (!UsableViewport(p_Width, p_Height) || p_Rows == 0)
         return {};
 
     const float s_Aspect = p_Width / p_Height;
@@ -245,7 +250,7 @@ MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
 }
 
 std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t p_Items) {
-    if (!UsableViewport(p_Width, p_Height) || p_Items > kMaxMarks)
+    if (!UsableViewport(p_Width, p_Height))
         return std::nullopt;
 
     FallbackRow s_Row {};
@@ -299,15 +304,53 @@ AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk
     return {s_Pixels, !(s_Pixels <= kAxisCheckWarnPixels)};
 }
 
+bool OnScreen(const ScreenPoint& p_Point, float p_Width, float p_Height) {
+    return p_Point.x >= 0.0f && p_Point.y >= 0.0f && p_Point.x <= p_Width && p_Point.y <= p_Height;
+}
+
 AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
                            float p_Height) {
-    if (p_Sdk)
-        return CompareProjections(p_Ours, *p_Sdk).warn ? AxisSample::Disagree : AxisSample::Agree;
+    if (p_Sdk) {
+        if (CompareProjections(p_Ours, *p_Sdk).warn)
+            return AxisSample::Disagree;
+
+        return OnScreen(p_Ours, p_Width, p_Height) &&
+                       FromCenter(p_Ours, p_Width, p_Height) >= kAxisSampleOffCenter * p_Height
+                   ? AxisSample::Agree
+                   : AxisSample::Inconclusive;
+    }
 
     const float s_Margin = kAxisCheckWarnPixels;
     const bool s_WellOn = p_Ours.x >= s_Margin && p_Ours.y >= s_Margin && p_Ours.x <= p_Width - s_Margin &&
                           p_Ours.y <= p_Height - s_Margin;
     return s_WellOn ? AxisSample::Disagree : AxisSample::Inconclusive;
+}
+
+std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height) {
+    const float s_OffCenter = kAxisSampleOffCenter * p_Height;
+    std::optional<size_t> s_Near; // the nearest at least s_OffCenter out
+    std::optional<size_t> s_Far;  // the farthest
+    float s_NearDistance = 0.0f;
+    float s_FarDistance = 0.0f;
+
+    for (size_t i = 0; i < p_Heads.size(); ++i) {
+        if (!OnScreen(p_Heads[i], p_Width, p_Height))
+            continue;
+
+        const float s_Distance = FromCenter(p_Heads[i], p_Width, p_Height);
+
+        if (s_Distance >= s_OffCenter && (!s_Near || s_Distance < s_NearDistance)) {
+            s_Near = i;
+            s_NearDistance = s_Distance;
+        }
+
+        if (!s_Far || s_Distance > s_FarDistance) {
+            s_Far = i;
+            s_FarDistance = s_Distance;
+        }
+    }
+
+    return s_Near ? s_Near : s_Far;
 }
 
 AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
@@ -353,7 +396,7 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
 }
 
 bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height) {
-    return std::hypot(p_Point.x - p_Width / 2.0f, p_Point.y - p_Height / 2.0f) <= kReticleRadius * p_Width;
+    return FromCenter(p_Point, p_Width, p_Height) <= kReticleRadius * p_Width;
 }
 
 std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects, float p_CenterX, float p_CenterY) {

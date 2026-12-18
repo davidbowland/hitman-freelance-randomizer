@@ -9,18 +9,20 @@
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
-//   the frame after the camera comes down.
+//   the frame after the camera comes down; while marks are shown, the shown suspect's head projected again (no ray),
+//   so they go the frame it leaves the reticle or the screen, until the next poll decides.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
 //   every few real seconds while one may be missing; each one's repository id read at the scan); their looks (one
 //   keyword -> holders read, the look ids only, until every suspect's looks are known, retried as
-//   fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead); the leader
+//   fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and given up
+//   on after kMaxLooksReads reads that do not); the leader
 //   (fr::looks::LeaderOf) and the clue list; then for each standing suspect (fr::looks::Standing: alive and not
 //   named by this scene's Kill or Pacify events) within 80 m whose head projects into the camera's reticle
 //   (fr::looks::Project with the camera's matrix, its GetFovYDeg and the viewport size Draw last published), a ray
 //   from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the visible one nearest
-//   the center; its marks go to the render thread under m_CacheMutex. So does the head of the on-screen standing
-//   suspect nearest the center, marks or not, for the projection check.
+//   the center; its marks go to the render thread under m_CacheMutex. So does an on-screen standing suspect's head,
+//   marks or not, for the projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Any thread (OnEventSent, while a showdown is played): Kill and Pacify events' repository ids, taken in at the next
@@ -84,6 +86,8 @@ public:
 private:
     // Real seconds without a Tick before Draw hides the marks (menus, loading).
     static constexpr double kStaleSeconds = 0.5;
+    // Keyword -> holders reads per suspect per scene that may leave its looks incomplete before it is given up on.
+    static constexpr size_t kMaxLooksReads = 20;
 
     struct Suspect {
         ZEntityType** entity = nullptr;
@@ -92,8 +96,12 @@ private:
         std::optional<fr::Guid> repo; // read at the scan; empty: unread
         bool contractTarget = false;
         bool holdsTarget = false;
-        std::optional<fr::looks::LookSet> looks; // kept once a read is non-empty
+        std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
+        size_t looksReads = 0;                   // keyword -> holders reads that tried this suspect's looks
         fr::looks::SightGate sight;
+
+        // Looks not read yet, and reads left to try (kMaxLooksReads per scene).
+        bool LooksToRead() const { return !looks && looksReads < kMaxLooksReads; }
     };
 
     // What the render thread draws and checks; trivially copyable, so Draw's copy allocates nothing.
@@ -117,6 +125,7 @@ private:
         std::optional<int32_t> targetId;
 
         std::vector<Suspect> suspects;
+        std::optional<size_t> shown; // the suspect whose marks are published, until they are cleared
         double lastScanAt = -1'000.0;
         bool leaderFound = false; // at the last poll
         bool holdersTimed = false;
@@ -144,6 +153,8 @@ private:
     void Publish(const std::vector<fr::looks::Mark>& p_Marks, const std::string& p_Why);
     void PublishAxis(const std::optional<fr::looks::Vec3>& p_Head);
     void Clear(const std::string& p_Why);
+    void NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault);
+    bool ShownStillInReticle();
     void CheckAxis(const fr::looks::Vec3& p_Head, const fr::looks::ScreenPoint& p_Origin, float p_Width,
                    float p_Height);
     void Forget();

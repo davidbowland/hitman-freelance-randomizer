@@ -121,8 +121,8 @@ struct CluePick {
 
 inline constexpr size_t kClueRows = 4;
 
-// The most marks the layouts place (the camera shows kClueRows).
-inline constexpr size_t kMaxMarks = 8;
+// The most marks shown: one per clue row.
+inline constexpr size_t kMaxMarks = kClueRows;
 
 // The camera's clue rows: the leader's looks without the watch (the camera never lists it), in the game's order, so
 // hair color (bald included) comes last. Exactly kClueRows of them, else none: with more, which ones the game picked
@@ -165,7 +165,7 @@ struct MarkRows {
 // The game's rows, measured on three screenshots (1920 x 1080, 1280 x 800, 1264 x 774): row i of n centered at
 // y = 0.496 h + (i - (n - 1) / 2) x 0.0515 w; the bars end at 0.841 w, so marks sit at 0.856 w, 0.021 w across.
 // Fallback outside aspect (w / h) 1.60 to 1.78, where the model is unmeasured; Nothing for an unusable viewport
-// (UsableViewport), no rows or more than kMaxMarks.
+// (UsableViewport) or no rows. p_Rows: at most kMaxMarks.
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows);
 
 // The fallback copy of the clue list: one row of n equal slots centered under the game's STATUS line. Each slot holds
@@ -178,7 +178,7 @@ struct FallbackRow {
     float markDiameter;
 };
 
-// None: nothing to draw (an unusable viewport, UsableViewport, or more than kMaxMarks items).
+// None: nothing to draw (an unusable viewport, UsableViewport). p_Items: at most kMaxMarks.
 std::optional<FallbackRow> FallbackLayout(float p_Width, float p_Height, size_t p_Items);
 
 // How one mark is drawn: a filled circle with an outline, and white strokes on it (a check: one polyline of three
@@ -208,17 +208,31 @@ struct AxisCheck {
 
 AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk);
 
+// Of h: an agreeing sample nearer the screen center than this proves nothing, as a point near the center projects
+// about right with any field of view.
+inline constexpr float kAxisSampleOffCenter = 0.15f;
+
+// Whether a point is on a p_Width x p_Height screen, edges included.
+bool OnScreen(const ScreenPoint& p_Point, float p_Width, float p_Height);
+
 // One sample of the projection check: Project's point for a head (p_Ours, on a p_Width x p_Height screen) against
 // WorldToScreen's for the same point in the same frame (none: WorldToScreen said no, as for a point behind the
 // camera).
 enum class AxisSample : uint8_t {
-    Agree,
+    Agree,        // within kAxisCheckWarnPixels, p_Ours on screen and at least kAxisSampleOffCenter h from the center
     Disagree,     // over kAxisCheckWarnPixels apart, or WorldToScreen said no to a point Project put well on screen
-    Inconclusive, // WorldToScreen said no to a point within kAxisCheckWarnPixels of the screen's edge
+    Inconclusive, // within kAxisCheckWarnPixels but off screen or nearer the center, or WorldToScreen said no to a
+                  // point within kAxisCheckWarnPixels of the screen's edge
 };
 
 AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
                            float p_Height);
+
+// The head to sample for the projection check, of Project's points for the heads (p_Heads, on a p_Width x p_Height
+// screen): of those on screen, the nearest to the center at least kAxisSampleOffCenter h from it (likeliest to stay on
+// screen until the render thread checks it), else the farthest from the center (its agreement proves nothing, but a
+// disagreement still counts). None when none is on screen.
+std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height);
 
 // The projection check's verdict from its samples: passed at the first agreeing one, failed after kFailsInARow
 // disagreeing ones with no agreeing one between. Inconclusive samples change nothing. Once decided, it stays decided.
