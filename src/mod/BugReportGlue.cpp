@@ -390,7 +390,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
             m_ReportSummary = std::move(s_Summary);
         }
 
-        // Every entry is redacted as it is made.
+        // The logs are redacted as the entries are made.
         s_Entries = fr::ZipEntries(s_Context, p_Inputs.description, p_Inputs.range, s_Parsed, p_Inputs.now.time,
                                    p_Inputs.usernameLeaf);
         const std::string s_Span = fr::Span(p_Inputs.range, s_Parsed, p_Inputs.now.time);
@@ -405,6 +405,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
             m_Bundle.total = p_Total;
         }
     };
+    // Until now the tab says the logs are being read (ProgressText with no file count).
     s_Progress(0, s_Entries.size());
 
     for (int s_Try = 0; s_Try < kNameTries; ++s_Try) {

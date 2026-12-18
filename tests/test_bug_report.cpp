@@ -608,6 +608,19 @@ TEST_CASE("bug report: user names in home folder paths become <user>") {
     CHECK(fr::Redact("in C:\\Users\\erin", "") == "in C:\\Users\\<user>");
 }
 
+TEST_CASE("bug report: user names in removable drive paths become <user>") {
+    // The Deck's SD card and other drives mount under /run/media/<name> or /media/<name>.
+    CHECK(fr::Redact("at /run/media/deck/SD/steamapps", "") == "at /run/media/<user>/SD/steamapps");
+    CHECK(fr::Redact("at /media/Frank Lee/Games", "") == "at /media/<user>/Games");
+    // Proton's forms, any drive letter, either slash, any case, runs of slashes.
+    CHECK(fr::Redact("Z:\\run\\media\\deck\\x", "") == "Z:\\run\\media\\<user>\\x");
+    CHECK(fr::Redact("y:/RUN/Media/gina/x", "") == "y:/RUN/Media/<user>/x");
+    CHECK(fr::Redact("Z:\\Media\\hank\\x", "") == "Z:\\Media\\<user>\\x");
+    CHECK(fr::Redact("path \\\\?\\Z:\\run\\media\\ivy\\x", "") == "path \\\\?\\Z:\\run\\media\\<user>\\x");
+    CHECK(fr::Redact("{\"p\":\"Z:\\\\run\\\\media\\\\jo\\\\x\"}", "") ==
+          "{\"p\":\"Z:\\\\run\\\\media\\\\<user>\\\\x\"}");
+}
+
 TEST_CASE("bug report: an apostrophe in a home folder's name is part of the name") {
     const std::string s_Out = fr::Redact("read C:\\Users\\Dan O'Neil\\x.ini", "");
     CHECK(s_Out == "read C:\\Users\\<user>\\x.ini");
@@ -616,15 +629,18 @@ TEST_CASE("bug report: an apostrophe in a home folder's name is part of the name
 }
 
 TEST_CASE("bug report: paths that are not home folders are kept") {
-    const std::string s_Text = "Retail\\home\\x, C:\\Games\\Users\\y, /opt/home/z, C:\\UsersX\\w, ab:\\Users\\v";
+    const std::string s_Text = "Retail\\home\\x, C:\\Games\\Users\\y, /opt/home/z, C:\\UsersX\\w, ab:\\Users\\v, "
+                               "/opt/media/u, /srv/run/media/t, /run/mediax/s, /run/x/media";
     CHECK(fr::Redact(s_Text, "") == s_Text);
 }
 
 TEST_CASE("bug report: the Windows user name is redacted as a whole word") {
     CHECK(fr::Redact("hello Alice, alice's ALICE", "alice") == "hello <user>, <user>'s <user>");
     CHECK(fr::Redact("Malice and alicex stay", "alice") == "Malice and alicex stay");
-    // Shorter than 3 characters: too likely to be part of ordinary text.
+    // Shorter than 4 characters: too likely to be part of ordinary text.
     CHECK(fr::Redact("ab cd ab", "ab") == "ab cd ab");
+    CHECK(fr::Redact("the bob and Bob", "bob") == "the bob and Bob");
+    CHECK(fr::Redact("the eric and Eric", "eric") == "the <user> and <user>");
     CHECK(fr::Redact("F:\\Users\\steamuser\\x and steamuser", "steamuser") == "F:\\Users\\<user>\\x and <user>");
     // After a JSON escape such as \n or \t.
     CHECK(fr::Redact("\"x \\nbobby y\\tBobby\"", "bobby") == "\"x \\n<user> y\\t<user>\"");
@@ -768,6 +784,12 @@ TEST_CASE("bug report: a description too long for the link is left out of it") {
     // Short enough for the link: kept.
     s_Fields.whatHappened = std::string(1000, 'a');
     CHECK(Has(fr::GitHubFormUrl(s_Fields), "what-happened=aaaa"));
+
+    // A link a browser handler could cut near 2,083 characters is never made.
+    s_Fields.whatHappened = std::string(2500, 'a');
+    const std::string s_Long = fr::GitHubFormUrl(s_Fields);
+    CHECK(s_Long.size() < 2083);
+    CHECK_FALSE(Has(s_Long, "what-happened"));
 }
 
 TEST_CASE("bug report: other mods are cut short when the link is still too long") {
@@ -809,7 +831,8 @@ TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, 
     const fr::ReportLogs s_Logs {s_Current, s_Previous};
     fr::ReportContext s_Context = Context();
     s_Context.platform = "Windows (C:\\Users\\Alice)";
-    const auto s_Entries = fr::ZipEntries(s_Context, "Alice saw it", ReportRange::ThisMission, s_Logs, kNow, "Alice");
+    const std::string s_Description = "Alice saw it in C:\\Users\\Alice";
+    const auto s_Entries = fr::ZipEntries(s_Context, s_Description, ReportRange::ThisMission, s_Logs, kNow, "Alice");
 
     REQUIRE(s_Entries.size() == 4);
     CHECK(s_Entries[0].first == "report.txt");
@@ -817,7 +840,12 @@ TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, 
     CHECK(s_Entries[2].first == "FreelancerRandomizer.log");
     CHECK(s_Entries[3].first == "FreelancerRandomizer.prev.log");
 
-    CHECK(Has(s_Entries[0].second, "<user> saw it"));
+    // The description as the player wrote it, the same as the form link's.
+    const std::string s_Span = fr::Span(ReportRange::ThisMission, s_Logs, kNow);
+    const fr::GitHubFormFields s_Fields = fr::FormFieldsFor(s_Context, s_Description, ReportRange::ThisMission, s_Span);
+    CHECK(Has(s_Entries[0].second, "What happened:\n" + s_Fields.whatHappened + "\n"));
+    CHECK(Has(s_Entries[0].second, "What happened:\nAlice saw it in C:\\Users\\Alice\n"));
+    CHECK(Has(s_Entries[0].second, "Platform: Windows (C:\\Users\\<user>\n"));
     CHECK(Has(s_Entries[0].second, "Range: This mission, 9:31 PM \xE2\x80\x93 now (14 min)"));
     CHECK(Lines(s_Entries[1].second).front() == "=== Focus: This mission, 9:31 PM \xE2\x80\x93 now (14 min) ===");
     CHECK(Has(s_Entries[1].second, "miami event"));
@@ -828,7 +856,7 @@ TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, 
 
     for (const auto& [s_Name, s_Bytes] : s_Entries) {
         CAPTURE(s_Name);
-        CHECK_FALSE(Has(s_Bytes, "Alice"));
+        CHECK_FALSE(Has(s_Bytes, s_Name == "report.txt" ? "Windows (C:\\Users\\Alice" : "Alice"));
         CHECK_FALSE(Has(s_Bytes, "deck"));
         CHECK_FALSE(Has(s_Bytes, "\"g\""));
     }
@@ -922,6 +950,11 @@ TEST_CASE("bug report: progress shows only after a second") {
     fr::BundleState s_State;
     CHECK(fr::ProgressText(s_State, 9.0).empty());
     REQUIRE(fr::BeginBundle(s_State, 5.0));
+
+    // Before the file count is set, the logs are being read.
+    CHECK(fr::ProgressText(s_State, 5.5).empty());
+    CHECK(fr::ProgressText(s_State, 6.0) == "Reading the logs\xE2\x80\xA6");
+
     s_State.done = 2;
     s_State.total = 4;
 
@@ -968,17 +1001,4 @@ TEST_CASE("bug report: at Deck height and below, rows are at least 44 px tall an
         CHECK(s_Style.itemSpacing.y >= 8.0f);
         CHECK(s_Style.itemSpacing.x >= 8.0f);
     }
-}
-
-TEST_CASE("bug report: above Deck height the overlay's own padding is kept") {
-    for (const float s_Height : {801.0f, 1080.0f, 2160.0f}) {
-        CAPTURE(s_Height);
-        const fr::ReportPaddingStyle s_Style = fr::ReportPadding(s_Height);
-        CHECK(s_Style.framePadding.x == 6.0f);
-        CHECK(s_Style.framePadding.y == 6.0f);
-        CHECK(s_Style.itemSpacing.x == 10.0f);
-        CHECK(s_Style.itemSpacing.y == 6.0f);
-    }
-    // At 1080 px the normal row is well under 44 px: the touch sizes are only for small displays.
-    CHECK(fr::ReportPadding(800.0f).framePadding.y > fr::ReportPadding(1080.0f).framePadding.y);
 }

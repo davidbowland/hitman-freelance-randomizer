@@ -48,16 +48,40 @@ void ReportHeading(const char* p_Name) {
     ImGui::SeparatorText(p_Name);
 }
 
-// The 1 px #808080 edge on the framed controls drawn between these.
-void PushFieldBorder() {
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, kFieldBorderColor);
-}
+// The scoped ImGui pushes below end with their scope, so a throw from the controls between can't leave them open.
 
-void PopFieldBorder() {
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-}
+// ImGui::BeginDisabled for the scope.
+class DisabledScope {
+public:
+    explicit DisabledScope(bool p_Disabled) { ImGui::BeginDisabled(p_Disabled); }
+    ~DisabledScope() { ImGui::EndDisabled(); }
+    DisabledScope(const DisabledScope&) = delete;
+    DisabledScope& operator=(const DisabledScope&) = delete;
+};
+
+// One ImGui style variable for the scope.
+class StyleVarScope {
+public:
+    StyleVarScope(ImGuiStyleVar p_Var, const ImVec2& p_Value) { ImGui::PushStyleVar(p_Var, p_Value); }
+    ~StyleVarScope() { ImGui::PopStyleVar(); }
+    StyleVarScope(const StyleVarScope&) = delete;
+    StyleVarScope& operator=(const StyleVarScope&) = delete;
+};
+
+// The 1 px #808080 edge on the framed controls drawn in the scope.
+class FieldBorderScope {
+public:
+    FieldBorderScope() {
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Border, kFieldBorderColor);
+    }
+    ~FieldBorderScope() {
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+    }
+    FieldBorderScope(const FieldBorderScope&) = delete;
+    FieldBorderScope& operator=(const FieldBorderScope&) = delete;
+};
 
 // A file path wrapped to p_Width: at spaces where it can, inside a folder name where one is wider than the line.
 void PathText(const std::string& p_Path, float p_Width) {
@@ -135,17 +159,19 @@ void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
 
     ReportHeading("What happened");
     ImGui::TextUnformatted("Describe the bug (optional)");
-    ImGui::BeginDisabled(s_Busy);
-    PushFieldBorder();
     const ImGuiStyle& s_Style = ImGui::GetStyle();
-    ImGui::InputTextMultiline(
-        "##description", &m_ReportDescription,
-        ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * kDescriptionLines + s_Style.FramePadding.y * 2.0f),
-        ImGuiInputTextFlags_WordWrap);
-    PopFieldBorder();
-    // A text field takes the drag (it selects text, and the box scrolls itself).
-    TouchScroll::KeepItemDrag();
-    ImGui::EndDisabled();
+    {
+        const DisabledScope s_Disabled(s_Busy);
+        {
+            const FieldBorderScope s_Border;
+            ImGui::InputTextMultiline(
+                "##description", &m_ReportDescription,
+                ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * kDescriptionLines + s_Style.FramePadding.y * 2.0f),
+                ImGuiInputTextFlags_WordWrap);
+        }
+        // A text field takes the drag (it selects text, and the box scrolls itself).
+        TouchScroll::KeepItemDrag();
+    }
 
     ReportHeading("When it happened");
     WrappedTextAvail(kRangeHelper, &kSecondaryColor);
@@ -165,17 +191,16 @@ void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     // As wide as the wider label, so "Creating..." doesn't move what is beside it.
     const float s_ButtonWidth = std::max(ImGui::CalcTextSize(kCreateLabel).x, ImGui::CalcTextSize(kCreatingLabel).x) +
                                 2.0f * s_Style.FramePadding.x;
-    ImGui::BeginDisabled(s_Busy);
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
-    // One ID for both labels.
-    const std::string s_Label = std::string(s_Busy ? kCreatingLabel : kCreateLabel) + "###create";
+    {
+        const DisabledScope s_Disabled(s_Busy);
+        const StyleVarScope s_Align(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+        // One ID for both labels.
+        const std::string s_Label = std::string(s_Busy ? kCreatingLabel : kCreateLabel) + "###create";
 
-    // A double tap makes one file: the debounce, then Busy until the zip is done.
-    if (ImGui::Button(s_Label.c_str(), ImVec2(s_ButtonWidth, 0.0f)) && m_ReportDebounce.Accept(s_Now))
-        StartBundle(SnapshotReportInputs(p_Snapshot), s_Now);
-
-    ImGui::PopStyleVar();
-    ImGui::EndDisabled();
+        // A double tap makes one file: the debounce, then Busy until the zip is done.
+        if (ImGui::Button(s_Label.c_str(), ImVec2(s_ButtonWidth, 0.0f)) && m_ReportDebounce.Accept(s_Now))
+            StartBundle(SnapshotReportInputs(p_Snapshot), s_Now);
+    }
 
     // After a second of making the zip: how far it got.
     if (const std::string s_Progress = fr::ProgressText(s_State, s_Now); !s_Progress.empty()) {
@@ -198,17 +223,16 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
         const std::string s_Name(fr::Label(s_Range));
 
         ImGui::PushID(static_cast<int>(i));
-        ImGui::BeginDisabled(p_Busy || !s_Row.availability.available);
-        PushFieldBorder();
+        {
+            const DisabledScope s_Disabled(p_Busy || !s_Row.availability.available);
+            const FieldBorderScope s_Border;
 
-        // Picking the same range twice is harmless: no debounce.
-        if (ImGui::RadioButton(s_Name.c_str(), m_ReportRange == s_Range)) {
-            m_ReportRange = s_Range;
-            m_ReportRangePicked = true;
+            // Picking the same range twice is harmless: no debounce.
+            if (ImGui::RadioButton(s_Name.c_str(), m_ReportRange == s_Range)) {
+                m_ReportRange = s_Range;
+                m_ReportRangePicked = true;
+            }
         }
-
-        PopFieldBorder();
-        ImGui::EndDisabled();
 
         // Outside the disabled block, so the span keeps its full color while a zip is made; an unavailable row has
         // none.

@@ -1,8 +1,8 @@
 #pragma once
 
 // The bug report's parts that need no Windows: reading the mod's log lines and its mission markers, the six ranges
-// the player picks from (and why one can't be picked), the log slice for a range, the redaction every file in the
-// zip goes through, report.txt, the prefilled GitHub form link, the zip's name and entries, the Create button's
+// the player picks from (and why one can't be picked), the log slice for a range, the redaction the zip's logs (and
+// report.txt's context) go through, report.txt, the prefilled GitHub form link, the zip's name and entries, the Create button's
 // state, and the tab's Steam Deck padding. src/mod/BugReportGlue.cpp reads the files and the clock and calls these;
 // src/mod/BugReportUi.cpp draws them.
 //
@@ -185,11 +185,12 @@ std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_
 
 // p_Text with personal data replaced, the rest of each line kept:
 // - the user name in a home folder path, ignoring case, with either slash (or a run of them, as JSON escapes
-//   them), after any drive letter or a \\?\ prefix: <drive>:\Users\<name>, <drive>:\home\<name> (Proton) and
-//   /home/<name> become ...\<user>. The name runs to a slash, a control character, a double quote or one of
-//   <>|?*: (none of which a folder name can hold), so "Dan O'Neil" is one name;
+//   them), after any drive letter or a \\?\ prefix: <drive>:\Users\<name>, and \home\<name>, \media\<name> and
+//   \run\media\<name> at a path's root or after a drive letter (Proton's Z:), become ...\<user>. The name runs to
+//   a slash, a control character, a double quote or one of <>|?*: (none of which a folder name can hold), so
+//   "Dan O'Neil" is one name;
 // - p_UsernameLeaf (the Windows user name) wherever it is a whole word, ignoring ASCII case, when it has at least
-//   3 characters. A letter right after a backslash starts a word, for JSON escapes such as "\nbobby";
+//   4 characters. A letter right after a backslash starts a word, for JSON escapes such as "\nbobby";
 // - the string value of every JSON member whose key ends in UserId, ProfileId, PlayerId or AccountId (ignoring
 //   case, any spacing around the colon, quotes escaped or not) becomes "<redacted>". A value not closed on its own
 //   line is kept.
@@ -222,7 +223,8 @@ std::string UtcOffsetText(int p_Minutes);
 
 // report.txt: the description (trimmed; "(no description given)" when empty), then the context: version, SDK,
 // platform, map and whether it was a Freelancer mission, the local time with its UTC offset, the range with its
-// span, the settings (in the Settings table's order), and the other mods.
+// span, the settings (in the Settings table's order), and the other mods. The description is kept as the player
+// wrote it, as the form link has it; the context goes through Redact with no user name.
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span);
 
@@ -246,8 +248,8 @@ struct GitHubFormFields {
 GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                                std::string_view p_Span);
 
-// The longest form link made.
-inline constexpr size_t kMaxFormUrlChars = 8000;
+// The longest form link made: the handlers ShellExecute opens a link with can cut one near 2,083 characters.
+inline constexpr size_t kMaxFormUrlChars = 2000;
 
 // The bug form's link with the fields prefilled (empty ones left out), each value's UTF-8 bytes percent-encoded
 // (unreserved characters kept), so the link is ASCII. Over kMaxFormUrlChars, what-happened is left out (report.txt
@@ -261,9 +263,9 @@ std::string GitHubFormUrl(const GitHubFormFields& p_Fields);
 std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
                                           const std::function<bool(const std::string&)>& p_Exists);
 
-// The zip's files, as (name, bytes), every one redacted: report.txt; focus.log, the range's slice under the line
-// "=== Focus: <label>, <span> ==="; FreelancerRandomizer.log; and FreelancerRandomizer.prev.log when there is a
-// previous log.
+// The zip's files, as (name, bytes): report.txt (ReportText); and, redacted with p_UsernameLeaf, focus.log, the
+// range's slice under the line "=== Focus: <label>, <span> ==="; FreelancerRandomizer.log; and
+// FreelancerRandomizer.prev.log when there is a previous log.
 std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
                                                             std::string_view p_Description, ReportRange p_Range,
                                                             const ParsedLogs& p_Logs, LocalTime p_Now,
@@ -294,7 +296,7 @@ struct BundleState {
     BundleKind kind = BundleKind::Idle;
     // Creating:
     size_t done = 0;  // files added to the zip so far
-    size_t total = 0; // files the zip will hold
+    size_t total = 0; // files the zip will hold; 0 while the logs are read
     double startedAt = 0.0;
     // Created: the zip's path.
     std::string path;
@@ -318,7 +320,8 @@ void FailBundle(BundleState& p_State, ReportError p_Error, char p_Drive);
 // How long making the zip runs before the tab shows its progress.
 inline constexpr double kProgressDelaySeconds = 1.0;
 
-// "Adding files to the zip: N of M" once a zip has been in the making for kProgressDelaySeconds; empty otherwise.
+// Once a zip has been in the making for kProgressDelaySeconds: "Reading the logs…" until its file count is set,
+// then "Adding files to the zip: N of M". Empty otherwise.
 std::string ProgressText(const BundleState& p_State, double p_Now);
 
 // --- Steam Deck sizes ---
@@ -336,9 +339,10 @@ struct ReportPaddingStyle {
 // The tallest display that gets the touch sizes (the Steam Deck's is 800 px).
 inline constexpr float kTouchDisplayHeight = 800.0f;
 
-// The ImGui FramePadding and ItemSpacing the Report a bug tab draws its body with: the overlay's own (6,6) and
-// (10,6) above kTouchDisplayHeight; at or below it, sizes that make a button or radio row (the SDK font, 28 px at
-// 1800 px high, plus the frame padding above and below) at least 44 px tall and at least 8 px apart.
+// The ImGui FramePadding and ItemSpacing the Report a bug tab draws its body with on a display p_DisplayHeight px
+// high, at or below kTouchDisplayHeight (above it, the tab keeps the overlay's own): sizes that make a button or
+// radio row (the SDK font, 28 px at 1800 px high, plus the frame padding above and below) at least 44 px tall and
+// at least 8 px apart.
 ReportPaddingStyle ReportPadding(float p_DisplayHeight);
 
 } // namespace fr

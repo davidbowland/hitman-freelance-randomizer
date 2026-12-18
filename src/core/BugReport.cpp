@@ -235,19 +235,17 @@ ParsedLog ParseLog(std::string_view p_Text) {
         if (s_Stamp)
             s_Log.stamped.push_back(s_Index);
 
-        const std::string_view s_Text = TextAfterStamp(s_Line, s_Stamp.has_value());
-
-        if (s_Text.starts_with(kConfigPrefix)) {
+        if (TextAfterStamp(s_Line, s_Stamp.has_value()).starts_with(kConfigPrefix)) {
             s_Log.configLines.push_back(s_Index);
         }
-        else if (s_Text.starts_with(kStartMarker)) {
+        else if (ParseMissionStart(s_Line)) {
             // A start without an end before it: the earlier mission stops where this one starts.
             if (!s_Log.missions.empty() && s_Log.missions.back().end == 0)
                 s_Log.missions.back().end = s_Index;
 
             s_Log.missions.push_back({s_Index, 0, false});
         }
-        else if (s_Text == kEndMarker && !s_Log.missions.empty() && s_Log.missions.back().end == 0) {
+        else if (!s_Log.missions.empty() && s_Log.missions.back().end == 0 && IsMissionEnd(s_Line)) {
             s_Log.missions.back().end = s_Index + 1;
             s_Log.missions.back().ended = true;
         }
@@ -414,7 +412,41 @@ size_t SkipSlashes(std::string_view p_Text, size_t p_At) {
     return p_At;
 }
 
-// <drive>:\Users\<name>, <drive>:\home\<name> and /home/<name> (any slashes, any case) with <user> for the name.
+// The folders a user name follows: Users only after a drive letter; the rest after a drive letter (Proton's Z:) or
+// at a path's root. A '/' stands for a run of either slash.
+struct HomeFolder {
+    std::string_view path;
+    bool driveOnly;
+};
+
+constexpr HomeFolder kHomeFolders[] = {{"users", true}, {"home", false}, {"media", false}, {"run/media", false}};
+
+// The position after p_Folder at p_At and the slashes after it (ignoring case, a run of either slash for each '/'),
+// or npos when it isn't there.
+size_t AfterFolder(std::string_view p_Text, size_t p_At, std::string_view p_Folder) {
+    for (const char s_Char : p_Folder) {
+        if (p_At >= p_Text.size())
+            return std::string_view::npos;
+
+        if (s_Char == '/') {
+            if (!IsSlash(p_Text[p_At]))
+                return std::string_view::npos;
+
+            p_At = SkipSlashes(p_Text, p_At);
+        }
+        else if (LowerAscii(p_Text[p_At++]) != s_Char) {
+            return std::string_view::npos;
+        }
+    }
+
+    if (p_At >= p_Text.size() || !IsSlash(p_Text[p_At]))
+        return std::string_view::npos;
+
+    return SkipSlashes(p_Text, p_At);
+}
+
+// <drive>:\Users\<name>, and \home\<name>, \media\<name> and \run\media\<name> at a root or after a drive letter
+// (any slashes, any case), with <user> for the name.
 std::string RedactHomePaths(std::string_view p_Text) {
     std::string s_Out;
     s_Out.reserve(p_Text.size());
@@ -434,10 +466,12 @@ std::string RedactHomePaths(std::string_view p_Text) {
         const size_t s_Folder = SkipSlashes(p_Text, s_At);
         size_t s_Name = std::string_view::npos;
 
-        for (const std::string_view s_Word : {std::string_view("users"), std::string_view("home")}) {
-            if ((s_Word == "users" ? s_Drive : s_Root) && HasNoCaseAt(p_Text, s_Folder, s_Word) &&
-                s_Folder + s_Word.size() < p_Text.size() && IsSlash(p_Text[s_Folder + s_Word.size()])) {
-                s_Name = SkipSlashes(p_Text, s_Folder + s_Word.size());
+        for (const HomeFolder& s_Home : kHomeFolders) {
+            if (s_Home.driveOnly ? s_Drive : s_Root) {
+                s_Name = AfterFolder(p_Text, s_Folder, s_Home.path);
+
+                if (s_Name != std::string_view::npos)
+                    break;
             }
         }
 
@@ -925,7 +959,7 @@ std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_
 
 std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf) {
     // The name first: a home folder named for it is then already <user>.
-    std::string s_Text = p_UsernameLeaf.size() >= 3 ? RedactName(p_Text, p_UsernameLeaf) : std::string(p_Text);
+    std::string s_Text = p_UsernameLeaf.size() >= 4 ? RedactName(p_Text, p_UsernameLeaf) : std::string(p_Text);
     s_Text = RedactHomePaths(s_Text);
     return RedactAccountIds(s_Text);
 }
@@ -962,12 +996,7 @@ std::string UtcOffsetText(int p_Minutes) {
 
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span) {
-    const std::string_view s_Description = Trim(p_Description);
-    std::string s_Out = "Freelancer Randomizer bug report\n\nWhat happened:\n";
-    s_Out += s_Description.empty() ? std::string_view("(no description given)") : s_Description;
-    s_Out += "\n\n";
-
-    s_Out += "Freelancer Randomizer: " + p_Context.modVersion + "\n";
+    std::string s_Out = "Freelancer Randomizer: " + p_Context.modVersion + "\n";
     s_Out += "ZHMModSDK: " + p_Context.sdkVersion + "\n";
     s_Out += "Platform: " + p_Context.platform + "\n";
     s_Out += "Map: " + (p_Context.map.empty() ? std::string("(unknown)") : p_Context.map) + "\n";
@@ -994,7 +1023,13 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out +=
         "\nOther mods: " + (p_Context.otherMods.empty() ? std::string("(none)") : Joined(p_Context.otherMods, ", ")) +
         "\n";
-    return s_Out;
+
+    // The description as the player wrote it, as the form link has it; the context redacted.
+    const std::string_view s_Description = Trim(p_Description);
+    std::string s_Head = "Freelancer Randomizer bug report\n\nWhat happened:\n";
+    s_Head += s_Description.empty() ? std::string_view("(no description given)") : s_Description;
+    s_Head += "\n\n";
+    return s_Head + Redact(s_Out, "");
 }
 
 std::vector<std::string> EnabledMods(std::string_view p_ModsIniText) {
@@ -1087,7 +1122,7 @@ std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext&
     const std::string s_Span = Span(p_Range, p_Logs, p_Now);
     std::vector<std::pair<std::string, std::string>> s_Entries;
 
-    s_Entries.emplace_back("report.txt", Redact(ReportText(p_Context, p_Description, p_Range, s_Span), p_UsernameLeaf));
+    s_Entries.emplace_back("report.txt", ReportText(p_Context, p_Description, p_Range, s_Span));
     s_Entries.emplace_back(
         "focus.log", Redact("=== Focus: " + RangeLine(p_Range, s_Span) + " ===\n" + SliceLog(p_Range, p_Logs, p_Now),
                             p_UsernameLeaf));
@@ -1171,8 +1206,11 @@ void FailBundle(BundleState& p_State, ReportError p_Error, char p_Drive) {
 }
 
 std::string ProgressText(const BundleState& p_State, double p_Now) {
-    if (!Busy(p_State) || p_State.total == 0 || p_Now - p_State.startedAt < kProgressDelaySeconds)
+    if (!Busy(p_State) || p_Now - p_State.startedAt < kProgressDelaySeconds)
         return {};
+
+    if (p_State.total == 0)
+        return "Reading the logs\xE2\x80\xA6";
 
     return "Adding files to the zip: " + std::to_string(p_State.done) + " of " + std::to_string(p_State.total);
 }
@@ -1180,9 +1218,6 @@ std::string ProgressText(const BundleState& p_State, double p_Now) {
 // --- Steam Deck sizes ---
 
 ReportPaddingStyle ReportPadding(float p_DisplayHeight) {
-    if (p_DisplayHeight > kTouchDisplayHeight)
-        return {kFramePadding, kItemSpacing};
-
     const float s_Font = kFontPixels * std::max(p_DisplayHeight, 0.0f) / kFontDisplayHeight;
     const float s_PadY = std::max(kFramePadding.y, std::ceil((kTouchRowPixels - s_Font) / 2.0f));
     return {{kFramePadding.x, s_PadY}, {kItemSpacing.x, std::max(kItemSpacing.y, kTouchGapPixels)}};
