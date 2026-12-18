@@ -1,0 +1,271 @@
+// The Report a bug tab: a description, the "When it happened" range, what goes in the file, the Create button and
+// its result box (BugReportGlue.cpp does the work; BugReport.h has the text and the state).
+#include "FreelancerRandomizer.h"
+
+#include "ModLog.h"
+#include "OverlayCallout.h"
+#include "OverlayStyle.h"
+#include "TouchScroll.h"
+#include "WrappedText.h"
+
+#include <IconsMaterialDesign.h>
+#include <imgui.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <variant>
+
+namespace {
+
+// #A8A8A8 (5.5:1 on the window): the tab's helper lines, spans and reasons.
+constexpr ImVec4 kSecondaryColor(168.0f / 255.0f, 168.0f / 255.0f, 168.0f / 255.0f, 1.00f);
+// #808080 (3.3:1 on the window): the description box's and the radio circles' 1 px border.
+constexpr ImVec4 kFieldBorderColor(128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f, 1.00f);
+
+// The description box's height, in lines.
+constexpr float kDescriptionLines = 5.0f;
+// How often the spans' "now" moves on.
+constexpr double kRowsRefreshSeconds = 1.0;
+
+constexpr std::string_view kModOff = "The mod is off. You can still report a bug with its logs.";
+constexpr std::string_view kIntro =
+    "Saw something wrong? Create a file with the mod's logs, then attach it to a bug report on GitHub.";
+constexpr std::string_view kRangeHelper =
+    "The file has every log either way. This tells the developer where to look first.";
+constexpr std::string_view kPrivacy = "Bug reports on GitHub are public. The file leaves out your Windows username and "
+                                      "account IDs, but keeps items, seeds, and play times.";
+constexpr const char* kCreateLabel = ICON_MD_BUG_REPORT " Create bug report file";
+constexpr const char* kCreatingLabel = ICON_MD_HOURGLASS_EMPTY " Creating\xE2\x80\xA6";
+
+// A section heading, as the Status tab's: a divider with room above it.
+void ReportHeading(const char* p_Name) {
+    ImGui::Spacing();
+    ImGui::Spacing();
+    ImGui::SeparatorText(p_Name);
+}
+
+// The 1 px #808080 edge on the framed controls drawn between these (AC-073).
+void PushFieldBorder() {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, kFieldBorderColor);
+}
+
+void PopFieldBorder() {
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+}
+
+// A file path wrapped to p_Width: at spaces where it can, inside a folder name where one is wider than the line.
+void PathText(const std::string& p_Path, float p_Width) {
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + p_Width);
+    ImGui::TextUnformatted(p_Path.c_str(), p_Path.c_str() + p_Path.size());
+    ImGui::PopTextWrapPos();
+}
+
+} // namespace
+
+void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
+    const double s_Now = ImGui::GetTime();
+
+    // The logs are read when the tab opens and again when a mission marker was written since (a mission started or
+    // ended), never every frame; a Create reads them too.
+    if (const uint64_t s_Markers = m_MissionMarkers.load();
+        (!m_ReportScanMarkers || *m_ReportScanMarkers != s_Markers) && StartReportScan())
+        m_ReportScanMarkers = s_Markers;
+
+    fr::BundleState s_State;
+    std::shared_ptr<const ReportLogText> s_Logs;
+    std::string s_FormUrl;
+    {
+        std::lock_guard s_Lock(m_ReportMutex);
+        s_State = m_Bundle;
+        s_Logs = m_ReportLogs;
+        s_FormUrl = m_ReportFormUrl;
+    }
+
+    // The choices' availability and spans: from a new read at once, otherwise once a second for "now".
+    if (s_Logs != m_ReportRowsLogs || m_ReportRowsAt < 0.0 || s_Now < m_ReportRowsAt ||
+        s_Now - m_ReportRowsAt >= kRowsRefreshSeconds) {
+        m_ReportRowsLogs = s_Logs;
+        m_ReportRowsAt = s_Now;
+        const fr::LocalTime s_LocalNow = ReportNow().time;
+
+        for (size_t i = 0; i < std::size(fr::kReportRanges); ++i) {
+            // Before the first read: every choice, with no span.
+            m_ReportRows[i] = s_Logs ? ReportRow {fr::Availability(fr::kReportRanges[i], s_Logs->parsed),
+                                                  fr::Span(fr::kReportRanges[i], s_Logs->parsed, s_LocalNow)}
+                                     : ReportRow {};
+        }
+
+        if (s_Logs) {
+            const size_t s_Selected = static_cast<size_t>(
+                std::find(std::begin(fr::kReportRanges), std::end(fr::kReportRanges), m_ReportRange) -
+                std::begin(fr::kReportRanges));
+            const bool s_PickBuilds =
+                s_Selected < m_ReportRows.size() && m_ReportRows[s_Selected].availability.available;
+
+            // The default until the player picks one, and in place of a pick the logs can't build.
+            if (!m_ReportRangePicked || !s_PickBuilds) {
+                m_ReportRange = fr::DefaultRange(s_Logs->parsed);
+                m_ReportRangePicked = false;
+            }
+        }
+    }
+
+    const bool s_Busy = fr::Busy(s_State);
+
+    // The Steam Deck's touch sizes for this tab's body only (the tab strip above is the window's).
+    const bool s_Touch = ImGui::GetIO().DisplaySize.y <= fr::kTouchDisplayHeight;
+
+    if (s_Touch) {
+        const fr::ReportPaddingStyle s_Padding = fr::ReportPadding(ImGui::GetIO().DisplaySize.y);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(s_Padding.framePadding.x, s_Padding.framePadding.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(s_Padding.itemSpacing.x, s_Padding.itemSpacing.y));
+    }
+
+    if (!p_Snapshot.enabled)
+        WrappedTextAvail(kModOff, &kSecondaryColor);
+
+    WrappedTextAvail(kIntro);
+
+    ReportHeading("What happened");
+    ImGui::TextUnformatted("Describe the bug (optional)");
+    ImGui::BeginDisabled(s_Busy);
+    PushFieldBorder();
+    const ImGuiStyle& s_Style = ImGui::GetStyle();
+    ImGui::InputTextMultiline(
+        "##description", &m_ReportDescription,
+        ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * kDescriptionLines + s_Style.FramePadding.y * 2.0f),
+        ImGuiInputTextFlags_WordWrap);
+    PopFieldBorder();
+    // A text field takes the drag (it selects text, and the box scrolls itself).
+    TouchScroll::KeepItemDrag();
+    ImGui::EndDisabled();
+
+    ReportHeading("When it happened");
+    WrappedTextAvail(kRangeHelper, &kSecondaryColor);
+    DrawReportRanges(s_Busy);
+
+    ReportHeading("What goes in the file");
+    WrappedTextAvail(fmt::format("A zip with the mod's logs from this launch and the previous one, plus a summary: "
+                                 "your description, Freelancer Randomizer {}, ZHMModSDK {}, the date and time, your "
+                                 "settings, your other mods, and where you are ({}{}).",
+                                 FR_VERSION, m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown"),
+                                 p_Snapshot.scene.empty() ? std::string("unknown") : p_Snapshot.scene,
+                                 p_Snapshot.isMission ? ", Freelancer mission" : ""));
+    WrappedTextAvail(kPrivacy, &kSecondaryColor);
+
+    ImGui::Spacing();
+
+    // As wide as the wider label, so "Creating..." doesn't move what is beside it.
+    const float s_ButtonWidth = std::max(ImGui::CalcTextSize(kCreateLabel).x, ImGui::CalcTextSize(kCreatingLabel).x) +
+                                2.0f * s_Style.FramePadding.x;
+    ImGui::BeginDisabled(s_Busy);
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+    // One ID for both labels.
+    const std::string s_Label = std::string(s_Busy ? kCreatingLabel : kCreateLabel) + "###create";
+
+    // A double tap makes one file: the debounce, then Busy until the zip is done.
+    if (ImGui::Button(s_Label.c_str(), ImVec2(s_ButtonWidth, 0.0f)) && m_ReportDebounce.Accept(s_Now))
+        StartBundle(SnapshotReportInputs(p_Snapshot), s_Now);
+
+    ImGui::PopStyleVar();
+    ImGui::EndDisabled();
+
+    // After a second of making the zip: how far it got.
+    if (const std::string s_Progress = fr::ProgressText(s_State, s_Now); !s_Progress.empty()) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        WrappedTextAvail(s_Progress, &kSecondaryColor);
+    }
+
+    DrawReportResult(s_State, s_FormUrl, p_Snapshot);
+
+    if (s_Touch)
+        ImGui::PopStyleVar(2);
+}
+
+void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
+    const ImGuiStyle& s_Style = ImGui::GetStyle();
+    // Where a radio's label starts: its reason line goes under the label.
+    const float s_LabelIndent = ImGui::GetFrameHeight() + s_Style.ItemInnerSpacing.x;
+
+    for (size_t i = 0; i < std::size(fr::kReportRanges); ++i) {
+        const fr::ReportRange s_Range = fr::kReportRanges[i];
+        const ReportRow& s_Row = m_ReportRows[i];
+        const std::string s_Name(fr::Label(s_Range));
+
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginDisabled(p_Busy || !s_Row.availability.available);
+        PushFieldBorder();
+
+        // Picking the same range twice is harmless: no debounce.
+        if (ImGui::RadioButton(s_Name.c_str(), m_ReportRange == s_Range)) {
+            m_ReportRange = s_Range;
+            m_ReportRangePicked = true;
+        }
+
+        PopFieldBorder();
+
+        if (!s_Row.span.empty()) {
+            ImGui::SameLine();
+            WrappedTextAvail(s_Row.span, &kSecondaryColor);
+        }
+
+        ImGui::EndDisabled();
+
+        // Outside the disabled block, so the reason keeps its full color (AC-078).
+        if (!s_Row.availability.available) {
+            ImGui::Indent(s_LabelIndent);
+            WrappedTextAvail(s_Row.availability.reason, &kSecondaryColor);
+            ImGui::Unindent(s_LabelIndent);
+        }
+
+        ImGui::PopID();
+    }
+}
+
+// Under the Create button until the next Create, through closing the tab or the overlay.
+void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
+                                            const OverlaySnapshot& p_Snapshot) {
+    if (const auto* s_Created = std::get_if<fr::BundleCreated>(&p_State)) {
+        ImGui::PushID("fr-report-created");
+        Callout(kGoodColor, [&](float p_Width) {
+            CalloutHeading(kGoodColor, ICON_MD_CHECK_CIRCLE, "Bug report file created", p_Width);
+            PathText(s_Created->path, p_Width);
+
+            if (s_Created->again)
+                WrappedText("New file created. The earlier one is still in the folder.", p_Width);
+
+            if (ImGui::Button(ICON_MD_FOLDER_OPEN " Open folder") && m_ReportDebounce.Accept(ImGui::GetTime()))
+                OpenReportFolder(s_Created->path);
+
+            ImGui::SameLine();
+
+            if (ImGui::Button(ICON_MD_OPEN_IN_NEW " Open GitHub bug form") &&
+                m_ReportDebounce.Accept(ImGui::GetTime()) && !p_FormUrl.empty())
+                OpenUrl("bug report", p_FormUrl);
+
+            WrappedText("On the GitHub form, drag the zip into the Logs box, then submit the report.", p_Width);
+            WrappedText("Changed something above? Create the file again to make a new one.", p_Width, &kSecondaryColor);
+        });
+        ImGui::PopID();
+    }
+    else if (const auto* s_Failed = std::get_if<fr::BundleFailed>(&p_State)) {
+        const fr::FailureMessage s_Message = fr::FailureText(s_Failed->error, s_Failed->drive);
+        ImGui::PushID("fr-report-failed");
+        Callout(kNotableColor, [&](float p_Width) {
+            CalloutHeading(kNotableColor, ICON_MD_ERROR_OUTLINE, "Couldn't create the bug report file", p_Width);
+            WrappedText(s_Message.reason, p_Width);
+            WrappedText(s_Message.helper, p_Width, &kSecondaryColor);
+
+            if (ImGui::Button(ICON_MD_REFRESH " Try again") && m_ReportDebounce.Accept(ImGui::GetTime()))
+                StartBundle(SnapshotReportInputs(p_Snapshot), ImGui::GetTime());
+        });
+        ImGui::PopID();
+    }
+}

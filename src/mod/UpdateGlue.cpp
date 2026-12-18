@@ -218,13 +218,13 @@ std::string FreelancerRandomizer::ReleaseUrl(const fr::Version& p_Version) {
     return fmt::format("{}/tag/v{}", kReleases, fr::VersionText(p_Version));
 }
 
-void FreelancerRandomizer::OpenUrl(const std::string& p_Url) {
+void FreelancerRandomizer::OpenUrl(std::string_view p_Tag, const std::string& p_Url) {
     const std::wstring s_Url(p_Url.begin(), p_Url.end()); // the URLs are ASCII
     const auto s_Code =
         reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", s_Url.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
 
     if (s_Code <= 32)
-        LogError("updates: couldn't open {} (error {})", p_Url, s_Code);
+        LogError("{}: couldn't open {} (error {})", p_Tag, p_Url, s_Code);
 }
 
 void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
