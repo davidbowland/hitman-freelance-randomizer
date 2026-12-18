@@ -1,15 +1,15 @@
 #pragma once
 
-// Croquet mallet in a briefcase (croquet_mallet_briefcase, on by default; pure part and the evidence in
-// core/BriefcaseMallet.h). In Freelancer scenes, 1 s of game time after eLoading_ScenePlaying and every 5 s after
+// Long melee weapons in a briefcase (long_melee_briefcase, on by default; pure part and the evidence in
+// core/BriefcaseMelee.h). In Freelancer scenes, 1 s of game time after eLoading_ScenePlaying and every 5 s after
 // (briefcases arrive during the mission: packed, bought, from a supply crate), the game's keyword manager is walked
-// and every briefcase's ban list (UnconcealableItems) that still holds ITEM_WOODENPADDLE gets that node overwritten
-// in place with the list's ITEM_SUITCASE id. Each pass that edits a list logs it (log_weapons). At the scene's clear
-// (and on mod unload) every edited node still where it was and still holding what was written gets the paddle id
-// back; one the game moved or changed is left alone. Every engine read and write is guarded; the entry points catch
-// everything.
+// and every briefcase's ban list (UnconcealableItems) that still holds a long melee keyword (croquet mallet, katana,
+// baseball bat, ...) gets each such node overwritten in place with the list's ITEM_SUITCASE id. Each pass that edits
+// a list logs it (log_weapons). At the scene's clear (and on mod unload) every edited node still where it was and
+// still holding what was written gets its own id back; one the game moved or changed is left alone. Every engine
+// read and write is guarded; the entry points catch everything.
 
-#include "BriefcaseMallet.h"
+#include "BriefcaseMelee.h"
 
 #include <Glacier/ZScene.h>
 
@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <vector>
 
-class BriefcaseMalletLists {
+class BriefcaseMeleeLists {
 public:
     // At config load.
     void Configure(bool p_On) { m_On = p_On; }
@@ -39,7 +39,7 @@ private:
         uintptr_t holder = 0; // the ban list's entity (ZEntityRef::m_pObj)
         fr::HashSetLayout layout;
         uintptr_t node = 0;  // the node's m_data
-        int32_t vanilla = 0; // the paddle id
+        int32_t vanilla = 0; // the melee id it held
         int32_t written = 0; // the suitcase id
     };
 

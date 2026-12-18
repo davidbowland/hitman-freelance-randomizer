@@ -1,7 +1,7 @@
-// Croquet mallet in a briefcase (see BriefcaseMalletLists.h). Raw-pointer steps follow the guard pattern in
+// Long melee weapons in a briefcase (see BriefcaseMeleeLists.h). Raw-pointer steps follow the guard pattern in
 // Guard.h.
 
-#include "BriefcaseMalletLists.h"
+#include "BriefcaseMeleeLists.h"
 
 #include "EngineText.h"
 #include "Guard.h"
@@ -223,7 +223,7 @@ fr::HashSetLayout LayoutOf(const HolderScanOut::Holder& p_Holder) {
 
 } // namespace
 
-void BriefcaseMalletLists::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelancer) noexcept {
+void BriefcaseMeleeLists::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelancer) noexcept {
     if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying)
         return;
 
@@ -235,10 +235,10 @@ void BriefcaseMalletLists::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Fre
     m_LoggedNoIds = false;
 
     if (!m_On && p_Freelancer)
-        LogTo(fr::LogTopic::Weapons, "croquet mallet briefcase: off; briefcases left vanilla");
+        LogTo(fr::LogTopic::Weapons, "long melee briefcase: off; briefcases left vanilla");
 }
 
-void BriefcaseMalletLists::Tick(double p_Seconds) noexcept {
+void BriefcaseMeleeLists::Tick(double p_Seconds) noexcept {
     if (!m_Armed)
         return;
 
@@ -253,17 +253,17 @@ void BriefcaseMalletLists::Tick(double p_Seconds) noexcept {
         Pass(m_Passes == 0 ? "scene start" : "new briefcases");
     }
     catch (const std::exception& e) {
-        Log("croquet mallet briefcase: pass failed: {}", e.what());
+        Log("long melee briefcase: pass failed: {}", e.what());
     }
     catch (...) {
-        Log("croquet mallet briefcase: pass failed: unknown exception");
+        Log("long melee briefcase: pass failed: unknown exception");
     }
 
     ++m_Passes;
 }
 
-// The three keywords' ids, read once per scene (the keyword manager registers them as the scene's templates load).
-bool BriefcaseMalletLists::EnsureIds() {
+// The ban keywords' ids, read once per scene (the keyword manager registers them as the scene's templates load).
+bool BriefcaseMeleeLists::EnsureIds() {
     if (m_IdsRead)
         return true;
 
@@ -288,35 +288,37 @@ bool BriefcaseMalletLists::EnsureIds() {
         if (m_Ban.Complete()) {
             m_IdsRead = true;
             LogTo(fr::LogTopic::Weapons,
-                  "croquet mallet briefcase: keyword manager: {} keyword(s){}; {} is id {}, {} {}, {} {}", s_Out->count,
-                  s_Out->capped ? " (capped)" : "", fr::kWoodenPaddleKeyword, IdList(m_Ban.paddle),
-                  fr::kSuitcaseKeyword, IdList(m_Ban.suitcase), fr::kRemoteDetonatorKeyword, IdList(m_Ban.detonator));
+                  "long melee briefcase: keyword manager: {} keyword(s){}; long melee keyword ids {}, {} {}, {} {}",
+                  s_Out->count, s_Out->capped ? " (capped)" : "", IdList(m_Ban.melee), fr::kSuitcaseKeyword,
+                  IdList(m_Ban.suitcase), fr::kRemoteDetonatorKeyword, IdList(m_Ban.detonator));
             return true;
         }
 
-        s_Why = fmt::format("{} of {} keyword(s) (paddle {}, suitcase {}, remote detonator {})",
-                            "the ban keywords are not all registered", s_Out->count, IdList(m_Ban.paddle),
+        s_Why = fmt::format("{} of {} keyword(s) (long melee {}, suitcase {}, remote detonator {})",
+                            "the ban keywords are not all registered", s_Out->count, IdList(m_Ban.melee),
                             IdList(m_Ban.suitcase), IdList(m_Ban.detonator));
     }
 
     if (!m_LoggedNoIds) {
         m_LoggedNoIds = true;
-        LogTo(fr::LogTopic::Weapons, "croquet mallet briefcase: {}; nothing changed yet", s_Why);
+        LogTo(fr::LogTopic::Weapons, "long melee briefcase: {}; nothing changed yet", s_Why);
     }
 
     return false;
 }
 
-void BriefcaseMalletLists::Pass(const char* p_When) {
+void BriefcaseMeleeLists::Pass(const char* p_When) {
     if (!EnsureIds())
         return;
 
-    const HolderFilter s_Filter = FilterOf(m_Ban.paddle);
+    // The holders of ITEM_REMOTE_DETONATOR: every briefcase's ban list and the few detonators, where the holders of
+    // the melee keywords include every bat, shovel, rake and golf club prop in the level.
+    const HolderFilter s_Filter = FilterOf(m_Ban.detonator);
     auto s_Out = std::make_unique<HolderScanOut>();
     std::memset(s_Out.get(), 0, sizeof(HolderScanOut));
 
     if (const DWORD s_Code = SafeHolderScan(&s_Filter, s_Out.get())) {
-        LogTo(fr::LogTopic::Weapons, "croquet mallet briefcase: {}: walking the keyword holders {}; nothing changed",
+        LogTo(fr::LogTopic::Weapons, "long melee briefcase: {}: walking the keyword holders {}; nothing changed",
               p_When, FaultText(s_Code));
         return;
     }
@@ -362,19 +364,19 @@ void BriefcaseMalletLists::Pass(const char* p_When) {
                                     s_Holder.idCount, s_Holder.idsCapped ? ", capped" : "");
     }
 
-    // The line to look for in game: once it names a briefcase, 47 should be able to put the croquet mallet in it.
+    // The line to look for in game: once it names a briefcase, 47 should be able to put a long melee weapon (the
+    // croquet mallet, a katana, a baseball bat, ...) in it.
     if (s_Lists > 0 || s_Failed > 0 || m_Passes == 0)
         LogTo(fr::LogTopic::Weapons,
-              "croquet mallet briefcase: {}: {} briefcase ban list(s) no longer hold {} ({} node(s) edited this "
-              "mission){}; {} other holder(s) of it left alone (the mallet and paddle themselves, small "
-              "containers); {} holder(s) scanned{}{}",
-              p_When, s_Lists, fr::kWoodenPaddleKeyword, m_Edits.size(),
-              s_Detail.empty() ? std::string() : fmt::format(": {}", s_Detail), s_Others, s_Out->scanned,
-              s_Out->capped ? " (scan capped)" : "",
+              "long melee briefcase: {}: {} briefcase ban list(s) no longer hold the long melee keywords ({} node(s) "
+              "edited this mission){}; {} other holder(s) of {} left alone (detonators, lists edited before); {} "
+              "holder(s) scanned{}{}",
+              p_When, s_Lists, m_Edits.size(), s_Detail.empty() ? std::string() : fmt::format(": {}", s_Detail),
+              s_Others, fr::kRemoteDetonatorKeyword, s_Out->scanned, s_Out->capped ? " (scan capped)" : "",
               s_Failed ? fmt::format(", {} write(s) FAULTED", s_Failed) : std::string());
 }
 
-void BriefcaseMalletLists::Restore(const char* p_When) noexcept {
+void BriefcaseMeleeLists::Restore(const char* p_When) noexcept {
     m_Armed = false;
 
     if (m_Edits.empty())
@@ -394,7 +396,7 @@ void BriefcaseMalletLists::Restore(const char* p_When) noexcept {
         size_t s_Failed = 0;
 
         if (const DWORD s_Code = SafeHolderScan(&s_Filter, s_Out.get()))
-            Log("croquet mallet briefcase: {}: walking the keyword holders {}; nothing put back", p_When,
+            Log("long melee briefcase: {}: walking the keyword holders {}; nothing put back", p_When,
                 FaultText(s_Code));
         else
             for (const Edit& s_Edit : m_Edits)
@@ -419,16 +421,16 @@ void BriefcaseMalletLists::Restore(const char* p_When) noexcept {
 
         const size_t s_Done = s_Restored + s_Failed;
         const size_t s_Left = m_Edits.size() > s_Done ? m_Edits.size() - s_Done : 0;
-        LogTo(fr::LogTopic::Weapons, "croquet mallet briefcase: {}: {} of {} edited node(s) put back{}{}", p_When,
+        LogTo(fr::LogTopic::Weapons, "long melee briefcase: {}: {} of {} edited node(s) put back{}{}", p_When,
               s_Restored, m_Edits.size(),
               s_Left ? fmt::format(", {} gone or changed since (left alone)", s_Left) : std::string(),
               s_Failed ? fmt::format(", {} write(s) faulted", s_Failed) : std::string());
     }
     catch (const std::exception& e) {
-        Log("croquet mallet briefcase: {}: restore failed: {}", p_When, e.what());
+        Log("long melee briefcase: {}: restore failed: {}", p_When, e.what());
     }
     catch (...) {
-        Log("croquet mallet briefcase: {}: restore failed: unknown exception", p_When);
+        Log("long melee briefcase: {}: restore failed: unknown exception", p_When);
     }
 
     m_Edits.clear();

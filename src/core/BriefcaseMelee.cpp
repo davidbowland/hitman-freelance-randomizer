@@ -1,4 +1,4 @@
-#include "BriefcaseMallet.h"
+#include "BriefcaseMelee.h"
 
 #include "Scene.h"
 
@@ -21,11 +21,15 @@ void SortUnique(std::vector<int32_t>& ids) {
 } // namespace
 
 bool BriefcaseBanIds::Complete() const {
-    return !paddle.empty() && !suitcase.empty() && !detonator.empty();
+    return !melee.empty() && !suitcase.empty() && !detonator.empty();
 }
 
 BriefcaseBanIds FindBriefcaseBanIds(const std::vector<KeywordName>& names) {
-    const std::string s_Paddle = ToLower(kWoodenPaddleKeyword);
+    std::vector<std::string> s_Melee;
+
+    for (const std::string_view s_Keyword : kLongMeleeKeywords)
+        s_Melee.push_back(ToLower(s_Keyword));
+
     const std::string s_Suitcase = ToLower(kSuitcaseKeyword);
     const std::string s_Detonator = ToLower(kRemoteDetonatorKeyword);
     BriefcaseBanIds s_Ids;
@@ -33,15 +37,15 @@ BriefcaseBanIds FindBriefcaseBanIds(const std::vector<KeywordName>& names) {
     for (const KeywordName& s_Name : names) {
         const std::string s_Text = ToLower(s_Name.text);
 
-        if (s_Text == s_Paddle)
-            s_Ids.paddle.push_back(s_Name.id);
+        if (std::find(s_Melee.begin(), s_Melee.end(), s_Text) != s_Melee.end())
+            s_Ids.melee.push_back(s_Name.id);
         else if (s_Text == s_Suitcase)
             s_Ids.suitcase.push_back(s_Name.id);
         else if (s_Text == s_Detonator)
             s_Ids.detonator.push_back(s_Name.id);
     }
 
-    SortUnique(s_Ids.paddle);
+    SortUnique(s_Ids.melee);
     SortUnique(s_Ids.suitcase);
     SortUnique(s_Ids.detonator);
     return s_Ids;
@@ -50,7 +54,7 @@ BriefcaseBanIds FindBriefcaseBanIds(const std::vector<KeywordName>& names) {
 BanListEdit PlanBanListEdit(const std::vector<int32_t>& holderIds, const BriefcaseBanIds& ban) {
     BanListEdit s_Edit;
 
-    if (!ban.Complete() || !HasAny(holderIds, ban.paddle) || !HasAny(holderIds, ban.detonator))
+    if (!ban.Complete() || !HasAny(holderIds, ban.melee) || !HasAny(holderIds, ban.detonator))
         return s_Edit;
 
     const auto s_Suitcase = std::find_if(holderIds.begin(), holderIds.end(), [&](int32_t id) {
@@ -63,7 +67,7 @@ BanListEdit PlanBanListEdit(const std::vector<int32_t>& holderIds, const Briefca
     s_Edit.replacement = *s_Suitcase;
 
     for (size_t i = 0; i < holderIds.size(); ++i)
-        if (std::find(ban.paddle.begin(), ban.paddle.end(), holderIds[i]) != ban.paddle.end())
+        if (std::find(ban.melee.begin(), ban.melee.end(), holderIds[i]) != ban.melee.end())
             s_Edit.nodes.push_back(i);
 
     return s_Edit;

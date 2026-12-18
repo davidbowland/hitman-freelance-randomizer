@@ -33,15 +33,15 @@ struct Config;
 
 enum class LogTopic : uint8_t {
     // In the Settings tab's section order.
-    Missions,       // log_missions: level loads, campaign seeds, which features run
-    Loadout,        // log_loadout: random loadout, free items, lockpick when you bring none
-    SupplierCrates, // log_supplier_crates: supplier steering and force pick, supply crate items and guns
-    Weapons,        // log_weapons: weapon rarities, the holsterable mace, the mallet's briefcases, legal sniper rifles
-    MapVariants,    // log_map_variants: variant picks, loading, Diana's briefing
-    SafeSpots,      // log_safe_spots: where safes can appear
-    DoorLocks,      // log_door_locks: the door lock swap (its plan, why nothing moves)
-    Targets,        // log_targets: target pool, enforcer and guard weapon swaps
-    AiDifficulty,   // log_ai_difficulty: the rolled AI difficulty values, guard senses, footsteps, sick spots
+    Missions,         // log_missions: level loads, campaign seeds, which features run
+    Loadout,          // log_loadout: random loadout, free items, lockpick when you bring none
+    SupplierCrates,   // log_supplier_crates: supplier steering and force pick, supply crate items and guns
+    Weapons,          // log_weapons: weapon rarities, the holsterable mace, melee in briefcases, legal sniper rifles
+    MapVariants,      // log_map_variants: variant picks, loading, Diana's briefing
+    SafeSpots,        // log_safe_spots: where safes can appear
+    DoorLocks,        // log_door_locks: the door lock swap (its plan, why nothing moves)
+    Targets,          // log_targets: target pool, enforcer and guard weapon swaps
+    AiDifficulty,     // log_ai_difficulty: the rolled AI difficulty values, guard senses, footsteps, sick spots
     CommonObjectives, // log_common_objectives: the common objective shuffle
     PrestigeCards,    // log_prestige_cards: the prestige card shuffle
     Money,            // log_money: payouts and loot amounts as the mod sets them, read faults, death penalties

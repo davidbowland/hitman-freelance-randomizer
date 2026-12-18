@@ -276,10 +276,6 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, FR_GET(c.weaponRarityCapacity)},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
-    SettingInfo {"croquet_mallet_briefcase", G::WeaponsMisc, "Croquet mallet fits in a briefcase",
-        "47 can put the croquet mallet back in a briefcase after taking it out. The wooden paddle fits too: the game "
-        "keeps both out with the same rule.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.croquetMalletBriefcase)},
     SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Emetic poison: sick NPCs go where you can kill them",
         "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
         "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
@@ -291,6 +287,11 @@ const std::array kTable = {
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
+    SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
+        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
+        "golf club. Long ones may stick out of the case. Other cases, remote detonators, cameras and radios still "
+        "don't fit.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
@@ -1031,7 +1032,7 @@ const std::array kTable = {
         "file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logTargets)},
     SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace and sniper rifles",
-        "Writes the shuffled weapon rarities, the holsterable mace, the briefcases the croquet mallet now fits in "
+        "Writes the shuffled weapon rarities, the holsterable mace, the briefcases long melee weapons now fit in "
         "and the disguises where sniper rifles were made legal to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
     SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",

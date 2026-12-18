@@ -33,7 +33,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Slot cost follows rarity
 - Sniper rifles legal wherever guns are
 - Holsterable mace
-- Croquet mallet fits in a briefcase
+- Long melee weapons fit in a briefcase
 - Guards carry random weapons their outfit allows
 
 ### Maps
