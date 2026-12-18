@@ -37,24 +37,21 @@ __declspec(noinline) void KeywordHoldersOf(KeywordHoldersOut* p_Out) {
         return;
     }
 
-    const size_t s_Ids = std::min(p_Out->idCount, kMaxHolderKeywords);
-    p_Out->capped = !WalkNodes(s_Manager->m_KeywordToHolderMap.m_info, [p_Out, s_Ids](const auto& p_Pair) {
-        for (size_t i = 0; i < s_Ids; ++i) {
-            if (p_Out->ids[i] != p_Pair.first)
-                continue;
+    fr::keywords::HolderTally& s_Tally = p_Out->tally;
+    const bool s_Whole = WalkNodes(s_Manager->m_KeywordToHolderMap.m_info, [&s_Tally](const auto& p_Pair) {
+        const int s_Keyword = s_Tally.KeywordIndex(p_Pair.first);
 
-            const bool s_Whole = WalkNodes(p_Pair.second.m_info, [p_Out, i](const ZEntityRef& p_Holder) {
-                if (p_Out->counts[i] < kMaxHoldersPerKeyword)
-                    p_Out->holders[i][p_Out->counts[i]] = p_Holder.m_pObj;
+        if (s_Keyword < 0)
+            return true;
 
-                ++p_Out->counts[i];
-            });
+        // Every holder is walked; only the tally's node cap stops it.
+        return WalkNodes(p_Pair.second.m_info, [&s_Tally, s_Keyword](const ZEntityRef& p_Holder) {
+            return s_Tally.Visit(static_cast<size_t>(s_Keyword), p_Holder.m_pObj);
+        });
+    });
 
-            // A holder set cut short (implausible buckets, too many nodes) cuts the read short too.
-            if (!s_Whole)
-                p_Out->capped = true;
-        }
-    }) || p_Out->capped;
+    if (!s_Whole)
+        s_Tally.MarkCapped();
 }
 
 } // namespace

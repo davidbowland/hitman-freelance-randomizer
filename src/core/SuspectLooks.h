@@ -342,8 +342,8 @@ inline constexpr double kIncompleteScanSeconds = 3.0; // between them while a su
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State);
 
 // How often the keyword -> holders read is tried while it leaves looks unread: every poll at first, then once every
-// kSlowSeconds. A read that hit the holder cap slows down at once; one that read some suspect empty (read too early)
-// after kQuickMisses such reads in a row. A complete read resets it.
+// kSlowSeconds. A read cut short (the node cap, an implausible map) slows down at once; one that read some suspect
+// empty (read too early) after kQuickMisses such reads in a row. A complete read resets it.
 class HolderRetry {
 public:
     enum class Outcome : uint8_t { Complete, Missing, Capped };

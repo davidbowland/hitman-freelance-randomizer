@@ -6,6 +6,8 @@
 
 #include "Guard.h"
 
+#include "../core/KeywordHolders.h"
+
 #include <stdexcept> // THashMap.h throws std::out_of_range without including it
 
 #include <Glacier/ZGameKeywordManager.h>
@@ -15,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 
 constexpr size_t kMaxKeywordNames = 8'192;
 constexpr size_t kMaxMapNodes = 400'000;   // nodes one map walk visits at most
@@ -32,7 +35,9 @@ inline void CopyZStringText(const ZString& p_String, char* p_Out, size_t p_Capac
 
 // Every node of a THashMap / THashSet (SHashMapInfo / SHashSetInfo: buckets of
 // node indices, each node chaining to the next), visiting p_Visit(node data).
-// False when the walk was cut short (implausible bucket count, too many nodes).
+// A visitor that returns bool stops the walk by returning false.
+// False when the walk was cut short (implausible bucket count, too many nodes,
+// a visitor that said stop).
 template <class TInfo, class TVisit>
 bool WalkNodes(const TInfo& p_Info, TVisit&& p_Visit) {
     if (p_Info.m_nBuckets > kMaxBuckets)
@@ -48,7 +53,13 @@ bool WalkNodes(const TInfo& p_Info, TVisit&& p_Visit) {
                 return false;
 
             const auto& s_Node = p_Info.m_pNodes[s_Index];
-            p_Visit(s_Node.m_data);
+            if constexpr (std::is_same_v<decltype(p_Visit(s_Node.m_data)), bool>) {
+                if (!p_Visit(s_Node.m_data))
+                    return false;
+            }
+            else {
+                p_Visit(s_Node.m_data);
+            }
             s_Index = static_cast<uint32_t>(s_Node.m_iNext);
         }
     }
@@ -71,18 +82,13 @@ struct KeywordNamesOut {
 // Every registered keyword's id and text.
 DWORD SafeKeywordNames(KeywordNamesOut* p_Out);
 
-constexpr size_t kMaxHolderKeywords = 64;    // keywords one holders read looks up
-constexpr size_t kMaxHoldersPerKeyword = 64; // holders kept per keyword (counts go on past it)
-
 struct KeywordHoldersOut {
     bool noManager;
-    bool capped;
-    size_t idCount;
-    int32_t ids[kMaxHolderKeywords];
-    uint32_t counts[kMaxHolderKeywords]; // the keyword's own count of holders
-    ZEntityType** holders[kMaxHolderKeywords][kMaxHoldersPerKeyword];
+    // Fill its keywords and entities before the read; the read walks every holder of those keywords and records which
+    // of the entities hold each. Capped: the node cap was hit or a map was implausible.
+    fr::keywords::HolderTally tally;
 };
 
-// The entities that hold each of p_Out's first idCount keywords: one walk of the keyword -> holders map's keys, and of
-// the holder sets of those ids only (not THashMap::find: its hash is unverified). Fill ids and idCount, zero the rest.
+// Which of p_Out's entities hold each of its keywords: one walk of the keyword -> holders map's keys, and of the holder
+// sets of those ids only (not THashMap::find: its hash is unverified).
 DWORD SafeKeywordHolders(KeywordHoldersOut* p_Out);

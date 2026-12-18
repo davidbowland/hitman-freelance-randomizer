@@ -15,6 +15,7 @@
 #include "SceneKinds.h" // fr::IsShowdownScene
 #include "SceneOf.h"
 
+#include "../core/KeywordHolders.h"
 #include "../core/PickupNotice.h" // fr::PickupNoticeFontScale
 #include "../core/TargetPicks.h"  // fr::ParseDownEvent
 
@@ -767,7 +768,7 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 }
 
 // The looks of the suspects not read yet: one walk of the keyword -> holders map, for the look and target ids only.
-// Retried every poll at first, then every few seconds while it hits the holder cap or a suspect keeps reading empty;
+// Retried every poll at first, then every few seconds while it is cut short or a suspect keeps reading empty;
 // a suspect whose looks read incomplete kMaxLooksReads times is not tried again this scene.
 void SuspectLookMarks::ReadLooks(double p_Now) {
     using Outcome = fr::looks::HolderRetry::Outcome;
@@ -780,15 +781,22 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
         return;
 
     auto s_Out = std::make_unique<KeywordHoldersOut>();
-    std::memset(s_Out.get(), 0, sizeof(KeywordHoldersOut));
+    fr::keywords::HolderTally& s_Tally = s_Out->tally;
 
-    for (const auto& [s_Id, s_Look] : m_Scene.lookIds) {
-        if (s_Out->idCount < kMaxHolderKeywords)
-            s_Out->ids[s_Out->idCount++] = s_Id;
+    for (const auto& [s_Id, s_Look] : m_Scene.lookIds)
+        s_Tally.AddKeyword(s_Id);
+
+    if (m_Scene.targetId)
+        s_Tally.AddKeyword(*m_Scene.targetId);
+
+    // The suspects whose looks are read this time, in the tally's entity order (a suspect past its capacity waits for
+    // a later read).
+    std::vector<Suspect*> s_Reading;
+
+    for (Suspect& s_Suspect : m_Scene.suspects) {
+        if (s_Suspect.LooksToRead() && s_Tally.AddEntity(s_Suspect.entity))
+            s_Reading.push_back(&s_Suspect);
     }
-
-    if (m_Scene.targetId && s_Out->idCount < kMaxHolderKeywords)
-        s_Out->ids[s_Out->idCount++] = *m_Scene.targetId;
 
     const auto s_Start = Clock::now();
     const DWORD s_Code = SafeKeywordHolders(s_Out.get());
@@ -818,49 +826,43 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
         m_Scene.holdersTimed = true;
         std::string s_Counts;
 
-        for (size_t k = 0; k < s_Out->idCount; ++k) {
-            const auto s_Look = m_Scene.lookIds.find(s_Out->ids[k]);
+        for (size_t k = 0; k < s_Tally.KeywordCount(); ++k) {
+            const auto s_Look = m_Scene.lookIds.find(s_Tally.KeywordAt(k));
             const std::string_view s_Name =
                 s_Look != m_Scene.lookIds.end() ? fr::looks::LookName(s_Look->second) : std::string_view("TARGET");
-            s_Counts += fmt::format("{}{} {}", s_Counts.empty() ? "" : ", ", s_Name, s_Out->counts[k]);
+            s_Counts += fmt::format("{}{} {} ({})", s_Counts.empty() ? "" : ", ", s_Name, s_Tally.Holders(k),
+                                    s_Tally.Matches(k));
         }
 
         LogTo(fr::LogTopic::Loadout,
-              "suspect marks: the keyword -> holders read took {:.3f} ms ({} keywords{}); holders: {}", s_Ms,
-              s_Out->idCount, s_Out->capped ? ", cut short" : "", s_Counts);
+              "suspect marks: the keyword -> holders read took {:.3f} ms ({} keywords, {} suspects, {} nodes{}); "
+              "holders (suspects among them): {}",
+              s_Ms, s_Tally.KeywordCount(), s_Tally.EntityCount(), s_Tally.Walked(),
+              s_Tally.Capped() ? ", cut short" : "", s_Counts);
     }
 
-    // A read cut short could miss a look, and so mark it wrong: none of it is kept (AC-006).
-    bool s_Cut = s_Out->capped;
-
-    for (size_t k = 0; k < s_Out->idCount; ++k)
-        s_Cut = s_Cut || s_Out->counts[k] > kMaxHoldersPerKeyword;
-
-    if (s_Cut) {
+    // A read cut short (the node cap, an implausible map) could miss a look, and so mark it wrong: none of it is kept
+    // (AC-006).
+    if (s_Tally.Capped()) {
         if (m_Scene.faults.insert("holders cut short").second)
             LogTo(fr::LogTopic::Loadout, "suspect marks: the keyword -> holders read was cut short; looks not kept");
         s_Record(Outcome::Capped, "the keyword -> holders read hit its cap");
         return;
     }
 
-    for (Suspect& s_Suspect : m_Scene.suspects) {
-        if (!s_Suspect.LooksToRead())
-            continue;
-
+    for (size_t e = 0; e < s_Reading.size(); ++e) {
+        Suspect& s_Suspect = *s_Reading[e];
         ++s_Suspect.looksReads;
         fr::looks::LookSet s_Looks;
         bool s_Target = false;
 
-        for (size_t k = 0; k < s_Out->idCount; ++k) {
-            ZEntityType** const* const s_Begin = s_Out->holders[k];
-            ZEntityType** const* const s_End = s_Begin + s_Out->counts[k];
-
-            if (std::find(s_Begin, s_End, s_Suspect.entity) == s_End)
+        for (size_t k = 0; k < s_Tally.KeywordCount(); ++k) {
+            if (!s_Tally.Holds(k, e))
                 continue;
 
-            if (m_Scene.targetId && s_Out->ids[k] == *m_Scene.targetId)
+            if (m_Scene.targetId && s_Tally.KeywordAt(k) == *m_Scene.targetId)
                 s_Target = true;
-            else if (const auto s_Look = m_Scene.lookIds.find(s_Out->ids[k]); s_Look != m_Scene.lookIds.end())
+            else if (const auto s_Look = m_Scene.lookIds.find(s_Tally.KeywordAt(k)); s_Look != m_Scene.lookIds.end())
                 s_Looks.Add(s_Look->second);
         }
 
