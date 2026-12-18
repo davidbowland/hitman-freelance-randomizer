@@ -1,0 +1,676 @@
+#include "doctest.h"
+
+#include "BugReport.h"
+
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using fr::ReportRange;
+
+// A log line as the mod writes it: "[2026-12-18 21:00:00.000] text".
+std::string L(std::string_view p_Stamp, std::string_view p_Text) {
+    return "[" + std::string(p_Stamp) + "] " + std::string(p_Text) + "\n";
+}
+
+fr::LocalTime T(std::string_view p_Stamp) {
+    return fr::LogLineTime("[" + std::string(p_Stamp) + "] x").value();
+}
+
+std::string StartLine(std::string_view p_Stamp, std::string_view p_Map) {
+    return L(p_Stamp, fr::MissionStartLine(p_Map));
+}
+
+std::string EndLine(std::string_view p_Stamp) {
+    return L(p_Stamp, fr::MissionEndLine());
+}
+
+bool Has(std::string_view p_Text, std::string_view p_Part) {
+    return p_Text.find(p_Part) != std::string_view::npos;
+}
+
+constexpr std::string_view kVersionLine = "FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)";
+
+// A launch with an early config block, a reload's block, and two missions: Mumbai (ended) and Miami (running).
+std::string CurrentLog() {
+    return L("2026-12-18 19:02:00.000", kVersionLine) + L("2026-12-18 19:02:00.100", "config: old block a") +
+           L("2026-12-18 19:02:00.150", "config: old block b") + L("2026-12-18 20:40:00.000", "safehouse visit") +
+           L("2026-12-18 20:52:00.000", "config: new block a") + L("2026-12-18 20:52:00.010", "settings: warning") +
+           L("2026-12-18 20:52:00.020", "config: new block b") + StartLine("2026-12-18 20:52:30.000", "Mumbai") +
+           L("2026-12-18 21:00:00.000", "mumbai event") + EndLine("2026-12-18 21:24:00.000") +
+           L("2026-12-18 21:25:00.000", "between missions") + StartLine("2026-12-18 21:31:00.000", "Miami") +
+           L("2026-12-18 21:34:59.999", "before the window") + L("2026-12-18 21:35:00.000", "at the window") +
+           "  continuation of the line above\n" + L("2026-12-18 21:44:00.000", "miami event");
+}
+
+// A previous launch with one finished mission, on the day before.
+std::string PreviousLog() {
+    return L("2026-12-17 13:00:00.000", "FreelancerRandomizer 1.4.1 loaded (SDK 4.2.1)") +
+           L("2026-12-17 13:00:00.100", "config: previous launch") + L("2026-12-17 14:00:00.000", "menu") +
+           StartLine("2026-12-17 15:00:00.000", "Sapienza") + L("2026-12-17 15:30:00.000", "sapienza event") +
+           EndLine("2026-12-17 16:00:00.000") + L("2026-12-17 16:12:00.000", "quit");
+}
+
+const fr::LocalTime kNow = T("2026-12-18 21:45:00.000");
+
+std::vector<std::string_view> Lines(std::string_view p_Text) {
+    std::vector<std::string_view> s_Lines;
+    size_t s_At = 0;
+
+    while (s_At < p_Text.size()) {
+        const size_t s_End = p_Text.find('\n', s_At);
+        s_Lines.push_back(p_Text.substr(s_At, s_End - s_At));
+
+        if (s_End == std::string_view::npos)
+            break;
+
+        s_At = s_End + 1;
+    }
+
+    return s_Lines;
+}
+
+fr::ReportContext Context() {
+    fr::ReportContext s_Context;
+    s_Context.modVersion = "1.4.2";
+    s_Context.sdkVersion = "4.2.1";
+    s_Context.platform = "Linux/Proton (Wine 9.0)";
+    s_Context.map = "Miami";
+    s_Context.freelancerMission = true;
+    s_Context.localTime = T("2026-12-18 21:45:12.000");
+    s_Context.utcOffsetMinutes = -5 * 60;
+    s_Context.settings = {{"enabled", "true"}, {"dials", "false"}, {"not_a_table_key", "secret"}};
+    s_Context.otherMods = {"Editor", "FreeCam"};
+    return s_Context;
+}
+
+} // namespace
+
+// --- Log lines (AC-003, AC-005) ---
+
+TEST_CASE("bug report: a log line's stamp is read as its local time") {
+    const auto s_Time = fr::LogLineTime("[2026-12-18 21:35:07.250] text");
+    REQUIRE(s_Time);
+    CHECK(*s_Time - T("2026-12-18 21:35:07.000") == std::chrono::milliseconds {250});
+    CHECK(*s_Time > T("2026-12-18 21:35:07.000"));
+    CHECK(fr::LogLineText("[2026-12-18 21:35:07.250] text") == "text");
+}
+
+TEST_CASE("bug report: a line without a valid stamp has no time") {
+    CHECK_FALSE(fr::LogLineTime("  continuation"));
+    CHECK_FALSE(fr::LogLineTime("[2026-13-18 21:35:07.250] bad month"));
+    CHECK_FALSE(fr::LogLineTime("[2026-02-30 21:35:07.250] no such day"));
+    CHECK_FALSE(fr::LogLineTime("[2026-12-18 24:00:00.000] bad hour"));
+    CHECK_FALSE(fr::LogLineTime("[2026-12-18 21:35:07] no millis"));
+    CHECK_FALSE(fr::LogLineTime(""));
+    CHECK(fr::LogLineText("  continuation") == "  continuation");
+}
+
+TEST_CASE("bug report: mission markers are recognized as written") {
+    const std::string s_Start = L("2026-12-18 21:31:00.000", fr::MissionStartLine("Miami"));
+    const std::string s_Line = s_Start.substr(0, s_Start.size() - 1);
+    CHECK(fr::ParseMissionStart(s_Line) == std::optional<std::string>("Miami"));
+    CHECK(fr::ParseMissionStart(fr::MissionStartLine("Isle of Sgàil")) == std::optional<std::string>("Isle of Sgàil"));
+    CHECK(fr::IsMissionEnd("[2026-12-18 21:58:00.000] " + fr::MissionEndLine()));
+
+    CHECK_FALSE(fr::IsMissionEnd(s_Line));
+    CHECK_FALSE(fr::ParseMissionStart("[2026-12-18 21:58:00.000] " + fr::MissionEndLine()));
+    CHECK_FALSE(fr::ParseMissionStart("[2026-12-18 21:31:00.000] loaded bricks: mission start"));
+    CHECK_FALSE(fr::IsMissionEnd("[2026-12-18 21:31:00.000] the mission ended"));
+}
+
+// --- Ranges (AC-077, AC-078) ---
+
+TEST_CASE("bug report: the six ranges are listed in order with their labels") {
+    std::vector<std::string_view> s_Labels;
+
+    for (const ReportRange s_Range : fr::kReportRanges)
+        s_Labels.push_back(fr::Label(s_Range));
+
+    CHECK(s_Labels == std::vector<std::string_view> {"Last 10 minutes", "Last hour", "This mission", "Previous mission",
+                                                     "This game launch", "Previous game launch"});
+}
+
+TEST_CASE("bug report: with no mission and no previous log, the mission and previous launch ranges say why") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) + L("2026-12-18 21:10:00.000", "menu");
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+
+    CHECK(fr::Availability(ReportRange::Last10Min, s_Logs).available);
+    CHECK(fr::Availability(ReportRange::LastHour, s_Logs).available);
+    CHECK(fr::Availability(ReportRange::ThisLaunch, s_Logs).available);
+
+    const auto s_This = fr::Availability(ReportRange::ThisMission, s_Logs);
+    const auto s_Previous = fr::Availability(ReportRange::PreviousMission, s_Logs);
+    const auto s_Launch = fr::Availability(ReportRange::PreviousLaunch, s_Logs);
+    CHECK_FALSE(s_This.available);
+    CHECK(s_This.reason == "Unavailable: play a mission first");
+    CHECK_FALSE(s_Previous.available);
+    CHECK(s_Previous.reason == "Unavailable: play a mission first");
+    CHECK_FALSE(s_Launch.available);
+    CHECK(s_Launch.reason == "Unavailable: the mod has no logs from an earlier launch");
+
+    CHECK(fr::DefaultRange(s_Logs) == ReportRange::Last10Min);
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, kNow).empty());
+    CHECK(fr::SliceLog(ReportRange::PreviousLaunch, s_Logs, kNow).empty());
+}
+
+TEST_CASE("bug report: with one mission logged, previous mission says only one mission was logged") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) +
+                                  StartLine("2026-12-18 21:31:00.000", "Miami") + L("2026-12-18 21:40:00.000", "x");
+    // A previous log without missions does not help.
+    const std::string s_Previous = L("2026-12-17 13:00:00.000", kVersionLine);
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+
+    CHECK(fr::Availability(ReportRange::ThisMission, s_Logs).available);
+    const auto s_Availability = fr::Availability(ReportRange::PreviousMission, s_Logs);
+    CHECK_FALSE(s_Availability.available);
+    CHECK(s_Availability.reason == "Unavailable: the mod has logged only one mission");
+    CHECK(fr::Availability(ReportRange::PreviousLaunch, s_Logs).available);
+    CHECK(fr::DefaultRange(s_Logs) == ReportRange::ThisMission);
+}
+
+TEST_CASE("bug report: an empty previous log counts as none") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine);
+    const fr::ReportLogs s_Logs {s_Current, std::string_view()};
+    CHECK_FALSE(fr::Availability(ReportRange::PreviousLaunch, s_Logs).available);
+    CHECK(fr::ZipEntries(Context(), "", ReportRange::ThisLaunch, s_Logs, kNow, "").size() == 3);
+}
+
+TEST_CASE("bug report: every range is available with two missions and a previous log") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+
+    for (const ReportRange s_Range : fr::kReportRanges) {
+        CAPTURE(fr::Label(s_Range));
+        CHECK(fr::Availability(s_Range, s_Logs).available);
+        CHECK_FALSE(fr::Span(s_Range, s_Logs, kNow).empty());
+    }
+}
+
+TEST_CASE("bug report: spans show each range's times") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+
+    CHECK(fr::Span(ReportRange::Last10Min, s_Logs, kNow) == "9:35 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::LastHour, s_Logs, kNow) == "8:45 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, kNow) == "9:31 PM \xE2\x80\x93 now (14 min)");
+    CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "8:52 PM \xE2\x80\x93 9:24 PM");
+    CHECK(fr::Span(ReportRange::ThisLaunch, s_Logs, kNow) == "7:02 PM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::PreviousLaunch, s_Logs, kNow) == "Dec 17, 1:00 PM \xE2\x80\x93 4:12 PM");
+}
+
+TEST_CASE("bug report: a finished mission's span ends at its end marker") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) +
+                                  StartLine("2026-12-18 21:31:00.000", "Miami") + EndLine("2026-12-18 21:58:00.000") +
+                                  L("2026-12-18 22:05:00.000", "safehouse");
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    CHECK(fr::Span(ReportRange::ThisMission, s_Logs, T("2026-12-18 22:10:00.000")) == "9:31 PM \xE2\x80\x93 9:58 PM");
+}
+
+TEST_CASE("bug report: a span reads midnight and noon as 12") {
+    const std::string s_Current = L("2026-12-18 00:05:00.000", kVersionLine);
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    CHECK(fr::Span(ReportRange::ThisLaunch, s_Logs, T("2026-12-18 12:30:00.000")) == "12:05 AM \xE2\x80\x93 now");
+    CHECK(fr::Span(ReportRange::Last10Min, s_Logs, T("2026-12-18 12:30:00.000")) == "12:20 PM \xE2\x80\x93 now");
+    // The window started the day before.
+    CHECK(fr::Span(ReportRange::LastHour, s_Logs, T("2026-12-18 00:30:00.000")) == "Dec 17, 11:30 PM \xE2\x80\x93 now");
+}
+
+// --- Slices (AC-003, AC-006, AC-079) ---
+
+TEST_CASE("bug report: last 10 minutes holds the window's lines and the session header, nothing else") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Slice = fr::SliceLog(ReportRange::Last10Min, s_Logs, kNow);
+
+    CHECK(Lines(s_Slice) == std::vector<std::string_view> {
+                                "[2026-12-18 19:02:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)",
+                                "[2026-12-18 20:52:00.000] config: new block a",
+                                "[2026-12-18 20:52:00.020] config: new block b",
+                                "[2026-12-18 21:35:00.000] at the window",
+                                "  continuation of the line above",
+                                "[2026-12-18 21:44:00.000] miami event",
+                            });
+}
+
+TEST_CASE("bug report: last hour starts an hour before now") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Slice = fr::SliceLog(ReportRange::LastHour, s_Logs, kNow);
+    const auto s_Lines = Lines(s_Slice);
+
+    REQUIRE(s_Lines.size() >= 3);
+    CHECK(s_Lines[0] == "[2026-12-18 19:02:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)");
+    // The newest config block is inside the window, so the old one is not added.
+    CHECK_FALSE(Has(s_Slice, "old block"));
+    CHECK_FALSE(Has(s_Slice, "safehouse visit"));
+    CHECK(s_Lines[1] == "[2026-12-18 20:52:00.000] config: new block a");
+    CHECK(Has(s_Slice, "settings: warning"));
+    CHECK(Has(s_Slice, "mumbai event"));
+    CHECK(Has(s_Slice, "miami event"));
+}
+
+TEST_CASE("bug report: a window with no lines still has the session header") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Slice = fr::SliceLog(ReportRange::Last10Min, s_Logs, T("2026-12-19 03:00:00.000"));
+    CHECK(Lines(s_Slice) == std::vector<std::string_view> {
+                                "[2026-12-18 19:02:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)",
+                                "[2026-12-18 20:52:00.000] config: new block a",
+                                "[2026-12-18 20:52:00.020] config: new block b",
+                            });
+}
+
+TEST_CASE("bug report: the launch ranges use the whole log") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    CHECK(fr::SliceLog(ReportRange::ThisLaunch, s_Logs, kNow) == s_Current);
+    CHECK(fr::SliceLog(ReportRange::PreviousLaunch, s_Logs, kNow) == s_Previous);
+}
+
+TEST_CASE("bug report: a log with Windows line ends is sliced into lines") {
+    const std::string s_Current = "[2026-12-18 21:00:00.000] v\r\n[2026-12-18 21:44:00.000] late\r\n";
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    CHECK(fr::SliceLog(ReportRange::Last10Min, s_Logs, kNow) ==
+          "[2026-12-18 21:00:00.000] v\n[2026-12-18 21:44:00.000] late\n");
+}
+
+TEST_CASE("bug report: this mission runs from its start marker to the end of the log while it is running") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Slice = fr::SliceLog(ReportRange::ThisMission, s_Logs, kNow);
+    const auto s_Lines = Lines(s_Slice);
+
+    REQUIRE(s_Lines.size() == 8);
+    CHECK(s_Lines[0] == "[2026-12-18 19:02:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)");
+    CHECK(s_Lines[1] == "[2026-12-18 20:52:00.000] config: new block a");
+    CHECK(s_Lines[2] == "[2026-12-18 20:52:00.020] config: new block b");
+    CHECK(s_Lines[3] == "[2026-12-18 21:31:00.000] mission marker: start Miami");
+    CHECK(s_Lines[7] == "[2026-12-18 21:44:00.000] miami event");
+    CHECK_FALSE(Has(s_Slice, "mumbai event"));
+    CHECK_FALSE(Has(s_Slice, "between missions"));
+}
+
+TEST_CASE("bug report: a mission ends at its end marker") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Slice = fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow);
+
+    CHECK(Lines(s_Slice) == std::vector<std::string_view> {
+                                "[2026-12-18 19:02:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)",
+                                "[2026-12-18 20:52:00.000] config: new block a",
+                                "[2026-12-18 20:52:00.020] config: new block b",
+                                "[2026-12-18 20:52:30.000] mission marker: start Mumbai",
+                                "[2026-12-18 21:00:00.000] mumbai event",
+                                "[2026-12-18 21:24:00.000] mission marker: end",
+                            });
+}
+
+TEST_CASE("bug report: with one mission this launch, previous mission is the previous log's newest") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) +
+                                  StartLine("2026-12-18 21:31:00.000", "Miami") + L("2026-12-18 21:40:00.000", "x");
+    const std::string s_Previous =
+        PreviousLog() + StartLine("2026-12-17 16:20:00.000", "Berlin") + L("2026-12-17 16:25:00.000", "berlin event");
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    const std::string s_Slice = fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow);
+
+    // The game closed during Berlin: it runs to the end of that log, under that log's header.
+    CHECK(Lines(s_Slice) == std::vector<std::string_view> {
+                                "[2026-12-17 13:00:00.000] FreelancerRandomizer 1.4.1 loaded (SDK 4.2.1)",
+                                "[2026-12-17 13:00:00.100] config: previous launch",
+                                "[2026-12-17 16:20:00.000] mission marker: start Berlin",
+                                "[2026-12-17 16:25:00.000] berlin event",
+                            });
+    CHECK(fr::Span(ReportRange::PreviousMission, s_Logs, kNow) == "Dec 17, 4:20 PM \xE2\x80\x93 4:25 PM");
+}
+
+TEST_CASE("bug report: a start marker with no end before the next one ends that mission") {
+    const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine) +
+                                  StartLine("2026-12-18 21:10:00.000", "Paris") + L("2026-12-18 21:11:00.000", "p") +
+                                  StartLine("2026-12-18 21:20:00.000", "Dubai") + L("2026-12-18 21:21:00.000", "d");
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const std::string s_Previous = fr::SliceLog(ReportRange::PreviousMission, s_Logs, kNow);
+    const std::string s_This = fr::SliceLog(ReportRange::ThisMission, s_Logs, kNow);
+
+    CHECK(Has(s_Previous, "start Paris"));
+    CHECK(Has(s_Previous, "] p\n"));
+    CHECK_FALSE(Has(s_Previous, "Dubai"));
+    CHECK(Has(s_This, "start Dubai"));
+    CHECK_FALSE(Has(s_This, "Paris"));
+}
+
+// --- Redaction (AC-031) ---
+
+TEST_CASE("bug report: user names in home folder paths become <user>") {
+    CHECK(fr::Redact("loaded C:\\Users\\Alice\\AppData\\x.dll ok", "") ==
+          "loaded C:\\Users\\<user>\\AppData\\x.dll ok");
+    CHECK(fr::Redact("d:/users/Bob Smith/Games", "") == "d:/users/<user>/Games");
+    CHECK(fr::Redact("path \\\\?\\E:\\USERS\\carol\\file", "") == "path \\\\?\\E:\\USERS\\<user>\\file");
+    CHECK(fr::Redact("Z:\\home\\deck\\.steam\\steamapps", "") == "Z:\\home\\<user>\\.steam\\steamapps");
+    CHECK(fr::Redact("at /home/deck/.local/share", "") == "at /home/<user>/.local/share");
+    CHECK(fr::Redact("{\"path\":\"C:\\\\Users\\\\dave\\\\Saved\"}", "") ==
+          "{\"path\":\"C:\\\\Users\\\\<user>\\\\Saved\"}");
+    CHECK(fr::Redact("in C:\\Users\\erin", "") == "in C:\\Users\\<user>");
+}
+
+TEST_CASE("bug report: paths that are not home folders are kept") {
+    const std::string s_Text = "Retail\\home\\x, C:\\Games\\Users\\y, /opt/home/z, C:\\UsersX\\w, ab:\\Users\\v";
+    CHECK(fr::Redact(s_Text, "") == s_Text);
+}
+
+TEST_CASE("bug report: the Windows user name is redacted as a whole word") {
+    CHECK(fr::Redact("hello Alice, alice's ALICE", "alice") == "hello <user>, <user>'s <user>");
+    CHECK(fr::Redact("Malice and alicex stay", "alice") == "Malice and alicex stay");
+    // Shorter than 3 characters: too likely to be part of ordinary text.
+    CHECK(fr::Redact("ab cd ab", "ab") == "ab cd ab");
+    CHECK(fr::Redact("F:\\Users\\steamuser\\x and steamuser", "steamuser") == "F:\\Users\\<user>\\x and <user>");
+}
+
+TEST_CASE("bug report: account id values in JSON become <redacted>") {
+    CHECK(fr::Redact("{\"UserId\":\"0b3e-guid\",\"x\":1}", "") == "{\"UserId\":\"<redacted>\",\"x\":1}");
+    CHECK(fr::Redact("{\"userid\" :  \"abc\"}", "") == "{\"userid\" :  \"<redacted>\"}");
+    CHECK(fr::Redact("{\"OwnerProfileId\":\"p1\",\"PlayerId\": \"p2\",\"steamAccountID\":\"p3\"}", "") ==
+          "{\"OwnerProfileId\":\"<redacted>\",\"PlayerId\": \"<redacted>\",\"steamAccountID\":\"<redacted>\"}");
+    // JSON inside a JSON string.
+    CHECK(fr::Redact("\"{\\\"UserId\\\":\\\"guid\\\"}\"", "") == "\"{\\\"UserId\\\":\\\"<redacted>\\\"}\"");
+    // Not a string value, or not a whole key suffix: kept.
+    CHECK(fr::Redact("{\"UserId\":42,\"UserIdx\":\"keep\"}", "") == "{\"UserId\":42,\"UserIdx\":\"keep\"}");
+}
+
+TEST_CASE("bug report: redaction keeps the rest of each line") {
+    const std::string s_Log =
+        L("2026-12-18 21:00:00.000", "event {\"UserId\":\"g\",\"Seed\":12345} item=Lethal Pills") +
+        L("2026-12-18 21:00:01.000", "read C:\\Users\\Alice\\x.ini");
+    CHECK(fr::Redact(s_Log, "") ==
+          L("2026-12-18 21:00:00.000", "event {\"UserId\":\"<redacted>\",\"Seed\":12345} item=Lethal Pills") +
+              L("2026-12-18 21:00:01.000", "read C:\\Users\\<user>\\x.ini"));
+}
+
+// --- report.txt (AC-009, AC-063) ---
+
+TEST_CASE("bug report: report text says no description was given when it is empty") {
+    const std::string s_Text = fr::ReportText(Context(), "  \n\t ", ReportRange::Last10Min, "9:35 PM - now");
+    CHECK(Has(s_Text, "What happened:\n(no description given)\n"));
+}
+
+TEST_CASE("bug report: report text carries the context") {
+    const std::string s_Text =
+        fr::ReportText(Context(), "  The target never spawned.\n", ReportRange::ThisMission, "9:31 PM - now (14 min)");
+
+    CHECK(Has(s_Text, "What happened:\nThe target never spawned.\n"));
+    CHECK(Has(s_Text, "Freelancer Randomizer: 1.4.2\n"));
+    CHECK(Has(s_Text, "ZHMModSDK: 4.2.1\n"));
+    CHECK(Has(s_Text, "Platform: Linux/Proton (Wine 9.0)\n"));
+    CHECK(Has(s_Text, "Map: Miami\n"));
+    CHECK(Has(s_Text, "Freelancer mission: yes\n"));
+    CHECK(Has(s_Text, "Local time: 2026-12-18 21:45:12 UTC-05:00\n"));
+    CHECK(Has(s_Text, "Range: This mission, 9:31 PM - now (14 min)\n"));
+    CHECK(Has(s_Text, "  enabled = true\n"));
+    CHECK(Has(s_Text, "  dials = false\n"));
+    CHECK(Has(s_Text, "Other mods: Editor, FreeCam\n"));
+}
+
+TEST_CASE("bug report: report text lists only settings from the settings table") {
+    const std::string s_Text = fr::ReportText(Context(), "x", ReportRange::Last10Min, "");
+    CHECK_FALSE(Has(s_Text, "not_a_table_key"));
+    CHECK_FALSE(Has(s_Text, "secret"));
+
+    fr::ReportContext s_Context = Context();
+    s_Context.settings = {{"only_unknown", "1"}};
+    s_Context.otherMods.clear();
+    s_Context.map.clear();
+    s_Context.freelancerMission = false;
+    const std::string s_Bare = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+    CHECK(Has(s_Bare, "Settings:\n  (none read)\n"));
+    CHECK(Has(s_Bare, "Other mods: (none)\n"));
+    CHECK(Has(s_Bare, "Map: (unknown)\n"));
+    CHECK(Has(s_Bare, "Freelancer mission: no\n"));
+}
+
+TEST_CASE("bug report: UTC offsets are written with their sign") {
+    CHECK(fr::UtcOffsetText(-300) == "UTC-05:00");
+    CHECK(fr::UtcOffsetText(330) == "UTC+05:30");
+    CHECK(fr::UtcOffsetText(0) == "UTC+00:00");
+    CHECK(fr::UtcOffsetText(-570) == "UTC-09:30");
+}
+
+TEST_CASE("bug report: enabled mods are mods.ini's sections without the SDK and this mod") {
+    const std::string s_Ini = "[sdk]\nnoui = false\n\n[ FreeCam ]\n[freelancerrandomizer]\r\n; [Commented]\n"
+                              "[Editor]\nkey = [not a section\n[SDK]\n[DebugMod]";
+    CHECK(fr::EnabledMods(s_Ini) == std::vector<std::string> {"FreeCam", "Editor", "DebugMod"});
+    CHECK(fr::EnabledMods("").empty());
+}
+
+// --- The GitHub bug form (AC-062) ---
+
+TEST_CASE("bug report: the form link prefills the fields, percent-encoded") {
+    fr::GitHubFormFields s_Fields;
+    s_Fields.whatHappened = "Target & guard: 100% stuck?";
+    s_Fields.when = "This mission";
+    s_Fields.where = "Isle of Sg\xC3\xA0il";
+    s_Fields.version = "1.4.2";
+    s_Fields.otherMods = "";
+    const std::string s_Url = fr::GitHubFormUrl(s_Fields);
+
+    CHECK(s_Url == "https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml"
+                   "&what-happened=Target%20%26%20guard%3A%20100%25%20stuck%3F&when=This%20mission"
+                   "&where=Isle%20of%20Sg%C3%A0il&version=1.4.2");
+}
+
+TEST_CASE("bug report: form fields come from the report") {
+    const fr::GitHubFormFields s_Fields =
+        fr::FormFieldsFor(Context(), "  It crashed.  ", ReportRange::ThisMission, "9:31 PM - now (14 min)");
+    CHECK(s_Fields.whatHappened == "It crashed.");
+    CHECK(s_Fields.when == "This mission, 9:31 PM - now (14 min); report made Dec 18, 2026, 9:45 PM (UTC-05:00)");
+    CHECK(s_Fields.where == "Miami, Freelancer mission");
+    CHECK(s_Fields.version == "1.4.2");
+    CHECK(s_Fields.otherMods == "Editor, FreeCam");
+}
+
+TEST_CASE("bug report: a description too long for the link is left out of it") {
+    fr::GitHubFormFields s_Fields;
+    s_Fields.whatHappened = std::string(3000, ' '); // 9,000 characters encoded
+    s_Fields.when = "Last hour";
+    s_Fields.version = "1.4.2";
+    s_Fields.otherMods = "FreeCam";
+    const std::string s_Url = fr::GitHubFormUrl(s_Fields);
+
+    CHECK(s_Url.size() <= fr::kMaxFormUrlChars);
+    CHECK_FALSE(Has(s_Url, "what-happened"));
+    CHECK(Has(s_Url, "&when=Last%20hour"));
+    CHECK(Has(s_Url, "&other-mods=FreeCam"));
+
+    // Just under the cap: kept.
+    s_Fields.whatHappened = std::string(1000, 'a');
+    CHECK(Has(fr::GitHubFormUrl(s_Fields), "what-happened=aaaa"));
+}
+
+TEST_CASE("bug report: other mods are cut short when the link is still too long") {
+    fr::GitHubFormFields s_Fields;
+    s_Fields.whatHappened = "short";
+    s_Fields.version = "1.4.2";
+    for (int s_Index = 0; s_Index < 2000; ++s_Index)
+        s_Fields.otherMods += "\xC3\xA9"; // é, 6 characters encoded
+
+    const std::string s_Url = fr::GitHubFormUrl(s_Fields);
+    CHECK(s_Url.size() <= fr::kMaxFormUrlChars);
+    CHECK(s_Url.size() > fr::kMaxFormUrlChars - 6);
+    CHECK_FALSE(Has(s_Url, "what-happened"));
+    // Cut between characters, never inside one.
+    CHECK(s_Url.ends_with("%C3%A9"));
+    for (const char s_Char : s_Url)
+        CHECK(static_cast<unsigned char>(s_Char) < 0x80);
+}
+
+// --- The zip (AC-060, AC-076) ---
+
+TEST_CASE("bug report: the zip is named for its local time, with a number when the name is taken") {
+    const fr::LocalTime s_Time = T("2026-12-08 09:05:07.900");
+    CHECK(fr::BundleFileName(s_Time, [](const std::string&) { return false; }) ==
+          std::optional<std::string>("FreelancerRandomizer-bug-20261208-090507.zip"));
+
+    const std::set<std::string> s_Taken = {"FreelancerRandomizer-bug-20261208-090507.zip",
+                                           "FreelancerRandomizer-bug-20261208-090507-2.zip"};
+    CHECK(fr::BundleFileName(s_Time, [&](const std::string& p_Name) { return s_Taken.contains(p_Name); }) ==
+          std::optional<std::string>("FreelancerRandomizer-bug-20261208-090507-3.zip"));
+
+    CHECK_FALSE(fr::BundleFileName(s_Time, [](const std::string&) { return true; }));
+}
+
+TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, all redacted") {
+    const std::string s_Current =
+        CurrentLog() + L("2026-12-18 21:44:30.000", "save C:\\Users\\Alice\\x {\"UserId\":\"g\"}");
+    const std::string s_Previous = PreviousLog() + L("2026-12-17 16:13:00.000", "/home/deck/y alice");
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    fr::ReportContext s_Context = Context();
+    s_Context.platform = "Windows (C:\\Users\\Alice)";
+    const auto s_Entries = fr::ZipEntries(s_Context, "Alice saw it", ReportRange::ThisMission, s_Logs, kNow, "Alice");
+
+    REQUIRE(s_Entries.size() == 4);
+    CHECK(s_Entries[0].first == "report.txt");
+    CHECK(s_Entries[1].first == "focus.log");
+    CHECK(s_Entries[2].first == "FreelancerRandomizer.log");
+    CHECK(s_Entries[3].first == "FreelancerRandomizer.prev.log");
+
+    CHECK(Has(s_Entries[0].second, "<user> saw it"));
+    CHECK(Has(s_Entries[0].second, "Range: This mission, 9:31 PM \xE2\x80\x93 now (14 min)"));
+    CHECK(Lines(s_Entries[1].second).front() == "=== Focus: This mission, 9:31 PM \xE2\x80\x93 now (14 min) ===");
+    CHECK(Has(s_Entries[1].second, "miami event"));
+    CHECK_FALSE(Has(s_Entries[1].second, "mumbai event"));
+    CHECK(Has(s_Entries[2].second, "mumbai event"));
+    CHECK(Has(s_Entries[2].second, "save C:\\Users\\<user>\\x {\"UserId\":\"<redacted>\"}"));
+    CHECK(Has(s_Entries[3].second, "/home/<user>/y <user>"));
+
+    for (const auto& [s_Name, s_Bytes] : s_Entries) {
+        CAPTURE(s_Name);
+        CHECK_FALSE(Has(s_Bytes, "Alice"));
+        CHECK_FALSE(Has(s_Bytes, "deck"));
+        CHECK_FALSE(Has(s_Bytes, "\"g\""));
+    }
+}
+
+TEST_CASE("bug report: the zip leaves out the previous log when there is none") {
+    const std::string s_Current = CurrentLog();
+    const fr::ReportLogs s_Logs {s_Current, std::nullopt};
+    const auto s_Entries = fr::ZipEntries(Context(), "", ReportRange::Last10Min, s_Logs, kNow, "");
+
+    REQUIRE(s_Entries.size() == 3);
+    CHECK(s_Entries[2].first == "FreelancerRandomizer.log");
+    CHECK(s_Entries[2].second == s_Current);
+    CHECK(Has(s_Entries[0].second, "(no description given)"));
+    CHECK(Lines(s_Entries[1].second).front() == "=== Focus: Last 10 minutes, 9:35 PM \xE2\x80\x93 now ===");
+}
+
+// --- The Create button (AC-064, AC-065, AC-075, AC-076) ---
+
+TEST_CASE("bug report: a second create while one is running does nothing") {
+    fr::BundleState s_State;
+    CHECK_FALSE(fr::Busy(s_State));
+    CHECK(fr::BeginBundle(s_State, 10.0));
+    CHECK(fr::Busy(s_State));
+    // The Deck's doubled click.
+    CHECK_FALSE(fr::BeginBundle(s_State, 10.01));
+    CHECK(std::get<fr::BundleCreating>(s_State).startedAt == 10.0);
+
+    fr::FinishBundle(s_State, "C:\\mods\\bug-reports\\a.zip");
+    CHECK_FALSE(fr::Busy(s_State));
+    CHECK(std::get<fr::BundleCreated>(s_State).path == "C:\\mods\\bug-reports\\a.zip");
+}
+
+TEST_CASE("bug report: finishing or failing does nothing unless a zip is being made") {
+    fr::BundleState s_State;
+    fr::FinishBundle(s_State, "x.zip");
+    CHECK(std::holds_alternative<fr::BundleIdle>(s_State));
+    fr::FailBundle(s_State, fr::ReportError::Write, 'C');
+    CHECK(std::holds_alternative<fr::BundleIdle>(s_State));
+}
+
+TEST_CASE("bug report: creating again says the earlier file is kept") {
+    fr::BundleState s_State;
+    REQUIRE(fr::BeginBundle(s_State, 1.0));
+    fr::FinishBundle(s_State, "a.zip");
+    CHECK_FALSE(std::get<fr::BundleCreated>(s_State).again);
+
+    REQUIRE(fr::BeginBundle(s_State, 2.0));
+    fr::FinishBundle(s_State, "b.zip");
+    CHECK(std::get<fr::BundleCreated>(s_State).again);
+    CHECK(std::get<fr::BundleCreated>(s_State).path == "b.zip");
+
+    // A failure in between still remembers the earlier file.
+    REQUIRE(fr::BeginBundle(s_State, 3.0));
+    fr::FailBundle(s_State, fr::ReportError::DiskFull, 'D');
+    REQUIRE(fr::BeginBundle(s_State, 4.0));
+    fr::FinishBundle(s_State, "c.zip");
+    CHECK(std::get<fr::BundleCreated>(s_State).again);
+}
+
+TEST_CASE("bug report: progress shows only after a second") {
+    fr::BundleState s_State;
+    REQUIRE(fr::BeginBundle(s_State, 5.0));
+    auto& s_Creating = std::get<fr::BundleCreating>(s_State);
+    s_Creating.done = 2;
+    s_Creating.total = 4;
+
+    CHECK(fr::ProgressText(s_State, 5.5).empty());
+    CHECK(fr::ProgressText(s_State, 5.99).empty());
+    CHECK(fr::ProgressText(s_State, 6.0) == "Adding files to the zip: 2 of 4");
+    s_Creating.done = 3;
+    CHECK(fr::ProgressText(s_State, 7.0) == "Adding files to the zip: 3 of 4");
+
+    fr::FinishBundle(s_State, "a.zip");
+    CHECK(fr::ProgressText(s_State, 9.0).empty());
+}
+
+TEST_CASE("bug report: each failure says why and what to do") {
+    const auto s_Full = fr::FailureText(fr::ReportError::DiskFull, 'd');
+    CHECK(s_Full.reason == "The disk is full.");
+    CHECK(s_Full.helper == "Free up space on drive D:, then try again. No partial file was left behind.");
+
+    const auto s_Folder = fr::FailureText(fr::ReportError::FolderCreate, 'C');
+    CHECK(s_Folder.reason == "The bug-reports folder can't be created.");
+    CHECK(s_Folder.helper == "Try again. No partial file was left behind.");
+
+    CHECK(fr::FailureText(fr::ReportError::LogRead, 'C').reason == "The log can't be read.");
+    CHECK(fr::FailureText(fr::ReportError::Write, 'C').reason == "Windows refused to save the file.");
+    CHECK(fr::FailureText(fr::ReportError::Rename, 'C').reason == "Windows refused to save the file.");
+
+    const auto s_Unknown = fr::FailureText(fr::ReportError::Unknown, 'C');
+    CHECK(s_Unknown.reason == "Something went wrong while saving.");
+    CHECK(s_Unknown.helper == "Try again. No partial file was left behind.");
+
+    // No drive letter known: the helper doesn't name one.
+    CHECK(fr::FailureText(fr::ReportError::DiskFull, '\0').helper ==
+          "Free up space on the disk, then try again. No partial file was left behind.");
+}
+
+// --- Steam Deck sizes (AC-072) ---
+
+TEST_CASE("bug report: at Deck height and below, rows are at least 44 px tall and 8 px apart") {
+    for (const float s_Height : {800.0f, 720.0f, 600.0f, 400.0f, 1.0f}) {
+        CAPTURE(s_Height);
+        const fr::ReportPaddingStyle s_Style = fr::ReportPadding(s_Height);
+        const float s_Font = 28.0f * s_Height / 1800.0f;
+        CHECK(s_Font + 2.0f * s_Style.framePadding.y >= 44.0f);
+        CHECK(s_Style.itemSpacing.y >= 8.0f);
+        CHECK(s_Style.itemSpacing.x >= 8.0f);
+    }
+}
+
+TEST_CASE("bug report: above Deck height the overlay's own padding is kept") {
+    for (const float s_Height : {801.0f, 1080.0f, 2160.0f}) {
+        CAPTURE(s_Height);
+        const fr::ReportPaddingStyle s_Style = fr::ReportPadding(s_Height);
+        CHECK(s_Style.framePadding.x == 6.0f);
+        CHECK(s_Style.framePadding.y == 6.0f);
+        CHECK(s_Style.itemSpacing.x == 10.0f);
+        CHECK(s_Style.itemSpacing.y == 6.0f);
+    }
+    // At 1080 px the normal row is well under 44 px: the touch sizes are only for small displays.
+    CHECK(fr::ReportPadding(800.0f).framePadding.y > fr::ReportPadding(1080.0f).framePadding.y);
+}
