@@ -289,7 +289,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
     SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
         "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
-        "golf club. Long ones may stick out of the case. Other cases, remote detonators, cameras and radios still "
+        "golf club. Other cases, remote detonators, cameras and radios still "
         "don't fit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
