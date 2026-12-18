@@ -153,6 +153,8 @@ struct Config {
     bool weaponRarityCapacity = true; // weapon_rarity_capacity: capacity cost follows the rarity change
     bool concealableMace =
         true; // concealable_mace: the mace is pocketable, with or without weapon_rarity (ConcealableMace.h)
+    bool croquetMalletBriefcase =
+        true; // croquet_mallet_briefcase: 47 can put the croquet mallet in a briefcase (BriefcaseMallet.h)
     bool legalSniperRifles =
         true; // legal_sniper_rifles: a visible sniper rifle is legal where firearms are (LegalSniper.h)
     bool randomLoadout = true;                 // random_loadout: fill the free gear slots at mission start

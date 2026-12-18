@@ -47,6 +47,7 @@
 #include "LegalSniperKits.h"
 #include "DeathPenalty.h"
 #include "MeetingWatch.h"
+#include "BriefcaseMalletLists.h"
 #include "MaceConceal.h"
 #include "WeaponRarityShuffle.h"
 
@@ -488,6 +489,7 @@ private:
     WeaponRarityShuffle m_WeaponRarity {m_Repo}; // firearm rarity shuffle (weapon_rarity)
     MaceConceal m_Mace {m_Repo};                 // holsterable mace (concealable_mace)
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
+    BriefcaseMalletLists m_MalletBriefcase; // croquet mallet fits in a briefcase (croquet_mallet_briefcase)
     RandomLoadout m_Loadout {m_Repo};       // random loadout (random_loadout) and its CPD / inventory reads
     CoinSpawn m_Coin;                       // safehouse coin (safehouse_coin)
     FishingSpot m_Fishing {m_Repo};         // safehouse fishing script (fishing_script)
