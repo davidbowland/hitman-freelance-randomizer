@@ -1161,18 +1161,20 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Job = BriefcaseJob {};
     m_Case.Forget();
 
-    // probe_briefcase_models: this mission's case model (the next in the cycle) and every model's resource.
+    // probe_briefcase_models: this mission's case model (the next in the cycle), picked now; every model's resource is
+    // requested at eLoading_SceneStarted (CaseResourcesRequest). This runs inside the LoadScene detour (or at a
+    // restart's eLoading_AssetsLoaded), and a resource request here, after the clear released it on a partial unload,
+    // crashed the game's own LoadScene.
     m_CaseModel = nullptr;
     m_CaseModelsPlaying = -1;
     m_CaseModelsReported = false;
     m_CaseModelLines = 0;
+    CaseModelsRelease(p_When ? p_When : "scene load"); // normally released at the clear already
     if (m_CaseModelsOn && m_Mission)
-        CaseModelsLoad(p_Scene, p_When ? p_When : "scene load");
-    else
-        CaseModelsRelease(p_When ? p_When : "scene load");
+        CaseModelsPick(p_Scene, p_When ? p_When : "scene load");
 
-    // probe_briefcase_bouquet: the Flower Bouquet's (or this mission's case model's) resource requested now, the key
-    // flipped once it is in.
+    // probe_briefcase_bouquet: the Flower Bouquet's (or this mission's case model's) resource requested at
+    // eLoading_SceneStarted (CaseResourcesRequest, not here: see above), the key flipped once it is in.
     m_CaseProbe.Forget();
     m_CaseProbeGame.Forget();
     m_CaseProbeGameSpawner = nullptr;
@@ -1184,15 +1186,14 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_CaseProbeLines = 0;
     m_CaseProbeOtherSpawns = 0;
     m_CaseProbeLive.store(m_CaseProbeOn && m_Mission, std::memory_order_release);
+    m_CaseRequestPending = m_Mission && (m_CaseProbeOn || m_CaseModel);
 
-    if (m_CaseProbeOn && m_Mission) {
+    if (m_CaseProbeOn && m_Mission)
         LogTo(fr::LogTopic::Loadout,
               "case probe: {}: scene {}: the \"Briefcase\" spawner's key and the game's \"Briefcase Spawner\" key "
-              "(the player's packed briefcase) go to the {} once its resource is in, until the mod's own delivery or "
-              "60 s of play",
+              "(the player's packed briefcase) go to the {} once its resource is in (requested at "
+              "eLoading_SceneStarted), until the mod's own delivery or 60 s of play",
               m_CaseProbeStage, p_Scene, m_CaseProbeTarget->name);
-        m_CaseProbe.Hold(*m_CaseProbeTarget);
-    }
 
     m_Hold = BlendHold {};
     m_GrantListOn.store(false, std::memory_order_release);
@@ -1624,6 +1625,13 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     if (m_CaseModel && p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_CaseModelsPlaying < 0)
         m_CaseModelsPlaying = 0;
 
+    // Both probes' resources: at eLoading_SceneStarted, where the mod's own delivery hold (Plan) has always been safe,
+    // or a later stage should that one not reach this class. Before the key step below, so a resource already in
+    // flips the keys at once; otherwise eLoading_SceneActivated's step flips them, which comes before the game's
+    // "Briefcase Spawner" spawns the player's briefcase (later in that stage).
+    if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated && m_CaseRequestPending)
+        CaseResourcesRequest(s_StageName);
+
     if (m_CaseProbeLive.load(std::memory_order_relaxed)) {
         m_CaseProbeStage = s_StageName;
         if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_CaseProbePlaying < 0)
@@ -1839,6 +1847,7 @@ void RandomLoadout::OnSceneClear() noexcept {
         m_CaseProbeGameSpawner = nullptr;
         CaseModelsRelease("scene clear");
         m_CaseModel = nullptr;
+        m_CaseRequestPending = false;
 
         if (m_Hold.plan && *m_Hold.plan < m_Plan.size()) {
             Planned& s_Held = m_Plan[*m_Hold.plan];
@@ -6130,8 +6139,8 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // when does it read the spawner's m_rMainItemKey? Logs the key at each loading stage, every pin on the briefcase path
 // (in and out, with the item it carries), and every container or packed item any ItemSpawner spawns; and points the
 // key, and the game's own "Briefcase Spawner" key (the player's packed briefcase, spawned at eLoading_SceneActivated),
-// at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from the scene load until the mod's
-// own delivery or 60 s of play. "case probe:" lines.
+// at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from eLoading_SceneStarted (where its
+// resource is requested: CaseResourcesRequest) until the mod's own delivery or 60 s of play. "case probe:" lines.
 
 namespace {
 
@@ -6425,9 +6434,10 @@ void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_P
 // --- probe_briefcase_models (Testing tools) --------------------------------------------------
 //
 // Which of the other briefcase models (core/CaseModels.h) load and look right as a delivery container? Every model's
-// resource is requested at each mission scene load and reported once (all loaded, or kCaseModelsReportSeconds of
-// play); the next model in a session-long cycle is this mission's case: the mod's own briefcase delivery comes in it,
-// and with probe_briefcase_bouquet the player's own packed items too. "case models:" lines.
+// resource is requested at each mission's eLoading_SceneStarted (CaseResourcesRequest) and reported once (all loaded,
+// or kCaseModelsReportSeconds of play); the next model in a session-long cycle, picked at the scene load, is this
+// mission's case: the mod's own briefcase delivery comes in it, and with probe_briefcase_bouquet the player's own
+// packed items too. "case models:" lines.
 
 namespace {
 
@@ -6452,20 +6462,27 @@ bool RandomLoadout::CaseModelLine() {
     return false;
 }
 
-void RandomLoadout::CaseModelsLoad(const std::string& p_Scene, const char* p_When) {
+// At the scene load: this mission's model, the next in the cycle. No resource request here (CaseModelsLoad does that
+// at eLoading_SceneStarted).
+void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_When) {
     const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
     const uint32_t s_Step = m_CaseModelStep++;
     m_CaseModel = &fr::CaseModelAt(s_Step);
 
     LogTo(fr::LogTopic::Loadout,
           "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}; {}, Runtime {:016X}): the mod's "
-          "own briefcase delivery comes in it{}",
+          "own briefcase delivery comes in it{}; every model's resource is requested at eLoading_SceneStarted",
           p_When, p_Scene, m_CaseModel->name, s_Step % s_Models.size() + 1, s_Models.size(), m_CaseModel->id,
           m_CaseModel->runtime,
           m_CaseProbeOn ? ", and so do your own packed briefcase items (probe_briefcase_bouquet on)"
                         : "; your own packed briefcase items keep the ICA Briefcase (probe_briefcase_bouquet off)");
+}
 
-    // The new holds first, then the old ones dropped (a restart keeps every resource referenced throughout).
+// Every model's resource, at eLoading_SceneStarted or later (never inside the LoadScene detour).
+void RandomLoadout::CaseModelsLoad(const char* p_When) {
+    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
+
+    // The new holds first, then any old ones dropped (the clear normally released them already).
     std::vector<std::pair<int32_t, uint32_t>> s_Holds(s_Models.size(), {-1, 0});
 
     if (!Globals::ResourceManager || !Globals::ResourceContainer) {
@@ -6503,6 +6520,21 @@ void RandomLoadout::CaseModelsRelease(const char* p_When) {
         LogTo(fr::LogTopic::Loadout, "case models: {}: {} of {} model resources released", p_When, s_Released,
               m_CaseModelHolds.size());
     m_CaseModelHolds.clear();
+}
+
+// Both probes' resource requests, once per scene, from LoadingStage at eLoading_SceneStarted (or later). Never from the
+// scene load: that runs inside the LoadScene detour, and on a partial-unload restart a request there for a resource
+// the clear had just released left it "loading, data none" and the game's own LoadScene crashed.
+void RandomLoadout::CaseResourcesRequest(const char* p_When) {
+    m_CaseRequestPending = false;
+
+    if (m_CaseModel)
+        CaseModelsLoad(p_When);
+
+    if (m_CaseProbeLive.load(std::memory_order_relaxed) && m_CaseProbeTarget) {
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: the {}'s resource requested", p_When, m_CaseProbeTarget->name);
+        m_CaseProbe.Hold(*m_CaseProbeTarget);
+    }
 }
 
 void RandomLoadout::CaseModelsTick(double p_Seconds) {
