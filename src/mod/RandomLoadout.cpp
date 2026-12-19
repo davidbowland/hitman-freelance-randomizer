@@ -401,6 +401,11 @@ constexpr std::array<FlowEntity, 10> kFlowEntities {{
     {0xa1361b9db769df3d, "Hero Holding Suitcase"},
 }};
 
+// probe_briefcase_bouquet: the evergreen_setup "Briefcase Spawner" (docs/research/alertedfail/g_evergreen_setup.txt
+// sub 287), the game's own delivery of the player's packed briefcase (an ICA Briefcase at eLoading_SceneActivated).
+// Not on the flow list: its pins are only watched through the probe's ItemSpawned catch-all.
+constexpr uint64_t kGameBriefcaseSpawnerId = 0x4a76d9af57d452af;
+
 // A pin payload: its type and, when it holds an entity reference (ZEntityRef
 // or TEntityRef<...>, the entity first), the entity.
 struct EntityPayloadOut {
@@ -1169,6 +1174,8 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     // probe_briefcase_bouquet: the Flower Bouquet's (or this mission's case model's) resource requested now, the key
     // flipped once it is in.
     m_CaseProbe.Forget();
+    m_CaseProbeGame.Forget();
+    m_CaseProbeGameSpawner = nullptr;
     m_CaseProbeTarget = m_CaseModel ? m_CaseModel : &fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet);
     m_CaseProbeDone = false;
     m_CaseProbePlaying = -1;
@@ -1180,8 +1187,9 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
 
     if (m_CaseProbeOn && m_Mission) {
         LogTo(fr::LogTopic::Loadout,
-              "case probe: {}: scene {}: the \"Briefcase\" spawner's key goes to the {} once its resource "
-              "is in, until the mod's own delivery or 60 s of play",
+              "case probe: {}: scene {}: the \"Briefcase\" spawner's key and the game's \"Briefcase Spawner\" key "
+              "(the player's packed briefcase) go to the {} once its resource is in, until the mod's own delivery or "
+              "60 s of play",
               m_CaseProbeStage, p_Scene, m_CaseProbeTarget->name);
         m_CaseProbe.Hold(*m_CaseProbeTarget);
     }
@@ -1701,6 +1709,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     std::vector<uint64_t> s_Ids {kInventoryItemsId, kPersistentItemsId, kTransientItemsId};
     for (const FlowEntity& s_Flow : kFlowEntities)
         s_Ids.push_back(s_Flow.id);
+    s_Ids.push_back(kGameBriefcaseSpawnerId); // last: 3 + kFlowCount
     std::vector<ZEntityType**> s_Found;
     const std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
 
@@ -1748,6 +1757,19 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
           m_FlowEntities[kFlowPurchased] && m_FlowEntities[kFlowBriefcase]
               ? ""
               : "; a briefcase item cannot be delivered in this scene (it stays owned)");
+
+    m_CaseProbeGameSpawner = s_Found.size() > 3 + kFlowCount ? s_Found[3 + kFlowCount] : nullptr;
+    if (m_CaseProbeLive.load(std::memory_order_relaxed)) {
+        std::string s_GameClass;
+        uint64_t s_GameId = 0;
+        if (m_CaseProbeGameSpawner)
+            ReadEntityClassName(m_CaseProbeGameSpawner, s_GameClass, &s_GameId);
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: the game's \"Briefcase Spawner\" {:016x} {} {}{}: {}", p_Stage,
+              kGameBriefcaseSpawnerId, m_CaseProbeGameSpawner ? "found" : "NOT FOUND",
+              fmt::ptr(m_CaseProbeGameSpawner), s_GameClass.empty() ? std::string() : fmt::format(" ({})", s_GameClass),
+              CaseProbeKeyText(m_CaseProbeGameSpawner));
+    }
+
     LocateSuitcaseValue(p_Stage);
 }
 
@@ -1806,11 +1828,15 @@ void RandomLoadout::OnSceneClear() noexcept {
 
         if (m_CaseProbeLive.load(std::memory_order_relaxed))
             LogTo(fr::LogTopic::Loadout,
-                  "case probe: scene clear: key {} at the clear; {} lines, {} other ItemSpawned not logged",
+                  "case probe: scene clear: \"Briefcase\" key {}, \"Briefcase Spawner\" key {} at the clear; {} lines, "
+                  "{} other ItemSpawned not logged",
                   m_CaseProbe.Swapped() ? "STILL swapped (forgotten: the scene's entities go)" : "not swapped",
+                  m_CaseProbeGame.Swapped() ? "STILL swapped (forgotten: the scene's entities go)" : "not swapped",
                   m_CaseProbeLines, m_CaseProbeOtherSpawns);
         m_CaseProbeLive.store(false, std::memory_order_release);
         m_CaseProbe.Forget();
+        m_CaseProbeGame.Forget();
+        m_CaseProbeGameSpawner = nullptr;
         CaseModelsRelease("scene clear");
         m_CaseModel = nullptr;
 
@@ -6103,8 +6129,9 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // Does the game's own delivery of a briefcase item the player packed use the evergreen_setup "Briefcase" spawner, and
 // when does it read the spawner's m_rMainItemKey? Logs the key at each loading stage, every pin on the briefcase path
 // (in and out, with the item it carries), and every container or packed item any ItemSpawner spawns; and points the
-// key at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from the scene load until the
-// mod's own delivery or 60 s of play. "case probe:" lines.
+// key, and the game's own "Briefcase Spawner" key (the player's packed briefcase, spawned at eLoading_SceneActivated),
+// at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from the scene load until the mod's
+// own delivery or 60 s of play. "case probe:" lines.
 
 namespace {
 
@@ -6255,6 +6282,19 @@ void RandomLoadout::CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& 
     LogTo(fr::LogTopic::Loadout, "case probe: {}: ItemSpawned by another spawner {} {:016x} ({}): {}; its {}",
           CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), fmt::ptr(p_Spawner), s_SpawnerId,
           s_Class.empty() ? "?" : s_Class, CaseProbeItemText(s_Payload.entity), CaseProbeKeyText(p_Spawner));
+
+    // The game's own "Briefcase Spawner": did the player's briefcase come as the swapped container?
+    if (p_Spawner == m_CaseProbeGameSpawner || s_SpawnerId == kGameBriefcaseSpawnerId) {
+        const fr::DeliveryCaseInfo* const s_Target = m_CaseProbeTarget;
+        const bool s_AsTarget = s_Target && s_Text == s_Target->id;
+        LogTo(fr::LogTopic::Loadout,
+              "case probe: {}: the player's briefcase from the game's \"Briefcase Spawner\" {:016x} spawned as {}: {}",
+              CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), kGameBriefcaseSpawnerId, CaseProbeIdText(s_Id),
+              s_AsTarget ? fmt::format("YES, the swapped container ({})", s_Target->name)
+              : m_CaseProbeGame.Swapped()
+                  ? fmt::format("NO, not the {} although its key is swapped", s_Target ? s_Target->name : "target")
+                  : std::string("NO, its key was not swapped"));
+    }
 }
 
 // At each loading stage and frame until done: the key logged, and flipped once the bouquet is loaded.
@@ -6265,11 +6305,15 @@ void RandomLoadout::CaseProbeStep(const char* p_When) {
     ZEntityType** const s_Spawner = m_FlowEntities[kFlowBriefcase];
     const bool s_Stage = m_CaseProbePlaying < 0 || std::string_view(p_When).starts_with("eLoading");
 
-    if (s_Stage && CaseProbeLine())
-        LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner {}: {}", p_When, fmt::ptr(s_Spawner),
-              CaseProbeKeyText(s_Spawner));
+    ZEntityType** const s_Game = m_CaseProbeGameSpawner;
 
-    if (m_CaseProbeDone || !s_Spawner)
+    if (s_Stage && CaseProbeLine())
+        LogTo(fr::LogTopic::Loadout,
+              "case probe: {}: \"Briefcase\" spawner {}: {}; the game's \"Briefcase Spawner\" {:016x} {}: {}", p_When,
+              fmt::ptr(s_Spawner), CaseProbeKeyText(s_Spawner), kGameBriefcaseSpawnerId, fmt::ptr(s_Game),
+              CaseProbeKeyText(s_Game));
+
+    if (m_CaseProbeDone || (!s_Spawner && !s_Game))
         return;
 
     std::string s_Why;
@@ -6291,9 +6335,33 @@ void RandomLoadout::CaseProbeStep(const char* p_When) {
     }
 
     m_CaseProbeDone = true;
-    const bool s_Ok = m_CaseProbe.Swap(s_Spawner, s_Target, &s_Why);
-    LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner's key flipped to the {}: {} ({})", p_When,
-          s_Target.name, s_Ok ? "done" : "NOT done", s_Why);
+
+    if (s_Spawner) {
+        const bool s_Ok = m_CaseProbe.Swap(s_Spawner, s_Target, &s_Why);
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner's key flipped to the {}: {} ({})", p_When,
+              s_Target.name, s_Ok ? "done" : "NOT done", s_Why);
+    }
+    else {
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner not found; its key NOT flipped", p_When);
+    }
+
+    // The game's own "Briefcase Spawner" (the player's packed briefcase): the same target, before it spawns.
+    if (!s_Game) {
+        LogTo(fr::LogTopic::Loadout,
+              "case probe: {}: the game's \"Briefcase Spawner\" {:016x} NOT FOUND in evergreen_setup; its key NOT "
+              "flipped (the ItemSpawned lines name whichever spawner makes the player's briefcase)",
+              p_When, kGameBriefcaseSpawnerId);
+        return;
+    }
+
+    const std::string s_Before = CaseProbeKeyText(s_Game);
+    std::string s_GameWhy;
+    const bool s_GameOk = m_CaseProbeGame.Swap(s_Game, s_Target, &s_GameWhy);
+    LogTo(fr::LogTopic::Loadout,
+          "case probe: {}: the game's \"Briefcase Spawner\" {:016x} {}: key flipped to the {}: {} ({}); before: {}; "
+          "after: {}",
+          p_When, kGameBriefcaseSpawnerId, fmt::ptr(s_Game), s_Target.name, s_GameOk ? "done" : "NOT done", s_GameWhy,
+          s_Before, CaseProbeKeyText(s_Game));
 }
 
 void RandomLoadout::CaseProbeTick(double p_Seconds) {
@@ -6307,24 +6375,34 @@ void RandomLoadout::CaseProbeTick(double p_Seconds) {
     if (!m_CaseProbeDone)
         CaseProbeStep(s_When.c_str());
 
-    if (m_CaseProbe.Swapped() && m_CaseProbeKeyLog >= kCaseProbeKeyLogSeconds) {
+    const bool s_Swapped = m_CaseProbe.Swapped() || m_CaseProbeGame.Swapped();
+
+    if (s_Swapped && m_CaseProbeKeyLog >= kCaseProbeKeyLogSeconds) {
         m_CaseProbeKeyLog = 0;
         if (CaseProbeLine())
-            LogTo(fr::LogTopic::Loadout, "case probe: {}: still swapped; \"Briefcase\" {}", s_When,
-                  CaseProbeKeyText(m_FlowEntities[kFlowBriefcase]));
+            LogTo(fr::LogTopic::Loadout, "case probe: {}: still swapped; \"Briefcase\" {}; \"Briefcase Spawner\" {}",
+                  s_When, CaseProbeKeyText(m_FlowEntities[kFlowBriefcase]), CaseProbeKeyText(m_CaseProbeGameSpawner));
     }
 
-    if (m_CaseProbe.Swapped() && m_CaseProbePlaying >= kCaseProbeHoldSeconds)
+    if (s_Swapped && m_CaseProbePlaying >= kCaseProbeHoldSeconds)
         CaseProbeRestore("60 s of play");
 }
 
 void RandomLoadout::CaseProbeRestore(const char* p_When) {
-    if (!m_CaseProbe.Swapped())
-        return;
+    const std::string s_When = CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage);
 
-    LogTo(fr::LogTopic::Loadout, "case probe: {}: the key goes back ({})",
-          CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), p_When);
-    m_CaseProbe.Restore(p_When);
+    if (m_CaseProbe.Swapped()) {
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: the \"Briefcase\" spawner's key goes back ({})", s_When, p_When);
+        m_CaseProbe.Restore(p_When);
+    }
+
+    if (m_CaseProbeGame.Swapped()) {
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: the game's \"Briefcase Spawner\" {:016x} key goes back ({})",
+              s_When, kGameBriefcaseSpawnerId, p_When);
+        m_CaseProbeGame.Restore(p_When);
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: the game's \"Briefcase Spawner\" after the restore: {}", s_When,
+              CaseProbeKeyText(m_CaseProbeGameSpawner));
+    }
 }
 
 void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId,

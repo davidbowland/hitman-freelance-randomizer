@@ -1057,7 +1057,8 @@ const std::array kTable = {
     // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
     // keys keep their probe_* names.
     SettingInfo {"probe_briefcase_bouquet", G::Testing, "Bring your briefcase items in a bouquet",
-        "In each Freelancer mission, the game's ICA Briefcase spawner makes a Flower Bouquet instead, from the level "
+        "In each Freelancer mission, the game's ICA Briefcase spawners (the one for your packed items and the "
+        "random loadout's) make a Flower Bouquet instead, from the level "
         "load until the random loadout's own delivery or 60 s of play, to check whether a briefcase item you pack "
         "yourself can come in a bouquet. Writes the spawner's item and every briefcase delivery step to the log "
         "(\"case probe:\" lines, Log: loadout and free items). Off for normal play.",

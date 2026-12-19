@@ -211,8 +211,9 @@ public:
 
     // probe_briefcase_bouquet (Testing tools; removed once the question is answered): logs the evergreen_setup
     // "Briefcase" spawner's key, every briefcase path pin (in and out) and every container or packed item an
-    // ItemSpawner spawns, and points that key at the Flower Bouquet from the scene load until the mod's own delivery
-    // (or 60 s of play), to see whether a briefcase item the player packed comes through that spawner too.
+    // ItemSpawner spawns, and points that key and the game's own "Briefcase Spawner" key (the player's packed
+    // briefcase) at the Flower Bouquet from the scene load until the mod's own delivery (or 60 s of play), to see
+    // whether a briefcase item the player packed can come in a bouquet.
     void ConfigureCaseProbe(bool p_On);
     // SignalInputPin and SignalOutputPin detours (hot: one relaxed load while off).
     bool CaseProbePinsOn() const { return m_CaseProbeLive.load(std::memory_order_relaxed); }
@@ -654,6 +655,11 @@ private:
     uint32_t m_CaseProbeLines = 0;      // this scene's lines (capped)
     uint32_t m_CaseProbeOtherSpawns = 0; // ItemSpawned of anything else (counted, not logged)
     const fr::DeliveryCaseInfo* m_CaseProbeTarget = nullptr; // the Flower Bouquet, or this mission's case model
+    // The evergreen_setup "Briefcase Spawner" 4a76d9af57d452af: the game's own delivery of the player's packed
+    // briefcase (spawned at eLoading_SceneActivated). Its key is swapped with the "Briefcase" spawner's (the resource
+    // is m_CaseProbe's hold).
+    ZEntityType** m_CaseProbeGameSpawner = nullptr;
+    DeliveryCaseSwap m_CaseProbeGame;
     // probe_briefcase_models: the session's cycle step, this mission's model (null: probe off or no mission), every
     // model's resource held this scene (index, GetResourcePtr fault code), and the one-time load report.
     bool m_CaseModelsOn = false;
