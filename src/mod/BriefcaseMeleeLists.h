@@ -4,10 +4,10 @@
 // core/BriefcaseMelee.h). In Freelancer scenes, 1 s of game time after eLoading_ScenePlaying and every 5 s after
 // (briefcases arrive during the mission: packed, bought, from a supply crate), the game's keyword manager is walked
 // and every briefcase's ban list (UnconcealableItems) that still holds a long melee keyword (croquet mallet, katana,
-// baseball bat, ...) gets each such node overwritten in place with the list's ITEM_SUITCASE id. Each pass that edits
-// a list logs it (log_weapons). At the scene's clear (and on mod unload) every edited node still where it was and
-// still holding what was written gets its own id back; one the game moved or changed is left alone. Every engine
-// read and write is guarded; the entry points catch everything.
+// baseball bat, ...) gets each such node overwritten in place with the list's ITEM_SUITCASE id. The first pass and
+// each pass that edits a list or fails a write log it (log_weapons). At the scene's clear (and on mod unload) every
+// edited node still where it was and still holding what was written gets its own id back; one the game moved or
+// changed is left alone. Every engine read and write is guarded; the entry points catch everything.
 
 #include "BriefcaseMelee.h"
 

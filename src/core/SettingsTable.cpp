@@ -289,8 +289,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
     SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
         "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
-        "golf club. Other cases, remote detonators, cameras and radios still "
-        "don't fit.",
+        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
@@ -1031,7 +1030,7 @@ const std::array kTable = {
         "Writes which NPCs become possible targets, which enforcers swap and which weapons guards get to the log "
         "file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logTargets)},
-    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace and sniper rifles",
+    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace, briefcases and sniper rifles",
         "Writes the shuffled weapon rarities, the holsterable mace, the briefcases long melee weapons now fit in "
         "and the disguises where sniper rifles were made legal to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
