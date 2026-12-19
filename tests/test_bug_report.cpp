@@ -2,9 +2,12 @@
 
 #include "BugReport.h"
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -166,7 +169,7 @@ TEST_CASE("bug report: an empty previous log counts as none") {
     const std::string s_Current = L("2026-12-18 21:00:00.000", kVersionLine);
     const fr::ReportLogs s_Logs {s_Current, std::string_view()};
     CHECK_FALSE(fr::Availability(ReportRange::PreviousLaunch, s_Logs).available);
-    CHECK(fr::ZipEntries(Context(), "", ReportRange::ThisLaunch, s_Logs, kNow, "").size() == 3);
+    CHECK(fr::ZipEntries(Context(), "", ReportRange::ThisLaunch, s_Logs, kNow, "").size() == 2);
 }
 
 TEST_CASE("bug report: every range is available with two missions and a previous log") {
@@ -819,7 +822,7 @@ TEST_CASE("bug report: the zip is named for its local time, with a number when t
     CHECK_FALSE(fr::BundleFileName(s_Time, [](const std::string&) { return true; }));
 }
 
-TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, all redacted") {
+TEST_CASE("bug report: the zip holds the report and the range's log lines, redacted, and no other log") {
     const std::string s_Current =
         CurrentLog() + L("2026-12-18 21:44:30.000", "save C:\\Users\\Alice\\x {\"UserId\":\"g\"}");
     const std::string s_Previous = PreviousLog() + L("2026-12-17 16:13:00.000", "/home/deck/y alice");
@@ -829,11 +832,9 @@ TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, 
     const std::string s_Description = "Alice saw it in C:\\Users\\Alice";
     const auto s_Entries = fr::ZipEntries(s_Context, s_Description, ReportRange::ThisMission, s_Logs, kNow, "Alice");
 
-    REQUIRE(s_Entries.size() == 4);
+    REQUIRE(s_Entries.size() == 2);
     CHECK(s_Entries[0].first == "report.txt");
-    CHECK(s_Entries[1].first == "focus.log");
-    CHECK(s_Entries[2].first == "FreelancerRandomizer.log");
-    CHECK(s_Entries[3].first == "FreelancerRandomizer.prev.log");
+    CHECK(s_Entries[1].first == "log.txt");
 
     // The description as the player wrote it, the same as the form link's.
     const std::string s_Span = fr::Span(ReportRange::ThisMission, s_Logs, kNow);
@@ -842,31 +843,79 @@ TEST_CASE("bug report: the zip holds the report, the focus slice and both logs, 
     CHECK(Has(s_Entries[0].second, "What happened:\nAlice saw it in C:\\Users\\Alice\n"));
     CHECK(Has(s_Entries[0].second, "Platform: Windows (C:\\Users\\<user>\n"));
     CHECK(Has(s_Entries[0].second, "Range: This mission, 9:31 PM \xE2\x80\x93 now (14 min)"));
-    CHECK(Lines(s_Entries[1].second).front() == "=== Focus: This mission, 9:31 PM \xE2\x80\x93 now (14 min) ===");
+    CHECK(Lines(s_Entries[1].second).front() == "=== This mission, 9:31 PM \xE2\x80\x93 now (14 min) ===");
     CHECK(Has(s_Entries[1].second, "miami event"));
+    CHECK(Has(s_Entries[1].second, "save C:\\Users\\<user>\\x {\"UserId\":\"<redacted>\"}"));
+    // Neither the earlier mission nor the previous launch.
     CHECK_FALSE(Has(s_Entries[1].second, "mumbai event"));
-    CHECK(Has(s_Entries[2].second, "mumbai event"));
-    CHECK(Has(s_Entries[2].second, "save C:\\Users\\<user>\\x {\"UserId\":\"<redacted>\"}"));
-    CHECK(Has(s_Entries[3].second, "/home/<user>/y <user>"));
+    CHECK_FALSE(Has(s_Entries[1].second, "sapienza event"));
 
     for (const auto& [s_Name, s_Bytes] : s_Entries) {
         CAPTURE(s_Name);
         CHECK_FALSE(Has(s_Bytes, s_Name == "report.txt" ? "Windows (C:\\Users\\Alice" : "Alice"));
-        CHECK_FALSE(Has(s_Bytes, "deck"));
         CHECK_FALSE(Has(s_Bytes, "\"g\""));
     }
 }
 
-TEST_CASE("bug report: the zip leaves out the previous log when there is none") {
+TEST_CASE("bug report: previous game launch's zip holds only the previous log, redacted") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog() + L("2026-12-17 16:13:00.000", "/home/deck/y alice");
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    const auto s_Entries = fr::ZipEntries(Context(), "", ReportRange::PreviousLaunch, s_Logs, kNow, "alice");
+
+    REQUIRE(s_Entries.size() == 2);
+    CHECK(s_Entries[1].first == "log.txt");
+    CHECK(Lines(s_Entries[1].second).front() ==
+          "=== Previous game launch, " + fr::Span(ReportRange::PreviousLaunch, s_Logs, kNow) + " ===");
+    CHECK(Has(s_Entries[1].second, "sapienza event"));
+    CHECK(Has(s_Entries[1].second, "/home/<user>/y <user>"));
+    CHECK_FALSE(Has(s_Entries[1].second, "miami event"));
+    CHECK_FALSE(Has(s_Entries[1].second, "deck"));
+}
+
+TEST_CASE("bug report: a window range with no previous log holds this launch's lines") {
     const std::string s_Current = CurrentLog();
     const fr::ReportLogs s_Logs {s_Current, std::nullopt};
     const auto s_Entries = fr::ZipEntries(Context(), "", ReportRange::Last10Min, s_Logs, kNow, "");
 
-    REQUIRE(s_Entries.size() == 3);
-    CHECK(s_Entries[2].first == "FreelancerRandomizer.log");
-    CHECK(s_Entries[2].second == s_Current);
+    REQUIRE(s_Entries.size() == 2);
     CHECK(Has(s_Entries[0].second, "(no description given)"));
-    CHECK(Lines(s_Entries[1].second).front() == "=== Focus: Last 10 minutes, 9:35 PM \xE2\x80\x93 now ===");
+    CHECK(s_Entries[1].second ==
+          "=== Last 10 minutes, 9:35 PM \xE2\x80\x93 now ===\n" + fr::SliceLog(ReportRange::Last10Min, s_Logs, kNow));
+}
+
+TEST_CASE("bug report: a window that crosses a restart takes the previous launch's lines, then this launch's") {
+    // The game restarted at 9:41 PM; the window opens at 9:35 PM.
+    const std::string s_Previous = L("2026-12-18 19:00:00.000", "FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)") +
+                                   L("2026-12-18 19:00:00.100", "config: before") +
+                                   L("2026-12-18 21:30:00.000", "too early") +
+                                   L("2026-12-18 21:39:00.000", "just before the crash");
+    const std::string s_Current = L("2026-12-18 21:41:00.000", kVersionLine) +
+                                  L("2026-12-18 21:41:00.100", "config: after") +
+                                  L("2026-12-18 21:44:00.000", "after the restart");
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    const auto s_Entries = fr::ZipEntries(Context(), "", ReportRange::Last10Min, s_Logs, kNow, "");
+
+    REQUIRE(s_Entries.size() == 2);
+    CHECK(Lines(s_Entries[1].second) == std::vector<std::string_view> {
+                                            "=== Last 10 minutes, 9:35 PM \xE2\x80\x93 now ===",
+                                            "[2026-12-18 19:00:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)",
+                                            "[2026-12-18 19:00:00.100] config: before",
+                                            "[2026-12-18 21:39:00.000] just before the crash",
+                                            "[2026-12-18 21:41:00.000] FreelancerRandomizer 1.4.2 loaded (SDK 4.2.1)",
+                                            "[2026-12-18 21:41:00.100] config: after",
+                                            "[2026-12-18 21:44:00.000] after the restart",
+                                        });
+}
+
+TEST_CASE("bug report: a window with nothing from the previous launch leaves its header out") {
+    const std::string s_Current = CurrentLog();
+    const std::string s_Previous = PreviousLog();
+    const fr::ReportLogs s_Logs {s_Current, s_Previous};
+    const std::string s_Slice = fr::SliceLog(ReportRange::LastHour, s_Logs, kNow);
+    CHECK_FALSE(Has(s_Slice, "1.4.1"));
+    CHECK_FALSE(Has(s_Slice, "config: previous launch"));
+    CHECK(s_Slice == fr::SliceLog(ReportRange::LastHour, fr::ReportLogs {s_Current, std::nullopt}, kNow));
 }
 
 // --- The Create button ---
@@ -979,15 +1028,37 @@ TEST_CASE("bug report: a failed write and a failed rename give the same reason")
     CHECK(s_Write.helper == s_Rename.helper);
 }
 
-// --- Steam Deck sizes ---
+// --- What goes in the file ---
 
-TEST_CASE("bug report: at Deck height and below, rows are at least 44 px tall and 8 px apart") {
-    for (const float s_Height : {800.0f, 720.0f, 600.0f, 400.0f, 1.0f}) {
-        CAPTURE(s_Height);
-        const fr::ReportPaddingStyle s_Style = fr::ReportPadding(s_Height);
-        const float s_Font = 28.0f * s_Height / 1800.0f;
-        CHECK(s_Font + 2.0f * s_Style.framePadding.y >= 44.0f);
-        CHECK(s_Style.itemSpacing.y >= 8.0f);
-        CHECK(s_Style.itemSpacing.x >= 8.0f);
+TEST_CASE("bug report: the contents line names the chosen range") {
+    const std::pair<fr::ReportRange, std::string_view> s_Cases[] = {
+        {fr::ReportRange::Last10Min, "the last 10 minutes"},
+        {fr::ReportRange::LastHour, "the last hour"},
+        {fr::ReportRange::ThisMission, "this mission"},
+        {fr::ReportRange::PreviousMission, "the previous mission"},
+        {fr::ReportRange::ThisLaunch, "this game launch"},
+        {fr::ReportRange::PreviousLaunch, "the previous game launch"},
+    };
+    std::set<std::string> s_Seen;
+
+    for (const fr::ReportRange s_Range : fr::kReportRanges) {
+        CAPTURE(fr::Label(s_Range));
+        const auto s_Case = std::find_if(std::begin(s_Cases), std::end(s_Cases),
+                                         [&](const auto& p_Case) { return p_Case.first == s_Range; });
+        REQUIRE(s_Case != std::end(s_Cases));
+
+        const std::string s_Text = fr::ContentsText(s_Range, "1.2.3", "4.5.6", "Mumbai (mild)");
+        CHECK(s_Text == "A zip with the mod's log from " + std::string(s_Case->second) +
+                            " and a summary: your description, Freelancer Randomizer 1.2.3, ZHMModSDK 4.5.6, the "
+                            "date and time, your settings, your other mods, and where you are (Mumbai (mild)).");
+        s_Seen.insert(s_Text);
     }
+
+    CHECK(s_Seen.size() == std::size(fr::kReportRanges));
+}
+
+TEST_CASE("bug report: the contents line says unknown for a missing version, SDK, or place") {
+    const std::string s_Text = fr::ContentsText(fr::ReportRange::LastHour, "", "", "");
+    CHECK(s_Text.find("Freelancer Randomizer unknown, ZHMModSDK unknown,") != std::string::npos);
+    CHECK(s_Text.find("where you are (unknown).") != std::string::npos);
 }

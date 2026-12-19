@@ -82,6 +82,11 @@ inline constexpr ReportRange kReportRanges[] = {
 // "Last 10 minutes", "Last hour", "This mission", "Previous mission", "This game launch", "Previous game launch".
 std::string_view Label(ReportRange p_Range);
 
+// The tab's "What goes in the file" line: the zip holds the mod's log from p_Range and the summary, with the mod
+// version, the SDK version and where the player is ("unknown" for any of them given empty).
+std::string ContentsText(ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
+                         std::string_view p_Where);
+
 // The text of the mod's logs: this launch's (FreelancerRandomizer.log, or .new.log) and the launch before's
 // (.prev.log, or .log when this launch writes .new.log). An empty previous log counts as none.
 struct ReportLogs {
@@ -169,15 +174,15 @@ struct RangeChoice {
 RangeChoice ReconcileRange(ReportRange p_Selected, bool p_Picked, const ReportLogSummary& p_Logs);
 
 // The log lines for the range, each ending in '\n':
-// - Last 10 minutes, Last hour: this launch's lines stamped at or after p_Now minus the window (a line with no
-//   stamp goes with the stamped line before it).
+// - Last 10 minutes, Last hour: the lines stamped at or after p_Now minus the window (a line with no stamp goes
+//   with the stamped line before it): the previous launch's, when it has any there, then this launch's.
 // - This mission: this launch's newest mission, from its start marker through its end marker, or through the end
 //   of the log (or the next start marker) when it has none.
 // - Previous mission: the mission before that one (see Availability), from the log it is in.
 // - This game launch, Previous game launch: the whole log.
-// Every slice begins with its log's session header, when the slice doesn't already hold it: the log's first line
-// (the version line) and its newest block of "config:" lines at or before the slice's first line (config lines
-// logged less than 2 s apart): the settings in effect when the slice starts. Empty when the range is unavailable.
+// Each log's part begins with its session header, when the part doesn't already hold it: the log's first line
+// (the version line) and its newest block of "config:" lines at or before the part's first line (config lines
+// logged less than 2 s apart): the settings in effect when the part starts. Empty when the range is unavailable.
 std::string SliceLog(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_Now);
 std::string SliceLog(ReportRange p_Range, const ReportLogs& p_Logs, LocalTime p_Now);
 
@@ -263,9 +268,8 @@ std::string GitHubFormUrl(const GitHubFormFields& p_Fields);
 std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
                                           const std::function<bool(const std::string&)>& p_Exists);
 
-// The zip's files, as (name, bytes): report.txt (ReportText); and, redacted with p_UsernameLeaf, focus.log, the
-// range's slice under the line "=== Focus: <label>, <span> ==="; FreelancerRandomizer.log; and
-// FreelancerRandomizer.prev.log when there is a previous log.
+// The zip's files, as (name, bytes): report.txt (ReportText), then log.txt, redacted with p_UsernameLeaf: the
+// range's slice (SliceLog) under the line "=== <label>, <span> ===". The zip holds no other log.
 std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext& p_Context,
                                                             std::string_view p_Description, ReportRange p_Range,
                                                             const ParsedLogs& p_Logs, LocalTime p_Now,
@@ -323,26 +327,5 @@ inline constexpr double kProgressDelaySeconds = 1.0;
 // Once a zip has been in the making for kProgressDelaySeconds: "Reading the logs…" until its file count is set,
 // then "Adding files to the zip: N of M". Empty otherwise.
 std::string ProgressText(const BundleState& p_State, double p_Now);
-
-// --- Steam Deck sizes ---
-
-struct ReportVec2 {
-    float x = 0.0f;
-    float y = 0.0f;
-};
-
-struct ReportPaddingStyle {
-    ReportVec2 framePadding;
-    ReportVec2 itemSpacing;
-};
-
-// The tallest display that gets the touch sizes (the Steam Deck's is 800 px).
-inline constexpr float kTouchDisplayHeight = 800.0f;
-
-// The ImGui FramePadding and ItemSpacing the Report a bug tab draws its body with on a display p_DisplayHeight px
-// high, at or below kTouchDisplayHeight (above it, the tab keeps the overlay's own): sizes that make a button or
-// radio row (the SDK font, 28 px at 1800 px high, plus the frame padding above and below) at least 44 px tall and
-// at least 8 px apart.
-ReportPaddingStyle ReportPadding(float p_DisplayHeight);
 
 } // namespace fr

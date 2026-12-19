@@ -5,7 +5,6 @@
 #include "Variants.h"
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 #include <span>
 
@@ -33,14 +32,6 @@ constexpr std::string_view kBundlePrefix = "FreelancerRandomizer-bug-";
 constexpr int kMaxBundleNames = 9999;
 
 constexpr std::string_view kOtherHelper = "Try again. No partial file was left behind.";
-
-// The SDK's font: 28 px on an 1800 px high display, scaled with the height.
-constexpr float kFontPixels = 28.0f;
-constexpr float kFontDisplayHeight = 1800.0f;
-constexpr float kTouchRowPixels = 44.0f;
-constexpr float kTouchGapPixels = 8.0f;
-constexpr ReportVec2 kFramePadding {6.0f, 6.0f};
-constexpr ReportVec2 kItemSpacing {10.0f, 6.0f};
 
 bool IsDigit(char p_Char) {
     return p_Char >= '0' && p_Char <= '9';
@@ -347,6 +338,27 @@ std::string AssembleRange(const ParsedLog& p_Log, size_t p_Begin, size_t p_End) 
 
     for (size_t s_Index = p_Begin; s_Index < p_End && s_Index < s_Include.size(); ++s_Index)
         s_Include[s_Index] = true;
+
+    return Assemble(p_Log, std::move(s_Include));
+}
+
+// p_Log's lines stamped at or after p_From (a line with no stamp goes with the stamped line before it), under the
+// session header. With none in the window: the header alone when p_HeaderAlone, otherwise empty.
+std::string WindowSlice(const ParsedLog& p_Log, LocalTime p_From, bool p_HeaderAlone) {
+    std::vector<bool> s_Include(p_Log.lines.size(), false);
+    std::optional<LocalTime> s_Time;
+    bool s_Any = false;
+
+    for (size_t s_Index = 0; s_Index < s_Include.size(); ++s_Index) {
+        if (p_Log.stamps[s_Index])
+            s_Time = p_Log.stamps[s_Index];
+
+        s_Include[s_Index] = s_Time && *s_Time >= p_From;
+        s_Any = s_Any || s_Include[s_Index];
+    }
+
+    if (!s_Any && !p_HeaderAlone)
+        return {};
 
     return Assemble(p_Log, std::move(s_Include));
 }
@@ -781,6 +793,29 @@ std::string_view Label(ReportRange p_Range) {
     return "";
 }
 
+std::string ContentsText(ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
+                         std::string_view p_Where) {
+    std::string_view s_From;
+
+    switch (p_Range) {
+        case ReportRange::Last10Min: s_From = "the last 10 minutes"; break;
+        case ReportRange::LastHour: s_From = "the last hour"; break;
+        case ReportRange::ThisMission: s_From = "this mission"; break;
+        case ReportRange::PreviousMission: s_From = "the previous mission"; break;
+        case ReportRange::ThisLaunch: s_From = "this game launch"; break;
+        case ReportRange::PreviousLaunch: s_From = "the previous game launch"; break;
+    }
+
+    const auto s_OrUnknown = [](std::string_view p_Text) {
+        return std::string(p_Text.empty() ? std::string_view("unknown") : p_Text);
+    };
+
+    return "A zip with the mod's log from " + std::string(s_From) +
+           " and a summary: your description, Freelancer Randomizer " + s_OrUnknown(p_Version) + ", ZHMModSDK " +
+           s_OrUnknown(p_Sdk) + ", the date and time, your settings, your other mods, and where you are (" +
+           s_OrUnknown(p_Where) + ").";
+}
+
 ParsedLogs Parse(const ReportLogs& p_Logs) {
     ParsedLogs s_Parsed {ParseLog(p_Logs.current), std::nullopt};
 
@@ -931,18 +966,10 @@ std::string SliceLog(ReportRange p_Range, const ParsedLogs& p_Logs, LocalTime p_
 
     if (const auto s_Window = Window(p_Range)) {
         const LocalTime s_From = p_Now - *s_Window;
-        std::vector<bool> s_Include(s_Current.lines.size(), false);
-        // A line with no stamp goes with the stamped line before it.
-        std::optional<LocalTime> s_Time;
-
-        for (size_t s_Index = 0; s_Index < s_Include.size(); ++s_Index) {
-            if (s_Current.stamps[s_Index])
-                s_Time = s_Current.stamps[s_Index];
-
-            s_Include[s_Index] = s_Time && *s_Time >= s_From;
-        }
-
-        return Assemble(s_Current, std::move(s_Include));
+        // The previous launch's lines in the window (the game restarted inside it) come first, when it has any.
+        std::string s_Slice = p_Logs.previous ? WindowSlice(*p_Logs.previous, s_From, false) : std::string();
+        s_Slice += WindowSlice(s_Current, s_From, true);
+        return s_Slice;
     }
 
     const std::optional<MissionPick> s_Pick = PickMission(p_Range, p_Logs);
@@ -1126,13 +1153,8 @@ std::vector<std::pair<std::string, std::string>> ZipEntries(const ReportContext&
 
     s_Entries.emplace_back("report.txt", ReportText(p_Context, p_Description, p_Range, s_Span));
     s_Entries.emplace_back(
-        "focus.log", Redact("=== Focus: " + RangeLine(p_Range, s_Span) + " ===\n" + SliceLog(p_Range, p_Logs, p_Now),
-                            p_UsernameLeaf));
-    s_Entries.emplace_back("FreelancerRandomizer.log", Redact(p_Logs.current.text, p_UsernameLeaf));
-
-    if (p_Logs.previous)
-        s_Entries.emplace_back("FreelancerRandomizer.prev.log", Redact(p_Logs.previous->text, p_UsernameLeaf));
-
+        "log.txt",
+        Redact("=== " + RangeLine(p_Range, s_Span) + " ===\n" + SliceLog(p_Range, p_Logs, p_Now), p_UsernameLeaf));
     return s_Entries;
 }
 
@@ -1215,14 +1237,6 @@ std::string ProgressText(const BundleState& p_State, double p_Now) {
         return "Reading the logs\xE2\x80\xA6";
 
     return "Adding files to the zip: " + std::to_string(p_State.done) + " of " + std::to_string(p_State.total);
-}
-
-// --- Steam Deck sizes ---
-
-ReportPaddingStyle ReportPadding(float p_DisplayHeight) {
-    const float s_Font = kFontPixels * std::max(p_DisplayHeight, 0.0f) / kFontDisplayHeight;
-    const float s_PadY = std::max(kFramePadding.y, std::ceil((kTouchRowPixels - s_Font) / 2.0f));
-    return {{kFramePadding.x, s_PadY}, {kItemSpacing.x, std::max(kItemSpacing.y, kTouchGapPixels)}};
 }
 
 } // namespace fr

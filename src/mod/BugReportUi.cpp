@@ -12,7 +12,6 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
-#include <algorithm>
 #include <cfloat>
 #include <iterator>
 #include <memory>
@@ -23,8 +22,6 @@ namespace {
 
 // #A8A8A8 (5.5:1 on the window): the tab's helper lines, spans and reasons.
 constexpr ImVec4 kSecondaryColor(168.0f / 255.0f, 168.0f / 255.0f, 168.0f / 255.0f, 1.00f);
-// #808080 (3.3:1 on the window): the description box's and the radio circles' 1 px border.
-constexpr ImVec4 kFieldBorderColor(128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f, 1.00f);
 
 // The description box's height, in lines.
 constexpr float kDescriptionLines = 5.0f;
@@ -34,10 +31,9 @@ constexpr double kRowsRefreshSeconds = 1.0;
 constexpr std::string_view kModOff = "The mod is off. You can still report a bug with its logs.";
 constexpr std::string_view kIntro =
     "Saw something wrong? Create a file with the mod's logs, then attach it to a bug report on GitHub.";
-constexpr std::string_view kRangeHelper =
-    "The file has every log either way. This tells the developer where to look first.";
-constexpr std::string_view kPrivacy = "Bug reports on GitHub are public. The file leaves out your Windows username and "
-                                      "account IDs, but keeps items, seeds, and play times.";
+constexpr std::string_view kRangeHelper = "Pick when it happened. The file includes the mod's log from that time.";
+constexpr std::string_view kPrivacy = "Bug reports on GitHub are public. We try to leave out personal details such as "
+                                      "your username and account IDs, but check the files before you upload them.";
 constexpr const char* kCreateLabel = ICON_MD_BUG_REPORT " Create bug report file";
 constexpr const char* kCreatingLabel = ICON_MD_HOURGLASS_EMPTY " Creating\xE2\x80\xA6";
 
@@ -59,30 +55,6 @@ public:
     ~DisabledScope() { ImGui::EndDisabled(); }
     DisabledScope(const DisabledScope&) = delete;
     DisabledScope& operator=(const DisabledScope&) = delete;
-};
-
-// One ImGui style variable for the scope.
-class StyleVarScope {
-public:
-    StyleVarScope(ImGuiStyleVar p_Var, const ImVec2& p_Value) { ImGui::PushStyleVar(p_Var, p_Value); }
-    ~StyleVarScope() { ImGui::PopStyleVar(); }
-    StyleVarScope(const StyleVarScope&) = delete;
-    StyleVarScope& operator=(const StyleVarScope&) = delete;
-};
-
-// The 1 px #808080 edge on the framed controls drawn in the scope.
-class FieldBorderScope {
-public:
-    FieldBorderScope() {
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_Border, kFieldBorderColor);
-    }
-    ~FieldBorderScope() {
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar();
-    }
-    FieldBorderScope(const FieldBorderScope&) = delete;
-    FieldBorderScope& operator=(const FieldBorderScope&) = delete;
 };
 
 // An ImGui ID for the scope.
@@ -125,20 +97,7 @@ void PathText(const std::string& p_Path, float p_Width) {
 } // namespace
 
 void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
-    // The Steam Deck's touch sizes for this tab's body only (the tab strip above is the window's). Pushed outside the
-    // guard, so they are popped even when the body throws.
-    const bool s_Touch = ImGui::GetIO().DisplaySize.y <= fr::kTouchDisplayHeight;
-
-    if (s_Touch) {
-        const fr::ReportPaddingStyle s_Padding = fr::ReportPadding(ImGui::GetIO().DisplaySize.y);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(s_Padding.framePadding.x, s_Padding.framePadding.y));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(s_Padding.itemSpacing.x, s_Padding.itemSpacing.y));
-    }
-
     Contained("bug report", "drawing the tab", [&] { DrawReportBody(p_Snapshot); });
-
-    if (s_Touch)
-        ImGui::PopStyleVar(2);
 }
 
 void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
@@ -194,13 +153,10 @@ void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     {
         const DisabledScope s_Disabled(s_Busy);
-        {
-            const FieldBorderScope s_Border;
-            ImGui::InputTextMultiline(
-                "##description", &m_ReportDescription,
-                ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * kDescriptionLines + s_Style.FramePadding.y * 2.0f),
-                ImGuiInputTextFlags_WordWrap);
-        }
+        ImGui::InputTextMultiline(
+            "##description", &m_ReportDescription,
+            ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * kDescriptionLines + s_Style.FramePadding.y * 2.0f),
+            ImGuiInputTextFlags_WordWrap);
         // A text field takes the drag (it selects text, and the box scrolls itself).
         TouchScroll::KeepItemDrag();
     }
@@ -211,26 +167,19 @@ void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
 
     ReportHeading("What goes in the file");
     const std::string s_Where = fr::WhereText(p_Snapshot.scene, p_Snapshot.isMission);
-    WrappedTextAvail(fmt::format("A zip with the mod's logs from this launch and the previous one, plus a summary: "
-                                 "your description, Freelancer Randomizer {}, ZHMModSDK {}, the date and time, your "
-                                 "settings, your other mods, and where you are ({}).",
-                                 FR_VERSION, m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown"),
-                                 s_Where.empty() ? std::string("unknown") : s_Where));
+    WrappedTextAvail(fr::ContentsText(m_ReportRange, FR_VERSION,
+                                      m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string(), s_Where));
     WrappedTextAvail(kPrivacy, &kSecondaryColor);
 
     ImGui::Spacing();
 
-    // As wide as the wider label, so "Creating..." doesn't move what is beside it.
-    const float s_ButtonWidth = std::max(ImGui::CalcTextSize(kCreateLabel).x, ImGui::CalcTextSize(kCreatingLabel).x) +
-                                2.0f * s_Style.FramePadding.x;
     {
         const DisabledScope s_Disabled(s_Busy);
-        const StyleVarScope s_Align(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
         // One ID for both labels.
         const std::string s_Label = std::string(s_Busy ? kCreatingLabel : kCreateLabel) + "###create";
 
         // A double tap makes one file: the debounce, then Busy until the zip is done.
-        if (ImGui::Button(s_Label.c_str(), ImVec2(s_ButtonWidth, 0.0f)) && m_ReportDebounce.Accept(s_Now))
+        if (ImGui::Button(s_Label.c_str()) && m_ReportDebounce.Accept(s_Now))
             StartBundle(SnapshotReportInputs(p_Snapshot), s_Now);
     }
 
@@ -257,7 +206,6 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
         const IdScope s_Id(static_cast<int>(i));
         {
             const DisabledScope s_Disabled(p_Busy || !s_Row.availability.available);
-            const FieldBorderScope s_Border;
 
             // Picking the same range twice is harmless: no debounce.
             if (ImGui::RadioButton(s_Name.c_str(), m_ReportRange == s_Range)) {
