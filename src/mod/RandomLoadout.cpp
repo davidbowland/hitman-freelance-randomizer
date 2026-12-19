@@ -1162,14 +1162,13 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Case.Forget();
 
     // probe_briefcase_models: this mission's case model (the next in the cycle), picked now; every model's resource is
-    // requested at eLoading_SceneStarted (CaseResourcesRequest). This runs inside the LoadScene detour (or at a
-    // restart's eLoading_AssetsLoaded), and a resource request here, after the clear released it on a partial unload,
-    // crashed the game's own LoadScene.
+    // requested at the first mission's eLoading_SceneStarted (CaseResourcesRequest) and held for the session. This
+    // runs inside the LoadScene detour (or at a restart's eLoading_AssetsLoaded), and a resource request here, after
+    // the clear released it on a partial unload, crashed the game's own LoadScene.
     m_CaseModel = nullptr;
     m_CaseModelsPlaying = -1;
     m_CaseModelsReported = false;
     m_CaseModelLines = 0;
-    CaseModelsRelease(p_When ? p_When : "scene load"); // normally released at the clear already
     if (m_CaseModelsOn && m_Mission)
         CaseModelsPick(p_Scene, p_When ? p_When : "scene load");
 
@@ -1832,20 +1831,26 @@ void RandomLoadout::OnSceneClear() noexcept {
                                                          : "UNFINISHED at the scene clear",
                   fr::BriefcaseProgressText(m_Job.progress), fmt::ptr(m_Job.briefcase), fmt::ptr(m_Job.item));
         m_Job = BriefcaseJob {};
+        // Every spawner key still pointing at a swapped container goes back to the ICA Briefcase before any resource
+        // is dropped: on a partial-unload restart the spawners outlive the clear, and a key naming a released model
+        // crashed the reload's eLoading_ScenePrecaching (a mission shorter than the probe's 60 s, or a delivery that
+        // never spawned its container).
+        m_Case.Restore("scene clear");
         m_Case.Forget();
 
         if (m_CaseProbeLive.load(std::memory_order_relaxed))
             LogTo(fr::LogTopic::Loadout,
                   "case probe: scene clear: \"Briefcase\" key {}, \"Briefcase Spawner\" key {} at the clear; {} lines, "
                   "{} other ItemSpawned not logged",
-                  m_CaseProbe.Swapped() ? "STILL swapped (forgotten: the scene's entities go)" : "not swapped",
-                  m_CaseProbeGame.Swapped() ? "STILL swapped (forgotten: the scene's entities go)" : "not swapped",
-                  m_CaseProbeLines, m_CaseProbeOtherSpawns);
+                  m_CaseProbe.Swapped() ? "STILL swapped (restored now)" : "not swapped",
+                  m_CaseProbeGame.Swapped() ? "STILL swapped (restored now)" : "not swapped", m_CaseProbeLines,
+                  m_CaseProbeOtherSpawns);
+        CaseProbeRestore("scene clear");
         m_CaseProbeLive.store(false, std::memory_order_release);
         m_CaseProbe.Forget();
         m_CaseProbeGame.Forget();
         m_CaseProbeGameSpawner = nullptr;
-        CaseModelsRelease("scene clear");
+        CaseModelsHeldLine("scene clear");
         m_CaseModel = nullptr;
         m_CaseRequestPending = false;
 
@@ -6434,10 +6439,10 @@ void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_P
 // --- probe_briefcase_models (Testing tools) --------------------------------------------------
 //
 // Which of the other briefcase models (core/CaseModels.h) load and look right as a delivery container? Every model's
-// resource is requested at each mission's eLoading_SceneStarted (CaseResourcesRequest) and reported once (all loaded,
-// or kCaseModelsReportSeconds of play); the next model in a session-long cycle, picked at the scene load, is this
-// mission's case: the mod's own briefcase delivery comes in it, and with probe_briefcase_bouquet the player's own
-// packed items too. "case models:" lines.
+// resource is requested at the first mission's eLoading_SceneStarted (CaseResourcesRequest), held for the session and
+// reported once per mission (all loaded, or kCaseModelsReportSeconds of play); the next model in a session-long cycle,
+// picked at the scene load, is this mission's case: the mod's own briefcase delivery comes in it, and with
+// probe_briefcase_bouquet the player's own packed items too. "case models:" lines.
 
 namespace {
 
@@ -6467,7 +6472,7 @@ bool RandomLoadout::CaseModelLine() {
     return false;
 }
 
-// At the scene load: this mission's model, the next in the cycle. No resource request here (CaseModelsLoad does that
+// At the scene load: this mission's model, the next in the cycle. No resource request here (CaseModelsHold does that
 // at eLoading_SceneStarted).
 void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_When) {
     const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
@@ -6476,7 +6481,8 @@ void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_Whe
 
     LogTo(fr::LogTopic::Loadout,
           "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}{}; {}, Runtime {:016X}): the "
-          "mod's own briefcase delivery comes in it{}; every model's resource is requested at eLoading_SceneStarted",
+          "mod's own briefcase delivery comes in it{}; every model's resource is held for the session from the first "
+          "eLoading_SceneStarted",
           p_When, p_Scene, m_CaseModel->name, m_CaseModel - s_Models.data() + 1, s_Models.size(),
           fr::CaseModelUncertain(*m_CaseModel) ? ", uncertain" : "", m_CaseModel->id,
           m_CaseModel->runtime,
@@ -6484,48 +6490,45 @@ void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_Whe
                         : "; your own packed briefcase items keep the ICA Briefcase (probe_briefcase_bouquet off)");
 }
 
-// Every model's resource, at eLoading_SceneStarted or later (never inside the LoadScene detour).
-void RandomLoadout::CaseModelsLoad(const char* p_When) {
+// Every model's resource, at eLoading_SceneStarted or later (never inside the LoadScene detour). Each is requested
+// once and held for the session: a model already held takes no second reference, and nothing is ever released (a
+// release at a partial-unload clear and a fresh request at the restart's eLoading_SceneStarted crashed the reload).
+// Only a model whose request found no index is asked again.
+void RandomLoadout::CaseModelsHold(const char* p_When) {
     const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
 
-    // The new holds first, then any old ones dropped (the clear normally released them already).
-    std::vector<std::pair<int32_t, uint32_t>> s_Holds(s_Models.size(), {-1, 0});
+    if (m_CaseModelHolds.size() != s_Models.size())
+        m_CaseModelHolds.assign(s_Models.size(), {-1, 0});
 
     if (!Globals::ResourceManager || !Globals::ResourceContainer) {
         LogTo(fr::LogTopic::Loadout, "case models: {}: no resource manager; no model's resource requested", p_When);
-    }
-    else {
-        for (size_t i = 0; i < s_Models.size(); ++i)
-            s_Holds[i].second = SafeAcquire(s_Models[i].runtime, &s_Holds[i].first);
+        return;
     }
 
-    CaseModelsRelease(p_When);
-    m_CaseModelHolds = std::move(s_Holds);
-}
+    uint32_t s_Requested = 0;
 
-void RandomLoadout::CaseModelsRelease(const char* p_When) {
-    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
-    uint32_t s_Released = 0;
-
-    for (size_t i = 0; i < m_CaseModelHolds.size() && i < s_Models.size(); ++i) {
-        const int32_t s_Index = m_CaseModelHolds[i].first;
-
-        if (s_Index < 0)
+    for (size_t i = 0; i < s_Models.size(); ++i) {
+        if (m_CaseModelHolds[i].first >= 0)
             continue;
 
-        ResourceState s_State {};
-
-        if (!SafeResourceState(s_Index, &s_State) && s_State.rid == s_Models[i].runtime && !SafeRelease(s_Index))
-            ++s_Released;
-        else
-            LogTo(fr::LogTopic::Loadout, "case models: {}: resource of \"{}\" not released (index {} holds another)",
-                  p_When, s_Models[i].name, s_Index);
+        m_CaseModelHolds[i].second = SafeAcquire(s_Models[i].runtime, &m_CaseModelHolds[i].first);
+        ++s_Requested;
     }
 
+    LogTo(fr::LogTopic::Loadout, "case models: {}: {} model resources requested now, {} already held for the session",
+          p_When, s_Requested, s_Models.size() - s_Requested);
+}
+
+// At a scene clear: the holds stay (see CaseModelsHold).
+void RandomLoadout::CaseModelsHeldLine(const char* p_When) {
+    uint32_t s_Held = 0;
+
+    for (const auto& [s_Index, s_Code] : m_CaseModelHolds)
+        s_Held += s_Index >= 0 ? 1 : 0;
+
     if (!m_CaseModelHolds.empty())
-        LogTo(fr::LogTopic::Loadout, "case models: {}: {} of {} model resources released", p_When, s_Released,
-              m_CaseModelHolds.size());
-    m_CaseModelHolds.clear();
+        LogTo(fr::LogTopic::Loadout, "case models: {}: {} of {} model resources held for the session (none released)",
+              p_When, s_Held, m_CaseModelHolds.size());
 }
 
 // Both probes' resource requests, once per scene, from LoadingStage at eLoading_SceneStarted (or later). Never from the
@@ -6535,7 +6538,7 @@ void RandomLoadout::CaseResourcesRequest(const char* p_When) {
     m_CaseRequestPending = false;
 
     if (m_CaseModel)
-        CaseModelsLoad(p_When);
+        CaseModelsHold(p_When);
 
     if (m_CaseProbeLive.load(std::memory_order_relaxed) && m_CaseProbeTarget) {
         LogTo(fr::LogTopic::Loadout, "case probe: {}: the {}'s resource requested", p_When, m_CaseProbeTarget->name);

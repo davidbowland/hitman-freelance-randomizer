@@ -464,8 +464,8 @@ private:
     // probe_briefcase_models (ConfigureCaseModels).
     bool CaseModelLine();
     void CaseModelsPick(const std::string& p_Scene, const char* p_When);
-    void CaseModelsLoad(const char* p_When);
-    void CaseModelsRelease(const char* p_When);
+    void CaseModelsHold(const char* p_When);
+    void CaseModelsHeldLine(const char* p_When);
     void CaseResourcesRequest(const char* p_When);
     void CaseModelsTick(double p_Seconds);
     void CaseModelsReport(const char* p_When);
@@ -667,7 +667,9 @@ private:
     ZEntityType** m_CaseProbeGameSpawner = nullptr;
     DeliveryCaseSwap m_CaseProbeGame;
     // probe_briefcase_models: the cycle's start index and the session's step from it, this mission's model (null: probe off or no mission), every
-    // model's resource held this scene (index, GetResourcePtr fault code), and the one-time load report.
+    // model's resource (index, GetResourcePtr fault code): requested once and held for the session, never released
+    // at a scene clear (a partial-unload restart crashed after a release and a fresh request), and the one-time load
+    // report.
     bool m_CaseModelsOn = false;
     uint32_t m_CaseModelStart = 0;
     uint32_t m_CaseModelStep = 0;
