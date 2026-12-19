@@ -34,7 +34,7 @@ enum class SettingType : uint8_t {
 // automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
-    WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
+    WeaponsGear,     // loadout, on-screen helpers, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
     ObjectivesMoney, // common objectives, prestige cards, payouts, loot money
@@ -51,6 +51,7 @@ enum class SettingGroup : uint8_t {
     General,
     // Weapons & gear
     Loadout,
+    Helpers,   // on-screen helpers: pickup notice, NPC item labels, showdown suspect marks
     FreeItems, // item grants, lockpick grant
     Supplier,
     Crates,      // supply crate items and guns
