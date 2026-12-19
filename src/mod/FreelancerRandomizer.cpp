@@ -401,6 +401,7 @@ FreelancerRandomizer::~FreelancerRandomizer() {
     m_Mace.Restore("mod unload");
     m_WeaponRarity.Restore("mod unload");
     m_LegalSniper.Restore("mod unload");
+    m_MeleeBriefcase.Restore("mod unload");
     // The laptop's card weights, forced until the safehouse scene clears: unloaded during a safehouse visit,
     // the cards would stay forced until the game restarts.
     m_Prestige.Restore("mod unload");
@@ -1095,6 +1096,10 @@ void FreelancerRandomizer::LoadWeaponRarityConfig() {
     m_Config.legalSniperRifles = LoadBool("legal_sniper_rifles", true);
     m_LegalSniper.Configure(m_Config.legalSniperRifles);
     Log("config: legal_sniper_rifles {}", m_Config.legalSniperRifles);
+
+    m_Config.longMeleeBriefcase = LoadBool("long_melee_briefcase", true);
+    m_MeleeBriefcase.Configure(m_Config.longMeleeBriefcase);
+    Log("config: long_melee_briefcase {}", m_Config.longMeleeBriefcase);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) is
@@ -2454,6 +2459,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     m_MoneyItems.OnLoadingStage(stage, th, m_SceneSeed);
     m_CrateGuns.OnLoadingStage(stage, th, m_SceneSeed);
     m_LegalSniper.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
+    m_MeleeBriefcase.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
     // After the target pool swap: checks the pool as it was left.
     m_Variants.OnLoadingStage(stage, th);
     // After the variants: their start fix has run (the blend start moves and re-points spawns as it left them).
@@ -2503,6 +2509,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         m_MoneyItems.OnSceneClear();
         m_CrateGuns.OnSceneClear();
         m_LegalSniper.Restore("scene clear");
+        m_MeleeBriefcase.Restore("scene clear");
         m_SupplierWalk.OnSceneClear();
         m_TargetPool.OnSceneClear();
         m_Enforcers.OnSceneClear();
@@ -3321,6 +3328,7 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
         m_MoneyItems.Tick();
         m_CrateGuns.Tick();
         m_LegalSniper.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_MeleeBriefcase.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_DoorLocks.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
 
         if (m_Sensors.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds()))
