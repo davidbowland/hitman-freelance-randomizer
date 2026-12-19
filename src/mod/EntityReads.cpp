@@ -707,6 +707,45 @@ __declspec(noinline) DWORD SafeRefreshedPosition(ZEntityType** p_Entity, const S
     return s_Code;
 }
 
+struct SpatialBoundsOut {
+    bool found; // the entity has the spatial interface
+    float min[3];
+    float max[3];
+};
+
+// ZSpatialEntity::CalculateBounds (a virtual call: the engine computes the box).
+__declspec(noinline) void SpatialBoundsOf(ZEntityType** p_Entity, const STypeID* p_Spatial, uint32_t p_Include,
+                                          uint32_t p_Exclude, SpatialBoundsOut* p_Out) {
+    auto* s_Spatial = static_cast<ZSpatialEntity*>(ZEntityRef(p_Entity).QueryInterface(p_Spatial));
+    p_Out->found = s_Spatial != nullptr;
+
+    if (!s_Spatial)
+        return;
+
+    float4 s_Min {};
+    float4 s_Max {};
+    s_Spatial->CalculateBounds(s_Min, s_Max, p_Include, p_Exclude);
+    p_Out->min[0] = s_Min.x;
+    p_Out->min[1] = s_Min.y;
+    p_Out->min[2] = s_Min.z;
+    p_Out->max[0] = s_Max.x;
+    p_Out->max[1] = s_Max.y;
+    p_Out->max[2] = s_Max.z;
+}
+
+__declspec(noinline) DWORD SafeSpatialBounds(ZEntityType** p_Entity, const STypeID* p_Spatial, uint32_t p_Include,
+                                             uint32_t p_Exclude, SpatialBoundsOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        SpatialBoundsOf(p_Entity, p_Spatial, p_Include, p_Exclude, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 struct PropertyListOut {
     uint32_t total;
     uint32_t count;
@@ -964,6 +1003,27 @@ PositionRead ReadPosition(ZEntityType** p_Entity, bool p_Refresh) {
         for (size_t i = 0; i < 9; ++i)
             (*s_Read.axes)[i] = s_Out.axes[i];
     }
+
+    return s_Read;
+}
+
+SpatialBoundsRead ReadSpatialBounds(ZEntityType** p_Entity, uint32_t p_Include, uint32_t p_Exclude) {
+    static const STypeID* s_Spatial = nullptr;
+    SpatialBoundsRead s_Read;
+
+    if (!s_Spatial && *Globals::TypeRegistry)
+        s_Spatial = (*Globals::TypeRegistry)->GetTypeID(ZString(std::string_view("ZSpatialEntity")));
+
+    if (!p_Entity || !s_Spatial)
+        return s_Read;
+
+    SpatialBoundsOut s_Out {};
+    s_Read.faultCode = static_cast<uint32_t>(SafeSpatialBounds(p_Entity, s_Spatial, p_Include, p_Exclude, &s_Out));
+    s_Read.spatial = s_Out.found;
+
+    if (!s_Read.faultCode && s_Out.found)
+        s_Read.bounds = std::array<float, 6> {s_Out.min[0], s_Out.min[1], s_Out.min[2],
+                                              s_Out.max[0], s_Out.max[1], s_Out.max[2]};
 
     return s_Read;
 }

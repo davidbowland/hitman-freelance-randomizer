@@ -7,6 +7,7 @@
 // uses (ImGui's WorldToScreen is render-thread only), and the line-of-sight debounce.
 
 #include "Guid.h"
+#include "NpcDown.h" // DownKind
 
 #include <array>
 #include <cstddef>
@@ -270,12 +271,64 @@ struct CameraMatrix {
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                    const Vec3& p_World);
 
-// A suspect's head, with no bone position to read: a point kHeadHeightMeters above the actor's origin (its feet),
-// about where a standing adult's head is. A guess, so the head is the ball kHeadReachMeters around that point.
-inline constexpr float kHeadHeightMeters = 1.7f;
+// The head is the ball kHeadReachMeters around a head point (BodyFrame::head), as the point is never exact.
 inline constexpr float kHeadReachMeters = 0.15f;
 
-Vec3 HeadOf(const Vec3& p_Origin);
+// With no usable bounds: the head point is kHeadHeightMeters above the actor's origin (its feet), about where a
+// standing adult's head is, and the body span (BodyFrame) runs from kBodyLowMeters to kBodyHighMeters above the
+// origin, covering a seated, crouched or tall suspect's head too.
+inline constexpr float kHeadHeightMeters = 1.7f;
+inline constexpr float kBodyLowMeters = 0.9f;
+inline constexpr float kBodyHighMeters = 1.9f;
+
+// An axis-aligned world box around a suspect's body (ZSpatialEntity::CalculateBounds), meters.
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+
+// Usable bounds (PlausibleBounds): finite, min <= max, kBoundsMinHeight to kBoundsMaxHeight tall, under
+// kBoundsMaxWidth across on each horizontal axis, and the actor's origin inside the box grown by kBoundsOriginSlack.
+inline constexpr float kBoundsMinHeight = 0.2f;
+inline constexpr float kBoundsMaxHeight = 2.4f;
+inline constexpr float kBoundsMaxWidth = 3.0f;
+inline constexpr float kBoundsOriginSlack = 0.5f;
+
+// From usable bounds: the head point is kHeadBelowTop below the box's top. A box at least kLowBodyHeight tall is
+// upright (standing, seated, crouched): the head is over the origin. A lower one is a body lying down: which end
+// the head is at is unknown, so the head point is the box's center (a reticle on the body counts). The body span
+// runs from kSpanAboveBottom above the box's bottom up to its top (upright), or along the box's long horizontal axis
+// at the head point's height (lying).
+inline constexpr float kHeadBelowTop = 0.12f;
+inline constexpr float kLowBodyHeight = 0.8f;
+inline constexpr float kSpanAboveBottom = 0.3f;
+
+bool PlausibleBounds(const Vec3& p_Origin, const Box& p_Box);
+
+// Where the body frame came from.
+enum class Posture : uint8_t {
+    Upright, // usable bounds at least kLowBodyHeight tall
+    Low,     // usable bounds lower than that: lying down
+    Guessed, // no usable bounds: the fixed heights
+};
+
+// "upright", "low", "fallback".
+std::string_view PostureName(Posture p_Posture);
+
+// Where on a suspect to look, as offsets from its origin, so a frame found at one poll can follow the origin between
+// polls: the head point, and the body span's two ends (the span is sampled by BodyPointsOf). Default: Guessed.
+struct BodyFrame {
+    Vec3 head {0.0f, 0.0f, kHeadHeightMeters};
+    Vec3 spanFrom {0.0f, 0.0f, kBodyLowMeters};
+    Vec3 spanTo {0.0f, 0.0f, kBodyHighMeters};
+    Posture posture = Posture::Guessed;
+};
+
+// The frame from the bounds read for a suspect at p_Origin; Guessed when there are none or they are not usable.
+BodyFrame FrameOf(const Vec3& p_Origin, const std::optional<Box>& p_Box);
+
+// The head point in the world for a suspect at p_Origin.
+Vec3 HeadOf(const Vec3& p_Origin, const BodyFrame& p_Frame = {});
 
 // A head on screen: where its point projects, and how many pixels the head's ball reaches around that point (more
 // the nearer the head and the narrower the view, so zooming in on a head does not shrink what counts as it).
@@ -292,26 +345,27 @@ std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovY
 // and Deck screenshots): some of its ball is inside the circle, the head's point need not be.
 bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height);
 
-// Where a suspect's head may be when HeadOf's standing guess is wrong (seated, crouched, or tall): anywhere from
-// kBodyLowMeters to kBodyHighMeters above its origin. Used only to rule a pick out, never to make one.
-inline constexpr float kBodyLowMeters = 0.9f;
-inline constexpr float kBodyHighMeters = 1.9f;
-// Points along that span, kHeadReachMeters balls around them overlapping, so together they cover all of it.
-inline constexpr size_t kBodySamples = 5;
+// Points spread evenly along a suspect's body span (BodyFrame), ends included: where its head may be when the head
+// point is off (a guess, or a lying body's unknown head end). Used only to rule a pick out, never to make one.
+inline constexpr size_t kBodySamples = 7;
 
-// The span's sample points, low to high.
-std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin);
+// The span's sample points, from spanFrom to spanTo.
+std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin, const BodyFrame& p_Frame = {});
 
 // Whether any of the span's sample balls touches the reticle (ProjectHead and HeadInReticle per point; a point
 // behind the camera touches nothing).
 bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                   const Vec3& p_Origin);
+                   const Vec3& p_Origin, const BodyFrame& p_Frame = {});
 
-// Whether a suspect still counts: alive, and not named by a Kill or Pacify event this scene (p_Downed: those events'
-// repository ids). A knocked-out suspect keeps its alive bit, so the events are what tell. A suspect whose repository
-// id is unread (p_Repo empty) cannot be told apart from a downed one, so it stands whatever the events say: it still
-// blocks a pick as a rival, and the caller never picks it (ScreenSuspect::pickable).
-bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed);
+// The repository id a Kill or Pacify event takes out of the marks: a Kill's victim. None for a Pacify: a knocked-out
+// suspect keeps its marks (its looks still tell it apart).
+std::optional<Guid> KilledBy(DownKind p_Kind, const std::optional<Guid>& p_Victim);
+
+// Whether a suspect still counts (gets marks, or blocks another's as a rival): alive, and not named by a Kill event
+// this scene (p_Killed: KilledBy's ids; the alive bit can lag the event). A knocked-out suspect counts. A suspect
+// whose repository id is unread (p_Repo empty) cannot be matched to an event, so it counts whatever the events say:
+// it still blocks a pick as a rival, and the caller never picks it (ScreenSuspect::pickable).
+bool NotKilled(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Killed);
 
 // Which cached entries are still in the live list: true at i when p_Cached[i] is in p_Live.
 template <class T>
@@ -338,15 +392,15 @@ struct ScreenSuspect {
     bool visible;               // seen for sure: its SightGate shows it
     float reach = 0.0f;         // the head's reach in pixels (ScreenHead::reach)
     bool clearNow = false;      // the ray reached it at this reading, though the gate may not show it yet
-    bool bodyInReticle = false; // BodyInReticle: its head may be in the reticle though its guessed point's ball is not
-    bool pickable = true;       // false: it only ever blocks (its repository id is unread, see Standing)
+    bool bodyInReticle = false; // BodyInReticle: its head may be in the reticle though its head point's ball is not
+    bool pickable = true;       // false: it only ever blocks (its repository id is unread, see NotKilled)
 };
 
 // The one visible, pickable suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen).
 // None when no such suspect's does, and none when any other suspect whose head or body span touches it may be seen
 // too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player means is then a
 // guess, and a wrong guess marks the wrong suspect, so no marks beat a guess. The pick is strict (the head's ball),
-// the rivals generous (bodyInReticle too: a seated suspect's head sits well below the guessed point).
+// the rivals generous (bodyInReticle too: a head point may be off, as a guess or a lying body's center).
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
 
 // Due once per period. After a long frame it is due once, not once per period missed.

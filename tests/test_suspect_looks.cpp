@@ -27,6 +27,12 @@ LookSet SetOf(std::initializer_list<Look> p_Looks) {
 }
 
 // Within 1% of a value measured on a screenshot.
+void CheckNear(const fr::looks::Vec3& p_Got, const fr::looks::Vec3& p_Want) {
+    CHECK(p_Got.x == doctest::Approx(p_Want.x).epsilon(0.001));
+    CHECK(p_Got.y == doctest::Approx(p_Want.y).epsilon(0.001));
+    CHECK(p_Got.z == doctest::Approx(p_Want.z).epsilon(0.001));
+}
+
 void CheckRows(float p_Width, float p_Height, const std::array<float, 4>& p_Measured) {
     const fr::looks::MarkRows rows = fr::looks::MarkLayout(p_Width, p_Height, 4);
     REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
@@ -46,10 +52,13 @@ fr::looks::CameraMatrix LookingAlongX(fr::looks::Vec3 p_At) {
     return {{0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 0.0f}, p_At};
 }
 
-// A suspect standing or sitting at p_Origin, seen in plain view through p_Camera on a 1920 x 1080 screen.
+// A suspect standing or sitting at p_Origin, seen in plain view through p_Camera on a 1920 x 1080 screen, its head and
+// body span from p_Frame (default: the fixed guess, as with no bounds read).
 fr::looks::ScreenSuspect SeenThrough(const fr::looks::CameraMatrix& p_Camera, float p_FovYDeg, size_t p_Index,
-                                     const fr::looks::Vec3& p_Origin, bool p_Pickable = true) {
-    const auto s_Head = fr::looks::ProjectHead(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, fr::looks::HeadOf(p_Origin));
+                                     const fr::looks::Vec3& p_Origin, bool p_Pickable = true,
+                                     const fr::looks::BodyFrame& p_Frame = {}) {
+    const auto s_Head =
+        fr::looks::ProjectHead(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, fr::looks::HeadOf(p_Origin, p_Frame));
     REQUIRE(s_Head);
     return {p_Index,
             s_Head->point.x,
@@ -57,7 +66,7 @@ fr::looks::ScreenSuspect SeenThrough(const fr::looks::CameraMatrix& p_Camera, fl
             true,
             s_Head->reach,
             true,
-            fr::looks::BodyInReticle(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, p_Origin),
+            fr::looks::BodyInReticle(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, p_Origin, p_Frame),
             p_Pickable};
 }
 
@@ -713,9 +722,9 @@ TEST_CASE("SoleInReticle counts a head whose reach touches the reticle") {
 }
 
 TEST_CASE("a seated suspect in the reticle blocks the pick of a standing one at its edge") {
-    // Zoomed to 10 degrees from 1.2 m up, aimed at the seated suspect's head (about 1.2 m) 14 m away. Its guessed head
-    // (1.7 m) is over 200 px up, its ball clear of the circle; the standing suspect 30 m off, half a meter to the
-    // right, has its head's ball touching the circle's edge.
+    // Zoomed to 10 degrees from 1.2 m up, aimed at the seated suspect's head (about 1.2 m) 14 m away, with no bounds
+    // read. Its fallback head (1.7 m) is over 200 px up, its ball clear of the circle; the standing suspect 30 m off,
+    // half a meter to the right, has its head's ball touching the circle's edge.
     const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.2f});
     const fr::looks::ScreenSuspect seated = SeenThrough(camera, 10.0f, 1, {14.0f, 0.0f, 0.0f});
     const fr::looks::ScreenSuspect standing = SeenThrough(camera, 10.0f, 2, {30.0f, -0.5f, 0.0f});
@@ -725,7 +734,7 @@ TEST_CASE("a seated suspect in the reticle blocks the pick of a standing one at 
     const std::array<fr::looks::ScreenSuspect, 2> both {seated, standing};
     CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
 
-    // The seated one alone is never picked: only its guessed head's ball makes a pick.
+    // The seated one alone is never picked: only its head point's ball makes a pick.
     const std::array<fr::looks::ScreenSuspect, 1> seatedAlone {seated};
     CHECK_FALSE(fr::looks::SoleInReticle(seatedAlone, 1920.0f, 1080.0f));
 
@@ -744,6 +753,93 @@ TEST_CASE("the body span reaches from knee to above head height, and nothing beh
     CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, 0.2f}));  // all above
     CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, -3.0f})); // all below
     CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {-20.0f, 0.0f, -1.4f}));
+}
+
+TEST_CASE("an upright box puts the head below its top, over the origin, and spans the body from near its bottom") {
+    // Standing at (5, 2, 0), the box a little off-center (an arm out) and 1.9 m tall.
+    const fr::looks::Vec3 origin {5.0f, 2.0f, 0.0f};
+    const fr::looks::Box box {{4.7f, 1.8f, 0.0f}, {5.4f, 2.3f, 1.9f}};
+    const fr::looks::BodyFrame frame = fr::looks::FrameOf(origin, box);
+
+    CHECK(frame.posture == fr::looks::Posture::Upright);
+    CheckNear(fr::looks::HeadOf(origin, frame), {5.0f, 2.0f, 1.78f});
+
+    const auto points = fr::looks::BodyPointsOf(origin, frame);
+    CheckNear(points.front(), {5.0f, 2.0f, 0.3f});
+    CheckNear(points.back(), {5.0f, 2.0f, 1.9f});
+
+    // Between polls the frame moves with the origin: the same head offset from a new spot.
+    CheckNear(fr::looks::HeadOf({6.0f, 2.5f, 0.5f}, frame), {6.0f, 2.5f, 2.28f});
+}
+
+TEST_CASE("a seated suspect's head comes from its shorter box, so aiming at it picks the suspect") {
+    // Seated at (14, 0, 0): a box 1.3 m tall puts the head at 1.18 m, where the fixed guess said 1.7 m.
+    const fr::looks::Vec3 origin {14.0f, 0.0f, 0.0f};
+    const fr::looks::BodyFrame frame = fr::looks::FrameOf(origin, fr::looks::Box {{13.6f, -0.3f, 0.0f},
+                                                                                  {14.4f, 0.3f, 1.3f}});
+    CHECK(frame.posture == fr::looks::Posture::Upright);
+    CheckNear(fr::looks::HeadOf(origin, frame), {14.0f, 0.0f, 1.18f});
+
+    // Zoomed to 10 degrees and aimed at that head: picked with the box's frame, not with the guess.
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.18f});
+    const std::array<fr::looks::ScreenSuspect, 1> fromBox {SeenThrough(camera, 10.0f, 4, origin, true, frame)};
+    CHECK(fr::looks::SoleInReticle(fromBox, 1920.0f, 1080.0f) == 4u);
+
+    const std::array<fr::looks::ScreenSuspect, 1> guessed {SeenThrough(camera, 10.0f, 4, origin)};
+    CHECK_FALSE(fr::looks::SoleInReticle(guessed, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("a low, long box is a body lying down: the head is its center, the span runs along it") {
+    // Knocked out at (10, 0, 0), lying along X.
+    const fr::looks::Vec3 origin {10.0f, 0.0f, 0.0f};
+    const fr::looks::BodyFrame alongX = fr::looks::FrameOf(origin, fr::looks::Box {{9.2f, -0.3f, 0.0f},
+                                                                                   {11.0f, 0.3f, 0.35f}});
+    CHECK(alongX.posture == fr::looks::Posture::Low);
+    CheckNear(fr::looks::HeadOf(origin, alongX), {10.1f, 0.0f, 0.23f});
+    const auto xPoints = fr::looks::BodyPointsOf(origin, alongX);
+    CheckNear(xPoints.front(), {9.2f, 0.0f, 0.23f});
+    CheckNear(xPoints.back(), {11.0f, 0.0f, 0.23f});
+
+    // Lying along Y: the span turns with it.
+    const fr::looks::BodyFrame alongY = fr::looks::FrameOf(origin, fr::looks::Box {{9.7f, -1.0f, 0.0f},
+                                                                                   {10.3f, 0.8f, 0.4f}});
+    CHECK(alongY.posture == fr::looks::Posture::Low);
+    const auto yPoints = fr::looks::BodyPointsOf(origin, alongY);
+    CheckNear(yPoints.front(), {10.0f, -1.0f, 0.28f});
+    CheckNear(yPoints.back(), {10.0f, 0.8f, 0.28f});
+
+    // Aimed at the middle of the body, zoomed in: the lying suspect is picked.
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.23f});
+    const std::array<fr::looks::ScreenSuspect, 1> lying {SeenThrough(camera, 10.0f, 2, origin, true, alongX)};
+    CHECK(fr::looks::SoleInReticle(lying, 1920.0f, 1080.0f) == 2u);
+}
+
+TEST_CASE("bounds that cannot be a body fall back to the fixed guess") {
+    const fr::looks::Vec3 origin {1.0f, 1.0f, 0.0f};
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const fr::looks::Box tooTall {{0.7f, 0.7f, 0.0f}, {1.3f, 1.3f, 3.0f}};
+    const fr::looks::Box tooFlat {{0.7f, 0.7f, 0.0f}, {1.3f, 1.3f, 0.1f}};
+    const fr::looks::Box tooWide {{-1.5f, 0.7f, 0.0f}, {2.0f, 1.3f, 1.8f}};
+    const fr::looks::Box elsewhere {{20.0f, 20.0f, 0.0f}, {20.5f, 20.5f, 1.8f}};
+    const fr::looks::Box inverted {{1.3f, 1.3f, 1.8f}, {0.7f, 0.7f, 0.0f}};
+    const fr::looks::Box notANumber {{0.7f, 0.7f, 0.0f}, {1.3f, nan, 1.8f}};
+
+    for (const fr::looks::Box& box : {tooTall, tooFlat, tooWide, elsewhere, inverted, notANumber}) {
+        const fr::looks::BodyFrame frame = fr::looks::FrameOf(origin, box);
+        CHECK(frame.posture == fr::looks::Posture::Guessed);
+        CheckNear(fr::looks::HeadOf(origin, frame), {1.0f, 1.0f, 1.7f});
+        const auto points = fr::looks::BodyPointsOf(origin, frame);
+        CheckNear(points.front(), {1.0f, 1.0f, 0.9f});
+        CheckNear(points.back(), {1.0f, 1.0f, 1.9f});
+    }
+
+    CHECK(fr::looks::FrameOf(origin, std::nullopt).posture == fr::looks::Posture::Guessed);
+
+    // Just off the origin (within half a meter) still counts: an origin at the box's edge.
+    const fr::looks::BodyFrame near = fr::looks::FrameOf(origin, fr::looks::Box {{1.3f, 0.7f, 0.0f},
+                                                                                {1.8f, 1.3f, 1.8f}});
+    CHECK(near.posture == fr::looks::Posture::Upright);
+    CheckNear(fr::looks::HeadOf(origin, near), {1.0f, 1.0f, 1.68f});
 }
 
 TEST_CASE("a suspect that is not pickable is never picked but still blocks") {
@@ -771,21 +867,25 @@ TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     CHECK(timer.Due(5.25));
 }
 
-TEST_CASE("a dead suspect, or one a Kill or Pacify event named, is not standing") {
+TEST_CASE("a dead suspect, or one a Kill event named, gets no marks; a knocked-out one does") {
     const fr::Guid a = *fr::ParseGuid("11111111-2222-3333-4444-555555555555");
     const fr::Guid b = *fr::ParseGuid("66666666-7777-8888-9999-aaaaaaaaaaaa");
-    const std::set<fr::Guid> none;
-    const std::set<fr::Guid> aDown {a};
 
-    CHECK(fr::looks::Standing(true, a, none));
-    CHECK(fr::looks::Standing(true, b, aDown));
-    CHECK_FALSE(fr::looks::Standing(true, a, aDown)); // knocked out: still alive
-    CHECK_FALSE(fr::looks::Standing(false, b, none));
-    CHECK_FALSE(fr::looks::Standing(false, std::nullopt, none));
+    // The events as OnEventSent takes them in: a Pacify of a, then a Kill of b.
+    std::set<fr::Guid> killed;
+    for (const auto& [kind, victim] : {std::pair {fr::DownKind::Pacified, a}, std::pair {fr::DownKind::Dead, b}}) {
+        if (const std::optional<fr::Guid> id = fr::looks::KilledBy(kind, victim))
+            killed.insert(*id);
+    }
 
-    // An unread repository id cannot be matched to an event, so it stands (a rival) whoever goes down.
-    CHECK(fr::looks::Standing(true, std::nullopt, none));
-    CHECK(fr::looks::Standing(true, std::nullopt, aDown));
+    CHECK(fr::looks::NotKilled(true, a, killed));        // knocked out: alive, still marked
+    CHECK_FALSE(fr::looks::NotKilled(true, b, killed));  // killed: the event beats a lagging alive bit
+    CHECK_FALSE(fr::looks::NotKilled(false, a, killed)); // dead by its alive bit alone
+    CHECK_FALSE(fr::looks::NotKilled(false, std::nullopt, {}));
+    CHECK_FALSE(fr::looks::KilledBy(fr::DownKind::Dead, std::nullopt));
+
+    // An unread repository id cannot be matched to an event, so it counts (a rival) whoever is killed.
+    CHECK(fr::looks::NotKilled(true, std::nullopt, killed));
 }
 
 TEST_CASE("marks lines are written on change, at most once a second") {

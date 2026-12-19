@@ -3,6 +3,7 @@
 #include "TextNoCase.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
@@ -405,8 +406,76 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
     return s_Head->point;
 }
 
-Vec3 HeadOf(const Vec3& p_Origin) {
-    return {p_Origin.x, p_Origin.y, p_Origin.z + kHeadHeightMeters};
+bool PlausibleBounds(const Vec3& p_Origin, const Box& p_Box) {
+    const std::array<float, 6> s_All {p_Box.min.x, p_Box.min.y, p_Box.min.z, p_Box.max.x, p_Box.max.y, p_Box.max.z};
+
+    if (!std::all_of(s_All.begin(), s_All.end(), [](float p_V) { return std::isfinite(p_V); }))
+        return false;
+
+    const float s_Height = p_Box.max.z - p_Box.min.z;
+    const float s_Width = p_Box.max.x - p_Box.min.x;
+    const float s_Depth = p_Box.max.y - p_Box.min.y;
+
+    if (!(s_Height >= kBoundsMinHeight && s_Height <= kBoundsMaxHeight))
+        return false;
+
+    if (!(s_Width >= 0.0f && s_Width < kBoundsMaxWidth && s_Depth >= 0.0f && s_Depth < kBoundsMaxWidth))
+        return false;
+
+    const auto s_Near = [](float p_At, float p_Min, float p_Max) {
+        return p_At >= p_Min - kBoundsOriginSlack && p_At <= p_Max + kBoundsOriginSlack;
+    };
+
+    return s_Near(p_Origin.x, p_Box.min.x, p_Box.max.x) && s_Near(p_Origin.y, p_Box.min.y, p_Box.max.y) &&
+           s_Near(p_Origin.z, p_Box.min.z, p_Box.max.z);
+}
+
+std::string_view PostureName(Posture p_Posture) {
+    switch (p_Posture) {
+        case Posture::Upright: return "upright";
+        case Posture::Low: return "low";
+        case Posture::Guessed: return "fallback";
+    }
+
+    return "?";
+}
+
+BodyFrame FrameOf(const Vec3& p_Origin, const std::optional<Box>& p_Box) {
+    if (!p_Box || !PlausibleBounds(p_Origin, *p_Box))
+        return {};
+
+    const Box& s_Box = *p_Box;
+    const float s_Top = s_Box.max.z - kHeadBelowTop - p_Origin.z;
+    BodyFrame s_Frame;
+
+    if (s_Box.max.z - s_Box.min.z >= kLowBodyHeight) {
+        s_Frame.posture = Posture::Upright;
+        s_Frame.head = {0.0f, 0.0f, s_Top};
+        s_Frame.spanFrom = {0.0f, 0.0f, std::min(s_Box.min.z + kSpanAboveBottom - p_Origin.z, s_Top)};
+        s_Frame.spanTo = {0.0f, 0.0f, s_Box.max.z - p_Origin.z};
+        return s_Frame;
+    }
+
+    // Lying: the center, and the span end to end along the longer horizontal axis.
+    const float s_X = (s_Box.min.x + s_Box.max.x) / 2.0f - p_Origin.x;
+    const float s_Y = (s_Box.min.y + s_Box.max.y) / 2.0f - p_Origin.y;
+    s_Frame.posture = Posture::Low;
+    s_Frame.head = {s_X, s_Y, s_Top};
+
+    if (s_Box.max.x - s_Box.min.x >= s_Box.max.y - s_Box.min.y) {
+        s_Frame.spanFrom = {s_Box.min.x - p_Origin.x, s_Y, s_Top};
+        s_Frame.spanTo = {s_Box.max.x - p_Origin.x, s_Y, s_Top};
+    }
+    else {
+        s_Frame.spanFrom = {s_X, s_Box.min.y - p_Origin.y, s_Top};
+        s_Frame.spanTo = {s_X, s_Box.max.y - p_Origin.y, s_Top};
+    }
+
+    return s_Frame;
+}
+
+Vec3 HeadOf(const Vec3& p_Origin, const BodyFrame& p_Frame) {
+    return {p_Origin.x + p_Frame.head.x, p_Origin.y + p_Frame.head.y, p_Origin.z + p_Frame.head.z};
 }
 
 bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
@@ -414,19 +483,23 @@ bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
     return FromCenter(p_Head.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
 }
 
-std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin) {
+std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin, const BodyFrame& p_Frame) {
     std::array<Vec3, kBodySamples> s_Points {};
-    const float s_Step = (kBodyHighMeters - kBodyLowMeters) / static_cast<float>(kBodySamples - 1);
+    const Vec3& s_A = p_Frame.spanFrom;
+    const Vec3& s_B = p_Frame.spanTo;
 
-    for (size_t i = 0; i < kBodySamples; ++i)
-        s_Points[i] = {p_Origin.x, p_Origin.y, p_Origin.z + kBodyLowMeters + s_Step * static_cast<float>(i)};
+    for (size_t i = 0; i < kBodySamples; ++i) {
+        const float s_T = static_cast<float>(i) / static_cast<float>(kBodySamples - 1);
+        s_Points[i] = {p_Origin.x + s_A.x + (s_B.x - s_A.x) * s_T, p_Origin.y + s_A.y + (s_B.y - s_A.y) * s_T,
+                       p_Origin.z + s_A.z + (s_B.z - s_A.z) * s_T};
+    }
 
     return s_Points;
 }
 
 bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                   const Vec3& p_Origin) {
-    for (const Vec3& s_Point : BodyPointsOf(p_Origin)) {
+                   const Vec3& p_Origin, const BodyFrame& p_Frame) {
+    for (const Vec3& s_Point : BodyPointsOf(p_Origin, p_Frame)) {
         const std::optional<ScreenHead> s_Screen = ProjectHead(p_Camera, p_FovYDeg, p_Width, p_Height, s_Point);
 
         if (s_Screen && HeadInReticle(*s_Screen, p_Width, p_Height))
@@ -459,11 +532,18 @@ std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, f
     return s_Sole;
 }
 
-bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed) {
+std::optional<Guid> KilledBy(DownKind p_Kind, const std::optional<Guid>& p_Victim) {
+    if (p_Kind != DownKind::Dead)
+        return std::nullopt;
+
+    return p_Victim;
+}
+
+bool NotKilled(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Killed) {
     if (!p_Alive)
         return false;
 
-    return !p_Repo || !p_Downed.contains(*p_Repo);
+    return !p_Repo || !p_Killed.contains(*p_Repo);
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {

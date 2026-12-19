@@ -208,6 +208,10 @@ std::string LookNames(const std::vector<Look>& p_Looks) {
     return s_Out;
 }
 
+std::string PointText(const fr::looks::Vec3& p_Point) {
+    return fmt::format("({:.2f}, {:.2f}, {:.2f})", p_Point.x, p_Point.y, p_Point.z);
+}
+
 // --- Drawing ---
 
 ImVec2 At(const fr::looks::ScreenPoint& p_Point) {
@@ -258,7 +262,7 @@ void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
             // events since: dropped before this play.
             {
                 std::lock_guard s_Lock(m_EventMutex);
-                m_PendingDowns.clear();
+                m_PendingKills.clear();
             }
 
             m_EventsOn.store(true, std::memory_order_relaxed);
@@ -301,22 +305,28 @@ void SuspectLookMarks::OnEventSent(const EventText& p_Event) noexcept {
 
         const std::optional<fr::DownEvent> s_Event = fr::ParseDownEvent(*s_Json);
 
-        if (!s_Event || !s_Event->repo)
+        if (!s_Event)
+            return;
+
+        // A Pacify names no one here: a knocked-out suspect keeps its marks.
+        const std::optional<fr::Guid> s_Killed = fr::looks::KilledBy(s_Event->kind, s_Event->repo);
+
+        if (!s_Killed)
             return;
 
         std::lock_guard s_Lock(m_EventMutex);
-        m_PendingDowns.insert(*s_Event->repo);
+        m_PendingKills.insert(*s_Killed);
     });
 }
 
-void SuspectLookMarks::TakeDownEvents() {
-    std::set<fr::Guid> s_Downs;
+void SuspectLookMarks::TakeKillEvents() {
+    std::set<fr::Guid> s_Kills;
     {
         std::lock_guard s_Lock(m_EventMutex);
-        s_Downs.swap(m_PendingDowns);
+        s_Kills.swap(m_PendingKills);
     }
 
-    m_Scene.downed.merge(s_Downs);
+    m_Scene.killed.merge(s_Kills);
 }
 
 void SuspectLookMarks::Tick() noexcept {
@@ -367,7 +377,7 @@ void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
 void SuspectLookMarks::Poll(double p_Now) {
     // No head for the projection check until this poll finds one.
     PublishAxis(std::nullopt);
-    TakeDownEvents();
+    TakeKillEvents();
 
     if (!m_Scene.photoSearched)
         FindPhoto();
@@ -443,8 +453,8 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    // Each standing suspect within range whose head or body span is in the reticle: a ray, debounced. With no clue
-    // list, only the projection check's head is looked for.
+    // Each living suspect (knocked out included) within range whose head or body span is in the reticle: a ray,
+    // debounced. With no clue list, only the projection check's head is looked for.
     std::vector<fr::looks::ScreenSuspect> s_InReticle;
     std::vector<fr::looks::Vec3> s_OnScreenHeads;
     std::vector<fr::looks::ScreenPoint> s_OnScreenPoints;
@@ -453,7 +463,7 @@ void SuspectLookMarks::Poll(double p_Now) {
         Suspect& s_Suspect = m_Scene.suspects[i];
         s_Suspect.hiddenInReticle = false;
 
-        if (!fr::looks::Standing(s_Suspect.alive, s_Suspect.repo, m_Scene.downed))
+        if (!fr::looks::NotKilled(s_Suspect.alive, s_Suspect.repo, m_Scene.killed))
             continue;
 
         const PositionRead s_At = ReadPosition(s_Suspect.entity, false);
@@ -464,11 +474,12 @@ void SuspectLookMarks::Poll(double p_Now) {
         if (!s_At.at)
             continue;
 
-        // The pick: the head's guessed point and ball against the reticle, and a ray to that point. A rival: that, or
-        // any point of the body span (a seated suspect's head is below the guess), with a ray to the span's points in
-        // the reticle until one is clear.
+        // The pick: the head point (from the live bounds, or the fixed guess) and its ball against the reticle, and a
+        // ray to that point. A rival: that, or any point of the body span (the head point may be off), with a ray to
+        // the span's points in the reticle until one is clear.
         const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
-        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin);
+        s_Suspect.frame = ReadFrame(s_Suspect, i, s_Origin);
+        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin, s_Suspect.frame);
         const std::optional<fr::looks::ScreenHead> s_Screen =
             fr::looks::ProjectHead(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
@@ -492,7 +503,7 @@ void SuspectLookMarks::Poll(double p_Now) {
             s_Aims.push_back(s_Head);
         }
         else {
-            for (const fr::looks::Vec3& s_Point : fr::looks::BodyPointsOf(s_Origin)) {
+            for (const fr::looks::Vec3& s_Point : fr::looks::BodyPointsOf(s_Origin, s_Suspect.frame)) {
                 const std::optional<fr::looks::ScreenHead> s_Part =
                     fr::looks::ProjectHead(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Point);
 
@@ -538,7 +549,7 @@ void SuspectLookMarks::Poll(double p_Now) {
         const auto s_Pickable = [](const fr::looks::ScreenSuspect& p_One) {
             return p_One.visible && p_One.pickable && !p_One.bodyInReticle;
         };
-        Clear(s_InReticle.empty() ? "no standing suspect in the reticle within 80 m"
+        Clear(s_InReticle.empty() ? "no living suspect in the reticle within 80 m"
               : std::any_of(s_InReticle.begin(), s_InReticle.end(), s_Pickable)
                   ? "two or more suspects in the reticle in plain view, or coming into it"
                   : "no suspect with a known id and its head in the reticle in plain view yet");
@@ -574,16 +585,85 @@ void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_Posit
         Fault("reading the camera's position", p_PositionFault);
 }
 
-// Between polls, while marks are shown: whether the shown suspect is still standing (this frame's Kill and Pacify
+// A suspect's body frame from its bounds (ZSpatialEntity::CalculateBounds, guarded; fr::looks::FrameOf judges them).
+// Logged once per suspect per scene with the raw box, so the log tells whether the box is world space and follows
+// the body; then a line when its posture class changes (at most kMaxPostureLines a scene). A fault reading bounds
+// turns bounds reads off for the session: the fixed guess from then on.
+fr::looks::BodyFrame SuspectLookMarks::ReadFrame(Suspect& p_Suspect, size_t p_Index, const fr::looks::Vec3& p_Origin) {
+    std::optional<fr::looks::Box> s_Box;
+    std::string s_BoxText = "bounds reads off this session";
+
+    if (!m_BoundsOff) {
+        const SpatialBoundsRead s_Read = ReadSpatialBounds(p_Suspect.entity, kBoundsInclude, kBoundsExclude);
+
+        if (s_Read.faultCode) {
+            m_BoundsOff = true;
+            LogTo(fr::LogTopic::Loadout,
+                  "suspect marks: bounds: CalculateBounds {}; not called again this session (heads guessed)",
+                  FaultText(s_Read.faultCode));
+        }
+
+        if (s_Read.bounds) {
+            const std::array<float, 6>& s_B = *s_Read.bounds;
+            s_Box = fr::looks::Box {{s_B[0], s_B[1], s_B[2]}, {s_B[3], s_B[4], s_B[5]}};
+            s_BoxText = fmt::format("box min {} max {} ({:.2f} m tall)", PointText(s_Box->min), PointText(s_Box->max),
+                                    s_Box->max.z - s_Box->min.z);
+        }
+        else {
+            s_BoxText = s_Read.faultCode ? "no box (a fault)" : s_Read.spatial ? "no box" : "no box (not spatial)";
+        }
+    }
+
+    const fr::looks::BodyFrame s_Frame = fr::looks::FrameOf(p_Origin, s_Box);
+    const bool s_First = !p_Suspect.boundsLogged;
+    const bool s_Changed = p_Suspect.loggedPosture && *p_Suspect.loggedPosture != s_Frame.posture;
+
+    if (!s_First && !s_Changed)
+        return s_Frame;
+
+    const std::string s_Detail =
+        fmt::format("origin {}, {}, head {} from {}", PointText(p_Origin), s_BoxText,
+                    PointText(fr::looks::HeadOf(p_Origin, s_Frame)),
+                    s_Frame.posture == fr::looks::Posture::Guessed ? "the fixed guess" : "the bounds");
+
+    if (s_First) {
+        p_Suspect.boundsLogged = true;
+        p_Suspect.loggedPosture = s_Frame.posture;
+        LogTo(fr::LogTopic::Loadout, "suspect marks: bounds: suspect {} of {}: {} (flags 0x{:08X}/0x{:08X}): {}",
+              p_Index + 1, m_Scene.suspects.size(), fr::looks::PostureName(s_Frame.posture), kBoundsInclude,
+              kBoundsExclude, s_Detail);
+        return s_Frame;
+    }
+
+    const fr::looks::Posture s_Was = *p_Suspect.loggedPosture;
+    p_Suspect.loggedPosture = s_Frame.posture;
+
+    if (m_Scene.postureLines > kMaxPostureLines)
+        return s_Frame;
+
+    if (++m_Scene.postureLines > kMaxPostureLines) {
+        LogTo(fr::LogTopic::Loadout,
+              "suspect marks: bounds: {} posture changes logged this scene; further changes not logged",
+              kMaxPostureLines);
+        return s_Frame;
+    }
+
+    LogTo(fr::LogTopic::Loadout, "suspect marks: bounds: suspect {} of {}: {} -> {}: {}", p_Index + 1,
+          m_Scene.suspects.size(), fr::looks::PostureName(s_Was), fr::looks::PostureName(s_Frame.posture), s_Detail);
+    return s_Frame;
+}
+
+// Between polls, while marks are shown: whether the shown suspect is still alive and not killed (this frame's Kill
 // events taken in) and its head still touches the reticle with no other suspect's head or body span that may be seen
 // (the poll's test, fr::looks::SoleInReticle), so a fast pan cannot leave one suspect's marks over another until the
-// next poll. No ray: another standing suspect within range whose head or body span touches the reticle counts as maybe
-// seen unless the last poll found it there with its sight blocked. At most kMaxSuspects position reads a frame.
+// next poll. Each suspect's body frame is the last poll's, moved with its origin. No ray: another living suspect
+// within range whose head or body span touches the reticle counts as maybe seen unless the last poll found it there
+// with its sight blocked. At most kMaxSuspects position reads a frame, and no bounds reads.
 bool SuspectLookMarks::ShownStillInReticle() {
     if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
         return false;
 
-    TakeDownEvents();
+    TakeKillEvents();
     const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
     const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
 
@@ -602,7 +682,7 @@ bool SuspectLookMarks::ShownStillInReticle() {
         const Suspect& s_Suspect = m_Scene.suspects[i];
         const bool s_IsShown = i == *m_Scene.shown;
 
-        if (!fr::looks::Standing(s_Suspect.alive, s_Suspect.repo, m_Scene.downed)) {
+        if (!fr::looks::NotKilled(s_Suspect.alive, s_Suspect.repo, m_Scene.killed)) {
             if (s_IsShown)
                 return false;
 
@@ -625,7 +705,7 @@ bool SuspectLookMarks::ShownStillInReticle() {
         }
 
         const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
-        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin);
+        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin, s_Suspect.frame);
         const std::optional<fr::looks::ScreenHead> s_Screen =
             fr::looks::ProjectHead(*s_Camera.matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
@@ -640,8 +720,8 @@ bool SuspectLookMarks::ShownStillInReticle() {
         if (!s_IsShown && Distance(s_Camera.matrix->trans, s_Head) > fr::looks::kSightRangeMeters)
             continue;
 
-        const bool s_BodyIn =
-            !s_IsShown && fr::looks::BodyInReticle(*s_Camera.matrix, s_Camera.fov, s_Width, s_Height, s_Origin);
+        const bool s_BodyIn = !s_IsShown && fr::looks::BodyInReticle(*s_Camera.matrix, s_Camera.fov, s_Width,
+                                                                     s_Height, s_Origin, s_Suspect.frame);
         s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_IsShown, s_Screen->reach, !s_IsShown,
                                s_BodyIn, s_IsShown || s_Suspect.repo.has_value()});
     }
@@ -847,6 +927,9 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
                 s_Suspect.looks = s_Old.looks;
                 s_Suspect.looksReads = s_Old.looksReads;
                 s_Suspect.sight = s_Old.sight;
+                s_Suspect.frame = s_Old.frame;
+                s_Suspect.boundsLogged = s_Old.boundsLogged;
+                s_Suspect.loggedPosture = s_Old.loggedPosture;
             }
         }
 
