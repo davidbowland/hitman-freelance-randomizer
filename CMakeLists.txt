@@ -31,6 +31,9 @@ FetchContent_Declare(directx_headers
 )
 FetchContent_MakeAvailable(directx_headers)
 
+# miniz, for the bug report's zip (shared with tests/CMakeLists.txt).
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
+
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # Host-testable logic (src/core) and SDK glue (src/mod) go into FreelancerRandomizer,
@@ -67,6 +70,8 @@ add_mod_dll(FreelancerRandomizer
 target_compile_definitions(FreelancerRandomizer PRIVATE FR_VERSION="${PROJECT_VERSION}")
 # The updater (src/mod/UpdateGlue.cpp): WinHTTP for GitHub, BCrypt for SHA-256, ShellExecuteW for links.
 target_link_libraries(FreelancerRandomizer PRIVATE winhttp bcrypt shell32)
+# The bug report's zip writer.
+target_link_libraries(FreelancerRandomizer PRIVATE miniz)
 # /W4 /WX apply to our sources only: ZHMModSDK is an imported target and the DirectX
 # headers are SYSTEM, so their headers don't warn. /EHa is on the whole target, so no file
 # with __try guards can miss it. clang-cl does not fully model asynchronous exceptions,

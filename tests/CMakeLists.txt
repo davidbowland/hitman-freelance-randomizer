@@ -1,11 +1,14 @@
 cmake_minimum_required(VERSION 3.24)
-project(FreelancerRandomizerTests LANGUAGES CXX)
+project(FreelancerRandomizerTests LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+# miniz, built as the root CMakeLists.txt builds it.
+include("${REPO_ROOT}/cmake/miniz.cmake")
 
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/core/*.cpp")
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
@@ -28,4 +31,5 @@ target_include_directories(fr_tests PRIVATE
     "${REPO_ROOT}/src/common"
 )
 target_include_directories(fr_tests SYSTEM PRIVATE "${REPO_ROOT}/third_party/devpkg/include")
+target_link_libraries(fr_tests PRIVATE miniz)
 target_compile_options(fr_tests PRIVATE -Wall -Wextra -Werror)
