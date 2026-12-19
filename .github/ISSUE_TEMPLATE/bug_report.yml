@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Copy your logs before you start the game again.** The mod keeps only the last two sessions, so the one with the bug is gone after two more launches.
+        **The easy way to attach your logs:** in the game, press `~`, open **Freelancer Randomizer** > **Report a bug**, and click **Create bug report file**. Then drag the zip into **Logs** below.
+
+        Do it before you start the game again. The mod keeps only the last two sessions, so the one with the bug is gone after two more launches.
   - type: textarea
     id: what-happened
     attributes:
@@ -52,9 +54,11 @@ body:
     attributes:
       label: Logs
       description: |
-        Drag both files here from the game's `Retail/mods` folder: `FreelancerRandomizer.log` and `FreelancerRandomizer.prev.log`. If there is only one, attach that.
+        In the game, open **Freelancer Randomizer** > **Report a bug** > **Create bug report file**, then drag the zip here. It's in the game's `Retail/mods/bug-reports` folder.
 
-        Issues are public. Logs hold your items, campaign seeds, and file paths, so check them first.
+        Can't make the zip? Drag both files here from the game's `Retail/mods` folder instead: `FreelancerRandomizer.log` and `FreelancerRandomizer.prev.log`. If there is only one, attach that.
+
+        Issues are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them. The two log files keep everything, including file paths that can show your username.
     validations:
       required: true
   - type: textarea

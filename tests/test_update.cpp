@@ -1,14 +1,12 @@
 #include "doctest.h"
 
 #include "Update.h"
+#include "support/TempFilesTestUtil.h"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
-#include <vector>
 
 namespace {
 
@@ -16,6 +14,10 @@ using fr::UpdateNotice;
 using fr::UpdateSection;
 using fr::UpdateStatus;
 using fr::Version;
+using fr::test::Bytes;
+using fr::test::ReadFile;
+using fr::test::TempDir;
+using fr::test::WriteFile;
 
 constexpr const char* kSha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -32,35 +34,6 @@ fr::UpdateManifest Release(Version p_Version, Version p_MinSdk = {4, 2, 1}) {
     s_Manifest.sha256 = kSha;
     s_Manifest.size = 1;
     return s_Manifest;
-}
-
-// A fresh, empty directory under the system temp folder, named for its test and removed at scope exit.
-struct TempDir {
-    std::filesystem::path path;
-
-    explicit TempDir(const char* p_Name) : path(std::filesystem::temp_directory_path() / p_Name) {
-        std::filesystem::remove_all(path);
-        std::filesystem::create_directories(path);
-    }
-
-    ~TempDir() {
-        std::error_code s_Error;
-        std::filesystem::remove_all(path, s_Error);
-    }
-};
-
-void WriteFile(const std::filesystem::path& p_Path, const std::string& p_Text) {
-    std::ofstream s_Out(p_Path, std::ios::binary);
-    s_Out << p_Text;
-}
-
-std::string ReadFile(const std::filesystem::path& p_Path) {
-    std::ifstream s_In(p_Path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(s_In), std::istreambuf_iterator<char>()};
-}
-
-std::vector<uint8_t> Bytes(const std::string& p_Text) {
-    return {p_Text.begin(), p_Text.end()};
 }
 
 } // namespace

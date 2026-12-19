@@ -4,6 +4,7 @@
 
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
+#include "OverlayCallout.h"
 #include "OverlayStyle.h"
 #include "WrappedText.h"
 
@@ -13,57 +14,10 @@
 #include <algorithm>
 #include <array>
 #include <string>
-#include <string_view>
 
 namespace {
 
-constexpr ImVec4 kGoodColor(0.36f, 0.84f, 0.48f, 1.00f); // green, #5cd67a: installed, updated
-
-// The window's update box (Callout): a colored bar on the left and a faint tint of the same color.
-constexpr float kCalloutBar = 3.0f;
-constexpr float kCalloutTint = 0.07f;
-
 constexpr const char* kSdkReleases = "https://github.com/OrfeasZ/ZHMModSDK/releases";
-
-// A box with a p_Color bar down its left edge and a faint tint of it, around what p_Draw draws. p_Draw gets the
-// width its text wraps to. Drawn in two channels, not a child window, which would break TouchScroll's drag.
-template <class F>
-void Callout(const ImVec4& p_Color, F&& p_Draw) {
-    const ImGuiStyle& s_Style = ImGui::GetStyle();
-    ImDrawList* s_DrawList = ImGui::GetWindowDrawList();
-    const ImVec2 s_Start = ImGui::GetCursorScreenPos();
-    const float s_Width = ImGui::GetContentRegionAvail().x;
-    const float s_PadX = s_Style.FramePadding.x + kCalloutBar;
-    const float s_PadY = s_Style.FramePadding.y;
-
-    // The content first (channel 1), then the box behind it (channel 0) once its height is known.
-    s_DrawList->ChannelsSplit(2);
-    s_DrawList->ChannelsSetCurrent(1);
-    ImGui::Dummy(ImVec2(0.0f, s_PadY));
-    ImGui::Indent(s_PadX);
-    ImGui::BeginGroup();
-    p_Draw(std::max(s_Width - 2.0f * s_PadX, 1.0f));
-    ImGui::EndGroup();
-    ImGui::Unindent(s_PadX);
-    const float s_Bottom = ImGui::GetItemRectMax().y + s_PadY;
-    ImGui::Dummy(ImVec2(0.0f, s_PadY));
-
-    s_DrawList->ChannelsSetCurrent(0);
-    const ImVec2 s_End(s_Start.x + s_Width, s_Bottom);
-    ImVec4 s_Tint = p_Color;
-    s_Tint.w = kCalloutTint;
-    s_DrawList->AddRectFilled(s_Start, s_End, ImGui::GetColorU32(s_Tint));
-    s_DrawList->AddRectFilled(s_Start, ImVec2(s_Start.x + kCalloutBar, s_End.y), ImGui::GetColorU32(p_Color));
-    s_DrawList->ChannelsMerge();
-}
-
-// An icon and a heading in p_Color, wrapped to p_Width.
-void CalloutHeading(const ImVec4& p_Color, const char* p_Icon, std::string_view p_Text, float p_Width) {
-    ImGui::TextColored(p_Color, "%s", p_Icon);
-    const float s_Used = ImGui::GetItemRectSize().x + ImGui::GetStyle().ItemSpacing.x;
-    ImGui::SameLine();
-    WrappedText(p_Text, std::max(p_Width - s_Used, 1.0f), &p_Color);
-}
 
 std::string Megabytes(uint64_t p_Bytes) {
     return fmt::format("{:.1f} MB", static_cast<double>(p_Bytes) / (1024.0 * 1024.0));
@@ -169,7 +123,8 @@ void FreelancerRandomizer::DrawUpdateSection() {
                 ImGui::AlignTextToFramePadding();
 
                 if (ImGui::TextLink("What's new") && s_Update.release && m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl(ReleaseUrl(s_Update.release->version));
+                    OpenUrl("updates", fmt::format("the release notes of {}", s_Newest),
+                            ReleaseUrl(s_Update.release->version));
 
                 WrappedText("The game keeps running. The new version starts the next time you open the game.", p_Width,
                             &s_Disabled);
@@ -203,7 +158,7 @@ void FreelancerRandomizer::DrawUpdateSection() {
 
                 if (ImGui::Button(ICON_MD_OPEN_IN_NEW " ZHMModSDK releases") &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl(kSdkReleases);
+                    OpenUrl("updates", "the ZHMModSDK releases page", kSdkReleases);
 
                 WrappedText("github.com/OrfeasZ/ZHMModSDK/releases. After updating ZHMModSDK, restart the game and "
                             "come back here.",
@@ -228,7 +183,7 @@ void FreelancerRandomizer::DrawUpdateSection() {
 
                 if (ImGui::TextLink(fmt::format("What's new in {}", s_Current).c_str()) &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))
-                    OpenUrl(ReleaseUrl(m_Version));
+                    OpenUrl("updates", fmt::format("the release notes of {}", s_Current), ReleaseUrl(m_Version));
 
                 break;
 
