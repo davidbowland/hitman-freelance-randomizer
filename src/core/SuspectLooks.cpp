@@ -414,19 +414,45 @@ bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
     return FromCenter(p_Head.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
 }
 
+std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin) {
+    std::array<Vec3, kBodySamples> s_Points {};
+    const float s_Step = (kBodyHighMeters - kBodyLowMeters) / static_cast<float>(kBodySamples - 1);
+
+    for (size_t i = 0; i < kBodySamples; ++i)
+        s_Points[i] = {p_Origin.x, p_Origin.y, p_Origin.z + kBodyLowMeters + s_Step * static_cast<float>(i)};
+
+    return s_Points;
+}
+
+bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                   const Vec3& p_Origin) {
+    for (const Vec3& s_Point : BodyPointsOf(p_Origin)) {
+        const std::optional<ScreenHead> s_Screen = ProjectHead(p_Camera, p_FovYDeg, p_Width, p_Height, s_Point);
+
+        if (s_Screen && HeadInReticle(*s_Screen, p_Width, p_Height))
+            return true;
+    }
+
+    return false;
+}
+
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height) {
     std::optional<size_t> s_Sole;
-    size_t s_MaybeSeen = 0; // suspects in the reticle that may be seen, s_Sole's included
+    size_t s_MaybeSeen = 0; // suspects that may be seen and may be in the reticle, s_Sole's included
 
     for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!(s_Suspect.visible || s_Suspect.clearNow) ||
-            !HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height))
+        if (!(s_Suspect.visible || s_Suspect.clearNow))
+            continue;
+
+        const bool s_HeadIn = HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height);
+
+        if (!s_HeadIn && !s_Suspect.bodyInReticle)
             continue;
 
         if (++s_MaybeSeen > 1)
             return std::nullopt;
 
-        if (s_Suspect.visible)
+        if (s_Suspect.visible && s_HeadIn && s_Suspect.pickable)
             s_Sole = s_Suspect.index;
     }
 
@@ -437,10 +463,7 @@ bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Gu
     if (!p_Alive)
         return false;
 
-    if (!p_Repo)
-        return p_Downed.empty();
-
-    return !p_Downed.contains(*p_Repo);
+    return !p_Repo || !p_Downed.contains(*p_Repo);
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {

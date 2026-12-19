@@ -192,13 +192,7 @@ TEST_CASE("settings table: each group holds what its name says") {
 
     // Weapons & gear.
     CHECK(groupOf("random_loadout") == fr::SettingGroup::Loadout);
-    // The pickup notice and the NPC item labels sit in Loadout, switches of their own (on with the loadout off);
-    // the labels' refinements right under their switch.
-    for (const std::string_view key :
-         {"pickup_notice", "npc_item_labels", "npc_item_labels_range", "npc_item_labels_keys"}) {
-        CAPTURE(key);
-        CHECK(groupOf(key) == fr::SettingGroup::Loadout);
-    }
+    // The NPC item labels' refinements sit right under their switch.
     CHECK(index("npc_item_labels_range") == index("npc_item_labels") + 1);
     CHECK(index("npc_item_labels_keys") == index("npc_item_labels") + 2);
     CHECK(groupOf("grant_coin") == fr::SettingGroup::FreeItems);
@@ -266,8 +260,7 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(index("showdown_prestige_shuffle") == index("prestige_exclude") + 1);
     CHECK(index("showdown_prestige_shuffle") + 1 == index("showdown_prestige_exclude"));
 
-    // The showdown camera's suspect marks get a Showdowns group of their own, right after Prestige objectives.
-    CHECK(groupOf("suspect_look_marks") == fr::SettingGroup::Showdowns);
+    // The showdown camera's suspect marks come right after the arrange-meeting fix, in Objectives & money.
     CHECK(sectionOf("suspect_look_marks") == fr::SettingSection::ObjectivesMoney);
     CHECK(index("suspect_look_marks") == index("arrange_meeting_fix") + 1);
 

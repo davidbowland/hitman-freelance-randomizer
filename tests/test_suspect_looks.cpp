@@ -46,6 +46,21 @@ fr::looks::CameraMatrix LookingAlongX(fr::looks::Vec3 p_At) {
     return {{0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 0.0f}, p_At};
 }
 
+// A suspect standing or sitting at p_Origin, seen in plain view through p_Camera on a 1920 x 1080 screen.
+fr::looks::ScreenSuspect SeenThrough(const fr::looks::CameraMatrix& p_Camera, float p_FovYDeg, size_t p_Index,
+                                     const fr::looks::Vec3& p_Origin, bool p_Pickable = true) {
+    const auto s_Head = fr::looks::ProjectHead(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, fr::looks::HeadOf(p_Origin));
+    REQUIRE(s_Head);
+    return {p_Index,
+            s_Head->point.x,
+            s_Head->point.y,
+            true,
+            s_Head->reach,
+            true,
+            fr::looks::BodyInReticle(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, p_Origin),
+            p_Pickable};
+}
+
 } // namespace
 
 TEST_CASE("looks are read from identity keywords in any case") {
@@ -697,6 +712,55 @@ TEST_CASE("SoleInReticle counts a head whose reach touches the reticle") {
     CHECK_FALSE(fr::looks::SoleInReticle(two, 1920.0f, 1080.0f));
 }
 
+TEST_CASE("a seated suspect in the reticle blocks the pick of a standing one at its edge") {
+    // Zoomed to 10 degrees from 1.2 m up, aimed at the seated suspect's head (about 1.2 m) 14 m away. Its guessed head
+    // (1.7 m) is over 200 px up, its ball clear of the circle; the standing suspect 30 m off, half a meter to the
+    // right, has its head's ball touching the circle's edge.
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.2f});
+    const fr::looks::ScreenSuspect seated = SeenThrough(camera, 10.0f, 1, {14.0f, 0.0f, 0.0f});
+    const fr::looks::ScreenSuspect standing = SeenThrough(camera, 10.0f, 2, {30.0f, -0.5f, 0.0f});
+    REQUIRE_FALSE(fr::looks::HeadInReticle({{seated.x, seated.y}, seated.reach}, 1920.0f, 1080.0f));
+    CHECK(seated.bodyInReticle);
+
+    const std::array<fr::looks::ScreenSuspect, 2> both {seated, standing};
+    CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
+
+    // The seated one alone is never picked: only its guessed head's ball makes a pick.
+    const std::array<fr::looks::ScreenSuspect, 1> seatedAlone {seated};
+    CHECK_FALSE(fr::looks::SoleInReticle(seatedAlone, 1920.0f, 1080.0f));
+
+    // Seated 3 m to the side, entirely outside the circle: the standing one is picked.
+    const fr::looks::ScreenSuspect aside = SeenThrough(camera, 10.0f, 1, {14.0f, 3.0f, 0.0f});
+    CHECK_FALSE(aside.bodyInReticle);
+    const std::array<fr::looks::ScreenSuspect, 2> asideAndStanding {aside, standing};
+    CHECK(fr::looks::SoleInReticle(asideAndStanding, 1920.0f, 1080.0f) == 2u);
+}
+
+TEST_CASE("the body span reaches from knee to above head height, and nothing behind the camera touches") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+    // 20 m ahead at 10 degrees: about 308 px a meter, so the circle (140 px plus 46 px of reach) spans 0.6 m up.
+    CHECK(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, -1.0f}));  // the span's low end
+    CHECK(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, -2.2f}));  // its high end
+    CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, 0.2f}));  // all above
+    CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.0f, -3.0f})); // all below
+    CHECK_FALSE(fr::looks::BodyInReticle(camera, 10.0f, 1920.0f, 1080.0f, {-20.0f, 0.0f, -1.4f}));
+}
+
+TEST_CASE("a suspect that is not pickable is never picked but still blocks") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.7f});
+    const fr::looks::ScreenSuspect unknown = SeenThrough(camera, 20.0f, 1, {15.0f, 0.0f, 0.0f}, false);
+    const fr::looks::ScreenSuspect known = SeenThrough(camera, 20.0f, 2, {15.0f, -0.3f, 0.0f});
+
+    const std::array<fr::looks::ScreenSuspect, 1> unknownAlone {unknown};
+    CHECK_FALSE(fr::looks::SoleInReticle(unknownAlone, 1920.0f, 1080.0f));
+
+    const std::array<fr::looks::ScreenSuspect, 1> knownAlone {known};
+    REQUIRE(fr::looks::SoleInReticle(knownAlone, 1920.0f, 1080.0f) == 2u);
+
+    const std::array<fr::looks::ScreenSuspect, 2> both {unknown, known};
+    CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
+}
+
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     fr::looks::PollTimer timer(0.25);
     CHECK(timer.Due(0.0));
@@ -719,9 +783,9 @@ TEST_CASE("a dead suspect, or one a Kill or Pacify event named, is not standing"
     CHECK_FALSE(fr::looks::Standing(false, b, none));
     CHECK_FALSE(fr::looks::Standing(false, std::nullopt, none));
 
-    // An unread repository id is fine until someone goes down; after that it could be the one.
+    // An unread repository id cannot be matched to an event, so it stands (a rival) whoever goes down.
     CHECK(fr::looks::Standing(true, std::nullopt, none));
-    CHECK_FALSE(fr::looks::Standing(true, std::nullopt, aDown));
+    CHECK(fr::looks::Standing(true, std::nullopt, aDown));
 }
 
 TEST_CASE("marks lines are written on change, at most once a second") {

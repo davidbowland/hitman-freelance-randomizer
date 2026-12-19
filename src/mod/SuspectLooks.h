@@ -10,20 +10,24 @@
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
 //   the frame after the camera comes down; while marks are shown, Kill and Pacify events taken in and the standing
-//   suspects' heads projected again (no ray), so they go the frame the shown suspect is downed or leaves the reticle
-//   or the screen, or another suspect's head enters the reticle, until the next poll decides.
+//   suspects' heads and body spans projected again (no ray), so they go the frame the shown suspect is downed or
+//   leaves the reticle or the screen, or another suspect's head or body span enters the reticle, until the next poll
+//   decides.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
 //   every few real seconds while one may be missing; each one's repository id read at the scan); their looks (one
 //   keyword -> holders read, the look and target ids only, until every suspect's looks are known, retried as
 //   fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and given up
 //   on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; then for each
-//   standing suspect (fr::looks::Standing: alive and not named by this scene's Kill or Pacify events) within 80 m
-//   whose head touches the camera's reticle (fr::looks::HeadOf, fr::looks::ProjectHead with the camera's matrix, its
-//   GetFovYDeg and the viewport size Draw last published, fr::looks::HeadInReticle; the rest of the body counts for
-//   nothing), a ray from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the one
-//   visible suspect whose head touches the reticle (fr::looks::SoleInReticle; none, so no marks, when another one
-//   there is visible or its ray is clear at this poll, its gate not settled yet); its marks go to the render thread
+//   standing suspect (fr::looks::Standing: alive and not named by this scene's Kill or Pacify events, or its
+//   repository id unread) within 80 m whose head touches the camera's reticle (fr::looks::HeadOf,
+//   fr::looks::ProjectHead with the camera's matrix, its GetFovYDeg and the viewport size Draw last published,
+//   fr::looks::HeadInReticle) or whose body span does (fr::looks::BodyInReticle, as a seated suspect's head is below
+//   the guess), a ray from the camera to the head (or to the span's points in the reticle), debounced by
+//   fr::looks::SightGate. The suspect in view is the one visible suspect with a read repository id whose head touches
+//   the reticle (fr::looks::SoleInReticle; none, so no marks, when another one whose head or span is there is visible
+//   or its ray is clear at this poll, its gate not settled yet, or when the scan found more than kMaxSuspects
+//   suspects); its marks go to the render thread
 //   under m_CacheMutex. So does an on-screen standing suspect's head, marks or not, for the projection check
 //   (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
@@ -104,8 +108,8 @@ private:
         std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
         size_t looksReads = 0;                   // keyword -> holders reads that tried this suspect's looks
         fr::looks::SightGate sight;
-        // At the last poll: its head in the reticle within range, its ray blocked and its gate settled hidden, so
-        // ShownStillInReticle need not count it.
+        // At the last poll: its head or body span in the reticle within range, its ray blocked and its gate settled
+        // hidden, so ShownStillInReticle need not count it.
         bool hiddenInReticle = false;
 
         // Looks not read yet, and reads left to try (kMaxLooksReads per scene).
@@ -133,6 +137,7 @@ private:
         std::optional<int32_t> targetId;
 
         std::vector<Suspect> suspects;
+        bool overCap = false; // the last scan found more than kMaxSuspects suspects: no marks, as some go uncounted
         std::optional<size_t> shown; // the suspect whose marks are published, until they are cleared
         double lastScanAt = -1'000.0;
         bool leaderFound = false; // at the last poll

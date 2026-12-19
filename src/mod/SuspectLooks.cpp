@@ -410,6 +410,12 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
+    // An uncounted suspect could be the one in the reticle beside the picked one.
+    if (m_Scene.overCap) {
+        Clear(fmt::format("more than {} suspects, so some are not counted", kMaxSuspects));
+        return;
+    }
+
     ReadLooks(p_Now);
     std::vector<Look> s_Clues;
     const std::optional<std::string> s_NoClues = LeaderClues(&s_Clues);
@@ -437,8 +443,8 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    // Each standing suspect within range whose head is in the reticle: a ray, debounced. With no clue list, only the
-    // projection check's head is looked for.
+    // Each standing suspect within range whose head or body span is in the reticle: a ray, debounced. With no clue
+    // list, only the projection check's head is looked for.
     std::vector<fr::looks::ScreenSuspect> s_InReticle;
     std::vector<fr::looks::Vec3> s_OnScreenHeads;
     std::vector<fr::looks::ScreenPoint> s_OnScreenPoints;
@@ -458,9 +464,11 @@ void SuspectLookMarks::Poll(double p_Now) {
         if (!s_At.at)
             continue;
 
-        // Only the head decides: its point and ball against the reticle, and a ray to that point. The rest of the
-        // body may be off screen or hidden.
-        const fr::looks::Vec3 s_Head = fr::looks::HeadOf({s_At.at->x, s_At.at->y, s_At.at->z});
+        // The pick: the head's guessed point and ball against the reticle, and a ray to that point. A rival: that, or
+        // any point of the body span (a seated suspect's head is below the guess), with a ray to the span's points in
+        // the reticle until one is clear.
+        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
+        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin);
         const std::optional<fr::looks::ScreenHead> s_Screen =
             fr::looks::ProjectHead(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
@@ -474,20 +482,46 @@ void SuspectLookMarks::Poll(double p_Now) {
 
         const float s_Meters = Distance(s_From, s_Head);
 
-        if (s_NoClues || s_Meters > fr::looks::kSightRangeMeters ||
-            !fr::looks::HeadInReticle(*s_Screen, s_Width, s_Height))
+        if (s_NoClues || s_Meters > fr::looks::kSightRangeMeters)
             continue;
 
-        const bool s_Clear = RayClear(s_From, s_Head, s_Suspect.entity);
+        const bool s_HeadIn = fr::looks::HeadInReticle(*s_Screen, s_Width, s_Height);
+        std::vector<fr::looks::Vec3> s_Aims; // where to ray
 
-        if (m_RaysOff) {
-            Clear("a ray faulted, so no rays");
-            return;
+        if (s_HeadIn) {
+            s_Aims.push_back(s_Head);
+        }
+        else {
+            for (const fr::looks::Vec3& s_Point : fr::looks::BodyPointsOf(s_Origin)) {
+                const std::optional<fr::looks::ScreenHead> s_Part =
+                    fr::looks::ProjectHead(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Point);
+
+                if (s_Part && fr::looks::HeadInReticle(*s_Part, s_Width, s_Height))
+                    s_Aims.push_back(s_Point);
+            }
+        }
+
+        if (s_Aims.empty())
+            continue;
+
+        bool s_Clear = false;
+
+        for (const fr::looks::Vec3& s_Aim : s_Aims) {
+            s_Clear = RayClear(s_From, s_Aim, s_Suspect.entity);
+
+            if (m_RaysOff) {
+                Clear("a ray faulted, so no rays");
+                return;
+            }
+
+            if (s_Clear)
+                break;
         }
 
         const bool s_Shown = s_Suspect.sight.Update(p_Now, s_Clear, s_Meters);
         s_Suspect.hiddenInReticle = !s_Shown && !s_Clear;
-        s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_Shown, s_Screen->reach, s_Clear});
+        s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_Shown, s_Screen->reach, s_Clear, !s_HeadIn,
+                               s_Suspect.repo.has_value()});
     }
 
     if (const std::optional<size_t> s_Axis = fr::looks::PickAxisSample(s_OnScreenPoints, s_Width, s_Height))
@@ -501,11 +535,13 @@ void SuspectLookMarks::Poll(double p_Now) {
     const std::optional<size_t> s_InView = fr::looks::SoleInReticle(s_InReticle, s_Width, s_Height);
 
     if (!s_InView) {
-        const bool s_AnyVisible = std::any_of(s_InReticle.begin(), s_InReticle.end(),
-                                              [](const fr::looks::ScreenSuspect& p_One) { return p_One.visible; });
+        const auto s_Pickable = [](const fr::looks::ScreenSuspect& p_One) {
+            return p_One.visible && p_One.pickable && !p_One.bodyInReticle;
+        };
         Clear(s_InReticle.empty() ? "no standing suspect in the reticle within 80 m"
-              : s_AnyVisible      ? "two or more suspects in the reticle in plain view, or coming into it"
-                                  : "no suspect in the reticle in plain view yet");
+              : std::any_of(s_InReticle.begin(), s_InReticle.end(), s_Pickable)
+                  ? "two or more suspects in the reticle in plain view, or coming into it"
+                  : "no suspect with a known id and its head in the reticle in plain view yet");
         return;
     }
 
@@ -539,10 +575,10 @@ void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_Posit
 }
 
 // Between polls, while marks are shown: whether the shown suspect is still standing (this frame's Kill and Pacify
-// events taken in) and its head still touches the reticle with no other suspect's that may be seen (the poll's test,
-// fr::looks::SoleInReticle), so a fast pan cannot leave one suspect's marks over another until the next poll. No ray:
-// another standing suspect within range whose head touches the reticle counts as maybe seen unless the last poll
-// found it there with its sight blocked. At most kMaxSuspects position reads a frame.
+// events taken in) and its head still touches the reticle with no other suspect's head or body span that may be seen
+// (the poll's test, fr::looks::SoleInReticle), so a fast pan cannot leave one suspect's marks over another until the
+// next poll. No ray: another standing suspect within range whose head or body span touches the reticle counts as maybe
+// seen unless the last poll found it there with its sight blocked. At most kMaxSuspects position reads a frame.
 bool SuspectLookMarks::ShownStillInReticle() {
     if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
         return false;
@@ -588,7 +624,8 @@ bool SuspectLookMarks::ShownStillInReticle() {
             continue;
         }
 
-        const fr::looks::Vec3 s_Head = fr::looks::HeadOf({s_At.at->x, s_At.at->y, s_At.at->z});
+        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
+        const fr::looks::Vec3 s_Head = fr::looks::HeadOf(s_Origin);
         const std::optional<fr::looks::ScreenHead> s_Screen =
             fr::looks::ProjectHead(*s_Camera.matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
@@ -603,7 +640,10 @@ bool SuspectLookMarks::ShownStillInReticle() {
         if (!s_IsShown && Distance(s_Camera.matrix->trans, s_Head) > fr::looks::kSightRangeMeters)
             continue;
 
-        s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_IsShown, s_Screen->reach, !s_IsShown});
+        const bool s_BodyIn =
+            !s_IsShown && fr::looks::BodyInReticle(*s_Camera.matrix, s_Camera.fov, s_Width, s_Height, s_Origin);
+        s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_IsShown, s_Screen->reach, !s_IsShown,
+                               s_BodyIn, s_IsShown || s_Suspect.repo.has_value()});
     }
 
     const std::span<const fr::looks::ScreenSuspect> s_All(s_InReticle.begin(), s_InReticle.size());
@@ -772,8 +812,10 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
     m_Scene.lastScanAt = p_Now;
     std::vector<Suspect> s_Next;
 
+    bool s_OverCap = false;
+
     for (const auto& [s_Entity, s_Actor] : s_Live) {
-        if (!s_Entity || !s_Actor || s_Next.size() >= kMaxSuspects)
+        if (!s_Entity || !s_Actor)
             continue;
 
         ActorCore s_Core {};
@@ -785,6 +827,11 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 
         if (!fr::looks::IsSuspectOutfit(s_Core.outfit))
             continue;
+
+        if (s_Next.size() >= kMaxSuspects) {
+            s_OverCap = true;
+            continue;
+        }
 
         Suspect s_Suspect;
         s_Suspect.entity = s_Entity;
@@ -810,6 +857,10 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
     }
 
     s_Cache = std::move(s_Next);
+    m_Scene.overCap = s_OverCap;
+
+    if (s_OverCap && m_Scene.faults.insert("suspect cap").second)
+        LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene", kMaxSuspects);
 
     if (m_Scene.loggedSuspects != s_Cache.size()) {
         m_Scene.loggedSuspects = s_Cache.size();

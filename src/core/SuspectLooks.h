@@ -292,9 +292,25 @@ std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovY
 // and Deck screenshots): some of its ball is inside the circle, the head's point need not be.
 bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height);
 
-// Whether a suspect may get marks: alive, and not named by a Kill or Pacify event this scene (p_Downed: those
-// events' repository ids). A knocked-out suspect keeps its alive bit, so the events are what tell. A suspect whose
-// repository id is unread (p_Repo empty) cannot be told apart from a downed one, so gets none once any event came.
+// Where a suspect's head may be when HeadOf's standing guess is wrong (seated, crouched, or tall): anywhere from
+// kBodyLowMeters to kBodyHighMeters above its origin. Used only to rule a pick out, never to make one.
+inline constexpr float kBodyLowMeters = 0.9f;
+inline constexpr float kBodyHighMeters = 1.9f;
+// Points along that span, kHeadReachMeters balls around them overlapping, so together they cover all of it.
+inline constexpr size_t kBodySamples = 5;
+
+// The span's sample points, low to high.
+std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin);
+
+// Whether any of the span's sample balls touches the reticle (ProjectHead and HeadInReticle per point; a point
+// behind the camera touches nothing).
+bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                   const Vec3& p_Origin);
+
+// Whether a suspect still counts: alive, and not named by a Kill or Pacify event this scene (p_Downed: those events'
+// repository ids). A knocked-out suspect keeps its alive bit, so the events are what tell. A suspect whose repository
+// id is unread (p_Repo empty) cannot be told apart from a downed one, so it stands whatever the events say: it still
+// blocks a pick as a rival, and the caller never picks it (ScreenSuspect::pickable).
 bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed);
 
 // Which cached entries are still in the live list: true at i when p_Cached[i] is in p_Live.
@@ -319,15 +335,18 @@ struct ScreenSuspect {
     size_t index; // the caller's
     float x;
     float y;
-    bool visible;          // seen for sure: its SightGate shows it
-    float reach = 0.0f;    // the head's reach in pixels (ScreenHead::reach)
-    bool clearNow = false; // the ray reached its head at this reading, though the gate may not show it yet
+    bool visible;               // seen for sure: its SightGate shows it
+    float reach = 0.0f;         // the head's reach in pixels (ScreenHead::reach)
+    bool clearNow = false;      // the ray reached it at this reading, though the gate may not show it yet
+    bool bodyInReticle = false; // BodyInReticle: its head may be in the reticle though its guessed point's ball is not
+    bool pickable = true;       // false: it only ever blocks (its repository id is unread, see Standing)
 };
 
-// The one visible suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen). None when
-// no visible suspect's does, and none when any other suspect whose head touches it may be seen too (visible, or
-// clearNow: one just panned to, its gate not settled yet): which one the player means is then a guess, and a wrong
-// guess marks the wrong suspect, so no marks beat a guess.
+// The one visible, pickable suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen).
+// None when no such suspect's does, and none when any other suspect whose head or body span touches it may be seen
+// too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player means is then a
+// guess, and a wrong guess marks the wrong suspect, so no marks beat a guess. The pick is strict (the head's ball),
+// the rivals generous (bodyInReticle too: a seated suspect's head sits well below the guessed point).
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
