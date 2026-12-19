@@ -18,12 +18,8 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Free lockpick, explosive, poison, coin, and fish
   - Only when you bring none
   - Don't own a lockpick? You get nails or a slow one
-
-### On-screen helpers
-
 - Notification when you pick up unowned weapons or tools
 - Labels on NPCs carrying unowned weapons, tools, or keys
-- Showdown camera marks each clue with a check or an X for the suspect in view
 
 ### Suppliers
 
@@ -66,6 +62,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Common and prestige objectives shuffled each campaign
   - Objectives can be taken out of rotation
   - See them in the Status tab
+- Showdown camera marks each clue with a check or an X for the suspect in view
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, crates, couriers, and New York's vault

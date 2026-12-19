@@ -34,10 +34,10 @@ enum class SettingType : uint8_t {
 // automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
-    WeaponsGear,     // loadout, on-screen helpers, free items, supplier, crates, weapon rarity
+    WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
-    ObjectivesMoney, // common objectives, prestige cards, payouts, loot money
+    ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
     Safehouse,
     Advanced, // logs
     Count,
@@ -51,7 +51,6 @@ enum class SettingGroup : uint8_t {
     General,
     // Weapons & gear
     Loadout,
-    Helpers,   // on-screen helpers: pickup notice, NPC item labels, showdown suspect marks
     FreeItems, // item grants, lockpick grant
     Supplier,
     Crates,      // supply crate items and guns
@@ -71,6 +70,7 @@ enum class SettingGroup : uint8_t {
     // Objectives & money
     ClientReqs, // common objectives
     Prestige,   // prestige cards (regular, then showdown)
+    Showdowns,  // showdown camera's suspect marks
     Money,      // payouts
     Loot,       // loot money
     Safehouse,

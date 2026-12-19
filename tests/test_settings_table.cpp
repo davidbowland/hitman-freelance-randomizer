@@ -192,13 +192,12 @@ TEST_CASE("settings table: each group holds what its name says") {
 
     // Weapons & gear.
     CHECK(groupOf("random_loadout") == fr::SettingGroup::Loadout);
-    // The on-screen helpers: what the mod draws over the game, switches of their own (on with the loadout off),
-    // in Weapons & gear; the labels' refinements right under their switch.
+    // The pickup notice and the NPC item labels sit in Loadout, switches of their own (on with the loadout off);
+    // the labels' refinements right under their switch.
     for (const std::string_view key :
-         {"pickup_notice", "npc_item_labels", "npc_item_labels_range", "npc_item_labels_keys", "suspect_look_marks"}) {
+         {"pickup_notice", "npc_item_labels", "npc_item_labels_range", "npc_item_labels_keys"}) {
         CAPTURE(key);
-        CHECK(groupOf(key) == fr::SettingGroup::Helpers);
-        CHECK(sectionOf(key) == fr::SettingSection::WeaponsGear);
+        CHECK(groupOf(key) == fr::SettingGroup::Loadout);
     }
     CHECK(index("npc_item_labels_range") == index("npc_item_labels") + 1);
     CHECK(index("npc_item_labels_keys") == index("npc_item_labels") + 2);
@@ -222,8 +221,9 @@ TEST_CASE("settings table: each group holds what its name says") {
     // The holsterable mace is its own switch (not a weapon_rarity refinement), in the group with the sniper rifles'.
     CHECK(fr::FindSetting("concealable_mace")->parent.empty());
 
-    for (const std::string_view key : {"random_loadout", "grant_coin", "supplier_steer", "crate_items", "crate_guns",
-                                       "weapon_rarity", "concealable_mace"}) {
+    for (const std::string_view key : {"random_loadout", "pickup_notice", "npc_item_labels", "grant_coin",
+                                       "supplier_steer", "crate_items", "crate_guns", "weapon_rarity",
+                                       "concealable_mace"}) {
         CAPTURE(key);
         CHECK(sectionOf(key) == fr::SettingSection::WeaponsGear);
     }
@@ -265,6 +265,11 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(groupOf("showdown_prestige_exclude") == fr::SettingGroup::Prestige);
     CHECK(index("showdown_prestige_shuffle") == index("prestige_exclude") + 1);
     CHECK(index("showdown_prestige_shuffle") + 1 == index("showdown_prestige_exclude"));
+
+    // The showdown camera's suspect marks get a Showdowns group of their own, right after Prestige objectives.
+    CHECK(groupOf("suspect_look_marks") == fr::SettingGroup::Showdowns);
+    CHECK(sectionOf("suspect_look_marks") == fr::SettingSection::ObjectivesMoney);
+    CHECK(index("suspect_look_marks") == index("arrange_meeting_fix") + 1);
 
     CHECK(groupOf("fishing_script") == fr::SettingGroup::Safehouse);
 
@@ -542,7 +547,7 @@ TEST_CASE("settings table: the loadout's objective items switch") {
 TEST_CASE("settings table: the pickup notice switch") {
     const fr::SettingInfo* info = fr::FindSetting("pickup_notice");
     REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Helpers);
+    CHECK(info->group == fr::SettingGroup::Loadout);
     CHECK(info->type == fr::SettingType::Bool);
     // Its own switch: it works with the random loadout off too.
     CHECK(info->parent.empty());
@@ -551,13 +556,13 @@ TEST_CASE("settings table: the pickup notice switch") {
 TEST_CASE("settings table: the NPC item labels, their range and the keys switch") {
     const fr::SettingInfo* info = fr::FindSetting("npc_item_labels");
     REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Helpers);
+    CHECK(info->group == fr::SettingGroup::Loadout);
     CHECK(info->type == fr::SettingType::Bool);
     CHECK(info->parent.empty());
 
     const fr::SettingInfo* range = fr::FindSetting("npc_item_labels_range");
     REQUIRE(range != nullptr);
-    CHECK(range->group == fr::SettingGroup::Helpers);
+    CHECK(range->group == fr::SettingGroup::Loadout);
     CHECK(range->type == fr::SettingType::Number);
     CHECK(range->step == fr::kNpcLabelRangeStep);
     CHECK(range->min == fr::kNpcLabelRangeMin);
@@ -589,7 +594,7 @@ TEST_CASE("settings table: the NPC item labels, their range and the keys switch"
 
     const fr::SettingInfo* keys = fr::FindSetting("npc_item_labels_keys");
     REQUIRE(keys != nullptr);
-    CHECK(keys->group == fr::SettingGroup::Helpers);
+    CHECK(keys->group == fr::SettingGroup::Loadout);
     CHECK(keys->type == fr::SettingType::Bool);
     CHECK(keys->parent == "npc_item_labels");
 }

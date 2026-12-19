@@ -124,24 +124,18 @@ const std::array kTable = {
         "Collector's Lockpick. It skips this if you packed a lockpick. Off: you get a lockpick only if the random "
         "fill picks one.",
         T::Bool, "true", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutLockpickFirst)},
-
-    // --- Weapons & gear: On-screen helpers ------------------------------------------------------------------------
-    SettingInfo {"npc_item_labels", G::Helpers, "Label NPCs' new items",
+    SettingInfo {"npc_item_labels", G::Loadout, "Label NPCs' new items",
         "In a Freelancer mission, a short label over the head of each NPC within range names the weapons and tools "
         "they carry that could go on your gear wall or into your Freelancer tools but that you don't own yet, by the "
         "names the game shows for them. Items you own, carry, or can't keep show nothing.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.npcItemLabels)},
-    SettingInfo {"npc_item_labels_range", G::Helpers, "Label range",
+    SettingInfo {"npc_item_labels_range", G::Loadout, "Label range",
         "How far from 47 an NPC can be and still get a label, in steps of 5 m.", T::Number, "20", 5, 50, 5, false, {},
         "npc_item_labels", {}, "m", FR_GET(c.npcItemLabelsRange)},
-    SettingInfo {"npc_item_labels_keys", G::Helpers, "Also label keys",
+    SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
         T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
-    SettingInfo {"suspect_look_marks", G::Helpers, "Mark suspects' looks in the camera",
-        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in the "
-        "camera's center circle has that look, or an X if not.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
-    SettingInfo {"pickup_notice", G::Helpers, "Show notification when picking up an unowned weapon or tool",
+    SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
         "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
         "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
         "\"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows it the "
@@ -904,6 +898,12 @@ const std::array kTable = {
         "escaping.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.arrangeMeetingFix)},
 
+    // --- Objectives & money: Showdowns ---------------------------------------------------------------------------
+    SettingInfo {"suspect_look_marks", G::Showdowns, "Mark suspects' looks in the camera",
+        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in the "
+        "camera's center circle has that look, or an X if not.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
+
     // --- Objectives & money: Payouts ------------------------------------------------------------------------------
     SettingInfo {"payouts", G::Money, "Random objective payouts",
         "Each objective's payout gets its own random multiplier, the same on the board, in the mission and at the "
@@ -1148,7 +1148,6 @@ std::string_view SettingGroupName(SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return "General";
         case SettingGroup::Loadout: return "Loadout";
-        case SettingGroup::Helpers: return "On-screen helpers";
         case SettingGroup::FreeItems: return "Free items";
         case SettingGroup::Supplier: return "Supplier";
         case SettingGroup::Crates: return "Supply crates";
@@ -1165,6 +1164,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Backup: return "Backup guards";
         case SettingGroup::ClientReqs: return "Common objectives";
         case SettingGroup::Prestige: return "Prestige objectives";
+        case SettingGroup::Showdowns: return "Showdowns";
         case SettingGroup::Money: return "Payouts";
         case SettingGroup::Loot: return "Loot money";
         case SettingGroup::Safehouse: return "Coin and fishing";
@@ -1203,7 +1203,6 @@ SettingSection SettingSectionOf(SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return SettingSection::General;
         case SettingGroup::Loadout:
-        case SettingGroup::Helpers:
         case SettingGroup::FreeItems:
         case SettingGroup::Supplier:
         case SettingGroup::Crates:
@@ -1220,6 +1219,7 @@ SettingSection SettingSectionOf(SettingGroup group) {
         case SettingGroup::Backup: return SettingSection::Guards;
         case SettingGroup::ClientReqs:
         case SettingGroup::Prestige:
+        case SettingGroup::Showdowns:
         case SettingGroup::Money:
         case SettingGroup::Loot: return SettingSection::ObjectivesMoney;
         case SettingGroup::Safehouse: return SettingSection::Safehouse;
