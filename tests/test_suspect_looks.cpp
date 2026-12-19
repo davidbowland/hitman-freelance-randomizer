@@ -560,11 +560,15 @@ TEST_CASE("points behind the camera, and bad inputs, project to none") {
 }
 
 TEST_CASE("the reticle is 0.073 of the width around the center") {
-    CHECK(fr::looks::InReticle({960.0f, 540.0f}, 1920.0f, 1080.0f));
-    CHECK(fr::looks::InReticle({960.0f + 130.0f, 540.0f}, 1920.0f, 1080.0f)); // 140 px is the edge
-    CHECK_FALSE(fr::looks::InReticle({960.0f + 150.0f, 540.0f}, 1920.0f, 1080.0f));
-    CHECK(fr::looks::InReticle({640.0f, 400.0f - 90.0f}, 1280.0f, 800.0f));               // 93 px is the edge
-    CHECK_FALSE(fr::looks::InReticle({640.0f + 70.0f, 400.0f + 70.0f}, 1280.0f, 800.0f)); // 99 px away
+    // A head with no reach: only its point counts.
+    const auto point = [](float x, float y, float w, float h) {
+        return fr::looks::HeadInReticle({{x, y}, 0.0f}, w, h);
+    };
+    CHECK(point(960.0f, 540.0f, 1920.0f, 1080.0f));
+    CHECK(point(960.0f + 130.0f, 540.0f, 1920.0f, 1080.0f)); // 140 px is the edge
+    CHECK_FALSE(point(960.0f + 150.0f, 540.0f, 1920.0f, 1080.0f));
+    CHECK(point(640.0f, 400.0f - 90.0f, 1280.0f, 800.0f));               // 93 px is the edge
+    CHECK_FALSE(point(640.0f + 70.0f, 400.0f + 70.0f, 1280.0f, 800.0f)); // 99 px away
 }
 
 TEST_CASE("zoomed in on a suspect's face, the head counts though its guessed point is outside the circle") {
@@ -572,7 +576,7 @@ TEST_CASE("zoomed in on a suspect's face, the head counts though its guessed poi
     const fr::looks::Vec3 head = fr::looks::HeadOf({10.0f, 0.0f, 0.0f});
     const auto face = fr::looks::ProjectHead(LookingAlongX({0.0f, 0.0f, 1.5f}), 5.0f, 1920.0f, 1080.0f, head);
     REQUIRE(face);
-    CHECK_FALSE(fr::looks::InReticle(face->point, 1920.0f, 1080.0f)); // the point alone: about 247 px up
+    CHECK_FALSE(fr::looks::HeadInReticle({face->point, 0.0f}, 1920.0f, 1080.0f)); // the point alone: about 247 px up
     CHECK(fr::looks::HeadInReticle(*face, 1920.0f, 1080.0f));
 
     // Aimed at the stomach (1 m) at the same zoom, the head is well clear of the circle.

@@ -14,17 +14,16 @@
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
 //   every few real seconds while one may be missing; each one's repository id read at the scan); their looks (one
-//   keyword -> holders read, the look ids only, until every suspect's looks are known, retried as
+//   keyword -> holders read, the look and target ids only, until every suspect's looks are known, retried as
 //   fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and given up
-//   on after kMaxLooksReads reads that do not); the leader
-//   (fr::looks::LeaderOf) and the clue list; then for each standing suspect (fr::looks::Standing: alive and not
-//   named by this scene's Kill or Pacify events) within 80 m whose head touches the camera's reticle
-//   (fr::looks::HeadOf, fr::looks::ProjectHead with the camera's matrix, its GetFovYDeg and the viewport size Draw
-//   last published, fr::looks::HeadInReticle; the rest of the body counts for nothing), a ray from the camera to the
-//   head, debounced by fr::looks::SightGate. The suspect in view is the one visible suspect whose head touches
-//   the reticle (fr::looks::SoleInReticle; with two or more, none, so no marks); its marks go to the render thread
-//   under m_CacheMutex. So does an on-screen standing suspect's head, marks or not, for the
-//   projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
+//   on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; then for each
+//   standing suspect (fr::looks::Standing: alive and not named by this scene's Kill or Pacify events) within 80 m
+//   whose head touches the camera's reticle (fr::looks::HeadOf, fr::looks::ProjectHead with the camera's matrix, its
+//   GetFovYDeg and the viewport size Draw last published, fr::looks::HeadInReticle; the rest of the body counts for
+//   nothing), a ray from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the one
+//   visible suspect whose head touches the reticle (fr::looks::SoleInReticle; with two or more, none, so no marks);
+//   its marks go to the render thread under m_CacheMutex. So does an on-screen standing suspect's head, marks or not,
+//   for the projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Any thread (OnEventSent, while a showdown is played): Kill and Pacify events' repository ids, taken in at the next

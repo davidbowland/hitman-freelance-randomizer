@@ -39,7 +39,7 @@ constexpr LookWord kLookWords[] {
     {"HAIR_BALD", Look::Bald},
 };
 
-// The game's clue rows, measured (design.md): fractions of the viewport.
+// The game's clue rows, measured on screenshots: fractions of the viewport.
 constexpr float kRowsCenterY = 0.496f;  // of h: the middle of the rows
 constexpr float kRowPitch = 0.0515f;    // of w: one row to the next
 constexpr float kMarkX = 0.856f;        // of w: just past the bars' end at 0.841 w
@@ -57,8 +57,7 @@ constexpr float kFallbackSlotMax = 0.3f; // of h: so wide screens do not spread 
 
 constexpr float kReticleRadius = 0.073f; // of w
 
-// A mark's look (design.md): a dark outline 1.5 px wide at 1080 lines (never thinner), white strokes a third of the
-// radius wide.
+// A mark's look: a dark outline 1.5 px wide at 1080 lines (never thinner), white strokes a third of the radius wide.
 constexpr float kOutlineAt1080 = 1.5f;
 constexpr float kStrokeOfRadius = 0.32f;
 
@@ -404,10 +403,6 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
         return std::nullopt;
 
     return s_Head->point;
-}
-
-bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height) {
-    return FromCenter(p_Point, p_Width, p_Height) <= kReticleRadius * p_Width;
 }
 
 Vec3 HeadOf(const Vec3& p_Origin) {

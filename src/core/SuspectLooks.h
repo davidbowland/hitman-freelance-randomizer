@@ -75,10 +75,7 @@ class LookSet {
 public:
     void Add(Look p_Look) { m_Bits = static_cast<uint16_t>(m_Bits | Bit(p_Look)); }
     bool Has(Look p_Look) const { return (m_Bits & Bit(p_Look)) != 0; }
-    bool Empty() const { return m_Bits == 0; }
     std::vector<Look> List() const;
-
-    bool operator==(const LookSet&) const = default;
 
 private:
     static constexpr uint16_t Bit(Look p_Look) { return static_cast<uint16_t>(1u << static_cast<unsigned>(p_Look)); }
@@ -271,9 +268,6 @@ struct CameraMatrix {
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                    const Vec3& p_World);
 
-// Inside the game's camera reticle: within 0.073 w of the screen center (measured on the 1080p and Deck screenshots).
-bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height);
-
 // A suspect's head, with no bone position to read: a point kHeadHeightMeters above the actor's origin (its feet),
 // about where a standing adult's head is. A guess, so the head is the ball kHeadReachMeters around that point.
 inline constexpr float kHeadHeightMeters = 1.7f;
@@ -292,7 +286,8 @@ struct ScreenHead {
 std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                       const Vec3& p_Head);
 
-// Whether a head touches the reticle: some of its ball is inside the reticle's circle, the head's point need not be.
+// Whether a head touches the game's camera reticle, a circle 0.073 w around the screen center (measured on the 1080p
+// and Deck screenshots): some of its ball is inside the circle, the head's point need not be.
 bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height);
 
 // Whether a suspect may get marks: alive, and not named by a Kill or Pacify event this scene (p_Downed: those

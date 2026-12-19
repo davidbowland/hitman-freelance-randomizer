@@ -49,7 +49,7 @@ constexpr size_t kMaxSuspects = 12;
 constexpr double kNameReadGap = 5.0; // s between keyword name reads while the look keywords are missing
 constexpr size_t kMaxNameReads = 6;  // such reads per scene
 
-// design.md: green and red fills, white strokes, a dark outline; the fallback's text on black at 60%.
+// Green and red fills, white strokes, a dark outline; the fallback's text on black at 60%.
 const ImU32 kHasFill = IM_COL32(47, 158, 91, 255);
 const ImU32 kLacksFill = IM_COL32(198, 40, 40, 255);
 const ImU32 kOutline = IM_COL32(0, 0, 0, 179);
@@ -242,7 +242,7 @@ void DrawMark(ImDrawList* p_Draw, bool p_Has, const fr::looks::ScreenPoint& p_Ce
 // --- Entry points ---
 
 void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
-    // A load begins: a restart may come without a scene clear (R-2).
+    // A load begins: a restart may come without a scene clear.
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
         Forget();
 
@@ -848,8 +848,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
               s_Tally.Capped() ? ", cut short" : "", s_Counts);
     }
 
-    // A read cut short (the node cap, an implausible map) could miss a look, and so mark it wrong: none of it is kept
-    // (AC-006).
+    // A read cut short (the node cap, an implausible map) could miss a look, and so mark it wrong: none of it is kept.
     if (s_Tally.Capped()) {
         if (m_Scene.faults.insert("holders cut short").second)
             LogTo(fr::LogTopic::Loadout, "suspect marks: the keyword -> holders read was cut short; looks not kept");
@@ -942,9 +941,9 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
 }
 
 // One closest-hit ray from the camera to a suspect's head: clear when it hits nothing or the suspect. Every option
-// keeps the values the earlier showdown probe runs measured with (ray filter 0, static and dynamic colliders, no details). A fault
-// turns rays off for the session; the output it half wrote is leaked, not destroyed (its destructor would release
-// whatever is in it).
+// keeps the values the earlier showdown probe runs measured with (ray filter 0, static and dynamic colliders, no
+// details). A fault turns rays off for the session; the output it half wrote is leaked, not destroyed (its destructor
+// would release whatever is in it).
 bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target) {
     if (m_RaysOff)
         return false;
