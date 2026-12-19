@@ -2,6 +2,7 @@
 
 #include "BlendStart.h"
 #include "BrickMemory.h"
+#include "BugReport.h"
 #include "ClientReqShuffle.h"
 #include "CoinSpawn.h"
 #include "Config.h"
@@ -58,6 +59,7 @@
 #include <Glacier/ZResource.h>
 #include <Glacier/ZScene.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -405,11 +407,68 @@ private:
     // is checked again at once unless a download, a restart prompt or a "rename the DLL back" error is showing.
     void ApplyUpdateChannel(fr::UpdateChannel p_Channel);
     static std::string ReleaseUrl(const fr::Version& p_Version);
-    static void OpenUrl(const std::string& p_Url);
+    // Opens p_Url (ASCII) in the browser; a failure is logged as "<p_Tag>: couldn't open <p_What> (error N)", never
+    // with p_Url itself (the bug form's link carries the player's description).
+    static void OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url);
     // Render thread: picks the first safehouse visit's notice, draws it, and draws the window's update box.
     void CheckUpdateNotice();
     void DrawUpdateNotice();
     void DrawUpdateSection();
+
+    // The bug report (BugReportGlue.cpp does the work, BugReportUi.cpp draws the Report a bug tab; BugReport.h has
+    // the rest).
+    // Both logs' text, read at once. Held only while a read is summarized or a zip's entries are made: fr::Parse's
+    // views point into it, so it is not moved once parsed.
+    struct ReportLogText {
+        std::string current;
+        std::optional<std::string> previous;
+        bool currentRead = false; // this launch's log was read (else current is empty)
+    };
+    // The local time, and local time minus UTC in minutes.
+    struct ReportClock {
+        fr::LocalTime time {};
+        int utcOffsetMinutes = 0;
+    };
+    // What Create takes from the tab and the game, copied on the render thread at the tap: the worker reads nothing
+    // live.
+    struct ReportInputs {
+        std::string description;
+        fr::ReportRange range = fr::ReportRange::Last10Min;
+        ReportClock now;
+        std::string scene; // OverlaySnapshot::scene
+        bool freelancerMission = false;
+        std::map<std::string, std::string, std::less<>> settings; // the ini's text per Settings tab key
+        std::string usernameLeaf;                                 // %USERNAME%
+    };
+    // One "When it happened" choice as the tab shows it.
+    struct ReportRow {
+        fr::RangeAvailability availability;
+        std::string span;
+    };
+    static ReportClock ReportNow();
+    // The ini's text per fr::SettingsTable() key (a missing key: its default), under m_SettingsMutex.
+    std::map<std::string, std::string> SettingsValues();
+    // Render thread: the inputs as they are now.
+    ReportInputs SnapshotReportInputs(const OverlaySnapshot& p_Snapshot);
+    // Render thread: makes the zip on m_ReportThread, unless one is being made (false). p_Now: ImGui time.
+    bool StartBundle(ReportInputs p_Inputs, double p_Now);
+    void RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop);
+    // This launch's log, read to its last complete line while the mod still writes it, and the one before, whole
+    // (fr::ChooseLogNames) (any thread). p_Logs is filled in place, so its text never moves.
+    static void ReadReportLogs(ReportLogText& p_Logs);
+    // Render thread: reads the logs on m_ReportScanThread and keeps their summary in m_ReportSummary for the tab's
+    // choices, unless a read or a zip is under way, or the thread can't start (false).
+    bool StartReportScan();
+    // The destructor, first: stops the zip and the read and waits for them.
+    void StopBugReport();
+    // Explorer with the zip selected (p_Path: UTF-8).
+    static void OpenReportFolder(const std::string& p_Path);
+    // Render thread: the Report a bug tab (its body inside Contained, so a throw doesn't reach the overlay).
+    void DrawReportTab(const OverlaySnapshot& p_Snapshot);
+    void DrawReportBody(const OverlaySnapshot& p_Snapshot);
+    void DrawReportRanges(bool p_Busy);
+    void DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
+                          const OverlaySnapshot& p_Snapshot);
 
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
@@ -542,10 +601,13 @@ private:
     std::mutex m_SnapshotMutex;
     OverlaySnapshot m_Snapshot;
 
-    bool m_ShowWindow = false;  // render thread only
-    bool m_SettingsTab = false; // render thread only: the Settings tab is shown, not Status
-    bool m_ExtremeFirst = true; // render thread only: sort the dial rows wildest first
-    TouchScroll m_Window;       // render thread only: the overlay window (drag to scroll)
+    // The overlay's tabs.
+    enum class OverlayPane : uint8_t { Status, Settings, Report };
+
+    bool m_ShowWindow = false;                // render thread only
+    OverlayPane m_Pane = OverlayPane::Status; // render thread only: the tab shown
+    bool m_ExtremeFirst = true;               // render thread only: sort the dial rows wildest first
+    TouchScroll m_Window;                     // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};
     fr::Debounce m_ExtremeFirstDebounce {fr::kTapDebounceSeconds};
@@ -585,7 +647,30 @@ private:
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
 
-    // Last, so it is joined (~FreelancerRandomizer stops it first) before the members it uses are destroyed.
+    // The bug report. The mission markers (fr::MissionStartLine and MissionEndLine) written this session, so the tab
+    // reads the logs again when one is added (game thread writes, render thread reads).
+    std::atomic<uint64_t> m_MissionMarkers = 0;
+    bool m_MissionMarkerOpen = false; // game thread: a start marker was written and its end marker not yet
+    // Written by the report threads, read by the overlay.
+    std::mutex m_ReportMutex;
+    fr::BundleState m_Bundle;    // the Create button's state; the result stays until the next Create
+    std::string m_ReportFormUrl; // the created file's GitHub bug form link
+    std::shared_ptr<const fr::ReportLogSummary> m_ReportSummary; // the newest read of the logs, without their text
+    std::atomic<bool> m_ReportBusy = false;                      // m_ReportThread is making a zip
+    std::atomic<bool> m_ReportScanBusy = false;                  // m_ReportScanThread is reading the logs
+    // Render thread only: the tab's fields, its choices as last shown, and its buttons.
+    std::string m_ReportDescription;
+    fr::ReportRange m_ReportRange = fr::ReportRange::Last10Min;
+    bool m_ReportRangePicked = false; // the player picked a range (until then it follows fr::DefaultRange)
+    std::shared_ptr<const fr::ReportLogSummary> m_ReportRowsSummary; // the read m_ReportRows were made from
+    std::array<ReportRow, std::size(fr::kReportRanges)> m_ReportRows {};
+    double m_ReportRowsAt = -1.0;                // ImGui time m_ReportRows were made ("now" moves on once a second)
+    std::optional<uint64_t> m_ReportScanMarkers; // m_MissionMarkers when the tab last started a read of the logs
+    fr::Debounce m_ReportDebounce {fr::kTapDebounceSeconds};
+
+    // Last, so they are joined (~FreelancerRandomizer stops them first) before the members they use are destroyed.
+    std::jthread m_ReportScanThread;
+    std::jthread m_ReportThread;
     std::jthread m_UpdateThread;
 };
 

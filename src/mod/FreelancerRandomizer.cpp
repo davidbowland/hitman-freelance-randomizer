@@ -386,7 +386,8 @@ void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
 } // namespace
 
 FreelancerRandomizer::~FreelancerRandomizer() {
-    // First: the updater's thread uses the members below.
+    // First: the bug report's and the updater's threads use the members below.
+    StopBugReport();
     StopUpdates();
     load_fault::Uninstall();
 
@@ -910,7 +911,7 @@ void FreelancerRandomizer::EnsureDetours() {
     }
 }
 
-void FreelancerRandomizer::PublishSettings() {
+std::map<std::string, std::string> FreelancerRandomizer::SettingsValues() {
     std::lock_guard s_Lock(m_SettingsMutex);
     std::map<std::string, std::string> s_Values;
 
@@ -920,7 +921,12 @@ void FreelancerRandomizer::PublishSettings() {
                                                 : std::string(s_Info.def);
     }
 
-    m_SettingsMenu.Loaded(std::move(s_Values));
+    return s_Values;
+}
+
+void FreelancerRandomizer::PublishSettings() {
+    std::lock_guard s_Lock(m_SettingsMutex);
+    m_SettingsMenu.Loaded(SettingsValues());
 }
 
 fr::UpdateChannel FreelancerRandomizer::LoadUpdateChannel() {
@@ -2222,11 +2228,23 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
         // replaced since, so it says nothing about the rarities' campaign.
         const bool s_Restart = m_FirstSeeds.Find(m_Scene).has_value();
 
-        // pro.repo is resident and the globaldata difficulty
-        // entities are built from it later in this load, so it is written now,
-        // before the original LoadScene runs.
-        if (m_IsMission)
+        // The bug report's mission markers (always written, whatever log_missions says): a new load ends the
+        // mission before it, and a Freelancer mission starts one.
+        if (m_MissionMarkerOpen) {
+            m_MissionMarkerOpen = false;
+            Log("{}", fr::MissionEndLine());
+            m_MissionMarkers.fetch_add(1);
+        }
+
+        if (m_IsMission) {
+            m_MissionMarkerOpen = true;
+            Log("{}", fr::MissionStartLine(m_Scene));
+            m_MissionMarkers.fetch_add(1);
+            // pro.repo is resident and the globaldata difficulty
+            // entities are built from it later in this load, so it is written now,
+            // before the original LoadScene runs.
             EarlyApply("LoadScene");
+        }
 
         // pro.repo too, before the scene is built: the picked campaign's
         // rarities in every Freelancer scene, vanilla elsewhere. A mission
@@ -2326,6 +2344,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
             });
 
             if (s_IsMission) {
+                // A restart is a new run of the mission: the bug report's This mission starts here (the scene's
+                // clear ended the run before it).
+                if (!m_MissionMarkerOpen) {
+                    m_MissionMarkerOpen = true;
+                    Log("{}", fr::MissionStartLine(m_Scene));
+                    m_MissionMarkers.fetch_add(1);
+                }
+
                 m_LoadPending = true;
                 EarlyApply("restart (eLoading_AssetsLoaded)");
             }
@@ -2500,6 +2526,15 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
         const std::string s_Scene =
             th ? SceneLabelOf(th->m_SceneInitParameters.m_SceneResource.ToStringView()) : "<no scene context>";
         LogTo(fr::LogTopic::Missions, "clear scene {} (fully unload: {})", s_Scene, bFullyUnloadScene);
+
+        // The bug report's end marker (always written) for the mission whose start marker is open; not at a clear
+        // during a pending load, which clears the scene before the one that marker started.
+        if (m_MissionMarkerOpen && !m_LoadPending) {
+            m_MissionMarkerOpen = false;
+            Log("{}", fr::MissionEndLine());
+            m_MissionMarkers.fetch_add(1);
+        }
+
         m_Merces.OnSceneClear();
         m_Variants.OnSceneClear();
         m_BlendStart.OnSceneClear();
@@ -3588,17 +3623,25 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
         DrawUpdateSection();
 
         // Touch-safe tabs (see OverlayTab).
-        if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", !m_SettingsTab))
-            m_SettingsTab = false;
+        if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
+            m_Pane = OverlayPane::Status;
 
         ImGui::SameLine();
 
-        if (OverlayTab(ICON_MD_SETTINGS " Settings", m_SettingsTab))
-            m_SettingsTab = true;
+        if (OverlayTab(ICON_MD_SETTINGS " Settings", m_Pane == OverlayPane::Settings))
+            m_Pane = OverlayPane::Settings;
+
+        ImGui::SameLine();
+
+        if (OverlayTab(ICON_MD_BUG_REPORT " Report a bug", m_Pane == OverlayPane::Report))
+            m_Pane = OverlayPane::Report;
 
         ImGui::Separator();
 
-        if (!m_SettingsTab) {
+        if (m_Pane == OverlayPane::Report) {
+            DrawReportTab(s_Snapshot);
+        }
+        else if (m_Pane == OverlayPane::Status) {
             WrappedTextAvail("This mod is fan-made and not affiliated with or endorsed by IO Interactive. By using "
                              "it, you agree that you are doing so of your own free will and at your own risk.");
             ImGui::Separator();
