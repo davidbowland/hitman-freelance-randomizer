@@ -369,12 +369,12 @@ AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
     return m_Verdict;
 }
 
-std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                   const Vec3& p_World) {
+std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                      const Vec3& p_Head) {
     if (!(p_Width > 0.0f) || !(p_Height > 0.0f) || !(p_FovYDeg > 0.0f) || !(p_FovYDeg < 180.0f))
         return std::nullopt;
 
-    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_World);
+    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_Head);
 
     if (!s_Local)
         return std::nullopt;
@@ -384,26 +384,46 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
     if (!(s_View.forward > kNearMeters))
         return std::nullopt;
 
+    // Pixels per meter at the point's depth: the same across and up, as the aspect cancels.
     const float s_TanHalf = std::tan(p_FovYDeg * std::numbers::pi_v<float> / 360.0f);
-    const float s_NdcY = s_View.up / (s_View.forward * s_TanHalf);
-    const float s_NdcX = s_View.right / (s_View.forward * s_TanHalf * (p_Width / p_Height));
-    const ScreenPoint s_Point {(1.0f + s_NdcX) * 0.5f * p_Width, (1.0f - s_NdcY) * 0.5f * p_Height};
+    const float s_PerMeter = 0.5f * p_Height / (s_View.forward * s_TanHalf);
+    const ScreenPoint s_Point {0.5f * p_Width + s_View.right * s_PerMeter, 0.5f * p_Height - s_View.up * s_PerMeter};
+    const float s_Reach = kHeadReachMeters * s_PerMeter;
 
-    if (!std::isfinite(s_Point.x) || !std::isfinite(s_Point.y))
+    if (!std::isfinite(s_Point.x) || !std::isfinite(s_Point.y) || !std::isfinite(s_Reach))
         return std::nullopt;
 
-    return s_Point;
+    return ScreenHead {s_Point, s_Reach};
+}
+
+std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                   const Vec3& p_World) {
+    const std::optional<ScreenHead> s_Head = ProjectHead(p_Camera, p_FovYDeg, p_Width, p_Height, p_World);
+
+    if (!s_Head)
+        return std::nullopt;
+
+    return s_Head->point;
 }
 
 bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height) {
     return FromCenter(p_Point, p_Width, p_Height) <= kReticleRadius * p_Width;
 }
 
+Vec3 HeadOf(const Vec3& p_Origin) {
+    return {p_Origin.x, p_Origin.y, p_Origin.z + kHeadHeightMeters};
+}
+
+bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
+    const float s_Reach = p_Head.reach > 0.0f ? p_Head.reach : 0.0f;
+    return FromCenter(p_Head.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
+}
+
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height) {
     std::optional<size_t> s_Sole;
 
     for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!s_Suspect.visible || !InReticle({s_Suspect.x, s_Suspect.y}, p_Width, p_Height))
+        if (!s_Suspect.visible || !HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height))
             continue;
 
         if (s_Sole)

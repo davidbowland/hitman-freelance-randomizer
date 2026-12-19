@@ -44,7 +44,6 @@ namespace {
 using fr::looks::Look;
 
 constexpr std::string_view kTag = "suspect marks";
-constexpr float kHeadHeight = 1.7f;                      // m above the actor's origin
 constexpr uint64_t kPhotoModeId = 0x6c7e3b1d473caa51ull; // IsPhotoModeActive, in the evergreen_setup brick
 constexpr size_t kMaxSuspects = 12;
 constexpr double kNameReadGap = 5.0; // s between keyword name reads while the look keywords are missing
@@ -457,18 +456,24 @@ void SuspectLookMarks::Poll(double p_Now) {
         if (!s_At.at)
             continue;
 
-        const fr::looks::Vec3 s_Head {s_At.at->x, s_At.at->y, s_At.at->z + kHeadHeight};
-        const std::optional<fr::looks::ScreenPoint> s_Point =
-            fr::looks::Project(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Head);
+        // Only the head decides: its point and ball against the reticle, and a ray to that point. The rest of the
+        // body may be off screen or hidden.
+        const fr::looks::Vec3 s_Head = fr::looks::HeadOf({s_At.at->x, s_At.at->y, s_At.at->z});
+        const std::optional<fr::looks::ScreenHead> s_Screen =
+            fr::looks::ProjectHead(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Head);
 
-        if (!s_Point || !fr::looks::OnScreen(*s_Point, s_Width, s_Height))
+        if (!s_Screen)
             continue;
 
-        s_OnScreenHeads.push_back(s_Head);
-        s_OnScreenPoints.push_back(*s_Point);
+        if (fr::looks::OnScreen(s_Screen->point, s_Width, s_Height)) {
+            s_OnScreenHeads.push_back(s_Head);
+            s_OnScreenPoints.push_back(s_Screen->point);
+        }
+
         const float s_Meters = Distance(s_From, s_Head);
 
-        if (s_NoClues || s_Meters > fr::looks::kSightRangeMeters || !fr::looks::InReticle(*s_Point, s_Width, s_Height))
+        if (s_NoClues || s_Meters > fr::looks::kSightRangeMeters ||
+            !fr::looks::HeadInReticle(*s_Screen, s_Width, s_Height))
             continue;
 
         const bool s_Clear = RayClear(s_From, s_Head, s_Suspect.entity);
@@ -479,7 +484,7 @@ void SuspectLookMarks::Poll(double p_Now) {
         }
 
         const bool s_Shown = s_Suspect.sight.Update(p_Now, s_Clear, s_Meters);
-        s_InReticle.push_back({i, s_Point->x, s_Point->y, s_Shown});
+        s_InReticle.push_back({i, s_Screen->point.x, s_Screen->point.y, s_Shown, s_Screen->reach});
     }
 
     if (const std::optional<size_t> s_Axis = fr::looks::PickAxisSample(s_OnScreenPoints, s_Width, s_Height))
@@ -530,9 +535,9 @@ void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_Posit
         Fault("reading the camera's position", p_PositionFault);
 }
 
-// Between polls, while marks are shown: whether the shown suspect's head still projects on screen and into the
-// reticle, so a fast pan cannot leave one suspect's marks over another until the next poll. No ray: those stay at the
-// poll's rate.
+// Between polls, while marks are shown: whether the shown suspect's head still touches the reticle (the same test as
+// the poll's), so a fast pan cannot leave one suspect's marks over another until the next poll. No ray: those stay at
+// the poll's rate.
 bool SuspectLookMarks::ShownStillInReticle() {
     if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
         return false;
@@ -557,10 +562,9 @@ bool SuspectLookMarks::ShownStillInReticle() {
     if (!s_At.at)
         return false;
 
-    const std::optional<fr::looks::ScreenPoint> s_Point = fr::looks::Project(
-        *s_Camera.matrix, s_Camera.fov, s_Width, s_Height, {s_At.at->x, s_At.at->y, s_At.at->z + kHeadHeight});
-    return s_Point && fr::looks::OnScreen(*s_Point, s_Width, s_Height) &&
-           fr::looks::InReticle(*s_Point, s_Width, s_Height);
+    const std::optional<fr::looks::ScreenHead> s_Screen = fr::looks::ProjectHead(
+        *s_Camera.matrix, s_Camera.fov, s_Width, s_Height, fr::looks::HeadOf({s_At.at->x, s_At.at->y, s_At.at->z}));
+    return s_Screen && fr::looks::HeadInReticle(*s_Screen, s_Width, s_Height);
 }
 
 void SuspectLookMarks::FindPhoto() {

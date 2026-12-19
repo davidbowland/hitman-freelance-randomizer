@@ -567,6 +567,45 @@ TEST_CASE("the reticle is 0.073 of the width around the center") {
     CHECK_FALSE(fr::looks::InReticle({640.0f + 70.0f, 400.0f + 70.0f}, 1280.0f, 800.0f)); // 99 px away
 }
 
+TEST_CASE("zoomed in on a suspect's face, the head counts though its guessed point is outside the circle") {
+    // The suspect stands at (10, 0, 0); the camera at chin height (1.5 m) looks straight at it, zoomed to 5 degrees.
+    const fr::looks::Vec3 head = fr::looks::HeadOf({10.0f, 0.0f, 0.0f});
+    const auto face = fr::looks::ProjectHead(LookingAlongX({0.0f, 0.0f, 1.5f}), 5.0f, 1920.0f, 1080.0f, head);
+    REQUIRE(face);
+    CHECK_FALSE(fr::looks::InReticle(face->point, 1920.0f, 1080.0f)); // the point alone: about 247 px up
+    CHECK(fr::looks::HeadInReticle(*face, 1920.0f, 1080.0f));
+
+    // Aimed at the stomach (1 m) at the same zoom, the head is well clear of the circle.
+    const auto stomach = fr::looks::ProjectHead(LookingAlongX({0.0f, 0.0f, 1.0f}), 5.0f, 1920.0f, 1080.0f, head);
+    REQUIRE(stomach);
+    CHECK_FALSE(fr::looks::HeadInReticle(*stomach, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("a head's reach grows as it nears or the view narrows, around Project's point") {
+    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
+    const fr::looks::Vec3 far {10.0f, -1.0f, 0.5f};
+    const fr::looks::Vec3 near {5.0f, -0.5f, 0.25f}; // the same direction, half as far
+
+    const auto farHead = fr::looks::ProjectHead(camera, 60.0f, 1600.0f, 900.0f, far);
+    const auto farPoint = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, far);
+    REQUIRE(farHead);
+    REQUIRE(farPoint);
+    CHECK(farHead->point.x == doctest::Approx(farPoint->x));
+    CHECK(farHead->point.y == doctest::Approx(farPoint->y));
+    // 0.15 m at 10 m with a 60 degree view on 900 lines: 0.15 x 450 / (10 tan 30).
+    CHECK(farHead->reach == doctest::Approx(11.69f).epsilon(0.01));
+
+    const auto nearHead = fr::looks::ProjectHead(camera, 60.0f, 1600.0f, 900.0f, near);
+    REQUIRE(nearHead);
+    CHECK(nearHead->reach == doctest::Approx(2.0f * farHead->reach));
+
+    const auto zoomedHead = fr::looks::ProjectHead(camera, 20.0f, 1600.0f, 900.0f, far);
+    REQUIRE(zoomedHead);
+    CHECK(zoomedHead->reach > 3.0f * farHead->reach);
+
+    CHECK_FALSE(fr::looks::ProjectHead(camera, 60.0f, 1600.0f, 900.0f, {-5.0f, 0.0f, 0.0f}));
+}
+
 TEST_CASE("StillListed marks the cached entries the live list still has") {
     const std::array<int, 3> cached {4, 8, 15};
     const std::array<int, 4> live {15, 16, 23, 4};
@@ -578,33 +617,52 @@ TEST_CASE("StillListed marks the cached entries the live list still has") {
 // On a 1920 x 1080 screen the reticle's circle reaches 140 px from (960, 540).
 TEST_CASE("SoleInReticle picks the one visible suspect inside the reticle") {
     const std::array<fr::looks::ScreenSuspect, 2> insideAndOutside {{
-        {4, 1300.0f, 540.0f, true}, // visible, but 340 px out
-        {9, 1000.0f, 560.0f, true},
+        {4, 1300.0f, 540.0f, true, 0.0f}, // visible, but 340 px out
+        {9, 1000.0f, 560.0f, true, 0.0f},
     }};
     CHECK(fr::looks::SoleInReticle(insideAndOutside, 1920.0f, 1080.0f) == 9u);
 
     const std::array<fr::looks::ScreenSuspect, 2> oneHidden {{
-        {2, 960.0f, 540.0f, false}, // dead center, but not in plain view
-        {5, 1050.0f, 540.0f, true},
+        {2, 960.0f, 540.0f, false, 0.0f}, // dead center, but not in plain view
+        {5, 1050.0f, 540.0f, true, 0.0f},
     }};
     CHECK(fr::looks::SoleInReticle(oneHidden, 1920.0f, 1080.0f) == 5u);
 }
 
 TEST_CASE("SoleInReticle picks no one when two visible suspects are inside the reticle") {
     const std::array<fr::looks::ScreenSuspect, 2> both {{
-        {1, 965.0f, 540.0f, true}, // all but on the center
-        {6, 1050.0f, 600.0f, true},
+        {1, 965.0f, 540.0f, true, 0.0f}, // all but on the center
+        {6, 1050.0f, 600.0f, true, 0.0f},
     }};
     CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("SoleInReticle picks no one when no visible suspect is inside the reticle") {
-    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, 960.0f, 540.0f, false}, {1, 970.0f, 540.0f, false}}};
+    const std::array<fr::looks::ScreenSuspect, 2> hidden {{
+        {0, 960.0f, 540.0f, false, 0.0f},
+        {1, 970.0f, 540.0f, false, 0.0f},
+    }};
     CHECK_FALSE(fr::looks::SoleInReticle(hidden, 1920.0f, 1080.0f));
     CHECK_FALSE(fr::looks::SoleInReticle({}, 1920.0f, 1080.0f));
 
-    const std::array<fr::looks::ScreenSuspect, 1> outside {{{3, 1200.0f, 540.0f, true}}};
+    const std::array<fr::looks::ScreenSuspect, 1> outside {{{3, 1200.0f, 540.0f, true, 0.0f}}};
     CHECK_FALSE(fr::looks::SoleInReticle(outside, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("SoleInReticle counts a head whose reach touches the reticle") {
+    // 200 px out: outside the 140 px circle as a point, touching it with 80 px of reach.
+    const std::array<fr::looks::ScreenSuspect, 1> reaching {{{3, 1160.0f, 540.0f, true, 80.0f}}};
+    CHECK(fr::looks::SoleInReticle(reaching, 1920.0f, 1080.0f) == 3u);
+
+    const std::array<fr::looks::ScreenSuspect, 1> tooShort {{{3, 1160.0f, 540.0f, true, 40.0f}}};
+    CHECK_FALSE(fr::looks::SoleInReticle(tooShort, 1920.0f, 1080.0f));
+
+    // A centered suspect and a reaching one: two heads in the circle, so no one.
+    const std::array<fr::looks::ScreenSuspect, 2> two {{
+        {1, 960.0f, 540.0f, true, 10.0f},
+        {3, 1160.0f, 540.0f, true, 80.0f},
+    }};
+    CHECK_FALSE(fr::looks::SoleInReticle(two, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {

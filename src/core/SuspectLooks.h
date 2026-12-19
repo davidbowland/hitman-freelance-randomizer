@@ -274,6 +274,27 @@ std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg
 // Inside the game's camera reticle: within 0.073 w of the screen center (measured on the 1080p and Deck screenshots).
 bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height);
 
+// A suspect's head, with no bone position to read: a point kHeadHeightMeters above the actor's origin (its feet),
+// about where a standing adult's head is. A guess, so the head is the ball kHeadReachMeters around that point.
+inline constexpr float kHeadHeightMeters = 1.7f;
+inline constexpr float kHeadReachMeters = 0.15f;
+
+Vec3 HeadOf(const Vec3& p_Origin);
+
+// A head on screen: where its point projects, and how many pixels the head's ball reaches around that point (more
+// the nearer the head and the narrower the view, so zooming in on a head does not shrink what counts as it).
+struct ScreenHead {
+    ScreenPoint point;
+    float reach;
+};
+
+// Project for a head point, with its reach. None as Project gives none.
+std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                      const Vec3& p_Head);
+
+// Whether a head touches the reticle: some of its ball is inside the reticle's circle, the head's point need not be.
+bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height);
+
 // Whether a suspect may get marks: alive, and not named by a Kill or Pacify event this scene (p_Downed: those
 // events' repository ids). A knocked-out suspect keeps its alive bit, so the events are what tell. A suspect whose
 // repository id is unread (p_Repo empty) cannot be told apart from a downed one, so gets none once any event came.
@@ -302,11 +323,12 @@ struct ScreenSuspect {
     float x;
     float y;
     bool visible;
+    float reach = 0.0f; // the head's reach in pixels (ScreenHead::reach)
 };
 
-// The one visible suspect inside the reticle (InReticle on a p_Width x p_Height screen). None when no visible suspect
-// is inside, and none when two or more are: which one the player means is then a guess, and a wrong guess marks the
-// wrong suspect, so no marks beat a guess.
+// The one visible suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen). None when
+// no visible suspect's does, and none when two or more do: which one the player means is then a guess, and a wrong
+// guess marks the wrong suspect, so no marks beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
