@@ -1,6 +1,7 @@
 #pragma once
 
-// random_loadout_bouquets_bags in the game (core/DeliveryCase.h): the Flower
+// random_loadout_bouquet_chance and random_loadout_bag_chance in the game
+// (rolled in core/DeliveryCase.h): the Flower
 // Bouquet's or Small Leather Bag's resource requested at the plan and held
 // until the scene clears, and the evergreen_setup "Briefcase" spawner's key
 // pointed at it for one delivery, then back at the ICA Briefcase. Called

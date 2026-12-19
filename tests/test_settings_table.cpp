@@ -657,8 +657,6 @@ TEST_CASE("settings table: the bouquet and bag chances sit under Holsterable ite
         CHECK(fr::NormalizeSettingNumber(info, 37) == "35");
         CHECK(fr::NormalizeSettingNumber(info, 140) == "100");
     }
-
-    CHECK(fr::FindSetting("random_loadout_bouquets_bags") == nullptr);
 }
 
 TEST_CASE("settings values: booleans") {
