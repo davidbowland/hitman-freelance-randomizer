@@ -287,6 +287,10 @@ const std::array kTable = {
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
+    SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
+        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
+        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
@@ -1026,9 +1030,9 @@ const std::array kTable = {
         "Writes which NPCs become possible targets, which enforcers swap and which weapons guards get to the log "
         "file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logTargets)},
-    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace and sniper rifles",
-        "Writes the shuffled weapon rarities, the holsterable mace and the disguises where sniper rifles were made "
-        "legal to the log file, for troubleshooting.",
+    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace, briefcases and sniper rifles",
+        "Writes the shuffled weapon rarities, the holsterable mace, the briefcases long melee weapons now fit in "
+        "and the disguises where sniper rifles were made legal to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
     SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",
         "Writes how many places each mission has for its safe, which one the game picked and where, and what a map "
