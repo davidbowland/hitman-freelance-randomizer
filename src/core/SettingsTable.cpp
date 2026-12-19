@@ -1052,6 +1052,12 @@ const std::array kTable = {
     // The probes: no log topics but switches of their own, off by default (two change where 47 starts, one labels
     // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
     // keys keep their probe_* names.
+    SettingInfo {"probe_briefcase_bouquet", G::Testing, "Bring your briefcase items in a bouquet",
+        "In each Freelancer mission, the game's ICA Briefcase spawner makes a Flower Bouquet instead, from the level "
+        "load until the random loadout's own delivery or 60 s of play, to check whether a briefcase item you pack "
+        "yourself can come in a bouquet. Writes the spawner's item and every briefcase delivery step to the log "
+        "(\"case probe:\" lines, Log: loadout and free items). Off for normal play.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBriefcaseBouquet)},
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
         "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "

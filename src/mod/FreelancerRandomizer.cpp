@@ -883,7 +883,8 @@ void FreelancerRandomizer::EnsureDetours() {
     const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
-                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants;
+                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants ||
+                            m_Config.probeBriefcaseBouquet;
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
@@ -891,7 +892,7 @@ void FreelancerRandomizer::EnsureDetours() {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-            "arrange_meeting_fix / lockpick_grant / grant_* / variants: SignalInputPin");
+            "arrange_meeting_fix / lockpick_grant / grant_* / variants / probe_briefcase_bouquet: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
@@ -1155,6 +1156,10 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Loadout.ConfigureNpcLabels(s_LabelsOn);
     m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
                           m_Config.probeNpcItemLabelsAll);
+    // Testing tools: "Bring your briefcase items in a bouquet" (the delivery container probe).
+    m_Config.probeBriefcaseBouquet = LoadBool("probe_briefcase_bouquet", false);
+    m_Loadout.ConfigureCaseProbe(m_Config.probeBriefcaseBouquet);
+    Log("config: probe_briefcase_bouquet {}", m_Config.probeBriefcaseBouquet);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "

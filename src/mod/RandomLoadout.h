@@ -209,6 +209,15 @@ public:
     using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;
     void SetNpcKeySightings(KeySightings p_Sightings) { m_KeySightings = std::move(p_Sightings); }
 
+    // probe_briefcase_bouquet (Testing tools; removed once the question is answered): logs the evergreen_setup
+    // "Briefcase" spawner's key, every briefcase path pin (in and out) and every container or packed item an
+    // ItemSpawner spawns, and points that key at the Flower Bouquet from the scene load until the mod's own delivery
+    // (or 60 s of play), to see whether a briefcase item the player packed comes through that spawner too.
+    void ConfigureCaseProbe(bool p_On);
+    // SignalInputPin and SignalOutputPin detours (hot: one relaxed load while off).
+    bool CaseProbePinsOn() const { return m_CaseProbeLive.load(std::memory_order_relaxed); }
+    void OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
     bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
     // True: block this signal (a push or remove of the given id on "Inventory items").
@@ -432,6 +441,16 @@ private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     void FindEntities(ZEntitySceneContext* p_Context, const char* p_Stage);
+    // probe_briefcase_bouquet (ConfigureCaseProbe).
+    bool CaseProbeLine();
+    std::string CaseProbeIdText(const fr::Guid& p_Id) const;
+    std::string CaseProbeKeyText(ZEntityType** p_Spawner) const;
+    std::string CaseProbeItemText(ZEntityType** p_Item) const;
+    void CaseProbePin(const char* p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input);
+    void CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& p_Data);
+    void CaseProbeStep(const char* p_When);
+    void CaseProbeTick(double p_Seconds);
+    void CaseProbeRestore(const char* p_When);
     void DeliveryTick(double p_Seconds);
     bool Deliver();
     void ConfirmScan(bool p_Final);
@@ -611,6 +630,15 @@ private:
     std::optional<fr::Guid> m_HandsItem;  // the delivered item last reported in 47's hands
     std::array<ZEntityType**, kFlowCount> m_FlowEntities {};
     DeliveryCaseSwap m_Case; // the "Briefcase" spawner's key for a bouquet or bag delivery
+    // probe_briefcase_bouquet: its own hold and swap of the same key (the plan's m_Case is left to the mod).
+    bool m_CaseProbeOn = false;
+    DeliveryCaseSwap m_CaseProbe;
+    bool m_CaseProbeDone = false;       // flipped (and maybe restored) or given up, this scene
+    double m_CaseProbePlaying = -1;     // game time since eLoading_ScenePlaying (< 0 before)
+    double m_CaseProbeKeyLog = 0;       // game time since the last key line in play
+    std::string m_CaseProbeStage;       // the last loading stage, for the lines
+    uint32_t m_CaseProbeLines = 0;      // this scene's lines (capped)
+    uint32_t m_CaseProbeOtherSpawns = 0; // ItemSpawned of anything else (counted, not logged)
     // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
     // (false), and its m_bValue's address once located (0: not there; m_SuitcaseValueWhy says why).
     std::optional<bool> m_SuitcasePin;
@@ -711,4 +739,5 @@ private:
     std::atomic<const void*> m_RepoIdType {nullptr};
     std::atomic<bool> m_FlowOn {false};
     std::array<std::atomic<ZEntityType**>, kFlowCount> m_FlowWatch {};
+    std::atomic<bool> m_CaseProbeLive {false}; // probe_briefcase_bouquet in a Freelancer mission
 };

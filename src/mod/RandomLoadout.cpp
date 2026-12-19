@@ -12,6 +12,7 @@
 #include "FreelancerRandomizer.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
+#include "ItemKeys.h" // KeyItem (probe_briefcase_bouquet)
 #include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
@@ -1152,6 +1153,25 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
               "item is ignored");
     m_Job = BriefcaseJob {};
     m_Case.Forget();
+
+    // probe_briefcase_bouquet: the Flower Bouquet's resource requested now, the key flipped once it is in.
+    m_CaseProbe.Forget();
+    m_CaseProbeDone = false;
+    m_CaseProbePlaying = -1;
+    m_CaseProbeKeyLog = 0;
+    m_CaseProbeStage = p_When ? p_When : "scene load";
+    m_CaseProbeLines = 0;
+    m_CaseProbeOtherSpawns = 0;
+    m_CaseProbeLive.store(m_CaseProbeOn && m_Mission, std::memory_order_release);
+
+    if (m_CaseProbeOn && m_Mission) {
+        LogTo(fr::LogTopic::Loadout,
+              "case probe: {}: scene {}: the \"Briefcase\" spawner's key goes to the Flower Bouquet once its resource "
+              "is in, until the mod's own delivery or 60 s of play",
+              m_CaseProbeStage, p_Scene);
+        m_CaseProbe.Hold(fr::DeliveryCase::Bouquet);
+    }
+
     m_Hold = BlendHold {};
     m_GrantListOn.store(false, std::memory_order_release);
     m_Grant = LockpickGrant {};
@@ -1570,6 +1590,13 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     if (p_Context && !m_EntitiesFound)
         FindEntities(p_Context, s_StageName);
 
+    if (m_CaseProbeLive.load(std::memory_order_relaxed)) {
+        m_CaseProbeStage = s_StageName;
+        if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_CaseProbePlaying < 0)
+            m_CaseProbePlaying = 0;
+        CaseProbeStep(s_StageName);
+    }
+
     // The hand-out guard: unentitled saved ids out of "Inventory items" before (and while) it hands them out.
     if (m_InventoryList.load(std::memory_order_relaxed)) {
         HandoutCheck(s_StageName);
@@ -1751,6 +1778,15 @@ void RandomLoadout::OnSceneClear() noexcept {
         m_Job = BriefcaseJob {};
         m_Case.Forget();
 
+        if (m_CaseProbeLive.load(std::memory_order_relaxed))
+            LogTo(fr::LogTopic::Loadout,
+                  "case probe: scene clear: key {} at the clear; {} lines, {} other ItemSpawned not logged",
+                  m_CaseProbe.Swapped() ? "STILL on the Flower Bouquet (forgotten: the scene's entities go)"
+                                        : "not swapped",
+                  m_CaseProbeLines, m_CaseProbeOtherSpawns);
+        m_CaseProbeLive.store(false, std::memory_order_release);
+        m_CaseProbe.Forget();
+
         if (m_Hold.plan && *m_Hold.plan < m_Plan.size()) {
             Planned& s_Held = m_Plan[*m_Hold.plan];
             s_Held.skipNote = fmt::format("held for {:.0f} s: 47 never left his blend spot or act ({}); never given",
@@ -1842,11 +1878,22 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
             if (m_FlowWatch[i].load(std::memory_order_relaxed) == p_Entity.m_pObj) {
                 Contained(kTag, "briefcase path pin", [&] {
                     std::lock_guard s_Lock(m_Mutex);
+                    if (m_CaseProbeLive.load(std::memory_order_relaxed))
+                        CaseProbePin(kFlowEntities[i].name, p_PinId, p_Data, false);
                     OnFlowPin(i, p_PinId, p_Data);
                 });
                 return;
             }
         }
+    }
+
+    // probe_briefcase_bouquet: any other ItemSpawner's ItemSpawned (a pin id compare first).
+    if (p_PinId == fr::kPinItemSpawned && p_Entity.m_pObj && m_CaseProbeLive.load(std::memory_order_relaxed)) {
+        Contained(kTag, "case probe ItemSpawned", [&] {
+            std::lock_guard s_Lock(m_Mutex);
+            CaseProbeSpawned(p_Entity.m_pObj, p_Data);
+        });
+        return;
     }
 
     ZEntityType** const s_List = m_InventoryList.load(std::memory_order_relaxed);
@@ -4635,6 +4682,7 @@ void RandomLoadout::Tick(double p_GameSeconds) noexcept {
         GrantTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         ItemGrantTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         GrantExitTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
+        CaseProbeTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         WallReturnTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         LoanRepairTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         Removals();
@@ -5853,6 +5901,9 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     constexpr double kCaseWaitSeconds = 5.0;
     const fr::DeliveryCase s_Kind = p_Planned.deliveryCase;
 
+    // probe_briefcase_bouquet: the key back to the ICA Briefcase first, so the mod's own delivery gets its own case.
+    CaseProbeRestore("before the mod's own delivery");
+
     if (s_Kind == fr::DeliveryCase::Briefcase) {
         m_Job.caseDecided = true;
         return true;
@@ -6006,6 +6057,245 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
             fr::LogTopic::Loadout,
             "loadout holster: \"HeroItemAction\".OnFailed at {:.1f} s after the SetItem: the game would not pocket it",
             s_Pocket->progress.seconds);
+    }
+}
+
+// --- probe_briefcase_bouquet (Testing tools) -------------------------------------------------
+//
+// Does the game's own delivery of a briefcase item the player packed use the evergreen_setup "Briefcase" spawner, and
+// when does it read the spawner's m_rMainItemKey? Logs the key at each loading stage, every pin on the briefcase path
+// (in and out, with the item it carries), and every container or packed item any ItemSpawner spawns; and points the
+// key at the Flower Bouquet from the scene load until the mod's own delivery or 60 s of play. "case probe:" lines.
+
+namespace {
+
+constexpr uint32_t kCaseProbeMaxLines = 200;        // per scene
+constexpr double kCaseProbeHoldSeconds = 60.0;      // of play, before the key goes back
+constexpr double kCaseProbeReadyGiveUpSeconds = 15; // of play, without the bouquet's resource
+constexpr double kCaseProbeKeyLogSeconds = 5.0;     // a key line this often in play while swapped
+
+std::string CaseProbePinName(uint32_t p_PinId) {
+    static constexpr std::array<std::string_view, 24> kNames {
+        "SetItem",     "Item",          "ItemSpawned",  "OnContainerItemSet", "Pickup",  "PickupIntoHands",
+        "PickupIntoPocket", "Drop",     "OnFailed",     "ContainerItem",      "NoContainerItem", "SpawnItem",
+        "Spawn",       "OnItemChanged", "GetItem",      "OnDone",             "OnTrue",  "OnFalse",
+        "SetContainer", "OnSpawned",    "Despawn",      "OnDespawned",        "SetItemKey", "Start",
+    };
+
+    for (const std::string_view s_Name : kNames) {
+        if (Hash::Crc32(s_Name.data(), s_Name.size()) == p_PinId)
+            return std::string(s_Name);
+    }
+
+    return fmt::format("pin {:08x}", p_PinId);
+}
+
+// When a line happens: the loading stage, or the game time since eLoading_ScenePlaying.
+std::string CaseProbeWhen(double p_Playing, const std::string& p_Stage) {
+    return p_Playing >= 0 ? fmt::format("play +{:.1f} s", p_Playing) : p_Stage;
+}
+
+} // namespace
+
+void RandomLoadout::ConfigureCaseProbe(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    // From the next scene load (a mission already under way keeps its probe, and its key goes back as planned).
+    m_CaseProbeOn = p_On;
+}
+
+bool RandomLoadout::CaseProbeLine() {
+    if (++m_CaseProbeLines <= kCaseProbeMaxLines)
+        return true;
+
+    if (m_CaseProbeLines == kCaseProbeMaxLines + 1)
+        LogTo(fr::LogTopic::Loadout, "case probe: {} lines logged this scene; further lines are not logged",
+              kCaseProbeMaxLines);
+    return false;
+}
+
+std::string RandomLoadout::CaseProbeIdText(const fr::Guid& p_Id) const {
+    const std::string s_Id = fr::FormatGuid(p_Id);
+
+    for (const fr::DeliveryCase s_Kind :
+         {fr::DeliveryCase::Briefcase, fr::DeliveryCase::Bouquet, fr::DeliveryCase::LeatherBag}) {
+        if (s_Id == fr::DeliveryCaseOf(s_Kind).id)
+            return fmt::format("{} ({})", s_Id, fr::DeliveryCaseOf(s_Kind).name);
+    }
+
+    return fmt::format("{} \"{}\"{}", s_Id, NameOf(p_Id), m_Packed.contains(p_Id) ? " (packed)" : "");
+}
+
+std::string RandomLoadout::CaseProbeKeyText(ZEntityType** p_Spawner) const {
+    if (!p_Spawner)
+        return "spawner not found";
+
+    const RefRead s_Key = ReadEntityRefProperty(p_Spawner, "m_rMainItemKey");
+
+    if (!s_Key.entity)
+        return fmt::format("m_rMainItemKey unreadable ({})", s_Key.why.empty() ? "null" : s_Key.why);
+
+    const std::optional<fr::Guid> s_Item = KeyItem(s_Key.entity);
+    return fmt::format("key {} names {}", fmt::ptr(s_Key.entity),
+                       s_Item ? CaseProbeIdText(*s_Item) : std::string("an unreadable item"));
+}
+
+std::string RandomLoadout::CaseProbeItemText(ZEntityType** p_Item) const {
+    if (!p_Item)
+        return "no item";
+
+    ItemOut s_Info {};
+
+    if (const DWORD s_Code = SafeItem(p_Item, &s_Info))
+        return fmt::format("{} {}", fmt::ptr(p_Item), FaultText(s_Code));
+
+    if (!s_Info.hasId)
+        return fmt::format("{} (no item config)", fmt::ptr(p_Item));
+
+    fr::Guid s_Id {};
+    std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+    return fmt::format("{} {}, owner {}{}{}", fmt::ptr(p_Item), CaseProbeIdText(s_Id), fmt::ptr(s_Info.owner),
+                       p_Item == m_Job.item ? " (the mod's own delivery item)" : "",
+                       p_Item == m_Job.briefcase ? " (the mod's own delivery container)" : "");
+}
+
+// A pin on a briefcase path entity (p_Input: the game's or the mod's signal into it).
+void RandomLoadout::CaseProbePin(const char* p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input) {
+    if (!CaseProbeLine())
+        return;
+
+    EntityPayloadOut s_Payload {};
+    const DWORD s_Code = SafeEntityPayload(&p_Data, &s_Payload);
+    LogTo(fr::LogTopic::Loadout, "case probe: {}: {} \"{}\".{}: {}{}; \"Briefcase\" {}",
+          CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), p_Input ? "in " : "out", p_Entity,
+          CaseProbePinName(p_PinId),
+          s_Code                   ? FaultText(s_Code)
+          : s_Payload.entity       ? CaseProbeItemText(s_Payload.entity)
+          : s_Payload.typeName[0] ? fmt::format("payload {}", s_Payload.typeName)
+                                   : std::string("no payload"),
+          m_Job.step != BriefcaseJob::Step::Idle ? " [mod delivery under way]" : "",
+          CaseProbeKeyText(m_FlowEntities[kFlowBriefcase]));
+}
+
+// An ItemSpawned of a spawner off the briefcase path: logged when it spawned a container or a packed item.
+void RandomLoadout::CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& p_Data) {
+    EntityPayloadOut s_Payload {};
+
+    if (SafeEntityPayload(&p_Data, &s_Payload) || !s_Payload.entity) {
+        ++m_CaseProbeOtherSpawns;
+        return;
+    }
+
+    ItemOut s_Info {};
+    fr::Guid s_Id {};
+
+    if (SafeItem(s_Payload.entity, &s_Info) || !s_Info.hasId) {
+        ++m_CaseProbeOtherSpawns;
+        return;
+    }
+
+    std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+    const std::string s_Text = fr::FormatGuid(s_Id);
+    const bool s_Case = s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::Briefcase).id ||
+                        s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id ||
+                        s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::LeatherBag).id;
+
+    if (!s_Case && !m_Packed.contains(s_Id)) {
+        ++m_CaseProbeOtherSpawns;
+        return;
+    }
+
+    if (!CaseProbeLine())
+        return;
+
+    std::string s_Class;
+    uint64_t s_SpawnerId = 0;
+    ReadEntityClassName(p_Spawner, s_Class, &s_SpawnerId);
+    LogTo(fr::LogTopic::Loadout, "case probe: {}: ItemSpawned by another spawner {} {:016x} ({}): {}; its {}",
+          CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), fmt::ptr(p_Spawner), s_SpawnerId,
+          s_Class.empty() ? "?" : s_Class, CaseProbeItemText(s_Payload.entity), CaseProbeKeyText(p_Spawner));
+}
+
+// At each loading stage and frame until done: the key logged, and flipped once the bouquet is loaded.
+void RandomLoadout::CaseProbeStep(const char* p_When) {
+    if (!m_CaseProbeLive.load(std::memory_order_relaxed))
+        return;
+
+    ZEntityType** const s_Spawner = m_FlowEntities[kFlowBriefcase];
+    const bool s_Stage = m_CaseProbePlaying < 0 || std::string_view(p_When).starts_with("eLoading");
+
+    if (s_Stage && CaseProbeLine())
+        LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner {}: {}", p_When, fmt::ptr(s_Spawner),
+              CaseProbeKeyText(s_Spawner));
+
+    if (m_CaseProbeDone || !s_Spawner)
+        return;
+
+    std::string s_Why;
+
+    if (!m_CaseProbe.Ready(fr::DeliveryCase::Bouquet, &s_Why)) {
+        if (m_CaseProbePlaying >= kCaseProbeReadyGiveUpSeconds) {
+            m_CaseProbeDone = true;
+            LogTo(fr::LogTopic::Loadout,
+                  "case probe: {}: the Flower Bouquet is not loaded after {:.0f} s of play ({}); key NOT flipped",
+                  p_When, kCaseProbeReadyGiveUpSeconds, s_Why);
+        }
+        else if (s_Stage && CaseProbeLine()) {
+            LogTo(fr::LogTopic::Loadout, "case probe: {}: the Flower Bouquet not loaded yet: {}", p_When, s_Why);
+        }
+        return;
+    }
+
+    m_CaseProbeDone = true;
+    const bool s_Ok = m_CaseProbe.Swap(s_Spawner, fr::DeliveryCase::Bouquet, &s_Why);
+    LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner's key flipped to the Flower Bouquet: {} ({})",
+          p_When, s_Ok ? "done" : "NOT done", s_Why);
+}
+
+void RandomLoadout::CaseProbeTick(double p_Seconds) {
+    if (!m_CaseProbeLive.load(std::memory_order_relaxed) || m_CaseProbePlaying < 0)
+        return;
+
+    m_CaseProbePlaying += p_Seconds;
+    m_CaseProbeKeyLog += p_Seconds;
+    const std::string s_When = CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage);
+
+    if (!m_CaseProbeDone)
+        CaseProbeStep(s_When.c_str());
+
+    if (m_CaseProbe.Swapped() && m_CaseProbeKeyLog >= kCaseProbeKeyLogSeconds) {
+        m_CaseProbeKeyLog = 0;
+        if (CaseProbeLine())
+            LogTo(fr::LogTopic::Loadout, "case probe: {}: still swapped; \"Briefcase\" {}", s_When,
+                  CaseProbeKeyText(m_FlowEntities[kFlowBriefcase]));
+    }
+
+    if (m_CaseProbe.Swapped() && m_CaseProbePlaying >= kCaseProbeHoldSeconds)
+        CaseProbeRestore("60 s of play");
+}
+
+void RandomLoadout::CaseProbeRestore(const char* p_When) {
+    if (!m_CaseProbe.Swapped())
+        return;
+
+    LogTo(fr::LogTopic::Loadout, "case probe: {}: the key goes back ({})",
+          CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), p_When);
+    m_CaseProbe.Restore(p_When);
+}
+
+void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId,
+                                        const ZObjectRef& p_Data) noexcept {
+    if (!p_Entity.m_pObj || !m_FlowOn.load(std::memory_order_relaxed))
+        return;
+
+    for (size_t i = 0; i < kFlowCount; ++i) {
+        if (m_FlowWatch[i].load(std::memory_order_relaxed) == p_Entity.m_pObj) {
+            Contained(kTag, "case probe input pin", [&] {
+                std::lock_guard s_Lock(m_Mutex);
+                if (m_CaseProbeLive.load(std::memory_order_relaxed))
+                    CaseProbePin(kFlowEntities[i].name, p_PinId, p_Data, true);
+            });
+            return;
+        }
     }
 }
 

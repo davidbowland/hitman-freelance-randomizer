@@ -218,7 +218,7 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The five probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The six probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
     // (mod/CrateGuns.h).
@@ -235,6 +235,10 @@ struct Config {
     // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the
     // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.
     bool probeNpcItemLabelsAll = false;
+    // The delivery container probe (probe_briefcase_bouquet, "Bring your briefcase items in a bouquet";
+    // mod/RandomLoadout.h, ConfigureCaseProbe): the "Briefcase" spawner's key goes to the Flower Bouquet for the
+    // game's own delivery of the packed items, and the briefcase path is logged.
+    bool probeBriefcaseBouquet = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;
