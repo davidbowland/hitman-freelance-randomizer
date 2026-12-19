@@ -575,21 +575,36 @@ TEST_CASE("StillListed marks the cached entries the live list still has") {
     CHECK(fr::looks::StillListed<int>({}, live).empty());
 }
 
-TEST_CASE("NearestToCenter picks the visible suspect nearest the center") {
-    const std::array<fr::looks::ScreenSuspect, 3> suspects {{
-        {0, 500.0f, 500.0f, false}, // nearest, but hidden
-        {1, 700.0f, 500.0f, true},
-        {2, 300.0f, 400.0f, true},
+// On a 1920 x 1080 screen the reticle's circle reaches 140 px from (960, 540).
+TEST_CASE("SoleInReticle picks the one visible suspect inside the reticle") {
+    const std::array<fr::looks::ScreenSuspect, 2> insideAndOutside {{
+        {4, 1300.0f, 540.0f, true}, // visible, but 340 px out
+        {9, 1000.0f, 560.0f, true},
     }};
-    CHECK(fr::looks::NearestToCenter(suspects, 520.0f, 500.0f) == 1u);
-    CHECK(fr::looks::NearestToCenter(suspects, 320.0f, 420.0f) == 2u);
+    CHECK(fr::looks::SoleInReticle(insideAndOutside, 1920.0f, 1080.0f) == 9u);
 
-    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, 1.0f, 1.0f, false}, {1, 2.0f, 2.0f, false}}};
-    CHECK_FALSE(fr::looks::NearestToCenter(hidden, 0.0f, 0.0f));
-    CHECK_FALSE(fr::looks::NearestToCenter({}, 0.0f, 0.0f));
+    const std::array<fr::looks::ScreenSuspect, 2> oneHidden {{
+        {2, 960.0f, 540.0f, false}, // dead center, but not in plain view
+        {5, 1050.0f, 540.0f, true},
+    }};
+    CHECK(fr::looks::SoleInReticle(oneHidden, 1920.0f, 1080.0f) == 5u);
+}
 
-    const std::array<fr::looks::ScreenSuspect, 2> tie {{{7, 10.0f, 0.0f, true}, {3, -10.0f, 0.0f, true}}};
-    CHECK(fr::looks::NearestToCenter(tie, 0.0f, 0.0f) == 7u);
+TEST_CASE("SoleInReticle picks no one when two visible suspects are inside the reticle") {
+    const std::array<fr::looks::ScreenSuspect, 2> both {{
+        {1, 965.0f, 540.0f, true}, // all but on the center
+        {6, 1050.0f, 600.0f, true},
+    }};
+    CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("SoleInReticle picks no one when no visible suspect is inside the reticle") {
+    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, 960.0f, 540.0f, false}, {1, 970.0f, 540.0f, false}}};
+    CHECK_FALSE(fr::looks::SoleInReticle(hidden, 1920.0f, 1080.0f));
+    CHECK_FALSE(fr::looks::SoleInReticle({}, 1920.0f, 1080.0f));
+
+    const std::array<fr::looks::ScreenSuspect, 1> outside {{{3, 1200.0f, 540.0f, true}}};
+    CHECK_FALSE(fr::looks::SoleInReticle(outside, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {

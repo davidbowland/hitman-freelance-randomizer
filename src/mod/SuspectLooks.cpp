@@ -490,10 +490,13 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    const std::optional<size_t> s_InView = fr::looks::NearestToCenter(s_InReticle, s_Width / 2.0f, s_Height / 2.0f);
+    const std::optional<size_t> s_InView = fr::looks::SoleInReticle(s_InReticle, s_Width, s_Height);
 
     if (!s_InView) {
+        const bool s_AnyVisible = std::any_of(s_InReticle.begin(), s_InReticle.end(),
+                                              [](const fr::looks::ScreenSuspect& p_One) { return p_One.visible; });
         Clear(s_InReticle.empty() ? "no standing suspect in the reticle within 80 m"
+              : s_AnyVisible      ? "two or more suspects in the reticle in plain view"
                                   : "no suspect in the reticle in plain view");
         return;
     }

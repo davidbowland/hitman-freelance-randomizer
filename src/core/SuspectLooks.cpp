@@ -399,23 +399,20 @@ bool InReticle(const ScreenPoint& p_Point, float p_Width, float p_Height) {
     return FromCenter(p_Point, p_Width, p_Height) <= kReticleRadius * p_Width;
 }
 
-std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects, float p_CenterX, float p_CenterY) {
-    std::optional<size_t> s_Best;
-    float s_BestDistance = 0.0f;
+std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height) {
+    std::optional<size_t> s_Sole;
 
     for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!s_Suspect.visible)
+        if (!s_Suspect.visible || !InReticle({s_Suspect.x, s_Suspect.y}, p_Width, p_Height))
             continue;
 
-        const float s_Distance = std::hypot(s_Suspect.x - p_CenterX, s_Suspect.y - p_CenterY);
+        if (s_Sole)
+            return std::nullopt;
 
-        if (!s_Best || s_Distance < s_BestDistance) {
-            s_Best = s_Suspect.index;
-            s_BestDistance = s_Distance;
-        }
+        s_Sole = s_Suspect.index;
     }
 
-    return s_Best;
+    return s_Sole;
 }
 
 bool Standing(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Downed) {

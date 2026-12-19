@@ -20,9 +20,10 @@
 //   (fr::looks::LeaderOf) and the clue list; then for each standing suspect (fr::looks::Standing: alive and not
 //   named by this scene's Kill or Pacify events) within 80 m whose head projects into the camera's reticle
 //   (fr::looks::Project with the camera's matrix, its GetFovYDeg and the viewport size Draw last published), a ray
-//   from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the visible one nearest
-//   the center; its marks go to the render thread under m_CacheMutex. So does an on-screen standing suspect's head,
-//   marks or not, for the projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
+//   from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the one visible suspect in
+//   the reticle (fr::looks::SoleInReticle; with two or more, none, so no marks); its marks go to the render thread
+//   under m_CacheMutex. So does an on-screen standing suspect's head, marks or not, for the
+//   projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Any thread (OnEventSent, while a showdown is played): Kill and Pacify events' repository ids, taken in at the next

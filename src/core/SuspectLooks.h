@@ -304,8 +304,10 @@ struct ScreenSuspect {
     bool visible;
 };
 
-// The visible suspect nearest to (p_CenterX, p_CenterY), the first one on a tie; none when none is visible.
-std::optional<size_t> NearestToCenter(std::span<const ScreenSuspect> p_Suspects, float p_CenterX, float p_CenterY);
+// The one visible suspect inside the reticle (InReticle on a p_Width x p_Height screen). None when no visible suspect
+// is inside, and none when two or more are: which one the player means is then a guess, and a wrong guess marks the
+// wrong suspect, so no marks beat a guess.
+std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
 class PollTimer {
