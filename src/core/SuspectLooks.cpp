@@ -359,7 +359,7 @@ AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
     switch (p_Sample) {
         case AxisSample::Agree: m_Verdict = Verdict::Passed; break;
         case AxisSample::Disagree:
-            if (++m_Fails >= kFailsInARow)
+            if (++m_Fails >= kFailsNeeded)
                 m_Verdict = Verdict::Failed;
             break;
         case AxisSample::Inconclusive: break;
@@ -416,15 +416,18 @@ bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
 
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height) {
     std::optional<size_t> s_Sole;
+    size_t s_MaybeSeen = 0; // suspects in the reticle that may be seen, s_Sole's included
 
     for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!s_Suspect.visible || !HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height))
+        if (!(s_Suspect.visible || s_Suspect.clearNow) ||
+            !HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height))
             continue;
 
-        if (s_Sole)
+        if (++s_MaybeSeen > 1)
             return std::nullopt;
 
-        s_Sole = s_Suspect.index;
+        if (s_Suspect.visible)
+            s_Sole = s_Suspect.index;
     }
 
     return s_Sole;

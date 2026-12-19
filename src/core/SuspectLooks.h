@@ -193,8 +193,8 @@ struct MarkShape {
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight);
 
 // The check of Project against the SDK's WorldToScreen: a sample more than this many pixels off disagrees, and
-// AxisGate::kFailsInARow such samples in a row mean the camera's forward axis or field of view is read wrong, and the
-// marks go off for the session.
+// AxisGate::kFailsNeeded such samples with no agreeing one mean the camera's forward axis or field of view is read
+// wrong, and the marks go off for the session.
 inline constexpr float kAxisCheckWarnPixels = 20.0f;
 
 // The distance between two screen points, and whether it is over kAxisCheckWarnPixels.
@@ -231,13 +231,15 @@ AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<Screen
 // disagreement still counts). None when none is on screen.
 std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height);
 
-// The projection check's verdict from its samples: passed at the first agreeing one, failed after kFailsInARow
-// disagreeing ones with no agreeing one between. Inconclusive samples change nothing. Once decided, it stays decided.
+// The projection check's verdict from its samples: passed at the first agreeing one (an off-center agreement proves
+// the axis and field of view), failed after kFailsNeeded disagreeing ones, so a clear majority of the conclusive
+// samples (all of them, as any agreeing one passes). Inconclusive samples change nothing. Once decided, it stays
+// decided.
 class AxisGate {
 public:
     enum class Verdict : uint8_t { Undecided, Passed, Failed };
 
-    static constexpr size_t kFailsInARow = 2;
+    static constexpr size_t kFailsNeeded = 3;
 
     Verdict Add(AxisSample p_Sample);
     Verdict Current() const { return m_Verdict; }
@@ -317,12 +319,14 @@ struct ScreenSuspect {
     size_t index; // the caller's
     float x;
     float y;
-    bool visible;
-    float reach = 0.0f; // the head's reach in pixels (ScreenHead::reach)
+    bool visible;          // seen for sure: its SightGate shows it
+    float reach = 0.0f;    // the head's reach in pixels (ScreenHead::reach)
+    bool clearNow = false; // the ray reached its head at this reading, though the gate may not show it yet
 };
 
 // The one visible suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen). None when
-// no visible suspect's does, and none when two or more do: which one the player means is then a guess, and a wrong
+// no visible suspect's does, and none when any other suspect whose head touches it may be seen too (visible, or
+// clearNow: one just panned to, its gate not settled yet): which one the player means is then a guess, and a wrong
 // guess marks the wrong suspect, so no marks beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
 

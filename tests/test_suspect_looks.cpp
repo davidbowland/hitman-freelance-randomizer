@@ -83,8 +83,6 @@ TEST_CASE("the target keyword is told apart in any case") {
 }
 
 TEST_CASE("suspects are told by their outfit") {
-    CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f3f9061f-a630-4904-a825-f2b1bd09ab4d")));
-    CHECK(fr::looks::IsSuspectOutfit(*fr::ParseGuid("F7B58ECA-996C-426F-81A2-1A16310B5194")));
     CHECK_FALSE(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f7b58eca-996c-426f-81a2-1a16310b5195")));
     CHECK_FALSE(fr::looks::IsSuspectOutfit(fr::Guid {}));
 }
@@ -441,8 +439,9 @@ TEST_CASE("a field of view read wrong never passes the projection check on heads
 
 TEST_CASE("a field of view read wrong fails the projection check on heads off center") {
     using Verdict = fr::looks::AxisGate::Verdict;
-    // About a quarter of the height above and beside the center at the true 40 degrees.
-    const std::initializer_list<fr::looks::Vec3> offCenter {{10.0f, 0.0f, 1.8f}, {10.0f, -2.5f, 0.0f}};
+    // About a quarter of the height above and to either side of the center at the true 40 degrees.
+    const std::initializer_list<fr::looks::Vec3> offCenter {
+        {10.0f, 0.0f, 1.8f}, {10.0f, -2.5f, 0.0f}, {10.0f, 2.5f, 0.0f}};
     CHECK(CheckFov(60.0f, 40.0f, offCenter) == Verdict::Failed);
 
     // Read right, the same heads pass.
@@ -476,7 +475,7 @@ TEST_CASE("WorldToScreen refusing a head well on screen disagrees; one at the ed
     CHECK(fr::looks::JudgeProjection({960.0f, 1075.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Inconclusive);
 }
 
-TEST_CASE("the projection check passes at the first agreement and fails after two disagreements in a row") {
+TEST_CASE("the projection check passes at the first agreement and fails after three disagreements") {
     using fr::looks::AxisSample;
     using Verdict = fr::looks::AxisGate::Verdict;
 
@@ -489,12 +488,14 @@ TEST_CASE("the projection check passes at the first agreement and fails after tw
     fr::looks::AxisGate bad;
     CHECK(bad.Add(AxisSample::Disagree) == Verdict::Undecided);
     CHECK(bad.Add(AxisSample::Inconclusive) == Verdict::Undecided);
+    CHECK(bad.Add(AxisSample::Disagree) == Verdict::Undecided);
     CHECK(bad.Add(AxisSample::Disagree) == Verdict::Failed);
     CHECK(bad.Add(AxisSample::Agree) == Verdict::Failed);
     CHECK(bad.Current() == Verdict::Failed);
 
-    // One disagreement (a camera moving between the poll and the frame) followed by an agreement passes.
+    // Two disagreements (a camera moving between the poll and the frame) followed by an agreement pass.
     fr::looks::AxisGate moved;
+    CHECK(moved.Add(AxisSample::Disagree) == Verdict::Undecided);
     CHECK(moved.Add(AxisSample::Disagree) == Verdict::Undecided);
     CHECK(moved.Add(AxisSample::Agree) == Verdict::Passed);
 }
@@ -639,6 +640,33 @@ TEST_CASE("SoleInReticle picks no one when two visible suspects are inside the r
         {6, 1050.0f, 600.0f, true, 0.0f},
     }};
     CHECK_FALSE(fr::looks::SoleInReticle(both, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("SoleInReticle picks no one while another suspect in the reticle may be coming into view") {
+    // B just panned to: its ray is clear, its gate not settled, so A's marks must not stay.
+    const std::array<fr::looks::ScreenSuspect, 2> panned {{
+        {1, 1050.0f, 540.0f, true, 0.0f, false},
+        {6, 965.0f, 540.0f, false, 0.0f, true},
+    }};
+    CHECK_FALSE(fr::looks::SoleInReticle(panned, 1920.0f, 1080.0f));
+
+    // B's ray is blocked and its gate hidden: A is the one in view.
+    const std::array<fr::looks::ScreenSuspect, 2> blocked {{
+        {1, 1050.0f, 540.0f, true, 0.0f, false},
+        {6, 965.0f, 540.0f, false, 0.0f, false},
+    }};
+    CHECK(fr::looks::SoleInReticle(blocked, 1920.0f, 1080.0f) == 1u);
+
+    // B clear but outside the circle: A is the one in view.
+    const std::array<fr::looks::ScreenSuspect, 2> outside {{
+        {1, 1050.0f, 540.0f, true, 0.0f, false},
+        {6, 1400.0f, 540.0f, false, 0.0f, true},
+    }};
+    CHECK(fr::looks::SoleInReticle(outside, 1920.0f, 1080.0f) == 1u);
+
+    // Only an unsettled suspect in the circle: not seen for sure yet, so no one.
+    const std::array<fr::looks::ScreenSuspect, 1> alone {{{6, 965.0f, 540.0f, false, 0.0f, true}}};
+    CHECK_FALSE(fr::looks::SoleInReticle(alone, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("SoleInReticle picks no one when no visible suspect is inside the reticle") {

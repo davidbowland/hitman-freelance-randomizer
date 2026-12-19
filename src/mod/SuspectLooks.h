@@ -9,8 +9,9 @@
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
-//   the frame after the camera comes down; while marks are shown, the shown suspect's head projected again (no ray),
-//   so they go the frame it leaves the reticle or the screen, until the next poll decides.
+//   the frame after the camera comes down; while marks are shown, Kill and Pacify events taken in and the standing
+//   suspects' heads projected again (no ray), so they go the frame the shown suspect is downed or leaves the reticle
+//   or the screen, or another suspect's head enters the reticle, until the next poll decides.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
 //   every few real seconds while one may be missing; each one's repository id read at the scan); their looks (one
@@ -21,21 +22,22 @@
 //   whose head touches the camera's reticle (fr::looks::HeadOf, fr::looks::ProjectHead with the camera's matrix, its
 //   GetFovYDeg and the viewport size Draw last published, fr::looks::HeadInReticle; the rest of the body counts for
 //   nothing), a ray from the camera to the head, debounced by fr::looks::SightGate. The suspect in view is the one
-//   visible suspect whose head touches the reticle (fr::looks::SoleInReticle; with two or more, none, so no marks);
-//   its marks go to the render thread under m_CacheMutex. So does an on-screen standing suspect's head, marks or not,
-//   for the projection check (fr::looks::PickAxisSample: one far enough off center when there is one).
+//   visible suspect whose head touches the reticle (fr::looks::SoleInReticle; none, so no marks, when another one
+//   there is visible or its ray is clear at this poll, its gate not settled yet); its marks go to the render thread
+//   under m_CacheMutex. So does an on-screen standing suspect's head, marks or not, for the projection check
+//   (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Any thread (OnEventSent, while a showdown is played): Kill and Pacify events' repository ids, taken in at the next
 // poll.
 //
-// Render thread (Draw): publishes the viewport size; with the setting on, the camera up and a Tick within
-// kStaleSeconds (real time), until the session's projection check is decided (fr::looks::AxisGate), projects the
-// published head with the camera's matrix and field of view read in that frame (guarded, read only, the cached
-// transform never refreshed) and compares it with the SDK's WorldToScreen of the same point in the same frame, so a
-// moving camera cannot make them differ. Marks are drawn, on ImGui's foreground draw list with no heap allocation of
-// its own, only once the check has passed. A failed check (or a fault reading the camera here) turns the marks off
-// for the session: a wrong forward axis could mark a suspect behind the camera.
+// Render thread (Draw): publishes the viewport size; with the setting on, the camera up for kAxisWarmupSeconds and a
+// Tick within kStaleSeconds (real time), until the session's projection check is decided (fr::looks::AxisGate),
+// projects the published head with the camera's matrix and field of view read in that frame (guarded, read only, the
+// cached transform never refreshed) and compares it with the SDK's WorldToScreen of the same point in the same frame,
+// so a moving camera cannot make them differ. Marks are drawn, on ImGui's foreground draw list with no heap
+// allocation of its own, only once the check has passed. A failed check turns the marks off for the session: a wrong
+// forward axis could mark a suspect behind the camera. A fault reading the camera here is no sample.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session. The log
@@ -87,6 +89,8 @@ public:
 private:
     // Real seconds without a Tick before Draw hides the marks (menus, loading).
     static constexpr double kStaleSeconds = 0.5;
+    // Real seconds the camera must have been up before Draw samples the projection check.
+    static constexpr double kAxisWarmupSeconds = 0.5;
     // Keyword -> holders reads per suspect per scene that may leave its looks incomplete before it is given up on.
     static constexpr size_t kMaxLooksReads = 20;
 
@@ -100,6 +104,9 @@ private:
         std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
         size_t looksReads = 0;                   // keyword -> holders reads that tried this suspect's looks
         fr::looks::SightGate sight;
+        // At the last poll: its head in the reticle within range, its ray blocked and its gate settled hidden, so
+        // ShownStillInReticle need not count it.
+        bool hiddenInReticle = false;
 
         // Looks not read yet, and reads left to try (kMaxLooksReads per scene).
         bool LooksToRead() const { return !looks && looksReads < kMaxLooksReads; }
@@ -166,11 +173,13 @@ private:
     std::atomic<bool> m_CameraUp {false};
     std::atomic<float> m_ViewWidth {0.0f}; // published by Draw
     std::atomic<float> m_ViewHeight {0.0f};
-    // The projection check failed, or reading the camera in Draw faulted: no marks for the rest of the session.
+    // The projection check failed: no marks for the rest of the session.
     std::atomic<bool> m_AxisOff {false};
 
     // Render thread: the session's projection check; Draw draws marks only once it passed.
     fr::looks::AxisGate m_AxisGate;
+    std::optional<double> m_CameraUpSince; // real seconds; since when Draw has seen the camera up
+    bool m_AxisFaultLogged = false;        // a fault reading the camera in CheckAxis was logged
 
     // Game thread.
     bool m_Playing = false;   // a showdown is being played

@@ -901,7 +901,8 @@ const std::array kTable = {
     // --- Objectives & money: Showdowns ---------------------------------------------------------------------------
     SettingInfo {"suspect_look_marks", G::Showdowns, "Mark suspects' looks in the camera",
         "In showdowns, while you look through the camera, marks each clue with a check if the suspect in the "
-        "camera's center circle has that look, or an X if not.",
+        "camera's center circle has that look, or an X if not. No marks when two suspects are in the circle or the "
+        "view is blocked.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
 
     // --- Objectives & money: Payouts ------------------------------------------------------------------------------
