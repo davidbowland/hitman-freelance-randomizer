@@ -223,8 +223,9 @@ public:
     // probe_briefcase_models (Testing tools; removed once the models are vetted): in each mission, requests every other
     // briefcase model's resource (core/CaseModels.h) at eLoading_SceneStarted and logs which load; the next model in a
     // session-long cycle (picked at the scene load) is the container of the mod's own briefcase delivery, and (with
-    // probe_briefcase_bouquet) of the player's own packed items. "case models:" lines.
-    void ConfigureCaseModels(bool p_On);
+    // probe_briefcase_bouquet) of the player's own packed items. "case models:" lines. p_Start: the cycle index the
+    // first mission shows (probe_briefcase_models_start, fr::ParseCaseModelStart); a changed start restarts the cycle.
+    void ConfigureCaseModels(bool p_On, uint32_t p_Start);
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
     bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
@@ -665,9 +666,10 @@ private:
     // is m_CaseProbe's hold).
     ZEntityType** m_CaseProbeGameSpawner = nullptr;
     DeliveryCaseSwap m_CaseProbeGame;
-    // probe_briefcase_models: the session's cycle step, this mission's model (null: probe off or no mission), every
+    // probe_briefcase_models: the cycle's start index and the session's step from it, this mission's model (null: probe off or no mission), every
     // model's resource held this scene (index, GetResourcePtr fault code), and the one-time load report.
     bool m_CaseModelsOn = false;
+    uint32_t m_CaseModelStart = 0;
     uint32_t m_CaseModelStep = 0;
     const fr::DeliveryCaseInfo* m_CaseModel = nullptr;
     std::vector<std::pair<int32_t, uint32_t>> m_CaseModelHolds;

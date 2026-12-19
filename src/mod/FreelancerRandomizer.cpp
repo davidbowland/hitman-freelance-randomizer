@@ -1,6 +1,7 @@
 #include "FreelancerRandomizer.h"
 #include "EventText.h"
 
+#include "CaseModels.h" // probe_briefcase_models_start
 #include "DialRows.h"
 #include "Dials.h"
 #include "EngineText.h"
@@ -1173,8 +1174,23 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     Log("config: probe_briefcase_bouquet {}", m_Config.probeBriefcaseBouquet);
     // Testing tools: "Cycle briefcase models".
     m_Config.probeBriefcaseModels = LoadBool("probe_briefcase_models", false);
-    m_Loadout.ConfigureCaseModels(m_Config.probeBriefcaseModels);
-    Log("config: probe_briefcase_models {}", m_Config.probeBriefcaseModels);
+    // Ini only (temporary, with the probe): the model the cycle starts at, by 1-based number or (part of) its name.
+    if (!HasSetting(kSettings, "probe_briefcase_models_start"))
+        SetSetting(kSettings, "probe_briefcase_models_start", "");
+
+    const ZString s_ModelStart = GetSetting(kSettings, "probe_briefcase_models_start", "");
+    const std::optional<uint32_t> s_ModelStartIndex = fr::ParseCaseModelStart(s_ModelStart.ToStringView());
+
+    if (!s_ModelStartIndex)
+        Log("settings: probe_briefcase_models_start = \"{}\" is not a number from 1 to {}, a model's name or a piece "
+            "of only one name; starting at the first",
+            s_ModelStart.ToStringView(), fr::CaseModels().size());
+
+    const uint32_t s_ModelStartAt = s_ModelStartIndex.value_or(0);
+    m_Loadout.ConfigureCaseModels(m_Config.probeBriefcaseModels, s_ModelStartAt);
+    Log("config: probe_briefcase_models {}, probe_briefcase_models_start \"{}\" (starts at {} of {}: \"{}\")",
+        m_Config.probeBriefcaseModels, s_ModelStart.ToStringView(), s_ModelStartAt + 1, fr::CaseModels().size(),
+        fr::CaseModelInCycle(s_ModelStartAt, 0).name);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "

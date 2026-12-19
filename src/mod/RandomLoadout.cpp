@@ -6446,10 +6446,15 @@ constexpr double kCaseModelsReportSeconds = 20.0; // of play, before the load re
 
 } // namespace
 
-void RandomLoadout::ConfigureCaseModels(bool p_On) {
+void RandomLoadout::ConfigureCaseModels(bool p_On, uint32_t p_Start) {
     std::lock_guard s_Lock(m_Mutex);
-    // From the next scene load.
+    // From the next scene load. A new start begins the cycle again there.
     m_CaseModelsOn = p_On;
+
+    if (p_Start != m_CaseModelStart) {
+        m_CaseModelStart = p_Start;
+        m_CaseModelStep = 0;
+    }
 }
 
 bool RandomLoadout::CaseModelLine() {
@@ -6467,12 +6472,13 @@ bool RandomLoadout::CaseModelLine() {
 void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_When) {
     const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
     const uint32_t s_Step = m_CaseModelStep++;
-    m_CaseModel = &fr::CaseModelAt(s_Step);
+    m_CaseModel = &fr::CaseModelInCycle(m_CaseModelStart, s_Step);
 
     LogTo(fr::LogTopic::Loadout,
-          "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}; {}, Runtime {:016X}): the mod's "
-          "own briefcase delivery comes in it{}; every model's resource is requested at eLoading_SceneStarted",
-          p_When, p_Scene, m_CaseModel->name, s_Step % s_Models.size() + 1, s_Models.size(), m_CaseModel->id,
+          "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}{}; {}, Runtime {:016X}): the "
+          "mod's own briefcase delivery comes in it{}; every model's resource is requested at eLoading_SceneStarted",
+          p_When, p_Scene, m_CaseModel->name, m_CaseModel - s_Models.data() + 1, s_Models.size(),
+          fr::CaseModelUncertain(*m_CaseModel) ? ", uncertain" : "", m_CaseModel->id,
           m_CaseModel->runtime,
           m_CaseProbeOn ? ", and so do your own packed briefcase items (probe_briefcase_bouquet on)"
                         : "; your own packed briefcase items keep the ICA Briefcase (probe_briefcase_bouquet off)");
