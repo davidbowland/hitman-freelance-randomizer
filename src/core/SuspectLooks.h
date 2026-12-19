@@ -193,9 +193,8 @@ struct MarkShape {
 
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight);
 
-// The check of Project against the SDK's WorldToScreen: a sample more than this many pixels off disagrees, and
-// AxisGate::kFailsNeeded such samples with no agreeing one mean the camera's forward axis or field of view is read
-// wrong, and the marks go off for the session.
+// The check of Project against the SDK's WorldToScreen (ProjectionCheck): a sample more than this many pixels off
+// disagrees.
 inline constexpr float kAxisCheckWarnPixels = 20.0f;
 
 // The distance between two screen points, and whether it is over kAxisCheckWarnPixels.
@@ -232,24 +231,6 @@ AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<Screen
 // disagreement still counts). None when none is on screen.
 std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height);
 
-// The projection check's verdict from its samples: passed at the first agreeing one (an off-center agreement proves
-// the axis and field of view), failed after kFailsNeeded disagreeing ones, so a clear majority of the conclusive
-// samples (all of them, as any agreeing one passes). Inconclusive samples change nothing. Once decided, it stays
-// decided.
-class AxisGate {
-public:
-    enum class Verdict : uint8_t { Undecided, Passed, Failed };
-
-    static constexpr size_t kFailsNeeded = 3;
-
-    Verdict Add(AxisSample p_Sample);
-    Verdict Current() const { return m_Verdict; }
-
-private:
-    Verdict m_Verdict = Verdict::Undecided;
-    size_t m_Fails = 0;
-};
-
 struct Vec3 {
     float x;
     float y;
@@ -271,91 +252,102 @@ struct CameraMatrix {
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                    const Vec3& p_World);
 
-// The head is the ball kHeadReachMeters around a head point (BodyFrame::head), as the point is never exact.
-inline constexpr float kHeadReachMeters = 0.15f;
+// The projection check, run every frame on the render thread with the camera read in that frame: Project's point for
+// a world point against WorldToScreen's. The two read the camera at different moments (the cached transform against
+// the view the frame renders), so a moving camera can put them tens of pixels apart with both right (35 px seen on
+// device); a frame is sampled only when the camera is steady: the point projects within kSteadyPixels of where the
+// previous frame's camera put it (any move, turn or zoom that shifts it more is motion). A steady sample that agrees
+// (AxisSample::Agree) passes the check and one that disagrees fails it; Inconclusive ones change nothing. Marks are
+// drawn only while it has passed, so a disagreement hides them only until the next agreeing sample, never for the
+// session: a wrong forward axis or field of view never passes, as agreeing samples are off center (JudgeProjection).
+class ProjectionCheck {
+public:
+    enum class State : uint8_t {
+        Unchecked, // no conclusive steady sample yet
+        Passed,
+        Failed,
+    };
 
-// With no usable bounds: the head point is kHeadHeightMeters above the actor's origin (its feet), about where a
-// standing adult's head is, and the body span (BodyFrame) runs from kBodyLowMeters to kBodyHighMeters above the
-// origin, covering a seated, crouched or tall suspect's head too.
-inline constexpr float kHeadHeightMeters = 1.7f;
-inline constexpr float kBodyLowMeters = 0.9f;
-inline constexpr float kBodyHighMeters = 1.9f;
+    // A frame's camera motion under this many pixels at the sampled point counts as steady.
+    static constexpr float kSteadyPixels = 2.0f;
 
-// An axis-aligned world box around a suspect's body (ZSpatialEntity::CalculateBounds), meters.
-struct Box {
-    Vec3 min;
-    Vec3 max;
+    // What one frame did.
+    struct Step {
+        bool sampled = false; // the camera was steady and the point on screen: p_Sdk was asked
+        bool changed = false; // the state changed (log it)
+        ScreenPoint ours {};  // with sampled: Project's point
+        std::optional<ScreenPoint> sdk; // with sampled: p_Sdk's
+    };
+
+    // One frame: the camera read in it and the point to check on a p_Width x p_Height screen. p_Sdk (called only for
+    // a steady sample, so WorldToScreen costs nothing while the camera moves) returns WorldToScreen's point for
+    // p_Point, or none when it refuses it.
+    template <class Sdk>
+    Step Offer(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height, const Vec3& p_Point,
+               Sdk&& p_Sdk);
+
+    State Current() const { return m_State; }
+
+    // Forget the previous frame's camera (no point to check this frame, or the camera is down), so the next frame is
+    // not compared with an old one. The state stays.
+    void Unsteady() { m_Last.reset(); }
+
+private:
+    struct Reading {
+        CameraMatrix camera;
+        float fov;
+    };
+
+    // Records p_Camera; whether p_Point projects within kSteadyPixels of where the previous reading put it.
+    bool Steady(const Reading& p_Now, float p_Width, float p_Height, const Vec3& p_Point);
+    bool Judge(AxisSample p_Sample); // true when the state changed
+
+    State m_State = State::Unchecked;
+    std::optional<Reading> m_Last;
 };
 
-// Usable bounds (PlausibleBounds): finite, min <= max, kBoundsMinHeight to kBoundsMaxHeight tall, under
-// kBoundsMaxWidth across on each horizontal axis, and the actor's origin inside the box grown by kBoundsOriginSlack.
-inline constexpr float kBoundsMinHeight = 0.2f;
-inline constexpr float kBoundsMaxHeight = 2.4f;
-inline constexpr float kBoundsMaxWidth = 3.0f;
-inline constexpr float kBoundsOriginSlack = 0.5f;
+// A suspect's capsule: a vertical segment above its origin (the actor's feet), every point of it a ball of
+// kCapsuleRadiusMeters. The segment runs from kCapsuleLowMeters to kCapsuleHighMeters:
+// - 1.8 m is about a tall standing adult's head center (eyes about 1.65-1.75 m), and the 0.15 m radius (a head's
+//   half-width with some slack) reaches 1.95 m, over any hair or hat.
+// - A seated head (1.2-1.3 m), a crouched one (about 1 m) and the 1.0-1.8 m span asked for are inside it.
+// - It goes on down to 0.1 m for a body on the floor (knocked-out suspects keep their marks): a body lies 0.1-0.3 m
+//   up, and seen from 47's eye height its head and torso project well below a segment that stops at 1 m. Read on
+//   device, CalculateBounds gave the same local 2.9 m box for every posture, so no live posture is known to cut the
+//   capsule short.
+// So a reticle anywhere on a suspect, head to feet, counts; the pick stays strict as exactly one suspect's capsule
+// may touch the reticle (SoleInReticle).
+inline constexpr float kCapsuleRadiusMeters = 0.15f;
+inline constexpr float kCapsuleLowMeters = 0.1f;
+inline constexpr float kCapsuleHighMeters = 1.8f;
+// Samples every 0.1 m, ends included: closer than the radius, so their balls cover the capsule (between two samples
+// the cover is still 0.14 m thick).
+inline constexpr size_t kCapsuleSamples = 18;
 
-// From usable bounds: the head point is kHeadBelowTop below the box's top. A box at least kLowBodyHeight tall is
-// upright (standing, seated, crouched): the head is over the origin. A lower one is a body lying down: which end
-// the head is at is unknown, so the head point is the box's center (a reticle on the body counts). The body span
-// runs from kSpanAboveBottom above the box's bottom up to its top (upright), or along the box's long horizontal axis
-// at the head point's height (lying).
-inline constexpr float kHeadBelowTop = 0.12f;
-inline constexpr float kLowBodyHeight = 0.8f;
-inline constexpr float kSpanAboveBottom = 0.3f;
+// The capsule's sample points for a suspect at p_Origin, from the bottom up.
+std::array<Vec3, kCapsuleSamples> CapsulePointsOf(const Vec3& p_Origin);
 
-bool PlausibleBounds(const Vec3& p_Origin, const Box& p_Box);
-
-// Where the body frame came from.
-enum class Posture : uint8_t {
-    Upright, // usable bounds at least kLowBodyHeight tall
-    Low,     // usable bounds lower than that: lying down
-    Guessed, // no usable bounds: the fixed heights
-};
-
-// "upright", "low", "fallback".
-std::string_view PostureName(Posture p_Posture);
-
-// Where on a suspect to look, as offsets from its origin, so a frame found at one poll can follow the origin between
-// polls: the head point, and the body span's two ends (the span is sampled by BodyPointsOf). Default: Guessed.
-struct BodyFrame {
-    Vec3 head {0.0f, 0.0f, kHeadHeightMeters};
-    Vec3 spanFrom {0.0f, 0.0f, kBodyLowMeters};
-    Vec3 spanTo {0.0f, 0.0f, kBodyHighMeters};
-    Posture posture = Posture::Guessed;
-};
-
-// The frame from the bounds read for a suspect at p_Origin; Guessed when there are none or they are not usable.
-BodyFrame FrameOf(const Vec3& p_Origin, const std::optional<Box>& p_Box);
-
-// The head point in the world for a suspect at p_Origin.
-Vec3 HeadOf(const Vec3& p_Origin, const BodyFrame& p_Frame = {});
-
-// A head on screen: where its point projects, and how many pixels the head's ball reaches around that point (more
-// the nearer the head and the narrower the view, so zooming in on a head does not shrink what counts as it).
-struct ScreenHead {
+// One sample's ball on screen: where its point projects, and how many pixels the ball reaches around that point (more
+// the nearer it is and the narrower the view, so zooming in on a head does not shrink what counts as it).
+struct ScreenBall {
     ScreenPoint point;
     float reach;
 };
 
-// Project for a head point, with its reach. None as Project gives none.
-std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                      const Vec3& p_Head);
+// Project for a point, with its ball's reach. None as Project gives none.
+std::optional<ScreenBall> ProjectBall(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                      const Vec3& p_Point);
 
-// Whether a head touches the game's camera reticle, a circle 0.073 w around the screen center (measured on the 1080p
-// and Deck screenshots): some of its ball is inside the circle, the head's point need not be.
-bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height);
+// Whether a ball touches the game's camera reticle, a circle 0.073 w around the screen center (measured on the 1080p
+// and Deck screenshots): some of it is inside the circle, its point need not be.
+bool BallInReticle(const ScreenBall& p_Ball, float p_Width, float p_Height);
 
-// Points spread evenly along a suspect's body span (BodyFrame), ends included: where its head may be when the head
-// point is off (a guess, or a lying body's unknown head end). Used only to rule a pick out, never to make one.
-inline constexpr size_t kBodySamples = 7;
-
-// The span's sample points, from spanFrom to spanTo.
-std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin, const BodyFrame& p_Frame = {});
-
-// Whether any of the span's sample balls touches the reticle (ProjectHead and HeadInReticle per point; a point
-// behind the camera touches nothing).
-bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                   const Vec3& p_Origin, const BodyFrame& p_Frame = {});
+// Where to aim the plain-view rays at a capsule that touches the reticle: the sample in the circle whose point is
+// nearest the screen center (where the player aims), then the highest sample in the circle when it is another (a
+// head over a table that hides the torso). Empty: no sample's ball touches the reticle (one behind the camera touches
+// nothing).
+FixedList<Vec3, 2> CapsuleInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                    const Vec3& p_Origin);
 
 // The repository id a Kill or Pacify event takes out of the marks: a Kill's victim. None for a Pacify: a knocked-out
 // suspect keeps its marks (its looks still tell it apart).
@@ -384,24 +376,20 @@ std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_
     return s_Out;
 }
 
-// A suspect on screen while 47 looks through the camera: where its head is, and whether it counts as seen.
+// A suspect while 47 looks through the camera: whether its capsule touches the reticle, and whether it counts as seen.
 struct ScreenSuspect {
-    size_t index; // the caller's
-    float x;
-    float y;
-    bool visible;               // seen for sure: its SightGate shows it
-    float reach = 0.0f;         // the head's reach in pixels (ScreenHead::reach)
-    bool clearNow = false;      // the ray reached it at this reading, though the gate may not show it yet
-    bool bodyInReticle = false; // BodyInReticle: its head may be in the reticle though its head point's ball is not
-    bool pickable = true;       // false: it only ever blocks (its repository id is unread, see NotKilled)
+    size_t index;           // the caller's
+    bool inReticle;         // CapsuleInReticle found it there
+    bool visible;           // seen for sure: its SightGate shows it
+    bool clearNow = false;  // the ray reached it at this reading, though the gate may not show it yet
+    bool pickable = true;   // false: it only ever blocks (its repository id is unread, see NotKilled)
 };
 
-// The one visible, pickable suspect whose head touches the reticle (HeadInReticle on a p_Width x p_Height screen).
-// None when no such suspect's does, and none when any other suspect whose head or body span touches it may be seen
-// too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player means is then a
-// guess, and a wrong guess marks the wrong suspect, so no marks beat a guess. The pick is strict (the head's ball),
-// the rivals generous (bodyInReticle too: a head point may be off, as a guess or a lying body's center).
-std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height);
+// The one visible, pickable suspect whose capsule touches the reticle. None when no such suspect's does, and none when
+// any other suspect whose capsule touches it may be seen too (visible, or clearNow: one just panned to, its gate not
+// settled yet): which one the player means is then a guess, and a wrong guess marks the wrong suspect, so no marks
+// beat a guess.
+std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
 class PollTimer {
@@ -505,5 +493,21 @@ private:
     // Since when the readings have disagreed with m_Shown; none while they agree.
     std::optional<double> m_FlipSince;
 };
+
+template <class Sdk>
+ProjectionCheck::Step ProjectionCheck::Offer(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width,
+                                             float p_Height, const Vec3& p_Point, Sdk&& p_Sdk) {
+    Step s_Step;
+    const std::optional<ScreenPoint> s_Ours = Project(p_Camera, p_FovYDeg, p_Width, p_Height, p_Point);
+
+    if (!Steady({p_Camera, p_FovYDeg}, p_Width, p_Height, p_Point) || !s_Ours || !OnScreen(*s_Ours, p_Width, p_Height))
+        return s_Step;
+
+    s_Step.sampled = true;
+    s_Step.ours = *s_Ours;
+    s_Step.sdk = p_Sdk();
+    s_Step.changed = Judge(JudgeProjection(s_Step.ours, s_Step.sdk, p_Width, p_Height));
+    return s_Step;
+}
 
 } // namespace fr::looks

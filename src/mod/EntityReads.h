@@ -135,17 +135,6 @@ struct PositionRead {
 
 PositionRead ReadPosition(ZEntityType** p_Entity, bool p_Refresh);
 
-// An entity's bounds as the engine computes them (ZSpatialEntity::CalculateBounds, its include and exclude flags
-// passed through), called guarded on the game thread. The box is returned raw: whether it is in world space and
-// follows animation is the caller's to judge.
-struct SpatialBoundsRead {
-    std::optional<std::array<float, 6>> bounds; // min x, y, z, then max x, y, z; empty: not spatial or a fault
-    bool spatial = false;                       // the entity has the spatial interface
-    uint32_t faultCode = 0;
-};
-
-SpatialBoundsRead ReadSpatialBounds(ZEntityType** p_Entity, uint32_t p_Include, uint32_t p_Exclude);
-
 // A model's bounds, read guarded: a ZGeomEntity's primitive resource
 // (m_ResourceID, its ZRenderPrimitiveResource m_vMin and m_vMax: the model's
 // own bounds in its axes) times its m_PrimitiveScale (left out when not a

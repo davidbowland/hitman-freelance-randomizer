@@ -110,8 +110,8 @@ struct ViewPoint {
 // GetViewMatrix() as GetObjectToWorldMatrix().Inverse(), so the view space is the camera's local space, but neither
 // says which local axis looks into the scene. Taken here, as in Direct3D-style right-handed view spaces and the
 // common reading of Glacier cameras: local +X is screen right, +Y screen up, and the camera looks along local -Z.
-// Unverified in game: the projection check (CheckAxis, run from Draw) compares Project with the SDK's WorldToScreen
-// and turns the marks off if they disagree; if this is wrong, it is the only place to change.
+// Checked in game by the projection check (ProjectionCheck, run from Draw), which compares Project with the SDK's
+// WorldToScreen and draws marks only while they agree; if this is wrong, it is the only place to change.
 ViewPoint CameraLocalToView(const Vec3& p_Local) {
     return {p_Local.x, p_Local.y, -p_Local.z};
 }
@@ -353,28 +353,12 @@ std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float
     return s_Near ? s_Near : s_Far;
 }
 
-AxisGate::Verdict AxisGate::Add(AxisSample p_Sample) {
-    if (m_Verdict != Verdict::Undecided)
-        return m_Verdict;
-
-    switch (p_Sample) {
-        case AxisSample::Agree: m_Verdict = Verdict::Passed; break;
-        case AxisSample::Disagree:
-            if (++m_Fails >= kFailsNeeded)
-                m_Verdict = Verdict::Failed;
-            break;
-        case AxisSample::Inconclusive: break;
-    }
-
-    return m_Verdict;
-}
-
-std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                      const Vec3& p_Head) {
+std::optional<ScreenBall> ProjectBall(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                      const Vec3& p_Point) {
     if (!(p_Width > 0.0f) || !(p_Height > 0.0f) || !(p_FovYDeg > 0.0f) || !(p_FovYDeg < 180.0f))
         return std::nullopt;
 
-    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_Head);
+    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_Point);
 
     if (!s_Local)
         return std::nullopt;
@@ -388,144 +372,114 @@ std::optional<ScreenHead> ProjectHead(const CameraMatrix& p_Camera, float p_FovY
     const float s_TanHalf = std::tan(p_FovYDeg * std::numbers::pi_v<float> / 360.0f);
     const float s_PerMeter = 0.5f * p_Height / (s_View.forward * s_TanHalf);
     const ScreenPoint s_Point {0.5f * p_Width + s_View.right * s_PerMeter, 0.5f * p_Height - s_View.up * s_PerMeter};
-    const float s_Reach = kHeadReachMeters * s_PerMeter;
+    const float s_Reach = kCapsuleRadiusMeters * s_PerMeter;
 
     if (!std::isfinite(s_Point.x) || !std::isfinite(s_Point.y) || !std::isfinite(s_Reach))
         return std::nullopt;
 
-    return ScreenHead {s_Point, s_Reach};
+    return ScreenBall {s_Point, s_Reach};
 }
 
 std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                    const Vec3& p_World) {
-    const std::optional<ScreenHead> s_Head = ProjectHead(p_Camera, p_FovYDeg, p_Width, p_Height, p_World);
+    const std::optional<ScreenBall> s_Ball = ProjectBall(p_Camera, p_FovYDeg, p_Width, p_Height, p_World);
 
-    if (!s_Head)
+    if (!s_Ball)
         return std::nullopt;
 
-    return s_Head->point;
+    return s_Ball->point;
 }
 
-bool PlausibleBounds(const Vec3& p_Origin, const Box& p_Box) {
-    const std::array<float, 6> s_All {p_Box.min.x, p_Box.min.y, p_Box.min.z, p_Box.max.x, p_Box.max.y, p_Box.max.z};
+bool ProjectionCheck::Steady(const Reading& p_Now, float p_Width, float p_Height, const Vec3& p_Point) {
+    const std::optional<Reading> s_Last = m_Last;
+    m_Last = p_Now;
 
-    if (!std::all_of(s_All.begin(), s_All.end(), [](float p_V) { return std::isfinite(p_V); }))
+    if (!s_Last)
         return false;
 
-    const float s_Height = p_Box.max.z - p_Box.min.z;
-    const float s_Width = p_Box.max.x - p_Box.min.x;
-    const float s_Depth = p_Box.max.y - p_Box.min.y;
+    const std::optional<ScreenPoint> s_Was = Project(s_Last->camera, s_Last->fov, p_Width, p_Height, p_Point);
+    const std::optional<ScreenPoint> s_Is = Project(p_Now.camera, p_Now.fov, p_Width, p_Height, p_Point);
 
-    if (!(s_Height >= kBoundsMinHeight && s_Height <= kBoundsMaxHeight))
+    if (!s_Was || !s_Is)
         return false;
 
-    if (!(s_Width >= 0.0f && s_Width < kBoundsMaxWidth && s_Depth >= 0.0f && s_Depth < kBoundsMaxWidth))
-        return false;
-
-    const auto s_Near = [](float p_At, float p_Min, float p_Max) {
-        return p_At >= p_Min - kBoundsOriginSlack && p_At <= p_Max + kBoundsOriginSlack;
-    };
-
-    return s_Near(p_Origin.x, p_Box.min.x, p_Box.max.x) && s_Near(p_Origin.y, p_Box.min.y, p_Box.max.y) &&
-           s_Near(p_Origin.z, p_Box.min.z, p_Box.max.z);
+    return std::hypot(s_Is->x - s_Was->x, s_Is->y - s_Was->y) <= kSteadyPixels;
 }
 
-std::string_view PostureName(Posture p_Posture) {
-    switch (p_Posture) {
-        case Posture::Upright: return "upright";
-        case Posture::Low: return "low";
-        case Posture::Guessed: return "fallback";
-    }
+bool ProjectionCheck::Judge(AxisSample p_Sample) {
+    const State s_Was = m_State;
 
-    return "?";
+    if (p_Sample == AxisSample::Agree)
+        m_State = State::Passed;
+    else if (p_Sample == AxisSample::Disagree)
+        m_State = State::Failed;
+
+    return m_State != s_Was;
 }
 
-BodyFrame FrameOf(const Vec3& p_Origin, const std::optional<Box>& p_Box) {
-    if (!p_Box || !PlausibleBounds(p_Origin, *p_Box))
-        return {};
+std::array<Vec3, kCapsuleSamples> CapsulePointsOf(const Vec3& p_Origin) {
+    std::array<Vec3, kCapsuleSamples> s_Points {};
+    const float s_Step = (kCapsuleHighMeters - kCapsuleLowMeters) / static_cast<float>(kCapsuleSamples - 1);
 
-    const Box& s_Box = *p_Box;
-    const float s_Top = s_Box.max.z - kHeadBelowTop - p_Origin.z;
-    BodyFrame s_Frame;
-
-    if (s_Box.max.z - s_Box.min.z >= kLowBodyHeight) {
-        s_Frame.posture = Posture::Upright;
-        s_Frame.head = {0.0f, 0.0f, s_Top};
-        s_Frame.spanFrom = {0.0f, 0.0f, std::min(s_Box.min.z + kSpanAboveBottom - p_Origin.z, s_Top)};
-        s_Frame.spanTo = {0.0f, 0.0f, s_Box.max.z - p_Origin.z};
-        return s_Frame;
-    }
-
-    // Lying: the center, and the span end to end along the longer horizontal axis.
-    const float s_X = (s_Box.min.x + s_Box.max.x) / 2.0f - p_Origin.x;
-    const float s_Y = (s_Box.min.y + s_Box.max.y) / 2.0f - p_Origin.y;
-    s_Frame.posture = Posture::Low;
-    s_Frame.head = {s_X, s_Y, s_Top};
-
-    if (s_Box.max.x - s_Box.min.x >= s_Box.max.y - s_Box.min.y) {
-        s_Frame.spanFrom = {s_Box.min.x - p_Origin.x, s_Y, s_Top};
-        s_Frame.spanTo = {s_Box.max.x - p_Origin.x, s_Y, s_Top};
-    }
-    else {
-        s_Frame.spanFrom = {s_X, s_Box.min.y - p_Origin.y, s_Top};
-        s_Frame.spanTo = {s_X, s_Box.max.y - p_Origin.y, s_Top};
-    }
-
-    return s_Frame;
-}
-
-Vec3 HeadOf(const Vec3& p_Origin, const BodyFrame& p_Frame) {
-    return {p_Origin.x + p_Frame.head.x, p_Origin.y + p_Frame.head.y, p_Origin.z + p_Frame.head.z};
-}
-
-bool HeadInReticle(const ScreenHead& p_Head, float p_Width, float p_Height) {
-    const float s_Reach = p_Head.reach > 0.0f ? p_Head.reach : 0.0f;
-    return FromCenter(p_Head.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
-}
-
-std::array<Vec3, kBodySamples> BodyPointsOf(const Vec3& p_Origin, const BodyFrame& p_Frame) {
-    std::array<Vec3, kBodySamples> s_Points {};
-    const Vec3& s_A = p_Frame.spanFrom;
-    const Vec3& s_B = p_Frame.spanTo;
-
-    for (size_t i = 0; i < kBodySamples; ++i) {
-        const float s_T = static_cast<float>(i) / static_cast<float>(kBodySamples - 1);
-        s_Points[i] = {p_Origin.x + s_A.x + (s_B.x - s_A.x) * s_T, p_Origin.y + s_A.y + (s_B.y - s_A.y) * s_T,
-                       p_Origin.z + s_A.z + (s_B.z - s_A.z) * s_T};
-    }
+    for (size_t i = 0; i < kCapsuleSamples; ++i)
+        s_Points[i] = {p_Origin.x, p_Origin.y, p_Origin.z + kCapsuleLowMeters + s_Step * static_cast<float>(i)};
 
     return s_Points;
 }
 
-bool BodyInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                   const Vec3& p_Origin, const BodyFrame& p_Frame) {
-    for (const Vec3& s_Point : BodyPointsOf(p_Origin, p_Frame)) {
-        const std::optional<ScreenHead> s_Screen = ProjectHead(p_Camera, p_FovYDeg, p_Width, p_Height, s_Point);
-
-        if (s_Screen && HeadInReticle(*s_Screen, p_Width, p_Height))
-            return true;
-    }
-
-    return false;
+bool BallInReticle(const ScreenBall& p_Ball, float p_Width, float p_Height) {
+    const float s_Reach = p_Ball.reach > 0.0f ? p_Ball.reach : 0.0f;
+    return FromCenter(p_Ball.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
 }
 
-std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects, float p_Width, float p_Height) {
-    std::optional<size_t> s_Sole;
-    size_t s_MaybeSeen = 0; // suspects that may be seen and may be in the reticle, s_Sole's included
+FixedList<Vec3, 2> CapsuleInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
+                                    const Vec3& p_Origin) {
+    const std::array<Vec3, kCapsuleSamples> s_Points = CapsulePointsOf(p_Origin);
+    std::optional<size_t> s_Nearest;
+    std::optional<size_t> s_Highest; // the points run bottom up: the last one in the circle
+    float s_NearestDistance = 0.0f;
 
-    for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!(s_Suspect.visible || s_Suspect.clearNow))
+    for (size_t i = 0; i < s_Points.size(); ++i) {
+        const std::optional<ScreenBall> s_Ball = ProjectBall(p_Camera, p_FovYDeg, p_Width, p_Height, s_Points[i]);
+
+        if (!s_Ball || !BallInReticle(*s_Ball, p_Width, p_Height))
             continue;
 
-        const bool s_HeadIn = HeadInReticle({{s_Suspect.x, s_Suspect.y}, s_Suspect.reach}, p_Width, p_Height);
+        const float s_Distance = FromCenter(s_Ball->point, p_Width, p_Height);
 
-        if (!s_HeadIn && !s_Suspect.bodyInReticle)
+        if (!s_Nearest || s_Distance < s_NearestDistance) {
+            s_Nearest = i;
+            s_NearestDistance = s_Distance;
+        }
+
+        s_Highest = i;
+    }
+
+    FixedList<Vec3, 2> s_Aims;
+
+    if (!s_Nearest)
+        return s_Aims;
+
+    s_Aims.push_back(s_Points[*s_Nearest]);
+
+    if (*s_Highest != *s_Nearest)
+        s_Aims.push_back(s_Points[*s_Highest]);
+
+    return s_Aims;
+}
+
+std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects) {
+    std::optional<size_t> s_Sole;
+    size_t s_MaybeSeen = 0; // suspects that may be seen and are in the reticle, s_Sole's included
+
+    for (const ScreenSuspect& s_Suspect : p_Suspects) {
+        if (!s_Suspect.inReticle || !(s_Suspect.visible || s_Suspect.clearNow))
             continue;
 
         if (++s_MaybeSeen > 1)
             return std::nullopt;
 
-        if (s_Suspect.visible && s_HeadIn && s_Suspect.pickable)
+        if (s_Suspect.visible && s_Suspect.pickable)
             s_Sole = s_Suspect.index;
     }
 
