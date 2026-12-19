@@ -234,6 +234,17 @@ void BriefcaseMeleeLists::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Free
     m_IdsRead = false;
     m_LoggedNoIds = false;
 
+    // Edits the last scene's clear did not put back (Restore forgets them either way, so only a scene that ended
+    // without a clear leaves any). They are dropped, not restored: by eLoading_ScenePlaying the old scene's ban lists
+    // are destroyed, and a holder and node re-found at a recorded address now belong to this scene's sets, where
+    // writing an old melee id back would corrupt a list this never edited.
+    if (!m_Edits.empty()) {
+        LogTo(fr::LogTopic::Weapons,
+              "long melee briefcase: scene start: {} edit(s) from the last scene dropped, not put back",
+              m_Edits.size());
+        m_Edits.clear();
+    }
+
     if (!m_On && p_Freelancer)
         LogTo(fr::LogTopic::Weapons, "long melee briefcase: off; briefcases left vanilla");
 }
@@ -349,8 +360,19 @@ void BriefcaseMeleeLists::Pass(const char* p_When) {
                 continue;
             }
 
-            m_Edits.push_back(
-                {s_Holder.holder, LayoutOf(s_Holder), s_Holder.nodeData[s_Node], s_Ids[s_Node], s_Plan.replacement});
+            // A list the game reallocated where an edited one was can put a new melee node at an address already
+            // recorded: the latest write's record replaces the earlier one, so each node is put back once, as it
+            // was before this wrote it.
+            const Edit s_Edit {s_Holder.holder, LayoutOf(s_Holder), s_Holder.nodeData[s_Node], s_Ids[s_Node],
+                               s_Plan.replacement};
+            const auto s_Known = std::find_if(m_Edits.begin(), m_Edits.end(),
+                                              [&s_Edit](const Edit& p_Edit) { return p_Edit.node == s_Edit.node; });
+
+            if (s_Known == m_Edits.end())
+                m_Edits.push_back(s_Edit);
+            else
+                *s_Known = s_Edit;
+
             ++s_Written;
         }
 
@@ -383,19 +405,16 @@ void BriefcaseMeleeLists::Restore(const char* p_When) noexcept {
         return;
 
     try {
-        std::vector<int32_t> s_Written;
-
-        for (const Edit& s_Edit : m_Edits)
-            if (std::find(s_Written.begin(), s_Written.end(), s_Edit.written) == s_Written.end())
-                s_Written.push_back(s_Edit.written);
-
-        const HolderFilter s_Filter = FilterOf(s_Written);
+        // The edited lists are found the way Pass found them, among the holders of ITEM_REMOTE_DETONATOR (the
+        // holders of ITEM_SUITCASE include every suitcase prop in the level, enough to pass the scan's cap).
+        const HolderFilter s_Filter = FilterOf(m_Ban.detonator);
         auto s_Out = std::make_unique<HolderScanOut>();
         std::memset(s_Out.get(), 0, sizeof(HolderScanOut));
         size_t s_Restored = 0;
         size_t s_Failed = 0;
+        const DWORD s_Code = SafeHolderScan(&s_Filter, s_Out.get());
 
-        if (const DWORD s_Code = SafeHolderScan(&s_Filter, s_Out.get()))
+        if (s_Code)
             Log("long melee briefcase: {}: walking the keyword holders {}; nothing put back", p_When,
                 FaultText(s_Code));
         else
@@ -425,6 +444,21 @@ void BriefcaseMeleeLists::Restore(const char* p_When) noexcept {
               s_Restored, m_Edits.size(),
               s_Left ? fmt::format(", {} gone or changed since (left alone)", s_Left) : std::string(),
               s_Failed ? fmt::format(", {} write(s) faulted", s_Failed) : std::string());
+
+        // Diagnostics for whether the game drops a keyword holder only when its set empties (an edited list's
+        // copies of the suitcase id may outlive its unregistering): every holder entry in the map, counted by the
+        // scan above (before the writes) and by one that matches nothing (after them). One line per restore.
+        const HolderFilter s_None {};
+        auto s_After = std::make_unique<HolderScanOut>();
+        std::memset(s_After.get(), 0, sizeof(HolderScanOut));
+        const DWORD s_AfterCode = SafeHolderScan(&s_None, s_After.get());
+        LogTo(fr::LogTopic::Weapons,
+              "long melee briefcase: {}: holder check: {} edit(s) restored, {} not found; {} holder(s) in the "
+              "keyword manager before the restore{}, {} after{}",
+              p_When, s_Restored, s_Left, s_Code ? std::string("?") : std::to_string(s_Out->scanned),
+              !s_Code && s_Out->capped ? " (capped)" : "",
+              s_AfterCode ? std::string("?") : std::to_string(s_After->scanned),
+              !s_AfterCode && s_After->capped ? " (capped)" : "");
     }
     catch (const std::exception& e) {
         Log("long melee briefcase: {}: restore failed: {}", p_When, e.what());

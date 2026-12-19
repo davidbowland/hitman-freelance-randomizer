@@ -7,7 +7,8 @@
 // baseball bat, ...) gets each such node overwritten in place with the list's ITEM_SUITCASE id. The first pass and
 // each pass that edits a list or fails a write log it (log_weapons). At the scene's clear (and on mod unload) every
 // edited node still where it was and still holding what was written gets its own id back; one the game moved or
-// changed is left alone. Every engine read and write is guarded; the entry points catch everything.
+// changed is left alone, and an edit no clear put back is dropped at the next scene's start. Every engine read and
+// write is guarded; the entry points catch everything.
 
 #include "BriefcaseMelee.h"
 
