@@ -220,7 +220,7 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The six probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The seven probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
     // (mod/CrateGuns.h).
@@ -241,6 +241,10 @@ struct Config {
     // mod/RandomLoadout.h, ConfigureCaseProbe): the "Briefcase" spawner's key goes to the Flower Bouquet for the
     // game's own delivery of the packed items, and the briefcase path is logged.
     bool probeBriefcaseBouquet = false;
+    // The briefcase models probe (probe_briefcase_models, "Cycle briefcase models"; core/CaseModels.h,
+    // mod/RandomLoadout.h, ConfigureCaseModels): each mission requests every other briefcase model and logs which
+    // load, and the next model in a session-long cycle is the delivery container.
+    bool probeBriefcaseModels = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;

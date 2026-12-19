@@ -12,7 +12,8 @@
 #include "FreelancerRandomizer.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
-#include "ItemKeys.h" // KeyItem (probe_briefcase_bouquet)
+#include "CaseModels.h" // probe_briefcase_models
+#include "ItemKeys.h" // KeyItem (probe_briefcase_bouquet), SafeAcquire (probe_briefcase_models)
 #include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
@@ -39,6 +40,7 @@
 #include <Glacier/ZDelegate.h>
 #include <Glacier/EDynamicEntityType.h>
 #include <Glacier/Hash.h>
+#include <Glacier/ZResource.h> // RESOURCE_STATUS_* (probe_briefcase_models)
 
 #include <algorithm>
 #include <array>
@@ -1154,8 +1156,20 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Job = BriefcaseJob {};
     m_Case.Forget();
 
-    // probe_briefcase_bouquet: the Flower Bouquet's resource requested now, the key flipped once it is in.
+    // probe_briefcase_models: this mission's case model (the next in the cycle) and every model's resource.
+    m_CaseModel = nullptr;
+    m_CaseModelsPlaying = -1;
+    m_CaseModelsReported = false;
+    m_CaseModelLines = 0;
+    if (m_CaseModelsOn && m_Mission)
+        CaseModelsLoad(p_Scene, p_When ? p_When : "scene load");
+    else
+        CaseModelsRelease(p_When ? p_When : "scene load");
+
+    // probe_briefcase_bouquet: the Flower Bouquet's (or this mission's case model's) resource requested now, the key
+    // flipped once it is in.
     m_CaseProbe.Forget();
+    m_CaseProbeTarget = m_CaseModel ? m_CaseModel : &fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet);
     m_CaseProbeDone = false;
     m_CaseProbePlaying = -1;
     m_CaseProbeKeyLog = 0;
@@ -1166,10 +1180,10 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
 
     if (m_CaseProbeOn && m_Mission) {
         LogTo(fr::LogTopic::Loadout,
-              "case probe: {}: scene {}: the \"Briefcase\" spawner's key goes to the Flower Bouquet once its resource "
+              "case probe: {}: scene {}: the \"Briefcase\" spawner's key goes to the {} once its resource "
               "is in, until the mod's own delivery or 60 s of play",
-              m_CaseProbeStage, p_Scene);
-        m_CaseProbe.Hold(fr::DeliveryCase::Bouquet);
+              m_CaseProbeStage, p_Scene, m_CaseProbeTarget->name);
+        m_CaseProbe.Hold(*m_CaseProbeTarget);
     }
 
     m_Hold = BlendHold {};
@@ -1524,7 +1538,16 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
             s_Planned.deliveryCase = s_Case.kind;
             LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
                   s_Item.name, fr::DeliveryCaseOf(s_Case.kind).name, s_Case.why);
-            m_Case.Hold(s_Case.kind);
+
+            // probe_briefcase_models: this mission's case model instead, whatever the roll.
+            if (m_CaseModel) {
+                LogTo(fr::LogTopic::Loadout, "case models: the mod's own delivery of {} \"{}\" comes in the {} instead",
+                      fr::FormatGuid(s_Item.id), s_Item.name, m_CaseModel->name);
+                m_Case.Hold(*m_CaseModel);
+            }
+            else {
+                m_Case.Hold(s_Case.kind);
+            }
         }
         m_Pickup.Exclude(s_Planned.id); // its delivery raises ItemPickedUp too
         m_Plan.push_back(std::move(s_Planned));
@@ -1589,6 +1612,9 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
     if (p_Context && !m_EntitiesFound)
         FindEntities(p_Context, s_StageName);
+
+    if (m_CaseModel && p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_CaseModelsPlaying < 0)
+        m_CaseModelsPlaying = 0;
 
     if (m_CaseProbeLive.load(std::memory_order_relaxed)) {
         m_CaseProbeStage = s_StageName;
@@ -1781,11 +1807,12 @@ void RandomLoadout::OnSceneClear() noexcept {
         if (m_CaseProbeLive.load(std::memory_order_relaxed))
             LogTo(fr::LogTopic::Loadout,
                   "case probe: scene clear: key {} at the clear; {} lines, {} other ItemSpawned not logged",
-                  m_CaseProbe.Swapped() ? "STILL on the Flower Bouquet (forgotten: the scene's entities go)"
-                                        : "not swapped",
+                  m_CaseProbe.Swapped() ? "STILL swapped (forgotten: the scene's entities go)" : "not swapped",
                   m_CaseProbeLines, m_CaseProbeOtherSpawns);
         m_CaseProbeLive.store(false, std::memory_order_release);
         m_CaseProbe.Forget();
+        CaseModelsRelease("scene clear");
+        m_CaseModel = nullptr;
 
         if (m_Hold.plan && *m_Hold.plan < m_Plan.size()) {
             Planned& s_Held = m_Plan[*m_Hold.plan];
@@ -1880,6 +1907,8 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
                     std::lock_guard s_Lock(m_Mutex);
                     if (m_CaseProbeLive.load(std::memory_order_relaxed))
                         CaseProbePin(kFlowEntities[i].name, p_PinId, p_Data, false);
+                    if (m_CaseModel && i == kFlowBriefcase && p_PinId == fr::kPinItemSpawned)
+                        CaseModelSpawned(p_Data);
                     OnFlowPin(i, p_PinId, p_Data);
                 });
                 return;
@@ -4683,6 +4712,7 @@ void RandomLoadout::Tick(double p_GameSeconds) noexcept {
         ItemGrantTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         GrantExitTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         CaseProbeTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
+        CaseModelsTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         WallReturnTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         LoanRepairTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         Removals();
@@ -5904,15 +5934,20 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     // probe_briefcase_bouquet: the key back to the ICA Briefcase first, so the mod's own delivery gets its own case.
     CaseProbeRestore("before the mod's own delivery");
 
-    if (s_Kind == fr::DeliveryCase::Briefcase) {
+    // probe_briefcase_models: this mission's case model, whatever the plan rolled.
+    const fr::DeliveryCaseInfo* const s_Case = m_CaseModel                           ? m_CaseModel
+                                               : s_Kind == fr::DeliveryCase::Briefcase ? nullptr
+                                                                                       : &fr::DeliveryCaseOf(s_Kind);
+
+    if (!s_Case) {
         m_Job.caseDecided = true;
         return true;
     }
 
-    const std::string_view s_Name = fr::DeliveryCaseOf(s_Kind).name;
+    const std::string_view s_Name = s_Case->name;
     std::string s_Why;
 
-    if (!m_Case.Ready(s_Kind, &s_Why)) {
+    if (!m_Case.Ready(*s_Case, &s_Why)) {
         m_Job.caseWait += p_Seconds;
 
         if (m_Job.caseWait < kCaseWaitSeconds)
@@ -5929,13 +5964,14 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
 
     m_Job.caseDecided = true;
 
-    if (!m_Case.Swap(m_FlowEntities[kFlowBriefcase], s_Kind, &s_Why)) {
+    if (!m_Case.Swap(m_FlowEntities[kFlowBriefcase], *s_Case, &s_Why)) {
         LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\": the {} not swapped in ({}); the ICA Briefcase instead",
               fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why);
         p_Planned.deliveryCase = fr::DeliveryCase::Briefcase;
         return true;
     }
 
+    m_Job.caseInfo = s_Case;
     m_Job.progress.ownerProofNeeded = true;
     LogTo(fr::LogTopic::Loadout,
           "loadout case: {} \"{}\": the \"Briefcase\" spawner will spawn the {} ({} after {:.1f} s); only an owner "
@@ -5954,8 +5990,10 @@ void RandomLoadout::BriefcaseCaseAfter() {
         fr::Guid s_Id {};
         if (!s_Code && s_Info.hasId)
             std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
-        const fr::DeliveryCaseInfo& s_Asked = fr::DeliveryCaseOf(
-            m_Job.plan < m_Plan.size() ? m_Plan[m_Job.plan].deliveryCase : fr::DeliveryCase::Briefcase);
+        const fr::DeliveryCaseInfo& s_Asked =
+            m_Job.caseInfo ? *m_Job.caseInfo
+                           : fr::DeliveryCaseOf(m_Job.plan < m_Plan.size() ? m_Plan[m_Job.plan].deliveryCase
+                                                                           : fr::DeliveryCase::Briefcase);
         LogTo(fr::LogTopic::Loadout, "loadout case: the game spawned {} {} for the delivery (asked for the {}: {})",
               fmt::ptr(m_Job.briefcase),
               s_Code         ? FaultText(s_Code)
@@ -6065,7 +6103,8 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // Does the game's own delivery of a briefcase item the player packed use the evergreen_setup "Briefcase" spawner, and
 // when does it read the spawner's m_rMainItemKey? Logs the key at each loading stage, every pin on the briefcase path
 // (in and out, with the item it carries), and every container or packed item any ItemSpawner spawns; and points the
-// key at the Flower Bouquet from the scene load until the mod's own delivery or 60 s of play. "case probe:" lines.
+// key at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from the scene load until the
+// mod's own delivery or 60 s of play. "case probe:" lines.
 
 namespace {
 
@@ -6121,6 +6160,9 @@ std::string RandomLoadout::CaseProbeIdText(const fr::Guid& p_Id) const {
         if (s_Id == fr::DeliveryCaseOf(s_Kind).id)
             return fmt::format("{} ({})", s_Id, fr::DeliveryCaseOf(s_Kind).name);
     }
+
+    if (const fr::DeliveryCaseInfo* s_Model = fr::FindCaseModel(s_Id))
+        return fmt::format("{} ({})", s_Id, s_Model->name);
 
     return fmt::format("{} \"{}\"{}", s_Id, NameOf(p_Id), m_Packed.contains(p_Id) ? " (packed)" : "");
 }
@@ -6197,7 +6239,7 @@ void RandomLoadout::CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& 
     const std::string s_Text = fr::FormatGuid(s_Id);
     const bool s_Case = s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::Briefcase).id ||
                         s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id ||
-                        s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::LeatherBag).id;
+                        s_Text == fr::DeliveryCaseOf(fr::DeliveryCase::LeatherBag).id || fr::FindCaseModel(s_Text);
 
     if (!s_Case && !m_Packed.contains(s_Id)) {
         ++m_CaseProbeOtherSpawns;
@@ -6232,23 +6274,26 @@ void RandomLoadout::CaseProbeStep(const char* p_When) {
 
     std::string s_Why;
 
-    if (!m_CaseProbe.Ready(fr::DeliveryCase::Bouquet, &s_Why)) {
+    const fr::DeliveryCaseInfo& s_Target =
+        m_CaseProbeTarget ? *m_CaseProbeTarget : fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet);
+
+    if (!m_CaseProbe.Ready(s_Target, &s_Why)) {
         if (m_CaseProbePlaying >= kCaseProbeReadyGiveUpSeconds) {
             m_CaseProbeDone = true;
             LogTo(fr::LogTopic::Loadout,
-                  "case probe: {}: the Flower Bouquet is not loaded after {:.0f} s of play ({}); key NOT flipped",
-                  p_When, kCaseProbeReadyGiveUpSeconds, s_Why);
+                  "case probe: {}: the {} is not loaded after {:.0f} s of play ({}); key NOT flipped", p_When,
+                  s_Target.name, kCaseProbeReadyGiveUpSeconds, s_Why);
         }
         else if (s_Stage && CaseProbeLine()) {
-            LogTo(fr::LogTopic::Loadout, "case probe: {}: the Flower Bouquet not loaded yet: {}", p_When, s_Why);
+            LogTo(fr::LogTopic::Loadout, "case probe: {}: the {} not loaded yet: {}", p_When, s_Target.name, s_Why);
         }
         return;
     }
 
     m_CaseProbeDone = true;
-    const bool s_Ok = m_CaseProbe.Swap(s_Spawner, fr::DeliveryCase::Bouquet, &s_Why);
-    LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner's key flipped to the Flower Bouquet: {} ({})",
-          p_When, s_Ok ? "done" : "NOT done", s_Why);
+    const bool s_Ok = m_CaseProbe.Swap(s_Spawner, s_Target, &s_Why);
+    LogTo(fr::LogTopic::Loadout, "case probe: {}: \"Briefcase\" spawner's key flipped to the {}: {} ({})", p_When,
+          s_Target.name, s_Ok ? "done" : "NOT done", s_Why);
 }
 
 void RandomLoadout::CaseProbeTick(double p_Seconds) {
@@ -6297,6 +6342,188 @@ void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_P
             return;
         }
     }
+}
+
+// --- probe_briefcase_models (Testing tools) --------------------------------------------------
+//
+// Which of the other briefcase models (core/CaseModels.h) load and look right as a delivery container? Every model's
+// resource is requested at each mission scene load and reported once (all loaded, or kCaseModelsReportSeconds of
+// play); the next model in a session-long cycle is this mission's case: the mod's own briefcase delivery comes in it,
+// and with probe_briefcase_bouquet the player's own packed items too. "case models:" lines.
+
+namespace {
+
+constexpr uint32_t kCaseModelMaxLines = 120;     // per scene
+constexpr double kCaseModelsReportSeconds = 20.0; // of play, before the load report goes out anyway
+
+} // namespace
+
+void RandomLoadout::ConfigureCaseModels(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    // From the next scene load.
+    m_CaseModelsOn = p_On;
+}
+
+bool RandomLoadout::CaseModelLine() {
+    if (++m_CaseModelLines <= kCaseModelMaxLines)
+        return true;
+
+    if (m_CaseModelLines == kCaseModelMaxLines + 1)
+        LogTo(fr::LogTopic::Loadout, "case models: {} lines logged this scene; further lines are not logged",
+              kCaseModelMaxLines);
+    return false;
+}
+
+void RandomLoadout::CaseModelsLoad(const std::string& p_Scene, const char* p_When) {
+    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
+    const uint32_t s_Step = m_CaseModelStep++;
+    m_CaseModel = &fr::CaseModelAt(s_Step);
+
+    LogTo(fr::LogTopic::Loadout,
+          "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}; {}, Runtime {:016X}): the mod's "
+          "own briefcase delivery comes in it{}",
+          p_When, p_Scene, m_CaseModel->name, s_Step % s_Models.size() + 1, s_Models.size(), m_CaseModel->id,
+          m_CaseModel->runtime,
+          m_CaseProbeOn ? ", and so do your own packed briefcase items (probe_briefcase_bouquet on)"
+                        : "; your own packed briefcase items keep the ICA Briefcase (probe_briefcase_bouquet off)");
+
+    // The new holds first, then the old ones dropped (a restart keeps every resource referenced throughout).
+    std::vector<std::pair<int32_t, uint32_t>> s_Holds(s_Models.size(), {-1, 0});
+
+    if (!Globals::ResourceManager || !Globals::ResourceContainer) {
+        LogTo(fr::LogTopic::Loadout, "case models: {}: no resource manager; no model's resource requested", p_When);
+    }
+    else {
+        for (size_t i = 0; i < s_Models.size(); ++i)
+            s_Holds[i].second = SafeAcquire(s_Models[i].runtime, &s_Holds[i].first);
+    }
+
+    CaseModelsRelease(p_When);
+    m_CaseModelHolds = std::move(s_Holds);
+}
+
+void RandomLoadout::CaseModelsRelease(const char* p_When) {
+    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
+    uint32_t s_Released = 0;
+
+    for (size_t i = 0; i < m_CaseModelHolds.size() && i < s_Models.size(); ++i) {
+        const int32_t s_Index = m_CaseModelHolds[i].first;
+
+        if (s_Index < 0)
+            continue;
+
+        ResourceState s_State {};
+
+        if (!SafeResourceState(s_Index, &s_State) && s_State.rid == s_Models[i].runtime && !SafeRelease(s_Index))
+            ++s_Released;
+        else
+            LogTo(fr::LogTopic::Loadout, "case models: {}: resource of \"{}\" not released (index {} holds another)",
+                  p_When, s_Models[i].name, s_Index);
+    }
+
+    if (!m_CaseModelHolds.empty())
+        LogTo(fr::LogTopic::Loadout, "case models: {}: {} of {} model resources released", p_When, s_Released,
+              m_CaseModelHolds.size());
+    m_CaseModelHolds.clear();
+}
+
+void RandomLoadout::CaseModelsTick(double p_Seconds) {
+    if (!m_CaseModel || m_CaseModelsReported || m_CaseModelsPlaying < 0)
+        return;
+
+    m_CaseModelsPlaying += p_Seconds;
+    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
+    bool s_All = m_CaseModelHolds.size() == s_Models.size();
+
+    for (size_t i = 0; s_All && i < m_CaseModelHolds.size(); ++i)
+        s_All = ResourceLoaded(m_CaseModelHolds[i].first, s_Models[i].runtime);
+
+    if (s_All)
+        CaseModelsReport(fmt::format("all loaded by play +{:.1f} s", m_CaseModelsPlaying).c_str());
+    else if (m_CaseModelsPlaying >= kCaseModelsReportSeconds)
+        CaseModelsReport(fmt::format("after {:.0f} s of play", kCaseModelsReportSeconds).c_str());
+}
+
+// One line per model: loaded, still loading or failed.
+void RandomLoadout::CaseModelsReport(const char* p_When) {
+    m_CaseModelsReported = true;
+    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
+    std::vector<std::string> s_Lines;
+    uint32_t s_Loaded = 0, s_Loading = 0, s_Failed = 0;
+
+    for (size_t i = 0; i < s_Models.size(); ++i) {
+        const auto [s_Index, s_Code] =
+            i < m_CaseModelHolds.size() ? m_CaseModelHolds[i] : std::pair<int32_t, uint32_t> {-1, 0};
+        ResourceState s_State {};
+        std::string s_Verdict;
+
+        if (s_Code)
+            s_Verdict = fmt::format("FAILED (GetResourcePtr {})", FaultText(s_Code));
+        else if (s_Index < 0)
+            s_Verdict = "FAILED (not known to the resource manager)";
+        else if (const DWORD s_Read = SafeResourceState(s_Index, &s_State))
+            s_Verdict = fmt::format("FAILED (state unreadable: {})", FaultText(s_Read));
+        else if (s_State.rid != s_Models[i].runtime)
+            s_Verdict = fmt::format("FAILED (index {} holds another resource)", s_Index);
+        else if (s_State.status == RESOURCE_STATUS_VALID && s_State.data)
+            s_Verdict = "loaded";
+        else if (s_State.status == RESOURCE_STATUS_FAILED)
+            s_Verdict = "FAILED (status failed)";
+        else
+            s_Verdict = fmt::format("still loading ({})", ResourceStatusName(s_State.status));
+
+        if (s_Verdict == "loaded")
+            ++s_Loaded;
+        else if (s_Verdict.starts_with("still"))
+            ++s_Loading;
+        else
+            ++s_Failed;
+
+        s_Lines.push_back(fmt::format("case models: resource {:2}/{}: \"{}\" {}: {}{}", i + 1, s_Models.size(),
+                                      s_Models[i].name, s_Models[i].id, s_Verdict,
+                                      &s_Models[i] == m_CaseModel ? "  <- THIS MISSION'S CASE" : ""));
+    }
+
+    if (CaseModelLine())
+        LogTo(fr::LogTopic::Loadout, "case models: load report ({}): {} loaded, {} still loading, {} failed", p_When,
+              s_Loaded, s_Loading, s_Failed);
+
+    for (const std::string& s_Line : s_Lines) {
+        if (CaseModelLine())
+            LogTo(fr::LogTopic::Loadout, "{}", s_Line);
+    }
+}
+
+// The "Briefcase" spawner's ItemSpawned: which container came, against this mission's case.
+void RandomLoadout::CaseModelSpawned(const ZObjectRef& p_Data) {
+    if (!CaseModelLine())
+        return;
+
+    const char* const s_Whose = m_Job.step == BriefcaseJob::Step::Watch && m_Job.progress.setItemSent
+                                    ? "the mod's own delivery"
+                                    : "the game's delivery (your own packed items)";
+    EntityPayloadOut s_Payload {};
+    ItemOut s_Info {};
+    DWORD s_Code = SafeEntityPayload(&p_Data, &s_Payload);
+
+    if (!s_Code && s_Payload.entity)
+        s_Code = SafeItem(s_Payload.entity, &s_Info);
+
+    if (s_Code || !s_Payload.entity || !s_Info.hasId) {
+        LogTo(fr::LogTopic::Loadout,
+              "case models: {} spawned {}; its id unreadable ({}); this mission's case is \"{}\"", s_Whose, fmt::ptr(s_Payload.entity),
+              s_Code ? FaultText(s_Code) : s_Payload.entity ? std::string("no item config") : std::string("no entity"),
+              m_CaseModel->name);
+        return;
+    }
+
+    fr::Guid s_Id {};
+    std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+    const std::string s_Text = fr::FormatGuid(s_Id);
+    const bool s_Match = s_Text == m_CaseModel->id;
+    LogTo(fr::LogTopic::Loadout, "case models: {} spawned {} {} \"{}\": {} this mission's case \"{}\"", s_Whose,
+          fmt::ptr(s_Payload.entity), s_Text, NameOf(s_Id), s_Match ? "MATCHES" : "does NOT match",
+          m_CaseModel->name);
 }
 
 // --- the CreateItem detour ---------------------------------------------------------------

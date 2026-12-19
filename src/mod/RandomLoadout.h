@@ -218,6 +218,12 @@ public:
     bool CaseProbePinsOn() const { return m_CaseProbeLive.load(std::memory_order_relaxed); }
     void OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
+    // probe_briefcase_models (Testing tools; removed once the models are vetted): at each mission scene load, requests
+    // every other briefcase model's resource (core/CaseModels.h) and logs which load; the next model in a session-long
+    // cycle is the container of the mod's own briefcase delivery, and (with probe_briefcase_bouquet) of the player's
+    // own packed items. "case models:" lines.
+    void ConfigureCaseModels(bool p_On);
+
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
     bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
     // True: block this signal (a push or remove of the given id on "Inventory items").
@@ -417,6 +423,7 @@ private:
         bool caseDecided = false; // the container was settled before SetItem (swapped or the briefcase kept)
         double caseWait = 0;      // game time waited for the container's resource
         bool caseSeen = false;    // the spawned container's item was logged
+        const fr::DeliveryCaseInfo* caseInfo = nullptr; // the container swapped in (null: the plan's)
     };
 
     // One pocket item (fr::IsPocketDeliveryItem), this scene.
@@ -451,6 +458,13 @@ private:
     void CaseProbeStep(const char* p_When);
     void CaseProbeTick(double p_Seconds);
     void CaseProbeRestore(const char* p_When);
+    // probe_briefcase_models (ConfigureCaseModels).
+    bool CaseModelLine();
+    void CaseModelsLoad(const std::string& p_Scene, const char* p_When);
+    void CaseModelsRelease(const char* p_When);
+    void CaseModelsTick(double p_Seconds);
+    void CaseModelsReport(const char* p_When);
+    void CaseModelSpawned(const ZObjectRef& p_Data);
     void DeliveryTick(double p_Seconds);
     bool Deliver();
     void ConfirmScan(bool p_Final);
@@ -639,6 +653,16 @@ private:
     std::string m_CaseProbeStage;       // the last loading stage, for the lines
     uint32_t m_CaseProbeLines = 0;      // this scene's lines (capped)
     uint32_t m_CaseProbeOtherSpawns = 0; // ItemSpawned of anything else (counted, not logged)
+    const fr::DeliveryCaseInfo* m_CaseProbeTarget = nullptr; // the Flower Bouquet, or this mission's case model
+    // probe_briefcase_models: the session's cycle step, this mission's model (null: probe off or no mission), every
+    // model's resource held this scene (index, GetResourcePtr fault code), and the one-time load report.
+    bool m_CaseModelsOn = false;
+    uint32_t m_CaseModelStep = 0;
+    const fr::DeliveryCaseInfo* m_CaseModel = nullptr;
+    std::vector<std::pair<int32_t, uint32_t>> m_CaseModelHolds;
+    double m_CaseModelsPlaying = -1; // game time since eLoading_ScenePlaying (< 0 before)
+    bool m_CaseModelsReported = false;
+    uint32_t m_CaseModelLines = 0; // this scene's lines (capped)
     // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
     // (false), and its m_bValue's address once located (0: not there; m_SuitcaseValueWhy says why).
     std::optional<bool> m_SuitcasePin;

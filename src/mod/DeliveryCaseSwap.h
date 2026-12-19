@@ -21,12 +21,16 @@ class DeliveryCaseSwap {
 public:
     // At the plan: requests the container's resource (the briefcase needs none).
     void Hold(fr::DeliveryCase p_Kind);
+    // Any container by its info (probe_briefcase_models: the other briefcase models, core/CaseModels.h).
+    void Hold(const fr::DeliveryCaseInfo& p_Case);
 
     // Before the delivery's SetItem: the resource is loaded (else *p_Why says how far it got).
     bool Ready(fr::DeliveryCase p_Kind, std::string* p_Why) const;
+    bool Ready(const fr::DeliveryCaseInfo& p_Case, std::string* p_Why) const;
 
     // Points the spawner's m_rMainItemKey at the container. True when it reads back; *p_Why says what happened.
     bool Swap(ZEntityType** p_Spawner, fr::DeliveryCase p_Kind, std::string* p_Why);
+    bool Swap(ZEntityType** p_Spawner, const fr::DeliveryCaseInfo& p_Case, std::string* p_Why);
 
     bool Swapped() const { return m_Key != nullptr; }
 
@@ -37,9 +41,9 @@ public:
     void Forget();
 
 private:
-    fr::DeliveryCase m_Held = fr::DeliveryCase::Briefcase;
-    int32_t m_Index = -1; // the held resource's index
+    const fr::DeliveryCaseInfo* m_Held = nullptr; // static data (DeliveryCaseOf, CaseModels)
+    int32_t m_Index = -1;                         // the held resource's index
     ZEntityType** m_Key = nullptr;
     fr::Guid m_Original {};
-    fr::DeliveryCase m_Swapped = fr::DeliveryCase::Briefcase;
+    const fr::DeliveryCaseInfo* m_Swapped = nullptr;
 };

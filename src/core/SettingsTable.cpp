@@ -1062,6 +1062,13 @@ const std::array kTable = {
         "yourself can come in a bouquet. Writes the spawner's item and every briefcase delivery step to the log "
         "(\"case probe:\" lines, Log: loadout and free items). Off for normal play.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBriefcaseBouquet)},
+    SettingInfo {"probe_briefcase_models", G::Testing, "Cycle briefcase models",
+        "In each Freelancer mission, requests 25 other briefcase models (Gold, ICA Birth / Death / Life, the "
+        "Season 3 cases and more) and logs which ones load. Each mission or restart takes the next model in turn: "
+        "the random loadout's own briefcase delivery comes in it, and with Bring your briefcase items in a bouquet "
+        "on, so do the briefcase items you pack yourself. Writes \"case models:\" lines to the log (Log: loadout "
+        "and free items), naming this mission's case. Off for normal play.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBriefcaseModels)},
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
         "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "

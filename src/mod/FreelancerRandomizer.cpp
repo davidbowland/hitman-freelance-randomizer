@@ -1165,6 +1165,10 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.probeBriefcaseBouquet = LoadBool("probe_briefcase_bouquet", false);
     m_Loadout.ConfigureCaseProbe(m_Config.probeBriefcaseBouquet);
     Log("config: probe_briefcase_bouquet {}", m_Config.probeBriefcaseBouquet);
+    // Testing tools: "Cycle briefcase models".
+    m_Config.probeBriefcaseModels = LoadBool("probe_briefcase_models", false);
+    m_Loadout.ConfigureCaseModels(m_Config.probeBriefcaseModels);
+    Log("config: probe_briefcase_models {}", m_Config.probeBriefcaseModels);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "
