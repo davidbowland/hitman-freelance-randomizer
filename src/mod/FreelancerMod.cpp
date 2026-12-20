@@ -298,7 +298,7 @@ void FreelancerMod::LoadQolConfig() {
     m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
     m_Config.npcItemLabels = LoadBool("npc_item_labels", true);
-    m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", false);
+    m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", true);
     const double s_LabelRange = LoadDouble("npc_item_labels_range", fr::kNpcLabelRangeDefault);
     m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
 
