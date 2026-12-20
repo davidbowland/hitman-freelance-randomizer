@@ -14,7 +14,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # The editions to build, each its own DLL: FR_EDITIONS=essentials builds Freelancer Essentials alone.
 set(FR_EDITIONS "randomizer;essentials" CACHE STRING "Editions to build: randomizer, essentials or both")
 set(FR_KNOWN_EDITIONS randomizer essentials)
-if (NOT FR_EDITIONS)
+if (FR_EDITIONS STREQUAL "")
     message(FATAL_ERROR "FR_EDITIONS names no edition; use randomizer, essentials or both")
 endif ()
 foreach (edition IN LISTS FR_EDITIONS)

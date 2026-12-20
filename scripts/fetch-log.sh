@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # Copies FreelancerRandomizer.log and, if present, FreelancerRandomizer.prev.log from the
 # Steam Deck (or another Linux machine running the game over SSH) into logs/, named with the
-# current timestamp. Fails if FreelancerRandomizer.log doesn't exist.
+# current timestamp. Fails if FreelancerRandomizer.log doesn't exist. With --essentials it copies
+# Freelancer Essentials' logs instead (FreelancerEssentials.log and .prev.log).
 # Host and game folder come from DECK_HOST and GAME_DIR, set in the environment or in
 # scripts/local.env (see scripts/local.env.example); the environment wins.
+# Usage: scripts/fetch-log.sh [--essentials]
 set -euo pipefail
+
+stem=FreelancerRandomizer
+if [ $# -eq 1 ] && [ "$1" = --essentials ]; then
+    stem=FreelancerEssentials
+elif [ $# -gt 0 ]; then
+    echo "usage: $0 [--essentials] (fetches FreelancerRandomizer's logs, or FreelancerEssentials')" >&2
+    exit 1
+fi
 
 cd "$(dirname "$0")/.."
 
@@ -40,15 +50,15 @@ remote_exists() {
 }
 
 found=0
-if remote_exists FreelancerRandomizer.log; then
+if remote_exists "${stem}.log"; then
     found=1
-    fetch FreelancerRandomizer.log "${out_dir}/FreelancerRandomizer-${stamp}.log"
+    fetch "${stem}.log" "${out_dir}/${stem}-${stamp}.log"
 fi
-if remote_exists FreelancerRandomizer.prev.log; then
-    fetch FreelancerRandomizer.prev.log "${out_dir}/FreelancerRandomizer-${stamp}.prev.log"
+if remote_exists "${stem}.prev.log"; then
+    fetch "${stem}.prev.log" "${out_dir}/${stem}-${stamp}.prev.log"
 fi
 
 if [ "${found}" -eq 0 ]; then
-    echo "FreelancerRandomizer.log not found in ${DECK_HOST}:${REMOTE_DIR}" >&2
+    echo "${stem}.log not found in ${DECK_HOST}:${REMOTE_DIR}" >&2
     exit 1
 fi
