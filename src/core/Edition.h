@@ -83,6 +83,8 @@ struct EditionInfo {
 std::span<const FeatureGroupInfo> FeatureGroups();
 const FeatureGroupInfo& FeatureGroupOf(FeatureGroup group);
 const EditionInfo& EditionOf(Edition edition);
+// The edition that isn't this one: Randomizer for Essentials, Essentials for Randomizer.
+Edition OtherEdition(Edition edition);
 bool EditionHas(Edition edition, FeatureGroup group);
 // The feature group owning a [settings] key: the Core, QolLogs or QOL group listing it, else the Randomizer group
 // of its SettingGroup (the map above).

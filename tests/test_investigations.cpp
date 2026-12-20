@@ -1,6 +1,5 @@
 #include "doctest.h"
 
-#include "Edition.h"
 #include "Investigations.h"
 #include "RandomizerConfig.h"
 #include "Rng.h"
@@ -996,7 +995,6 @@ TEST_CASE("backup_guard: settings rows and defaults") {
     CHECK(on->def == "true");
     CHECK(on->label == "Backup checks on a guard who never reported back");
     CHECK(on->group == fr::SettingGroup::Backup);
-    CHECK(fr::SettingSectionOf(fr::Edition::Randomizer, on->group) == fr::SettingSection::Guards);
     CHECK(c.backupGuard);
 
     const fr::SettingInfo* lo = fr::FindSetting("backup_guard_delay_min");

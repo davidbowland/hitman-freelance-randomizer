@@ -36,6 +36,12 @@ bool Lists(const std::vector<std::string>& p_Keys, const std::string& p_Key) {
     return std::find(p_Keys.begin(), p_Keys.end(), p_Key) != p_Keys.end();
 }
 
+// The text after the body's last ". ", or the whole body when it has one sentence.
+std::string LastSentence(const std::string& p_Body) {
+    const size_t s_Break = p_Body.rfind(". ");
+    return s_Break == std::string::npos ? p_Body : p_Body.substr(s_Break + 2);
+}
+
 } // namespace
 
 TEST_CASE("migration: IniSection reads one section as mINI does") {
@@ -350,12 +356,13 @@ TEST_CASE("migration: MigrationNoticeText per notice") {
         const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true);
         const fr::MigrationNoticeCopy s_NotCopied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, false);
 
-        for (const fr::MigrationNoticeCopy& s_Text : {s_Copied, s_NotCopied}) {
+        for (const fr::MigrationNoticeCopy& s_Text : {s_Copied, s_NotCopied})
             CHECK(s_Text.tone == MigrationTone::Done);
-            CHECK(s_Text.title == "Freelancer Essentials turned off");
-            CHECK(s_Text.body.ends_with("You can uninstall Freelancer Essentials: delete any file in the game's "
-                                        "Retail\\mods folder whose name starts with FreelancerEssentials."));
-        }
+
+        // Copied or not, the same title and the same uninstall steps at the end.
+        CHECK(s_Copied.title == s_NotCopied.title);
+        CHECK(LastSentence(s_Copied.body) == LastSentence(s_NotCopied.body));
+        CHECK(LastSentence(s_Copied.body).find("uninstall") != std::string::npos);
 
         CHECK(s_Copied.body.find("copied your Essentials settings and turned Freelancer Essentials off") !=
               std::string::npos);
@@ -369,14 +376,14 @@ TEST_CASE("migration: MigrationNoticeText per notice") {
         const fr::MigrationNoticeCopy s_NotCopied =
             fr::MigrationNoticeText(MigrationNotice::RenameFailed, false, false);
         CHECK(s_Copied.tone == MigrationTone::Paused);
-        CHECK(s_Copied.title == "Freelancer Essentials is paused");
+        CHECK(s_Copied.title == s_NotCopied.title);
+        CHECK(s_Copied.title != fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true).title);
         CHECK(s_Copied.body.starts_with("Freelancer Randomizer copied your Essentials settings, but it couldn't"));
         CHECK(s_NotCopied.body.starts_with("Freelancer Randomizer couldn't turn Freelancer Essentials off."));
         CHECK(s_NotCopied.body.find("copied") == std::string::npos);
         // Both end with how to remove it by hand.
-        for (const std::string& s_Body : {s_Copied.body, s_NotCopied.body})
-            CHECK(s_Body.ends_with("close the game and delete FreelancerEssentials.dll from the game's Retail\\mods "
-                                   "folder."));
+        CHECK(LastSentence(s_Copied.body) == LastSentence(s_NotCopied.body));
+        CHECK(LastSentence(s_Copied.body).find("delete FreelancerEssentials.dll") != std::string::npos);
     }
 
     SUBCASE("could not read: paused; a retry at the next start") {

@@ -48,7 +48,7 @@ PeerModule FindPeer(fr::Edition p_Other) {
             s_Peer.path = fr::OnDiskName(s_Path);
     }
     catch (...) {
-        // The path is for the logs only; the peer is still loaded.
+        // The peer is still loaded; an empty path skips the migration, which renames the DLL at that path.
     }
 
     if (p_Other == fr::Edition::Randomizer) {

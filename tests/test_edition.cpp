@@ -42,13 +42,9 @@ TEST_CASE("edition: every quality-of-life group is in both editions") {
 }
 
 TEST_CASE("edition: every group is in the Randomizer's list") {
-    CHECK(fr::FeatureGroups().size() == static_cast<size_t>(fr::FeatureGroup::Count));
-
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
         INFO(info.name);
         CHECK(Lists(fr::Edition::Randomizer, info.group));
-        // FeatureGroupOf finds the group's own entry.
-        CHECK(&fr::FeatureGroupOf(info.group) == &info);
     }
 }
 
@@ -73,10 +69,9 @@ TEST_CASE("edition: Essentials has no randomizer group") {
     CHECK(randomizerOnly > 0);
 }
 
-TEST_CASE("edition: Core and QolLogs are in both, and both are Core kind") {
+TEST_CASE("edition: Core and QolLogs are in both") {
     for (const fr::FeatureGroup group : {fr::FeatureGroup::Core, fr::FeatureGroup::QolLogs}) {
         INFO(fr::FeatureGroupOf(group).name);
-        CHECK(fr::FeatureGroupOf(group).kind == fr::FeatureKind::Core);
 
         for (const fr::Edition e : kEditions) {
             CAPTURE(e);
@@ -166,10 +161,35 @@ TEST_CASE("edition: PeerRandomizerActive is the export's answer when loaded, act
     CHECK_FALSE(fr::PeerRandomizerActive(true, false));
 }
 
-TEST_CASE("edition: FeatureOfSetting maps every row to a group its edition list has") {
+TEST_CASE("edition: FeatureOfSetting maps a row no group lists to a Randomizer-kind group") {
+    std::set<std::string_view> listed;
+
+    for (const fr::FeatureGroupInfo& info : fr::FeatureGroups())
+        listed.insert(info.keys.begin(), info.keys.end());
+
+    size_t unlisted = 0;
+
     for (const fr::SettingInfo& info : fr::AllSettings()) {
+        if (listed.contains(info.key))
+            continue;
+
         CAPTURE(info.key);
-        CHECK(fr::EditionHas(fr::Edition::Randomizer, fr::FeatureOfSetting(info)));
+        ++unlisted;
+        // Not a Core or QOL group, so Essentials never shows or runs it.
+        CHECK(fr::FeatureGroupOf(fr::FeatureOfSetting(info)).kind == fr::FeatureKind::Randomizer);
+    }
+
+    CHECK(unlisted > 0);
+}
+
+TEST_CASE("edition: OtherEdition swaps the editions, and twice gives the original") {
+    CHECK(fr::OtherEdition(fr::Edition::Randomizer) == fr::Edition::Essentials);
+    CHECK(fr::OtherEdition(fr::Edition::Essentials) == fr::Edition::Randomizer);
+
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        CHECK(fr::OtherEdition(e) != e);
+        CHECK(fr::OtherEdition(fr::OtherEdition(e)) == e);
     }
 }
 

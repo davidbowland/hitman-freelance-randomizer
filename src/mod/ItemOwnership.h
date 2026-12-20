@@ -169,7 +169,8 @@ private:
     std::filesystem::path StatePath() const;
     bool GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
-    void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json);
+    // m_Mutex not held: applied only while the scene is still p_SceneGen's (read with the caller's mission check).
+    void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json, uint64_t p_SceneGen);
     // m_Mutex not held: a judge from pro.repo and the CPD, less the excluded items, for the scene of p_SceneGen (read
     // with the caller's mission check; dropped when the scene changed meanwhile).
     void BuildJudge(const char* p_When, uint64_t p_SceneGen);

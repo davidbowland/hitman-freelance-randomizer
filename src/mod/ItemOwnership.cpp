@@ -285,7 +285,8 @@ void ItemOwnership::SetLedgerHook(LedgerHook p_Hook) {
 }
 
 // ItemPickedUp, ItemRemovedFromInventory, ItemDropped, ItemThrown in a mission (m_Mutex not held): the item ledger.
-void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json) {
+void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json,
+                                uint64_t p_SceneGen) {
     const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
     const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
 
@@ -293,9 +294,21 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
         return;
 
     const double s_At = fr::JsonNumberField(p_Json, "Timestamp").value_or(0.0);
+    // m_Mutex held. A scene load or clear since the caller's mission check: the event is the old scene's.
+    const auto s_SameScene = [&] {
+        if (m_SceneGen == p_SceneGen)
+            return true;
+
+        LogTo(fr::LogTopic::Loadout, "{}: ledger: event #{}: the scene changed before it was applied; dropped", kTag,
+              p_EventIndex);
+        return false;
+    };
     LedgerHook s_Hook;
     {
         std::lock_guard s_Lock(m_Mutex);
+
+        if (!s_SameScene())
+            return;
 
         if (!m_LedgerHook) {
             m_Ledger.Event(p_Event, *s_Id, s_At);
@@ -313,7 +326,9 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
         },
         [&] {
             std::lock_guard s_Lock(m_Mutex);
-            m_Ledger.Event(p_Event, *s_Id, s_At);
+
+            if (s_SameScene())
+                m_Ledger.Event(p_Event, *s_Id, s_At);
         });
 }
 
@@ -425,10 +440,11 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
             return;
 
         m_PurchasedSearched = true;
-        m_Purchased.store(s_Found.empty() ? nullptr : s_Found[0], std::memory_order_release);
+        // One slot per id, null when the brick has no such entity.
+        m_Purchased.store(s_Found[0], std::memory_order_release);
 
         // Once per scene (the walk succeeds once).
-        if (s_Found.empty())
+        if (!s_Found[0])
             LogTo(fr::LogTopic::Loadout,
                   "{}: pickup notice: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's "
                   "briefcase sales get no notice this mission",
@@ -497,15 +513,17 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
 
     if (s_ItemEvent) {
         bool s_Mission = false;
+        uint64_t s_SceneGen = 0;
         {
             std::lock_guard s_Lock(m_Mutex);
             s_Mission = m_Mission;
+            s_SceneGen = m_SceneGen;
         }
 
         if (!s_Mission)
             return;
 
-        LedgerEvent(*s_ItemEvent, p_EventIndex, s_Json);
+        LedgerEvent(*s_ItemEvent, p_EventIndex, s_Json, s_SceneGen);
 
         if (!s_Picked)
             return;

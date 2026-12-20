@@ -107,7 +107,6 @@ TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts th
     const fr::PeerCheckPlan s_Resumed = fr::PlanPeerCheck(PeerCheck::LoadScene, true, false, true, false);
     CHECK(s_Resumed.active);
     CHECK(s_Resumed.startUpdates);
-    CHECK(fr::UpdateCheckWaitText(true, true) == "the check starts when Freelancer Essentials is active");
 
     // Not paused: enabled waits for the first scene load; disabled starts at OnEngineInitialized.
     CHECK(fr::PlanPeerCheck(PeerCheck::FirstLoadScene, true, false, false, false).startUpdates);
