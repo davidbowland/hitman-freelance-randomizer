@@ -1,4 +1,5 @@
 #include "Edition.h"
+#include "Scene.h"
 
 #include <algorithm>
 #include <array>
@@ -49,8 +50,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, SG::EssentialsMissions},
     {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys, SG::EssentialsMissions},
     {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, SG::Safehouse},
-    {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys,
-     SG::EssentialsMissions},
+    {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys, SG::EssentialsMissions},
     {FG::ConcealableMace, "Holsterable mace", K::QualityOfLife, kConcealableMaceKeys, SG::EssentialsWeapons},
     {FG::BriefcaseMelee, "Briefcase melee", K::QualityOfLife, kBriefcaseMeleeKeys, SG::EssentialsWeapons},
     {FG::LegalSniper, "Legal sniper rifles", K::QualityOfLife, kLegalSniperKeys, SG::EssentialsWeapons},
@@ -100,10 +100,19 @@ constexpr std::array<FG, kGroupCount> kRandomizerGroups = [] {
 }();
 
 // Essentials: the mod itself, the QOL log switches and every QOL feature.
-constexpr std::array kEssentialsGroups {FG::Core, FG::QolLogs, FG::PickupNotice, FG::NpcItemLabels,
-                                        FG::SuspectLooks, FG::ArrangeMeetingFix, FG::SafehouseCoin,
-                                        FG::DeathPenaltyWaiver, FG::ConcealableMace, FG::BriefcaseMelee,
-                                        FG::LegalSniper, FG::SupplierSmallZone, FG::FishingScript};
+constexpr std::array kEssentialsGroups {FG::Core,
+                                        FG::QolLogs,
+                                        FG::PickupNotice,
+                                        FG::NpcItemLabels,
+                                        FG::SuspectLooks,
+                                        FG::ArrangeMeetingFix,
+                                        FG::SafehouseCoin,
+                                        FG::DeathPenaltyWaiver,
+                                        FG::ConcealableMace,
+                                        FG::BriefcaseMelee,
+                                        FG::LegalSniper,
+                                        FG::SupplierSmallZone,
+                                        FG::FishingScript};
 
 constexpr std::array<EditionInfo, 2> kEditions {{
     {Edition::Randomizer, "Freelancer Randomizer", "FreelancerRandomizer", "manifest.json", kRandomizerGroups},
@@ -175,12 +184,7 @@ Edition OtherEdition(Edition edition) {
 }
 
 std::string SettingsFilePath(Edition edition) {
-    std::string name(EditionOf(edition).modName);
-
-    for (char& ch : name)
-        ch = ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
-
-    return "Retail/mods/" + name + ".ini";
+    return "Retail/mods/" + ToLower(EditionOf(edition).modName) + ".ini";
 }
 
 bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export) {

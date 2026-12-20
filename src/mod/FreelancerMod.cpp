@@ -29,8 +29,13 @@
 namespace {
 
 constexpr const char* kVersion = FR_VERSION;
-constexpr const char* kStageNotReached =
-    "The mod was enabled after the game started, so it can't change missions yet. Restart the game to use it.";
+// The mod was enabled after the game started (its loading-stage hook never runs): the overlay's status and the log.
+const char* StageNotReached() {
+    return fr::BuiltEdition() == fr::Edition::Randomizer
+               ? "The mod was enabled after the game started, so it can't change missions yet. Restart the game to "
+                 "use it."
+               : "The mod was enabled after the game started, so it can't work yet. Restart the game to use it.";
+}
 
 // One tab of the overlay's tab strip, colored like an ImGui tab; true on the
 // frame it is tapped. Not BeginTabBar: a tab hit-tests against last frame's
@@ -149,8 +154,10 @@ void FreelancerMod::Init() {
                 InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
                 // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded.
-                if (fr::BuiltEdition() == fr::Edition::Randomizer)
+                if (fr::BuiltEdition() == fr::Edition::Randomizer) {
+                    m_UpdateChecksBegun.store(true);
                     BeginUpdateChecks();
+                }
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -165,8 +172,10 @@ void FreelancerMod::Init() {
             InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
             // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer).
-            if (fr::BuiltEdition() == fr::Edition::Randomizer)
+            if (fr::BuiltEdition() == fr::Edition::Randomizer) {
+                m_UpdateChecksBegun.store(true);
                 BeginUpdateChecks();
+            }
         });
 
         PublishSettings();
@@ -225,8 +234,12 @@ void FreelancerMod::Init() {
 }
 
 void FreelancerMod::OnEngineInitialized() {
-    // Before the mod-off return: a disabled Essentials decides its update check and its window here.
+    // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
+    // Randomizer looks for Essentials (its migration, its leftovers and its notices).
     CheckPeer(PeerCheck::EngineInitialized);
+
+    if (m_Edition)
+        m_Edition->OnEngineInitialized();
 
     if (!m_Config.enabled)
         return;
@@ -627,14 +640,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 
         if (!m_SawLoadingStage && ++m_LoadScenesWithoutStage >= 2 && !m_WarnedStageNotReached) {
             m_WarnedStageNotReached = true;
-            Log("{}", kStageNotReached);
+            Log("{}", StageNotReached());
         }
 
         UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
             p_Snapshot.scene = m_Scene;
             p_Snapshot.type = m_Type;
             p_Snapshot.isMission = m_IsMission;
-            p_Snapshot.status = m_WarnedStageNotReached ? kStageNotReached : "Loading...";
+            p_Snapshot.status = m_WarnedStageNotReached ? StageNotReached() : "Loading...";
             p_Snapshot.stageNotReached = m_WarnedStageNotReached;
         });
 
@@ -898,7 +911,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         m_ClearedWithoutLoad = true;
 
         UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
-            p_Snapshot.status = m_WarnedStageNotReached ? kStageNotReached : "Level unloaded.";
+            p_Snapshot.status = m_WarnedStageNotReached ? StageNotReached() : "Level unloaded.";
         });
     }
     catch (const std::exception& e) {
@@ -1195,7 +1208,11 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
     // Touch: drag the body to scroll, a wide scrollbar (see TouchScroll).
     if (m_Window.Begin(WindowTitle(), &m_ShowWindow)) {
-        // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news.
+        // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news. The
+        // edition's own (the Randomizer's migration notice) above the update box.
+        if (m_Edition)
+            m_Edition->DrawWindowTop();
+
         DrawUpdateSection();
 
         if (s_Paused) {
@@ -1203,6 +1220,10 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             DrawPausedPane(s_Snapshot);
         }
         else {
+            // No Status tab without an edition: the Settings tab instead (should m_Pane ever hold Status).
+            if (!m_Edition && m_Pane == OverlayPane::Status)
+                m_Pane = OverlayPane::Settings;
+
             // Touch-safe tabs (see OverlayTab).
             if (m_Edition) {
                 if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
@@ -1227,10 +1248,18 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             else if (m_Pane == OverlayPane::Status && m_Edition) {
                 DrawDisclaimer();
 
-                if (!s_Snapshot.enabled)
+                if (!s_Snapshot.enabled) {
                     DrawModOffNote();
-                else
+
+                    // Only the Randomizer sets it (NoteEssentialsRunning).
+                    if (m_SuppressUpdateCard.load())
+                        WrappedTextAvail("Freelancer Essentials is running. Turn on Mod enabled and restart the game "
+                                         "to switch to Freelancer Randomizer: it copies your Essentials settings and "
+                                         "turns Freelancer Essentials off.");
+                }
+                else {
                     m_Edition->DrawStatusTab();
+                }
             }
             else {
                 // The edition's notes; without a Status tab, the disclaimer (and the mod-off note, or the late-start
@@ -1246,7 +1275,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                         ImGui::Separator();
                     }
                     else if (s_Snapshot.stageNotReached) {
-                        WrappedTextAvail(kStageNotReached);
+                        WrappedTextAvail(StageNotReached());
                         ImGui::Separator();
                     }
                 }

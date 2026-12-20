@@ -9,9 +9,12 @@
 #include "CampaignReset.h"
 #include "DialRows.h"
 #include "Dials.h"
+#include "Edition.h"
+#include "EditionPeers.h"
 #include "EngineText.h"
 #include "EntitlementStore.h"
 #include "Guard.h"
+#include "OverlayCallout.h"
 #include "OverlayStyle.h"
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
@@ -21,8 +24,10 @@
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SceneStage.h"
+#include "SharedFile.h"
 #include "TextFit.h"
 #include "TextNoCase.h"
+#include "Update.h"
 #include "WrappedText.h"
 
 #include <Functions.h>
@@ -405,6 +410,60 @@ void LogCampaignReset(const ZEntityRef& p_Entity, uint32_t p_PinId) {
         LogTo(fr::LogTopic::Missions, "{}", s_Line);
 }
 
+// The migration notice as the window's callout and the safehouse card show it.
+struct MigrationText {
+    const char* icon;
+    const ImVec4* color;
+    std::string_view title;
+    std::string body;
+};
+
+// p_Copied: Freelancer Essentials' settings were copied (this session or an earlier one).
+MigrationText MigrationNoticeText(fr::MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied) {
+    MigrationText s_Text {ICON_MD_PAUSE_CIRCLE_OUTLINE, &kNotableColor, "Freelancer Essentials is paused", {}};
+
+    switch (p_Notice) {
+        case fr::MigrationNotice::TurnedOff:
+            s_Text.icon = ICON_MD_CHECK_CIRCLE;
+            s_Text.color = &kGoodColor;
+            s_Text.title = "Freelancer Essentials turned off";
+            s_Text.body = "Freelancer Randomizer has every Freelancer Essentials feature, so it copied your Essentials "
+                          "settings and turned Freelancer Essentials off. You can uninstall Freelancer Essentials: "
+                          "delete any file in the game's Retail\\mods folder whose name starts with "
+                          "FreelancerEssentials.";
+            break;
+        case fr::MigrationNotice::RenameFailed:
+            s_Text.body = p_Copied ? "Freelancer Randomizer copied your Essentials settings, but it couldn't turn "
+                                     "Freelancer Essentials off. "
+                                   : "Freelancer Randomizer couldn't turn Freelancer Essentials off. ";
+            s_Text.body += "Freelancer Essentials changes nothing while Freelancer Randomizer is on. To remove it, "
+                           "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
+            break;
+        case fr::MigrationNotice::CouldNotRead:
+            s_Text.body = "Freelancer Randomizer couldn't read its settings, so it will try again at the next game "
+                          "start.";
+            break;
+        case fr::MigrationNotice::None: break;
+    }
+
+    // Unknown keys are found only once the settings were read.
+    if (p_UnknownKeys && p_Notice != fr::MigrationNotice::CouldNotRead)
+        s_Text.body += " Some settings from a newer Freelancer Essentials weren't copied. Update Freelancer "
+                       "Randomizer to get them.";
+
+    return s_Text;
+}
+
+// "a, b, c" (the migration's log lines).
+std::string JoinKeys(const std::vector<std::string>& p_Keys) {
+    std::string s_Text;
+
+    for (const std::string& s_Key : p_Keys)
+        s_Text += (s_Text.empty() ? "" : ", ") + s_Key;
+
+    return s_Text;
+}
+
 } // namespace
 
 RandomizerParts::RandomizerParts(FreelancerMod& p_Mod)
@@ -414,12 +473,15 @@ RandomizerParts::RandomizerParts(FreelancerMod& p_Mod)
 }
 
 RandomizerParts::~RandomizerParts() {
+    // First: the migration writes the settings through m_Mod.
+    StopMigration();
     // Unload removed them already; here too, before the members they use go.
     RemoveDetours();
     m_Mod.Sites().SetExtension(nullptr);
 }
 
 void RandomizerParts::Unload() {
+    StopMigration();
     RemoveDetours();
     load_fault::Uninstall();
 }
@@ -449,6 +511,8 @@ void RandomizerParts::Init(InitStep p_Step) {
         case InitStep::ModOff:
             // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs.
             fr::SetRandomizerActive(false);
+            // The window shows an unseen migration notice, the mod on or off.
+            LoadMigrationNotice();
 
             // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
             // the rest of the mod on.
@@ -463,6 +527,7 @@ void RandomizerParts::Init(InitStep p_Step) {
         case InitStep::Start:
             // On for this session: a loaded Freelancer Essentials pauses.
             fr::SetRandomizerActive(true);
+            LoadMigrationNotice();
 
             // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
             // load is watched, so with Full map variants off no exception handler is added.
@@ -510,6 +575,19 @@ void RandomizerParts::Init(InitStep p_Step) {
     }
 }
 
+void RandomizerParts::OnEngineInitialized() {
+    Contained("migration", "the OnEngineInitialized check", [&] {
+        // Whether the game is starting (assumption A5): no scene loaded yet. A Randomizer loaded from the SDK's mod
+        // list mid-session finds one, and moves Essentials' settings over only at the next game start.
+        const ZEntitySceneContext* s_Context = CurrentSceneContext();
+        m_GameStarting = !s_Context || !s_Context->m_pScene;
+        Log("migration: OnEngineInitialized: {}",
+            m_GameStarting ? "no scene loaded yet (the game is starting)"
+                           : "a scene is loaded (the mod was loaded after the game started)");
+        CheckEssentials("OnEngineInitialized", true);
+    });
+}
+
 // loot_amounts writes each money item's amount at its input pins and as it activates; the prestige shuffle draws at
 // Picker1's Pick input and counts its selectors' picks. lockpick_grant and the item grants keep the given items out
 // of the mission's saved inventory list. The map variants mute Diana's lines of their own story at each line's
@@ -538,7 +616,20 @@ void RandomizerParts::EnsureDetours() {
 
 void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitParameters& p_Parameters, LoadStep p_Step) {
     switch (p_Step) {
-        case LoadStep::Start: m_Variants.ClearOverlay(); return;
+        case LoadStep::Start:
+            m_Variants.ClearOverlay();
+
+            // The session's first scene load: the second start-up check (every start-up mod has loaded by now),
+            // unless the first one already started the migration.
+            if (!m_SawLoadScene) {
+                m_SawLoadScene = true;
+
+                if (!m_MigrationStarted)
+                    Contained("migration", "the first LoadScene check",
+                              [&] { CheckEssentials("first LoadScene", false); });
+            }
+
+            return;
         case LoadStep::Reset: LoadSceneReset(p_Parameters); return;
         case LoadStep::Recorded: {
             // Every scene's own additional bricks (before a variant appends any),
@@ -1282,6 +1373,276 @@ void RandomizerParts::DrawSettingsNotes() {
 
 void RandomizerParts::DrawNotices() {
     DrawBackupNotice();
+
+    PickMigrationCard();
+
+    if (!m_MigrationCard.Visible(ImGui::GetTime()))
+        return;
+
+    const MigrationNoticeState s_State = ReadMigrationNotice();
+    const MigrationText s_Text = MigrationNoticeText(s_State.notice, s_State.unknownKeys, s_State.copied);
+    DrawNoticeCard(ImGui::ColorConvertFloat4ToU32(*s_Text.color), s_Text.icon, s_Text.title,
+                   "Press ~ and open Freelancer Randomizer to read more.");
+}
+
+// The migration notice at the window's top while it is unseen, until "Got it".
+void RandomizerParts::DrawWindowTop() {
+    const MigrationNoticeState s_State = ReadMigrationNotice();
+
+    if (s_State.notice == fr::MigrationNotice::None || s_State.seen)
+        return;
+
+    const MigrationText s_Text = MigrationNoticeText(s_State.notice, s_State.unknownKeys, s_State.copied);
+
+    ImGui::PushID("fr-migration");
+    Callout(*s_Text.color, [&](float p_Width) {
+        CalloutHeading(*s_Text.color, s_Text.icon, s_Text.title, p_Width);
+        WrappedText(s_Text.body, p_Width);
+
+        if (ImGui::Button(ICON_MD_CHECK " Got it") && m_GotItDebounce.Accept(ImGui::GetTime())) {
+            Contained("migration", "saving the notice as seen",
+                      [&] { m_Mod.SetSettingBool(kMigration, "notice_seen", true); });
+            {
+                std::lock_guard s_Lock(m_NoticeMutex);
+                m_Notice.seen = true;
+            }
+            m_MigrationCard.Hide();
+            Log("migration: notice \"{}\" seen (Got it)", fr::MigrationNoticeKey(s_State.notice));
+        }
+    });
+    ImGui::PopID();
+    ImGui::Separator();
+}
+
+bool RandomizerParts::WantsNoticeCard() {
+    PickMigrationCard();
+
+    // Not picked at a safehouse visit: the migration is still at work and may have a notice to show first.
+    if (!m_MigrationCardPicked)
+        return m_MigrationBusy.load();
+
+    return m_MigrationCard.Visible(ImGui::GetTime());
+}
+
+void RandomizerParts::PickMigrationCard() {
+    if (m_MigrationCardPicked || !m_Mod.SafehousePlaying() || m_MigrationBusy.load())
+        return;
+
+    // Once per session, at the first safehouse visit.
+    m_MigrationCardPicked = true;
+    const MigrationNoticeState s_State = ReadMigrationNotice();
+
+    if (s_State.notice == fr::MigrationNotice::None || s_State.seen)
+        return;
+
+    m_MigrationCard.Post();
+    Log("migration: safehouse notice: {}", fr::MigrationNoticeKey(s_State.notice));
+}
+
+void RandomizerParts::LoadMigrationNotice() {
+    MigrationNoticeState s_State;
+    s_State.notice = fr::ParseMigrationNotice(m_Mod.GetSetting(kMigration, "notice", "").ToStringView());
+    s_State.unknownKeys = m_Mod.GetSettingBool(kMigration, "notice_unknown_keys", false);
+    s_State.seen = m_Mod.GetSettingBool(kMigration, "notice_seen", false);
+    s_State.copied = m_Mod.HasSetting(kMigration, "essentials_copied_from");
+
+    if (s_State.notice != fr::MigrationNotice::None)
+        Log("migration: notice \"{}\"{}{}", fr::MigrationNoticeKey(s_State.notice),
+            s_State.unknownKeys ? ", with unknown keys" : "", s_State.seen ? ", seen" : ", not seen yet");
+
+    std::lock_guard s_Lock(m_NoticeMutex);
+    m_Notice = s_State;
+}
+
+RandomizerParts::MigrationNoticeState RandomizerParts::ReadMigrationNotice() {
+    std::lock_guard s_Lock(m_NoticeMutex);
+    return m_Notice;
+}
+
+void RandomizerParts::WriteMigrationNotice(fr::MigrationNotice p_Notice, bool p_UnknownKeys) {
+    m_Mod.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(p_Notice)));
+    m_Mod.SetSettingBool(kMigration, "notice_unknown_keys", p_UnknownKeys);
+    m_Mod.SetSettingBool(kMigration, "notice_seen", false);
+    {
+        std::lock_guard s_Lock(m_NoticeMutex);
+        m_Notice.notice = p_Notice;
+        m_Notice.unknownKeys = p_UnknownKeys;
+        m_Notice.seen = false;
+    }
+    Log("migration: [{}] notice = {}, notice_unknown_keys = {}, notice_seen = false", kMigration,
+        fr::MigrationNoticeKey(p_Notice), p_UnknownKeys);
+}
+
+void RandomizerParts::StopMigration() {
+    m_MigrationThread.request_stop();
+
+    if (m_MigrationThread.joinable())
+        m_MigrationThread.join();
+}
+
+void RandomizerParts::CheckEssentials(const char* p_When, bool p_EngineInitialized) {
+    const PeerModule s_Peer = FindPeer(fr::Edition::Essentials);
+
+    if (!s_Peer.loaded) {
+        // Its .old (an update's, or the one the migration renamed) and .new, as Essentials itself would delete them.
+        std::string s_Removed;
+
+        if (p_EngineInitialized) {
+            const std::filesystem::path s_Directory = ModDirectory();
+            const int s_Count =
+                s_Directory.empty()
+                    ? 0
+                    : fr::RemoveUpdateLeftovers(s_Directory /
+                                                (std::string(fr::EditionOf(fr::Edition::Essentials).modName) + ".dll"));
+
+            if (s_Count > 0)
+                s_Removed = fmt::format("; deleted {} file(s) it left", s_Count);
+        }
+
+        Log("migration: {}: Freelancer Essentials is not loaded{}", p_When, s_Removed);
+
+        // Essentials is gone: a notice that asks the player to act on it has nothing left to say.
+        fr::MigrationNotice s_Before;
+        fr::MigrationNotice s_After;
+        {
+            std::lock_guard s_Lock(m_NoticeMutex);
+            s_Before = m_Notice.notice;
+            s_After = fr::NoticeAtStart(s_Before, false);
+            m_Notice.notice = s_After;
+        }
+
+        if (s_After != s_Before) {
+            m_Mod.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(s_After)));
+            Log("migration: notice \"{}\" cleared (Freelancer Essentials is gone)", fr::MigrationNoticeKey(s_Before));
+        }
+
+        return;
+    }
+
+    const std::string s_Path = s_Peer.path.empty() ? std::string("path unread") : s_Peer.path.string();
+
+    if (!m_Config.enabled) {
+        // Its export answers false, so Essentials runs: the Status tab says how to switch.
+        m_Mod.NoteEssentialsRunning();
+        Log("migration: {}: Freelancer Essentials is loaded ({}) and runs; Freelancer Randomizer is off this session, "
+            "so it copies nothing and turns nothing off",
+            p_When, s_Path);
+        return;
+    }
+
+    if (!m_GameStarting) {
+        Log("migration: {}: Freelancer Essentials is loaded ({}); the mod was loaded after the game started, so its "
+            "settings are copied and it is turned off at the next game start",
+            p_When, s_Path);
+        return;
+    }
+
+    if (s_Peer.path.empty()) {
+        Log("migration: {}: Freelancer Essentials is loaded, but its file couldn't be found; not copying its settings "
+            "or turning it off",
+            p_When);
+        return;
+    }
+
+    // Once per session, on its own thread: no file I/O on the game thread.
+    m_MigrationStarted = true;
+    m_MigrationBusy.store(true);
+    Log("migration: {}: Freelancer Essentials is loaded ({}); copying its settings and turning it off", p_When, s_Path);
+
+    const bool s_Started = Contained("migration", "starting the migration", [&] {
+        m_MigrationThread = std::jthread([this, s_Dll = s_Peer.path](std::stop_token p_Stop) {
+            Contained("migration", "the migration", [&] { RunMigration(s_Dll, p_Stop); });
+            m_MigrationBusy.store(false);
+        });
+    });
+
+    if (!s_Started)
+        m_MigrationBusy.store(false);
+}
+
+void RandomizerParts::RunMigration(const std::filesystem::path& p_Dll, const std::stop_token& p_Stop) {
+    // Beside Essentials' DLL: the SDK names its settings file after its lowercased mods.ini section.
+    const std::filesystem::path s_Ini =
+        p_Dll.parent_path() / std::filesystem::path(fr::SettingsFilePath(fr::Edition::Essentials)).filename();
+    const fr::SharedFileRead s_Read = fr::ReadSharedFile(s_Ini);
+    bool s_UnknownKeys = false;
+
+    // 1. Read.
+    if (!s_Read.ok && !s_Read.missing) {
+        Log("migration: couldn't read Freelancer Essentials' settings ({}); nothing is copied or turned off, and the "
+            "next game start tries again",
+            s_Ini.string());
+        WriteMigrationNotice(fr::MigrationNotice::CouldNotRead, false);
+        return;
+    }
+
+    if (s_Read.missing) {
+        Log("migration: Freelancer Essentials has no settings file ({}); nothing to copy", s_Ini.string());
+    }
+    else {
+        // 2. Copy: only the values the player changed from the default, once per Essentials session.
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Read.bytes);
+        s_UnknownKeys = !s_Plan.unknown.empty();
+        std::optional<std::string> s_Copied;
+
+        if (m_Mod.HasSetting(kMigration, "essentials_copied_from"))
+            s_Copied = std::string(m_Mod.GetSetting(kMigration, "essentials_copied_from", "").ToStringView());
+
+        if (fr::ShouldCopySettings(s_Plan.lastActive, s_Copied)) {
+            for (const auto& [s_Key, s_Value] : s_Plan.write) {
+                if (p_Stop.stop_requested()) {
+                    Log("migration: stopped (the mod is unloading); the next game start copies again");
+                    return;
+                }
+
+                // m_SettingsMutex is held by this call alone.
+                m_Mod.SetSetting(kSettings, s_Key, s_Value);
+                Log("migration: {} = \"{}\" (from Freelancer Essentials)", s_Key, s_Value);
+            }
+
+            if (!s_Plan.unknown.empty())
+                Log("migration: not copied, unknown to this version (from a newer Freelancer Essentials): {}",
+                    JoinKeys(s_Plan.unknown));
+
+            if (!s_Plan.invalid.empty())
+                Log("migration: not copied, values this version can't read (it keeps its own): {}",
+                    JoinKeys(s_Plan.invalid));
+
+            // After the last key: a copy cut short is made again at the next start.
+            m_Mod.SetSetting(kMigration, "essentials_copied_from", *s_Plan.lastActive);
+            {
+                std::lock_guard s_Lock(m_NoticeMutex);
+                m_Notice.copied = true;
+            }
+            // The next scene load reads the ini again: every copied value takes effect there.
+            m_Mod.MarkSettingsChanged();
+            Log("migration: [{}] essentials_copied_from = {} ({} setting(s) copied, used from the next scene load)",
+                kMigration, *s_Plan.lastActive, s_Plan.write.size());
+        }
+        else {
+            Log("migration: Freelancer Essentials' settings were already copied (or never used); not copying");
+        }
+    }
+
+    if (p_Stop.stop_requested()) {
+        Log("migration: stopped (the mod is unloading); the next game start turns Freelancer Essentials off");
+        return;
+    }
+
+    // 3. Turn Essentials off: it stays loaded (and paused) until the game closes, and doesn't load at the next start.
+    const fr::InstallResult s_Retired = fr::RetireDll(p_Dll);
+
+    if (s_Retired.ok)
+        Log("migration: Freelancer Essentials turned off: {} renamed to {}", p_Dll.filename().string(),
+            fr::UpdateOldPath(p_Dll).filename().string());
+    else
+        Log("migration: couldn't turn Freelancer Essentials off: {}; it stays paused, and the next game start tries "
+            "again",
+            s_Retired.error);
+
+    // 4. Tell the player.
+    WriteMigrationNotice(s_Retired.ok ? fr::MigrationNotice::TurnedOff : fr::MigrationNotice::RenameFailed,
+                         s_UnknownKeys);
 }
 
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini (FreelancerMod reads the shared keys first).

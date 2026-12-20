@@ -384,7 +384,11 @@ void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
     if (p_Key == "check_for_updates") {
         m_CheckForUpdates.store(p_On);
 
-        if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
+        // Freelancer Essentials starts its checks at its first active scene load (BeginUpdateChecksOnce): before
+        // then, that start checks with the new value.
+        if (p_On && s_Status == fr::UpdateStatus::Off && !m_UpdateChecksBegun.load())
+            Log("updates: check_for_updates turned on; the check starts at the first scene load");
+        else if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
             Log("updates: check_for_updates turned on; checking now");
     }
     else if (p_Key == "auto_update") {

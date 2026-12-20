@@ -145,6 +145,15 @@ public:
     // Render thread: a drag that started in the overlay window scrolls it.
     bool WindowDragging() const { return m_Window.Dragging(); }
 
+    // Any thread: the Freelancer safehouse is playing (the session's notice cards wait for it).
+    bool SafehousePlaying() const { return m_SafehousePlaying.load(); }
+    // Any thread: the ini was written outside the Settings tab (the Randomizer's migration); the next scene load
+    // reads it again, adds any detours and republishes the tab.
+    void MarkSettingsChanged() { m_SettingsMenu.MarkChanged(); }
+    // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
+    // Essentials runs. No update card this session (Essentials may draw one), and the Status tab says how to switch.
+    void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
+
 private:
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                           SSceneInitParameters& parameters);
@@ -320,10 +329,11 @@ private:
     std::atomic<bool> m_Active = false;
     // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
     std::atomic<bool> m_Paused = false;
-    // Essentials: the UTC session start (recorded at Init), and whether last_active and the deferred update check
-    // ran this session (each at most once).
+    // Essentials: the UTC session start (recorded at Init), and whether last_active ran this session (at most once).
     std::string m_SessionStart;
     bool m_LastActiveWritten = false; // game thread
+    // The update checks have started (the Randomizer's at Init; Essentials' deferred one, at most once): until then
+    // turning check_for_updates on starts nothing. Any thread.
     std::atomic<bool> m_UpdateChecksBegun = false;
     bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by
 
@@ -411,6 +421,8 @@ private:
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
+    // The Randomizer while disabled beside a running Freelancer Essentials (NoteEssentialsRunning): no update card.
+    std::atomic<bool> m_SuppressUpdateCard = false;
 
     // The bug report. The mission markers (fr::MissionStartLine and MissionEndLine) written this session, so the tab
     // reads the logs again when one is added (game thread writes, render thread reads).

@@ -90,6 +90,8 @@ public:
     virtual void Unload() = 0;
 
     virtual void Init(InitStep p_Step) = 0;
+    // FreelancerMod::OnEngineInitialized, first, with the mod enabled or not (game thread).
+    virtual void OnEngineInitialized() = 0;
     // LoadConfig, after the updater's and the quality-of-life keys are read. It reads the log switches itself
     // (FreelancerMod::LoadLogSwitches) where its config lines want them.
     virtual void LoadConfig() = 0;
@@ -115,6 +117,10 @@ public:
     virtual void DrawStatusTab() = 0;     // the Status tab, below the disclaimer, while the mod is on
     virtual void DrawSettingsNotes() = 0; // the Settings tab's notes above the settings
     virtual void DrawNotices() = 0;       // on screen, menu open or not
+    virtual void DrawWindowTop() = 0;     // the window's top, above the update box, whichever tab is open
+    // Whether the edition's notice card shows, or is about to, at this safehouse visit: the update card waits for
+    // it to end.
+    virtual bool WantsNoticeCard() = 0;
     virtual SettingsMenuExtension* MenuExtension() = 0;
 
     // Game thread. Each runs right after FreelancerMod's m_Mace.Restore: the weapon rarity shuffle's pro.repo values.

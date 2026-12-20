@@ -28,9 +28,14 @@ std::string Megabytes(uint64_t p_Bytes) {
 } // namespace
 
 // The notice for the first safehouse visit of the session, picked once the updater has settled. A check still
-// running when the player leaves the safehouse waits for the next visit.
+// running when the player leaves the safehouse waits for the next visit. The edition's card (the Randomizer's
+// migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a running Freelancer
+// Essentials draws none, so the two editions never show a card at once.
 void FreelancerMod::CheckUpdateNotice() {
-    if (m_UpdateNoticePicked || !m_SafehousePlaying.load())
+    if (m_UpdateNoticePicked || !m_SafehousePlaying.load() || m_SuppressUpdateCard.load())
+        return;
+
+    if (m_Edition && m_Edition->WantsNoticeCard())
         return;
 
     const UpdateShared s_Update = ReadUpdate();

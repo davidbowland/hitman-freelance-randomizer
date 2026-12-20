@@ -4,7 +4,8 @@
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
 // with this as their context. It reaches the shared plugin's members through FreelancerMod's accessors, and is the
-// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu).
+// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also moves a player over from
+// Freelancer Essentials: its settings copied, its DLL turned off, and the notice that says so.
 
 #include "BlendStart.h"
 #include "BrickMemory.h"
@@ -24,6 +25,7 @@
 #include "HeldCampaign.h"
 #include "InvestigationFeatures.h"
 #include "MercesPayouts.h"
+#include "Migration.h"
 #include "MoneyItems.h"
 #include "PatchBook.h"
 #include "PrestigeShuffle.h"
@@ -32,6 +34,7 @@
 #include "Repository.h"
 #include "RolesProbe.h"
 #include "SafeSpotLog.h"
+#include "ScreenNotice.h"
 #include "Seed.h"
 #include "SensorDials.h"
 #include "SickSpotSteer.h"
@@ -47,14 +50,18 @@
 #include <Glacier/ZResource.h>
 #include <Glacier/ZScene.h>
 
+#include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 class ZEvergreenCampaignManager;
@@ -72,6 +79,7 @@ public:
     // EditionHooks.
     void Unload() override;
     void Init(InitStep p_Step) override;
+    void OnEngineInitialized() override;
     void LoadConfig() override;
     bool WantsInputPin() const override;
     void EnsureDetours() override;
@@ -87,6 +95,8 @@ public:
     void DrawStatusTab() override;
     void DrawSettingsNotes() override;
     void DrawNotices() override;
+    void DrawWindowTop() override;
+    bool WantsNoticeCard() override;
     SettingsMenuExtension* MenuExtension() override { return &m_VariantMenu; }
     void RestoreRarities(const char* p_When) override;
     void Restore(const char* p_When) override;
@@ -201,6 +211,38 @@ private:
 
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
+
+    // The migration from Freelancer Essentials (the spec's "Migration"). [migration] holds essentials_copied_from
+    // (Essentials' [essentials] last_active at the last copy) and the notice: notice (fr::MigrationNoticeKey),
+    // notice_unknown_keys and notice_seen.
+    static constexpr std::string_view kMigration = "migration";
+    static constexpr double kMigrationCardSeconds = 12.0;
+
+    // The notice as [migration] holds it, and whether Essentials' settings were ever copied (the paused text says so).
+    struct MigrationNoticeState {
+        fr::MigrationNotice notice = fr::MigrationNotice::None;
+        bool unknownKeys = false;
+        bool seen = false;
+        bool copied = false;
+    };
+
+    // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled): looks
+    // for Freelancer Essentials. Not loaded: its leftovers deleted (OnEngineInitialized only) and a notice about it
+    // that's left nothing to do cleared (fr::NoticeAtStart). Loaded: the migration starts when this session runs the
+    // Randomizer and the game is starting; a disabled Randomizer notes that Essentials runs.
+    void CheckEssentials(const char* p_When, bool p_EngineInitialized);
+    // Game thread: [migration]'s notice into m_Notice.
+    void LoadMigrationNotice();
+    // On m_MigrationThread: reads Essentials' settings file, copies its changed values, renames p_Dll to its .old
+    // name and writes the notice. File I/O stays on this thread; m_SettingsMutex is held only by each setting call.
+    void RunMigration(const std::filesystem::path& p_Dll, const std::stop_token& p_Stop);
+    // Any thread: writes the notice to [migration] (notice_seen = false) and to m_Notice.
+    void WriteMigrationNotice(fr::MigrationNotice p_Notice, bool p_UnknownKeys);
+    // Stops the migration and waits for it (Unload and the destructor, first).
+    void StopMigration();
+    MigrationNoticeState ReadMigrationNotice();
+    // Render thread: the first safehouse visit's migration card, picked once the migration is done.
+    void PickMigrationCard();
 
     // Every detour this added (Unload and the destructor; each hook once).
     void RemoveDetours();
@@ -433,4 +475,21 @@ private:
     bool m_Detoured = false;
     bool m_HookedPartition = false;
     bool m_HookedActivate = false;
+
+    // The migration (game thread): OnEngineInitialized found no scene loaded (the game is starting), the session's
+    // first LoadScene went by, and the migration started this session.
+    bool m_GameStarting = false;
+    bool m_SawLoadScene = false;
+    bool m_MigrationStarted = false;
+    std::atomic<bool> m_MigrationBusy = false; // m_MigrationThread is running
+    // The notice: written at start-up and by m_MigrationThread, read by the overlay, "Got it" on the render thread.
+    std::mutex m_NoticeMutex;
+    MigrationNoticeState m_Notice;
+    // Render thread only: the first safehouse visit's card, once picked, and the "Got it" button.
+    fr::ScreenNotice m_MigrationCard {kMigrationCardSeconds};
+    bool m_MigrationCardPicked = false;
+    fr::Debounce m_GotItDebounce {fr::kTapDebounceSeconds};
+
+    // Last, so it is joined (StopMigration, first in the destructor) before the members it uses are destroyed.
+    std::jthread m_MigrationThread;
 };
