@@ -3,7 +3,7 @@
 // supplier_small_zone: each supplier helper's busy box (its privateVolume,
 // a ZBoxVolumeEntity) fitted to fr::kSupplierZoneTarget (pure part in
 // core/SupplierZoneMath.h) at eLoading_SceneStarted of every Freelancer mission.
-// - The supplier walk (SupplierWalk.h) collects the package helpers (TBLU
+// - The supplier walk (SupplierSites.h) collects the package helpers (TBLU
 //   fr::kSupplierPackageTblu) and every box, and calls Apply right after it.
 // - Each write is read back, and rolled back when it doesn't.
 // - The originals are kept per box for the session (cleared at the main

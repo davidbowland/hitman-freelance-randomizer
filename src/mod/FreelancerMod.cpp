@@ -434,6 +434,7 @@ void FreelancerMod::Init() {
     InitModLog("FreelancerRandomizer");
 
     m_SettingsMenu.SetExtension(&m_VariantMenu);
+    m_SupplierSites.SetExtension(&m_SupplierWalk);
     m_SettingsMenu.SetWriter(
         [this](const fr::SettingInfo& p_Info, const std::string& p_Text) { WriteMenuSetting(p_Info, p_Text); });
 
@@ -713,10 +714,9 @@ void FreelancerMod::LoadConfig() {
     m_Config.supplierSmallZone = LoadBool("supplier_small_zone", true);
     m_StockSteer.Configure(m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear,
                            m_RandomizerConfig.supplierForcePick);
-    m_SupplierZone.Configure(m_Config.supplierSmallZone);
+    m_SupplierSites.Configure(m_Config.supplierSmallZone);
     // The steering, the force pick and the zone work from the supplier walk: any of them runs it in missions.
     m_SupplierWalk.SetSteer(&m_StockSteer);
-    m_SupplierWalk.SetZone(&m_SupplierZone);
     Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
         m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear, m_RandomizerConfig.supplierForcePick,
         m_Config.supplierSmallZone);
@@ -2531,7 +2531,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     m_SafeSpots.OnLoadingStage(stage, th, m_Variants.Applied());
     m_CrateLamps.OnLoadingStage(stage, th, m_Variants.Applied());
     m_SickSpots.OnLoadingStage(stage, th);
-    m_SupplierWalk.OnLoadingStage(stage, th);
+    m_SupplierSites.LoadingStage(th, stage);
     m_Ownership.OnLoadingStage(th, stage);
     m_Loadout.OnLoadingStage(stage, th);
     m_Coin.OnLoadingStage(stage, th);
@@ -2583,7 +2583,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         m_CrateGuns.OnSceneClear();
         m_LegalSniper.Restore("scene clear");
         m_MeleeBriefcase.Restore("scene clear");
-        m_SupplierWalk.OnSceneClear();
+        m_SupplierSites.SceneClear();
         m_TargetPool.OnSceneClear();
         m_Enforcers.OnSceneClear();
         m_DoorLocks.OnSceneClear();
@@ -2676,8 +2676,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent,
     // The event's JSON is serialized once, the first time a listener reads it, and shared (none reading it: never).
     const EventText s_Event(event);
     // Each catches everything itself.
-    if (m_SupplierWalk.On())
-        m_SupplierWalk.OnEventSent(eventIndex, s_Event);
+    if (m_SupplierSites.On())
+        m_SupplierSites.OnEventSent(eventIndex, s_Event);
 
     if (m_ClientReqs.On())
         m_ClientReqs.OnEventSent(eventIndex, s_Event);
@@ -3404,7 +3404,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         if (m_Sensors.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds()))
             PublishSensors();
 
-        m_SupplierWalk.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_SupplierSites.FrameTick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_ClientReqs.Tick();
         m_Loadout.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Ownership.Tick();

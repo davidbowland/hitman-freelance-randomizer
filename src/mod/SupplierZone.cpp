@@ -3,6 +3,7 @@
 
 #include "SupplierZone.h"
 
+#include "../core/GameIds.h" // fr::kSupplierPackageTblu
 #include "ActorReads.h"
 #include "EngineText.h"
 #include "EntityReads.h"

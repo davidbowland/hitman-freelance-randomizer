@@ -31,8 +31,8 @@
 #include "Repository.h"
 #include "SafeSpotLog.h"
 #include "StockSteer.h"
+#include "SupplierSites.h"
 #include "SupplierWalk.h"
-#include "SupplierZone.h"
 #include "SuspectLooks.h"
 #include "Seed.h"
 #include "SensorDials.h"
@@ -586,7 +586,7 @@ private:
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)
-    SupplierZone m_SupplierZone;          // each supplier's busy box made small (supplier_small_zone)
+    SupplierSites m_SupplierSites;        // the supplier walk and scene life, and the zone (supplier_small_zone)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
     SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
     // Blend starts, the blend start probe (probe_blend_start) and the spawn probe (probe_hero_spawn): 47's state bits,
