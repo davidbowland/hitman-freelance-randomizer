@@ -1625,9 +1625,9 @@ std::optional<fr::LockpickCarry> RandomLoadout::HeroLockpicks(const FreeItems::L
 
 // --- ItemOwnership's callbacks --------------------------------------------------------------
 
-// The mod's own items so far, for the pickup judge (built after the scene load: the packed items, the wall loans
-// (FreeItems excludes the free items itself); the plan's picks too when the judge is built after the plan, mid-mission; later picks go through
-// ItemOwnership::Exclude as they are made).
+// The loadout's own items so far, for the pickup judge, built after the scene load: the packed items and the wall
+// loans, and the plan's picks too when the judge is built after the plan, mid-mission. Later picks go through
+// ItemOwnership::Exclude as they are made. FreeItems excludes the free items itself.
 void RandomLoadout::PickupExcluded(std::set<fr::Guid>& p_Ids) {
     std::lock_guard s_Lock(m_Mutex);
     p_Ids.insert(m_Packed.begin(), m_Packed.end());

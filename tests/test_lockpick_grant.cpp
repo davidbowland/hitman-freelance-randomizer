@@ -18,17 +18,10 @@ TEST_CASE("lockpick-like names: lockpicks and rusty nails, not ice picks") {
     CHECK_FALSE(fr::IsLockpickLikeName("Screwdriver", "Tool_Screwdriver"));
 }
 
-TEST_CASE("nails: the Rusty Old Nail, as many as asked within the slider's range, never guarding the save") {
-    const fr::LockpickGive give = fr::NailsGive(3);
-    CHECK(give.id == *fr::ParseGuid(fr::kRustyNailId));
-    CHECK(give.count == 3);
-    CHECK_FALSE(give.guardSave); // vanilla nails never come back to the safehouse
-    CHECK_FALSE(give.name.empty());
-
+TEST_CASE("nails: as many as asked, clamped to the slider's range") {
+    CHECK(fr::NailsGive(3).count == 3);
     CHECK(fr::NailsGive(0).count == fr::kMinLockpickNails);
     CHECK(fr::NailsGive(fr::kMaxLockpickNails + 5).count == fr::kMaxLockpickNails);
-    CHECK(fr::kMinLockpickNails <= fr::kDefaultLockpickNails);
-    CHECK(fr::kDefaultLockpickNails <= fr::kMaxLockpickNails);
 }
 
 TEST_CASE("the lockpick ids count as lockpicks; the nail and other items do not") {

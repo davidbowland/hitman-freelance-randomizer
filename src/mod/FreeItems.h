@@ -16,9 +16,10 @@
 //
 // Logged under log_loadout as "loadout item grant..." and "loadout lockpick grant..." lines.
 //
-// Threads and locks: the event, pin and game threads all call in; m_Mutex guards everything below. CreateItem runs
-// under it, and the Randomizer's CreateItem detour then takes RandomLoadout's m_Mutex, so this lock comes before
-// RandomLoadout's: RandomLoadout reads GuardedLockpickGiven and Lockpicks only before it takes its own. The edition's
+// Threads and locks: the event, pin and game threads all call in; m_Mutex guards everything below. This lock comes
+// before RandomLoadout's. The two nest in one place only: CreateItem runs under m_Mutex on the game thread, and the
+// Randomizer's CreateItem detour takes RandomLoadout's m_Mutex inside it. No other thread ever holds both.
+// RandomLoadout reads GuardedLockpickGiven and Lockpicks only before it takes its own lock, never while holding it. The edition's
 // inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock (the Randomizer's
 // read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after this one.
 
@@ -180,7 +181,7 @@ private:
 
     // This scene.
     bool m_Mission = false;
-    std::optional<fr::LockpickGive> m_Give; // the lockpick give this scene (m_LockpickGive at the scene load)
+    std::optional<fr::LockpickGive> m_Give;           // the lockpick give this scene (m_LockpickGive at the scene load)
     std::array<bool, fr::kGrantItemCount> m_Items {}; // the asked items this scene (m_ItemOn at the scene load)
     std::map<fr::Guid, std::string> m_Names;          // pro.repo names (the censuses' scan)
     std::set<fr::Guid> m_LockpickIds;                 // lockpick-like pro.repo items (the census), with the given id

@@ -8,9 +8,11 @@
 // State: the merged CPD and its departure snapshot, the item ledger and the
 // pickup judge are ItemOwnership's (ItemOwnership.h); this class reads and
 // writes them through its methods, and adds its wall loans to the state file
-// (SetStateSections). Lock order: FreeItems' first (its CreateItem reaches
-// OnCreateItem), then m_Mutex, then ItemOwnership's. FreeItems is read only
-// before m_Mutex is taken.
+// (SetStateSections). Lock order: FreeItems' first, then m_Mutex, then
+// ItemOwnership's. The two locks nest in one place only: FreeItems holds its
+// lock across a CreateItem on the game thread, and the CreateItem detour's
+// OnCreateItem takes m_Mutex there. No other thread ever holds both. This
+// class reads FreeItems only before it takes m_Mutex, never while holding it.
 //
 // Plan and delivery: the plan (fr::PlanLoadout) is made at eLoading_SceneStarted,
 // once the payout table is written, so the client requirements go highest
@@ -435,8 +437,8 @@ private:
     bool HandoutRouteToHero();
     std::vector<std::pair<fr::Guid, std::string>> ExitUnentitled();
     void GrantExitTick(double p_Seconds);
-    // ItemOwnership's callbacks: the pickup judge's exclusions (packed items, the wall loans, the plan's picks) and the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket
-    // job's item).
+    // ItemOwnership's callbacks: the pickup judge's exclusions (packed items, the wall loans, the plan's picks) and
+    // the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket job's item).
     void PickupExcluded(std::set<fr::Guid>& p_Ids);
     bool IsOwnEntity(ZEntityType** p_Entity);
 

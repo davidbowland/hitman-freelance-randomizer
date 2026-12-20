@@ -890,6 +890,11 @@ void FreeItems::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexce
 
     Contained(kTag, "list pin", [&] {
         std::lock_guard s_Lock(m_Mutex);
+
+        // A late OnDone from the old scene's list, after a new scene load: not this one's.
+        if (m_ListWatch.load(std::memory_order_relaxed) != s_List)
+            return;
+
         m_ListDone = true;
         m_ListWatch.store(nullptr, std::memory_order_release);
     });

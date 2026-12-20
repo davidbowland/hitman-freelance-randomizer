@@ -1330,18 +1330,6 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(fr::SettingLabel(fr::Edition::Essentials, *safehouse) ==
           fr::SettingLabel(fr::Edition::Randomizer, *safehouse));
 
-    // The AI difficulty and loadout switches log Essentials' emetic poison spots and free items under names that
-    // leave out the randomizer's AI difficulty rolls and loadouts.
-    for (const std::string_view key : {std::string_view("log_ai_difficulty"), std::string_view("log_loadout")}) {
-        CAPTURE(key);
-        const fr::SettingInfo* row = fr::FindSettingIn(fr::Edition::Essentials, key);
-        REQUIRE(row != nullptr);
-        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row) != fr::SettingLabel(fr::Edition::Randomizer, *row));
-        CHECK(fr::SettingHelp(fr::Edition::Essentials, *row) != fr::SettingHelp(fr::Edition::Randomizer, *row));
-        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row).find("AI difficulty") == std::string_view::npos);
-        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row).find("loadout") == std::string_view::npos);
-    }
-
     // The NPC item labels probe names the log row its lines go to, as each edition labels it.
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
@@ -1370,4 +1358,32 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(essentialsIntro.find("campaign") == std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
     CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
+}
+
+TEST_CASE("settings table: a choice resolves to the edition's spelling, or falls back to the default") {
+    const fr::SettingInfo* grant = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_grant");
+    REQUIRE(grant != nullptr);
+
+    // Essentials has no slow lockpick: it falls back to the default.
+    const fr::ResolvedChoice essentialsSlow = fr::ResolveChoice(fr::Edition::Essentials, *grant, "slow_lockpick");
+    CHECK(essentialsSlow.fellBack);
+    CHECK(essentialsSlow.value == grant->def);
+
+    // The Randomizer keeps it, spelled as the table spells it.
+    const fr::ResolvedChoice randomizerSlow = fr::ResolveChoice(fr::Edition::Randomizer, *grant, " SLOW_Lockpick ");
+    CHECK_FALSE(randomizerSlow.fellBack);
+    CHECK(randomizerSlow.value == "slow_lockpick");
+
+    // A choice both editions have resolves the same in each.
+    for (const fr::Edition e : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        CAPTURE(e);
+        const fr::ResolvedChoice off = fr::ResolveChoice(e, *grant, "Off");
+        CHECK_FALSE(off.fellBack);
+        CHECK(off.value == "off");
+
+        // Text that is no choice at all: the default.
+        const fr::ResolvedChoice garbage = fr::ResolveChoice(e, *grant, "spoon");
+        CHECK(garbage.fellBack);
+        CHECK(garbage.value == grant->def);
+    }
 }

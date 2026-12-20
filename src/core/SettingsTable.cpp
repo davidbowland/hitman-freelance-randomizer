@@ -973,7 +973,7 @@ const std::array kTable = {
         "where poisoned NPCs go to throw up, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty), {}, {},
         "Log: emetic poison spots",
-        "Writes where NPCs made sick by emetic poison go to throw up to the log file, for troubleshooting."},
+        "Writes to the log file where NPCs made sick by emetic poison go to throw up, for troubleshooting."},
     SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
         "Writes each campaign's common objectives, the game's and the mod's, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
@@ -1472,6 +1472,15 @@ int SettingChoiceIndex(Edition edition, const SettingInfo& info, std::string_vie
 
 int SettingChoiceIndex(const SettingInfo& info, std::string_view text) {
     return SettingChoiceIndex(BuiltEdition(), info, text);
+}
+
+ResolvedChoice ResolveChoice(Edition edition, const SettingInfo& info, std::string_view text) {
+    const int index = SettingChoiceIndex(edition, info, text);
+
+    if (index < 0)
+        return {std::string(info.def), true};
+
+    return {std::string(SettingChoices(edition, info)[static_cast<size_t>(index)]), false};
 }
 
 std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice) {

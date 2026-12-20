@@ -181,6 +181,13 @@ std::vector<std::string_view> SettingChoices(const SettingInfo& info);
 int SettingChoiceIndex(Edition edition, const SettingInfo& info, std::string_view text);
 // SettingChoiceIndex(BuiltEdition(), info, text).
 int SettingChoiceIndex(const SettingInfo& info, std::string_view text);
+// The choice a Choice row's ini text resolves to in the edition: the matching choice as the table spells it, or the
+// row's default when the text is none of the edition's choices (fellBack set).
+struct ResolvedChoice {
+    std::string value;
+    bool fellBack = false;
+};
+ResolvedChoice ResolveChoice(Edition edition, const SettingInfo& info, std::string_view text);
 // What the menu shows for a choice (the ini keeps the choice itself): plain
 // names for variant_force's option ids (the label of their variant_chance_
 // row), "(off)" for an empty choice, else the choice as it is.

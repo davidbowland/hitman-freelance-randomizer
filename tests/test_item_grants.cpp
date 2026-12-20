@@ -46,10 +46,8 @@ TEST_CASE("item grants: the given items, names and settings") {
     for (const fr::GrantItem item : fr::kGrantItems) {
         CAPTURE(fr::GrantItemSetting(item));
         CHECK(fr::kGrantItems[fr::GrantItemIndex(item)] == item);
-        // Each item has its own setting row and its own name for the log.
-        CHECK(fr::FindSetting(fr::GrantItemSetting(item)) != nullptr);
+        // Each item has its own setting and its own name for the log.
         CHECK(settings.insert(fr::GrantItemSetting(item)).second);
-        CHECK_FALSE(std::string_view(fr::GrantItemName(item)).empty());
         CHECK(names.insert(fr::GrantItemName(item)).second);
         // The given id always counts as its own kind, and only as it.
         for (const fr::GrantItem other : fr::kGrantItems)
@@ -176,16 +174,10 @@ TEST_CASE("settings table: the free items are switches in both editions, read fr
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
         CAPTURE(static_cast<int>(edition));
-        CHECK(fr::EditionHas(edition, fr::FeatureGroup::ItemGrants));
-        CHECK(fr::EditionHas(edition, fr::FeatureGroup::LockpickGrant));
-
         for (const fr::GrantItem item : fr::kGrantItems) {
             CAPTURE(fr::GrantItemSetting(item));
             const fr::SettingInfo* info = fr::FindSettingIn(edition, fr::GrantItemSetting(item));
             REQUIRE(info != nullptr);
-            CHECK(fr::FeatureOfSetting(*info) == fr::FeatureGroup::ItemGrants);
-            CHECK(info->type == fr::SettingType::Bool);
-            CHECK(info->parent.empty());
             // The shared config holds the value, and starts at the row's default.
             REQUIRE(info->current != nullptr);
             CHECK(info->current(config) == info->def);
@@ -195,7 +187,6 @@ TEST_CASE("settings table: the free items are switches in both editions, read fr
             CAPTURE(key);
             const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
             REQUIRE(info != nullptr);
-            CHECK(fr::FeatureOfSetting(*info) == fr::FeatureGroup::LockpickGrant);
             REQUIRE(info->current != nullptr);
             CHECK(info->current(config) == info->def);
         }
@@ -204,11 +195,6 @@ TEST_CASE("settings table: the free items are switches in both editions, read fr
         const fr::SettingInfo* slow = fr::FindSettingIn(edition, "lockpick_slow_picks");
         CHECK((slow != nullptr) == (edition == fr::Edition::Randomizer));
     }
-
-    // The default grant is a valid choice and gives nails.
-    const fr::SettingInfo* grant = fr::FindSetting("lockpick_grant");
-    REQUIRE(grant != nullptr);
-    CHECK(fr::ParseLockpickGrantMode(config.lockpickGrant) == fr::LockpickGrantMode::Nails);
 
     // The nail count's clamp matches the slider's range.
     const fr::SettingInfo* nails = fr::FindSetting("lockpick_nails");

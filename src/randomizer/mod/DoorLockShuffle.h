@@ -85,7 +85,7 @@ public:
     // (behind the loading screen, game thread); p_HeroLockpicks counts 47's
     // own and given lockpicks (empty with why when it cannot tell), on the
     // game thread and from the pin hook. It takes FreeItems' lock, then
-    // RandomLoadout's.
+    // RandomLoadout's, one after the other, never both at once.
     using PrepareInventory = std::function<void()>;
     using HeroLockpicks = std::function<std::optional<fr::LockpickCarry>(std::string*)>;
     void ConfigureLockpickFree(fr::LockpickGrantMode p_Mode, int32_t p_SlowPicks, PrepareInventory p_Prepare,

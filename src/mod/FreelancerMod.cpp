@@ -390,18 +390,19 @@ void FreelancerMod::LoadLockpickGrantConfig() {
 
     const ZString s_Text = GetSetting(kSettings, "lockpick_grant", "");
     const fr::SettingInfo* const s_Info = fr::FindSetting("lockpick_grant");
-    const std::vector<std::string_view> s_Choices =
-        s_Info ? fr::SettingChoices(*s_Info) : std::vector<std::string_view> {};
-    const int s_Index = s_Info ? fr::SettingChoiceIndex(*s_Info, s_Text.ToStringView()) : -1;
+    const fr::ResolvedChoice s_Choice = s_Info ? fr::ResolveChoice(fr::BuiltEdition(), *s_Info, s_Text.ToStringView())
+                                               : fr::ResolvedChoice {"nails", true};
 
-    if (s_Index < 0) {
+    if (s_Choice.fellBack) {
+        const std::vector<std::string_view> s_Choices =
+            s_Info ? fr::SettingChoices(*s_Info) : std::vector<std::string_view> {};
         std::string s_Valid;
         for (size_t i = 0; i < s_Choices.size(); ++i)
             s_Valid += fmt::format("{}{}", i == 0 ? "" : i + 1 == s_Choices.size() ? " or " : ", ", s_Choices[i]);
-        Log("settings: lockpick_grant = \"{}\" is not {}; using nails", s_Text.ToStringView(), s_Valid);
+        Log("settings: lockpick_grant = \"{}\" is not {}; using {}", s_Text.ToStringView(), s_Valid, s_Choice.value);
     }
 
-    m_Config.lockpickGrant = s_Index >= 0 ? std::string(s_Choices[static_cast<size_t>(s_Index)]) : "nails";
+    m_Config.lockpickGrant = s_Choice.value;
     const int32_t s_Nails = LoadInt("lockpick_nails", fr::kDefaultLockpickNails);
     m_Config.lockpickNails = fr::ClampLockpickNails(s_Nails);
 

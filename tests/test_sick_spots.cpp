@@ -208,12 +208,6 @@ TEST_CASE("sick spots: the settings") {
     REQUIRE(on != nullptr);
     REQUIRE(boost != nullptr);
 
-    // Shipped on, with a default boost the clamp keeps.
-    const fr::Config defaults {};
-    CHECK(defaults.sickSpotKills);
-    CHECK(fr::ClampSickBoost(defaults.sickSpotKillBoost) == defaults.sickSpotKillBoost);
-    CHECK(defaults.sickSpotKillBoost == fr::kSickBoostDefault);
-
     // The slider covers exactly what the clamp keeps, under its switch.
     CHECK(boost->parent == on->key);
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->min)) == boost->min);

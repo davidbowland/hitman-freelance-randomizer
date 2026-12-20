@@ -10,14 +10,14 @@
 // mushroom, the bird's nest Coin, a Fish from the fishing spot): picked up in
 // snug/scene_vanilla, they come again at the next mission's start as packed
 // items, so the grants spare the player fetching them before every mission.
-// With a grant on, 47 gets the item at the start of
-// each Freelancer mission when he carries none of its kind, created in his
-// inventory with CreateItem, as the random loadout gives its items (no gear slot is used). None
-// of the four has a rarity (pro.repo rarity 0, as the stock supplier lines log
-// them), and the game drops every item or weapon without
-// one before the safehouse, so the player never keeps a given item (the slow
-// lockpick's exit guard, which keeps it out of the mission's saved
-// InventoryItems, is not needed for them and does not run for them).
+// With a grant on, 47 gets the item at the start of each Freelancer mission
+// when he carries none of its kind, created in his inventory with CreateItem,
+// as the random loadout gives its items (no gear slot is used). None of the
+// four has a rarity (pro.repo rarity 0, as the stock supplier lines log them),
+// and the game drops every item or weapon without one before the safehouse, so
+// the player never keeps a given item (the slow lockpick's exit guard, which
+// keeps it out of the mission's saved InventoryItems, is not needed for them
+// and does not run for them).
 //
 // The given items (ids from their ItemPickedUp events; pro.repo names):
 //   Makeshift Explosive 8f1bae41 ("Makeshift Remote Explosive" in pro.repo),
