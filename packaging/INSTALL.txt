@@ -24,6 +24,9 @@ mode. It needs ZHMModSDK, the mod loader, installed first.
    On a Steam Deck, press Steam+X for the keyboard to type ~, or bind ~ to a
    back button.
 
+Already using Freelancer Essentials? Freelancer Randomizer copies its
+settings and turns it off. You can then delete it.
+
 Notes:
 - Some map variants need map files the mod builds from your game's own files
   when the game starts: the first time, and again after a game or mod update,
