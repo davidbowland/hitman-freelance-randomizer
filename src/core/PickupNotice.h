@@ -17,8 +17,8 @@
 // - Excluded: what the mod itself hands 47 (the random loadout's packed and planned items, wall loans, the grants'
 //   items), whose deliveries raise ItemPickedUp too.
 
-#include "CrateItems.h"
 #include "Guid.h"
+#include "ItemKinds.h"
 
 #include <cstdint>
 #include <optional>

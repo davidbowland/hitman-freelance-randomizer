@@ -15,6 +15,7 @@
 // whatever order the weapons are listed in.
 
 #include "Guid.h"
+#include "ItemKinds.h" // IsFirearmIcon
 
 #include <array>
 #include <cstddef>
@@ -51,10 +52,6 @@ std::string RarityName(int32_t rarity);
 // The rarity a pro.repo Evergreen_Rarity value stands for: a whole number
 // from 1 to 4; empty for anything else (0 is "none": items without a rarity).
 std::optional<int32_t> RarityFromValue(double value);
-
-// A firearm by its InventoryCategoryIcon (any case): pistol, smg,
-// assaultrifle, shotgun, sniperrifle (or sniper).
-bool IsFirearmIcon(std::string_view inventoryCategoryIcon);
 
 bool IsPistolIcon(std::string_view inventoryCategoryIcon);
 

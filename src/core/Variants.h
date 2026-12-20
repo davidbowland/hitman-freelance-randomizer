@@ -299,6 +299,10 @@ struct VariantMap {
 // or null.
 const VariantMap* FindVariantMap(std::string_view scene);
 
+// Every variant map, in table order (two per Freelancer map: mild, then hot). FreelancerMaps.h lists the same names
+// and scenes in the same order.
+std::span<const VariantMap> AllVariantMaps();
+
 // The options that share a map with option (option included), in
 // AllVariantOptions' order: the mild scene's (the hot scene offers the same
 // ones, less those with a full version). Empty for an option not in

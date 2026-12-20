@@ -4,7 +4,7 @@
 // SVector3 property (a ZBoxVolumeEntity's size), shared by the supply crates
 // (CrateGuns) and the supplier zone (SupplierZone).
 
-#include "CrateItems.h"
+#include "SpatialMath.h"
 
 #include <Glacier/ZEntity.h>
 

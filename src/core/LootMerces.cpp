@@ -1,9 +1,6 @@
 #include "LootMerces.h"
 
 #include <array>
-#include <cctype>
-#include <cmath>
-#include <cstdlib>
 
 namespace fr {
 
@@ -41,47 +38,6 @@ constexpr std::array<LootTemplate, 19> kTemplates {{
     // name and TEMP id are unknown.
     {0, kCrateOptionTblu, "selectable item helper (TBLU 00BCA591C00A579D)", LootKind::SelectableItem},
 }};
-
-// The position just after `"key":` (whitespace after the colon skipped) for
-// the first occurrence of key as a key, or npos.
-size_t ValueStart(std::string_view json, std::string_view key) {
-    size_t from = 0;
-
-    while (from < json.size()) {
-        const size_t quote = json.find('"', from);
-
-        if (quote == std::string_view::npos)
-            return std::string_view::npos;
-
-        const size_t end = quote + 1 + key.size();
-
-        if (json.substr(quote + 1, key.size()) == key && end < json.size() && json[end] == '"') {
-            size_t at = end + 1;
-
-            while (at < json.size() && (json[at] == ' ' || json[at] == '\t'))
-                ++at;
-
-            if (at < json.size() && json[at] == ':') {
-                ++at;
-
-                while (at < json.size() && (json[at] == ' ' || json[at] == '\t'))
-                    ++at;
-
-                return at;
-            }
-        }
-
-        // Skip this whole string so a value equal to the key is never taken as one.
-        size_t close = quote + 1;
-
-        while (close < json.size() && json[close] != '"')
-            close += json[close] == '\\' ? 2 : 1;
-
-        from = close + 1;
-    }
-
-    return std::string_view::npos;
-}
 
 } // namespace
 
@@ -168,49 +124,6 @@ PropKind PropKindOf(std::string_view typeName) {
     }
 
     return kind;
-}
-
-std::optional<std::string_view> JsonStringField(std::string_view json, std::string_view key) {
-    const size_t at = ValueStart(json, key);
-
-    if (at == std::string_view::npos || at >= json.size() || json[at] != '"')
-        return std::nullopt;
-
-    size_t close = at + 1;
-
-    while (close < json.size() && json[close] != '"')
-        close += json[close] == '\\' ? 2 : 1;
-
-    if (close >= json.size())
-        return std::nullopt;
-
-    return json.substr(at + 1, close - at - 1);
-}
-
-std::optional<double> JsonNumberField(std::string_view json, std::string_view key) {
-    const size_t at = ValueStart(json, key);
-
-    if (at == std::string_view::npos)
-        return std::nullopt;
-
-    size_t end = at;
-
-    while (end < json.size() && (std::isdigit(static_cast<unsigned char>(json[end])) || json[end] == '-' ||
-                                 json[end] == '+' || json[end] == '.' || json[end] == 'e' || json[end] == 'E')) {
-        ++end;
-    }
-
-    if (end == at)
-        return std::nullopt;
-
-    const std::string text(json.substr(at, end - at));
-    char* parsed = nullptr;
-    const double value = std::strtod(text.c_str(), &parsed);
-
-    if (parsed != text.c_str() + text.size() || !std::isfinite(value))
-        return std::nullopt;
-
-    return value;
 }
 
 } // namespace fr

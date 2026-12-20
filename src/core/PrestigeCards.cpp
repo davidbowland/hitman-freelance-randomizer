@@ -8,15 +8,6 @@
 
 namespace fr {
 
-const PrestigeChoice* PrestigeChoiceByObjective(int32_t objective) {
-    for (const PrestigeChoice& choice : kPrestigeChoices) {
-        if (choice.objective == objective)
-            return &choice;
-    }
-
-    return nullptr;
-}
-
 const PrestigeChoice* PrestigeChoiceByEntry(uint64_t entryId) {
     for (const PrestigeChoice& choice : kPrestigeChoices) {
         if (choice.entryId == entryId)
@@ -203,11 +194,6 @@ bool ShowdownPrestigeExcludeLeavesEnough(const std::set<int32_t>& p_Excluded,
     return DrawPrestigeCards(0, 0, pickable, PrestigeRejected {}, ShowdownPickExclude(p_RegularExcluded, p_Excluded),
                              PrestigePool::Showdown)
         .has_value();
-}
-
-std::string PrestigeChoiceText(int32_t objective) {
-    const PrestigeChoice* choice = PrestigeChoiceByObjective(objective);
-    return std::to_string(objective) + " " + (choice ? choice->name : "(unknown)");
 }
 
 namespace {

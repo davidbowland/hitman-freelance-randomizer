@@ -3,6 +3,7 @@
 // Pure logic of guard weapons: weapon buckets, pools, deterministic picks,
 // eligibility and log names.
 
+#include "ActorTypes.h" // kActorTypeGuard, ActorTypeName
 #include "Guid.h"
 
 #include <array>
@@ -18,9 +19,6 @@ namespace fr {
 
 // Feature name of weapon picks in DialHash.
 inline constexpr std::string_view kWeaponsFeature = "weapons";
-
-// EActorType::eAT_Guard.
-inline constexpr int32_t kActorTypeGuard = 1;
 
 // A weapon's bucket, from its repository entry's InventoryCategoryIcon.
 enum class WeaponBucket { Pistol, Smg, AssaultRifle, Shotgun, Other };
@@ -145,9 +143,6 @@ struct StreamInFacts {
 // The first reason (in WeaponSkip order, before NoCandidate) the actor is not
 // eligible, or empty when it is. Unreadable role flags count as set.
 std::optional<WeaponSkip> WeaponEligibility(const StreamInFacts& facts);
-
-// The EActorType enumerator's name, or "actor type <n>" for other values.
-std::string ActorTypeName(int32_t type);
 
 // One repository item: its Title, InventoryCategoryIcon and ItemType.
 struct ItemInfo {

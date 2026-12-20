@@ -1,8 +1,8 @@
 #include "BugReport.h"
 
+#include "FreelancerMaps.h"
 #include "Scene.h"
 #include "SettingsTable.h"
-#include "Variants.h"
 
 #include <algorithm>
 #include <iterator>
@@ -990,7 +990,7 @@ std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
     if (IsMainMenuScene(p_Scene))
         return "Main menu";
 
-    if (const VariantMap* s_Map = FindVariantMap(p_Scene)) {
+    if (const FreelancerMap* s_Map = FindFreelancerMap(p_Scene)) {
         // "Mumbai mild": the place, then the kind of scene.
         const std::string_view s_Name = s_Map->name;
         const size_t s_Space = s_Name.rfind(' ');

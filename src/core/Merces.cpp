@@ -96,38 +96,6 @@ size_t NumericKindSize(NumericKind kind) {
     return 0;
 }
 
-std::string_view JsonEventName(std::string_view json) {
-    constexpr std::string_view key = "\"Name\"";
-    const size_t keyAt = json.find(key);
-
-    if (keyAt == std::string_view::npos)
-        return {};
-
-    size_t at = keyAt + key.size();
-
-    while (at < json.size() && IsJsonSpace(json[at]))
-        ++at;
-
-    if (at >= json.size() || json[at] != ':')
-        return {};
-
-    ++at;
-
-    while (at < json.size() && IsJsonSpace(json[at]))
-        ++at;
-
-    if (at >= json.size() || json[at] != '"')
-        return {};
-
-    const size_t start = at + 1;
-    const size_t end = json.find('"', start);
-
-    if (end == std::string_view::npos)
-        return {};
-
-    return json.substr(start, end - start);
-}
-
 std::vector<JsonScalar> JsonScalarsWithKeyContaining(std::string_view json, std::span<const std::string_view> parts) {
     std::vector<JsonScalar> found;
 

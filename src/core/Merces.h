@@ -6,6 +6,8 @@
 // classifying entries, planning a write that never doubles twice, learning
 // the prestige bonus from what changed, and the payout chain's pin entities.
 
+#include "JsonScan.h" // JsonEventName
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -47,9 +49,6 @@ NumericKind NumericKindOf(std::string_view typeName);
 
 // Bytes the kind occupies (0 for Other).
 size_t NumericKindSize(NumericKind kind);
-
-// The event's "Name" string in its JSON text, or empty.
-std::string_view JsonEventName(std::string_view json);
 
 // A key and its value's text in single-line JSON.
 struct JsonScalar {
@@ -351,7 +350,7 @@ inline constexpr std::array<PrestigeHelper, 36> kPrestigeHelpers {{
 std::optional<int32_t> PrestigeHelperObjective(uint64_t id);
 
 // The prestige objective's in-game name for an objective number
-// (kPrestigeChoices, PrestigeCards.h: "Silent Assassin - Suit Only"), or nullptr.
+// (kPrestigeChoices, PrestigeText.h: "Silent Assassin - Suit Only"), or nullptr.
 const char* PrestigeObjectiveName(int32_t objective);
 
 // Prestige objectives the game never uses: no picker offers them and no card
