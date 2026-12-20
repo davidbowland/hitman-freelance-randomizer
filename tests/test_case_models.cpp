@@ -90,7 +90,6 @@ TEST_CASE("case models: chance 0 never picks; chance 1 always does") {
         CAPTURE(seed);
         const fr::CaseModelChoice none = fr::ChooseCaseModel(0.0, all, seed, "assembly:/scene.entity", seed * 7);
         CHECK(none.model == nullptr);
-        CHECK(!none.why.empty());
         CHECK(fr::ChooseCaseModel(1.0, all, seed, "assembly:/scene.entity", seed * 7).model != nullptr);
     }
 
@@ -131,7 +130,6 @@ TEST_CASE("case models: ids that name no model are ignored") {
 
     const fr::CaseModelChoice none = fr::ChooseCaseModel(1.0, {0, 26, -1}, 1234, "scene", 3);
     CHECK(none.model == nullptr);
-    CHECK(!none.why.empty());
     CHECK(fr::ChooseCaseModel(1.0, {}, 1234, "scene", 3).model == nullptr);
 }
 

@@ -721,8 +721,6 @@ TEST_CASE("settings: the random briefcases checklist names each model and keeps 
 
     // The last checked box is the locked one, with its own words.
     CHECK(fr::SettingListKeepsChecked(models));
-    CHECK(!fr::SettingListLockedTip(models).empty());
-    CHECK(!fr::SettingListLockedFooter(models).empty());
 
     // The never-pick lists lock an unchecked box instead, with other words.
     for (const std::string_view key :

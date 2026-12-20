@@ -1523,17 +1523,19 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
             const fr::CaseChoice s_Case =
                 fr::ChooseDeliveryCase(s_Item, m_CaseChances, s_Input.seed, s_Input.scene, s_Input.startCount);
             s_Planned.deliveryCase = s_Case.kind;
-            LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
-                  s_Item.name, fr::DeliveryCaseOf(s_Case.kind).name, s_Case.why);
 
-            if (s_Case.kind != fr::DeliveryCase::Briefcase) {
-                m_Case.Hold(s_Case.kind);
-            }
-            else if (m_MissionCase) {
+            if (s_Case.kind == fr::DeliveryCase::Briefcase && m_MissionCase) {
                 // This mission's model: a second reference to the resource m_MissionCaseHold holds.
-                LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} (this mission's briefcase)",
-                      fr::FormatGuid(s_Item.id), s_Item.name, m_MissionCase->name);
+                LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({}; this mission's briefcase)",
+                      fr::FormatGuid(s_Item.id), s_Item.name, m_MissionCase->name, s_Case.why);
                 m_Case.Hold(*m_MissionCase);
+            }
+            else {
+                LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
+                      s_Item.name, fr::DeliveryCaseOf(s_Case.kind).name, s_Case.why);
+
+                if (s_Case.kind != fr::DeliveryCase::Briefcase)
+                    m_Case.Hold(s_Case.kind);
             }
         }
         m_Pickup.Exclude(s_Planned.id); // its delivery raises ItemPickedUp too
@@ -5960,7 +5962,7 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     return true;
 }
 
-// Once the game spawned the container: which item it is (the probe that the swap took), and the key written back.
+// Once the game spawned the container: which item it is (proof that the swap took), and the key written back.
 // Also written back when the delivery ends without a container.
 void RandomLoadout::BriefcaseCaseAfter() {
     if (m_Job.briefcase && !m_Job.caseSeen) {
@@ -6137,8 +6139,8 @@ void RandomLoadout::MissionCaseRequest(const char* p_When) {
 }
 
 // At each loading stage and frame until done: the game's "Briefcase Spawner" key flipped to this mission's model once
-// its resource is loaded and p_MayFlip (eLoading_SceneActivated or later: a flip at a restart's eLoading_SceneStarted
-// crashed the game).
+// its resource is loaded, evergreen_setup's entities are found, and p_MayFlip (eLoading_SceneActivated or later: a flip
+// at a restart's eLoading_SceneStarted crashed the game).
 void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     if (!m_MissionCase || m_PackedCaseDone)
         return;
@@ -6157,6 +6159,10 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     }
 
     if (!p_MayFlip)
+        return;
+
+    // Not searched yet: a later stage or frame tries again once FindEntities has run.
+    if (!m_EntitiesFound)
         return;
 
     m_PackedCaseDone = true;
