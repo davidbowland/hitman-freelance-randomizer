@@ -22,20 +22,23 @@
 //   retried as fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and
 //   given up on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; the
 //   camera's position. Then for each suspect, standing, knocked out or dead (its looks still tell it apart), that the
-//   render thread saw in the reticle on any frame since the last poll (Seen, taken by the poll; for this generation
-//   and last written at most fr::looks::kReadingStaleSeconds ago): within 80 m (to 1 m above its origin), rays from the
-//   camera to fr::looks::kRayHeights above its origin until one is clear, debounced by fr::looks::SightGate; a suspect
-//   not in the reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its
-//   sight (fr::looks::Sight), gate and marks go to Cache.
-// - Every frame while the camera is up, after the poll: every suspect's origin, read again, to Cache, so the render
-//   thread projects where the suspects are now, for the list the poll may have just rebuilt.
+//   render thread saw in the reticle on any frame since the last poll (Seen, taken by the poll; for the list the poll
+//   last published to Cache, last written at most fr::looks::kReadingStaleSeconds ago, and matched to the current list
+//   by entity, so a rescan keeps the gates of the suspects still listed): within 80 m (to 1 m above its origin), rays
+//   from the camera to fr::looks::kRayHeights above its origin until one is clear, debounced by fr::looks::SightGate;
+//   a suspect not in the reticle, or out of range, has its gate reset, so a return waits for rays and the settle
+//   again. Its sight (fr::looks::Sight), gate and marks go to Cache.
+// - Every frame while the camera is up, after the poll: every suspect's origin to Cache, so the render thread
+//   projects where the suspects are now, for the list the poll may have just rebuilt. Read once a tick: a poll's rays
+//   start from the same origins.
 // - Every frame: when Seen is for this generation and fresh, the pick it reports goes to the log.
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Render thread (Draw): with the setting on, the camera up, a Tick within kStaleSeconds (real time) and a usable
 // viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
-// shape (fr::looks::ShapePoints, 10 points) with WorldToScreen; a suspect is in the reticle when one of its segments
-// touches it (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no
+// shape (fr::looks::ShapeSamples, 203 points at most 5 cm apart along its segments, as WorldToScreen refuses points off
+// screen) with WorldToScreen; a suspect is in the reticle when two neighboring samples touch it
+// (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no
 // marks, when another one there may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle
 // flags added to those no poll has taken yet; the picked suspect's marks are drawn on ImGui's foreground draw list. The
 // pick uses nothing from earlier frames, so it follows the camera every frame.
@@ -145,6 +148,15 @@ private:
         bool operator==(const PickKey&) const = default;
     };
 
+    // Each listed suspect's origin (the actor's feet), none when unreadable; indexed as m_Scene.suspects.
+    using Origins = std::array<std::optional<fr::looks::Vec3>, fr::looks::kMaxSuspects>;
+
+    // One suspect as last published to Cache: the pointers compared to match it to a later list, never read through.
+    struct Published {
+        ZEntityType** entity = nullptr;
+        const ZActor* actor = nullptr;
+    };
+
     // What one scene gathers; dropped whole at its end.
     struct Scene {
         fr::looks::PollTimer poll {0.25};
@@ -167,6 +179,11 @@ private:
         bool holdersTimed = false;
         fr::looks::HolderRetry holders;
 
+        // The list the poll last published to Cache, which Seen is for: its generation and suspects.
+        uint32_t publishedGeneration = 0;
+        size_t publishedCount = 0;
+        std::array<Published, fr::looks::kMaxSuspects> published {};
+
         std::set<std::string> faults;
         std::optional<size_t> loggedSuspects;
         std::string loggedLeader;
@@ -177,7 +194,9 @@ private:
         std::string pickLine;
     };
 
-    void Poll(double p_Now);
+    // p_Origins: set to the origins read for the rays, for PublishOrigins this tick; left alone when the poll stops
+    // before them.
+    void Poll(double p_Now, std::optional<Origins>* p_Origins);
     std::optional<bool> ReadPhoto();
     void FindPhoto();
     void ReadLookIds(double p_Now);
@@ -186,7 +205,8 @@ private:
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
     void LogMarks(const std::string& p_Text);
-    void PublishOrigins();
+    Origins ReadOrigins();
+    void PublishOrigins(const Origins& p_Origins);
     void LogPick(double p_Now);
     void Clear(const std::string& p_Why);
     void NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault);

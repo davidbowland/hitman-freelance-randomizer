@@ -65,6 +65,13 @@ constexpr float kStrokeOfRadius = 0.32f;
 // A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
 constexpr double kTimeSlack = 1e-6;
 
+// How many samples ShapeSegments' segment p_Segment has: the upright line comes first, then the arms.
+constexpr size_t SamplesOf(size_t p_Segment) {
+    return p_Segment == 0 ? kLineSamples : kArmSamples;
+}
+
+static_assert(ShapeSegments[0].from == 0 && ShapeSegments[0].to == 1, "SamplesOf takes segment 0 for the line");
+
 } // namespace
 
 std::optional<Look> ParseLook(std::string_view p_Keyword) {
@@ -250,10 +257,10 @@ MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter,
 
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects) {
     std::optional<size_t> s_Sole;
-    size_t s_MaybeSeen = 0; // suspects that may be seen and are in the reticle, s_Sole's included
+    size_t s_MaybeSeen = 0; // suspects that may be seen, s_Sole's included
 
     for (const ScreenSuspect& s_Suspect : p_Suspects) {
-        if (!s_Suspect.inReticle || !(s_Suspect.visible || s_Suspect.clearNow))
+        if (!s_Suspect.visible && !s_Suspect.clearNow)
             continue;
 
         if (++s_MaybeSeen > 1)
@@ -302,14 +309,42 @@ bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Wi
     return std::hypot(s_Ax + s_T * s_Dx, s_Ay + s_T * s_Dy) <= s_Radius;
 }
 
-bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapePointCount>& p_Screen, float p_Width,
-                    float p_Height) {
-    for (const ShapeSegment& s_Segment : ShapeSegments) {
-        const std::optional<ScreenPoint>& s_From = p_Screen[s_Segment.from];
-        const std::optional<ScreenPoint>& s_To = p_Screen[s_Segment.to];
+std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin) {
+    const std::array<Vec3, kShapePointCount> s_Points = ShapePoints(p_Origin);
+    std::array<Vec3, kShapeSampleCount> s_Samples {};
+    size_t s_Next = 0;
 
-        if (s_From && s_To && SegmentInReticle(*s_From, *s_To, p_Width, p_Height))
-            return true;
+    for (size_t s = 0; s < ShapeSegments.size(); ++s) {
+        const Vec3& s_From = s_Points[ShapeSegments[s].from];
+        const Vec3& s_To = s_Points[ShapeSegments[s].to];
+        const size_t s_Count = SamplesOf(s);
+
+        for (size_t k = 0; k < s_Count; ++k) {
+            const float s_T = static_cast<float>(k) / static_cast<float>(s_Count - 1);
+            s_Samples[s_Next++] = {s_From.x + s_T * (s_To.x - s_From.x), s_From.y + s_T * (s_To.y - s_From.y),
+                                   s_From.z + s_T * (s_To.z - s_From.z)};
+        }
+    }
+
+    return s_Samples;
+}
+
+bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapeSampleCount>& p_Screen, float p_Width,
+                    float p_Height) {
+    size_t s_First = 0;
+
+    for (size_t s = 0; s < ShapeSegments.size(); ++s) {
+        const size_t s_Count = SamplesOf(s);
+
+        for (size_t k = s_First + 1; k < s_First + s_Count; ++k) {
+            const std::optional<ScreenPoint>& s_A = p_Screen[k - 1];
+            const std::optional<ScreenPoint>& s_B = p_Screen[k];
+
+            if (s_A && s_B && SegmentInReticle(*s_A, *s_B, p_Width, p_Height))
+                return true;
+        }
+
+        s_First += s_Count;
     }
 
     return false;
@@ -326,9 +361,9 @@ FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView>
             continue;
 
         if (s_Suspect.sight == Sight::Unjudged)
-            s_Out.push_back({i, true, false, true});
+            s_Out.push_back({i, false, true});
         else
-            s_Out.push_back({i, true, s_Suspect.visible, s_Suspect.clearNow});
+            s_Out.push_back({i, s_Suspect.visible, s_Suspect.clearNow});
     }
 
     return s_Out;

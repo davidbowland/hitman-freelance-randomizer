@@ -69,18 +69,31 @@ std::optional<fr::looks::ScreenPoint> ScreenOf(const Lens& p_Lens, const fr::loo
         return std::nullopt;
 
     const float perMeter = 540.0f / (depth * std::tan(p_Lens.fovYDeg * 3.14159265f / 360.0f));
-    return fr::looks::ScreenPoint {960.0f + dot(d, right) * perMeter, 540.0f - dot(d, up) * perMeter};
+    const fr::looks::ScreenPoint screen {960.0f + dot(d, right) * perMeter, 540.0f - dot(d, up) * perMeter};
+
+    // Like the SDK's, none for a point off screen too.
+    if (screen.x < 0.0f || screen.x > 1920.0f || screen.y < 0.0f || screen.y > 1080.0f)
+        return std::nullopt;
+
+    return screen;
+}
+
+using SampleScreen = std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapeSampleCount>;
+
+// A suspect at p_Origin's shape samples through p_Lens, as Draw projects them.
+SampleScreen ProjectShape(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
+    SampleScreen screen;
+    const auto samples = fr::looks::ShapeSamples(p_Origin);
+
+    for (size_t i = 0; i < samples.size(); ++i)
+        screen[i] = ScreenOf(p_Lens, samples[i]);
+
+    return screen;
 }
 
 // Whether a suspect at p_Origin is in the reticle through p_Lens, as Draw tests it.
 bool InCircle(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
-    std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> screen;
-    const auto points = fr::looks::ShapePoints(p_Origin);
-
-    for (size_t i = 0; i < points.size(); ++i)
-        screen[i] = ScreenOf(p_Lens, points[i]);
-
-    return fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f);
+    return fr::looks::ShapeInReticle(ProjectShape(p_Lens, p_Origin), 1920.0f, 1080.0f);
 }
 
 // A suspect at p_Origin through p_Lens, judged in plain view, with marks.
@@ -415,50 +428,40 @@ TEST_CASE("StillListed marks the cached entries the live list still has") {
     CHECK(fr::looks::StillListed<int>({}, live).empty());
 }
 
-TEST_CASE("SoleInReticle picks the one visible suspect in the reticle") {
-    const std::array<fr::looks::ScreenSuspect, 2> insideAndOutside {{
-        {4, false, true}, // visible, but outside the circle
-        {9, true, true},
-    }};
-    CHECK(fr::looks::SoleInReticle(insideAndOutside) == 9u);
+TEST_CASE("SoleInReticle picks the one visible suspect in the circle") {
+    const std::array<fr::looks::ScreenSuspect, 1> alone {{{9, true}}};
+    CHECK(fr::looks::SoleInReticle(alone) == 9u);
 
     const std::array<fr::looks::ScreenSuspect, 2> oneHidden {{
-        {2, true, false}, // in the circle, but not in plain view
-        {5, true, true},
+        {2, false}, // in the circle, but not in plain view
+        {5, true},
     }};
     CHECK(fr::looks::SoleInReticle(oneHidden) == 5u);
 }
 
-TEST_CASE("SoleInReticle picks no one when two visible suspects are in the reticle") {
-    const std::array<fr::looks::ScreenSuspect, 2> both {{{1, true, true}, {6, true, true}}};
+TEST_CASE("SoleInReticle picks no one when two visible suspects are in the circle") {
+    const std::array<fr::looks::ScreenSuspect, 2> both {{{1, true}, {6, true}}};
     CHECK_FALSE(fr::looks::SoleInReticle(both));
 }
 
-TEST_CASE("SoleInReticle picks no one while another suspect in the reticle may be coming into view") {
+TEST_CASE("SoleInReticle picks no one while another suspect in the circle may be coming into view") {
     // B just panned to: its ray is clear, its gate not settled, so A's marks must not stay.
-    const std::array<fr::looks::ScreenSuspect, 2> panned {{{1, true, true, false}, {6, true, false, true}}};
+    const std::array<fr::looks::ScreenSuspect, 2> panned {{{1, true, false}, {6, false, true}}};
     CHECK_FALSE(fr::looks::SoleInReticle(panned));
 
     // B's ray is blocked and its gate hidden: A is the one in view.
-    const std::array<fr::looks::ScreenSuspect, 2> blocked {{{1, true, true, false}, {6, true, false, false}}};
+    const std::array<fr::looks::ScreenSuspect, 2> blocked {{{1, true, false}, {6, false, false}}};
     CHECK(fr::looks::SoleInReticle(blocked) == 1u);
 
-    // B clear but outside the circle: A is the one in view.
-    const std::array<fr::looks::ScreenSuspect, 2> outside {{{1, true, true, false}, {6, false, false, true}}};
-    CHECK(fr::looks::SoleInReticle(outside) == 1u);
-
     // Only an unsettled suspect in the circle: not seen for sure yet, so no one.
-    const std::array<fr::looks::ScreenSuspect, 1> alone {{{6, true, false, true}}};
+    const std::array<fr::looks::ScreenSuspect, 1> alone {{{6, false, true}}};
     CHECK_FALSE(fr::looks::SoleInReticle(alone));
 }
 
-TEST_CASE("SoleInReticle picks no one when no visible suspect is in the reticle") {
-    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, true, false}, {1, true, false}}};
+TEST_CASE("SoleInReticle picks no one when no suspect in the circle is visible") {
+    const std::array<fr::looks::ScreenSuspect, 2> hidden {{{0, false}, {1, false}}};
     CHECK_FALSE(fr::looks::SoleInReticle(hidden));
     CHECK_FALSE(fr::looks::SoleInReticle({}));
-
-    const std::array<fr::looks::ScreenSuspect, 1> outside {{{3, false, true}}};
-    CHECK_FALSE(fr::looks::SoleInReticle(outside));
 }
 
 TEST_CASE("a segment touches the reticle when its closest point is within 0.073 w of the center") {
@@ -522,19 +525,6 @@ TEST_CASE("a suspect's shape is an upright line and a floor star from just above
     CHECK(head.y == doctest::Approx(-2.0f));
     CHECK(head.z == doctest::Approx(6.8f));
 
-    // The segments: the line, then one arm to every other point, each point used.
-    std::set<size_t> used;
-    bool hasLine = false;
-
-    for (const fr::looks::ShapeSegment& segment : fr::looks::ShapeSegments) {
-        used.insert(segment.from);
-        used.insert(segment.to);
-        hasLine = hasLine || (std::min(segment.from, segment.to) == 0 && std::max(segment.from, segment.to) == 1);
-    }
-
-    CHECK(hasLine);
-    CHECK(used.size() == points.size());
-
     // Every arm runs 1 m out on the floor from the foot, in a different direction, spread all around.
     std::set<int> headings;
 
@@ -554,21 +544,68 @@ TEST_CASE("a suspect's shape is an upright line and a floor star from just above
     CHECK(headings == std::set<int> {0, 45, 90, 135, 180, 225, 270, 315});
 }
 
-TEST_CASE("a shape's segments with an end that would not project are skipped") {
-    std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> screen {};
-    screen[0] = fr::looks::ScreenPoint {960.0f, 540.0f}; // the foot, at the center
+TEST_CASE("a shape's samples run along each segment, at most 5 cm apart") {
+    const fr::looks::Vec3 origin {3.0f, -2.0f, 5.0f};
+    const auto points = fr::looks::ShapePoints(origin);
+    const auto samples = fr::looks::ShapeSamples(origin);
+    const auto distance = [](fr::looks::Vec3 a, fr::looks::Vec3 b) {
+        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    };
+    size_t first = 0;
 
-    // Every other end behind the camera: no segment can be tested.
+    for (size_t s = 0; s < fr::looks::ShapeSegments.size(); ++s) {
+        CAPTURE(s);
+        const fr::looks::Vec3 from = points[fr::looks::ShapeSegments[s].from];
+        const fr::looks::Vec3 to = points[fr::looks::ShapeSegments[s].to];
+        const size_t count = s == 0 ? fr::looks::kLineSamples : fr::looks::kArmSamples;
+        REQUIRE(first + count <= samples.size());
+
+        // From one end to the other, evenly, no step over 5 cm.
+        CHECK(distance(samples[first], from) < 1e-4f);
+        CHECK(distance(samples[first + count - 1], to) < 1e-4f);
+
+        for (size_t k = first + 1; k < first + count; ++k) {
+            const float step = distance(samples[k - 1], samples[k]);
+            CHECK(step <= 0.05f + 1e-4f);
+            CHECK(step == doctest::Approx(distance(from, to) / static_cast<float>(count - 1)).epsilon(1e-3));
+        }
+
+        first += count;
+    }
+
+    CHECK(first == samples.size());
+}
+
+TEST_CASE("only neighboring samples of one segment, both projected, are tested") {
+    SampleScreen screen {};
+    const auto at = [&](size_t i, float x, float y) { screen[i] = fr::looks::ScreenPoint {x, y}; };
+
+    // Nothing projects.
     CHECK_FALSE(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
 
-    // The head projects too: the line through the center counts.
-    screen[1] = fr::looks::ScreenPoint {960.0f, 100.0f};
+    // Two neighbors on the upright line, one each side of the circle: their segment crosses it.
+    at(10, 960.0f, 300.0f);
+    at(11, 960.0f, 800.0f);
     CHECK(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
 
-    // Only an arm projects, and it crosses the circle.
+    // Only one of them projects: nothing to test.
+    screen[11].reset();
+    CHECK_FALSE(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+
+    // Two samples with an unprojected one between them are not joined.
+    at(12, 960.0f, 800.0f);
+    CHECK_FALSE(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+
+    // The line's last sample and the first arm's first are not neighbors on one segment.
     screen = {};
-    screen[0] = fr::looks::ScreenPoint {500.0f, 540.0f};
-    screen[5] = fr::looks::ScreenPoint {1500.0f, 540.0f};
+    at(fr::looks::kLineSamples - 1, 960.0f, 300.0f);
+    at(fr::looks::kLineSamples, 960.0f, 800.0f);
+    CHECK_FALSE(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+
+    // The last arm's last two samples are tested.
+    screen = {};
+    at(fr::looks::kShapeSampleCount - 2, 500.0f, 540.0f);
+    at(fr::looks::kShapeSampleCount - 1, 1500.0f, 540.0f);
     CHECK(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
 }
 
@@ -715,17 +752,46 @@ TEST_CASE("a seated suspect's head in the circle picks the suspect") {
     CHECK(pick.index == 0u);
 }
 
+TEST_CASE("zoomed in on a head, with the feet off screen, the suspect is in the circle") {
+    // Standing at (10, 0, 0); 47's eye at 1.7 m zoomed to 2 degrees: about 3,100 px a meter, so the screen shows
+    // 0.17 m above and below the center, the head's end of the line 0.1 m (310 px) above it, the feet far below.
+    const fr::looks::Vec3 origin {10.0f, 0.0f, 0.0f};
+    const Lens lens = AlongX({0.0f, 0.0f, 1.7f}, 2.0f);
+    const auto points = fr::looks::ShapePoints(origin);
+    REQUIRE_FALSE(ScreenOf(lens, points[0]));
+    REQUIRE(ScreenOf(lens, points[1]));
+    CHECK(InCircle(lens, origin));
+
+    const std::array<fr::looks::SuspectInView, 1> headShot {JudgedThrough(lens, origin)};
+    CHECK(fr::looks::PickOf(headShot).pick == fr::looks::Pick::Sole);
+
+    // 0.1 m to the side (310 px): out of the circle.
+    CHECK_FALSE(InCircle(lens, {10.0f, 0.1f, 0.0f}));
+}
+
+TEST_CASE("a seated suspect up close, both ends of the line off screen, is in the circle") {
+    // Seated at (2, 0, 0), its head at about 1.25 m; the camera at that height zoomed to 10 degrees shows 0.17 m above
+    // and below the center: the line's ends and the whole floor star are off screen.
+    const fr::looks::Vec3 origin {2.0f, 0.0f, 0.0f};
+    const Lens lens = AlongX({0.0f, 0.0f, 1.25f}, 10.0f);
+
+    for (const fr::looks::Vec3& point : fr::looks::ShapePoints(origin))
+        REQUIRE_FALSE(ScreenOf(lens, point));
+
+    CHECK(InCircle(lens, origin));
+
+    // 0.2 m to the side (about 620 px): out of the circle.
+    CHECK_FALSE(InCircle(lens, {2.0f, 0.2f, 0.0f}));
+}
+
 TEST_CASE("a body lying on the floor counts by its floor star") {
     // Knocked out at (6, 0, 0); 47's eye at 1.6 m at the origin, zoomed to 20 degrees, looks at the floor 0.7 m to
     // the body's side, where its torso would lie: the upright line is well clear of the circle, a star arm crosses it.
     const fr::looks::Vec3 origin {6.0f, 0.0f, 0.0f};
     const Lens lens {{0.0f, 0.0f, 1.6f}, {6.0f, 0.7f, 0.1f}, 20.0f};
-    const auto points = fr::looks::ShapePoints(origin);
-    const auto foot = ScreenOf(lens, points[0]);
-    const auto head = ScreenOf(lens, points[1]);
-    REQUIRE(foot);
-    REQUIRE(head);
-    CHECK_FALSE(fr::looks::SegmentInReticle(*foot, *head, 1920.0f, 1080.0f));
+    SampleScreen lineOnly = ProjectShape(lens, origin);
+    std::fill(lineOnly.begin() + fr::looks::kLineSamples, lineOnly.end(), std::nullopt);
+    CHECK_FALSE(fr::looks::ShapeInReticle(lineOnly, 1920.0f, 1080.0f));
     CHECK(InCircle(lens, origin));
 
     // Looking at the floor 2.5 m to the side: past every arm.

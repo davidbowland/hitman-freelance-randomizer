@@ -4,8 +4,8 @@
 // through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the end of each row
 // for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
 // keywords), who the leader is, the clue list, the marks, where the marks go on screen, a suspect's shape (world
-// points; the render thread projects them with the SDK's WorldToScreen, the only projection) and whether it touches the
-// reticle, which suspect the reticle picks, and the line-of-sight debounce.
+// samples; the render thread projects them with the SDK's WorldToScreen, the only projection) and whether it touches
+// the reticle, which suspect the reticle picks, and the line-of-sight debounce.
 
 #include "Guid.h"
 
@@ -222,8 +222,7 @@ struct ShapeSegment {
     uint8_t to;
 };
 
-// The shape's segments: the upright line, then the star's arms. A world segment maps to a straight screen segment, so
-// each is tested with its two projected ends.
+// The shape's segments: the upright line, then the star's arms, each from the line's foot.
 inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
     {0, 1},
     {0, 2},
@@ -235,6 +234,31 @@ inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
     {0, 8},
     {0, 9},
 }};
+
+// WorldToScreen refuses a point off screen as well as one behind the camera, so a segment is not tested by its ends
+// (zoomed in on a head, the feet are off screen) but by samples along it at most kSampleMeters apart: each pair of
+// neighbors that both project is tested.
+inline constexpr float kSampleMeters = 0.05f;
+
+// Samples along a segment p_Meters long, its ends included, at most kSampleMeters apart.
+constexpr size_t SamplesAlong(float p_Meters) {
+    // A hair under the exact quotient, so a length that is a whole number of steps gets no extra sample by rounding.
+    const float s_Gaps = p_Meters / kSampleMeters - 1e-3f;
+    size_t s_Whole = static_cast<size_t>(s_Gaps);
+
+    if (static_cast<float>(s_Whole) < s_Gaps)
+        ++s_Whole;
+
+    return s_Whole + 1;
+}
+
+inline constexpr size_t kLineSamples = SamplesAlong(kHeadMeters - kFeetMeters); // 35
+inline constexpr size_t kArmSamples = SamplesAlong(kStarMeters);                // 21
+inline constexpr size_t kShapeSampleCount = kLineSamples + kStarArms * kArmSamples;
+
+// The shape's samples, segment by segment in ShapeSegments' order, each segment's evenly spaced from its from point to
+// its to point: kLineSamples on the upright line, then kArmSamples on each arm.
+std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin);
 
 // Where the plain-view rays go, meters above O, in order: the first clear one counts. A body on the floor is seen when
 // a ray reaches the air above it.
@@ -252,10 +276,10 @@ bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uin
 // it. Exact for any finite coordinates, so an end far off screen still counts; false for non-finite input.
 bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height);
 
-// Whether a suspect's shape touches the reticle: some ShapeSegments segment with both ends projected touches it.
-// p_Screen[i]: where ShapePoints' point i shows on screen (WorldToScreen), none when it would not project (behind the
-// camera); segments using such a point are skipped.
-bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapePointCount>& p_Screen, float p_Width,
+// Whether a suspect's shape touches the reticle: some two neighboring samples of one segment, both projected, make a
+// screen segment that touches it (SegmentInReticle). p_Screen[i]: where ShapeSamples' sample i shows on screen
+// (WorldToScreen), none when it would not project (behind the camera or off screen).
+bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapeSampleCount>& p_Screen, float p_Width,
                     float p_Height);
 
 // The game thread's plain-view judgment of one suspect at the last poll.
@@ -302,17 +326,16 @@ std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_
     return s_Out;
 }
 
-// A suspect while 47 looks through the camera: whether its shape touches the reticle, and whether it counts as seen.
+// A suspect in the circle while 47 looks through the camera: whether it counts as seen.
 struct ScreenSuspect {
     size_t index;          // the caller's
-    bool inReticle;        // its shape, projected by WorldToScreen this frame, touches the reticle (ShapeInReticle)
     bool visible;          // seen for sure: its SightGate shows it
     bool clearNow = false; // the ray reached it at this reading, though the gate may not show it yet
 };
 
-// The one visible suspect in the reticle. None when no such suspect is, and none when any other suspect in the
-// reticle may be seen too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player
-// means is then a guess, and a wrong guess marks the wrong suspect, so no marks beat a guess.
+// The one visible suspect of p_Suspects, all in the circle. None when no such suspect is, and none when any other one
+// may be seen too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player means is
+// then a guess, and a wrong guess marks the wrong suspect, so no marks beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
 
 // The suspects SoleInReticle chooses from, indexed by position in p_Suspects: those in the circle, except out of range

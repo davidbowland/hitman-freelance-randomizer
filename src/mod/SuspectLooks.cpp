@@ -280,9 +280,10 @@ void SuspectLookMarks::Tick() noexcept {
 
     const bool s_Ok = Contained(kTag, "tick", [&] {
         const double s_Now = SteadySeconds();
+        std::optional<Origins> s_Origins; // the poll's read, when it got that far
 
         if (m_Scene.poll.Due(s_Now)) {
-            Poll(s_Now);
+            Poll(s_Now, &s_Origins);
         }
         else if (m_CameraUp.load(std::memory_order_relaxed) && ReadPhoto() != true) {
             // One byte (or its getter) a frame: the marks go the frame after the camera comes down.
@@ -290,9 +291,10 @@ void SuspectLookMarks::Tick() noexcept {
             Clear("the camera is down");
         }
 
-        // After the poll, so the origins follow the list it may have just rebuilt.
+        // After the poll, so the origins follow the list it may have just rebuilt; the poll's own read when it made
+        // one, so Draw projects the origins the rays were cast to.
         if (m_CameraUp.load(std::memory_order_relaxed))
-            PublishOrigins();
+            PublishOrigins(s_Origins ? *s_Origins : ReadOrigins());
 
         LogPick(s_Now);
     });
@@ -308,7 +310,7 @@ void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
 
 // --- The poll ---
 
-void SuspectLookMarks::Poll(double p_Now) {
+void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
     if (!m_Scene.photoSearched)
         FindPhoto();
 
@@ -375,7 +377,9 @@ void SuspectLookMarks::Poll(double p_Now) {
     const fr::looks::Vec3& s_From = *s_Camera.at;
 
     // Which suspects the render thread saw in the circle on any frame since the last poll, taken so the next poll
-    // starts afresh: only for this list and while fresh; else none in the circle.
+    // starts afresh. Seen is for the list last published to Cache, used while fresh; each suspect of this list finds
+    // its reading by entity, so a rescan that changed the list keeps the gates of those still on it. Else none in the
+    // circle.
     Seen s_Seen;
     {
         std::lock_guard s_Lock(m_CacheMutex);
@@ -383,12 +387,29 @@ void SuspectLookMarks::Poll(double p_Now) {
         m_Seen.inCircle = {};
     }
 
-    const bool s_SeenUsable = fr::looks::ReadingUsable(s_Seen.generation, s_Seen.at, m_Generation, p_Now);
+    const bool s_SeenUsable =
+        fr::looks::ReadingUsable(s_Seen.generation, s_Seen.at, m_Scene.publishedGeneration, p_Now);
+    const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
+    std::array<bool, fr::looks::kMaxSuspects> s_SeenInCircle {};
+
+    for (size_t i = 0; s_SeenUsable && i < s_Count; ++i) {
+        const Suspect& s_Suspect = m_Scene.suspects[i];
+
+        for (size_t j = 0; j < std::min(s_Seen.count, m_Scene.publishedCount); ++j) {
+            const Published& s_Was = m_Scene.published[j];
+
+            if (s_Was.entity == s_Suspect.entity && s_Was.actor == s_Suspect.actor) {
+                s_SeenInCircle[i] = s_Seen.inCircle[j];
+                break;
+            }
+        }
+    }
+
+    // The same origins PublishOrigins hands Draw this tick.
+    const Origins& s_Origins = p_Origins->emplace(ReadOrigins());
 
     // Each suspect (standing, knocked out or dead) in the circle within range: rays up its body until one is clear,
     // debounced. Any other gets its gate reset, so a return waits for rays and the settle again.
-    const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
-
     for (size_t i = 0; i < s_Count; ++i) {
         Suspect& s_Suspect = m_Scene.suspects[i];
         s_Suspect.marks = {};
@@ -399,18 +420,14 @@ void SuspectLookMarks::Poll(double p_Now) {
         s_Suspect.sight = fr::looks::Sight::Unjudged;
         s_Suspect.clearNow = false;
 
-        const bool s_InCircle = s_SeenUsable && i < s_Seen.count && s_Seen.inCircle[i];
-        const PositionRead s_At = s_InCircle ? ReadPosition(s_Suspect.entity, false) : PositionRead {};
+        const std::optional<fr::looks::Vec3>& s_At = s_Origins[i];
 
-        if (s_At.faultCode)
-            Fault("reading a suspect's position", s_At.faultCode);
-
-        if (!s_At.at) {
+        if (!s_SeenInCircle[i] || !s_At) {
             s_Suspect.gate.Reset();
             continue;
         }
 
-        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
+        const fr::looks::Vec3 s_Origin = *s_At;
         const float s_Meters = Distance(s_From, {s_Origin.x, s_Origin.y, s_Origin.z + 1.0f});
 
         if (s_Meters > fr::looks::kSightRangeMeters) {
@@ -439,6 +456,12 @@ void SuspectLookMarks::Poll(double p_Now) {
     }
 
     m_Scene.pickable = true;
+    m_Scene.publishedGeneration = m_Generation;
+    m_Scene.publishedCount = s_Count;
+
+    for (size_t i = 0; i < s_Count; ++i)
+        m_Scene.published[i] = {m_Scene.suspects[i].entity, m_Scene.suspects[i].actor};
+
     std::lock_guard s_Lock(m_CacheMutex);
     // A new list: the old list's origins are dropped, so nothing is projected for it before PublishOrigins.
     const bool s_NewList = m_Cache.generation != m_Generation || m_Cache.count != s_Count;
@@ -460,11 +483,9 @@ void SuspectLookMarks::Poll(double p_Now) {
     }
 }
 
-// Every frame while the camera is up: each cached suspect's origin, for Draw to project. A suspect whose origin is
-// unreadable is not projected, so not in the reticle.
-void SuspectLookMarks::PublishOrigins() {
+SuspectLookMarks::Origins SuspectLookMarks::ReadOrigins() {
     const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
-    std::array<std::optional<fr::looks::Vec3>, fr::looks::kMaxSuspects> s_Origins {};
+    Origins s_Origins {};
 
     for (size_t i = 0; i < s_Count; ++i) {
         const PositionRead s_At = ReadPosition(m_Scene.suspects[i].entity, false);
@@ -476,6 +497,13 @@ void SuspectLookMarks::PublishOrigins() {
             s_Origins[i] = fr::looks::Vec3 {s_At.at->x, s_At.at->y, s_At.at->z};
     }
 
+    return s_Origins;
+}
+
+// Every frame while the camera is up: each listed suspect's origin (ReadOrigins), for Draw to project. A suspect whose
+// origin is unreadable is not projected, so not in the reticle.
+void SuspectLookMarks::PublishOrigins(const Origins& p_Origins) {
+    const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
     std::lock_guard s_Lock(m_CacheMutex);
 
     // A list the poll has not judged yet is not pickable: its marks and sight would be another list's.
@@ -483,7 +511,7 @@ void SuspectLookMarks::PublishOrigins() {
         m_Cache.pickable = false;
 
     for (size_t i = 0; i < s_Count; ++i)
-        m_Cache.suspects[i].origin = s_Origins[i];
+        m_Cache.suspects[i].origin = p_Origins[i];
 }
 
 // Every frame while marks may show: what Draw last found in the reticle, to the log, when it is for this list, fresh
@@ -1046,7 +1074,9 @@ void SuspectLookMarks::Draw() {
     if (!s_Cache.pickable)
         return;
 
-    // Each suspect's shape through WorldToScreen, from the viewport's corner as are the marks.
+    // Each suspect's shape samples through WorldToScreen, from the viewport's corner as are the marks: one call per
+    // sample, fr::looks::kShapeSampleCount (203) per suspect with a readable origin, each frame. Fixed-size arrays on
+    // the stack, no heap.
     const fr::looks::ScreenPoint s_Origin {s_Viewport->Pos.x, s_Viewport->Pos.y};
     const size_t s_Count = std::min(s_Cache.count, fr::looks::kMaxSuspects);
     std::array<fr::looks::SuspectInView, fr::looks::kMaxSuspects> s_Views {};
@@ -1062,9 +1092,9 @@ void SuspectLookMarks::Draw() {
         if (!s_Suspect.origin)
             continue;
 
-        const std::array<fr::looks::Vec3, fr::looks::kShapePointCount> s_World =
-            fr::looks::ShapePoints(*s_Suspect.origin);
-        std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> s_Screen {};
+        const std::array<fr::looks::Vec3, fr::looks::kShapeSampleCount> s_World =
+            fr::looks::ShapeSamples(*s_Suspect.origin);
+        std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapeSampleCount> s_Screen {};
 
         for (size_t k = 0; k < s_World.size(); ++k) {
             SVector2 s_Sdk;
