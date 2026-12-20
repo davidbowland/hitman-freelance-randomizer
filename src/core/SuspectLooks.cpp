@@ -281,6 +281,10 @@ std::array<Vec3, kShapePointCount> ShapePoints(const Vec3& p_Origin) {
     return s_Points;
 }
 
+bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uint32_t p_Generation, double p_Now) {
+    return p_ReadingGeneration == p_Generation && p_At && p_Now - *p_At <= kAimStaleSeconds;
+}
+
 bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height) {
     // In double, relative to the center, so ends far off screen keep their precision.
     const double s_Ax = static_cast<double>(p_A.x) - p_Width / 2.0;

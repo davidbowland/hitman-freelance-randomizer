@@ -235,6 +235,10 @@ inline constexpr std::array<float, 3> kRayHeights {1.7f, 1.0f, 0.4f};
 // The render thread's reticle reading is used (rays, the log) only while at most this old, in real seconds.
 inline constexpr double kAimStaleSeconds = 0.5;
 
+// Whether a reticle reading can be used at p_Now (real seconds): it is for p_Generation, the suspect list in use, and
+// was last written (p_At, none when never) at most kAimStaleSeconds ago.
+bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uint32_t p_Generation, double p_Now);
+
 // Whether screen segment ab touches the game's camera reticle, a circle 0.073 w around the center of a p_Width x
 // p_Height screen (measured on the 1080p and Deck screenshots): the segment's closest point to the center is within
 // it. Exact for any finite coordinates, so an end far off screen still counts; false for non-finite input.
@@ -299,9 +303,8 @@ struct ScreenSuspect {
 };
 
 // The one visible suspect in the reticle. None when no such suspect is, and none when any other suspect in the
-// reticle may be seen too (visible, or clearNow: one just panned to, its gate not
-// settled yet): which one the player means is then a guess, and a wrong guess marks the wrong suspect, so no marks
-// beat a guess.
+// reticle may be seen too (visible, or clearNow: one just panned to, its gate not settled yet): which one the player
+// means is then a guess, and a wrong guess marks the wrong suspect, so no marks beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
 
 // The suspects SoleInReticle chooses from, indexed by position in p_Suspects: those in the circle, except out of range

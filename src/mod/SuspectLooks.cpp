@@ -374,15 +374,16 @@ void SuspectLookMarks::Poll(double p_Now) {
 
     const fr::looks::Vec3& s_From = *s_Camera.at;
 
-    // Where the render thread last saw the suspects: only for this list and while fresh; else none in the circle.
+    // Which suspects the render thread saw in the circle on any frame since the last poll, taken so the next poll
+    // starts afresh: only for this list and while fresh; else none in the circle.
     Seen s_Seen;
     {
         std::lock_guard s_Lock(m_CacheMutex);
         s_Seen = m_Seen;
+        m_Seen.inCircle = {};
     }
 
-    const bool s_SeenUsable =
-        s_Seen.generation == m_Generation && s_Seen.at && p_Now - *s_Seen.at <= fr::looks::kAimStaleSeconds;
+    const bool s_SeenUsable = fr::looks::ReadingUsable(s_Seen.generation, s_Seen.at, m_Generation, p_Now);
 
     // Each suspect (standing, knocked out or dead) in the circle within range: rays up its body until one is clear,
     // debounced. Any other gets its gate reset, so a return waits for rays and the settle again.
@@ -497,25 +498,31 @@ void SuspectLookMarks::LogPick(double p_Now) {
         s_Seen = m_Seen;
     }
 
-    if (s_Seen.generation != m_Generation || !s_Seen.at || p_Now - *s_Seen.at > fr::looks::kAimStaleSeconds)
+    if (!fr::looks::ReadingUsable(s_Seen.generation, s_Seen.at, m_Generation, p_Now))
         return;
 
-    const std::pair<fr::looks::Pick, std::optional<size_t>> s_Key {s_Seen.pick, s_Seen.index};
+    // The picked suspect's checks and X count, so a change in them is logged too.
+    size_t s_Has = 0;
+    size_t s_Marks = 0;
+
+    if (s_Seen.pick == fr::looks::Pick::Sole && s_Seen.index && *s_Seen.index < m_Scene.suspects.size()) {
+        const MarkList& s_List = m_Scene.suspects[*s_Seen.index].marks;
+        s_Has = static_cast<size_t>(
+            std::count_if(s_List.begin(), s_List.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
+        s_Marks = s_List.size();
+    }
+
+    const PickKey s_Key {s_Seen.pick, s_Seen.index, m_Scene.suspects.size(), s_Has, s_Marks - s_Has};
 
     if (m_Scene.pickKey != s_Key) {
         m_Scene.pickKey = s_Key;
 
         switch (s_Seen.pick) {
-            case fr::looks::Pick::Sole: {
-                const size_t s_Index = s_Seen.index.value_or(0);
-                const MarkList s_Marks = s_Index < m_Scene.suspects.size() ? m_Scene.suspects[s_Index].marks
-                                                                            : MarkList {};
-                const size_t s_Has = static_cast<size_t>(std::count_if(
-                    s_Marks.begin(), s_Marks.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
-                m_Scene.pickLine = fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Index + 1,
-                                               m_Scene.suspects.size(), s_Has, s_Marks.size() - s_Has);
+            case fr::looks::Pick::Sole:
+                m_Scene.pickLine = fmt::format("shown for suspect {} of {}: {} checks, {} X",
+                                               s_Seen.index.value_or(0) + 1, m_Scene.suspects.size(), s_Has,
+                                               s_Marks - s_Has);
                 break;
-            }
             case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
             case fr::looks::Pick::OutOfRange:
                 m_Scene.pickLine = "none: no suspect in the reticle within 80 m";
@@ -769,7 +776,7 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 
     if (s_OverCap && m_Scene.faults.insert("suspect cap").second)
         LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene",
-                  fr::looks::kMaxSuspects);
+              fr::looks::kMaxSuspects);
 
     if (m_Scene.loggedSuspects != s_Cache.size()) {
         m_Scene.loggedSuspects = s_Cache.size();
@@ -943,10 +950,10 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
     return std::nullopt;
 }
 
-// One closest-hit ray from the camera to a point above a suspect's origin (fr::looks::kRayHeights): clear when it hits nothing or the suspect.
-// Every option keeps the values the earlier showdown probe runs measured with (ray filter 0, static and dynamic
-// colliders, no details). A fault turns rays off for the session; the output it half wrote is leaked, not destroyed
-// (its destructor would release whatever is in it).
+// One closest-hit ray from the camera to a point above a suspect's origin (fr::looks::kRayHeights): clear when it hits
+// nothing or the suspect. Every option keeps the values the earlier showdown probe runs measured with (ray filter 0,
+// static and dynamic colliders, no details). A fault turns rays off for the session; the output it half wrote is
+// leaked, not destroyed (its destructor would release whatever is in it).
 bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target) {
     if (m_RaysOff)
         return false;
@@ -996,14 +1003,15 @@ void SuspectLookMarks::LogMarks(const std::string& p_Text) {
     }
 }
 
-// No marks, and why: nothing pickable until a poll finds everything again, and the reticle reading is dropped.
+// No marks, and why: nothing pickable until a poll finds everything again. Draw may still draw one frame from a copy
+// taken before this. The reticle reading is kept: its generation and age say when it is too old to use, so one failed
+// read does not start every suspect's wait over.
 void SuspectLookMarks::Clear(const std::string& p_Why) {
     m_Scene.pickable = false;
     m_Scene.pickKey.reset();
     {
         std::lock_guard s_Lock(m_CacheMutex);
         m_Cache.pickable = false;
-        m_Seen = Seen();
     }
 
     LogMarks("none: " + p_Why);
@@ -1082,8 +1090,15 @@ void SuspectLookMarks::Draw() {
     for (size_t i = 0; i < s_Count; ++i)
         s_Seen.inCircle[i] = s_Views[i].inCircle;
 
+    // In the circle on any frame until a poll takes it, so one frame's miss just before a poll does not reset a gate.
     {
         std::lock_guard s_Lock(m_CacheMutex);
+
+        if (m_Seen.generation == s_Seen.generation && m_Seen.count == s_Seen.count) {
+            for (size_t i = 0; i < s_Count; ++i)
+                s_Seen.inCircle[i] = s_Seen.inCircle[i] || m_Seen.inCircle[i];
+        }
+
         m_Seen = s_Seen;
     }
 

@@ -22,10 +22,11 @@
 //   retried as fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and
 //   given up on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; the
 //   camera's position. Then for each suspect, standing, knocked out or dead (its looks still tell it apart), that the
-//   render thread last saw in the reticle (Seen, for this generation and at most fr::looks::kAimStaleSeconds old):
-//   within 80 m (to 1 m above its origin), rays from the camera to fr::looks::kRayHeights above its origin until one is
-//   clear, debounced by fr::looks::SightGate; a suspect not in the reticle, or out of range, has its gate reset, so a
-//   return waits for rays and the settle again. Its sight (fr::looks::Sight), gate and marks go to Cache.
+//   render thread saw in the reticle on any frame since the last poll (Seen, taken by the poll; for this generation
+//   and last written at most fr::looks::kAimStaleSeconds ago): within 80 m (to 1 m above its origin), rays from the
+//   camera to fr::looks::kRayHeights above its origin until one is clear, debounced by fr::looks::SightGate; a suspect
+//   not in the reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its
+//   sight (fr::looks::Sight), gate and marks go to Cache.
 // - Every frame while the camera is up, after the poll: every suspect's origin, read again, to Cache, so the render
 //   thread projects where the suspects are now, for the list the poll may have just rebuilt.
 // - Every frame: when Seen is for this generation and fresh, the pick it reports goes to the log.
@@ -35,9 +36,9 @@
 // viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
 // shape (fr::looks::ShapePoints, 10 points) with WorldToScreen; a suspect is in the reticle when one of its segments
 // touches it (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no
-// marks, when another one there may be seen, or one has not been rayed yet). Seen gets what it found; the picked
-// suspect's marks are drawn on ImGui's foreground draw list. Draw keeps nothing per suspect from frame to frame, so a
-// pick follows the camera every frame.
+// marks, when another one there may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle
+// flags added to those no poll has taken yet; the picked suspect's marks are drawn on ImGui's foreground draw list. The
+// pick uses nothing from earlier frames, so it follows the camera every frame.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session. The log
@@ -123,14 +124,26 @@ private:
         std::array<CachedSuspect, fr::looks::kMaxSuspects> suspects {};
     };
 
-    // Render thread -> game thread: what Draw last found in the reticle.
+    // Render thread -> game thread: what Draw found in the reticle.
     struct Seen {
         uint32_t generation = 0;
-        std::optional<double> at; // real seconds; none: nothing seen since the last reset
+        std::optional<double> at; // real seconds, of Draw's last write; none: nothing seen since the last reset
         size_t count = 0;
+        // In the circle on any frame since a poll last took these (for one generation and count).
         std::array<bool, fr::looks::kMaxSuspects> inCircle {};
+        // Draw's last frame.
         fr::looks::Pick pick = fr::looks::Pick::NoneInCircle;
         std::optional<size_t> index; // with Sole and LooksUnread
+    };
+
+    // What a pick line says: the pick, the picked suspect, the suspect count, and its checks and X.
+    struct PickKey {
+        fr::looks::Pick pick = fr::looks::Pick::NoneInCircle;
+        std::optional<size_t> index;
+        size_t suspects = 0;
+        size_t checks = 0;
+        size_t crosses = 0;
+        bool operator==(const PickKey&) const = default;
     };
 
     // What one scene gathers; dropped whole at its end.
@@ -161,7 +174,7 @@ private:
         std::string loggedClues;
         fr::looks::MarksLog marksLog;
         // The pick last turned into a line, and that line, so it is built only on change.
-        std::optional<std::pair<fr::looks::Pick, std::optional<size_t>>> pickKey;
+        std::optional<PickKey> pickKey;
         std::string pickLine;
     };
 

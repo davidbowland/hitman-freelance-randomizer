@@ -934,3 +934,14 @@ TEST_CASE("SightGate starts over hidden after a gap in its readings") {
     gate.Reset();
     CHECK_FALSE(gate.Shown());
 }
+
+TEST_CASE("ReadingUsable takes a reticle reading for this suspect list while it is at most half a second old") {
+    CHECK(fr::looks::ReadingUsable(3, 10.0, 3, 10.0));
+    CHECK(fr::looks::ReadingUsable(3, 10.0, 3, 10.5));
+    CHECK_FALSE(fr::looks::ReadingUsable(3, 10.0, 3, 10.51));
+}
+
+TEST_CASE("ReadingUsable drops a reading for an older suspect list, and one never written") {
+    CHECK_FALSE(fr::looks::ReadingUsable(2, 10.0, 3, 10.1));
+    CHECK_FALSE(fr::looks::ReadingUsable(3, std::nullopt, 3, 10.0));
+}
