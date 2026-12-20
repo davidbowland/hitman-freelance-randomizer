@@ -111,7 +111,7 @@ std::vector<const SettingInfo*> CopyableSettings() {
     std::vector<const SettingInfo*> s_Rows;
 
     for (const SettingInfo* s_Info : SettingsTableFor(Edition::Essentials)) {
-        if (s_Info->key != kEnabledKey)
+        if (s_Info->key != kEnabledKey && FeatureOfSetting(*s_Info) != FeatureGroup::QolLogs)
             s_Rows.push_back(s_Info);
     }
 
@@ -232,7 +232,8 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
                     "Freelancer Randomizer copied the settings you changed in Freelancer Essentials. Freelancer "
                     "Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while it's "
                     "on. You don't need Freelancer Essentials while you use Freelancer Randomizer. To uninstall it, "
-                    "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder."};
+                    "close the game and delete FreelancerEssentials.dll and freelanceressentials.ini from the game's "
+                    "Retail\\mods folder."};
         case MigrationNotice::CouldNotRead:
             return {MigrationTone::Attention, "Freelancer Essentials settings not copied",
                     "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "

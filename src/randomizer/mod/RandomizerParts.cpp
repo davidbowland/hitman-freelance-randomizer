@@ -1570,6 +1570,9 @@ void RandomizerParts::ForgetEssentials() {
         m_Notice = fr::NextMigrationNotice(m_Notice, fr::CopyOutcome::EssentialsGone);
     }
 
+    if (s_Removed == 0)
+        return;
+
     Log("migration: Freelancer Essentials is uninstalled (not in the mods folder); removed {} line(s) from [{}] (the "
         "snapshot of its settings and the notice)",
         s_Removed, kMigration);

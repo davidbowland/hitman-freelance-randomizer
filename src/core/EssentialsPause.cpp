@@ -62,7 +62,8 @@ PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer) {
                         "Randomizer has every Freelancer Essentials feature. To use Freelancer Essentials instead, "
                         "turn off Mod enabled in Freelancer Randomizer's Settings tab and restart the game.";
     s_Text.uninstall = "You don't need Freelancer Essentials while you use Freelancer Randomizer. To uninstall it, "
-                       "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
+                       "close the game and delete FreelancerEssentials.dll and freelanceressentials.ini from the "
+                       "game's Retail\\mods folder.";
     return s_Text;
 }
 

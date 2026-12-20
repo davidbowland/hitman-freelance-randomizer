@@ -132,15 +132,18 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: CopyableSettings is Essentials' table without enabled") {
+TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the QOL log rows") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
     const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
 
-    CHECK(s_Rows.size() + 1 == s_Table.size());
+    for (const fr::SettingInfo* s_Info : s_Table) {
+        CAPTURE(s_Info->key);
+        const bool s_Left = s_Info->key == "enabled" || fr::FeatureOfSetting(*s_Info) == fr::FeatureGroup::QolLogs;
+        CHECK((std::find(s_Rows.begin(), s_Rows.end(), s_Info) == s_Rows.end()) == s_Left);
+    }
 
     for (const fr::SettingInfo* s_Info : s_Rows) {
         CAPTURE(s_Info->key);
-        CHECK(s_Info->key != "enabled");
         CHECK(std::find(s_Table.begin(), s_Table.end(), s_Info) != s_Table.end());
     }
 }
@@ -165,17 +168,15 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' chang
                                                              "enabled = true\n"
                                                              "pickup_notice = false\n"
                                                              "npc_item_labels_range = 35\n"
-                                                             "update_channel = Beta\n"
-                                                             "log_loadout = no\n",
+                                                             "update_channel = Beta\n",
                                                              kNoSnapshot);
 
     CHECK(s_Plan.essentialsOn);
-    CHECK(s_Plan.write.size() == 4);
+    CHECK(s_Plan.write.size() == 3);
     CHECK(Written(s_Plan, "pickup_notice") == "false");
     CHECK(Written(s_Plan, "npc_item_labels_range") == "35");
     // Written as Essentials had it, not normalized.
     CHECK(Written(s_Plan, "update_channel") == "Beta");
-    CHECK(Written(s_Plan, "log_loadout") == "no");
     // `enabled` is each edition's own.
     CHECK_FALSE(Written(s_Plan, "enabled").has_value());
     CHECK_FALSE(Snapshotted(s_Plan, "enabled").has_value());
@@ -189,6 +190,27 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' chang
         CAPTURE(s_Key);
         CHECK(Snapshotted(s_Plan, s_Key) == s_Value);
     }
+}
+
+TEST_CASE("migration: PlanSettingsCopy leaves the QOL log rows out") {
+    // In Essentials a log row covers fewer features than the same key in the Randomizer, so a changed one isn't
+    // copied (it could turn off Randomizer logging the player never chose to drop) and gets no snapshot line.
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                             "log_loadout = false\n"
+                                                             "log_missions = false\n"
+                                                             "pickup_notice = false\n",
+                                                             kNoSnapshot);
+
+    for (const char* s_Key : {"log_loadout", "log_missions"}) {
+        CAPTURE(s_Key);
+        CHECK_FALSE(Written(s_Plan, s_Key).has_value());
+        CHECK_FALSE(Snapshotted(s_Plan, s_Key).has_value());
+        CHECK_FALSE(Lists(s_Plan.unknown, s_Key));
+        CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
+    }
+
+    CHECK(s_Plan.write.size() == 1);
+    CHECK(Written(s_Plan, "pickup_notice") == "false");
 }
 
 TEST_CASE("migration: PlanSettingsCopy copies each changed QOL key once") {

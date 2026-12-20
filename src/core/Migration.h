@@ -23,7 +23,9 @@ struct SettingInfo;
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
-// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled`, in that table's order.
+// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled` and the QolLogs rows, in that
+// table's order. A QolLogs key covers fewer features in Essentials than in the Randomizer, so copying it could turn
+// off Randomizer logging the player never chose to drop.
 std::vector<const SettingInfo*> CopyableSettings();
 // The [migration] key holding a setting's snapshot line: "essentials_" + key.
 std::string SnapshotKey(std::string_view p_SettingKey);

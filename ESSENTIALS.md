@@ -75,7 +75,7 @@ Install [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance
 
 At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something. It copies nothing while Freelancer Essentials' own **Mod enabled** is off.
 
-You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` from `Retail/mods`.
+You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
 ## Going back to Freelancer Essentials
 
