@@ -213,7 +213,7 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot leaves out values equal 
                                                              "npc_item_labels_range = 20.0\n"
                                                              "update_channel = Stable\n"
                                                              "auto_update = no\n"
-                                                             "npc_item_labels_keys = on\n",
+                                                             "npc_item_labels_keys = off\n",
                                                              kNoSnapshot);
 
     // Defaults, as written and spelled otherwise ("True", "1", "20.0", "Stable"): not copied, and not invalid.
@@ -225,9 +225,9 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot leaves out values equal 
         CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
     }
 
-    // The one the player changed (default false).
+    // The one the player changed (default true).
     CHECK(s_Plan.write.size() == 1);
-    CHECK(Written(s_Plan, "npc_item_labels_keys") == "on");
+    CHECK(Written(s_Plan, "npc_item_labels_keys") == "off");
     CHECK(s_Plan.invalid.empty());
 }
 

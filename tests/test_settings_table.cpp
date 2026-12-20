@@ -210,12 +210,11 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
             // No empty section; only General (Mod enabled, at the top) shows its rows with no group of its own.
             REQUIRE(!groups.empty());
 
+            // A section's only group gets no fold-out heading; every group of a section with several does.
             for (const fr::SettingGroup group : groups) {
                 CHECK(fr::SettingSectionOf(e, group) == section);
                 CHECK(drawn.insert(group).second);
-
-                if (groups.size() > 1)
-                    CHECK_FALSE(fr::SettingGroupIsSection(e, group));
+                CHECK(fr::SettingGroupIsSection(e, group) == (groups.size() == 1));
             }
         }
 
@@ -226,8 +225,8 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         }
 
         CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::General));
-        // Safehouse's one group folds like every other group.
-        CHECK_FALSE(fr::SettingGroupIsSection(e, fr::SettingGroup::Safehouse));
+        // Safehouse's one group ("Coin and fishing", not the section's name) goes right under the section too.
+        CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::Safehouse));
         CHECK(!fr::SettingSectionIntro(e, fr::SettingSection::Advanced).empty());
 
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
@@ -1237,12 +1236,11 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
         CHECK(std::find(drawn.begin(), drawn.end(), fr::DisplayGroup(e, *info)) != drawn.end());
     }
 
-    // Weapons and Missions & Objectives are each their section's one group, under its name: no sub-heading.
+    // Weapons, Missions & Objectives and Safehouse are each their section's one group: no sub-heading.
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsWeapons));
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsMissions));
-    // Safehouse keeps its "Coin and fishing" heading.
     CHECK(fr::SettingSectionGroups(e, S::Safehouse) == std::vector<G> {G::Safehouse});
-    CHECK_FALSE(fr::SettingGroupIsSection(e, G::Safehouse));
+    CHECK(fr::SettingGroupIsSection(e, G::Safehouse));
     CHECK(!fr::SettingSectionIntro(e, S::Weapons).empty());
     CHECK(!fr::SettingSectionIntro(e, S::MissionsObjectives).empty());
 
