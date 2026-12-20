@@ -449,8 +449,13 @@ InstallResult RetireDll(const std::filesystem::path& p_Dll) {
     std::error_code s_Error;
     InstallResult s_Result;
 
-    if (!std::filesystem::is_regular_file(p_Dll, s_Error)) {
-        s_Result.error = "couldn't find " + p_Dll.filename().string();
+    const std::filesystem::file_status s_Status = std::filesystem::status(p_Dll, s_Error);
+
+    if (!std::filesystem::is_regular_file(s_Status)) {
+        // status sets the error for a missing file too; any other error is an I/O error, not "couldn't find".
+        s_Result.error = s_Error && s_Status.type() != std::filesystem::file_type::not_found
+                             ? "couldn't check " + p_Dll.filename().string() + " (" + s_Error.message() + ")"
+                             : "couldn't find " + p_Dll.filename().string();
         return s_Result;
     }
 
