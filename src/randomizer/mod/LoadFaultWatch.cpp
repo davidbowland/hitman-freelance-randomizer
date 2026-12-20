@@ -1,5 +1,6 @@
 #include "LoadFaultWatch.h"
 
+#include "Edition.h"
 #include "ModLog.h"
 #include "../core/LoadFault.h"
 
@@ -19,14 +20,23 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr const char* kFileName = "FreelancerRandomizer-loadfault.txt";
-constexpr const char* kPrevFileName = "FreelancerRandomizer-loadfault.prev.txt";
 constexpr uint32_t kMaxReports = 16;  // fault lines per load
 constexpr uint32_t kStackReports = 6; // the first ones also scan their stack
 constexpr size_t kStackFrames = 12;   // code addresses listed per scan
 constexpr size_t kStackScanBytes = 0x3000;
 constexpr size_t kMaxLines = 96; // kept for the log at Disarm
 constexpr size_t kLineSize = 384;
+
+// "<modName>-loadfault.txt" and its ".prev.txt": named after the edition. Never called from the handler.
+const std::string& FileName() {
+    static const std::string s_Name = std::string(fr::EditionOf(fr::BuiltEdition()).modName) + "-loadfault.txt";
+    return s_Name;
+}
+
+const std::string& PrevFileName() {
+    static const std::string s_Name = std::string(fr::EditionOf(fr::BuiltEdition()).modName) + "-loadfault.prev.txt";
+    return s_Name;
+}
 
 struct Range {
     uintptr_t base = 0;
@@ -227,7 +237,7 @@ void CloseFile(bool p_Delete) {
 // The fault file the last session left (it died while a load was watched): into the log, then kept as .prev.
 void ReportLastSession(const fs::path& p_Dir) {
     std::error_code s_Error;
-    const fs::path s_Path = p_Dir / kFileName;
+    const fs::path s_Path = p_Dir / FileName();
 
     if (!fs::exists(s_Path, s_Error))
         return;
@@ -245,11 +255,11 @@ void ReportLastSession(const fs::path& p_Dir) {
     }
 
     s_In.close();
-    fs::remove(p_Dir / kPrevFileName, s_Error);
-    fs::rename(s_Path, p_Dir / kPrevFileName, s_Error);
+    fs::remove(p_Dir / PrevFileName(), s_Error);
+    fs::rename(s_Path, p_Dir / PrevFileName(), s_Error);
     Log("load fault (last session): the game ended while a full map variant was loading; {} lines above, from {} "
         "(kept as {})",
-        s_Count, kFileName, kPrevFileName);
+        s_Count, FileName(), PrevFileName());
 }
 
 } // namespace
@@ -270,7 +280,7 @@ void Install(bool p_Watch) noexcept {
         if (!p_Watch)
             return;
 
-        const std::wstring s_Path = (s_Dir / kFileName).wstring();
+        const std::wstring s_Path = (s_Dir / FileName()).wstring();
 
         if (s_Path.size() >= std::size(g_Path))
             return;
@@ -337,7 +347,7 @@ void Arm(std::string_view p_Load) noexcept {
         g_FilterSet = true;
         g_Armed.store(true, std::memory_order_release);
         Log("load fault watch: {}: watching the load ({}{})", g_Load,
-            g_File != INVALID_HANDLE_VALUE ? "faults go to " : "the fault file could not be opened: ", kFileName);
+            g_File != INVALID_HANDLE_VALUE ? "faults go to " : "the fault file could not be opened: ", FileName());
     }
     catch (...) {
     }

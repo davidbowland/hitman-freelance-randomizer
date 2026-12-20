@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "DeathPenalty.h"
 #include "Debounce.h"
+#include "Edition.h"
 #include "EditionHooks.h"
 #include "FishingSpot.h"
 #include "ItemOwnership.h"
@@ -62,7 +63,8 @@ public:
         std::string scene;
         std::string type;
         bool isMission = false;
-        std::string status; // short progress or problem line
+        std::string status;           // short progress or problem line
+        bool stageNotReached = false; // the mod was enabled after the game started (status says so)
     };
 
     // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
@@ -332,9 +334,10 @@ private:
     // The overlay's tabs (Status only with an edition's).
     enum class OverlayPane : uint8_t { Status, Settings, Report };
 
-    bool m_ShowWindow = false;                // render thread only
-    OverlayPane m_Pane = OverlayPane::Status; // render thread only: the tab shown
-    TouchScroll m_Window;                     // render thread only: the overlay window (drag to scroll)
+    bool m_ShowWindow = false; // render thread only
+    // Render thread only: the tab shown; it opens on the first, Status in the Randomizer and Settings in Essentials.
+    OverlayPane m_Pane = fr::BuiltEdition() == fr::Edition::Randomizer ? OverlayPane::Status : OverlayPane::Settings;
+    TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};
 

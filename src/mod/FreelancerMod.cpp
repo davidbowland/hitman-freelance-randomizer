@@ -19,15 +19,13 @@
 #include <chrono>
 #include <exception>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
 namespace {
 
 constexpr const char* kVersion = FR_VERSION;
-// The SDK names a mod's settings file after its mods.ini section, which
-// mINI reads lowercased (ModLoader::LoadMod, ModSettings::Reload).
-constexpr const char* kSettingsFile = "Retail/mods/freelancerrandomizer.ini";
 constexpr const char* kStageNotReached =
     "The mod was enabled after the game started, so it can't change missions yet. Restart the game to use it.";
 
@@ -45,6 +43,24 @@ bool OverlayTab(const char* p_Label, bool p_Selected) {
     ImGui::PopStyleColor(3);
 
     return ImGui::IsItemActivated();
+}
+
+// This DLL's edition: its names (the log, the menu button, the window title).
+const fr::EditionInfo& Built() {
+    return fr::EditionOf(fr::BuiltEdition());
+}
+
+// The SDK names a mod's settings file after its mods.ini section, which
+// mINI reads lowercased (ModLoader::LoadMod, ModSettings::Reload).
+const std::string& SettingsFile() {
+    static const std::string s_Path = fr::SettingsFilePath(fr::BuiltEdition());
+    return s_Path;
+}
+
+// "<icon> Freelancer Randomizer": the SDK menu button and the window title.
+const char* WindowTitle() {
+    static const std::string s_Title = fmt::format(ICON_MD_CASINO " {}", Built().displayName);
+    return s_Title.c_str();
 }
 
 } // namespace
@@ -80,7 +96,7 @@ FreelancerMod::~FreelancerMod() {
 }
 
 void FreelancerMod::Init() {
-    InitModLog("FreelancerRandomizer");
+    InitModLog(Built().modName);
 
     m_SettingsMenu.SetExtension(m_Edition ? m_Edition->MenuExtension() : nullptr);
     m_SettingsMenu.SetWriter(
@@ -101,9 +117,9 @@ void FreelancerMod::Init() {
             if (m_Edition)
                 m_Edition->Init(InitStep::ModOff);
 
-            Log("FreelancerRandomizer {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true "
-                "under [settings] in {} and restart the game)",
-                kVersion, ZHMMODSDK_VER, kSettingsFile);
+            Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
+                "and restart the game)",
+                Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
             // Contained: an updater failure must not skip the Settings tab below.
             Contained("updates", "the start-up", [&] {
                 InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
@@ -115,7 +131,7 @@ void FreelancerMod::Init() {
             return;
         }
 
-        Log("FreelancerRandomizer {} loaded (SDK {})", kVersion, ZHMMODSDK_VER);
+        Log("{} {} loaded (SDK {})", Built().modName, kVersion, ZHMMODSDK_VER);
         LoadConfig();
         // Contained: an updater failure must not skip the detours below.
         Contained("updates", "the start-up", [&] {
@@ -187,7 +203,7 @@ void FreelancerMod::OnEngineInitialized() {
     m_FrameUpdateRegistered = true;
 }
 
-// The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini.
+// The SDK keeps plugin settings in SettingsFile() (Retail/mods/freelancerrandomizer.ini in the Randomizer).
 // Absent keys are written back with their defaults so the player can find them.
 void FreelancerMod::LoadConfig() {
     m_Config.checkForUpdates = LoadBool("check_for_updates", true);
@@ -295,7 +311,7 @@ void FreelancerMod::ReloadConfigIfChanged(const char* p_When) {
         // Held across the reload: a menu write waits, so it is either read
         // now or marks the next load.
         std::lock_guard s_Lock(m_SettingsMutex);
-        Log("settings: changed in the overlay; reading {} again ({})", kSettingsFile, p_When);
+        Log("settings: changed in the overlay; reading {} again ({})", SettingsFile(), p_When);
         LoadConfig();
         EnsureDetours();
         PublishSettings();
@@ -571,6 +587,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
             p_Snapshot.type = m_Type;
             p_Snapshot.isMission = m_IsMission;
             p_Snapshot.status = m_WarnedStageNotReached ? kStageNotReached : "Loading...";
+            p_Snapshot.stageNotReached = m_WarnedStageNotReached;
         });
 
         // The bug report's mission markers (always written, whatever log_missions says): a new load ends the
@@ -924,7 +941,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
 }
 
 void FreelancerMod::OnDrawMenu() {
-    if (ImGui::Button(ICON_MD_CASINO " Freelancer Randomizer") && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
+    if (ImGui::Button(WindowTitle()) && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
         m_ShowWindow = !m_ShowWindow;
 }
 
@@ -938,7 +955,7 @@ void FreelancerMod::DrawModOffNote() {
     WrappedTextAvail(fmt::format("The mod is off. To turn it on, check \"Mod enabled\" in the Settings "
                                  "tab (or set enabled = true under [settings] in {}), then restart the "
                                  "game.",
-                                 kSettingsFile));
+                                 SettingsFile()));
 }
 
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
@@ -964,12 +981,8 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     const ImVec2 s_Viewport = ImGui::GetMainViewport()->Size;
     ImGui::SetNextWindowSize(ImVec2(s_Viewport.x * 0.5f, s_Viewport.y * 0.8f), ImGuiCond_FirstUseEver);
 
-    // Without an edition's Status tab, the Settings tab is the first.
-    if (!m_Edition && m_Pane == OverlayPane::Status)
-        m_Pane = OverlayPane::Settings;
-
     // Touch: drag the body to scroll, a wide scrollbar (see TouchScroll).
-    if (m_Window.Begin(ICON_MD_CASINO " Freelancer Randomizer", &m_ShowWindow)) {
+    if (m_Window.Begin(WindowTitle(), &m_ShowWindow)) {
         // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news.
         DrawUpdateSection();
 
@@ -1003,7 +1016,8 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                 m_Edition->DrawStatusTab();
         }
         else {
-            // The edition's notes; without a Status tab, the disclaimer (and the mod-off note) head this one.
+            // The edition's notes; without a Status tab, the disclaimer (and the mod-off note, or the late-start
+            // problem the Status tab would show) head this one.
             if (m_Edition) {
                 m_Edition->DrawSettingsNotes();
             }
@@ -1012,6 +1026,10 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
                 if (!s_Snapshot.enabled) {
                     DrawModOffNote();
+                    ImGui::Separator();
+                }
+                else if (s_Snapshot.stageNotReached) {
+                    WrappedTextAvail(kStageNotReached);
                     ImGui::Separator();
                 }
             }

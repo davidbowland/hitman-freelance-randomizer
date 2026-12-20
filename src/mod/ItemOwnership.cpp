@@ -3,6 +3,7 @@
 #include "ItemOwnership.h"
 #include "EventText.h"
 
+#include "Edition.h"     // fr::EditionOf, fr::BuiltEdition
 #include "EngineText.h"  // FaultText
 #include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
 #include "EntityWalk.h"  // FindSetupBrickEntities
@@ -25,12 +26,18 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <string>
 #include <utility>
 
 namespace {
 
 constexpr std::string_view kTag = "item ownership";
-constexpr const char* kStateFileName = "freelancerrandomizer-loadout.txt";
+
+// "<modName lowercased>-loadout.txt": each edition keeps its own (freelancerrandomizer-loadout.txt in the Randomizer).
+const std::string& StateFileName() {
+    static const std::string s_Name = fr::ToLower(fr::EditionOf(fr::BuiltEdition()).modName) + "-loadout.txt";
+    return s_Name;
+}
 
 int64_t UnixNow() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -125,7 +132,7 @@ bool ItemOwnership::DepartureFrozenThisLoad() const {
 
 std::filesystem::path ItemOwnership::StatePath() const {
     const std::filesystem::path s_Directory = ModDirectory();
-    return s_Directory.empty() ? s_Directory : s_Directory / kStateFileName;
+    return s_Directory.empty() ? s_Directory : s_Directory / StateFileName();
 }
 
 void ItemOwnership::SetStateSections(std::function<std::string()> p_Save,
@@ -143,7 +150,7 @@ void ItemOwnership::LoadState() noexcept {
         if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error)) {
             LogTo(fr::LogTopic::Loadout,
                   "loadout: no state file {} yet (written at the first CpdSet of a Freelancer scene)",
-                  s_Path.empty() ? std::string(kStateFileName) : s_Path.string());
+                  s_Path.empty() ? StateFileName() : s_Path.string());
             return;
         }
 
