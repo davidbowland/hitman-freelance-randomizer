@@ -1,11 +1,11 @@
 #pragma once
 
-// random_loadout_bouquet_chance and random_loadout_bag_chance in the game
-// (rolled in core/DeliveryCase.h): the Flower
-// Bouquet's or Small Leather Bag's resource requested at the plan and held
-// until the scene clears, and the evergreen_setup "Briefcase" spawner's key
-// pointed at it for one delivery, then back at the ICA Briefcase. Called
-// under RandomLoadout's lock; every engine read and write is guarded
+// random_loadout_bouquet_chance, random_loadout_bag_chance and
+// random_loadout_briefcase_chance in the game (rolled in core/DeliveryCase.h
+// and core/CaseModels.h): a container's resource requested and held until the
+// scene clears, and an ItemSpawner's key (by default the evergreen_setup
+// "Briefcase" spawner's) pointed at it, then back at the ICA Briefcase.
+// Called under RandomLoadout's lock; every engine read and write is guarded
 // (ItemKeys.h).
 
 #include "DeliveryCase.h"
@@ -14,14 +14,18 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 class ZEntityType;
 
 class DeliveryCaseSwap {
 public:
+    // p_Spawner: the spawner whose key this swaps, as the log names it (a literal: kept as a view).
+    explicit DeliveryCaseSwap(std::string_view p_Spawner = "the \"Briefcase\" spawner") : m_Spawner(p_Spawner) {}
+
     // At the plan: requests the container's resource (the briefcase needs none).
     void Hold(fr::DeliveryCase p_Kind);
-    // Any container by its info (probe_briefcase_models: the other briefcase models, core/CaseModels.h).
+    // Any container by its info (the random briefcase models, core/CaseModels.h).
     void Hold(const fr::DeliveryCaseInfo& p_Case);
 
     // Before the delivery's SetItem: the resource is loaded (else *p_Why says how far it got).
@@ -41,6 +45,7 @@ public:
     void Forget();
 
 private:
+    std::string_view m_Spawner;
     const fr::DeliveryCaseInfo* m_Held = nullptr; // static data (DeliveryCaseOf, CaseModels)
     int32_t m_Index = -1;                         // the held resource's index
     ZEntityType** m_Key = nullptr;

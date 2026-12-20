@@ -110,9 +110,9 @@ void DeliveryCaseSwap::Restore(const char* p_When) {
 
     std::string s_How;
     const bool s_Ok = WriteKeyItem(m_Key, m_Original, &s_How);
-    LogTo(fr::LogTopic::Loadout, "loadout case: {}: the \"Briefcase\" spawner's key back to {} from {}: {} ({})",
-          p_When, fr::FormatGuid(m_Original), m_Swapped ? CaseText(*m_Swapped) : std::string("?"),
-          s_Ok ? "done" : "FAILED", s_How);
+    LogTo(fr::LogTopic::Loadout, "loadout case: {}: {}'s key back to {} from {}: {} ({})", p_When, m_Spawner,
+          fr::FormatGuid(m_Original), m_Swapped ? CaseText(*m_Swapped) : std::string("?"), s_Ok ? "done" : "FAILED",
+          s_How);
     m_Key = nullptr;
 }
 

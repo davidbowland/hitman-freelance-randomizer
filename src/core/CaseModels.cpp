@@ -139,13 +139,4 @@ CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled,
     return {&checked[pick]->info, text};
 }
 
-const DeliveryCaseInfo* FindCaseModel(std::string_view id) {
-    for (const CaseModel& model : kModels) {
-        if (model.info.id == id)
-            return &model.info;
-    }
-
-    return nullptr;
-}
-
 } // namespace fr

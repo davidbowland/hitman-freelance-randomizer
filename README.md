@@ -16,6 +16,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Gear wall items go back after the mission
   - Gear suits the objectives
   - Briefcase items may come in a flower bouquet or a leather bag, at the chances you set
+  - Your briefcase may come as another model, like the Golden Briefcase or a Club Boom flightcase, at the chance you set
 - Free lockpick, explosive, poison, coin, and fish
   - Only when you bring none
   - Don't own a lockpick? You get nails or a slow one

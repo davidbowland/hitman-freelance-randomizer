@@ -167,10 +167,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef enti
     if (m_Variants.LinePinsOn() && m_Variants.OnInputPin(entity, pinId))
         return HookResult<bool>(HookAction::Return(), false);
 
-    // Logging only (probe_briefcase_bouquet): the briefcase path's input pins, the game's SetItem among them.
-    if (m_Loadout.CaseProbePinsOn())
-        m_Loadout.OnCaseProbeInputPin(entity, pinId, data);
-
     if (m_MoneyItems.Armed())
         m_MoneyItems.OnInputPin(entity, pinId, data);
 

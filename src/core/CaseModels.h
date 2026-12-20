@@ -61,7 +61,4 @@ struct CaseModelChoice {
 CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled, int32_t seed, std::string_view scene,
                                 int32_t startCount);
 
-// The model with this pro.repo id (lowercase, as FormatGuid writes it), or null.
-const DeliveryCaseInfo* FindCaseModel(std::string_view id);
-
 } // namespace fr

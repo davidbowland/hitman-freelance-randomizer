@@ -53,16 +53,18 @@ TEST_CASE("case models: every model has its own setting id, pro.repo id, resourc
     CHECK(fr::FindCaseModelBySettingId(static_cast<int32_t>(settingIds.size()) + 1) == nullptr);
 }
 
-TEST_CASE("case models: each id is a GUID the spawned item's FormatGuid finds again") {
+TEST_CASE("case models: each id is a GUID the spawned item's FormatGuid writes back the same") {
+    // The delivery checks the spawned container by FormatGuid against the model's id.
     for (const fr::CaseModel& model : fr::CaseModels()) {
+        CAPTURE(model.info.name);
         const std::optional<fr::Guid> id = fr::ParseGuid(model.info.id);
         REQUIRE(id);
-        CHECK(fr::FindCaseModel(fr::FormatGuid(*id)) == &model.info);
+        CHECK(fr::FormatGuid(*id) == model.info.id);
+        // Not the game's own briefcase or a small container.
+        CHECK(model.info.id != fr::kIcaBriefcaseId);
+        CHECK(model.info.id != fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id);
+        CHECK(model.info.id != fr::DeliveryCaseOf(fr::DeliveryCase::LeatherBag).id);
     }
-
-    // The game's own briefcase and the small containers are not among them.
-    CHECK(fr::FindCaseModel(fr::kIcaBriefcaseId) == nullptr);
-    CHECK(fr::FindCaseModel(fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id) == nullptr);
 }
 
 TEST_CASE("case models: the list text keeps the ids that name a model and reports the rest") {
