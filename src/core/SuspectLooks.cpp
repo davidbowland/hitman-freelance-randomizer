@@ -292,21 +292,29 @@ bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uin
     return p_ReadingGeneration == p_Generation && p_At && p_Now - *p_At <= kReadingStaleSeconds;
 }
 
-bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height) {
+// Whether screen segment ab comes within the reticle radius plus p_Widen pixels of the screen's center; false for
+// non-finite input.
+static bool SegmentNearReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height,
+                               double p_Widen) {
     // In double, relative to the center, so ends far off screen keep their precision.
     const double s_Ax = static_cast<double>(p_A.x) - p_Width / 2.0;
     const double s_Ay = static_cast<double>(p_A.y) - p_Height / 2.0;
     const double s_Dx = static_cast<double>(p_B.x) - p_A.x;
     const double s_Dy = static_cast<double>(p_B.y) - p_A.y;
 
-    if (!std::isfinite(s_Ax) || !std::isfinite(s_Ay) || !std::isfinite(s_Dx) || !std::isfinite(s_Dy))
+    if (!std::isfinite(s_Ax) || !std::isfinite(s_Ay) || !std::isfinite(s_Dx) || !std::isfinite(s_Dy) ||
+        !std::isfinite(p_Widen))
         return false;
 
     // The closest point to the center (the origin here): A + t D, t = -(A . D) / (D . D), clamped to the segment.
     const double s_Length2 = s_Dx * s_Dx + s_Dy * s_Dy;
     const double s_T = s_Length2 > 0.0 ? std::clamp(-(s_Ax * s_Dx + s_Ay * s_Dy) / s_Length2, 0.0, 1.0) : 0.0;
-    const double s_Radius = static_cast<double>(kReticleRadius) * p_Width;
+    const double s_Radius = static_cast<double>(kReticleRadius) * p_Width + p_Widen;
     return std::hypot(s_Ax + s_T * s_Dx, s_Ay + s_T * s_Dy) <= s_Radius;
+}
+
+bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height) {
+    return SegmentNearReticle(p_A, p_B, p_Width, p_Height, 0.0);
 }
 
 std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin) {
@@ -340,7 +348,21 @@ bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapeSampleCou
             const std::optional<ScreenPoint>& s_A = p_Screen[k - 1];
             const std::optional<ScreenPoint>& s_B = p_Screen[k];
 
-            if (s_A && s_B && SegmentInReticle(*s_A, *s_B, p_Width, p_Height))
+            if (!s_A || !s_B)
+                continue;
+
+            // The upright line is kLineHalfWidthMeters wide each side, in pixels at this stretch of it: the samples
+            // are kSampleMeters apart, so |AB| / kSampleMeters pixels a meter. The star's arms have no width.
+            double s_Widen = 0.0;
+
+            if (s == 0) {
+                const double s_PixelsPerMeter =
+                    std::hypot(static_cast<double>(s_B->x) - s_A->x, static_cast<double>(s_B->y) - s_A->y) /
+                    kSampleMeters;
+                s_Widen = s_PixelsPerMeter * kLineHalfWidthMeters;
+            }
+
+            if (SegmentNearReticle(*s_A, *s_B, p_Width, p_Height, s_Widen))
                 return true;
         }
 

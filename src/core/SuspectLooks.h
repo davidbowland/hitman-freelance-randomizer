@@ -240,6 +240,10 @@ inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
 // neighbors that both project is tested.
 inline constexpr float kSampleMeters = 0.05f;
 
+// The upright line's half width, meters: ShapeInReticle counts it in the reticle when it comes this close to the
+// circle, so zoomed in, a reticle on an ear, a profile, a shoulder or a forward-leaning seated head still hits.
+inline constexpr float kLineHalfWidthMeters = 0.15f;
+
 // Samples along a segment p_Meters long, its ends included, at most kSampleMeters apart.
 constexpr size_t SamplesAlong(float p_Meters) {
     // A hair under the exact quotient, so a length that is a whole number of steps gets no extra sample by rounding.
@@ -277,7 +281,8 @@ bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uin
 bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height);
 
 // Whether a suspect's shape touches the reticle: some two neighboring samples of one segment, both projected, make a
-// screen segment that touches it (SegmentInReticle). p_Screen[i]: where ShapeSamples' sample i shows on screen
+// screen segment that touches it (SegmentInReticle), the upright line's widened by kLineHalfWidthMeters each side
+// (scaled to pixels by those two samples' distance on screen). p_Screen[i]: where ShapeSamples' sample i shows on screen
 // (WorldToScreen), none when it would not project (behind the camera or off screen).
 bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapeSampleCount>& p_Screen, float p_Width,
                     float p_Height);

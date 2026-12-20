@@ -765,8 +765,34 @@ TEST_CASE("zoomed in on a head, with the feet off screen, the suspect is in the 
     const std::array<fr::looks::SuspectInView, 1> headShot {JudgedThrough(lens, origin)};
     CHECK(fr::looks::PickOf(headShot).pick == fr::looks::Pick::Sole);
 
-    // 0.1 m to the side (310 px): out of the circle.
-    CHECK_FALSE(InCircle(lens, {10.0f, 0.1f, 0.0f}));
+    // The line is 0.15 m wide each side of its center, so the circle (140 px, 0.045 m) on an ear 0.1 m to the side
+    // (310 px) still counts; 0.3 m to the side (930 px) is past the line's width and the circle.
+    CHECK(InCircle(lens, {10.0f, 0.1f, 0.0f}));
+    CHECK(InCircle(lens, {10.0f, -0.1f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {10.0f, 0.3f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {10.0f, -0.3f, 0.0f}));
+}
+
+TEST_CASE("zoomed in, the upright line is 0.15 m wide each side, the floor star's arms have no width") {
+    // Standing at (10, 0, 0); 47's eye at 1.7 m zoomed to 2 degrees: about 3,100 px a meter. Only the line's head end
+    // is on screen; the star is far below.
+    const Lens lens = AlongX({0.0f, 0.0f, 1.7f}, 2.0f);
+
+    // The circle (0.045 m) plus the line's 0.15 m: in up to about 0.195 m to the side.
+    CHECK(InCircle(lens, {10.0f, 0.18f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {10.0f, 0.21f, 0.0f}));
+
+    // Only the arms projected, the center on the floor 0.1 m beside the +X arm's middle (about 290 px): no width, so
+    // out; on that arm, in.
+    const Lens atFloor {{0.0f, 0.0f, 1.7f}, {10.5f, 0.1f, 0.1f}, 2.0f};
+    SampleScreen armsOnly = ProjectShape(atFloor, {10.0f, 0.0f, 0.0f});
+    std::fill(armsOnly.begin(), armsOnly.begin() + fr::looks::kLineSamples, std::nullopt);
+    CHECK_FALSE(fr::looks::ShapeInReticle(armsOnly, 1920.0f, 1080.0f));
+
+    const Lens onArm {{0.0f, 0.0f, 1.7f}, {10.5f, 0.0f, 0.1f}, 2.0f};
+    SampleScreen armsOnCenter = ProjectShape(onArm, {10.0f, 0.0f, 0.0f});
+    std::fill(armsOnCenter.begin(), armsOnCenter.begin() + fr::looks::kLineSamples, std::nullopt);
+    CHECK(fr::looks::ShapeInReticle(armsOnCenter, 1920.0f, 1080.0f));
 }
 
 TEST_CASE("a seated suspect up close, both ends of the line off screen, is in the circle") {
@@ -780,8 +806,9 @@ TEST_CASE("a seated suspect up close, both ends of the line off screen, is in th
 
     CHECK(InCircle(lens, origin));
 
-    // 0.2 m to the side (about 620 px): out of the circle.
-    CHECK_FALSE(InCircle(lens, {2.0f, 0.2f, 0.0f}));
+    // 0.1 m to the side (about 310 px), a shoulder: within the line's 0.15 m width. 0.3 m (about 930 px): out.
+    CHECK(InCircle(lens, {2.0f, 0.1f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {2.0f, 0.3f, 0.0f}));
 }
 
 TEST_CASE("a body lying on the floor counts by its floor star") {
@@ -799,13 +826,14 @@ TEST_CASE("a body lying on the floor counts by its floor star") {
 }
 
 TEST_CASE("a shape just outside the circle is not in the reticle; just inside, it is") {
-    // 20 m ahead at 10 degrees: about 309 px a meter, so the circle (140 px) ends about 0.45 m to the side. Seen level
-    // from 1 m up, the floor star is 0.9 m below the center, out of the circle: only the upright line counts.
+    // 20 m ahead at 10 degrees: about 309 px a meter, so the circle (140 px) ends about 0.45 m to the side, and the
+    // line's 0.15 m width each side brings it to about 0.6 m. Seen level from 1 m up, the floor star is 0.9 m below
+    // the center, out of the circle: only the upright line counts.
     const Lens lens = AlongX({0.0f, 0.0f, 1.0f}, 10.0f);
-    CHECK_FALSE(InCircle(lens, {20.0f, -0.5f, 0.0f}));
-    CHECK_FALSE(InCircle(lens, {20.0f, 0.5f, 0.0f}));
-    CHECK(InCircle(lens, {20.0f, -0.4f, 0.0f}));
-    CHECK(InCircle(lens, {20.0f, 0.4f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {20.0f, -0.65f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {20.0f, 0.65f, 0.0f}));
+    CHECK(InCircle(lens, {20.0f, -0.55f, 0.0f}));
+    CHECK(InCircle(lens, {20.0f, 0.55f, 0.0f}));
 
     // Above the line's top and below the star.
     CHECK_FALSE(InCircle(AlongX({0.0f, 0.0f, 2.6f}, 10.0f), {20.0f, 0.0f, 0.0f}));

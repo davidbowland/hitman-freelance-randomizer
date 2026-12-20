@@ -463,7 +463,8 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
         m_Scene.published[i] = {m_Scene.suspects[i].entity, m_Scene.suspects[i].actor};
 
     std::lock_guard s_Lock(m_CacheMutex);
-    // A new list: the old list's origins are dropped, so nothing is projected for it before PublishOrigins.
+    // A new list: the old list's origins are replaced by this tick's, so Draw projects the new list's suspects even
+    // before PublishOrigins.
     const bool s_NewList = m_Cache.generation != m_Generation || m_Cache.count != s_Count;
     m_Cache.generation = m_Generation;
     m_Cache.pickable = true;
@@ -474,7 +475,7 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
         CachedSuspect& s_Out = m_Cache.suspects[i];
 
         if (s_NewList)
-            s_Out.origin.reset();
+            s_Out.origin = s_Origins[i];
 
         s_Out.sight = s_Suspect.sight;
         s_Out.visible = s_Suspect.gate.Shown();
