@@ -9,14 +9,12 @@
 #include "EntityReads.h" // PositionText, ListEntityProperties
 #include "EntityWalk.h"
 #include "Guard.h"
+#include "JsonScan.h" // fr::JsonEventName, fr::JsonStringField
 #include "LogTopics.h"
-#include "Merces.h" // fr::JsonEventName
 #include "ModLog.h"
 #include "PinIds.h"
 #include "Scene.h" // fr::IsFreelancerMission
 #include "SceneOf.h"
-
-#include "../core/LootMerces.h" // fr::JsonStringField
 
 #include <Globals.h>
 

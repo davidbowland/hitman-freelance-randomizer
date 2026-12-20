@@ -1,10 +1,11 @@
 #pragma once
 
 // The evergreen setpiece templates that hold safe, money-mule and
-// supply-crate merces, the crate option members the supply crate features
-// read, and small JSON field readers for event JSON.
+// supply-crate merces, and the crate option members the supply crate features
+// read. The JSON field readers for event JSON are in JsonScan.h.
 
 #include "GameIds.h"
+#include "JsonScan.h"
 #include "Merces.h"
 
 #include <cstddef>
@@ -81,14 +82,5 @@ struct PropKind {
 };
 
 PropKind PropKindOf(std::string_view typeName);
-
-// --- JSON fields (single-line event JSON as ZDynamicObject_ToString writes it) ---
-
-// The first string value of key (exact key match) without its quotes, or empty.
-std::optional<std::string_view> JsonStringField(std::string_view json, std::string_view key);
-
-// The first number value of key (exact key match), or empty when missing or
-// not a number.
-std::optional<double> JsonNumberField(std::string_view json, std::string_view key);
 
 } // namespace fr

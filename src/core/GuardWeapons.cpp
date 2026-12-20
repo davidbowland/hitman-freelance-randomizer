@@ -163,17 +163,6 @@ std::optional<WeaponSkip> WeaponEligibility(const StreamInFacts& facts) {
     return std::nullopt;
 }
 
-std::string ActorTypeName(int32_t type) {
-    switch (type) {
-        case 0: return "eAT_Civilian";
-        case 1: return "eAT_Guard";
-        case 2: return "eAT_Hitman";
-        case 3: return "eAT_Last";
-        default: break;
-    }
-    return "actor type " + std::to_string(type);
-}
-
 ItemCache::ItemCache(std::vector<ItemInfo> items) : m_Items(std::move(items)) {
     std::stable_sort(m_Items.begin(), m_Items.end(), [](const ItemInfo& a, const ItemInfo& b) { return a.id < b.id; });
     m_Items.erase(

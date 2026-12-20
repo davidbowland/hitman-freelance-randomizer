@@ -1,6 +1,6 @@
 #include "PickupNotice.h"
 
-#include "WeaponRarity.h"
+#include "ItemKinds.h" // IsFirearmIcon, LevelItemCategory
 
 #include <algorithm>
 #include <array>

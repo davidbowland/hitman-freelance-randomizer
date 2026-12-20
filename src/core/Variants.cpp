@@ -1058,6 +1058,10 @@ const VariantMap* FindVariantMap(std::string_view scene) {
     return nullptr;
 }
 
+std::span<const VariantMap> AllVariantMaps() {
+    return Maps();
+}
+
 namespace {
 
 // The first map offering option (its mild scene), or null.

@@ -29,10 +29,6 @@ std::vector<size_t> CrateToolSlots(std::span<const CrateSlotSummary> selectors) 
     return s_Slots;
 }
 
-bool IsMercesItem(std::string_view name, std::string_view icon) {
-    return icon == "evergreen_payout" || name.find("Mercer_Pickup") != std::string_view::npos;
-}
-
 // --- crate_items ------------------------------------------------------------------------------------------------
 
 namespace {
@@ -50,29 +46,6 @@ double PlanUniform(int32_t seed, std::string_view scene, uint32_t openIndex, uin
 
 size_t IndexOf(double u, size_t size) {
     return std::min(static_cast<size_t>(std::floor(u * static_cast<double>(size))), size - 1);
-}
-
-bool ContainsLower(std::string_view text, std::string_view needle) {
-    if (needle.size() > text.size())
-        return false;
-
-    for (size_t i = 0; i + needle.size() <= text.size(); ++i) {
-        bool s_Match = true;
-
-        for (size_t k = 0; k < needle.size() && s_Match; ++k) {
-            char c = text[i + k];
-
-            if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c - 'A' + 'a');
-
-            s_Match = c == needle[k];
-        }
-
-        if (s_Match)
-            return true;
-    }
-
-    return false;
 }
 
 double Clamp01(double value, double fallback) {
@@ -244,58 +217,6 @@ bool CrateGunOwned(std::optional<bool> flagsEligible, std::optional<bool> listed
         return true;
 
     return listed.value_or(false);
-}
-
-std::string FoldCrateItemName(std::string_view name) {
-    const auto s_Space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
-
-    while (!name.empty() && s_Space(name.front()))
-        name.remove_prefix(1);
-
-    while (!name.empty() && s_Space(name.back()))
-        name.remove_suffix(1);
-
-    std::string s_Out(name);
-
-    for (char& c : s_Out) {
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
-    }
-
-    return s_Out;
-}
-
-CrateOwnedItems MakeCrateOwnedItems(std::span<const Guid> listed, std::span<const std::pair<Guid, std::string>> named) {
-    CrateOwnedItems s_Owned;
-    s_Owned.ids.assign(listed.begin(), listed.end());
-    std::sort(s_Owned.ids.begin(), s_Owned.ids.end());
-    s_Owned.ids.erase(std::unique(s_Owned.ids.begin(), s_Owned.ids.end()), s_Owned.ids.end());
-
-    for (const auto& [s_Id, s_Name] : named) {
-        if (!std::binary_search(s_Owned.ids.begin(), s_Owned.ids.end(), s_Id))
-            continue;
-
-        std::string s_Folded = FoldCrateItemName(s_Name);
-
-        if (!s_Folded.empty())
-            s_Owned.names.push_back(std::move(s_Folded));
-    }
-
-    std::sort(s_Owned.names.begin(), s_Owned.names.end());
-    s_Owned.names.erase(std::unique(s_Owned.names.begin(), s_Owned.names.end()), s_Owned.names.end());
-    return s_Owned;
-}
-
-CrateOwnedBy CrateItemListed(const CrateOwnedItems& owned, const Guid& item, std::string_view name) {
-    if (std::binary_search(owned.ids.begin(), owned.ids.end(), item))
-        return CrateOwnedBy::Id;
-
-    const std::string s_Folded = FoldCrateItemName(name);
-
-    if (!s_Folded.empty() && std::binary_search(owned.names.begin(), owned.names.end(), s_Folded))
-        return CrateOwnedBy::Name;
-
-    return CrateOwnedBy::None;
 }
 
 CrateItemsConfig SanitizeCrateItemsConfig(CrateItemsConfig cfg) {
@@ -563,23 +484,6 @@ LevelItemVerdict ClassifyLevelItem(std::string_view name, std::string_view commo
         return LevelItemVerdict::Quest;
 
     return LevelItemVerdict::Kept;
-}
-
-std::string LevelItemCategory(std::string_view icon, std::string_view itemType) {
-    if (ContainsLower(icon, "key") || ContainsLower(itemType, "keycard"))
-        return "key";
-
-    if (icon.empty())
-        return "?";
-
-    std::string s_Lower(icon);
-
-    for (char& c : s_Lower) {
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
-    }
-
-    return s_Lower;
 }
 
 LevelItems CollectLevelItems(std::span<const LevelSpawner> spawners) {
@@ -1654,63 +1558,6 @@ SpatialTransform UndoSpawnerTurn(const SpatialTransform& now, const SpawnerTurn&
     return s_Out;
 }
 
-SpatialTransform LocalTransform(const SpatialTransform& parent, const SpatialTransform& world) {
-    SpatialTransform s_Out;
-    const std::array<double, 3> s_Offset {world.at[0] - static_cast<double>(parent.at[0]),
-                                          world.at[1] - static_cast<double>(parent.at[1]),
-                                          world.at[2] - static_cast<double>(parent.at[2])};
-
-    for (size_t k = 0; k < 3; ++k) {
-        const std::array<double, 3> s_P = Row(parent.axes, k);
-        const double s_Square = Dot(s_P, s_P);
-        const double s_Scale = s_Square > 1e-8 ? 1.0 / s_Square : 0.0;
-
-        for (size_t i = 0; i < 3; ++i)
-            s_Out.axes[3 * i + k] = static_cast<float>(Dot(Row(world.axes, i), s_P) * s_Scale);
-
-        s_Out.at[k] = static_cast<float>(Dot(s_Offset, s_P) * s_Scale);
-    }
-
-    return s_Out;
-}
-
-SpatialTransform WorldTransform(const SpatialTransform& parent, const SpatialTransform& local) {
-    SpatialTransform s_Out;
-
-    for (size_t k = 0; k < 3; ++k) {
-        double s_At = parent.at[k];
-
-        for (size_t j = 0; j < 3; ++j) {
-            s_At += static_cast<double>(local.at[j]) * parent.axes[3 * j + k];
-
-            double s_Axis = 0.0;
-
-            for (size_t m = 0; m < 3; ++m)
-                s_Axis += static_cast<double>(local.axes[3 * j + m]) * parent.axes[3 * m + k];
-
-            s_Out.axes[3 * j + k] = static_cast<float>(s_Axis);
-        }
-
-        s_Out.at[k] = static_cast<float>(s_At);
-    }
-
-    return s_Out;
-}
-
-bool SameTransform(const SpatialTransform& a, const SpatialTransform& b) {
-    for (size_t i = 0; i < 9; ++i) {
-        if (!(std::fabs(a.axes[i] - b.axes[i]) <= 0.02f))
-            return false;
-    }
-
-    for (size_t i = 0; i < 3; ++i) {
-        if (!(std::fabs(a.at[i] - b.at[i]) <= 0.01f))
-            return false;
-    }
-
-    return true;
-}
-
 std::optional<double> CrateFloorHeight(std::span<const SpatialTransform> spawners) {
     std::vector<double> s_Heights;
 
@@ -1767,26 +1614,6 @@ std::optional<WorldPoint> CrateSlotBoxMiddle(std::span<const SpatialTransform> b
     }
 
     return s_Middle;
-}
-
-std::optional<size_t> UpRow(const WorldAxes& axes) {
-    std::optional<size_t> s_Best;
-    double s_Up = 0.0;
-
-    for (size_t k = 0; k < 3; ++k) {
-        const std::array<double, 3> s_Row = Row(axes, k);
-        const double s_Length = std::sqrt(Dot(s_Row, s_Row));
-
-        if (std::isnan(s_Length) || std::isinf(s_Length) || s_Length < 1e-4)
-            return std::nullopt;
-
-        if (std::fabs(s_Row[2]) / s_Length > s_Up) {
-            s_Up = std::fabs(s_Row[2]) / s_Length;
-            s_Best = k;
-        }
-    }
-
-    return s_Best;
 }
 
 namespace {

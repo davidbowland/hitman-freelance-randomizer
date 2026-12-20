@@ -33,12 +33,6 @@ std::optional<int32_t> RarityFromValue(double value) {
     return static_cast<int32_t>(value);
 }
 
-bool IsFirearmIcon(std::string_view inventoryCategoryIcon) {
-    const std::string s_Icon = ToLower(inventoryCategoryIcon);
-    return s_Icon == "pistol" || s_Icon == "smg" || s_Icon == "assaultrifle" || s_Icon == "shotgun" ||
-           s_Icon == "sniperrifle" || s_Icon == "sniper";
-}
-
 bool IsPistolIcon(std::string_view inventoryCategoryIcon) {
     return ToLower(inventoryCategoryIcon) == "pistol";
 }

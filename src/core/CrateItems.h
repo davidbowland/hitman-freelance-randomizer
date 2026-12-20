@@ -83,7 +83,9 @@
 //
 #include "CrateGunMath.h"
 #include "Guid.h"
+#include "ItemKinds.h"
 #include "LootMerces.h"
+#include "SpatialMath.h"
 
 #include <algorithm>
 #include <array>
@@ -138,10 +140,6 @@ struct CrateSlotSummary {
 // least one crate option and neither a firearm nor merces (the weapon pool
 // holds those; the branch selector maps none). Indices into selectors.
 std::vector<size_t> CrateToolSlots(std::span<const CrateSlotSummary> selectors);
-
-// A merces pickup (InventoryCategoryIcon evergreen_payout, or a
-// Mercer_Pickup_* item).
-bool IsMercesItem(std::string_view name, std::string_view icon);
 
 // --- crate_items ------------------------------------------------------------------------------------------------
 
@@ -227,37 +225,6 @@ std::optional<uint64_t> ParseRuntimeId(std::string_view text);
 // list known). Owned when either says so; an item neither can tell about
 // counts as owned (the supplier's rule: never an owned gun).
 bool CrateGunOwned(std::optional<bool> flagsEligible, std::optional<bool> listed);
-
-// What the player has, as crate_items judges it: the ids the CPD lists
-// (PersistentItems, the gear wall; TransientItems, the Freelancer tools kept
-// between missions, one of each; InventoryItems, packed; AwardedItems) and
-// the names of those items (pro.repo Title, else CommonName; folded by
-// FoldCrateItemName). pro.repo has items that are the same thing to the
-// player under two ids, such as the "ICA Titanium Crowbar" (both "(Tool)
-// Crowbar Professional": 736132de-..., a Freelancer tool, and 4404fc8d-...,
-// rarity 3, large, on the gear wall), so a shared
-// name counts as owned too.
-struct CrateOwnedItems {
-    std::vector<Guid> ids;          // sorted, each once
-    std::vector<std::string> names; // folded, sorted, each once; no empty name
-};
-
-// Trimmed, ASCII lower case ("  (Tool) Crowbar Professional " ->
-// "(tool) crowbar professional").
-std::string FoldCrateItemName(std::string_view name);
-
-// named: every (id, name) the repository knows (any order; an id without an
-// entry here adds no name).
-CrateOwnedItems MakeCrateOwnedItems(std::span<const Guid> listed, std::span<const std::pair<Guid, std::string>> named);
-
-enum class CrateOwnedBy : uint8_t {
-    None, // not owned (as far as the lists tell)
-    Id,   // the lists name this id
-    Name, // another item with this name is listed
-};
-
-// name: the candidate's (unfolded) name; empty matches no name.
-CrateOwnedBy CrateItemListed(const CrateOwnedItems& owned, const Guid& item, std::string_view name);
 
 // One item a crate may offer, as the mod knows it at scene playing.
 struct CrateCandidate {
@@ -489,9 +456,6 @@ bool IsNotPickupItem(const Guid& item);
 LevelItemVerdict ClassifyLevelItem(std::string_view name, std::string_view commonName, std::string_view icon,
                                    std::string_view itemType, bool hasRuntime, bool canPickUp);
 
-// The log's category: "key" for keys and keycards (icon or ItemType), else the icon in lower case ("?" for none).
-std::string LevelItemCategory(std::string_view icon, std::string_view itemType);
-
 // One ZItemSpawner outside the stash items and the mission's option helpers, as read at scene playing.
 struct LevelSpawner {
     std::optional<Guid> item;         // its m_rMainItemKey's m_RepositoryId (empty: no key read)
@@ -531,12 +495,6 @@ LevelItems CollectLevelItems(std::span<const LevelSpawner> spawners);
 // out: Intel_Folder; no pick-up, left out: Glass (Red), Cup; quest items left out: Keycard (Sierra Knox ID); kept:
 // usable prop: Fuse Cell".
 std::string DescribeLevelItems(std::span<const LevelSpawner> spawners, const LevelItems& items, size_t maxNames = 12);
-
-// --- world rotations ---------------------------------------------------------------------------------------------
-
-// A world rotation: the X, Y and Z axes in world space (x, y, z each; world
-// up is +Z), as ZSpatialEntity::m_mTransform's rows.
-using WorldAxes = std::array<float, 9>;
 
 // --- one crate's options -----------------------------------------------------------------------------------------
 
@@ -657,9 +615,6 @@ std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<si
 // nor a twin keeps +Z (the map from the supplier's wall to the crate that
 // most flat devices share lays it +Z up); one with no option template, such
 // as a level's loose item, still goes to the slot's middle.
-
-// A world position (m).
-using WorldPoint = std::array<double, 3>;
 
 // A spawner's local axis: 0 X, 1 Y, 2 Z, and its sign.
 struct LocalAxis {
@@ -828,12 +783,6 @@ AxisTurn TurnRestToUp(LocalAxis rest, LocalAxis up);
 // The inverse (the transpose).
 AxisTurn InverseTurn(const AxisTurn& turn);
 
-// A world transform: rotation rows (WorldAxes) and position.
-struct SpatialTransform {
-    WorldAxes axes {1, 0, 0, 0, 1, 0, 0, 0, 1};
-    std::array<float, 3> at {};
-};
-
 // The mod's change to one spawner: the turn in its own frame, a world height
 // change (m), and a move along the floor (m), kept along the vanilla
 // spawner's own axes: the crate stands yawed differently at each open, so a
@@ -853,16 +802,6 @@ WorldAxes TurnAxes(const WorldAxes& axes, const AxisTurn& turn);
 // vanilla with the change applied, and back (the change undone from now).
 SpatialTransform ApplySpawnerTurn(const SpatialTransform& vanilla, const SpawnerTurn& change);
 SpatialTransform UndoSpawnerTurn(const SpatialTransform& now, const SpawnerTurn& change);
-
-// world relative to parent (what ZSpatialEntity's m_mTransform property
-// holds: the transform under m_eidParent); a scaled parent axis is divided out.
-SpatialTransform LocalTransform(const SpatialTransform& parent, const SpatialTransform& world);
-
-// The other way: local (under parent) in the world.
-SpatialTransform WorldTransform(const SpatialTransform& parent, const SpatialTransform& local);
-
-// Within 0.02 per axis component and 1 cm.
-bool SameTransform(const SpatialTransform& a, const SpatialTransform& b);
 
 // The crate floor: the median height of the spawners whose +Z points up
 // (kCrateFlatMaxTiltDegrees); empty when none. Given one slot's options'
@@ -995,20 +934,6 @@ CrateBranchPick CrateItemsBranch(const CratePlan* plan, bool oneItemHeld, bool t
 // box's axes (CrateBoxExtent), and is centered where its item now lies: the
 // written item's own box center carried to the spawner as the mod placed it
 // (CrateBoxCenter). The box's rotation is left as it is.
-
-// A crate option's box: its world transform (rows: its axes) and m_vGlobalSize (m, along its own axes).
-struct CrateBox {
-    SpatialTransform world;
-    std::array<double, 3> size {};
-};
-
-// The box axis nearest world up (its row's z the largest), or none for a NaN or zero rotation.
-std::optional<size_t> UpRow(const WorldAxes& axes);
-
-struct CrateBoxSize {
-    double side = 0.0;   // m, across the floor
-    double height = 0.0; // m, up
-};
 
 // The common size: side the median of every box's two sides across (its axes other than the one nearest world up),
 // height the median of their heights. Boxes with a NaN or negative size are skipped; empty when none is left.

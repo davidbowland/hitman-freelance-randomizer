@@ -1,6 +1,6 @@
 #include "MeetingWatch.h"
 
-#include "PrestigeCards.h"
+#include "PrestigeText.h"
 #include "TextNoCase.h"
 
 #include <algorithm>

@@ -10,7 +10,8 @@
 // - the center moves down along the up axis by (old height - new height) / 2.
 // The engine side is src/mod/SupplierZone.h.
 
-#include "CrateItems.h"
+#include "GameIds.h" // kSupplierPackageTblu, the supplier helper the engine side walks
+#include "SpatialMath.h"
 
 #include <array>
 #include <cstdint>
