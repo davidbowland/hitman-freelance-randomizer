@@ -103,7 +103,7 @@ const std::array kTable = {
         "npc_item_labels", {}, "m", FR_GET(c.npcItemLabelsRange)},
     SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
-        T::Bool, "false", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
+        T::Bool, "true", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
     SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
         "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
         "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
@@ -1402,9 +1402,7 @@ std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection s
 }
 
 bool SettingGroupIsSection(Edition edition, SettingGroup group) {
-    const SettingSection section = SettingSectionOf(edition, group);
-    return SettingSectionGroups(edition, section).size() == 1 &&
-           SettingGroupName(group) == SettingSectionName(edition, section);
+    return SettingSectionGroups(edition, SettingSectionOf(edition, group)).size() == 1;
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {

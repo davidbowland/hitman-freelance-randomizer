@@ -374,8 +374,8 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
         ImGui::Spacing();
     }
 
-    // Each group under its own folding header (none for a section of one group under the section's own
-    // name: its rows go right under the heading).
+    // Each group under its own folding header (none when it is its section's only group: its rows go right
+    // under the section's heading).
     for (const fr::SettingGroup s_Group : s_Groups)
         DrawGroup(s_Group, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
 

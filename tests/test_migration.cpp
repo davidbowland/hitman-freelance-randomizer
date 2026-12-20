@@ -144,7 +144,7 @@ TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's defa
                                                              "npc_item_labels_range = 20.0\n"
                                                              "update_channel = Stable\n"
                                                              "auto_update = no\n"
-                                                             "npc_item_labels_keys = on\n"
+                                                             "npc_item_labels_keys = off\n"
                                                              "[essentials]\n"
                                                              "last_active = 2026-12-20T18:04:05Z\n");
 
@@ -156,9 +156,9 @@ TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's defa
         CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
     }
 
-    // The one the player changed (default false).
+    // The one the player changed (default true).
     CHECK(s_Plan.write.size() == 1);
-    CHECK(Written(s_Plan, "npc_item_labels_keys") == "on");
+    CHECK(Written(s_Plan, "npc_item_labels_keys") == "off");
     CHECK(s_Plan.invalid.empty());
     CHECK(s_Plan.lastActive == "2026-12-20T18:04:05Z");
 }
