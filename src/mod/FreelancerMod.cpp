@@ -526,16 +526,24 @@ void FreelancerMod::ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_vi
         ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable));
 }
 
-bool FreelancerMod::QueueWrittenSetting(std::string_view p_Key, std::string_view p_Text) {
+void FreelancerMod::WriteSettingOutsideTab(std::string_view p_Key, std::string_view p_Text) {
+    // Lock order as in a reload: m_SettingsMutex, then the menu's own.
+    std::lock_guard s_Lock(m_SettingsMutex);
+    SetSetting(kSettings, std::string(p_Key), std::string(p_Text));
+
     const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
 
-    // Only the updater's keys are used at once; the rest wait for the next scene load's re-read.
-    if (!s_Info || s_Info->applies != fr::SettingApplies::Now)
-        return false;
+    if (!s_Info)
+        return;
 
-    std::lock_guard s_Lock(m_WrittenUpdateMutex);
+    m_SettingsMenu.Written(*s_Info, std::string(p_Text));
+
+    // Only the updater's keys are used at once; the rest wait for the next scene load's re-read.
+    if (s_Info->applies != fr::SettingApplies::Now)
+        return;
+
+    std::lock_guard s_UpdateLock(m_WrittenUpdateMutex);
     m_WrittenUpdateKeys.emplace_back(std::string(p_Key), std::string(p_Text));
-    return true;
 }
 
 void FreelancerMod::ApplyQueuedUpdateKeys() {

@@ -192,6 +192,13 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
     if (m_Writer)
         m_Writer(p_Info, p_Text);
 
+    Written(p_Info, p_Text);
+
+    if (p_Extend && m_Extension)
+        m_Extension->AfterCommit(*this, p_Info, p_Text);
+}
+
+void SettingsMenu::Written(const fr::SettingInfo& p_Info, const std::string& p_Text) {
     {
         std::lock_guard s_Lock(m_Mutex);
         m_Values[std::string(p_Info.key)] = p_Text;
@@ -202,9 +209,6 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
     }
 
     m_Changed.store(true);
-
-    if (p_Extend && m_Extension)
-        m_Extension->AfterCommit(*this, p_Info, p_Text);
 }
 
 std::string SettingsMenu::FrameValue(const fr::SettingInfo& p_Info) const {

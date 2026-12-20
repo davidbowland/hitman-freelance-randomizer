@@ -57,9 +57,10 @@ public:
 
     // Game thread: true once after any edit since the last call.
     bool TakeChanged() { return m_Changed.exchange(false); }
-    // Any thread: the ini was written outside the tab (the Randomizer's migration), so the next scene load reads it
-    // again, as after an edit.
-    void MarkChanged() { m_Changed.store(true); }
+    // Any thread, after p_Info's text is written to the ini (by Commit, or outside the tab by the Randomizer's
+    // migration): the tab shows p_Text at once, marked as waiting unless it applies Now, and the next scene load
+    // reads the ini again.
+    void Written(const fr::SettingInfo& p_Info, const std::string& p_Text);
 
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).

@@ -140,18 +140,17 @@ public:
 
     // Any thread: the Freelancer safehouse is playing (the session's notice cards wait for it).
     bool SafehousePlaying() const { return m_SafehousePlaying.load(); }
-    // Any thread: the ini was written outside the Settings tab (the Randomizer's migration); the next scene load
-    // reads it again, adds any detours and republishes the tab.
-    void MarkSettingsChanged() { m_SettingsMenu.MarkChanged(); }
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
     // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
     // switch.
     void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
-    // Any thread (the Randomizer's migration worker): p_Key was written to [settings] outside the Settings tab. An
-    // updater key (check_for_updates, auto_update, update_channel) is acted on at once, as the Settings tab's change
-    // would be, on the render thread's next frame; any other key waits for the next scene load. True for an updater
-    // key.
-    bool QueueWrittenSetting(std::string_view p_Key, std::string_view p_Text);
+    // Any thread (the Randomizer's migration worker): writes p_Text to p_Key under [settings] from outside the
+    // Settings tab, handled as the tab's own change would be. The tab shows it at once (SettingsMenu::Written),
+    // marked as waiting for the next scene load, which reads the ini again, adds any detours and republishes the tab.
+    // An updater key (check_for_updates, auto_update, update_channel) isn't marked: the render thread acts on it at
+    // its next frame (ApplyQueuedUpdateKeys). Held under m_SettingsMutex throughout, so a reload either reads the
+    // new text or comes before the mark that makes the next scene load read it.
+    void WriteSettingOutsideTab(std::string_view p_Key, std::string_view p_Text);
 
 private:
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
@@ -195,7 +194,7 @@ private:
     // Render thread: an updater key's new text acted on (ApplyUpdateSetting or ApplyUpdateChannel); nothing for any
     // other key.
     void ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_view p_Text);
-    // Render thread, each frame: the updater keys QueueWrittenSetting queued, acted on in order.
+    // Render thread, each frame: the updater keys WriteSettingOutsideTab queued, acted on in order.
     void ApplyQueuedUpdateKeys();
 
     // Render thread: the IOI disclaimer, with a divider under it (the Status tab's top, or the Settings tab's
@@ -429,7 +428,7 @@ private:
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
     // The Randomizer while disabled beside a loaded Freelancer Essentials (NoteEssentialsRunning): no update card.
     std::atomic<bool> m_SuppressUpdateCard = false;
-    // QueueWrittenSetting's updater keys (key, text), for the render thread (ApplyQueuedUpdateKeys).
+    // WriteSettingOutsideTab's updater keys (key, text), for the render thread (ApplyQueuedUpdateKeys).
     std::mutex m_WrittenUpdateMutex;
     std::vector<std::pair<std::string, std::string>> m_WrittenUpdateKeys;
 

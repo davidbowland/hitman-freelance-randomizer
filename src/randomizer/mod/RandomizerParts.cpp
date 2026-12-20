@@ -1636,15 +1636,12 @@ void RandomizerParts::RunMigration(const std::filesystem::path& p_Dll, const std
                 return;
             }
 
-            // m_SettingsMutex is held by this call alone.
-            m_Mod.SetSetting(kSettings, s_Key, s_Value);
-            // The next scene load's re-read doesn't reach the updater: its keys are acted on at once.
-            m_Mod.QueueWrittenSetting(s_Key, s_Value);
+            // As the Settings tab's change would be: shown there at once, the updater's keys acted on at once, the
+            // rest marked as waiting for the next scene load's re-read. m_SettingsMutex is held by this call alone.
+            m_Mod.WriteSettingOutsideTab(s_Key, s_Value);
             Log("migration: {} = \"{}\" (from Freelancer Essentials)", s_Key, s_Value);
         }
 
-        // The next scene load reads the ini again: every other copied value takes effect there.
-        m_Mod.MarkSettingsChanged();
         Log("migration: {} setting(s) copied ({})", s_Plan.write.size(), fr::CopiedSettingsTiming(s_Plan.write));
 
         // 4. Notice.
