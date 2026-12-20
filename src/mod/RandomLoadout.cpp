@@ -6140,7 +6140,7 @@ void RandomLoadout::MissionCaseRequest(const char* p_When) {
 
 // At each loading stage and frame until done: the game's "Briefcase Spawner" key flipped to this mission's model once
 // its resource is loaded, evergreen_setup's entities are found, and p_MayFlip (eLoading_SceneActivated or later: a flip
-// at a restart's eLoading_SceneStarted crashed the game).
+// at a restart's eLoading_SceneStarted crashed the game). Gives up once in play if evergreen_setup was never found.
 void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     if (!m_MissionCase || m_PackedCaseDone)
         return;
@@ -6161,9 +6161,16 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     if (!p_MayFlip)
         return;
 
-    // Not searched yet: a later stage or frame tries again once FindEntities has run.
-    if (!m_EntitiesFound)
+    // Not searched yet: a later loading stage tries again once FindEntities has run. In play it never runs again, so
+    // give up.
+    if (!m_EntitiesFound) {
+        if (m_PackedCasePlaying >= 0) {
+            m_PackedCaseDone = true;
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout case: {}: evergreen_setup not found; your packed briefcase stays the ICA Briefcase", p_When);
+        }
         return;
+    }
 
     m_PackedCaseDone = true;
 
