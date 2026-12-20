@@ -18,6 +18,7 @@
 class EventText;
 class FreelancerMod;
 class SettingsMenuExtension;
+struct ModOverlaySnapshot;
 
 // Init's points (FreelancerMod::Init).
 enum class InitStep : uint8_t {
@@ -39,6 +40,7 @@ enum class LoadStep : uint8_t {
 
 // SetLoadingStage's points.
 enum class StageStep : uint8_t {
+    BeforeLine,        // after the stage is recorded, before the "loading stage" line
     AfterLine,         // after the "loading stage" line
     Branch,            // inside eLoading_SceneStarted's and eLoading_ScenePlaying's own steps
     AfterBlock,        // after the first guarded block
@@ -114,7 +116,9 @@ public:
     virtual void OnFrameFailed() = 0;
 
     // Render thread.
-    virtual void DrawStatusTab() = 0;     // the Status tab, below the disclaimer, while the mod is on
+    // The Status tab, below the disclaimer, while the mod is on; p_Mod is the window's copy of FreelancerMod's
+    // snapshot.
+    virtual void DrawStatusTab(const ModOverlaySnapshot& p_Mod) = 0;
     virtual void DrawSettingsNotes() = 0; // the Settings tab's notes above the settings
     virtual void DrawNotices() = 0;       // on screen, menu open or not
     virtual void DrawWindowTop() = 0;     // the window's top, above the update box, whichever tab is open
@@ -132,11 +136,3 @@ public:
 // Defined once per DLL (src/editions/*.cpp): the Randomizer's parts, or nullptr in Essentials. FreelancerMod makes it
 // as it is built, after the shared members it reaches.
 std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod);
-
-namespace fr {
-
-// Defined once per DLL (src/editions/*.cpp). The Randomizer's sets what its FrRandomizerActive export answers
-// (whether it runs its features this session; true until its Init has read enabled); Essentials' does nothing.
-void SetRandomizerActive(bool p_Active);
-
-} // namespace fr

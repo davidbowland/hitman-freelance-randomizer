@@ -178,4 +178,37 @@ MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded
     return p_Current;
 }
 
+MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied) {
+    MigrationNoticeCopy s_Text {MigrationTone::Paused, "Freelancer Essentials is paused", {}};
+
+    switch (p_Notice) {
+        case MigrationNotice::TurnedOff:
+            s_Text.tone = MigrationTone::Done;
+            s_Text.title = "Freelancer Essentials turned off";
+            s_Text.body = "Freelancer Randomizer has every Freelancer Essentials feature, so it copied your Essentials "
+                          "settings and turned Freelancer Essentials off. You can uninstall Freelancer Essentials: "
+                          "delete any file in the game's Retail\\mods folder whose name starts with "
+                          "FreelancerEssentials.";
+            break;
+        case MigrationNotice::RenameFailed:
+            s_Text.body = p_Copied ? "Freelancer Randomizer copied your Essentials settings, but it couldn't turn "
+                                     "Freelancer Essentials off. "
+                                   : "Freelancer Randomizer couldn't turn Freelancer Essentials off. ";
+            s_Text.body += "Freelancer Essentials changes nothing while Freelancer Randomizer is on. To remove it, "
+                           "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
+            break;
+        case MigrationNotice::CouldNotRead:
+            s_Text.body = "Freelancer Randomizer couldn't read its settings, so it will try again at the next game "
+                          "start.";
+            break;
+        case MigrationNotice::None: break;
+    }
+
+    if (p_UnknownKeys && p_Notice != MigrationNotice::CouldNotRead)
+        s_Text.body += " Some settings from a newer Freelancer Essentials weren't copied. Update Freelancer "
+                       "Randomizer to get them.";
+
+    return s_Text;
+}
+
 } // namespace fr

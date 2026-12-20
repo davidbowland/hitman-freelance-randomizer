@@ -418,40 +418,12 @@ struct MigrationText {
     std::string body;
 };
 
-// p_Copied: Freelancer Essentials' settings were copied (this session or an earlier one).
-MigrationText MigrationNoticeText(fr::MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied) {
-    MigrationText s_Text {ICON_MD_PAUSE_CIRCLE_OUTLINE, &kNotableColor, "Freelancer Essentials is paused", {}};
-
-    switch (p_Notice) {
-        case fr::MigrationNotice::TurnedOff:
-            s_Text.icon = ICON_MD_CHECK_CIRCLE;
-            s_Text.color = &kGoodColor;
-            s_Text.title = "Freelancer Essentials turned off";
-            s_Text.body = "Freelancer Randomizer has every Freelancer Essentials feature, so it copied your Essentials "
-                          "settings and turned Freelancer Essentials off. You can uninstall Freelancer Essentials: "
-                          "delete any file in the game's Retail\\mods folder whose name starts with "
-                          "FreelancerEssentials.";
-            break;
-        case fr::MigrationNotice::RenameFailed:
-            s_Text.body = p_Copied ? "Freelancer Randomizer copied your Essentials settings, but it couldn't turn "
-                                     "Freelancer Essentials off. "
-                                   : "Freelancer Randomizer couldn't turn Freelancer Essentials off. ";
-            s_Text.body += "Freelancer Essentials changes nothing while Freelancer Randomizer is on. To remove it, "
-                           "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
-            break;
-        case fr::MigrationNotice::CouldNotRead:
-            s_Text.body = "Freelancer Randomizer couldn't read its settings, so it will try again at the next game "
-                          "start.";
-            break;
-        case fr::MigrationNotice::None: break;
-    }
-
-    // Unknown keys are found only once the settings were read.
-    if (p_UnknownKeys && p_Notice != fr::MigrationNotice::CouldNotRead)
-        s_Text.body += " Some settings from a newer Freelancer Essentials weren't copied. Update Freelancer "
-                       "Randomizer to get them.";
-
-    return s_Text;
+// fr::MigrationNoticeText's words, with the tone's icon and color.
+MigrationText MigrationNoticeLook(fr::MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied) {
+    fr::MigrationNoticeCopy s_Copy = fr::MigrationNoticeText(p_Notice, p_UnknownKeys, p_Copied);
+    const bool s_Done = s_Copy.tone == fr::MigrationTone::Done;
+    return {s_Done ? ICON_MD_CHECK_CIRCLE : ICON_MD_PAUSE_CIRCLE_OUTLINE, s_Done ? &kGoodColor : &kNotableColor,
+            s_Copy.title, std::move(s_Copy.body)};
 }
 
 // "a, b, c" (the migration's log lines).
@@ -774,10 +746,8 @@ void RandomizerParts::RestartStart(ZEntitySceneContext* p_Context) {
 
 void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage, StageStep p_Step) {
     switch (p_Step) {
-        case StageStep::AfterLine:
-            load_fault::SetStage(StageName(p_Stage));
-            m_GuardWeapons.OnLoadingStage(p_Stage, p_Context);
-            return;
+        case StageStep::BeforeLine: load_fault::SetStage(StageName(p_Stage)); return;
+        case StageStep::AfterLine: m_GuardWeapons.OnLoadingStage(p_Stage, p_Context); return;
         case StageStep::Branch:
             if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && p_Context) {
                 m_DialsWalkMs.reset();
@@ -1257,8 +1227,7 @@ void RandomizerParts::Restore(const char* p_When) {
 // Render thread: the Status tab below the disclaimer, while the mod is on. Sections as in the Settings tab: headings
 // that never fold, in the order a player checks them (this mission, what the mod rolled, the money, then the mod's own
 // bookkeeping); the only fold-outs are the groups inside (each objective's payout, the common objectives).
-void RandomizerParts::DrawStatusTab() {
-    const FreelancerMod::OverlaySnapshot s_Mod = m_Mod.Snapshot();
+void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
     OverlaySnapshot s_Snapshot;
     {
         std::lock_guard s_Lock(m_SnapshotMutex);
@@ -1267,11 +1236,11 @@ void RandomizerParts::DrawStatusTab() {
 
     StatusHeading("This mission");
 
-    if (!s_Mod.status.empty())
-        WrappedTextAvail(s_Mod.status);
+    if (!p_Mod.status.empty())
+        WrappedTextAvail(p_Mod.status);
 
-    if (!s_Mod.scene.empty()) {
-        WrappedTextAvail(s_Mod.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
+    if (!p_Mod.scene.empty()) {
+        WrappedTextAvail(p_Mod.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
         m_Variants.DrawOverlay();
 
         if (s_Snapshot.seed)
@@ -1292,15 +1261,15 @@ void RandomizerParts::DrawStatusTab() {
     m_Merces.DrawOverlay();
     m_ClientReqs.DrawOverlay();
 
-    if (s_Mod.scene.empty())
+    if (p_Mod.scene.empty())
         return;
 
     // The mod's own bookkeeping, last.
     StatusHeading("Troubleshooting");
-    WrappedTextAvail(fmt::format("Level: {}", s_Mod.scene));
+    WrappedTextAvail(fmt::format("Level: {}", p_Mod.scene));
 
     // A full variant loads its own level in place of this one.
-    if (const auto s_Alias = CurrentSceneAlias(); s_Alias && s_Alias->logical == s_Mod.scene)
+    if (const auto s_Alias = CurrentSceneAlias(); s_Alias && s_Alias->logical == p_Mod.scene)
         WrappedTextAvail(fmt::format("Loaded as: {} ({})", s_Alias->actual, s_Alias->name));
 
     if (!s_Snapshot.mode.empty())
@@ -1380,7 +1349,7 @@ void RandomizerParts::DrawNotices() {
         return;
 
     const MigrationNoticeState s_State = ReadMigrationNotice();
-    const MigrationText s_Text = MigrationNoticeText(s_State.notice, s_State.unknownKeys, s_State.copied);
+    const MigrationText s_Text = MigrationNoticeLook(s_State.notice, s_State.unknownKeys, s_State.copied);
     DrawNoticeCard(ImGui::ColorConvertFloat4ToU32(*s_Text.color), s_Text.icon, s_Text.title,
                    "Press ~ and open Freelancer Randomizer to read more.");
 }
@@ -1392,7 +1361,7 @@ void RandomizerParts::DrawWindowTop() {
     if (s_State.notice == fr::MigrationNotice::None || s_State.seen)
         return;
 
-    const MigrationText s_Text = MigrationNoticeText(s_State.notice, s_State.unknownKeys, s_State.copied);
+    const MigrationText s_Text = MigrationNoticeLook(s_State.notice, s_State.unknownKeys, s_State.copied);
 
     ImGui::PushID("fr-migration");
     Callout(*s_Text.color, [&](float p_Width) {
@@ -1653,8 +1622,7 @@ void RandomizerParts::LoadConfig() {
     m_RandomizerConfig.variants = m_Mod.LoadBool("variants", true);
     m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
 
-    // One chance per option (literal keys: the settings table test reads them
-    // from this file).
+    // One chance per option.
     const std::pair<const fr::VariantOption*, int32_t> s_Chances[] = {
         {&fr::kTheSource, m_Mod.LoadInt("variant_chance_the_source", fr::kTheSource.defaultChance)},
         {&fr::kPatientZero, m_Mod.LoadInt("variant_chance_patient_zero", fr::kPatientZero.defaultChance)},

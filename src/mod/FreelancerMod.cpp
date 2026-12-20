@@ -10,6 +10,7 @@
 #include "OverlayStyle.h"
 #include "Scene.h"
 #include "SceneOf.h"
+#include "UtcText.h"
 #include "WrappedText.h"
 
 #include <Globals.h>
@@ -21,6 +22,7 @@
 
 #include <chrono>
 #include <exception>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,16 +67,18 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
-// Now in UTC, "YYYY-MM-DDTHH:MM:SSZ" ([essentials] last_active).
-std::string UtcNowText() {
-    using namespace std::chrono;
-    const sys_seconds s_Now = floor<seconds>(system_clock::now());
-    const sys_days s_Day = floor<days>(s_Now);
-    const year_month_day s_Date(s_Day);
-    const hh_mm_ss<seconds> s_Time(s_Now - s_Day);
-    return fmt::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", static_cast<int>(s_Date.year()),
-                       static_cast<unsigned>(s_Date.month()), static_cast<unsigned>(s_Date.day()),
-                       s_Time.hours().count(), s_Time.minutes().count(), s_Time.seconds().count());
+// A path for the log, in UTF-8 (path::string throws for a name outside the ANSI code page); never throws.
+std::string LogPathText(const std::filesystem::path& p_Path) noexcept {
+    try {
+        if (p_Path.empty())
+            return "path unread";
+
+        const std::u8string s_Text = p_Path.u8string();
+        return std::string(s_Text.begin(), s_Text.end());
+    }
+    catch (...) {
+        return "path unreadable";
+    }
 }
 
 // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
@@ -101,7 +105,7 @@ FreelancerMod::~FreelancerMod() {
     }
 
     // Unloaded at runtime (from the SDK's mod list): put back every value
-    // still patched (the weapon rarity shuffle's pro.repo values first).
+    // still patched (the mace's, then the weapon rarity shuffle's).
     m_Mace.Restore("mod unload");
 
     if (m_Edition)
@@ -122,7 +126,7 @@ FreelancerMod::~FreelancerMod() {
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
-    m_SessionStart = UtcNowText();
+    m_SessionStart = fr::UtcText(std::chrono::system_clock::now());
     // Freelancer Essentials waits for its first check (CheckPeer at OnEngineInitialized); the Randomizer has no
     // paused state.
     m_Active.store(fr::BuiltEdition() == fr::Edition::Randomizer);
@@ -236,7 +240,7 @@ void FreelancerMod::Init() {
 void FreelancerMod::OnEngineInitialized() {
     // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
     // Randomizer looks for Essentials (its migration, its leftovers and its notices).
-    CheckPeer(PeerCheck::EngineInitialized);
+    CheckPeer(fr::PeerCheck::EngineInitialized);
 
     if (m_Edition)
         m_Edition->OnEngineInitialized();
@@ -584,11 +588,6 @@ int32_t FreelancerMod::LoadInt(std::string_view p_Key, int32_t p_Default) {
     return *s_Value;
 }
 
-FreelancerMod::OverlaySnapshot FreelancerMod::Snapshot() {
-    std::lock_guard s_Lock(m_SnapshotMutex);
-    return m_Snapshot;
-}
-
 void FreelancerMod::SetScene(std::string p_Scene, std::string p_Type) {
     m_Scene = std::move(p_Scene);
     m_Type = std::move(p_Type);
@@ -599,7 +598,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
                      SSceneInitParameters& parameters) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     // Freelancer Essentials: an active Randomizer pauses it (and one gone resumes it), before any of this load's work.
-    CheckPeer(m_SawLoadScene ? PeerCheck::LoadScene : PeerCheck::FirstLoadScene);
+    CheckPeer(m_SawLoadScene ? fr::PeerCheck::LoadScene : fr::PeerCheck::FirstLoadScene);
     m_SawLoadScene = true;
 
     if (!m_Active)
@@ -619,11 +618,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     try {
         if (m_Edition)
             m_Edition->OnLoadScene(th, parameters, LoadStep::Reset);
-
-        m_LoadSceneNs.store(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-                .count(),
-            std::memory_order_relaxed);
 
         m_LoadPending = true;
         m_ClearedWithoutLoad = false;
@@ -712,6 +706,11 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     try {
         m_SawLoadingStage = true;
         m_Stage.store(static_cast<int>(stage), std::memory_order_relaxed);
+
+        // Before the line: a fault while writing it is the new stage's (the Randomizer's load fault watch).
+        if (m_Edition)
+            m_Edition->OnLoadingStage(th, stage, StageStep::BeforeLine);
+
         LogTo(fr::LogTopic::Missions, "loading stage {}", StageLabel());
 
         if (m_Edition)
@@ -731,11 +730,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
 
             LogTo(fr::LogTopic::Missions, "load without LoadScene (a restart, so far): {} (type \"{}\"): {}",
                   SceneLabelOf(s_Loaded), s_Type, s_IsMission ? "Freelancer mission" : "not a Freelancer mission");
-
-            m_LoadSceneNs.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                    std::chrono::steady_clock::now().time_since_epoch())
-                                    .count(),
-                                std::memory_order_relaxed);
 
             // The edition compares the restart's scene with the last one first.
             if (m_Edition)
@@ -1013,14 +1007,31 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
     }
 }
 
-void FreelancerMod::CheckPeer(PeerCheck p_Check) {
+void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
     if (fr::BuiltEdition() != fr::Edition::Essentials)
         return;
 
     try {
         const PeerModule s_Peer = FindPeer(fr::Edition::Randomizer);
-        const bool s_Pause = fr::PeerRandomizerActive(s_Peer.loaded, s_Peer.randomizerActive);
-        const std::string s_Path = s_Peer.path.empty() ? std::string("path unread") : s_Peer.path.string();
+        const fr::PeerCheckPlan s_Plan =
+            fr::PlanPeerCheck(p_Check, m_Config.enabled, m_Active.load(), m_Paused.load(),
+                              fr::PeerRandomizerActive(s_Peer.loaded, s_Peer.randomizerActive));
+
+        // Running again: what the skipped detours left is forgotten before the features act.
+        if (s_Plan.action == fr::PeerAction::Resume || s_Plan.action == fr::PeerAction::Start)
+            ResumeQol();
+
+        // Then the state, before the restores and the log text: nothing that throws below can leave Essentials
+        // running beside an active Randomizer.
+        m_PeerOutdated.store(s_Peer.loaded && !s_Peer.randomizerActive);
+        m_Active.store(s_Plan.active);
+        m_Paused.store(s_Plan.paused);
+        m_PeerChecked = true;
+
+        if (s_Plan.action == fr::PeerAction::Pause)
+            PauseQol("LoadScene: Freelancer Randomizer is active");
+
+        const std::string s_Path = LogPathText(s_Peer.path);
         std::string s_Found = "not loaded";
 
         if (s_Peer.loaded && !s_Peer.randomizerActive)
@@ -1028,48 +1039,56 @@ void FreelancerMod::CheckPeer(PeerCheck p_Check) {
         else if (s_Peer.loaded)
             s_Found = fmt::format("loaded ({}), {}", s_Path, *s_Peer.randomizerActive ? "active" : "off this session");
 
-        if (p_Check == PeerCheck::EngineInitialized) {
-            m_Paused.store(s_Pause);
-
-            if (m_Config.enabled)
-                m_Active.store(!s_Pause);
-
+        if (p_Check == fr::PeerCheck::EngineInitialized) {
             Log("essentials: OnEngineInitialized: Freelancer Randomizer {}; Freelancer Essentials {}", s_Found,
-                s_Pause ? "is paused" : (m_Config.enabled ? "runs" : "is off"));
-
-            // A disabled Essentials has no scene load check: its update check starts here, or not at all.
-            if (!m_Config.enabled && !s_Pause)
-                BeginUpdateChecksOnce();
-
-            return;
+                s_Plan.paused ? "is paused" : (s_Plan.active ? "runs" : "is off"));
         }
+        else {
+            switch (s_Plan.action) {
+                case fr::PeerAction::Pause:
+                    Log("essentials: paused (LoadScene: Freelancer Randomizer {}): every Freelancer Essentials change "
+                        "is put back, and it changes nothing until Freelancer Randomizer is gone",
+                        s_Found);
+                    break;
+                case fr::PeerAction::Resume:
+                    Log("essentials: running again (LoadScene: Freelancer Randomizer {}): Freelancer Essentials acts "
+                        "from this scene load on",
+                        s_Found);
+                    break;
+                case fr::PeerAction::Start:
+                    Log("essentials: runs (LoadScene: Freelancer Randomizer {}): Freelancer Essentials acts from this "
+                        "scene load on",
+                        s_Found);
+                    break;
+                case fr::PeerAction::None: break;
+            }
 
-        if (s_Pause) {
-            // The Randomizer was loaded from the SDK's mod list mid-session (or loaded after OnEngineInitialized).
-            if (m_Active)
-                PauseQol(fmt::format("LoadScene: Freelancer Randomizer {}", s_Found).c_str());
-
-            m_Paused.store(true);
-
-            if (p_Check == PeerCheck::FirstLoadScene)
+            if (s_Plan.paused && p_Check == fr::PeerCheck::FirstLoadScene)
                 Log("essentials: Freelancer Randomizer is loaded and active; Freelancer Essentials is paused and "
                     "changes nothing (Freelancer Randomizer has all of its features)");
-
-            return;
         }
 
-        // The Randomizer was unloaded from the SDK's mod list (or it was seen at OnEngineInitialized and is gone).
-        if (!m_Active)
-            ResumeQol(fmt::format("LoadScene: Freelancer Randomizer {}", s_Found).c_str());
+        if (s_Plan.writeLastActive)
+            NoteActiveSession();
 
-        NoteActiveSession();
+        if (s_Plan.startUpdates)
+            BeginUpdateChecksOnce();
     }
     catch (const std::exception& e) {
-        LogError("essentials: the check for Freelancer Randomizer failed: {}", e.what());
+        LogPeerCheckFailed(e.what());
     }
     catch (...) {
-        LogError("essentials: the check for Freelancer Randomizer failed: unknown exception");
+        LogPeerCheckFailed("unknown exception");
     }
+}
+
+void FreelancerMod::LogPeerCheckFailed(const char* p_What) {
+    // The state stays as the last check left it (before any check: Essentials doesn't run).
+    LogError("essentials: the check for Freelancer Randomizer failed: {}; Freelancer Essentials {}", p_What,
+             !m_PeerChecked    ? "doesn't run until a check succeeds"
+             : m_Paused.load() ? "is paused"
+             : m_Active.load() ? "runs"
+                               : "is off");
 }
 
 void FreelancerMod::PauseQol(const char* p_Why) {
@@ -1089,19 +1108,11 @@ void FreelancerMod::PauseQol(const char* p_Why) {
         Log("{}", fr::MissionEndLine());
         m_MissionMarkers.fetch_add(1);
     }
-
-    m_Active.store(false);
-    Log("essentials: paused ({}): every Freelancer Essentials change is put back, and it changes nothing until "
-        "Freelancer Randomizer is gone",
-        p_Why);
 }
 
-void FreelancerMod::ResumeQol(const char* p_Why) {
-    // The scene clears the paused detours skipped.
+void FreelancerMod::ResumeQol() {
+    // The scene clears the skipped detours missed.
     ForgetQolScene();
-    m_Active.store(true);
-    m_Paused.store(false);
-    Log("essentials: running again ({}): Freelancer Essentials acts from this scene load on", p_Why);
 }
 
 void FreelancerMod::ForgetQolScene() {
@@ -1123,8 +1134,6 @@ void FreelancerMod::NoteActiveSession() {
         SetSetting(kEssentials, kLastActiveKey, m_SessionStart);
         Log("essentials: [{}] {} = {} (ran active this session)", kEssentials, kLastActiveKey, m_SessionStart);
     }
-
-    BeginUpdateChecksOnce();
 }
 
 void FreelancerMod::BeginUpdateChecksOnce() {
@@ -1157,22 +1166,24 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
     ImGui::PushID("fr-paused");
     Callout(kNotableColor, [&](float p_Width) {
         CalloutHeading(kNotableColor, ICON_MD_PAUSE_CIRCLE_OUTLINE, "Freelancer Randomizer is installed", p_Width);
-        WrappedText("It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
-                    "nothing. Freelancer Randomizer copies your Essentials settings and turns Freelancer Essentials "
-                    "off. You can uninstall Freelancer Essentials: delete FreelancerEssentials.dll from the game's "
-                    "Retail\\mods folder.",
+        // A Randomizer from before Essentials (no FrRandomizerActive export) doesn't copy the settings yet.
+        WrappedText(m_PeerOutdated.load()
+                        ? "It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
+                          "nothing. Update Freelancer Randomizer: the new version copies your Essentials settings and "
+                          "turns Freelancer Essentials off. You can uninstall Freelancer Essentials: after you close "
+                          "the game, delete FreelancerEssentials.dll from the game's Retail\\mods folder."
+                        : "It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
+                          "nothing. Freelancer Randomizer copies your Essentials settings and turns Freelancer "
+                          "Essentials off. You can uninstall Freelancer Essentials: after you close the game, delete "
+                          "FreelancerEssentials.dll from the game's Retail\\mods folder.",
                     p_Width);
     });
     ImGui::PopID();
-    ImGui::Separator();
 
-    if (OverlayTab(ICON_MD_BUG_REPORT " Report a bug", m_Pane == OverlayPane::Report))
-        m_Pane = OverlayPane::Report;
-
-    ImGui::Separator();
-
-    if (m_Pane == OverlayPane::Report)
-        DrawReportTab(p_Snapshot);
+    // No tabs: the bug report, right under the callout, is all that's left to do here.
+    ImGui::Spacing();
+    ImGui::SeparatorText(ICON_MD_BUG_REPORT " Report a bug");
+    DrawReportTab(p_Snapshot);
 }
 
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
@@ -1216,7 +1227,8 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
         DrawUpdateSection();
 
         if (s_Paused) {
-            // Paused: the callout, and Report a bug (no Settings tab: its changes would do nothing).
+            // Paused: the callout, and the bug report under it (no tabs: the Settings tab's changes would do
+            // nothing).
             DrawPausedPane(s_Snapshot);
         }
         else {
@@ -1258,7 +1270,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                                          "turns Freelancer Essentials off.");
                 }
                 else {
-                    m_Edition->DrawStatusTab();
+                    m_Edition->DrawStatusTab(s_Snapshot);
                 }
             }
             else {

@@ -92,7 +92,7 @@ public:
     void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) override;
     void OnFrame(double p_Dt, FrameStep p_Step) override;
     void OnFrameFailed() override;
-    void DrawStatusTab() override;
+    void DrawStatusTab(const ModOverlaySnapshot& p_Mod) override;
     void DrawSettingsNotes() override;
     void DrawNotices() override;
     void DrawWindowTop() override;
@@ -493,3 +493,11 @@ private:
     // Last, so it is joined (StopMigration, first in the destructor) before the members it uses are destroyed.
     std::jthread m_MigrationThread;
 };
+
+namespace fr {
+
+// Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
+// its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
+void SetRandomizerActive(bool p_Active);
+
+} // namespace fr

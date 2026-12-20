@@ -8,11 +8,13 @@
 #include "Debounce.h"
 #include "Edition.h"
 #include "EditionHooks.h"
+#include "EssentialsPause.h"
 #include "FishingSpot.h"
 #include "ItemOwnership.h"
 #include "LegalSniperKits.h"
 #include "MaceConceal.h"
 #include "MeetingWatch.h"
+#include "ModOverlaySnapshot.h"
 #include "NpcItemLabels.h"
 #include "PickupNoticeShow.h"
 #include "Repository.h"
@@ -58,14 +60,7 @@ public:
 
     // What the overlay shows of the scene; written on the game thread, copied by the render thread, both under
     // m_SnapshotMutex. The edition keeps its own Status tab values.
-    struct OverlaySnapshot {
-        bool enabled = true;
-        std::string scene;
-        std::string type;
-        bool isMission = false;
-        std::string status;           // short progress or problem line
-        bool stageNotReached = false; // the mod was enabled after the game started (status says so)
-    };
+    using OverlaySnapshot = ModOverlaySnapshot;
 
     // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
     static constexpr std::string_view kSettings = "settings";
@@ -124,9 +119,6 @@ public:
         std::lock_guard s_Lock(m_SnapshotMutex);
         p_Update(m_Snapshot);
     }
-
-    // Any thread: a copy of the snapshot.
-    OverlaySnapshot Snapshot();
 
     // Game thread. The scene LoadScene (or a restart) recorded: its path, its type and whether it is a Freelancer
     // mission. They survive ClearScene (which the engine may run for the old scene after LoadScene).
@@ -200,26 +192,24 @@ private:
     void DrawModOffNote();
 
     // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
-    // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work.
-    enum class PeerCheck : uint8_t {
-        EngineInitialized, // decides m_Active (enabled) or the update check (disabled)
-        FirstLoadScene,    // the session's first: every start-up mod has loaded by now
-        LoadScene,         // a later one: a mod loaded or unloaded from the SDK's mod list
-    };
-    // Game thread. Nothing in the Randomizer, which has no paused state.
-    void CheckPeer(PeerCheck p_Check);
-    // Game thread: puts back everything Essentials patched (the mace, the long melee briefcases, the legal sniper
-    // rifles, the supplier zone, the coin route, the fishing weights), forgets the scene, then m_Active = false.
+    // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work;
+    // fr::PlanPeerCheck decides what the check changes. Game thread. Nothing in the Randomizer, which has no paused
+    // state.
+    void CheckPeer(fr::PeerCheck p_Check);
+    // Game thread, after CheckPeer has cleared m_Active: puts back everything Essentials patched (the mace, the long
+    // melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights) and forgets
+    // the scene.
     void PauseQol(const char* p_Why);
-    // Game thread: forgets what the paused detours left, then m_Active = true (this scene load on).
-    void ResumeQol(const char* p_Why);
+    // Game thread, before CheckPeer sets m_Active: forgets what the skipped detours left (this scene load on).
+    void ResumeQol();
+    // A CheckPeer that threw: logged, with the state it leaves.
+    void LogPeerCheckFailed(const char* p_What);
     // Every shared feature's scene clear (the ClearScene detour's handlers, without its restores).
     void ForgetQolScene();
-    // Essentials ran active this session: [essentials] last_active written, and the deferred update check started,
-    // each once per session.
+    // Essentials ran active this session: [essentials] last_active written, once per session.
     void NoteActiveSession();
     void BeginUpdateChecksOnce();
-    // Render thread: the paused window below the update box: the callout, then the Report a bug tab alone.
+    // Render thread: the paused window below the update box: the callout, then the bug report (no tabs).
     void DrawPausedPane(const OverlaySnapshot& p_Snapshot);
 
     // The updater (UpdateGlue.cpp and UpdateUi.cpp; Update.h has the rest). The [updates] key holding the
@@ -336,6 +326,10 @@ private:
     // turning check_for_updates on starts nothing. Any thread.
     std::atomic<bool> m_UpdateChecksBegun = false;
     bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by
+    bool m_PeerChecked = false;  // game thread: a CheckPeer succeeded (until then a failure leaves Essentials off)
+    // Essentials: the Randomizer found is a release from before Essentials (no FrRandomizerActive export), so it
+    // doesn't copy the settings yet (the paused callout says to update it). Any thread.
+    std::atomic<bool> m_PeerOutdated = false;
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive
     // ClearScene (which the engine may run for the old scene after LoadScene).
@@ -370,8 +364,7 @@ private:
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
 
     // Read on any thread by the pin hook.
-    std::atomic<int> m_Stage {-1};          // last ESceneLoadingStage seen, -1 before any
-    std::atomic<int64_t> m_LoadSceneNs {0}; // steady clock at the last LoadScene
+    std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any
 
     bool m_SawLoadingStage = false;
     int m_LoadScenesWithoutStage = 0;

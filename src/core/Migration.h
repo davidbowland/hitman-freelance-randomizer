@@ -51,4 +51,19 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: 
 // the migration attempt that follows overwrites it.
 MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded);
 
+// The notice's words, as the Randomizer's window callout and safehouse card show them (the Randomizer adds the icon
+// and color by tone).
+enum class MigrationTone : uint8_t {
+    Paused, // Essentials is still installed (paused)
+    Done,   // Essentials was turned off
+};
+struct MigrationNoticeCopy {
+    MigrationTone tone = MigrationTone::Paused;
+    std::string_view title;
+    std::string body;
+};
+// p_UnknownKeys: some Essentials settings this build doesn't have weren't copied (known only once the settings were
+// read, so never added to CouldNotRead). p_Copied: Essentials' settings were copied (this session or an earlier one).
+MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied);
+
 } // namespace fr

@@ -339,3 +339,59 @@ TEST_CASE("migration: NoticeAtStart clears only notices Essentials' absence sett
         CHECK(fr::NoticeAtStart(s_Row.current, s_Row.essentialsLoaded) == s_Row.expected);
     }
 }
+
+TEST_CASE("migration: MigrationNoticeText per notice") {
+    using fr::MigrationTone;
+
+    SUBCASE("turned off: done, with the uninstall steps") {
+        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true);
+        CHECK(s_Text.tone == MigrationTone::Done);
+        CHECK(s_Text.title == "Freelancer Essentials turned off");
+        CHECK(s_Text.body.find("copied your Essentials settings and turned Freelancer Essentials off") !=
+              std::string::npos);
+        CHECK(s_Text.body.find("weren't copied") == std::string::npos);
+    }
+
+    SUBCASE("rename failed: paused; says the settings were copied only when they were") {
+        const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::RenameFailed, false, true);
+        const fr::MigrationNoticeCopy s_NotCopied =
+            fr::MigrationNoticeText(MigrationNotice::RenameFailed, false, false);
+        CHECK(s_Copied.tone == MigrationTone::Paused);
+        CHECK(s_Copied.title == "Freelancer Essentials is paused");
+        CHECK(s_Copied.body.starts_with("Freelancer Randomizer copied your Essentials settings, but it couldn't"));
+        CHECK(s_NotCopied.body.starts_with("Freelancer Randomizer couldn't turn Freelancer Essentials off."));
+        CHECK(s_NotCopied.body.find("copied") == std::string::npos);
+        // Both end with how to remove it by hand.
+        for (const std::string& s_Body : {s_Copied.body, s_NotCopied.body})
+            CHECK(s_Body.ends_with("close the game and delete FreelancerEssentials.dll from the game's Retail\\mods "
+                                   "folder."));
+    }
+
+    SUBCASE("could not read: paused; a retry at the next start") {
+        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::CouldNotRead, false, false);
+        CHECK(s_Text.tone == MigrationTone::Paused);
+        CHECK(s_Text.body.find("try again at the next game start") != std::string::npos);
+    }
+
+    SUBCASE("none: no words") {
+        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::None, false, false);
+        CHECK(s_Text.body.empty());
+    }
+
+    SUBCASE("unknown keys: one sentence after the notice's own, except when the settings couldn't be read") {
+        const std::string s_Sentence = " Some settings from a newer Freelancer Essentials weren't copied. Update "
+                                       "Freelancer Randomizer to get them.";
+
+        for (const MigrationNotice s_Notice : {MigrationNotice::TurnedOff, MigrationNotice::RenameFailed}) {
+            CAPTURE(static_cast<int>(s_Notice));
+            const fr::MigrationNoticeCopy s_Without = fr::MigrationNoticeText(s_Notice, false, true);
+            const fr::MigrationNoticeCopy s_With = fr::MigrationNoticeText(s_Notice, true, true);
+            CHECK(s_With.body == s_Without.body + s_Sentence);
+            CHECK(s_With.title == s_Without.title);
+            CHECK(s_With.tone == s_Without.tone);
+        }
+
+        CHECK(fr::MigrationNoticeText(MigrationNotice::CouldNotRead, true, false).body ==
+              fr::MigrationNoticeText(MigrationNotice::CouldNotRead, false, false).body);
+    }
+}
