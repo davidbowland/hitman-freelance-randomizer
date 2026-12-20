@@ -18,8 +18,9 @@ constexpr size_t kGroupCount = static_cast<size_t>(FG::Count);
 // its SettingGroup, so a new QOL row left out of these stays hidden from Essentials.
 constexpr std::array<std::string_view, 4> kCoreKeys {"enabled", "check_for_updates", "update_channel", "auto_update"};
 // The log switches whose topics the QOL features write to.
-constexpr std::array<std::string_view, 7> kQolLogKeys {
-    "log_loadout",         // pickup notice, NPC item labels, suspect marks
+constexpr std::array<std::string_view, 8> kQolLogKeys {
+    "log_ai_difficulty",   // emetic poison spots
+    "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant
     "log_weapons",         // holsterable mace, long melee briefcases, legal sniper rifles
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix

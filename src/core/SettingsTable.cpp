@@ -47,8 +47,8 @@ constexpr std::string_view kVariantForces =
     "|landslide|tod_ebola_night|the_bad_boy|the_congressman|the_deceivers|the_enforcer|the_guru|lighting_copperhead"
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
-// The rows leave out the trailing fields they don't use (lockedBy, lockedNote, essentialsLabel, essentialsHelp):
-// their defaults are meant.
+// The rows leave out the trailing fields they don't use (lockedBy, lockedNote, essentialsLabel, essentialsHelp,
+// essentialsChoices): their defaults are meant.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
@@ -137,7 +137,10 @@ const std::array kTable = {
         "If 47 starts a mission with no lockpick of his own (packed, or added by Lockpick first), he gets one for "
         "that mission only. Nothing: he gets none. Slow lockpick: the classic lockpick, which opens locks more "
         "slowly. Rusty nails: a few Rusty Old Nails, one lock each.",
-        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, nullptr},
+        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, nullptr, {}, {}, {},
+        "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
+        "one lock each. Nothing: he gets none.",
+        "off|nails"},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "With Rusty nails: how many Rusty Old Nails 47 gets.",
         T::Int, "5", 1, 20, 1, false, {}, {}, {}, {}, nullptr},
@@ -960,7 +963,9 @@ const std::array kTable = {
     SettingInfo {"log_ai_difficulty", G::Logs, "Log: AI difficulty rolls",
         "Writes the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "
         "where poisoned NPCs go to throw up, to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty), {}, {},
+        "Log: emetic poison spots",
+        "Writes where NPCs made sick by emetic poison go to throw up to the log file, for troubleshooting."},
     SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
         "Writes each campaign's common objectives, the game's and the mod's, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
@@ -979,9 +984,9 @@ const std::array kTable = {
         "Writes the random loadout's plan, the items 47 gets and the gear wall items the mission lends him to the "
         "log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logLoadout), {}, {},
-        "Log: pickup notices, NPC item labels and suspect marks",
-        "Writes each pickup notice, the NPC item labels and the showdown camera's suspect marks to the log "
-        "file, for troubleshooting."},
+        "Log: pickup notices, NPC item labels, suspect marks and free items",
+        "Writes each pickup notice, the NPC item labels, the showdown camera's suspect marks and the free items "
+        "and lockpick 47 gets to the log file, for troubleshooting."},
     SettingInfo {"log_map_variants", G::Logs, "Log: map variant picks and loading",
         "Writes which map variant each mission gets, how it loads and what it changes (Diana's briefing, mission "
         "stories, closed areas) to the log file, for troubleshooting.",
@@ -1036,8 +1041,8 @@ const std::array kTable = {
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeNpcItemLabelsAll), {}, {}, {},
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
         "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
-        "\"npc labels:\" lines written to the log (Log: pickup notices, NPC item labels and suspect marks) mark the "
-        "items only this shows. Off for normal play."},
+        "\"npc labels:\" lines written to the log (Log: pickup notices, NPC item labels, suspect marks and free "
+        "items) mark the items only this shows. Off for normal play."},
     SettingInfo {"probe_roles", G::Testing, "Record NPC movement (for mapping new variants)",
         "Writes where every NPC is every 5 s for the whole mission, and who is knocked out or killed, to the log "
         "for scripts/gen-mover-table.py, which builds the target pool's table of NPCs that walk around. After a "
@@ -1419,9 +1424,10 @@ SettingApplies SettingAppliesWhile(SettingApplies applies, bool live) {
     return live || applies == SettingApplies::Now ? applies : SettingApplies::Restart;
 }
 
-std::vector<std::string_view> SettingChoices(const SettingInfo& info) {
+std::vector<std::string_view> SettingChoices(Edition edition, const SettingInfo& info) {
     std::vector<std::string_view> out;
-    std::string_view rest = info.choices;
+    std::string_view rest =
+        edition == Edition::Essentials && !info.essentialsChoices.empty() ? info.essentialsChoices : info.choices;
 
     if (info.type != SettingType::Choice)
         return out;
@@ -1439,9 +1445,13 @@ std::vector<std::string_view> SettingChoices(const SettingInfo& info) {
     return out;
 }
 
-int SettingChoiceIndex(const SettingInfo& info, std::string_view text) {
+std::vector<std::string_view> SettingChoices(const SettingInfo& info) {
+    return SettingChoices(BuiltEdition(), info);
+}
+
+int SettingChoiceIndex(Edition edition, const SettingInfo& info, std::string_view text) {
     const std::string wanted = Lower(Trim(text));
-    const std::vector<std::string_view> choices = SettingChoices(info);
+    const std::vector<std::string_view> choices = SettingChoices(edition, info);
 
     for (size_t i = 0; i < choices.size(); ++i) {
         if (Lower(choices[i]) == wanted)
@@ -1449,6 +1459,10 @@ int SettingChoiceIndex(const SettingInfo& info, std::string_view text) {
     }
 
     return -1;
+}
+
+int SettingChoiceIndex(const SettingInfo& info, std::string_view text) {
+    return SettingChoiceIndex(BuiltEdition(), info, text);
 }
 
 std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice) {

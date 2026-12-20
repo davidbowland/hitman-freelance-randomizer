@@ -62,7 +62,19 @@ TEST_CASE("settings table: rows are well formed") {
                 CHECK(fr::SameSettingValue(info, fr::NormalizeSettingNumber(info, *def), info.def));
                 break;
             }
-            case fr::SettingType::Choice: CHECK(fr::SettingChoiceIndex(info, info.def) >= 0); break;
+            case fr::SettingType::Choice: {
+                // The default is a choice in both editions, and Essentials' choices, when it narrows them, are some
+                // of the row's own.
+                for (const fr::Edition e : kEditions) {
+                    CAPTURE(e);
+                    CHECK(fr::SettingChoiceIndex(e, info, info.def) >= 0);
+
+                    for (const std::string_view choice : fr::SettingChoices(e, info))
+                        CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, info, choice) >= 0);
+                }
+
+                break;
+            }
             case fr::SettingType::List: break;
         }
     }
@@ -78,7 +90,7 @@ TEST_CASE("settings table: rows are well formed") {
 
             // Every choice has a name the menu shows.
             if (info.type == fr::SettingType::Choice) {
-                for (const std::string_view choice : fr::SettingChoices(info))
+                for (const std::string_view choice : fr::SettingChoices(e, info))
                     CHECK(!fr::SettingChoiceLabel(info, choice).empty());
             }
 
@@ -872,6 +884,15 @@ TEST_CASE("settings values: choices and lists") {
     CHECK(fr::SettingChoiceIndex(grant, "both") == -1);
     CHECK(fr::SameSettingValue(grant, "Nails", "nails"));
 
+    // Essentials offers no slow lockpick: Nothing and Rusty nails only.
+    CHECK(fr::SettingChoices(fr::Edition::Essentials, grant) == std::vector<std::string_view> {"off", "nails"});
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, " NAILS ") == 1);
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, "slow_lockpick") == -1);
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, grant, "slow_lockpick") == 1);
+    // A row that doesn't narrow them offers the same in both.
+    const fr::SettingInfo& channel = *fr::FindSetting("update_channel");
+    CHECK(fr::SettingChoices(fr::Edition::Essentials, channel) == fr::SettingChoices(fr::Edition::Randomizer, channel));
+
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
     CHECK(fr::SettingChoices(force).front().empty()); // the seeded pick
     CHECK(fr::SettingChoiceIndex(force, "") == 0);
@@ -1203,7 +1224,8 @@ TEST_CASE("settings table: a QOL group's rows are the same rows in both editions
             const fr::SettingInfo* essentials = fr::FindSettingIn(fr::Edition::Essentials, key);
             REQUIRE(randomizer != nullptr);
             REQUIRE(essentials != nullptr);
-            // One row, so one key, type, default, choices and parent: the ini text means the same in both.
+            // One row, so one key, type, default and parent: the ini text means the same in both. Essentials may
+            // offer fewer choices (a subset holding the default, checked above).
             CHECK(randomizer == essentials);
             ++rows;
         }
@@ -1297,6 +1319,18 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(fr::SettingLabel(fr::Edition::Essentials, *supplier).find("crate") == std::string_view::npos);
     CHECK(fr::SettingLabel(fr::Edition::Essentials, *safehouse) ==
           fr::SettingLabel(fr::Edition::Randomizer, *safehouse));
+
+    // The AI difficulty and loadout switches log Essentials' emetic poison spots and free items under names that
+    // leave out the randomizer's AI difficulty rolls and loadouts.
+    for (const std::string_view key : {std::string_view("log_ai_difficulty"), std::string_view("log_loadout")}) {
+        CAPTURE(key);
+        const fr::SettingInfo* row = fr::FindSettingIn(fr::Edition::Essentials, key);
+        REQUIRE(row != nullptr);
+        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row) != fr::SettingLabel(fr::Edition::Randomizer, *row));
+        CHECK(fr::SettingHelp(fr::Edition::Essentials, *row) != fr::SettingHelp(fr::Edition::Randomizer, *row));
+        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row).find("AI difficulty") == std::string_view::npos);
+        CHECK(fr::SettingLabel(fr::Edition::Essentials, *row).find("loadout") == std::string_view::npos);
+    }
 
     // The NPC item labels probe names the log row its lines go to, as each edition labels it.
     for (const fr::Edition e : kEditions) {
