@@ -1173,7 +1173,8 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
         CaseModelsPick(p_Scene, p_When ? p_When : "scene load");
 
     // probe_briefcase_bouquet: the Flower Bouquet's (or this mission's case model's) resource requested at
-    // eLoading_SceneStarted (CaseResourcesRequest, not here: see above), the key flipped once it is in.
+    // eLoading_SceneStarted (CaseResourcesRequest, not here: see above), the key flipped once it is in, never before
+    // eLoading_SceneActivated.
     m_CaseProbe.Forget();
     m_CaseProbeGame.Forget();
     m_CaseProbeGameSpawner = nullptr;
@@ -1191,7 +1192,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
         LogTo(fr::LogTopic::Loadout,
               "case probe: {}: scene {}: the \"Briefcase\" spawner's key and the game's \"Briefcase Spawner\" key "
               "(the player's packed briefcase) go to the {} once its resource is in (requested at "
-              "eLoading_SceneStarted), until the mod's own delivery or 60 s of play",
+              "eLoading_SceneStarted), from eLoading_SceneActivated until the mod's own delivery or 60 s of play",
               m_CaseProbeStage, p_Scene, m_CaseProbeTarget->name);
 
     m_Hold = BlendHold {};
@@ -1625,9 +1626,10 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
         m_CaseModelsPlaying = 0;
 
     // Both probes' resources: at eLoading_SceneStarted, where the mod's own delivery hold (Plan) has always been safe,
-    // or a later stage should that one not reach this class. Before the key step below, so a resource already in
-    // flips the keys at once; otherwise eLoading_SceneActivated's step flips them, which comes before the game's
-    // "Briefcase Spawner" spawns the player's briefcase (later in that stage).
+    // or a later stage should that one not reach this class. The keys never flip before eLoading_SceneActivated, even
+    // when the resource is already in (a session-held case model at a restart's eLoading_SceneStarted): a flip there
+    // crashed a partial-unload restart. eLoading_SceneActivated's step flips them, before the game's "Briefcase
+    // Spawner" spawns the player's briefcase (later in that stage).
     if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated && m_CaseRequestPending)
         CaseResourcesRequest(s_StageName);
 
@@ -1635,7 +1637,8 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
         m_CaseProbeStage = s_StageName;
         if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_CaseProbePlaying < 0)
             m_CaseProbePlaying = 0;
-        CaseProbeStep(s_StageName);
+        CaseProbeStep(s_StageName, p_Stage == ESceneLoadingStage::eLoading_SceneActivated ||
+                                       p_Stage == ESceneLoadingStage::eLoading_ScenePlaying);
     }
 
     // The hand-out guard: unentitled saved ids out of "Inventory items" before (and while) it hands them out.
@@ -5966,7 +5969,8 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
 
 // The planned container: a bouquet or bag is swapped into the "Briefcase" spawner's key once its resource is
 // loaded (waited for up to kCaseWaitSeconds), and the delivery then needs an owner read to count as placed; when
-// that cannot be done, the briefcase stays.
+// that cannot be done, the briefcase stays. Only from BriefcaseTick once the delivery job runs, which starts in play
+// (after eLoading_ScenePlaying), so this flip never comes before eLoading_SceneActivated.
 bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     constexpr double kCaseWaitSeconds = 5.0;
     const fr::DeliveryCase s_Kind = p_Planned.deliveryCase;
@@ -6144,8 +6148,9 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // when does it read the spawner's m_rMainItemKey? Logs the key at each loading stage, every pin on the briefcase path
 // (in and out, with the item it carries), and every container or packed item any ItemSpawner spawns; and points the
 // key, and the game's own "Briefcase Spawner" key (the player's packed briefcase, spawned at eLoading_SceneActivated),
-// at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from eLoading_SceneStarted (where its
-// resource is requested: CaseResourcesRequest) until the mod's own delivery or 60 s of play. "case probe:" lines.
+// at the Flower Bouquet (with probe_briefcase_models: this mission's case model) from eLoading_SceneActivated (its
+// resource is requested at eLoading_SceneStarted: CaseResourcesRequest; a flip there crashed a restart) until the mod's
+// own delivery or 60 s of play. "case probe:" lines.
 
 namespace {
 
@@ -6311,8 +6316,9 @@ void RandomLoadout::CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& 
     }
 }
 
-// At each loading stage and frame until done: the key logged, and flipped once the bouquet is loaded.
-void RandomLoadout::CaseProbeStep(const char* p_When) {
+// At each loading stage and frame until done: the key logged, and flipped once the bouquet is loaded and p_MayFlip
+// (eLoading_SceneActivated or later: a flip at a restart's eLoading_SceneStarted crashed the game).
+void RandomLoadout::CaseProbeStep(const char* p_When, bool p_MayFlip) {
     if (!m_CaseProbeLive.load(std::memory_order_relaxed))
         return;
 
@@ -6345,6 +6351,13 @@ void RandomLoadout::CaseProbeStep(const char* p_When) {
         else if (s_Stage && CaseProbeLine()) {
             LogTo(fr::LogTopic::Loadout, "case probe: {}: the {} not loaded yet: {}", p_When, s_Target.name, s_Why);
         }
+        return;
+    }
+
+    if (!p_MayFlip) {
+        if (s_Stage && CaseProbeLine())
+            LogTo(fr::LogTopic::Loadout, "case probe: {}: the {} is loaded; the keys flip at eLoading_SceneActivated",
+                  p_When, s_Target.name);
         return;
     }
 
@@ -6387,7 +6400,7 @@ void RandomLoadout::CaseProbeTick(double p_Seconds) {
     const std::string s_When = CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage);
 
     if (!m_CaseProbeDone)
-        CaseProbeStep(s_When.c_str());
+        CaseProbeStep(s_When.c_str(), true); // in play: past eLoading_SceneActivated
 
     const bool s_Swapped = m_CaseProbe.Swapped() || m_CaseProbeGame.Swapped();
 

@@ -212,9 +212,10 @@ public:
     // probe_briefcase_bouquet (Testing tools; removed once the question is answered): logs the evergreen_setup
     // "Briefcase" spawner's key, every briefcase path pin (in and out) and every container or packed item an
     // ItemSpawner spawns, and points that key and the game's own "Briefcase Spawner" key (the player's packed
-    // briefcase) at the Flower Bouquet from eLoading_SceneStarted (its resource is requested there, never inside the
-    // LoadScene detour) until the mod's own delivery (or 60 s of play), to see whether a briefcase item the player
-    // packed can come in a bouquet.
+    // briefcase) at the Flower Bouquet from eLoading_SceneActivated (its resource is requested at eLoading_SceneStarted,
+    // never inside the LoadScene detour; no key flips before eLoading_SceneActivated, as a flip at a restart's
+    // eLoading_SceneStarted crashed the game) until the mod's own delivery (or 60 s of play), to see whether a
+    // briefcase item the player packed can come in a bouquet.
     void ConfigureCaseProbe(bool p_On);
     // SignalInputPin and SignalOutputPin detours (hot: one relaxed load while off).
     bool CaseProbePinsOn() const { return m_CaseProbeLive.load(std::memory_order_relaxed); }
@@ -458,7 +459,8 @@ private:
     std::string CaseProbeItemText(ZEntityType** p_Item) const;
     void CaseProbePin(const char* p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input);
     void CaseProbeSpawned(ZEntityType** p_Spawner, const ZObjectRef& p_Data);
-    void CaseProbeStep(const char* p_When);
+    // p_MayFlip: eLoading_SceneActivated or later (before it the key is only logged).
+    void CaseProbeStep(const char* p_When, bool p_MayFlip);
     void CaseProbeTick(double p_Seconds);
     void CaseProbeRestore(const char* p_When);
     // probe_briefcase_models (ConfigureCaseModels).
@@ -649,7 +651,7 @@ private:
     std::optional<fr::Guid> m_HandsItem;  // the delivered item last reported in 47's hands
     std::array<ZEntityType**, kFlowCount> m_FlowEntities {};
     // The "Briefcase" spawner's key for a bouquet or bag delivery. Its resource is requested in Plan (eLoading_
-    // SceneStarted or later), never inside the LoadScene detour.
+    // SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseCase).
     DeliveryCaseSwap m_Case;
     // probe_briefcase_bouquet: its own hold and swap of the same key (the plan's m_Case is left to the mod).
     bool m_CaseProbeOn = false;
