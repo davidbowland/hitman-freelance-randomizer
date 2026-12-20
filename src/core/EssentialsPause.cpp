@@ -8,7 +8,7 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
 
     if (p_Check == PeerCheck::EngineInitialized) {
         // Nothing has run yet, so nothing to put back. Not enabled: no LoadScene check follows, so a disabled
-        // Essentials starts its update check here, or not at all; it never writes last_active.
+        // Essentials starts its update check here, or not at all.
         s_Plan.active = p_Enabled && !p_RandomizerActive;
         s_Plan.paused = p_RandomizerActive;
         s_Plan.startUpdates = !p_Enabled && !p_RandomizerActive;
@@ -32,7 +32,6 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
     // No active Randomizer: Essentials runs (the Randomizer was unloaded, or was never there).
     s_Plan.active = true;
     s_Plan.action = p_WasActive ? PeerAction::None : (p_WasPaused ? PeerAction::Resume : PeerAction::Start);
-    s_Plan.writeLastActive = true;
     s_Plan.startUpdates = true;
     return s_Plan;
 }
@@ -44,6 +43,22 @@ std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused) {
                            "active";
 
     return p_Enabled ? "the check starts at the first scene load" : "the check starts as the game finishes starting";
+}
+
+PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer) {
+    PausedCalloutCopy s_Text;
+    s_Text.title = "Freelancer Essentials is paused";
+    s_Text.body = p_OlderRandomizer
+                      ? "Freelancer Essentials and Freelancer Randomizer can't run at the same time. Freelancer "
+                        "Randomizer has every Freelancer Essentials feature. This Freelancer Randomizer is an older "
+                        "version. Update it, and it copies your Essentials settings. To use Freelancer Essentials "
+                        "instead, turn Freelancer Randomizer off in the SDK's mod list and restart the game."
+                      : "Freelancer Essentials and Freelancer Randomizer can't run at the same time. Freelancer "
+                        "Randomizer has every Freelancer Essentials feature. To use Freelancer Essentials instead, "
+                        "turn off Mod enabled in Freelancer Randomizer's Settings tab and restart the game.";
+    s_Text.uninstall = "You don't need Freelancer Essentials while you use Freelancer Randomizer. To uninstall it, "
+                       "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
+    return s_Text;
 }
 
 } // namespace fr

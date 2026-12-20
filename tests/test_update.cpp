@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <system_error>
 
 namespace {
 
@@ -290,77 +289,6 @@ TEST_CASE("update: InstallUpdate changes nothing when the .old file can't be rep
     CHECK_FALSE(std::filesystem::exists(fr::UpdateNewPath(s_Dll)));
 }
 
-TEST_CASE("update: RetireDll renames the DLL to .old, replacing an older .old") {
-    TempDir s_Dir("fr-update-test-retire-renames");
-    const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
-    WriteFile(s_Dll, "essentials build");
-    WriteFile(fr::UpdateOldPath(s_Dll), "older build");
-
-    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
-
-    CHECK(s_Result.ok);
-    CHECK(s_Result.error.empty());
-    CHECK_FALSE(std::filesystem::exists(s_Dll));
-    CHECK(ReadFile(s_Dir.path / "FreelancerEssentials.dll.old") == "essentials build");
-    CHECK_FALSE(std::filesystem::exists(fr::UpdateNewPath(s_Dll)));
-}
-
-TEST_CASE("update: RetireDll renames the DLL when no .old is there") {
-    TempDir s_Dir("fr-update-test-retire-no-old");
-    const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
-    WriteFile(s_Dll, "essentials build");
-
-    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
-
-    CHECK(s_Result.ok);
-    CHECK_FALSE(std::filesystem::exists(s_Dll));
-    CHECK(ReadFile(fr::UpdateOldPath(s_Dll)) == "essentials build");
-}
-
-TEST_CASE("update: RetireDll fails and changes nothing when it can't rename") {
-    SUBCASE("the DLL is missing") {
-        TempDir s_Dir("fr-update-test-retire-missing");
-        const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
-        WriteFile(fr::UpdateOldPath(s_Dll), "older build");
-
-        const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
-
-        CHECK_FALSE(s_Result.ok);
-        CHECK(s_Result.error == "couldn't find FreelancerEssentials.dll");
-        CHECK_FALSE(s_Result.dllMissing);
-        CHECK_FALSE(std::filesystem::exists(s_Dll));
-        CHECK(ReadFile(fr::UpdateOldPath(s_Dll)) == "older build");
-    }
-
-    SUBCASE("the .old can't be replaced") {
-        TempDir s_Dir("fr-update-test-retire-old-locked");
-        const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
-        WriteFile(s_Dll, "essentials build");
-        // A non-empty directory in the .old file's place can't be replaced by a file.
-        std::filesystem::create_directories(fr::UpdateOldPath(s_Dll) / "inside");
-        WriteFile(fr::UpdateOldPath(s_Dll) / "inside" / "kept.txt", "kept");
-
-        const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
-
-        CHECK_FALSE(s_Result.ok);
-        CHECK(s_Result.error.find("FreelancerEssentials.dll") != std::string::npos);
-        CHECK(ReadFile(s_Dll) == "essentials build");
-        CHECK(ReadFile(fr::UpdateOldPath(s_Dll) / "inside" / "kept.txt") == "kept");
-    }
-}
-
-TEST_CASE("update: RetireDll reports an error checking the DLL, not a missing DLL") {
-    TempDir s_Dir("fr-update-test-retire-check-error");
-    // A name longer than any file system takes: looking it up fails with an error other than "not found".
-    const auto s_Dll = s_Dir.path / (std::string(300, 'x') + ".dll");
-
-    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
-
-    CHECK_FALSE(s_Result.ok);
-    CHECK(s_Result.error.starts_with("couldn't check "));
-    CHECK(s_Result.error.find(std::make_error_code(std::errc::filename_too_long).message()) != std::string::npos);
-}
-
 TEST_CASE("update: RemoveUpdateLeftovers deletes the .old and .new files only") {
     TempDir s_Dir("fr-update-test-remove-leftovers");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
@@ -390,4 +318,28 @@ TEST_CASE("update: OnDiskName keeps the file's own spelling") {
     WriteFile(s_Dir.path / "freelancerrandomizer.dll", "other build");
     CHECK(fr::OnDiskName(s_Dir.path / "freelancerrandomizer.dll") == s_Dir.path / "freelancerrandomizer.dll");
     CHECK(fr::OnDiskName(s_Dir.path / "FREELANCERRANDOMIZER.dll") == s_Dir.path / "FREELANCERRANDOMIZER.dll");
+}
+
+TEST_CASE("update: DllOnDisk finds the DLL in any case and counts an unlisted folder as holding it") {
+    TempDir s_Dir("fr-update-test-dll-on-disk");
+    WriteFile(s_Dir.path / "FreelancerEssentials.dll", "build");
+
+    SUBCASE("the name as written and in another case") {
+        CHECK(fr::DllOnDisk(s_Dir.path, "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path, "freelanceressentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path, "FREELANCERESSENTIALS.DLL"));
+    }
+
+    SUBCASE("a folder without it, though it holds similar names") {
+        WriteFile(s_Dir.path / "FreelancerEssentials.dll.old", "old build");
+        CHECK_FALSE(fr::DllOnDisk(s_Dir.path, "FreelancerRandomizer.dll"));
+        std::filesystem::remove(s_Dir.path / "FreelancerEssentials.dll");
+        CHECK_FALSE(fr::DllOnDisk(s_Dir.path, "FreelancerEssentials.dll"));
+    }
+
+    SUBCASE("a folder that can't be listed: missing, a file, or no folder given") {
+        CHECK(fr::DllOnDisk(s_Dir.path / "missing", "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path / "FreelancerEssentials.dll", "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk({}, "FreelancerEssentials.dll"));
+    }
 }

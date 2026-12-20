@@ -10,6 +10,7 @@
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace fr {
 
@@ -173,6 +174,35 @@ bool IsLowerHex(std::string_view p_Text) {
     }
 
     return true;
+}
+
+std::wstring LowerName(const std::filesystem::path& p_Name) {
+    std::wstring s_Name = p_Name.wstring();
+
+    for (wchar_t& s_Char : s_Name)
+        s_Char = static_cast<wchar_t>(std::towlower(static_cast<std::wint_t>(s_Char)));
+
+    return s_Name;
+}
+
+// The entries of p_Folder whose file name is p_Name ignoring case; empty when the folder can't be listed (missing,
+// not a folder, or an error part way through).
+std::optional<std::vector<std::filesystem::path>> EntriesNamed(const std::filesystem::path& p_Folder,
+                                                               const std::filesystem::path& p_Name) {
+    const std::wstring s_Wanted = LowerName(p_Name);
+    std::vector<std::filesystem::path> s_Found;
+    std::error_code s_Error;
+
+    for (std::filesystem::directory_iterator s_It(p_Folder, s_Error), s_End; !s_Error && s_It != s_End;
+         s_It.increment(s_Error)) {
+        if (LowerName(s_It->path().filename()) == s_Wanted)
+            s_Found.push_back(s_It->path());
+    }
+
+    if (s_Error)
+        return std::nullopt;
+
+    return s_Found;
 }
 
 } // namespace
@@ -447,33 +477,6 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
     return s_Result;
 }
 
-InstallResult RetireDll(const std::filesystem::path& p_Dll) {
-    const std::filesystem::path s_Old = UpdateOldPath(p_Dll);
-    std::error_code s_Error;
-    InstallResult s_Result;
-
-    const std::filesystem::file_status s_Status = std::filesystem::status(p_Dll, s_Error);
-
-    if (!std::filesystem::is_regular_file(s_Status)) {
-        // status sets the error for a missing file too; any other error is an I/O error, not "couldn't find".
-        s_Result.error = s_Error && s_Status.type() != std::filesystem::file_type::not_found
-                             ? "couldn't check " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")"
-                             : "couldn't find " + PathUtf8(p_Dll.filename());
-        return s_Result;
-    }
-
-    // The rename replaces an older .old in one step, so a failure leaves it as it was (unlike deleting it first).
-    RenameWithRetry(p_Dll, s_Old, s_Error);
-
-    if (s_Error) {
-        s_Result.error = "couldn't rename " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")";
-        return s_Result;
-    }
-
-    s_Result.ok = true;
-    return s_Result;
-}
-
 int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll) {
     int s_Removed = 0;
 
@@ -488,29 +491,20 @@ int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll) {
 }
 
 std::filesystem::path OnDiskName(const std::filesystem::path& p_Path) {
-    const auto s_Lower = [](std::wstring p_Name) {
-        for (wchar_t& s_Char : p_Name)
-            s_Char = static_cast<wchar_t>(std::towlower(static_cast<std::wint_t>(s_Char)));
+    const std::optional<std::vector<std::filesystem::path>> s_Found =
+        EntriesNamed(p_Path.parent_path(), p_Path.filename());
 
-        return p_Name;
-    };
+    // Not listed, missing, or two spellings (a case-sensitive folder): keep the one given.
+    return s_Found && s_Found->size() == 1 ? s_Found->front() : p_Path;
+}
 
-    const std::wstring s_Wanted = s_Lower(p_Path.filename().wstring());
-    std::optional<std::filesystem::path> s_Found;
-    std::error_code s_Error;
+bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) {
+    if (p_Folder.empty())
+        return true;
 
-    for (std::filesystem::directory_iterator s_It(p_Path.parent_path(), s_Error), s_End; !s_Error && s_It != s_End;
-         s_It.increment(s_Error)) {
-        if (s_Lower(s_It->path().filename().wstring()) != s_Wanted)
-            continue;
-
-        if (s_Found)
-            return p_Path; // two spellings (a case-sensitive folder): keep the one given
-
-        s_Found = s_It->path();
-    }
-
-    return s_Error || !s_Found ? p_Path : *s_Found;
+    const std::optional<std::vector<std::filesystem::path>> s_Found =
+        EntriesNamed(p_Folder, std::filesystem::path(std::u8string(p_Name.begin(), p_Name.end())));
+    return !s_Found || !s_Found->empty();
 }
 
 } // namespace fr

@@ -11,8 +11,8 @@ namespace fr {
 namespace {
 
 constexpr std::string_view kSettingsSection = "settings";
-constexpr std::string_view kEssentialsSection = "essentials";
-constexpr std::string_view kLastActiveKey = "last_active";
+constexpr std::string_view kEnabledKey = "enabled";
+constexpr std::string_view kSnapshotPrefix = "essentials_";
 
 // mINI's whitespace.
 bool IsIniSpace(char p_Char) {
@@ -107,23 +107,53 @@ bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value) {
     return false;
 }
 
-SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni) {
+std::vector<const SettingInfo*> CopyableSettings() {
+    std::vector<const SettingInfo*> s_Rows;
+
+    for (const SettingInfo* s_Info : SettingsTableFor(Edition::Essentials)) {
+        if (s_Info->key != kEnabledKey)
+            s_Rows.push_back(s_Info);
+    }
+
+    return s_Rows;
+}
+
+std::string SnapshotKey(std::string_view p_SettingKey) {
+    std::string s_Key(kSnapshotPrefix);
+    s_Key += p_SettingKey;
+    return s_Key;
+}
+
+SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot) {
     const auto s_Settings = IniSection(p_EssentialsIni, kSettingsSection);
     SettingsCopyPlan s_Plan;
 
-    for (const SettingInfo* s_Info : SettingsTableFor(Edition::Essentials)) {
-        if (s_Info->key == "enabled")
-            continue;
+    if (const auto s_It = s_Settings.find(kEnabledKey); s_It != s_Settings.end())
+        s_Plan.essentialsOn = ParseSettingBool(s_It->second).value_or(true);
 
+    for (const SettingInfo* s_Info : CopyableSettings()) {
         const auto s_It = s_Settings.find(s_Info->key);
 
         if (s_It == s_Settings.end())
             continue;
 
-        if (!SettingValueLoads(*s_Info, s_It->second))
+        if (!SettingValueLoads(*s_Info, s_It->second)) {
             s_Plan.invalid.push_back(s_It->first);
-        else if (!IsDefaultSetting(*s_Info, s_It->second))
-            s_Plan.write.emplace_back(s_It->first, s_It->second);
+            continue;
+        }
+
+        // The value at the last copy: the snapshot's line when it loads, else the default.
+        std::string_view s_Last = s_Info->def;
+
+        if (const auto s_Line = p_Snapshot.find(s_Info->key);
+            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second))
+            s_Last = s_Line->second;
+
+        if (!s_Plan.essentialsOn || SameSettingValue(*s_Info, s_It->second, s_Last))
+            continue;
+
+        s_Plan.write.emplace_back(s_It->first, s_It->second);
+        s_Plan.snapshotWrite.emplace_back(SnapshotKey(s_It->first), s_It->second);
     }
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
@@ -131,16 +161,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni) {
             s_Plan.unknown.push_back(s_Key);
     }
 
-    const auto s_Essentials = IniSection(p_EssentialsIni, kEssentialsSection);
-
-    if (const auto s_It = s_Essentials.find(kLastActiveKey); s_It != s_Essentials.end() && !s_It->second.empty())
-        s_Plan.lastActive = s_It->second;
-
     return s_Plan;
-}
-
-bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const std::optional<std::string>& p_Copied) {
-    return p_LastActive.has_value() && p_LastActive != p_Copied;
 }
 
 std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write) {
@@ -165,8 +186,7 @@ std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, s
 std::string_view MigrationNoticeKey(MigrationNotice p_Notice) {
     switch (p_Notice) {
         case MigrationNotice::None: return "";
-        case MigrationNotice::TurnedOff: return "turned_off";
-        case MigrationNotice::RenameFailed: return "rename_failed";
+        case MigrationNotice::Copied: return "copied";
         case MigrationNotice::CouldNotRead: return "could_not_read";
     }
 
@@ -174,8 +194,7 @@ std::string_view MigrationNoticeKey(MigrationNotice p_Notice) {
 }
 
 MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
-    for (const MigrationNotice s_Notice :
-         {MigrationNotice::TurnedOff, MigrationNotice::RenameFailed, MigrationNotice::CouldNotRead}) {
+    for (const MigrationNotice s_Notice : {MigrationNotice::Copied, MigrationNotice::CouldNotRead}) {
         if (p_Text == MigrationNoticeKey(s_Notice))
             return s_Notice;
     }
@@ -183,53 +202,35 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
     return MigrationNotice::None;
 }
 
-MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_MigrationFollows) {
-    if (p_MigrationFollows)
-        return p_Current;
-
-    switch (p_Current) {
-        case MigrationNotice::RenameFailed:
-        case MigrationNotice::CouldNotRead: return MigrationNotice::None;
-        case MigrationNotice::None:
-        case MigrationNotice::TurnedOff: return p_Current;
+MigrationNoticeState NextMigrationNotice(MigrationNoticeState p_Current, CopyOutcome p_Outcome) {
+    switch (p_Outcome) {
+        case CopyOutcome::EssentialsGone: return {};
+        case CopyOutcome::CouldNotRead: return {MigrationNotice::CouldNotRead, false};
+        case CopyOutcome::NothingToCopy:
+            // A file read at last has nothing left to say "couldn't read" about; any other notice stays until seen.
+            return p_Current.notice == MigrationNotice::CouldNotRead ? MigrationNoticeState {} : p_Current;
+        case CopyOutcome::Copied: return {MigrationNotice::Copied, false};
     }
 
     return p_Current;
 }
 
-MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied) {
-    MigrationNoticeCopy s_Text {MigrationTone::Paused, "Freelancer Essentials is paused", {}};
-
+MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
     switch (p_Notice) {
-        case MigrationNotice::TurnedOff:
-            s_Text.tone = MigrationTone::Done;
-            s_Text.title = "Freelancer Essentials turned off";
-            s_Text.body = p_Copied ? "Freelancer Randomizer has every Freelancer Essentials feature, so it copied "
-                                     "your Essentials settings and turned Freelancer Essentials off. "
-                                   : "Freelancer Randomizer has every Freelancer Essentials feature, so it turned "
-                                     "Freelancer Essentials off. ";
-            s_Text.body += "You can uninstall Freelancer Essentials: delete any file in the game's Retail\\mods "
-                           "folder whose name starts with FreelancerEssentials.";
-            break;
-        case MigrationNotice::RenameFailed:
-            s_Text.body = p_Copied ? "Freelancer Randomizer copied your Essentials settings, but it couldn't turn "
-                                     "Freelancer Essentials off. "
-                                   : "Freelancer Randomizer couldn't turn Freelancer Essentials off. ";
-            s_Text.body += "Freelancer Essentials changes nothing while Freelancer Randomizer is on. To remove it, "
-                           "close the game and delete FreelancerEssentials.dll from the game's Retail\\mods folder.";
-            break;
+        case MigrationNotice::Copied:
+            return {MigrationTone::Done, "Freelancer Essentials settings copied",
+                    "Freelancer Randomizer copied the settings you changed in Freelancer Essentials. Freelancer "
+                    "Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while "
+                    "Freelancer Randomizer is on. You don't need Freelancer Essentials anymore, so you can uninstall "
+                    "it. Close the game, then delete FreelancerEssentials.dll from the game's Retail\\mods folder."};
         case MigrationNotice::CouldNotRead:
-            s_Text.body = "Freelancer Randomizer couldn't read its settings, so it will try again at the next game "
-                          "start.";
-            break;
+            return {MigrationTone::Attention, "Freelancer Essentials settings not copied",
+                    "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "
+                    "at the next game start. Freelancer Essentials pauses while Freelancer Randomizer is on."};
         case MigrationNotice::None: break;
     }
 
-    if (p_UnknownKeys && p_Notice != MigrationNotice::CouldNotRead)
-        s_Text.body += " Some settings from a newer Freelancer Essentials weren't copied. Update Freelancer "
-                       "Randomizer to get them.";
-
-    return s_Text;
+    return {};
 }
 
 } // namespace fr

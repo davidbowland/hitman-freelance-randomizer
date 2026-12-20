@@ -28,8 +28,7 @@ struct PeerCheckPlan {
     bool active = false; // m_Active: the shared detours and frame update act
     bool paused = false; // m_Paused: the window shows the paused callout
     PeerAction action = PeerAction::None;
-    bool writeLastActive = false; // [essentials] last_active (once per session; FreelancerMod keeps the once)
-    bool startUpdates = false;    // the deferred update check (once per session; FreelancerMod keeps the once)
+    bool startUpdates = false; // the deferred update check (once per session; FreelancerMod keeps the once)
 };
 
 // p_Enabled: Essentials' "Mod enabled" (a disabled Essentials has no LoadScene check: such a check changes nothing).
@@ -43,5 +42,16 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
 // has no LoadScene check). Enabled and not paused: the first scene load. Disabled and not paused: as the game
 // finishes starting (the OnEngineInitialized check).
 std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused);
+
+// The paused window's callout (FreelancerMod::DrawPausedPane): a heading, then two paragraphs.
+struct PausedCalloutCopy {
+    std::string_view title;
+    std::string_view body;      // why Essentials is paused and how to use it instead
+    std::string_view uninstall; // that it isn't needed beside the Randomizer, and how to uninstall it
+};
+// p_OlderRandomizer: the Randomizer found is a release from before Essentials (loaded, no FrRandomizerActive
+// export). It pauses Essentials even with its own Mod enabled off and copies nothing, so the body's way back says to
+// update it or turn it off in the SDK's mod list instead of turning off its Mod enabled.
+PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer);
 
 } // namespace fr
