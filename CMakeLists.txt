@@ -1,15 +1,27 @@
 cmake_minimum_required(VERSION 3.24)
 
-# Builds FreelancerRandomizer.dll against the ZHMModSDK v4.2.1
-# DevPkg. Cross-built with cmake/clang-cl.cmake inside the fl-randomizer-build
+# Builds one mod DLL per edition in FR_EDITIONS (FreelancerRandomizer.dll, FreelancerEssentials.dll)
+# against the ZHMModSDK v4.2.1 DevPkg. Cross-built with cmake/clang-cl.cmake inside the fl-randomizer-build
 # image (see scripts/build.sh). Host unit tests live in tests/ as a separate project.
-# The version is set here only (scripts/version.sh reads this line); the DLL gets it
+# The version is set here only (scripts/version.sh reads this line); both DLLs get it
 # as FR_VERSION.
 project(FreelancerRandomizer VERSION 1.4.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# The editions to build, each its own DLL: FR_EDITIONS=essentials builds Freelancer Essentials alone.
+set(FR_EDITIONS "randomizer;essentials" CACHE STRING "Editions to build: randomizer, essentials or both")
+set(FR_KNOWN_EDITIONS randomizer essentials)
+if (NOT FR_EDITIONS)
+    message(FATAL_ERROR "FR_EDITIONS names no edition; use randomizer, essentials or both")
+endif ()
+foreach (edition IN LISTS FR_EDITIONS)
+    if (NOT edition IN_LIST FR_KNOWN_EDITIONS)
+        message(FATAL_ERROR "Unknown edition '${edition}' in FR_EDITIONS; use randomizer, essentials or both")
+    endif ()
+endforeach ()
 
 if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/devpkg/CMakeLists.txt")
     message(FATAL_ERROR "SDK DevPkg missing -- run scripts/fetch-devpkg.sh")
@@ -36,9 +48,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
 
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-# Host-testable logic (src/core) and SDK glue (src/mod) go into FreelancerRandomizer,
-# with the shared log and guards in src/common. The randomizer's own files sit in the same
-# three folders under src/randomizer.
+# The shared code: host-testable logic (src/core), SDK glue (src/mod), and the log and guards (src/common).
+# The Randomizer's own files sit in the same three folders under src/randomizer; each edition's one
+# per-edition file is in src/editions.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
 file(GLOB FR_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/mod/*.cpp")
 file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/common/*.cpp")
@@ -47,41 +59,61 @@ file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.c
 file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/common/*.cpp")
 
 # No FMA contraction: keeps rolls stable across compiler versions; host test golden values
-# may differ from the DLL in the last bit (different math libraries).
+# may differ from the DLL in the last bit (different math libraries). src/core includes
+# SpatialMath.cpp's transform math, which must stay bit-identical.
 set_source_files_properties(${FR_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
     PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
 
-# One mod DLL: C++23, the DirectX headers, ZHMModSDK and implot. implot is needed
-# because IPluginInterface::SetupUI (inline) calls ImPlot and the DevPkg's imported
-# target does not link it.
+# Our compile options, on the shared objects and on each DLL's own sources. /W4 /WX apply to our
+# sources only: ZHMModSDK is an imported target and the DirectX headers and miniz are SYSTEM, so their
+# headers don't warn. /EHa is on every target, so no file with __try guards can miss it. clang-cl does
+# not fully model asynchronous exceptions, even with /EHa: src/common/Guard.h says what the guards catch.
+#
+# FMT_USE_CONSTEVAL checks fmt format strings at compile time (placeholders against arguments and
+# their types). fmt turns the check off when _MSC_VER < 1940, and clang-cl reports an older MSVC
+# version (its -fms-compatibility-version default), though its consteval works. Raising that version
+# instead would change the STL and SDK headers too.
+function(fr_compile_options p_Name)
+    target_compile_options(${p_Name} PRIVATE /W4 /WX /EHa)
+    target_compile_definitions(${p_Name} PRIVATE FMT_USE_CONSTEVAL=1 FR_VERSION="${PROJECT_VERSION}")
+    target_include_directories(${p_Name} SYSTEM PRIVATE "${directx_headers_SOURCE_DIR}/include")
+    # For the include directories and definitions; implot because IPluginInterface::SetupUI (inline)
+    # calls ImPlot and the DevPkg's imported target does not link it. miniz writes the bug report's zip
+    # (src/core/BugReportZip.cpp).
+    target_link_libraries(${p_Name} PRIVATE ZHMModSDK implot miniz)
+endfunction()
+
+# The shared code, compiled once (C++23, as every target here) and linked into each edition's DLL.
+# It sees only the shared folders, so a shared file that includes a randomizer header fails to compile,
+# and one that calls into randomizer code fails to link in Freelancer Essentials.
+add_library(fr_shared OBJECT ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES})
+target_include_directories(fr_shared PRIVATE "${SRC}/core" "${SRC}/mod" "${SRC}/common")
+fr_compile_options(fr_shared)
+
+# One mod DLL: the shared objects, the edition's own sources, and the libraries both editions link:
+# WinHTTP for GitHub, BCrypt for SHA-256 and ShellExecuteW for links (the updater, src/mod/UpdateGlue.cpp),
+# and miniz for the bug report's zip.
 function(add_mod_dll p_Name)
     cmake_parse_arguments(MOD "" "" "SOURCES;INCLUDES" ${ARGN})
-    add_library(${p_Name} SHARED ${MOD_SOURCES})
+    add_library(${p_Name} SHARED $<TARGET_OBJECTS:fr_shared> ${MOD_SOURCES})
     target_include_directories(${p_Name} PRIVATE ${MOD_INCLUDES})
-    target_include_directories(${p_Name} SYSTEM PRIVATE "${directx_headers_SOURCE_DIR}/include")
-    target_link_libraries(${p_Name} PRIVATE ZHMModSDK implot)
-    # Checks fmt format strings at compile time (placeholders against arguments and
-    # their types). fmt turns the check off when _MSC_VER < 1940, and clang-cl reports
-    # an older MSVC version (its -fms-compatibility-version default), though its
-    # consteval works. Raising that version instead would change the STL and SDK headers too.
-    target_compile_definitions(${p_Name} PRIVATE FMT_USE_CONSTEVAL=1)
+    fr_compile_options(${p_Name})
+    target_link_libraries(${p_Name} PRIVATE winhttp bcrypt shell32)
     set_target_properties(${p_Name} PROPERTIES OUTPUT_NAME ${p_Name} PREFIX "")
 endfunction()
 
-add_mod_dll(FreelancerRandomizer
-    SOURCES ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES}
-        ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
-        "${SRC}/editions/Randomizer.cpp"
-    INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
-        "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
-)
-target_compile_definitions(FreelancerRandomizer PRIVATE FR_VERSION="${PROJECT_VERSION}")
-# The updater (src/mod/UpdateGlue.cpp): WinHTTP for GitHub, BCrypt for SHA-256, ShellExecuteW for links.
-target_link_libraries(FreelancerRandomizer PRIVATE winhttp bcrypt shell32)
-# The bug report's zip writer.
-target_link_libraries(FreelancerRandomizer PRIVATE miniz)
-# /W4 /WX apply to our sources only: ZHMModSDK is an imported target and the DirectX
-# headers are SYSTEM, so their headers don't warn. /EHa is on the whole target, so no file
-# with __try guards can miss it. clang-cl does not fully model asynchronous exceptions,
-# even with /EHa: src/common/Guard.h says what the guards catch.
-target_compile_options(FreelancerRandomizer PRIVATE /W4 /WX /EHa)
+if ("randomizer" IN_LIST FR_EDITIONS)
+    add_mod_dll(FreelancerRandomizer
+        SOURCES ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
+            "${SRC}/editions/Randomizer.cpp"
+        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
+            "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
+    )
+endif ()
+
+if ("essentials" IN_LIST FR_EDITIONS)
+    add_mod_dll(FreelancerEssentials
+        SOURCES "${SRC}/editions/Essentials.cpp"
+        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
+    )
+endif ()
