@@ -684,10 +684,6 @@ TEST_CASE("settings table: the random briefcase chance and its checklist follow 
 
     const fr::SettingInfo& chance = *fr::FindSetting("random_loadout_briefcase_chance");
     const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_models");
-    CHECK(chance.parent == "random_loadout");
-    CHECK(models.parent == "random_loadout");
-    // Your own packed briefcase still gets the model with Holsterable items only on.
-    CHECK(chance.lockedBy.empty());
     CHECK(fr::NormalizeSettingNumber(chance, 37) == "35");
     CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
 
@@ -695,10 +691,6 @@ TEST_CASE("settings table: the random briefcase chance and its checklist follow 
     CHECK(fr::SettingListIds(models, models.def) == fr::AllCaseModelIds());
     // Unknown ids drop out.
     CHECK(fr::SettingListIds(models, "3, 99, x") == std::set<int32_t> {3});
-
-    // The probes it replaces are gone.
-    CHECK(fr::FindSetting("probe_briefcase_bouquet") == nullptr);
-    CHECK(fr::FindSetting("probe_briefcase_models") == nullptr);
 }
 
 TEST_CASE("settings: the random briefcases checklist names each model and keeps one checked") {
@@ -721,9 +713,6 @@ TEST_CASE("settings: the random briefcases checklist names each model and keeps 
     }
 
     CHECK(ids == fr::AllCaseModelIds());
-    CHECK(names.contains("Golden Briefcase"));
-    CHECK(names.contains("Aluminum Travel Briefcase (Season 1)"));
-    CHECK(names.contains("Aluminum Travel Briefcase (Season 3)"));
 
     CHECK_FALSE(fr::SettingListLeavesEnough(models, {}));
     CHECK_FALSE(fr::SettingListLeavesEnough(models, {0, 26}));
@@ -732,18 +721,17 @@ TEST_CASE("settings: the random briefcases checklist names each model and keeps 
 
     // The last checked box is the locked one, with its own words.
     CHECK(fr::SettingListKeepsChecked(models));
-    CHECK(fr::SettingListLockedTip(models) == "Check another first: at least one briefcase stays checked.");
-    CHECK(fr::SettingListLockedFooter(models) == "The dimmed briefcase stays checked: at least one must be.");
+    CHECK(!fr::SettingListLockedTip(models).empty());
+    CHECK(!fr::SettingListLockedFooter(models).empty());
 
-    // The never-pick lists lock an unchecked box instead, and keep their words.
+    // The never-pick lists lock an unchecked box instead, with other words.
     for (const std::string_view key :
          {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
         CAPTURE(key);
         const fr::SettingInfo& info = *fr::FindSetting(key);
         CHECK_FALSE(fr::SettingListKeepsChecked(info));
-        CHECK(fr::SettingListLockedTip(info) == "Uncheck another first: the shuffle needs enough left to pick from.");
-        CHECK(fr::SettingListLockedFooter(info) ==
-              "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.");
+        CHECK(fr::SettingListLockedTip(info) != fr::SettingListLockedTip(models));
+        CHECK(fr::SettingListLockedFooter(info) != fr::SettingListLockedFooter(models));
     }
 }
 

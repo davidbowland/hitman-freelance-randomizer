@@ -399,9 +399,9 @@ constexpr std::array<FlowEntity, 10> kFlowEntities {{
     {0xa1361b9db769df3d, "Hero Holding Suitcase"},
 }};
 
-// random_loadout_briefcase_chance: the evergreen_setup "Briefcase Spawner"
-// (docs/research/alertedfail/g_evergreen_setup.txt sub 287), the game's own delivery of the player's packed briefcase (an ICA Briefcase at eLoading_SceneActivated).
-// Not on the flow list: only its key is swapped (PackedCaseStep).
+// random_loadout_briefcase_chance: the evergreen_setup "Briefcase Spawner" (docs/research/alertedfail/
+// g_evergreen_setup.txt sub 287), the game's own delivery of the player's packed briefcase (an ICA Briefcase at
+// eLoading_SceneActivated). Not on the flow list: only its key is swapped (PackedCaseStep).
 constexpr uint64_t kGameBriefcaseSpawnerId = 0x4a76d9af57d452af;
 
 // A pin payload: its type and, when it holds an entity reference (ZEntityRef
@@ -1160,7 +1160,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Case.Forget();
 
     // random_loadout_briefcase_chance: this mission's model is picked after the departure freeze (MissionCasePick);
-    // only its resource is requested, at eLoading_SceneStarted (CaseResourcesRequest), and held for this mission. This
+    // only its resource is requested, at eLoading_SceneStarted (MissionCaseRequest), and held for this mission. This
     // runs inside the LoadScene detour (or at a restart's eLoading_AssetsLoaded), and a resource request here, after
     // the clear released it on a partial unload, crashed the game's own LoadScene. The clear already restored the keys.
     m_MissionCase = nullptr;
@@ -1605,11 +1605,11 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
     // This mission's model's one resource: at eLoading_SceneStarted, where the mod's own delivery hold (Plan) has
     // always been safe, or a later stage should that one not reach this class. The key never flips before
-    // eLoading_SceneActivated, even when the resource is already in: a flip at a restart's eLoading_SceneStarted crashed
-    // a partial-unload restart. eLoading_SceneActivated's step flips it, before the game's "Briefcase Spawner" spawns
-    // the player's briefcase (later in that stage).
+    // eLoading_SceneActivated, even when the resource is already in: a flip at a restart's eLoading_SceneStarted
+    // crashed a partial-unload restart. eLoading_SceneActivated's step flips it, before the game's "Briefcase Spawner"
+    // spawns the player's briefcase (later in that stage).
     if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated && m_CaseRequestPending)
-        CaseResourcesRequest(s_StageName);
+        MissionCaseRequest(s_StageName);
 
     if (m_MissionCase)
         PackedCaseStep(s_StageName, p_Stage == ESceneLoadingStage::eLoading_SceneActivated ||
@@ -5909,8 +5909,8 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
 
 // The planned container: a bouquet, bag or this mission's briefcase model is swapped into the "Briefcase" spawner's
 // key once its resource is loaded (waited for up to kCaseWaitSeconds), and the delivery then needs an owner read to
-// count as placed; when that cannot be done, the ICA Briefcase stays. Only from BriefcaseTick once the delivery job runs, which starts in play
-// (after eLoading_ScenePlaying), so this flip never comes before eLoading_SceneActivated.
+// count as placed; when that cannot be done, the ICA Briefcase stays. Only from BriefcaseTick once the delivery job
+// runs, which starts in play (after eLoading_ScenePlaying), so this flip never comes before eLoading_SceneActivated.
 bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     constexpr double kCaseWaitSeconds = 5.0;
     const fr::DeliveryCase s_Kind = p_Planned.deliveryCase;
@@ -6081,7 +6081,7 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // --- random_loadout_briefcase_chance ----------------------------------------------------------
 //
 // One briefcase model per Freelancer mission (core/CaseModels.h), picked at the scene load after the departure
-// freeze. Only its resource is requested (at eLoading_SceneStarted: CaseResourcesRequest, m_MissionCaseHold), held
+// freeze. Only its resource is requested (at eLoading_SceneStarted: MissionCaseRequest, m_MissionCaseHold), held
 // for that mission and released at the scene clear after the keys are restored. It is swapped into the game's own
 // "Briefcase Spawner" key (the player's packed briefcase) from eLoading_SceneActivated until 60 s of play, and the
 // mod's own briefcase delivery comes in it too (BriefcaseCase). Holding all 25 models for the session crashed a
@@ -6102,7 +6102,7 @@ void RandomLoadout::ConfigureBriefcaseModels(double p_Chance, const std::set<int
 }
 
 // At the scene load, after the departure freeze: this mission's model, from the same inputs as the bouquet roll
-// (BuildPlanInput). No resource request here (CaseResourcesRequest does that at eLoading_SceneStarted).
+// (BuildPlanInput). No resource request here (MissionCaseRequest does that at eLoading_SceneStarted).
 void RandomLoadout::MissionCasePick(const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
     const fr::CaseModelChoice s_Choice =
         fr::ChooseCaseModel(m_BriefcaseChance, m_BriefcaseModels, p_Seed ? p_Seed->seed : 0, m_Scene,
@@ -6124,7 +6124,7 @@ void RandomLoadout::MissionCasePick(const std::optional<fr::SeedResolution>& p_S
 // Never from the scene load: that runs inside the LoadScene detour, and on a partial-unload restart a request there
 // for a resource the clear had just released left it "loading, data none" and the game's own LoadScene crashed. The
 // hold is m_MissionCaseHold's, dropped at the scene clear after the keys are restored.
-void RandomLoadout::CaseResourcesRequest(const char* p_When) {
+void RandomLoadout::MissionCaseRequest(const char* p_When) {
     m_CaseRequestPending = false;
 
     if (!m_MissionCase)

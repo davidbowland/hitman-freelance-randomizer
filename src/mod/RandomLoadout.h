@@ -444,7 +444,7 @@ private:
     void FindEntities(ZEntitySceneContext* p_Context, const char* p_Stage);
     // random_loadout_briefcase_chance (ConfigureBriefcaseModels).
     void MissionCasePick(const std::optional<fr::SeedResolution>& p_Seed, const char* p_When);
-    void CaseResourcesRequest(const char* p_When);
+    void MissionCaseRequest(const char* p_When);
     // p_MayFlip: eLoading_SceneActivated or later (before it the key is left alone).
     void PackedCaseStep(const char* p_When, bool p_MayFlip);
     void PackedCaseTick(double p_Seconds);
@@ -631,7 +631,7 @@ private:
     // (eLoading_SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseCase).
     DeliveryCaseSwap m_Case;
     // random_loadout_briefcase_chance and _models (ConfigureBriefcaseModels), and this mission's model (null: the ICA
-    // Briefcase). m_MissionCaseHold holds its resource for this mission only (CaseResourcesRequest, released at the
+    // Briefcase). m_MissionCaseHold holds its resource for this mission only (MissionCaseRequest, released at the
     // clear after the keys are restored); m_Case takes a second reference for the mod's own delivery.
     double m_BriefcaseChance = 0;
     std::set<int32_t> m_BriefcaseModels;
@@ -643,8 +643,8 @@ private:
     DeliveryCaseSwap m_PackedCase {"the game's \"Briefcase Spawner\""};
     bool m_PackedCaseDone = false;   // flipped (and maybe restored) or given up, this scene
     double m_PackedCasePlaying = -1; // game time since eLoading_ScenePlaying (< 0 before)
-    // This mission's model's resource still to be requested this scene (CaseResourcesRequest, at
-    // eLoading_SceneStarted or a later stage). Never at the scene load: that runs inside the LoadScene detour, and a request there, after the
+    // This mission's model's resource still to be requested this scene (MissionCaseRequest, at eLoading_SceneStarted
+    // or a later stage). Never at the scene load: that runs inside the LoadScene detour, and a request there, after the
     // clear released the same resource on a partial unload, crashed the game's own LoadScene.
     bool m_CaseRequestPending = false;
     // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
