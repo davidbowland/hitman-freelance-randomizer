@@ -221,11 +221,14 @@ public:
     bool CaseProbePinsOn() const { return m_CaseProbeLive.load(std::memory_order_relaxed); }
     void OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
-    // probe_briefcase_models (Testing tools; removed once the models are vetted): in each mission, requests every other
-    // briefcase model's resource (core/CaseModels.h) at eLoading_SceneStarted and logs which load; the next model in a
-    // session-long cycle (picked at the scene load) is the container of the mod's own briefcase delivery, and (with
-    // probe_briefcase_bouquet) of the player's own packed items. "case models:" lines. p_Start: the cycle index the
-    // first mission shows (probe_briefcase_models_start, fr::ParseCaseModelStart); a changed start restarts the cycle.
+    // probe_briefcase_models (Testing tools; removed once the models are vetted): each mission takes the next briefcase
+    // model (core/CaseModels.h) in a session-long cycle, picked at the scene load, and requests only that model's
+    // resource (at eLoading_SceneStarted, held for that mission only: probe_briefcase_bouquet's hold and key swaps,
+    // released at the scene clear after the keys are restored). It is the container of the player's own packed items
+    // (the game's "Briefcase Spawner" key, from eLoading_SceneActivated) and of the mod's own briefcase delivery, also
+    // without probe_briefcase_bouquet (it replaces the bouquet when both are on). "case models:" lines. p_Start: the
+    // cycle index the first mission shows (probe_briefcase_models_start, fr::ParseCaseModelStart); a changed start
+    // restarts the cycle.
     void ConfigureCaseModels(bool p_On, uint32_t p_Start);
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
@@ -466,11 +469,8 @@ private:
     // probe_briefcase_models (ConfigureCaseModels).
     bool CaseModelLine();
     void CaseModelsPick(const std::string& p_Scene, const char* p_When);
-    void CaseModelsHold(const char* p_When);
-    void CaseModelsHeldLine(const char* p_When);
     void CaseResourcesRequest(const char* p_When);
     void CaseModelsTick(double p_Seconds);
-    void CaseModelsReport(const char* p_When);
     void CaseModelSpawned(const ZObjectRef& p_Data);
     void DeliveryTick(double p_Seconds);
     bool Deliver();
@@ -653,7 +653,8 @@ private:
     // The "Briefcase" spawner's key for a bouquet or bag delivery. Its resource is requested in Plan (eLoading_
     // SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseCase).
     DeliveryCaseSwap m_Case;
-    // probe_briefcase_bouquet: its own hold and swap of the same key (the plan's m_Case is left to the mod).
+    // probe_briefcase_bouquet (or probe_briefcase_models alone): its own hold and swap of the same key (the plan's
+    // m_Case is left to the mod).
     bool m_CaseProbeOn = false;
     DeliveryCaseSwap m_CaseProbe;
     bool m_CaseProbeDone = false;       // flipped (and maybe restored) or given up, this scene
@@ -668,19 +669,16 @@ private:
     // is m_CaseProbe's hold).
     ZEntityType** m_CaseProbeGameSpawner = nullptr;
     DeliveryCaseSwap m_CaseProbeGame;
-    // probe_briefcase_models: the cycle's start index and the session's step from it, this mission's model (null: probe off or no mission), every
-    // model's resource (index, GetResourcePtr fault code): requested once and held for the session, never released
-    // at a scene clear (a partial-unload restart crashed after a release and a fresh request), and the one-time load
-    // report.
+    // probe_briefcase_models: the cycle's start index and the session's step from it, and this mission's model (null:
+    // probe off or no mission). Its resource is m_CaseProbe's hold (this mission only, released at the clear).
     bool m_CaseModelsOn = false;
     uint32_t m_CaseModelStart = 0;
     uint32_t m_CaseModelStep = 0;
     const fr::DeliveryCaseInfo* m_CaseModel = nullptr;
-    std::vector<std::pair<int32_t, uint32_t>> m_CaseModelHolds;
     double m_CaseModelsPlaying = -1; // game time since eLoading_ScenePlaying (< 0 before)
-    bool m_CaseModelsReported = false;
+    bool m_CaseModelLoadLogged = false; // the "loaded or not" line went out this mission
     uint32_t m_CaseModelLines = 0; // this scene's lines (capped)
-    // Both probes' resources still to be requested this scene (CaseResourcesRequest, at eLoading_SceneStarted or a
+    // The probes' resource still to be requested this scene (CaseResourcesRequest, at eLoading_SceneStarted or a
     // later stage). Never at the scene load: that runs inside the LoadScene detour, and a request there, after the
     // clear released the same resource on a partial unload, crashed the game's own LoadScene.
     bool m_CaseRequestPending = false;
@@ -784,5 +782,5 @@ private:
     std::atomic<const void*> m_RepoIdType {nullptr};
     std::atomic<bool> m_FlowOn {false};
     std::array<std::atomic<ZEntityType**>, kFlowCount> m_FlowWatch {};
-    std::atomic<bool> m_CaseProbeLive {false}; // probe_briefcase_bouquet in a Freelancer mission
+    std::atomic<bool> m_CaseProbeLive {false}; // probe_briefcase_bouquet or _models in a Freelancer mission
 };

@@ -242,8 +242,8 @@ struct Config {
     // game's own delivery of the packed items, and the briefcase path is logged.
     bool probeBriefcaseBouquet = false;
     // The briefcase models probe (probe_briefcase_models, "Cycle briefcase models"; core/CaseModels.h,
-    // mod/RandomLoadout.h, ConfigureCaseModels): each mission requests every other briefcase model and logs which
-    // load, and the next model in a session-long cycle is the delivery container.
+    // mod/RandomLoadout.h, ConfigureCaseModels): each mission takes the next model in a session-long cycle, loads
+    // only that one, and uses it for the player's packed briefcase and the mod's own briefcase delivery.
     bool probeBriefcaseModels = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.

@@ -887,7 +887,7 @@ void FreelancerRandomizer::EnsureDetours() {
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
                             m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants ||
-                            m_Config.probeBriefcaseBouquet;
+                            m_Config.probeBriefcaseBouquet || m_Config.probeBriefcaseModels;
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
@@ -895,7 +895,8 @@ void FreelancerRandomizer::EnsureDetours() {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-            "arrange_meeting_fix / lockpick_grant / grant_* / variants / probe_briefcase_bouquet: SignalInputPin");
+            "arrange_meeting_fix / lockpick_grant / grant_* / variants / probe_briefcase_bouquet / "
+            "probe_briefcase_models: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
