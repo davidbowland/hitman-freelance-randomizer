@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "BugReport.h"
+#include "Edition.h"
 
 #include <algorithm>
 #include <iterator>
@@ -534,15 +535,31 @@ TEST_CASE("bug report: this launch's log is .new.log only when it is no older th
     };
 
     // The usual launch: .log, and the launch before's renamed to .prev.log.
-    CHECK(s_Is(fr::ChooseLogNames(100, std::nullopt), "FreelancerRandomizer.log", "FreelancerRandomizer.prev.log"));
-    CHECK(s_Is(fr::ChooseLogNames(std::nullopt, std::nullopt), "FreelancerRandomizer.log",
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", 100, std::nullopt), "FreelancerRandomizer.log",
+               "FreelancerRandomizer.prev.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", std::nullopt, std::nullopt), "FreelancerRandomizer.log",
                "FreelancerRandomizer.prev.log"));
     // The rename failed: this launch writes .new.log, and .log is the launch before's.
-    CHECK(s_Is(fr::ChooseLogNames(100, 200), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
-    CHECK(s_Is(fr::ChooseLogNames(100, 100), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
-    CHECK(s_Is(fr::ChooseLogNames(std::nullopt, 200), "FreelancerRandomizer.new.log", "FreelancerRandomizer.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", 100, 200), "FreelancerRandomizer.new.log",
+               "FreelancerRandomizer.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", 100, 100), "FreelancerRandomizer.new.log",
+               "FreelancerRandomizer.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", std::nullopt, 200), "FreelancerRandomizer.new.log",
+               "FreelancerRandomizer.log"));
     // A .new.log older than .log is left from an earlier launch.
-    CHECK(s_Is(fr::ChooseLogNames(300, 200), "FreelancerRandomizer.log", "FreelancerRandomizer.prev.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerRandomizer", 300, 200), "FreelancerRandomizer.log",
+               "FreelancerRandomizer.prev.log"));
+}
+
+TEST_CASE("bug report: the log names follow the given base") {
+    const auto s_Is = [](const fr::ReportLogNames& p_Names, std::string_view p_Current, std::string_view p_Previous) {
+        return p_Names.current == p_Current && p_Names.previous == p_Previous;
+    };
+
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerEssentials", 100, std::nullopt), "FreelancerEssentials.log",
+               "FreelancerEssentials.prev.log"));
+    CHECK(s_Is(fr::ChooseLogNames("FreelancerEssentials", 100, 200), "FreelancerEssentials.new.log",
+               "FreelancerEssentials.log"));
 }
 
 TEST_CASE("bug report: where the player is reads as the map's name") {
@@ -716,6 +733,29 @@ TEST_CASE("bug report: report text lists only settings from the settings table")
     CHECK(Has(s_Bare, "Freelancer mission: no\n"));
 }
 
+TEST_CASE("bug report: report text heads with the context's edition and lists that edition's settings") {
+    fr::ReportContext s_Context = Context();
+    s_Context.edition = fr::Edition::Essentials;
+    s_Context.settings = {{"enabled", "true"}, {"pickup_notice", "false"}, {"dials", "true"}};
+    const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+    const std::string s_Name(fr::EditionOf(fr::Edition::Essentials).displayName);
+
+    CHECK(s_Text.starts_with(s_Name + " bug report\n"));
+    CHECK(Has(s_Text, "\n\n" + s_Name + ": 1.4.2\nZHMModSDK: 4.2.1\n"));
+    CHECK(Has(s_Text, "  enabled = true\n"));
+    CHECK(Has(s_Text, "  pickup_notice = false\n"));
+    // A randomizer key isn't one of Essentials' settings.
+    CHECK_FALSE(Has(s_Text, "dials"));
+    CHECK_FALSE(Has(s_Text, std::string(fr::EditionOf(fr::Edition::Randomizer).displayName)));
+
+    // The same values from the Randomizer list its key too.
+    s_Context.edition = fr::Edition::Randomizer;
+    const std::string s_Randomizer = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+    CHECK(s_Randomizer.starts_with(std::string(fr::EditionOf(fr::Edition::Randomizer).displayName) + " bug report\n"));
+    CHECK(Has(s_Randomizer, "  dials = true\n"));
+    CHECK(Has(s_Randomizer, "  pickup_notice = false\n"));
+}
+
 TEST_CASE("bug report: UTC offsets are written with their sign") {
     CHECK(fr::UtcOffsetText(-300) == "UTC-05:00");
     CHECK(fr::UtcOffsetText(330) == "UTC+05:30");
@@ -726,8 +766,17 @@ TEST_CASE("bug report: UTC offsets are written with their sign") {
 TEST_CASE("bug report: enabled mods are mods.ini's sections without the SDK and this mod") {
     const std::string s_Ini = "[sdk]\nnoui = false\n\n[ FreeCam ]\n[freelancerrandomizer]\r\n; [Commented]\n"
                               "[Editor]\nkey = [not a section\n[SDK]\n[DebugMod]";
-    CHECK(fr::EnabledMods(s_Ini) == std::vector<std::string> {"FreeCam", "Editor", "DebugMod"});
-    CHECK(fr::EnabledMods("").empty());
+    CHECK(fr::EnabledMods(s_Ini, "FreelancerRandomizer") == std::vector<std::string> {"FreeCam", "Editor", "DebugMod"});
+    CHECK(fr::EnabledMods("", "FreelancerRandomizer").empty());
+}
+
+TEST_CASE("bug report: enabled mods skip the given own mod and keep the other edition") {
+    const std::string s_Ini =
+        "[sdk]\n[FreelancerRandomizer]\n[ FREELANCERESSENTIALS ]\n[FreeCam]\n[freelanceressentials]\n";
+    CHECK(fr::EnabledMods(s_Ini, "FreelancerEssentials") ==
+          std::vector<std::string> {"FreelancerRandomizer", "FreeCam"});
+    CHECK(fr::EnabledMods(s_Ini, "FreelancerRandomizer") ==
+          std::vector<std::string> {"FREELANCERESSENTIALS", "FreeCam", "freelanceressentials"});
 }
 
 // --- The GitHub bug form ---
@@ -758,6 +807,26 @@ TEST_CASE("bug report: form fields come from the report") {
     CHECK(fr::FormFieldsFor(s_Unknown, "", ReportRange::ThisMission, "").where == "(unknown)");
     CHECK(s_Fields.version == "1.4.2");
     CHECK(s_Fields.otherMods == "Editor, FreeCam");
+}
+
+TEST_CASE("bug report: the form fields and link carry the edition") {
+    fr::ReportContext s_Context = Context();
+    s_Context.edition = fr::Edition::Essentials;
+    const fr::GitHubFormFields s_Fields = fr::FormFieldsFor(s_Context, "It crashed.", ReportRange::LastHour, "");
+    CHECK(s_Fields.edition == fr::EditionOf(fr::Edition::Essentials).displayName);
+
+    fr::GitHubFormFields s_Link;
+    s_Link.edition = "Freelancer Essentials";
+    s_Link.version = "1.4.2";
+    CHECK(fr::GitHubFormUrl(s_Link) ==
+          "https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml"
+          "&edition=Freelancer%20Essentials&version=1.4.2");
+
+    // The edition stays in a link too long for the description.
+    s_Link.whatHappened = std::string(3000, ' ');
+    const std::string s_Long = fr::GitHubFormUrl(s_Link);
+    CHECK_FALSE(Has(s_Long, "what-happened"));
+    CHECK(Has(s_Long, "&edition=Freelancer%20Essentials"));
 }
 
 TEST_CASE("bug report: a description too long for the link is left out of it") {
@@ -805,15 +874,22 @@ TEST_CASE("bug report: other mods are cut short when the link is still too long"
 
 TEST_CASE("bug report: the zip is named for its local time, with a number when the name is taken") {
     const fr::LocalTime s_Time = T("2026-12-08 09:05:07.900");
-    CHECK(fr::BundleFileName(s_Time, [](const std::string&) { return false; }) ==
+    CHECK(fr::BundleFileName("FreelancerRandomizer", s_Time, [](const std::string&) { return false; }) ==
           std::optional<std::string>("FreelancerRandomizer-bug-20261208-090507.zip"));
 
     const std::set<std::string> s_Taken = {"FreelancerRandomizer-bug-20261208-090507.zip",
                                            "FreelancerRandomizer-bug-20261208-090507-2.zip"};
-    CHECK(fr::BundleFileName(s_Time, [&](const std::string& p_Name) { return s_Taken.contains(p_Name); }) ==
-          std::optional<std::string>("FreelancerRandomizer-bug-20261208-090507-3.zip"));
+    CHECK(fr::BundleFileName("FreelancerRandomizer", s_Time, [&](const std::string& p_Name) {
+              return s_Taken.contains(p_Name);
+          }) == std::optional<std::string>("FreelancerRandomizer-bug-20261208-090507-3.zip"));
 
-    CHECK_FALSE(fr::BundleFileName(s_Time, [](const std::string&) { return true; }));
+    CHECK_FALSE(fr::BundleFileName("FreelancerRandomizer", s_Time, [](const std::string&) { return true; }));
+}
+
+TEST_CASE("bug report: the zip name starts with the given base") {
+    const fr::LocalTime s_Time = T("2026-12-08 09:05:07.900");
+    CHECK(fr::BundleFileName("FreelancerEssentials", s_Time, [](const std::string&) { return false; }) ==
+          std::optional<std::string>("FreelancerEssentials-bug-20261208-090507.zip"));
 }
 
 TEST_CASE("bug report: the zip holds the report and the range's log lines, redacted, and no other log") {
@@ -1041,7 +1117,8 @@ TEST_CASE("bug report: the contents line names the chosen range") {
                                          [&](const auto& p_Case) { return p_Case.first == s_Range; });
         REQUIRE(s_Case != std::end(s_Cases));
 
-        const std::string s_Text = fr::ContentsText(s_Range, "1.2.3", "4.5.6", "Mumbai (mild)");
+        const std::string s_Text =
+            fr::ContentsText(fr::Edition::Randomizer, s_Range, "1.2.3", "4.5.6", "Mumbai (mild)");
         CHECK(s_Text == "A zip with the mod's log from " + std::string(s_Case->second) +
                             " and a summary: your description, Freelancer Randomizer 1.2.3, ZHMModSDK 4.5.6, the "
                             "date and time, your settings, your other mods, and where you are (Mumbai (mild)).");
@@ -1052,7 +1129,14 @@ TEST_CASE("bug report: the contents line names the chosen range") {
 }
 
 TEST_CASE("bug report: the contents line says unknown for a missing version, SDK, or place") {
-    const std::string s_Text = fr::ContentsText(fr::ReportRange::LastHour, "", "", "");
+    const std::string s_Text = fr::ContentsText(fr::Edition::Randomizer, fr::ReportRange::LastHour, "", "", "");
     CHECK(s_Text.find("Freelancer Randomizer unknown, ZHMModSDK unknown,") != std::string::npos);
     CHECK(s_Text.find("where you are (unknown).") != std::string::npos);
+}
+
+TEST_CASE("bug report: the contents line names the edition") {
+    const std::string s_Text = fr::ContentsText(fr::Edition::Essentials, fr::ReportRange::LastHour, "1.2.3", "", "");
+    const std::string s_Name(fr::EditionOf(fr::Edition::Essentials).displayName);
+    CHECK(s_Text.find("your description, " + s_Name + " 1.2.3, ZHMModSDK") != std::string::npos);
+    CHECK(s_Text.find(std::string(fr::EditionOf(fr::Edition::Randomizer).displayName)) == std::string::npos);
 }
