@@ -538,3 +538,42 @@ void SupplierZone::ForgetSession() noexcept {
         m_Remembered.store(0, std::memory_order_relaxed);
     });
 }
+
+void SupplierZone::RestoreAll(const char* p_Why) noexcept {
+    Contained(kTag, "restore all", [&] {
+        if (m_Memory.empty())
+            return;
+
+        size_t s_Restored = 0;
+        size_t s_Skipped = 0;
+        size_t s_Failed = 0;
+
+        for (const auto& [s_Box, s_Memory] : m_Memory) {
+            // Read first: a box of an unloaded brick reads as nothing (or as something else) and is not written.
+            const std::optional<fr::CrateBox> s_Now = ReadBox(s_Box);
+
+            if (!s_Now || fr::NextSupplierZoneStep(false, *s_Now, s_Memory) != fr::SupplierZoneStep::Restore) {
+                ++s_Skipped;
+                continue;
+            }
+
+            std::string s_Why;
+
+            if (WriteBox(s_Box, s_Memory.original, &s_Why)) {
+                ++s_Restored;
+            }
+            else {
+                ++s_Failed;
+                LogTo(fr::LogTopic::SupplierCrates, "supplier zone: {}: box {}: NOT WRITTEN: restore: {}", p_Why,
+                      IdText(IdentityOf(s_Box).id), s_Why);
+            }
+        }
+
+        LogTo(fr::LogTopic::SupplierCrates,
+              "supplier zone: {}: {} remembered boxes: {} restored, {} not as the mod wrote them (left alone), {} not "
+              "written; memory forgotten",
+              p_Why, m_Memory.size(), s_Restored, s_Skipped, s_Failed);
+        m_Memory.clear();
+        m_Remembered.store(0, std::memory_order_relaxed);
+    });
+}

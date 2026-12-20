@@ -447,6 +447,9 @@ void RandomizerParts::RemoveDetours() {
 void RandomizerParts::Init(InitStep p_Step) {
     switch (p_Step) {
         case InitStep::ModOff:
+            // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs.
+            fr::SetRandomizerActive(false);
+
             // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
             // the rest of the mod on.
             m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
@@ -458,6 +461,9 @@ void RandomizerParts::Init(InitStep p_Step) {
 
             return;
         case InitStep::Start:
+            // On for this session: a loaded Freelancer Essentials pauses.
+            fr::SetRandomizerActive(true);
+
             // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
             // load is watched, so with Full map variants off no exception handler is added.
             load_fault::Install(VariantPackage::BuiltIn() && m_RandomizerConfig.fullMapVariants);

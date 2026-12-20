@@ -126,3 +126,11 @@ public:
 // Defined once per DLL (src/editions/*.cpp): the Randomizer's parts, or nullptr in Essentials. FreelancerMod makes it
 // as it is built, after the shared members it reaches.
 std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod);
+
+namespace fr {
+
+// Defined once per DLL (src/editions/*.cpp). The Randomizer's sets what its FrRandomizerActive export answers
+// (whether it runs its features this session; true until its Init has read enabled); Essentials' does nothing.
+void SetRandomizerActive(bool p_Active);
+
+} // namespace fr

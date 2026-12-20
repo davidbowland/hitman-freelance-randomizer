@@ -18,3 +18,6 @@ const fr::SettingsExtension* fr::BuiltSettingsExtension() {
 std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod&) {
     return nullptr;
 }
+
+// Essentials exports nothing for the Randomizer to ask.
+void fr::SetRandomizerActive(bool) {}

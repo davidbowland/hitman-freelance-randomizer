@@ -161,6 +161,16 @@ void CoinSpawn::OnSceneClear() noexcept {
     Reset();
 }
 
+void CoinSpawn::Disarm(const char* p_Why) noexcept {
+    Contained(kTag, "disarm", [&] {
+        if (m_PinsOn.load(std::memory_order_relaxed))
+            LogTo(fr::LogTopic::Safehouse, "safehouse coin: {}: route no longer watched; the game picks the coin spot",
+                  p_Why);
+
+        Reset();
+    });
+}
+
 void CoinSpawn::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) {
     if (!p_Context)
         return;

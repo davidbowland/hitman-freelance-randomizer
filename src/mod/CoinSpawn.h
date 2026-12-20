@@ -40,6 +40,10 @@ public:
     // Game thread, at a scene clear: logs the visit's summary and forgets it.
     void OnSceneClear() noexcept;
 
+    // Game thread, Freelancer Essentials pausing or the mod unloading: stops handling pins and forgets the scene, so
+    // the nest's coin route is the game's again.
+    void Disarm(const char* p_Why) noexcept;
+
     // Game thread, every play-mode frame.
     void Tick(double p_Dt) noexcept;
 

@@ -70,6 +70,10 @@ public:
     // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
     static constexpr std::string_view kSettings = "settings";
     static constexpr std::string_view kUpdates = "updates";
+    // Freelancer Essentials' own state: [essentials] last_active, the UTC start (YYYY-MM-DDTHH:MM:SSZ) of the last
+    // session it ran active in (the Randomizer's migration reads it).
+    static constexpr std::string_view kEssentials = "essentials";
+    static constexpr std::string_view kLastActiveKey = "last_active";
 
     // What the edition (EditionHooks, RandomizerParts) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
@@ -186,6 +190,29 @@ private:
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
 
+    // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
+    // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work.
+    enum class PeerCheck : uint8_t {
+        EngineInitialized, // decides m_Active (enabled) or the update check (disabled)
+        FirstLoadScene,    // the session's first: every start-up mod has loaded by now
+        LoadScene,         // a later one: a mod loaded or unloaded from the SDK's mod list
+    };
+    // Game thread. Nothing in the Randomizer, which has no paused state.
+    void CheckPeer(PeerCheck p_Check);
+    // Game thread: puts back everything Essentials patched (the mace, the long melee briefcases, the legal sniper
+    // rifles, the supplier zone, the coin route, the fishing weights), forgets the scene, then m_Active = false.
+    void PauseQol(const char* p_Why);
+    // Game thread: forgets what the paused detours left, then m_Active = true (this scene load on).
+    void ResumeQol(const char* p_Why);
+    // Every shared feature's scene clear (the ClearScene detour's handlers, without its restores).
+    void ForgetQolScene();
+    // Essentials ran active this session: [essentials] last_active written, and the deferred update check started,
+    // each once per session.
+    void NoteActiveSession();
+    void BeginUpdateChecksOnce();
+    // Render thread: the paused window below the update box: the callout, then the Report a bug tab alone.
+    void DrawPausedPane(const OverlaySnapshot& p_Snapshot);
+
     // The updater (UpdateGlue.cpp and UpdateUi.cpp; Update.h has the rest). The [updates] key holding the
     // version the player last saw a notice for.
     static constexpr std::string_view kLastVersionKey = "last_version";
@@ -287,6 +314,18 @@ private:
 private:
     fr::Config m_Config;
     bool m_FrameUpdateRegistered = false;
+
+    // Every shared detour and the frame update pass straight through while false: true from Init in the Randomizer;
+    // in Essentials false until its first check (CheckPeer), then false while paused. Any thread.
+    std::atomic<bool> m_Active = false;
+    // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
+    std::atomic<bool> m_Paused = false;
+    // Essentials: the UTC session start (recorded at Init), and whether last_active and the deferred update check
+    // ran this session (each at most once).
+    std::string m_SessionStart;
+    bool m_LastActiveWritten = false; // game thread
+    std::atomic<bool> m_UpdateChecksBegun = false;
+    bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive
     // ClearScene (which the engine may run for the old scene after LoadScene).

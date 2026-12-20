@@ -10,6 +10,10 @@
 // relaxed loads, with nothing allocated.
 DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId, const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    // Freelancer Essentials paused (or before its first check): the signal passes untouched.
+    if (!m_Active.load(std::memory_order_relaxed))
+        return HookResult<bool>(HookAction::Continue());
+
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
         m_Meeting.OnPin(entity, pinId, false);
@@ -50,6 +54,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
 // load each when none is armed; when armed, a pointer lookup per pin.
 DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId, const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    if (!m_Active.load(std::memory_order_relaxed))
+        return HookResult<bool>(HookAction::Continue());
+
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
         m_Meeting.OnPin(entity, pinId, true);

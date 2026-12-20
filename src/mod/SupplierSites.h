@@ -50,6 +50,9 @@ public:
     // Any thread.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
+    // Game thread: the zone's boxes back to their originals (SupplierZone::RestoreAll).
+    void RestoreZones(const char* p_Why) noexcept { m_Zone.RestoreAll(p_Why); }
+
     SupplierZone& Zone() { return m_Zone; }
 
 private:

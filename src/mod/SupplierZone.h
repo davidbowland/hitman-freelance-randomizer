@@ -57,6 +57,11 @@ public:
     // The main menu: the session memory too.
     void ForgetSession() noexcept;
 
+    // Freelancer Essentials pausing, or the mod unloading: each remembered box that still reads as the mod wrote it
+    // gets its original back (as supplier_small_zone off does at the next walk), then the memory is forgotten. A box
+    // that reads otherwise (unloaded, or written by something else) is left alone.
+    void RestoreAll(const char* p_Why) noexcept;
+
 private:
     // One box the diagnostics test: as the game had it, and as it is now.
     struct WatchedBox {

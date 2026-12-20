@@ -2,9 +2,12 @@
 #include "EventText.h"
 
 #include "Edition.h"
+#include "EditionPeers.h"
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
+#include "OverlayCallout.h"
+#include "OverlayStyle.h"
 #include "Scene.h"
 #include "SceneOf.h"
 #include "WrappedText.h"
@@ -57,6 +60,18 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
+// Now in UTC, "YYYY-MM-DDTHH:MM:SSZ" ([essentials] last_active).
+std::string UtcNowText() {
+    using namespace std::chrono;
+    const sys_seconds s_Now = floor<seconds>(system_clock::now());
+    const sys_days s_Day = floor<days>(s_Now);
+    const year_month_day s_Date(s_Day);
+    const hh_mm_ss<seconds> s_Time(s_Now - s_Day);
+    return fmt::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", static_cast<int>(s_Date.year()),
+                       static_cast<unsigned>(s_Date.month()), static_cast<unsigned>(s_Date.day()),
+                       s_Time.hours().count(), s_Time.minutes().count(), s_Time.seconds().count());
+}
+
 // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
 const char* WindowTitle() {
     static const std::string s_Title = fmt::format(ICON_MD_CASINO " {}", Built().displayName);
@@ -93,10 +108,19 @@ FreelancerMod::~FreelancerMod() {
     // The edition's other values still patched.
     if (m_Edition)
         m_Edition->Restore("mod unload");
+
+    // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload.
+    m_SupplierSites.RestoreZones("mod unload");
+    m_Coin.Disarm("mod unload");
+    m_Fishing.RestoreNow("mod unload");
 }
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
+    m_SessionStart = UtcNowText();
+    // Freelancer Essentials waits for its first check (CheckPeer at OnEngineInitialized); the Randomizer has no
+    // paused state.
+    m_Active.store(fr::BuiltEdition() == fr::Edition::Randomizer);
 
     m_SettingsMenu.SetExtension(m_Edition ? m_Edition->MenuExtension() : nullptr);
     m_SettingsMenu.SetWriter(
@@ -123,7 +147,10 @@ void FreelancerMod::Init() {
             // Contained: an updater failure must not skip the Settings tab below.
             Contained("updates", "the start-up", [&] {
                 InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-                BeginUpdateChecks();
+
+                // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded.
+                if (fr::BuiltEdition() == fr::Edition::Randomizer)
+                    BeginUpdateChecks();
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -136,7 +163,10 @@ void FreelancerMod::Init() {
         // Contained: an updater failure must not skip the detours below.
         Contained("updates", "the start-up", [&] {
             InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-            BeginUpdateChecks();
+
+            // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer).
+            if (fr::BuiltEdition() == fr::Edition::Randomizer)
+                BeginUpdateChecks();
         });
 
         PublishSettings();
@@ -195,6 +225,9 @@ void FreelancerMod::Init() {
 }
 
 void FreelancerMod::OnEngineInitialized() {
+    // Before the mod-off return: a disabled Essentials decides its update check and its window here.
+    CheckPeer(PeerCheck::EngineInitialized);
+
     if (!m_Config.enabled)
         return;
 
@@ -224,18 +257,26 @@ bool FreelancerMod::LoadLogSafeSpots() {
 }
 
 void FreelancerMod::LoadLogSwitches() {
-    m_Config.logMissions = LoadBool("log_missions", true);
-    m_Config.logLoadout = LoadBool("log_loadout", true);
-    m_Config.logSupplierCrates = LoadBool("log_supplier_crates", true);
-    m_Config.logCommonObjectives = LoadBool("log_common_objectives", true);
-    m_Config.logPrestigeCards = LoadBool("log_prestige_cards", true);
-    m_Config.logMapVariants = LoadBool("log_map_variants", true);
-    m_Config.logTargets = LoadBool("log_targets", true);
-    m_Config.logDoorLocks = LoadBool("log_door_locks", true);
-    m_Config.logWeapons = LoadBool("log_weapons", true);
-    m_Config.logMoney = LoadBool("log_money", true);
-    m_Config.logAiDifficulty = LoadBool("log_ai_difficulty", true);
-    m_Config.logSafehouse = LoadBool("log_safehouse", true);
+    // Only this edition's switches (its settings table's rows) are read, and a missing one written: Freelancer
+    // Essentials' ini holds no Randomizer-only log_* key, and those topics keep their defaults there (nothing
+    // Essentials runs writes to them).
+    const auto s_Load = [this](std::string_view p_Key, bool& p_Switch) {
+        if (fr::FindSetting(p_Key))
+            p_Switch = LoadBool(p_Key, true);
+    };
+
+    s_Load("log_missions", m_Config.logMissions);
+    s_Load("log_loadout", m_Config.logLoadout);
+    s_Load("log_supplier_crates", m_Config.logSupplierCrates);
+    s_Load("log_common_objectives", m_Config.logCommonObjectives);
+    s_Load("log_prestige_cards", m_Config.logPrestigeCards);
+    s_Load("log_map_variants", m_Config.logMapVariants);
+    s_Load("log_targets", m_Config.logTargets);
+    s_Load("log_door_locks", m_Config.logDoorLocks);
+    s_Load("log_weapons", m_Config.logWeapons);
+    s_Load("log_money", m_Config.logMoney);
+    s_Load("log_ai_difficulty", m_Config.logAiDifficulty);
+    s_Load("log_safehouse", m_Config.logSafehouse);
     fr::ApplyLogTopics(m_Config);
 }
 
@@ -544,6 +585,13 @@ void FreelancerMod::SetScene(std::string p_Scene, std::string p_Type) {
 DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                      SSceneInitParameters& parameters) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    // Freelancer Essentials: an active Randomizer pauses it (and one gone resumes it), before any of this load's work.
+    CheckPeer(m_SawLoadScene ? PeerCheck::LoadScene : PeerCheck::FirstLoadScene);
+    m_SawLoadScene = true;
+
+    if (!m_Active)
+        return HookResult<bool>(HookAction::Continue());
+
     m_SafehousePlaying.store(false);
     // A setting changed in the overlay: this scene gets the new values.
     ReloadConfigIfChanged("LoadScene");
@@ -645,6 +693,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
                      ESceneLoadingStage stage) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    if (!m_Active)
+        return HookResult<void>(HookAction::Continue());
+
     try {
         m_SawLoadingStage = true;
         m_Stage.store(static_cast<int>(stage), std::memory_order_relaxed);
@@ -781,6 +832,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    if (!m_Active)
+        return HookResult<void>(HookAction::Continue());
+
     m_SafehousePlaying.store(false);
 
     if (m_Edition)
@@ -861,6 +915,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent, ZAchievementManagerSimple* /*th*/,
                      uint32_t eventIndex, const ZDynamicObject& event) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    if (!m_Active)
+        return HookResult<void>(HookAction::Continue());
+
     // The event's JSON is serialized once, the first time a listener reads it, and shared (none reading it: never).
     const EventText s_Event(event);
     // Each catches everything itself.
@@ -883,6 +940,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent,
 }
 
 void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
+    if (!m_Active)
+        return;
+
     try {
         const double s_Dt = p_UpdateEvent.m_GameTimeDelta.ToSeconds();
 
@@ -940,6 +1000,128 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
     }
 }
 
+void FreelancerMod::CheckPeer(PeerCheck p_Check) {
+    if (fr::BuiltEdition() != fr::Edition::Essentials)
+        return;
+
+    try {
+        const PeerModule s_Peer = FindPeer(fr::Edition::Randomizer);
+        const bool s_Pause = fr::PeerRandomizerActive(s_Peer.loaded, s_Peer.randomizerActive);
+        const std::string s_Path = s_Peer.path.empty() ? std::string("path unread") : s_Peer.path.string();
+        std::string s_Found = "not loaded";
+
+        if (s_Peer.loaded && !s_Peer.randomizerActive)
+            s_Found = fmt::format("loaded ({}), a release from before Freelancer Essentials", s_Path);
+        else if (s_Peer.loaded)
+            s_Found = fmt::format("loaded ({}), {}", s_Path, *s_Peer.randomizerActive ? "active" : "off this session");
+
+        if (p_Check == PeerCheck::EngineInitialized) {
+            m_Paused.store(s_Pause);
+
+            if (m_Config.enabled)
+                m_Active.store(!s_Pause);
+
+            Log("essentials: OnEngineInitialized: Freelancer Randomizer {}; Freelancer Essentials {}", s_Found,
+                s_Pause ? "is paused" : (m_Config.enabled ? "runs" : "is off"));
+
+            // A disabled Essentials has no scene load check: its update check starts here, or not at all.
+            if (!m_Config.enabled && !s_Pause)
+                BeginUpdateChecksOnce();
+
+            return;
+        }
+
+        if (s_Pause) {
+            // The Randomizer was loaded from the SDK's mod list mid-session (or loaded after OnEngineInitialized).
+            if (m_Active)
+                PauseQol(fmt::format("LoadScene: Freelancer Randomizer {}", s_Found).c_str());
+
+            m_Paused.store(true);
+
+            if (p_Check == PeerCheck::FirstLoadScene)
+                Log("essentials: Freelancer Randomizer is loaded and active; Freelancer Essentials is paused and "
+                    "changes nothing (Freelancer Randomizer has all of its features)");
+
+            return;
+        }
+
+        // The Randomizer was unloaded from the SDK's mod list (or it was seen at OnEngineInitialized and is gone).
+        if (!m_Active)
+            ResumeQol(fmt::format("LoadScene: Freelancer Randomizer {}", s_Found).c_str());
+
+        NoteActiveSession();
+    }
+    catch (const std::exception& e) {
+        LogError("essentials: the check for Freelancer Randomizer failed: {}", e.what());
+    }
+    catch (...) {
+        LogError("essentials: the check for Freelancer Randomizer failed: unknown exception");
+    }
+}
+
+void FreelancerMod::PauseQol(const char* p_Why) {
+    m_Mace.Restore(p_Why);
+    m_MeleeBriefcase.Restore(p_Why);
+    m_LegalSniper.Restore(p_Why);
+    m_SupplierSites.RestoreZones(p_Why);
+    m_Coin.Disarm(p_Why);
+    m_Fishing.RestoreNow(p_Why);
+    // The paused detours skip every scene clear and load from here on: nothing is left armed.
+    ForgetQolScene();
+    m_SafehousePlaying.store(false);
+
+    // The bug report's mission ends here (the paused LoadScene writes no marker).
+    if (m_MissionMarkerOpen) {
+        m_MissionMarkerOpen = false;
+        Log("{}", fr::MissionEndLine());
+        m_MissionMarkers.fetch_add(1);
+    }
+
+    m_Active.store(false);
+    Log("essentials: paused ({}): every Freelancer Essentials change is put back, and it changes nothing until "
+        "Freelancer Randomizer is gone",
+        p_Why);
+}
+
+void FreelancerMod::ResumeQol(const char* p_Why) {
+    // The scene clears the paused detours skipped.
+    ForgetQolScene();
+    m_Active.store(true);
+    m_Paused.store(false);
+    Log("essentials: running again ({}): Freelancer Essentials acts from this scene load on", p_Why);
+}
+
+void FreelancerMod::ForgetQolScene() {
+    // In the ClearScene detour's order; each catches everything itself.
+    m_SupplierSites.SceneClear();
+    m_Ownership.OnSceneClear();
+    m_PickupNotice.OnSceneClear();
+    m_NpcLabels.OnSceneClear();
+    m_Coin.OnSceneClear();
+    m_Fishing.OnSceneClear();
+    m_Meeting.OnSceneClear();
+    m_DeathPenalty.OnSceneClear();
+    m_SuspectMarks.OnSceneClear();
+}
+
+void FreelancerMod::NoteActiveSession() {
+    if (!m_LastActiveWritten) {
+        m_LastActiveWritten = true;
+        SetSetting(kEssentials, kLastActiveKey, m_SessionStart);
+        Log("essentials: [{}] {} = {} (ran active this session)", kEssentials, kLastActiveKey, m_SessionStart);
+    }
+
+    BeginUpdateChecksOnce();
+}
+
+void FreelancerMod::BeginUpdateChecksOnce() {
+    if (m_UpdateChecksBegun.exchange(true))
+        return;
+
+    // Contained: an updater failure must not stop the scene load.
+    Contained("updates", "the deferred start", [&] { BeginUpdateChecks(); });
+}
+
 void FreelancerMod::OnDrawMenu() {
     if (ImGui::Button(WindowTitle()) && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
         m_ShowWindow = !m_ShowWindow;
@@ -958,16 +1140,46 @@ void FreelancerMod::DrawModOffNote() {
                                  SettingsFile()));
 }
 
+void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
+    ImGui::PushID("fr-paused");
+    Callout(kNotableColor, [&](float p_Width) {
+        CalloutHeading(kNotableColor, ICON_MD_PAUSE_CIRCLE_OUTLINE, "Freelancer Randomizer is installed", p_Width);
+        WrappedText("It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
+                    "nothing. Freelancer Randomizer copies your Essentials settings and turns Freelancer Essentials "
+                    "off. You can uninstall Freelancer Essentials: delete FreelancerEssentials.dll from the game's "
+                    "Retail\\mods folder.",
+                    p_Width);
+    });
+    ImGui::PopID();
+    ImGui::Separator();
+
+    if (OverlayTab(ICON_MD_BUG_REPORT " Report a bug", m_Pane == OverlayPane::Report))
+        m_Pane = OverlayPane::Report;
+
+    ImGui::Separator();
+
+    if (m_Pane == OverlayPane::Report)
+        DrawReportTab(p_Snapshot);
+}
+
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
-    CheckUpdateNotice();
-    DrawUpdateNotice();
+    // A paused Freelancer Essentials draws no notice card; its window keeps the update box.
+    const bool s_Paused = m_Paused.load();
+
+    if (!s_Paused) {
+        CheckUpdateNotice();
+        DrawUpdateNotice();
+    }
 
     if (m_Edition)
         m_Edition->DrawNotices();
 
-    m_NpcLabels.Draw();
-    m_SuspectMarks.Draw();
-    m_PickupNotice.Draw();
+    // What the features left on screen stays hidden while they pass through (Essentials paused).
+    if (m_Active) {
+        m_NpcLabels.Draw();
+        m_SuspectMarks.Draw();
+        m_PickupNotice.Draw();
+    }
 
     if (!p_HasFocus || !m_ShowWindow)
         return;
@@ -986,56 +1198,62 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
         // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news.
         DrawUpdateSection();
 
-        // Touch-safe tabs (see OverlayTab).
-        if (m_Edition) {
-            if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
-                m_Pane = OverlayPane::Status;
-
-            ImGui::SameLine();
-        }
-
-        if (OverlayTab(ICON_MD_SETTINGS " Settings", m_Pane == OverlayPane::Settings))
-            m_Pane = OverlayPane::Settings;
-
-        ImGui::SameLine();
-
-        if (OverlayTab(ICON_MD_BUG_REPORT " Report a bug", m_Pane == OverlayPane::Report))
-            m_Pane = OverlayPane::Report;
-
-        ImGui::Separator();
-
-        if (m_Pane == OverlayPane::Report) {
-            DrawReportTab(s_Snapshot);
-        }
-        else if (m_Pane == OverlayPane::Status && m_Edition) {
-            DrawDisclaimer();
-
-            if (!s_Snapshot.enabled)
-                DrawModOffNote();
-            else
-                m_Edition->DrawStatusTab();
+        if (s_Paused) {
+            // Paused: the callout, and Report a bug (no Settings tab: its changes would do nothing).
+            DrawPausedPane(s_Snapshot);
         }
         else {
-            // The edition's notes; without a Status tab, the disclaimer (and the mod-off note, or the late-start
-            // problem the Status tab would show) head this one.
+            // Touch-safe tabs (see OverlayTab).
             if (m_Edition) {
-                m_Edition->DrawSettingsNotes();
+                if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
+                    m_Pane = OverlayPane::Status;
+
+                ImGui::SameLine();
             }
-            else {
+
+            if (OverlayTab(ICON_MD_SETTINGS " Settings", m_Pane == OverlayPane::Settings))
+                m_Pane = OverlayPane::Settings;
+
+            ImGui::SameLine();
+
+            if (OverlayTab(ICON_MD_BUG_REPORT " Report a bug", m_Pane == OverlayPane::Report))
+                m_Pane = OverlayPane::Report;
+
+            ImGui::Separator();
+
+            if (m_Pane == OverlayPane::Report) {
+                DrawReportTab(s_Snapshot);
+            }
+            else if (m_Pane == OverlayPane::Status && m_Edition) {
                 DrawDisclaimer();
 
-                if (!s_Snapshot.enabled) {
+                if (!s_Snapshot.enabled)
                     DrawModOffNote();
-                    ImGui::Separator();
-                }
-                else if (s_Snapshot.stageNotReached) {
-                    WrappedTextAvail(kStageNotReached);
-                    ImGui::Separator();
-                }
+                else
+                    m_Edition->DrawStatusTab();
             }
+            else {
+                // The edition's notes; without a Status tab, the disclaimer (and the mod-off note, or the late-start
+                // problem the Status tab would show) head this one.
+                if (m_Edition) {
+                    m_Edition->DrawSettingsNotes();
+                }
+                else {
+                    DrawDisclaimer();
 
-            // Every [settings] key, saved at once; used from the next scene load.
-            m_SettingsMenu.Draw(s_Snapshot.enabled);
+                    if (!s_Snapshot.enabled) {
+                        DrawModOffNote();
+                        ImGui::Separator();
+                    }
+                    else if (s_Snapshot.stageNotReached) {
+                        WrappedTextAvail(kStageNotReached);
+                        ImGui::Separator();
+                    }
+                }
+
+                // Every [settings] key, saved at once; used from the next scene load.
+                m_SettingsMenu.Draw(s_Snapshot.enabled);
+            }
         }
     }
 

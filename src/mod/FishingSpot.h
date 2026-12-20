@@ -53,6 +53,10 @@ public:
     // Game thread, at a scene clear: restores open weights, logs the summary.
     void OnSceneClear() noexcept;
 
+    // Game thread, Freelancer Essentials pausing or the mod unloading: an open steered roll's weights written back
+    // (Restore, under m_Mutex).
+    void RestoreNow(const char* p_Why) noexcept;
+
     // Game thread, every play-mode frame.
     void Tick(double p_Dt) noexcept;
 
