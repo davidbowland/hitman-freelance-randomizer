@@ -79,9 +79,9 @@ class ZEvergreenCampaignManager;
 class ZTemplateEntityBlueprintFactory;
 struct STemplateEntityBlueprint;
 
-class FreelancerRandomizer : public IPluginInterface {
+class FreelancerMod : public IPluginInterface {
 public:
-    ~FreelancerRandomizer() override;
+    ~FreelancerMod() override;
 
     void Init() override;
     void OnEngineInitialized() override;
@@ -173,43 +173,43 @@ private:
         fr::DialBands bands = fr::BandsFor(fr::RollConfig {}); // the rows' rating thresholds, for the legend
     };
 
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                           ZEvergreenCampaignManager* th);
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                           SSceneInitParameters& parameters);
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
                           ESceneLoadingStage stage);
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                           bool bFullyUnloadScene);
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
                           const ZObjectRef& data);
     // Defined in PinHooks.cpp; added by EnsureDetours when a feature needs input pins.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
                           const ZObjectRef& data);
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntityManager_ActivateEntity, ZEntityManager* th,
-                          ZEntityRef* entity, void* a3);
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* th, ZEntityRef* entity,
+                          void* a3);
     // Defined in GuardWeapons.cpp.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZActorInventoryHandler_StartItemStreamIn,
-                          ZActorInventoryHandler* th, TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
+                          TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
                           TEntityRef<ZItemRepositoryKeyEntity>& rWeaponKey,
                           TEntityRef<ZItemRepositoryKeyEntity>& rGrenadeKey);
     // Defined in RandomLoadout.cpp: records the create type of 47's packed gear, which the loadout's items use.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, ZCharacterSubcontrollerInventory::SCreateItem*,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
                           ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
                           ZRepositoryID& repId, const ZString& sOnlineInstanceId,
                           const TArray<ZRepositoryID>& instanceModifiersToApply,
                           ZCharacterSubcontrollerInventory::ECreateItemType createItemType);
     // Always added: hands the game's events to the features that watch them.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEventSent,
-                          ZAchievementManagerSimple* th, uint32_t eventIndex, const ZDynamicObject& event);
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent, ZAchievementManagerSimple* th,
+                          uint32_t eventIndex, const ZDynamicObject& event);
     // Defined in PinHooks.cpp: copies the blueprints Diana's briefing finder reads while a map variant's load is
     // armed (BriefingGraphs.h); the game drops them once the factory is built.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, ZTemplateEntityBlueprintFactory*,
                           ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory,
                           ZTemplateEntityBlueprintFactory* th, STemplateEntityBlueprint* pTemplateEntityBlueprint,
                           ZResourcePending& ResourcePending);
     // Defined in VariantPackage.cpp; added only when a full variants' package was installed.
-    DECLARE_PLUGIN_DETOUR(FreelancerRandomizer, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
                           IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
                           IPackageManager::EPartitionType type, int32_t patchLevel);
 
@@ -668,10 +668,10 @@ private:
     std::optional<uint64_t> m_ReportScanMarkers; // m_MissionMarkers when the tab last started a read of the logs
     fr::Debounce m_ReportDebounce {fr::kTapDebounceSeconds};
 
-    // Last, so they are joined (~FreelancerRandomizer stops them first) before the members they use are destroyed.
+    // Last, so they are joined (~FreelancerMod stops them first) before the members they use are destroyed.
     std::jthread m_ReportScanThread;
     std::jthread m_ReportThread;
     std::jthread m_UpdateThread;
 };
 
-DECLARE_ZHM_PLUGIN(FreelancerRandomizer)
+DECLARE_ZHM_PLUGIN(FreelancerMod)

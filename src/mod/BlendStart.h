@@ -181,7 +181,7 @@ public:
     }
 
     // Game thread, from the SetLoadingStage detour (after the map variants: their start fix comes first). p_Seed: the
-    // scene's seed (FreelancerRandomizer::m_SceneSeed); p_Variant: the map variant this load applied.
+    // scene's seed (FreelancerMod::m_SceneSeed); p_Variant: the map variant this load applied.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed, const AppliedVariant& p_Variant) noexcept;
 

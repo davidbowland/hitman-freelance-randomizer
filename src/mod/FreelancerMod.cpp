@@ -1,4 +1,4 @@
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 #include "EventText.h"
 
 #include "DialRows.h"
@@ -385,15 +385,15 @@ void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
 
 } // namespace
 
-FreelancerRandomizer::~FreelancerRandomizer() {
+FreelancerMod::~FreelancerMod() {
     // First: the bug report's and the updater's threads use the members below.
     StopBugReport();
     StopUpdates();
     load_fault::Uninstall();
 
     if (m_FrameUpdateRegistered) {
-        const ZMemberDelegate<FreelancerRandomizer, void(const SGameUpdateEvent&)> s_Delegate(
-            this, &FreelancerRandomizer::OnFrameUpdate);
+        const ZMemberDelegate<FreelancerMod, void(const SGameUpdateEvent&)> s_Delegate(
+            this, &FreelancerMod::OnFrameUpdate);
         Globals::GameLoopManager->UnregisterFrameUpdate(s_Delegate, 1, EUpdateMode::eUpdatePlayMode);
     }
 
@@ -430,7 +430,7 @@ FreelancerRandomizer::~FreelancerRandomizer() {
     }
 }
 
-void FreelancerRandomizer::Init() {
+void FreelancerMod::Init() {
     InitModLog("FreelancerRandomizer");
 
     m_SettingsMenu.SetWriter(
@@ -491,23 +491,23 @@ void FreelancerRandomizer::Init() {
 
         if (m_VariantPackage.Installed()) {
             Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->AddDetour(
-                this, &FreelancerRandomizer::IPackageManager_SPartitionInfo_SPartitionInfo);
+                this, &FreelancerMod::IPackageManager_SPartitionInfo_SPartitionInfo);
             Log("detour added (the full map variants' packages): IPackageManager_SPartitionInfo_SPartitionInfo");
         }
 
         Hooks::ZEvergreenCampaignManager_OnGenerate->AddDetour(
-            this, &FreelancerRandomizer::ZEvergreenCampaignManager_OnGenerate);
-        Hooks::ZEntitySceneContext_LoadScene->AddDetour(this, &FreelancerRandomizer::ZEntitySceneContext_LoadScene);
+            this, &FreelancerMod::ZEvergreenCampaignManager_OnGenerate);
+        Hooks::ZEntitySceneContext_LoadScene->AddDetour(this, &FreelancerMod::ZEntitySceneContext_LoadScene);
         Hooks::ZEntitySceneContext_SetLoadingStage->AddDetour(
-            this, &FreelancerRandomizer::ZEntitySceneContext_SetLoadingStage);
-        Hooks::ZEntitySceneContext_ClearScene->AddDetour(this, &FreelancerRandomizer::ZEntitySceneContext_ClearScene);
-        Hooks::SignalOutputPin->AddDetour(this, &FreelancerRandomizer::SignalOutputPin);
+            this, &FreelancerMod::ZEntitySceneContext_SetLoadingStage);
+        Hooks::ZEntitySceneContext_ClearScene->AddDetour(this, &FreelancerMod::ZEntitySceneContext_ClearScene);
+        Hooks::SignalOutputPin->AddDetour(this, &FreelancerMod::SignalOutputPin);
         Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->AddDetour(
-            this, &FreelancerRandomizer::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory);
+            this, &FreelancerMod::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory);
         Hooks::ZActorInventoryHandler_StartItemStreamIn->AddDetour(
-            this, &FreelancerRandomizer::ZActorInventoryHandler_StartItemStreamIn);
+            this, &FreelancerMod::ZActorInventoryHandler_StartItemStreamIn);
         Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
-            this, &FreelancerRandomizer::ZCharacterSubcontrollerInventory_CreateItem);
+            this, &FreelancerMod::ZCharacterSubcontrollerInventory_CreateItem);
 
         m_Loadout.LoadState();
         // The packs this player is entitled to (crates offer none he is not; the hand-out keeps such ids out).
@@ -529,7 +529,7 @@ void FreelancerRandomizer::Init() {
         // The crate spot lines (probe_roles) name the load's map variant.
         m_CrateGuns.SetVariantSource([this]() -> const AppliedVariant& { return m_Variants.Applied(); });
         Hooks::ZAchievementManagerSimple_OnEventSent->AddDetour(
-            this, &FreelancerRandomizer::ZAchievementManagerSimple_OnEventSent);
+            this, &FreelancerMod::ZAchievementManagerSimple_OnEventSent);
 
         EnsureDetours();
 
@@ -551,19 +551,18 @@ void FreelancerRandomizer::Init() {
     }
 }
 
-void FreelancerRandomizer::OnEngineInitialized() {
+void FreelancerMod::OnEngineInitialized() {
     if (!m_Config.enabled)
         return;
 
-    const ZMemberDelegate<FreelancerRandomizer, void(const SGameUpdateEvent&)> s_Delegate(
-        this, &FreelancerRandomizer::OnFrameUpdate);
+    const ZMemberDelegate<FreelancerMod, void(const SGameUpdateEvent&)> s_Delegate(this, &FreelancerMod::OnFrameUpdate);
     Globals::GameLoopManager->RegisterFrameUpdate(s_Delegate, 1, EUpdateMode::eUpdatePlayMode);
     m_FrameUpdateRegistered = true;
 }
 
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini.
 // Absent keys are written back with their defaults so the player can find them.
-void FreelancerRandomizer::LoadConfig() {
+void FreelancerMod::LoadConfig() {
     m_Config.checkForUpdates = LoadBool("check_for_updates", true);
     m_Config.autoUpdate = LoadBool("auto_update", false);
     m_Config.updateChannel = LoadUpdateChannel();
@@ -853,7 +852,7 @@ void FreelancerRandomizer::LoadConfig() {
         m_Config.probeHeroSpawn);
 }
 
-void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
+void FreelancerMod::ReloadConfigIfChanged(const char* p_When) {
     if (!m_SettingsMenu.TakeChanged())
         return;
 
@@ -874,7 +873,7 @@ void FreelancerRandomizer::ReloadConfigIfChanged(const char* p_When) {
     }
 }
 
-void FreelancerRandomizer::EnsureDetours() {
+void FreelancerMod::EnsureDetours() {
     // loot_amounts writes each money item's amount at its input pins and as it activates; the
     // prestige shuffle draws at Picker1's Pick input and counts its selectors'
     // picks; the fishing script steers at the fishing selector's Pick input.
@@ -890,14 +889,14 @@ void FreelancerRandomizer::EnsureDetours() {
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
     if (s_InputPin && !m_HookedInputPin) {
-        Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
+        Hooks::SignalInputPin->AddDetour(this, &FreelancerMod::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
             "arrange_meeting_fix / lockpick_grant / grant_* / variants: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &FreelancerRandomizer::ZEntityManager_ActivateEntity);
+        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &FreelancerMod::ZEntityManager_ActivateEntity);
         m_HookedActivate = true;
         Log("detour added for loot_amounts / crate_guns / supplier_steer / supplier_force_pick: "
             "ZEntityManager_ActivateEntity");
@@ -905,13 +904,13 @@ void FreelancerRandomizer::EnsureDetours() {
 
     // footsteps_investigate / backup_guard: the helper's input pins.
     if (m_Investigations.Wanted() && !m_HookedInputPin) {
-        Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
+        Hooks::SignalInputPin->AddDetour(this, &FreelancerMod::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for footsteps_investigate / backup_guard: SignalInputPin");
     }
 }
 
-std::map<std::string, std::string> FreelancerRandomizer::SettingsValues() {
+std::map<std::string, std::string> FreelancerMod::SettingsValues() {
     std::lock_guard s_Lock(m_SettingsMutex);
     std::map<std::string, std::string> s_Values;
 
@@ -924,12 +923,12 @@ std::map<std::string, std::string> FreelancerRandomizer::SettingsValues() {
     return s_Values;
 }
 
-void FreelancerRandomizer::PublishSettings() {
+void FreelancerMod::PublishSettings() {
     std::lock_guard s_Lock(m_SettingsMutex);
     m_SettingsMenu.Loaded(SettingsValues());
 }
 
-fr::UpdateChannel FreelancerRandomizer::LoadUpdateChannel() {
+fr::UpdateChannel FreelancerMod::LoadUpdateChannel() {
     if (!HasSetting(kSettings, "update_channel"))
         SetSetting(kSettings, "update_channel", std::string(fr::UpdateChannelName(fr::UpdateChannel::Stable)));
 
@@ -943,7 +942,7 @@ fr::UpdateChannel FreelancerRandomizer::LoadUpdateChannel() {
     return s_Parsed.value_or(fr::UpdateChannel::Stable);
 }
 
-void FreelancerRandomizer::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::string& p_Text) {
+void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::string& p_Text) {
     try {
         std::lock_guard s_Lock(m_SettingsMutex);
         SetSetting(kSettings, p_Info.key, p_Text);
@@ -963,7 +962,7 @@ void FreelancerRandomizer::WriteMenuSetting(const fr::SettingInfo& p_Info, const
     }
 }
 
-void FreelancerRandomizer::CheckTableDefault(std::string_view p_Key, std::string_view p_Default) {
+void FreelancerMod::CheckTableDefault(std::string_view p_Key, std::string_view p_Default) {
     const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
 
     if (s_Info && !fr::SameSettingValue(*s_Info, p_Default, s_Info->def))
@@ -971,37 +970,37 @@ void FreelancerRandomizer::CheckTableDefault(std::string_view p_Key, std::string
             p_Key, p_Default, s_Info->def);
 }
 
-void FreelancerRandomizer::SetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Value) {
+void FreelancerMod::SetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Value) {
     std::lock_guard s_Lock(m_SettingsMutex);
     IPluginInterface::SetSetting(p_Section, p_Name, p_Value);
 }
 
-void FreelancerRandomizer::SetSettingInt(const ZString& p_Section, const ZString& p_Name, int64 p_Value) {
+void FreelancerMod::SetSettingInt(const ZString& p_Section, const ZString& p_Name, int64 p_Value) {
     std::lock_guard s_Lock(m_SettingsMutex);
     IPluginInterface::SetSettingInt(p_Section, p_Name, p_Value);
 }
 
-void FreelancerRandomizer::SetSettingDouble(const ZString& p_Section, const ZString& p_Name, double p_Value) {
+void FreelancerMod::SetSettingDouble(const ZString& p_Section, const ZString& p_Name, double p_Value) {
     std::lock_guard s_Lock(m_SettingsMutex);
     IPluginInterface::SetSettingDouble(p_Section, p_Name, p_Value);
 }
 
-void FreelancerRandomizer::SetSettingBool(const ZString& p_Section, const ZString& p_Name, bool p_Value) {
+void FreelancerMod::SetSettingBool(const ZString& p_Section, const ZString& p_Name, bool p_Value) {
     std::lock_guard s_Lock(m_SettingsMutex);
     IPluginInterface::SetSettingBool(p_Section, p_Name, p_Value);
 }
 
-ZString FreelancerRandomizer::GetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Default) {
+ZString FreelancerMod::GetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Default) {
     std::lock_guard s_Lock(m_SettingsMutex);
     return IPluginInterface::GetSetting(p_Section, p_Name, p_Default);
 }
 
-bool FreelancerRandomizer::GetSettingBool(const ZString& p_Section, const ZString& p_Name, bool p_Default) {
+bool FreelancerMod::GetSettingBool(const ZString& p_Section, const ZString& p_Name, bool p_Default) {
     std::lock_guard s_Lock(m_SettingsMutex);
     return IPluginInterface::GetSettingBool(p_Section, p_Name, p_Default);
 }
 
-bool FreelancerRandomizer::HasSetting(const ZString& p_Section, const ZString& p_Name) {
+bool FreelancerMod::HasSetting(const ZString& p_Section, const ZString& p_Name) {
     std::lock_guard s_Lock(m_SettingsMutex);
     return IPluginInterface::HasSetting(p_Section, p_Name);
 }
@@ -1009,7 +1008,7 @@ bool FreelancerRandomizer::HasSetting(const ZString& p_Section, const ZString& p
 // One kind's loot_amount_<kind>_min / _max into m_Config.lootBounds: rounded
 // to the amount step, clamped to the settable range and swapped when
 // min > max (logged).
-void FreelancerRandomizer::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
+void FreelancerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
     const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
     m_Config.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
@@ -1033,7 +1032,7 @@ void FreelancerRandomizer::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, i
 }
 
 // client_reqs (the client requirements shuffle) and its settings.
-void FreelancerRandomizer::LoadClientReqsConfig() {
+void FreelancerMod::LoadClientReqsConfig() {
     m_Config.clientReqs = LoadBool("client_reqs", true);
 
     if (!HasSetting(kSettings, "client_reqs_exclude"))
@@ -1078,7 +1077,7 @@ void FreelancerRandomizer::LoadClientReqsConfig() {
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
-void FreelancerRandomizer::LoadWeaponRarityConfig() {
+void FreelancerMod::LoadWeaponRarityConfig() {
     m_Config.weaponRarity = LoadBool("weapon_rarity", true);
     const double s_Min = LoadPercent("weapon_rarity_keep_min", fr::kDefaultWeaponRarityKeepMin);
     const double s_Max = LoadPercent("weapon_rarity_keep_max", fr::kDefaultWeaponRarityKeepMax);
@@ -1111,7 +1110,7 @@ void FreelancerRandomizer::LoadWeaponRarityConfig() {
 // The holsterable mace (concealable_mace, independent of weapon_rarity) is
 // written first, so the rarity shuffle and the random loadout plan that
 // follow read its ItemSize.
-void FreelancerRandomizer::ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When) {
+void FreelancerMod::ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When) {
     if (m_Config.concealableMace)
         m_Mace.Apply(p_When);
     else
@@ -1120,13 +1119,13 @@ void FreelancerRandomizer::ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, 
     m_WeaponRarity.Apply(p_RaritySeed, p_When);
 }
 
-void FreelancerRandomizer::RestoreWeaponRepo(const char* p_When) {
+void FreelancerMod::RestoreWeaponRepo(const char* p_When) {
     m_Mace.Restore(p_When);
     m_WeaponRarity.Restore(p_When);
 }
 
 // random_loadout (the random loadout) and its settings.
-void FreelancerRandomizer::LoadRandomLoadoutConfig() {
+void FreelancerMod::LoadRandomLoadoutConfig() {
     m_Config.randomLoadout = LoadBool("random_loadout", true);
     // Not in the Settings tab: a troubleshooting value set by hand in the ini.
     double s_DelaySeconds = ReadIniOnlyDouble("random_loadout_delay", 1.0);
@@ -1183,7 +1182,7 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
 }
 
 // safehouse_coin (the bird's nest coin always spawns).
-void FreelancerRandomizer::LoadSafehouseCoinConfig() {
+void FreelancerMod::LoadSafehouseCoinConfig() {
     m_Config.safehouseCoin = LoadBool("safehouse_coin", true);
     m_Coin.Configure(m_Config.safehouseCoin);
     Log("config: safehouse_coin {}", m_Config.safehouseCoin);
@@ -1191,7 +1190,7 @@ void FreelancerRandomizer::LoadSafehouseCoinConfig() {
 
 // fishing_script (each safehouse visit's first three catches: fish, fishing
 // line, pirate saber).
-void FreelancerRandomizer::LoadFishingConfig() {
+void FreelancerMod::LoadFishingConfig() {
     m_Config.fishingScript = LoadBool("fishing_script", true);
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
@@ -1200,7 +1199,7 @@ void FreelancerRandomizer::LoadFishingConfig() {
 // footsteps_investigate (a heard footstep may draw a real investigation, with
 // footsteps_investigate_chance per hearing) and backup_guard (backup_guard_chance per backup);
 // InvestigationFeatures.h.
-void FreelancerRandomizer::LoadInvestigationsConfig() {
+void FreelancerMod::LoadInvestigationsConfig() {
     m_Config.footstepsInvestigate = LoadBool("footsteps_investigate", true);
     const int32_t s_Chance = static_cast<int32_t>(std::lround(fr::FractionToPercent(
         LoadPercent("footsteps_investigate_chance", fr::kDefaultFootstepInvestigateChance / 100.0))));
@@ -1242,7 +1241,7 @@ void FreelancerRandomizer::LoadInvestigationsConfig() {
 
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
 // and its persisted pick state ([campaign] prestige_shuffle).
-void FreelancerRandomizer::LoadPrestigeShuffleConfig() {
+void FreelancerMod::LoadPrestigeShuffleConfig() {
     m_Config.prestigeShuffle = LoadBool("prestige_shuffle", true);
 
     if (!HasSetting(kSettings, "prestige_exclude"))
@@ -1360,7 +1359,7 @@ void FreelancerRandomizer::LoadPrestigeShuffleConfig() {
 }
 
 // door_locks (the door lock shuffle) and its settings.
-void FreelancerRandomizer::LoadDoorLocksConfig() {
+void FreelancerMod::LoadDoorLocksConfig() {
     m_Config.doorLocks = LoadBool("door_locks", true);
     m_Config.doorLocksShareMin = LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
     m_Config.doorLocksShareMax = LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
@@ -1403,7 +1402,7 @@ void FreelancerRandomizer::LoadDoorLocksConfig() {
         m_Config.lockpickNails, m_Config.lockpickSlowPicks);
 }
 
-std::optional<int32_t> FreelancerRandomizer::SafehouseSeed() {
+std::optional<int32_t> FreelancerMod::SafehouseSeed() {
     const fr::SeedResolution s_Seed =
         m_IsMission && m_SceneSeed ? *m_SceneSeed : fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed());
 
@@ -1414,7 +1413,7 @@ std::optional<int32_t> FreelancerRandomizer::SafehouseSeed() {
 }
 
 // payouts (random per-objective scale) and its settings.
-void FreelancerRandomizer::LoadPayoutConfig() {
+void FreelancerMod::LoadPayoutConfig() {
     m_Config.payouts = LoadBool("payouts", true);
     const fr::PayoutScaleConfig s_Defaults = fr::Config {}.payoutScale;
     const fr::PayoutScaleConfig s_Loaded {
@@ -1487,7 +1486,7 @@ void FreelancerRandomizer::LoadPayoutConfig() {
     }
 }
 
-bool FreelancerRandomizer::LoadBool(std::string_view p_Key, bool p_Default) {
+bool FreelancerMod::LoadBool(std::string_view p_Key, bool p_Default) {
     CheckTableDefault(p_Key, p_Default ? "true" : "false");
 
     if (!HasSetting(kSettings, p_Key)) {
@@ -1509,7 +1508,7 @@ bool FreelancerRandomizer::LoadBool(std::string_view p_Key, bool p_Default) {
 }
 
 // Footsteps (Footsteps.h) and sensor dials (SensorDials.h); both apply only with dials.
-void FreelancerRandomizer::LoadSensesConfig() {
+void FreelancerMod::LoadSensesConfig() {
     const fr::FootstepConfig s_Defaults = fr::DefaultFootstepConfig();
     fr::FootstepConfig s_Steps = s_Defaults;
     s_Steps.on = LoadBool("footsteps", s_Defaults.on);
@@ -1581,7 +1580,7 @@ void FreelancerRandomizer::LoadSensesConfig() {
     Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
 }
 
-double FreelancerRandomizer::LoadDouble(std::string_view p_Key, double p_Default) {
+double FreelancerMod::LoadDouble(std::string_view p_Key, double p_Default) {
     CheckTableDefault(p_Key, fr::FormatSettingNumber(p_Default));
 
     if (!HasSetting(kSettings, p_Key)) {
@@ -1592,11 +1591,11 @@ double FreelancerRandomizer::LoadDouble(std::string_view p_Key, double p_Default
     return SettingDouble(p_Key, p_Default);
 }
 
-double FreelancerRandomizer::ReadIniOnlyDouble(std::string_view p_Key, double p_Default) {
+double FreelancerMod::ReadIniOnlyDouble(std::string_view p_Key, double p_Default) {
     return HasSetting(kSettings, p_Key) ? SettingDouble(p_Key, p_Default) : p_Default;
 }
 
-double FreelancerRandomizer::SettingDouble(std::string_view p_Key, double p_Default) {
+double FreelancerMod::SettingDouble(std::string_view p_Key, double p_Default) {
     // Read as the settings window reads it; NaN and infinities are rejected so callers never see them.
     const ZString s_Raw = GetSetting(kSettings, p_Key, "");
     const std::optional<double> s_Value = fr::ParseSettingNumber(s_Raw.ToStringView());
@@ -1609,11 +1608,11 @@ double FreelancerRandomizer::SettingDouble(std::string_view p_Key, double p_Defa
     return *s_Value;
 }
 
-double FreelancerRandomizer::LoadPercent(std::string_view p_Key, double p_DefaultFraction) {
+double FreelancerMod::LoadPercent(std::string_view p_Key, double p_DefaultFraction) {
     return fr::PercentToFraction(LoadDouble(p_Key, fr::FractionToPercent(p_DefaultFraction)));
 }
 
-int32_t FreelancerRandomizer::LoadInt(std::string_view p_Key, int32_t p_Default) {
+int32_t FreelancerMod::LoadInt(std::string_view p_Key, int32_t p_Default) {
     CheckTableDefault(p_Key, fmt::format("{}", p_Default));
 
     if (!HasSetting(kSettings, p_Key)) {
@@ -1635,7 +1634,7 @@ int32_t FreelancerRandomizer::LoadInt(std::string_view p_Key, int32_t p_Default)
 
 // The persisted seed only when the key exists and holds a 32-bit integer
 // (never the SDK's default value standing in for a missing or bad entry).
-std::optional<int32_t> FreelancerRandomizer::ReadPersistedSeed() {
+std::optional<int32_t> FreelancerMod::ReadPersistedSeed() {
     if (!HasSetting(kCampaign, "seed"))
         return std::nullopt;
 
@@ -1656,7 +1655,7 @@ std::optional<int32_t> FreelancerRandomizer::ReadPersistedSeed() {
 // seed its missions run with, once one was seen. An ini of an earlier build
 // starts from the persisted campaign seed (written back) and binds the live
 // seed at the next mission.
-void FreelancerRandomizer::LoadRaritySeed() {
+void FreelancerMod::LoadRaritySeed() {
     const auto s_Read = [this](std::string_view p_Key) {
         return HasSetting(kCampaign, p_Key) ? std::string(GetSetting(kCampaign, p_Key, "").ToStringView())
                                             : std::string();
@@ -1679,13 +1678,13 @@ void FreelancerRandomizer::LoadRaritySeed() {
           OptionalText(m_Rarity.seed), m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : "not seen yet");
 }
 
-void FreelancerRandomizer::SetRarityCampaign(const fr::RarityCampaign& p_Campaign) {
+void FreelancerMod::SetRarityCampaign(const fr::RarityCampaign& p_Campaign) {
     m_Rarity = p_Campaign;
     SetSetting(kCampaign, "rarity_seed", m_Rarity.seed ? fmt::format("{}", *m_Rarity.seed) : std::string());
     SetSetting(kCampaign, "rarity_live", m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : std::string());
 }
 
-void FreelancerRandomizer::LoadPayoutCampaign() {
+void FreelancerMod::LoadPayoutCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
         return HasSetting(kCampaign, p_Key) ? std::string(GetSetting(kCampaign, p_Key, "").ToStringView())
                                             : std::string();
@@ -1697,7 +1696,7 @@ void FreelancerRandomizer::LoadPayoutCampaign() {
           OptionalText(m_PayoutCampaign.seed), OptionalText(m_PayoutCampaign.live));
 }
 
-void FreelancerRandomizer::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When) {
+void FreelancerMod::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When) {
     if (p_Campaign == m_PayoutCampaign)
         return;
 
@@ -1709,7 +1708,7 @@ void FreelancerRandomizer::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaig
     SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
 }
 
-bool FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
+bool FreelancerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     // The safehouse's live seed entity (CPD_RandomSeed) holds the picked
     // campaign's own seed at the pick, which its missions run with; the
     // generated seed (p_Seed) is not it.
@@ -1799,7 +1798,7 @@ bool FreelancerRandomizer::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 // An ini of an earlier build has no started_seed: the campaign counts as
 // started when its own seed was bound to its rarities. The key is written
 // either way, so that rule runs once.
-void FreelancerRandomizer::LoadHeldCampaign() {
+void FreelancerMod::LoadHeldCampaign() {
     if (HasSetting(kCampaign, "started_seed")) {
         m_StartedSeed = fr::InitialRaritySeed(GetSetting(kCampaign, "started_seed", "").ToStringView(), std::nullopt);
     }
@@ -1820,7 +1819,7 @@ void FreelancerRandomizer::LoadHeldCampaign() {
           m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string("none"));
 }
 
-void FreelancerRandomizer::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held) {
+void FreelancerMod::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held) {
     if (p_Held == m_Held)
         return;
 
@@ -1828,7 +1827,7 @@ void FreelancerRandomizer::SetHeldCampaign(const std::optional<fr::HeldCampaign>
     SetSetting(kCampaign, "held", m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string());
 }
 
-fr::CampaignState FreelancerRandomizer::FollowedCampaign() {
+fr::CampaignState FreelancerMod::FollowedCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
         return HasSetting(kCampaign, p_Key) ? std::string(Trim(GetSetting(kCampaign, p_Key, "").ToStringView()))
                                             : std::string();
@@ -1836,7 +1835,7 @@ fr::CampaignState FreelancerRandomizer::FollowedCampaign() {
     return {ReadPersistedSeed(), m_Rarity, m_PayoutCampaign, s_Read("client_reqs_checked"), s_Read("prestige_shuffle")};
 }
 
-bool FreelancerRandomizer::ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When) {
+bool FreelancerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When) {
     if (!m_Held)
         return false;
 
@@ -1877,7 +1876,7 @@ bool FreelancerRandomizer::ContinueHeldCampaign(std::optional<int32_t> p_Live, c
     return true;
 }
 
-void FreelancerRandomizer::OnCampaignStarted(int32_t p_Live) {
+void FreelancerMod::OnCampaignStarted(int32_t p_Live) {
     if (m_StartedSeed != p_Live) {
         m_StartedSeed = p_Live;
         SetSettingInt(kCampaign, "started_seed", p_Live);
@@ -1887,7 +1886,7 @@ void FreelancerRandomizer::OnCampaignStarted(int32_t p_Live) {
     SetHeldCampaign(std::nullopt);
 }
 
-void FreelancerRandomizer::TickHeldCheck(double p_Dt) noexcept {
+void FreelancerMod::TickHeldCheck(double p_Dt) noexcept {
     if (!m_HeldCheck.armed)
         return;
 
@@ -1921,7 +1920,7 @@ void FreelancerRandomizer::TickHeldCheck(double p_Dt) noexcept {
         m_HeldCheck = {};
 }
 
-void FreelancerRandomizer::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
+void FreelancerMod::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
     if (ReadPersistedSeed() != p_Seed) {
         PersistSeed(p_Seed);
         LogTo(fr::LogTopic::Missions, "persisted campaign seed {}", p_Seed);
@@ -1954,7 +1953,7 @@ void FreelancerRandomizer::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32
     m_Prestige.RekeyCampaign(s_Generated, p_Seed);
 }
 
-void FreelancerRandomizer::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When) {
+void FreelancerMod::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When) {
     const fr::RarityDecision s_Decision = fr::RarityOnMission(m_Rarity, p_Seed, p_Live);
 
     switch (s_Decision.step) {
@@ -1980,7 +1979,7 @@ void FreelancerRandomizer::OnRarityMission(int32_t p_Seed, bool p_Live, const ch
 // A generated campaign whose picks were not seen yet ([campaign]
 // client_reqs_pending) is watched again in this session while it is still the
 // persisted campaign.
-void FreelancerRandomizer::ResumeClientReqs() {
+void FreelancerMod::ResumeClientReqs() {
     LoadRaritySeed();
     LoadPayoutCampaign();
     LoadHeldCampaign();
@@ -2040,7 +2039,7 @@ void FreelancerRandomizer::ResumeClientReqs() {
 }
 
 // 0 means "unknown" and is never stored.
-void FreelancerRandomizer::PersistSeed(int32_t p_Seed) {
+void FreelancerMod::PersistSeed(int32_t p_Seed) {
     if (p_Seed == 0) {
         LogTo(fr::LogTopic::Missions, "seed 0 means unknown; not persisted");
         return;
@@ -2051,7 +2050,7 @@ void FreelancerRandomizer::PersistSeed(int32_t p_Seed) {
 
 // What the mod saw of the payout table's prestige entries, written by it in
 // [merces]. Bad entries are logged and skipped.
-fr::PrestigeMemory FreelancerRandomizer::ReadPrestigeMemory() {
+fr::PrestigeMemory FreelancerMod::ReadPrestigeMemory() {
     fr::PrestigeMemory s_Memory;
 
     if (HasSetting(kMerces, "prestige_bonus")) {
@@ -2092,13 +2091,13 @@ fr::PrestigeMemory FreelancerRandomizer::ReadPrestigeMemory() {
     return s_Memory;
 }
 
-void FreelancerRandomizer::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
+void FreelancerMod::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
     SetSetting(kMerces, "prestige_bonus", p_Memory.bonus ? fmt::format("{}", *p_Memory.bonus) : std::string());
     SetSetting(kMerces, "prestige_ids", fr::FormatIdList(p_Memory.prestige));
     SetSetting(kMerces, "normal_ids", fr::FormatIdList(p_Memory.normal));
 }
 
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                      ZEvergreenCampaignManager* th) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     try {
@@ -2153,7 +2152,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZEvergreenCampaignManager*, ZEvergree
     return HookResult<ZEvergreenCampaignManager*>(HookAction::Continue());
 }
 
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                      SSceneInitParameters& parameters) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     m_SafehousePlaying.store(false);
@@ -2292,7 +2291,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, ZEntitySceneContext_LoadScene, 
     return HookResult<bool>(HookAction::Continue());
 }
 
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
                      ESceneLoadingStage stage) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     try {
@@ -2515,7 +2514,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_SetLoadingS
     return HookResult<void>(HookAction::Continue());
 }
 
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     m_SafehousePlaying.store(false);
@@ -2631,8 +2630,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntitySceneContext_ClearScene,
 }
 
 // Always added: hands the game's events to the features that watch them.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEventSent,
-                     ZAchievementManagerSimple* /*th*/, uint32_t eventIndex, const ZDynamicObject& event) {
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent, ZAchievementManagerSimple* /*th*/,
+                     uint32_t eventIndex, const ZDynamicObject& event) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     // The event's JSON is serialized once, the first time a listener reads it, and shared (none reading it: never).
     const EventText s_Event(event);
@@ -2680,7 +2679,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
 // What this mission did to a parameter, for the effective-value lines: every
 // pro.repo entry written (with its original), the entity values seen at scene
 // start, and any fallback entity writes.
-std::string FreelancerRandomizer::WrittenText(int32_t p_Param) const {
+std::string FreelancerMod::WrittenText(int32_t p_Param) const {
     std::string s_Repo;
 
     for (const auto& s_Write : m_RepoWrites) {
@@ -2710,7 +2709,7 @@ std::string FreelancerRandomizer::WrittenText(int32_t p_Param) const {
     return s_Text;
 }
 
-void FreelancerRandomizer::ResetMapState() {
+void FreelancerMod::ResetMapState() {
     m_Effective.Reset();
     m_SceneStartedHandled = false;
     m_Applied.clear();
@@ -2738,7 +2737,7 @@ void FreelancerRandomizer::ResetMapState() {
     });
 }
 
-void FreelancerRandomizer::OnSceneStarted(ZEntitySceneContext* p_Context) {
+void FreelancerMod::OnSceneStarted(ZEntitySceneContext* p_Context) {
     if (m_SceneStartedHandled) {
         LogTo(fr::LogTopic::Missions,
               "scene start seen again for the same load; ignored so values are not rolled twice");
@@ -2874,7 +2873,7 @@ void FreelancerRandomizer::OnSceneStarted(ZEntitySceneContext* p_Context) {
 
 // The fallback's entity writes: each found entity of a parameter the mode
 // changes gets the mode's multiplier on its own base.
-void FreelancerRandomizer::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>& p_Found, int32_t p_Seed) {
+void FreelancerMod::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>& p_Found, int32_t p_Seed) {
     size_t s_Unreadable = 0;
 
     for (const auto& s_Param : p_Found) {
@@ -2899,8 +2898,7 @@ void FreelancerRandomizer::ApplyEntities(fr::Mode p_Mode, const std::vector<Foun
 // one full walk per mission scene and session, otherwise the remembered bricks
 // when any is loaded (falling back to every loaded brick when that finds too
 // little). Remembers where parameters were found.
-WalkStats FreelancerRandomizer::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
-                                          std::vector<FoundParam>& p_Found) {
+WalkStats FreelancerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found) {
     std::vector<uint64_t> s_Loaded;
     s_Loaded.reserve(p_Bricks.size());
 
@@ -2967,8 +2965,8 @@ WalkStats FreelancerRandomizer::WalkScene(const TArray<SBrickAllocationInfo>& p_
     return s_Stats;
 }
 
-WalkStats FreelancerRandomizer::TimedWalk(const TArray<SBrickAllocationInfo>& p_Bricks,
-                                          std::vector<FoundParam>& p_Found, const std::vector<uint64_t>* p_OnlyBricks) {
+WalkStats FreelancerMod::TimedWalk(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found,
+                                   const std::vector<uint64_t>* p_OnlyBricks) {
     const fr::WalkKind s_Kind = p_OnlyBricks ? fr::WalkKind::Remembered : fr::WalkKind::Full;
     // A full walk of a large mission passes 2,000,000 entities.
     const size_t s_Cap = p_OnlyBricks ? kWalkEntityCap : kWideWalkEntityCap;
@@ -3009,8 +3007,7 @@ WalkStats FreelancerRandomizer::TimedWalk(const TArray<SBrickAllocationInfo>& p_
 
 // p_Live is the live seed entity's value, or empty with p_LiveNote saying why
 // it was not read (before the scene loads, the seed entity does not exist).
-fr::SeedResolution FreelancerRandomizer::ResolveSceneSeed(const std::optional<int32_t>& p_Live,
-                                                          const char* p_LiveNote) {
+fr::SeedResolution FreelancerMod::ResolveSceneSeed(const std::optional<int32_t>& p_Live, const char* p_LiveNote) {
     const auto s_Persisted = ReadPersistedSeed();
 
     // Every seed source side by side, before anything is persisted.
@@ -3050,7 +3047,7 @@ fr::SeedResolution FreelancerRandomizer::ResolveSceneSeed(const std::optional<in
 // from a non-live seed used at scene start (persisted, generated or the
 // fallback 0) is persisted for the next mission; when the live seed itself was
 // used at scene start, a difference is only logged.
-void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, const char* p_Label) {
+void FreelancerMod::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, const char* p_Label) {
     const auto s_Live = ReadLiveSeed(p_Bricks);
     LogTo(fr::LogTopic::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
 
@@ -3100,7 +3097,7 @@ void FreelancerRandomizer::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_B
 // The value to roll from: the entity's current value, or its original base
 // when it still holds what this mod wrote and has not restored (a missed
 // restore, or a re-apply at scene start).
-float FreelancerRandomizer::BaseOf(const FoundParam& p_Found) {
+float FreelancerMod::BaseOf(const FoundParam& p_Found) {
     const fr::PatchKey s_Key {reinterpret_cast<uintptr_t>(p_Found.entity.GetEntity()), 0};
 
     if (!m_EntityPatches.WouldRestoreBase(s_Key, *p_Found.param, *p_Found.value))
@@ -3112,7 +3109,7 @@ float FreelancerRandomizer::BaseOf(const FoundParam& p_Found) {
     return s_Base;
 }
 
-void FreelancerRandomizer::Write(const FoundParam& p_Found, float p_Base, double p_Multiplier, float p_Value) {
+void FreelancerMod::Write(const FoundParam& p_Found, float p_Base, double p_Multiplier, float p_Value) {
     ZEntityRef s_Entity = p_Found.entity; // SetProperty is not const
     const bool s_Ok = s_Entity.SetProperty("m_fValue", ZObjectRef::From<float>(p_Value));
     const char* s_Status = s_Ok ? "written" : "write failed";
@@ -3128,7 +3125,7 @@ void FreelancerRandomizer::Write(const FoundParam& p_Found, float p_Base, double
         {p_Found.entity, *p_Found.param, p_Base, p_Multiplier, p_Value, s_Ok, s_Status, false, p_Found.repoId});
 }
 
-void FreelancerRandomizer::ReadBack(const char* p_Label) {
+void FreelancerMod::ReadBack(const char* p_Label) {
     size_t s_Held = 0;
     size_t s_Reset = 0;
     size_t s_Unreadable = 0;
@@ -3226,7 +3223,7 @@ void FreelancerRandomizer::ReadBack(const char* p_Label) {
     });
 }
 
-std::vector<fr::DialEntry> FreelancerRandomizer::DialEntries() const {
+std::vector<fr::DialEntry> FreelancerMod::DialEntries() const {
     std::vector<fr::DialEntry> s_Entries;
     s_Entries.reserve(m_RepoWrites.size() + m_Applied.size());
 
@@ -3255,7 +3252,7 @@ std::vector<fr::DialEntry> FreelancerRandomizer::DialEntries() const {
     return s_Entries;
 }
 
-void FreelancerRandomizer::PublishRows() {
+void FreelancerMod::PublishRows() {
     const std::vector<fr::DialEntry> s_Entries = DialEntries();
     auto s_Rows = std::make_shared<std::vector<OverlayRow>>();
 
@@ -3344,12 +3341,12 @@ void FreelancerRandomizer::PublishRows() {
     });
 }
 
-void FreelancerRandomizer::PublishSensors() {
+void FreelancerMod::PublishSensors() {
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.sensorSummary = m_Sensors.Summary(); });
     PublishRows();
 }
 
-void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
+void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
     try {
         m_Merces.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Variants.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
@@ -3421,7 +3418,7 @@ void FreelancerRandomizer::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) 
 // The Status tab's Random values section: the AI values this mission rolled. "Biggest first" (on
 // by default) lists the wildest first; off, by effect from much harder to much easier. Either way
 // ties go by name. Rows with no effect are not shown (PublishRows logs them).
-void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
+void FreelancerMod::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
     StatusHeading("Random values");
 
     if (!p_Snapshot.rows || p_Snapshot.rows->empty()) {
@@ -3562,7 +3559,7 @@ void FreelancerRandomizer::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
     }
 }
 
-void FreelancerRandomizer::OnDrawMenu() {
+void FreelancerMod::OnDrawMenu() {
     if (ImGui::Button(ICON_MD_CASINO " Freelancer Randomizer") && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
         m_ShowWindow = !m_ShowWindow;
 }
@@ -3573,7 +3570,7 @@ void FreelancerRandomizer::OnDrawMenu() {
 // time. Drawn as a title-only notice card (DrawNoticeCard: a warning triangle and the text in amber) where the
 // updater's card goes, on the right of the screen: that card shows only on a safehouse visit and backup comes only
 // in missions, so the two never show together.
-void FreelancerRandomizer::DrawBackupNotice() {
+void FreelancerMod::DrawBackupNotice() {
     const uint32_t s_Serial = m_Investigations.NoticeSerial();
     const double s_Now = ImGui::GetTime();
 
@@ -3593,7 +3590,7 @@ void FreelancerRandomizer::DrawBackupNotice() {
     DrawNoticeCard(ImGui::ColorConvertFloat4ToU32(kNotableColor), ICON_MD_WARNING, m_BackupNoticeText);
 }
 
-void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
+void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     CheckUpdateNotice();
     DrawUpdateNotice();
     DrawBackupNotice();
@@ -3766,4 +3763,4 @@ void FreelancerRandomizer::OnDrawUI(bool p_HasFocus) {
     m_Window.End();
 }
 
-DEFINE_ZHM_PLUGIN(FreelancerRandomizer)
+DEFINE_ZHM_PLUGIN(FreelancerMod)

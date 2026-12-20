@@ -9,7 +9,7 @@
 #include "EntitlementStore.h"
 #include "EntityReads.h" // ItemOut, SafeItem
 #include "EntityWalk.h"
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
 #include "LogTopics.h"
@@ -5917,7 +5917,7 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // Every CreateItem in a mission, logged and passed on unchanged; the type the
 // game uses for 47's packed items is learned (m_PackedCreateType) for the
 // delivery's own calls.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZCharacterSubcontrollerInventory::SCreateItem*,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
                      ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
                      ZRepositoryID& repId, const ZString& sOnlineInstanceId,
                      const TArray<ZRepositoryID>& /*instanceModifiersToApply*/,

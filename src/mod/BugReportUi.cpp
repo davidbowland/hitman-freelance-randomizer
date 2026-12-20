@@ -1,6 +1,6 @@
 // The Report a bug tab: a description, the "When it happened" range, what goes in the file, the Create button and
 // its result box (BugReportGlue.cpp does the work; BugReport.h has the text and the state).
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "ModLog.h"
 #include "OverlayCallout.h"
@@ -94,11 +94,11 @@ void PathText(const std::string& p_Path, float p_Width) {
 
 } // namespace
 
-void FreelancerRandomizer::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
+void FreelancerMod::DrawReportTab(const OverlaySnapshot& p_Snapshot) {
     Contained("bug report", "drawing the tab", [&] { DrawReportBody(p_Snapshot); });
 }
 
-void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
+void FreelancerMod::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     const double s_Now = ImGui::GetTime();
 
     // The logs are read the first time the tab opens and again when a mission marker was written since (a mission
@@ -191,7 +191,7 @@ void FreelancerRandomizer::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     DrawReportResult(s_State, s_FormUrl, p_Snapshot);
 }
 
-void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
+void FreelancerMod::DrawReportRanges(bool p_Busy) {
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     // Where a radio's label starts: its reason line goes under the label.
     const float s_LabelIndent = ImGui::GetFrameHeight() + s_Style.ItemInnerSpacing.x;
@@ -228,8 +228,8 @@ void FreelancerRandomizer::DrawReportRanges(bool p_Busy) {
 }
 
 // Under the Create button until the next Create, through closing the tab or the overlay.
-void FreelancerRandomizer::DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
-                                            const OverlaySnapshot& p_Snapshot) {
+void FreelancerMod::DrawReportResult(const fr::BundleState& p_State, const std::string& p_FormUrl,
+                                     const OverlaySnapshot& p_Snapshot) {
     if (p_State.kind == fr::BundleKind::Created) {
         const IdScope s_Id("fr-report-created");
         Callout(kGoodColor, [&](float p_Width) {

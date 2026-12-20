@@ -1,6 +1,6 @@
 // The updater's drawing: the notice card on the first safehouse visit, and the update box at the top of the mod's
 // window (UpdateGlue.cpp does the work).
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
@@ -27,7 +27,7 @@ std::string Megabytes(uint64_t p_Bytes) {
 
 // The notice for the first safehouse visit of the session, picked once the updater has settled. A check still
 // running when the player leaves the safehouse waits for the next visit.
-void FreelancerRandomizer::CheckUpdateNotice() {
+void FreelancerMod::CheckUpdateNotice() {
     if (m_UpdateNoticePicked || !m_SafehousePlaying.load())
         return;
 
@@ -58,7 +58,7 @@ void FreelancerRandomizer::CheckUpdateNotice() {
     Log("updates: safehouse notice: {} ({})", kNames[static_cast<size_t>(*s_Notice)], m_UpdateNoticeVersion);
 }
 
-void FreelancerRandomizer::DrawUpdateNotice() {
+void FreelancerMod::DrawUpdateNotice() {
     if (!m_UpdateNotice.Visible(ImGui::GetTime()))
         return;
 
@@ -91,7 +91,7 @@ void FreelancerRandomizer::DrawUpdateNotice() {
 
 // The box at the top of the window, above the tabs, while there is an update to offer, under way, done or failed,
 // or this is the first session on a new version. Nothing otherwise.
-void FreelancerRandomizer::DrawUpdateSection() {
+void FreelancerMod::DrawUpdateSection() {
     const UpdateShared s_Update = ReadUpdate();
     const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated);
 

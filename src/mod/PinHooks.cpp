@@ -1,7 +1,7 @@
 // The pin, blueprint factory and activation detours: each hands the call to
 // the features that watch it (each checks its own switch first).
 
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "BriefingGraphs.h"
 #include "CampaignReset.h"
@@ -58,8 +58,7 @@ void LogCampaignReset(const ZEntityRef& p_Entity, uint32_t p_PinId) {
 
 // Hot path: every output pin signal in the game. With nothing armed, a few
 // relaxed loads, with nothing allocated.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
-                     const ZObjectRef& data) {
+DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId, const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
@@ -139,7 +138,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalOutputPin, ZEntityRef ent
 // Every template blueprint factory the game builds: while a map variant's load
 // is armed, the blueprints that may hold Diana's briefing are copied (the game
 // drops the blueprint once the factory is built). Otherwise one relaxed load.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, ZTemplateEntityBlueprintFactory*,
                      ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory,
                      ZTemplateEntityBlueprintFactory* th, STemplateEntityBlueprint* pTemplateEntityBlueprint,
                      ZResourcePending& /*ResourcePending*/
@@ -152,8 +151,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, ZTemplateEntityBlueprintFactory*,
 
 // Added by EnsureDetours when a feature needs input pins. Hot: one relaxed
 // load each when none is armed; when armed, a pointer lookup per pin.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
-                     const ZObjectRef& data) {
+DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId, const ZObjectRef& data) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
@@ -186,8 +184,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, bool, SignalInputPin, ZEntityRef enti
 // activates the entity: money items get their amount written (loot amounts)
 // first; crate guns and the supplier walk hand offers spawned under options
 // to their steering.
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/,
-                     ZEntityRef* entity, void* /*a3*/) {
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/, ZEntityRef* entity,
+                     void* /*a3*/) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     if (m_MoneyItems.Armed())
         m_MoneyItems.OnActivateEntity(entity);
@@ -201,7 +199,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZEntityManager_ActivateEntity, 
     return HookResult<void>(HookAction::Continue());
 }
 
-std::string FreelancerRandomizer::StageLabel() const {
+std::string FreelancerMod::StageLabel() const {
     const int s_Stage = m_Stage.load(std::memory_order_relaxed);
 
     if (s_Stage < 0)

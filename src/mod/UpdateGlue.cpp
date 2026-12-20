@@ -2,7 +2,7 @@
 // work runs on m_UpdateThread; the overlay reads m_Update (UpdateUi.cpp).
 #include <Common.h> // Windows.h with NOMINMAX, as the SDK headers need
 
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "ModLog.h"
 
@@ -214,11 +214,11 @@ std::string Sha256Hex(std::string_view p_Bytes) {
 
 } // namespace
 
-std::string FreelancerRandomizer::ReleaseUrl(const fr::Version& p_Version) {
+std::string FreelancerMod::ReleaseUrl(const fr::Version& p_Version) {
     return fmt::format("{}/tag/v{}", kReleases, fr::VersionText(p_Version));
 }
 
-void FreelancerRandomizer::OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url) {
+void FreelancerMod::OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url) {
     const std::wstring s_Url(p_Url.begin(), p_Url.end()); // the URLs are ASCII
     const auto s_Code =
         reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", s_Url.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
@@ -227,8 +227,8 @@ void FreelancerRandomizer::OpenUrl(std::string_view p_Tag, std::string_view p_Wh
         LogError("{}: couldn't open {} (error {})", p_Tag, p_What, s_Code);
 }
 
-void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
-                                       fr::UpdateChannel p_Channel) {
+void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
+                                fr::UpdateChannel p_Channel) {
     m_CheckForUpdates.store(p_CheckForUpdates);
     m_AutoUpdate.store(p_AutoUpdate);
     m_UpdateChannel.store(p_Channel);
@@ -278,7 +278,7 @@ void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUp
         Log("updates: not checking (check_for_updates is off)");
 }
 
-void FreelancerRandomizer::StopUpdates() {
+void FreelancerMod::StopUpdates() {
     m_UpdateThread.request_stop();
 
     if (m_UpdateThread.joinable())
@@ -286,7 +286,7 @@ void FreelancerRandomizer::StopUpdates() {
 }
 
 // Init or render thread.
-bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
+bool FreelancerMod::StartUpdateWork(bool p_Install) {
     if (m_UpdateBusy.exchange(true))
         return false;
 
@@ -353,19 +353,19 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
     return true;
 }
 
-void FreelancerRandomizer::SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error, bool p_DllMissing) {
+void FreelancerMod::SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error, bool p_DllMissing) {
     std::lock_guard s_Lock(m_UpdateMutex);
     m_Update.status = p_Status;
     m_Update.error = std::move(p_Error);
     m_Update.dllMissing = p_DllMissing;
 }
 
-FreelancerRandomizer::UpdateShared FreelancerRandomizer::ReadUpdate() {
+FreelancerMod::UpdateShared FreelancerMod::ReadUpdate() {
     std::lock_guard s_Lock(m_UpdateMutex);
     return m_Update;
 }
 
-void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
+void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
     const fr::UpdateStatus s_Status = ReadUpdate().status;
 
     if (p_Key == "check_for_updates") {
@@ -385,7 +385,7 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
 // Render thread. A finished check (up to date, available, needs-SDK or failed) or a failed install that left the
 // DLL in place is followed by a check on the new channel; a running check switches to it after its download
 // (RunUpdateCheck) or as it finishes (StartUpdateWork).
-void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
+void FreelancerMod::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
     fr::UpdateStatus s_Status;
     bool s_DllMissing;
@@ -442,7 +442,7 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     Log("updates: update_channel changed; the next game start checks the new channel");
 }
 
-fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
+fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
     SetUpdateStatus(fr::UpdateStatus::Checking);
 
     // A channel changed during the check (after the download, or after reading the manifest) starts it over on the
@@ -530,7 +530,7 @@ fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_
     return s_Channel;
 }
 
-void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
+void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
     std::optional<fr::UpdateManifest> s_Release;
     {
         std::lock_guard s_Lock(m_UpdateMutex);

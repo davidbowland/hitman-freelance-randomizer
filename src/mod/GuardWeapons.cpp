@@ -1,11 +1,11 @@
-// Guard weapons (see GuardWeapons.h), and the FreelancerRandomizer
+// Guard weapons (see GuardWeapons.h), and the FreelancerMod
 // StartItemStreamIn detour that hands calls to it.
 
 #include "GuardWeapons.h"
 
 #include "ActorReads.h"
 #include "EngineText.h"
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
@@ -682,7 +682,7 @@ GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
 // id) and the call returns; it runs outside the try so a failure in it can
 // never lead to the original running twice. Anything that fails before it
 // leaves the call unchanged (Continue).
-DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
                      TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
                      TEntityRef<ZItemRepositoryKeyEntity>& rWeaponKey,
                      TEntityRef<ZItemRepositoryKeyEntity>& rGrenadeKey) {

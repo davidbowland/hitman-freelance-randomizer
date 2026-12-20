@@ -4,7 +4,7 @@
 // GitHub form opens in the player's browser.
 #include <Common.h> // Windows.h with NOMINMAX, as the SDK headers need
 
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "BugReportZip.h"
 #include "ModLog.h"
@@ -246,7 +246,7 @@ std::string SizeText(uintmax_t p_Bytes) {
 
 } // namespace
 
-FreelancerRandomizer::ReportClock FreelancerRandomizer::ReportNow() {
+FreelancerMod::ReportClock FreelancerMod::ReportNow() {
     SYSTEMTIME s_Utc {};
     GetSystemTime(&s_Utc);
     SYSTEMTIME s_Local {};
@@ -262,7 +262,7 @@ FreelancerRandomizer::ReportClock FreelancerRandomizer::ReportNow() {
     return s_Clock;
 }
 
-void FreelancerRandomizer::ReadReportLogs(ReportLogText& p_Logs) {
+void FreelancerMod::ReadReportLogs(ReportLogText& p_Logs) {
     const std::filesystem::path s_Folder = ModDirectory();
 
     if (s_Folder.empty())
@@ -280,7 +280,7 @@ void FreelancerRandomizer::ReadReportLogs(ReportLogText& p_Logs) {
         p_Logs.previous = std::move(s_Previous.bytes);
 }
 
-FreelancerRandomizer::ReportInputs FreelancerRandomizer::SnapshotReportInputs(const OverlaySnapshot& p_Snapshot) {
+FreelancerMod::ReportInputs FreelancerMod::SnapshotReportInputs(const OverlaySnapshot& p_Snapshot) {
     ReportInputs s_Inputs;
     s_Inputs.description = m_ReportDescription;
     s_Inputs.range = m_ReportRange;
@@ -293,7 +293,7 @@ FreelancerRandomizer::ReportInputs FreelancerRandomizer::SnapshotReportInputs(co
     return s_Inputs;
 }
 
-bool FreelancerRandomizer::StartBundle(ReportInputs p_Inputs, double p_Now) {
+bool FreelancerMod::StartBundle(ReportInputs p_Inputs, double p_Now) {
     if (m_ReportBusy.exchange(true))
         return false;
 
@@ -342,7 +342,7 @@ bool FreelancerRandomizer::StartBundle(ReportInputs p_Inputs, double p_Now) {
 }
 
 // m_ReportThread. Reads only p_Inputs, the files and what Init set (the SDK version).
-void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop) {
+void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop) {
     const std::filesystem::path s_Mods = ModDirectory();
     const std::filesystem::path s_Folder = s_Mods.empty() ? std::filesystem::path() : s_Mods / "bug-reports";
     const char s_Drive = DriveOf(s_Folder);
@@ -450,7 +450,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
     s_Fail(ReportErrorOf(fr::ZipError::NameTaken), ZipErrorText(fr::ZipError::NameTaken));
 }
 
-bool FreelancerRandomizer::StartReportScan() {
+bool FreelancerMod::StartReportScan() {
     if (m_ReportBusy.load() || m_ReportScanBusy.exchange(true))
         return false;
 
@@ -480,7 +480,7 @@ bool FreelancerRandomizer::StartReportScan() {
     return true;
 }
 
-void FreelancerRandomizer::StopBugReport() {
+void FreelancerMod::StopBugReport() {
     m_ReportThread.request_stop();
     m_ReportScanThread.request_stop();
 
@@ -491,7 +491,7 @@ void FreelancerRandomizer::StopBugReport() {
         m_ReportScanThread.join();
 }
 
-void FreelancerRandomizer::OpenReportFolder(const std::string& p_Path) {
+void FreelancerMod::OpenReportFolder(const std::string& p_Path) {
     // Explorer opens the folder with the zip selected; the path is quoted for its spaces.
     const std::filesystem::path s_Path = PathOfUtf8(p_Path);
     const std::wstring s_Arguments = L"/select,\"" + s_Path.wstring() + L"\"";
