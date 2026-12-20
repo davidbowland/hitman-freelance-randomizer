@@ -31,6 +31,7 @@
 #include "StockSteer.h"
 #include "SupplierWalk.h"
 #include "SupplierZone.h"
+#include "SuspectLooks.h"
 #include "Seed.h"
 #include "SensorDials.h"
 #include "SettingsMenu.h"
@@ -565,6 +566,9 @@ private:
                                    return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
                                },
                                [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
+    // In showdowns, a check or an X beside each of the camera's clue rows for the suspect in view
+    // (suspect_look_marks).
+    SuspectLookMarks m_SuspectMarks;
     PrestigeShuffle m_Prestige;  // prestige card shuffle (prestige_shuffle)
     MeetingWatch m_Meeting;      // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty; // no Merces taken for deaths 47 did not cause (waive_death_penalty)

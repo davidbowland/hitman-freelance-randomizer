@@ -37,7 +37,7 @@ enum class SettingSection : uint8_t {
     WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
-    ObjectivesMoney, // common objectives, prestige cards, payouts, loot money
+    ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
     Safehouse,
     Advanced, // logs
     Count,
@@ -70,6 +70,7 @@ enum class SettingGroup : uint8_t {
     // Objectives & money
     ClientReqs, // common objectives
     Prestige,   // prestige cards (regular, then showdown)
+    Showdowns,  // showdown camera's suspect marks
     Money,      // payouts
     Loot,       // loot money
     Safehouse,

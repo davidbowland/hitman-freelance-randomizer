@@ -8,6 +8,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h" // LocateProperty, ReadEngineBytes
 #include "Guard.h"
+#include "KeywordReads.h"
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "EntityReads.h" // ReadStringProperties, ListEntityProperties
@@ -16,7 +17,6 @@
 #include <Globals.h>
 
 #include <Glacier/ZActor.h>
-#include <Glacier/ZGameKeywordManager.h>
 #include <Glacier/ZOutfit.h>
 
 #include <algorithm>
@@ -189,95 +189,9 @@ std::string JoinList(const std::vector<std::string>& p_Items) {
 
 // --- The game's keywords (ZGameKeywordManager), read raw and guarded ---
 
-constexpr size_t kMaxKeywordNames = 8'192;
-constexpr size_t kMaxMapNodes = 400'000;   // nodes one map walk visits at most
-constexpr uint32_t kMaxBuckets = 1u << 22; // a bucket count above this is implausible
-constexpr size_t kKeywordChars = 100;
 constexpr size_t kMaxHolderIds = 16;
 constexpr size_t kEntityHeader = 0x18;     // ZEntityImpl: vtable, m_pEntityType, m_nEntityPtrIndex, m_nEntityFlags
 constexpr size_t kMaxEntityWindow = 0x400; // bytes of a keyword entity looked at, at most
-
-void CopyZStringText(const ZString& p_String, char* p_Out, size_t p_Capacity) {
-    const size_t s_Length = std::min<size_t>(p_String.size(), p_Capacity - 1);
-
-    if (s_Length > 0)
-        std::memcpy(p_Out, p_String.c_str(), s_Length);
-
-    p_Out[s_Length] = '\0';
-}
-
-// Every node of a THashMap / THashSet (SHashMapInfo / SHashSetInfo: buckets of
-// node indices, each node chaining to the next), visiting p_Visit(node data).
-// False when the walk was cut short (implausible bucket count, too many nodes).
-template <class TInfo, class TVisit>
-bool WalkNodes(const TInfo& p_Info, TVisit&& p_Visit) {
-    if (p_Info.m_nBuckets > kMaxBuckets)
-        return false;
-
-    size_t s_Steps = 0;
-
-    for (uint32_t b = 0; b < p_Info.m_nBuckets; ++b) {
-        uint32_t s_Index = p_Info.m_pBuckets[b];
-
-        while (s_Index != UINT32_MAX) {
-            if (++s_Steps > kMaxMapNodes)
-                return false;
-
-            const auto& s_Node = p_Info.m_pNodes[s_Index];
-            p_Visit(s_Node.m_data);
-            s_Index = static_cast<uint32_t>(s_Node.m_iNext);
-        }
-    }
-
-    return true;
-}
-
-struct KeywordNamesOut {
-    bool noManager;
-    bool capped;
-    uint32_t counter; // m_nKeywordIDCounter
-    uint32_t size;    // m_KeywordIDtoStringMap's size
-    uint32_t count;
-    struct Entry {
-        int32_t id;
-        char text[kKeywordChars];
-    } entries[kMaxKeywordNames];
-};
-
-__declspec(noinline) void KeywordNamesOf(KeywordNamesOut* p_Out) {
-    const ZGameKeywordManager* s_Manager = Globals::GameKeywordManager;
-
-    if (!s_Manager) {
-        p_Out->noManager = true;
-        return;
-    }
-
-    p_Out->counter = static_cast<uint32_t>(s_Manager->m_nKeywordIDCounter);
-    p_Out->size = s_Manager->m_KeywordIDtoStringMap.m_nSize;
-    p_Out->capped = !WalkNodes(s_Manager->m_KeywordIDtoStringMap.m_info, [p_Out](const auto& p_Pair) {
-        if (p_Out->count >= kMaxKeywordNames) {
-            p_Out->capped = true;
-            return;
-        }
-
-        KeywordNamesOut::Entry& s_Entry = p_Out->entries[p_Out->count++];
-        s_Entry.id = p_Pair.first;
-        s_Entry.text[0] = '\0';
-        CopyZStringText(p_Pair.second, s_Entry.text, sizeof(s_Entry.text));
-    }) || p_Out->capped;
-}
-
-__declspec(noinline) DWORD SafeKeywordNames(KeywordNamesOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        KeywordNamesOf(p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
 
 // The keyword entity as the manager knows it: as a keyword holder (the ids it
 // holds) and as a keyword channel (the channel's name).

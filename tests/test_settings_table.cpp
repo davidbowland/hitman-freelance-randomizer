@@ -195,6 +195,9 @@ TEST_CASE("settings table: each group holds what its name says") {
 
     // Weapons & gear.
     CHECK(groupOf("random_loadout") == fr::SettingGroup::Loadout);
+    // The NPC item labels' refinements sit right under their switch.
+    CHECK(index("npc_item_labels_range") == index("npc_item_labels") + 1);
+    CHECK(index("npc_item_labels_keys") == index("npc_item_labels") + 2);
     CHECK(groupOf("grant_coin") == fr::SettingGroup::FreeItems);
     CHECK(groupOf("lockpick_grant") == fr::SettingGroup::FreeItems);
     // The nail count and the slow lockpick's time follow the lockpick grant's choice, right under it.
@@ -215,8 +218,9 @@ TEST_CASE("settings table: each group holds what its name says") {
     // The holsterable mace is its own switch (not a weapon_rarity refinement), in the group with the sniper rifles'.
     CHECK(fr::FindSetting("concealable_mace")->parent.empty());
 
-    for (const std::string_view key : {"random_loadout", "grant_coin", "supplier_steer", "crate_items", "crate_guns",
-                                       "weapon_rarity", "concealable_mace"}) {
+    for (const std::string_view key :
+         {"random_loadout", "pickup_notice", "npc_item_labels", "grant_coin", "supplier_steer", "crate_items",
+          "crate_guns", "weapon_rarity", "concealable_mace"}) {
         CAPTURE(key);
         CHECK(sectionOf(key) == fr::SettingSection::WeaponsGear);
     }
@@ -258,6 +262,10 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(groupOf("showdown_prestige_exclude") == fr::SettingGroup::Prestige);
     CHECK(index("showdown_prestige_shuffle") == index("prestige_exclude") + 1);
     CHECK(index("showdown_prestige_shuffle") + 1 == index("showdown_prestige_exclude"));
+
+    // The showdown camera's suspect marks come right after the arrange-meeting fix, in Objectives & money.
+    CHECK(sectionOf("suspect_look_marks") == fr::SettingSection::ObjectivesMoney);
+    CHECK(index("suspect_look_marks") == index("arrange_meeting_fix") + 1);
 
     CHECK(groupOf("fishing_script") == fr::SettingGroup::Safehouse);
 
