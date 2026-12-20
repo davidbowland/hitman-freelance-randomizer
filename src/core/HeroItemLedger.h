@@ -1,0 +1,83 @@
+#pragma once
+
+// 47's items by the game's own item events (HeroItemLedger), and his lockpick-like items at one moment
+// (LockpickCarry): shared by the lockpick grant (LockpickFree.h) and the item ownership the pickup notice and NPC
+// labels read.
+
+#include "Guid.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace fr {
+
+// 47's lockpick-like items at one moment: his own and the given ones.
+struct LockpickCarry {
+    size_t own = 0;
+    size_t given = 0;
+};
+
+// The game's item events for 47 (ZAchievementManagerSimple::OnEventSent).
+enum class HeroItemEvent : uint8_t { PickedUp, Removed, Dropped, Thrown };
+
+// "ItemPickedUp", "ItemRemovedFromInventory", "ItemDropped", "ItemThrown"; empty for any other name.
+std::optional<HeroItemEvent> ParseHeroItemEvent(std::string_view name);
+
+// A removal of another kind of the same id within this many seconds (the
+// events' Timestamp) is the same removal: a throw sends ItemRemovedFromInventory
+// and ItemThrown together.
+inline constexpr double kHeroItemSameRemovalSeconds = 1.0;
+
+// 47's items by the game's own events, per repository id: why the world
+// inventory scan is not enough (ZWorldInventory::m_aItems reads 0 entries in
+// every mission, so the scan sees no item). An item the mod knows reaches him (packed, the random loadout's
+// CreateItem, the grant's: Expect) counts at once, and its ItemPickedUp, when
+// one comes, is not counted again (a CreateItem'd item may send none: the
+// Collector's Lockpick never did). Any other ItemPickedUp counts one more; a
+// removal (ItemRemovedFromInventory, ItemDropped or ItemThrown, one per
+// removal) one less, given items first (then a later pickup of the id is a
+// given one coming back), never below 0. Unknown counts err toward "his
+// own": a lockpick never seen to leave stays counted.
+class HeroItemLedger {
+public:
+    void Clear() { m_Items.clear(); }
+
+    // An item the mod knows is about to reach 47; `given`: one the grant gives.
+    void Expect(const Guid& id, bool given = false);
+    // An Expect whose CreateItem faulted.
+    void Retract(const Guid& id, bool given = false);
+    // An item event at `at` seconds (the event's Timestamp).
+    void Event(HeroItemEvent event, const Guid& id, double at);
+
+    size_t Own(const Guid& id) const;
+    size_t Given(const Guid& id) const;
+    // Given items whose ItemPickedUp has not come (yet).
+    size_t GivenPending(const Guid& id) const;
+
+    // 47's items with an id isLockpick accepts (his lockpicks, or another
+    // kind's items for the item grants): own = not given; given = given ones.
+    LockpickCarry Carry(const std::function<bool(const Guid&)>& isLockpick) const;
+
+    // Every id 47 carries now (own or given, counted as above), each once, by id.
+    std::vector<Guid> Carried() const;
+
+private:
+    struct Entry {
+        size_t own = 0;
+        size_t ownPending = 0; // own items counted whose ItemPickedUp has not come
+        size_t given = 0;
+        size_t givenPending = 0;
+        size_t givenOut = 0; // given items that left him (a pickup of the id brings one back)
+        std::optional<HeroItemEvent> lastRemoval;
+        double lastRemovalAt = 0;
+    };
+
+    std::map<Guid, Entry> m_Items;
+};
+
+} // namespace fr

@@ -16,6 +16,7 @@
 #include <Glacier/ZGeomEntity.h>
 #include <Glacier/ZHitman5.h>
 #include <Glacier/ZItem.h>
+#include <Glacier/ZObject.h>
 #include <Glacier/ZString.h>
 #include <Glacier/SExternalReferences.h>
 #include <Glacier/ZSpatialEntity.h>
@@ -1033,6 +1034,52 @@ __declspec(noinline) DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out) {
 
     __try {
         ItemOf(p_Entity, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+namespace {
+
+__declspec(noinline) void EntityPayloadOf(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
+    p_Out->type = p_Data->GetTypeID();
+    p_Out->typeName[0] = '\0';
+    p_Out->size = 0;
+    p_Out->entity = nullptr;
+
+    if (!p_Out->type)
+        return;
+
+    const IType* s_Info = p_Out->type->GetTypeInfo();
+
+    if (!s_Info)
+        return;
+
+    p_Out->size = s_Info->m_nTypeSize;
+
+    if (s_Info->pszTypeName) {
+        const std::string_view s_Name = s_Info->pszTypeName;
+        const size_t s_Count = std::min(s_Name.size(), sizeof(p_Out->typeName) - 1);
+        std::memcpy(p_Out->typeName, s_Name.data(), s_Count);
+        p_Out->typeName[s_Count] = '\0';
+    }
+
+    const std::string_view s_Name = p_Out->typeName;
+    const void* s_Bytes = p_Data->GetData();
+
+    if (s_Bytes && p_Out->size >= 8 && (s_Name == "ZEntityRef" || s_Name.starts_with("TEntityRef<")))
+        std::memcpy(&p_Out->entity, s_Bytes, sizeof(p_Out->entity));
+}
+
+} // namespace
+
+__declspec(noinline) DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        EntityPayloadOf(p_Data, p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }

@@ -54,6 +54,7 @@
 // Make Target Slip alone (ItemNeed::spawned).
 
 #include "Guid.h"
+#include "LoadoutState.h" // LoadoutState, MergeCpdSet, the state file
 
 #include <array>
 #include <cstddef>
@@ -278,50 +279,6 @@ struct LoadoutPlan {
 // Plans the loadout (see the file comment). Owned items are taken once each
 // (duplicate ids merged); owned items also packed are not picked again.
 LoadoutPlan PlanLoadout(const LoadoutInput& input);
-
-// --- What the mod keeps from the CPD (CpdSet events) ------------------------
-
-// The CPD values the plan needs, merged from every CpdSet (later values win)
-// and the gear slot events; kept in a small file in the mods folder.
-struct LoadoutState {
-    std::map<std::string, std::vector<Guid>> lists; // every "...Items" key: InventoryItems, PersistentItems, ...
-    std::map<std::string, int32_t> ints;            // OptinPayoutObjective, CPD_CampaignStep, *_ClientReq0N
-    std::optional<int32_t> slotsTotal;              // GearSlotsTotal event
-    std::optional<int32_t> slotsUsed;               // GearSlotsUsed event
-    int64_t updatedUnix = 0;
-
-    bool Empty() const;
-    const std::vector<Guid>* List(std::string_view key) const;
-    std::optional<int32_t> Int(std::string_view key) const;
-};
-
-// What a CpdSet changed (for the log).
-struct CpdMerge {
-    std::vector<std::string> lists; // "PersistentItems (152)"
-    std::vector<std::string> ints;  // "OptinPayoutObjective 123"
-    size_t badIds = 0;              // list entries that are not GUIDs
-};
-
-// Merges a CpdSet event's JSON: its "Value" members whose key ends in
-// "Items" and holds an array of GUID strings, and the integer members
-// OptinPayoutObjective, CPD_CampaignStep and every *_ClientReq0N.
-CpdMerge MergeCpdSet(LoadoutState& state, std::string_view eventJson);
-
-// A GearSlotsTotal / GearSlotsUsed event's integer Value ("15"), or empty.
-std::optional<int32_t> GearSlotsValue(std::string_view eventJson);
-
-// The state file's first line.
-std::string_view LoadoutStateHeader();
-
-// The state as text (one "<section>.key=value" per line, no header) and
-// back. Parse ignores
-// unknown and malformed lines; empty when the text is not a state file.
-std::string FormatLoadoutState(const LoadoutState& state, std::string_view section);
-std::optional<LoadoutState> ParseLoadoutState(std::string_view text, std::string_view section);
-
-// The string elements of a JSON array ("[\"a\", \"b\"]"); empty for
-// anything else.
-std::vector<std::string> JsonStringArray(std::string_view json);
 
 // --- delivery ---------------------------------------------------------------------
 //

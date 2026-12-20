@@ -8,10 +8,10 @@
 
 #include "BugReportZip.h"
 #include "ModLog.h"
+#include "SharedFile.h"
 
 #include <shellapi.h>
 
-#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -26,74 +26,8 @@
 
 namespace {
 
-// A log is capped at 8 MiB as it is written (ModLogCap.h); 32 MiB is deliberate headroom over that cap. A file
-// bigger than this is not one of the mod's, and is not read.
-constexpr uint64_t kMaxLogBytes = 32ull << 20;
-// ReadFile's chunk.
-constexpr DWORD kReadChunk = 1u << 20;
 // Tries at a file name another process took between the check and the rename.
 constexpr int kNameTries = 3;
-
-class FileHandle {
-public:
-    explicit FileHandle(HANDLE p_Handle) : m_Handle(p_Handle) {}
-    ~FileHandle() {
-        if (m_Handle != INVALID_HANDLE_VALUE)
-            CloseHandle(m_Handle);
-    }
-    FileHandle(const FileHandle&) = delete;
-    FileHandle& operator=(const FileHandle&) = delete;
-
-    HANDLE get() const { return m_Handle; }
-    explicit operator bool() const { return m_Handle != INVALID_HANDLE_VALUE; }
-
-private:
-    HANDLE m_Handle;
-};
-
-struct FileRead {
-    bool ok = false; // the file was read whole
-    std::string bytes;
-};
-
-// A file's bytes, opened for shared reads, writes and deletes: the mod's logger keeps its log open for writing
-// (spdlog opens it _SH_DENYNO), and a read must not stop it.
-FileRead ReadSharedFile(const std::filesystem::path& p_Path) {
-    FileRead s_Read;
-    const FileHandle s_File(CreateFileW(p_Path.c_str(), GENERIC_READ,
-                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                                        FILE_ATTRIBUTE_NORMAL, nullptr));
-
-    if (!s_File)
-        return s_Read;
-
-    LARGE_INTEGER s_Size {};
-
-    if (!GetFileSizeEx(s_File.get(), &s_Size) || s_Size.QuadPart < 0 ||
-        static_cast<uint64_t>(s_Size.QuadPart) > kMaxLogBytes)
-        return s_Read;
-
-    // The size when opened: lines written after it wait for the next read.
-    s_Read.bytes.resize(static_cast<size_t>(s_Size.QuadPart));
-    size_t s_At = 0;
-
-    while (s_At < s_Read.bytes.size()) {
-        const DWORD s_Want = static_cast<DWORD>(std::min<size_t>(s_Read.bytes.size() - s_At, kReadChunk));
-        DWORD s_Got = 0;
-
-        if (!ReadFile(s_File.get(), s_Read.bytes.data() + s_At, s_Want, &s_Got, nullptr))
-            return s_Read;
-
-        if (s_Got == 0)
-            break;
-
-        s_At += s_Got;
-    }
-
-    s_Read.bytes.resize(s_At);
-    s_Read.ok = true;
-    return s_Read;
-}
 
 struct LogPaths {
     std::filesystem::path current;  // this launch's
@@ -270,13 +204,13 @@ void FreelancerMod::ReadReportLogs(ReportLogText& p_Logs) {
 
     const LogPaths s_Paths = ChooseLogs(s_Folder);
 
-    if (FileRead s_Current = ReadSharedFile(s_Paths.current); s_Current.ok) {
+    if (auto s_Current = fr::ReadSharedFile(s_Paths.current); s_Current.ok) {
         p_Logs.current = fr::CompleteLines(std::move(s_Current.bytes));
         p_Logs.currentRead = true;
     }
 
     // A finished file: kept whole. One that can't be read is left out, as if there were none.
-    if (FileRead s_Previous = ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
+    if (auto s_Previous = fr::ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
         p_Logs.previous = std::move(s_Previous.bytes);
 }
 
@@ -368,7 +302,7 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     s_Context.settings = p_Inputs.settings;
 
     if (const std::filesystem::path s_Game = GameDirectory(); !s_Game.empty())
-        s_Context.otherMods = fr::EnabledMods(ReadSharedFile(s_Game / "mods.ini").bytes);
+        s_Context.otherMods = fr::EnabledMods(fr::ReadSharedFile(s_Game / "mods.ini").bytes);
 
     std::vector<std::pair<std::string, std::string>> s_Entries;
     std::string s_FormUrl;

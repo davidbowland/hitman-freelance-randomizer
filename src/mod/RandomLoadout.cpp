@@ -7,7 +7,7 @@
 #include "ClientReqs.h"
 #include "EngineText.h"
 #include "EntitlementStore.h"
-#include "EntityReads.h" // ItemOut, SafeItem
+#include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
 #include "EntityWalk.h"
 #include "FreelancerMod.h"
 #include "Guard.h"
@@ -397,57 +397,6 @@ constexpr std::array<FlowEntity, 10> kFlowEntities {{
     // start asks it before it blends 47 in (core/BlendStart.h, JudgeHeroBriefcase).
     {0xa1361b9db769df3d, "Hero Holding Suitcase"},
 }};
-
-// A pin payload: its type and, when it holds an entity reference (ZEntityRef
-// or TEntityRef<...>, the entity first), the entity.
-struct EntityPayloadOut {
-    const STypeID* type;
-    char typeName[96];
-    uint16_t size;
-    ZEntityType** entity;
-};
-
-__declspec(noinline) void EntityPayloadOf(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
-    p_Out->type = p_Data->GetTypeID();
-    p_Out->typeName[0] = '\0';
-    p_Out->size = 0;
-    p_Out->entity = nullptr;
-
-    if (!p_Out->type)
-        return;
-
-    const IType* s_Info = p_Out->type->GetTypeInfo();
-
-    if (!s_Info)
-        return;
-
-    p_Out->size = s_Info->m_nTypeSize;
-
-    if (s_Info->pszTypeName) {
-        const std::string_view s_Name = s_Info->pszTypeName;
-        const size_t s_Count = std::min(s_Name.size(), sizeof(p_Out->typeName) - 1);
-        std::memcpy(p_Out->typeName, s_Name.data(), s_Count);
-        p_Out->typeName[s_Count] = '\0';
-    }
-
-    const std::string_view s_Name = p_Out->typeName;
-    const void* s_Bytes = p_Data->GetData();
-
-    if (s_Bytes && p_Out->size >= 8 && (s_Name == "ZEntityRef" || s_Name.starts_with("TEntityRef<")))
-        std::memcpy(&p_Out->entity, s_Bytes, sizeof(p_Out->entity));
-}
-
-__declspec(noinline) DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        EntityPayloadOf(p_Data, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
 
 // ZWorldInventory::RequestNewItem(id, delegate, a new dynamic id of 47's,
 // not loading, no parent, created by 47), as the SDK's Editor mod spawns a
