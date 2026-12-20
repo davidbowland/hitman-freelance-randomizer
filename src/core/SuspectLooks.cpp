@@ -479,25 +479,11 @@ std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects) {
         if (++s_MaybeSeen > 1)
             return std::nullopt;
 
-        if (s_Suspect.visible && s_Suspect.pickable)
+        if (s_Suspect.visible)
             s_Sole = s_Suspect.index;
     }
 
     return s_Sole;
-}
-
-std::optional<Guid> KilledBy(DownKind p_Kind, const std::optional<Guid>& p_Victim) {
-    if (p_Kind != DownKind::Dead)
-        return std::nullopt;
-
-    return p_Victim;
-}
-
-bool NotKilled(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Killed) {
-    if (!p_Alive)
-        return false;
-
-    return !p_Repo || !p_Killed.contains(*p_Repo);
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {

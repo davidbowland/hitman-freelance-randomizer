@@ -7,13 +7,11 @@
 // uses (ImGui's WorldToScreen is render-thread only), and the line-of-sight debounce.
 
 #include "Guid.h"
-#include "NpcDown.h" // DownKind
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -311,10 +309,10 @@ private:
 // - 1.8 m is about a tall standing adult's head center (eyes about 1.65-1.75 m), and the 0.15 m radius (a head's
 //   half-width with some slack) reaches 1.95 m, over any hair or hat.
 // - A seated head (1.2-1.3 m), a crouched one (about 1 m) and the 1.0-1.8 m span asked for are inside it.
-// - It goes on down to 0.1 m for a body on the floor (knocked-out suspects keep their marks): a body lies 0.1-0.3 m
-//   up, and seen from 47's eye height its head and torso project well below a segment that stops at 1 m. Read on
-//   device, CalculateBounds gave the same local 2.9 m box for every posture, so no live posture is known to cut the
-//   capsule short.
+// - It goes on down to 0.1 m for a body on the floor (knocked-out and dead suspects keep their marks): a body lies
+//   0.1-0.3 m up, and seen from 47's eye height its head and torso project well below a segment that stops at 1 m.
+//   Read on device, CalculateBounds gave the same local 2.9 m box for every posture, so no live posture is known to
+//   cut the capsule short.
 // So a reticle anywhere on a suspect, head to feet, counts; the pick stays strict as exactly one suspect's capsule
 // may touch the reticle (SoleInReticle).
 inline constexpr float kCapsuleRadiusMeters = 0.15f;
@@ -349,16 +347,6 @@ bool BallInReticle(const ScreenBall& p_Ball, float p_Width, float p_Height);
 FixedList<Vec3, 2> CapsuleInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
                                     const Vec3& p_Origin);
 
-// The repository id a Kill or Pacify event takes out of the marks: a Kill's victim. None for a Pacify: a knocked-out
-// suspect keeps its marks (its looks still tell it apart).
-std::optional<Guid> KilledBy(DownKind p_Kind, const std::optional<Guid>& p_Victim);
-
-// Whether a suspect still counts (gets marks, or blocks another's as a rival): alive, and not named by a Kill event
-// this scene (p_Killed: KilledBy's ids; the alive bit can lag the event). A knocked-out suspect counts. A suspect
-// whose repository id is unread (p_Repo empty) cannot be matched to an event, so it counts whatever the events say:
-// it still blocks a pick as a rival, and the caller never picks it (ScreenSuspect::pickable).
-bool NotKilled(bool p_Alive, const std::optional<Guid>& p_Repo, const std::set<Guid>& p_Killed);
-
 // Which cached entries are still in the live list: true at i when p_Cached[i] is in p_Live.
 template <class T>
 std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_Live) {
@@ -382,10 +370,9 @@ struct ScreenSuspect {
     bool inReticle;         // CapsuleInReticle found it there
     bool visible;           // seen for sure: its SightGate shows it
     bool clearNow = false;  // the ray reached it at this reading, though the gate may not show it yet
-    bool pickable = true;   // false: it only ever blocks (its repository id is unread, see NotKilled)
 };
 
-// The one visible, pickable suspect whose capsule touches the reticle. None when no such suspect's does, and none when
+// The one visible suspect whose capsule touches the reticle. None when no such suspect's does, and none when
 // any other suspect whose capsule touches it may be seen too (visible, or clearNow: one just panned to, its gate not
 // settled yet): which one the player means is then a guess, and a wrong guess marks the wrong suspect, so no marks
 // beat a guess.

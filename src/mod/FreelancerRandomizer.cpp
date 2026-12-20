@@ -2673,10 +2673,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerRandomizer, void, ZAchievementManagerSimple_OnEve
     if (m_TargetWatch.EventsWanted())
         m_TargetWatch.OnEventSent(s_Event);
 
-    // Suspect look marks: Kill events, so a killed suspect's marks go at once (a knocked-out one keeps them).
-    if (m_SuspectMarks.EventsWanted())
-        m_SuspectMarks.OnEventSent(s_Event);
-
     return HookResult<void>(HookAction::Continue());
 }
 

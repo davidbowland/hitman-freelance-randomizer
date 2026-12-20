@@ -9,30 +9,25 @@
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
-//   the frame after the camera comes down; while marks are shown, Kill events taken in and the living suspects'
-//   capsules projected again (no ray), so they go the frame the shown suspect is killed or leaves the reticle or the
-//   screen, or another suspect's capsule enters the reticle, until the next poll decides.
+//   the frame after the camera comes down; while marks are shown, the suspects' capsules projected again (no ray), so
+//   they go the frame the shown suspect leaves the reticle or the screen, or another suspect's capsule enters the
+//   reticle, until the next poll decides.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
-//   every few real seconds while one may be missing; each one's repository id read at the scan); their looks (one
-//   keyword -> holders read, the look and target ids only, until every suspect's looks are known, retried as
-//   fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and given up
-//   on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; then for each
-//   living suspect (fr::looks::NotKilled: alive and not named by this scene's Kill events, or its repository id
-//   unread; a knocked-out one counts) within 80 m whose capsule touches the camera's reticle
-//   (fr::looks::CapsuleInReticle: a vertical segment 0.1-1.8 m above its origin, 0.15 m thick, so a standing, seated
-//   or lying suspect counts; projected with the camera's matrix, its GetFovYDeg and the viewport size Draw last
-//   published), a ray from the camera to the capsule's sample in the circle nearest the center (then to its highest
-//   one there), debounced by fr::looks::SightGate. The suspect in view is the one visible suspect with a read
-//   repository id whose capsule touches the reticle (fr::looks::SoleInReticle; none, so no marks, when another one
-//   whose capsule is there is visible or its ray is clear at this poll, its gate not settled yet, or when the scan
-//   found more than kMaxSuspects suspects); its marks go to the render thread under m_CacheMutex. So does an on-screen
-//   living suspect's capsule top (head height), marks or not, for the projection check (fr::looks::PickAxisSample:
-//   one far enough off center when there is one).
+//   every few real seconds while one may be missing); their looks (one keyword -> holders read, the look and target ids
+//   only, until every suspect's looks are known, retried as fr::looks::HolderRetry says; a suspect's looks are kept
+//   once a read counts, fr::looks::CountsAsRead, and given up on after kMaxLooksReads reads that do not); the leader
+//   (fr::looks::LeaderOf) and the clue list; then for each suspect, standing, knocked out or dead (its looks still tell
+//   it apart), within 80 m whose capsule touches the camera's reticle (fr::looks::CapsuleInReticle: a vertical segment
+//   0.1-1.8 m above its origin, 0.15 m thick, so a standing, seated or lying suspect counts; projected with the
+//   camera's matrix, its GetFovYDeg and the viewport size Draw last published), a ray from the camera to the capsule's
+//   sample in the circle nearest the center (then to its highest one there), debounced by fr::looks::SightGate. The
+//   suspect in view is the one visible suspect whose capsule touches the reticle (fr::looks::SoleInReticle; none, so no
+//   marks, when another one whose capsule is there is visible or its ray is clear at this poll, its gate not settled
+//   yet, or when the scan found more than kMaxSuspects suspects); its marks go to the render thread under m_CacheMutex.
+//   So does an on-screen suspect's capsule top (head height), marks or not, for the projection check
+//   (fr::looks::PickAxisSample: one far enough off center when there is one).
 // - No ImGui or WorldToScreen here: both are render-thread only.
-//
-// Any thread (OnEventSent, while a showdown is played): Kill events' repository ids (fr::looks::KilledBy), taken in
-// at the next poll.
 //
 // Render thread (Draw): publishes the viewport size; with the setting on, the camera up for kAxisWarmupSeconds and a
 // Tick within kStaleSeconds (real time), every frame projects the published point with the camera's matrix and field
@@ -64,7 +59,6 @@
 #include <string>
 #include <vector>
 
-class EventText;
 class ZActor;
 
 class SuspectLookMarks {
@@ -81,12 +75,6 @@ public:
     // Game thread, every frame of play.
     void Tick() noexcept;
 
-    // Whether the OnEventSent detour should hand events over (a showdown is being played).
-    bool EventsWanted() const { return m_EventsOn.load(std::memory_order_relaxed); }
-
-    // Any thread, from the OnEventSent detour: Kill and Pacify events (only a Kill's victim loses its marks).
-    void OnEventSent(const EventText& p_Event) noexcept;
-
     // Render thread.
     void Draw();
 
@@ -101,8 +89,6 @@ private:
     struct Suspect {
         ZEntityType** entity = nullptr;
         const ZActor* actor = nullptr;
-        bool alive = false;
-        std::optional<fr::Guid> repo; // read at the scan; empty: unread
         bool contractTarget = false;
         bool holdsTarget = false;
         std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
@@ -144,8 +130,6 @@ private:
         bool holdersTimed = false;
         fr::looks::HolderRetry holders;
 
-        std::set<fr::Guid> killed; // the repository ids this scene's Kill events named (fr::looks::KilledBy)
-
         std::set<std::string> faults;
         std::optional<size_t> loggedSuspects;
         std::string loggedLeader;
@@ -161,7 +145,6 @@ private:
     void ReadLooks(double p_Now);
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
-    void TakeKillEvents();
     void LogMarks(const std::string& p_Text);
     void Publish(const std::vector<fr::looks::Mark>& p_Marks, const std::string& p_Why);
     void PublishAxis(const std::optional<fr::looks::Vec3>& p_Point);
@@ -193,9 +176,4 @@ private:
 
     std::mutex m_CacheMutex;
     Cache m_Cache;
-
-    // Any thread.
-    std::atomic<bool> m_EventsOn {false};
-    std::mutex m_EventMutex;
-    std::set<fr::Guid> m_PendingKills; // Kill events' repository ids since the last poll
 };

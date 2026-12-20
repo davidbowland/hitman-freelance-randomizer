@@ -7,7 +7,6 @@
 #include "EngineText.h"  // FaultText
 #include "EntityReads.h" // ReadPosition
 #include "EntityWalk.h"  // FindSetupBrickEntities, LocateProperty, ReadEngineBytes, ReadProperty
-#include "EventText.h"
 #include "Guard.h"
 #include "KeywordReads.h"
 #include "LogTopics.h"
@@ -17,7 +16,6 @@
 
 #include "../core/KeywordHolders.h"
 #include "../core/PickupNotice.h" // fr::PickupNoticeFontScale
-#include "../core/TargetPicks.h"  // fr::ParseDownEvent
 
 #include <Functions.h>
 #include <Globals.h>
@@ -253,17 +251,6 @@ void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
     Contained(kTag, "loading stage", [&] {
         m_Playing = fr::IsShowdownScene(SceneOf(p_Context));
 
-        if (m_Playing) {
-            // An event thread past the m_EventsOn check when Forget ran may have queued one of the last play's
-            // events since: dropped before this play.
-            {
-                std::lock_guard s_Lock(m_EventMutex);
-                m_PendingKills.clear();
-            }
-
-            m_EventsOn.store(true, std::memory_order_relaxed);
-        }
-
         if (m_Playing && m_On.load(std::memory_order_relaxed))
             LogTo(fr::LogTopic::Loadout, "suspect marks: a showdown: on{}{}",
                   m_RaysOff ? "; no marks (a ray faulted earlier this session)" : "",
@@ -277,49 +264,12 @@ void SuspectLookMarks::OnSceneClear() noexcept {
 
 void SuspectLookMarks::Forget() {
     m_Playing = false;
-    m_EventsOn.store(false, std::memory_order_relaxed);
     m_CameraUp.store(false, std::memory_order_relaxed);
     Contained(kTag, "forget", [&] {
         m_Scene = Scene();
         std::lock_guard s_Lock(m_CacheMutex);
         m_Cache = Cache();
     });
-}
-
-void SuspectLookMarks::OnEventSent(const EventText& p_Event) noexcept {
-    if (!m_EventsOn.load(std::memory_order_relaxed))
-        return;
-
-    Contained(kTag, "event", [&] {
-        const std::optional<std::string_view> s_Json = p_Event.Json();
-
-        if (!s_Json)
-            return;
-
-        const std::optional<fr::DownEvent> s_Event = fr::ParseDownEvent(*s_Json);
-
-        if (!s_Event)
-            return;
-
-        // A Pacify names no one here: a knocked-out suspect keeps its marks.
-        const std::optional<fr::Guid> s_Killed = fr::looks::KilledBy(s_Event->kind, s_Event->repo);
-
-        if (!s_Killed)
-            return;
-
-        std::lock_guard s_Lock(m_EventMutex);
-        m_PendingKills.insert(*s_Killed);
-    });
-}
-
-void SuspectLookMarks::TakeKillEvents() {
-    std::set<fr::Guid> s_Kills;
-    {
-        std::lock_guard s_Lock(m_EventMutex);
-        s_Kills.swap(m_PendingKills);
-    }
-
-    m_Scene.killed.merge(s_Kills);
 }
 
 void SuspectLookMarks::Tick() noexcept {
@@ -370,7 +320,6 @@ void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
 void SuspectLookMarks::Poll(double p_Now) {
     // No point for the projection check until this poll finds one.
     PublishAxis(std::nullopt);
-    TakeKillEvents();
 
     if (!m_Scene.photoSearched)
         FindPhoto();
@@ -441,7 +390,7 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    // Each living suspect (knocked out included) within range whose capsule touches the reticle: a ray, debounced.
+    // Each suspect (standing, knocked out or dead) within range whose capsule touches the reticle: a ray, debounced.
     // With no clue list, only the projection check's point is looked for.
     std::vector<fr::looks::ScreenSuspect> s_InReticle;
     std::vector<fr::looks::Vec3> s_OnScreenHeads;
@@ -450,9 +399,6 @@ void SuspectLookMarks::Poll(double p_Now) {
     for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
         Suspect& s_Suspect = m_Scene.suspects[i];
         s_Suspect.hiddenInReticle = false;
-
-        if (!fr::looks::NotKilled(s_Suspect.alive, s_Suspect.repo, m_Scene.killed))
-            continue;
 
         const PositionRead s_At = ReadPosition(s_Suspect.entity, false);
 
@@ -504,7 +450,7 @@ void SuspectLookMarks::Poll(double p_Now) {
 
         const bool s_Shown = s_Suspect.sight.Update(p_Now, s_Clear, s_Meters);
         s_Suspect.hiddenInReticle = !s_Shown && !s_Clear;
-        s_InReticle.push_back({i, true, s_Shown, s_Clear, s_Suspect.repo.has_value()});
+        s_InReticle.push_back({i, true, s_Shown, s_Clear});
     }
 
     if (const std::optional<size_t> s_Axis = fr::looks::PickAxisSample(s_OnScreenPoints, s_Width, s_Height))
@@ -518,11 +464,11 @@ void SuspectLookMarks::Poll(double p_Now) {
     const std::optional<size_t> s_InView = fr::looks::SoleInReticle(s_InReticle);
 
     if (!s_InView) {
-        const auto s_Pickable = [](const fr::looks::ScreenSuspect& p_One) { return p_One.visible && p_One.pickable; };
-        Clear(s_InReticle.empty() ? "no living suspect in the reticle within 80 m"
-              : std::any_of(s_InReticle.begin(), s_InReticle.end(), s_Pickable)
+        const auto s_Visible = [](const fr::looks::ScreenSuspect& p_One) { return p_One.visible; };
+        Clear(s_InReticle.empty() ? "no suspect in the reticle within 80 m"
+              : std::any_of(s_InReticle.begin(), s_InReticle.end(), s_Visible)
                   ? "two or more suspects in the reticle in plain view, or coming into it"
-                  : "no suspect with a known id in the reticle in plain view yet");
+                  : "no suspect in the reticle in plain view yet");
         return;
     }
 
@@ -555,16 +501,15 @@ void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_Posit
         Fault("reading the camera's position", p_PositionFault);
 }
 
-// Between polls, while marks are shown: whether the shown suspect is still alive and not killed (this frame's Kill
-// events taken in) and its capsule still touches the reticle with no other suspect's capsule there that may be seen
-// (the poll's test, fr::looks::SoleInReticle), so a fast pan cannot leave one suspect's marks over another until the
-// next poll. No ray: another living suspect within range whose capsule touches the reticle counts as maybe seen
-// unless the last poll found it there with its sight blocked. At most kMaxSuspects position reads a frame.
+// Between polls, while marks are shown: whether the shown suspect's capsule still touches the reticle with no other
+// suspect's capsule there that may be seen (the poll's test, fr::looks::SoleInReticle), so a fast pan cannot leave one
+// suspect's marks over another until the next poll. No ray: another suspect within range whose capsule touches the
+// reticle counts as maybe seen unless the last poll found it there with its sight blocked. At most kMaxSuspects
+// position reads a frame.
 bool SuspectLookMarks::ShownStillInReticle() {
     if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
         return false;
 
-    TakeKillEvents();
     const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
     const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
 
@@ -582,13 +527,6 @@ bool SuspectLookMarks::ShownStillInReticle() {
     for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
         const Suspect& s_Suspect = m_Scene.suspects[i];
         const bool s_IsShown = i == *m_Scene.shown;
-
-        if (!fr::looks::NotKilled(s_Suspect.alive, s_Suspect.repo, m_Scene.killed)) {
-            if (s_IsShown)
-                return false;
-
-            continue;
-        }
 
         if (!s_IsShown && s_Suspect.hiddenInReticle)
             continue;
@@ -620,7 +558,7 @@ bool SuspectLookMarks::ShownStillInReticle() {
         if (!s_IsShown && Distance(s_Camera.matrix->trans, s_Aims[0]) > fr::looks::kSightRangeMeters)
             continue;
 
-        s_InReticle.push_back({i, true, s_IsShown, !s_IsShown, s_IsShown || s_Suspect.repo.has_value()});
+        s_InReticle.push_back({i, true, s_IsShown, !s_IsShown});
     }
 
     const std::span<const fr::looks::ScreenSuspect> s_All(s_InReticle.begin(), s_InReticle.size());
@@ -773,7 +711,6 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
                 continue;
             }
 
-            s_Cache[i].alive = s_Core.alive;
             s_Cache[i].contractTarget = s_Core.contractTarget;
         }
     }
@@ -813,22 +750,17 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
         Suspect s_Suspect;
         s_Suspect.entity = s_Entity;
         s_Suspect.actor = s_Actor;
-        s_Suspect.alive = s_Core.alive;
         s_Suspect.contractTarget = s_Core.contractTarget;
 
         // Pointers compared only, never read through.
         for (const Suspect& s_Old : s_Cache) {
             if (s_Old.entity == s_Entity && s_Old.actor == s_Actor) {
-                s_Suspect.repo = s_Old.repo;
                 s_Suspect.holdsTarget = s_Old.holdsTarget;
                 s_Suspect.looks = s_Old.looks;
                 s_Suspect.looksReads = s_Old.looksReads;
                 s_Suspect.sight = s_Old.sight;
             }
         }
-
-        if (!s_Suspect.repo)
-            s_Suspect.repo = ReadActorRepo(s_Entity);
 
         s_Next.push_back(std::move(s_Suspect));
     }

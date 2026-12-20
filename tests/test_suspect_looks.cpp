@@ -63,9 +63,9 @@ fr::looks::CameraMatrix LookingAt(fr::looks::Vec3 p_Eye, fr::looks::Vec3 p_Targe
 // A suspect at p_Origin seen in plain view through p_Camera on a 1920 x 1080 screen: in the reticle when its capsule
 // touches it.
 fr::looks::ScreenSuspect SeenThrough(const fr::looks::CameraMatrix& p_Camera, float p_FovYDeg, size_t p_Index,
-                                     const fr::looks::Vec3& p_Origin, bool p_Pickable = true) {
+                                     const fr::looks::Vec3& p_Origin) {
     const bool in = !fr::looks::CapsuleInReticle(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, p_Origin).empty();
-    return {p_Index, in, true, true, p_Pickable};
+    return {p_Index, in, true, true};
 }
 
 } // namespace
@@ -871,21 +871,6 @@ TEST_CASE("two suspects' capsules in the circle pick no one") {
     CHECK(fr::looks::SoleInReticle(asideAndStanding) == 2u);
 }
 
-TEST_CASE("a suspect that is not pickable is never picked but still blocks") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.7f});
-    const fr::looks::ScreenSuspect unknown = SeenThrough(camera, 20.0f, 1, {15.0f, 0.0f, 0.0f}, false);
-    const fr::looks::ScreenSuspect known = SeenThrough(camera, 20.0f, 2, {15.0f, -0.3f, 0.0f});
-
-    const std::array<fr::looks::ScreenSuspect, 1> unknownAlone {unknown};
-    CHECK_FALSE(fr::looks::SoleInReticle(unknownAlone));
-
-    const std::array<fr::looks::ScreenSuspect, 1> knownAlone {known};
-    REQUIRE(fr::looks::SoleInReticle(knownAlone) == 2u);
-
-    const std::array<fr::looks::ScreenSuspect, 2> both {unknown, known};
-    CHECK_FALSE(fr::looks::SoleInReticle(both));
-}
-
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     fr::looks::PollTimer timer(0.25);
     CHECK(timer.Due(0.0));
@@ -894,27 +879,6 @@ TEST_CASE("PollTimer is due once per period, and once after a long frame") {
     CHECK(timer.Due(5.0));
     CHECK_FALSE(timer.Due(5.1));
     CHECK(timer.Due(5.25));
-}
-
-TEST_CASE("a dead suspect, or one a Kill event named, gets no marks; a knocked-out one does") {
-    const fr::Guid a = *fr::ParseGuid("11111111-2222-3333-4444-555555555555");
-    const fr::Guid b = *fr::ParseGuid("66666666-7777-8888-9999-aaaaaaaaaaaa");
-
-    // The events as OnEventSent takes them in: a Pacify of a, then a Kill of b.
-    std::set<fr::Guid> killed;
-    for (const auto& [kind, victim] : {std::pair {fr::DownKind::Pacified, a}, std::pair {fr::DownKind::Dead, b}}) {
-        if (const std::optional<fr::Guid> id = fr::looks::KilledBy(kind, victim))
-            killed.insert(*id);
-    }
-
-    CHECK(fr::looks::NotKilled(true, a, killed));        // knocked out: alive, still marked
-    CHECK_FALSE(fr::looks::NotKilled(true, b, killed));  // killed: the event beats a lagging alive bit
-    CHECK_FALSE(fr::looks::NotKilled(false, a, killed)); // dead by its alive bit alone
-    CHECK_FALSE(fr::looks::NotKilled(false, std::nullopt, {}));
-    CHECK_FALSE(fr::looks::KilledBy(fr::DownKind::Dead, std::nullopt));
-
-    // An unread repository id cannot be matched to an event, so it counts (a rival) whoever is killed.
-    CHECK(fr::looks::NotKilled(true, std::nullopt, killed));
 }
 
 TEST_CASE("marks lines are written on change, at most once a second") {
