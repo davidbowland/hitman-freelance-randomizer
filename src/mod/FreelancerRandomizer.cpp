@@ -1143,7 +1143,8 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
     m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
-    const double s_BriefcaseChance = std::clamp(LoadPercent("random_loadout_briefcase_chance", 0.0), 0.0, 1.0);
+    const double s_BriefcaseChance = std::clamp(
+        LoadPercent("random_loadout_briefcase_chance", fr::Config {}.randomLoadoutBriefcaseChance), 0.0, 1.0);
     m_Config.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
     const ZString s_BriefcaseExclude = GetSetting(kSettings, "random_loadout_briefcase_exclude", "");

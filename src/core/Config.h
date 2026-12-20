@@ -164,7 +164,7 @@ struct Config {
     // random_loadout_briefcase_chance (a fraction): the chance that a Freelancer mission's briefcase comes as another
     // model, the bouquet or the bag, for the player's packed briefcase and the loadout's own briefcase delivery
     // (CaseModels.h, fr::ChooseCaseModel)
-    double randomLoadoutBriefcaseChance = 0.0;
+    double randomLoadoutBriefcaseChance = 0.95;
     // random_loadout_briefcase_exclude: the setting ids of the entries it never picks (none by default); it picks
     // from the rest (fr::CaseModelIdsOn), each with the same odds
     std::set<int32_t> randomLoadoutBriefcaseExclude;

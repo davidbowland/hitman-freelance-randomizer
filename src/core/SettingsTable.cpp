@@ -154,7 +154,7 @@ const std::array kTable = {
         "Used for the briefcase you pack yourself and for the one the loadout brings. A bouquet or bag only holds an "
         "item that fits one (never a melee item); for any other item, another briefcase not checked under Never pick "
         "is picked, or the normal one when every briefcase is checked. A restart keeps the same pick.",
-        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
+        T::Int, "95", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
     SettingInfo {"random_loadout_briefcase_exclude", G::Briefcases, "Never pick",
         "Check what Random briefcase chance must never pick. It picks from the rest with the same odds. At least one "
         "must stay unchecked.",
