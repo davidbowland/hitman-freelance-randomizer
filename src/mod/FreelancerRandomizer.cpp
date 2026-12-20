@@ -1,7 +1,7 @@
 #include "FreelancerRandomizer.h"
 #include "EventText.h"
 
-#include "CaseModels.h" // probe_briefcase_models_start
+#include "CaseModels.h" // random_loadout_briefcase_models
 #include "DialRows.h"
 #include "Dials.h"
 #include "EngineText.h"
@@ -886,8 +886,7 @@ void FreelancerRandomizer::EnsureDetours() {
     const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
                             m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
-                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants ||
-                            m_Config.probeBriefcaseBouquet || m_Config.probeBriefcaseModels;
+                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants;
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
@@ -895,8 +894,7 @@ void FreelancerRandomizer::EnsureDetours() {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerRandomizer::SignalInputPin);
         m_HookedInputPin = true;
         Log("detour added for loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-            "arrange_meeting_fix / lockpick_grant / grant_* / variants / probe_briefcase_bouquet / "
-            "probe_briefcase_models: SignalInputPin");
+            "arrange_meeting_fix / lockpick_grant / grant_* / variants: SignalInputPin");
     }
 
     if (s_Activate && !m_HookedActivate) {
@@ -1150,6 +1148,25 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
     m_Loadout.ConfigureCaseChances(s_CaseChances);
+    const double s_BriefcaseChance = std::clamp(LoadPercent("random_loadout_briefcase_chance", 0.0), 0.0, 1.0);
+    m_Config.randomLoadoutBriefcaseChance = s_BriefcaseChance;
+
+    if (!HasSetting(kSettings, "random_loadout_briefcase_models"))
+        SetSetting(kSettings, "random_loadout_briefcase_models", std::string(fr::kDefaultCaseModelList));
+
+    const ZString s_BriefcaseList = GetSetting(kSettings, "random_loadout_briefcase_models", "");
+    std::vector<std::string> s_BadBriefcases;
+    m_Config.randomLoadoutBriefcaseModels = fr::ParseCaseModelIds(s_BriefcaseList.ToStringView(), s_BadBriefcases);
+
+    for (const std::string& s_Entry : s_BadBriefcases)
+        Log("settings: random_loadout_briefcase_models entry \"{}\" is not a briefcase model's id; ignored", s_Entry);
+
+    if (m_Config.randomLoadoutBriefcaseModels.empty())
+        Log("settings: random_loadout_briefcase_models \"{}\": no briefcase checked; Random briefcase chance does "
+            "nothing",
+            s_BriefcaseList.ToStringView());
+
+    m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, m_Config.randomLoadoutBriefcaseModels);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
@@ -1169,37 +1186,16 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Loadout.ConfigureNpcLabels(s_LabelsOn);
     m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
                           m_Config.probeNpcItemLabelsAll);
-    // Testing tools: "Bring your briefcase items in a bouquet" (the delivery container probe).
-    m_Config.probeBriefcaseBouquet = LoadBool("probe_briefcase_bouquet", false);
-    m_Loadout.ConfigureCaseProbe(m_Config.probeBriefcaseBouquet);
-    Log("config: probe_briefcase_bouquet {}", m_Config.probeBriefcaseBouquet);
-    // Testing tools: "Cycle briefcase models".
-    m_Config.probeBriefcaseModels = LoadBool("probe_briefcase_models", false);
-    // Ini only (temporary, with the probe): the model the cycle starts at, by 1-based number or (part of) its name.
-    if (!HasSetting(kSettings, "probe_briefcase_models_start"))
-        SetSetting(kSettings, "probe_briefcase_models_start", "");
-
-    const ZString s_ModelStart = GetSetting(kSettings, "probe_briefcase_models_start", "");
-    const std::optional<uint32_t> s_ModelStartIndex = fr::ParseCaseModelStart(s_ModelStart.ToStringView());
-
-    if (!s_ModelStartIndex)
-        Log("settings: probe_briefcase_models_start = \"{}\" is not a number from 1 to {}, a model's name or a piece "
-            "of only one name; starting at the first",
-            s_ModelStart.ToStringView(), fr::CaseModels().size());
-
-    const uint32_t s_ModelStartAt = s_ModelStartIndex.value_or(0);
-    m_Loadout.ConfigureCaseModels(m_Config.probeBriefcaseModels, s_ModelStartAt);
-    Log("config: probe_briefcase_models {}, probe_briefcase_models_start \"{}\" (starts at {} of {}: \"{}\")",
-        m_Config.probeBriefcaseModels, s_ModelStart.ToStringView(), s_ModelStartAt + 1, fr::CaseModels().size(),
-        fr::CaseModelInCycle(s_ModelStartAt, 0).name);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
-        "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_lockpick_first {}, "
+        "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_briefcase_chance {}%, "
+        "random_loadout_briefcase_models \"{}\", random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "
         "pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}",
         m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
         std::lround(fr::FractionToPercent(s_CaseChances.bouquet)),
-        std::lround(fr::FractionToPercent(s_CaseChances.bag)), m_Config.randomLoadoutLockpickFirst,
+        std::lround(fr::FractionToPercent(s_CaseChances.bag)), std::lround(fr::FractionToPercent(s_BriefcaseChance)),
+        fr::FormatClientReqIds(m_Config.randomLoadoutBriefcaseModels), m_Config.randomLoadoutLockpickFirst,
         m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
         m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll);
 

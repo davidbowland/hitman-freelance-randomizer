@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CaseModels.h"
 #include "ClientReqs.h"
 #include "CrateGunMath.h"
 #include "CrateItems.h"
@@ -165,6 +166,13 @@ struct Config {
     // in the Flower Bouquet or the Small Leather Bag instead (DeliveryCase.h, fr::ClampCaseChances)
     double randomLoadoutBouquetChance = 0.0;
     double randomLoadoutBagChance = 0.0;
+    // random_loadout_briefcase_chance (a fraction): the chance that a Freelancer mission's briefcase comes as another
+    // model, for the player's packed briefcase and the loadout's own briefcase delivery (CaseModels.h,
+    // fr::ChooseCaseModel)
+    double randomLoadoutBriefcaseChance = 0.0;
+    // random_loadout_briefcase_models: the setting ids of the models it picks from, each with the same odds (all by
+    // default, fr::kDefaultCaseModelList)
+    std::set<int32_t> randomLoadoutBriefcaseModels = AllCaseModelIds();
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
     // pickup_notice (PickupNotice.h): "UNOWNED WEAPON" or "UNOWNED TOOL" over the item's name when 47 picks up an
@@ -220,7 +228,7 @@ struct Config {
     bool logMoney = true;
     bool logAiDifficulty = true;
     bool logSafehouse = true;
-    // The seven probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
+    // The five probes below are Advanced > Testing tools (SettingGroup::Testing), all off by default.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
     // (mod/CrateGuns.h).
@@ -237,14 +245,6 @@ struct Config {
     // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the
     // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.
     bool probeNpcItemLabelsAll = false;
-    // The delivery container probe (probe_briefcase_bouquet, "Bring your briefcase items in a bouquet";
-    // mod/RandomLoadout.h, ConfigureCaseProbe): the "Briefcase" spawner's key goes to the Flower Bouquet for the
-    // game's own delivery of the packed items, and the briefcase path is logged.
-    bool probeBriefcaseBouquet = false;
-    // The briefcase models probe (probe_briefcase_models, "Cycle briefcase models"; core/CaseModels.h,
-    // mod/RandomLoadout.h, ConfigureCaseModels): each mission takes the next model in a session-long cycle, loads
-    // only that one, and uses it for the player's packed briefcase and the mod's own briefcase delivery.
-    bool probeBriefcaseModels = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;

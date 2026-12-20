@@ -3,32 +3,61 @@
 #include "CaseModels.h"
 #include "Guid.h"
 
+#include <cmath>
+#include <limits>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
-TEST_CASE("case models: one cycle shows every model once, then starts over") {
-    const uint32_t count = static_cast<uint32_t>(fr::CaseModels().size());
-    std::set<std::string> shown;
+namespace {
+
+// How many of steps 0..count-1 (campaign 1234, one scene) pick each model; null: the ICA Briefcase.
+std::map<const fr::DeliveryCaseInfo*, int> Tally(double chance, const std::set<int32_t>& enabled, int count) {
+    std::map<const fr::DeliveryCaseInfo*, int> seen;
+
+    for (int32_t step = 0; step < count; ++step)
+        ++seen[fr::ChooseCaseModel(chance, enabled, 1234, "scene", step).model];
+
+    return seen;
+}
+
+const fr::DeliveryCaseInfo* ModelInfo(int32_t settingId) {
+    const fr::CaseModel* model = fr::FindCaseModelBySettingId(settingId);
+    REQUIRE(model != nullptr);
+    return &model->info;
+}
+
+} // namespace
+
+TEST_CASE("case models: every model has its own setting id, pro.repo id, resource and name") {
+    std::set<int32_t> settingIds;
+    std::set<std::string> ids;
     std::set<uint64_t> runtimes;
+    std::set<std::string> names;
 
-    for (uint32_t step = 0; step < count; ++step) {
-        shown.insert(std::string(fr::CaseModelInCycle(0, step).id));
-        runtimes.insert(fr::CaseModelInCycle(0, step).runtime);
+    for (const fr::CaseModel& model : fr::CaseModels()) {
+        CAPTURE(model.info.name);
+        CHECK(model.settingId > 0);
+        CHECK(settingIds.insert(model.settingId).second);
+        CHECK(ids.insert(std::string(model.info.id)).second);
+        CHECK(runtimes.insert(model.info.runtime).second);
+        CHECK(!model.info.name.empty());
+        CHECK(names.insert(std::string(model.info.name)).second);
+        CHECK(fr::FindCaseModelBySettingId(model.settingId) == &model);
     }
 
-    CHECK(shown.size() == count);
-    CHECK(runtimes.size() == count);
-    CHECK(&fr::CaseModelInCycle(0, count) == &fr::CaseModelInCycle(0, 0));
-    CHECK(&fr::CaseModelInCycle(0, count + 3) == &fr::CaseModelInCycle(0, 3));
-    CHECK(&fr::CaseModelInCycle(0, UINT32_MAX) == &fr::CaseModelInCycle(0, UINT32_MAX % count));
+    CHECK(fr::AllCaseModelIds() == settingIds);
+    CHECK(fr::FindCaseModelBySettingId(0) == nullptr);
+    CHECK(fr::FindCaseModelBySettingId(static_cast<int32_t>(settingIds.size()) + 1) == nullptr);
 }
 
 TEST_CASE("case models: each id is a GUID the spawned item's FormatGuid finds again") {
-    for (const fr::DeliveryCaseInfo& model : fr::CaseModels()) {
-        const std::optional<fr::Guid> id = fr::ParseGuid(model.id);
+    for (const fr::CaseModel& model : fr::CaseModels()) {
+        const std::optional<fr::Guid> id = fr::ParseGuid(model.info.id);
         REQUIRE(id);
-        CHECK(fr::FindCaseModel(fr::FormatGuid(*id)) == &model);
+        CHECK(fr::FindCaseModel(fr::FormatGuid(*id)) == &model.info);
     }
 
     // The game's own briefcase and the small containers are not among them.
@@ -36,91 +65,111 @@ TEST_CASE("case models: each id is a GUID the spawned item's FormatGuid finds ag
     CHECK(fr::FindCaseModel(fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id) == nullptr);
 }
 
-TEST_CASE("case models: a cycle from a chosen start shows that model first and wraps past the last") {
-    const std::span<const fr::DeliveryCaseInfo> models = fr::CaseModels();
-    const uint32_t count = static_cast<uint32_t>(models.size());
-    const uint32_t start = count - 2;
+TEST_CASE("case models: the list text keeps the ids that name a model and reports the rest") {
+    std::vector<std::string> bad;
+    CHECK(fr::ParseCaseModelIds("3, 14, 99, x", bad) == std::set<int32_t> {3, 14});
+    CHECK(std::set<std::string>(bad.begin(), bad.end()) == std::set<std::string> {"99", "x"});
 
-    CHECK(&fr::CaseModelInCycle(start, 0) == &models[count - 2]);
-    CHECK(&fr::CaseModelInCycle(start, 1) == &models[count - 1]);
-    CHECK(&fr::CaseModelInCycle(start, 2) == &models[0]);
-    CHECK(&fr::CaseModelInCycle(start, 3) == &models[1]);
-    CHECK(&fr::CaseModelInCycle(start, count) == &models[count - 2]);
-    CHECK(&fr::CaseModelInCycle(start, UINT32_MAX) == &models[(start + UINT32_MAX % count) % count]);
-    // A start past the end wraps too.
-    CHECK(&fr::CaseModelInCycle(count + 1, 0) == &models[1]);
+    std::vector<std::string> none;
+    CHECK(fr::ParseCaseModelIds("0, -1, 26", none).empty());
+    CHECK(none.size() == 3);
 
-    std::set<const fr::DeliveryCaseInfo*> shown;
-
-    for (uint32_t step = 0; step < count; ++step)
-        shown.insert(&fr::CaseModelInCycle(start, step));
-
-    CHECK(shown.size() == count);
+    // The default checks every model.
+    std::vector<std::string> defaultBad;
+    CHECK(fr::ParseCaseModelIds(fr::kDefaultCaseModelList, defaultBad) == fr::AllCaseModelIds());
+    CHECK(defaultBad.empty());
+    CHECK(fr::AllCaseModelIds().size() == fr::CaseModels().size());
 }
 
-TEST_CASE("case models: the start setting takes a 1-based number, a name or a piece of one name") {
-    const std::span<const fr::DeliveryCaseInfo> models = fr::CaseModels();
-    const uint32_t count = static_cast<uint32_t>(models.size());
+TEST_CASE("case models: chance 0 never picks; chance 1 always does") {
+    const std::set<int32_t> all = fr::AllCaseModelIds();
 
-    CHECK(fr::ParseCaseModelStart("") == std::optional<uint32_t>(0));
-    CHECK(fr::ParseCaseModelStart("   ") == std::optional<uint32_t>(0));
-    CHECK(fr::ParseCaseModelStart("1") == std::optional<uint32_t>(0));
-    CHECK(fr::ParseCaseModelStart("2") == std::optional<uint32_t>(1));
-    CHECK(fr::ParseCaseModelStart(" 2 ") == std::optional<uint32_t>(1));
-    CHECK(fr::ParseCaseModelStart(std::to_string(count)) == std::optional<uint32_t>(count - 1));
+    for (int32_t seed = -50; seed < 50; ++seed) {
+        CAPTURE(seed);
+        const fr::CaseModelChoice none = fr::ChooseCaseModel(0.0, all, seed, "assembly:/scene.entity", seed * 7);
+        CHECK(none.model == nullptr);
+        CHECK(!none.why.empty());
+        CHECK(fr::ChooseCaseModel(1.0, all, seed, "assembly:/scene.entity", seed * 7).model != nullptr);
+    }
 
-    const std::optional<uint32_t> birth = fr::ParseCaseModelStart("ICA Briefcase Birth");
-    REQUIRE(birth);
-    CHECK(models[*birth].name == "ICA Briefcase Birth");
-    CHECK(fr::ParseCaseModelStart("birth") == birth);
-    CHECK(fr::ParseCaseModelStart("BIRTH") == birth);
-    CHECK(fr::ParseCaseModelStart("ica briefcase birth") == birth);
-
-    // Every model by its own name, whatever the case.
-    for (uint32_t i = 0; i < count; ++i)
-        CHECK(fr::ParseCaseModelStart(models[i].name) == std::optional<uint32_t>(i));
-
-    CHECK_FALSE(fr::ParseCaseModelStart("nonsense"));
-    CHECK_FALSE(fr::ParseCaseModelStart("0"));
-    CHECK_FALSE(fr::ParseCaseModelStart(std::to_string(count + 1)));
-    CHECK_FALSE(fr::ParseCaseModelStart("999"));
-    CHECK_FALSE(fr::ParseCaseModelStart("99999999999999999999"));
-    CHECK_FALSE(fr::ParseCaseModelStart("-1"));
-    // A piece of several names picks none.
-    CHECK_FALSE(fr::ParseCaseModelStart("briefcase"));
-    CHECK_FALSE(fr::ParseCaseModelStart("ica"));
+    // Out of range or not a number: clamped, NaN as 0.
+    CHECK(fr::ChooseCaseModel(-0.5, all, 1, "scene", 0).model == nullptr);
+    CHECK(fr::ChooseCaseModel(std::numeric_limits<double>::quiet_NaN(), all, 1, "scene", 0).model == nullptr);
+    CHECK(fr::ChooseCaseModel(7.0, all, 1, "scene", 0).model != nullptr);
 }
 
-TEST_CASE("case models: the uncertain ones come after every other, Gold first") {
-    const std::span<const fr::DeliveryCaseInfo> models = fr::CaseModels();
-    bool seenUncertain = false;
-    size_t likely = 0;
+TEST_CASE("case models: about the chance's share of missions get a model") {
+    constexpr int kCount = 4000;
+    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(0.4, fr::AllCaseModelIds(), kCount);
+    const int briefcase = seen.contains(nullptr) ? seen.at(nullptr) : 0;
+    const double share = static_cast<double>(kCount - briefcase) / kCount;
+    CHECK(std::abs(share - 0.4) < 0.03);
+    // All 25 come up over that many missions.
+    CHECK(seen.size() == fr::CaseModels().size() + 1);
+}
 
-    for (const fr::DeliveryCaseInfo& model : models) {
-        if (fr::CaseModelUncertain(model)) {
-            seenUncertain = true;
-        } else {
-            CHECK_MESSAGE(!seenUncertain, model.name, " comes after an uncertain model");
-            ++likely;
-        }
+TEST_CASE("case models: only the checked models come up, each about as often") {
+    constexpr int kCount = 4000;
+    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {3, 14}, kCount);
+    REQUIRE(seen.size() == 2);
+    REQUIRE(seen.contains(ModelInfo(3)));
+    REQUIRE(seen.contains(ModelInfo(14)));
+    CHECK(std::abs(seen.at(ModelInfo(3)) / static_cast<double>(kCount) - 0.5) < 0.03);
+
+    // One checked: always that one.
+    const std::map<const fr::DeliveryCaseInfo*, int> one = Tally(1.0, {22}, 200);
+    CHECK(one.size() == 1);
+    CHECK(one.contains(ModelInfo(22)));
+}
+
+TEST_CASE("case models: ids that name no model are ignored") {
+    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {0, 7, 26, -1}, 200);
+    CHECK(seen.size() == 1);
+    CHECK(seen.contains(ModelInfo(7)));
+
+    const fr::CaseModelChoice none = fr::ChooseCaseModel(1.0, {0, 26, -1}, 1234, "scene", 3);
+    CHECK(none.model == nullptr);
+    CHECK(!none.why.empty());
+    CHECK(fr::ChooseCaseModel(1.0, {}, 1234, "scene", 3).model == nullptr);
+}
+
+TEST_CASE("case models: a restart gets the same case; other inputs roll apart") {
+    const std::set<int32_t> all = fr::AllCaseModelIds();
+    const auto pick = [&](int32_t seed, std::string_view scene, int32_t step) {
+        return fr::ChooseCaseModel(0.5, all, seed, scene, step).model;
+    };
+    bool seedMatters = false;
+    bool sceneMatters = false;
+    bool stepMatters = false;
+
+    for (int32_t step = 0; step < 50; ++step) {
+        const fr::DeliveryCaseInfo* const first = pick(1234, "assembly:/a.entity", step);
+        CHECK(pick(1234, "assembly:/a.entity", step) == first);
+        seedMatters = seedMatters || pick(4321, "assembly:/a.entity", step) != first;
+        sceneMatters = sceneMatters || pick(1234, "assembly:/b.entity", step) != first;
+        stepMatters = stepMatters || pick(1234, "assembly:/a.entity", step + 1) != first;
     }
 
-    CHECK(likely > 0);
-    CHECK(likely < models.size());
+    CHECK(seedMatters);
+    CHECK(sceneMatters);
+    CHECK(stepMatters);
+}
 
-    const std::optional<uint32_t> gold = fr::ParseCaseModelStart("gold");
-    REQUIRE(gold);
-    CHECK(*gold == 0);
-    CHECK_FALSE(fr::CaseModelUncertain(models[*gold]));
+TEST_CASE("case models: the model roll is apart from the bouquet roll") {
+    // With the same inputs, the briefcase model hit at 50% does not follow the bouquet roll at 50%.
+    fr::LoadoutItem rifle;
+    rifle.name = "Jaeger 7 Lancer";
+    rifle.icon = "sniperrifle";
+    rifle.briefcase = true;
+    int agree = 0;
+    constexpr int kCount = 2000;
 
-    for (const char* name : {"birth", "death", "life", "(S3) Chinese", "(S3) Hunting", "Jager7", "Sieger 300",
-                             "GREENTINI", "SUMMER"}) {
-        const std::optional<uint32_t> at = fr::ParseCaseModelStart(name);
-        REQUIRE_MESSAGE(at, name);
-        CHECK_MESSAGE(fr::CaseModelUncertain(models[*at]), name);
-        CHECK_MESSAGE(*at >= likely, name);
+    for (int32_t step = 0; step < kCount; ++step) {
+        const bool model = fr::ChooseCaseModel(0.5, fr::AllCaseModelIds(), 1234, "scene", step).model != nullptr;
+        const bool bouquet =
+            fr::ChooseDeliveryCase(rifle, {0.5, 0.0}, 1234, "scene", step).kind == fr::DeliveryCase::Bouquet;
+        agree += model == bouquet ? 1 : 0;
     }
 
-    // A model that is not one of the table's is not uncertain.
-    CHECK_FALSE(fr::CaseModelUncertain(fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet)));
+    CHECK(std::abs(agree / static_cast<double>(kCount) - 0.5) < 0.05);
 }

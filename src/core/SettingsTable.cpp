@@ -1,5 +1,6 @@
 #include "SettingsTable.h"
 
+#include "CaseModels.h"
 #include "ClientReqs.h"
 #include "Config.h"
 #include "DialInfo.h"
@@ -127,6 +128,17 @@ const std::array kTable = {
         "add up to more than 100, the bag gets what's left after the bouquet.",
         T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBagChance),
         "random_loadout_holsterable_only", "Off while Holsterable items only is on"},
+    // Not locked by Holsterable items only: the briefcase you pack yourself still gets the model.
+    SettingInfo {"random_loadout_briefcase_chance", G::Loadout, "Random briefcase chance",
+        "The percent chance that your briefcase comes as another briefcase model each mission, picked from the ones "
+        "checked under Random briefcases. Used for the briefcase you pack yourself and for the one the loadout "
+        "brings, unless that one comes in a bouquet or leather bag. A restart keeps the same briefcase.",
+        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
+    SettingInfo {"random_loadout_briefcase_models", G::Loadout, "Random briefcases",
+        "Check the briefcase models Random briefcase chance may pick, each with the same odds. At least one stays "
+        "checked.",
+        T::List, kDefaultCaseModelList, 0, 0, 0, false, {}, "random_loadout", {}, {},
+        +[](const Config& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseModels); }},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "
         "one that pays most in that mission first), right after the lockpick. Off: it skips these, and random "
@@ -1056,21 +1068,6 @@ const std::array kTable = {
     // The probes: no log topics but switches of their own, off by default (two change where 47 starts, one labels
     // every item NPCs carry, the others write a large log or spawn entities in every mission). A-Z by label. The ini
     // keys keep their probe_* names.
-    SettingInfo {"probe_briefcase_bouquet", G::Testing, "Bring your briefcase items in a bouquet",
-        "In each Freelancer mission, the game's ICA Briefcase spawners (the one for your packed items and the "
-        "random loadout's) make a Flower Bouquet instead, from the level "
-        "load until the random loadout's own delivery or 60 s of play, to check whether a briefcase item you pack "
-        "yourself can come in a bouquet. Writes the spawner's item and every briefcase delivery step to the log "
-        "(\"case probe:\" lines, Log: loadout and free items). Off for normal play.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBriefcaseBouquet)},
-    SettingInfo {"probe_briefcase_models", G::Testing, "Cycle briefcase models",
-        "In each Freelancer mission, the briefcase items you pack yourself and the random loadout's own briefcase "
-        "delivery come in one of 25 other briefcase models (Gold, ICA Birth / Death / Life, the Season 3 cases and "
-        "more); each mission or restart takes the next model in turn. Only that mission's model is loaded. It "
-        "replaces the bouquet when Bring your briefcase items in a bouquet is on too. Writes \"case models:\" and "
-        "\"case probe:\" lines to the log (Log: loadout and free items), naming this mission's case and whether it "
-        "loaded. Off for normal play.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeBriefcaseModels)},
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
         "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
@@ -1535,6 +1532,10 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info) {
         for (size_t i = 0; i < dials.size(); ++i)
             out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
     }
+    else if (info.key == "random_loadout_briefcase_models") {
+        for (const CaseModel& model : CaseModels())
+            out.push_back({model.settingId, std::string(model.info.name)});
+    }
 
     SortSettingListOptions(out);
     return out;
@@ -1571,6 +1572,9 @@ std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text)
 
         return ids;
     }
+
+    if (info.key == "random_loadout_briefcase_models")
+        return ParseCaseModelIds(text, bad);
 
     return ParseClientReqIds(text, bad);
 }
@@ -1611,7 +1615,28 @@ bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& i
         return ShowdownPrestigeExcludeLeavesEnough(ids,
                                                    p_PrestigeExclude ? *p_PrestigeExclude : DefaultPrestigeExclude());
 
+    if (info.key == "random_loadout_briefcase_models")
+        return std::any_of(ids.begin(), ids.end(), [](int32_t id) { return FindCaseModelBySettingId(id) != nullptr; });
+
     return true;
+}
+
+bool SettingListKeepsChecked(const SettingInfo& info) {
+    return info.key == "random_loadout_briefcase_models";
+}
+
+std::string_view SettingListLockedTip(const SettingInfo& info) {
+    if (SettingListKeepsChecked(info))
+        return "Check another first: at least one briefcase stays checked.";
+
+    return "Uncheck another first: the shuffle needs enough left to pick from.";
+}
+
+std::string_view SettingListLockedFooter(const SettingInfo& info) {
+    if (SettingListKeepsChecked(info))
+        return "The dimmed briefcase stays checked: at least one must be.";
+
+    return "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
 }
 
 } // namespace fr

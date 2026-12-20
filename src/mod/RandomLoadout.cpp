@@ -13,7 +13,7 @@
 #include "Guard.h"
 #include "HandoutRoute.h"
 #include "CaseModels.h" // probe_briefcase_models
-#include "ItemKeys.h" // KeyItem (probe_briefcase_bouquet)
+#include "ItemKeys.h"   // KeyItem (probe_briefcase_bouquet)
 #include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
@@ -1160,16 +1160,14 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Job = BriefcaseJob {};
     m_Case.Forget();
 
-    // probe_briefcase_models: this mission's case model (the next in the cycle), picked now; only its resource is
-    // requested, at eLoading_SceneStarted (CaseResourcesRequest), and held for this mission. This runs inside the
-    // LoadScene detour (or at a restart's eLoading_AssetsLoaded), and a resource request here, after the clear
-    // released it on a partial unload, crashed the game's own LoadScene.
+    // This mission's case model is picked after the departure freeze (CaseModelsPick); only its resource is requested,
+    // at eLoading_SceneStarted (CaseResourcesRequest), and held for this mission. This runs inside the LoadScene
+    // detour (or at a restart's eLoading_AssetsLoaded), and a resource request here, after the clear released it on a
+    // partial unload, crashed the game's own LoadScene.
     m_CaseModel = nullptr;
     m_CaseModelsPlaying = -1;
     m_CaseModelLoadLogged = false;
     m_CaseModelLines = 0;
-    if (m_CaseModelsOn && m_Mission)
-        CaseModelsPick(p_Scene, p_When ? p_When : "scene load");
 
     // probe_briefcase_bouquet or probe_briefcase_models: the Flower Bouquet's (or this mission's case model's) resource
     // requested at eLoading_SceneStarted (CaseResourcesRequest, not here: see above), the keys flipped once it is in,
@@ -1330,6 +1328,8 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
 
     if (!m_On)
         return;
+
+    CaseModelsPick(p_Seed, p_When ? p_When : "scene load");
 
     if (m_Departure->Empty()) {
         LogTo(fr::LogTopic::Loadout,
@@ -1774,8 +1774,8 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
         if (m_CaseProbeGameSpawner)
             ReadEntityClassName(m_CaseProbeGameSpawner, s_GameClass, &s_GameId);
         LogTo(fr::LogTopic::Loadout, "case probe: {}: the game's \"Briefcase Spawner\" {:016x} {} {}{}: {}", p_Stage,
-              kGameBriefcaseSpawnerId, m_CaseProbeGameSpawner ? "found" : "NOT FOUND",
-              fmt::ptr(m_CaseProbeGameSpawner), s_GameClass.empty() ? std::string() : fmt::format(" ({})", s_GameClass),
+              kGameBriefcaseSpawnerId, m_CaseProbeGameSpawner ? "found" : "NOT FOUND", fmt::ptr(m_CaseProbeGameSpawner),
+              s_GameClass.empty() ? std::string() : fmt::format(" ({})", s_GameClass),
               CaseProbeKeyText(m_CaseProbeGameSpawner));
     }
 
@@ -5978,7 +5978,7 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     CaseProbeRestore("before the mod's own delivery");
 
     // probe_briefcase_models: this mission's case model, whatever the plan rolled.
-    const fr::DeliveryCaseInfo* const s_Case = m_CaseModel                           ? m_CaseModel
+    const fr::DeliveryCaseInfo* const s_Case = m_CaseModel                             ? m_CaseModel
                                                : s_Kind == fr::DeliveryCase::Briefcase ? nullptr
                                                                                        : &fr::DeliveryCaseOf(s_Kind);
 
@@ -6161,10 +6161,30 @@ constexpr double kCaseProbeKeyLogSeconds = 5.0;     // a key line this often in 
 
 std::string CaseProbePinName(uint32_t p_PinId) {
     static constexpr std::array<std::string_view, 24> kNames {
-        "SetItem",     "Item",          "ItemSpawned",  "OnContainerItemSet", "Pickup",  "PickupIntoHands",
-        "PickupIntoPocket", "Drop",     "OnFailed",     "ContainerItem",      "NoContainerItem", "SpawnItem",
-        "Spawn",       "OnItemChanged", "GetItem",      "OnDone",             "OnTrue",  "OnFalse",
-        "SetContainer", "OnSpawned",    "Despawn",      "OnDespawned",        "SetItemKey", "Start",
+        "SetItem",
+        "Item",
+        "ItemSpawned",
+        "OnContainerItemSet",
+        "Pickup",
+        "PickupIntoHands",
+        "PickupIntoPocket",
+        "Drop",
+        "OnFailed",
+        "ContainerItem",
+        "NoContainerItem",
+        "SpawnItem",
+        "Spawn",
+        "OnItemChanged",
+        "GetItem",
+        "OnDone",
+        "OnTrue",
+        "OnFalse",
+        "SetContainer",
+        "OnSpawned",
+        "Despawn",
+        "OnDespawned",
+        "SetItemKey",
+        "Start",
     };
 
     for (const std::string_view s_Name : kNames) {
@@ -6256,10 +6276,10 @@ void RandomLoadout::CaseProbePin(const char* p_Entity, uint32_t p_PinId, const Z
     LogTo(fr::LogTopic::Loadout, "case probe: {}: {} \"{}\".{}: {}{}; \"Briefcase\" {}",
           CaseProbeWhen(m_CaseProbePlaying, m_CaseProbeStage), p_Input ? "in " : "out", p_Entity,
           CaseProbePinName(p_PinId),
-          s_Code                   ? FaultText(s_Code)
-          : s_Payload.entity       ? CaseProbeItemText(s_Payload.entity)
+          s_Code                  ? FaultText(s_Code)
+          : s_Payload.entity      ? CaseProbeItemText(s_Payload.entity)
           : s_Payload.typeName[0] ? fmt::format("payload {}", s_Payload.typeName)
-                                   : std::string("no payload"),
+                                  : std::string("no payload"),
           m_Job.step != BriefcaseJob::Step::Idle ? " [mod delivery under way]" : "",
           CaseProbeKeyText(m_FlowEntities[kFlowBriefcase]));
 }
@@ -6461,20 +6481,16 @@ void RandomLoadout::OnCaseProbeInputPin(const ZEntityRef& p_Entity, uint32_t p_P
 
 namespace {
 
-constexpr uint32_t kCaseModelMaxLines = 120;     // per scene
-constexpr double kCaseModelLoadSeconds = 20.0;   // of play, before "not loaded" is logged
+constexpr uint32_t kCaseModelMaxLines = 120;   // per scene
+constexpr double kCaseModelLoadSeconds = 20.0; // of play, before "not loaded" is logged
 
 } // namespace
 
-void RandomLoadout::ConfigureCaseModels(bool p_On, uint32_t p_Start) {
+void RandomLoadout::ConfigureBriefcaseModels(double p_Chance, const std::set<int32_t>& p_Models) {
     std::lock_guard s_Lock(m_Mutex);
-    // From the next scene load. A new start begins the cycle again there.
-    m_CaseModelsOn = p_On;
-
-    if (p_Start != m_CaseModelStart) {
-        m_CaseModelStart = p_Start;
-        m_CaseModelStep = 0;
-    }
+    // From the next scene load (a mission under way keeps its case).
+    m_BriefcaseChance = p_Chance;
+    m_BriefcaseModels = p_Models;
 }
 
 bool RandomLoadout::CaseModelLine() {
@@ -6487,20 +6503,25 @@ bool RandomLoadout::CaseModelLine() {
     return false;
 }
 
-// At the scene load: this mission's model, the next in the cycle. No resource request here (CaseResourcesRequest
-// does that at eLoading_SceneStarted).
-void RandomLoadout::CaseModelsPick(const std::string& p_Scene, const char* p_When) {
-    const std::span<const fr::DeliveryCaseInfo> s_Models = fr::CaseModels();
-    const uint32_t s_Step = m_CaseModelStep++;
-    m_CaseModel = &fr::CaseModelInCycle(m_CaseModelStart, s_Step);
+// At the scene load, after the departure freeze: this mission's model, from the same inputs as the bouquet roll. No
+// resource request here (CaseResourcesRequest does that at eLoading_SceneStarted).
+void RandomLoadout::CaseModelsPick(const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
+    const fr::CaseModelChoice s_Choice =
+        fr::ChooseCaseModel(m_BriefcaseChance, m_BriefcaseModels, p_Seed ? p_Seed->seed : 0, m_Scene,
+                            m_Departure->Int("CPD_CampaignStep").value_or(0));
 
-    LogTo(fr::LogTopic::Loadout,
-          "case models: {}: scene {}: THIS MISSION'S CASE is \"{}\" (cycle {} of {}{}; {}, Runtime {:016X}): your own "
-          "packed briefcase items and the mod's own briefcase delivery come in it{}; only its resource is requested "
-          "(at eLoading_SceneStarted) and held until the scene clear",
-          p_When, p_Scene, m_CaseModel->name, m_CaseModel - s_Models.data() + 1, s_Models.size(),
-          fr::CaseModelUncertain(*m_CaseModel) ? ", uncertain" : "", m_CaseModel->id, m_CaseModel->runtime,
-          m_CaseProbeOn ? " (instead of the Flower Bouquet: probe_briefcase_bouquet is on too)" : "");
+    if (!s_Choice.model) {
+        LogTo(fr::LogTopic::Loadout, "loadout case: {}: scene {}: this mission's briefcase is the ICA Briefcase ({})",
+              p_When, m_Scene, s_Choice.why);
+        return;
+    }
+
+    m_CaseModel = s_Choice.model;
+    m_CaseProbeTarget = m_CaseModel;
+    m_CaseProbeLive.store(true, std::memory_order_release);
+    m_CaseRequestPending = true;
+    LogTo(fr::LogTopic::Loadout, "loadout case: {}: scene {}: this mission's briefcase is \"{}\" ({})", p_When, m_Scene,
+          m_CaseModel->name, s_Choice.why);
 }
 
 // The probes' one resource request, once per scene, from LoadingStage at eLoading_SceneStarted (or later). Never from
@@ -6555,8 +6576,11 @@ void RandomLoadout::CaseModelSpawned(const ZObjectRef& p_Data) {
 
     if (s_Code || !s_Payload.entity || !s_Info.hasId) {
         LogTo(fr::LogTopic::Loadout,
-              "case models: {} spawned {}; its id unreadable ({}); this mission's case is \"{}\"", s_Whose, fmt::ptr(s_Payload.entity),
-              s_Code ? FaultText(s_Code) : s_Payload.entity ? std::string("no item config") : std::string("no entity"),
+              "case models: {} spawned {}; its id unreadable ({}); this mission's case is \"{}\"", s_Whose,
+              fmt::ptr(s_Payload.entity),
+              s_Code             ? FaultText(s_Code)
+              : s_Payload.entity ? std::string("no item config")
+                                 : std::string("no entity"),
               m_CaseModel->name);
         return;
     }
@@ -6566,8 +6590,7 @@ void RandomLoadout::CaseModelSpawned(const ZObjectRef& p_Data) {
     const std::string s_Text = fr::FormatGuid(s_Id);
     const bool s_Match = s_Text == m_CaseModel->id;
     LogTo(fr::LogTopic::Loadout, "case models: {} spawned {} {} \"{}\": {} this mission's case \"{}\"", s_Whose,
-          fmt::ptr(s_Payload.entity), s_Text, NameOf(s_Id), s_Match ? "MATCHES" : "does NOT match",
-          m_CaseModel->name);
+          fmt::ptr(s_Payload.entity), s_Text, NameOf(s_Id), s_Match ? "MATCHES" : "does NOT match", m_CaseModel->name);
 }
 
 // --- the CreateItem detour ---------------------------------------------------------------

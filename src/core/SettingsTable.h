@@ -185,9 +185,11 @@ bool IsDefaultSetting(const SettingInfo& info, std::string_view text);
 // A List of ids the menu draws as checkboxes (a checked box: the id is in
 // the list): client_reqs_exclude (every common objective), prestige_exclude
 // (fr::PrestigeExcludeOptions), dials_off (every AI difficulty value,
-// fr::DialInfoTable, by its EDifficultyParameter) and sensor_dials_off (every
-// guard sense, by its fr::SensorDialTable index), each with its plain name.
-// Empty for any other setting (a text field).
+// fr::DialInfoTable, by its EDifficultyParameter), sensor_dials_off (every
+// guard sense, by its fr::SensorDialTable index) and
+// random_loadout_briefcase_models (every briefcase model, fr::CaseModels, by
+// its setting id), each with its plain name. Empty for any other setting (a
+// text field).
 struct SettingListOption {
     int32_t id;
     std::string name;
@@ -199,7 +201,8 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info);
 void SortSettingListOptions(std::vector<SettingListOption>& options);
 
 // A List's ids (fr::ParseClientReqIds; dials_off: fr::ParseOffList; sensor_dials_off:
-// the table indexes of fr::ParseSensorOffList's keys; entries that are not one are dropped).
+// the table indexes of fr::ParseSensorOffList's keys; random_loadout_briefcase_models:
+// fr::ParseCaseModelIds; entries that are not one are dropped).
 std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text);
 // The List text with id added (on) or removed: "3, 4, 18", or for the
 // never-changed lists their names ("EDP_PlayerHitPointsMax, ...", "cone_combat, ...").
@@ -207,8 +210,16 @@ std::string SettingListToggle(const SettingInfo& info, std::string_view text, in
 // Whether these ids still leave the shuffle enough to pick from
 // (fr::ClientReqExcludeLeavesEnough, fr::PrestigeExcludeLeavesEnough,
 // fr::ShowdownPrestigeExcludeLeavesEnough with p_PrestigeExclude, the
-// prestige_exclude ids, or its default when null); true for any other setting.
+// prestige_exclude ids, or its default when null; random_loadout_briefcase_models:
+// at least one id names a model); true for any other setting.
 bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
                              const std::set<int32_t>* p_PrestigeExclude = nullptr);
+// Whether the List names what is picked from (random_loadout_briefcase_models)
+// rather than what is left out: the menu then locks a checked box that
+// unchecking would leave too few, not an unchecked box that checking would.
+bool SettingListKeepsChecked(const SettingInfo& info);
+// The menu's words for a locked box: its tooltip, and the line under the list.
+std::string_view SettingListLockedTip(const SettingInfo& info);
+std::string_view SettingListLockedFooter(const SettingInfo& info);
 
 } // namespace fr
