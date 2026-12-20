@@ -1,6 +1,5 @@
 #include "SafeSpots.h"
 
-#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <vector>

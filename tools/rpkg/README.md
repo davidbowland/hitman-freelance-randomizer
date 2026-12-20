@@ -39,7 +39,7 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
 
 - `template_dump.py`: one entity template as text: each sub-entity's index, sub-entity id, name, type, parent and
   properties, the root's property aliases and exposed entities, and the pins (the source of the sick spot templates'
-  ids in `src/randomizer/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir
+  ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir
   build-variants/deckcopy/chunk0 --dir build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache
   --names third_party/zhmtools/hash_list.txt 0098C7BD51E1C742`.
 - `entity_dump.py`: one entity template in full: every sub-entity with its type and property values, then its

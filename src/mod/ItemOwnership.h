@@ -168,7 +168,7 @@ public:
 
 private:
     std::filesystem::path StatePath() const;
-    bool GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
+    bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     // m_Mutex not held: applied only while the scene is still p_SceneGen's (read with the caller's mission check).
     void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json, uint64_t p_SceneGen);

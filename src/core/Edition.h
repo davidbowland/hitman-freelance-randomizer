@@ -44,7 +44,7 @@ enum class FeatureGroup : uint8_t {
     // Randomizer kind: every row no Core or QOL group lists, by its SettingGroup (FeatureOfSetting).
     Loadout,
     Briefcases,
-    FreeItems, // the slow lockpick's lockpick_slow_picks (the rest of SettingGroup::FreeItems is QOL)
+    SlowLockpick, // SettingGroup::FreeItems' lockpick_slow_picks (the group's other rows are QOL)
     Supplier,
     Crates,
     Rarity,

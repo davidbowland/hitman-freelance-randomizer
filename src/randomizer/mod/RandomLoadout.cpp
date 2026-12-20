@@ -1648,10 +1648,10 @@ bool RandomLoadout::IsOwnEntity(ZEntityType** p_Entity) {
     return p_Entity == m_Job.item || p_Entity == m_Job.briefcase || (s_Pocket && p_Entity == s_Pocket->item);
 }
 
-// --- lockpick_grant ----------------------------------------------------------------------
+// --- the pro.repo scan and the slow lockpick's exit rounds ---------------------------------
 
-// The pro.repo items for the grants' censuses (one scan for the lockpick
-// grant and the item grants); false, with p_Why, when there are none.
+// The pro.repo items (the hand-out guard's pack strings and names); false,
+// with p_Why, when pro.repo isn't ready or the scan faults.
 bool RandomLoadout::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 
@@ -2143,7 +2143,7 @@ std::vector<std::pair<fr::Guid, std::string>> RandomLoadout::ExitUnentitled() {
     return s_Out;
 }
 
-// --- item grants (grant_makeshift_explosive, grant_lethal_poison, grant_coin, grant_fish) ---
+// --- the world scan and the planned items' delivery ---------------------------------------
 
 RandomLoadout::WorldScan RandomLoadout::ScanWorld() {
     WorldScan s_Scan;

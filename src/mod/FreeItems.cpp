@@ -280,7 +280,7 @@ void FreeItems::Forget() {
 // --- censuses ----------------------------------------------------------------------------------
 
 // The pro.repo items for the censuses (one scan for the lockpick grant and the item grants); false, with p_Why, when
-// there are none.
+// pro.repo isn't ready or the scan faults.
 bool FreeItems::GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 

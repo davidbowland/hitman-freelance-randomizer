@@ -11,8 +11,8 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
     PeerCheckPlan s_Plan;
 
     if (p_Check == PeerCheck::EngineInitialized) {
-        // The session's first check (EngineInitializedCheck): nothing has run yet, so nothing to put back. Not enabled: no LoadScene check follows, so a disabled
-        // Essentials starts its update check here, or not at all.
+        // The session's first check (EngineInitializedCheck): nothing has run yet, so nothing to put back. Not
+        // enabled: no LoadScene check follows, so a disabled Essentials starts its update check here, or not at all.
         s_Plan.active = p_Enabled && !p_RandomizerActive;
         s_Plan.paused = p_RandomizerActive;
         s_Plan.startUpdates = !p_Enabled && !p_RandomizerActive;

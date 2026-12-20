@@ -62,7 +62,8 @@ struct Config {
     bool grantCoin = true;               // grant_coin
     bool grantFish = true;               // grant_fish
     // Lockpick grant (LockpickGrant.h): what 47 gets when he starts a mission with no lockpick. "off", "nails" or,
-    // in the Randomizer only, "slow_lockpick" (lockpick_grant); lockpick_nails: how many nails (fr::ClampLockpickNails).
+    // in the Randomizer only, "slow_lockpick" (lockpick_grant); lockpick_nails: how many nails
+    // (fr::ClampLockpickNails).
     std::string lockpickGrant = "nails";
     int32_t lockpickNails = 5;
     // The log file's troubleshooting switches (LogTopics.h); each log_<topic>

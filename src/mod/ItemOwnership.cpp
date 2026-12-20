@@ -621,8 +621,8 @@ void ItemOwnership::PickupLateBuild() {
     BuildJudge("switched on mid-mission", s_SceneGen);
 }
 
-// The pro.repo items for the judge; false, with p_Why, when there are none.
-bool ItemOwnership::GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
+// The pro.repo items for the judge; false, with p_Why, when pro.repo isn't ready or the scan faults.
+bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
@@ -643,11 +643,12 @@ bool ItemOwnership::GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::str
 
 // A mission's scene load, after the random loadout's: pro.repo's items and the CPD's owned lists (the departure's and
 // the live state's, so an item used up or lent since still counts), and the mod's own items so far (SetExcluded: the
-// packed items, the grants' items, the wall loans; the random loadout's picks are added as they are made).
+// packed items, the wall loans; Exclude: the free items' and the lockpick grant's given ids; the random loadout's
+// picks are added as they are made).
 void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     std::vector<RepoLoadoutEntry> s_Entries;
     std::string s_Why;
-    const bool s_Scanned = GrantScan(s_Entries, s_Why);
+    const bool s_Scanned = RepoScan(s_Entries, s_Why);
     Excluded s_ExcludedSource;
     {
         std::lock_guard s_Lock(m_Mutex);
