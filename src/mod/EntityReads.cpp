@@ -1087,6 +1087,47 @@ __declspec(noinline) DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPay
     return s_Code;
 }
 
+namespace {
+
+// Copies at most N - 1 characters of printable ASCII and terminates p_Out;
+// any other character empties it.
+template <size_t N>
+void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
+    size_t i = 0;
+
+    for (; p_Text && i < p_Size && p_Text[i] && i + 1 < N; ++i) {
+        if (p_Text[i] < 0x20 || p_Text[i] > 0x7E) {
+            p_Out[0] = '\0';
+            return;
+        }
+
+        p_Out[i] = p_Text[i];
+    }
+
+    p_Out[i] = '\0';
+}
+
+__declspec(noinline) void TypeNameOf(const STypeID* p_TypeId, TypeNameOut* p_Out) {
+    p_Out->name[0] = '\0';
+    const IType* s_TypeInfo = p_TypeId->GetTypeInfo();
+    const char* s_Name = s_TypeInfo ? s_TypeInfo->pszTypeName : nullptr;
+    CopyPrintable(s_Name, sizeof(p_Out->name), p_Out->name);
+}
+
+} // namespace
+
+__declspec(noinline) DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        TypeNameOf(p_TypeId, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 std::optional<fr::Guid> ReadItemRepositoryId(ZEntityType** p_Entity, DWORD* p_Fault) {
     if (p_Fault)
         *p_Fault = 0;

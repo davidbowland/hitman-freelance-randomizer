@@ -1,9 +1,11 @@
 #pragma once
 
 // Game ids that more than one feature uses: runtime resource ids of templates
-// (TEMP) and blueprints (TBLU), and sub-entity ids (m_nEntityID) inside them.
+// (TEMP) and blueprints (TBLU), sub-entity ids (m_nEntityID) inside them, and
+// event names.
 
 #include <cstdint>
+#include <string_view>
 
 namespace fr {
 
@@ -41,5 +43,11 @@ inline constexpr uint64_t kMoneyItemMediumTemp = 0x005B48FA527599F8ull;
 inline constexpr uint64_t kMoneyItemMediumTblu = 0x001153C8FE0BC805ull;
 inline constexpr uint64_t kMoneyItemLargeTemp = 0x00999B1FC9296C28ull;
 inline constexpr uint64_t kMoneyItemLargeTblu = 0x00C6CD7FA1A8DC8Aull;
+
+// The supplier's stock is rolled when 47 first reaches the supplier: the game
+// sends SupplierVisited then.
+constexpr bool IsSupplierVisitEvent(std::string_view name) {
+    return name == "SupplierVisited";
+}
 
 } // namespace fr

@@ -203,3 +203,12 @@ struct EntityPayloadOut {
 };
 
 DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPayloadOut* p_Out);
+
+// A type's name (IType::pszTypeName), read guarded: at most 127 characters of
+// printable ASCII; any other character empties it (a garbage pointer, not a
+// name). Returns 0 or the fault code.
+struct TypeNameOut {
+    char name[128];
+};
+
+DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out);

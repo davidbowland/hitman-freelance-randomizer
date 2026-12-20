@@ -51,24 +51,6 @@ constexpr size_t kMaxEntryTreeEntities = 2'000; // entities walked per display e
 constexpr uint64_t kMaxDisplayPinLines = 400;   // display poll signals logged per scene (108 per safehouse load)
 constexpr size_t kMaxDisplayCheckLines = 60;    // display entry check lines per moment
 
-// Copies at most N - 1 characters of printable ASCII and terminates p_Out;
-// any other character empties it (a garbage pointer, not a name).
-template <size_t N>
-void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
-    size_t i = 0;
-
-    for (; p_Text && i < p_Size && p_Text[i] && i + 1 < N; ++i) {
-        if (p_Text[i] < 0x20 || p_Text[i] > 0x7E) {
-            p_Out[0] = '\0';
-            return;
-        }
-
-        p_Out[i] = p_Text[i];
-    }
-
-    p_Out[i] = '\0';
-}
-
 std::string ClassText(const std::string& p_Class) {
     return p_Class.empty() ? std::string("<no class>") : p_Class;
 }
@@ -115,29 +97,6 @@ __declspec(noinline) DWORD SafePropertyList(const ZEntityType* p_Type, PropertyL
 
     __try {
         PropertyListOf(p_Type, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-struct TypeNameOut {
-    char name[96];
-};
-
-__declspec(noinline) void TypeNameOf(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    p_Out->name[0] = '\0';
-    const IType* s_TypeInfo = p_TypeId->GetTypeInfo();
-    const char* s_Name = s_TypeInfo ? s_TypeInfo->pszTypeName : nullptr;
-    CopyPrintable(s_Name, sizeof(p_Out->name), p_Out->name);
-}
-
-__declspec(noinline) DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        TypeNameOf(p_TypeId, p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }

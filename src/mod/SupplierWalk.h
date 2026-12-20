@@ -2,7 +2,7 @@
 
 // The supplier walk: what supplier_steer, supplier_steer_gear and
 // supplier_force_pick (StockSteer.h) steer. Freelancer missions only. It is
-// SupplierSites' extension (SupplierSites.h): that walk, and the supplier's
+// SupplierSites' extension (SupplierWalkExtension.h): that walk, and the supplier's
 // scene life, run there.
 // - At eLoading_SceneStarted the walk of the loaded bricks hands over each
 //   entity; this keeps the option helpers (TBLU fr::kCrateOptionTblu) and the
@@ -21,7 +21,7 @@
 
 #include "Guid.h"
 #include "LootMerces.h"
-#include "SupplierSites.h"
+#include "SupplierWalkExtension.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -47,6 +47,7 @@ public:
 
     // SupplierWalkExtension: the walk runs for it while the steering or the force pick is on.
     bool WantsWalk() const override;
+    void Walking() override;
     void Visit(const VisitedEntity& p_Entity, uint64_t p_Rid, std::string_view p_Class) override;
     std::string Walked(std::string_view p_Scene, size_t& p_Faults) override;
     void Playing() override;

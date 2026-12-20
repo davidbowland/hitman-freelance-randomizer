@@ -2,8 +2,7 @@
 
 // Pure parts of the supplier walk (src/mod/SupplierWalk.h) and the steering
 // it feeds: which entities the walk keeps, the classification of offered
-// items, the supplier visit event and the blocks of the options in no
-// selector.
+// items and the blocks of the options in no selector.
 
 #include "GameIds.h"
 
@@ -33,10 +32,6 @@ enum class StockItemKind {
 };
 
 StockItemKind ClassifyStockItem(std::string_view commonName, std::string_view title, std::string_view icon);
-
-// The supplier's stock is rolled when 47 first reaches the supplier: the game
-// sends SupplierVisited then.
-bool IsSupplierVisitEvent(std::string_view name);
 
 // --- The supplier's non-gun slots ---
 
