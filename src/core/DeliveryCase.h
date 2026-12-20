@@ -49,9 +49,8 @@ inline constexpr DeliveryCaseInfo kLeatherBagCase {DeliveryCase::LeatherBag, "25
 // Whether the item may come in a small container: never a container itself
 // (trait "case" or ItemType eSuitcase) or a melee item (icon "melee": the
 // small containers refuse the long ones by keyword, and pro.repo cannot tell
-// which an item has), nor an item whose name has a word of the refused
-// keywords (katana, rake, didgeridoo, bat, golf, sword, shovel, branding,
-// axe, driftwood, radio, paddle). The why says which rule kept it out.
+// which an item has), nor an item whose name has one of the refused words
+// (kRefusedWords in DeliveryCase.cpp). The why says which rule kept it out.
 struct CaseFit {
     bool fits = false;
     std::string why;

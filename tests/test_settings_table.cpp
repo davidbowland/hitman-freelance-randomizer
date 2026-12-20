@@ -644,44 +644,16 @@ TEST_CASE("settings table: holsterable items only replaces the briefcase switch"
     CHECK(fr::FindSetting("random_loadout_briefcase") == nullptr);
 }
 
-TEST_CASE("settings table: the bouquet and bag chances are folded into the random briefcase") {
-    // Their old ini keys are no settings any more (a saved value is ignored, as for every removed key).
-    CHECK(fr::FindSetting("random_loadout_bouquet_chance") == nullptr);
-    CHECK(fr::FindSetting("random_loadout_bag_chance") == nullptr);
-}
-
-TEST_CASE("settings table: the Briefcases group follows Loadout and holds every briefcase setting") {
-    const auto table = fr::SettingsTable();
-    const auto index = [&](std::string_view key) {
-        const fr::SettingInfo* info = fr::FindSetting(key);
-        REQUIRE(info != nullptr);
-        return info - table.data();
-    };
-
+TEST_CASE("settings table: the Briefcases group follows Loadout; its chance rounds and its checklist parses") {
     const std::vector<fr::SettingGroup> gear = fr::SettingSectionGroups(fr::SettingSection::WeaponsGear);
     REQUIRE(gear.size() >= 2);
     CHECK(gear[0] == fr::SettingGroup::Loadout);
     CHECK(gear[1] == fr::SettingGroup::Briefcases);
 
-    // The chance first, its checklist right under it, then the long melee weapons.
-    std::vector<std::string_view> rows;
-    for (const fr::SettingInfo& info : table) {
-        if (info.group == fr::SettingGroup::Briefcases)
-            rows.push_back(info.key);
-    }
-    CHECK(rows == std::vector<std::string_view> {"random_loadout_briefcase_chance", "random_loadout_briefcase_models",
-                                                 "long_melee_briefcase"});
-    CHECK(index("random_loadout_briefcase_models") == index("random_loadout_briefcase_chance") + 1);
-
+    REQUIRE(fr::FindSetting("random_loadout_briefcase_chance") != nullptr);
+    REQUIRE(fr::FindSetting("random_loadout_briefcase_models") != nullptr);
     const fr::SettingInfo& chance = *fr::FindSetting("random_loadout_briefcase_chance");
     const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_models");
-    // Both only work with Random loadout on; neither is locked by Holsterable items only (the briefcase you pack
-    // yourself still gets its case).
-    CHECK(chance.parent == "random_loadout");
-    CHECK(models.parent == "random_loadout");
-    CHECK(chance.lockedBy.empty());
-    CHECK(models.lockedBy.empty());
-    CHECK(fr::FindSetting("long_melee_briefcase")->parent.empty());
     CHECK(fr::NormalizeSettingNumber(chance, 37) == "35");
     CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
 

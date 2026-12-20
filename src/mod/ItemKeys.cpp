@@ -139,6 +139,8 @@ DWORD SafeResourceState(int32_t p_Index, ResourceState* p_Out) {
     return s_Code;
 }
 
+namespace {
+
 const char* ResourceStatusName(int32_t p_Status) {
     switch (p_Status) {
         case RESOURCE_STATUS_UNKNOWN: return "unknown";
@@ -149,6 +151,8 @@ const char* ResourceStatusName(int32_t p_Status) {
         default: return "?";
     }
 }
+
+} // namespace
 
 std::string ResourceText(int32_t p_Index) {
     if (p_Index < 0)

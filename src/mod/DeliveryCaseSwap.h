@@ -11,7 +11,6 @@
 #include "Guid.h"
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 
@@ -19,10 +18,12 @@ class ZEntityType;
 
 class DeliveryCaseSwap {
 public:
-    // p_Spawner: the spawner whose key this swaps, as the log names it (a literal: kept as a view).
+    // p_Spawner names the spawner in the log; by default the loadout's "Briefcase" ItemSpawner (a literal: kept as a
+    // view).
     explicit DeliveryCaseSwap(std::string_view p_Spawner = "the \"Briefcase\" spawner") : m_Spawner(p_Spawner) {}
 
-    // Requests the container's resource (a briefcase model, the bouquet or the bag: core/CaseModels.h).
+    // Requests the container's resource (a briefcase model, the bouquet or the bag: core/CaseModels.h). A key still
+    // swapped to another container is restored first.
     void Hold(const fr::DeliveryCaseInfo& p_Case);
 
     // Before the delivery's SetItem: the resource is loaded (else *p_Why says how far it got).
@@ -33,10 +34,12 @@ public:
 
     bool Swapped() const { return m_Key != nullptr; }
 
-    // Writes the key's own item back (in the scene that swapped it). Logged with p_When.
+    // Writes the key's own item back (in the scene that swapped it). Logged with p_When. When that does not read back
+    // (or Swap's rollback fails), no Forget ever releases that container's resource this session.
     void Restore(const char* p_When);
 
-    // At a scene load or clear: forgets the key without a write (the scene's entities go) and drops the resource.
+    // At a scene load or clear: forgets the key without a write (the scene's entities go) and drops the resource
+    // (unless a key may still name it: see Restore).
     void Forget();
 
 private:

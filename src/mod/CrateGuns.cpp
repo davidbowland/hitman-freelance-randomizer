@@ -31,12 +31,8 @@
 #include <Functions.h>
 #include <Globals.h>
 
-#include <Glacier/Hash.h>
 #include <Glacier/ZMath.h>
 #include <Glacier/ZObject.h>
-#include <Glacier/ZPrimitives.h>
-#include <Glacier/ZResource.h>
-#include <Glacier/ZResourceID.h>
 #include <Glacier/ZString.h>
 #include <Glacier/ZTypeRegistry.h>
 

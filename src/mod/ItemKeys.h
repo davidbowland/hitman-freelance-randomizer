@@ -36,7 +36,6 @@ struct ResourceState {
 };
 
 DWORD SafeResourceState(int32_t p_Index, ResourceState* p_Out);
-const char* ResourceStatusName(int32_t p_Status);
 // True when the resource at the index is the one asked for and loaded.
 bool ResourceLoaded(int32_t p_Index, uint64_t p_Rid);
 // "index N, valid (loaded), data present, 2 references", or why not.

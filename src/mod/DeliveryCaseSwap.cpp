@@ -10,6 +10,9 @@
 
 #include <Globals.h>
 
+#include <optional>
+#include <set>
+
 namespace {
 
 constexpr std::string_view kKeyRef = "m_rMainItemKey"; // ZItemSpawner's key
@@ -18,11 +21,29 @@ std::string CaseText(const fr::DeliveryCaseInfo& p_Info) {
     return fmt::format("{} ({})", p_Info.name, p_Info.id);
 }
 
+// The containers whose key did not go back to the ICA Briefcase: their resources are never released this session (no
+// Forget drops them), since a key naming a released model crashed the reload's eLoading_ScenePrecaching.
+std::set<uint64_t>& KeptRuntimes() {
+    static std::set<uint64_t> s_Kept;
+    return s_Kept;
+}
+
+void KeepForSession(const fr::DeliveryCaseInfo& p_Case, std::string_view p_Spawner) {
+    if (KeptRuntimes().insert(p_Case.runtime).second)
+        LogTo(fr::LogTopic::Loadout,
+              "loadout case: {}'s key may still name the {}: its resource is kept for the rest of the session",
+              p_Spawner, CaseText(p_Case));
+}
+
 } // namespace
 
 void DeliveryCaseSwap::Hold(const fr::DeliveryCaseInfo& p_Case) {
     if (m_Held && m_Held->runtime == p_Case.runtime)
         return;
+
+    // A key still swapped to the container held so far goes back before that container is dropped.
+    if (m_Key)
+        Restore("another container held");
 
     Forget();
 
@@ -77,8 +98,8 @@ bool DeliveryCaseSwap::Swap(ZEntityType** p_Spawner, const fr::DeliveryCaseInfo&
         *p_Why = "the key write failed: " + s_How;
         // A raw write that did not read back may have changed it after all.
         std::string s_Back;
-        if (KeyItem(s_Key.entity) != s_Original)
-            WriteKeyItem(s_Key.entity, *s_Original, &s_Back);
+        if (KeyItem(s_Key.entity) != s_Original && !WriteKeyItem(s_Key.entity, *s_Original, &s_Back))
+            KeepForSession(p_Case, m_Spawner);
         return false;
     }
 
@@ -98,13 +119,18 @@ void DeliveryCaseSwap::Restore(const char* p_When) {
     LogTo(fr::LogTopic::Loadout, "loadout case: {}: {}'s key back to {} from {}: {} ({})", p_When, m_Spawner,
           fr::FormatGuid(m_Original), m_Swapped ? CaseText(*m_Swapped) : std::string("?"), s_Ok ? "done" : "FAILED",
           s_How);
+
+    if (!s_Ok && m_Swapped)
+        KeepForSession(*m_Swapped, m_Spawner);
+
     m_Key = nullptr;
 }
 
 void DeliveryCaseSwap::Forget() {
     m_Key = nullptr;
 
-    if (m_Index >= 0 && m_Held) {
+    // A container whose key may still name it keeps its reference, deliberately (KeepForSession).
+    if (m_Index >= 0 && m_Held && !KeptRuntimes().contains(m_Held->runtime)) {
         ResourceState s_State {};
 
         if (!SafeResourceState(m_Index, &s_State) && s_State.rid == m_Held->runtime)

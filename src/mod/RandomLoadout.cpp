@@ -12,7 +12,6 @@
 #include "FreelancerRandomizer.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
-#include "CaseModels.h" // random_loadout_briefcase_models
 #include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
@@ -1152,20 +1151,19 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
               "loadout briefcase: a new scene loads while the item was still awaited from the world inventory; a late "
               "item is ignored");
     m_Job = BriefcaseJob {};
-    m_Case.Forget();
+    m_DeliveryCase.Forget();
 
     // random_loadout_briefcase_chance: this mission's pick is drawn after the departure freeze (MissionCasePick); only
-    // the containers it gives are requested, at eLoading_SceneStarted (MissionCaseRequest, Plan), and held for this
-    // mission. This runs inside the LoadScene detour (or at a restart's eLoading_AssetsLoaded), and a resource request
-    // here, after the clear released it on a partial unload, crashed the game's own LoadScene. The clear already
-    // restored the keys.
+    // the containers it gives are requested, at eLoading_SceneStarted (PackedCaseRequest, Plan), and held for this
+    // mission. No request here: this runs inside the LoadScene detour (see the random_loadout_briefcase_chance
+    // section). The clear already restored the keys.
     m_CasePick = CasePick {};
-    m_MissionCase = nullptr;
-    m_MissionCaseHold.Forget();
+    m_PackedCaseModel = nullptr;
+    m_PackedCaseHold.Forget();
     m_PackedCase.Forget();
     m_PackedCaseSpawner = nullptr;
     m_PackedCaseDone = false;
-    m_PackedCasePlaying = -1;
+    m_PackedCasePlaySeconds = -1;
     m_CaseRequestPending = false;
 
     m_Hold = BlendHold {};
@@ -1518,7 +1516,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
 
         if (s_Item.briefcase) {
             // This mission's pick, fitted to this item (a bouquet or bag holds only an item that fits one). The plan has
-            // at most one briefcase item, so m_Case holds at most one container (maybe the packed briefcase's too).
+            // at most one briefcase item, so m_DeliveryCase holds at most one container (maybe the packed briefcase's too).
             const fr::CaseModelChoice s_Case = fr::FitCaseModel(m_CasePick.choice, m_CasePick.enabled, &s_Item,
                                                                 m_CasePick.seed, m_Scene, m_CasePick.step);
             s_Planned.deliveryCase = s_Case.model;
@@ -1526,7 +1524,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
                   s_Item.name, s_Case.model ? s_Case.model->name : fr::kIcaBriefcaseCase.name, s_Case.why);
 
             if (s_Case.model)
-                m_Case.Hold(*s_Case.model);
+                m_DeliveryCase.Hold(*s_Case.model);
         }
         m_Pickup.Exclude(s_Planned.id); // its delivery raises ItemPickedUp too
         m_Plan.push_back(std::move(s_Planned));
@@ -1592,8 +1590,8 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     if (p_Context && !m_EntitiesFound)
         FindEntities(p_Context, s_StageName);
 
-    if (m_MissionCase && p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_PackedCasePlaying < 0)
-        m_PackedCasePlaying = 0;
+    if (m_PackedCaseModel && p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_PackedCasePlaySeconds < 0)
+        m_PackedCasePlaySeconds = 0;
 
     // This mission's model's one resource: at eLoading_SceneStarted, where the mod's own delivery hold (Plan) has
     // always been safe, or a later stage should that one not reach this class. The key never flips before
@@ -1601,9 +1599,9 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     // crashed a partial-unload restart. eLoading_SceneActivated's step flips it, before the game's "Briefcase Spawner"
     // spawns the player's briefcase (later in that stage).
     if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated && m_CaseRequestPending)
-        MissionCaseRequest(s_StageName);
+        PackedCaseRequest(s_StageName);
 
-    if (m_MissionCase)
+    if (m_PackedCaseModel)
         PackedCaseStep(s_StageName, p_Stage == ESceneLoadingStage::eLoading_SceneActivated ||
                                         p_Stage == ESceneLoadingStage::eLoading_ScenePlaying);
 
@@ -1793,15 +1791,16 @@ void RandomLoadout::OnSceneClear() noexcept {
         // Every spawner key still pointing at a swapped container goes back to the ICA Briefcase before any resource
         // is dropped: on a partial-unload restart the spawners outlive the clear, and a key naming a released model
         // crashed the reload's eLoading_ScenePrecaching (a mission shorter than the packed case's 60 s, or a delivery
-        // that never spawned its container).
-        m_Case.Restore("scene clear");
-        PackedCaseRestore("scene clear");
-        m_Case.Forget();
-        m_MissionCaseHold.Forget();
+        // that never spawned its container). A key that does not go back keeps its container's resource for the
+        // session: these Forgets leave it held (DeliveryCaseSwap::Restore).
+        m_DeliveryCase.Restore("scene clear");
+        m_PackedCase.Restore("scene clear");
+        m_DeliveryCase.Forget();
+        m_PackedCaseHold.Forget();
         m_PackedCase.Forget();
         m_PackedCaseSpawner = nullptr;
         m_CasePick = CasePick {};
-        m_MissionCase = nullptr;
+        m_PackedCaseModel = nullptr;
         m_CaseRequestPending = false;
 
         if (m_Hold.plan && *m_Hold.plan < m_Plan.size()) {
@@ -5677,7 +5676,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
     }
 
     // Watch: the container first (another container swapped into the spawner's key, or the ICA Briefcase kept).
-    if (!m_Job.caseDecided && !BriefcaseCase(s_Planned, p_Seconds))
+    if (!m_Job.caseDecided && !BriefcaseSwapCase(s_Planned, p_Seconds))
         return;
 
     // Then hand the item to the game's purchase path once.
@@ -5692,14 +5691,14 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
                               : fmt::format("NOT sent: {}", s_Signal.why));
 
         if (!s_Progress.setItemSent) {
-            m_Case.Restore("SetItem not sent");
+            m_DeliveryCase.Restore("SetItem not sent");
             m_Job.verdict = fr::BriefcaseVerdict::Failed;
             m_Job.step = BriefcaseJob::Step::Undo;
             return;
         }
     }
 
-    BriefcaseCaseAfter();
+    BriefcaseCaseLogAndRestore();
 
     // The item's owner (47 before the place: loose).
     ItemOut s_Info {};
@@ -5890,7 +5889,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
 
 void RandomLoadout::BriefcaseFinish(const char* p_Why) {
     m_Job.step = BriefcaseJob::Step::Done;
-    m_Case.Restore(p_Why);
+    m_DeliveryCase.Restore(p_Why);
     const Planned& s_Planned = m_Plan[m_Job.plan];
     LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": {} ({}): {}; briefcase {}, item {}; {}",
           fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BriefcaseVerdictName(m_Job.verdict), p_Why,
@@ -5905,7 +5904,7 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
 // needs an owner read to count as placed; when that cannot be done, the ICA Briefcase stays. Only from BriefcaseTick
 // once the delivery job runs, which starts in play (after eLoading_ScenePlaying), so this flip never comes before
 // eLoading_SceneActivated.
-bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
+bool RandomLoadout::BriefcaseSwapCase(Planned& p_Planned, double p_Seconds) {
     constexpr double kCaseWaitSeconds = 5.0;
     // Null: the ICA Briefcase, nothing to swap.
     const fr::DeliveryCaseInfo* const s_Case = p_Planned.deliveryCase;
@@ -5918,10 +5917,10 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
     const std::string_view s_Name = s_Case->name;
     std::string s_Why;
 
-    if (!m_Case.Ready(*s_Case, &s_Why)) {
-        m_Job.caseWait += p_Seconds;
+    if (!m_DeliveryCase.Ready(*s_Case, &s_Why)) {
+        m_Job.caseWaitSeconds += p_Seconds;
 
-        if (m_Job.caseWait < kCaseWaitSeconds)
+        if (m_Job.caseWaitSeconds < kCaseWaitSeconds)
             return false;
 
         LogTo(fr::LogTopic::Loadout,
@@ -5935,25 +5934,25 @@ bool RandomLoadout::BriefcaseCase(Planned& p_Planned, double p_Seconds) {
 
     m_Job.caseDecided = true;
 
-    if (!m_Case.Swap(m_FlowEntities[kFlowBriefcase], *s_Case, &s_Why)) {
+    if (!m_DeliveryCase.Swap(m_FlowEntities[kFlowBriefcase], *s_Case, &s_Why)) {
         LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\": the {} not swapped in ({}); the ICA Briefcase instead",
               fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why);
         p_Planned.deliveryCase = nullptr;
         return true;
     }
 
-    m_Job.caseInfo = s_Case;
+    m_Job.caseSwapped = s_Case;
     m_Job.progress.ownerProofNeeded = true;
     LogTo(fr::LogTopic::Loadout,
           "loadout case: {} \"{}\": the \"Briefcase\" spawner will spawn the {} ({} after {:.1f} s); only an owner "
           "read proves the place",
-          fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why, m_Job.caseWait);
+          fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why, m_Job.caseWaitSeconds);
     return true;
 }
 
 // Once the game spawned the container: which item it is (proof that the swap took), and the key written back.
 // Also written back when the delivery ends without a container.
-void RandomLoadout::BriefcaseCaseAfter() {
+void RandomLoadout::BriefcaseCaseLogAndRestore() {
     if (m_Job.briefcase && !m_Job.caseSeen) {
         m_Job.caseSeen = true;
         ItemOut s_Info {};
@@ -5961,7 +5960,7 @@ void RandomLoadout::BriefcaseCaseAfter() {
         fr::Guid s_Id {};
         if (!s_Code && s_Info.hasId)
             std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
-        const fr::DeliveryCaseInfo& s_Asked = m_Job.caseInfo ? *m_Job.caseInfo : fr::kIcaBriefcaseCase;
+        const fr::DeliveryCaseInfo& s_Asked = m_Job.caseSwapped ? *m_Job.caseSwapped : fr::kIcaBriefcaseCase;
         LogTo(fr::LogTopic::Loadout, "loadout case: the game spawned {} {} for the delivery (asked for the {}: {})",
               fmt::ptr(m_Job.briefcase),
               s_Code         ? FaultText(s_Code)
@@ -5971,9 +5970,10 @@ void RandomLoadout::BriefcaseCaseAfter() {
               !s_Code && s_Info.hasId && fr::FormatGuid(s_Id) == s_Asked.id ? "as asked" : "NOT as asked");
     }
 
-    if (m_Case.Swapped() && (m_Job.progress.briefcaseSpawned || m_Job.verdict != fr::BriefcaseVerdict::Pending ||
-                             m_Job.progress.seconds >= fr::kBriefcaseTimeoutSeconds))
-        m_Case.Restore(m_Job.progress.briefcaseSpawned ? "the container spawned" : "no container spawned");
+    if (m_DeliveryCase.Swapped() &&
+        (m_Job.progress.briefcaseSpawned || m_Job.verdict != fr::BriefcaseVerdict::Pending ||
+         m_Job.progress.seconds >= fr::kBriefcaseTimeoutSeconds))
+        m_DeliveryCase.Restore(m_Job.progress.briefcaseSpawned ? "the container spawned" : "no container spawned");
 }
 
 // An output pin of an entity on the briefcase path (or the packed items' path).
@@ -6071,16 +6071,20 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // One pick per Freelancer mission (core/CaseModels.h: a briefcase model, the bouquet or the bag), drawn at the scene
 // load after the departure freeze. At eLoading_SceneStarted it is fitted to each briefcase's item (fr::FitCaseModel:
 // a bouquet or bag holds only an item that fits one, else a checked briefcase model): the packed briefcase's in
-// MissionCaseRequest (m_MissionCaseHold), the mod's own delivery's in Plan (m_Case). Only those containers' resources
+// PackedCaseRequest (m_PackedCaseHold), the mod's own delivery's in Plan (m_DeliveryCase). Only those containers' resources
 // are requested, held for that mission and released at the scene clear after the keys are restored. The packed one is
 // swapped into the game's own "Briefcase Spawner" key from eLoading_SceneActivated until 60 s of play; the delivery's
-// into the "Briefcase" spawner's key (BriefcaseCase). Holding all 25 models for the session crashed a partial-unload
+// into the "Briefcase" spawner's key (BriefcaseSwapCase). Holding all 25 models for the session crashed a partial-unload
 // restart.
+//
+// No request ever comes from the scene load: that runs inside the LoadScene detour (or at a restart's
+// eLoading_AssetsLoaded), and on a partial-unload restart a request there for a resource the clear had just released
+// left it "loading, data none" and the game's own LoadScene crashed.
 
 namespace {
 
-constexpr double kPackedCaseHoldSeconds = 60.0;      // of play, before the game spawner's key goes back
-constexpr double kPackedCaseReadyGiveUpSeconds = 15; // of play, without the model's resource
+constexpr double kPackedCaseHoldSeconds = 60.0;        // of play, before the game spawner's key goes back
+constexpr double kPackedCaseReadyGiveUpSeconds = 15.0; // of play, without the model's resource
 
 } // namespace
 
@@ -6092,7 +6096,7 @@ void RandomLoadout::ConfigureBriefcaseModels(double p_Chance, const std::set<int
 }
 
 // At the scene load, after the departure freeze: this mission's pick, from the plan's inputs (BuildPlanInput: the
-// seed, the scene and the campaign step), so a restart draws the same. No resource request here (MissionCaseRequest
+// seed, the scene and the campaign step), so a restart draws the same. No resource request here (PackedCaseRequest
 // and Plan do that at eLoading_SceneStarted).
 void RandomLoadout::MissionCasePick(const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
     m_CasePick.enabled = m_BriefcaseModels;
@@ -6137,11 +6141,9 @@ std::optional<fr::LoadoutItem> RandomLoadout::PackedBriefcaseItem() const {
 
 // Once per scene, from LoadingStage at eLoading_SceneStarted (or later): this mission's pick fitted to the packed
 // briefcase item (fr::FitCaseModel; with no such item known, a bouquet or bag gives way to a briefcase model), and that
-// container's resource requested. Never from the scene load: that runs inside the LoadScene detour, and on a
-// partial-unload restart a request there for a resource the clear had just released left it "loading, data none" and
-// the game's own LoadScene crashed. The hold is m_MissionCaseHold's, dropped at the scene clear after the keys are
-// restored.
-void RandomLoadout::MissionCaseRequest(const char* p_When) {
+// container's resource requested. Never from the scene load (see this section's header). The hold is m_PackedCaseHold's,
+// dropped at the scene clear after the keys are restored.
+void RandomLoadout::PackedCaseRequest(const char* p_When) {
     m_CaseRequestPending = false;
 
     if (!m_CasePick.choice.model)
@@ -6151,11 +6153,11 @@ void RandomLoadout::MissionCaseRequest(const char* p_When) {
     const fr::CaseModelChoice s_Fit =
         fr::FitCaseModel(m_CasePick.choice, m_CasePick.enabled, s_Packed ? &*s_Packed : nullptr, m_CasePick.seed,
                          m_Scene, m_CasePick.step);
-    m_MissionCase = s_Fit.model;
+    m_PackedCaseModel = s_Fit.model;
     const std::string s_ItemText =
         s_Packed ? fmt::format("{} \"{}\"", fr::FormatGuid(s_Packed->id), s_Packed->name) : std::string("none known");
 
-    if (!m_MissionCase) {
+    if (!m_PackedCaseModel) {
         LogTo(fr::LogTopic::Loadout,
               "loadout case: {}: your packed briefcase (item: {}) stays the ICA Briefcase ({}); nothing requested",
               p_When, s_ItemText, s_Fit.why);
@@ -6165,26 +6167,26 @@ void RandomLoadout::MissionCaseRequest(const char* p_When) {
     LogTo(fr::LogTopic::Loadout,
           "loadout case: {}: your packed briefcase (item: {}) comes as the {} ({}); its resource requested, held until "
           "the scene clear",
-          p_When, s_ItemText, m_MissionCase->name, s_Fit.why);
-    m_MissionCaseHold.Hold(*m_MissionCase);
+          p_When, s_ItemText, m_PackedCaseModel->name, s_Fit.why);
+    m_PackedCaseHold.Hold(*m_PackedCaseModel);
 }
 
 // At each loading stage and frame until done: the game's "Briefcase Spawner" key flipped to this mission's model once
 // its resource is loaded, evergreen_setup's entities are found, and p_MayFlip (eLoading_SceneActivated or later: a flip
 // at a restart's eLoading_SceneStarted crashed the game). Gives up once in play if evergreen_setup was never found.
 void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
-    if (!m_MissionCase || m_PackedCaseDone)
+    if (!m_PackedCaseModel || m_PackedCaseDone)
         return;
 
     std::string s_Why;
 
-    if (!m_MissionCaseHold.Ready(*m_MissionCase, &s_Why)) {
-        if (m_PackedCasePlaying >= kPackedCaseReadyGiveUpSeconds) {
+    if (!m_PackedCaseHold.Ready(*m_PackedCaseModel, &s_Why)) {
+        if (m_PackedCasePlaySeconds >= kPackedCaseReadyGiveUpSeconds) {
             m_PackedCaseDone = true;
             LogTo(fr::LogTopic::Loadout,
                   "loadout case: {}: the {} is not loaded after {:.0f} s of play ({}); your packed briefcase stays the "
                   "ICA Briefcase",
-                  p_When, m_MissionCase->name, kPackedCaseReadyGiveUpSeconds, s_Why);
+                  p_When, m_PackedCaseModel->name, kPackedCaseReadyGiveUpSeconds, s_Why);
         }
         return;
     }
@@ -6195,7 +6197,7 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     // Not searched yet: a later loading stage tries again once FindEntities has run. In play it never runs again, so
     // give up.
     if (!m_EntitiesFound) {
-        if (m_PackedCasePlaying >= 0) {
+        if (m_PackedCasePlaySeconds >= 0) {
             m_PackedCaseDone = true;
             LogTo(fr::LogTopic::Loadout,
                   "loadout case: {}: evergreen_setup not found; your packed briefcase stays the ICA Briefcase", p_When);
@@ -6213,30 +6215,28 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
         return;
     }
 
-    const bool s_Ok = m_PackedCase.Swap(m_PackedCaseSpawner, *m_MissionCase, &s_Why);
+    const bool s_Ok = m_PackedCase.Swap(m_PackedCaseSpawner, *m_PackedCaseModel, &s_Why);
     LogTo(fr::LogTopic::Loadout, "loadout case: {}: the game's \"Briefcase Spawner\" key to the {}: {} ({})", p_When,
-          m_MissionCase->name, s_Ok ? "done" : "NOT done", s_Why);
+          m_PackedCaseModel->name, s_Ok ? "done" : "NOT done", s_Why);
 }
 
 // In play: the flip retried until done, and the key back after kPackedCaseHoldSeconds (the player's briefcase spawned
 // long before).
 void RandomLoadout::PackedCaseTick(double p_Seconds) {
-    if (!m_MissionCase || m_PackedCasePlaying < 0)
+    if (!m_PackedCaseModel || m_PackedCasePlaySeconds < 0)
         return;
 
-    m_PackedCasePlaying += p_Seconds;
+    m_PackedCasePlaySeconds += p_Seconds;
 
     if (!m_PackedCaseDone) {
-        const std::string s_When = fmt::format("play +{:.1f} s", m_PackedCasePlaying);
+        const std::string s_When = fmt::format("play +{:.1f} s", m_PackedCasePlaySeconds);
         PackedCaseStep(s_When.c_str(), true); // in play: past eLoading_SceneActivated
     }
 
-    if (m_PackedCase.Swapped() && m_PackedCasePlaying >= kPackedCaseHoldSeconds)
-        PackedCaseRestore("60 s of play");
-}
-
-void RandomLoadout::PackedCaseRestore(const char* p_When) {
-    m_PackedCase.Restore(p_When);
+    if (m_PackedCase.Swapped() && m_PackedCasePlaySeconds >= kPackedCaseHoldSeconds) {
+        const std::string s_When = fmt::format("{:.0f} s of play", kPackedCaseHoldSeconds);
+        m_PackedCase.Restore(s_When.c_str());
+    }
 }
 
 // --- the CreateItem detour ---------------------------------------------------------------

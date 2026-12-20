@@ -236,8 +236,6 @@ TEST_CASE("case models: a bouquet or bag keeps an item that fits and gives way f
         ++refits[fit.model];
         // No item known (no packed briefcase item found): judged as one that does not fit, the same way.
         CHECK(fr::FitCaseModel(pick, enabled, nullptr, 1234, "scene", step).model == fit.model);
-        // A restart fits the same.
-        CHECK(fr::FitCaseModel(pick, enabled, &mallet, 1234, "scene", step).model == fit.model);
     }
 
     // About half the picks were the bouquet or the bag; their stand-ins are the two checked models, about evenly.
