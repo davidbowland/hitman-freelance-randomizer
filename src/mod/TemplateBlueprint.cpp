@@ -17,7 +17,6 @@
 
 namespace {
 
-
 constexpr size_t kMaxConstants = 64;
 
 std::string FaultWhy(const char* p_Step, DWORD p_Code) {
@@ -92,7 +91,8 @@ __declspec(noinline) DWORD SafeIndex(ZEntityBlueprintFactoryBase* p_Factory, uin
     return s_Code;
 }
 
-__declspec(noinline) void SubNameOf(const STemplateEntityBlueprint* p_Blueprint, size_t p_Index, BlueprintSubName* p_Out) {
+__declspec(noinline) void SubNameOf(const STemplateEntityBlueprint* p_Blueprint, size_t p_Index,
+                                    BlueprintSubName* p_Out) {
     const STemplateBlueprintSubEntity& s_Sub = p_Blueprint->subEntities[p_Index];
     p_Out->id = s_Sub.entityId;
     const size_t s_Length = std::min<size_t>(s_Sub.entityName.size(), sizeof(p_Out->name) - 1);
@@ -103,7 +103,8 @@ __declspec(noinline) void SubNameOf(const STemplateEntityBlueprint* p_Blueprint,
     p_Out->name[s_Length] = '\0';
 }
 
-__declspec(noinline) DWORD SafeSubName(const STemplateEntityBlueprint* p_Blueprint, size_t p_Index, BlueprintSubName* p_Out) {
+__declspec(noinline) DWORD SafeSubName(const STemplateEntityBlueprint* p_Blueprint, size_t p_Index,
+                                       BlueprintSubName* p_Out) {
     DWORD s_Code = 0;
 
     __try {
