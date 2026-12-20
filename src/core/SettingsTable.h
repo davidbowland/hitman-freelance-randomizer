@@ -160,8 +160,9 @@ std::string_view SettingSectionName(Edition edition, SettingSection section);
 std::string_view SettingSectionIntro(Edition edition, SettingSection section);
 // The section's groups that hold at least one of the edition's rows, in enum order.
 std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
-// The group is its section's only one (General, Safehouse, Essentials'
-// Weapons): the tab shows no sub-heading for it.
+// The tab shows no sub-heading for the group, only the section's. Essentials: the group is its section's only one
+// (Weapons, Missions & Objectives, Safehouse). Randomizer: the section's only group, named as the section (General);
+// Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
 // "at the next mission start, ..." / "after restarting the game" / "at once".
 std::string_view SettingAppliesText(SettingApplies applies);

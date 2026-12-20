@@ -210,11 +210,15 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
             // No empty section; only General (Mod enabled, at the top) shows its rows with no group of its own.
             REQUIRE(!groups.empty());
 
-            // A section's only group gets no fold-out heading; every group of a section with several does.
+            // Every group of a section with several gets a fold-out heading. A section's only group: none in
+            // Essentials (flat); in the Randomizer, none only when it is named as its section.
             for (const fr::SettingGroup group : groups) {
                 CHECK(fr::SettingSectionOf(e, group) == section);
                 CHECK(drawn.insert(group).second);
-                CHECK(fr::SettingGroupIsSection(e, group) == (groups.size() == 1));
+                const bool flat =
+                    groups.size() == 1 &&
+                    (e == fr::Edition::Essentials || fr::SettingGroupName(group) == fr::SettingSectionName(e, section));
+                CHECK(fr::SettingGroupIsSection(e, group) == flat);
             }
         }
 
@@ -225,8 +229,11 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         }
 
         CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::General));
-        // Safehouse's one group ("Coin and fishing", not the section's name) goes right under the section too.
-        CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::Safehouse));
+        // Safehouse's one group, "Coin and fishing": a fold-out in the Randomizer, right under the section in
+        // Essentials.
+        CHECK(fr::SettingSectionGroups(e, fr::SettingSection::Safehouse) ==
+              std::vector<fr::SettingGroup> {fr::SettingGroup::Safehouse});
+        CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::Safehouse) == (e == fr::Edition::Essentials));
         CHECK(!fr::SettingSectionIntro(e, fr::SettingSection::Advanced).empty());
 
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
@@ -1236,11 +1243,14 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
         CHECK(std::find(drawn.begin(), drawn.end(), fr::DisplayGroup(e, *info)) != drawn.end());
     }
 
-    // Weapons, Missions & Objectives and Safehouse are each their section's one group: no sub-heading.
+    // Weapons, Missions & Objectives and Safehouse are each their section's one group: no sub-heading (Essentials is
+    // flat). Advanced's groups (Logs, Testing tools) keep theirs.
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsWeapons));
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsMissions));
     CHECK(fr::SettingSectionGroups(e, S::Safehouse) == std::vector<G> {G::Safehouse});
     CHECK(fr::SettingGroupIsSection(e, G::Safehouse));
+    CHECK_FALSE(fr::SettingGroupIsSection(e, G::Logs));
+    CHECK_FALSE(fr::SettingGroupIsSection(e, G::Testing));
     CHECK(!fr::SettingSectionIntro(e, S::Weapons).empty());
     CHECK(!fr::SettingSectionIntro(e, S::MissionsObjectives).empty());
 

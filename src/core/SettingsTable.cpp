@@ -1402,7 +1402,14 @@ std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection s
 }
 
 bool SettingGroupIsSection(Edition edition, SettingGroup group) {
-    return SettingSectionGroups(edition, SettingSectionOf(edition, group)).size() == 1;
+    const SettingSection section = SettingSectionOf(edition, group);
+
+    if (SettingSectionGroups(edition, section).size() != 1)
+        return false;
+
+    // Essentials is flat: a section's only group never folds. The Randomizer folds one whose name differs from its
+    // section's (Safehouse's "Coin and fishing").
+    return edition == Edition::Essentials || SettingGroupName(group) == SettingSectionName(edition, section);
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {
