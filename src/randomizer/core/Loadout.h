@@ -54,7 +54,9 @@
 // Make Target Slip alone (ItemNeed::spawned).
 
 #include "Guid.h"
-#include "LoadoutState.h" // LoadoutState, MergeCpdSet, the state file
+#include "ItemGrants.h"    // the create type: kCreateItemTypeContract, ChooseLoadoutItemType
+#include "LoadoutState.h"  // LoadoutState, MergeCpdSet, the state file
+#include "LockpickGrant.h" // kLockpickMk3Id, kCollectorsLockpickId, IsLockpickId
 
 #include <array>
 #include <cstddef>
@@ -68,14 +70,8 @@
 
 namespace fr {
 
-// The Freelancer tool Lockpick Mk III and the Collector's Lockpick.
-inline constexpr std::string_view kLockpickMk3Id = "d3387f28-866d-4262-88cb-6e5b1076bac0";
-inline constexpr std::string_view kCollectorsLockpickId = "3c52b8c3-f4a5-4fcd-ae16-ff45b56d4351";
-
 // DialHash's feature name of the plan's random stream.
 inline constexpr std::string_view kLoadoutFeature = "random loadout";
-
-bool IsLockpickId(const Guid& id);
 
 // Where an owned item sits in the safehouse: the gear wall (CPD
 // PersistentItems) or the Freelancer tools (CPD TransientItems); or Spawned: a
@@ -288,19 +284,7 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input);
 // has handed out the packed items. (Pushing ids into that list does not work:
 // the list only iterates the packed items.)
 
-// ZCharacterSubcontrollerInventory::ECreateItemType values: 0 support, 1
-// debug, 2 contract, 3 carried, 4 container.
-inline constexpr int32_t kCreateItemTypeContract = 2;
-const char* CreateItemTypeName(int32_t type); // "support", ..., "unknown"
-
-struct LoadoutItemTypeChoice {
-    int32_t type = kCreateItemTypeContract;
-    std::string why;
-};
-
-// The create type for the planned items: the type seen for a packed item
-// (packedType), else contract.
-LoadoutItemTypeChoice ChooseLoadoutItemType(std::optional<int32_t> packedType);
+// The create type: ItemGrants.h (kCreateItemTypeContract, ChooseLoadoutItemType), shared with the free items.
 
 // A planned item is requested only when 47 does not already carry that id and
 // it was not requested before in this scene (a restart is a new scene: the

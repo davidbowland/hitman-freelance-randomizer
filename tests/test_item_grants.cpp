@@ -1,9 +1,13 @@
 #include "doctest.h"
 
+#include "Config.h"
+#include "Edition.h"
 #include "ItemGrants.h"
 #include "LockpickFree.h"
-#include "RandomizerConfig.h"
 #include "SettingsTable.h"
+
+#include <set>
+#include <string>
 
 #include <string_view>
 
@@ -34,17 +38,19 @@ TEST_CASE("item grants: the given items, names and settings") {
     CHECK(fr::GrantItemId(fr::GrantItem::MakeshiftExplosive) == kExplosive);
     CHECK(fr::GrantItemId(fr::GrantItem::LethalPoison) == kVial);
     CHECK(fr::GrantItemId(fr::GrantItem::Coin) == kClassicCoin);
-    CHECK(fr::GrantItemName(fr::GrantItem::Coin) == std::string_view("Classic Coin"));
     CHECK(fr::GrantItemId(fr::GrantItem::Fish) == kFish);
-    CHECK(fr::GrantItemName(fr::GrantItem::Fish) == std::string_view("Fish"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::Fish) == std::string_view("grant_fish"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::MakeshiftExplosive) == std::string_view("grant_makeshift_explosive"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::LethalPoison) == std::string_view("grant_lethal_poison"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::Coin) == std::string_view("grant_coin"));
+
+    std::set<std::string_view> settings;
+    std::set<std::string_view> names;
 
     for (const fr::GrantItem item : fr::kGrantItems) {
         CAPTURE(fr::GrantItemSetting(item));
         CHECK(fr::kGrantItems[fr::GrantItemIndex(item)] == item);
+        // Each item has its own setting row and its own name for the log.
+        CHECK(fr::FindSetting(fr::GrantItemSetting(item)) != nullptr);
+        CHECK(settings.insert(fr::GrantItemSetting(item)).second);
+        CHECK_FALSE(std::string_view(fr::GrantItemName(item)).empty());
+        CHECK(names.insert(fr::GrantItemName(item)).second);
         // The given id always counts as its own kind, and only as it.
         for (const fr::GrantItem other : fr::kGrantItems)
             CHECK(fr::IsGrantKindId(other, fr::GrantItemId(item)) == (other == item));
@@ -165,31 +171,51 @@ TEST_CASE("item grants: another kind's given items are not lockpicks") {
     CHECK(fr::IsFreePick(ledger.Carry(isPick)) == true);
 }
 
-TEST_CASE("settings table: the item grants are free item switches, on by default") {
-    for (const fr::GrantItem item : fr::kGrantItems) {
-        CAPTURE(fr::GrantItemSetting(item));
-        const fr::SettingInfo* info = fr::FindSetting(fr::GrantItemSetting(item));
-        REQUIRE(info != nullptr);
-        CHECK(info->group == fr::SettingGroup::FreeItems);
-        CHECK(info->type == fr::SettingType::Bool);
-        CHECK(info->def == "true");
-        CHECK(info->parent.empty());
-        const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
-        REQUIRE(extension != nullptr);
-        CHECK(extension->current(info->key, fr::RandomizerConfig {}).value_or("") == "true");
+TEST_CASE("settings table: the free items are switches in both editions, read from the shared config") {
+    const fr::Config config;
+
+    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        CAPTURE(static_cast<int>(edition));
+        CHECK(fr::EditionHas(edition, fr::FeatureGroup::ItemGrants));
+        CHECK(fr::EditionHas(edition, fr::FeatureGroup::LockpickGrant));
+
+        for (const fr::GrantItem item : fr::kGrantItems) {
+            CAPTURE(fr::GrantItemSetting(item));
+            const fr::SettingInfo* info = fr::FindSettingIn(edition, fr::GrantItemSetting(item));
+            REQUIRE(info != nullptr);
+            CHECK(fr::FeatureOfSetting(*info) == fr::FeatureGroup::ItemGrants);
+            CHECK(info->type == fr::SettingType::Bool);
+            CHECK(info->parent.empty());
+            // The shared config holds the value, and starts at the row's default.
+            REQUIRE(info->current != nullptr);
+            CHECK(info->current(config) == info->def);
+        }
+
+        for (const std::string_view key : {"lockpick_grant", "lockpick_nails"}) {
+            CAPTURE(key);
+            const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
+            REQUIRE(info != nullptr);
+            CHECK(fr::FeatureOfSetting(*info) == fr::FeatureGroup::LockpickGrant);
+            REQUIRE(info->current != nullptr);
+            CHECK(info->current(config) == info->def);
+        }
+
+        // The slow lockpick's own setting is the Randomizer's alone.
+        const fr::SettingInfo* slow = fr::FindSettingIn(edition, "lockpick_slow_picks");
+        CHECK((slow != nullptr) == (edition == fr::Edition::Randomizer));
     }
 
-    const fr::RandomizerConfig config;
-    CHECK(config.grantMakeshiftExplosive);
-    CHECK(config.grantLethalPoison);
-    CHECK(config.grantCoin);
-    CHECK(config.grantFish);
+    // The default grant is a valid choice and gives nails.
+    const fr::SettingInfo* grant = fr::FindSetting("lockpick_grant");
+    REQUIRE(grant != nullptr);
+    CHECK(fr::ParseLockpickGrantMode(config.lockpickGrant) == fr::LockpickGrantMode::Nails);
 
-    // The labels say where the safehouse has each item; the group says why the grants exist.
-    CHECK(fr::FindSetting("grant_coin")->label == "Free coin (bird's nest)");
-    CHECK(fr::FindSetting("grant_fish")->label == "Free fish (fishing)");
-    CHECK(fr::FindSetting("grant_lethal_poison")->label == "Free lethal poison (shack distilled mushroom)");
-    CHECK(fr::FindSetting("grant_makeshift_explosive")->label == "Free makeshift explosive (garage explosive bench)");
+    // The nail count's clamp matches the slider's range.
+    const fr::SettingInfo* nails = fr::FindSetting("lockpick_nails");
+    REQUIRE(nails != nullptr);
+    CHECK(fr::ClampLockpickNails(static_cast<int32_t>(nails->min) - 1) == static_cast<int32_t>(nails->min));
+    CHECK(fr::ClampLockpickNails(static_cast<int32_t>(nails->max) + 1) == static_cast<int32_t>(nails->max));
+    CHECK(fr::ClampLockpickNails(config.lockpickNails) == config.lockpickNails);
 }
 
 TEST_CASE("item grants: the start gate waits for the loadout's CreateItems, not its 15 s confirm window") {

@@ -1,6 +1,5 @@
 #include "LockpickFree.h"
 
-#include "Loadout.h"
 #include "Scene.h" // ToLower
 
 #include <algorithm>
@@ -54,17 +53,6 @@ std::string_view Trim(std::string_view text) {
     return text;
 }
 
-bool LockpickLike(std::string_view name) {
-    const std::string lower = ToLower(name);
-
-    for (const std::string_view word : {"lockpick", "lock pick", "lock_pick", "rusty nail", "rusty_nail"}) {
-        if (lower.find(word) != std::string::npos)
-            return true;
-    }
-
-    return false;
-}
-
 } // namespace
 
 std::optional<LockpickGrantMode> ParseLockpickGrantMode(std::string_view text) {
@@ -105,20 +93,12 @@ bool LockpickGrantGuardsSave(LockpickGrantMode mode) {
     return mode == LockpickGrantMode::SlowLockpick;
 }
 
-int32_t ClampLockpickNails(int32_t nails) {
-    return std::clamp(nails, kMinLockpickNails, kMaxLockpickNails);
-}
-
 int32_t LockpickGrantCount(LockpickGrantMode mode, int32_t nails) {
     switch (mode) {
         case LockpickGrantMode::SlowLockpick: return 1;
         case LockpickGrantMode::Nails: return ClampLockpickNails(nails);
         default: return 0;
     }
-}
-
-bool IsLockpickLikeName(std::string_view title, std::string_view commonName) {
-    return LockpickLike(title) || LockpickLike(commonName);
 }
 
 std::optional<bool> IsFreePick(const std::optional<LockpickCarry>& carry) {
@@ -136,10 +116,6 @@ const char* LockpickCarryVerdict(const std::optional<LockpickCarry>& carry) {
     if (carry->given > 0)
         return "with the given lockpick only";
     return "no lockpick seen (vanilla)";
-}
-
-bool GrantListBlocks(bool givenThisScene, bool pushOrRemove, bool sameId) {
-    return givenThisScene && pushOrRemove && sameId;
 }
 
 LockpickTiming::Completion LockpickTiming::Completed(size_t door, double now, std::optional<bool> freeNow) {

@@ -26,6 +26,10 @@ std::string Text(int32_t value) {
     return std::to_string(value);
 }
 
+std::string Text(const std::string& value) {
+    return value;
+}
+
 using G = SettingGroup;
 using T = SettingType;
 constexpr SettingApplies kRestart = SettingApplies::Restart;
@@ -141,13 +145,13 @@ const std::array kTable = {
         "If 47 starts a mission with no lockpick of his own (packed, or added by Lockpick first), he gets one for "
         "that mission only. Nothing: he gets none. Slow lockpick: the classic lockpick, which opens locks more "
         "slowly. Rusty nails: a few Rusty Old Nails, one lock each.",
-        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, nullptr, {}, {}, {},
+        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, FR_GET(c.lockpickGrant), {}, {}, {},
         "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
         "one lock each. Nothing: he gets none.",
         "off|nails"},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "With Rusty nails: how many Rusty Old Nails 47 gets.",
-        T::Int, "5", 1, 20, 1, false, {}, {}, {}, {}, nullptr},
+        T::Int, "5", 1, 20, 1, false, {}, {}, {}, {}, FR_GET(c.lockpickNails), {}, {}, "Lockpick: rusty nails given"},
     SettingInfo {"lockpick_slow_picks", G::FreeItems, "Slow lockpick: time per lock",
         "With Slow lockpick: how many times as long each lock takes to open with the given lockpick. 47 picks as "
         "usual, and the lock opens a little after he finishes; until then the Unlock and Open prompts stay "
@@ -156,20 +160,20 @@ const std::array kTable = {
     SettingInfo {"grant_coin", G::FreeItems, "Free coin (bird's nest)",
         "If 47 starts a Freelancer mission without a coin, he gets a Classic Coin for that mission only, instead "
         "of you taking the coin from the safehouse's bird's nest. It takes no gear slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantCoin)},
     SettingInfo {"grant_fish", G::FreeItems, "Free fish (fishing)",
         "If 47 starts a Freelancer mission without a fish, he gets a Fish for that mission only, instead of you "
         "catching one at the safehouse's fishing spot. It takes no gear slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantFish)},
     SettingInfo {"grant_lethal_poison", G::FreeItems, "Free lethal poison (shack distilled mushroom)",
         "If 47 starts a Freelancer mission without a lethal poison (vial or pills), he gets a Lethal Poison Vial "
         "for that mission only, instead of you distilling one from the safehouse's mushrooms. It takes no gear "
         "slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantLethalPoison)},
     SettingInfo {"grant_makeshift_explosive", G::FreeItems, "Free makeshift explosive (garage explosive bench)",
         "If 47 starts a Freelancer mission without a makeshift explosive, he gets one for that mission only, "
         "instead of you taking one from the explosive bench in the safehouse garage. It takes no gear slot.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantMakeshiftExplosive)},
 
     // --- Weapons & gear: Supplier ---------------------------------------------------------------------------------
     SettingInfo {"supplier_steer", G::Supplier, "Even odds on new guns",
@@ -1381,7 +1385,8 @@ std::string_view SettingSectionName(Edition, SettingSection section) {
 
 std::string_view SettingSectionIntro(Edition, SettingSection section) {
     if (section == SettingSection::Weapons)
-        return "Spot the weapons and tools you don't own yet, and carry some of them more easily.";
+        return "Spot the weapons and tools you don't own yet, carry some of them more easily, and start each mission "
+               "with a few items you'd otherwise fetch from the safehouse.";
 
     if (section == SettingSection::MissionsObjectives)
         return "Fixes and small helps for missions, prestige objectives and showdowns.";

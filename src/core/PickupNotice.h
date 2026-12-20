@@ -14,8 +14,8 @@
 // - Owned: the CPD's lists as crate_items reads them (CrateOwnedItems: PersistentItems, TransientItems,
 //   InventoryItems, AwardedItems), by id or by pro.repo name (CrateItemListed), or through the item's level/wall
 //   twin (PickupTwinOf): a level copy and the wall's copy of one item have two ids.
-// - Excluded: what the mod itself hands 47 (the random loadout's packed and planned items, wall loans, the grants'
-//   items), whose deliveries raise ItemPickedUp too.
+// - Excluded: what the mod itself hands 47 (the random loadout's packed and planned items, wall loans, the free items
+//   and the lockpick grant's items), whose deliveries raise ItemPickedUp too.
 
 #include "Guid.h"
 #include "ItemKinds.h"

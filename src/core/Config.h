@@ -3,6 +3,7 @@
 #include "Update.h"
 
 #include <cstdint>
+#include <string>
 
 namespace fr {
 
@@ -55,6 +56,15 @@ struct Config {
     // spots where 47 can kill them (toilets, push and snap-and-toss spots).
     bool sickSpotKills = true;        // sick_spot_kills
     int32_t sickSpotKillBoost = 1000; // sick_spot_kill_boost: added to those spots' priority (fr::kSickBoostDefault)
+    // Free items (ItemGrants.h): once a Freelancer mission plays, 47 gets each one he carries none of (by kind).
+    bool grantMakeshiftExplosive = true; // grant_makeshift_explosive
+    bool grantLethalPoison = true;       // grant_lethal_poison
+    bool grantCoin = true;               // grant_coin
+    bool grantFish = true;               // grant_fish
+    // Lockpick grant (LockpickGrant.h): what 47 gets when he starts a mission with no lockpick. "off", "nails" or,
+    // in the Randomizer only, "slow_lockpick" (lockpick_grant); lockpick_nails: how many nails (fr::ClampLockpickNails).
+    std::string lockpickGrant = "nails";
+    int32_t lockpickNails = 5;
     // The log file's troubleshooting switches (LogTopics.h); each log_<topic>
     // is on by default.
     bool logMissions = true;

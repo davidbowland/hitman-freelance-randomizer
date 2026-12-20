@@ -2,7 +2,7 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Small fixes and conveniences for Freelancer, with no randomness and no difficulty changes. Spot the weapons and tools you don't own yet, stop Arrange Meeting from getting stuck, and always find the bird's nest coin. One-click updater included, so you're always current.
+Small fixes and conveniences for Freelancer, with no randomness and no difficulty changes. Spot the weapons and tools you don't own yet, start each mission with a free coin, fish, poison and explosive, stop Arrange Meeting from getting stuck, and always find the bird's nest coin. One-click updater included, so you're always current.
 
 Freelancer Essentials comes from [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. Both ship in the same release.
 
@@ -12,10 +12,16 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 
 ### Weapons
 
+- Free coin (bird's nest)
+- Free fish (fishing)
+- Free lethal poison (shack distilled mushroom)
+- Free makeshift explosive (garage explosive bench)
 - Holsterable mace
 - Label NPCs' new items
   - Label range
   - Also label keys
+- Lockpick when you bring none
+  - Lockpick: rusty nails given
 - Long melee weapons fit in a briefcase
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are

@@ -39,10 +39,12 @@ enum class FeatureGroup : uint8_t {
     SupplierSmallZone,  // supplier_small_zone
     FishingScript,      // fishing_script
     SickSpots,          // sick_spot_kills, sick_spot_kill_boost
+    ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
+    LockpickGrant,      // lockpick_grant, lockpick_nails
     // Randomizer kind: every row no Core or QOL group lists, by its SettingGroup (FeatureOfSetting).
     Loadout,
     Briefcases,
-    FreeItems,
+    FreeItems, // the slow lockpick's lockpick_slow_picks (the rest of SettingGroup::FreeItems is QOL)
     Supplier,
     Crates,
     Rarity,

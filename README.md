@@ -20,9 +20,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
-- Free lockpick, explosive, poison, coin, and fish
-  - Only when you bring none
-  - Don't own a lockpick? You get nails or a slow one
+- Bring no lockpick, and you can get a slow one instead of rusty nails
 
 ### Suppliers
 
@@ -68,10 +66,16 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 Freelancer Essentials has these too.
 
+- Free coin (bird's nest)
+- Free fish (fishing)
+- Free lethal poison (shack distilled mushroom)
+- Free makeshift explosive (garage explosive bench)
 - Holsterable mace
 - Label NPCs' new items
   - Label range
   - Also label keys
+- Lockpick when you bring none
+  - Lockpick: rusty nails given
 - Long melee weapons fit in a briefcase
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are

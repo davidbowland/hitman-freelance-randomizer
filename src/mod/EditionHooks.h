@@ -79,7 +79,7 @@ enum class PinStep : uint8_t {
     OutAfterDeathPenalty, // the loadout route (may block), client reqs
     OutAfterFishing,      // prestige, merces, the loadout, crate guns, stock steer, investigations, blend starts,
                           // effective values (after the item ownership's briefcase pin too)
-    InAfterMeeting,       // the loadout grant (may block), variant lines (may block), money items
+    InAfterMeeting,       // variant lines (may block), money items
     InAfterFishing,       // prestige, investigations
 };
 

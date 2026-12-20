@@ -41,6 +41,9 @@ constexpr std::array<std::string_view, 1> kLegalSniperKeys {"legal_sniper_rifles
 constexpr std::array<std::string_view, 1> kSupplierSmallZoneKeys {"supplier_small_zone"};
 constexpr std::array<std::string_view, 1> kFishingScriptKeys {"fishing_script"};
 constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost"};
+constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
+                                                           "grant_makeshift_explosive"};
+constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
 
 // In enum order (checked below), so FeatureGroupOf indexes it. Core, QolLogs and the Randomizer groups have no
 // Essentials group of their own (SettingGroup::Count, unused).
@@ -59,9 +62,11 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys, SG::EssentialsMissions},
     {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, SG::Safehouse},
     {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
+    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::EssentialsWeapons},
+    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::EssentialsWeapons},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
     {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
-    {FG::FreeItems, "Free items", K::Randomizer, {}, SG::Count},
+    {FG::FreeItems, "Slow lockpick", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
     {FG::Crates, "Supply crates", K::Randomizer, {}, SG::Count},
     {FG::Rarity, "Weapon rarity", K::Randomizer, {}, SG::Count},
@@ -117,7 +122,9 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::LegalSniper,
                                         FG::SupplierSmallZone,
                                         FG::FishingScript,
-                                        FG::SickSpots};
+                                        FG::SickSpots,
+                                        FG::ItemGrants,
+                                        FG::LockpickGrant};
 
 constexpr std::array<EditionInfo, 2> kEditions {{
     {Edition::Randomizer, "Freelancer Randomizer", "FreelancerRandomizer", "manifest.json", kRandomizerGroups},

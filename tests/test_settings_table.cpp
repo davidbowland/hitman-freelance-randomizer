@@ -244,10 +244,15 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
         // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
         // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their
-        // switch).
+        // switch). Essentials' Weapons and Missions & Objectives are each their section's one group, drawn as the
+        // section itself (no sub-section to keep short).
         for (const fr::SettingGroup group : drawn) {
             if (group == fr::SettingGroup::Variants || group == fr::SettingGroup::Logs ||
                 group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps)
+                continue;
+
+            if (fr::SettingGroupIsSection(e, group) &&
+                (group == fr::SettingGroup::EssentialsWeapons || group == fr::SettingGroup::EssentialsMissions))
                 continue;
 
             size_t rows = 0;
@@ -1291,10 +1296,13 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
     };
 
     const std::vector<std::string_view> weapons = labelsOf(fr::SettingGroup::EssentialsWeapons);
-    CHECK(weapons == std::vector<std::string_view> {"Holsterable mace", "Label NPCs' new items", "Label range",
-                                                    "Also label keys", "Long melee weapons fit in a briefcase",
-                                                    "Show notification when picking up an unowned weapon or tool",
-                                                    "Sniper rifles legal where guns are"});
+    CHECK(weapons ==
+          std::vector<std::string_view> {
+              "Free coin (bird's nest)", "Free fish (fishing)", "Free lethal poison (shack distilled mushroom)",
+              "Free makeshift explosive (garage explosive bench)", "Holsterable mace", "Label NPCs' new items",
+              "Label range", "Also label keys", "Lockpick when you bring none", "Lockpick: rusty nails given",
+              "Long melee weapons fit in a briefcase", "Show notification when picking up an unowned weapon or tool",
+              "Sniper rifles legal where guns are"});
 
     const std::vector<std::string_view> missions = labelsOf(fr::SettingGroup::EssentialsMissions);
     CHECK(missions == std::vector<std::string_view> {"Emetic poison: sick NPCs go where you can kill them",

@@ -438,7 +438,8 @@ private:
     ClientReqShuffle m_ClientReqs;               // client requirements shuffle (client_reqs)
     WeaponRarityShuffle m_WeaponRarity {m_Repo}; // firearm rarity shuffle (weapon_rarity)
     // After FreelancerMod's m_Ownership, whose callbacks it registers.
-    RandomLoadout m_Loadout {m_Repo, m_Ownership}; // random loadout (random_loadout), its deliveries and grants
+    // random loadout (random_loadout), its deliveries and the slow lockpick's exit rounds
+    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     uint32_t m_BackupNoticeSeen =

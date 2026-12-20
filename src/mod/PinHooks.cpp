@@ -44,6 +44,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Ownership.BriefcasePinsOn())
         m_Ownership.OnOutputPin(entity, pinId, data);
 
+    // The free items: "Inventory items" OnDone (the packed items are in).
+    if (m_FreeItems.OutputPinsOn())
+        m_FreeItems.OnOutputPin(entity, pinId);
+
     if (m_Edition)
         m_Edition->OnOutputPin(entity, pinId, data, PinStep::OutAfterFishing);
 
@@ -64,6 +68,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uin
     // First: the Arrange Meeting fix sees a signal even when a feature below blocks it.
     if (m_Meeting.PinsOn())
         m_Meeting.OnPin(entity, pinId, true);
+
+    // The free items: a given item's push or remove on the mission's "Inventory items" is skipped (never saved).
+    if (m_FreeItems.InputPinsOn() && m_FreeItems.OnInputPin(entity, pinId, data))
+        return HookResult<bool>(HookAction::Return(), false);
 
     if (m_Edition && m_Edition->OnInputPin(entity, pinId, data, PinStep::InAfterMeeting))
         return HookResult<bool>(HookAction::Return(), false);

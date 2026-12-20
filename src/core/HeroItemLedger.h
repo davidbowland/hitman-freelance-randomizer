@@ -1,8 +1,8 @@
 #pragma once
 
 // 47's items by the game's own item events (HeroItemLedger), and his lockpick-like items at one moment
-// (LockpickCarry): shared by the lockpick grant (LockpickFree.h) and the item ownership the pickup notice and NPC
-// labels read.
+// (LockpickCarry): shared by the free items and the lockpick grant (ItemGrants.h, LockpickGrant.h) and the item
+// ownership the pickup notice and NPC labels read.
 
 #include "Guid.h"
 

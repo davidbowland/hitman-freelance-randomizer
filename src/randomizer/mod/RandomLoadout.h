@@ -1,13 +1,16 @@
 #pragma once
 
-// Random loadout (random_loadout; the plan in core/Loadout.h), the lockpick
-// grant (lockpick_grant; core/LockpickFree.h) and the item grants
-// (core/ItemGrants.h), with the always-on state they need.
+// Random loadout (random_loadout; the plan in core/Loadout.h) and the slow
+// lockpick's exit rounds (lockpick_grant slow_lockpick; core/LockpickFree.h),
+// with the always-on state they need. The free items and the lockpick grant's
+// giving are FreeItems' (src/mod/FreeItems.h).
 //
 // State: the merged CPD and its departure snapshot, the item ledger and the
 // pickup judge are ItemOwnership's (ItemOwnership.h); this class reads and
 // writes them through its methods, and adds its wall loans to the state file
-// (SetStateSections). Lock order: m_Mutex first, then ItemOwnership's.
+// (SetStateSections). Lock order: FreeItems' first (its CreateItem reaches
+// OnCreateItem), then m_Mutex, then ItemOwnership's. FreeItems is read only
+// before m_Mutex is taken.
 //
 // Plan and delivery: the plan (fr::PlanLoadout) is made at eLoading_SceneStarted,
 // once the payout table is written, so the client requirements go highest
@@ -55,24 +58,20 @@
 // PollTrue is blocked and PollFalse sent instead, so each item is handed to 47
 // as at any other safehouse load. Nothing is written to the CPD.
 //
-// Grants: once the scene plays and the loadout has created its items
-// (fr::DecideGrantStart), 47's items are counted by the item ledger
-// (fr::HeroItemLedger, from the packed items, the mod's CreateItems and the
-// game's item events); a lockpick (or each asked grant item) he lacks is
-// created with the same CreateItem. With slow_lockpick, and for the item
-// grants, the given ids are kept out of "Inventory items": the SignalInputPin
-// hook blocks their pushes and removes. For the slow lockpick, from the exit
-// until the mission's CpdSet the mod also sends a RemoveRepositoryId of its id
-// twice a second (the item grants' items need none: the game drops every
-// rarity-less item before the safehouse, core/ItemGrants.h). Each mission
-// CpdSet is checked for them (nails are not guarded).
+// Slow lockpick: FreeItems gives it and keeps it out of "Inventory items"
+// (FreeItems.h). From the exit until the mission's CpdSet this class also
+// sends a RemoveRepositoryId of its id twice a second (GrantExitStart, with
+// FreeItems::GuardedLockpickGiven). FreeItems waits for this loadout's
+// CreateItems (SetLoadoutPending) and uses the packed items' create type
+// (SetPackedCreateType); both read atomics.
 
 #include "PeImage.h"
 #include "../core/BlendStart.h"
 #include "CaseModels.h"
 #include "DeliveryCaseSwap.h"
 #include "Entitlements.h"
-#include "ItemGrants.h"
+#include "FreeItems.h"
+#include "HeroInventory.h"
 #include "Loadout.h"
 #include "ItemOwnership.h"
 #include "LockpickFree.h"
@@ -105,9 +104,10 @@ struct STypeID;
 
 class RandomLoadout {
 public:
-    // Registers its callbacks with p_Ownership (the state file's wall loans, the ledger's log lines, the pickup
-    // judge's exclusions and the deliveries' own entities); the destructor takes them back.
-    RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership);
+    // Registers its callbacks with p_Ownership (the state file's wall loans, the pickup judge's exclusions and the
+    // deliveries' own entities) and p_Grants (whether its CreateItems are still to come, the packed items' create
+    // type); the destructor takes them back.
+    RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, FreeItems& p_Grants);
     ~RandomLoadout();
     RandomLoadout(const RandomLoadout&) = delete;
     RandomLoadout& operator=(const RandomLoadout&) = delete;
@@ -147,22 +147,17 @@ public:
     // Frame update (game thread): delivery, confirmation, gear wall removals.
     void Tick(double p_GameSeconds) noexcept;
 
-    // lockpick_grant, at config load. slow_lockpick always gives the classic
-    // lockpick (fr::kSlowLockpickId, Tool_Lockpick).
-    void ConfigureLockpickGrant(fr::LockpickGrantMode p_Mode, int32_t p_Nails);
+    // slow_lockpick's pick timing (DoorLockShuffle): find the world inventory at eLoading_SceneActivated too.
+    void SetLockpickScan(bool p_On) { m_LockpickScan = p_On; }
 
-    // lockpick_grant (DoorLockShuffle): finds the world inventory now (about
+    // slow_lockpick (DoorLockShuffle): finds the world inventory now (about
     // half a second; call behind the loading screen). Game thread.
     void PrepareWorldInventory() noexcept;
 
-    // lockpick_grant: 47's lockpick-like items by a world inventory scan, his
-    // own and the given ones (told apart by entity); empty, with *p_Why, when
-    // the scan cannot tell. Game thread.
-    std::optional<fr::LockpickCarry> HeroLockpicks(std::string* p_Why) noexcept;
-
-    // The item grants, at config load: which items are asked (by
-    // fr::GrantItemIndex). Independent of random_loadout.
-    void ConfigureItemGrants(const std::array<bool, fr::kGrantItemCount>& p_On);
+    // slow_lockpick: 47's lockpick-like items by the item ledger (p_View, from FreeItems::Lockpicks, read before
+    // this is called), plus his own a world inventory scan sees; empty, with *p_Why, when the check failed. Game
+    // thread.
+    std::optional<fr::LockpickCarry> HeroLockpicks(const FreeItems::LockpickView& p_View, std::string* p_Why) noexcept;
 
     // random_loadout_briefcase_chance (a fraction) and the setting ids not in random_loadout_briefcase_exclude
     // (fr::CaseModelIdsOn): what each
@@ -174,11 +169,6 @@ public:
     // 60 s of play, and the delivery's into the "Briefcase" spawner's key for the mod's own briefcase delivery
     // (BriefcaseSwapCase). At the scene clear every swapped key goes back before any resource is released.
     void ConfigureBriefcaseModels(double p_Chance, const std::set<int32_t>& p_Models);
-
-    // SignalInputPin detour (hot: one relaxed load while nothing is given).
-    bool GrantPinsOn() const { return m_GrantListOn.load(std::memory_order_relaxed); }
-    // True: block this signal (a push or remove of the given id on "Inventory items").
-    bool OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
     // The hand-out route (see the top), SignalOutputPin detour (hot: one relaxed load until the safehouse's poll is
     // found).
@@ -255,11 +245,6 @@ private:
         std::vector<WorldItem> items;
     };
 
-    // 47's inventory subcontroller: Found (m_Hero and m_HeroInventory set),
-    // NotYet (47 or his subcontrollers are not there yet) or Failed; p_Text
-    // says which subcontroller or why.
-    enum class HeroFind : uint8_t { Found, NotYet, Failed };
-
     // 47's state for the blend hold (ReadHeroState): his EHeroGameState bits
     // (ZHitman5+0xE28; empty: not readable) and his current movement's
     // EBaseMovementType (ZHitman5+0xAA0, then +0x28; empty: none or not
@@ -268,40 +253,6 @@ private:
         std::optional<uint64_t> mask;
         std::optional<int32_t> movement;
         std::string why;
-    };
-
-    // The lockpick grant, this scene.
-    struct LockpickGrant {
-        enum class Step : uint8_t { Idle, Wait, Give, Confirm, Done };
-        Step step = Step::Idle;
-        double timer = 0;
-        double scanTimer = 0;
-        int32_t created = 0;            // CreateItem calls that did not fault
-        std::set<ZEntityType**> before; // item entities with the given id before the CreateItem
-        std::set<ZEntityType**> given;  // the new ones 47 owns: the given items
-        size_t pushesBlocked = 0;
-        size_t removesBlocked = 0;
-        size_t unread = 0; // pins of "Inventory items" whose payload could not be read
-        std::string outcome;
-    };
-
-    // One item grant, this scene.
-    struct ItemGrantJob {
-        fr::Guid id;              // fr::GrantItemId
-        int32_t created = 0;      // CreateItem calls that did not fault
-        bool confirmDone = false; // its confirmation was logged
-        size_t pushesBlocked = 0;
-        size_t removesBlocked = 0;
-        std::string outcome;
-    };
-
-    // The item grants, this scene: one timing for all of them.
-    struct ItemGrants {
-        enum class Step : uint8_t { Idle, Wait, Give, Confirm, Done };
-        Step step = Step::Idle;
-        double timer = 0;
-        double scanTimer = 0;
-        std::array<ItemGrantJob, fr::kGrantItemCount> items {};
     };
 
     // The exit (EvergreenExitTriggered): "Inventory items" gets a
@@ -464,17 +415,13 @@ private:
     // Copies of ItemOwnership's live state and departure snapshot (ReadState).
     fr::LoadoutState LiveCopy() const;
     std::optional<fr::LoadoutState> DepartureCopy() const;
+    // FindHeroInventory (HeroInventory.h), keeping m_Hero and m_HeroInventory when found.
     HeroFind FindHeroInventory(std::string& p_Text);
-    bool GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
-    std::string OwnedText(const fr::Guid& p_Id) const;
-    void GrantCensus(const char* p_When, const std::vector<RepoLoadoutEntry>* p_Entries, const std::string& p_Why);
-    // fr::DecideGrantStart for a waiting grant ("loadout lockpick grant" or "loadout item grant"); logs a timeout.
-    bool GrantStartReady(double p_Timer, const char* p_What) const;
-    void GrantTick(double p_Seconds);
-    void GrantGive();
-    void GrantConfirm(bool p_Final);
-    void GrantSaveCheck(uint32_t p_EventIndex, const std::string& p_Json);
-    void GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName);
+    bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
+    void SetPhase(Phase p_Phase);
+    // p_GuardedLockpick: FreeItems::GuardedLockpickGiven, read before m_Mutex.
+    void GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName,
+                        const std::optional<fr::Guid>& p_GuardedLockpick);
     // The hand-out guard (see the top): the list's checks once it is found, the removals at each stage, the
     // watch's tick (stall), its pins and landings, and the exit's unentitled ids.
     void HandoutFindList(ZEntitySceneContext* p_Context, const char* p_Stage);
@@ -488,28 +435,14 @@ private:
     bool HandoutRouteToHero();
     std::vector<std::pair<fr::Guid, std::string>> ExitUnentitled();
     void GrantExitTick(double p_Seconds);
-    bool AnyItemGrant() const;
-    void ResetItemGrants();
-    bool IsGrantKind(fr::GrantItem p_Item, const fr::Guid& p_Id) const;
-    fr::LockpickCarry KindCarry(fr::GrantItem p_Item) const;
-    void ItemGrantCensus(const char* p_When, const std::vector<RepoLoadoutEntry>* p_Entries, const std::string& p_Why);
-    void ItemGrantTick(double p_Seconds);
-    void ItemGrantGive();
-    void ItemGrantConfirm(bool p_Final);
-    void ItemGrantSaveCheck(uint32_t p_EventIndex, const std::string& p_Json);
-    // ItemOwnership's ledger hook: the lockpick and item grant lines around the event's p_Apply.
-    void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const fr::Guid& p_Id, double p_At,
-                     std::string_view p_Json, const std::function<void()>& p_Apply);
-    fr::LockpickCarry LedgerCarry() const;
-    bool IsLockpickLike(const fr::Guid& p_Id) const;
-    // ItemOwnership's callbacks: the pickup judge's exclusions (packed items, the grants' items, the wall loans, the
-    // plan's picks) and the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket
+    // ItemOwnership's callbacks: the pickup judge's exclusions (packed items, the wall loans, the plan's picks) and the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket
     // job's item).
     void PickupExcluded(std::set<fr::Guid>& p_Ids);
     bool IsOwnEntity(ZEntityType** p_Entity);
 
     ProRepository& m_Repo;
     ItemOwnership& m_Ownership;
+    FreeItems& m_Grants;
     bool m_On = false;
     double m_DelaySeconds = 1.0;
     bool m_Briefcase = true;      // !random_loadout_holsterable_only
@@ -558,7 +491,6 @@ private:
     ZEntityType** m_Hero = nullptr;
     std::optional<int32_t> m_PackedCreateType;
     uint32_t m_CreateLines = 0;
-    bool m_InOwnCreate = false;
     bool m_ScanFaultLogged = false;
     BriefcaseJob m_Job;
     // The briefcase item held back while 47 is in a blend spot or an act (a
@@ -638,19 +570,8 @@ private:
     bool m_HeroStateOk = false;      // both code sites matched once: ZHitman5+0xE28 / +0xAA0 are trusted
     std::string m_HeroStateWhy;      // why not
 
-    // lockpick_grant.
-    fr::LockpickGrantMode m_GrantMode = fr::LockpickGrantMode::Off;
-    int32_t m_GrantNails = fr::kDefaultLockpickNails;
-    fr::Guid m_GrantId {};            // the mode's item this scene
-    fr::Guid m_GrantChosen {};        // the mode's item (fr::LockpickGrantItemId)
-    std::set<fr::Guid> m_LockpickIds; // lockpick-like pro.repo items (GrantCensus), with the given id
-    std::map<fr::Guid, std::string> m_LockpickNames;
-    LockpickGrant m_Grant;
-    // The item ledger's lines (47's items by the game's item events: ItemOwnership's ledger) this scene.
-    uint32_t m_LedgerLines = 0;
-    std::atomic<bool> m_OwnListSignal {false}; // this mod's own RemoveRepositoryId on "Inventory items": not blocked
-    std::atomic<bool> m_GrantListOn {false};   // given items exist: the "Inventory items" pins are watched
-    std::set<fr::Guid> m_GuardedIds;           // given ids "Inventory items" takes no push or remove of
+    // slow_lockpick: the world inventory is found behind the loading screen (SetLockpickScan).
+    bool m_LockpickScan = false;
     GrantExit m_Exit;
 
     // The hand-out guard, this scene.
@@ -669,13 +590,12 @@ private:
     size_t m_RouteSent = 0;                      // the hand-out route: PollTrues sent on as PollFalse (to 47)
     size_t m_RouteKept = 0;                      // ... and PollTrues left to the game (index not 10, or not readable)
 
-    // The item grants.
-    std::array<bool, fr::kGrantItemCount> m_ItemGrantOn {};
-    std::map<fr::Guid, fr::GrantItem> m_GrantKinds; // pro.repo items of the asked kinds (ItemGrantCensus)
-    std::map<fr::Guid, std::string> m_GrantKindNames;
-    ItemGrants m_Items;
-
     BlendEntryRead m_BlendEntry; // the blend start's entry under way (the blend hold)
+
+    // Read by FreeItems without m_Mutex (SetLoadoutPending, SetPackedCreateType).
+    std::atomic<bool> m_CreatesPending {false}; // m_Phase is WaitList, Delay or Deliver
+    std::atomic<bool> m_HasPackedType {false};  // m_PackedCreateType is set
+    std::atomic<int32_t> m_PackedTypeValue {0};
 
     // Read by the pin hook.
     std::atomic<ZEntityType**> m_InventoryList {nullptr};
