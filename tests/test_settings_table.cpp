@@ -753,7 +753,8 @@ TEST_CASE("settings table: holsterable items only replaces the briefcase switch"
 }
 
 TEST_CASE("settings table: the Briefcases group follows Loadout; its chance rounds and its checklist parses") {
-    const std::vector<fr::SettingGroup> gear = fr::SettingSectionGroups(fr::SettingSection::WeaponsGear);
+    const std::vector<fr::SettingGroup> gear =
+        fr::SettingSectionGroups(fr::Edition::Randomizer, fr::SettingSection::WeaponsGear);
     REQUIRE(gear.size() >= 2);
     CHECK(gear[0] == fr::SettingGroup::Loadout);
     CHECK(gear[1] == fr::SettingGroup::Briefcases);

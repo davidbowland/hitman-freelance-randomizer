@@ -57,6 +57,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys, SG::EssentialsMissions},
     {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, SG::Safehouse},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
+    {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
     {FG::FreeItems, "Free items", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
     {FG::Crates, "Supply crates", K::Randomizer, {}, SG::Count},
@@ -152,6 +153,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
 
     switch (info.group) {
         case SG::Loadout: return FG::Loadout;
+        case SG::Briefcases: return FG::Briefcases;
         case SG::FreeItems: return FG::FreeItems;
         case SG::Supplier: return FG::Supplier;
         case SG::Crates: return FG::Crates;

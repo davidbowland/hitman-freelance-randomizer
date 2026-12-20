@@ -40,6 +40,7 @@ enum class FeatureGroup : uint8_t {
     FishingScript,      // fishing_script
     // Randomizer kind: every row no Core or QOL group lists, by its SettingGroup (FeatureOfSetting).
     Loadout,
+    Briefcases,
     FreeItems,
     Supplier,
     Crates,
