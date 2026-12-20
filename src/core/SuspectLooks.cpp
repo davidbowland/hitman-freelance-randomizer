@@ -486,6 +486,96 @@ std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects) {
     return s_Sole;
 }
 
+std::array<Vec3, kShapePointCount> ShapePoints(const Vec3& p_Origin) {
+    std::array<Vec3, kShapePointCount> s_Points {};
+    const float s_FootZ = p_Origin.z + kFeetMeters;
+    s_Points[0] = {p_Origin.x, p_Origin.y, s_FootZ};
+    s_Points[1] = {p_Origin.x, p_Origin.y, p_Origin.z + kHeadMeters};
+
+    for (size_t k = 0; k < kStarArms; ++k) {
+        const float s_Angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(k) / static_cast<float>(kStarArms);
+        s_Points[2 + k] = {p_Origin.x + kStarMeters * std::cos(s_Angle), p_Origin.y + kStarMeters * std::sin(s_Angle),
+                           s_FootZ};
+    }
+
+    return s_Points;
+}
+
+bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height) {
+    // In double, relative to the center, so ends far off screen keep their precision.
+    const double s_Ax = static_cast<double>(p_A.x) - p_Width / 2.0;
+    const double s_Ay = static_cast<double>(p_A.y) - p_Height / 2.0;
+    const double s_Dx = static_cast<double>(p_B.x) - p_A.x;
+    const double s_Dy = static_cast<double>(p_B.y) - p_A.y;
+
+    if (!std::isfinite(s_Ax) || !std::isfinite(s_Ay) || !std::isfinite(s_Dx) || !std::isfinite(s_Dy))
+        return false;
+
+    // The closest point to the center (the origin here): A + t D, t = -(A . D) / (D . D), clamped to the segment.
+    const double s_Length2 = s_Dx * s_Dx + s_Dy * s_Dy;
+    const double s_T = s_Length2 > 0.0 ? std::clamp(-(s_Ax * s_Dx + s_Ay * s_Dy) / s_Length2, 0.0, 1.0) : 0.0;
+    const double s_Radius = static_cast<double>(kReticleRadius) * p_Width;
+    return std::hypot(s_Ax + s_T * s_Dx, s_Ay + s_T * s_Dy) <= s_Radius;
+}
+
+bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapePointCount>& p_Screen, float p_Width,
+                    float p_Height) {
+    for (const ShapeSegment& s_Segment : ShapeSegments) {
+        const std::optional<ScreenPoint>& s_From = p_Screen[s_Segment.from];
+        const std::optional<ScreenPoint>& s_To = p_Screen[s_Segment.to];
+
+        if (s_From && s_To && SegmentInReticle(*s_From, *s_To, p_Width, p_Height))
+            return true;
+    }
+
+    return false;
+}
+
+FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView> p_Suspects) {
+    FixedList<ScreenSuspect, kMaxSuspects> s_Out;
+    const size_t s_Count = std::min(p_Suspects.size(), kMaxSuspects);
+
+    for (size_t i = 0; i < s_Count; ++i) {
+        const SuspectInView& s_Suspect = p_Suspects[i];
+
+        if (!s_Suspect.inCircle || s_Suspect.sight == Sight::OutOfRange)
+            continue;
+
+        if (s_Suspect.sight == Sight::Unjudged)
+            s_Out.push_back({i, true, false, true});
+        else
+            s_Out.push_back({i, true, s_Suspect.visible, s_Suspect.clearNow});
+    }
+
+    return s_Out;
+}
+
+PickResult PickOf(std::span<const SuspectInView> p_Suspects) {
+    const FixedList<ScreenSuspect, kMaxSuspects> s_Candidates = Candidates(p_Suspects);
+    const std::optional<size_t> s_Sole =
+        SoleInReticle(std::span<const ScreenSuspect>(s_Candidates.begin(), s_Candidates.size()));
+
+    if (s_Sole)
+        return {p_Suspects[*s_Sole].hasMarks ? Pick::Sole : Pick::LooksUnread, s_Sole};
+
+    const size_t s_MaybeSeen = static_cast<size_t>(std::count_if(
+        s_Candidates.begin(), s_Candidates.end(), [](const ScreenSuspect& s) { return s.visible || s.clearNow; }));
+
+    if (s_MaybeSeen >= 2)
+        return {Pick::TwoOrMore, std::nullopt};
+
+    const size_t s_Count = std::min(p_Suspects.size(), kMaxSuspects);
+    const bool s_OutOfRange = std::any_of(p_Suspects.begin(), p_Suspects.begin() + static_cast<std::ptrdiff_t>(s_Count),
+                                          [](const SuspectInView& s) {
+                                              return s.inCircle && s.sight == Sight::OutOfRange;
+                                          });
+
+    if (s_OutOfRange)
+        return {Pick::OutOfRange, std::nullopt};
+
+    return {s_Candidates.empty() ? Pick::NoneInCircle : Pick::NotSeenYet, std::nullopt};
+}
+
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {
     if (p_State.gone || p_Now < p_LastScan)
         return true;

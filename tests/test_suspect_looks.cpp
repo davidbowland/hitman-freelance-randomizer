@@ -60,12 +60,56 @@ fr::looks::CameraMatrix LookingAt(fr::looks::Vec3 p_Eye, fr::looks::Vec3 p_Targe
     return {right, up, {-forward.x, -forward.y, -forward.z}, p_Eye};
 }
 
-// A suspect at p_Origin seen in plain view through p_Camera on a 1920 x 1080 screen: in the reticle when its capsule
-// touches it.
-fr::looks::ScreenSuspect SeenThrough(const fr::looks::CameraMatrix& p_Camera, float p_FovYDeg, size_t p_Index,
-                                     const fr::looks::Vec3& p_Origin) {
-    const bool in = !fr::looks::CapsuleInReticle(p_Camera, p_FovYDeg, 1920.0f, 1080.0f, p_Origin).empty();
-    return {p_Index, in, true, true};
+// A pinhole camera at eye looking at target (not straight up or down), Z up, fovYDeg the full vertical view, on a
+// 1920 x 1080 screen: stands in for the SDK's WorldToScreen in the reticle tests.
+struct Lens {
+    fr::looks::Vec3 eye;
+    fr::looks::Vec3 target;
+    float fovYDeg;
+};
+
+std::optional<fr::looks::ScreenPoint> ScreenOf(const Lens& p_Lens, const fr::looks::Vec3& p_World) {
+    const auto sub = [](fr::looks::Vec3 a, fr::looks::Vec3 b) { return fr::looks::Vec3 {a.x - b.x, a.y - b.y, a.z - b.z}; };
+    const auto dot = [](fr::looks::Vec3 a, fr::looks::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+    const auto normal = [&](fr::looks::Vec3 v) {
+        const float n = std::sqrt(dot(v, v));
+        return fr::looks::Vec3 {v.x / n, v.y / n, v.z / n};
+    };
+    const auto cross = [](fr::looks::Vec3 a, fr::looks::Vec3 b) {
+        return fr::looks::Vec3 {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+    };
+    const fr::looks::Vec3 forward = normal(sub(p_Lens.target, p_Lens.eye));
+    const fr::looks::Vec3 right = normal(cross(forward, {0.0f, 0.0f, 1.0f}));
+    const fr::looks::Vec3 up = cross(right, forward);
+    const fr::looks::Vec3 d = sub(p_World, p_Lens.eye);
+    const float depth = dot(d, forward);
+
+    if (depth <= 0.01f)
+        return std::nullopt;
+
+    const float perMeter = 540.0f / (depth * std::tan(p_Lens.fovYDeg * 3.14159265f / 360.0f));
+    return fr::looks::ScreenPoint {960.0f + dot(d, right) * perMeter, 540.0f - dot(d, up) * perMeter};
+}
+
+// Whether a suspect at p_Origin is in the reticle through p_Lens, as Draw tests it.
+bool InCircle(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
+    std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> screen;
+    const auto points = fr::looks::ShapePoints(p_Origin);
+
+    for (size_t i = 0; i < points.size(); ++i)
+        screen[i] = ScreenOf(p_Lens, points[i]);
+
+    return fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f);
+}
+
+// A suspect at p_Origin through p_Lens, judged in plain view, with marks.
+fr::looks::SuspectInView SeenThrough(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
+    return {InCircle(p_Lens, p_Origin), fr::looks::Sight::Judged, true, true, true};
+}
+
+// A lens at p_Eye looking along world +X.
+Lens AlongX(fr::looks::Vec3 p_Eye, float p_FovYDeg) {
+    return {p_Eye, {p_Eye.x + 1.0f, p_Eye.y, p_Eye.z}, p_FovYDeg};
 }
 
 } // namespace
@@ -776,6 +820,282 @@ TEST_CASE("SoleInReticle picks no one when no visible suspect is in the reticle"
     CHECK_FALSE(fr::looks::SoleInReticle(outside));
 }
 
+TEST_CASE("a segment touches the reticle when its closest point is within 0.073 w of the center") {
+    const auto in = [](fr::looks::ScreenPoint a, fr::looks::ScreenPoint b) {
+        return fr::looks::SegmentInReticle(a, b, 1920.0f, 1080.0f);
+    };
+
+    // Through the center, top to bottom.
+    CHECK(in({960.0f, 0.0f}, {960.0f, 1080.0f}));
+
+    // Vertical, passing 0.072 w (138 px) and 0.074 w (142 px) from the center, either side.
+    CHECK(in({960.0f + 0.072f * 1920.0f, 0.0f}, {960.0f + 0.072f * 1920.0f, 1080.0f}));
+    CHECK(in({960.0f - 0.072f * 1920.0f, 0.0f}, {960.0f - 0.072f * 1920.0f, 1080.0f}));
+    CHECK_FALSE(in({960.0f + 0.074f * 1920.0f, 0.0f}, {960.0f + 0.074f * 1920.0f, 1080.0f}));
+    CHECK_FALSE(in({960.0f - 0.074f * 1920.0f, 0.0f}, {960.0f - 0.074f * 1920.0f, 1080.0f}));
+
+    // Both ends outside the circle, the segment crossing it.
+    CHECK(in({700.0f, 520.0f}, {1250.0f, 570.0f}));
+
+    // Pointing at the center but stopping short of the circle.
+    CHECK_FALSE(in({700.0f, 540.0f}, {800.0f, 540.0f}));
+
+    // A single point: in when it is.
+    CHECK(in({1000.0f, 560.0f}, {1000.0f, 560.0f}));
+    CHECK_FALSE(in({1200.0f, 540.0f}, {1200.0f, 540.0f}));
+}
+
+TEST_CASE("a segment with an end far off screen is still tested exactly") {
+    // One end 10^6 px off to the left, crossing the circle.
+    CHECK(fr::looks::SegmentInReticle({960.0f - 1e6f, 540.0f}, {1000.0f, 545.0f}, 1920.0f, 1080.0f));
+    // Both ends 10^6 px out, the line through the center.
+    CHECK(fr::looks::SegmentInReticle({960.0f - 1e6f, 540.0f - 1e6f}, {960.0f + 1e6f, 540.0f + 1e6f}, 1920.0f,
+                                      1080.0f));
+    // The same, 200 px above the center.
+    CHECK_FALSE(fr::looks::SegmentInReticle({960.0f - 1e6f, 340.0f}, {960.0f + 1e6f, 340.0f}, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("a segment with a non-finite coordinate is not in the reticle") {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(fr::looks::SegmentInReticle({nan, 540.0f}, {960.0f, 540.0f}, 1920.0f, 1080.0f));
+    CHECK_FALSE(fr::looks::SegmentInReticle({960.0f, 540.0f}, {960.0f, nan}, 1920.0f, 1080.0f));
+    CHECK_FALSE(fr::looks::SegmentInReticle({-inf, 540.0f}, {960.0f, 540.0f}, 1920.0f, 1080.0f));
+    CHECK_FALSE(fr::looks::SegmentInReticle({960.0f, 540.0f}, {960.0f, 540.0f}, nan, 1080.0f));
+}
+
+TEST_CASE("a suspect's shape is an upright line and a floor star from just above its feet") {
+    const fr::looks::Vec3 origin {3.0f, -2.0f, 5.0f};
+    const auto points = fr::looks::ShapePoints(origin);
+    const fr::looks::Vec3 foot = points[0];
+    const fr::looks::Vec3 head = points[1];
+
+    CHECK(foot.x == doctest::Approx(3.0f));
+    CHECK(foot.y == doctest::Approx(-2.0f));
+    CHECK(foot.z == doctest::Approx(5.1f));
+    CHECK(head.x == doctest::Approx(3.0f));
+    CHECK(head.y == doctest::Approx(-2.0f));
+    CHECK(head.z == doctest::Approx(6.8f));
+
+    // The segments: the line, then one arm to every other point, each point used.
+    std::set<size_t> used;
+    bool hasLine = false;
+
+    for (const fr::looks::ShapeSegment& segment : fr::looks::ShapeSegments) {
+        used.insert(segment.from);
+        used.insert(segment.to);
+        hasLine = hasLine || (std::min(segment.from, segment.to) == 0 && std::max(segment.from, segment.to) == 1);
+    }
+
+    CHECK(hasLine);
+    CHECK(used.size() == points.size());
+
+    // Every arm runs 1 m out on the floor from the foot, in a different direction, spread all around.
+    std::set<int> headings;
+
+    for (const fr::looks::ShapeSegment& segment : fr::looks::ShapeSegments) {
+        const fr::looks::Vec3 a = points[segment.from];
+        const fr::looks::Vec3 b = points[segment.to];
+
+        if (std::abs(b.z - a.z) > 1e-4f)
+            continue; // the upright line
+
+        CHECK(a.z == doctest::Approx(5.1f));
+        CHECK(std::hypot(b.x - a.x, b.y - a.y) == doctest::Approx(1.0f));
+        headings.insert(static_cast<int>(std::lround(std::atan2(b.y - a.y, b.x - a.x) * 180.0 / 3.14159265 + 360.0)) %
+                        360);
+    }
+
+    CHECK(headings == std::set<int> {0, 45, 90, 135, 180, 225, 270, 315});
+}
+
+TEST_CASE("a shape's segments with an end that would not project are skipped") {
+    std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> screen {};
+    screen[0] = fr::looks::ScreenPoint {960.0f, 540.0f}; // the foot, at the center
+
+    // Every other end behind the camera: no segment can be tested.
+    CHECK_FALSE(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+
+    // The head projects too: the line through the center counts.
+    screen[1] = fr::looks::ScreenPoint {960.0f, 100.0f};
+    CHECK(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+
+    // Only an arm projects, and it crosses the circle.
+    screen = {};
+    screen[0] = fr::looks::ScreenPoint {500.0f, 540.0f};
+    screen[5] = fr::looks::ScreenPoint {1500.0f, 540.0f};
+    CHECK(fr::looks::ShapeInReticle(screen, 1920.0f, 1080.0f));
+}
+
+TEST_CASE("PickOf: one judged, visible suspect in the circle is picked; without marks its looks are unread") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 3> one {{
+        {false, Sight::Unjudged, false, false, true}, // outside the circle
+        {true, Sight::Judged, true, true, true},
+        {false, Sight::Judged, true, true, true}, // judged at the poll, but out of the circle this frame
+    }};
+    const fr::looks::PickResult sole = fr::looks::PickOf(one);
+    CHECK(sole.pick == Pick::Sole);
+    CHECK(sole.index == 1u);
+
+    const std::array<fr::looks::SuspectInView, 1> unread {{{true, Sight::Judged, true, true, false}}};
+    const fr::looks::PickResult noMarks = fr::looks::PickOf(unread);
+    CHECK(noMarks.pick == Pick::LooksUnread);
+    CHECK(noMarks.index == 0u);
+}
+
+TEST_CASE("PickOf: an unjudged suspect in the circle blocks a visible one and is never picked") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 2> pair {{
+        {true, Sight::Judged, true, true, true},
+        {true, Sight::Unjudged, false, false, true}, // just panned to: no ray yet
+    }};
+    const fr::looks::PickResult blocked = fr::looks::PickOf(pair);
+    CHECK(blocked.pick == Pick::TwoOrMore);
+    CHECK_FALSE(blocked.index);
+
+    // Alone, it waits for its ray.
+    const std::array<fr::looks::SuspectInView, 1> alone {{{true, Sight::Unjudged, false, false, true}}};
+    const fr::looks::PickResult waiting = fr::looks::PickOf(alone);
+    CHECK(waiting.pick == Pick::NotSeenYet);
+    CHECK_FALSE(waiting.index);
+
+    const auto candidates = fr::looks::Candidates(alone);
+    REQUIRE(candidates.size() == 1);
+    CHECK_FALSE(candidates[0].visible);
+    CHECK(candidates[0].clearNow);
+}
+
+TEST_CASE("PickOf: a judged, blocked suspect in the circle is no rival") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 2> behindWall {{
+        {true, Sight::Judged, false, false, true}, // rayed: blocked
+        {true, Sight::Judged, true, true, true},
+    }};
+    const fr::looks::PickResult pick = fr::looks::PickOf(behindWall);
+    CHECK(pick.pick == Pick::Sole);
+    CHECK(pick.index == 1u);
+
+    // Alone and blocked: in the circle, not seen.
+    const std::array<fr::looks::SuspectInView, 1> alone {{{true, Sight::Judged, false, false, true}}};
+    CHECK(fr::looks::PickOf(alone).pick == Pick::NotSeenYet);
+}
+
+TEST_CASE("PickOf: a suspect out of range is left out") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 1> far {{{true, Sight::OutOfRange, true, true, true}}};
+    CHECK(fr::looks::Candidates(far).empty());
+    const fr::looks::PickResult alone = fr::looks::PickOf(far);
+    CHECK(alone.pick == Pick::OutOfRange);
+    CHECK_FALSE(alone.index);
+
+    // It blocks no one nearer.
+    const std::array<fr::looks::SuspectInView, 2> withNear {{
+        {true, Sight::OutOfRange, true, true, true},
+        {true, Sight::Judged, true, true, true},
+    }};
+    const fr::looks::PickResult near = fr::looks::PickOf(withNear);
+    CHECK(near.pick == Pick::Sole);
+    CHECK(near.index == 1u);
+}
+
+TEST_CASE("PickOf: nothing in the circle, or no suspects, is NoneInCircle") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 2> outside {{
+        {false, Sight::Judged, true, true, true},
+        {false, Sight::OutOfRange, false, false, true},
+    }};
+    CHECK(fr::looks::PickOf(outside).pick == Pick::NoneInCircle);
+    CHECK(fr::looks::PickOf({}).pick == Pick::NoneInCircle);
+}
+
+TEST_CASE("PickOf: two visible suspects in the circle pick no one") {
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 2> both {{
+        {true, Sight::Judged, true, true, true},
+        {true, Sight::Judged, true, false, true},
+    }};
+    const fr::looks::PickResult pick = fr::looks::PickOf(both);
+    CHECK(pick.pick == fr::looks::Pick::TwoOrMore);
+    CHECK_FALSE(pick.index);
+}
+
+TEST_CASE("a seated suspect's head in the circle picks the suspect") {
+    // Seated at (14, 0, 0), its head at about 1.25 m; the camera at that height looks straight at it, zoomed to 10
+    // degrees, so only the upright line's middle is in the circle.
+    const std::array<fr::looks::SuspectInView, 1> seated {SeenThrough(AlongX({0.0f, 0.0f, 1.25f}, 10.0f),
+                                                                      {14.0f, 0.0f, 0.0f})};
+    REQUIRE(seated[0].inCircle);
+    const fr::looks::PickResult pick = fr::looks::PickOf(seated);
+    CHECK(pick.pick == fr::looks::Pick::Sole);
+    CHECK(pick.index == 0u);
+}
+
+TEST_CASE("a body lying on the floor counts by its floor star") {
+    // Knocked out at (6, 0, 0); 47's eye at 1.6 m at the origin, zoomed to 20 degrees, looks at the floor 0.7 m to
+    // the body's side, where its torso would lie: the upright line is well clear of the circle, a star arm crosses it.
+    const fr::looks::Vec3 origin {6.0f, 0.0f, 0.0f};
+    const Lens lens {{0.0f, 0.0f, 1.6f}, {6.0f, 0.7f, 0.1f}, 20.0f};
+    const auto points = fr::looks::ShapePoints(origin);
+    const auto foot = ScreenOf(lens, points[0]);
+    const auto head = ScreenOf(lens, points[1]);
+    REQUIRE(foot);
+    REQUIRE(head);
+    CHECK_FALSE(fr::looks::SegmentInReticle(*foot, *head, 1920.0f, 1080.0f));
+    CHECK(InCircle(lens, origin));
+
+    // Looking at the floor 2.5 m to the side: past every arm.
+    CHECK_FALSE(InCircle({{0.0f, 0.0f, 1.6f}, {6.0f, 2.5f, 0.1f}, 20.0f}, origin));
+}
+
+TEST_CASE("a shape just outside the circle is not in the reticle; just inside, it is") {
+    // 20 m ahead at 10 degrees: about 309 px a meter, so the circle (140 px) ends about 0.45 m to the side. Seen level
+    // from 1 m up, the floor star is 0.9 m below the center, out of the circle: only the upright line counts.
+    const Lens lens = AlongX({0.0f, 0.0f, 1.0f}, 10.0f);
+    CHECK_FALSE(InCircle(lens, {20.0f, -0.5f, 0.0f}));
+    CHECK_FALSE(InCircle(lens, {20.0f, 0.5f, 0.0f}));
+    CHECK(InCircle(lens, {20.0f, -0.4f, 0.0f}));
+    CHECK(InCircle(lens, {20.0f, 0.4f, 0.0f}));
+
+    // Above the line's top and below the star.
+    CHECK_FALSE(InCircle(AlongX({0.0f, 0.0f, 2.6f}, 10.0f), {20.0f, 0.0f, 0.0f}));
+    CHECK_FALSE(InCircle(AlongX({0.0f, 0.0f, -0.7f}, 10.0f), {20.0f, 0.0f, 0.0f}));
+
+    // Behind the camera, nothing projects.
+    CHECK_FALSE(InCircle(lens, {-20.0f, 0.0f, 0.0f}));
+}
+
+TEST_CASE("two suspects' shapes in the circle pick no one") {
+    // Side by side 0.4 m apart, 20 m off, at 10 degrees: both in the circle.
+    const Lens lens = AlongX({0.0f, 0.0f, 1.6f}, 10.0f);
+    const std::array<fr::looks::SuspectInView, 2> pair {SeenThrough(lens, {20.0f, -0.2f, 0.0f}),
+                                                        SeenThrough(lens, {20.0f, 0.2f, 0.0f})};
+    REQUIRE(pair[0].inCircle);
+    REQUIRE(pair[1].inCircle);
+    CHECK(fr::looks::PickOf(pair).pick == fr::looks::Pick::TwoOrMore);
+
+    // A seated suspect whose head is in the circle blocks a standing one farther off at the circle's edge.
+    const Lens atSeated = AlongX({0.0f, 0.0f, 1.2f}, 10.0f);
+    const fr::looks::SuspectInView standing = SeenThrough(atSeated, {30.0f, -0.5f, 0.0f});
+    const std::array<fr::looks::SuspectInView, 2> both {SeenThrough(atSeated, {14.0f, 0.0f, 0.0f}), standing};
+    REQUIRE(both[0].inCircle);
+    REQUIRE(both[1].inCircle);
+    CHECK(fr::looks::PickOf(both).pick == fr::looks::Pick::TwoOrMore);
+
+    // Moved 3 m to the side, the seated one is out of the circle: the standing one is picked.
+    const std::array<fr::looks::SuspectInView, 2> asideAndStanding {SeenThrough(atSeated, {14.0f, 3.0f, 0.0f}),
+                                                                    standing};
+    CHECK_FALSE(asideAndStanding[0].inCircle);
+    const fr::looks::PickResult pick = fr::looks::PickOf(asideAndStanding);
+    CHECK(pick.pick == fr::looks::Pick::Sole);
+    CHECK(pick.index == 1u);
+}
+
 TEST_CASE("the capsule runs from just off the floor to head height above the origin, its samples overlapping") {
     const auto points = fr::looks::CapsulePointsOf({3.0f, -2.0f, 5.0f});
     CHECK(points.front().z == doctest::Approx(5.1f));
@@ -801,19 +1121,6 @@ TEST_CASE("a standing suspect's head in the circle: rays go to the sample neares
     CHECK(aims[0].x == doctest::Approx(10.0f));
     CHECK(aims[0].z == doctest::Approx(1.7f));
     CHECK(aims[1].z == doctest::Approx(1.8f)); // the capsule's top
-}
-
-TEST_CASE("a seated suspect's head in the circle picks the suspect") {
-    // Seated at (14, 0, 0), its head at about 1.25 m; the camera at that height looks straight at it, zoomed to 10
-    // degrees, so only the capsule's middle is in the circle.
-    const fr::looks::Vec3 origin {14.0f, 0.0f, 0.0f};
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.25f});
-    const auto aims = fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, origin);
-    REQUIRE_FALSE(aims.empty());
-    CHECK(std::abs(aims[0].z - 1.25f) <= 0.051f);
-
-    const std::array<fr::looks::ScreenSuspect, 1> seated {SeenThrough(camera, 10.0f, 4, origin)};
-    CHECK(fr::looks::SoleInReticle(seated) == 4u);
 }
 
 TEST_CASE("a body lying on the floor in the circle counts, seen from eye height") {
@@ -847,28 +1154,6 @@ TEST_CASE("a capsule just outside the circle is not in the reticle; just inside,
 
     // Behind the camera, nothing touches.
     CHECK(fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, {-20.0f, 0.0f, 0.0f}).empty());
-}
-
-TEST_CASE("two suspects' capsules in the circle pick no one") {
-    // Side by side 0.4 m apart, 20 m off, at 10 degrees: both in the circle.
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.6f});
-    const std::array<fr::looks::ScreenSuspect, 2> pair {SeenThrough(camera, 10.0f, 1, {20.0f, -0.2f, 0.0f}),
-                                                        SeenThrough(camera, 10.0f, 2, {20.0f, 0.2f, 0.0f})};
-    REQUIRE(pair[0].inReticle);
-    REQUIRE(pair[1].inReticle);
-    CHECK_FALSE(fr::looks::SoleInReticle(pair));
-
-    // A seated suspect whose head is in the circle blocks a standing one farther off at the circle's edge.
-    const fr::looks::CameraMatrix atSeated = LookingAlongX({0.0f, 0.0f, 1.2f});
-    const fr::looks::ScreenSuspect seated = SeenThrough(atSeated, 10.0f, 1, {14.0f, 0.0f, 0.0f});
-    const fr::looks::ScreenSuspect standing = SeenThrough(atSeated, 10.0f, 2, {30.0f, -0.5f, 0.0f});
-    const std::array<fr::looks::ScreenSuspect, 2> both {seated, standing};
-    CHECK_FALSE(fr::looks::SoleInReticle(both));
-
-    // Moved 3 m to the side, the seated one is out of the circle: the standing one is picked.
-    const fr::looks::ScreenSuspect aside = SeenThrough(atSeated, 10.0f, 1, {14.0f, 3.0f, 0.0f});
-    const std::array<fr::looks::ScreenSuspect, 2> asideAndStanding {aside, standing};
-    CHECK(fr::looks::SoleInReticle(asideAndStanding) == 2u);
 }
 
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {

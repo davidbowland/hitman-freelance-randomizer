@@ -235,6 +235,81 @@ struct Vec3 {
     float z;
 };
 
+// The most suspects tracked at once.
+inline constexpr size_t kMaxSuspects = 12;
+
+// A suspect's shape, from its origin O (the actor's feet; world, z up), for the reticle test:
+// - the upright line, from kFeetMeters to kHeadMeters above O: a standing, seated or crouched head and body;
+// - the floor star, kStarArms segments from the line's foot, each kStarMeters out horizontally at equal angles, so a
+//   body lying on the floor in any direction is crossed. Two suspects standing within about 1 m of each other then
+//   block each other more often: no marks, never wrong marks.
+inline constexpr float kFeetMeters = 0.1f;
+inline constexpr float kHeadMeters = 1.8f;
+inline constexpr float kStarMeters = 1.0f;
+inline constexpr size_t kStarArms = 8;
+inline constexpr size_t kShapePointCount = 2 + kStarArms;
+
+// The shape's world points: [0] the line's foot (the star's center), [1] its head end, [2 + k] the star's arm k tip,
+// at k x 360 / kStarArms degrees from world +X.
+std::array<Vec3, kShapePointCount> ShapePoints(const Vec3& p_Origin);
+
+// Two of ShapePoints' indices: one straight segment of the shape.
+struct ShapeSegment {
+    uint8_t from;
+    uint8_t to;
+};
+
+// The shape's segments: the upright line, then the star's arms. A world segment maps to a straight screen segment, so
+// each is tested with its two projected ends.
+inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
+    {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}, {0, 8}, {0, 9},
+}};
+
+// Where the plain-view rays go, meters above O, in order: the first clear one counts. A body on the floor is seen when
+// a ray reaches the air above it.
+inline constexpr std::array<float, 3> kRayHeights {1.7f, 1.0f, 0.4f};
+
+// The render thread's reticle reading is used (rays, the log) only while at most this old, in real seconds.
+inline constexpr double kAimStaleSeconds = 0.5;
+
+// Whether screen segment ab touches the game's camera reticle, a circle 0.073 w around the center of a p_Width x
+// p_Height screen (measured on the 1080p and Deck screenshots): the segment's closest point to the center is within
+// it. Exact for any finite coordinates, so an end far off screen still counts; false for non-finite input.
+bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height);
+
+// Whether a suspect's shape touches the reticle: some ShapeSegments segment with both ends projected touches it.
+// p_Screen[i]: where ShapePoints' point i shows on screen (WorldToScreen), none when it would not project (behind the
+// camera); segments using such a point are skipped.
+bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapePointCount>& p_Screen, float p_Width,
+                    float p_Height);
+
+// The game thread's plain-view judgment of one suspect at the last poll.
+enum class Sight : uint8_t {
+    Unjudged,   // not in the circle at the poll, or no origin: no ray yet
+    OutOfRange, // in the circle, but over kSightRangeMeters away
+    Judged,     // in the circle and in range: rayed; visible and clearNow say what was found
+};
+
+// What the reticle shows, for the log.
+enum class Pick : uint8_t {
+    Sole,         // one suspect picked, its marks drawn
+    NoneInCircle, // no suspect's shape touches the reticle
+    OutOfRange,   // only suspects past kSightRangeMeters touch it
+    TwoOrMore,    // two or more that may be seen touch it
+    NotSeenYet,   // one or more touch it, none seen for sure yet
+    LooksUnread,  // one picked, but its looks are not read (no marks)
+};
+
+// One suspect on the render thread this frame: its shape in the reticle (ShapeInReticle), the game thread's last
+// judgment, and whether it has marks.
+struct SuspectInView {
+    bool inCircle = false;
+    Sight sight = Sight::Unjudged;
+    bool visible = false;  // its SightGate shows it
+    bool clearNow = false; // the last ray reached it
+    bool hasMarks = false;
+};
+
 // A camera's object-to-world matrix as ZHMModSDK's SMatrix holds it (Glacier/ZMath.h): four rows, the camera's local
 // X, Y and Z axes and its position, in world space. A local point (x, y, z) is at x X + y Y + z Z + T in the world
 // (SMatrix::WVectorTransform; DirectXMath row vectors).
@@ -364,10 +439,10 @@ std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_
     return s_Out;
 }
 
-// A suspect while 47 looks through the camera: whether its capsule touches the reticle, and whether it counts as seen.
+// A suspect while 47 looks through the camera: whether its shape touches the reticle, and whether it counts as seen.
 struct ScreenSuspect {
     size_t index;           // the caller's
-    bool inReticle;         // CapsuleInReticle found it there
+    bool inReticle;         // its shape touches the reticle (ShapeInReticle)
     bool visible;           // seen for sure: its SightGate shows it
     bool clearNow = false;  // the ray reached it at this reading, though the gate may not show it yet
 };
@@ -377,6 +452,21 @@ struct ScreenSuspect {
 // settled yet): which one the player means is then a guess, and a wrong guess marks the wrong suspect, so no marks
 // beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
+
+// The suspects SoleInReticle chooses from, indexed by position in p_Suspects: those in the circle, except out of range
+// ones. An Unjudged one may be seen (not visible, clearNow), so it is never picked but blocks any other; a Judged one
+// keeps its own visible and clearNow. At most kMaxSuspects are read.
+FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView> p_Suspects);
+
+struct PickResult {
+    Pick pick;
+    std::optional<size_t> index; // the picked suspect, with Sole and LooksUnread
+};
+
+// SoleInReticle over Candidates. Picked: Sole with marks, LooksUnread without. Else TwoOrMore when two or more
+// candidates may be seen (visible or clearNow), OutOfRange when a suspect in the circle was out of range, NotSeenYet
+// when some candidate is there, NoneInCircle otherwise.
+PickResult PickOf(std::span<const SuspectInView> p_Suspects);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
 class PollTimer {
