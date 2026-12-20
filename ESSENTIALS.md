@@ -22,6 +22,8 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 
 ### Missions & Objectives
 
+- Emetic poison: sick NPCs go where you can kill them
+  - Emetic poison: how strongly they prefer those places
 - Fix Arrange Meeting
 - Mark suspects' looks in the camera
 - Skip the penalty for deaths you didn't cause

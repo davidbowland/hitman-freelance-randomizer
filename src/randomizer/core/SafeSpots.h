@@ -59,11 +59,6 @@ const char* ActivityName(SafeActivity activity);
 // "route outs 5, state 3, count 3" ("?" for an unread value).
 std::string SignalsText(const SafeSignals& signals);
 
-// Whether a read position can stand for a real one: finite and not exactly
-// (0, 0, 0), the value of a world transform the engine never computed (read
-// from a stale cache).
-bool IsReadPoint(SpotPoint point);
-
 // One safe spot as read.
 struct SafeSpot {
     uint64_t id = 0;             // the instance's sub-entity id in its brick

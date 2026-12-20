@@ -202,10 +202,6 @@ struct RandomizerConfig {
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
     bool sensorDials = true;
     std::set<std::string> sensorOff;
-    // Sick spot steer (SickSpots.h): emetic-poisoned NPCs prefer the vomit
-    // spots where 47 can kill them (toilets, push and snap-and-toss spots).
-    bool sickSpotKills = true;        // sick_spot_kills
-    int32_t sickSpotKillBoost = 1000; // sick_spot_kill_boost: added to those spots' priority (fr::kSickBoostDefault)
     // dials_sigma 0.7, dials_lean, dials_min, dials_max; also what invalid ini
     // values fall back to.
     RollConfig roll {0.7};

@@ -4,9 +4,7 @@
 
 #include "SickSpotSteer.h"
 
-#include "../core/SafeSpots.h" // fr::IsReadPoint
 #include "ActorReads.h"
-#include "BlueprintRead.h"
 #include "EntityWalk.h"
 #include "EngineText.h"
 #include "Guard.h"
@@ -16,6 +14,8 @@
 #include "EntityReads.h"
 #include "Scene.h"
 #include "SceneOf.h"
+#include "SpotPoint.h" // fr::IsReadPoint
+#include "TemplateBlueprint.h"
 
 #include <Globals.h>
 

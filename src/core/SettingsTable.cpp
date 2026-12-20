@@ -22,6 +22,10 @@ std::string Text(double value) {
     return FormatSettingNumber(value);
 }
 
+std::string Text(int32_t value) {
+    return std::to_string(value);
+}
+
 using G = SettingGroup;
 using T = SettingType;
 constexpr SettingApplies kRestart = SettingApplies::Restart;
@@ -268,11 +272,11 @@ const std::array kTable = {
     SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Emetic poison: sick NPCs go where you can kill them",
         "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
         "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.sickSpotKills)},
     SettingInfo {"sick_spot_kill_boost", G::WeaponsMisc, "Emetic poison: how strongly they prefer those places",
         "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
         "to reach one. 0: no preference.",
-        T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, nullptr},
+        T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},

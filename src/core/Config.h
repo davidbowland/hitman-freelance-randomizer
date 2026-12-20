@@ -2,6 +2,8 @@
 
 #include "Update.h"
 
+#include <cstdint>
+
 namespace fr {
 
 // The settings shared code reads, in both editions: the mod switch, the updater, the quality-of-life features and
@@ -49,6 +51,10 @@ struct Config {
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.
     bool fishingScript = true;
+    // Sick spot steer (SickSpots.h): emetic-poisoned NPCs prefer the vomit
+    // spots where 47 can kill them (toilets, push and snap-and-toss spots).
+    bool sickSpotKills = true;        // sick_spot_kills
+    int32_t sickSpotKillBoost = 1000; // sick_spot_kill_boost: added to those spots' priority (fr::kSickBoostDefault)
     // The log file's troubleshooting switches (LogTopics.h); each log_<topic>
     // is on by default.
     bool logMissions = true;

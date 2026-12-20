@@ -21,6 +21,7 @@
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
 #include "SettingsTable.h"
+#include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
 #include "TouchScroll.h"
@@ -366,6 +367,7 @@ private:
     MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
+    SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
 
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any

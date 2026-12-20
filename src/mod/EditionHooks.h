@@ -77,8 +77,8 @@ enum class PinStep : uint8_t {
     OutAfterMeeting,      // the campaign reset log
     OutAfterCoin,         // door locks, variant output pins, variant exits (may block)
     OutAfterDeathPenalty, // the loadout route (may block), client reqs
-    OutAfterFishing,      // prestige, merces, the loadout, crate guns, stock steer, sick spots, investigations,
-                          // blend starts, effective values (after the item ownership's briefcase pin too)
+    OutAfterFishing,      // prestige, merces, the loadout, crate guns, stock steer, investigations, blend starts,
+                          // effective values (after the item ownership's briefcase pin too)
     InAfterMeeting,       // the loadout grant (may block), variant lines (may block), money items
     InAfterFishing,       // prestige, investigations
 };

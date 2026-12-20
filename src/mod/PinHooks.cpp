@@ -47,6 +47,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Edition)
         m_Edition->OnOutputPin(entity, pinId, data, PinStep::OutAfterFishing);
 
+    // sick_spot_kills: a watched vomit spot's pins, log only.
+    if (m_SickSpots.PinsOn())
+        m_SickSpots.OnOutputPin(entity, pinId, data);
+
     return HookResult<bool>(HookAction::Continue());
 }
 

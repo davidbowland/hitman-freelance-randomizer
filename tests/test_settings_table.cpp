@@ -1297,7 +1297,9 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
                                                     "Sniper rifles legal where guns are"});
 
     const std::vector<std::string_view> missions = labelsOf(fr::SettingGroup::EssentialsMissions);
-    CHECK(missions == std::vector<std::string_view> {"Fix Arrange Meeting", "Mark suspects' looks in the camera",
+    CHECK(missions == std::vector<std::string_view> {"Emetic poison: sick NPCs go where you can kill them",
+                                                     "Emetic poison: how strongly they prefer those places",
+                                                     "Fix Arrange Meeting", "Mark suspects' looks in the camera",
                                                      "Skip the penalty for deaths you didn't cause",
                                                      "Small supplier zone"});
 

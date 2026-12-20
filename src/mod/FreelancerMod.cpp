@@ -346,6 +346,18 @@ void FreelancerMod::LoadQolConfig() {
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
 
+    // sick_spot_kills, sick_spot_kill_boost (emetic-poisoned NPCs prefer vomit spots where 47 can kill them).
+    m_Config.sickSpotKills = LoadBool("sick_spot_kills", true);
+    const int32_t s_SickBoost = LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault);
+    m_Config.sickSpotKillBoost = fr::ClampSickBoost(s_SickBoost);
+
+    if (m_Config.sickSpotKillBoost != s_SickBoost)
+        Log("settings: sick_spot_kill_boost = {} is outside 0..{}; using {}", s_SickBoost, fr::kSickBoostMax,
+            m_Config.sickSpotKillBoost);
+
+    m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+
     // The Randomizer prints these inside its own config lines; Freelancer Essentials has none, so one line here.
     if (fr::BuiltEdition() == fr::Edition::Essentials) {
         Log("config: concealable_mace {}, supplier_small_zone {}, pickup_notice {}, npc_item_labels {} (keys {}, "
@@ -844,6 +856,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterBriefcase);
 
+    // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
+    // scene.
+    m_SickSpots.OnLoadingStage(stage, th);
     m_SupplierSites.LoadingStage(th, stage);
     m_Ownership.OnLoadingStage(th, stage);
 
@@ -897,6 +912,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterMarkers);
 
+        m_SickSpots.OnSceneClear();
         m_LegalSniper.Restore("scene clear");
         m_MeleeBriefcase.Restore("scene clear");
         m_SupplierSites.SceneClear();
@@ -1148,6 +1164,7 @@ void FreelancerMod::ResumeQol() {
 
 void FreelancerMod::ForgetQolScene() {
     // In the ClearScene detour's order; each catches everything itself.
+    m_SickSpots.OnSceneClear();
     m_SupplierSites.SceneClear();
     m_Ownership.OnSceneClear();
     m_PickupNotice.OnSceneClear();

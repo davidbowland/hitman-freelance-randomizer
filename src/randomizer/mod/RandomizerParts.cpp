@@ -770,7 +770,6 @@ void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadi
             // After the variants: reads the variant this load applied.
             m_SafeSpots.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
             m_CrateLamps.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
-            m_SickSpots.OnLoadingStage(p_Stage, p_Context);
             return;
         case StageStep::AfterOwnership: m_Loadout.OnLoadingStage(p_Stage, p_Context); return;
         case StageStep::AfterFishing:
@@ -909,7 +908,6 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             m_BlendStart.OnSceneClear();
             m_SafeSpots.OnSceneClear();
             m_CrateLamps.OnSceneClear();
-            m_SickSpots.OnSceneClear();
             m_MoneyItems.OnSceneClear();
             m_CrateGuns.OnSceneClear();
             return;
@@ -1034,9 +1032,6 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
             // Before the engine passes the signal on: an eligible gun's weight is held on its way to its choice.
             if (m_StockSteer.Armed())
                 m_StockSteer.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            if (m_SickSpots.PinsOn())
-                m_SickSpots.OnOutputPin(p_Entity, p_PinId, p_Data);
 
             if (m_Investigations.PinsOn())
                 m_Investigations.OnPin(p_Entity, p_PinId, p_Data, false);
@@ -2461,18 +2456,6 @@ void RandomizerParts::LoadSensesConfig() {
         s_OffKeys += fmt::format("{}{}", s_OffKeys.empty() ? "" : ", ", s_Key);
 
     Log("config: sensor_dials {}, sensor_dials_off [{}]", m_RandomizerConfig.sensorDials, s_OffKeys);
-
-    m_RandomizerConfig.sickSpotKills = m_Mod.LoadBool("sick_spot_kills", true);
-    const int32_t s_Boost = m_Mod.LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault);
-    m_RandomizerConfig.sickSpotKillBoost = fr::ClampSickBoost(s_Boost);
-
-    if (m_RandomizerConfig.sickSpotKillBoost != s_Boost)
-        Log("settings: sick_spot_kill_boost = {} is outside 0..{}; using {}", s_Boost, fr::kSickBoostMax,
-            m_RandomizerConfig.sickSpotKillBoost);
-
-    m_SickSpots.Configure(m_RandomizerConfig.sickSpotKills, m_RandomizerConfig.sickSpotKillBoost);
-    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_RandomizerConfig.sickSpotKills,
-        m_RandomizerConfig.sickSpotKillBoost);
 }
 
 // The persisted seed only when the key exists and holds a 32-bit integer

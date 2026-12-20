@@ -37,7 +37,6 @@
 #include "ScreenNotice.h"
 #include "Seed.h"
 #include "SensorDials.h"
-#include "SickSpotSteer.h"
 #include "StockSteer.h"
 #include "SupplierWalk.h"
 #include "TargetPoolSwap.h"
@@ -455,7 +454,6 @@ private:
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)
     SensorDials m_Sensors;                // guard senses: the professional shared sensor's dials (sensor_dials)
-    SickSpotSteer m_SickSpots;            // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
     // Blend starts, the blend start probe (probe_blend_start) and the spawn probe (probe_hero_spawn): 47's state bits,
     // items and briefcase through the loadout's reads; the packed items' hand-out, which its entry signal waits for;
     // whether a briefcase is expected, before the spawn.

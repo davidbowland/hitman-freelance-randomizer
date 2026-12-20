@@ -1,6 +1,7 @@
 #include "doctest.h"
 
-#include "RandomizerConfig.h"
+#include "Config.h"
+#include "Edition.h"
 #include "SettingsTable.h"
 #include "SickSpots.h"
 
@@ -207,22 +208,22 @@ TEST_CASE("sick spots: the settings") {
     REQUIRE(on != nullptr);
     REQUIRE(boost != nullptr);
 
-    // Shipped on.
-    CHECK(on->type == fr::SettingType::Bool);
-    CHECK(on->def == "true");
-    CHECK(fr::RandomizerConfig {}.sickSpotKills);
+    // Shipped on, with a default boost the clamp keeps.
+    const fr::Config defaults {};
+    CHECK(defaults.sickSpotKills);
+    CHECK(fr::ClampSickBoost(defaults.sickSpotKillBoost) == defaults.sickSpotKillBoost);
+    CHECK(defaults.sickSpotKillBoost == fr::kSickBoostDefault);
 
-    CHECK(boost->type == fr::SettingType::Int);
-    CHECK(boost->parent == "sick_spot_kills");
-    CHECK(boost->def == std::to_string(fr::kSickBoostDefault));
-    CHECK(fr::RandomizerConfig {}.sickSpotKillBoost == fr::kSickBoostDefault);
-    CHECK(boost->min == 0);
-    CHECK(boost->max == fr::kSickBoostMax);
+    // The slider covers exactly what the clamp keeps, under its switch.
+    CHECK(boost->parent == on->key);
+    CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->min)) == boost->min);
+    CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->min) - 1) == boost->min);
+    CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max)) == boost->max);
+    CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max) + 1) == boost->max);
 
-    // Guards & AI, their own group.
-    CHECK(on->group == fr::SettingGroup::WeaponsMisc);
-    CHECK(boost->group == fr::SettingGroup::WeaponsMisc);
-    CHECK(fr::SettingGroupName(fr::SettingGroup::WeaponsMisc) == "Miscellaneous");
+    // A quality-of-life feature: the same rows in both editions.
+    for (const fr::SettingInfo* info : {on, boost})
+        CHECK(fr::FindSettingIn(fr::Edition::Essentials, info->key) == info);
 
     // Plain words for players: no engine jargon.
     for (const fr::SettingInfo* info : {on, boost}) {

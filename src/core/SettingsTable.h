@@ -44,7 +44,7 @@ enum class SettingSection : uint8_t {
     Advanced, // logs
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
     Weapons,            // pickup notice, NPC item labels, mace, briefcases, sniper rifles
-    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone
+    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
     Count,
 };
 

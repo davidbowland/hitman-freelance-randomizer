@@ -102,8 +102,6 @@ const std::array kRows = {
     RandomizerRow {"weapon_rarity_keep_min", FR_PCT(c.weaponRarityKeepMin)},
     RandomizerRow {"weapon_rarity_keep_max", FR_PCT(c.weaponRarityKeepMax)},
     RandomizerRow {"weapon_rarity_capacity", FR_GET(c.weaponRarityCapacity)},
-    RandomizerRow {"sick_spot_kills", FR_GET(c.sickSpotKills)},
-    RandomizerRow {"sick_spot_kill_boost", FR_GET(c.sickSpotKillBoost)},
     RandomizerRow {"guard_weapons", FR_GET(c.guardWeapons)},
     RandomizerRow {"variants", FR_GET(c.variants)},
     RandomizerRow {"variant_force", +[](const RandomizerConfig& c) { return c.variantForce; }},

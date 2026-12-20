@@ -38,6 +38,7 @@ enum class FeatureGroup : uint8_t {
     LegalSniper,        // legal_sniper_rifles
     SupplierSmallZone,  // supplier_small_zone
     FishingScript,      // fishing_script
+    SickSpots,          // sick_spot_kills, sick_spot_kill_boost
     // Randomizer kind: every row no Core or QOL group lists, by its SettingGroup (FeatureOfSetting).
     Loadout,
     Briefcases,

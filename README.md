@@ -54,7 +54,6 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Random guard senses
   - Guards hear and investigate footsteps
 - Take down an investigating guard, and backup may come
-- Sick NPCs vomit where 47 can kill them
 
 ### Objectives & payouts
 
@@ -76,6 +75,8 @@ Freelancer Essentials has these too.
 - Long melee weapons fit in a briefcase
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
+- Emetic poison: sick NPCs go where you can kill them
+  - Emetic poison: how strongly they prefer those places
 - Fix Arrange Meeting
 - Mark suspects' looks in the camera
 - Skip the penalty for deaths you didn't cause

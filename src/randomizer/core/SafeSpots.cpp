@@ -31,13 +31,6 @@ std::string PieceText(const PlacedPiece& piece, double distance) {
 
 } // namespace
 
-bool IsReadPoint(SpotPoint point) {
-    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
-        return false;
-
-    return point.x != 0.0f || point.y != 0.0f || point.z != 0.0f;
-}
-
 SafeActivity ActivityOf(const SafeSignals& signals) {
     if (!signals.routeOuts && !signals.state && !signals.count)
         return SafeActivity::Unknown;
