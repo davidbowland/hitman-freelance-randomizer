@@ -367,7 +367,7 @@ bool Variants::CheckResource(const fr::VariantBrick& p_Brick, std::string_view p
 }
 
 void Variants::OnLoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
-                           const std::optional<fr::SeedResolution>& p_Seed, const fr::Config& p_Config) {
+                           const std::optional<fr::SeedResolution>& p_Seed, const fr::RandomizerConfig& p_Config) {
     LoadScene(p_Parameters, p_Scene, p_IsMission, p_Seed, p_Config);
 
     // A load with no map variant to mute: the blueprints copied for an earlier one are not needed again.
@@ -381,7 +381,7 @@ void Variants::OnLoadScene(SSceneInitParameters& p_Parameters, std::string_view 
 }
 
 void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
-                         const std::optional<fr::SeedResolution>& p_Seed, const fr::Config& p_Config) {
+                         const std::optional<fr::SeedResolution>& p_Seed, const fr::RandomizerConfig& p_Config) {
     Contained("variant", "LoadScene", [&] {
         // Safehouse and non-Freelancer scenes: never read or changed.
         if (!p_IsMission)

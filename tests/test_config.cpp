@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "Config.h"
+#include "RandomizerConfig.h"
 
 #include <array>
 #include <limits>
@@ -24,8 +25,9 @@ TEST_CASE("config: the off list skips empty entries and reports unknown names") 
 }
 
 TEST_CASE("config: the defaults turn the main features on") {
-    const fr::Config cfg;
-    CHECK(cfg.enabled);
+    CHECK(fr::Config {}.enabled);
+
+    const fr::RandomizerConfig cfg;
     CHECK(cfg.dials);
     CHECK(cfg.guardWeapons);
     CHECK(cfg.targetPool);
@@ -44,7 +46,7 @@ TEST_CASE("config: the defaults turn the main features on") {
 }
 
 TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
-    fr::Config cfg;
+    fr::RandomizerConfig cfg;
     cfg.variants = false;
     cfg.variantChances.fill(100);
     cfg.guardWeapons = true;
@@ -54,7 +56,7 @@ TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
 TEST_CASE("config: a Freelancer mission rolls dials unless dials are off; elsewhere nothing changes") {
     using fr::Mode;
 
-    fr::Config cfg;
+    fr::RandomizerConfig cfg;
     CHECK(fr::ChooseMode(cfg, false) == Mode::NotMission);
     CHECK(fr::ChooseMode(cfg, true) == Mode::Dials);
 
@@ -75,7 +77,7 @@ TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls
     constexpr int32_t attention = 1;   // EDP_AIAttentionGainMultiplier: not a dial
     constexpr int32_t gunShot = 107;   // EDP_HearRangeGunShot
     constexpr int32_t hitPoints = 131; // EDP_PlayerHitPointsMax
-    const fr::Config cfg;
+    const fr::RandomizerConfig cfg;
     const std::string_view scene = "assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity";
 
     CHECK_FALSE(fr::ModeFactor(Mode::DialsOff, cfg, 0, scene, gunShot, 60.0).has_value());
@@ -91,7 +93,7 @@ TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls
     // Attention gain is not in the table, so it is never written.
     CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, attention, 0.6).has_value());
 
-    fr::Config off = cfg;
+    fr::RandomizerConfig off = cfg;
     off.off.insert(hitPoints);
     CHECK_FALSE(fr::ModeFactor(Mode::Dials, off, 42, scene, hitPoints, 100.0).has_value());
 
@@ -120,7 +122,7 @@ TEST_CASE("config: every mode checks the same three parameters") {
 }
 
 TEST_CASE("invalid ini values fall back to the settings' defaults") {
-    const fr::Config def;
+    const fr::RandomizerConfig def;
     const double nan = std::numeric_limits<double>::quiet_NaN();
 
     fr::PayoutScaleConfig payout = def.payoutScale;

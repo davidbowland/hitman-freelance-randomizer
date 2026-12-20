@@ -113,15 +113,15 @@ TEST_CASE("blend start plan: the two switches pick Even, EvenNoBlend, Chance or 
 }
 
 TEST_CASE("blend start plan: the two checkboxes, from the settings as loaded to the odds") {
-    // fr::Config as LoadConfig fills it (even_starting_locations, blend_starts, blend_start_chance), through
-    // BlendStartSettingsOf (the mapping FreelancerRandomizer passes to BlendStart::Configure), to the mode and the
+    // fr::RandomizerConfig as LoadConfig fills it (even_starting_locations, blend_starts, blend_start_chance), through
+    // BlendStartSettingsOf (the mapping FreelancerMod passes to BlendStart::Configure), to the mode and the
     // odds on Mumbai (N 5) with M 14.
     const std::optional<uint32_t> n = fr::BlendStartPoolSize("mongoose");
     REQUIRE(n == 5u);
     constexpr size_t kM = 14;
 
     const auto oddsOf = [&](bool even, bool on, double chance) {
-        fr::Config config;
+        fr::RandomizerConfig config;
         config.evenStartingLocations = even;
         config.blendStarts = on;
         config.blendStartChance = chance;
@@ -165,7 +165,7 @@ TEST_CASE("blend start plan: the two checkboxes, from the settings as loaded to 
     }
 
     SUBCASE("the defaults: Even starting locations with Start blended in, the chance at 35%") {
-        const fr::BlendStartSettings settings = fr::BlendStartSettingsOf(fr::Config {});
+        const fr::BlendStartSettings settings = fr::BlendStartSettingsOf(fr::RandomizerConfig {});
         CHECK(settings.chance == doctest::Approx(0.35));
         CHECK(fr::BlendStartModeOf(settings) == fr::BlendStartMode::Even);
         CHECK(fr::BlendStartOdds(fr::BlendStartModeOf(settings), n, kM, settings.chance).share ==

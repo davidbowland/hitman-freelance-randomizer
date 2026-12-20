@@ -1,7 +1,7 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
+#include "RandomizerConfig.h"
 #include "SettingsTable.h"
 #include "SickSpots.h"
 
@@ -211,12 +211,12 @@ TEST_CASE("sick spots: the settings") {
     // Shipped on.
     CHECK(on->type == fr::SettingType::Bool);
     CHECK(on->def == "true");
-    CHECK(fr::Config {}.sickSpotKills);
+    CHECK(fr::RandomizerConfig {}.sickSpotKills);
 
     CHECK(boost->type == fr::SettingType::Int);
     CHECK(boost->parent == "sick_spot_kills");
     CHECK(boost->def == std::to_string(fr::kSickBoostDefault));
-    CHECK(fr::Config {}.sickSpotKillBoost == fr::kSickBoostDefault);
+    CHECK(fr::RandomizerConfig {}.sickSpotKillBoost == fr::kSickBoostDefault);
     CHECK(boost->min == 0);
     CHECK(boost->max == fr::kSickBoostMax);
 

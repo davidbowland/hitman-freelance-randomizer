@@ -1,4 +1,4 @@
-#include "Config.h"
+#include "RandomizerConfig.h"
 
 #include "ParamNames.h"
 
@@ -37,7 +37,7 @@ std::set<int32_t> ParseOffList(std::string_view csv, std::vector<std::string>& u
     return result;
 }
 
-Mode ChooseMode(const Config& cfg, bool isMission) {
+Mode ChooseMode(const RandomizerConfig& cfg, bool isMission) {
     if (!isMission)
         return Mode::NotMission;
     return cfg.dials ? Mode::Dials : Mode::DialsOff;
@@ -62,8 +62,8 @@ bool ModeWrites(Mode mode) {
     return mode == Mode::Dials;
 }
 
-std::optional<double> ModeFactor(Mode mode, const Config& cfg, int32_t seed, std::string_view scene, int32_t param,
-                                 double base) {
+std::optional<double> ModeFactor(Mode mode, const RandomizerConfig& cfg, int32_t seed, std::string_view scene,
+                                 int32_t param, double base) {
     if (mode != Mode::Dials)
         return std::nullopt;
 

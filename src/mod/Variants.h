@@ -24,8 +24,8 @@
 #include "../core/SpotProbe.h"
 #include "../core/Variants.h" // the pure logic (this header shares its name)
 #include "BriefingGraphs.h"
-#include "Config.h"
 #include "HeroStart.h"
+#include "RandomizerConfig.h"
 #include "VariantPackage.h"
 #include "Seed.h"
 #include "VariantCleanup.h"
@@ -74,7 +74,7 @@ public:
     // additional bricks. Publishes the pick for the overlay (cleared for
     // every other scene).
     void OnLoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
-                     const std::optional<fr::SeedResolution>& p_Seed, const fr::Config& p_Config);
+                     const std::optional<fr::SeedResolution>& p_Seed, const fr::RandomizerConfig& p_Config);
 
     // Game thread, at a restart without LoadScene: logs the brick list the
     // engine reuses (read only). The overlay keeps the load's pick.
@@ -152,7 +152,7 @@ public:
 private:
     // OnLoadScene's work; catches and logs whatever it throws.
     void LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
-                   const std::optional<fr::SeedResolution>& p_Seed, const fr::Config& p_Config);
+                   const std::optional<fr::SeedResolution>& p_Seed, const fr::RandomizerConfig& p_Config);
 
     // A full variant that does not append (core/FullVariant.h): runs the
     // checks and, when they pass, writes its crash sentinel and loads its own
