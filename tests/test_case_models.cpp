@@ -2,6 +2,7 @@
 
 #include "CaseModels.h"
 #include "Guid.h"
+#include "Loadout.h"
 
 #include <cmath>
 #include <limits>
@@ -60,10 +61,9 @@ TEST_CASE("case models: each id is a GUID the spawned item's FormatGuid writes b
         const std::optional<fr::Guid> id = fr::ParseGuid(model.info.id);
         REQUIRE(id);
         CHECK(fr::FormatGuid(*id) == model.info.id);
-        // Not the game's own briefcase or a small container.
+        // Never the game's own briefcase (the key the mod swaps away from and back to).
         CHECK(model.info.id != fr::kIcaBriefcaseId);
-        CHECK(model.info.id != fr::DeliveryCaseOf(fr::DeliveryCase::Bouquet).id);
-        CHECK(model.info.id != fr::DeliveryCaseOf(fr::DeliveryCase::LeatherBag).id);
+        CHECK(model.info.runtime != fr::kIcaBriefcaseCase.runtime);
     }
 }
 
@@ -73,7 +73,7 @@ TEST_CASE("case models: the list text keeps the ids that name a model and report
     CHECK(std::set<std::string>(bad.begin(), bad.end()) == std::set<std::string> {"99", "x"});
 
     std::vector<std::string> none;
-    CHECK(fr::ParseCaseModelIds("0, -1, 26", none).empty());
+    CHECK(fr::ParseCaseModelIds("0, -1, 28", none).empty());
     CHECK(none.size() == 3);
 
     // The default checks every model.
@@ -105,7 +105,7 @@ TEST_CASE("case models: about the chance's share of missions get a model") {
     const int briefcase = seen.contains(nullptr) ? seen.at(nullptr) : 0;
     const double share = static_cast<double>(kCount - briefcase) / kCount;
     CHECK(std::abs(share - 0.4) < 0.03);
-    // All 25 come up over that many missions.
+    // Every entry comes up over that many missions.
     CHECK(seen.size() == fr::CaseModels().size() + 1);
 }
 
@@ -124,11 +124,11 @@ TEST_CASE("case models: only the checked models come up, each about as often") {
 }
 
 TEST_CASE("case models: ids that name no model are ignored") {
-    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {0, 7, 26, -1}, 200);
+    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {0, 7, 28, -1}, 200);
     CHECK(seen.size() == 1);
     CHECK(seen.contains(ModelInfo(7)));
 
-    const fr::CaseModelChoice none = fr::ChooseCaseModel(1.0, {0, 26, -1}, 1234, "scene", 3);
+    const fr::CaseModelChoice none = fr::ChooseCaseModel(1.0, {0, 28, -1}, 1234, "scene", 3);
     CHECK(none.model == nullptr);
     CHECK(fr::ChooseCaseModel(1.0, {}, 1234, "scene", 3).model == nullptr);
 }
@@ -155,21 +155,109 @@ TEST_CASE("case models: a restart gets the same case; other inputs roll apart") 
     CHECK(stepMatters);
 }
 
-TEST_CASE("case models: the model roll is apart from the bouquet roll") {
-    // With the same inputs, the briefcase model hit at 50% does not follow the bouquet roll at 50%.
-    fr::LoadoutItem rifle;
-    rifle.name = "Jaeger 7 Lancer";
-    rifle.icon = "sniperrifle";
-    rifle.briefcase = true;
-    int agree = 0;
-    constexpr int kCount = 2000;
+namespace {
 
-    for (int32_t step = 0; step < kCount; ++step) {
-        const bool model = fr::ChooseCaseModel(0.5, fr::AllCaseModelIds(), 1234, "scene", step).model != nullptr;
-        const bool bouquet =
-            fr::ChooseDeliveryCase(rifle, {0.5, 0.0}, 1234, "scene", step).kind == fr::DeliveryCase::Bouquet;
-        agree += model == bouquet ? 1 : 0;
+fr::LoadoutItem Item(std::string name, std::string icon) {
+    fr::LoadoutItem item;
+    item.name = std::move(name);
+    item.icon = std::move(icon);
+    item.briefcase = true;
+    return item;
+}
+
+// The setting ids of the bouquet and the bag (by kind, not by number).
+int32_t IdOf(fr::DeliveryCase kind) {
+    for (const fr::CaseModel& model : fr::CaseModels()) {
+        if (model.info.kind == kind)
+            return model.settingId;
     }
 
-    CHECK(std::abs(agree / static_cast<double>(kCount) - 0.5) < 0.05);
+    FAIL("no entry of that kind");
+    return 0;
+}
+
+} // namespace
+
+TEST_CASE("case models: the bouquet and the leather bag are on the list") {
+    const int32_t bouquet = IdOf(fr::DeliveryCase::Bouquet);
+    const int32_t bag = IdOf(fr::DeliveryCase::LeatherBag);
+    // Checked by default, like every briefcase model.
+    std::vector<std::string> bad;
+    const std::set<int32_t> defaults = fr::ParseCaseModelIds(fr::kDefaultCaseModelList, bad);
+    CHECK(defaults.contains(bouquet));
+    CHECK(defaults.contains(bag));
+
+    // With only them checked, a hit is one of the two, about as often each.
+    constexpr int kCount = 4000;
+    const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {bouquet, bag}, kCount);
+    REQUIRE(seen.size() == 2);
+    CHECK(std::abs(seen.at(ModelInfo(bouquet)) / static_cast<double>(kCount) - 0.5) < 0.03);
+}
+
+TEST_CASE("case models: a briefcase model or no pick holds any item as it is") {
+    const fr::LoadoutItem mallet = Item("Croquet Mallet", "melee");
+    const fr::CaseModelChoice model = fr::ChooseCaseModel(1.0, {3}, 1234, "scene", 0);
+    REQUIRE(model.model == ModelInfo(3));
+
+    for (const fr::LoadoutItem* item : {&mallet, static_cast<const fr::LoadoutItem*>(nullptr)}) {
+        CHECK(fr::FitCaseModel(model, {3}, item, 1234, "scene", 0).model == ModelInfo(3));
+        CHECK(fr::FitCaseModel(fr::ChooseCaseModel(0.0, {3}, 1234, "scene", 0), {3}, item, 1234, "scene", 0).model ==
+              nullptr);
+    }
+}
+
+TEST_CASE("case models: a bouquet or bag keeps an item that fits and gives way for one that does not") {
+    const int32_t bouquet = IdOf(fr::DeliveryCase::Bouquet);
+    const int32_t bag = IdOf(fr::DeliveryCase::LeatherBag);
+    const fr::LoadoutItem rifle = Item("Jaeger 7 Lancer", "sniperrifle");
+    const fr::LoadoutItem mallet = Item("Croquet Mallet", "melee");
+    const std::set<int32_t> enabled {bouquet, bag, 3, 14};
+    int smallKept = 0;
+    std::map<const fr::DeliveryCaseInfo*, int> refits;
+
+    for (int32_t step = 0; step < 4000; ++step) {
+        const fr::CaseModelChoice pick = fr::ChooseCaseModel(1.0, enabled, 1234, "scene", step);
+        REQUIRE(pick.model != nullptr);
+
+        // The rifle fits a small container: whatever was picked stands.
+        CHECK(fr::FitCaseModel(pick, enabled, &rifle, 1234, "scene", step).model == pick.model);
+
+        // The mallet never ends up in one; a briefcase model pick stands for it too.
+        const fr::CaseModelChoice fit = fr::FitCaseModel(pick, enabled, &mallet, 1234, "scene", step);
+        REQUIRE(fit.model != nullptr);
+        CHECK(fit.model->kind == fr::DeliveryCase::Briefcase);
+
+        if (pick.model->kind == fr::DeliveryCase::Briefcase) {
+            CHECK(fit.model == pick.model);
+            continue;
+        }
+
+        ++smallKept;
+        ++refits[fit.model];
+        // No item known (no packed briefcase item found): judged as one that does not fit, the same way.
+        CHECK(fr::FitCaseModel(pick, enabled, nullptr, 1234, "scene", step).model == fit.model);
+        // A restart fits the same.
+        CHECK(fr::FitCaseModel(pick, enabled, &mallet, 1234, "scene", step).model == fit.model);
+    }
+
+    // About half the picks were the bouquet or the bag; their stand-ins are the two checked models, about evenly.
+    CHECK(std::abs(smallKept / 4000.0 - 0.5) < 0.03);
+    REQUIRE(refits.size() == 2);
+    CHECK(std::abs(refits.at(ModelInfo(3)) / static_cast<double>(smallKept) - 0.5) < 0.04);
+}
+
+TEST_CASE("case models: with no briefcase model checked, an item that does not fit gets the ICA Briefcase") {
+    const int32_t bouquet = IdOf(fr::DeliveryCase::Bouquet);
+    const int32_t bag = IdOf(fr::DeliveryCase::LeatherBag);
+    const fr::LoadoutItem mallet = Item("Croquet Mallet", "melee");
+    const fr::LoadoutItem rifle = Item("Jaeger 7 Lancer", "sniperrifle");
+
+    for (int32_t step = 0; step < 50; ++step) {
+        const fr::CaseModelChoice pick = fr::ChooseCaseModel(1.0, {bouquet, bag}, 1234, "scene", step);
+        REQUIRE(pick.model != nullptr);
+        const fr::CaseModelChoice fit = fr::FitCaseModel(pick, {bouquet, bag}, &mallet, 1234, "scene", step);
+        CHECK(fit.model == nullptr);
+        CHECK(fit.why.find("melee") != std::string::npos);
+        CHECK(fr::FitCaseModel(pick, {bouquet, bag}, &rifle, 1234, "scene", step).model == pick.model);
+    }
 }

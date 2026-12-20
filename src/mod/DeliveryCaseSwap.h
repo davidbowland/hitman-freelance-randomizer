@@ -1,10 +1,9 @@
 #pragma once
 
-// random_loadout_bouquet_chance, random_loadout_bag_chance and
-// random_loadout_briefcase_chance in the game (rolled in core/DeliveryCase.h
-// and core/CaseModels.h): a container's resource requested and held until the
-// scene clears, and an ItemSpawner's key (by default the evergreen_setup
-// "Briefcase" spawner's) pointed at it, then back at the ICA Briefcase.
+// random_loadout_briefcase_chance in the game (picked in core/CaseModels.h):
+// a container's resource requested and held until the scene clears, and an
+// ItemSpawner's key (by default the evergreen_setup "Briefcase" spawner's)
+// pointed at it, then back at the ICA Briefcase.
 // Called under RandomLoadout's lock; every engine read and write is guarded
 // (ItemKeys.h).
 
@@ -23,17 +22,13 @@ public:
     // p_Spawner: the spawner whose key this swaps, as the log names it (a literal: kept as a view).
     explicit DeliveryCaseSwap(std::string_view p_Spawner = "the \"Briefcase\" spawner") : m_Spawner(p_Spawner) {}
 
-    // At the plan: requests the container's resource (the briefcase needs none).
-    void Hold(fr::DeliveryCase p_Kind);
-    // Any container by its info (the random briefcase models, core/CaseModels.h).
+    // Requests the container's resource (a briefcase model, the bouquet or the bag: core/CaseModels.h).
     void Hold(const fr::DeliveryCaseInfo& p_Case);
 
     // Before the delivery's SetItem: the resource is loaded (else *p_Why says how far it got).
-    bool Ready(fr::DeliveryCase p_Kind, std::string* p_Why) const;
     bool Ready(const fr::DeliveryCaseInfo& p_Case, std::string* p_Why) const;
 
     // Points the spawner's m_rMainItemKey at the container. True when it reads back; *p_Why says what happened.
-    bool Swap(ZEntityType** p_Spawner, fr::DeliveryCase p_Kind, std::string* p_Why);
     bool Swap(ZEntityType** p_Spawner, const fr::DeliveryCaseInfo& p_Case, std::string* p_Why);
 
     bool Swapped() const { return m_Key != nullptr; }
@@ -46,7 +41,7 @@ public:
 
 private:
     std::string_view m_Spawner;
-    const fr::DeliveryCaseInfo* m_Held = nullptr; // static data (DeliveryCaseOf, CaseModels)
+    const fr::DeliveryCaseInfo* m_Held = nullptr; // static data (CaseModels)
     int32_t m_Index = -1;                         // the held resource's index
     ZEntityType** m_Key = nullptr;
     fr::Guid m_Original {};

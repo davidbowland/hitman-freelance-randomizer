@@ -71,6 +71,7 @@
 
 #include "PeImage.h"
 #include "../core/BlendStart.h"
+#include "CaseModels.h"
 #include "DeliveryCaseSwap.h"
 #include "Entitlements.h"
 #include "ItemGrants.h"
@@ -114,10 +115,6 @@ public:
     // At config load.
     void Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase, bool p_LockpickFirst, bool p_ObjectiveItems);
     bool On() const { return m_On; }
-
-    // random_loadout_bouquet_chance and random_loadout_bag_chance: the chances that a briefcase item comes in the
-    // Flower Bouquet or the Small Leather Bag (fractions; fr::ClampCaseChances).
-    void ConfigureCaseChances(fr::CaseChances p_Chances);
 
     // Init: reads the state file.
     void LoadState() noexcept;
@@ -209,13 +206,14 @@ public:
     using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;
     void SetNpcKeySightings(KeySightings p_Sightings) { m_KeySightings = std::move(p_Sightings); }
 
-    // random_loadout_briefcase_chance (a fraction) and random_loadout_briefcase_models (setting ids): each Freelancer
-    // mission's briefcase model (fr::ChooseCaseModel), from the next scene load. The model is picked at the scene load
-    // (after the departure freeze), its resource requested at eLoading_SceneStarted (never inside the LoadScene
-    // detour) and held for that mission only. It is swapped into the game's own "Briefcase Spawner" key (the player's
-    // packed briefcase) from eLoading_SceneActivated until 60 s of play, and into the "Briefcase" spawner's key for
-    // the mod's own briefcase delivery (BriefcaseCase, unless that one comes in a bouquet or leather bag). At the scene
-    // clear every swapped key goes back before the resource is released.
+    // random_loadout_briefcase_chance (a fraction) and random_loadout_briefcase_models (setting ids): what each
+    // Freelancer mission's briefcase comes as (fr::ChooseCaseModel: a briefcase model, the bouquet or the bag), from
+    // the next scene load. It is picked at the scene load (after the departure freeze) and fitted to each briefcase's
+    // item at eLoading_SceneStarted (fr::FitCaseModel: a bouquet or bag holds only an item that fits one), when each
+    // container's resource is requested (never inside the LoadScene detour) and held for that mission only. The packed
+    // briefcase's container is swapped into the game's own "Briefcase Spawner" key from eLoading_SceneActivated until
+    // 60 s of play, and the delivery's into the "Briefcase" spawner's key for the mod's own briefcase delivery
+    // (BriefcaseCase). At the scene clear every swapped key goes back before any resource is released.
     void ConfigureBriefcaseModels(double p_Chance, const std::set<int32_t>& p_Models);
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given).
@@ -267,7 +265,8 @@ private:
         fr::LoadoutSource source = fr::LoadoutSource::Persistent;
         bool briefcase = false;
         bool pocket = false; // a large holsterable item: the game's pocket call (fr::IsPocketDeliveryItem)
-        fr::DeliveryCase deliveryCase = fr::DeliveryCase::Briefcase; // a briefcase item's container (DeliveryCase.h)
+        // A briefcase item's container (fr::FitCaseModel; static data): null for the ICA Briefcase.
+        const fr::DeliveryCaseInfo* deliveryCase = nullptr;
         std::string why;
         std::string skipNote;            // why it was not requested ("47 already carries it", ...)
         bool requested = false;          // CreateItem called without a fault
@@ -417,7 +416,7 @@ private:
         bool caseDecided = false; // the container was settled before SetItem (swapped or the briefcase kept)
         double caseWait = 0;      // game time waited for the container's resource
         bool caseSeen = false;    // the spawned container's item was logged
-        const fr::DeliveryCaseInfo* caseInfo = nullptr; // the container swapped in (null: the plan's)
+        const fr::DeliveryCaseInfo* caseInfo = nullptr; // the container swapped in (null: the ICA Briefcase)
     };
 
     // One pocket item (fr::IsPocketDeliveryItem), this scene.
@@ -444,6 +443,7 @@ private:
     void FindEntities(ZEntitySceneContext* p_Context, const char* p_Stage);
     // random_loadout_briefcase_chance (ConfigureBriefcaseModels).
     void MissionCasePick(const std::optional<fr::SeedResolution>& p_Seed, const char* p_When);
+    std::optional<fr::LoadoutItem> PackedBriefcaseItem() const;
     void MissionCaseRequest(const char* p_When);
     // p_MayFlip: eLoading_SceneActivated or later (before it the key is left alone).
     void PackedCaseStep(const char* p_When, bool p_MayFlip);
@@ -553,10 +553,9 @@ private:
     ProRepository& m_Repo;
     bool m_On = false;
     double m_DelaySeconds = 1.0;
-    bool m_Briefcase = true;       // !random_loadout_holsterable_only
-    bool m_LockpickFirst = true;   // random_loadout_lockpick_first
-    bool m_ObjectiveItems = true;  // random_loadout_objective_items
-    fr::CaseChances m_CaseChances; // random_loadout_bouquet_chance, random_loadout_bag_chance
+    bool m_Briefcase = true;      // !random_loadout_holsterable_only
+    bool m_LockpickFirst = true;  // random_loadout_lockpick_first
+    bool m_ObjectiveItems = true; // random_loadout_objective_items
 
     // Guards everything below (events, pins, the CreateItem detour and the game thread).
     std::recursive_mutex m_Mutex;
@@ -630,11 +629,21 @@ private:
     // The "Briefcase" spawner's key for a bouquet, bag or briefcase model delivery. Its resource is requested in Plan
     // (eLoading_SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseCase).
     DeliveryCaseSwap m_Case;
-    // random_loadout_briefcase_chance and _models (ConfigureBriefcaseModels), and this mission's model (null: the ICA
-    // Briefcase). m_MissionCaseHold holds its resource for this mission only (MissionCaseRequest, released at the
-    // clear after the keys are restored); m_Case takes a second reference for the mod's own delivery.
+    // random_loadout_briefcase_chance and _models (ConfigureBriefcaseModels).
     double m_BriefcaseChance = 0;
     std::set<int32_t> m_BriefcaseModels;
+    // This mission's pick (MissionCasePick: null, the ICA Briefcase), with the inputs it was drawn from, so the fit
+    // for each briefcase's item (fr::FitCaseModel) draws from the same ones.
+    struct CasePick {
+        fr::CaseModelChoice choice;
+        std::set<int32_t> enabled;
+        int32_t seed = 0;
+        int32_t step = 0;
+    };
+    CasePick m_CasePick;
+    // The packed briefcase's container this mission (fr::FitCaseModel of the pick with the packed briefcase item, at
+    // MissionCaseRequest; null: the ICA Briefcase). m_MissionCaseHold holds its resource for this mission only
+    // (released at the clear after the keys are restored); m_Case holds the delivery's, which may be the same one.
     const fr::DeliveryCaseInfo* m_MissionCase = nullptr;
     DeliveryCaseSwap m_MissionCaseHold;
     // The evergreen_setup "Briefcase Spawner" 4a76d9af57d452af: the game's own delivery of the player's packed
@@ -643,9 +652,10 @@ private:
     DeliveryCaseSwap m_PackedCase {"the game's \"Briefcase Spawner\""};
     bool m_PackedCaseDone = false;   // flipped (and maybe restored) or given up, this scene
     double m_PackedCasePlaying = -1; // game time since eLoading_ScenePlaying (< 0 before)
-    // This mission's model's resource still to be requested this scene (MissionCaseRequest, at eLoading_SceneStarted
-    // or a later stage). Never at the scene load: that runs inside the LoadScene detour, and a request there, after the
-    // clear released the same resource on a partial unload, crashed the game's own LoadScene.
+    // This mission's pick still to be fitted to the packed briefcase and its resource requested this scene
+    // (MissionCaseRequest, at eLoading_SceneStarted or a later stage). Never at the scene load: that runs inside the
+    // LoadScene detour, and a request there, after the clear released the same resource on a partial unload, crashed
+    // the game's own LoadScene.
     bool m_CaseRequestPending = false;
     // "Hero Holding Suitcase" this scene (the blend start probe's briefcase check): its last OnTrue (true) or OnFalse
     // (false), and its m_bValue's address once located (0: not there; m_SuitcaseValueWhy says why).

@@ -151,14 +151,12 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
     // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
     // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
-    // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their switch);
-    // the loadout's container chances and briefcase models mean nothing without Random loadout.
+    // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their switch).
     for (size_t i = 0; i < static_cast<size_t>(fr::SettingGroup::Count); ++i) {
         const fr::SettingGroup group = static_cast<fr::SettingGroup>(i);
 
         if (group == fr::SettingGroup::Variants || group == fr::SettingGroup::Logs ||
-            group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps ||
-            group == fr::SettingGroup::Loadout)
+            group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps)
             continue;
 
         size_t rows = 0;
@@ -398,8 +396,6 @@ TEST_CASE("settings table: shares and chances are whole percents") {
                                                  "footsteps_investigate_chance",
                                                  "backup_guard_chance",
                                                  "blend_start_chance",
-                                                 "random_loadout_bouquet_chance",
-                                                 "random_loadout_bag_chance",
                                                  "random_loadout_briefcase_chance"};
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
@@ -648,30 +644,13 @@ TEST_CASE("settings table: holsterable items only replaces the briefcase switch"
     CHECK(fr::FindSetting("random_loadout_briefcase") == nullptr);
 }
 
-TEST_CASE("settings table: the bouquet and bag chances sit under Holsterable items only, locked by it") {
-    const auto table = fr::SettingsTable();
-    const auto index = [&](std::string_view key) {
-        const fr::SettingInfo* info = fr::FindSetting(key);
-        REQUIRE(info != nullptr);
-        return info - table.data();
-    };
-
-    // Drawn right under it, the bouquet first, indented under Random loadout as it is.
-    CHECK(index("random_loadout_bouquet_chance") == index("random_loadout_holsterable_only") + 1);
-    CHECK(index("random_loadout_bag_chance") == index("random_loadout_bouquet_chance") + 1);
-
-    for (const std::string_view key : {"random_loadout_bouquet_chance", "random_loadout_bag_chance"}) {
-        CAPTURE(key);
-        const fr::SettingInfo& info = *fr::FindSetting(key);
-        CHECK(info.parent == "random_loadout");
-        CHECK(info.lockedBy == "random_loadout_holsterable_only");
-        // A slider of 5% steps, 0 to 100.
-        CHECK(fr::NormalizeSettingNumber(info, 37) == "35");
-        CHECK(fr::NormalizeSettingNumber(info, 140) == "100");
-    }
+TEST_CASE("settings table: the bouquet and bag chances are folded into the random briefcase") {
+    // Their old ini keys are no settings any more (a saved value is ignored, as for every removed key).
+    CHECK(fr::FindSetting("random_loadout_bouquet_chance") == nullptr);
+    CHECK(fr::FindSetting("random_loadout_bag_chance") == nullptr);
 }
 
-TEST_CASE("settings table: the random briefcase chance and its checklist follow the bag chance") {
+TEST_CASE("settings table: the Briefcases group follows Loadout and holds every briefcase setting") {
     const auto table = fr::SettingsTable();
     const auto index = [&](std::string_view key) {
         const fr::SettingInfo* info = fr::FindSetting(key);
@@ -679,15 +658,34 @@ TEST_CASE("settings table: the random briefcase chance and its checklist follow 
         return info - table.data();
     };
 
-    CHECK(index("random_loadout_briefcase_chance") == index("random_loadout_bag_chance") + 1);
+    const std::vector<fr::SettingGroup> gear = fr::SettingSectionGroups(fr::SettingSection::WeaponsGear);
+    REQUIRE(gear.size() >= 2);
+    CHECK(gear[0] == fr::SettingGroup::Loadout);
+    CHECK(gear[1] == fr::SettingGroup::Briefcases);
+
+    // The chance first, its checklist right under it, then the long melee weapons.
+    std::vector<std::string_view> rows;
+    for (const fr::SettingInfo& info : table) {
+        if (info.group == fr::SettingGroup::Briefcases)
+            rows.push_back(info.key);
+    }
+    CHECK(rows == std::vector<std::string_view> {"random_loadout_briefcase_chance", "random_loadout_briefcase_models",
+                                                 "long_melee_briefcase"});
     CHECK(index("random_loadout_briefcase_models") == index("random_loadout_briefcase_chance") + 1);
 
     const fr::SettingInfo& chance = *fr::FindSetting("random_loadout_briefcase_chance");
     const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_models");
+    // Both only work with Random loadout on; neither is locked by Holsterable items only (the briefcase you pack
+    // yourself still gets its case).
+    CHECK(chance.parent == "random_loadout");
+    CHECK(models.parent == "random_loadout");
+    CHECK(chance.lockedBy.empty());
+    CHECK(models.lockedBy.empty());
+    CHECK(fr::FindSetting("long_melee_briefcase")->parent.empty());
     CHECK(fr::NormalizeSettingNumber(chance, 37) == "35");
     CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
 
-    // Every model is checked by default.
+    // Every entry is checked by default.
     CHECK(fr::SettingListIds(models, models.def) == fr::AllCaseModelIds());
     // Unknown ids drop out.
     CHECK(fr::SettingListIds(models, "3, 99, x") == std::set<int32_t> {3});
@@ -715,7 +713,7 @@ TEST_CASE("settings: the random briefcases checklist names each model and keeps 
     CHECK(ids == fr::AllCaseModelIds());
 
     CHECK_FALSE(fr::SettingListLeavesEnough(models, {}));
-    CHECK_FALSE(fr::SettingListLeavesEnough(models, {0, 26}));
+    CHECK_FALSE(fr::SettingListLeavesEnough(models, {0, 28}));
     CHECK(fr::SettingListToggle(models, "3, 14", 14, false) == "3");
     CHECK(fr::SettingListToggle(models, "3", 14, true) == "3, 14");
 

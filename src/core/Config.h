@@ -162,15 +162,11 @@ struct Config {
     double randomLoadoutDelay = 1.0;           // random_loadout_delay: game seconds after the packed items
     bool randomLoadoutHolsterableOnly = false; // random_loadout_holsterable_only: never an item 47 can't holster
         // (one that comes in a briefcase); was random_loadout_briefcase, inverted
-    // random_loadout_bouquet_chance, random_loadout_bag_chance (fractions): the chances that a briefcase item comes
-    // in the Flower Bouquet or the Small Leather Bag instead (DeliveryCase.h, fr::ClampCaseChances)
-    double randomLoadoutBouquetChance = 0.0;
-    double randomLoadoutBagChance = 0.0;
     // random_loadout_briefcase_chance (a fraction): the chance that a Freelancer mission's briefcase comes as another
-    // model, for the player's packed briefcase and the loadout's own briefcase delivery (CaseModels.h,
-    // fr::ChooseCaseModel)
+    // model, the bouquet or the bag, for the player's packed briefcase and the loadout's own briefcase delivery
+    // (CaseModels.h, fr::ChooseCaseModel)
     double randomLoadoutBriefcaseChance = 0.0;
-    // random_loadout_briefcase_models: the setting ids of the models it picks from, each with the same odds (all by
+    // random_loadout_briefcase_models: the setting ids of the entries it picks from, each with the same odds (all by
     // default, fr::kDefaultCaseModelList)
     std::set<int32_t> randomLoadoutBriefcaseModels = AllCaseModelIds();
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else

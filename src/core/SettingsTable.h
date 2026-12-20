@@ -34,7 +34,7 @@ enum class SettingType : uint8_t {
 // automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
-    WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
+    WeaponsGear,     // loadout, briefcases, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
     ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
@@ -51,7 +51,8 @@ enum class SettingGroup : uint8_t {
     General,
     // Weapons & gear
     Loadout,
-    FreeItems, // item grants, lockpick grant
+    Briefcases, // what the briefcase comes as, long melee weapons in it
+    FreeItems,  // item grants, lockpick grant
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
@@ -188,8 +189,8 @@ bool IsDefaultSetting(const SettingInfo& info, std::string_view text);
 // (fr::PrestigeExcludeOptions), dials_off (every AI difficulty value,
 // fr::DialInfoTable, by its EDifficultyParameter), sensor_dials_off (every
 // guard sense, by its fr::SensorDialTable index) and
-// random_loadout_briefcase_models (every briefcase model, fr::CaseModels, by
-// its setting id), each with its plain name. Empty for any other setting (a
+// random_loadout_briefcase_models (every entry of fr::CaseModels: the briefcase
+// models, the bouquet and the bag, by setting id), each with its plain name. Empty for any other setting (a
 // text field).
 struct SettingListOption {
     int32_t id;
@@ -212,7 +213,7 @@ std::string SettingListToggle(const SettingInfo& info, std::string_view text, in
 // (fr::ClientReqExcludeLeavesEnough, fr::PrestigeExcludeLeavesEnough,
 // fr::ShowdownPrestigeExcludeLeavesEnough with p_PrestigeExclude, the
 // prestige_exclude ids, or its default when null; random_loadout_briefcase_models:
-// at least one id names a model); true for any other setting.
+// at least one id names an entry); true for any other setting.
 bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
                              const std::set<int32_t>* p_PrestigeExclude = nullptr);
 // Whether the List names what is picked from (random_loadout_briefcase_models)

@@ -20,13 +20,6 @@ std::string CaseText(const fr::DeliveryCaseInfo& p_Info) {
 
 } // namespace
 
-void DeliveryCaseSwap::Hold(fr::DeliveryCase p_Kind) {
-    if (p_Kind == fr::DeliveryCase::Briefcase)
-        return;
-
-    Hold(fr::DeliveryCaseOf(p_Kind));
-}
-
 void DeliveryCaseSwap::Hold(const fr::DeliveryCaseInfo& p_Case) {
     if (m_Held && m_Held->runtime == p_Case.runtime)
         return;
@@ -44,10 +37,6 @@ void DeliveryCaseSwap::Hold(const fr::DeliveryCaseInfo& p_Case) {
           p_Case.runtime, s_Code ? " " + FaultText(s_Code) : std::string(), ResourceText(m_Index));
 }
 
-bool DeliveryCaseSwap::Ready(fr::DeliveryCase p_Kind, std::string* p_Why) const {
-    return Ready(fr::DeliveryCaseOf(p_Kind), p_Why);
-}
-
 bool DeliveryCaseSwap::Ready(const fr::DeliveryCaseInfo& p_Case, std::string* p_Why) const {
     if (!m_Held || m_Held->runtime != p_Case.runtime) {
         *p_Why = "its resource was never requested";
@@ -56,10 +45,6 @@ bool DeliveryCaseSwap::Ready(const fr::DeliveryCaseInfo& p_Case, std::string* p_
 
     *p_Why = ResourceText(m_Index);
     return ResourceLoaded(m_Index, p_Case.runtime);
-}
-
-bool DeliveryCaseSwap::Swap(ZEntityType** p_Spawner, fr::DeliveryCase p_Kind, std::string* p_Why) {
-    return Swap(p_Spawner, fr::DeliveryCaseOf(p_Kind), p_Why);
 }
 
 bool DeliveryCaseSwap::Swap(ZEntityType** p_Spawner, const fr::DeliveryCaseInfo& p_Case, std::string* p_Why) {

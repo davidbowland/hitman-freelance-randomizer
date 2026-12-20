@@ -113,32 +113,8 @@ const std::array kTable = {
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.randomLoadout)},
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
-        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one. "
-        "The bouquet and leather bag chances only work with this off.",
+        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, FR_GET(c.randomLoadoutHolsterableOnly)},
-    SettingInfo {"random_loadout_bouquet_chance", G::Loadout, "Bouquet chance",
-        "The percent chance that an item the loadout brings in a briefcase comes in a flower bouquet instead, when "
-        "it fits one (never a melee item). With the leather bag chance, the rest comes in the briefcase. If the two "
-        "add up to more than 100, the bag gets what's left after the bouquet.",
-        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBouquetChance),
-        "random_loadout_holsterable_only", "Off while Holsterable items only is on"},
-    SettingInfo {"random_loadout_bag_chance", G::Loadout, "Leather bag chance",
-        "The percent chance that an item the loadout brings in a briefcase comes in a small leather bag instead, "
-        "when it fits one (never a melee item). With the bouquet chance, the rest comes in the briefcase. If the two "
-        "add up to more than 100, the bag gets what's left after the bouquet.",
-        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBagChance),
-        "random_loadout_holsterable_only", "Off while Holsterable items only is on"},
-    // Not locked by Holsterable items only: the briefcase you pack yourself still gets the model.
-    SettingInfo {"random_loadout_briefcase_chance", G::Loadout, "Random briefcase chance",
-        "The percent chance that your briefcase comes as another briefcase model each mission, picked from the ones "
-        "checked under Random briefcases. Used for the briefcase you pack yourself and for the one the loadout "
-        "brings, unless that one comes in a bouquet or leather bag. A restart keeps the same briefcase.",
-        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
-    SettingInfo {"random_loadout_briefcase_models", G::Loadout, "Random briefcases",
-        "Check the briefcase models Random briefcase chance may pick, each with the same odds. At least one stays "
-        "checked.",
-        T::List, kDefaultCaseModelList, 0, 0, 0, false, {}, "random_loadout", {}, {},
-        +[](const Config& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseModels); }},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "
         "one that pays most in that mission first), right after the lockpick. Off: it skips these, and random "
@@ -169,6 +145,24 @@ const std::array kTable = {
         "its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
         "keep show nothing.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
+
+    // --- Weapons & gear: Briefcases -------------------------------------------------------------------------------
+    // Not locked by Holsterable items only: the briefcase you pack yourself still gets its case.
+    SettingInfo {"random_loadout_briefcase_chance", G::Briefcases, "Random briefcase chance",
+        "The percent chance that your briefcase comes as something else each mission: another briefcase model, a "
+        "flower bouquet or a leather bag, picked with the same odds from the ones checked under Random briefcases. "
+        "Used for the briefcase you pack yourself and for the one the loadout brings. A bouquet or bag only holds an "
+        "item that fits one (never a melee item); for any other item, another checked briefcase is picked, or the "
+        "normal one when none is checked. A restart keeps the same pick.",
+        T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
+    SettingInfo {"random_loadout_briefcase_models", G::Briefcases, "Random briefcases",
+        "Check what Random briefcase chance may pick, each with the same odds. At least one stays checked.",
+        T::List, kDefaultCaseModelList, 0, 0, 0, false, {}, "random_loadout", {}, {},
+        +[](const Config& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseModels); }},
+    SettingInfo {"long_melee_briefcase", G::Briefcases, "Long melee weapons fit in a briefcase",
+        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
+        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"lockpick_grant", G::FreeItems, "Lockpick when you bring none",
@@ -312,10 +306,6 @@ const std::array kTable = {
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
-    SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
-        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
-        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
@@ -1174,6 +1164,7 @@ std::string_view SettingGroupName(SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return "General";
         case SettingGroup::Loadout: return "Loadout";
+        case SettingGroup::Briefcases: return "Briefcases";
         case SettingGroup::FreeItems: return "Free items";
         case SettingGroup::Supplier: return "Supplier";
         case SettingGroup::Crates: return "Supply crates";
@@ -1229,6 +1220,7 @@ SettingSection SettingSectionOf(SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return SettingSection::General;
         case SettingGroup::Loadout:
+        case SettingGroup::Briefcases:
         case SettingGroup::FreeItems:
         case SettingGroup::Supplier:
         case SettingGroup::Crates:
@@ -1636,14 +1628,14 @@ bool SettingListKeepsChecked(const SettingInfo& info) {
 
 std::string_view SettingListLockedTip(const SettingInfo& info) {
     if (SettingListKeepsChecked(info))
-        return "Check another first: at least one briefcase stays checked.";
+        return "Check another first: at least one stays checked.";
 
     return "Uncheck another first: the shuffle needs enough left to pick from.";
 }
 
 std::string_view SettingListLockedFooter(const SettingInfo& info) {
     if (SettingListKeepsChecked(info))
-        return "The dimmed briefcase stays checked: at least one must be.";
+        return "The dimmed one stays checked: at least one must be.";
 
     return "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
 }

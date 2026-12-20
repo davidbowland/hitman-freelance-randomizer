@@ -1139,15 +1139,10 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
 
     m_Config.randomLoadoutDelay = s_DelaySeconds;
     m_Config.randomLoadoutHolsterableOnly = LoadBool("random_loadout_holsterable_only", false);
-    const fr::CaseChances s_CaseChances = fr::ClampCaseChances(
-        {LoadPercent("random_loadout_bouquet_chance", 0.0), LoadPercent("random_loadout_bag_chance", 0.0)});
-    m_Config.randomLoadoutBouquetChance = s_CaseChances.bouquet;
-    m_Config.randomLoadoutBagChance = s_CaseChances.bag;
     m_Config.randomLoadoutLockpickFirst = LoadBool("random_loadout_lockpick_first", true);
     m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
     m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
                         m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
-    m_Loadout.ConfigureCaseChances(s_CaseChances);
     const double s_BriefcaseChance = std::clamp(LoadPercent("random_loadout_briefcase_chance", 0.0), 0.0, 1.0);
     m_Config.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
@@ -1159,7 +1154,8 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.randomLoadoutBriefcaseModels = fr::ParseCaseModelIds(s_BriefcaseList.ToStringView(), s_BadBriefcases);
 
     for (const std::string& s_Entry : s_BadBriefcases)
-        Log("settings: random_loadout_briefcase_models entry \"{}\" is not a briefcase model's id; ignored", s_Entry);
+        Log("settings: random_loadout_briefcase_models entry \"{}\" names no briefcase, bouquet or bag; ignored",
+            s_Entry);
 
     if (m_Config.randomLoadoutBriefcaseModels.empty())
         Log("settings: random_loadout_briefcase_models \"{}\": no briefcase checked; Random briefcase chance does "
@@ -1189,14 +1185,13 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
     m_SuspectMarks.Configure(m_Config.suspectLookMarks);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
-        "random_loadout_bouquet_chance {}%, random_loadout_bag_chance {}%, random_loadout_briefcase_chance {}%, "
+        "random_loadout_briefcase_chance {}%, "
         "random_loadout_briefcase_models \"{}\", random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "
         "pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
         m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
-        std::lround(fr::FractionToPercent(s_CaseChances.bouquet)),
-        std::lround(fr::FractionToPercent(s_CaseChances.bag)), std::lround(fr::FractionToPercent(s_BriefcaseChance)),
+        std::lround(fr::FractionToPercent(s_BriefcaseChance)),
         fr::FormatClientReqIds(m_Config.randomLoadoutBriefcaseModels), m_Config.randomLoadoutLockpickFirst,
         m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
         m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll,

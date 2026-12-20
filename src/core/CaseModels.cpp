@@ -12,12 +12,12 @@ namespace fr {
 
 namespace {
 
-constexpr DeliveryCase kModel = DeliveryCase::Briefcase; // unused for these
+constexpr DeliveryCase kModel = DeliveryCase::Briefcase;
 
-// Setting id, pro.repo id, Runtime (chunk0patch4) and in-game name. Append-only: a new model takes the next id.
+// Setting id, pro.repo id, Runtime (chunk0patch4) and in-game name. Append-only: a new entry takes the next id.
 // A comment above a row gives pro.repo's own name where it differs.
 // clang-format off
-constexpr std::array<CaseModel, 25> kModels {{
+constexpr std::array<CaseModel, 27> kModels {{
     // Gold Briefcase
     {1, {kModel, "d5f7e973-fbd8-477e-a34e-37985bedd831", 0x007D9E8AE8D9832Full, "Golden Briefcase"}},
     // ICA Briefcase Classic
@@ -65,8 +65,22 @@ constexpr std::array<CaseModel, 25> kModels {{
     {24, {kModel, "d27e9671-c2cb-4d32-b64f-c401140a4de2", 0x004177D5413E0F8Eull, "Ultimate Black Briefcase"}},
     // ICA Briefcase Life
     {25, {kModel, "411cfaca-502b-41e3-9a97-311f6644d5a1", 0x00E08624E91A532Full, "Crimson Red Briefcase"}},
+    {26, kBouquetCase},
+    {27, kLeatherBagCase},
 }};
 // clang-format on
+
+// The enabled entries in setting-id order; only the briefcase models when modelsOnly.
+std::vector<const CaseModel*> Checked(const std::set<int32_t>& enabled, bool modelsOnly) {
+    std::vector<const CaseModel*> checked;
+
+    for (const CaseModel& model : kModels) {
+        if (enabled.contains(model.settingId) && (!modelsOnly || model.info.kind == DeliveryCase::Briefcase))
+            checked.push_back(&model);
+    }
+
+    return checked;
+}
 
 } // namespace
 
@@ -115,12 +129,7 @@ CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled,
     if (odds <= 0.0)
         return {nullptr, "briefcase chance 0"};
 
-    std::vector<const CaseModel*> checked;
-
-    for (const CaseModel& model : kModels) {
-        if (enabled.contains(model.settingId))
-            checked.push_back(&model);
-    }
+    const std::vector<const CaseModel*> checked = Checked(enabled, false);
 
     if (checked.empty())
         return {nullptr, "no briefcase checked"};
@@ -137,6 +146,27 @@ CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled,
     std::snprintf(text, sizeof(text), "roll %.3f against the %.0f%% chance; one of %zu checked", roll, odds * 100.0,
                   checked.size());
     return {&checked[pick]->info, text};
+}
+
+CaseModelChoice FitCaseModel(const CaseModelChoice& pick, const std::set<int32_t>& enabled, const LoadoutItem* item,
+                             int32_t seed, std::string_view scene, int32_t startCount) {
+    if (!pick.model || pick.model->kind == DeliveryCase::Briefcase)
+        return pick;
+
+    const CaseFit fit = item ? JudgeSmallCaseFit(*item) : CaseFit {false, "no item known"};
+
+    if (fit.fits)
+        return {pick.model, pick.why + "; the item " + fit.why};
+
+    const std::vector<const CaseModel*> models = Checked(enabled, true);
+    const std::string why =
+        pick.why + "; the " + std::string(pick.model->name) + " does not hold the item (" + fit.why + ")";
+
+    if (models.empty())
+        return {nullptr, why + " and no briefcase model is checked: the ICA Briefcase"};
+
+    const uint64_t refit = DialHash(seed, scene, "loadout_briefcase_model_fit", startCount) % models.size();
+    return {&models[refit]->info, why + ", so one of " + std::to_string(models.size()) + " checked briefcase models"};
 }
 
 } // namespace fr
