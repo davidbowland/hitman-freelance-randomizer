@@ -1072,7 +1072,11 @@ const std::array kTable = {
         "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
         "\"npc labels:\" lines written to the log (Log: loadout and free items) mark the items only this shows. Off "
         "for normal play.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeNpcItemLabelsAll)},
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeNpcItemLabelsAll), {}, {}, {},
+        "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
+        "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
+        "\"npc labels:\" lines written to the log (Log: pickup notices, NPC item labels and suspect marks) mark the "
+        "items only this shows. Off for normal play."},
     SettingInfo {"probe_roles", G::Testing, "Record NPC movement (for mapping new variants)",
         "Writes where every NPC is every 5 s for the whole mission, and who is knocked out or killed, to the log "
         "for scripts/gen-mover-table.py, which builds the target pool's table of NPCs that walk around. After a "
@@ -1219,12 +1223,16 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
     return out;
 }
 
+// Essentials has no loadouts or campaigns, so its log holds less.
 std::string LogsIntro(Edition edition) {
+    const std::string_view holds = edition == Edition::Essentials
+                                       ? "items and file paths on your PC"
+                                       : "items, loadouts, objectives and campaign seeds and file paths on your PC";
     return "These switches decide what goes into the log file, " + std::string(EditionOf(edition).modName) +
            ".log, next to the mod; they change nothing in the game. A few essential lines are always written: the "
            "mod loading, the settings it read, and errors. The switches are on by default and write what each "
-           "feature did and why it did nothing when it didn't, enough to look into a problem. The log holds your "
-           "items, loadouts, objectives and campaign seeds and file paths on your PC: check it before you share it.";
+           "feature did and why it did nothing when it didn't, enough to look into a problem. The log holds your " +
+           std::string(holds) + ": check it before you share it.";
 }
 
 } // namespace

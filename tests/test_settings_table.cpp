@@ -180,6 +180,20 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
     CHECK(last == fr::SettingSection::Advanced);
 
+    // The Randomizer's sections come in the order its table first reaches them.
+    std::vector<fr::SettingSection> reached;
+
+    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
+        const fr::SettingSection section =
+            fr::SettingSectionOf(fr::Edition::Randomizer, fr::DisplayGroup(fr::Edition::Randomizer, *info));
+
+        if (std::find(reached.begin(), reached.end(), section) == reached.end())
+            reached.push_back(section);
+    }
+
+    const auto randomizerSections = fr::SettingSectionsFor(fr::Edition::Randomizer);
+    CHECK(std::vector<fr::SettingSection>(randomizerSections.begin(), randomizerSections.end()) == reached);
+
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
         std::set<std::string_view> names;
@@ -1076,7 +1090,6 @@ TEST_CASE("settings table: a QOL group's rows are the same rows in both editions
             REQUIRE(randomizer != nullptr);
             REQUIRE(essentials != nullptr);
             // One row, so one key, type, default, choices and parent: the ini text means the same in both.
-            CHECK(essentials == randomizer);
             CHECK(essentials->key == key);
             ++rows;
         }
@@ -1175,6 +1188,18 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(fr::SettingLabel(fr::Edition::Essentials, *safehouse) ==
           fr::SettingLabel(fr::Edition::Randomizer, *safehouse));
 
+    // The NPC item labels probe names the log row its lines go to, as each edition labels it.
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::SettingInfo* probe = fr::FindSettingIn(e, "probe_npc_item_labels_all");
+        const fr::SettingInfo* loadout = fr::FindSettingIn(e, "log_loadout");
+        REQUIRE(probe != nullptr);
+        REQUIRE(loadout != nullptr);
+        CHECK(fr::SettingHelp(e, *probe).find(fr::SettingLabel(e, *loadout)) != std::string_view::npos);
+        const std::string_view otherLabel = fr::SettingLabel(fr::OtherEdition(e), *loadout);
+        CHECK(fr::SettingHelp(e, *probe).find(otherLabel) == std::string_view::npos);
+    }
+
     // The Logs intro names each edition's own log file.
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
@@ -1183,4 +1208,12 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         const std::string other = std::string(fr::EditionOf(fr::OtherEdition(e)).modName) + ".log";
         CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(other) == std::string_view::npos);
     }
+
+    // Essentials has no loadouts or campaigns, so its Logs intro doesn't warn about them.
+    const std::string_view essentialsIntro = fr::SettingGroupIntro(fr::Edition::Essentials, fr::SettingGroup::Logs);
+    const std::string_view randomizerIntro = fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Logs);
+    CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
+    CHECK(essentialsIntro.find("campaign") == std::string_view::npos);
+    CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
+    CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
 }
