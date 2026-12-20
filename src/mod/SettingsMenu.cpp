@@ -188,7 +188,7 @@ void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
     });
 }
 
-void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Fit) {
+void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend) {
     if (m_Writer)
         m_Writer(p_Info, p_Text);
 
@@ -356,7 +356,7 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
 
             if (ImGui::Button(ICON_MD_RESTORE " Yes, reset") && Accept()) {
                 for (const fr::SettingInfo* s_Info : s_Rows) {
-                    // Every default, as is: the default chances fit their maps.
+                    // Every default, as is: a reset skips the extension's AfterCommit.
                     if (!fr::IsDefaultSetting(*s_Info, FrameValue(*s_Info)))
                         Commit(*s_Info, std::string(s_Info->def), false);
                 }

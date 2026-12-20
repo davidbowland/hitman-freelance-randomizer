@@ -115,7 +115,8 @@ bool VariantSettingsMenu::RowMissing(const fr::SettingInfo& p_Info) const {
 
 bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, fr::SettingGroup p_Group,
                                         const std::vector<const fr::SettingInfo*>& p_Rows) {
-    // General's groups are drawn first in every frame, so this copy comes before any row asks for a mark.
+    // Every row is drawn after its group's DrawGroupRows call, so in any frame that draws a row this
+    // copy comes before the row asks for a mark.
     if (const int s_Frame = ImGui::GetFrameCount(); s_Frame != m_CopiedFrame) {
         std::lock_guard s_Lock(m_Mutex);
         m_MissingNow = m_Missing;
@@ -230,6 +231,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
 }
 
 void VariantSettingsMenu::AfterCommit(SettingsMenu& p_Menu, const fr::SettingInfo& p_Info, const std::string& p_Text) {
+    // A reset skips this: the default chances already fit their maps.
     FitVariantChances(p_Menu, p_Info, p_Text);
 }
 
