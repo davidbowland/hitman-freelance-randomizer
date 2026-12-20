@@ -69,7 +69,7 @@ __declspec(noinline) void ResourceStateOf(int32_t p_Index, ResourceState* p_Out)
     const auto& s_Info = (*Globals::ResourceContainer)->m_resources[p_Index];
     p_Out->rid = s_Info.rid.GetID();
     p_Out->status = static_cast<int32_t>(s_Info.status);
-    p_Out->data = s_Info.resourceData != nullptr;
+    p_Out->data = s_Info.resourceData;
     p_Out->refs = s_Info.refCount;
 }
 

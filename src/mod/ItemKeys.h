@@ -2,9 +2,10 @@
 
 // Item keys (ZItemRepositoryKeyEntity::m_RepositoryId: the item an item
 // spawner spawns) and item resources (an item's template, by pro.repo's
-// Runtime id), shared by the supply crates (CrateGuns) and the loadout's
-// delivery container (DeliveryCaseSwap). Every raw engine read and write
-// follows the guard pattern in Guard.h.
+// Runtime id), shared by the supply crates (CrateGuns), the loadout's
+// delivery container (DeliveryCaseSwap) and the investigation helpers'
+// templates (InvestigationFeatures). Every raw engine read and write follows
+// the guard pattern in Guard.h.
 
 #include "Guid.h"
 
@@ -31,7 +32,7 @@ DWORD SafeRelease(int32_t p_Index);
 struct ResourceState {
     uint64_t rid;
     int32_t status; // RESOURCE_STATUS_*
-    bool data;
+    void* data;     // the resource's data (a template's factory), or null
     long refs;
 };
 
