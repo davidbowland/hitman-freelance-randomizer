@@ -10,6 +10,7 @@
 #include "EntityWalk.h"
 #include "ObjectValue.h"
 #include "Guard.h"
+#include "ItemKeys.h" // SafeAcquire, SafeRelease, SafeResourceState, ResourceText
 #include "JsonScan.h" // fr::RedactJson
 #include "Merces.h"   // fr::JsonEventName, fr::OneLine
 #include "ModLog.h"
@@ -28,7 +29,6 @@
 #include <Glacier/ZBehavior.h>
 #include <Glacier/ZObject.h>
 #include <Glacier/ZResource.h>
-#include <Glacier/ZResourceID.h>
 
 #include <algorithm>
 #include <cmath>
@@ -67,93 +67,6 @@ std::string DistText(const std::optional<std::array<float, 3>>& p_A, const std::
 constexpr std::string_view kTag = "investigations";
 
 // --- Guarded engine steps -------------------------------------------------------------------------------------
-
-// GetResourcePtr for a template; the reference is kept (the index taken out
-// of the pointer before it is destroyed), as CrateGuns holds item resources.
-__declspec(noinline) void AcquireOf(uint64_t p_Rid, int32_t* p_Index) {
-    ZResourcePtr s_Ptr;
-    Globals::ResourceManager->GetResourcePtr(s_Ptr, ZRuntimeResourceID(p_Rid), 0);
-    *p_Index = s_Ptr.m_nResourceIndex.val;
-    s_Ptr.m_nResourceIndex.val = -1;
-}
-
-__declspec(noinline) DWORD SafeAcquire(uint64_t p_Rid, int32_t* p_Index) {
-    DWORD s_Code = 0;
-
-    __try {
-        AcquireOf(p_Rid, p_Index);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-__declspec(noinline) void ReleaseOf(int32_t p_Index) {
-    ZResourcePtr s_Ptr;
-    s_Ptr.m_nResourceIndex.val = p_Index;
-}
-
-__declspec(noinline) DWORD SafeRelease(int32_t p_Index) {
-    DWORD s_Code = 0;
-
-    __try {
-        ReleaseOf(p_Index);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-struct ResourceState {
-    int32_t status;
-    void* data;
-    long refs;
-};
-
-__declspec(noinline) void ResourceStateOf(int32_t p_Index, ResourceState* p_Out) {
-    const auto& s_Info = (*Globals::ResourceContainer)->m_resources[p_Index];
-    p_Out->status = static_cast<int32_t>(s_Info.status);
-    p_Out->data = s_Info.resourceData;
-    p_Out->refs = s_Info.refCount;
-}
-
-__declspec(noinline) DWORD SafeResourceState(int32_t p_Index, ResourceState* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        ResourceStateOf(p_Index, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-const char* StatusWord(int32_t p_Status) {
-    switch (p_Status) {
-        case RESOURCE_STATUS_UNKNOWN: return "unknown";
-        case RESOURCE_STATUS_LOADING: return "loading";
-        case RESOURCE_STATUS_INSTALLING: return "installing";
-        case RESOURCE_STATUS_FAILED: return "failed";
-        case RESOURCE_STATUS_VALID: return "valid";
-        default: return "?";
-    }
-}
-
-std::string ResourceText(int32_t p_Index) {
-    if (p_Index < 0)
-        return "not requested";
-
-    ResourceState s_State {};
-
-    if (const DWORD s_Code = SafeResourceState(p_Index, &s_State))
-        return fmt::format("index {}, state unreadable {}", p_Index, FaultText(s_Code));
-
-    return fmt::format("index {}, {}, data {}, {} references", p_Index, StatusWord(s_State.status),
-                       s_State.data ? "present" : "none", s_State.refs);
-}
 
 struct FlagsOut {
     bool entity;

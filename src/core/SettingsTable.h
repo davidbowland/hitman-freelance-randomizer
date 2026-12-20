@@ -36,7 +36,7 @@ enum class SettingType : uint8_t {
 // automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
-    WeaponsGear,     // loadout, free items, supplier, crates, weapon rarity
+    WeaponsGear,     // loadout, briefcases, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
     Guards,          // AI difficulty, guard senses, footsteps
     ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
@@ -56,7 +56,8 @@ enum class SettingGroup : uint8_t {
     General,
     // Weapons & gear
     Loadout,
-    FreeItems, // item grants, lockpick grant
+    Briefcases, // what the briefcase comes as, long melee weapons in it
+    FreeItems,  // item grants, lockpick grant
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
@@ -214,13 +215,13 @@ bool SettingBoolOr(const SettingInfo& info, std::string_view text);
 bool SameSettingValue(const SettingInfo& info, std::string_view a, std::string_view b);
 bool IsDefaultSetting(const SettingInfo& info, std::string_view text);
 
-// A List of ids the menu draws as checkboxes (a checked box: the id is in
-// the list): client_reqs_exclude (every common objective), prestige_exclude
-// (fr::PrestigeExcludeOptions), dials_off (every AI difficulty value,
-// fr::DialInfoTable, by its EDifficultyParameter) and sensor_dials_off (every
-// guard sense, by its fr::SensorDialTable index), each with its plain name.
-// Empty for any other setting (a text field). These lists are the randomizer's: the four List functions below
-// forward to the settings extension, and without one return empty, empty, the text unchanged and true.
+// A List of ids the menu draws as checkboxes (a checked box: the id is in the list): client_reqs_exclude (every
+// common objective), prestige_exclude (fr::PrestigeExcludeOptions), dials_off (every AI difficulty value,
+// fr::DialInfoTable, by its EDifficultyParameter), sensor_dials_off (every guard sense, by its fr::SensorDialTable
+// index) and random_loadout_briefcase_exclude (every entry of fr::CaseModels: the briefcase models, the bouquet and
+// the bag, by setting id), each with its plain name. Empty for any other setting (a text field). These lists are the
+// randomizer's: the four List functions below forward to the settings extension, and without one return empty,
+// empty, the text unchanged and true.
 struct SettingListOption {
     int32_t id;
     std::string name;
@@ -245,17 +246,22 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info);
 // Sorts options by name ignoring ASCII case; names equal but for case by id.
 void SortSettingListOptions(std::vector<SettingListOption>& options);
 
-// A List's ids (fr::ParseClientReqIds; dials_off: fr::ParseOffList; sensor_dials_off:
-// the table indexes of fr::ParseSensorOffList's keys; entries that are not one are dropped).
+// A List's ids (fr::ParseClientReqIds; dials_off: fr::ParseOffList; sensor_dials_off: the table indexes of
+// fr::ParseSensorOffList's keys; random_loadout_briefcase_exclude: fr::ParseCaseModelIds; entries that are not one are
+// dropped).
 std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text);
 // The List text with id added (on) or removed: "3, 4, 18", or for the
 // never-changed lists their names ("EDP_PlayerHitPointsMax, ...", "cone_combat, ...").
 std::string SettingListToggle(const SettingInfo& info, std::string_view text, int32_t id, bool on);
-// Whether these ids still leave the shuffle enough to pick from
-// (fr::ClientReqExcludeLeavesEnough, fr::PrestigeExcludeLeavesEnough,
-// fr::ShowdownPrestigeExcludeLeavesEnough with p_PrestigeExclude, the
-// prestige_exclude ids, or its default when null); true for any other setting.
+// Whether these ids still leave the shuffle enough to pick from (fr::ClientReqExcludeLeavesEnough,
+// fr::PrestigeExcludeLeavesEnough, fr::ShowdownPrestigeExcludeLeavesEnough with p_PrestigeExclude, the
+// prestige_exclude ids, or its default when null; random_loadout_briefcase_exclude: at least one entry is not
+// among them); true for any other setting.
 bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
                              const std::set<int32_t>* p_PrestigeExclude = nullptr);
+// The menu's words for a locked box (an unchecked one that checking would leave too few): its tooltip, and the
+// line under the list. random_loadout_briefcase_exclude has its own.
+std::string_view SettingListLockedTip(const SettingInfo& info);
+std::string_view SettingListLockedFooter(const SettingInfo& info);
 
 } // namespace fr

@@ -7,6 +7,7 @@
 
 #include "BriefingGraphs.h"
 #include "CampaignReset.h"
+#include "CaseModels.h" // random_loadout_briefcase_exclude
 #include "DialRows.h"
 #include "Dials.h"
 #include "Edition.h"
@@ -2036,10 +2037,37 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
     m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
+    const double s_BriefcaseChance = std::clamp(
+        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance), 0.0,
+        1.0);
+    m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
+
+    const ZString s_BriefcaseExclude = m_Mod.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
+    std::vector<std::string> s_BadBriefcases;
+    m_RandomizerConfig.randomLoadoutBriefcaseExclude =
+        fr::ParseCaseModelIds(s_BriefcaseExclude.ToStringView(), s_BadBriefcases);
+
+    for (const std::string& s_Entry : s_BadBriefcases)
+        Log("settings: random_loadout_briefcase_exclude entry \"{}\" names no briefcase, bouquet or bag; ignored",
+            s_Entry);
+
+    const std::set<int32_t> s_BriefcasesOn = fr::CaseModelIdsOn(m_RandomizerConfig.randomLoadoutBriefcaseExclude);
+
+    if (s_BriefcasesOn.empty())
+        Log("settings: random_loadout_briefcase_exclude \"{}\": every briefcase excluded; Random briefcase chance "
+            "does nothing",
+            s_BriefcaseExclude.ToStringView());
+
+    m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, s_BriefcasesOn);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
-        "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
+        "random_loadout_briefcase_chance {}%, "
+        "random_loadout_briefcase_exclude \"{}\", random_loadout_lockpick_first {}, "
+        "random_loadout_objective_items {}, "
+        "pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
         m_RandomizerConfig.randomLoadout, s_DelaySeconds, m_RandomizerConfig.randomLoadoutHolsterableOnly,
+        std::lround(fr::FractionToPercent(s_BriefcaseChance)),
+        fr::FormatClientReqIds(m_RandomizerConfig.randomLoadoutBriefcaseExclude),
         m_RandomizerConfig.randomLoadoutLockpickFirst, m_RandomizerConfig.randomLoadoutObjectiveItems,
         m_Config.pickupNotice, m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
         m_Config.probeNpcItemLabelsAll, m_Config.suspectLookMarks);

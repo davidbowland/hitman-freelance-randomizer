@@ -114,6 +114,24 @@ const std::array kTable = {
         "keep show nothing.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
 
+    // --- Weapons & gear: Briefcases -------------------------------------------------------------------------------
+    // Not locked by Holsterable items only: the briefcase you pack yourself still gets its case.
+    SettingInfo {"random_loadout_briefcase_chance", G::Briefcases, "Random briefcase chance",
+        "The percent chance that your briefcase comes as something else each mission: another briefcase model, a "
+        "flower bouquet or a leather bag, picked with the same odds from the ones not checked under Never pick. "
+        "Used for the briefcase you pack yourself and for the one the loadout brings. A bouquet or bag only holds an "
+        "item that fits one (never a melee item); for any other item, another briefcase not checked under Never pick "
+        "is picked, or the normal one when every briefcase is checked. A restart keeps the same pick.",
+        T::Int, "95", 0, 100, 5, false, {}, "random_loadout", {}, "%", nullptr},
+    SettingInfo {"random_loadout_briefcase_exclude", G::Briefcases, "Never pick",
+        "Check what Random briefcase chance must never pick. It picks from the rest with the same odds. At least one "
+        "must stay unchecked.",
+        T::List, "", 0, 0, 0, false, {}, "random_loadout", {}, {}, nullptr},
+    SettingInfo {"long_melee_briefcase", G::Briefcases, "Long melee weapons fit in a briefcase",
+        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
+        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
+
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"lockpick_grant", G::FreeItems, "Lockpick when you bring none",
         "If 47 starts a mission with no lockpick of his own (packed, or added by Lockpick first), he gets one for "
@@ -255,10 +273,6 @@ const std::array kTable = {
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
-    SettingInfo {"long_melee_briefcase", G::WeaponsMisc, "Long melee weapons fit in a briefcase",
-        "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
-        "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
     SettingInfo {"guard_weapons", G::WeaponsMisc, "Random guard weapons",
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
@@ -1238,6 +1252,7 @@ std::string_view SettingGroupName(SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return "General";
         case SettingGroup::Loadout: return "Loadout";
+        case SettingGroup::Briefcases: return "Briefcases";
         case SettingGroup::FreeItems: return "Free items";
         case SettingGroup::Supplier: return "Supplier";
         case SettingGroup::Crates: return "Supply crates";
@@ -1307,6 +1322,7 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
     switch (group) {
         case SettingGroup::General: return SettingSection::General;
         case SettingGroup::Loadout:
+        case SettingGroup::Briefcases:
         case SettingGroup::FreeItems:
         case SettingGroup::Supplier:
         case SettingGroup::Crates:
@@ -1643,6 +1659,20 @@ bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& i
                              const std::set<int32_t>* p_PrestigeExclude) {
     const SettingsExtension* s_Extension = BuiltSettingsExtension();
     return s_Extension ? s_Extension->listLeavesEnough(info, ids, p_PrestigeExclude) : true;
+}
+
+std::string_view SettingListLockedTip(const SettingInfo& info) {
+    if (info.key == "random_loadout_briefcase_exclude")
+        return "Uncheck another first: at least one stays unchecked.";
+
+    return "Uncheck another first: the shuffle needs enough left to pick from.";
+}
+
+std::string_view SettingListLockedFooter(const SettingInfo& info) {
+    if (info.key == "random_loadout_briefcase_exclude")
+        return "The dimmed one stays unchecked: at least one must be.";
+
+    return "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
 }
 
 } // namespace fr

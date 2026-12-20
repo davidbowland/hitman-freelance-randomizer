@@ -1019,7 +1019,8 @@ BriefcaseVerdict JudgeBriefcase(const BriefcaseProgress& progress, double settle
     if (progress.itemPickedUp && !progress.itemPickedUpAfterPlace)
         return BriefcaseVerdict::Loose;
 
-    if (progress.placeSent && progress.briefcaseSpawned && progress.secondsSincePlace >= settleSeconds) {
+    if (progress.placeSent && progress.briefcaseSpawned && progress.secondsSincePlace >= settleSeconds &&
+        !progress.ownerProofNeeded) {
         // A pickup of the item right after the place, with no owner read to
         // tell otherwise, is taken as loose (never leave a loose item).
         if (progress.itemPickedUpAfterPlace && !(progress.ownerIsBriefcase && *progress.ownerIsBriefcase))
@@ -1207,6 +1208,8 @@ std::string BriefcaseProgressText(const BriefcaseProgress& progress) {
     text += std::string(", owner 47 ") + maybe(progress.ownerIsHero);
     text += std::string(", owner the briefcase ") + maybe(progress.ownerIsBriefcase);
     text += std::string(", owner a storage ") + maybe(progress.ownerIsStorage);
+    if (progress.ownerProofNeeded)
+        text += ", only an owner read proves the place";
     char seconds[64];
     std::snprintf(seconds, sizeof(seconds), "; %.1f s", progress.seconds);
     text += seconds;

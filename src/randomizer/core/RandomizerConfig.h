@@ -139,6 +139,13 @@ struct RandomizerConfig {
     double randomLoadoutDelay = 1.0;           // random_loadout_delay: game seconds after the packed items
     bool randomLoadoutHolsterableOnly = false; // random_loadout_holsterable_only: never an item 47 can't holster
         // (one that comes in a briefcase); was random_loadout_briefcase, inverted
+    // random_loadout_briefcase_chance (a fraction): the chance that a Freelancer mission's briefcase comes as another
+    // model, the bouquet or the bag, for the player's packed briefcase and the loadout's own briefcase delivery
+    // (CaseModels.h, fr::ChooseCaseModel)
+    double randomLoadoutBriefcaseChance = 0.95;
+    // random_loadout_briefcase_exclude: the setting ids of the entries it never picks (none by default); it picks
+    // from the rest (fr::CaseModelIdsOn), each with the same odds
+    std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
     // Item grants (ItemGrants.h): in missions, 47 gets the item when he carries

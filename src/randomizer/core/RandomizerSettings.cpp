@@ -1,5 +1,6 @@
 #include "RandomizerSettings.h"
 
+#include "CaseModels.h"
 #include "ClientReqs.h"
 #include "DialInfo.h"
 #include "LootAmounts.h"
@@ -71,6 +72,9 @@ const std::array kRows = {
     RandomizerRow {"random_loadout_holsterable_only", FR_GET(c.randomLoadoutHolsterableOnly)},
     RandomizerRow {"random_loadout_objective_items", FR_GET(c.randomLoadoutObjectiveItems)},
     RandomizerRow {"random_loadout_lockpick_first", FR_GET(c.randomLoadoutLockpickFirst)},
+    RandomizerRow {"random_loadout_briefcase_chance", FR_PCT(c.randomLoadoutBriefcaseChance)},
+    RandomizerRow {"random_loadout_briefcase_exclude",
+        +[](const RandomizerConfig& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseExclude); }},
     RandomizerRow {"lockpick_grant", +[](const RandomizerConfig& c) { return c.lockpickGrant; }},
     RandomizerRow {"lockpick_nails", FR_GET(c.lockpickNails)},
     RandomizerRow {"lockpick_slow_picks", FR_GET(c.lockpickSlowPicks)},
@@ -297,6 +301,10 @@ std::vector<SettingListOption> ListOptions(const SettingInfo& info) {
         for (size_t i = 0; i < dials.size(); ++i)
             out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
     }
+    else if (info.key == "random_loadout_briefcase_exclude") {
+        for (const CaseModel& model : CaseModels())
+            out.push_back({model.settingId, std::string(model.info.name)});
+    }
 
     SortSettingListOptions(out);
     return out;
@@ -321,6 +329,9 @@ std::set<int32_t> ListIds(const SettingInfo& info, std::string_view text) {
 
         return ids;
     }
+
+    if (info.key == "random_loadout_briefcase_exclude")
+        return ParseCaseModelIds(text, bad);
 
     return ParseClientReqIds(text, bad);
 }
@@ -360,6 +371,9 @@ bool ListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
     if (info.key == "showdown_prestige_exclude")
         return ShowdownPrestigeExcludeLeavesEnough(ids,
                                                    p_PrestigeExclude ? *p_PrestigeExclude : DefaultPrestigeExclude());
+
+    if (info.key == "random_loadout_briefcase_exclude")
+        return !CaseModelIdsOn(ids).empty();
 
     return true;
 }

@@ -141,7 +141,9 @@ std::optional<bool> ReadBool(ZEntityType** p_Entity, std::string_view p_Name) {
 }
 
 // An item key's m_RepositoryId, read only when the entity has that property
-// (a list's entity is not checked to be a key).
+// (a list's entity is not checked to be a key). Not KeyItem (ItemKeys.h): that
+// reads the SDK offset of an entity known to be a key, so another entity would
+// give a garbage id instead of "unreadable".
 std::optional<fr::Guid> ReadKeyItem(ZEntityType** p_Key) {
     if (!p_Key)
         return std::nullopt;
