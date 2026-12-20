@@ -244,8 +244,9 @@ std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text) {
     return std::nullopt;
 }
 
-std::string_view ManifestPath(UpdateChannel p_Channel) {
-    return p_Channel == UpdateChannel::Beta ? "/download/beta-channel/manifest.json" : "/latest/download/manifest.json";
+std::string ManifestPath(UpdateChannel p_Channel, std::string_view p_ManifestName) {
+    const std::string_view s_Dir = p_Channel == UpdateChannel::Beta ? "/download/beta-channel/" : "/latest/download/";
+    return std::string(s_Dir) + std::string(p_ManifestName);
 }
 
 std::optional<UpdateManifest> ParseUpdateManifest(std::string_view p_Json, std::string* p_Error) {

@@ -4,6 +4,7 @@
 
 #include "FreelancerMod.h"
 
+#include "Edition.h"
 #include "ModLog.h"
 
 #include <IModSDK.h>
@@ -23,7 +24,6 @@
 namespace {
 
 constexpr std::string_view kReleases = "https://github.com/davidbowland/hitman-freelance-randomizer/releases";
-constexpr const wchar_t* kUserAgent = L"FreelancerRandomizer-updater";
 // WinHttpSetTimeouts: name resolution, connect, send, and each receive.
 constexpr int kResolveMs = 10'000;
 constexpr int kConnectMs = 10'000;
@@ -55,6 +55,15 @@ struct HttpResult {
     std::string error; // for the log
 };
 
+// "<modName>-updater", sent with every request.
+const std::wstring& UserAgent() {
+    static const std::wstring s_Agent = [] {
+        const std::string_view s_Name = fr::EditionOf(fr::BuiltEdition()).modName;
+        return std::wstring(s_Name.begin(), s_Name.end()) + L"-updater"; // the name is ASCII
+    }();
+    return s_Agent;
+}
+
 std::string LastErrorText(std::string_view p_Step) {
     return fmt::format("{} failed (error {})", p_Step, GetLastError());
 }
@@ -80,12 +89,13 @@ HttpResult HttpGet(std::string_view p_Url, uint64_t p_MaxBytes, std::atomic<uint
     const std::wstring s_Path(s_Parts.lpszUrlPath, s_Parts.dwUrlPathLength + s_Parts.dwExtraInfoLength);
 
     // Windows 8.1 and later find the proxy themselves; older ones (and Wine without it) use the default.
+    const wchar_t* s_Agent = UserAgent().c_str();
     HINTERNET s_Opened =
-        WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        WinHttpOpen(s_Agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 
     if (!s_Opened)
-        s_Opened = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-                               WINHTTP_NO_PROXY_BYPASS, 0);
+        s_Opened =
+            WinHttpOpen(s_Agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 
     const InternetHandle s_Session(s_Opened);
 
@@ -241,8 +251,8 @@ void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, 
 
         if (const std::optional<fr::Version> s_Parsed = fr::ParseVersion(s_Test)) {
             m_CheckVersion = *s_Parsed;
-            Log("updates: {} is set: checking as if this were Freelancer Randomizer {}", kTestVersionKey,
-                fr::VersionText(m_CheckVersion));
+            Log("updates: {} is set: checking as if this were {} {}", kTestVersionKey,
+                fr::EditionOf(fr::BuiltEdition()).displayName, fr::VersionText(m_CheckVersion));
         }
         else if (!s_Test.empty()) {
             LogError("updates: ignoring {} = '{}': not a version", kTestVersionKey, s_Test);
@@ -266,8 +276,9 @@ void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, 
     const std::filesystem::path s_Dll = ModFile();
     const int s_Removed = s_Dll.empty() ? 0 : fr::RemoveUpdateLeftovers(s_Dll);
 
-    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
-        fr::VersionText(m_Version), m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
+    Log("updates: {} {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
+        fr::EditionOf(fr::BuiltEdition()).displayName, fr::VersionText(m_Version),
+        m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
         fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
@@ -464,7 +475,8 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
     };
 
     while (true) {
-        const std::string s_Url = fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel));
+        const std::string s_Url =
+            fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel, fr::EditionOf(fr::BuiltEdition()).manifestName));
         const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
 
         if (s_Changed())
@@ -543,6 +555,7 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
         return;
 
     const std::string s_Version = fr::VersionText(s_Release->version);
+    const fr::EditionInfo& s_Edition = fr::EditionOf(fr::BuiltEdition());
     const auto s_Fail = [&](std::string p_Log, std::string p_Shown, bool p_DllMissing = false) {
         SetUpdateStatus(fr::UpdateStatus::InstallFailed, std::move(p_Shown), p_DllMissing);
         LogError("updates: {} not installed: {}", s_Version, p_Log);
@@ -552,14 +565,14 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
     m_UpdateTotal.store(s_Release->size);
     SetUpdateStatus(fr::UpdateStatus::Downloading);
 
-    const std::string s_Url = fmt::format("{}/download/v{}/FreelancerRandomizer.dll", kReleases, s_Version);
+    const std::string s_Url = fmt::format("{}/download/v{}/{}.dll", kReleases, s_Version, s_Edition.modName);
     const HttpResult s_Response = HttpGet(s_Url, s_Release->size, &m_UpdateReceived, &m_UpdateTotal, p_Stop);
 
     if (!s_Response.ok)
         return s_Fail(fmt::format("download failed: {}", s_Response.error),
-                      fmt::format("Couldn't download Freelancer Randomizer {}. Check your connection and try again. "
-                                  "Nothing was changed.",
-                                  s_Version));
+                      fmt::format("Couldn't download {} {}. Check your connection and try again. Nothing was "
+                                  "changed.",
+                                  s_Edition.displayName, s_Version));
 
     const std::string s_Digest = Sha256Hex(s_Response.body);
 
@@ -576,7 +589,7 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
 
     if (s_Dll.empty() || !std::filesystem::is_regular_file(s_Dll, s_Error))
         return s_Fail(fmt::format("the mod's DLL wasn't found ({})", s_Dll.empty() ? "no module path" : s_Dll.string()),
-                      "Couldn't find FreelancerRandomizer.dll. Nothing was changed.");
+                      fmt::format("Couldn't find {}.dll. Nothing was changed.", s_Edition.modName));
 
     const fr::InstallResult s_Result = fr::InstallUpdate(
         s_Dll, std::span(reinterpret_cast<const uint8_t*>(s_Response.body.data()), s_Response.body.size()));

@@ -3,13 +3,13 @@
 // The updater's parts that need no Windows: version numbers, the release manifest, what to tell the player, and
 // swapping the DLL file. src/mod/UpdateGlue.cpp downloads and runs them.
 //
-// Each release publishes manifest.json beside FreelancerRandomizer.dll (scripts/package.sh). The mod reads its
-// update channel's manifest at start-up: Stable's is the newest stable release's, Beta's (the beta-channel release)
-// the newest release's of any kind. When its version is newer, the player is told, and when they choose to update
-// (or auto_update is on) the DLL is downloaded, checked against the manifest's size and SHA-256, and swapped in.
+// Each release publishes a manifest per edition beside its DLL (manifest.json beside FreelancerRandomizer.dll,
+// essentials-manifest.json beside FreelancerEssentials.dll; scripts/package.sh). The mod reads its edition's
+// manifest on its update channel: Stable's is the newest stable release's, Beta's (the beta-channel release) the
+// newest release's of any kind. When its version is newer, the player is told, and when they choose to update (or
+// auto_update is on) the DLL is downloaded, checked against the manifest's size and SHA-256, and swapped in.
 // Windows keeps a loaded DLL's file from being overwritten but not from being renamed, so the running DLL is
-// renamed to FreelancerRandomizer.dll.old and the new one takes its name; the next start loads it and deletes the
-// .old file.
+// renamed to <DLL>.old and the new one takes its name; the next start loads it and deletes the .old file.
 
 #include <cstdint>
 #include <compare>
@@ -45,9 +45,10 @@ std::string_view UpdateChannelName(UpdateChannel p_Channel);
 // update_channel's value (ASCII case-insensitive, surrounding whitespace ignored), or empty when it's neither.
 std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text);
 
-// The path under .../releases whose manifest.json the channel checks: Stable "/latest/download/manifest.json"
-// (GitHub's latest skips pre-releases), Beta "/download/beta-channel/manifest.json".
-std::string_view ManifestPath(UpdateChannel p_Channel);
+// The path under .../releases of the manifest p_ManifestName (the edition's: "manifest.json" or
+// "essentials-manifest.json") the channel checks: Stable "/latest/download/<name>" (GitHub's latest skips
+// pre-releases), Beta "/download/beta-channel/<name>".
+std::string ManifestPath(UpdateChannel p_Channel, std::string_view p_ManifestName);
 
 // The largest DLL and manifest the updater downloads.
 inline constexpr uint64_t kMaxDllBytes = 64ull * 1024 * 1024;
