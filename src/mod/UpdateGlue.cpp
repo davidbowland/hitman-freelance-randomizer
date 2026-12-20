@@ -271,7 +271,9 @@ void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, 
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
         fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
+}
 
+void FreelancerMod::BeginUpdateChecks() {
     if (m_CheckForUpdates.load())
         StartUpdateWork(false);
     else

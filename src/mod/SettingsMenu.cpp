@@ -88,12 +88,12 @@ bool Tapped() {
            s_Press.y >= s_Min.y && s_Press.x <= s_Max.x && s_Press.y <= s_Max.y;
 }
 
-// The rows of a group, in table order.
+// The rows the built edition shows under a group, in its table order.
 std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
     std::vector<const fr::SettingInfo*> s_Rows;
 
     for (const fr::SettingInfo* s_Info : fr::SettingsTable()) {
-        if (s_Info->group == p_Group)
+        if (fr::DisplayGroup(fr::BuiltEdition(), *s_Info) == p_Group)
             s_Rows.push_back(s_Info);
     }
 
@@ -441,9 +441,9 @@ void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr
                 s_Locked = fr::SettingBoolOr(*s_By, FrameValue(*s_By));
         }
 
-        // Indented under its switch when the switch is in this group.
+        // Indented under its switch when the switch shows in this group.
         DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
-                s_Parent && s_Parent->group == p_Group, {}, s_Locked);
+                s_Parent && fr::DisplayGroup(fr::BuiltEdition(), *s_Parent) == p_Group, {}, s_Locked);
     }
 }
 

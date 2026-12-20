@@ -219,6 +219,11 @@ private:
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
 
     void LoadConfig();
+    // The quality-of-life keys (pickup_notice, npc_item_labels*, suspect_look_marks, concealable_mace,
+    // legal_sniper_rifles, long_melee_briefcase, waive_death_penalty, arrange_meeting_fix, supplier_small_zone,
+    // safehouse_coin, fishing_script, probe_npc_item_labels_all) into m_Config, each feature configured. LoadConfig
+    // calls it before the randomizer's reads.
+    void LoadQolConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.
     fr::UpdateChannel LoadUpdateChannel();
@@ -267,14 +272,12 @@ private:
     void LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max);
     void LoadClientReqsConfig();
     void LoadWeaponRarityConfig();
-    // Game thread: the weapon pro.repo writes of a Freelancer scene (the
-    // holsterable mace, then the rarities of p_RaritySeed) or their restore elsewhere.
-    void ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When);
-    void RestoreWeaponRepo(const char* p_When);
+    // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace on), or its restore (off). Every
+    // weapon pro.repo write runs the mace first, then the rarities (m_WeaponRarity); every restore elsewhere and the
+    // destructor's do the same (m_Mace.Restore, then m_WeaponRarity.Restore).
+    void ApplyMace(const char* p_When);
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
-    void LoadSafehouseCoinConfig();
-    void LoadFishingConfig();
     void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard(_chance)
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
@@ -391,9 +394,11 @@ private:
         std::string error;                                            // InstallFailed: what to tell the player
         bool dllMissing = false; // InstallFailed: the DLL couldn't be put back, so error says how to; no retry
     };
-    // Init (enabled or not): the versions, the last update's leftovers, and the start-up check.
+    // Init (enabled or not): the versions, the last update's leftovers and [updates] last_version.
     // p_ExistingInstall: the ini had the mod's settings before this start.
     void InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate, fr::UpdateChannel p_Channel);
+    // After InitUpdates: the start-up check when check_for_updates is on, else the "not checking" line.
+    void BeginUpdateChecks();
     // The destructor, first: stops the check or download and waits for it.
     void StopUpdates();
     // Runs the check (p_Install false) or the install on m_UpdateThread, unless one is running; false when one is.

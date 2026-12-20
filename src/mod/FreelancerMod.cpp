@@ -464,6 +464,7 @@ void FreelancerMod::Init() {
             // Contained: an updater failure must not skip the Settings tab below.
             Contained("updates", "the start-up", [&] {
                 InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+                BeginUpdateChecks();
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -476,6 +477,7 @@ void FreelancerMod::Init() {
         // Contained: an updater failure must not skip the detours below.
         Contained("updates", "the start-up", [&] {
             InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+            BeginUpdateChecks();
         });
         // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
         // load is watched, so with Full map variants off no exception handler is added.
@@ -568,6 +570,8 @@ void FreelancerMod::LoadConfig() {
     m_Config.checkForUpdates = LoadBool("check_for_updates", true);
     m_Config.autoUpdate = LoadBool("auto_update", false);
     m_Config.updateChannel = LoadUpdateChannel();
+    // Before the randomizer's reads: some of its config lines print these values.
+    LoadQolConfig();
     m_RandomizerConfig.dials = LoadBool("dials", true);
     m_RandomizerConfig.guardWeapons = LoadBool("guard_weapons", true);
     m_RandomizerConfig.variants = LoadBool("variants", true);
@@ -711,10 +715,8 @@ void FreelancerMod::LoadConfig() {
     m_RandomizerConfig.supplierSteer = LoadBool("supplier_steer", true);
     m_RandomizerConfig.supplierSteerGear = LoadBool("supplier_steer_gear", true);
     m_RandomizerConfig.supplierForcePick = LoadBool("supplier_force_pick", true);
-    m_Config.supplierSmallZone = LoadBool("supplier_small_zone", true);
     m_StockSteer.Configure(m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear,
                            m_RandomizerConfig.supplierForcePick);
-    m_SupplierSites.Configure(m_Config.supplierSmallZone);
     // The steering, the force pick and the zone work from the supplier walk: any of them runs it in missions.
     m_SupplierWalk.SetSteer(&m_StockSteer);
     Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
@@ -753,8 +755,6 @@ void FreelancerMod::LoadConfig() {
     LoadClientReqsConfig();
     LoadWeaponRarityConfig();
     LoadRandomLoadoutConfig();
-    LoadSafehouseCoinConfig();
-    LoadFishingConfig();
     LoadInvestigationsConfig();
     LoadPrestigeShuffleConfig();
     LoadPayoutConfig();
@@ -869,6 +869,61 @@ void FreelancerMod::LoadConfig() {
         "probe_hero_spawn {}",
         s_LogsOff, m_RandomizerConfig.probeRoles, m_RandomizerConfig.probeEffectiveValues,
         m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn);
+}
+
+// The quality-of-life settings: each one into m_Config and its feature configured.
+void FreelancerMod::LoadQolConfig() {
+    m_Config.pickupNotice = LoadBool("pickup_notice", true);
+    m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);
+    m_PickupNotice.Configure(m_Config.pickupNotice);
+    m_Config.npcItemLabels = LoadBool("npc_item_labels", true);
+    m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", false);
+    const double s_LabelRange = LoadDouble("npc_item_labels_range", fr::kNpcLabelRangeDefault);
+    m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
+
+    if (m_Config.npcItemLabelsRange != s_LabelRange)
+        Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
+            m_Config.npcItemLabelsRange);
+
+    // Testing tools: "Label every item NPCs carry" labels owned and carried items and every key too, and shows the
+    // labels even with npc_item_labels off.
+    m_Config.probeNpcItemLabelsAll = LoadBool("probe_npc_item_labels_all", false);
+    const bool s_LabelsOn = m_Config.npcItemLabels || m_Config.probeNpcItemLabelsAll;
+    m_Ownership.ConfigureNpcLabels(s_LabelsOn);
+    m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
+                          m_Config.probeNpcItemLabelsAll);
+    m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
+    m_SuspectMarks.Configure(m_Config.suspectLookMarks);
+
+    // concealable_mace: ApplyMace reads it at each weapon pro.repo write.
+    m_Config.concealableMace = LoadBool("concealable_mace", true);
+
+    m_Config.legalSniperRifles = LoadBool("legal_sniper_rifles", true);
+    m_LegalSniper.Configure(m_Config.legalSniperRifles);
+    Log("config: legal_sniper_rifles {}", m_Config.legalSniperRifles);
+
+    m_Config.longMeleeBriefcase = LoadBool("long_melee_briefcase", true);
+    m_MeleeBriefcase.Configure(m_Config.longMeleeBriefcase);
+    Log("config: long_melee_briefcase {}", m_Config.longMeleeBriefcase);
+
+    m_Config.waiveDeathPenalty = LoadBool("waive_death_penalty", true);
+    m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
+    Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
+
+    m_Config.arrangeMeetingFix = LoadBool("arrange_meeting_fix", true);
+    m_Meeting.Configure(m_Config.arrangeMeetingFix);
+    m_Config.supplierSmallZone = LoadBool("supplier_small_zone", true);
+    m_SupplierSites.Configure(m_Config.supplierSmallZone);
+
+    // safehouse_coin (the bird's nest coin always spawns).
+    m_Config.safehouseCoin = LoadBool("safehouse_coin", true);
+    m_Coin.Configure(m_Config.safehouseCoin);
+    Log("config: safehouse_coin {}", m_Config.safehouseCoin);
+
+    // fishing_script (each safehouse visit's first three catches: fish, fishing line, pirate saber).
+    m_Config.fishingScript = LoadBool("fishing_script", true);
+    m_Fishing.Configure(m_Config.fishingScript);
+    Log("config: fishing_script {}", m_Config.fishingScript);
 }
 
 void FreelancerMod::ReloadConfigIfChanged(const char* p_When) {
@@ -1111,37 +1166,21 @@ void FreelancerMod::LoadWeaponRarityConfig() {
     m_RandomizerConfig.weaponRarityKeepMin = s_Keep.min;
     m_RandomizerConfig.weaponRarityKeepMax = s_Keep.max;
     m_RandomizerConfig.weaponRarityCapacity = LoadBool("weapon_rarity_capacity", true);
-    m_Config.concealableMace = LoadBool("concealable_mace", true);
     m_WeaponRarity.Configure(m_RandomizerConfig.weaponRarity, s_Keep, m_RandomizerConfig.weaponRarityCapacity);
     Log("config: weapon_rarity {}, weapon_rarity_keep_min {}, weapon_rarity_keep_max {}, weapon_rarity_capacity {}, "
         "concealable_mace {}",
         m_RandomizerConfig.weaponRarity, fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max),
         m_RandomizerConfig.weaponRarityCapacity, m_Config.concealableMace);
-
-    m_Config.legalSniperRifles = LoadBool("legal_sniper_rifles", true);
-    m_LegalSniper.Configure(m_Config.legalSniperRifles);
-    Log("config: legal_sniper_rifles {}", m_Config.legalSniperRifles);
-
-    m_Config.longMeleeBriefcase = LoadBool("long_melee_briefcase", true);
-    m_MeleeBriefcase.Configure(m_Config.longMeleeBriefcase);
-    Log("config: long_melee_briefcase {}", m_Config.longMeleeBriefcase);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) is
 // written first, so the rarity shuffle and the random loadout plan that
 // follow read its ItemSize.
-void FreelancerMod::ApplyWeaponRepo(std::optional<int32_t> p_RaritySeed, const char* p_When) {
+void FreelancerMod::ApplyMace(const char* p_When) {
     if (m_Config.concealableMace)
         m_Mace.Apply(p_When);
     else
         m_Mace.Restore(p_When);
-
-    m_WeaponRarity.Apply(p_RaritySeed, p_When);
-}
-
-void FreelancerMod::RestoreWeaponRepo(const char* p_When) {
-    m_Mace.Restore(p_When);
-    m_WeaponRarity.Restore(p_When);
 }
 
 // random_loadout (the random loadout) and its settings.
@@ -1162,27 +1201,6 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
     m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
-    m_Config.pickupNotice = LoadBool("pickup_notice", true);
-    m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);
-    m_PickupNotice.Configure(m_Config.pickupNotice);
-    m_Config.npcItemLabels = LoadBool("npc_item_labels", true);
-    m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", false);
-    const double s_LabelRange = LoadDouble("npc_item_labels_range", fr::kNpcLabelRangeDefault);
-    m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
-
-    if (m_Config.npcItemLabelsRange != s_LabelRange)
-        Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
-            m_Config.npcItemLabelsRange);
-
-    // Testing tools: "Label every item NPCs carry" labels owned and carried items and every key too, and shows the
-    // labels even with npc_item_labels off.
-    m_Config.probeNpcItemLabelsAll = LoadBool("probe_npc_item_labels_all", false);
-    const bool s_LabelsOn = m_Config.npcItemLabels || m_Config.probeNpcItemLabelsAll;
-    m_Ownership.ConfigureNpcLabels(s_LabelsOn);
-    m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
-                          m_Config.probeNpcItemLabelsAll);
-    m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
-    m_SuspectMarks.Configure(m_Config.suspectLookMarks);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
@@ -1201,21 +1219,6 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
     Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}, grant_fish {}",
         m_RandomizerConfig.grantMakeshiftExplosive, m_RandomizerConfig.grantLethalPoison, m_RandomizerConfig.grantCoin,
         m_RandomizerConfig.grantFish);
-}
-
-// safehouse_coin (the bird's nest coin always spawns).
-void FreelancerMod::LoadSafehouseCoinConfig() {
-    m_Config.safehouseCoin = LoadBool("safehouse_coin", true);
-    m_Coin.Configure(m_Config.safehouseCoin);
-    Log("config: safehouse_coin {}", m_Config.safehouseCoin);
-}
-
-// fishing_script (each safehouse visit's first three catches: fish, fishing
-// line, pirate saber).
-void FreelancerMod::LoadFishingConfig() {
-    m_Config.fishingScript = LoadBool("fishing_script", true);
-    m_Fishing.Configure(m_Config.fishingScript);
-    Log("config: fishing_script {}", m_Config.fishingScript);
 }
 
 // footsteps_investigate (a heard footstep may draw a real investigation, with
@@ -1333,8 +1336,6 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
             s_ShowdownExclude.ToStringView());
 
     m_RandomizerConfig.showdownPrestigeExclude = s_ShowdownIds;
-    m_Config.arrangeMeetingFix = LoadBool("arrange_meeting_fix", true);
-    m_Meeting.Configure(m_Config.arrangeMeetingFix);
     std::optional<fr::PrestigePickState> s_State;
 
     if (HasSetting(kCampaign, "prestige_shuffle")) {
@@ -1464,10 +1465,6 @@ void FreelancerMod::LoadPayoutConfig() {
             s_Loaded.jackpotBonus, s_Safe.sigma, s_Safe.min, s_Safe.max, s_Safe.lean,
             fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus);
     }
-
-    m_Config.waiveDeathPenalty = LoadBool("waive_death_penalty", true);
-    m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
-    Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
 
     const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_RandomizerConfig.payouts);
 
@@ -1772,8 +1769,10 @@ bool FreelancerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
         // In the safehouse the gear wall reads pro.repo, so the new rarities
         // show at once.
-        if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
-            ApplyWeaponRepo(m_Rarity.seed, "campaign picked");
+        if (fr::IsFreelancerScene(m_Type) && !m_IsMission) {
+            ApplyMace("campaign picked");
+            m_WeaponRarity.Apply(m_Rarity.seed, "campaign picked");
+        }
     }
 
     const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
@@ -1896,7 +1895,8 @@ bool FreelancerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const ch
 
     // The safehouse shows both at once, before the player packs.
     if (fr::IsFreelancerScene(m_Type) && !m_IsMission) {
-        ApplyWeaponRepo(m_Rarity.seed, "campaign continued");
+        ApplyMace("campaign continued");
+        m_WeaponRarity.Apply(m_Rarity.seed, "campaign continued");
         m_Merces.OnCampaignGenerated(fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, s_Seed}).seed,
                                      true, "started campaign continued");
     }
@@ -2288,10 +2288,15 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         // in the item ledger.
         m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
 
-        if (fr::IsFreelancerScene(m_Type))
-            ApplyWeaponRepo(m_SceneRaritySeed, "LoadScene");
-        else
-            RestoreWeaponRepo("LoadScene (not a Freelancer scene)");
+        // The mace first, then the rarities (ApplyMace).
+        if (fr::IsFreelancerScene(m_Type)) {
+            ApplyMace("LoadScene");
+            m_WeaponRarity.Apply(m_SceneRaritySeed, "LoadScene");
+        }
+        else {
+            m_Mace.Restore("LoadScene (not a Freelancer scene)");
+            m_WeaponRarity.Restore("LoadScene (not a Freelancer scene)");
+        }
 
         m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
 
@@ -2392,10 +2397,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             // As at LoadScene: before the loadout.
             m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
 
-            if (fr::IsFreelancerScene(m_Type))
-                ApplyWeaponRepo(m_SceneRaritySeed, "restart (eLoading_AssetsLoaded)");
-            else
-                RestoreWeaponRepo("restart (not a Freelancer scene)");
+            if (fr::IsFreelancerScene(m_Type)) {
+                ApplyMace("restart (eLoading_AssetsLoaded)");
+                m_WeaponRarity.Apply(m_SceneRaritySeed, "restart (eLoading_AssetsLoaded)");
+            }
+            else {
+                m_Mace.Restore("restart (not a Freelancer scene)");
+                m_WeaponRarity.Restore("restart (not a Freelancer scene)");
+            }
 
             m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
             m_Variants.OnRestart(th->m_SceneInitParameters, m_Scene, m_IsMission);
