@@ -76,11 +76,23 @@ TEST_CASE("case models: the list text keeps the ids that name a model and report
     CHECK(fr::ParseCaseModelIds("0, -1, 28", none).empty());
     CHECK(none.size() == 3);
 
-    // The default checks every model.
-    std::vector<std::string> defaultBad;
-    CHECK(fr::ParseCaseModelIds(fr::kDefaultCaseModelList, defaultBad) == fr::AllCaseModelIds());
-    CHECK(defaultBad.empty());
     CHECK(fr::AllCaseModelIds().size() == fr::CaseModels().size());
+}
+
+TEST_CASE("case models: every entry the exclude list does not name is on") {
+    // Nothing excluded (the default): every entry, so one added in a later version starts on.
+    CHECK(fr::CaseModelIdsOn({}) == fr::AllCaseModelIds());
+
+    const std::set<int32_t> on = fr::CaseModelIdsOn({3, 14, 99});
+    CHECK(on.size() == fr::CaseModels().size() - 2);
+    CHECK_FALSE(on.contains(3));
+    CHECK_FALSE(on.contains(14));
+    CHECK(on.contains(1));
+    CHECK_FALSE(on.contains(99));
+
+    // Everything excluded: none on, and no pick.
+    CHECK(fr::CaseModelIdsOn(fr::AllCaseModelIds()).empty());
+    CHECK(fr::ChooseCaseModel(1.0, fr::CaseModelIdsOn(fr::AllCaseModelIds()), 1, "scene", 0).model == nullptr);
 }
 
 TEST_CASE("case models: chance 0 never picks; chance 1 always does") {
@@ -109,7 +121,7 @@ TEST_CASE("case models: about the chance's share of missions get a model") {
     CHECK(seen.size() == fr::CaseModels().size() + 1);
 }
 
-TEST_CASE("case models: only the checked models come up, each about as often") {
+TEST_CASE("case models: only the enabled models come up, each about as often") {
     constexpr int kCount = 4000;
     const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {3, 14}, kCount);
     REQUIRE(seen.size() == 2);
@@ -117,7 +129,7 @@ TEST_CASE("case models: only the checked models come up, each about as often") {
     REQUIRE(seen.contains(ModelInfo(14)));
     CHECK(std::abs(seen.at(ModelInfo(3)) / static_cast<double>(kCount) - 0.5) < 0.03);
 
-    // One checked: always that one.
+    // One enabled: always that one.
     const std::map<const fr::DeliveryCaseInfo*, int> one = Tally(1.0, {22}, 200);
     CHECK(one.size() == 1);
     CHECK(one.contains(ModelInfo(22)));
@@ -181,13 +193,12 @@ int32_t IdOf(fr::DeliveryCase kind) {
 TEST_CASE("case models: the bouquet and the leather bag are on the list") {
     const int32_t bouquet = IdOf(fr::DeliveryCase::Bouquet);
     const int32_t bag = IdOf(fr::DeliveryCase::LeatherBag);
-    // Checked by default, like every briefcase model.
-    std::vector<std::string> bad;
-    const std::set<int32_t> defaults = fr::ParseCaseModelIds(fr::kDefaultCaseModelList, bad);
+    // On by default (nothing excluded), like every briefcase model.
+    const std::set<int32_t> defaults = fr::CaseModelIdsOn({});
     CHECK(defaults.contains(bouquet));
     CHECK(defaults.contains(bag));
 
-    // With only them checked, a hit is one of the two, about as often each.
+    // With only them enabled, a hit is one of the two, about as often each.
     constexpr int kCount = 4000;
     const std::map<const fr::DeliveryCaseInfo*, int> seen = Tally(1.0, {bouquet, bag}, kCount);
     REQUIRE(seen.size() == 2);
@@ -238,13 +249,13 @@ TEST_CASE("case models: a bouquet or bag keeps an item that fits and gives way f
         CHECK(fr::FitCaseModel(pick, enabled, nullptr, 1234, "scene", step).model == fit.model);
     }
 
-    // About half the picks were the bouquet or the bag; their stand-ins are the two checked models, about evenly.
+    // About half the picks were the bouquet or the bag; their stand-ins are the two enabled models, about evenly.
     CHECK(std::abs(smallKept / 4000.0 - 0.5) < 0.03);
     REQUIRE(refits.size() == 2);
     CHECK(std::abs(refits.at(ModelInfo(3)) / static_cast<double>(smallKept) - 0.5) < 0.04);
 }
 
-TEST_CASE("case models: with no briefcase model checked, an item that does not fit gets the ICA Briefcase") {
+TEST_CASE("case models: with no briefcase model enabled, an item that does not fit gets the ICA Briefcase") {
     const int32_t bouquet = IdOf(fr::DeliveryCase::Bouquet);
     const int32_t bag = IdOf(fr::DeliveryCase::LeatherBag);
     const fr::LoadoutItem mallet = Item("Croquet Mallet", "melee");

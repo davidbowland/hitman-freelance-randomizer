@@ -1,16 +1,17 @@
 #pragma once
 
-// random_loadout_briefcase_chance and random_loadout_briefcase_models: what a
+// random_loadout_briefcase_chance and random_loadout_briefcase_exclude: what a
 // Freelancer mission's briefcase may come as. 25 other briefcase models (all
 // pro.repo eSuitcase items built on prop_container_suitcase_base with the ICA
 // Briefcase's item slot, inventoryvault_container_2medium), the Flower Bouquet
 // and the Leather Bag (DeliveryCase.h), their templates in chunk0, so their
 // resources can be requested by Runtime id in any scene.
 //
-// Each mission rolls once (ChooseCaseModel); on a hit, one of the checked
-// entries is the player's own packed briefcase and the random loadout's own
-// briefcase delivery. A bouquet or bag holds only an item that fits one
-// (FitCaseModel): for another item, a checked briefcase model is picked instead.
+// Each mission rolls once (ChooseCaseModel); on a hit, one of the entries that
+// are on (not excluded) is the player's own packed briefcase and the random
+// loadout's own briefcase delivery. A bouquet or bag holds only an item that
+// fits one (FitCaseModel): for another item, a briefcase model that is on is
+// picked instead.
 
 #include "DeliveryCase.h"
 
@@ -24,7 +25,7 @@
 namespace fr {
 
 struct CaseModel {
-    // random_loadout_briefcase_models' id: 1..27, stable (the table is append-only, so a saved ini keeps its meaning).
+    // random_loadout_briefcase_exclude's id: 1..27, stable (the table is append-only, so a saved ini keeps its meaning).
     int32_t settingId = 0;
     // info.name: the in-game name (the menu's label and the log's); info.kind: a briefcase model, the bouquet or the
     // bag.
@@ -37,14 +38,14 @@ std::span<const CaseModel> CaseModels();
 // The entry with this setting id, or null.
 const CaseModel* FindCaseModelBySettingId(int32_t id);
 
-// Every setting id: random_loadout_briefcase_models' default (all checked).
+// Every setting id.
 std::set<int32_t> AllCaseModelIds();
 
-// The same ids as ini text (a literal: SettingInfo::def is a string_view in a static table).
-inline constexpr std::string_view kDefaultCaseModelList =
-    "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27";
+// The setting ids of the entries that are on: every one not in excluded (random_loadout_briefcase_exclude). An id
+// the list does not name is on, so an entry added in a later version starts on.
+std::set<int32_t> CaseModelIdsOn(const std::set<int32_t>& excluded);
 
-// Parses random_loadout_briefcase_models (fr::ParseClientReqIds): the ids that
+// Parses random_loadout_briefcase_exclude (fr::ParseClientReqIds): the ids that
 // name an entry; every other entry (not a positive number, or an id no entry
 // has) is added to bad.
 std::set<int32_t> ParseCaseModelIds(std::string_view text, std::vector<std::string>& bad);

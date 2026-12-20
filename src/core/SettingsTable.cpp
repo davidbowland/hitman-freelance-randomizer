@@ -150,15 +150,16 @@ const std::array kTable = {
     // Not locked by Holsterable items only: the briefcase you pack yourself still gets its case.
     SettingInfo {"random_loadout_briefcase_chance", G::Briefcases, "Random briefcase chance",
         "The percent chance that your briefcase comes as something else each mission: another briefcase model, a "
-        "flower bouquet or a leather bag, picked with the same odds from the ones checked under Random briefcases. "
+        "flower bouquet or a leather bag, picked with the same odds from the ones not checked under Never pick. "
         "Used for the briefcase you pack yourself and for the one the loadout brings. A bouquet or bag only holds an "
-        "item that fits one (never a melee item); for any other item, another checked briefcase is picked, or the "
-        "normal one when none is checked. A restart keeps the same pick.",
+        "item that fits one (never a melee item); for any other item, another briefcase not checked under Never pick "
+        "is picked, or the normal one when every briefcase is checked. A restart keeps the same pick.",
         T::Int, "0", 0, 100, 5, false, {}, "random_loadout", {}, "%", FR_PCT(c.randomLoadoutBriefcaseChance)},
-    SettingInfo {"random_loadout_briefcase_models", G::Briefcases, "Random briefcases",
-        "Check what Random briefcase chance may pick, each with the same odds. At least one stays checked.",
-        T::List, kDefaultCaseModelList, 0, 0, 0, false, {}, "random_loadout", {}, {},
-        +[](const Config& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseModels); }},
+    SettingInfo {"random_loadout_briefcase_exclude", G::Briefcases, "Never pick",
+        "Check what Random briefcase chance must never pick. It picks from the rest with the same odds. At least one "
+        "must stay unchecked.",
+        T::List, "", 0, 0, 0, false, {}, "random_loadout", {}, {},
+        +[](const Config& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseExclude); }},
     SettingInfo {"long_melee_briefcase", G::Briefcases, "Long melee weapons fit in a briefcase",
         "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
         "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
@@ -1533,7 +1534,7 @@ std::vector<SettingListOption> SettingListOptions(const SettingInfo& info) {
         for (size_t i = 0; i < dials.size(); ++i)
             out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
     }
-    else if (info.key == "random_loadout_briefcase_models") {
+    else if (info.key == "random_loadout_briefcase_exclude") {
         for (const CaseModel& model : CaseModels())
             out.push_back({model.settingId, std::string(model.info.name)});
     }
@@ -1574,7 +1575,7 @@ std::set<int32_t> SettingListIds(const SettingInfo& info, std::string_view text)
         return ids;
     }
 
-    if (info.key == "random_loadout_briefcase_models")
+    if (info.key == "random_loadout_briefcase_exclude")
         return ParseCaseModelIds(text, bad);
 
     return ParseClientReqIds(text, bad);
@@ -1616,26 +1617,22 @@ bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& i
         return ShowdownPrestigeExcludeLeavesEnough(ids,
                                                    p_PrestigeExclude ? *p_PrestigeExclude : DefaultPrestigeExclude());
 
-    if (info.key == "random_loadout_briefcase_models")
-        return std::any_of(ids.begin(), ids.end(), [](int32_t id) { return FindCaseModelBySettingId(id) != nullptr; });
+    if (info.key == "random_loadout_briefcase_exclude")
+        return !CaseModelIdsOn(ids).empty();
 
     return true;
 }
 
-bool SettingListKeepsChecked(const SettingInfo& info) {
-    return info.key == "random_loadout_briefcase_models";
-}
-
 std::string_view SettingListLockedTip(const SettingInfo& info) {
-    if (SettingListKeepsChecked(info))
-        return "Check another first: at least one stays checked.";
+    if (info.key == "random_loadout_briefcase_exclude")
+        return "Uncheck another first: at least one stays unchecked.";
 
     return "Uncheck another first: the shuffle needs enough left to pick from.";
 }
 
 std::string_view SettingListLockedFooter(const SettingInfo& info) {
-    if (SettingListKeepsChecked(info))
-        return "The dimmed one stays checked: at least one must be.";
+    if (info.key == "random_loadout_briefcase_exclude")
+        return "The dimmed one stays unchecked: at least one must be.";
 
     return "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
 }

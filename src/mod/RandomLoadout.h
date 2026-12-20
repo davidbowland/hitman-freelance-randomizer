@@ -206,7 +206,8 @@ public:
     using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;
     void SetNpcKeySightings(KeySightings p_Sightings) { m_KeySightings = std::move(p_Sightings); }
 
-    // random_loadout_briefcase_chance (a fraction) and random_loadout_briefcase_models (setting ids): what each
+    // random_loadout_briefcase_chance (a fraction) and the setting ids not in random_loadout_briefcase_exclude
+    // (fr::CaseModelIdsOn): what each
     // Freelancer mission's briefcase comes as (fr::ChooseCaseModel: a briefcase model, the bouquet or the bag), from
     // the next scene load. It is picked at the scene load (after the departure freeze) and fitted to each briefcase's
     // item at eLoading_SceneStarted (fr::FitCaseModel: a bouquet or bag holds only an item that fits one), when each
@@ -628,7 +629,7 @@ private:
     // The "Briefcase" spawner's key for a bouquet, bag or briefcase model delivery. Its resource is requested in Plan
     // (eLoading_SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseSwapCase).
     DeliveryCaseSwap m_DeliveryCase;
-    // random_loadout_briefcase_chance and _models (ConfigureBriefcaseModels).
+    // random_loadout_briefcase_chance and the ids not in random_loadout_briefcase_exclude (ConfigureBriefcaseModels).
     double m_BriefcaseChance = 0;
     std::set<int32_t> m_BriefcaseModels;
     // This mission's pick (MissionCasePick: null, the ICA Briefcase), with the inputs it was drawn from, so the fit

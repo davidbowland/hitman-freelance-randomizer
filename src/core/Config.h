@@ -1,6 +1,5 @@
 #pragma once
 
-#include "CaseModels.h"
 #include "ClientReqs.h"
 #include "CrateGunMath.h"
 #include "CrateItems.h"
@@ -166,9 +165,9 @@ struct Config {
     // model, the bouquet or the bag, for the player's packed briefcase and the loadout's own briefcase delivery
     // (CaseModels.h, fr::ChooseCaseModel)
     double randomLoadoutBriefcaseChance = 0.0;
-    // random_loadout_briefcase_models: the setting ids of the entries it picks from, each with the same odds (all by
-    // default, fr::kDefaultCaseModelList)
-    std::set<int32_t> randomLoadoutBriefcaseModels = AllCaseModelIds();
+    // random_loadout_briefcase_exclude: the setting ids of the entries it never picks (none by default); it picks
+    // from the rest (fr::CaseModelIdsOn), each with the same odds
+    std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
     // pickup_notice (PickupNotice.h): "UNOWNED WEAPON" or "UNOWNED TOOL" over the item's name when 47 picks up an

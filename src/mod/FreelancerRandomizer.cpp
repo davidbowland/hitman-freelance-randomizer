@@ -1,7 +1,7 @@
 #include "FreelancerRandomizer.h"
 #include "EventText.h"
 
-#include "CaseModels.h" // random_loadout_briefcase_models
+#include "CaseModels.h" // random_loadout_briefcase_exclude
 #include "DialRows.h"
 #include "Dials.h"
 #include "EngineText.h"
@@ -1146,23 +1146,22 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     const double s_BriefcaseChance = std::clamp(LoadPercent("random_loadout_briefcase_chance", 0.0), 0.0, 1.0);
     m_Config.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
-    if (!HasSetting(kSettings, "random_loadout_briefcase_models"))
-        SetSetting(kSettings, "random_loadout_briefcase_models", std::string(fr::kDefaultCaseModelList));
-
-    const ZString s_BriefcaseList = GetSetting(kSettings, "random_loadout_briefcase_models", "");
+    const ZString s_BriefcaseExclude = GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
     std::vector<std::string> s_BadBriefcases;
-    m_Config.randomLoadoutBriefcaseModels = fr::ParseCaseModelIds(s_BriefcaseList.ToStringView(), s_BadBriefcases);
+    m_Config.randomLoadoutBriefcaseExclude = fr::ParseCaseModelIds(s_BriefcaseExclude.ToStringView(), s_BadBriefcases);
 
     for (const std::string& s_Entry : s_BadBriefcases)
-        Log("settings: random_loadout_briefcase_models entry \"{}\" names no briefcase, bouquet or bag; ignored",
+        Log("settings: random_loadout_briefcase_exclude entry \"{}\" names no briefcase, bouquet or bag; ignored",
             s_Entry);
 
-    if (m_Config.randomLoadoutBriefcaseModels.empty())
-        Log("settings: random_loadout_briefcase_models \"{}\": no briefcase checked; Random briefcase chance does "
-            "nothing",
-            s_BriefcaseList.ToStringView());
+    const std::set<int32_t> s_BriefcasesOn = fr::CaseModelIdsOn(m_Config.randomLoadoutBriefcaseExclude);
 
-    m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, m_Config.randomLoadoutBriefcaseModels);
+    if (s_BriefcasesOn.empty())
+        Log("settings: random_loadout_briefcase_exclude \"{}\": every briefcase excluded; Random briefcase chance "
+            "does nothing",
+            s_BriefcaseExclude.ToStringView());
+
+    m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, s_BriefcasesOn);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
@@ -1186,13 +1185,13 @@ void FreelancerRandomizer::LoadRandomLoadoutConfig() {
     m_SuspectMarks.Configure(m_Config.suspectLookMarks);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_briefcase_chance {}%, "
-        "random_loadout_briefcase_models \"{}\", random_loadout_lockpick_first {}, "
+        "random_loadout_briefcase_exclude \"{}\", random_loadout_lockpick_first {}, "
         "random_loadout_objective_items {}, "
         "pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
         m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
         std::lround(fr::FractionToPercent(s_BriefcaseChance)),
-        fr::FormatClientReqIds(m_Config.randomLoadoutBriefcaseModels), m_Config.randomLoadoutLockpickFirst,
+        fr::FormatClientReqIds(m_Config.randomLoadoutBriefcaseExclude), m_Config.randomLoadoutLockpickFirst,
         m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice, m_Config.npcItemLabels,
         m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll,
         m_Config.suspectLookMarks);

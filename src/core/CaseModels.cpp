@@ -15,8 +15,7 @@ namespace {
 constexpr DeliveryCase kBriefcaseKind = DeliveryCase::Briefcase;
 
 // Setting id, pro.repo id, Runtime (chunk0patch4) and in-game name. Append-only: a new entry takes the next id.
-// A comment above a row gives pro.repo's own name where it differs. A model added later starts unchecked for a player
-// whose ini already has random_loadout_briefcase_models (intended: the saved list is theirs).
+// A comment above a row gives pro.repo's own name where it differs.
 // clang-format off
 constexpr std::array<CaseModel, 27> kModels {{
     // Gold Briefcase
@@ -72,15 +71,15 @@ constexpr std::array<CaseModel, 27> kModels {{
 // clang-format on
 
 // The enabled entries in setting-id order; only the briefcase models when modelsOnly.
-std::vector<const CaseModel*> Checked(const std::set<int32_t>& enabled, bool modelsOnly) {
-    std::vector<const CaseModel*> checked;
+std::vector<const CaseModel*> Enabled(const std::set<int32_t>& enabled, bool modelsOnly) {
+    std::vector<const CaseModel*> on;
 
     for (const CaseModel& model : kModels) {
         if (enabled.contains(model.settingId) && (!modelsOnly || model.info.kind == DeliveryCase::Briefcase))
-            checked.push_back(&model);
+            on.push_back(&model);
     }
 
-    return checked;
+    return on;
 }
 
 } // namespace
@@ -103,6 +102,17 @@ std::set<int32_t> AllCaseModelIds() {
 
     for (const CaseModel& model : kModels)
         ids.insert(model.settingId);
+
+    return ids;
+}
+
+std::set<int32_t> CaseModelIdsOn(const std::set<int32_t>& excluded) {
+    std::set<int32_t> ids;
+
+    for (const CaseModel& model : kModels) {
+        if (!excluded.contains(model.settingId))
+            ids.insert(model.settingId);
+    }
 
     return ids;
 }
@@ -130,10 +140,10 @@ CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled,
     if (odds <= 0.0)
         return {nullptr, "briefcase chance 0"};
 
-    const std::vector<const CaseModel*> checked = Checked(enabled, false);
+    const std::vector<const CaseModel*> on = Enabled(enabled, false);
 
-    if (checked.empty())
-        return {nullptr, "no briefcase checked"};
+    if (on.empty())
+        return {nullptr, "every briefcase excluded"};
 
     const double roll = UniformFromHash(DialHash(seed, scene, "loadout_briefcase_model", startCount));
     char text[128];
@@ -143,10 +153,10 @@ CaseModelChoice ChooseCaseModel(double chance, const std::set<int32_t>& enabled,
         return {nullptr, text};
     }
 
-    const uint64_t pick = DialHash(seed, scene, "loadout_briefcase_model_pick", startCount) % checked.size();
-    std::snprintf(text, sizeof(text), "roll %.3f against the %.0f%% chance; one of %zu checked", roll, odds * 100.0,
-                  checked.size());
-    return {&checked[pick]->info, text};
+    const uint64_t pick = DialHash(seed, scene, "loadout_briefcase_model_pick", startCount) % on.size();
+    std::snprintf(text, sizeof(text), "roll %.3f against the %.0f%% chance; one of %zu not excluded", roll,
+                  odds * 100.0, on.size());
+    return {&on[pick]->info, text};
 }
 
 CaseModelChoice FitCaseModel(const CaseModelChoice& pick, const std::set<int32_t>& enabled, const LoadoutItem* item,
@@ -159,15 +169,16 @@ CaseModelChoice FitCaseModel(const CaseModelChoice& pick, const std::set<int32_t
     if (fit.fits)
         return {pick.model, pick.why + "; the item " + fit.why};
 
-    const std::vector<const CaseModel*> models = Checked(enabled, true);
+    const std::vector<const CaseModel*> models = Enabled(enabled, true);
     const std::string why =
         pick.why + "; the " + std::string(pick.model->name) + " does not hold the item (" + fit.why + ")";
 
     if (models.empty())
-        return {nullptr, why + " and no briefcase model is checked: the ICA Briefcase"};
+        return {nullptr, why + " and every briefcase model is excluded: the ICA Briefcase"};
 
     const uint64_t refit = DialHash(seed, scene, "loadout_briefcase_model_fit", startCount) % models.size();
-    return {&models[refit]->info, why + ", so one of " + std::to_string(models.size()) + " checked briefcase models"};
+    return {&models[refit]->info,
+            why + ", so one of " + std::to_string(models.size()) + " briefcase models not excluded"};
 }
 
 } // namespace fr

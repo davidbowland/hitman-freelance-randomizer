@@ -959,23 +959,16 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
         }
     }
 
-    const bool s_KeepsChecked = fr::SettingListKeepsChecked(p_Info);
-
     ImGui::Indent();
 
     for (const fr::SettingListOption& s_Option : fr::SettingListOptions(p_Info)) {
         bool s_On = s_Ids.contains(s_Option.id);
-        // Checking it would leave the shuffle too few to pick from: the box stays unchecked. In a list of what is
-        // picked from (fr::SettingListKeepsChecked), unchecking it would: the box stays checked. An exclude list never
-        // locks a checked box, so a hand-edited one that leaves too few can still be fixed by unchecking.
-        std::set<int32_t> s_Toggled = s_Ids;
-        if (s_On)
-            s_Toggled.erase(s_Option.id);
-        else
-            s_Toggled.insert(s_Option.id);
+        // Checking it would leave the shuffle too few to pick from: the box stays unchecked. A checked box is never
+        // locked, so a hand-edited list that leaves too few can still be fixed by unchecking.
+        std::set<int32_t> s_With = s_Ids;
+        s_With.insert(s_Option.id);
         const bool s_Locked =
-            s_On == s_KeepsChecked &&
-            !fr::SettingListLeavesEnough(p_Info, s_Toggled, s_PrestigeExclude ? &*s_PrestigeExclude : nullptr);
+            !s_On && !fr::SettingListLeavesEnough(p_Info, s_With, s_PrestigeExclude ? &*s_PrestigeExclude : nullptr);
         s_AnyLocked = s_AnyLocked || s_Locked;
 
         ImGui::PushID(s_Option.id);

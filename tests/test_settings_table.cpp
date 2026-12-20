@@ -651,20 +651,21 @@ TEST_CASE("settings table: the Briefcases group follows Loadout; its chance roun
     CHECK(gear[1] == fr::SettingGroup::Briefcases);
 
     REQUIRE(fr::FindSetting("random_loadout_briefcase_chance") != nullptr);
-    REQUIRE(fr::FindSetting("random_loadout_briefcase_models") != nullptr);
+    REQUIRE(fr::FindSetting("random_loadout_briefcase_exclude") != nullptr);
     const fr::SettingInfo& chance = *fr::FindSetting("random_loadout_briefcase_chance");
-    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_models");
+    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_exclude");
     CHECK(fr::NormalizeSettingNumber(chance, 37) == "35");
     CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
 
-    // Every entry is checked by default.
-    CHECK(fr::SettingListIds(models, models.def) == fr::AllCaseModelIds());
+    // Nothing is excluded by default: every entry is on.
+    CHECK(fr::SettingListIds(models, models.def).empty());
+    CHECK(fr::CaseModelIdsOn(fr::SettingListIds(models, models.def)) == fr::AllCaseModelIds());
     // Unknown ids drop out.
     CHECK(fr::SettingListIds(models, "3, 99, x") == std::set<int32_t> {3});
 }
 
-TEST_CASE("settings: the random briefcases checklist names each model and keeps one checked") {
-    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_models");
+TEST_CASE("settings: the random briefcase never-pick list names each model and keeps one unchecked") {
+    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_exclude");
     const std::vector<fr::SettingListOption> options = fr::SettingListOptions(models);
     CHECK(options.size() == fr::CaseModels().size());
     std::set<std::string> names;
@@ -678,26 +679,28 @@ TEST_CASE("settings: the random briefcases checklist names each model and keeps 
         // Each box round-trips through the ini text.
         CHECK(fr::SettingListIds(models, fr::SettingListToggle(models, "", option.id, true)) ==
               std::set<int32_t> {option.id});
-        // Any one model is enough.
-        CHECK(fr::SettingListLeavesEnough(models, {option.id}));
+        // Any one model left unchecked is enough.
+        std::set<int32_t> allBut = fr::AllCaseModelIds();
+        allBut.erase(option.id);
+        CHECK(fr::SettingListLeavesEnough(models, allBut));
     }
 
     CHECK(ids == fr::AllCaseModelIds());
 
-    CHECK_FALSE(fr::SettingListLeavesEnough(models, {}));
-    CHECK_FALSE(fr::SettingListLeavesEnough(models, {0, 28}));
+    // Excluding every entry leaves nothing; ids that name none don't count.
+    CHECK(fr::SettingListLeavesEnough(models, {}));
+    CHECK_FALSE(fr::SettingListLeavesEnough(models, ids));
+    std::set<int32_t> withUnknown = ids;
+    withUnknown.insert({0, 28});
+    CHECK_FALSE(fr::SettingListLeavesEnough(models, withUnknown));
     CHECK(fr::SettingListToggle(models, "3, 14", 14, false) == "3");
     CHECK(fr::SettingListToggle(models, "3", 14, true) == "3, 14");
 
-    // The last checked box is the locked one, with its own words.
-    CHECK(fr::SettingListKeepsChecked(models));
-
-    // The never-pick lists lock an unchecked box instead, with other words.
+    // Its locked box has its own words; the other lists keep theirs.
     for (const std::string_view key :
          {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
         CAPTURE(key);
         const fr::SettingInfo& info = *fr::FindSetting(key);
-        CHECK_FALSE(fr::SettingListKeepsChecked(info));
         CHECK(fr::SettingListLockedTip(info) != fr::SettingListLockedTip(models));
         CHECK(fr::SettingListLockedFooter(info) != fr::SettingListLockedFooter(models));
     }
@@ -884,7 +887,7 @@ TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") 
 
     // Every checklist the menu draws comes sorted.
     for (const std::string_view key : {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude",
-                                       "dials_off", "sensor_dials_off", "random_loadout_briefcase_models"}) {
+                                       "dials_off", "sensor_dials_off", "random_loadout_briefcase_exclude"}) {
         CAPTURE(key);
         const fr::SettingInfo* info = fr::FindSetting(key);
         REQUIRE(info != nullptr);

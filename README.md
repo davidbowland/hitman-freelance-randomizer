@@ -16,7 +16,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Gear wall items go back after the mission
   - Gear suits the objectives
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
-  - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you check
+  - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
 - Long melee weapons fit in a briefcase
 - Free lockpick, explosive, poison, coin, and fish
