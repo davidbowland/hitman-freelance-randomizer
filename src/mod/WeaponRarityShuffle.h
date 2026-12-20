@@ -18,7 +18,8 @@
 // unload.
 //
 // The holsterable mace (concealable_mace) is its own option, applied at the
-// same moments by FreelancerMod (MaceConceal), with or without this.
+// same moments by FreelancerMod (FreelancerMod::ApplyMace, MaceConceal), with
+// or without this: the mace first, then RandomizerParts' apply of this.
 
 #include "Guid.h"
 #include "Repository.h"

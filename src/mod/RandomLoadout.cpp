@@ -9,7 +9,6 @@
 #include "EntitlementStore.h"
 #include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
 #include "EntityWalk.h"
-#include "FreelancerMod.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
 #include "LogTopics.h"
@@ -17,6 +16,7 @@
 #include "Merces.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "RandomizerParts.h"
 #include "Scene.h"
 #include "WeaponRarity.h"
 
@@ -965,8 +965,9 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership)
 }
 
 RandomLoadout::~RandomLoadout() {
-    // No thread still holds a copy of these: ~FreelancerMod runs after the SDK removed the mod's detours, and its body
-    // unregisters the frame update and joins its threads, before its members (this one) are destroyed.
+    // No thread still holds a copy of these: ~FreelancerMod removes RandomizerParts' detours first (the SDK removed
+    // the plugin's before it), and its body unregisters the frame update and joins its threads, before its members
+    // (RandomizerParts, which owns this one) are destroyed.
     m_Ownership.SetStateSections(nullptr, nullptr);
     m_Ownership.SetLedgerHook(nullptr);
     m_Ownership.SetExcluded(nullptr);
@@ -5424,12 +5425,12 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 // Every CreateItem in a mission, logged and passed on unchanged; the type the
 // game uses for 47's packed items is learned (m_PackedCreateType) for the
 // delivery's own calls.
-DEFINE_PLUGIN_DETOUR(FreelancerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
-                     ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
-                     ZRepositoryID& repId, const ZString& sOnlineInstanceId,
-                     const TArray<ZRepositoryID>& /*instanceModifiersToApply*/,
-                     ZCharacterSubcontrollerInventory::ECreateItemType createItemType) {
-    (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZCharacterSubcontrollerInventory::SCreateItem*,
+                           ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
+                           ZRepositoryID& repId, const ZString& sOnlineInstanceId,
+                           const TArray<ZRepositoryID>& /*instanceModifiersToApply*/,
+                           ZCharacterSubcontrollerInventory::ECreateItemType createItemType) {
+    (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
     m_Loadout.OnCreateItem(th, repId, sOnlineInstanceId, static_cast<int32_t>(createItemType));
     return HookResult<ZCharacterSubcontrollerInventory::SCreateItem*>(HookAction::Continue());
 }

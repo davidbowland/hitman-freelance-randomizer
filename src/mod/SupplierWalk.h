@@ -2,8 +2,8 @@
 
 // The supplier walk: what supplier_steer, supplier_steer_gear and
 // supplier_force_pick (StockSteer.h) steer. Freelancer missions only. It is
-// SupplierSites' extension (SupplierWalkExtension.h): that walk, and the supplier's
-// scene life, run there.
+// SupplierSites' extension (SupplierWalkExtension.h), registered by RandomizerParts: that
+// walk, and the supplier's scene life, run there.
 // - At eLoading_SceneStarted the walk of the loaded bricks hands over each
 //   entity; this keeps the option helpers (TBLU fr::kCrateOptionTblu) and the
 //   random selectors (fr::IsStockSelectorClass). With the steering off, the
@@ -55,7 +55,7 @@ public:
     void OnSupplierVisited() override;
     void OnSceneClear() override;
 
-    // Any thread, from the ZEntityManager_ActivateEntity detour: an entity
+    // Any thread, from RandomizerParts' ZEntityManager_ActivateEntity detour: an entity
     // activated under an option during play is that option's offer.
     bool OffersOn() const { return m_OffersOn.load(std::memory_order_relaxed); }
 

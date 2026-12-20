@@ -2,7 +2,7 @@
 // names a parameter the mode changes), checking the entities built from it at
 // scene start, and restoring pro.repo and (fallback) entity values.
 
-#include "FreelancerMod.h"
+#include "RandomizerParts.h"
 
 #include "DialRows.h"
 #include "Dials.h"
@@ -68,7 +68,7 @@ std::vector<uint64_t> LoadedBrickIds(const TArray<SBrickAllocationInfo>& p_Brick
 
 } // namespace
 
-void FreelancerMod::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
+void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
     LogTo(fr::LogTopic::AiDifficulty,
           "restoring values patched in {} ({}): {} entity values, {} pro.repo values, {} pro.repo toggles",
           m_PatchedScene, p_When, m_EntityPatches.Size(), m_RepoPatches.Size(), m_RepoToggles.Size());
@@ -78,7 +78,7 @@ void FreelancerMod::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks,
 
 // Writes back the originals of entities found again by a walk of the
 // remembered bricks (a stale pointer is never written through).
-void FreelancerMod::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
+void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
     if (m_EntityPatches.Empty())
         return;
 
@@ -141,7 +141,7 @@ void FreelancerMod::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_B
 
 // Writes back the originals in pro.repo. Kept for a retry when pro.repo is
 // not available or the pass faulted.
-void FreelancerMod::RestoreRepoPatches() {
+void RandomizerParts::RestoreRepoPatches() {
     if (m_RepoPatches.Empty())
         return;
 
@@ -256,7 +256,7 @@ void FreelancerMod::RestoreRepoPatches() {
 // resolves the seed (the live seed entity does not exist yet) and writes
 // pro.repo, which the globaldata difficulty entities are built from later in
 // this load. Nothing is written again at scene start.
-void FreelancerMod::EarlyApply(const char* p_When) {
+void RandomizerParts::EarlyApply(const char* p_When) {
     m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
     const fr::SeedResolution s_Seed = ResolveSceneSeed(std::nullopt, "not read (before the scene loads)");
@@ -299,7 +299,7 @@ void FreelancerMod::EarlyApply(const char* p_When) {
 // rolled from its original (no stacking); an entry already patched for a
 // different parameter is skipped. Returns false when pro.repo is unavailable
 // or its scan faulted before anything was written.
-bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
+bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
@@ -335,7 +335,7 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
     std::map<int32_t, Counts> s_Counts;
     std::map<int32_t, std::string> s_Footsteps; // per gait: what its entries got
     std::string s_AlwaysEmit;                   // EDP_AIAudioPerceptionAlwaysEmitFootstepSoundEvents' entries
-    m_PatchedScene = m_Scene;
+    m_PatchedScene = m_Mod.Scene();
 
     for (const RepoParamEntry& s_Entry : s_Entries) {
         const std::optional<int32_t> s_Param = ParameterOf(s_Entry);
@@ -357,7 +357,7 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
         }
 
         if (!s_Entry.hasValue || !WritableKind(s_Entry.kind)) {
-            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Scene, *s_Param, 1.0)) {
+            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, 1.0)) {
                 ++s_Counts[*s_Param].notFloat;
                 LogTo(fr::LogTopic::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
                       fr::FormatGuid(s_Entry.guid),
@@ -372,7 +372,7 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
         const double s_Current = s_Entry.value;
         const double s_Base = m_RepoPatches.BaseFor(s_Key, *s_Param, s_Current);
         const std::optional<double> s_Factor =
-            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Scene, *s_Param, s_Base);
+            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, s_Base);
 
         if (!s_Factor)
             continue;
@@ -463,10 +463,10 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
 // entries stay vanilla. Value and Toggle are recorded for the restore (the
 // original from memory when the entry still holds an earlier write).
 // p_Report collects per gait what its entries got, for LogFootsteps.
-void FreelancerMod::ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
-                                       std::map<int32_t, std::string>& p_Report) {
+void RandomizerParts::ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
+                                         std::map<int32_t, std::string>& p_Report) {
     const fr::FootstepDecision s_Step =
-        fr::DecideFootstep(p_Seed, m_Scene, p_Param, m_RandomizerConfig.footsteps, m_RandomizerConfig.off);
+        fr::DecideFootstep(p_Seed, m_Mod.Scene(), p_Param, m_RandomizerConfig.footsteps, m_RandomizerConfig.off);
 
     if (s_Step.skip != fr::FootstepSkip::None)
         return;
@@ -529,7 +529,7 @@ void FreelancerMod::ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_
 // already); both recorded for the restore. The Toggle is written only when the
 // Value was recorded: the restore finds a Toggle by its Value's record.
 // p_Report: before and after, per entry.
-void FreelancerMod::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::string& p_Report) {
+void RandomizerParts::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::string& p_Report) {
     const auto s_Add = [&](const std::string& p_Text) { p_Report += (p_Report.empty() ? "" : "; ") + p_Text; };
     const std::string s_Before =
         fmt::format("Value {}, Toggle {}", p_Entry.hasValue ? fmt::format("{:.9g}", p_Entry.value) : "none",
@@ -594,8 +594,8 @@ void FreelancerMod::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::str
 }
 
 // One line per gait: on (base, roll, the range written, each entry) or why off.
-void FreelancerMod::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report,
-                                 const std::string& p_AlwaysEmit) {
+void RandomizerParts::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report,
+                                   const std::string& p_AlwaysEmit) {
     const fr::FootstepConfig& s_Cfg = m_RandomizerConfig.footsteps;
     LogTo(fr::LogTopic::AiDifficulty,
           "footsteps: {} (footsteps = {}); roll sigma {} lean {} x{}..x{} (footsteps' own); vegetation footsteps are "
@@ -607,7 +607,7 @@ void FreelancerMod::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::st
 
     for (const fr::FootstepGait& s_Gait : fr::FootstepGaits()) {
         const fr::FootstepDecision s_Step =
-            fr::DecideFootstep(p_Seed, m_Scene, s_Gait.param, s_Cfg, m_RandomizerConfig.off);
+            fr::DecideFootstep(p_Seed, m_Mod.Scene(), s_Gait.param, s_Cfg, m_RandomizerConfig.off);
 
         if (s_Step.skip != fr::FootstepSkip::None) {
             LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): {}; vanilla (not heard)", s_Gait.key,
@@ -632,7 +632,7 @@ void FreelancerMod::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::st
 // built from pro.repo, so each entity of a changed parameter should hold its
 // linked entry's written value (m_RepositoryId). Logs the counts; nothing is
 // written.
-void FreelancerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
+void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
     constexpr size_t kMaxDetailLines = 60;
 
     size_t s_Changed = 0, s_Match = 0, s_Original = 0, s_Other = 0, s_NotPatched = 0, s_OtherParam = 0,
@@ -648,7 +648,7 @@ void FreelancerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
     };
 
     for (const auto& s_Param : p_Found) {
-        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Scene, *s_Param.param, 1.0))
+        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Mod.Scene(), *s_Param.param, 1.0))
             continue;
 
         ++s_Changed;

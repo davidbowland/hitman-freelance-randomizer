@@ -2,11 +2,11 @@
 
 #include "VariantPackage.h"
 
-#include "FreelancerMod.h"
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PatchPackage.h"
 #include "PatchPackageGlue.h"
+#include "RandomizerParts.h"
 #include "../core/Recipe.h"
 #include "../core/Scene.h" // fr::ToLower
 
@@ -992,9 +992,9 @@ void VariantPackage::Rearm(const fr::FullVariant& p_Variant) noexcept {
 // (added at Init only when a package was installed). Raises only the
 // partitions with an installed package; another mod's detour may raise its
 // own partition from the same hook, so the detours chain.
-DEFINE_PLUGIN_DETOUR(FreelancerMod, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
-                     IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
-                     IPackageManager::EPartitionType type, int32_t patchLevel) {
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
+                           IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
+                           IPackageManager::EPartitionType type, int32_t patchLevel) {
     if (!m_VariantPackage.Handles(index))
         return HookResult<void*>(HookAction::Continue());
 

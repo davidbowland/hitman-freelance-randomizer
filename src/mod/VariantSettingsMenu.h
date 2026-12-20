@@ -4,6 +4,8 @@
 // variant chances under a heading per map, each map's chances kept at 100 %
 // at most as one is edited, and the variants that can't come up this session
 // marked (unavailable), grayed out, and kept out of variant_force's list.
+// Owned by RandomizerParts, which hands it to the Settings tab
+// (EditionHooks::MenuExtension).
 
 #include "FullVariant.h"
 #include "SettingsMenu.h"
