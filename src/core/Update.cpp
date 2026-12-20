@@ -444,6 +444,28 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
     return s_Result;
 }
 
+InstallResult RetireDll(const std::filesystem::path& p_Dll) {
+    const std::filesystem::path s_Old = UpdateOldPath(p_Dll);
+    std::error_code s_Error;
+    InstallResult s_Result;
+
+    if (!std::filesystem::is_regular_file(p_Dll, s_Error)) {
+        s_Result.error = "couldn't find " + p_Dll.filename().string();
+        return s_Result;
+    }
+
+    // The rename replaces an older .old in one step, so a failure leaves it as it was (unlike deleting it first).
+    RenameWithRetry(p_Dll, s_Old, s_Error);
+
+    if (s_Error) {
+        s_Result.error = "couldn't rename " + p_Dll.filename().string() + " (" + s_Error.message() + ")";
+        return s_Result;
+    }
+
+    s_Result.ok = true;
+    return s_Result;
+}
+
 int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll) {
     int s_Removed = 0;
 
