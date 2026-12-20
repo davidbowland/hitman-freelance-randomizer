@@ -47,6 +47,7 @@
 #include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
 #include "Variants.h"
+#include "VariantSettingsMenu.h"
 #include "LegalSniperKits.h"
 #include "DeathPenalty.h"
 #include "MeetingWatch.h"
@@ -617,6 +618,7 @@ private:
 
     // Held around every SDK settings call, and across a whole reload.
     std::recursive_mutex m_SettingsMutex;
+    VariantSettingsMenu m_VariantMenu; // the Settings tab's map variant parts (m_SettingsMenu's extension)
     SettingsMenu m_SettingsMenu;
     bool m_MercesConfigured = false; // m_Merces.Configure ran once: a reload configures it again, even off
     bool m_HookedInputPin = false;   // EnsureDetours (game thread)

@@ -4,7 +4,6 @@
 #include "OverlayStyle.h"
 #include "TextFit.h"
 #include "TouchScroll.h"
-#include "Variants.h"
 #include "WrappedText.h"
 
 #include <IconsMaterialDesign.h>
@@ -13,7 +12,6 @@
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <optional>
 
@@ -75,56 +73,6 @@ std::string ValueLabel(const fr::SettingInfo& p_Info, std::string_view p_Text) {
     return std::string(p_Text);
 }
 
-// After a map variant's label when it never comes up in a showdown, with its legend at the top of the group
-// and under its last map.
-constexpr const char* kNotInShowdownsMark = " *";
-constexpr std::string_view kNotInShowdownsLegend = "* Not in showdowns";
-// A map variant that can't come up this session: the group's notes over the grayed-out rows, each row's
-// tooltip line, and its mark in the row and in variant_force's list.
-constexpr std::string_view kNotBuildableLegend =
-    "Variants marked (unavailable) don't work with your version of the game yet. A mod update will bring them back.";
-constexpr std::string_view kSwitchedOffLegend =
-    "Variants marked (unavailable) are off because Full map variants is off.";
-constexpr std::string_view kNotInstalledLegend =
-    "Variants marked (unavailable) couldn't be installed; the log says why.";
-constexpr std::string_view kNotBuildableTip = "Can't be built: the game files it needs have changed.";
-constexpr std::string_view kSwitchedOffTip = "Off because Full map variants is off.";
-constexpr std::string_view kNotInstalledTip =
-    "Can't be installed: another mod or a file error is in the way. See the log.";
-constexpr const char* kUnavailableMark = " (unavailable)";
-
-// A legend and a tooltip line per reason.
-std::string_view UnavailableLegend(fr::FullAvailability p_Why) {
-    switch (p_Why) {
-        case fr::FullAvailability::SwitchedOff: return kSwitchedOffLegend;
-        case fr::FullAvailability::NotInstalled: return kNotInstalledLegend;
-        default: return kNotBuildableLegend;
-    }
-}
-
-std::string_view UnavailableTip(fr::FullAvailability p_Why) {
-    switch (p_Why) {
-        case fr::FullAvailability::SwitchedOff: return kSwitchedOffTip;
-        case fr::FullAvailability::NotInstalled: return kNotInstalledTip;
-        default: return kNotBuildableTip;
-    }
-}
-
-// The map variant option a variant_chance_<option> setting sets, or null.
-const fr::VariantOption* ChanceOption(const fr::SettingInfo& p_Info) {
-    constexpr std::string_view s_Prefix = "variant_chance_";
-
-    if (p_Info.key.substr(0, s_Prefix.size()) != s_Prefix)
-        return nullptr;
-
-    return fr::FindVariantOption(p_Info.key.substr(s_Prefix.size()));
-}
-
-// A chance setting's text as a whole percent.
-int32_t ChancePercent(const fr::SettingInfo& p_Info, std::string_view p_Text) {
-    return static_cast<int32_t>(std::lround(fr::SettingNumberOr(p_Info, p_Text)));
-}
-
 // A tap on the last item: pressed and released on it without dragging (a
 // drag that starts on it scrolls the window, see TouchScroll). For items that
 // are not buttons, such as a row's label.
@@ -140,39 +88,6 @@ bool Tapped() {
            s_Press.y >= s_Min.y && s_Press.x <= s_Max.x && s_Press.y <= s_Max.y;
 }
 
-// What p_Option's map's chances add up to, in percent (p_ValueOf: a setting's text; p_Missing: options that
-// can't come up, never picked); 100 less this is the normal map's share. Over 100: the roll scales them down.
-int32_t PlaceChanceSum(const fr::VariantOption& p_Option,
-                       const std::function<std::string(const fr::SettingInfo&)>& p_ValueOf,
-                       const SettingsMenu::UnavailableOptions& p_Missing) {
-    int32_t s_Sum = 0;
-
-    for (const fr::VariantOption* s_Sibling : fr::VariantSiblings(p_Option)) {
-        if (p_Missing.contains(std::string(s_Sibling->name)))
-            continue;
-
-        if (const fr::SettingInfo* s_Chance = fr::FindSetting(fr::VariantChanceKey(*s_Sibling)))
-            s_Sum += std::clamp(ChancePercent(*s_Chance, p_ValueOf(*s_Chance)), int32_t {0}, int32_t {100});
-    }
-
-    return s_Sum;
-}
-
-// A variant chance's label under its map's heading: "Sapienza: The Icon" is "The Icon", "Colorado:
-// daylight" is "Daylight".
-std::string PlaceRowLabel(std::string_view p_Label, std::string_view p_Place) {
-    if (p_Place.empty() || p_Label.size() <= p_Place.size() + 2 || p_Label.substr(0, p_Place.size()) != p_Place ||
-        p_Label.substr(p_Place.size(), 2) != ": ")
-        return std::string(p_Label);
-
-    std::string s_Out(p_Label.substr(p_Place.size() + 2));
-
-    if (s_Out[0] >= 'a' && s_Out[0] <= 'z')
-        s_Out[0] = static_cast<char>(s_Out[0] - 'a' + 'A');
-
-    return s_Out;
-}
-
 // The rows of a group, in table order.
 std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
     std::vector<const fr::SettingInfo*> s_Rows;
@@ -185,11 +100,10 @@ std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
     return s_Rows;
 }
 
-std::function<std::string(const fr::SettingInfo&)> ValueOf(const std::map<std::string, std::string>& p_Values) {
-    return [&p_Values](const fr::SettingInfo& p_Info) {
-        const auto s_It = p_Values.find(std::string(p_Info.key));
-        return s_It != p_Values.end() ? s_It->second : std::string(p_Info.def);
-    };
+// A row's text in p_Values, or its default.
+std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr::SettingInfo& p_Info) {
+    const auto s_It = p_Values.find(std::string(p_Info.key));
+    return s_It != p_Values.end() ? s_It->second : std::string(p_Info.def);
 }
 
 // Why a row is disabled while its switch (p_Parent) is off; empty for no switch.
@@ -263,11 +177,6 @@ bool SettingsMenu::Guarded() const {
     return m_Guard.Blocked(ImGui::GetTime());
 }
 
-void SettingsMenu::SetUnavailable(UnavailableOptions p_Options) {
-    std::lock_guard s_Lock(m_Mutex);
-    m_Missing = std::move(p_Options);
-}
-
 void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
     std::lock_guard s_Lock(m_Mutex);
     m_Values = std::move(p_Values);
@@ -294,59 +203,33 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
 
     m_Changed.store(true);
 
-    if (p_Fit)
-        FitVariantChances(p_Info, p_Text);
+    if (p_Extend && m_Extension)
+        m_Extension->AfterCommit(*this, p_Info, p_Text);
 }
 
-void SettingsMenu::FitVariantChances(const fr::SettingInfo& p_Info, const std::string& p_Text) {
-    const fr::VariantOption* s_Edited = ChanceOption(p_Info);
+std::string SettingsMenu::FrameValue(const fr::SettingInfo& p_Info) const {
+    return ValueIn(m_FrameValues, p_Info);
+}
 
-    if (!s_Edited)
-        return;
+bool SettingsMenu::FramePending(const fr::SettingInfo& p_Info) const {
+    return m_FramePending.contains(std::string(p_Info.key));
+}
 
-    // The chances as the ini has them (0 for an option that can't come up); the edit then
-    // lowers the other options of its map (each written like any edit) so the map never adds
-    // up to more than 100 %. An option that can't come up is never written.
-    const auto s_Missing = [this](const fr::VariantOption& p_Option) {
-        return m_MissingNow.contains(std::string(p_Option.name));
-    };
-    fr::VariantChances s_Before {};
-    {
-        std::lock_guard s_Lock(m_Mutex);
-
-        for (const fr::VariantOption* s_Option : fr::AllVariantOptions()) {
-            if (s_Missing(*s_Option))
-                continue;
-
-            if (const fr::SettingInfo* s_Info = fr::FindSetting(fr::VariantChanceKey(*s_Option))) {
-                const auto s_It = m_Values.find(std::string(s_Info->key));
-                fr::SetChance(s_Before, *s_Option,
-                              ChancePercent(*s_Info, s_It != m_Values.end() ? s_It->second : s_Info->def));
-            }
-        }
-    }
-
-    const fr::VariantChances s_After = fr::FitVariantChances(s_Before, *s_Edited, ChancePercent(p_Info, p_Text));
-
-    for (const fr::VariantOption* s_Option : fr::VariantSiblings(*s_Edited)) {
-        if (s_Option == s_Edited || s_Missing(*s_Option) ||
-            fr::ChanceOf(s_After, *s_Option) == fr::ChanceOf(s_Before, *s_Option))
-            continue;
-
-        if (const fr::SettingInfo* s_Info = fr::FindSetting(fr::VariantChanceKey(*s_Option)))
-            Commit(*s_Info, fr::NormalizeSettingNumber(*s_Info, fr::ChanceOf(s_After, *s_Option)), false);
-    }
+std::map<std::string, std::string> SettingsMenu::Values() {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Values;
 }
 
 void SettingsMenu::Draw(bool p_Live) {
-    std::map<std::string, std::string> s_Values;
-    std::set<std::string> s_Pending;
     {
         std::lock_guard s_Lock(m_Mutex);
-        s_Values = m_Values;
-        s_Pending = m_Pending;
-        m_MissingNow = m_Missing;
+        m_FrameValues = m_Values;
+        m_FramePending = m_Pending;
     }
+
+    m_FrameLive = p_Live;
+    const std::map<std::string, std::string>& s_Values = m_FrameValues;
+    const std::set<std::string>& s_Pending = m_FramePending;
 
     // A drop-down open in the last frame and closed now (by a choice, or by a tap outside it, which
     // ImGui handles at the end of that frame): guard the rows before any is drawn, so the rest of
@@ -393,7 +276,7 @@ void SettingsMenu::Draw(bool p_Live) {
 
     // General (Mod enabled, then the update switches): at the top, never folded.
     for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), fr::SettingSection::General))
-        DrawGroup(s_Group, s_Values, s_Pending, p_Live, false);
+        DrawGroup(s_Group, false);
 
     // Every group starts closed, so each section is a short index of group headers.
     ImGui::Spacing();
@@ -418,7 +301,7 @@ void SettingsMenu::Draw(bool p_Live) {
     // window it starts on, see TouchScroll).
     for (const fr::SettingSection s_Section : fr::SettingSectionsFor(fr::BuiltEdition())) {
         if (s_Section != fr::SettingSection::General)
-            DrawSection(s_Section, s_Values, s_Pending, p_Live);
+            DrawSection(s_Section);
     }
 }
 
@@ -426,9 +309,7 @@ void SettingsMenu::OpenAll(bool p_Open) {
     m_Open.fill(p_Open);
 }
 
-void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std::string, std::string>& p_Values,
-                               const std::set<std::string>& p_Pending, bool p_Live) {
-    const auto s_ValueOf = ValueOf(p_Values);
+void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
     const std::vector<fr::SettingGroup> s_Groups = fr::SettingSectionGroups(fr::BuiltEdition(), p_Section);
     // The section's rows, and whether any differs from its default.
     std::vector<const fr::SettingInfo*> s_Rows;
@@ -437,7 +318,7 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std:
     for (const fr::SettingGroup s_Group : s_Groups) {
         for (const fr::SettingInfo* s_Info : GroupRows(s_Group)) {
             s_Rows.push_back(s_Info);
-            s_AnyChanged = s_AnyChanged || !fr::IsDefaultSetting(*s_Info, s_ValueOf(*s_Info));
+            s_AnyChanged = s_AnyChanged || !fr::IsDefaultSetting(*s_Info, FrameValue(*s_Info));
         }
     }
 
@@ -476,7 +357,7 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std:
             if (ImGui::Button(ICON_MD_RESTORE " Yes, reset") && Accept()) {
                 for (const fr::SettingInfo* s_Info : s_Rows) {
                     // Every default, as is: the default chances fit their maps.
-                    if (!fr::IsDefaultSetting(*s_Info, s_ValueOf(*s_Info)))
+                    if (!fr::IsDefaultSetting(*s_Info, FrameValue(*s_Info)))
                         Commit(*s_Info, std::string(s_Info->def), false);
                 }
 
@@ -496,15 +377,13 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std:
     // Each group under its own folding header (none for a section of one group under the section's own
     // name: its rows go right under the heading).
     for (const fr::SettingGroup s_Group : s_Groups)
-        DrawGroup(s_Group, p_Values, p_Pending, p_Live, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
+        DrawGroup(s_Group, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
 
     ImGui::PopID();
     ImGui::Spacing();
 }
 
-void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::string, std::string>& p_Values,
-                             const std::set<std::string>& p_Pending, bool p_Live, bool p_Heading) {
-    const auto s_ValueOf = ValueOf(p_Values);
+void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
     const std::vector<const fr::SettingInfo*> s_Rows = GroupRows(p_Group);
 
     if (s_Rows.empty())
@@ -536,16 +415,21 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
     if (const std::string_view s_Intro = fr::SettingGroupIntro(fr::BuiltEdition(), p_Group); !s_Intro.empty())
         WrappedTextAvail(s_Intro);
 
-    // The variant chances go under their maps' headings (DrawVariantPlaces), after the other rows.
-    for (const fr::SettingInfo* s_Info : s_Rows) {
-        if (ChanceOption(*s_Info))
-            continue;
+    // The extension may draw the group's rows itself (the Randomizer's variant chances under their maps).
+    if (!m_Extension || !m_Extension->DrawGroupRows(*this, p_Group, s_Rows))
+        DrawRows(p_Group, s_Rows);
 
+    ImGui::PopID();
+    ImGui::Spacing();
+}
+
+void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
+    for (const fr::SettingInfo* s_Info : p_Rows) {
         bool s_ParentOn = true;
         const fr::SettingInfo* s_Parent = s_Info->parent.empty() ? nullptr : fr::FindSetting(s_Info->parent);
 
         if (s_Parent)
-            s_ParentOn = fr::SettingBoolOr(*s_Parent, s_ValueOf(*s_Parent));
+            s_ParentOn = fr::SettingBoolOr(*s_Parent, FrameValue(*s_Parent));
 
         // Set by another switch of this group while that one and its own parent are on (Blend start chance under
         // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
@@ -554,108 +438,13 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
 
         if (s_ParentOn && !s_Info->lockedBy.empty()) {
             if (const fr::SettingInfo* s_By = fr::FindSetting(s_Info->lockedBy))
-                s_Locked = fr::SettingBoolOr(*s_By, s_ValueOf(*s_By));
+                s_Locked = fr::SettingBoolOr(*s_By, FrameValue(*s_By));
         }
 
         // Indented under its switch when the switch is in this group.
-        DrawRow(*s_Info, s_ValueOf(*s_Info), p_Pending.count(std::string(s_Info->key)) > 0, s_ParentOn, p_Live,
+        DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
                 s_Parent && s_Parent->group == p_Group, {}, s_Locked);
     }
-
-    if (p_Group == fr::SettingGroup::Variants)
-        DrawVariantPlaces(s_Rows, p_Values, p_Pending, p_Live);
-
-    ImGui::PopID();
-    ImGui::Spacing();
-}
-
-void SettingsMenu::DrawVariantPlaces(const std::vector<const fr::SettingInfo*>& p_Rows,
-                                     const std::map<std::string, std::string>& p_Values,
-                                     const std::set<std::string>& p_Pending, bool p_Live) {
-    const auto s_ValueOf = ValueOf(p_Values);
-
-    // The chance rows by map (the rows are A-Z by label, so a map's rows are together).
-    struct Place {
-        std::string_view name;
-        const fr::VariantOption* option;
-        std::vector<const fr::SettingInfo*> rows;
-    };
-    std::vector<Place> s_Places;
-
-    for (const fr::SettingInfo* s_Info : p_Rows) {
-        if (const fr::VariantOption* s_Option = ChanceOption(*s_Info)) {
-            const std::string_view s_Name = fr::VariantPlaceName(*s_Option);
-
-            if (s_Places.empty() || s_Places.back().name != s_Name)
-                s_Places.push_back({s_Name, s_Option, {}});
-
-            s_Places.back().rows.push_back(s_Info);
-        }
-    }
-
-    if (s_Places.empty())
-        return;
-
-    bool s_VariantsOn = true;
-
-    if (const fr::SettingInfo* s_Switch = fr::FindSetting("variants"))
-        s_VariantsOn = fr::SettingBoolOr(*s_Switch, s_ValueOf(*s_Switch));
-
-    ImGui::Spacing();
-    WrappedTextAvail(kNotInShowdownsLegend);
-
-    // Shown, not only in a tooltip: a disabled row's tooltip can't be reached with a controller.
-    for (const fr::FullAvailability s_Why :
-         {fr::FullAvailability::NotBuildable, fr::FullAvailability::NotInstalled, fr::FullAvailability::SwitchedOff}) {
-        if (std::any_of(m_MissingNow.begin(), m_MissingNow.end(),
-                        [&](const auto& p_Option) { return p_Option.second == s_Why; }))
-            WrappedTextAvail(UnavailableLegend(s_Why));
-    }
-
-    // Once for all the chance rows, not under each.
-    if (!s_VariantsOn)
-        WrappedTextDisabled(OnlyWithNote("variants"), ImGui::GetContentRegionAvail().x);
-
-    for (const Place& s_Place : s_Places) {
-        // Not folded: a heading with a divider, its sliders right under it. The heading says what is left
-        // for the normal map, or that the chances are over 100 %.
-        const int32_t s_Sum = PlaceChanceSum(*s_Place.option, s_ValueOf, m_MissingNow);
-        const std::string s_Share =
-            s_Sum <= 100 ? fmt::format("normal map {}%", 100 - s_Sum) : fmt::format("chances add up to {}%", s_Sum);
-        const std::string s_Label = fmt::format("{}: {}", s_Place.name, s_Share);
-
-        {
-            // Dimmed as its rows are while the switch is off.
-            const DisabledScope s_Off(!s_VariantsOn, false);
-
-            if (s_Sum > 100)
-                ImGui::PushStyleColor(ImGuiCol_Text, kPendingColor);
-
-            ImGui::Spacing();
-            // The style's own divider thickness (the SDK's ImGui has no SeparatorTextBorderSize var).
-            ImGui::SeparatorText(s_Label.c_str());
-
-            if (s_Sum > 100)
-                ImGui::PopStyleColor();
-        }
-
-        // Wrapped at the window's edge, never cut off.
-        if (s_Sum > 100) {
-            WrappedTextAvail(fmt::format("The chances add up to {}%, so each is scaled down to fit. Move a slider "
-                                         "to fix it.",
-                                         s_Sum),
-                             &kPendingColor);
-        }
-
-        for (const fr::SettingInfo* s_Info : s_Place.rows) {
-            DrawRow(*s_Info, s_ValueOf(*s_Info), p_Pending.count(std::string(s_Info->key)) > 0, s_VariantsOn, p_Live,
-                    false, PlaceRowLabel(fr::SettingLabel(fr::BuiltEdition(), *s_Info), s_Place.name));
-        }
-    }
-
-    // Again under the last map, where the marked rows end.
-    ImGui::Spacing();
-    WrappedTextAvail(kNotInShowdownsLegend);
 }
 
 void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::string_view p_Choice) {
@@ -670,10 +459,8 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     ImGui::Separator();
     WrappedText(fr::SettingHelp(fr::BuiltEdition(), p_Info), s_Width);
 
-    if (const fr::VariantOption* s_Option = ChanceOption(p_Info)) {
-        if (const auto s_It = m_MissingNow.find(std::string(s_Option->name)); s_It != m_MissingNow.end())
-            WrappedText(UnavailableTip(s_It->second), s_Width);
-    }
+    if (m_Extension)
+        m_Extension->Tooltip(p_Info);
 
     if (const std::string s_OnlyWith = OnlyWithNote(p_Info.parent); !s_OnlyWith.empty())
         WrappedText(s_OnlyWith, s_Width);
@@ -697,15 +484,14 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const bool s_Blocked = Guarded();
     const InputBlock s_Block(s_Blocked);
     const std::string s_Key(p_Info.key);
-    const fr::VariantOption* s_Chance = ChanceOption(p_Info);
-    // A variant that can't come up: marked, disabled, its slider and label grayed out as a locked checkbox is.
-    const bool s_Missing = s_Chance && m_MissingNow.contains(std::string(s_Chance->name));
+    // The extension's marks after the label, and whether it disables the row (a variant that can't come up:
+    // marked, disabled, its slider and label grayed out as a locked checkbox is).
+    const std::string_view s_Mark = m_Extension ? m_Extension->Mark(p_Info, {}) : std::string_view();
+    const bool s_Unusable = m_Extension && m_Extension->ChoiceDisabled(p_Info, {});
     const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltEdition(), p_Info) : p_Shown;
-    const std::string s_Label = fmt::format("{}{}{}", s_Shown,
-                                            s_Chance && !fr::OfferedInShowdowns(*s_Chance) ? kNotInShowdownsMark : "",
-                                            s_Missing ? kUnavailableMark : "");
+    const std::string s_Label = fmt::format("{}{}", s_Shown, s_Mark);
     // Its switch off, unavailable, or set by another switch (p_Locked): disabled as one.
-    const bool s_Disabled = !p_ParentOn || s_Missing || p_Locked;
+    const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked;
     ImGui::PushID(s_Key.c_str());
 
     if (p_Indent)
@@ -800,7 +586,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
                 s_Index < 0
                     ? fmt::format("{} (not a choice)", p_Value)
                     : fmt::format("{}{}", fr::SettingChoiceLabel(p_Info, s_Choices[s_Index]),
-                                  m_MissingNow.contains(std::string(s_Choices[s_Index])) ? kUnavailableMark : "");
+                                  m_Extension ? m_Extension->Mark(p_Info, s_Choices[s_Index]) : std::string_view());
             // Wide enough for the longest choice when the row has room (two thirds of it at
             // most, leaving the rest to the label); a choice that still does not fit is
             // shortened at a word, with "...", and shown whole in the tooltip.
@@ -824,10 +610,12 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
                 for (size_t i = 0; i < s_Choices.size(); ++i) {
                     const bool s_Selected = static_cast<int>(i) == s_Index;
-                    // variant_force: a variant that can't come up is listed, but can't be chosen.
-                    const bool s_Unavailable = m_MissingNow.contains(std::string(s_Choices[i]));
-                    const std::string s_Name = fmt::format("{}{}", fr::SettingChoiceLabel(p_Info, s_Choices[i]),
-                                                           s_Unavailable ? kUnavailableMark : "");
+                    // A choice the extension disables (a variant that can't come up, in variant_force's list) is
+                    // listed, but can't be chosen.
+                    const bool s_Unavailable = m_Extension && m_Extension->ChoiceDisabled(p_Info, s_Choices[i]);
+                    const std::string s_Name =
+                        fmt::format("{}{}", fr::SettingChoiceLabel(p_Info, s_Choices[i]),
+                                    m_Extension ? m_Extension->Mark(p_Info, s_Choices[i]) : std::string_view());
                     const ImGuiSelectableFlags s_Flags =
                         s_Unavailable ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None;
 

@@ -246,8 +246,8 @@ void StatusNone(const char* p_Text) {
 }
 
 // The map variant options that can't come up this session, and why (a full version of theirs can't be picked).
-SettingsMenu::UnavailableOptions UnavailableVariantOptions(const VariantPackage& p_Package) {
-    SettingsMenu::UnavailableOptions s_Out;
+VariantSettingsMenu::UnavailableOptions UnavailableVariantOptions(const VariantPackage& p_Package) {
+    VariantSettingsMenu::UnavailableOptions s_Out;
 
     for (const fr::VariantOption* s_Option : fr::AllVariantOptions()) {
         const fr::FullAvailability s_Why = fr::FullOptionAvailability(
@@ -433,6 +433,7 @@ FreelancerMod::~FreelancerMod() {
 void FreelancerMod::Init() {
     InitModLog("FreelancerRandomizer");
 
+    m_SettingsMenu.SetExtension(&m_VariantMenu);
     m_SettingsMenu.SetWriter(
         [this](const fr::SettingInfo& p_Info, const std::string& p_Text) { WriteMenuSetting(p_Info, p_Text); });
 
@@ -453,7 +454,7 @@ void FreelancerMod::Init() {
 
             if (!m_RandomizerConfig.fullMapVariants) {
                 m_VariantPackage.Install(kVersion, false);
-                m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
+                m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
             }
 
             Log("FreelancerRandomizer {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true "
@@ -487,7 +488,7 @@ void FreelancerMod::Init() {
         m_Variants.SetVariantPackage(&m_VariantPackage);
         m_Variants.SetRepository(&m_Repo);
         m_VariantPackage.Install(kVersion, m_RandomizerConfig.fullMapVariants);
-        m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
+        m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
 
         if (m_VariantPackage.Installed()) {
             Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->AddDetour(
