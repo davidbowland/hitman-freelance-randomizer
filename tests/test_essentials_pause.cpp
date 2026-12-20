@@ -82,6 +82,36 @@ TEST_CASE("essentials pause: a pause, then the Randomizer gone, resumes") {
     CHECK_FALSE(s_Plan.paused);
 }
 
+TEST_CASE("essentials pause: at a normal start the first LoadScene check comes before OnEngineInitialized's") {
+    // The main menu's LoadScene checks first: Essentials runs and starts its update check.
+    const fr::PeerCheckPlan s_First = fr::PlanPeerCheck(PeerCheck::FirstLoadScene, true, false, false, false);
+    REQUIRE(s_First.active);
+    REQUIRE(s_First.action == PeerAction::Start);
+
+    // OnEngineInitialized then, nothing changed: Essentials keeps running, nothing to redo.
+    const PeerCheck s_Engine = fr::EngineInitializedCheck(true);
+    const fr::PeerCheckPlan s_Same = fr::PlanPeerCheck(s_Engine, true, s_First.active, s_First.paused, false);
+    CHECK(s_Same.active);
+    CHECK_FALSE(s_Same.paused);
+    CHECK(s_Same.action == PeerAction::None);
+
+    // An active Randomizer found then: what Essentials patched since the first LoadScene is put back.
+    const fr::PeerCheckPlan s_Pause = fr::PlanPeerCheck(s_Engine, true, s_First.active, s_First.paused, true);
+    CHECK(s_Pause.paused);
+    CHECK_FALSE(s_Pause.active);
+    CHECK(s_Pause.action == PeerAction::Pause);
+
+    // The first LoadScene check failed (Essentials ran neither): it starts, forgetting what the skipped detours left.
+    CHECK(fr::PlanPeerCheck(s_Engine, true, false, false, false).action == PeerAction::Start);
+
+    // A mid-session load (no LoadScene first): the session's first check, as before.
+    const fr::PeerCheckPlan s_MidSession =
+        fr::PlanPeerCheck(fr::EngineInitializedCheck(false), true, false, false, true);
+    CHECK(s_MidSession.paused);
+    CHECK(s_MidSession.action == PeerAction::None);
+    CHECK(fr::PlanPeerCheck(fr::EngineInitializedCheck(false), false, false, false, false).startUpdates);
+}
+
 TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts the update check") {
     // Paused and disabled: no later check of the session starts the updates, and the text says so.
     for (const bool s_RandomizerActive : {true, false})

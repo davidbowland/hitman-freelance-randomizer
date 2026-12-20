@@ -329,7 +329,8 @@ private:
     // The update checks have started (the Randomizer's at Init; Essentials' deferred one, at most once): until then
     // turning check_for_updates on starts nothing. Any thread.
     std::atomic<bool> m_UpdateChecksBegun = false;
-    bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by
+    bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by (OnEngineInitialized's check then
+                                 // plans as a later one: fr::EngineInitializedCheck)
     bool m_PeerChecked = false;  // game thread: a CheckPeer succeeded (until then a failure leaves Essentials off)
     // Essentials: the Randomizer found is a release from before Essentials (no FrRandomizerActive export), so it
     // doesn't copy the settings yet (the paused callout says to update it). Any thread.

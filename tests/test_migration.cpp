@@ -651,3 +651,47 @@ TEST_CASE("migration: CopiedSettingsTiming says when the copied values are used"
     // Nothing copied: nothing is used at once.
     CHECK(fr::CopiedSettingsTiming(Write {}) == s_NextLoad);
 }
+
+TEST_CASE("migration: GameStartWatch tells a normal start from a mid-session load") {
+    SUBCASE("before either call, the game isn't known to be starting") {
+        const fr::GameStartWatch s_Watch;
+        CHECK_FALSE(s_Watch.Starting());
+    }
+
+    SUBCASE("normal start: the main menu's LoadScene comes before OnEngineInitialized, which finds it loaded") {
+        fr::GameStartWatch s_Watch;
+        s_Watch.OnLoadScene();
+        // Decided at the LoadScene: the copy may start there.
+        CHECK(s_Watch.Starting());
+        CHECK(s_Watch.LoadSceneCameFirst());
+        s_Watch.OnEngineInitialized(true);
+        CHECK(s_Watch.Starting());
+    }
+
+    SUBCASE("normal start: OnEngineInitialized before any LoadScene, no scene loaded") {
+        fr::GameStartWatch s_Watch;
+        s_Watch.OnEngineInitialized(false);
+        CHECK(s_Watch.Starting());
+        CHECK_FALSE(s_Watch.LoadSceneCameFirst());
+        s_Watch.OnLoadScene();
+        CHECK(s_Watch.Starting());
+        CHECK_FALSE(s_Watch.LoadSceneCameFirst());
+    }
+
+    SUBCASE("mid-session load: OnEngineInitialized right after Init finds a scene, later LoadScenes don't change it") {
+        fr::GameStartWatch s_Watch;
+        s_Watch.OnEngineInitialized(true);
+        CHECK_FALSE(s_Watch.Starting());
+        s_Watch.OnLoadScene();
+        s_Watch.OnLoadScene();
+        CHECK_FALSE(s_Watch.Starting());
+        CHECK_FALSE(s_Watch.LoadSceneCameFirst());
+    }
+
+    SUBCASE("only the first OnEngineInitialized decides") {
+        fr::GameStartWatch s_Watch;
+        s_Watch.OnEngineInitialized(true);
+        s_Watch.OnEngineInitialized(false);
+        CHECK_FALSE(s_Watch.Starting());
+    }
+}

@@ -94,4 +94,26 @@ struct MigrationNoticeCopy {
 };
 MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice); // None: empty title and body
 
+// Whether the game is starting, so the settings copy may run (assumption A5). At a normal start the game's first
+// LoadScene (the main menu) can come before OnEngineInitialized; a mod loaded from the SDK's mod list mid-session
+// gets OnEngineInitialized right after Init, with a scene loaded and no LoadScene seen first. So the game is starting
+// when a LoadScene came before OnEngineInitialized, or when OnEngineInitialized finds no scene loaded. Game thread.
+class GameStartWatch {
+public:
+    // At the start of every LoadScene. One before OnEngineInitialized means the game is starting.
+    void OnLoadScene();
+    // At OnEngineInitialized. p_SceneLoaded: the scene context has a scene.
+    void OnEngineInitialized(bool p_SceneLoaded);
+
+    // The game is starting: decided by the first of the two calls, then fixed for the session. False before either.
+    bool Starting() const { return m_Starting; }
+    // A LoadScene came before OnEngineInitialized (for the log).
+    bool LoadSceneCameFirst() const { return m_LoadSceneFirst; }
+
+private:
+    bool m_EngineInitialized = false;
+    bool m_LoadSceneFirst = false;
+    bool m_Starting = false;
+};
+
 } // namespace fr

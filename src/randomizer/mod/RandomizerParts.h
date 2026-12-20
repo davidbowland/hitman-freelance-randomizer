@@ -219,11 +219,12 @@ private:
     static constexpr std::string_view kMigration = "migration";
     static constexpr double kMigrationCardSeconds = 12.0;
 
-    // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled): looks
-    // for Freelancer Essentials. A disabled Randomizer only notes that Essentials can run. An enabled one: not loaded
-    // and its DLL gone from the mods folder (OnEngineInitialized only), the snapshot and notice state deleted
-    // (EssentialsGone); loaded while the game is starting, the copy starts on m_MigrationThread. Every other case is
-    // logged and leaves [migration] untouched.
+    // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled; at a
+    // normal start the first LoadScene can come first): looks for Freelancer Essentials. A disabled Randomizer only
+    // notes that Essentials can run. An enabled one: not loaded and its DLL gone from the mods folder
+    // (OnEngineInitialized only), the snapshot and notice state deleted (EssentialsGone); loaded while the game is
+    // starting (m_GameStart), the copy starts on m_MigrationThread, once a session. Every other case is logged and
+    // leaves [migration] untouched.
     void CheckEssentials(const char* p_When, bool p_EngineInitialized);
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
@@ -482,9 +483,10 @@ private:
     // The Randomizer is on this session (Init's Start step): only then is [migration] read and its notice drawn.
     // Any thread.
     std::atomic<bool> m_SessionOn = false;
-    // The migration (game thread): OnEngineInitialized found no scene loaded (the game is starting), the session's
-    // first LoadScene went by, and the settings copy started this session.
-    bool m_GameStarting = false;
+    // The migration (game thread): whether the game is starting (a LoadScene before OnEngineInitialized, or no scene
+    // loaded at OnEngineInitialized), the session's first LoadScene went by, and the settings copy started this
+    // session.
+    fr::GameStartWatch m_GameStart;
     bool m_SawLoadScene = false;
     bool m_MigrationStarted = false;
     std::atomic<bool> m_MigrationBusy = false; // m_MigrationThread is running

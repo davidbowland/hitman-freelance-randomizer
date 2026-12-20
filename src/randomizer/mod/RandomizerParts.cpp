@@ -552,13 +552,17 @@ void RandomizerParts::Init(InitStep p_Step) {
 
 void RandomizerParts::OnEngineInitialized() {
     Contained("migration", "the OnEngineInitialized check", [&] {
-        // Whether the game is starting (assumption A5): no scene loaded yet. A Randomizer loaded from the SDK's mod
-        // list mid-session finds one, and copies Essentials' settings only at the next game start.
+        // Whether the game is starting (assumption A5): a LoadScene came first (at a normal start the main menu can
+        // load before OnEngineInitialized), or no scene is loaded yet. A Randomizer loaded from the SDK's mod list
+        // mid-session gets OnEngineInitialized right after Init and finds a scene; it copies Essentials' settings
+        // only at the next game start.
         const ZEntitySceneContext* s_Context = CurrentSceneContext();
-        m_GameStarting = !s_Context || !s_Context->m_pScene;
+        m_GameStart.OnEngineInitialized(s_Context && s_Context->m_pScene);
         Log("migration: OnEngineInitialized: {}",
-            m_GameStarting ? "no scene loaded yet (the game is starting)"
-                           : "a scene is loaded (the mod was loaded after the game started)");
+            m_GameStart.LoadSceneCameFirst()
+                ? "a scene load came first (the game is starting)"
+                : (m_GameStart.Starting() ? "no scene loaded yet (the game is starting)"
+                                          : "a scene is loaded (the mod was loaded after the game started)"));
         CheckEssentials("OnEngineInitialized", true);
     });
 }
@@ -594,10 +598,12 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
         case LoadStep::Start:
             m_Variants.ClearOverlay();
 
-            // The session's first scene load: the second start-up check (every start-up mod has loaded by now),
-            // unless the first one already started the migration.
+            // The session's first scene load: a start-up check (every start-up mod has loaded by now), unless the
+            // OnEngineInitialized one already started the migration. At a normal start it can come before
+            // OnEngineInitialized, which tells m_GameStart the game is starting.
             if (!m_SawLoadScene) {
                 m_SawLoadScene = true;
+                m_GameStart.OnLoadScene();
 
                 if (!m_MigrationStarted)
                     Contained("migration", "the first LoadScene check",
@@ -1529,7 +1535,14 @@ void RandomizerParts::CheckEssentials(const char* p_When, bool p_EngineInitializ
         return;
     }
 
-    if (!m_GameStarting) {
+    // At a normal start the first LoadScene check can come before OnEngineInitialized's: the copy runs once.
+    if (m_MigrationStarted) {
+        Log("migration: {}: Freelancer Essentials is loaded ({}); the settings copy already started this session",
+            p_When, s_Path);
+        return;
+    }
+
+    if (!m_GameStart.Starting()) {
         Log("migration: {}: Freelancer Essentials is loaded ({}); the mod was loaded after the game started, so its "
             "settings are copied at the next game start",
             p_When, s_Path);

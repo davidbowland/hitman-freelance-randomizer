@@ -2,12 +2,16 @@
 
 namespace fr {
 
+PeerCheck EngineInitializedCheck(bool p_SawLoadScene) {
+    return p_SawLoadScene ? PeerCheck::LoadScene : PeerCheck::EngineInitialized;
+}
+
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,
                             bool p_RandomizerActive) {
     PeerCheckPlan s_Plan;
 
     if (p_Check == PeerCheck::EngineInitialized) {
-        // Nothing has run yet, so nothing to put back. Not enabled: no LoadScene check follows, so a disabled
+        // The session's first check (EngineInitializedCheck): nothing has run yet, so nothing to put back. Not enabled: no LoadScene check follows, so a disabled
         // Essentials starts its update check here, or not at all.
         s_Plan.active = p_Enabled && !p_RandomizerActive;
         s_Plan.paused = p_RandomizerActive;

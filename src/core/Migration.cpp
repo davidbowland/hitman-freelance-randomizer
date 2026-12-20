@@ -243,4 +243,20 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
     return {};
 }
 
+void GameStartWatch::OnLoadScene() {
+    if (m_EngineInitialized || m_LoadSceneFirst)
+        return;
+
+    m_LoadSceneFirst = true;
+    m_Starting = true;
+}
+
+void GameStartWatch::OnEngineInitialized(bool p_SceneLoaded) {
+    if (m_EngineInitialized)
+        return;
+
+    m_EngineInitialized = true;
+    m_Starting = m_LoadSceneFirst || !p_SceneLoaded;
+}
+
 } // namespace fr

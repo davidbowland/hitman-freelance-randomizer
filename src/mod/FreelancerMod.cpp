@@ -112,8 +112,8 @@ FreelancerMod::~FreelancerMod() {
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
-    // Freelancer Essentials waits for its first check (CheckPeer at OnEngineInitialized); the Randomizer has no
-    // paused state.
+    // Freelancer Essentials waits for its first check (CheckPeer at the first LoadScene or OnEngineInitialized,
+    // whichever comes first); the Randomizer has no paused state.
     m_Active.store(fr::BuiltEdition() == fr::Edition::Randomizer);
 
     m_SettingsMenu.SetExtension(m_Edition ? m_Edition->MenuExtension() : nullptr);
@@ -234,8 +234,13 @@ void FreelancerMod::Init() {
 
 void FreelancerMod::OnEngineInitialized() {
     // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
-    // Randomizer looks for Essentials (its settings copy, the uninstall check and its notices).
-    CheckPeer(fr::PeerCheck::EngineInitialized);
+    // Randomizer looks for Essentials (its settings copy, the uninstall check and its notices). At a normal start the
+    // first LoadScene can come first; its check already set the state, so this one is planned as a later check.
+    if (fr::BuiltEdition() == fr::Edition::Essentials && m_SawLoadScene)
+        Log("essentials: OnEngineInitialized: a scene load came first and already checked for Freelancer Randomizer; "
+            "checking again as a later scene load does");
+
+    CheckPeer(fr::EngineInitializedCheck(m_SawLoadScene));
 
     if (m_Edition)
         m_Edition->OnEngineInitialized();
