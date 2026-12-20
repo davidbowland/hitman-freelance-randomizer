@@ -40,19 +40,6 @@ std::string AsciiLower(std::string_view p_Text) {
     return s_Lower;
 }
 
-// Whether the row would read p_Value: a List takes any text.
-bool RowParses(const SettingInfo& p_Info, std::string_view p_Value) {
-    switch (p_Info.type) {
-        case SettingType::Bool: return ParseSettingBool(p_Value).has_value();
-        case SettingType::Int:
-        case SettingType::Number: return ParseSettingNumber(p_Value).has_value();
-        case SettingType::Choice: return SettingChoiceIndex(p_Info, p_Value) >= 0;
-        case SettingType::List: return true;
-    }
-
-    return false;
-}
-
 // Whether any edition's table has the key: AllSettings holds every row of both.
 bool KnownSetting(std::string_view p_Key) {
     const std::span<const SettingInfo> s_All = AllSettings();
@@ -76,6 +63,7 @@ std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Te
         const std::string_view s_Line = Trim(p_Text.substr(0, s_End));
         p_Text.remove_prefix(s_End == std::string_view::npos ? p_Text.size() : s_End + 1);
 
+        // mINI keeps '#' lines as keys, but no row key starts with '#'.
         if (s_Line.empty() || s_Line.front() == ';' || s_Line.front() == '#')
             continue;
 
@@ -107,6 +95,18 @@ std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Te
     return s_Values;
 }
 
+bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value) {
+    switch (p_Info.type) {
+        case SettingType::Bool: return ParseSettingBool(p_Value).has_value();
+        case SettingType::Int: return ParseSettingInt(p_Value).has_value();
+        case SettingType::Number: return ParseSettingNumber(p_Value).has_value();
+        case SettingType::Choice: return SettingChoiceIndex(p_Info, p_Value) >= 0;
+        case SettingType::List: return false;
+    }
+
+    return false;
+}
+
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni) {
     const auto s_Settings = IniSection(p_EssentialsIni, kSettingsSection);
     SettingsCopyPlan s_Plan;
@@ -120,10 +120,10 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni) {
         if (s_It == s_Settings.end())
             continue;
 
-        if (RowParses(*s_Info, s_It->second))
-            s_Plan.write.emplace_back(s_It->first, s_It->second);
-        else
+        if (!SettingValueLoads(*s_Info, s_It->second))
             s_Plan.invalid.push_back(s_It->first);
+        else if (!IsDefaultSetting(*s_Info, s_It->second))
+            s_Plan.write.emplace_back(s_It->first, s_It->second);
     }
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
@@ -133,7 +133,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni) {
 
     const auto s_Essentials = IniSection(p_EssentialsIni, kEssentialsSection);
 
-    if (const auto s_It = s_Essentials.find(kLastActiveKey); s_It != s_Essentials.end())
+    if (const auto s_It = s_Essentials.find(kLastActiveKey); s_It != s_Essentials.end() && !s_It->second.empty())
         s_Plan.lastActive = s_It->second;
 
     return s_Plan;
@@ -162,6 +162,20 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
     }
 
     return MigrationNotice::None;
+}
+
+MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded) {
+    if (p_EssentialsLoaded)
+        return p_Current;
+
+    switch (p_Current) {
+        case MigrationNotice::RenameFailed:
+        case MigrationNotice::CouldNotRead: return MigrationNotice::None;
+        case MigrationNotice::None:
+        case MigrationNotice::TurnedOff: return p_Current;
+    }
+
+    return p_Current;
 }
 
 } // namespace fr

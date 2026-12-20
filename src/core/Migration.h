@@ -14,21 +14,29 @@
 
 namespace fr {
 
+struct SettingInfo;
+
 // One [section]'s key = value pairs from an ini text, as the SDK's mINI reads them: section and key names
-// lowercased, surrounding whitespace trimmed, lines starting with ';' or '#' skipped, a later duplicate wins.
+// lowercased, surrounding whitespace trimmed, lines starting with ';' or '#' skipped (mINI keeps '#' lines as keys,
+// but no row key starts with '#'), a later duplicate wins.
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
 struct SettingsCopyPlan {
-    std::vector<std::pair<std::string, std::string>> write; // key, value: valid, and in both editions' tables
+    std::vector<std::pair<std::string, std::string>> write; // key, value: valid, not the default, in both tables
     std::vector<std::string> unknown;                       // keys this build doesn't have (a newer Essentials)
     std::vector<std::string> invalid;                       // values the row can't parse (key names only)
-    std::optional<std::string> lastActive;                  // [essentials] last_active
+    std::optional<std::string> lastActive;                  // [essentials] last_active; empty text: absent
 };
-// Copies every key in SettingsTableFor(Essentials) except `enabled` that p_EssentialsIni's [settings] has and whose
-// value its row parses (ParseSettingBool / ParseSettingNumber / SettingChoiceIndex; a List as is). Values are
-// written as Essentials had them.
+// Copies every key in SettingsTableFor(Essentials) except `enabled` that p_EssentialsIni's [settings] has, whose
+// value SettingValueLoads, and whose value isn't the row's default (IsDefaultSetting: "True" is "true", "20.0" is
+// "20"). Essentials writes a default for every key it reads, so only a value differing from it is the player's
+// choice; copying the rest would overwrite the Randomizer's own. Values are written as Essentials had them.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni);
+
+// Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit), ParseSettingNumber or
+// SettingChoiceIndex by its type. A List row: false, since no Essentials row is a List and the copy never needs one.
+bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 
 // Whether to copy: last_active is present and differs from the value recorded at the last copy.
 bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const std::optional<std::string>& p_Copied);
@@ -37,5 +45,10 @@ bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const st
 enum class MigrationNotice : uint8_t { None, TurnedOff, RenameFailed, CouldNotRead };
 std::string_view MigrationNoticeKey(MigrationNotice p_Notice); // "", "turned_off", "rename_failed", "could_not_read"
 MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: None
+
+// The notice after a start-up check. Essentials not loaded: a RenameFailed or CouldNotRead notice is cleared (None),
+// since Essentials is gone and nothing is left to do; TurnedOff stays until seen. Essentials loaded: unchanged, as
+// the migration attempt that follows overwrites it.
+MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded);
 
 } // namespace fr

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace {
 
@@ -325,7 +326,7 @@ TEST_CASE("update: RetireDll fails and changes nothing when it can't rename") {
         const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
 
         CHECK_FALSE(s_Result.ok);
-        CHECK(s_Result.error.find("FreelancerEssentials.dll") != std::string::npos);
+        CHECK(s_Result.error == "couldn't find FreelancerEssentials.dll");
         CHECK_FALSE(s_Result.dllMissing);
         CHECK_FALSE(std::filesystem::exists(s_Dll));
         CHECK(ReadFile(fr::UpdateOldPath(s_Dll)) == "older build");
@@ -346,6 +347,18 @@ TEST_CASE("update: RetireDll fails and changes nothing when it can't rename") {
         CHECK(ReadFile(s_Dll) == "essentials build");
         CHECK(ReadFile(fr::UpdateOldPath(s_Dll) / "inside" / "kept.txt") == "kept");
     }
+}
+
+TEST_CASE("update: RetireDll reports an error checking the DLL, not a missing DLL") {
+    TempDir s_Dir("fr-update-test-retire-check-error");
+    // A name longer than any file system takes: looking it up fails with an error other than "not found".
+    const auto s_Dll = s_Dir.path / (std::string(300, 'x') + ".dll");
+
+    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
+
+    CHECK_FALSE(s_Result.ok);
+    CHECK(s_Result.error.starts_with("couldn't check "));
+    CHECK(s_Result.error.find(std::make_error_code(std::errc::filename_too_long).message()) != std::string::npos);
 }
 
 TEST_CASE("update: RemoveUpdateLeftovers deletes the .old and .new files only") {

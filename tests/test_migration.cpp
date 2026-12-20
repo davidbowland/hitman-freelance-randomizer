@@ -1,6 +1,8 @@
 #include "doctest.h"
 
+#include "Edition.h"
 #include "Migration.h"
+#include "SettingsTable.h"
 
 #include <algorithm>
 #include <array>
@@ -96,7 +98,7 @@ TEST_CASE("migration: PlanSettingsCopy copies Essentials' QOL values") {
                                                              "pickup_notice = false\n"
                                                              "npc_item_labels_range = 35\n"
                                                              "update_channel = Beta\n"
-                                                             "log_loadout = yes\n"
+                                                             "log_loadout = no\n"
                                                              "[essentials]\n"
                                                              "last_active = 2026-12-20T18:04:05Z\n");
 
@@ -105,7 +107,7 @@ TEST_CASE("migration: PlanSettingsCopy copies Essentials' QOL values") {
     CHECK(Written(s_Plan, "npc_item_labels_range") == "35");
     // Written as Essentials had it, not normalized.
     CHECK(Written(s_Plan, "update_channel") == "Beta");
-    CHECK(Written(s_Plan, "log_loadout") == "yes");
+    CHECK(Written(s_Plan, "log_loadout") == "no");
     // `enabled` is each edition's own.
     CHECK_FALSE(Written(s_Plan, "enabled").has_value());
     CHECK(s_Plan.unknown.empty());
@@ -115,13 +117,83 @@ TEST_CASE("migration: PlanSettingsCopy copies Essentials' QOL values") {
 
 TEST_CASE("migration: PlanSettingsCopy copies each changed QOL key once") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
-                                                             "safehouse_coin = false\n"
+                                                             "safehouse_coin = true\n"
                                                              "fishing_script = false\n"
-                                                             "safehouse_coin = true\n");
+                                                             "safehouse_coin = false\n");
 
     CHECK(s_Plan.write.size() == 2);
-    CHECK(Written(s_Plan, "safehouse_coin") == "true");
+    CHECK(Written(s_Plan, "safehouse_coin") == "false");
     CHECK(Written(s_Plan, "fishing_script") == "false");
+}
+
+TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's default") {
+    // Essentials writes a default for every key it reads, so a default isn't the player's choice: copying it would
+    // overwrite a value the player set in the Randomizer.
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                             "pickup_notice = true\n"
+                                                             "safehouse_coin = True\n"
+                                                             "fishing_script = 1\n"
+                                                             "npc_item_labels_range = 20.0\n"
+                                                             "update_channel = Stable\n"
+                                                             "auto_update = no\n"
+                                                             "npc_item_labels_keys = on\n"
+                                                             "[essentials]\n"
+                                                             "last_active = 2026-12-20T18:04:05Z\n");
+
+    // Defaults, as written and spelled otherwise ("True", "1", "20.0", "Stable"): not copied, and not invalid.
+    for (const char* s_Key : {"pickup_notice", "safehouse_coin", "fishing_script", "npc_item_labels_range",
+                              "update_channel", "auto_update"}) {
+        CAPTURE(s_Key);
+        CHECK_FALSE(Written(s_Plan, s_Key).has_value());
+        CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
+    }
+
+    // The one the player changed (default false).
+    CHECK(s_Plan.write.size() == 1);
+    CHECK(Written(s_Plan, "npc_item_labels_keys") == "on");
+    CHECK(s_Plan.invalid.empty());
+    CHECK(s_Plan.lastActive == "2026-12-20T18:04:05Z");
+}
+
+TEST_CASE("migration: PlanSettingsCopy copies a value just off the default") {
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nnpc_item_labels_range = 25\n");
+
+    CHECK(Written(s_Plan, "npc_item_labels_range") == "25");
+}
+
+TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
+    const fr::SettingInfo* s_Int = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_nails");
+    const fr::SettingInfo* s_Number = fr::FindSettingIn(fr::Edition::Essentials, "npc_item_labels_range");
+    const fr::SettingInfo* s_Bool = fr::FindSettingIn(fr::Edition::Essentials, "pickup_notice");
+    const fr::SettingInfo* s_Choice = fr::FindSettingIn(fr::Edition::Essentials, "update_channel");
+    REQUIRE(s_Int != nullptr);
+    REQUIRE(s_Number != nullptr);
+    REQUIRE(s_Bool != nullptr);
+    REQUIRE(s_Choice != nullptr);
+    REQUIRE(s_Int->type == fr::SettingType::Int);
+    REQUIRE(s_Number->type == fr::SettingType::Number);
+
+    // An Int row loads with ParseSettingInt: a whole number outside 32 bits doesn't load, though a Number row takes
+    // it.
+    CHECK(fr::SettingValueLoads(*s_Int, "7"));
+    CHECK(fr::SettingValueLoads(*s_Int, "7.0"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Int, "1e10"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Int, "many"));
+    CHECK(fr::SettingValueLoads(*s_Number, "1e10"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Number, "far"));
+
+    CHECK(fr::SettingValueLoads(*s_Bool, "Off"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Bool, "maybe"));
+    CHECK(fr::SettingValueLoads(*s_Choice, "BETA"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Choice, "nightly"));
+}
+
+TEST_CASE("migration: every Essentials row has a type the copy loads") {
+    // SettingValueLoads turns down every List value, so the copy depends on Essentials having no List row.
+    for (const fr::SettingInfo* s_Info : fr::SettingsTableFor(fr::Edition::Essentials)) {
+        CAPTURE(s_Info->key);
+        CHECK(s_Info->type != fr::SettingType::List);
+    }
 }
 
 TEST_CASE("migration: PlanSettingsCopy reports keys from a newer Essentials") {
@@ -181,6 +253,16 @@ TEST_CASE("migration: PlanSettingsCopy reads only [settings] and [essentials]") 
     CHECK_FALSE(s_Plan.lastActive.has_value());
 }
 
+TEST_CASE("migration: PlanSettingsCopy reads an empty last_active as absent") {
+    for (const char* s_Ini : {"[essentials]\nlast_active =\n", "[essentials]\nlast_active =   \r\n"}) {
+        CAPTURE(s_Ini);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Ini);
+
+        CHECK_FALSE(s_Plan.lastActive.has_value());
+        CHECK_FALSE(fr::ShouldCopySettings(s_Plan.lastActive, std::nullopt));
+    }
+}
+
 TEST_CASE("migration: PlanSettingsCopy of an empty [settings] plans nothing") {
     for (const char* s_Ini : {"", "[settings]\n", "[settings]\n; nothing here\n\n"}) {
         CAPTURE(s_Ini);
@@ -228,5 +310,32 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
     for (const char* s_Text : {"", "turned off", "TURNED_OFF", "renamed", "could_not_read_x"}) {
         CAPTURE(s_Text);
         CHECK(fr::ParseMigrationNotice(s_Text) == MigrationNotice::None);
+    }
+}
+
+TEST_CASE("migration: NoticeAtStart clears only notices Essentials' absence settles") {
+    struct Row {
+        MigrationNotice current;
+        bool essentialsLoaded;
+        MigrationNotice expected;
+    };
+
+    constexpr std::array kRows {
+        // Essentials gone: a failed rename or read has nothing left to do; "turned off" waits to be seen.
+        Row {MigrationNotice::None, false, MigrationNotice::None},
+        Row {MigrationNotice::TurnedOff, false, MigrationNotice::TurnedOff},
+        Row {MigrationNotice::RenameFailed, false, MigrationNotice::None},
+        Row {MigrationNotice::CouldNotRead, false, MigrationNotice::None},
+        // Essentials loaded: kept for the migration attempt to overwrite.
+        Row {MigrationNotice::None, true, MigrationNotice::None},
+        Row {MigrationNotice::TurnedOff, true, MigrationNotice::TurnedOff},
+        Row {MigrationNotice::RenameFailed, true, MigrationNotice::RenameFailed},
+        Row {MigrationNotice::CouldNotRead, true, MigrationNotice::CouldNotRead},
+    };
+
+    for (const Row& s_Row : kRows) {
+        CAPTURE(static_cast<int>(s_Row.current));
+        CAPTURE(s_Row.essentialsLoaded);
+        CHECK(fr::NoticeAtStart(s_Row.current, s_Row.essentialsLoaded) == s_Row.expected);
     }
 }
