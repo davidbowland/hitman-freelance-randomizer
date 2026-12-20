@@ -227,6 +227,7 @@ main() {
             args+=(--prerelease --latest=false)
         fi
         gh release create "${tag}" --target "${sha}" --title "Freelancer Randomizer & Essentials ${version}" --generate-notes \
+            --notes "Download FreelancerRandomizer-${version}.zip or FreelancerEssentials-${version}.zip." \
             "${args[@]}" "${files[@]}"
         echo "published ${tag}"
     fi

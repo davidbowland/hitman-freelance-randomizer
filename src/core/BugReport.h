@@ -233,8 +233,8 @@ std::string UtcOffsetText(int p_Minutes);
 // report.txt: "<displayName> bug report", the description (trimmed; "(no description given)" when empty), then the
 // context: "<displayName>: <version>", SDK, platform, map and whether it was a Freelancer mission, the local time
 // with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings table's order),
-// and the other mods. The description is kept as the player
-// wrote it, as the form link has it; the context goes through Redact with no user name.
+// and the other mods. The description is kept as the player wrote it, as the form link has it; the context goes
+// through Redact with no user name.
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span);
 
@@ -254,8 +254,8 @@ struct GitHubFormFields {
     std::string otherMods; // other-mods
 };
 
-// The form's fields from a report: the edition, the description, the range with its span and the report's date and time, the
-// map (as WhereText gives it), the mod version, and the other mods.
+// The form's fields from a report: the edition, the description, the range with its span and the report's date and
+// time, the map (as WhereText gives it), the mod version, and the other mods.
 GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                                std::string_view p_Span);
 

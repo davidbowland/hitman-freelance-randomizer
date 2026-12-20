@@ -4,7 +4,7 @@ Freelancer Essentials is a mod for HITMAN World of Assassination's Freelancer
 mode. It needs ZHMModSDK, the mod loader, installed first.
 
 If you also use Freelancer Randomizer, you don't need this mod. Freelancer
-Randomizer has all of its features.
+Randomizer has every Freelancer Essentials feature.
 
 1. Install ZHMModSDK, if you haven't already. Follow the instructions at
    https://github.com/OrfeasZ/ZHMModSDK

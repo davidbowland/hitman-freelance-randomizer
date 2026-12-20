@@ -129,7 +129,7 @@ You don't need both. Freelancer Randomizer has every Freelancer Essentials featu
 
 If both are installed and Freelancer Randomizer is on, Freelancer Essentials does nothing. At the next game start, Freelancer Randomizer copies the Essentials settings you changed and turns Freelancer Essentials off. It renames `FreelancerEssentials.dll` to `FreelancerEssentials.dll.old` and shows a message in its window. You can then delete Freelancer Essentials. Close the game first, then delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`.
 
-Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game, and Freelancer Essentials runs instead.
+Want to keep Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab, close the game, and copy `FreelancerEssentials.dll` back into `Retail/mods` from its zip. Your Essentials settings are still there.
 
 ## Troubleshooting
 

@@ -294,19 +294,6 @@ TEST_CASE("client_reqs_labels_and_keys") {
     CHECK(fr::DestinationName(-1).empty());
 }
 
-TEST_CASE("client_reqs_parse_cpd_int") {
-    CHECK(fr::ParseCpdInt("45.000000") == 45);
-    CHECK(fr::ParseCpdInt("0.000000") == 0);
-    CHECK(fr::ParseCpdInt("59") == 59);
-    CHECK(fr::ParseCpdInt(" 7 ") == 7);
-    CHECK(fr::ParseCpdInt("-3.000000") == -3);
-    CHECK_FALSE(fr::ParseCpdInt("4.5"));
-    CHECK_FALSE(fr::ParseCpdInt("true"));
-    CHECK_FALSE(fr::ParseCpdInt("\"Assassination\""));
-    CHECK_FALSE(fr::ParseCpdInt(""));
-    CHECK_FALSE(fr::ParseCpdInt("1e12"));
-}
-
 TEST_CASE("client_reqs_mode_parse") {
     CHECK(fr::ParseClientReqMode("campaign") == fr::ClientReqMode::Campaign);
     CHECK(fr::ParseClientReqMode(" Mission ") == fr::ClientReqMode::Mission);

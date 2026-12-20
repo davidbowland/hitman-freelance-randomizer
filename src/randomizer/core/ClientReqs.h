@@ -14,8 +14,6 @@
 // so each book gets its own pool, previewed before the pick
 // (PreviewClientReqCampaignTypes).
 
-#include "LoadoutState.h" // fr::ParseCpdInt
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
