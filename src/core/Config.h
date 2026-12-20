@@ -38,7 +38,7 @@ struct Config {
     // random_loadout.
     bool npcItemLabels = true;
     double npcItemLabelsRange = 20.0;
-    bool npcItemLabelsKeys = false;
+    bool npcItemLabelsKeys = true;
     // suspect_look_marks (SuspectLooks.h): in showdowns, while 47 looks through the camera, a check or an X beside each
     // of the camera's clue rows for the suspect in view.
     bool suspectLookMarks = true;

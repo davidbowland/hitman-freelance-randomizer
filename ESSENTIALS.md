@@ -8,7 +8,7 @@ Freelancer Essentials comes from [Freelancer Randomizer](https://github.com/davi
 
 ## Features
 
-Every feature except Also label keys is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
+Every feature is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
 
 ### Weapons
 
