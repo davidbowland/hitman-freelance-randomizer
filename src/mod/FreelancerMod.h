@@ -66,10 +66,6 @@ public:
     // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
     static constexpr std::string_view kSettings = "settings";
     static constexpr std::string_view kUpdates = "updates";
-    // Freelancer Essentials' own state: [essentials] last_active, the UTC start (YYYY-MM-DDTHH:MM:SSZ) of the last
-    // session it ran active in (the Randomizer's migration reads it).
-    static constexpr std::string_view kEssentials = "essentials";
-    static constexpr std::string_view kLastActiveKey = "last_active";
 
     // What the edition (EditionHooks, RandomizerParts) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
@@ -111,6 +107,7 @@ public:
     ZString GetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Default);
     bool GetSettingBool(const ZString& p_Section, const ZString& p_Name, bool p_Default);
     bool HasSetting(const ZString& p_Section, const ZString& p_Name);
+    void RemoveSetting(const ZString& p_Section, const ZString& p_Name);
 
     // Game thread (EnsureDetours): adds SignalInputPin once, logged as "detour added for <p_For>".
     void EnsureInputPin(std::string_view p_For);
@@ -144,10 +141,9 @@ public:
     // reads it again, adds any detours and republishes the tab.
     void MarkSettingsChanged() { m_SettingsMenu.MarkChanged(); }
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
-    // Essentials runs. No update card this session (Essentials may draw one), and the Status tab says how to switch.
+    // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
+    // switch.
     void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
-    // Any thread: NoteEssentialsRunning was called (the Randomizer is off this session and Essentials runs).
-    bool EssentialsRunning() const { return m_SuppressUpdateCard.load(); }
     // Any thread (the Randomizer's migration worker): p_Key was written to [settings] outside the Settings tab. An
     // updater key (check_for_updates, auto_update, update_channel) is acted on at once, as the Settings tab's change
     // would be, on the render thread's next frame; any other key waits for the next scene load. True for an updater
@@ -219,8 +215,6 @@ private:
     void LogPeerCheckFailed(const char* p_What);
     // Every shared feature's scene clear (the ClearScene detour's handlers, without its restores).
     void ForgetQolScene();
-    // Essentials ran active this session: [essentials] last_active written, once per session.
-    void NoteActiveSession();
     void BeginUpdateChecksOnce();
     // Render thread: the paused window below the update box: the callout, then the bug report (no tabs).
     void DrawPausedPane(const OverlaySnapshot& p_Snapshot);
@@ -332,9 +326,6 @@ private:
     std::atomic<bool> m_Active = false;
     // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
     std::atomic<bool> m_Paused = false;
-    // Essentials: the UTC session start (recorded at Init), and whether last_active ran this session (at most once).
-    std::string m_SessionStart;
-    bool m_LastActiveWritten = false; // game thread
     // The update checks have started (the Randomizer's at Init; Essentials' deferred one, at most once): until then
     // turning check_for_updates on starts nothing. Any thread.
     std::atomic<bool> m_UpdateChecksBegun = false;

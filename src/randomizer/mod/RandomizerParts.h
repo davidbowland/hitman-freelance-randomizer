@@ -53,6 +53,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -212,38 +213,37 @@ private:
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
 
-    // The migration from Freelancer Essentials (core/Migration.h). [migration] holds essentials_copied_from
-    // (Essentials' [essentials] last_active at the last copy) and the notice: notice (fr::MigrationNoticeKey),
-    // notice_unknown_keys and notice_seen.
+    // The settings copy from Freelancer Essentials (core/Migration.h). [migration] holds the snapshot (one
+    // fr::SnapshotKey line per Essentials setting, its value at the last copy) and the notice: notice
+    // (fr::MigrationNoticeKey) and notice_seen. Read and written only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
     static constexpr double kMigrationCardSeconds = 12.0;
 
-    // The notice as [migration] holds it, and whether Essentials' settings were ever copied (the paused text says so).
-    struct MigrationNoticeState {
-        fr::MigrationNotice notice = fr::MigrationNotice::None;
-        bool unknownKeys = false;
-        bool seen = false;
-        bool copied = false;
-    };
-
     // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled): looks
-    // for Freelancer Essentials. Not loaded: its leftovers deleted (OnEngineInitialized only) and a notice about it
-    // that's left nothing to do cleared (SettleNotice). Loaded: the migration starts when this session runs the
-    // Randomizer and the game is starting; a disabled Randomizer notes that Essentials runs and settles the notice.
+    // for Freelancer Essentials. A disabled Randomizer only notes that Essentials can run. An enabled one: not loaded
+    // and its DLL gone from the mods folder (OnEngineInitialized only), the snapshot and notice state deleted
+    // (EssentialsGone); loaded while the game is starting, the copy starts on m_MigrationThread. Every other case is
+    // logged and leaves [migration] untouched.
     void CheckEssentials(const char* p_When, bool p_EngineInitialized);
-    // Game thread, when no migration follows this session: a notice left with nothing to ask of the player
-    // (fr::NoticeAtStart) is cleared in m_Notice and [migration], logged with p_Why.
-    void SettleNotice(const char* p_Why);
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
-    // On m_MigrationThread: reads Essentials' settings file, copies its changed values, renames p_Dll to its .old
-    // name and writes the notice. File I/O stays on this thread; m_SettingsMutex is held only by each setting call.
+    // On m_MigrationThread: reads Essentials' settings file beside p_Dll and copies the values that changed since the
+    // last copy (the copied keys, then the notice, then the snapshot). File I/O stays on this thread;
+    // m_SettingsMutex is held only by each setting call.
     void RunMigration(const std::filesystem::path& p_Dll, const std::stop_token& p_Stop);
-    // Any thread: writes the notice to [migration] (notice_seen = false) and to m_Notice.
-    void WriteMigrationNotice(fr::MigrationNotice p_Notice, bool p_UnknownKeys);
+    // Game thread, an enabled Randomizer's OnEngineInitialized check: Essentials' DLL is gone from the mods folder, so
+    // every snapshot line and the notice state are removed from [migration].
+    void ForgetEssentials();
+    // Any thread: the notice after a check's outcome (fr::NextMigrationNotice), written to [migration] and m_Notice
+    // only when it changes. Copied is always written (notice_seen = false), as a new copy is news.
+    void SettleNotice(fr::CopyOutcome p_Outcome);
+    // Any thread: p_State written to [migration] (notice, notice_seen) and to m_Notice.
+    void WriteMigrationNotice(fr::MigrationNoticeState p_State);
+    // Game thread: p_Work on m_MigrationThread (any earlier work there stopped first), m_MigrationBusy while it runs.
+    void StartMigrationWork(const char* p_What, std::function<void(const std::stop_token&)> p_Work);
     // Stops the migration and waits for it (Unload and the destructor, first).
     void StopMigration();
-    MigrationNoticeState ReadMigrationNotice();
+    fr::MigrationNoticeState ReadMigrationNotice();
     // Render thread: the first safehouse visit's migration card, picked once the migration is done.
     void PickMigrationCard();
 
@@ -479,15 +479,18 @@ private:
     bool m_HookedPartition = false;
     bool m_HookedActivate = false;
 
+    // The Randomizer is on this session (Init's Start step): only then is [migration] read and its notice drawn.
+    // Any thread.
+    std::atomic<bool> m_SessionOn = false;
     // The migration (game thread): OnEngineInitialized found no scene loaded (the game is starting), the session's
-    // first LoadScene went by, and the migration started this session.
+    // first LoadScene went by, and the settings copy started this session.
     bool m_GameStarting = false;
     bool m_SawLoadScene = false;
     bool m_MigrationStarted = false;
     std::atomic<bool> m_MigrationBusy = false; // m_MigrationThread is running
     // The notice: written at start-up and by m_MigrationThread, read by the overlay, "Got it" on the render thread.
     std::mutex m_NoticeMutex;
-    MigrationNoticeState m_Notice;
+    fr::MigrationNoticeState m_Notice;
     // Render thread only: the first safehouse visit's card, once picked, and the "Got it" button.
     fr::ScreenNotice m_MigrationCard {kMigrationCardSeconds};
     bool m_MigrationCardPicked = false;

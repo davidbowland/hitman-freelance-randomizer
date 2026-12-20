@@ -11,7 +11,6 @@
 #include "PathText.h"
 #include "Scene.h"
 #include "SceneOf.h"
-#include "UtcText.h"
 #include "WrappedText.h"
 
 #include <Globals.h>
@@ -21,7 +20,6 @@
 
 #include <Glacier/ZGameLoopManager.h>
 
-#include <chrono>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -114,7 +112,6 @@ FreelancerMod::~FreelancerMod() {
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
-    m_SessionStart = fr::UtcText(std::chrono::system_clock::now());
     // Freelancer Essentials waits for its first check (CheckPeer at OnEngineInitialized); the Randomizer has no
     // paused state.
     m_Active.store(fr::BuiltEdition() == fr::Edition::Randomizer);
@@ -535,6 +532,11 @@ bool FreelancerMod::GetSettingBool(const ZString& p_Section, const ZString& p_Na
 bool FreelancerMod::HasSetting(const ZString& p_Section, const ZString& p_Name) {
     std::lock_guard s_Lock(m_SettingsMutex);
     return IPluginInterface::HasSetting(p_Section, p_Name);
+}
+
+void FreelancerMod::RemoveSetting(const ZString& p_Section, const ZString& p_Name) {
+    std::lock_guard s_Lock(m_SettingsMutex);
+    IPluginInterface::RemoveSetting(p_Section, p_Name);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) is
@@ -1100,9 +1102,6 @@ void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
                     "changes nothing (Freelancer Randomizer has all of its features)");
         }
 
-        if (s_Plan.writeLastActive)
-            NoteActiveSession();
-
         if (s_Plan.startUpdates)
             BeginUpdateChecksOnce();
     }
@@ -1160,14 +1159,6 @@ void FreelancerMod::ForgetQolScene() {
     m_SuspectMarks.OnSceneClear();
 }
 
-void FreelancerMod::NoteActiveSession() {
-    if (!m_LastActiveWritten) {
-        m_LastActiveWritten = true;
-        SetSetting(kEssentials, kLastActiveKey, m_SessionStart);
-        Log("essentials: [{}] {} = {} (ran active this session)", kEssentials, kLastActiveKey, m_SessionStart);
-    }
-}
-
 void FreelancerMod::BeginUpdateChecksOnce() {
     if (m_UpdateChecksBegun.exchange(true))
         return;
@@ -1197,18 +1188,12 @@ void FreelancerMod::DrawModOffNote() {
 void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
     ImGui::PushID("fr-paused");
     Callout(kNotableColor, [&](float p_Width) {
-        CalloutHeading(kNotableColor, ICON_MD_PAUSE_CIRCLE_OUTLINE, "Freelancer Randomizer is installed", p_Width);
         // A Randomizer from before Essentials (no FrRandomizerActive export) doesn't copy the settings yet.
-        WrappedText(m_PeerOutdated.load()
-                        ? "It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
-                          "nothing. Update Freelancer Randomizer: the new version copies your Essentials settings and "
-                          "turns Freelancer Essentials off. You can uninstall Freelancer Essentials: after you close "
-                          "the game, delete FreelancerEssentials.dll from the game's Retail\\mods folder."
-                        : "It has every Freelancer Essentials feature, so Freelancer Essentials is paused and changes "
-                          "nothing. Freelancer Randomizer copies your Essentials settings and turns Freelancer "
-                          "Essentials off. You can uninstall Freelancer Essentials: after you close the game, delete "
-                          "FreelancerEssentials.dll from the game's Retail\\mods folder.",
-                    p_Width);
+        const fr::PausedCalloutCopy s_Copy = fr::PausedCalloutText(m_PeerOutdated.load());
+        CalloutHeading(kNotableColor, ICON_MD_PAUSE_CIRCLE_OUTLINE, s_Copy.title, p_Width);
+        WrappedText(s_Copy.body, p_Width);
+        ImGui::Spacing();
+        WrappedText(s_Copy.uninstall, p_Width);
     });
     ImGui::PopID();
 
@@ -1300,9 +1285,10 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
                     // Only the Randomizer sets it (NoteEssentialsRunning).
                     if (m_SuppressUpdateCard.load())
-                        WrappedTextAvail("Freelancer Essentials is running. Turn on Mod enabled and restart the game "
-                                         "to switch to Freelancer Randomizer: it copies your Essentials settings and "
-                                         "turns Freelancer Essentials off.");
+                        WrappedTextAvail("Freelancer Essentials is installed. It can run while Freelancer Randomizer "
+                                         "is off. To use Freelancer Randomizer instead, turn on Mod enabled and "
+                                         "restart the game. Freelancer Randomizer then copies your Essentials "
+                                         "settings, and Freelancer Essentials pauses.");
                 }
                 else {
                     m_Edition->DrawStatusTab(s_Snapshot);
