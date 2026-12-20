@@ -132,7 +132,7 @@ You don't need both. Freelancer Randomizer has every Freelancer Essentials featu
 
 While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something.
 
-You can then uninstall Freelancer Essentials. It's paused anyway, so this is optional, but it's recommended. Close the game and delete `FreelancerEssentials.dll` from `Retail/mods`.
+You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` from `Retail/mods`.
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 

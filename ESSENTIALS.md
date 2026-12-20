@@ -63,17 +63,17 @@ To update by hand, download the latest release and repeat installation steps 2 a
 
 ## Switching to Freelancer Randomizer
 
-Install [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) and leave it on. Freelancer Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while it's on. A paused Freelancer Essentials changes nothing in the game, and its window explains why.
+Install [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) and leave it on. Freelancer Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while it's on. A paused Freelancer Essentials changes nothing. Its window explains why.
 
-At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something.
+At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something. It copies nothing while Freelancer Essentials' own **Mod enabled** is off.
 
-You can then uninstall Freelancer Essentials. It's paused anyway, so this is optional, but it's recommended. Close the game and delete `FreelancerEssentials.dll` from `Retail/mods`.
+You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` from `Retail/mods`.
 
 ## Going back to Freelancer Essentials
 
 Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials runs again by itself, with the settings it had. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 
-Uninstalled Freelancer Essentials? Install it again first, as in Installation above.
+Uninstalled Freelancer Essentials? Install it again first, as in Installation above. If you deleted its settings file too, it starts from its defaults.
 
 ## Troubleshooting
 
@@ -82,8 +82,9 @@ Uninstalled Freelancer Essentials? Install it again first, as in Installation ab
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Freelancer Essentials**, and attach both logs. They hold your items and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Settings tab says so.
-- **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed and on. It has every Essentials feature, so Freelancer Essentials pauses while it's on. To use Freelancer Essentials instead, see Going back to Freelancer Essentials above.
-  - Still paused with Freelancer Randomizer's **Mod enabled** off? Your Freelancer Randomizer is older than Freelancer Essentials. Update it, and it copies your Essentials settings. To use Freelancer Essentials instead, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
+- **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed. It has every Essentials feature, so Freelancer Essentials pauses while it's on.
+  - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, see Going back to Freelancer Essentials above.
+  - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 
