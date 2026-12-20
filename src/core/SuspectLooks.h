@@ -76,6 +76,7 @@ public:
     void Add(Look p_Look) { m_Bits = static_cast<uint16_t>(m_Bits | Bit(p_Look)); }
     bool Has(Look p_Look) const { return (m_Bits & Bit(p_Look)) != 0; }
     std::vector<Look> List() const;
+    bool operator==(const LookSet&) const = default;
 
 private:
     static constexpr uint16_t Bit(Look p_Look) { return static_cast<uint16_t>(1u << static_cast<unsigned>(p_Look)); }
@@ -86,6 +87,18 @@ private:
 // Whether a looks read counts: it holds exactly one hair look (a hair color or bald). Every suspect has one, so a
 // read with none or several is partial or wrong, and is treated as unread.
 bool CountsAsRead(const LookSet& p_Looks);
+
+// One suspect's looks reads, one after another: the looks are kept only once two reads in a row count
+// (CountsAsRead) and agree, so a read taken while the game is still adding looks is not kept.
+class LooksAgreement {
+public:
+    // A read: the looks to keep, when it counts and equals the read before it; else none. A read that counts and
+    // differs becomes the one the next read is compared to; one that does not count leaves none to compare to.
+    std::optional<LookSet> Offer(const LookSet& p_Read);
+
+private:
+    std::optional<LookSet> m_Pending;
+};
 
 // For the fallback list and the log: GLASSES, EARRINGS, NECKLACE, WATCH (logged only, never a clue), HAT, TATTOO,
 // BLACK HAIR, BROWN HAIR, BLONDE HAIR, GRAY HAIR (the game shows GREY), RED HAIR, BALD.
@@ -223,7 +236,7 @@ struct ShapeSegment {
 };
 
 // The shape's segments: the upright line, then the star's arms, each from the line's foot.
-inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
+inline constexpr std::array<ShapeSegment, 1 + kStarArms> kShapeSegments {{
     {0, 1},
     {0, 2},
     {0, 3},
@@ -260,7 +273,7 @@ inline constexpr size_t kLineSamples = SamplesAlong(kHeadMeters - kFeetMeters); 
 inline constexpr size_t kArmSamples = SamplesAlong(kStarMeters);                // 21
 inline constexpr size_t kShapeSampleCount = kLineSamples + kStarArms * kArmSamples;
 
-// The shape's samples, segment by segment in ShapeSegments' order, each segment's evenly spaced from its from point to
+// The shape's samples, segment by segment in kShapeSegments' order, each segment's evenly spaced from its from point to
 // its to point: kLineSamples on the upright line, then kArmSamples on each arm.
 std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin);
 
@@ -343,9 +356,10 @@ struct ScreenSuspect {
 // then a guess, and a wrong guess marks the wrong suspect, so no marks beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
 
-// The suspects SoleInReticle chooses from, indexed by position in p_Suspects: those in the circle, except out of range
-// ones. An Unjudged one may be seen (not visible, clearNow), so it is never picked but blocks any other; a Judged one
-// keeps its own visible and clearNow. At most kMaxSuspects are read.
+// The suspects SoleInReticle chooses from, indexed by position in p_Suspects: those in the circle. An Unjudged or
+// OutOfRange one may be seen (not visible, clearNow), so it is never picked but blocks any other: a far suspect in the
+// reticle may be the one the player means. A Judged one keeps its own visible and clearNow. At most kMaxSuspects are
+// read.
 FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView> p_Suspects);
 
 struct PickResult {
@@ -354,8 +368,9 @@ struct PickResult {
 };
 
 // SoleInReticle over Candidates. Picked: Sole with marks, LooksUnread without. Else TwoOrMore when two or more
-// candidates may be seen (visible or clearNow), NotSeenYet when some candidate is there, OutOfRange when none is but a
-// suspect in the circle was out of range, NoneInCircle otherwise. Only the first kMaxSuspects suspects are read.
+// candidates may be seen (visible or clearNow; an out of range one counts), OutOfRange when every candidate is out of
+// range, NotSeenYet when some other candidate is there, NoneInCircle when none is. Only the first kMaxSuspects
+// suspects are read.
 PickResult PickOf(std::span<const SuspectInView> p_Suspects);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
@@ -393,11 +408,11 @@ inline constexpr double kIncompleteScanSeconds = 3.0; // between them while a su
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State);
 
 // How often the keyword -> holders read is tried while it leaves looks unread: every poll at first, then once every
-// kSlowSeconds. A read cut short (the node cap, an implausible map) slows down at once; one that read some suspect
-// empty (read too early) after kQuickMisses such reads in a row. A complete read resets it.
+// kSlowSeconds. A read cut short (the node cap, an implausible map, a fault) slows down at once; one that read some
+// suspect empty (read too early) after kQuickMisses such reads in a row. A complete read resets it.
 class HolderRetry {
 public:
-    enum class Outcome : uint8_t { Complete, Missing, Capped };
+    enum class Outcome : uint8_t { Complete, Missing, CutShort };
 
     static constexpr size_t kQuickMisses = 4;
     static constexpr double kSlowSeconds = 3.0;

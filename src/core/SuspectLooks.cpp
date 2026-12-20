@@ -7,6 +7,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
+#include <string>
 #include <utility>
 
 namespace fr::looks {
@@ -65,12 +66,12 @@ constexpr float kStrokeOfRadius = 0.32f;
 // A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
 constexpr double kTimeSlack = 1e-6;
 
-// How many samples ShapeSegments' segment p_Segment has: the upright line comes first, then the arms.
+// How many samples kShapeSegments' segment p_Segment has: the upright line comes first, then the arms.
 constexpr size_t SamplesOf(size_t p_Segment) {
     return p_Segment == 0 ? kLineSamples : kArmSamples;
 }
 
-static_assert(ShapeSegments[0].from == 0 && ShapeSegments[0].to == 1, "SamplesOf takes segment 0 for the line");
+static_assert(kShapeSegments[0].from == 0 && kShapeSegments[0].to == 1, "SamplesOf takes segment 0 for the line");
 
 } // namespace
 
@@ -107,6 +108,19 @@ bool CountsAsRead(const LookSet& p_Looks) {
     constexpr std::array<Look, 6> kHair {Look::BlackHair, Look::BrownHair, Look::BlondeHair,
                                          Look::GrayHair,  Look::RedHair,   Look::Bald};
     return std::count_if(kHair.begin(), kHair.end(), [&](Look p_Hair) { return p_Looks.Has(p_Hair); }) == 1;
+}
+
+std::optional<LookSet> LooksAgreement::Offer(const LookSet& p_Read) {
+    if (!CountsAsRead(p_Read)) {
+        m_Pending.reset();
+        return std::nullopt;
+    }
+
+    if (m_Pending && *m_Pending == p_Read)
+        return p_Read;
+
+    m_Pending = p_Read;
+    return std::nullopt;
 }
 
 std::string_view LookName(Look p_Look) {
@@ -159,11 +173,18 @@ CluePick ClueList(const LookSet& p_Leader) {
             s_Clues.push_back(s_Look);
     }
 
+    // Built once: the reasons outlive the call (CluePick::why is a view).
+    static const std::string s_Rows = std::to_string(kClueRows);
+    static const std::string s_More =
+        "the leader has more than " + s_Rows + " looks besides the watch; which ones the camera lists is unknown";
+    static const std::string s_Fewer =
+        "the leader has fewer than " + s_Rows + " looks besides the watch; the camera always lists " + s_Rows;
+
     if (s_Clues.size() > kClueRows)
-        return {{}, "the leader has more than 4 looks besides the watch; which ones the camera lists is unknown"};
+        return {{}, s_More};
 
     if (s_Clues.size() < kClueRows)
-        return {{}, "the leader has fewer than 4 looks besides the watch; the camera always lists 4"};
+        return {{}, s_Fewer};
 
     return {std::move(s_Clues), "found"};
 }
@@ -322,9 +343,9 @@ std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin) {
     std::array<Vec3, kShapeSampleCount> s_Samples {};
     size_t s_Next = 0;
 
-    for (size_t s = 0; s < ShapeSegments.size(); ++s) {
-        const Vec3& s_From = s_Points[ShapeSegments[s].from];
-        const Vec3& s_To = s_Points[ShapeSegments[s].to];
+    for (size_t s = 0; s < kShapeSegments.size(); ++s) {
+        const Vec3& s_From = s_Points[kShapeSegments[s].from];
+        const Vec3& s_To = s_Points[kShapeSegments[s].to];
         const size_t s_Count = SamplesOf(s);
 
         for (size_t k = 0; k < s_Count; ++k) {
@@ -341,7 +362,7 @@ bool ShapeInReticle(const std::array<std::optional<ScreenPoint>, kShapeSampleCou
                     float p_Height) {
     size_t s_First = 0;
 
-    for (size_t s = 0; s < ShapeSegments.size(); ++s) {
+    for (size_t s = 0; s < kShapeSegments.size(); ++s) {
         const size_t s_Count = SamplesOf(s);
 
         for (size_t k = s_First + 1; k < s_First + s_Count; ++k) {
@@ -379,10 +400,10 @@ FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView>
     for (size_t i = 0; i < s_Count; ++i) {
         const SuspectInView& s_Suspect = p_Suspects[i];
 
-        if (!s_Suspect.inCircle || s_Suspect.sight == Sight::OutOfRange)
+        if (!s_Suspect.inCircle)
             continue;
 
-        if (s_Suspect.sight == Sight::Unjudged)
+        if (s_Suspect.sight != Sight::Judged)
             s_Out.push_back({i, false, true});
         else
             s_Out.push_back({i, s_Suspect.visible, s_Suspect.clearNow});
@@ -405,15 +426,14 @@ PickResult PickOf(std::span<const SuspectInView> p_Suspects) {
     if (s_MaybeSeen >= 2)
         return {Pick::TwoOrMore, std::nullopt};
 
-    if (!s_Candidates.empty())
-        return {Pick::NotSeenYet, std::nullopt};
+    if (s_Candidates.empty())
+        return {Pick::NoneInCircle, std::nullopt};
 
-    const size_t s_Count = std::min(p_Suspects.size(), kMaxSuspects);
-    const bool s_OutOfRange =
-        std::any_of(p_Suspects.begin(), p_Suspects.begin() + static_cast<std::ptrdiff_t>(s_Count),
-                    [](const SuspectInView& s) { return s.inCircle && s.sight == Sight::OutOfRange; });
+    const bool s_AllOutOfRange = std::all_of(s_Candidates.begin(), s_Candidates.end(), [&](const ScreenSuspect& s) {
+        return p_Suspects[s.index].sight == Sight::OutOfRange;
+    });
 
-    return {s_OutOfRange ? Pick::OutOfRange : Pick::NoneInCircle, std::nullopt};
+    return {s_AllOutOfRange ? Pick::OutOfRange : Pick::NotSeenYet, std::nullopt};
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {
@@ -447,7 +467,7 @@ bool HolderRetry::Record(double p_Now, Outcome p_Outcome) {
 
     ++m_Misses;
     const bool s_WasSlow = m_Slow;
-    m_Slow = m_Slow || p_Outcome == Outcome::Capped || m_Misses >= kQuickMisses;
+    m_Slow = m_Slow || p_Outcome == Outcome::CutShort || m_Misses >= kQuickMisses;
     return m_Slow && !s_WasSlow;
 }
 

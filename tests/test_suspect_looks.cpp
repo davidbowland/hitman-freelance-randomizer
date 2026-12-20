@@ -142,7 +142,7 @@ TEST_CASE("the target keyword is told apart in any case") {
     CHECK_FALSE(fr::looks::IsTargetKeyword("EVERGREEN_SUSPECT_IDENTITY_HAT"));
 }
 
-TEST_CASE("suspects are told by their outfit") {
+TEST_CASE("an outfit one digit off a suspect's, or no outfit, is not a suspect's") {
     CHECK_FALSE(fr::looks::IsSuspectOutfit(*fr::ParseGuid("f7b58eca-996c-426f-81a2-1a16310b5195")));
     CHECK_FALSE(fr::looks::IsSuspectOutfit(fr::Guid {}));
 }
@@ -237,6 +237,36 @@ TEST_CASE("a looks read counts only with exactly one hair look") {
     CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::Glasses, Look::Hat, Look::Tattoo})));
     CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::Glasses, Look::RedHair, Look::Bald})));
     CHECK_FALSE(fr::looks::CountsAsRead(SetOf({Look::BlackHair, Look::BrownHair})));
+}
+
+TEST_CASE("looks are kept only once two reads in a row count and agree") {
+    fr::looks::LooksAgreement reads;
+    const LookSet early = SetOf({Look::Glasses, Look::BrownHair});
+    const LookSet full = SetOf({Look::Glasses, Look::Hat, Look::BrownHair});
+
+    // One read alone is never kept, even when it counts.
+    CHECK_FALSE(reads.Offer(early));
+    // A differing read (a look added since) replaces it.
+    CHECK_FALSE(reads.Offer(full));
+    // The same read again is kept.
+    const std::optional<LookSet> kept = reads.Offer(full);
+    REQUIRE(kept);
+    CHECK(*kept == full);
+}
+
+TEST_CASE("a read that does not count breaks the run of agreeing reads") {
+    fr::looks::LooksAgreement reads;
+    const LookSet looks = SetOf({Look::Tattoo, Look::Bald});
+
+    CHECK_FALSE(reads.Offer(looks));
+    CHECK_FALSE(reads.Offer(SetOf({Look::Tattoo}))); // no hair look: does not count
+    CHECK_FALSE(reads.Offer(looks));                 // the run starts over
+    CHECK(reads.Offer(looks) == looks);
+
+    // Two agreeing reads that do not count are never kept.
+    fr::looks::LooksAgreement partial;
+    CHECK_FALSE(partial.Offer(SetOf({Look::Hat})));
+    CHECK_FALSE(partial.Offer(SetOf({Look::Hat})));
 }
 
 TEST_CASE("a partial looks read gives no marks rather than wrong Xs") {
@@ -528,7 +558,7 @@ TEST_CASE("a suspect's shape is an upright line and a floor star from just above
     // Every arm runs 1 m out on the floor from the foot, in a different direction, spread all around.
     std::set<int> headings;
 
-    for (const fr::looks::ShapeSegment& segment : fr::looks::ShapeSegments) {
+    for (const fr::looks::ShapeSegment& segment : fr::looks::kShapeSegments) {
         const fr::looks::Vec3 a = points[segment.from];
         const fr::looks::Vec3 b = points[segment.to];
 
@@ -553,10 +583,10 @@ TEST_CASE("a shape's samples run along each segment, at most 5 cm apart") {
     };
     size_t first = 0;
 
-    for (size_t s = 0; s < fr::looks::ShapeSegments.size(); ++s) {
+    for (size_t s = 0; s < fr::looks::kShapeSegments.size(); ++s) {
         CAPTURE(s);
-        const fr::looks::Vec3 from = points[fr::looks::ShapeSegments[s].from];
-        const fr::looks::Vec3 to = points[fr::looks::ShapeSegments[s].to];
+        const fr::looks::Vec3 from = points[fr::looks::kShapeSegments[s].from];
+        const fr::looks::Vec3 to = points[fr::looks::kShapeSegments[s].to];
         const size_t count = s == 0 ? fr::looks::kLineSamples : fr::looks::kArmSamples;
         REQUIRE(first + count <= samples.size());
 
@@ -666,23 +696,39 @@ TEST_CASE("PickOf: a judged, blocked suspect in the circle is no rival") {
     CHECK(fr::looks::PickOf(alone).pick == Pick::NotSeenYet);
 }
 
-TEST_CASE("PickOf: a suspect out of range is left out") {
+TEST_CASE("PickOf: a suspect out of range in the circle is never picked, and alone is out of range") {
     using fr::looks::Pick;
     using fr::looks::Sight;
     const std::array<fr::looks::SuspectInView, 1> far {{{true, Sight::OutOfRange, true, true, true}}};
-    CHECK(fr::looks::Candidates(far).empty());
+    const auto candidates = fr::looks::Candidates(far);
+    REQUIRE(candidates.size() == 1);
+    CHECK_FALSE(candidates[0].visible);
+    CHECK(candidates[0].clearNow);
     const fr::looks::PickResult alone = fr::looks::PickOf(far);
     CHECK(alone.pick == Pick::OutOfRange);
     CHECK_FALSE(alone.index);
+}
 
-    // It blocks no one nearer.
+TEST_CASE("PickOf: a suspect out of range in the circle blocks a visible one nearer") {
+    using fr::looks::Pick;
+    using fr::looks::Sight;
+    // The far one may be the one the player means: no marks rather than the near one's.
     const std::array<fr::looks::SuspectInView, 2> withNear {{
         {true, Sight::OutOfRange, true, true, true},
         {true, Sight::Judged, true, true, true},
     }};
     const fr::looks::PickResult near = fr::looks::PickOf(withNear);
-    CHECK(near.pick == Pick::Sole);
-    CHECK(near.index == 1u);
+    CHECK(near.pick == Pick::TwoOrMore);
+    CHECK_FALSE(near.index);
+
+    // Out of the circle, it blocks no one.
+    const std::array<fr::looks::SuspectInView, 2> farOutside {{
+        {false, Sight::OutOfRange, true, true, true},
+        {true, Sight::Judged, true, true, true},
+    }};
+    const fr::looks::PickResult sole = fr::looks::PickOf(farOutside);
+    CHECK(sole.pick == Pick::Sole);
+    CHECK(sole.index == 1u);
 }
 
 TEST_CASE("PickOf: nothing in the circle, or no suspects, is NoneInCircle") {
@@ -704,11 +750,10 @@ TEST_CASE("PickOf: a lone suspect whose ray is clear but whose gate has not sett
     CHECK_FALSE(pick.index);
 }
 
-TEST_CASE("PickOf: an in-range suspect beside an out-of-range one is not seen yet, not out of range") {
+TEST_CASE("PickOf: an in-range suspect not seen beside an out-of-range one is not seen yet, not out of range") {
     using fr::looks::Sight;
     const std::array<fr::looks::SuspectInView, 2> mixed {{
-        {true, Sight::OutOfRange, true, true, true},
-        {true, Sight::Unjudged, false, false, true},
+        {true, Sight::OutOfRange, true, true, true}, {true, Sight::Judged, false, false, true}, // rayed: blocked
     }};
     const fr::looks::PickResult pick = fr::looks::PickOf(mixed);
     CHECK(pick.pick == fr::looks::Pick::NotSeenYet);
@@ -968,7 +1013,7 @@ TEST_CASE("a holders read cut short by the cap slows the retries at once") {
     using Outcome = fr::looks::HolderRetry::Outcome;
     fr::looks::HolderRetry retry;
     CHECK(retry.Due(0.0));
-    CHECK(retry.Record(0.0, Outcome::Capped));
+    CHECK(retry.Record(0.0, Outcome::CutShort));
     CHECK_FALSE(retry.Due(0.25));
     CHECK(retry.Due(3.0));
 }

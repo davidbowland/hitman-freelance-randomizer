@@ -215,9 +215,9 @@ TEST_CASE("settings table: each group holds what its name says") {
     // The holsterable mace is its own switch (not a weapon_rarity refinement), in the group with the sniper rifles'.
     CHECK(fr::FindSetting("concealable_mace")->parent.empty());
 
-    for (const std::string_view key : {"random_loadout", "pickup_notice", "npc_item_labels", "grant_coin",
-                                       "supplier_steer", "crate_items", "crate_guns", "weapon_rarity",
-                                       "concealable_mace"}) {
+    for (const std::string_view key :
+         {"random_loadout", "pickup_notice", "npc_item_labels", "grant_coin", "supplier_steer", "crate_items",
+          "crate_guns", "weapon_rarity", "concealable_mace"}) {
         CAPTURE(key);
         CHECK(sectionOf(key) == fr::SettingSection::WeaponsGear);
     }

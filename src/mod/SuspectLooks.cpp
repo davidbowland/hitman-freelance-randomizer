@@ -194,7 +194,7 @@ std::string LookNames(const std::vector<Look>& p_Looks) {
 
 // --- Drawing ---
 
-ImVec2 At(const fr::looks::ScreenPoint& p_Point) {
+ImVec2 ToImVec2(const fr::looks::ScreenPoint& p_Point) {
     return {p_Point.x, p_Point.y};
 }
 
@@ -205,14 +205,14 @@ void DrawMark(ImDrawList* p_Draw, bool p_Has, const fr::looks::ScreenPoint& p_Ce
     if (!(s_Shape.radius > 0.0f))
         return;
 
-    p_Draw->AddCircleFilled(At(s_Shape.center), s_Shape.radius, p_Has ? kHasFill : kLacksFill);
-    p_Draw->AddCircle(At(s_Shape.center), s_Shape.radius, kOutline, 0, s_Shape.outline);
+    p_Draw->AddCircleFilled(ToImVec2(s_Shape.center), s_Shape.radius, p_Has ? kHasFill : kLacksFill);
+    p_Draw->AddCircle(ToImVec2(s_Shape.center), s_Shape.radius, kOutline, 0, s_Shape.outline);
 
     for (const fr::looks::MarkShape::Stroke& s_Stroke : s_Shape.strokes) {
         std::array<ImVec2, 3> s_Points {};
 
         for (size_t i = 0; i < s_Stroke.size(); ++i)
-            s_Points[i] = At(s_Stroke[i]);
+            s_Points[i] = ToImVec2(s_Stroke[i]);
 
         p_Draw->AddPolyline(s_Points.data(), static_cast<int>(s_Stroke.size()), IM_COL32_WHITE, s_Shape.stroke);
 
@@ -531,17 +531,17 @@ void SuspectLookMarks::LogPick(double p_Now) {
         return;
 
     // The picked suspect's checks and X count, so a change in them is logged too.
-    size_t s_Has = 0;
-    size_t s_Marks = 0;
+    size_t s_Checks = 0;
+    size_t s_MarkCount = 0;
 
     if (s_Seen.pick == fr::looks::Pick::Sole && s_Seen.index && *s_Seen.index < m_Scene.suspects.size()) {
         const MarkList& s_List = m_Scene.suspects[*s_Seen.index].marks;
-        s_Has = static_cast<size_t>(
+        s_Checks = static_cast<size_t>(
             std::count_if(s_List.begin(), s_List.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
-        s_Marks = s_List.size();
+        s_MarkCount = s_List.size();
     }
 
-    const PickKey s_Key {s_Seen.pick, s_Seen.index, m_Scene.suspects.size(), s_Has, s_Marks - s_Has};
+    const PickKey s_Key {s_Seen.pick, s_Seen.index, m_Scene.suspects.size(), s_Checks, s_MarkCount - s_Checks};
 
     if (m_Scene.pickKey != s_Key) {
         m_Scene.pickKey = s_Key;
@@ -550,10 +550,13 @@ void SuspectLookMarks::LogPick(double p_Now) {
             case fr::looks::Pick::Sole:
                 m_Scene.pickLine =
                     fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Seen.index.value_or(0) + 1,
-                                m_Scene.suspects.size(), s_Has, s_Marks - s_Has);
+                                m_Scene.suspects.size(), s_Checks, s_MarkCount - s_Checks);
                 break;
             case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
-            case fr::looks::Pick::OutOfRange: m_Scene.pickLine = "none: no suspect in the reticle within 80 m"; break;
+            case fr::looks::Pick::OutOfRange:
+                m_Scene.pickLine =
+                    fmt::format("none: no suspect in the reticle within {:.0f} m", fr::looks::kSightRangeMeters);
+                break;
             case fr::looks::Pick::TwoOrMore:
                 m_Scene.pickLine = "none: two or more suspects in the reticle in plain view, or coming into it";
                 break;
@@ -690,15 +693,15 @@ void SuspectLookMarks::ReadLookIds(double p_Now) {
 // a new scan as fr::looks::ScanDue says (when one left, or every few seconds while one may be missing). A suspect
 // found again keeps its looks.
 void SuspectLookMarks::RefreshSuspects(double p_Now) {
-    std::vector<Suspect>& s_Cache = m_Scene.suspects;
+    std::vector<Suspect>& s_Suspects = m_Scene.suspects;
     std::vector<ActorRef> s_Live;
     size_t s_Total = 0;
 
     const auto s_Drop = [&] {
-        if (!s_Cache.empty())
+        if (!s_Suspects.empty())
             ++m_Generation;
 
-        s_Cache.clear();
+        s_Suspects.clear();
     };
 
     if (!Globals::ActorManager) {
@@ -714,35 +717,35 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
 
     size_t s_Gone = 0;
 
-    if (!s_Cache.empty()) {
-        std::vector<const ZActor*> s_CachedActors;
+    if (!s_Suspects.empty()) {
+        std::vector<const ZActor*> s_KnownActors;
         std::vector<const ZActor*> s_LiveActors;
 
-        for (const Suspect& s_Suspect : s_Cache)
-            s_CachedActors.push_back(s_Suspect.actor);
+        for (const Suspect& s_Suspect : s_Suspects)
+            s_KnownActors.push_back(s_Suspect.actor);
 
         for (const ActorRef& s_Ref : s_Live)
             s_LiveActors.push_back(s_Ref.second);
 
-        const std::vector<bool> s_Listed = fr::looks::StillListed<const ZActor*>(s_CachedActors, s_LiveActors);
+        const std::vector<bool> s_Listed = fr::looks::StillListed<const ZActor*>(s_KnownActors, s_LiveActors);
 
-        for (size_t i = 0; i < s_Cache.size(); ++i) {
+        for (size_t i = 0; i < s_Suspects.size(); ++i) {
             ActorCore s_Core {};
 
             // Read only through an actor the engine lists now.
-            if (!s_Listed[i] || SafeActorCore(s_Cache[i].actor, &s_Core) ||
+            if (!s_Listed[i] || SafeActorCore(s_Suspects[i].actor, &s_Core) ||
                 !fr::looks::IsSuspectOutfit(s_Core.outfit)) {
                 ++s_Gone;
                 continue;
             }
 
-            s_Cache[i].contractTarget = s_Core.contractTarget;
+            s_Suspects[i].contractTarget = s_Core.contractTarget;
         }
     }
 
     const fr::looks::SuspectSetState s_State {
-        s_Gone > 0, s_Cache.empty(),
-        std::any_of(s_Cache.begin(), s_Cache.end(), [](const Suspect& p_One) { return p_One.LooksToRead(); }),
+        s_Gone > 0, s_Suspects.empty(),
+        std::any_of(s_Suspects.begin(), s_Suspects.end(), [](const Suspect& p_One) { return p_One.LooksToRead(); }),
         m_Scene.leaderFound};
 
     if (!fr::looks::ScanDue(p_Now, m_Scene.lastScanAt, s_State))
@@ -778,10 +781,11 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
         s_Suspect.contractTarget = s_Core.contractTarget;
 
         // Pointers compared only, never read through.
-        for (const Suspect& s_Old : s_Cache) {
+        for (const Suspect& s_Old : s_Suspects) {
             if (s_Old.entity == s_Entity && s_Old.actor == s_Actor) {
                 s_Suspect.holdsTarget = s_Old.holdsTarget;
                 s_Suspect.looks = s_Old.looks;
+                s_Suspect.agreement = s_Old.agreement;
                 s_Suspect.looksReads = s_Old.looksReads;
                 s_Suspect.gate = s_Old.gate;
             }
@@ -795,30 +799,35 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
         return p_A.entity == p_B.entity && p_A.actor == p_B.actor;
     };
 
-    if (!std::equal(s_Cache.begin(), s_Cache.end(), s_Next.begin(), s_Next.end(), s_Same))
+    if (!std::equal(s_Suspects.begin(), s_Suspects.end(), s_Next.begin(), s_Next.end(), s_Same))
         ++m_Generation;
 
-    s_Cache = std::move(s_Next);
+    s_Suspects = std::move(s_Next);
     m_Scene.overCap = s_OverCap;
 
     if (s_OverCap && m_Scene.faults.insert("suspect cap").second)
         LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene",
               fr::looks::kMaxSuspects);
 
-    if (m_Scene.loggedSuspects != s_Cache.size()) {
-        m_Scene.loggedSuspects = s_Cache.size();
-        LogTo(fr::LogTopic::Loadout, "suspect marks: {} suspects", s_Cache.size());
+    if (m_Scene.loggedSuspects != s_Suspects.size()) {
+        m_Scene.loggedSuspects = s_Suspects.size();
+        LogTo(fr::LogTopic::Loadout, "suspect marks: {} suspects", s_Suspects.size());
     }
 }
 
-// The looks of the suspects not read yet: one walk of the keyword -> holders map, for the look and target ids only.
-// Retried every poll at first, then every few seconds while it is cut short or a suspect keeps reading empty;
-// a suspect whose looks read incomplete kMaxLooksReads times is not tried again this scene.
+// The looks of the suspects not read yet, and while no leader is found every suspect's hold on the target keyword:
+// one walk of the keyword -> holders map, for the look and target ids only. Retried every poll at first, then every
+// few seconds while it is cut short, a suspect keeps reading empty or no leader is found; a suspect whose looks read
+// incomplete kMaxLooksReads times is not tried again this scene.
 void SuspectLookMarks::ReadLooks(double p_Now) {
     using Outcome = fr::looks::HolderRetry::Outcome;
 
-    if (std::none_of(m_Scene.suspects.begin(), m_Scene.suspects.end(),
-                     [](const Suspect& p_Suspect) { return p_Suspect.LooksToRead(); }))
+    // The target keyword is read again for every suspect until the leader is found: it may not be held yet, or its id
+    // not known yet, at an earlier read.
+    const bool s_TargetToRead = m_Scene.targetId && !PickLeader().index;
+
+    if (!s_TargetToRead && std::none_of(m_Scene.suspects.begin(), m_Scene.suspects.end(),
+                                        [](const Suspect& p_Suspect) { return p_Suspect.LooksToRead(); }))
         return;
 
     if (!m_Scene.holders.Due(p_Now))
@@ -833,12 +842,11 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     if (m_Scene.targetId)
         s_Tally.AddKeyword(*m_Scene.targetId);
 
-    // The suspects whose looks are read this time, in the tally's entity order (a suspect past its capacity waits for
-    // a later read).
+    // The suspects read this time, in the tally's entity order (a suspect past its capacity waits for a later read).
     std::vector<Suspect*> s_Reading;
 
     for (Suspect& s_Suspect : m_Scene.suspects) {
-        if (s_Suspect.LooksToRead() && s_Tally.AddEntity(s_Suspect.entity))
+        if ((s_TargetToRead || s_Suspect.LooksToRead()) && s_Tally.AddEntity(s_Suspect.entity))
             s_Reading.push_back(&s_Suspect);
     }
 
@@ -855,7 +863,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
 
     if (s_Code) {
         Fault("reading the keyword holders", s_Code);
-        s_Record(Outcome::Capped, "the keyword -> holders read faulted");
+        s_Record(Outcome::CutShort, "the keyword -> holders read faulted");
         return;
     }
 
@@ -889,13 +897,12 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     if (s_Tally.Capped()) {
         if (m_Scene.faults.insert("holders cut short").second)
             LogTo(fr::LogTopic::Loadout, "suspect marks: the keyword -> holders read was cut short; looks not kept");
-        s_Record(Outcome::Capped, "the keyword -> holders read hit its cap");
+        s_Record(Outcome::CutShort, "the keyword -> holders read hit its cap");
         return;
     }
 
     for (size_t e = 0; e < s_Reading.size(); ++e) {
         Suspect& s_Suspect = *s_Reading[e];
-        ++s_Suspect.looksReads;
         fr::looks::LookSet s_Looks;
         bool s_Target = false;
 
@@ -909,35 +916,50 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
                 s_Looks.Add(s_Look->second);
         }
 
-        // A read with no hair look, or several, is partial or wrong (read too early): tried again at the next poll, up
-        // to kMaxLooksReads times.
-        if (!fr::looks::CountsAsRead(s_Looks)) {
-            if (!s_Suspect.LooksToRead() && m_Scene.faults.insert("looks reads capped").second)
-                LogTo(fr::LogTopic::Loadout,
-                      "suspect marks: a suspect's looks read incomplete {} times; not read again this scene (logged "
-                      "once per scene)",
-                      kMaxLooksReads);
+        if (s_TargetToRead)
+            s_Suspect.holdsTarget = s_Target;
+
+        if (!s_Suspect.LooksToRead())
+            continue;
+
+        ++s_Suspect.looksReads;
+
+        // Kept once two reads in a row count and agree: a read with no hair look, or several, is partial or wrong,
+        // and one taken while looks are still being added may count but differ from the next. Tried again at the
+        // next poll, up to kMaxLooksReads times.
+        if (const std::optional<fr::looks::LookSet> s_Kept = s_Suspect.agreement.Offer(s_Looks)) {
+            s_Suspect.looks = *s_Kept;
             continue;
         }
 
-        s_Suspect.looks = s_Looks;
-        s_Suspect.holdsTarget = s_Target;
+        if (!s_Suspect.LooksToRead() && m_Scene.faults.insert("looks reads capped").second)
+            LogTo(fr::LogTopic::Loadout,
+                  "suspect marks: a suspect's looks read without two agreeing reads {} times; not read again this "
+                  "scene (logged once per scene)",
+                  kMaxLooksReads);
     }
 
-    const size_t s_Empty = static_cast<size_t>(std::count_if(m_Scene.suspects.begin(), m_Scene.suspects.end(),
-                                                             [](const Suspect& p_One) { return !p_One.looks; }));
-    s_Record(s_Empty ? Outcome::Missing : Outcome::Complete,
-             fmt::format("{} of {} suspects' looks keep reading incomplete", s_Empty, m_Scene.suspects.size()));
+    const size_t s_Unread = static_cast<size_t>(std::count_if(m_Scene.suspects.begin(), m_Scene.suspects.end(),
+                                                              [](const Suspect& p_One) { return !p_One.looks; }));
+    const fr::looks::LeaderPick s_Leader = PickLeader();
+    s_Record(s_Unread || !s_Leader.index ? Outcome::Missing : Outcome::Complete,
+             s_Unread
+                 ? fmt::format("{} of {} suspects' looks keep reading incomplete", s_Unread, m_Scene.suspects.size())
+                 : fmt::format("still no leader ({})", s_Leader.why));
 }
 
-// The clue list, or why there is none. Logs the leader and the clue list on change.
-std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Clues) {
+fr::looks::LeaderPick SuspectLookMarks::PickLeader() const {
     std::vector<fr::looks::SuspectFlags> s_Flags;
 
     for (const Suspect& s_Suspect : m_Scene.suspects)
         s_Flags.push_back({s_Suspect.holdsTarget, s_Suspect.contractTarget});
 
-    const fr::looks::LeaderPick s_Pick = fr::looks::LeaderOf(s_Flags);
+    return fr::looks::LeaderOf(s_Flags);
+}
+
+// The clue list, or why there is none. Logs the leader and the clue list on change.
+std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Clues) {
+    const fr::looks::LeaderPick s_Pick = PickLeader();
     m_Scene.leaderFound = s_Pick.index.has_value();
     const size_t s_Unread = static_cast<size_t>(std::count_if(m_Scene.suspects.begin(), m_Scene.suspects.end(),
                                                               [](const Suspect& p_One) { return !p_One.looks; }));
@@ -978,8 +1000,8 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
 }
 
 // One closest-hit ray from the camera to a point above a suspect's origin (fr::looks::kRayHeights): clear when it hits
-// nothing or the suspect. Every option keeps the values the earlier showdown probe runs measured with (ray filter 0,
-// static and dynamic colliders, no details). A fault turns rays off for the session; the output it half wrote is
+// nothing or the suspect. The options are the ones tested in game: ray filter 0, static and dynamic colliders, no
+// details. A fault turns rays off for the session; the output it half wrote is
 // leaked, not destroyed (its destructor would release whatever is in it).
 bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target) {
     if (m_RaysOff)
@@ -1176,10 +1198,11 @@ void SuspectLookMarks::Draw() {
             const float s_Middle = s_Row->top + s_Pad + s_Line / 2.0f;
             const fr::looks::ScreenPoint s_Min = s_Shift(s_Left - s_Pad, s_Row->top);
             const fr::looks::ScreenPoint s_Max = s_Shift(s_Left + s_ItemWidth + s_Pad, s_Bottom);
-            s_Draw->AddRectFilled(At(s_Min), At(s_Max), kTextBack);
+            s_Draw->AddRectFilled(ToImVec2(s_Min), ToImVec2(s_Max), kTextBack);
             DrawMark(s_Draw, s_Marks[i].has, s_Shift(s_Left + s_Row->markDiameter / 2.0f, s_Middle),
                      s_Row->markDiameter, s_Height);
-            s_Draw->AddText(s_Font, s_Size, At(s_Shift(s_Left + s_Row->markDiameter + s_Pad, s_Middle - s_Size / 2.0f)),
+            s_Draw->AddText(s_Font, s_Size,
+                            ToImVec2(s_Shift(s_Left + s_Row->markDiameter + s_Pad, s_Middle - s_Size / 2.0f)),
                             IM_COL32_WHITE, s_Name.data(), s_Name.data() + s_Name.size());
         }
     }

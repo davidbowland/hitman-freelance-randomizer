@@ -18,9 +18,10 @@
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
 //   every few real seconds while one may be missing; at most fr::looks::kMaxSuspects, none marked when there are more);
-//   their looks (one keyword -> holders read, the look and target ids only, until every suspect's looks are known,
-//   retried as fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and
-//   given up on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; the
+//   their looks (one keyword -> holders read, the look and target ids only, until every suspect's looks are known and
+//   the leader is found, retried as fr::looks::HolderRetry says; a suspect's looks are kept once two reads in a row
+//   count and agree, fr::looks::LooksAgreement, and given up on after kMaxLooksReads reads that do not; while no leader
+//   is found, every suspect's hold on the target keyword is read again each time); the leader (fr::looks::LeaderOf) and the clue list; the
 //   camera's position. Then for each suspect, standing, knocked out or dead (its looks still tell it apart), that the
 //   render thread saw in the reticle on any frame since the last poll (Seen, taken by the poll; for the list the poll
 //   last published to Cache, last written at most fr::looks::kReadingStaleSeconds ago, and matched to the current list
@@ -96,7 +97,8 @@ private:
         const ZActor* actor = nullptr;
         bool contractTarget = false;
         bool holdsTarget = false;
-        std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
+        std::optional<fr::looks::LookSet> looks; // kept once two reads in a row agree (fr::looks::LooksAgreement)
+        fr::looks::LooksAgreement agreement;     // the reads so far, until looks is kept
         size_t looksReads = 0;                   // keyword -> holders reads that tried this suspect's looks
         fr::looks::SightGate gate;
 
@@ -203,6 +205,7 @@ private:
     void RefreshSuspects(double p_Now);
     void ReadLooks(double p_Now);
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);
+    fr::looks::LeaderPick PickLeader() const;
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
     void LogMarks(const std::string& p_Text);
     Origins ReadOrigins();
