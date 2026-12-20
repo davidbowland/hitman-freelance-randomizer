@@ -185,7 +185,7 @@ std::wstring LowerName(const std::filesystem::path& p_Name) {
     return s_Name;
 }
 
-// The entries of p_Folder whose file name is p_Name ignoring case; empty when the folder can't be listed (missing,
+// The entries of p_Folder whose file name is p_Name ignoring case; nullopt when the folder can't be listed (missing,
 // not a folder, or an error part way through).
 std::optional<std::vector<std::filesystem::path>> EntriesNamed(const std::filesystem::path& p_Folder,
                                                                const std::filesystem::path& p_Name) {
@@ -498,13 +498,18 @@ std::filesystem::path OnDiskName(const std::filesystem::path& p_Path) {
     return s_Found && s_Found->size() == 1 ? s_Found->front() : p_Path;
 }
 
-bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) {
-    if (p_Folder.empty())
-        return true;
+bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) noexcept {
+    try {
+        if (p_Folder.empty())
+            return true;
 
-    const std::optional<std::vector<std::filesystem::path>> s_Found =
-        EntriesNamed(p_Folder, std::filesystem::path(std::u8string(p_Name.begin(), p_Name.end())));
-    return !s_Found || !s_Found->empty();
+        const std::optional<std::vector<std::filesystem::path>> s_Found =
+            EntriesNamed(p_Folder, std::filesystem::path(std::u8string(p_Name.begin(), p_Name.end())));
+        return !s_Found || !s_Found->empty();
+    }
+    catch (...) {
+        return true; // a name that can't be converted, or out of memory: never counts as gone
+    }
 }
 
 } // namespace fr

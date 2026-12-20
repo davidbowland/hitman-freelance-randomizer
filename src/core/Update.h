@@ -154,7 +154,8 @@ std::filesystem::path OnDiskName(const std::filesystem::path& p_Path);
 
 // Whether p_Folder holds an entry named p_Name (UTF-8) ignoring case: a case-sensitive folder under Proton may hold
 // it in another case, or in two spellings. Also true when p_Folder is empty or can't be listed, so an error never
-// counts as the file being gone; false only when the folder lists and no entry matches.
-bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name);
+// counts as the file being gone; false only when the folder lists and no entry matches. Never throws: any error
+// counts as on disk.
+bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) noexcept;
 
 } // namespace fr

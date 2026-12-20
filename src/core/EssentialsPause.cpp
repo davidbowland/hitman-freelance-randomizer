@@ -51,8 +51,9 @@ PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer) {
     s_Text.body = p_OlderRandomizer
                       ? "Freelancer Essentials and Freelancer Randomizer can't run at the same time. Freelancer "
                         "Randomizer has every Freelancer Essentials feature. This Freelancer Randomizer is an older "
-                        "version. Update it, and it copies your Essentials settings. To use Freelancer Essentials "
-                        "instead, turn Freelancer Randomizer off in the SDK's mod list and restart the game."
+                        "version. After you update it, it copies the settings you changed in Freelancer Essentials. "
+                        "To use Freelancer Essentials instead, turn Freelancer Randomizer off in the SDK's mod list "
+                        "and restart the game."
                       : "Freelancer Essentials and Freelancer Randomizer can't run at the same time. Freelancer "
                         "Randomizer has every Freelancer Essentials feature. To use Freelancer Essentials instead, "
                         "turn off Mod enabled in Freelancer Randomizer's Settings tab and restart the game.";

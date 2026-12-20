@@ -220,9 +220,10 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
         case MigrationNotice::Copied:
             return {MigrationTone::Done, "Freelancer Essentials settings copied",
                     "Freelancer Randomizer copied the settings you changed in Freelancer Essentials. Freelancer "
-                    "Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while "
-                    "Freelancer Randomizer is on. You don't need Freelancer Essentials anymore, so you can uninstall "
-                    "it. Close the game, then delete FreelancerEssentials.dll from the game's Retail\\mods folder."};
+                    "Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while it's "
+                    "on. You don't need Freelancer Essentials while you use Freelancer Randomizer, so you can "
+                    "uninstall it: close the game and delete FreelancerEssentials.dll from the game's Retail\\mods "
+                    "folder."};
         case MigrationNotice::CouldNotRead:
             return {MigrationTone::Attention, "Freelancer Essentials settings not copied",
                     "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "
