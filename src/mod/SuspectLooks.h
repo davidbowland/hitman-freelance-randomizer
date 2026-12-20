@@ -5,51 +5,52 @@
 // end of each row for the suspect in the camera's reticle, or on screen shapes the rows were not measured on, a row of
 // marks and clue names under the game's STATUS line.
 //
+// Where a suspect shows on screen comes only from the SDK's WorldToScreen, on the render thread; the game thread casts
+// the rays. They meet in two small fixed-size records under m_CacheMutex: Cache (game -> render) and Seen (render ->
+// game), each stamped with m_Generation, which only increases (a new suspect list, or everything forgotten), so neither
+// side reads the other's record for an old list.
+//
 // Game thread (Tick, every frame of play; polls 4 times a real second, as photo mode stops the game's clock):
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
-//   the frame after the camera comes down; while marks are shown, the suspects' capsules projected again (no ray), so
-//   they go the frame the shown suspect leaves the reticle or the screen, or another suspect's capsule enters the
-//   reticle, until the next poll decides.
+//   the frame after the camera comes down.
 // - Each poll: IsPhotoModeActive.m_bValue. Only while it is true: the suspects (by outfit, cached, the cache checked
 //   against the activated actor list before each read, scanned again by fr::looks::ScanDue: at once when one left,
-//   every few real seconds while one may be missing); their looks (one keyword -> holders read, the look and target ids
-//   only, until every suspect's looks are known, retried as fr::looks::HolderRetry says; a suspect's looks are kept
-//   once a read counts, fr::looks::CountsAsRead, and given up on after kMaxLooksReads reads that do not); the leader
-//   (fr::looks::LeaderOf) and the clue list; then for each suspect, standing, knocked out or dead (its looks still tell
-//   it apart), within 80 m whose capsule touches the camera's reticle (fr::looks::CapsuleInReticle: a vertical segment
-//   0.1-1.8 m above its origin, 0.15 m thick, so a standing, seated or lying suspect counts; projected with the
-//   camera's matrix, its GetFovYDeg and the viewport size Draw last published), a ray from the camera to the capsule's
-//   sample in the circle nearest the center (then to its highest one there), debounced by fr::looks::SightGate. The
-//   suspect in view is the one visible suspect whose capsule touches the reticle (fr::looks::SoleInReticle; none, so no
-//   marks, when another one whose capsule is there is visible or its ray is clear at this poll, its gate not settled
-//   yet, or when the scan found more than kMaxSuspects suspects); its marks go to the render thread under m_CacheMutex.
-//   So does an on-screen suspect's capsule top (head height), marks or not, for the projection check
-//   (fr::looks::PickAxisSample: one far enough off center when there is one).
+//   every few real seconds while one may be missing; at most fr::looks::kMaxSuspects, none marked when there are more);
+//   their looks (one keyword -> holders read, the look and target ids only, until every suspect's looks are known,
+//   retried as fr::looks::HolderRetry says; a suspect's looks are kept once a read counts, fr::looks::CountsAsRead, and
+//   given up on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; the
+//   camera's position. Then for each suspect, standing, knocked out or dead (its looks still tell it apart), that the
+//   render thread last saw in the reticle (Seen, for this generation and at most fr::looks::kAimStaleSeconds old):
+//   within 80 m (to 1 m above its origin), rays from the camera to fr::looks::kRayHeights above its origin until one is
+//   clear, debounced by fr::looks::SightGate; a suspect not in the reticle, or out of range, has its gate reset, so a
+//   return waits for rays and the settle again. Its sight (fr::looks::Sight), gate and marks go to Cache.
+// - Every frame while the camera is up, after the poll: every suspect's origin, read again, to Cache, so the render
+//   thread projects where the suspects are now, for the list the poll may have just rebuilt.
+// - Every frame: when Seen is for this generation and fresh, the pick it reports goes to the log.
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
-// Render thread (Draw): publishes the viewport size; with the setting on, the camera up for kAxisWarmupSeconds and a
-// Tick within kStaleSeconds (real time), every frame projects the published point with the camera's matrix and field
-// of view read in that frame (guarded, read only, the cached transform never refreshed) and, only while the camera is
-// steady (the point moved under 2 px since the last frame; moving, the camera's two reads can be a frame apart),
-// compares it with the SDK's WorldToScreen of the same point (fr::looks::ProjectionCheck). Marks are drawn, on ImGui's
-// foreground draw list with no heap allocation of its own, only while the check stands passed: a disagreement (a wrong
-// forward axis could mark a suspect behind the camera) hides them until the next agreeing sample, never for the
-// session. A fault reading the camera here is no sample.
+// Render thread (Draw): with the setting on, the camera up, a Tick within kStaleSeconds (real time) and a usable
+// viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
+// shape (fr::looks::ShapePoints, 10 points) with WorldToScreen; a suspect is in the reticle when one of its segments
+// touches it (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no
+// marks, when another one there may be seen, or one has not been rayed yet). Seen gets what it found; the picked
+// suspect's marks are drawn on ImGui's foreground draw list. Draw keeps nothing per suspect from frame to frame, so a
+// pick follows the camera every frame.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session. The log
 // ("suspect marks:", log_loadout): the suspect count, the leader or why none, the clue list, marks shown or why not
 // (fr::looks::MarksLog: on change, at most once a second and 40 times a scene), faults once per step, the keyword ->
-// holders read time and holder counts once per scene, the projection check's state on each change. No GUIDs, event
-// JSON or actor names.
+// holders read time and holder counts once per scene. No GUIDs, event JSON or actor names.
 
 #include "../core/SuspectLooks.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -57,6 +58,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ZActor;
@@ -81,10 +83,10 @@ public:
 private:
     // Real seconds without a Tick before Draw hides the marks (menus, loading).
     static constexpr double kStaleSeconds = 0.5;
-    // Real seconds the camera must have been up before Draw samples the projection check.
-    static constexpr double kAxisWarmupSeconds = 0.5;
     // Keyword -> holders reads per suspect per scene that may leave its looks incomplete before it is given up on.
     static constexpr size_t kMaxLooksReads = 20;
+
+    using MarkList = fr::looks::FixedList<fr::looks::Mark, fr::looks::kMaxMarks>;
 
     struct Suspect {
         ZEntityType** entity = nullptr;
@@ -93,19 +95,42 @@ private:
         bool holdsTarget = false;
         std::optional<fr::looks::LookSet> looks; // kept once a read counts (fr::looks::CountsAsRead)
         size_t looksReads = 0;                   // keyword -> holders reads that tried this suspect's looks
-        fr::looks::SightGate sight;
-        // At the last poll: its capsule in the reticle within range, its ray blocked and its gate settled hidden, so
-        // ShownStillInReticle need not count it.
-        bool hiddenInReticle = false;
+        fr::looks::SightGate gate;
+
+        // At the last poll: the plain-view judgment, the last ray's result and the marks (empty: looks unread).
+        fr::looks::Sight sight = fr::looks::Sight::Unjudged;
+        bool clearNow = false;
+        MarkList marks;
 
         // Looks not read yet, and reads left to try (kMaxLooksReads per scene).
         bool LooksToRead() const { return !looks && looksReads < kMaxLooksReads; }
     };
 
-    // What the render thread draws and checks; trivially copyable, so Draw's copy allocates nothing.
+    // One suspect as the render thread sees it.
+    struct CachedSuspect {
+        std::optional<fr::looks::Vec3> origin; // none when unreadable
+        fr::looks::Sight sight = fr::looks::Sight::Unjudged;
+        bool visible = false;  // its SightGate shows it
+        bool clearNow = false; // the last ray reached it
+        MarkList marks;        // empty when its looks are unread
+    };
+
+    // Game thread -> render thread; trivially copyable and fixed size, so Draw's copy allocates nothing.
     struct Cache {
-        fr::looks::FixedList<fr::looks::Mark, fr::looks::kMaxMarks> marks;
-        std::optional<fr::looks::Vec3> axisPoint; // a capsule top on screen at the last poll, for the projection check
+        uint32_t generation = 0;
+        bool pickable = false; // the poll found everything a pick needs (clue list, camera, rays)
+        size_t count = 0;      // suspects published, at most fr::looks::kMaxSuspects
+        std::array<CachedSuspect, fr::looks::kMaxSuspects> suspects {};
+    };
+
+    // Render thread -> game thread: what Draw last found in the reticle.
+    struct Seen {
+        uint32_t generation = 0;
+        std::optional<double> at; // real seconds; none: nothing seen since the last reset
+        size_t count = 0;
+        std::array<bool, fr::looks::kMaxSuspects> inCircle {};
+        fr::looks::Pick pick = fr::looks::Pick::NoneInCircle;
+        std::optional<size_t> index; // with Sole and LooksUnread
     };
 
     // What one scene gathers; dropped whole at its end.
@@ -123,8 +148,8 @@ private:
         std::optional<int32_t> targetId;
 
         std::vector<Suspect> suspects;
-        bool overCap = false; // the last scan found more than kMaxSuspects suspects: no marks, as some go uncounted
-        std::optional<size_t> shown; // the suspect whose marks are published, until they are cleared
+        bool overCap = false;  // the last scan found more than kMaxSuspects suspects: no marks, as some go uncounted
+        bool pickable = false; // as published in Cache
         double lastScanAt = -1'000.0;
         bool leaderFound = false; // at the last poll
         bool holdersTimed = false;
@@ -135,6 +160,9 @@ private:
         std::string loggedLeader;
         std::string loggedClues;
         fr::looks::MarksLog marksLog;
+        // The pick last turned into a line, and that line, so it is built only on change.
+        std::optional<std::pair<fr::looks::Pick, std::optional<size_t>>> pickKey;
+        std::string pickLine;
     };
 
     void Poll(double p_Now);
@@ -146,34 +174,26 @@ private:
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
     void LogMarks(const std::string& p_Text);
-    void Publish(const std::vector<fr::looks::Mark>& p_Marks, const std::string& p_Why);
-    void PublishAxis(const std::optional<fr::looks::Vec3>& p_Point);
+    void PublishOrigins();
+    void LogPick(double p_Now);
     void Clear(const std::string& p_Why);
     void NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault);
-    bool ShownStillInReticle();
-    void CheckAxis(const fr::looks::Vec3& p_Point, const fr::looks::ScreenPoint& p_Origin, float p_Width,
-                   float p_Height);
     void Forget();
     void Fault(const char* p_Step, uint32_t p_Code);
 
     std::atomic<bool> m_On {true};
     std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last Tick
     std::atomic<bool> m_CameraUp {false};
-    std::atomic<float> m_ViewWidth {0.0f}; // published by Draw
-    std::atomic<float> m_ViewHeight {0.0f};
-
-    // Render thread: the projection check; Draw draws marks only while it stands passed.
-    fr::looks::ProjectionCheck m_Check;
-    std::optional<double> m_CameraUpSince; // real seconds; since when Draw has seen the camera up
-    bool m_AxisFaultLogged = false;        // a fault reading the camera in CheckAxis was logged
 
     // Game thread.
-    bool m_Playing = false;   // a showdown is being played
-    bool m_WasOff = false;    // the setting was off at the last Tick: clear the marks before polling again
-    bool m_RaysOff = false;   // a ray faulted: none, so no marks, for the rest of the session
-    bool m_CameraOff = false; // reading the current camera faulted: not read again this session
+    bool m_Playing = false;    // a showdown is being played
+    bool m_WasOff = false;     // the setting was off at the last Tick: clear the marks before polling again
+    bool m_RaysOff = false;    // a ray faulted: none, so no marks, for the rest of the session
+    bool m_CameraOff = false;  // reading the current camera faulted: not read again this session
+    uint32_t m_Generation = 0; // only increases: bumped when the suspect list changes and in Forget
     Scene m_Scene;
 
     std::mutex m_CacheMutex;
     Cache m_Cache;
+    Seen m_Seen;
 };

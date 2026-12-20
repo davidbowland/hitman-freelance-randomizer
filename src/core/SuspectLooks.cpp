@@ -62,59 +62,8 @@ constexpr float kReticleRadius = 0.073f; // of w
 constexpr float kOutlineAt1080 = 1.5f;
 constexpr float kStrokeOfRadius = 0.32f;
 
-// Nearer than this (meters, along the view) counts as behind: the projection blows up at the camera itself.
-constexpr float kNearMeters = 0.01f;
-
 // A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
 constexpr double kTimeSlack = 1e-6;
-
-// A screen point's distance from the screen's center.
-float FromCenter(const ScreenPoint& p_Point, float p_Width, float p_Height) {
-    return std::hypot(p_Point.x - p_Width / 2.0f, p_Point.y - p_Height / 2.0f);
-}
-
-float Dot(const Vec3& p_A, const Vec3& p_B) {
-    return p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
-}
-
-Vec3 Cross(const Vec3& p_A, const Vec3& p_B) {
-    return {p_A.y * p_B.z - p_A.z * p_B.y, p_A.z * p_B.x - p_A.x * p_B.z, p_A.x * p_B.y - p_A.y * p_B.x};
-}
-
-// A world point in the camera's local axes: solves world - T = x X + y Y + z Z (Cramer's rule) rather than assuming
-// unit axes, so a uniformly scaled camera matrix projects the same (the perspective divide cancels the scale). None
-// when the axes are degenerate.
-std::optional<Vec3> WorldToCameraLocal(const CameraMatrix& p_Camera, const Vec3& p_World) {
-    const Vec3 s_D {p_World.x - p_Camera.trans.x, p_World.y - p_Camera.trans.y, p_World.z - p_Camera.trans.z};
-    const Vec3& s_X = p_Camera.xAxis;
-    const Vec3& s_Y = p_Camera.yAxis;
-    const Vec3& s_Z = p_Camera.zAxis;
-    const float s_Det = Dot(s_X, Cross(s_Y, s_Z));
-
-    if (!std::isfinite(s_Det) || std::abs(s_Det) < 1e-12f)
-        return std::nullopt;
-
-    return Vec3 {Dot(s_D, Cross(s_Y, s_Z)) / s_Det, Dot(s_X, Cross(s_D, s_Z)) / s_Det,
-                 Dot(s_X, Cross(s_Y, s_D)) / s_Det};
-}
-
-// A point in the camera's view: right, up and forward (into the screen) distances.
-struct ViewPoint {
-    float right;
-    float up;
-    float forward;
-};
-
-// The Glacier camera convention, kept to this one function because ZHMModSDK's headers do not settle it.
-// Glacier/ZMath.h gives the matrix layout (rows X, Y, Z, T; world = x X + y Y + z Z + T) and ZCameraEntity.h gives
-// GetViewMatrix() as GetObjectToWorldMatrix().Inverse(), so the view space is the camera's local space, but neither
-// says which local axis looks into the scene. Taken here, as in Direct3D-style right-handed view spaces and the
-// common reading of Glacier cameras: local +X is screen right, +Y screen up, and the camera looks along local -Z.
-// Checked in game by the projection check (ProjectionCheck, run from Draw), which compares Project with the SDK's
-// WorldToScreen and draws marks only while they agree; if this is wrong, it is the only place to change.
-ViewPoint CameraLocalToView(const Vec3& p_Local) {
-    return {p_Local.x, p_Local.y, -p_Local.z};
-}
 
 } // namespace
 
@@ -299,175 +248,6 @@ MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter,
     return s_Shape;
 }
 
-AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk) {
-    const float s_Pixels = std::hypot(p_Ours.x - p_Sdk.x, p_Ours.y - p_Sdk.y);
-    return {s_Pixels, !(s_Pixels <= kAxisCheckWarnPixels)};
-}
-
-bool OnScreen(const ScreenPoint& p_Point, float p_Width, float p_Height) {
-    return p_Point.x >= 0.0f && p_Point.y >= 0.0f && p_Point.x <= p_Width && p_Point.y <= p_Height;
-}
-
-AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
-                           float p_Height) {
-    if (p_Sdk) {
-        if (CompareProjections(p_Ours, *p_Sdk).warn)
-            return AxisSample::Disagree;
-
-        return OnScreen(p_Ours, p_Width, p_Height) &&
-                       FromCenter(p_Ours, p_Width, p_Height) >= kAxisSampleOffCenter * p_Height
-                   ? AxisSample::Agree
-                   : AxisSample::Inconclusive;
-    }
-
-    const float s_Margin = kAxisCheckWarnPixels;
-    const bool s_WellOn = p_Ours.x >= s_Margin && p_Ours.y >= s_Margin && p_Ours.x <= p_Width - s_Margin &&
-                          p_Ours.y <= p_Height - s_Margin;
-    return s_WellOn ? AxisSample::Disagree : AxisSample::Inconclusive;
-}
-
-std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height) {
-    const float s_OffCenter = kAxisSampleOffCenter * p_Height;
-    std::optional<size_t> s_Near; // the nearest at least s_OffCenter out
-    std::optional<size_t> s_Far;  // the farthest
-    float s_NearDistance = 0.0f;
-    float s_FarDistance = 0.0f;
-
-    for (size_t i = 0; i < p_Heads.size(); ++i) {
-        if (!OnScreen(p_Heads[i], p_Width, p_Height))
-            continue;
-
-        const float s_Distance = FromCenter(p_Heads[i], p_Width, p_Height);
-
-        if (s_Distance >= s_OffCenter && (!s_Near || s_Distance < s_NearDistance)) {
-            s_Near = i;
-            s_NearDistance = s_Distance;
-        }
-
-        if (!s_Far || s_Distance > s_FarDistance) {
-            s_Far = i;
-            s_FarDistance = s_Distance;
-        }
-    }
-
-    return s_Near ? s_Near : s_Far;
-}
-
-std::optional<ScreenBall> ProjectBall(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                      const Vec3& p_Point) {
-    if (!(p_Width > 0.0f) || !(p_Height > 0.0f) || !(p_FovYDeg > 0.0f) || !(p_FovYDeg < 180.0f))
-        return std::nullopt;
-
-    const std::optional<Vec3> s_Local = WorldToCameraLocal(p_Camera, p_Point);
-
-    if (!s_Local)
-        return std::nullopt;
-
-    const ViewPoint s_View = CameraLocalToView(*s_Local);
-
-    if (!(s_View.forward > kNearMeters))
-        return std::nullopt;
-
-    // Pixels per meter at the point's depth: the same across and up, as the aspect cancels.
-    const float s_TanHalf = std::tan(p_FovYDeg * std::numbers::pi_v<float> / 360.0f);
-    const float s_PerMeter = 0.5f * p_Height / (s_View.forward * s_TanHalf);
-    const ScreenPoint s_Point {0.5f * p_Width + s_View.right * s_PerMeter, 0.5f * p_Height - s_View.up * s_PerMeter};
-    const float s_Reach = kCapsuleRadiusMeters * s_PerMeter;
-
-    if (!std::isfinite(s_Point.x) || !std::isfinite(s_Point.y) || !std::isfinite(s_Reach))
-        return std::nullopt;
-
-    return ScreenBall {s_Point, s_Reach};
-}
-
-std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                   const Vec3& p_World) {
-    const std::optional<ScreenBall> s_Ball = ProjectBall(p_Camera, p_FovYDeg, p_Width, p_Height, p_World);
-
-    if (!s_Ball)
-        return std::nullopt;
-
-    return s_Ball->point;
-}
-
-bool ProjectionCheck::Steady(const Reading& p_Now, float p_Width, float p_Height, const Vec3& p_Point) {
-    const std::optional<Reading> s_Last = m_Last;
-    m_Last = p_Now;
-
-    if (!s_Last)
-        return false;
-
-    const std::optional<ScreenPoint> s_Was = Project(s_Last->camera, s_Last->fov, p_Width, p_Height, p_Point);
-    const std::optional<ScreenPoint> s_Is = Project(p_Now.camera, p_Now.fov, p_Width, p_Height, p_Point);
-
-    if (!s_Was || !s_Is)
-        return false;
-
-    return std::hypot(s_Is->x - s_Was->x, s_Is->y - s_Was->y) <= kSteadyPixels;
-}
-
-bool ProjectionCheck::Judge(AxisSample p_Sample) {
-    const State s_Was = m_State;
-
-    if (p_Sample == AxisSample::Agree)
-        m_State = State::Passed;
-    else if (p_Sample == AxisSample::Disagree)
-        m_State = State::Failed;
-
-    return m_State != s_Was;
-}
-
-std::array<Vec3, kCapsuleSamples> CapsulePointsOf(const Vec3& p_Origin) {
-    std::array<Vec3, kCapsuleSamples> s_Points {};
-    const float s_Step = (kCapsuleHighMeters - kCapsuleLowMeters) / static_cast<float>(kCapsuleSamples - 1);
-
-    for (size_t i = 0; i < kCapsuleSamples; ++i)
-        s_Points[i] = {p_Origin.x, p_Origin.y, p_Origin.z + kCapsuleLowMeters + s_Step * static_cast<float>(i)};
-
-    return s_Points;
-}
-
-bool BallInReticle(const ScreenBall& p_Ball, float p_Width, float p_Height) {
-    const float s_Reach = p_Ball.reach > 0.0f ? p_Ball.reach : 0.0f;
-    return FromCenter(p_Ball.point, p_Width, p_Height) <= kReticleRadius * p_Width + s_Reach;
-}
-
-FixedList<Vec3, 2> CapsuleInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                    const Vec3& p_Origin) {
-    const std::array<Vec3, kCapsuleSamples> s_Points = CapsulePointsOf(p_Origin);
-    std::optional<size_t> s_Nearest;
-    std::optional<size_t> s_Highest; // the points run bottom up: the last one in the circle
-    float s_NearestDistance = 0.0f;
-
-    for (size_t i = 0; i < s_Points.size(); ++i) {
-        const std::optional<ScreenBall> s_Ball = ProjectBall(p_Camera, p_FovYDeg, p_Width, p_Height, s_Points[i]);
-
-        if (!s_Ball || !BallInReticle(*s_Ball, p_Width, p_Height))
-            continue;
-
-        const float s_Distance = FromCenter(s_Ball->point, p_Width, p_Height);
-
-        if (!s_Nearest || s_Distance < s_NearestDistance) {
-            s_Nearest = i;
-            s_NearestDistance = s_Distance;
-        }
-
-        s_Highest = i;
-    }
-
-    FixedList<Vec3, 2> s_Aims;
-
-    if (!s_Nearest)
-        return s_Aims;
-
-    s_Aims.push_back(s_Points[*s_Nearest]);
-
-    if (*s_Highest != *s_Nearest)
-        s_Aims.push_back(s_Points[*s_Highest]);
-
-    return s_Aims;
-}
-
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects) {
     std::optional<size_t> s_Sole;
     size_t s_MaybeSeen = 0; // suspects that may be seen and are in the reticle, s_Sole's included
@@ -564,16 +344,16 @@ PickResult PickOf(std::span<const SuspectInView> p_Suspects) {
     if (s_MaybeSeen >= 2)
         return {Pick::TwoOrMore, std::nullopt};
 
+    if (!s_Candidates.empty())
+        return {Pick::NotSeenYet, std::nullopt};
+
     const size_t s_Count = std::min(p_Suspects.size(), kMaxSuspects);
     const bool s_OutOfRange = std::any_of(p_Suspects.begin(), p_Suspects.begin() + static_cast<std::ptrdiff_t>(s_Count),
                                           [](const SuspectInView& s) {
                                               return s.inCircle && s.sight == Sight::OutOfRange;
                                           });
 
-    if (s_OutOfRange)
-        return {Pick::OutOfRange, std::nullopt};
-
-    return {s_Candidates.empty() ? Pick::NoneInCircle : Pick::NotSeenYet, std::nullopt};
+    return {s_OutOfRange ? Pick::OutOfRange : Pick::NoneInCircle, std::nullopt};
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {

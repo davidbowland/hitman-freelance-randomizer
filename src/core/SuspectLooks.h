@@ -3,8 +3,9 @@
 // Suspect look marks (setting suspect_look_marks; src/mod/SuspectLooks.h): the pure part. In a showdown, while 47 looks
 // through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the end of each row
 // for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
-// keywords), who the leader is, the clue list, the marks, where the marks go on screen, the projection the game thread
-// uses (ImGui's WorldToScreen is render-thread only), and the line-of-sight debounce.
+// keywords), who the leader is, the clue list, the marks, where the marks go on screen, a suspect's shape (world
+// points; the render thread projects them with the SDK's WorldToScreen, the only projection) and whether it touches the
+// reticle, which suspect the reticle picks, and the line-of-sight debounce.
 
 #include "Guid.h"
 
@@ -191,44 +192,6 @@ struct MarkShape {
 
 MarkShape ShapeOfMark(bool p_Has, const ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight);
 
-// The check of Project against the SDK's WorldToScreen (ProjectionCheck): a sample more than this many pixels off
-// disagrees.
-inline constexpr float kAxisCheckWarnPixels = 20.0f;
-
-// The distance between two screen points, and whether it is over kAxisCheckWarnPixels.
-struct AxisCheck {
-    float pixels;
-    bool warn;
-};
-
-AxisCheck CompareProjections(const ScreenPoint& p_Ours, const ScreenPoint& p_Sdk);
-
-// Of h: an agreeing sample nearer the screen center than this proves nothing, as a point near the center projects
-// about right with any field of view.
-inline constexpr float kAxisSampleOffCenter = 0.15f;
-
-// Whether a point is on a p_Width x p_Height screen, edges included.
-bool OnScreen(const ScreenPoint& p_Point, float p_Width, float p_Height);
-
-// One sample of the projection check: Project's point for a head (p_Ours, on a p_Width x p_Height screen) against
-// WorldToScreen's for the same point in the same frame (none: WorldToScreen said no, as for a point behind the
-// camera).
-enum class AxisSample : uint8_t {
-    Agree,        // within kAxisCheckWarnPixels, p_Ours on screen and at least kAxisSampleOffCenter h from the center
-    Disagree,     // over kAxisCheckWarnPixels apart, or WorldToScreen said no to a point Project put well on screen
-    Inconclusive, // within kAxisCheckWarnPixels but off screen or nearer the center, or WorldToScreen said no to a
-                  // point within kAxisCheckWarnPixels of the screen's edge
-};
-
-AxisSample JudgeProjection(const ScreenPoint& p_Ours, const std::optional<ScreenPoint>& p_Sdk, float p_Width,
-                           float p_Height);
-
-// The head to sample for the projection check, of Project's points for the heads (p_Heads, on a p_Width x p_Height
-// screen): of those on screen, the nearest to the center at least kAxisSampleOffCenter h from it (likeliest to stay on
-// screen until the render thread checks it), else the farthest from the center (its agreement proves nothing, but a
-// disagreement still counts). None when none is on screen.
-std::optional<size_t> PickAxisSample(std::span<const ScreenPoint> p_Heads, float p_Width, float p_Height);
-
 struct Vec3 {
     float x;
     float y;
@@ -310,118 +273,6 @@ struct SuspectInView {
     bool hasMarks = false;
 };
 
-// A camera's object-to-world matrix as ZHMModSDK's SMatrix holds it (Glacier/ZMath.h): four rows, the camera's local
-// X, Y and Z axes and its position, in world space. A local point (x, y, z) is at x X + y Y + z Z + T in the world
-// (SMatrix::WVectorTransform; DirectXMath row vectors).
-struct CameraMatrix {
-    Vec3 xAxis;
-    Vec3 yAxis;
-    Vec3 zAxis;
-    Vec3 trans;
-};
-
-// Where a world point shows on screen, or none when it is behind the camera (or the inputs are degenerate). The point
-// may be off screen. p_FovYDeg: the full vertical field of view (ZCameraEntity::GetFovYDeg).
-std::optional<ScreenPoint> Project(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                   const Vec3& p_World);
-
-// The projection check, run every frame on the render thread with the camera read in that frame: Project's point for
-// a world point against WorldToScreen's. The two read the camera at different moments (the cached transform against
-// the view the frame renders), so a moving camera can put them tens of pixels apart with both right (35 px seen on
-// device); a frame is sampled only when the camera is steady: the point projects within kSteadyPixels of where the
-// previous frame's camera put it (any move, turn or zoom that shifts it more is motion). A steady sample that agrees
-// (AxisSample::Agree) passes the check and one that disagrees fails it; Inconclusive ones change nothing. Marks are
-// drawn only while it has passed, so a disagreement hides them only until the next agreeing sample, never for the
-// session: a wrong forward axis or field of view never passes, as agreeing samples are off center (JudgeProjection).
-class ProjectionCheck {
-public:
-    enum class State : uint8_t {
-        Unchecked, // no conclusive steady sample yet
-        Passed,
-        Failed,
-    };
-
-    // A frame's camera motion under this many pixels at the sampled point counts as steady.
-    static constexpr float kSteadyPixels = 2.0f;
-
-    // What one frame did.
-    struct Step {
-        bool sampled = false; // the camera was steady and the point on screen: p_Sdk was asked
-        bool changed = false; // the state changed (log it)
-        ScreenPoint ours {};  // with sampled: Project's point
-        std::optional<ScreenPoint> sdk; // with sampled: p_Sdk's
-    };
-
-    // One frame: the camera read in it and the point to check on a p_Width x p_Height screen. p_Sdk (called only for
-    // a steady sample, so WorldToScreen costs nothing while the camera moves) returns WorldToScreen's point for
-    // p_Point, or none when it refuses it.
-    template <class Sdk>
-    Step Offer(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height, const Vec3& p_Point,
-               Sdk&& p_Sdk);
-
-    State Current() const { return m_State; }
-
-    // Forget the previous frame's camera (no point to check this frame, or the camera is down), so the next frame is
-    // not compared with an old one. The state stays.
-    void Unsteady() { m_Last.reset(); }
-
-private:
-    struct Reading {
-        CameraMatrix camera;
-        float fov;
-    };
-
-    // Records p_Camera; whether p_Point projects within kSteadyPixels of where the previous reading put it.
-    bool Steady(const Reading& p_Now, float p_Width, float p_Height, const Vec3& p_Point);
-    bool Judge(AxisSample p_Sample); // true when the state changed
-
-    State m_State = State::Unchecked;
-    std::optional<Reading> m_Last;
-};
-
-// A suspect's capsule: a vertical segment above its origin (the actor's feet), every point of it a ball of
-// kCapsuleRadiusMeters. The segment runs from kCapsuleLowMeters to kCapsuleHighMeters:
-// - 1.8 m is about a tall standing adult's head center (eyes about 1.65-1.75 m), and the 0.15 m radius (a head's
-//   half-width with some slack) reaches 1.95 m, over any hair or hat.
-// - A seated head (1.2-1.3 m), a crouched one (about 1 m) and the 1.0-1.8 m span asked for are inside it.
-// - It goes on down to 0.1 m for a body on the floor (knocked-out and dead suspects keep their marks): a body lies
-//   0.1-0.3 m up, and seen from 47's eye height its head and torso project well below a segment that stops at 1 m.
-//   Read on device, CalculateBounds gave the same local 2.9 m box for every posture, so no live posture is known to
-//   cut the capsule short.
-// So a reticle anywhere on a suspect, head to feet, counts; the pick stays strict as exactly one suspect's capsule
-// may touch the reticle (SoleInReticle).
-inline constexpr float kCapsuleRadiusMeters = 0.15f;
-inline constexpr float kCapsuleLowMeters = 0.1f;
-inline constexpr float kCapsuleHighMeters = 1.8f;
-// Samples every 0.1 m, ends included: closer than the radius, so their balls cover the capsule (between two samples
-// the cover is still 0.14 m thick).
-inline constexpr size_t kCapsuleSamples = 18;
-
-// The capsule's sample points for a suspect at p_Origin, from the bottom up.
-std::array<Vec3, kCapsuleSamples> CapsulePointsOf(const Vec3& p_Origin);
-
-// One sample's ball on screen: where its point projects, and how many pixels the ball reaches around that point (more
-// the nearer it is and the narrower the view, so zooming in on a head does not shrink what counts as it).
-struct ScreenBall {
-    ScreenPoint point;
-    float reach;
-};
-
-// Project for a point, with its ball's reach. None as Project gives none.
-std::optional<ScreenBall> ProjectBall(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                      const Vec3& p_Point);
-
-// Whether a ball touches the game's camera reticle, a circle 0.073 w around the screen center (measured on the 1080p
-// and Deck screenshots): some of it is inside the circle, its point need not be.
-bool BallInReticle(const ScreenBall& p_Ball, float p_Width, float p_Height);
-
-// Where to aim the plain-view rays at a capsule that touches the reticle: the sample in the circle whose point is
-// nearest the screen center (where the player aims), then the highest sample in the circle when it is another (a
-// head over a table that hides the torso). Empty: no sample's ball touches the reticle (one behind the camera touches
-// nothing).
-FixedList<Vec3, 2> CapsuleInReticle(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width, float p_Height,
-                                    const Vec3& p_Origin);
-
 // Which cached entries are still in the live list: true at i when p_Cached[i] is in p_Live.
 template <class T>
 std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_Live) {
@@ -442,13 +293,13 @@ std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_
 // A suspect while 47 looks through the camera: whether its shape touches the reticle, and whether it counts as seen.
 struct ScreenSuspect {
     size_t index;           // the caller's
-    bool inReticle;         // its shape touches the reticle (ShapeInReticle)
+    bool inReticle;         // its shape, projected by WorldToScreen this frame, touches the reticle (ShapeInReticle)
     bool visible;           // seen for sure: its SightGate shows it
     bool clearNow = false;  // the ray reached it at this reading, though the gate may not show it yet
 };
 
-// The one visible suspect whose capsule touches the reticle. None when no such suspect's does, and none when
-// any other suspect whose capsule touches it may be seen too (visible, or clearNow: one just panned to, its gate not
+// The one visible suspect in the reticle. None when no such suspect is, and none when any other suspect in the
+// reticle may be seen too (visible, or clearNow: one just panned to, its gate not
 // settled yet): which one the player means is then a guess, and a wrong guess marks the wrong suspect, so no marks
 // beat a guess.
 std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
@@ -464,8 +315,8 @@ struct PickResult {
 };
 
 // SoleInReticle over Candidates. Picked: Sole with marks, LooksUnread without. Else TwoOrMore when two or more
-// candidates may be seen (visible or clearNow), OutOfRange when a suspect in the circle was out of range, NotSeenYet
-// when some candidate is there, NoneInCircle otherwise.
+// candidates may be seen (visible or clearNow), NotSeenYet when some candidate is there, OutOfRange when none is but a
+// suspect in the circle was out of range, NoneInCircle otherwise. Only the first kMaxSuspects suspects are read.
 PickResult PickOf(std::span<const SuspectInView> p_Suspects);
 
 // Due once per period. After a long frame it is due once, not once per period missed.
@@ -570,21 +421,5 @@ private:
     // Since when the readings have disagreed with m_Shown; none while they agree.
     std::optional<double> m_FlipSince;
 };
-
-template <class Sdk>
-ProjectionCheck::Step ProjectionCheck::Offer(const CameraMatrix& p_Camera, float p_FovYDeg, float p_Width,
-                                             float p_Height, const Vec3& p_Point, Sdk&& p_Sdk) {
-    Step s_Step;
-    const std::optional<ScreenPoint> s_Ours = Project(p_Camera, p_FovYDeg, p_Width, p_Height, p_Point);
-
-    if (!Steady({p_Camera, p_FovYDeg}, p_Width, p_Height, p_Point) || !s_Ours || !OnScreen(*s_Ours, p_Width, p_Height))
-        return s_Step;
-
-    s_Step.sampled = true;
-    s_Step.ours = *s_Ours;
-    s_Step.sdk = p_Sdk();
-    s_Step.changed = Judge(JudgeProjection(s_Step.ours, s_Step.sdk, p_Width, p_Height));
-    return s_Step;
-}
 
 } // namespace fr::looks

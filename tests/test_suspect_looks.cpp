@@ -39,27 +39,6 @@ void CheckRows(float p_Width, float p_Height, const std::array<float, 4>& p_Meas
     }
 }
 
-// A camera at p_At looking along world +X in Glacier's Z-up world, screen-up along +Z.
-fr::looks::CameraMatrix LookingAlongX(fr::looks::Vec3 p_At) {
-    // Local -Z is forward, so local Z is world -X; local Y (up) is world +Z; local X (right) = Y x Z = world -Y.
-    return {{0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {-1.0f, 0.0f, 0.0f}, p_At};
-}
-
-// A camera at p_Eye looking at p_Target (not straight up or down) in Glacier's Z-up world, screen-up toward +Z.
-fr::looks::CameraMatrix LookingAt(fr::looks::Vec3 p_Eye, fr::looks::Vec3 p_Target) {
-    const auto normal = [](fr::looks::Vec3 v) {
-        const float n = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-        return fr::looks::Vec3 {v.x / n, v.y / n, v.z / n};
-    };
-    const auto cross = [](fr::looks::Vec3 a, fr::looks::Vec3 b) {
-        return fr::looks::Vec3 {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-    };
-    const fr::looks::Vec3 forward = normal({p_Target.x - p_Eye.x, p_Target.y - p_Eye.y, p_Target.z - p_Eye.z});
-    const fr::looks::Vec3 right = normal(cross(forward, {0.0f, 0.0f, 1.0f}));
-    const fr::looks::Vec3 up = cross(right, forward);
-    return {right, up, {-forward.x, -forward.y, -forward.z}, p_Eye};
-}
-
 // A pinhole camera at eye looking at target (not straight up or down), Z up, fovYDeg the full vertical view, on a
 // 1920 x 1080 screen: stands in for the SDK's WorldToScreen in the reticle tests.
 struct Lens {
@@ -103,7 +82,7 @@ bool InCircle(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
 }
 
 // A suspect at p_Origin through p_Lens, judged in plain view, with marks.
-fr::looks::SuspectInView SeenThrough(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
+fr::looks::SuspectInView JudgedThrough(const Lens& p_Lens, const fr::looks::Vec3& p_Origin) {
     return {InCircle(p_Lens, p_Origin), fr::looks::Sight::Judged, true, true, true};
 }
 
@@ -426,346 +405,6 @@ TEST_CASE("a fixed list keeps items in order and drops what does not fit") {
     CHECK(std::vector<int>(list.begin(), list.end()) == std::vector<int> {5, 7});
 }
 
-TEST_CASE("the projection check warns past 20 px") {
-    const fr::looks::AxisCheck same = fr::looks::CompareProjections({960.0f, 540.0f}, {960.0f, 540.0f});
-    CHECK(same.pixels == doctest::Approx(0.0f));
-    CHECK_FALSE(same.warn);
-
-    const fr::looks::AxisCheck near = fr::looks::CompareProjections({960.0f, 540.0f}, {972.0f, 556.0f}); // 20 px
-    CHECK(near.pixels == doctest::Approx(20.0f));
-    CHECK_FALSE(near.warn);
-
-    // A forward axis read backwards mirrors the point through the center.
-    const fr::looks::AxisCheck mirrored = fr::looks::CompareProjections({1100.0f, 500.0f}, {820.0f, 580.0f});
-    CHECK(mirrored.warn);
-
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    CHECK(fr::looks::CompareProjections({nan, 0.0f}, {0.0f, 0.0f}).warn);
-}
-
-TEST_CASE("a projection sample agrees within 20 px and disagrees past it") {
-    using fr::looks::AxisSample;
-    // 0.15 h is 162 px at 1080 lines.
-    CHECK(fr::looks::JudgeProjection({1160.0f, 540.0f}, fr::looks::ScreenPoint {1170.0f, 545.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Agree);
-    CHECK(fr::looks::JudgeProjection({1100.0f, 500.0f}, fr::looks::ScreenPoint {820.0f, 580.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Disagree);
-}
-
-TEST_CASE("an agreeing sample near the center or off screen proves nothing; a disagreeing one still counts") {
-    using fr::looks::AxisSample;
-    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {970.0f, 545.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Inconclusive);
-    CHECK(fr::looks::JudgeProjection({1100.0f, 540.0f}, fr::looks::ScreenPoint {1105.0f, 540.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Inconclusive); // 140 px out
-    CHECK(fr::looks::JudgeProjection({1990.0f, 540.0f}, fr::looks::ScreenPoint {1995.0f, 540.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Inconclusive); // past the right edge
-    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, fr::looks::ScreenPoint {990.0f, 540.0f}, 1920.0f, 1080.0f) ==
-          AxisSample::Disagree);
-}
-
-namespace {
-
-using CheckState = fr::looks::ProjectionCheck::State;
-
-// The projection check's state over heads at p_Heads (world points), each offered in two frames of a still camera,
-// whose field of view is p_TrueFov (what WorldToScreen uses) but was read as p_ReadFov (what Project is given).
-CheckState CheckFov(float p_ReadFov, float p_TrueFov, std::initializer_list<fr::looks::Vec3> p_Heads) {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    fr::looks::ProjectionCheck check;
-
-    for (const fr::looks::Vec3& head : p_Heads) {
-        for (int frame = 0; frame < 2; ++frame) {
-            check.Offer(camera, p_ReadFov, 1920.0f, 1080.0f, head,
-                        [&] { return fr::looks::Project(camera, p_TrueFov, 1920.0f, 1080.0f, head); });
-        }
-    }
-
-    return check.Current();
-}
-
-// WorldToScreen's answer for a check step: a fixed point, counting the calls.
-struct FakeSdk {
-    std::optional<fr::looks::ScreenPoint> answer;
-    int calls = 0;
-
-    std::optional<fr::looks::ScreenPoint> operator()() {
-        ++calls;
-        return answer;
-    }
-};
-
-} // namespace
-
-TEST_CASE("a field of view read wrong never passes the projection check on heads near the center") {
-    // 10 m ahead, a little off center: with 60 degrees read for a true 40, each lands within 20 px of where it should.
-    const std::initializer_list<fr::looks::Vec3> nearCenter {
-        {10.0f, 0.0f, 0.1f}, {10.0f, -0.3f, 0.0f}, {10.0f, 0.2f, -0.15f}, {10.0f, -0.2f, 0.2f}};
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-
-    for (const fr::looks::Vec3& head : nearCenter) {
-        const auto ours = fr::looks::Project(camera, 60.0f, 1920.0f, 1080.0f, head);
-        const auto sdk = fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, head);
-        REQUIRE(ours);
-        REQUIRE(sdk);
-        CHECK_FALSE(fr::looks::CompareProjections(*ours, *sdk).warn);
-    }
-
-    CHECK(CheckFov(60.0f, 40.0f, nearCenter) == CheckState::Unchecked);
-}
-
-TEST_CASE("a field of view read wrong fails the projection check on heads off center") {
-    // About a quarter of the height above and to either side of the center at the true 40 degrees.
-    const std::initializer_list<fr::looks::Vec3> offCenter {
-        {10.0f, 0.0f, 1.8f}, {10.0f, -2.5f, 0.0f}, {10.0f, 2.5f, 0.0f}};
-    CHECK(CheckFov(60.0f, 40.0f, offCenter) == CheckState::Failed);
-
-    // Read right, the same heads pass.
-    CHECK(CheckFov(40.0f, 40.0f, offCenter) == CheckState::Passed);
-}
-
-TEST_CASE("the projection check samples an on-screen head far enough off center when there is one") {
-    // 0.15 h is 162 px at 1080 lines; the center is (960, 540).
-    const std::array<fr::looks::ScreenPoint, 4> heads {{
-        {965.0f, 540.0f},  // near the center
-        {2500.0f, 540.0f}, // off screen
-        {960.0f, 900.0f},  // 360 px out
-        {960.0f, 740.0f},  // 200 px out
-    }};
-    CHECK(fr::looks::PickAxisSample(heads, 1920.0f, 1080.0f) == std::optional<size_t> {3});
-
-    // None far enough: the farthest on screen.
-    const std::array<fr::looks::ScreenPoint, 3> close {{{965.0f, 540.0f}, {1060.0f, 540.0f}, {-50.0f, 540.0f}}};
-    CHECK(fr::looks::PickAxisSample(close, 1920.0f, 1080.0f) == std::optional<size_t> {1});
-
-    const std::array<fr::looks::ScreenPoint, 1> gone {{{-50.0f, 540.0f}}};
-    CHECK_FALSE(fr::looks::PickAxisSample(gone, 1920.0f, 1080.0f));
-}
-
-TEST_CASE("WorldToScreen refusing a head well on screen disagrees; one at the edge proves nothing") {
-    using fr::looks::AxisSample;
-    // A forward axis read backwards puts a head behind the camera on screen; WorldToScreen says no.
-    CHECK(fr::looks::JudgeProjection({960.0f, 540.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Disagree);
-    CHECK(fr::looks::JudgeProjection({30.0f, 1050.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Disagree);
-    CHECK(fr::looks::JudgeProjection({5.0f, 540.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Inconclusive);
-    CHECK(fr::looks::JudgeProjection({960.0f, 1075.0f}, std::nullopt, 1920.0f, 1080.0f) == AxisSample::Inconclusive);
-}
-
-TEST_CASE("with a still camera, a disagreement hides the marks until an agreeing sample restores them") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    const fr::looks::Vec3 head {10.0f, 0.0f, 1.8f}; // well above the center
-    const auto ours = fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, head);
-    REQUIRE(ours);
-    FakeSdk agree {fr::looks::ScreenPoint {ours->x + 3.0f, ours->y}};
-    FakeSdk disagree {fr::looks::ScreenPoint {ours->x + 28.0f, ours->y + 20.0f}}; // 34 px off, as on device
-    fr::looks::ProjectionCheck check;
-
-    // The first frame has no earlier camera to compare with: no sample, so no marks yet.
-    CHECK_FALSE(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, agree).sampled);
-    CHECK(agree.calls == 0);
-    CHECK(check.Current() == CheckState::Unchecked);
-
-    const fr::looks::ProjectionCheck::Step passed = check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, agree);
-    CHECK(passed.sampled);
-    CHECK(passed.changed);
-    CHECK(check.Current() == CheckState::Passed);
-
-    const fr::looks::ProjectionCheck::Step failed = check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, disagree);
-    CHECK(failed.changed);
-    CHECK(failed.ours.x == doctest::Approx(ours->x));
-    REQUIRE(failed.sdk);
-    CHECK(fr::looks::CompareProjections(failed.ours, *failed.sdk).pixels == doctest::Approx(34.4f).epsilon(0.01));
-    CHECK(check.Current() == CheckState::Failed);
-
-    // The same verdict again changes nothing, so it is not logged again.
-    CHECK_FALSE(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, disagree).changed);
-    CHECK(check.Current() == CheckState::Failed);
-
-    // Not for the session: the next agreeing sample passes it again.
-    CHECK(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, agree).changed);
-    CHECK(check.Current() == CheckState::Passed);
-
-    // A sample that proves nothing (near the center) changes nothing either way.
-    const fr::looks::Vec3 centered {10.0f, 0.0f, 0.0f};
-    FakeSdk centeredOff {fr::looks::ScreenPoint {970.0f, 540.0f}};
-    check.Offer(camera, 40.0f, 1920.0f, 1080.0f, centered, centeredOff);
-    CHECK(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, centered, centeredOff).sampled);
-    CHECK(check.Current() == CheckState::Passed);
-}
-
-TEST_CASE("samples while the camera moves or zooms are ignored, and WorldToScreen is not asked") {
-    const fr::looks::Vec3 head {10.0f, 0.0f, 1.8f};
-    FakeSdk disagree {fr::looks::ScreenPoint {0.0f, 0.0f}};
-    fr::looks::ProjectionCheck check;
-
-    // Agreeing samples with the camera still: passed.
-    const fr::looks::CameraMatrix still = LookingAlongX({0.0f, 0.0f, 0.0f});
-    const auto ours = fr::looks::Project(still, 40.0f, 1920.0f, 1080.0f, head);
-    REQUIRE(ours);
-    FakeSdk agree {*ours};
-    check.Offer(still, 40.0f, 1920.0f, 1080.0f, head, agree);
-    check.Offer(still, 40.0f, 1920.0f, 1080.0f, head, agree);
-    REQUIRE(check.Current() == CheckState::Passed);
-
-    // Panning 5 cm a frame (about 7 px at the head): disagreements then are the two reads a frame apart.
-    for (int frame = 1; frame <= 5; ++frame) {
-        const fr::looks::ProjectionCheck::Step step =
-            check.Offer(LookingAlongX({0.0f, 0.05f * static_cast<float>(frame), 0.0f}), 40.0f, 1920.0f, 1080.0f,
-                        head, disagree);
-        CHECK_FALSE(step.sampled);
-        CHECK_FALSE(step.changed);
-    }
-
-    // Zooming in place moves the head on screen too.
-    const fr::looks::CameraMatrix stopped = LookingAlongX({0.0f, 0.25f, 0.0f});
-    CHECK_FALSE(check.Offer(stopped, 35.0f, 1920.0f, 1080.0f, head, disagree).sampled);
-    CHECK(disagree.calls == 0);
-    CHECK(check.Current() == CheckState::Passed);
-
-    // Stopped (field of view and all): the next frame is a sample, and its disagreement counts.
-    CHECK(check.Offer(stopped, 35.0f, 1920.0f, 1080.0f, head, disagree).changed);
-    CHECK(disagree.calls == 1);
-    CHECK(check.Current() == CheckState::Failed);
-}
-
-TEST_CASE("a sway too small to see still counts as a still camera") {
-    const fr::looks::Vec3 head {10.0f, 0.0f, 1.8f};
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    const auto ours = fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, head);
-    REQUIRE(ours);
-    FakeSdk agree {*ours};
-    fr::looks::ProjectionCheck check;
-
-    // Half a millimeter at 10 m: well under a pixel.
-    check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, agree);
-    CHECK(check.Offer(LookingAlongX({0.0f, 0.0005f, 0.0f}), 40.0f, 1920.0f, 1080.0f, head, agree).sampled);
-    CHECK(check.Current() == CheckState::Passed);
-}
-
-TEST_CASE("after a frame with nothing to check, the next frame is not compared with an old camera") {
-    const fr::looks::Vec3 head {10.0f, 0.0f, 1.8f};
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    FakeSdk disagree {fr::looks::ScreenPoint {0.0f, 0.0f}};
-    fr::looks::ProjectionCheck check;
-
-    check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, disagree);
-    check.Unsteady(); // the camera came down, say, and went up again where it was
-    CHECK_FALSE(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, disagree).sampled);
-    CHECK(check.Offer(camera, 40.0f, 1920.0f, 1080.0f, head, disagree).sampled);
-    CHECK(check.Current() == CheckState::Failed);
-}
-
-TEST_CASE("a point straight ahead projects to the screen center") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({10.0f, 20.0f, 1.5f});
-    const std::optional<fr::looks::ScreenPoint> p =
-        fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {40.0f, 20.0f, 1.5f});
-    REQUIRE(p);
-    CHECK(p->x == doctest::Approx(960.0f));
-    CHECK(p->y == doctest::Approx(540.0f));
-}
-
-TEST_CASE("projection puts up at the top and right at the right, scaled by the field of view") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    const float half = std::tan(30.0f * 3.14159265f / 180.0f); // half of a 60 degree view
-
-    // On the top edge: up by forward x tan(half the view).
-    const auto top = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, 0.0f, 10.0f * half});
-    REQUIRE(top);
-    CHECK(top->x == doctest::Approx(800.0f));
-    CHECK(top->y == doctest::Approx(0.0f).epsilon(0.01));
-
-    // On the right edge: world -Y is screen right for this camera, widened by the aspect.
-    const auto right = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, -10.0f * half * 16.0f / 9.0f, 0.0f});
-    REQUIRE(right);
-    CHECK(right->x == doctest::Approx(1600.0f));
-    CHECK(right->y == doctest::Approx(450.0f));
-
-    // Narrower view (zoomed in): the same point lands farther from the center.
-    const auto wide = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, {10.0f, -1.0f, 0.5f});
-    const auto zoomed = fr::looks::Project(camera, 20.0f, 1600.0f, 900.0f, {10.0f, -1.0f, 0.5f});
-    REQUIRE(wide);
-    REQUIRE(zoomed);
-    CHECK(zoomed->x > wide->x);
-    CHECK(zoomed->y < wide->y);
-}
-
-TEST_CASE("a uniformly scaled camera matrix projects like an unscaled one") {
-    fr::looks::CameraMatrix scaled = LookingAlongX({1.0f, 2.0f, 3.0f});
-    scaled.xAxis = {0.0f, -2.0f, 0.0f};
-    scaled.yAxis = {0.0f, 0.0f, 2.0f};
-    scaled.zAxis = {-2.0f, 0.0f, 0.0f};
-    const fr::looks::Vec3 point {12.0f, -1.0f, 4.0f};
-    const auto a = fr::looks::Project(LookingAlongX({1.0f, 2.0f, 3.0f}), 50.0f, 1280.0f, 800.0f, point);
-    const auto b = fr::looks::Project(scaled, 50.0f, 1280.0f, 800.0f, point);
-    REQUIRE(a);
-    REQUIRE(b);
-    CHECK(a->x == doctest::Approx(b->x));
-    CHECK(a->y == doctest::Approx(b->y));
-}
-
-TEST_CASE("points behind the camera, and bad inputs, project to none") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {-5.0f, 0.0f, 0.0f}));
-    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 1920.0f, 1080.0f, {0.0f, 3.0f, 0.0f})); // beside, not ahead
-    CHECK_FALSE(fr::looks::Project(camera, 0.0f, 1920.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
-    CHECK_FALSE(fr::looks::Project(camera, 40.0f, 0.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
-
-    fr::looks::CameraMatrix flat = camera;
-    flat.zAxis = {0.0f, 0.0f, 0.0f};
-    CHECK_FALSE(fr::looks::Project(flat, 40.0f, 1920.0f, 1080.0f, {5.0f, 0.0f, 0.0f}));
-}
-
-TEST_CASE("the reticle is 0.073 of the width around the center") {
-    // A ball with no reach: only its point counts.
-    const auto point = [](float x, float y, float w, float h) {
-        return fr::looks::BallInReticle({{x, y}, 0.0f}, w, h);
-    };
-    CHECK(point(960.0f, 540.0f, 1920.0f, 1080.0f));
-    CHECK(point(960.0f + 130.0f, 540.0f, 1920.0f, 1080.0f)); // 140 px is the edge
-    CHECK_FALSE(point(960.0f + 150.0f, 540.0f, 1920.0f, 1080.0f));
-    CHECK(point(640.0f, 400.0f - 90.0f, 1280.0f, 800.0f));               // 93 px is the edge
-    CHECK_FALSE(point(640.0f + 70.0f, 400.0f + 70.0f, 1280.0f, 800.0f)); // 99 px away
-}
-
-TEST_CASE("zoomed in on a face, the head's ball counts though its point is outside the circle") {
-    // A head point at 1.7 m, 10 m ahead; the camera at chin height (1.5 m) looks straight at it, zoomed to 5 degrees.
-    const fr::looks::Vec3 head {10.0f, 0.0f, 1.7f};
-    const auto face = fr::looks::ProjectBall(LookingAlongX({0.0f, 0.0f, 1.5f}), 5.0f, 1920.0f, 1080.0f, head);
-    REQUIRE(face);
-    CHECK_FALSE(fr::looks::BallInReticle({face->point, 0.0f}, 1920.0f, 1080.0f)); // the point alone: about 247 px up
-    CHECK(fr::looks::BallInReticle(*face, 1920.0f, 1080.0f));
-
-    // Aimed at 1 m at the same zoom, that ball is well clear of the circle.
-    const auto low = fr::looks::ProjectBall(LookingAlongX({0.0f, 0.0f, 1.0f}), 5.0f, 1920.0f, 1080.0f, head);
-    REQUIRE(low);
-    CHECK_FALSE(fr::looks::BallInReticle(*low, 1920.0f, 1080.0f));
-}
-
-TEST_CASE("a ball's reach grows as it nears or the view narrows, around Project's point") {
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 0.0f});
-    const fr::looks::Vec3 far {10.0f, -1.0f, 0.5f};
-    const fr::looks::Vec3 near {5.0f, -0.5f, 0.25f}; // the same direction, half as far
-
-    const auto farBall = fr::looks::ProjectBall(camera, 60.0f, 1600.0f, 900.0f, far);
-    const auto farPoint = fr::looks::Project(camera, 60.0f, 1600.0f, 900.0f, far);
-    REQUIRE(farBall);
-    REQUIRE(farPoint);
-    CHECK(farBall->point.x == doctest::Approx(farPoint->x));
-    CHECK(farBall->point.y == doctest::Approx(farPoint->y));
-    // 0.15 m at 10 m with a 60 degree view on 900 lines: 0.15 x 450 / (10 tan 30).
-    CHECK(farBall->reach == doctest::Approx(11.69f).epsilon(0.01));
-
-    const auto nearBall = fr::looks::ProjectBall(camera, 60.0f, 1600.0f, 900.0f, near);
-    REQUIRE(nearBall);
-    CHECK(nearBall->reach == doctest::Approx(2.0f * farBall->reach));
-
-    const auto zoomedBall = fr::looks::ProjectBall(camera, 20.0f, 1600.0f, 900.0f, far);
-    REQUIRE(zoomedBall);
-    CHECK(zoomedBall->reach > 3.0f * farBall->reach);
-
-    CHECK_FALSE(fr::looks::ProjectBall(camera, 60.0f, 1600.0f, 900.0f, {-5.0f, 0.0f, 0.0f}));
-}
-
 TEST_CASE("StillListed marks the cached entries the live list still has") {
     const std::array<int, 3> cached {4, 8, 15};
     const std::array<int, 4> live {15, 16, 23, 4};
@@ -839,6 +478,10 @@ TEST_CASE("a segment touches the reticle when its closest point is within 0.073 
 
     // Pointing at the center but stopping short of the circle.
     CHECK_FALSE(in({700.0f, 540.0f}, {800.0f, 540.0f}));
+
+    // On the Deck's 1280 x 800 the circle is 93 px across the center.
+    CHECK(fr::looks::SegmentInReticle({640.0f, 310.0f}, {640.0f, 310.0f}, 1280.0f, 800.0f));
+    CHECK_FALSE(fr::looks::SegmentInReticle({710.0f, 470.0f}, {710.0f, 470.0f}, 1280.0f, 800.0f)); // 99 px out
 
     // A single point: in when it is.
     CHECK(in({1000.0f, 560.0f}, {1000.0f, 560.0f}));
@@ -1014,6 +657,40 @@ TEST_CASE("PickOf: nothing in the circle, or no suspects, is NoneInCircle") {
     CHECK(fr::looks::PickOf({}).pick == Pick::NoneInCircle);
 }
 
+TEST_CASE("PickOf: a lone suspect whose ray is clear but whose gate has not settled is not seen yet") {
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 1> settling {{{true, Sight::Judged, false, true, true}}};
+    const fr::looks::PickResult pick = fr::looks::PickOf(settling);
+    CHECK(pick.pick == fr::looks::Pick::NotSeenYet);
+    CHECK_FALSE(pick.index);
+}
+
+TEST_CASE("PickOf: an in-range suspect beside an out-of-range one is not seen yet, not out of range") {
+    using fr::looks::Sight;
+    const std::array<fr::looks::SuspectInView, 2> mixed {{
+        {true, Sight::OutOfRange, true, true, true},
+        {true, Sight::Unjudged, false, false, true},
+    }};
+    const fr::looks::PickResult pick = fr::looks::PickOf(mixed);
+    CHECK(pick.pick == fr::looks::Pick::NotSeenYet);
+    CHECK_FALSE(pick.index);
+}
+
+TEST_CASE("PickOf: suspects past kMaxSuspects are not read") {
+    using fr::looks::Sight;
+    std::array<fr::looks::SuspectInView, fr::looks::kMaxSuspects + 1> many {};
+    many.back() = {true, Sight::Judged, true, true, true};
+    const fr::looks::PickResult pick = fr::looks::PickOf(many);
+    CHECK(pick.pick == fr::looks::Pick::NoneInCircle);
+    CHECK_FALSE(pick.index);
+    CHECK(fr::looks::Candidates(many).empty());
+
+    // The same suspect within the cap is picked.
+    std::array<fr::looks::SuspectInView, fr::looks::kMaxSuspects> within {};
+    within.back() = {true, Sight::Judged, true, true, true};
+    CHECK(fr::looks::PickOf(within).index == fr::looks::kMaxSuspects - 1);
+}
+
 TEST_CASE("PickOf: two visible suspects in the circle pick no one") {
     using fr::looks::Sight;
     const std::array<fr::looks::SuspectInView, 2> both {{
@@ -1028,7 +705,7 @@ TEST_CASE("PickOf: two visible suspects in the circle pick no one") {
 TEST_CASE("a seated suspect's head in the circle picks the suspect") {
     // Seated at (14, 0, 0), its head at about 1.25 m; the camera at that height looks straight at it, zoomed to 10
     // degrees, so only the upright line's middle is in the circle.
-    const std::array<fr::looks::SuspectInView, 1> seated {SeenThrough(AlongX({0.0f, 0.0f, 1.25f}, 10.0f),
+    const std::array<fr::looks::SuspectInView, 1> seated {JudgedThrough(AlongX({0.0f, 0.0f, 1.25f}, 10.0f),
                                                                       {14.0f, 0.0f, 0.0f})};
     REQUIRE(seated[0].inCircle);
     const fr::looks::PickResult pick = fr::looks::PickOf(seated);
@@ -1073,87 +750,27 @@ TEST_CASE("a shape just outside the circle is not in the reticle; just inside, i
 TEST_CASE("two suspects' shapes in the circle pick no one") {
     // Side by side 0.4 m apart, 20 m off, at 10 degrees: both in the circle.
     const Lens lens = AlongX({0.0f, 0.0f, 1.6f}, 10.0f);
-    const std::array<fr::looks::SuspectInView, 2> pair {SeenThrough(lens, {20.0f, -0.2f, 0.0f}),
-                                                        SeenThrough(lens, {20.0f, 0.2f, 0.0f})};
+    const std::array<fr::looks::SuspectInView, 2> pair {JudgedThrough(lens, {20.0f, -0.2f, 0.0f}),
+                                                        JudgedThrough(lens, {20.0f, 0.2f, 0.0f})};
     REQUIRE(pair[0].inCircle);
     REQUIRE(pair[1].inCircle);
     CHECK(fr::looks::PickOf(pair).pick == fr::looks::Pick::TwoOrMore);
 
     // A seated suspect whose head is in the circle blocks a standing one farther off at the circle's edge.
     const Lens atSeated = AlongX({0.0f, 0.0f, 1.2f}, 10.0f);
-    const fr::looks::SuspectInView standing = SeenThrough(atSeated, {30.0f, -0.5f, 0.0f});
-    const std::array<fr::looks::SuspectInView, 2> both {SeenThrough(atSeated, {14.0f, 0.0f, 0.0f}), standing};
+    const fr::looks::SuspectInView standing = JudgedThrough(atSeated, {30.0f, -0.5f, 0.0f});
+    const std::array<fr::looks::SuspectInView, 2> both {JudgedThrough(atSeated, {14.0f, 0.0f, 0.0f}), standing};
     REQUIRE(both[0].inCircle);
     REQUIRE(both[1].inCircle);
     CHECK(fr::looks::PickOf(both).pick == fr::looks::Pick::TwoOrMore);
 
     // Moved 3 m to the side, the seated one is out of the circle: the standing one is picked.
-    const std::array<fr::looks::SuspectInView, 2> asideAndStanding {SeenThrough(atSeated, {14.0f, 3.0f, 0.0f}),
+    const std::array<fr::looks::SuspectInView, 2> asideAndStanding {JudgedThrough(atSeated, {14.0f, 3.0f, 0.0f}),
                                                                     standing};
     CHECK_FALSE(asideAndStanding[0].inCircle);
     const fr::looks::PickResult pick = fr::looks::PickOf(asideAndStanding);
     CHECK(pick.pick == fr::looks::Pick::Sole);
     CHECK(pick.index == 1u);
-}
-
-TEST_CASE("the capsule runs from just off the floor to head height above the origin, its samples overlapping") {
-    const auto points = fr::looks::CapsulePointsOf({3.0f, -2.0f, 5.0f});
-    CHECK(points.front().z == doctest::Approx(5.1f));
-    CHECK(points.back().z == doctest::Approx(6.8f));
-
-    for (size_t i = 0; i < points.size(); ++i) {
-        CAPTURE(i);
-        CHECK(points[i].x == doctest::Approx(3.0f));
-        CHECK(points[i].y == doctest::Approx(-2.0f));
-
-        // Neighbors closer than the radius: their balls leave no gap along the capsule.
-        if (i > 0)
-            CHECK(points[i].z - points[i - 1].z < fr::looks::kCapsuleRadiusMeters);
-    }
-}
-
-TEST_CASE("a standing suspect's head in the circle: rays go to the sample nearest the center, then the highest") {
-    // Eye height 1.7 m, 10 m from a suspect standing at the origin, zoomed to 10 degrees: about 617 px a meter, so the
-    // 140 px circle plus a ball's reach spans about 0.38 m up and down.
-    const fr::looks::Vec3 origin {10.0f, 0.0f, 0.0f};
-    const auto aims = fr::looks::CapsuleInReticle(LookingAlongX({0.0f, 0.0f, 1.7f}), 10.0f, 1920.0f, 1080.0f, origin);
-    REQUIRE(aims.size() == 2);
-    CHECK(aims[0].x == doctest::Approx(10.0f));
-    CHECK(aims[0].z == doctest::Approx(1.7f));
-    CHECK(aims[1].z == doctest::Approx(1.8f)); // the capsule's top
-}
-
-TEST_CASE("a body lying on the floor in the circle counts, seen from eye height") {
-    // Knocked out at (6, 2, 0); 47 stands at the origin with his eye at 1.6 m and looks down at the body.
-    const fr::looks::Vec3 origin {6.0f, 2.0f, 0.0f};
-    const fr::looks::CameraMatrix camera = LookingAt({0.0f, 0.0f, 1.6f}, {6.0f, 2.0f, 0.15f});
-    const auto aims = fr::looks::CapsuleInReticle(camera, 40.0f, 1920.0f, 1080.0f, origin);
-    REQUIRE_FALSE(aims.empty());
-    CHECK(aims[0].z <= 0.3f); // the body's own height, not a point in the air above it
-
-    // Looking at the floor 2 m beside the body: not in the circle.
-    const fr::looks::CameraMatrix beside = LookingAt({0.0f, 0.0f, 1.6f}, {6.0f, 4.0f, 0.15f});
-    CHECK(fr::looks::CapsuleInReticle(beside, 40.0f, 1920.0f, 1080.0f, origin).empty());
-}
-
-TEST_CASE("a capsule just outside the circle is not in the reticle; just inside, it is") {
-    // 20 m ahead at 10 degrees: about 309 px a meter, so the circle (140 px) plus the ball's reach (46 px) ends about
-    // 0.60 m to the side.
-    const fr::looks::CameraMatrix camera = LookingAlongX({0.0f, 0.0f, 1.0f});
-    CHECK(fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, -0.65f, 0.0f}).empty());
-    CHECK(fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, 0.65f, 0.0f}).empty());
-    CHECK_FALSE(fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, {20.0f, -0.55f, 0.0f}).empty());
-
-    // Above the capsule's top and below its bottom.
-    CHECK(fr::looks::CapsuleInReticle(LookingAlongX({0.0f, 0.0f, 2.6f}), 10.0f, 1920.0f, 1080.0f,
-                                      {20.0f, 0.0f, 0.0f})
-              .empty());
-    CHECK(fr::looks::CapsuleInReticle(LookingAlongX({0.0f, 0.0f, -0.7f}), 10.0f, 1920.0f, 1080.0f,
-                                      {20.0f, 0.0f, 0.0f})
-              .empty());
-
-    // Behind the camera, nothing touches.
-    CHECK(fr::looks::CapsuleInReticle(camera, 10.0f, 1920.0f, 1080.0f, {-20.0f, 0.0f, 0.0f}).empty());
 }
 
 TEST_CASE("PollTimer is due once per period, and once after a long frame") {

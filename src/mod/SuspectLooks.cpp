@@ -44,7 +44,6 @@ using fr::looks::Look;
 
 constexpr std::string_view kTag = "suspect marks";
 constexpr uint64_t kPhotoModeId = 0x6c7e3b1d473caa51ull; // IsPhotoModeActive, in the evergreen_setup brick
-constexpr size_t kMaxSuspects = 12;
 constexpr double kNameReadGap = 5.0; // s between keyword name reads while the look keywords are missing
 constexpr size_t kMaxNameReads = 6;  // such reads per scene
 
@@ -68,7 +67,6 @@ double SteadySeconds() {
 
 struct CameraOut {
     ZEntityType** entity;
-    float fov;
 };
 
 __declspec(noinline) void CameraOf(CameraOut* p_Out) {
@@ -78,7 +76,6 @@ __declspec(noinline) void CameraOf(CameraOut* p_Out) {
         return;
 
     p_Out->entity = &static_cast<ZEntityImpl*>(s_Camera)->m_pEntityType;
-    p_Out->fov = s_Camera->GetFovYDeg();
 }
 
 __declspec(noinline) DWORD SafeCamera(CameraOut* p_Out) {
@@ -93,12 +90,11 @@ __declspec(noinline) DWORD SafeCamera(CameraOut* p_Out) {
     return s_Code;
 }
 
-// The current camera's matrix (its cached transform, never refreshed: no write) and field of view, or why not.
+// The current camera's position (its cached transform, never refreshed: no write), or why not.
 struct CameraRead {
-    std::optional<fr::looks::CameraMatrix> matrix;
-    float fov = 0.0f;
-    std::string_view why;       // with no matrix
-    uint32_t cameraFault = 0;   // GetCurrentCamera or GetFovYDeg faulted
+    std::optional<fr::looks::Vec3> at;
+    std::string_view why;       // with no position
+    uint32_t cameraFault = 0;   // GetCurrentCamera faulted
     uint32_t positionFault = 0; // reading its transform faulted
 };
 
@@ -122,25 +118,15 @@ CameraRead ReadCamera() {
         return s_Read;
     }
 
-    if (!std::isfinite(s_Camera.fov) || !(s_Camera.fov > 0.0f) || !(s_Camera.fov < 180.0f)) {
-        s_Read.why = "the camera's field of view is not readable";
-        return s_Read;
-    }
-
     const PositionRead s_Eye = ReadPosition(s_Camera.entity, false);
     s_Read.positionFault = s_Eye.faultCode;
 
-    if (!s_Eye.at || !s_Eye.axes) {
+    if (!s_Eye.at) {
         s_Read.why = "the camera's position is not readable";
         return s_Read;
     }
 
-    const std::array<float, 9>& s_Axes = *s_Eye.axes;
-    s_Read.matrix = fr::looks::CameraMatrix {{s_Axes[0], s_Axes[1], s_Axes[2]},
-                                             {s_Axes[3], s_Axes[4], s_Axes[5]},
-                                             {s_Axes[6], s_Axes[7], s_Axes[8]},
-                                             {s_Eye.at->x, s_Eye.at->y, s_Eye.at->z}};
-    s_Read.fov = s_Camera.fov;
+    s_Read.at = fr::looks::Vec3 {s_Eye.at->x, s_Eye.at->y, s_Eye.at->z};
     return s_Read;
 }
 
@@ -267,8 +253,10 @@ void SuspectLookMarks::Forget() {
     m_CameraUp.store(false, std::memory_order_relaxed);
     Contained(kTag, "forget", [&] {
         m_Scene = Scene();
+        ++m_Generation;
         std::lock_guard s_Lock(m_CacheMutex);
         m_Cache = Cache();
+        m_Seen = Seen();
     });
 }
 
@@ -301,9 +289,12 @@ void SuspectLookMarks::Tick() noexcept {
             m_CameraUp.store(false, std::memory_order_relaxed);
             Clear("the camera is down");
         }
-        else if (m_Scene.shown && !ShownStillInReticle()) {
-            Clear("the suspect in view left the reticle, or could not be projected");
-        }
+
+        // After the poll, so the origins follow the list it may have just rebuilt.
+        if (m_CameraUp.load(std::memory_order_relaxed))
+            PublishOrigins();
+
+        LogPick(s_Now);
     });
 
     if (!s_Ok)
@@ -318,9 +309,6 @@ void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
 // --- The poll ---
 
 void SuspectLookMarks::Poll(double p_Now) {
-    // No point for the projection check until this poll finds one.
-    PublishAxis(std::nullopt);
-
     if (!m_Scene.photoSearched)
         FindPhoto();
 
@@ -359,13 +347,17 @@ void SuspectLookMarks::Poll(double p_Now) {
 
     // An uncounted suspect could be the one in the reticle beside the picked one.
     if (m_Scene.overCap) {
-        Clear(fmt::format("more than {} suspects, so some are not counted", kMaxSuspects));
+        Clear(fmt::format("more than {} suspects, so some are not counted", fr::looks::kMaxSuspects));
         return;
     }
 
     ReadLooks(p_Now);
     std::vector<Look> s_Clues;
-    const std::optional<std::string> s_NoClues = LeaderClues(&s_Clues);
+
+    if (const std::optional<std::string> s_NoClues = LeaderClues(&s_Clues)) {
+        Clear(*s_NoClues);
+        return;
+    }
 
     if (m_CameraOff) {
         Clear("reading the current camera faulted earlier this session");
@@ -375,69 +367,61 @@ void SuspectLookMarks::Poll(double p_Now) {
     const CameraRead s_Camera = ReadCamera();
     NoteCameraFaults(s_Camera.cameraFault, s_Camera.positionFault);
 
-    if (!s_Camera.matrix) {
+    if (!s_Camera.at) {
         Clear(std::string(s_Camera.why));
         return;
     }
 
-    const fr::looks::CameraMatrix& s_Matrix = *s_Camera.matrix;
-    const fr::looks::Vec3& s_From = s_Matrix.trans;
-    const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
-    const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
+    const fr::looks::Vec3& s_From = *s_Camera.at;
 
-    if (!fr::looks::UsableViewport(s_Width, s_Height)) {
-        Clear("no screen size yet");
-        return;
+    // Where the render thread last saw the suspects: only for this list and while fresh; else none in the circle.
+    Seen s_Seen;
+    {
+        std::lock_guard s_Lock(m_CacheMutex);
+        s_Seen = m_Seen;
     }
 
-    // Each suspect (standing, knocked out or dead) within range whose capsule touches the reticle: a ray, debounced.
-    // With no clue list, only the projection check's point is looked for.
-    std::vector<fr::looks::ScreenSuspect> s_InReticle;
-    std::vector<fr::looks::Vec3> s_OnScreenHeads;
-    std::vector<fr::looks::ScreenPoint> s_OnScreenPoints;
+    const bool s_SeenUsable =
+        s_Seen.generation == m_Generation && s_Seen.at && p_Now - *s_Seen.at <= fr::looks::kAimStaleSeconds;
 
-    for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
+    // Each suspect (standing, knocked out or dead) in the circle within range: rays up its body until one is clear,
+    // debounced. Any other gets its gate reset, so a return waits for rays and the settle again.
+    const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
+
+    for (size_t i = 0; i < s_Count; ++i) {
         Suspect& s_Suspect = m_Scene.suspects[i];
-        s_Suspect.hiddenInReticle = false;
+        s_Suspect.marks = {};
 
-        const PositionRead s_At = ReadPosition(s_Suspect.entity, false);
+        for (const fr::looks::Mark& s_Mark : fr::looks::Marks(s_Clues, s_Suspect.looks))
+            s_Suspect.marks.push_back(s_Mark);
+
+        s_Suspect.sight = fr::looks::Sight::Unjudged;
+        s_Suspect.clearNow = false;
+
+        const bool s_InCircle = s_SeenUsable && i < s_Seen.count && s_Seen.inCircle[i];
+        const PositionRead s_At = s_InCircle ? ReadPosition(s_Suspect.entity, false) : PositionRead {};
 
         if (s_At.faultCode)
             Fault("reading a suspect's position", s_At.faultCode);
 
-        if (!s_At.at)
+        if (!s_At.at) {
+            s_Suspect.gate.Reset();
             continue;
-
-        // The capsule's top, about head height, for the projection check.
-        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
-        const fr::looks::Vec3 s_Top = fr::looks::CapsulePointsOf(s_Origin).back();
-
-        if (const std::optional<fr::looks::ScreenPoint> s_Screen =
-                fr::looks::Project(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Top);
-            s_Screen && fr::looks::OnScreen(*s_Screen, s_Width, s_Height)) {
-            s_OnScreenHeads.push_back(s_Top);
-            s_OnScreenPoints.push_back(*s_Screen);
         }
 
-        if (s_NoClues)
+        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
+        const float s_Meters = Distance(s_From, {s_Origin.x, s_Origin.y, s_Origin.z + 1.0f});
+
+        if (s_Meters > fr::looks::kSightRangeMeters) {
+            s_Suspect.sight = fr::looks::Sight::OutOfRange;
+            s_Suspect.gate.Reset();
             continue;
-
-        // Where to ray: the capsule's sample in the circle nearest the center, then its highest one there.
-        const fr::looks::FixedList<fr::looks::Vec3, 2> s_Aims =
-            fr::looks::CapsuleInReticle(s_Matrix, s_Camera.fov, s_Width, s_Height, s_Origin);
-
-        if (s_Aims.empty())
-            continue;
-
-        const float s_Meters = Distance(s_From, s_Aims[0]);
-
-        if (s_Meters > fr::looks::kSightRangeMeters)
-            continue;
+        }
 
         bool s_Clear = false;
 
-        for (const fr::looks::Vec3& s_Aim : s_Aims) {
-            s_Clear = RayClear(s_From, s_Aim, s_Suspect.entity);
+        for (const float s_Height : fr::looks::kRayHeights) {
+            s_Clear = RayClear(s_From, {s_Origin.x, s_Origin.y, s_Origin.z + s_Height}, s_Suspect.entity);
 
             if (m_RaysOff) {
                 Clear("a ray faulted, so no rays");
@@ -448,44 +432,108 @@ void SuspectLookMarks::Poll(double p_Now) {
                 break;
         }
 
-        const bool s_Shown = s_Suspect.sight.Update(p_Now, s_Clear, s_Meters);
-        s_Suspect.hiddenInReticle = !s_Shown && !s_Clear;
-        s_InReticle.push_back({i, true, s_Shown, s_Clear});
+        s_Suspect.gate.Update(p_Now, s_Clear, s_Meters);
+        s_Suspect.sight = fr::looks::Sight::Judged;
+        s_Suspect.clearNow = s_Clear;
     }
 
-    if (const std::optional<size_t> s_Axis = fr::looks::PickAxisSample(s_OnScreenPoints, s_Width, s_Height))
-        PublishAxis(s_OnScreenHeads[*s_Axis]);
+    m_Scene.pickable = true;
+    std::lock_guard s_Lock(m_CacheMutex);
+    // A new list: the old list's origins are dropped, so nothing is projected for it before PublishOrigins.
+    const bool s_NewList = m_Cache.generation != m_Generation || m_Cache.count != s_Count;
+    m_Cache.generation = m_Generation;
+    m_Cache.pickable = true;
+    m_Cache.count = s_Count;
 
-    if (s_NoClues) {
-        Clear(*s_NoClues);
+    for (size_t i = 0; i < s_Count; ++i) {
+        const Suspect& s_Suspect = m_Scene.suspects[i];
+        CachedSuspect& s_Out = m_Cache.suspects[i];
+
+        if (s_NewList)
+            s_Out.origin.reset();
+
+        s_Out.sight = s_Suspect.sight;
+        s_Out.visible = s_Suspect.gate.Shown();
+        s_Out.clearNow = s_Suspect.clearNow;
+        s_Out.marks = s_Suspect.marks;
+    }
+}
+
+// Every frame while the camera is up: each cached suspect's origin, for Draw to project. A suspect whose origin is
+// unreadable is not projected, so not in the reticle.
+void SuspectLookMarks::PublishOrigins() {
+    const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
+    std::array<std::optional<fr::looks::Vec3>, fr::looks::kMaxSuspects> s_Origins {};
+
+    for (size_t i = 0; i < s_Count; ++i) {
+        const PositionRead s_At = ReadPosition(m_Scene.suspects[i].entity, false);
+
+        if (s_At.faultCode)
+            Fault("reading a suspect's position", s_At.faultCode);
+
+        if (s_At.at)
+            s_Origins[i] = fr::looks::Vec3 {s_At.at->x, s_At.at->y, s_At.at->z};
+    }
+
+    std::lock_guard s_Lock(m_CacheMutex);
+
+    // A list the poll has not judged yet is not pickable: its marks and sight would be another list's.
+    if (m_Cache.generation != m_Generation || m_Cache.count != s_Count)
+        m_Cache.pickable = false;
+
+    for (size_t i = 0; i < s_Count; ++i)
+        m_Cache.suspects[i].origin = s_Origins[i];
+}
+
+// Every frame while marks may show: what Draw last found in the reticle, to the log, when it is for this list, fresh
+// and changed.
+void SuspectLookMarks::LogPick(double p_Now) {
+    if (!m_Scene.pickable)
         return;
+
+    Seen s_Seen;
+    {
+        std::lock_guard s_Lock(m_CacheMutex);
+        s_Seen = m_Seen;
     }
 
-    const std::optional<size_t> s_InView = fr::looks::SoleInReticle(s_InReticle);
-
-    if (!s_InView) {
-        const auto s_Visible = [](const fr::looks::ScreenSuspect& p_One) { return p_One.visible; };
-        Clear(s_InReticle.empty() ? "no suspect in the reticle within 80 m"
-              : std::any_of(s_InReticle.begin(), s_InReticle.end(), s_Visible)
-                  ? "two or more suspects in the reticle in plain view, or coming into it"
-                  : "no suspect in the reticle in plain view yet");
+    if (s_Seen.generation != m_Generation || !s_Seen.at || p_Now - *s_Seen.at > fr::looks::kAimStaleSeconds)
         return;
+
+    const std::pair<fr::looks::Pick, std::optional<size_t>> s_Key {s_Seen.pick, s_Seen.index};
+
+    if (m_Scene.pickKey != s_Key) {
+        m_Scene.pickKey = s_Key;
+
+        switch (s_Seen.pick) {
+            case fr::looks::Pick::Sole: {
+                const size_t s_Index = s_Seen.index.value_or(0);
+                const MarkList s_Marks = s_Index < m_Scene.suspects.size() ? m_Scene.suspects[s_Index].marks
+                                                                            : MarkList {};
+                const size_t s_Has = static_cast<size_t>(std::count_if(
+                    s_Marks.begin(), s_Marks.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
+                m_Scene.pickLine = fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Index + 1,
+                                               m_Scene.suspects.size(), s_Has, s_Marks.size() - s_Has);
+                break;
+            }
+            case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
+            case fr::looks::Pick::OutOfRange:
+                m_Scene.pickLine = "none: no suspect in the reticle within 80 m";
+                break;
+            case fr::looks::Pick::TwoOrMore:
+                m_Scene.pickLine = "none: two or more suspects in the reticle in plain view, or coming into it";
+                break;
+            case fr::looks::Pick::NotSeenYet:
+                m_Scene.pickLine = "none: no suspect in the reticle in plain view yet";
+                break;
+            case fr::looks::Pick::LooksUnread:
+                m_Scene.pickLine = "none: the looks of the suspect in view are not read";
+                break;
+        }
     }
 
-    const Suspect& s_Seen = m_Scene.suspects[*s_InView];
-    const std::vector<fr::looks::Mark> s_Marks = fr::looks::Marks(s_Clues, s_Seen.looks);
-
-    if (s_Marks.empty()) {
-        Clear("the looks of the suspect in view are not read");
-        return;
-    }
-
-    const size_t s_Has = static_cast<size_t>(
-        std::count_if(s_Marks.begin(), s_Marks.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
-    const std::string s_Why = fmt::format("shown for suspect {} of {}: {} checks, {} X", *s_InView + 1,
-                                          m_Scene.suspects.size(), s_Has, s_Marks.size() - s_Has);
-    Publish(s_Marks, s_Why);
-    m_Scene.shown = *s_InView;
+    // Offered every frame: MarksLog writes it once it is the last line and its gap has passed.
+    LogMarks(m_Scene.pickLine);
 }
 
 // Game-thread camera faults: one reading the current camera stops camera reads for the session; one reading its
@@ -499,70 +547,6 @@ void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_Posit
 
     if (p_PositionFault)
         Fault("reading the camera's position", p_PositionFault);
-}
-
-// Between polls, while marks are shown: whether the shown suspect's capsule still touches the reticle with no other
-// suspect's capsule there that may be seen (the poll's test, fr::looks::SoleInReticle), so a fast pan cannot leave one
-// suspect's marks over another until the next poll. No ray: another suspect within range whose capsule touches the
-// reticle counts as maybe seen unless the last poll found it there with its sight blocked. At most kMaxSuspects
-// position reads a frame.
-bool SuspectLookMarks::ShownStillInReticle() {
-    if (!m_Scene.shown || *m_Scene.shown >= m_Scene.suspects.size() || m_CameraOff)
-        return false;
-
-    const float s_Width = m_ViewWidth.load(std::memory_order_relaxed);
-    const float s_Height = m_ViewHeight.load(std::memory_order_relaxed);
-
-    if (!fr::looks::UsableViewport(s_Width, s_Height))
-        return false;
-
-    const CameraRead s_Camera = ReadCamera();
-    NoteCameraFaults(s_Camera.cameraFault, s_Camera.positionFault);
-
-    if (!s_Camera.matrix)
-        return false;
-
-    fr::looks::FixedList<fr::looks::ScreenSuspect, kMaxSuspects> s_InReticle;
-
-    for (size_t i = 0; i < m_Scene.suspects.size(); ++i) {
-        const Suspect& s_Suspect = m_Scene.suspects[i];
-        const bool s_IsShown = i == *m_Scene.shown;
-
-        if (!s_IsShown && s_Suspect.hiddenInReticle)
-            continue;
-
-        const PositionRead s_At = ReadPosition(s_Suspect.entity, false);
-
-        if (s_At.faultCode)
-            Fault("reading a suspect's position", s_At.faultCode);
-
-        if (!s_At.at) {
-            if (s_IsShown)
-                return false;
-
-            continue;
-        }
-
-        const fr::looks::Vec3 s_Origin {s_At.at->x, s_At.at->y, s_At.at->z};
-        const fr::looks::FixedList<fr::looks::Vec3, 2> s_Aims =
-            fr::looks::CapsuleInReticle(*s_Camera.matrix, s_Camera.fov, s_Width, s_Height, s_Origin);
-
-        if (s_Aims.empty()) {
-            if (s_IsShown)
-                return false;
-
-            continue;
-        }
-
-        // As at the poll: one past the sight range is never rayed, so never counts.
-        if (!s_IsShown && Distance(s_Camera.matrix->trans, s_Aims[0]) > fr::looks::kSightRangeMeters)
-            continue;
-
-        s_InReticle.push_back({i, true, s_IsShown, !s_IsShown});
-    }
-
-    const std::span<const fr::looks::ScreenSuspect> s_All(s_InReticle.begin(), s_InReticle.size());
-    return fr::looks::SoleInReticle(s_All) == m_Scene.shown;
 }
 
 void SuspectLookMarks::FindPhoto() {
@@ -676,14 +660,21 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
     std::vector<ActorRef> s_Live;
     size_t s_Total = 0;
 
-    if (!Globals::ActorManager) {
+    const auto s_Drop = [&] {
+        if (!s_Cache.empty())
+            ++m_Generation;
+
         s_Cache.clear();
+    };
+
+    if (!Globals::ActorManager) {
+        s_Drop();
         return;
     }
 
     if (const uint32_t s_Code = ReadActivatedActors(Globals::ActorManager, s_Live, &s_Total)) {
         Fault("reading the activated actors", s_Code);
-        s_Cache.clear();
+        s_Drop();
         return;
     }
 
@@ -742,7 +733,7 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
         if (!fr::looks::IsSuspectOutfit(s_Core.outfit))
             continue;
 
-        if (s_Next.size() >= kMaxSuspects) {
+        if (s_Next.size() >= fr::looks::kMaxSuspects) {
             s_OverCap = true;
             continue;
         }
@@ -758,18 +749,27 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
                 s_Suspect.holdsTarget = s_Old.holdsTarget;
                 s_Suspect.looks = s_Old.looks;
                 s_Suspect.looksReads = s_Old.looksReads;
-                s_Suspect.sight = s_Old.sight;
+                s_Suspect.gate = s_Old.gate;
             }
         }
 
         s_Next.push_back(std::move(s_Suspect));
     }
 
+    // A new list (members or order): the render thread's reticle reading is for the old one.
+    const auto s_Same = [](const Suspect& p_A, const Suspect& p_B) {
+        return p_A.entity == p_B.entity && p_A.actor == p_B.actor;
+    };
+
+    if (!std::equal(s_Cache.begin(), s_Cache.end(), s_Next.begin(), s_Next.end(), s_Same))
+        ++m_Generation;
+
     s_Cache = std::move(s_Next);
     m_Scene.overCap = s_OverCap;
 
     if (s_OverCap && m_Scene.faults.insert("suspect cap").second)
-        LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene", kMaxSuspects);
+        LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene",
+                  fr::looks::kMaxSuspects);
 
     if (m_Scene.loggedSuspects != s_Cache.size()) {
         m_Scene.loggedSuspects = s_Cache.size();
@@ -943,7 +943,7 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
     return std::nullopt;
 }
 
-// One closest-hit ray from the camera to a point on a suspect's capsule: clear when it hits nothing or the suspect.
+// One closest-hit ray from the camera to a point above a suspect's origin (fr::looks::kRayHeights): clear when it hits nothing or the suspect.
 // Every option keeps the values the earlier showdown probe runs measured with (ray filter 0, static and dynamic
 // colliders, no details). A fault turns rays off for the session; the output it half wrote is leaked, not destroyed
 // (its destructor would release whatever is in it).
@@ -985,18 +985,6 @@ bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::
 
 // --- To the render thread ---
 
-void SuspectLookMarks::Publish(const std::vector<fr::looks::Mark>& p_Marks, const std::string& p_Why) {
-    {
-        std::lock_guard s_Lock(m_CacheMutex);
-        m_Cache.marks = {};
-
-        for (const fr::looks::Mark& s_Mark : p_Marks)
-            m_Cache.marks.push_back(s_Mark);
-    }
-
-    LogMarks(p_Why);
-}
-
 void SuspectLookMarks::LogMarks(const std::string& p_Text) {
     switch (m_Scene.marksLog.Offer(SteadySeconds(), p_Text)) {
         case fr::looks::MarksLog::Write::Nothing: break;
@@ -1008,109 +996,39 @@ void SuspectLookMarks::LogMarks(const std::string& p_Text) {
     }
 }
 
-void SuspectLookMarks::PublishAxis(const std::optional<fr::looks::Vec3>& p_Point) {
-    std::lock_guard s_Lock(m_CacheMutex);
-    m_Cache.axisPoint = p_Point;
-}
-
+// No marks, and why: nothing pickable until a poll finds everything again, and the reticle reading is dropped.
 void SuspectLookMarks::Clear(const std::string& p_Why) {
-    m_Scene.shown.reset();
+    m_Scene.pickable = false;
+    m_Scene.pickKey.reset();
     {
         std::lock_guard s_Lock(m_CacheMutex);
-        m_Cache.marks = {};
+        m_Cache.pickable = false;
+        m_Seen = Seen();
     }
 
     LogMarks("none: " + p_Why);
 }
 
-// The projection check, every frame with a published point (fr::looks::ProjectionCheck): the point projected with the
-// camera read in this frame against WorldToScreen of the same point, sampled only while the camera is steady (moving,
-// the two reads can be a frame apart). Marks are drawn only while the check stands passed; a disagreement hides them
-// until the next agreeing sample. A line on each change of state. A fault reading the camera here is no sample:
-// logged once, and the check tries again next frame.
-void SuspectLookMarks::CheckAxis(const fr::looks::Vec3& p_Point, const fr::looks::ScreenPoint& p_Origin,
-                                 float p_Width, float p_Height) {
-    const CameraRead s_Camera = ReadCamera();
-
-    if (s_Camera.cameraFault || s_Camera.positionFault) {
-        m_Check.Unsteady();
-
-        if (!m_AxisFaultLogged) {
-            m_AxisFaultLogged = true;
-            LogTo(fr::LogTopic::Loadout,
-                  "suspect marks: reading the camera for the projection check {}; no sample; logged once per session",
-                  FaultText(s_Camera.cameraFault ? s_Camera.cameraFault : s_Camera.positionFault));
-        }
-
-        return;
-    }
-
-    if (!s_Camera.matrix) {
-        m_Check.Unsteady();
-        return;
-    }
-
-    // From the viewport's corner, as are the marks.
-    const fr::looks::ProjectionCheck::Step s_Step =
-        m_Check.Offer(*s_Camera.matrix, s_Camera.fov, p_Width, p_Height, p_Point,
-                      [&]() -> std::optional<fr::looks::ScreenPoint> {
-                          SVector2 s_Sdk;
-
-                          if (!SDK()->WorldToScreen(SVector3(p_Point.x, p_Point.y, p_Point.z), s_Sdk))
-                              return std::nullopt;
-
-                          return fr::looks::ScreenPoint {s_Sdk.x - p_Origin.x, s_Sdk.y - p_Origin.y};
-                      });
-
-    if (!s_Step.changed)
-        return;
-
-    const std::string s_Sample =
-        s_Step.sdk ? fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen ({:.0f}, {:.0f}), {:.1f} px apart",
-                                 s_Step.ours.x, s_Step.ours.y, s_Step.sdk->x, s_Step.sdk->y,
-                                 fr::looks::CompareProjections(s_Step.ours, *s_Step.sdk).pixels)
-                   : fmt::format("ours ({:.0f}, {:.0f}), WorldToScreen put the point behind the camera", s_Step.ours.x,
-                                 s_Step.ours.y);
-
-    if (m_Check.Current() == fr::looks::ProjectionCheck::State::Passed) {
-        LogTo(fr::LogTopic::Loadout, "suspect marks: projection check passed (camera steady): {}; marks may show",
-              s_Sample);
-        return;
-    }
-
-    LogTo(fr::LogTopic::Loadout,
-          "suspect marks: projection check disagreed (camera steady; over {:.0f} px apart, or behind the camera): {}; "
-          "marks hidden until a sample agrees",
-          fr::looks::kAxisCheckWarnPixels, s_Sample);
-}
-
 void SuspectLookMarks::Draw() {
-    const ImGuiViewport* s_Viewport = ImGui::GetMainViewport();
-    const float s_Width = s_Viewport->Size.x;
-    const float s_Height = s_Viewport->Size.y;
-    m_ViewWidth.store(s_Width, std::memory_order_relaxed);
-    m_ViewHeight.store(s_Height, std::memory_order_relaxed);
-
-    if (!m_On.load(std::memory_order_relaxed) || !m_CameraUp.load(std::memory_order_relaxed)) {
-        m_CameraUpSince.reset();
-        m_Check.Unsteady();
+    if (!m_On.load(std::memory_order_relaxed) || !m_CameraUp.load(std::memory_order_relaxed))
         return;
-    }
 
     const double s_Now = SteadySeconds();
-
-    if (!m_CameraUpSince)
-        m_CameraUpSince = s_Now;
 
     // Real time: photo mode stops the game's clock, not the ticks.
     const double s_SinceTick =
         std::chrono::duration<double>(Clock::duration(SteadyNow() - m_LastTick.load(std::memory_order_relaxed)))
             .count();
 
-    if (s_SinceTick > kStaleSeconds) {
-        m_Check.Unsteady();
+    if (s_SinceTick > kStaleSeconds)
         return;
-    }
+
+    const ImGuiViewport* s_Viewport = ImGui::GetMainViewport();
+    const float s_Width = s_Viewport->Size.x;
+    const float s_Height = s_Viewport->Size.y;
+
+    if (!fr::looks::UsableViewport(s_Width, s_Height))
+        return;
 
     // A plain copy: Cache holds no heap memory.
     Cache s_Cache;
@@ -1119,35 +1037,78 @@ void SuspectLookMarks::Draw() {
         s_Cache = m_Cache;
     }
 
-    const fr::looks::ScreenPoint s_Origin {s_Viewport->Pos.x, s_Viewport->Pos.y};
-
-    // Not in the camera's first moments, while it may still be moving into place.
-    if (s_Cache.axisPoint && s_Now - *m_CameraUpSince >= kAxisWarmupSeconds)
-        CheckAxis(*s_Cache.axisPoint, s_Origin, s_Width, s_Height);
-    else
-        m_Check.Unsteady();
-
-    // Marks only while the projection check stands passed.
-    if (s_Cache.marks.empty() || m_Check.Current() != fr::looks::ProjectionCheck::State::Passed)
+    if (!s_Cache.pickable)
         return;
+
+    // Each suspect's shape through WorldToScreen, from the viewport's corner as are the marks.
+    const fr::looks::ScreenPoint s_Origin {s_Viewport->Pos.x, s_Viewport->Pos.y};
+    const size_t s_Count = std::min(s_Cache.count, fr::looks::kMaxSuspects);
+    std::array<fr::looks::SuspectInView, fr::looks::kMaxSuspects> s_Views {};
+
+    for (size_t i = 0; i < s_Count; ++i) {
+        const CachedSuspect& s_Suspect = s_Cache.suspects[i];
+        fr::looks::SuspectInView& s_View = s_Views[i];
+        s_View.sight = s_Suspect.sight;
+        s_View.visible = s_Suspect.visible;
+        s_View.clearNow = s_Suspect.clearNow;
+        s_View.hasMarks = !s_Suspect.marks.empty();
+
+        if (!s_Suspect.origin)
+            continue;
+
+        const std::array<fr::looks::Vec3, fr::looks::kShapePointCount> s_World =
+            fr::looks::ShapePoints(*s_Suspect.origin);
+        std::array<std::optional<fr::looks::ScreenPoint>, fr::looks::kShapePointCount> s_Screen {};
+
+        for (size_t k = 0; k < s_World.size(); ++k) {
+            SVector2 s_Sdk;
+
+            if (SDK()->WorldToScreen(SVector3(s_World[k].x, s_World[k].y, s_World[k].z), s_Sdk))
+                s_Screen[k] = fr::looks::ScreenPoint {s_Sdk.x - s_Origin.x, s_Sdk.y - s_Origin.y};
+        }
+
+        s_View.inCircle = fr::looks::ShapeInReticle(s_Screen, s_Width, s_Height);
+    }
+
+    const fr::looks::PickResult s_Pick =
+        fr::looks::PickOf(std::span<const fr::looks::SuspectInView>(s_Views.data(), s_Count));
+    Seen s_Seen;
+    s_Seen.generation = s_Cache.generation;
+    s_Seen.at = s_Now;
+    s_Seen.count = s_Count;
+    s_Seen.pick = s_Pick.pick;
+    s_Seen.index = s_Pick.index;
+
+    for (size_t i = 0; i < s_Count; ++i)
+        s_Seen.inCircle[i] = s_Views[i].inCircle;
+
+    {
+        std::lock_guard s_Lock(m_CacheMutex);
+        m_Seen = s_Seen;
+    }
+
+    if (s_Pick.pick != fr::looks::Pick::Sole || !s_Pick.index || *s_Pick.index >= s_Count)
+        return;
+
+    const MarkList& s_Marks = s_Cache.suspects[*s_Pick.index].marks;
 
     ImDrawList* const s_Draw = ImGui::GetForegroundDrawList();
     const auto s_Shift = [&](float p_X, float p_Y) {
         return fr::looks::ScreenPoint {s_Origin.x + p_X, s_Origin.y + p_Y};
     };
-    const fr::looks::MarkRows s_Rows = fr::looks::MarkLayout(s_Width, s_Height, s_Cache.marks.size());
+    const fr::looks::MarkRows s_Rows = fr::looks::MarkLayout(s_Width, s_Height, s_Marks.size());
 
     if (s_Rows.place == fr::looks::MarkPlace::Nothing)
         return;
 
     if (s_Rows.place == fr::looks::MarkPlace::Rows) {
-        for (size_t i = 0; i < s_Cache.marks.size() && i < s_Rows.centers.size(); ++i)
-            DrawMark(s_Draw, s_Cache.marks[i].has, s_Shift(s_Rows.centers[i].x, s_Rows.centers[i].y), s_Rows.diameter,
+        for (size_t i = 0; i < s_Marks.size() && i < s_Rows.centers.size(); ++i)
+            DrawMark(s_Draw, s_Marks[i].has, s_Shift(s_Rows.centers[i].x, s_Rows.centers[i].y), s_Rows.diameter,
                      s_Height);
     }
     else {
         const std::optional<fr::looks::FallbackRow> s_Row =
-            fr::looks::FallbackLayout(s_Width, s_Height, s_Cache.marks.size());
+            fr::looks::FallbackLayout(s_Width, s_Height, s_Marks.size());
 
         if (!s_Row)
             return;
@@ -1162,8 +1123,8 @@ void SuspectLookMarks::Draw() {
         if (s_Bottom > s_Row->bottom)
             return;
 
-        for (size_t i = 0; i < s_Cache.marks.size() && i < s_Row->slotCenters.size(); ++i) {
-            const std::string_view s_Name = fr::looks::LookName(s_Cache.marks[i].clue);
+        for (size_t i = 0; i < s_Marks.size() && i < s_Row->slotCenters.size(); ++i) {
+            const std::string_view s_Name = fr::looks::LookName(s_Marks[i].clue);
             const float s_TextWidth =
                 s_Font->CalcTextSizeA(s_Size, FLT_MAX, 0.0f, s_Name.data(), s_Name.data() + s_Name.size()).x;
             const float s_ItemWidth = s_Row->markDiameter + s_Pad + s_TextWidth;
@@ -1172,7 +1133,7 @@ void SuspectLookMarks::Draw() {
             const fr::looks::ScreenPoint s_Min = s_Shift(s_Left - s_Pad, s_Row->top);
             const fr::looks::ScreenPoint s_Max = s_Shift(s_Left + s_ItemWidth + s_Pad, s_Bottom);
             s_Draw->AddRectFilled(At(s_Min), At(s_Max), kTextBack);
-            DrawMark(s_Draw, s_Cache.marks[i].has, s_Shift(s_Left + s_Row->markDiameter / 2.0f, s_Middle),
+            DrawMark(s_Draw, s_Marks[i].has, s_Shift(s_Left + s_Row->markDiameter / 2.0f, s_Middle),
                      s_Row->markDiameter, s_Height);
             s_Draw->AddText(s_Font, s_Size, At(s_Shift(s_Left + s_Row->markDiameter + s_Pad, s_Middle - s_Size / 2.0f)),
                             IM_COL32_WHITE, s_Name.data(), s_Name.data() + s_Name.size());
