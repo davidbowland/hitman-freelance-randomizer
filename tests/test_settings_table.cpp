@@ -85,11 +85,12 @@ TEST_CASE("settings table: rows are well formed") {
             if (info.parent.empty())
                 continue;
 
-            // The switch is in the edition, in the row's display group, before it (the row is drawn under it).
+            // The switch is in the edition, in the row's section, before it (the row is drawn under it).
             const fr::SettingInfo* parent = fr::FindSettingIn(e, info.parent);
             REQUIRE(parent != nullptr);
             CHECK(parent->type == fr::SettingType::Bool);
-            CHECK(fr::DisplayGroup(e, *parent) == fr::DisplayGroup(e, info));
+            CHECK(fr::SettingSectionOf(e, fr::DisplayGroup(e, *parent)) ==
+                  fr::SettingSectionOf(e, fr::DisplayGroup(e, info)));
             CHECK(IndexIn(e, parent->key) < i);
         }
 
