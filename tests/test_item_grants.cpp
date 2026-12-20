@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "Config.h"
+#include "Edition.h"
 #include "ItemGrants.h"
 #include "LockpickFree.h"
 #include "SettingsTable.h"
@@ -188,7 +189,7 @@ TEST_CASE("settings table: the item grants are free item switches, on by default
     CHECK(fr::FindSetting("grant_fish")->label == "Free fish (fishing)");
     CHECK(fr::FindSetting("grant_lethal_poison")->label == "Free lethal poison (shack distilled mushroom)");
     CHECK(fr::FindSetting("grant_makeshift_explosive")->label == "Free makeshift explosive (garage explosive bench)");
-    CHECK(fr::SettingGroupIntro(fr::SettingGroup::FreeItems) ==
+    CHECK(fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::FreeItems) ==
           "Start each mission with items you'd otherwise fetch from the safehouse.");
 }
 

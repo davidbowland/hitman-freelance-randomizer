@@ -915,10 +915,10 @@ std::map<std::string, std::string> FreelancerRandomizer::SettingsValues() {
     std::lock_guard s_Lock(m_SettingsMutex);
     std::map<std::string, std::string> s_Values;
 
-    for (const fr::SettingInfo& s_Info : fr::SettingsTable()) {
-        s_Values[std::string(s_Info.key)] = HasSetting(kSettings, s_Info.key)
-                                                ? std::string(GetSetting(kSettings, s_Info.key, "").ToStringView())
-                                                : std::string(s_Info.def);
+    for (const fr::SettingInfo* s_Info : fr::SettingsTable()) {
+        s_Values[std::string(s_Info->key)] = HasSetting(kSettings, s_Info->key)
+                                                 ? std::string(GetSetting(kSettings, s_Info->key, "").ToStringView())
+                                                 : std::string(s_Info->def);
     }
 
     return s_Values;

@@ -1,5 +1,6 @@
 #include "SettingsMenu.h"
 
+#include "Edition.h"
 #include "OverlayStyle.h"
 #include "TextFit.h"
 #include "TouchScroll.h"
@@ -176,9 +177,9 @@ std::string PlaceRowLabel(std::string_view p_Label, std::string_view p_Place) {
 std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
     std::vector<const fr::SettingInfo*> s_Rows;
 
-    for (const fr::SettingInfo& s_Info : fr::SettingsTable()) {
-        if (s_Info.group == p_Group)
-            s_Rows.push_back(&s_Info);
+    for (const fr::SettingInfo* s_Info : fr::SettingsTable()) {
+        if (s_Info->group == p_Group)
+            s_Rows.push_back(s_Info);
     }
 
     return s_Rows;
@@ -194,7 +195,8 @@ std::function<std::string(const fr::SettingInfo&)> ValueOf(const std::map<std::s
 // Why a row is disabled while its switch (p_Parent) is off; empty for no switch.
 std::string OnlyWithNote(std::string_view p_Parent) {
     const fr::SettingInfo* s_Parent = p_Parent.empty() ? nullptr : fr::FindSetting(p_Parent);
-    return s_Parent ? fmt::format("Only with \"{}\" on.", s_Parent->label) : std::string();
+    return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltEdition(), *s_Parent))
+                    : std::string();
 }
 
 // While p_Blocked, the items drawn in its lifetime take no input, so an item under the finger
@@ -390,7 +392,7 @@ void SettingsMenu::Draw(bool p_Live) {
         s_Waiting(s_ForRestart, "a game restart");
 
     // General (Mod enabled, then the update switches): at the top, never folded.
-    for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::SettingSection::General))
+    for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), fr::SettingSection::General))
         DrawGroup(s_Group, s_Values, s_Pending, p_Live, false);
 
     // Every group starts closed, so each section is a short index of group headers.
@@ -414,9 +416,9 @@ void SettingsMenu::Draw(bool p_Live) {
 
     // In the window itself, not a child region: the window scrolls it (a drag scrolls only the
     // window it starts on, see TouchScroll).
-    for (size_t i = 0; i < static_cast<size_t>(fr::SettingSection::Count); ++i) {
-        if (static_cast<fr::SettingSection>(i) != fr::SettingSection::General)
-            DrawSection(static_cast<fr::SettingSection>(i), s_Values, s_Pending, p_Live);
+    for (const fr::SettingSection s_Section : fr::SettingSectionsFor(fr::BuiltEdition())) {
+        if (s_Section != fr::SettingSection::General)
+            DrawSection(s_Section, s_Values, s_Pending, p_Live);
     }
 }
 
@@ -427,7 +429,7 @@ void SettingsMenu::OpenAll(bool p_Open) {
 void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std::string, std::string>& p_Values,
                                const std::set<std::string>& p_Pending, bool p_Live) {
     const auto s_ValueOf = ValueOf(p_Values);
-    const std::vector<fr::SettingGroup> s_Groups = fr::SettingSectionGroups(p_Section);
+    const std::vector<fr::SettingGroup> s_Groups = fr::SettingSectionGroups(fr::BuiltEdition(), p_Section);
     // The section's rows, and whether any differs from its default.
     std::vector<const fr::SettingInfo*> s_Rows;
     bool s_AnyChanged = false;
@@ -444,14 +446,14 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std:
 
     // Never folded: a heading with a divider, with room above it (the groups below fold).
     const int s_Index = static_cast<int>(p_Section);
-    const std::string s_Name(fr::SettingSectionName(p_Section));
+    const std::string s_Name(fr::SettingSectionName(fr::BuiltEdition(), p_Section));
     ImGui::Spacing();
     ImGui::Spacing();
     ImGui::SeparatorText(s_Name.c_str());
 
     ImGui::PushID(fmt::format("settings-section-{}", s_Index).c_str());
 
-    if (const std::string_view s_Intro = fr::SettingSectionIntro(p_Section); !s_Intro.empty())
+    if (const std::string_view s_Intro = fr::SettingSectionIntro(fr::BuiltEdition(), p_Section); !s_Intro.empty())
         WrappedTextAvail(s_Intro);
 
     // The only reset: the whole section, under its heading, while any of its settings differs from its
@@ -494,7 +496,7 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section, const std::map<std:
     // Each group under its own folding header (none for a section of one group under the section's own
     // name: its rows go right under the heading).
     for (const fr::SettingGroup s_Group : s_Groups)
-        DrawGroup(s_Group, p_Values, p_Pending, p_Live, !fr::SettingGroupIsSection(s_Group));
+        DrawGroup(s_Group, p_Values, p_Pending, p_Live, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
 
     ImGui::PopID();
     ImGui::Spacing();
@@ -531,7 +533,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, const std::map<std::strin
 
     ImGui::PushID(static_cast<int>(s_Index));
 
-    if (const std::string_view s_Intro = fr::SettingGroupIntro(p_Group); !s_Intro.empty())
+    if (const std::string_view s_Intro = fr::SettingGroupIntro(fr::BuiltEdition(), p_Group); !s_Intro.empty())
         WrappedTextAvail(s_Intro);
 
     // The variant chances go under their maps' headings (DrawVariantPlaces), after the other rows.
@@ -647,7 +649,7 @@ void SettingsMenu::DrawVariantPlaces(const std::vector<const fr::SettingInfo*>& 
 
         for (const fr::SettingInfo* s_Info : s_Place.rows) {
             DrawRow(*s_Info, s_ValueOf(*s_Info), p_Pending.count(std::string(s_Info->key)) > 0, s_VariantsOn, p_Live,
-                    false, PlaceRowLabel(s_Info->label, s_Place.name));
+                    false, PlaceRowLabel(fr::SettingLabel(fr::BuiltEdition(), *s_Info), s_Place.name));
         }
     }
 
@@ -660,13 +662,13 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     ImGui::BeginTooltip();
     // Wrapped at spaces only (WrappedText), never inside a word.
     const float s_Width = WrapWidthTo(ImGui::GetFontSize() * kTooltipWrapEms);
-    WrappedText(p_Info.label, s_Width);
+    WrappedText(fr::SettingLabel(fr::BuiltEdition(), p_Info), s_Width);
 
     if (!p_Choice.empty())
         WrappedText(fmt::format("Chosen: {}", p_Choice), s_Width);
 
     ImGui::Separator();
-    WrappedText(p_Info.help, s_Width);
+    WrappedText(fr::SettingHelp(fr::BuiltEdition(), p_Info), s_Width);
 
     if (const fr::VariantOption* s_Option = ChanceOption(p_Info)) {
         if (const auto s_It = m_MissingNow.find(std::string(s_Option->name)); s_It != m_MissingNow.end())
@@ -678,7 +680,8 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
 
     if (!p_Info.lockedBy.empty()) {
         if (const fr::SettingInfo* s_By = fr::FindSetting(p_Info.lockedBy))
-            WrappedText(fmt::format("Set by \"{}\" while it is on.", s_By->label), s_Width);
+            WrappedText(fmt::format("Set by \"{}\" while it is on.", fr::SettingLabel(fr::BuiltEdition(), *s_By)),
+                        s_Width);
     }
 
     WrappedText(fmt::format("Default: {}", ValueLabel(p_Info, p_Info.def)), s_Width);
@@ -697,7 +700,8 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const fr::VariantOption* s_Chance = ChanceOption(p_Info);
     // A variant that can't come up: marked, disabled, its slider and label grayed out as a locked checkbox is.
     const bool s_Missing = s_Chance && m_MissingNow.contains(std::string(s_Chance->name));
-    const std::string s_Label = fmt::format("{}{}{}", p_Shown.empty() ? p_Info.label : p_Shown,
+    const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltEdition(), p_Info) : p_Shown;
+    const std::string s_Label = fmt::format("{}{}{}", s_Shown,
                                             s_Chance && !fr::OfferedInShowdowns(*s_Chance) ? kNotInShowdownsMark : "",
                                             s_Missing ? kUnavailableMark : "");
     // Its switch off, unavailable, or set by another switch (p_Locked): disabled as one.

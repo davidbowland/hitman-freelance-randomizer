@@ -64,7 +64,7 @@ function(add_mod_dll p_Name)
 endfunction()
 
 add_mod_dll(FreelancerRandomizer
-    SOURCES ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES}
+    SOURCES ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES} "${SRC}/editions/Randomizer.cpp"
     INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
 )
 target_compile_definitions(FreelancerRandomizer PRIVATE FR_VERSION="${PROJECT_VERSION}")

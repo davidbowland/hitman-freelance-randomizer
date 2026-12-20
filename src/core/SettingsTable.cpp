@@ -3,6 +3,7 @@
 #include "ClientReqs.h"
 #include "Config.h"
 #include "DialInfo.h"
+#include "Edition.h"
 #include "LootAmounts.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
@@ -79,7 +80,8 @@ constexpr std::string_view kVariantForces =
     "|landslide|tod_ebola_night|the_bad_boy|the_congressman|the_deceivers|the_enforcer|the_guru|lighting_copperhead"
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
-// The rows leave out the trailing fields they don't use (lockedBy, lockedNote): their defaults are meant.
+// The rows leave out the trailing fields they don't use (lockedBy, lockedNote, essentialsLabel, essentialsHelp):
+// their defaults are meant.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
@@ -1008,11 +1010,17 @@ const std::array kTable = {
     SettingInfo {"log_missions", G::Logs, "Log: level loads and campaign seeds",
         "Writes each level load (with the bricks the game loads for it), the campaign seed and which of the mod's "
         "features run in it to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMissions)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMissions), {}, {},
+        "Log: level loads",
+        "Writes each level load and which of the mod's features run in it to the log file, for "
+        "troubleshooting."},
     SettingInfo {"log_loadout", G::Logs, "Log: loadout and free items",
         "Writes the random loadout's plan, the items 47 gets and the gear wall items the mission lends him to the "
         "log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logLoadout)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logLoadout), {}, {},
+        "Log: pickup notices, NPC item labels and suspect marks",
+        "Writes each pickup notice, the NPC item labels and the showdown camera's suspect marks to the log "
+        "file, for troubleshooting."},
     SettingInfo {"log_map_variants", G::Logs, "Log: map variant picks and loading",
         "Writes which map variant each mission gets, how it loads and what it changes (Diana's briefing, mission "
         "stories, closed areas) to the log file, for troubleshooting.",
@@ -1020,10 +1028,14 @@ const std::array kTable = {
     SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
         "Writes the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule "
         "and vault, and whether each bystander's death costs merces, to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney), {}, {},
+        "Log: death penalty",
+        "Writes each death penalty the mod skips, and why, to the log file, for troubleshooting."},
     SettingInfo {"log_prestige_cards", G::Logs, "Log: prestige card picks",
         "Writes the prestige cards the laptop offers and how they were drawn to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards), {}, {},
+        "Log: Arrange Meeting fix",
+        "Writes what the Arrange Meeting fix sees and does to the log file, for troubleshooting."},
     SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin and fishing",
         "Writes where the bird's nest coin appears, each fishing catch and why either was left as the game made "
         "it to the log file, for troubleshooting.",
@@ -1032,7 +1044,9 @@ const std::array kTable = {
         "Writes how the mod changes the supplier's odds and picks, what each supply crate offers (its items and "
         "guns) and what you take, and why any of it was left as the game made it, to the log file, for "
         "troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSupplierCrates)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSupplierCrates), {}, {},
+        "Log: supplier zone",
+        "Writes each supplier zone the mod makes small to the log file, for troubleshooting."},
     SettingInfo {"log_targets", G::Logs, "Log: target, enforcer and guard weapon swaps",
         "Writes which NPCs become possible targets, which enforcers swap and which weapons guards get to the log "
         "file, for troubleshooting.",
@@ -1040,7 +1054,10 @@ const std::array kTable = {
     SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace, briefcases and sniper rifles",
         "Writes the shuffled weapon rarities, the holsterable mace, the briefcases long melee weapons now fit in "
         "and the disguises where sniper rifles were made legal to the log file, for troubleshooting.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons), {}, {},
+        "Log: mace, briefcases and sniper rifles",
+        "Writes the holsterable mace, the briefcases long melee weapons now fit in and the sniper rifles made "
+        "legal to the log file, for troubleshooting."},
     SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",
         "Writes how many places each mission has for its safe, which one the game picked and where, and what a map "
         "variant placed near it to the log file, for troubleshooting.",
@@ -1132,17 +1149,136 @@ std::set<std::string> ListEntries(std::string_view text) {
 
 } // namespace
 
-std::span<const SettingInfo> SettingsTable() {
+std::span<const SettingInfo> AllSettings() {
     return kTable;
 }
 
+namespace {
+
+// The edition's rows, section by section in its order, each section's groups in enum order. The Randomizer's is
+// the table as it stands. In Essentials, General keeps table order (Mod enabled, then the updater rows); every
+// other group goes A-Z by label, each row followed by its refinements (rows whose switch is in the same group).
+std::vector<const SettingInfo*> BuildTable(Edition edition) {
+    std::vector<const SettingInfo*> out;
+
+    if (edition == Edition::Randomizer) {
+        for (const SettingInfo& info : kTable)
+            out.push_back(&info);
+
+        return out;
+    }
+
+    for (const SettingSection section : SettingSectionsFor(edition)) {
+        for (size_t g = 0; g < static_cast<size_t>(SettingGroup::Count); ++g) {
+            const SettingGroup group = static_cast<SettingGroup>(g);
+
+            if (SettingSectionOf(edition, group) != section)
+                continue;
+
+            std::vector<const SettingInfo*> rows;
+
+            for (const SettingInfo& info : kTable) {
+                if (EditionHas(edition, FeatureOfSetting(info)) && DisplayGroup(edition, info) == group)
+                    rows.push_back(&info);
+            }
+
+            if (group == SettingGroup::General) {
+                out.insert(out.end(), rows.begin(), rows.end());
+                continue;
+            }
+
+            const auto inGroup = [&rows](std::string_view key) {
+                return std::any_of(rows.begin(), rows.end(), [key](const SettingInfo* row) { return row->key == key; });
+            };
+            std::vector<const SettingInfo*> tops;
+
+            for (const SettingInfo* row : rows) {
+                if (row->parent.empty() || !inGroup(row->parent))
+                    tops.push_back(row);
+            }
+
+            std::stable_sort(tops.begin(), tops.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
+                return LessNoCase(SettingLabel(edition, *a), SettingLabel(edition, *b));
+            });
+
+            // A row, then its refinements in table order (each followed by its own).
+            const auto append = [&](const auto& self, const SettingInfo* row) -> void {
+                out.push_back(row);
+
+                for (const SettingInfo* child : rows) {
+                    if (child->parent == row->key)
+                        self(self, child);
+                }
+            };
+
+            for (const SettingInfo* top : tops)
+                append(append, top);
+        }
+    }
+
+    return out;
+}
+
+std::string LogsIntro(Edition edition) {
+    return "These switches decide what goes into the log file, " + std::string(EditionOf(edition).modName) +
+           ".log, next to the mod; they change nothing in the game. A few essential lines are always written: the "
+           "mod loading, the settings it read, and errors. The switches are on by default and write what each "
+           "feature did and why it did nothing when it didn't, enough to look into a problem. The log holds your "
+           "items, loadouts, objectives and campaign seeds and file paths on your PC: check it before you share it.";
+}
+
+} // namespace
+
+std::span<const SettingInfo* const> SettingsTableFor(Edition edition) {
+    static const std::vector<const SettingInfo*> s_Randomizer = BuildTable(Edition::Randomizer);
+    static const std::vector<const SettingInfo*> s_Essentials = BuildTable(Edition::Essentials);
+    return edition == Edition::Essentials ? s_Essentials : s_Randomizer;
+}
+
+std::span<const SettingInfo* const> SettingsTable() {
+    return SettingsTableFor(BuiltEdition());
+}
+
 const SettingInfo* FindSetting(std::string_view key) {
-    for (const SettingInfo& info : kTable) {
-        if (info.key == key)
-            return &info;
+    return FindSettingIn(BuiltEdition(), key);
+}
+
+const SettingInfo* FindSettingIn(Edition edition, std::string_view key) {
+    for (const SettingInfo* info : SettingsTableFor(edition)) {
+        if (info->key == key)
+            return info;
     }
 
     return nullptr;
+}
+
+SettingGroup DisplayGroup(Edition edition, const SettingInfo& info) {
+    if (edition == Edition::Randomizer || info.group == SettingGroup::General || info.group == SettingGroup::Logs ||
+        info.group == SettingGroup::Testing)
+        return info.group;
+
+    return FeatureGroupOf(FeatureOfSetting(info)).essentialsGroup;
+}
+
+std::string_view SettingLabel(Edition edition, const SettingInfo& info) {
+    return edition == Edition::Essentials && !info.essentialsLabel.empty() ? info.essentialsLabel : info.label;
+}
+
+std::string_view SettingHelp(Edition edition, const SettingInfo& info) {
+    return edition == Edition::Essentials && !info.essentialsHelp.empty() ? info.essentialsHelp : info.help;
+}
+
+std::span<const SettingSection> SettingSectionsFor(Edition edition) {
+    using S = SettingSection;
+    static constexpr std::array s_Randomizer {S::General,         S::WeaponsGear, S::Maps,    S::Guards,
+                                              S::ObjectivesMoney, S::Safehouse,   S::Advanced};
+    static constexpr std::array s_Essentials {S::General, S::Weapons, S::MissionsObjectives, S::Safehouse,
+                                              S::Advanced};
+
+    if (edition == Edition::Essentials)
+        return s_Essentials;
+
+    return s_Randomizer;
 }
 
 std::string_view SettingGroupName(SettingGroup group) {
@@ -1171,13 +1307,15 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Safehouse: return "Coin and fishing";
         case SettingGroup::Logs: return "Logs";
         case SettingGroup::Testing: return "Testing tools";
+        case SettingGroup::EssentialsWeapons: return "Weapons";
+        case SettingGroup::EssentialsMissions: return "Missions & Objectives";
         case SettingGroup::Count: break;
     }
 
     return "?";
 }
 
-std::string_view SettingGroupIntro(SettingGroup group) {
+std::string_view SettingGroupIntro(Edition edition, SettingGroup group) {
     if (group == SettingGroup::FreeItems)
         return "Start each mission with items you'd otherwise fetch from the safehouse.";
 
@@ -1186,12 +1324,12 @@ std::string_view SettingGroupIntro(SettingGroup group) {
                "blended in at a bench, railing or table instead, or spread his starts evenly. With both off, "
                "47 always starts where Freelancer puts him.";
 
-    if (group == SettingGroup::Logs)
-        return "These switches decide what goes into the log file, FreelancerRandomizer.log, next to the mod; they "
-               "change nothing in the game. A few essential lines are always written: the mod loading, the settings "
-               "it read, and errors. The switches are on by default and write what each feature did and why it did "
-               "nothing when it didn't, enough to look into a problem. The log holds your items, loadouts, "
-               "objectives and campaign seeds and file paths on your PC: check it before you share it.";
+    // It names the edition's log file.
+    if (group == SettingGroup::Logs) {
+        static const std::string s_Randomizer = LogsIntro(Edition::Randomizer);
+        static const std::string s_Essentials = LogsIntro(Edition::Essentials);
+        return edition == Edition::Essentials ? s_Essentials : s_Randomizer;
+    }
 
     if (group == SettingGroup::Testing)
         return "For testing the mod. Leave these off when you play: They change behavior or perform a lot of work "
@@ -1200,7 +1338,19 @@ std::string_view SettingGroupIntro(SettingGroup group) {
     return {};
 }
 
-SettingSection SettingSectionOf(SettingGroup group) {
+SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
+    if (edition == Edition::Essentials) {
+        switch (group) {
+            case SettingGroup::General: return SettingSection::General;
+            case SettingGroup::EssentialsWeapons: return SettingSection::Weapons;
+            case SettingGroup::EssentialsMissions: return SettingSection::MissionsObjectives;
+            case SettingGroup::Safehouse: return SettingSection::Safehouse;
+            case SettingGroup::Logs:
+            case SettingGroup::Testing: return SettingSection::Advanced;
+            default: return SettingSection::Count;
+        }
+    }
+
     switch (group) {
         case SettingGroup::General: return SettingSection::General;
         case SettingGroup::Loadout:
@@ -1226,13 +1376,15 @@ SettingSection SettingSectionOf(SettingGroup group) {
         case SettingGroup::Safehouse: return SettingSection::Safehouse;
         case SettingGroup::Logs:
         case SettingGroup::Testing: return SettingSection::Advanced;
+        case SettingGroup::EssentialsWeapons:
+        case SettingGroup::EssentialsMissions:
         case SettingGroup::Count: break;
     }
 
     return SettingSection::Count;
 }
 
-std::string_view SettingSectionName(SettingSection section) {
+std::string_view SettingSectionName(Edition, SettingSection section) {
     switch (section) {
         case SettingSection::General: return "General";
         case SettingSection::WeaponsGear: return "Weapons & gear";
@@ -1241,33 +1393,49 @@ std::string_view SettingSectionName(SettingSection section) {
         case SettingSection::ObjectivesMoney: return "Objectives & money";
         case SettingSection::Safehouse: return "Safehouse";
         case SettingSection::Advanced: return "Advanced";
+        case SettingSection::Weapons: return "Weapons";
+        case SettingSection::MissionsObjectives: return "Missions & Objectives";
         case SettingSection::Count: break;
     }
 
     return "?";
 }
 
-std::string_view SettingSectionIntro(SettingSection section) {
+std::string_view SettingSectionIntro(Edition, SettingSection section) {
+    if (section == SettingSection::Weapons)
+        return "Spot the weapons and tools you don't own yet, and carry some of them more easily.";
+
+    if (section == SettingSection::MissionsObjectives)
+        return "Fixes and small helps for missions, prestige objectives and showdowns.";
+
     if (section == SettingSection::Advanced)
         return "For troubleshooting and testing: most players never need to change these.";
 
     return {};
 }
 
-std::vector<SettingGroup> SettingSectionGroups(SettingSection section) {
+std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section) {
     std::vector<SettingGroup> out;
+    const std::span<const SettingInfo* const> table = SettingsTableFor(edition);
 
     for (size_t i = 0; i < static_cast<size_t>(SettingGroup::Count); ++i) {
-        if (SettingSectionOf(static_cast<SettingGroup>(i)) == section)
-            out.push_back(static_cast<SettingGroup>(i));
+        const SettingGroup group = static_cast<SettingGroup>(i);
+
+        if (SettingSectionOf(edition, group) != section)
+            continue;
+
+        if (std::any_of(table.begin(), table.end(),
+                        [&](const SettingInfo* info) { return DisplayGroup(edition, *info) == group; }))
+            out.push_back(group);
     }
 
     return out;
 }
 
-bool SettingGroupIsSection(SettingGroup group) {
-    return SettingSectionGroups(SettingSectionOf(group)).size() == 1 &&
-           SettingGroupName(group) == SettingSectionName(SettingSectionOf(group));
+bool SettingGroupIsSection(Edition edition, SettingGroup group) {
+    const SettingSection section = SettingSectionOf(edition, group);
+    return SettingSectionGroups(edition, section).size() == 1 &&
+           SettingGroupName(group) == SettingSectionName(edition, section);
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {

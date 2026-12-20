@@ -2432,10 +2432,10 @@ TEST_CASE("variant options: unique names, one settings row each, chances per map
 
     // Every chance row is an option's.
     size_t rows = 0;
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.key.starts_with("variant_chance_")) {
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+        if (info->key.starts_with("variant_chance_")) {
             ++rows;
-            CHECK(fr::FindVariantOption(info.key.substr(std::string_view("variant_chance_").size())));
+            CHECK(fr::FindVariantOption(info->key.substr(std::string_view("variant_chance_").size())));
         }
     }
     CHECK(rows == fr::AllVariantOptions().size());
@@ -2466,9 +2466,9 @@ TEST_CASE("variant lists are shown A-Z") {
     // The settings tab's Map variants group: the switch first, Force a variant and Full map variants under it,
     // then the chances A-Z by label (so each map's rows stay together, under the map's heading).
     std::vector<const fr::SettingInfo*> group;
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.group == fr::SettingGroup::Variants)
-            group.push_back(&info);
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+        if (info->group == fr::SettingGroup::Variants)
+            group.push_back(info);
     }
     REQUIRE(group.size() == fr::AllVariantOptions().size() + 3);
     CHECK(group[0]->key == "variants");

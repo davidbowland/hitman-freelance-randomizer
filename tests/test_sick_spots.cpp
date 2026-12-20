@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "Config.h"
+#include "Edition.h"
 #include "SettingsTable.h"
 #include "SickSpots.h"
 
@@ -222,7 +223,8 @@ TEST_CASE("sick spots: the settings") {
     // Guards & AI, their own group.
     CHECK(on->group == fr::SettingGroup::WeaponsMisc);
     CHECK(boost->group == fr::SettingGroup::WeaponsMisc);
-    CHECK(fr::SettingSectionOf(fr::SettingGroup::WeaponsMisc) == fr::SettingSection::WeaponsGear);
+    CHECK(fr::SettingSectionOf(fr::Edition::Randomizer, fr::SettingGroup::WeaponsMisc) ==
+          fr::SettingSection::WeaponsGear);
     CHECK(fr::SettingGroupName(fr::SettingGroup::WeaponsMisc) == "Miscellaneous");
 
     // Plain words for players: no engine jargon.

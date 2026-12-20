@@ -18,6 +18,7 @@
 namespace fr {
 
 struct Config;
+enum class Edition : uint8_t; // Edition.h
 
 enum class SettingType : uint8_t {
     Bool,   // checkbox; written as true / false
@@ -40,6 +41,9 @@ enum class SettingSection : uint8_t {
     ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
     Safehouse,
     Advanced, // logs
+    // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
+    Weapons,            // pickup notice, NPC item labels, mace, briefcases, sniper rifles
+    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone
     Count,
 };
 
@@ -77,6 +81,10 @@ enum class SettingGroup : uint8_t {
     // Advanced
     Logs,
     Testing, // testing tools: the probes, off by default (two change where 47 starts)
+    // Essentials only (DisplayGroup): each its section's one group, under the section's name. No row has one as
+    // its group; the Randomizer never shows them.
+    EssentialsWeapons,
+    EssentialsMissions,
     Count,
 };
 
@@ -113,24 +121,45 @@ struct SettingInfo {
     // lockedNote under it ("Set by Even starting locations"). Empty: never locked.
     std::string_view lockedBy;
     std::string_view lockedNote;
+    // Essentials' label and help, for a row whose own label names randomizer features (a log switch); empty: label
+    // and help in both editions (SettingLabel, SettingHelp).
+    std::string_view essentialsLabel;
+    std::string_view essentialsHelp;
 };
 
-std::span<const SettingInfo> SettingsTable();
+// Every row, in the Randomizer's order.
+std::span<const SettingInfo> AllSettings();
+// The edition's rows, in its display order: the Randomizer's every row in table order; Essentials' rows section by
+// section, each group's rows A-Z by label (General's in table order), a row's refinements right under it.
+std::span<const SettingInfo* const> SettingsTableFor(Edition edition);
+// SettingsTableFor(BuiltEdition()).
+std::span<const SettingInfo* const> SettingsTable();
+// The row in the built edition; null when it isn't in it.
 const SettingInfo* FindSetting(std::string_view key);
+const SettingInfo* FindSettingIn(Edition edition, std::string_view key);
+// The group the edition's Settings tab shows the row under: its own group in the Randomizer; in Essentials its
+// feature group's essentialsGroup, but for General, Logs and Testing rows, which keep theirs.
+SettingGroup DisplayGroup(Edition edition, const SettingInfo& info);
+// The row's label and help as the edition shows them.
+std::string_view SettingLabel(Edition edition, const SettingInfo& info);
+std::string_view SettingHelp(Edition edition, const SettingInfo& info);
+// The edition's sections, in the order its tab shows them.
+std::span<const SettingSection> SettingSectionsFor(Edition edition);
 
 std::string_view SettingGroupName(SettingGroup group);
 // A sentence or two the Settings tab shows under an opened group's heading,
 // or empty.
-std::string_view SettingGroupIntro(SettingGroup group);
-SettingSection SettingSectionOf(SettingGroup group);
-std::string_view SettingSectionName(SettingSection section);
+std::string_view SettingGroupIntro(Edition edition, SettingGroup group);
+// The section the edition shows the group in; Count for a group it never shows.
+SettingSection SettingSectionOf(Edition edition, SettingGroup group);
+std::string_view SettingSectionName(Edition edition, SettingSection section);
 // As SettingGroupIntro, under an opened section's heading.
-std::string_view SettingSectionIntro(SettingSection section);
-// The section's groups, in order.
-std::vector<SettingGroup> SettingSectionGroups(SettingSection section);
+std::string_view SettingSectionIntro(Edition edition, SettingSection section);
+// The section's groups that hold at least one of the edition's rows, in enum order.
+std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
 // The group is its section's only one, under the section's name (General,
-// Safehouse): the tab shows no sub-heading for it.
-bool SettingGroupIsSection(SettingGroup group);
+// Essentials' Weapons): the tab shows no sub-heading for it.
+bool SettingGroupIsSection(Edition edition, SettingGroup group);
 // "at the next mission start, ..." / "after restarting the game" / "at once".
 std::string_view SettingAppliesText(SettingApplies applies);
 // When a change to a row with this timing is used while the mod is live or

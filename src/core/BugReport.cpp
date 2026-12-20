@@ -1021,13 +1021,13 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out += "Settings:\n";
     bool s_AnySetting = false;
 
-    for (const SettingInfo& s_Info : SettingsTable()) {
-        const auto s_Value = p_Context.settings.find(s_Info.key);
+    for (const SettingInfo* s_Info : SettingsTable()) {
+        const auto s_Value = p_Context.settings.find(s_Info->key);
 
         if (s_Value == p_Context.settings.end())
             continue;
 
-        s_Out += "  " + std::string(s_Info.key) + " = " + s_Value->second + "\n";
+        s_Out += "  " + std::string(s_Info->key) + " = " + s_Value->second + "\n";
         s_AnySetting = true;
     }
 
