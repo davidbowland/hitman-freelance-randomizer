@@ -2,7 +2,7 @@
 spoiling some of Freelancer's territory spots, a fix brick of ours
 (fr_<option>) that the variant appends after the option's bricks, as the full Gluttony appends fr_gluttony
 (gluttony_spec.py). What a fix brick does and how it is checked: spot_fix.py. Each class below is one spec: one
-full version (src/core/FullVariant.cpp, its key NAME, "appends": the contract's scene and bricks stay) in its
+full version (src/randomizer/core/FullVariant.cpp, its key NAME, "appends": the contract's scene and bricks stay) in its
 map's own package (Runtime/chunk<partition>patch290.rpkg).
 
 How the places were chosen (from the game files of the Deck copy, build-variants/audit/<map>):
@@ -162,8 +162,8 @@ class Reflection(SpotFix):
       the same floor (the nearest act 6.1 m away).
     - Stash01 (the garage, by exit 02), Stash08 and Mule04: no floor near them on Reflection's navmesh. Their slots
       name Stash04 (the basement corridor by the garage), Stash07 (5 m from Stash08) and Mule08.
-    Exit 02 (the garage) is switched off at runtime (src/core/VariantExits.cpp), not here. Every start moves to the
-    Mirror World's (src/mod/HeroStart.h)."""
+    Exit 02 (the garage) is switched off at runtime (src/randomizer/core/VariantExits.cpp), not here. Every start moves
+    to the Mirror World's (src/randomizer/mod/HeroStart.h)."""
     NAME = "reflection"
     DISPLAY = "The Reflection"
     OPTION = "reflection"
@@ -538,7 +538,7 @@ class GardenShow(Dartmoor):
       rustic table of the west terrace's guard area, its cameras kept (GARDEN_RECORDER); the remote explosive and the
       metal box on that table move onto the porch bench beside it (GARDEN_TABLE_ITEMS).
     Exit 02's boat sequence with its guard deleted, and the start Evergreen_AlexaBalcony inside, are runtime matters
-    (src/core/VariantExits.cpp, src/core/HeroStart.*)."""
+    (src/randomizer/core/VariantExits.cpp, src/randomizer/core/HeroStart.*)."""
     NAME = "gardenshow"
     DISPLAY = "Garden Show"
     OPTION = "garden_show"
@@ -637,10 +637,10 @@ class IllusionsOfGrandeur(SpotFix):
     (override_blockluxury) and the construction site: Safe01, Safe06, Stash07, Stash13, Stash16 and Mule03 have no
     floor near them; Mule01 is 0.63 m from a parked minibus, with no floor there. Their slots name Safe07, Safe03,
     Stash06 (the water channel, as Stash07 by the water), Stash11, Stash10, Mule05 and Mule02. Freelancer's starts
-    HeroSpawn_Barge and HeroSpawn_Bollywood_Dancer, inside too, are the runtime start fix's (src/core/HeroStart.*).
-    The crate check (scene_audit.crate_faces) finds Stash07, Stash13 and Stash16 with no navmesh in
-    front (1.75-3 m under Freelancer's): the same closed block, already re-pointed. The crates their slots name now
-    have 3 m in front (spot_fix.check)."""
+    HeroSpawn_Barge and HeroSpawn_Bollywood_Dancer, inside too, are the runtime start fix's
+    (src/randomizer/core/HeroStart.*). The crate check (scene_audit.crate_faces) finds Stash07, Stash13 and Stash16 with
+    no navmesh in front (1.75-3 m under Freelancer's): the same closed block, already re-pointed. The crates their slots
+    name now have 3 m in front (spot_fix.check)."""
     NAME = "illusions"
     DISPLAY = "Illusions of Grandeur"
     OPTION = "illusions_of_grandeur"

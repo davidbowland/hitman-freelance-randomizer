@@ -15,7 +15,7 @@ case "${1:-}" in
         ;;
 esac
 
-# Tracked files only, so untracked or ignored files (e.g. third_party, src/mod/generated)
+# Tracked files only, so untracked or ignored files (e.g. third_party, src/randomizer/mod/generated)
 # are never touched.
 files=()
 while IFS= read -r file; do

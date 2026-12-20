@@ -157,20 +157,20 @@ KEEP_SCENE_TARGETS = [
 
 # The 50 NPCs that take the other slots (the 14 dropped dedicated targets, the 14 deleted or stationary day actors,
 # and the 22 that lived in npc_mission_octopus and octopus_pro1, which our copy no longer loads), in slot order:
-# (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table (src/core/MoverTable.inc,
-# 2026-11-29: scene_ebola's rows, 30 good walkers and 20 other movers from 3 recordings): the 25 good walkers and 19 other movers of
-# scenario_ebola and the day crowd that are not kept above or left out below (bodyguards, the audience, waiters, the
-# church staff, the lawyer, townspeople about the square, the café, the beach and the pier), then the 6 guards the
-# table does not list that moved most in any recording (Tulio Paluzzi, Cesare Alessi, Erik Carson, Enzo Angelo,
-# Paulino Beletti, Emiliano Palombi). The earlier picks that every recording found stationary left the pool.
-# Left out of the pool (the target pool swap may still take some of them; only Craig Black is never a target): Craig
-# Black (The Author's target, NEVER_IN_POOL), Brother Akram (The Author's other target: the virus sample and his own
-# evacuation), Craig's manager Catherine Lang, his bodyguard James Wolfe (an escort that follows him) and his fan James
-# King, the photographer Lorenzo Venturi (the photo opportunity), Jeff, Brother Akram's four cult guards (Gerald
-# Dillon, Glenn Delaney, Shaun Durham, Wayne Abbott), the two guards up the church tower (Douglas Tucker at 28 m and
-# Fabrizio Biondi at 10 m above the square, behind the tower's collision boxes), Marco Pizzaiolo (the virus
-# sample's guard), and the plumbers Mario and Luigi Saltatore in the sewers. James Wolfe, James King, Jeff and
-# Fabrizio Biondi are movers of the table, left out for those reasons.
+# (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table
+# (src/randomizer/core/MoverTable.inc, 2026-11-29: scene_ebola's rows, 30 good walkers and 20 other movers from 3
+# recordings): the 25 good walkers and 19 other movers of scenario_ebola and the day crowd that are not kept above or
+# left out below (bodyguards, the audience, waiters, the church staff, the lawyer, townspeople about the square, the
+# café, the beach and the pier), then the 6 guards the table does not list that moved most in any recording (Tulio
+# Paluzzi, Cesare Alessi, Erik Carson, Enzo Angelo, Paulino Beletti, Emiliano Palombi). The earlier picks that every
+# recording found stationary left the pool. Left out of the pool (the target pool swap may still take some of them; only
+# Craig Black is never a target): Craig Black (The Author's target, NEVER_IN_POOL), Brother Akram (The Author's other
+# target: the virus sample and his own evacuation), Craig's manager Catherine Lang, his bodyguard James Wolfe (an escort
+# that follows him) and his fan James King, the photographer Lorenzo Venturi (the photo opportunity), Jeff, Brother
+# Akram's four cult guards (Gerald Dillon, Glenn Delaney, Shaun Durham, Wayne Abbott), the two guards up the church
+# tower (Douglas Tucker at 28 m and Fabrizio Biondi at 10 m above the square, behind the tower's collision boxes), Marco
+# Pizzaiolo (the virus sample's guard), and the plumbers Mario and Luigi Saltatore in the sewers. James Wolfe, James
+# King, Jeff and Fabrizio Biondi are movers of the table, left out for those reasons.
 POOL_ADDITIONS = [
     ("beach", 0x52165DAA44460AE7, "Angelo Pagliarini"),  # good walker
     ("base", 0x664F4054565565E2, "Brady Grant"),  # good walker
@@ -375,8 +375,9 @@ DELETE_BASE_EXITS = []  # The Author's exits are location's, which override_bing
 # that loads and finds hero spawns in scenario_ebola (HeroSpawn_Ebola, The Author's own start and the default) and
 # agencymarkup_location (its six). agencymarkup_octopus is not loaded, so its five starts (the mansion's and
 # MainSquare) do not exist here: an entrance id of theirs lands on HeroSpawn_Ebola through the mod's start fix (the
-# game does NOT fall back to the default spawn; observed in game; src/mod/HeroStart.h). Every start left must be near
-# the scenes' acts and outside every collision box / pathfinder obstacle of blockedoff_mansion and scenario_ebola.
+# game does NOT fall back to the default spawn; observed in game; src/randomizer/mod/HeroStart.h). Every start left must
+# be near the scenes' acts and outside every collision box / pathfinder obstacle of blockedoff_mansion and
+# scenario_ebola.
 DEFAULT_HERO_SPAWN = 0x9C77302F4FBAA307  # scenario_ebola HeroSpawn_Ebola (-53, 9, 0)
 HERO_SPAWN_TYPE = 0x00F3EA8B2DB49189
 HERO_SPAWN_REQUIRED = [SCENARIO_EBOLA[0], AGENCYMARKUP_LOCATION, BLOCKEDOFF_MANSION[0]]
@@ -390,7 +391,7 @@ SPOT_BLOCKER_CHECK = True
 
 # Deleted in agencymarkup_location, as for the full Landslide: the ruins start below the closed mansion. Its entrance
 # id then has no spawn: the game does NOT fall back to the default (observed in game); the mod's runtime start fix
-# (src/mod/HeroStart.h) re-points HeroSpawn_Ebola to it.
+# (src/randomizer/mod/HeroStart.h) re-points HeroSpawn_Ebola to it.
 DELETE_HERO_SPAWNS = {
     AGENCYMARKUP_LOCATION: [
         (0xF9084ED3B4CEFBF6, "Ruins_HeroSpawn",

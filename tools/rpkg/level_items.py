@@ -1,8 +1,9 @@
 """The items a Freelancer supply crate may take from around the level (crate_level_items), from the game files
-(standard library only; run with python3 -I). The source of src/core/NotPickupItems.inc.
+(standard library only; run with python3 -I). The source of src/randomizer/core/NotPickupItems.inc.
 
     python3 -I tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache \\
-        --names third_party/zhmtools/hash_list.txt [--inc src/core/NotPickupItems.inc] [--map Berlin ...] [--walk]
+        --names third_party/zhmtools/hash_list.txt [--inc src/randomizer/core/NotPickupItems.inc] [--map Berlin ...]
+        [--walk]
 
 Not for picking up (--inc): the pro.repo items the player gets no pick-up for. pro.repo names each item's runtime
 template (Runtime, a resource id); a template built on one of the poisonable item cores (_pro/design/gamecore/
@@ -51,8 +52,8 @@ STASH_TEMP, STASH_TBLU, OPTION_TBLU = 0x00100757521CC642, 0x00512EC270635802, 0x
 SETUP = rpkg.resource_id("[assembly:/_pro/scenes/bricks/evergreen_setup.brick].pc_entitytype")
 MAPS = ("Hokkaido", "Marrakesh", "Bangkok", "Paris", "Colorado", "Miami", "Mumbai", "Santa Fortuna", "Isle of Sgail",
         "Whittleton Creek", "Dartmoor", "Berlin", "Mendoza", "Chongqing", "Sapienza")
-# QuestItems 47 uses on the level, kept in crates (src/core/CrateItems.cpp kUsableQuestProps; the other QuestItems
-# found on the 15 maps are story items: ID cards, invitations, notes, codes).
+# QuestItems 47 uses on the level, kept in crates (src/randomizer/core/CrateItems.cpp kUsableQuestProps; the other
+# QuestItems found on the 15 maps are story items: ID cards, invitations, notes, codes).
 USABLE_QUEST_PROPS = {
     "daa20d0d-5da4-4ab0-9c7b-39bcee192241",  # Fuse Cell
     "e65953cb-f954-4d21-9f11-52b454cac15e",  # Gun Powder
@@ -119,7 +120,7 @@ def write_inc(path, items, refs):
     return rows
 
 
-# --- the mod's rules (src/core/CrateItems.cpp: ClassifyLevelItem) ----------------------------------------------------
+# --- the mod's rules (src/randomizer/core/CrateItems.cpp: ClassifyLevelItem) -----------------------------------------
 
 def low(s):
     return (s or "").lower()
@@ -376,7 +377,7 @@ def run_map(args, name, items, refs, names):
     newest, _ = bb.gp.load_newest(args.cache, 4, (0, chunk))
     dirs = [os.path.join(args.deck, d) for d in ("chunk%d" % chunk, "chunk0sparse", "chunk0")]
     res = rpkg.Resolver([d for d in dirs if os.path.isdir(d)], [chunk, 0], args.cache, vanilla=True, patch_level=4)
-    maps, _, _ = va.parse_variants(os.path.join(REPO, "src", "core"))
+    maps, _, _ = va.parse_variants(os.path.join(REPO, "src", "randomizer", "core"))
     path = maps[name]["mild"][0]
     first = va.freelancer_start(newest, args.contracts, path)
     closure = bb.scene_closure(newest, names, first)
@@ -443,7 +444,7 @@ def main(argv=None):
     ap.add_argument("--deck", required=True, help="folder of chunk<N> package folders (build-variants/deckcopy)")
     ap.add_argument("--cache", required=True, help="rpkg metadata cache")
     ap.add_argument("--names", required=True, help="hash list (hash.TYPE,path lines)")
-    ap.add_argument("--inc", help="write the not-for-picking-up table (src/core/NotPickupItems.inc)")
+    ap.add_argument("--inc", help="write the not-for-picking-up table (src/randomizer/core/NotPickupItems.inc)")
     ap.add_argument("--walk", action="store_true", help="print each map's level items (markdown)")
     ap.add_argument("--map", action="append", help="only these maps (default: all 15 with packages)")
     ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"),

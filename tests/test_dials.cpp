@@ -142,7 +142,7 @@ TEST_CASE("first_draw_in_range_is_kept") {
     int rerolled = 0;
     for (int32_t s = 0; s < 5000; ++s) {
         const double z = fr::NormalFromHash(fr::DialHash(s, kScene, "ai", kFootstepWalk));
-        // Tolerance: this file may be built with FP contraction, src/core is not.
+        // Tolerance: this file may be built with FP contraction, src/randomizer/core is not.
         const double m0 = std::exp(cfg.sigma * z + cfg.lean * cfg.sigma);
         const fr::RollResult r = fr::RollMultiplier(s, kScene, kFootstepWalk, 1, cfg);
         if (m0 > cfg.clampMin * (1 + 1e-12) && m0 < cfg.clampMax * (1 - 1e-12)) {

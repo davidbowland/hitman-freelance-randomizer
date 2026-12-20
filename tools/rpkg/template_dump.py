@@ -1,7 +1,7 @@
 """One entity template (TEMP and its TBLU) as text: each sub-entity's index, sub-entity id, name, type, logical
 parent and properties, the template root's property aliases and exposed entities, and the pins (standard library
-only; run with python3 -I). Used for the sick spot steer (src/core/SickSpots.h: the sick spot templates' sub-entity ids,
-the m_nPriority alias, the toilet core's ZContextKillGuide).
+only; run with python3 -I). Used for the sick spot steer (src/randomizer/core/SickSpots.h: the sick spot templates'
+sub-entity ids, the m_nPriority alias, the toilet core's ZContextKillGuide).
 
     python3 -I tools/rpkg/template_dump.py --dir build-variants/deckcopy/chunk0 \\
         --dir build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache \\

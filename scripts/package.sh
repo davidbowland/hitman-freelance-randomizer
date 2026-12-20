@@ -18,13 +18,13 @@ if [ ! -f build/FreelancerRandomizer.dll ]; then
     echo "build/FreelancerRandomizer.dll not found -- run scripts/build.sh first" >&2
     exit 1
 fi
-# The DLL carries only recipes (src/mod/VariantRecipes.inc); game data generated locally
-# (src/mod/generated/) must never be compiled into a shared build. grep: 0 found, 1 none, 2 failed.
+# The DLL carries only recipes (src/randomizer/mod/VariantRecipes.inc); game data generated locally
+# (src/randomizer/mod/generated/) must never be compiled into a shared build. grep: 0 found, 1 none, 2 failed.
 status=0
 included="$(grep -rlE --exclude-dir=generated '#[[:space:]]*include[[:space:]]*["<][^">]*generated/' src)" ||
     status=$?
 if [ "${status}" -eq 0 ]; then
-    echo "these sources include game data from src/mod/generated/, which must never be shared:" \
+    echo "these sources include game data from src/randomizer/mod/generated/, which must never be shared:" \
          "${included//$'\n'/ }" >&2
     exit 1
 fi

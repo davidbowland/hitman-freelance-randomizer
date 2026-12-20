@@ -47,8 +47,10 @@ std::string JoinGuids(const std::vector<Guid>& ids) {
     return text;
 }
 
-// A CPD number as a CpdSet writes it ("45.000000", "45"), as an integer, or empty when it is not a whole number in
-// int32 range. The same reading as fr::ParseCpdInt (ClientReqs.h), which is randomizer-only.
+constexpr std::string_view kStateHeader = "freelancerrandomizer loadout state 1";
+
+} // namespace
+
 std::optional<int32_t> ParseCpdInt(std::string_view value) {
     value = Trim(value);
     double number = 0.0;
@@ -58,10 +60,6 @@ std::optional<int32_t> ParseCpdInt(std::string_view value) {
         return std::nullopt;
     return static_cast<int32_t>(number);
 }
-
-constexpr std::string_view kStateHeader = "freelancerrandomizer loadout state 1";
-
-} // namespace
 
 // --- LoadoutState ------------------------------------------------------------
 

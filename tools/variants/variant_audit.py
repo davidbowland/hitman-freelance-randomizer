@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The clash audit of every map variant (src/core/Variants.cpp), map by map: what each variant adds to Freelancer's
-map, against every place Freelancer spawns something or puts 47.
+"""The clash audit of every map variant (src/randomizer/core/Variants.cpp), map by map: what each variant adds to
+Freelancer's map, against every place Freelancer spawns something or puts 47.
 
 A variant is either appended (its option's bricks loaded after Freelancer's own scene: the elusive target layers, the
 escalation sets, the dressings) or full (core/FullVariant.*: a scene swap with our two bricks, or, for the full
@@ -57,10 +57,10 @@ bricks followed by the option's bricks and everything they load. Checked:
    bounds (its PRIMs' bounding boxes); when the model is not readable from the copied packages, a prop's origin within
    UNKNOWN_EXTENT_M, "extent unknown" (A Bitter Pill's fridge held Whittleton's Safe08, its origin 0.91 m away).
 12. Blend spots (blend_findings; BLEND keep/drop lines, not clashes): each blend start spot of the map
-   (src/core/BlendSpots.inc) under the option with its fix brick: dropped when the option deletes, moves or scripts its
-   setpiece, seals its hero point off, puts it in a hostile area of its own, puts a prop on it, or brings an NPC within
-   BLEND_NPC_M of it (BLEND_TRESPASS_NPC_M in a trespassing area; --blend-rule share: BLEND_SHARE_M).
-   tools/variants/blend_variant_spots.py writes the kept ones into src/core/BlendVariantSpots.inc.
+   (src/randomizer/core/BlendSpots.inc) under the option with its fix brick: dropped when the option deletes, moves or
+   scripts its setpiece, seals its hero point off, puts it in a hostile area of its own, puts a prop on it, or brings an
+   NPC within BLEND_NPC_M of it (BLEND_TRESPASS_NPC_M in a trespassing area; --blend-rule share: BLEND_SHARE_M).
+   tools/variants/blend_variant_spots.py writes the kept ones into src/randomizer/core/BlendVariantSpots.inc.
 13. Base blend (--base-blend, base_blend_findings; no option): each blend spot's hero point against Freelancer's own
    mild and hot scenes' trespassing areas on at load: one whose rule does not allow 47's suit (Prof_Agent47), or a
    hostile (deep) one, fails a spot BlendSpots.inc grades Clean; a TrespassOk spot in a trespassing area is reported
@@ -607,8 +607,8 @@ def hero_spawns(scene, bricks, deleted):
     return out
 
 
-# src/core/HeroStart.*: kSameSpotMeters (a kept spawn this close to a deleted one in KnownDeletedSpawns takes its
-# place), the deleted spawns it knows, and kOffMapHeightMeters (a spawn this far up or down is never re-pointed).
+# src/randomizer/core/HeroStart.*: kSameSpotMeters (a kept spawn this close to a deleted one in KnownDeletedSpawns takes
+# its place), the deleted spawns it knows, and kOffMapHeightMeters (a spawn this far up or down is never re-pointed).
 SAME_SPOT_M = 3.0
 KNOWN_DELETED_SPAWNS = {0x5901C4EB74132892}  # snow_festival: agencymarkup_snowcrane's HeroSpawn_Restaurant
 OFF_MAP_Z = 250.0
@@ -681,7 +681,7 @@ def gone_sequences(scene, base, ours, names):
     """Lines: a Freelancer exit the option keeps whose exit sequence (what its Exit output starts through a pin
     override into another brick) the option deletes: confirming it starts Freelancer's flow, but no sequence ends the
     level (The Reflection's Hokkaido exits; Lust's Berlin ones). The mod's exit fix sends the end itself
-    (src/core/VariantExits.cpp: kBroken, after kExitGapSeconds; any other exit after kExitEndWaitSeconds)."""
+    (src/randomizer/core/VariantExits.cpp: kBroken, after kExitGapSeconds; any other exit after kExitEndWaitSeconds)."""
     out = []
     for h in sorted(ours):
         b = scene.B.get(h)
@@ -916,7 +916,7 @@ def prim_bounds(data):
     return lo, hi
 
 
-# --- Blend starts (src/core/BlendSpots.inc) under an option -----------------------------------------------------------
+# --- Blend starts (src/randomizer/core/BlendSpots.inc) under an option ------------------------------------------------
 
 # A blend start puts 47 on a vanilla setpiece of Freelancer's scene (a bench, a deckchair, a railing to lean on) in the
 # disguise he wears. Under an appended option the spot keeps when nothing of these holds (blend_findings):
@@ -949,7 +949,8 @@ BLEND_SCAN_M = 10.0
 
 
 def blend_places(src):
-    """[{map, key, brick, id, name, grade, hero}] of src/core/BlendSpots.inc (src: its folder), in its order."""
+    """[{map, key, brick, id, name, grade, hero}] of src/randomizer/core/BlendSpots.inc (src: its folder), in its
+    order."""
     out = []
     with open(os.path.join(src, "BlendSpots.inc"), encoding="utf-8") as f:
         for line in f:
@@ -1494,7 +1495,7 @@ def run_appended(ctx, map_name, kind, scene_path, opt_name, opt):
         spots = ctx.blend_spots(map_name)
         if spots and label == runs[-1][0]:
             # The blend spots under the option as the mod loads it (with its fix brick when it has one):
-            # tools/variants/blend_variant_spots.py makes src/core/BlendVariantSpots.inc from the same check.
+            # tools/variants/blend_variant_spots.py makes src/randomizer/core/BlendVariantSpots.inc from the same check.
             found = blend_findings(scene, base, names, own, spots, navs, content, ctx.blend_rule)
             kept = sum(1 for _, r, _ in found if not r)
             summary["blend kept"] = "%d/%d" % (kept, len(found))
@@ -1577,7 +1578,7 @@ class Context:
     def blend_spots(self, map_name):
         """The map's rows of BlendSpots.inc (in the --src folder; none when it has no such file)."""
         if self._blend is None:
-            src = getattr(self.args, "src", None) or os.path.join(REPO, "src", "core")
+            src = getattr(self.args, "src", None) or os.path.join(REPO, "src", "randomizer", "core")
             self._blend = blend_places(src) if os.path.exists(os.path.join(src, "BlendSpots.inc")) else []
         return [s for s in self._blend if s["map"] == map_name]
 
@@ -1666,7 +1667,8 @@ def main():
     ap.add_argument("--built", help="build_bricks.py's --out, for the full versions' scene swaps")
     ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"),
                     help="Peacock's contractdata folder (the official scenes)")
-    ap.add_argument("--src", default=os.path.join(REPO, "src", "core"), help="the folder of Variants.cpp")
+    ap.add_argument("--src", default=os.path.join(REPO, "src", "randomizer", "core"),
+                    help="the folder of Variants.cpp")
     ap.add_argument("--patch-level", type=int, default=4)
     ap.add_argument("--hot", action="store_true", help="also each option's showdown scene, where it is offered")
     ap.add_argument("--blend-rule", choices=BLEND_RULES, default="strict",

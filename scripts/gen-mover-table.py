@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build src/core/MoverTable.inc (the target pool's mover table) from NPC movement recordings.
+"""Build src/randomizer/core/MoverTable.inc (the target pool's mover table) from NPC movement recordings.
 
-Usage: gen-mover-table.py [--table src/core/MoverTable.inc] [--src <repo root>] [<FreelancerRandomizer-*.log> ...]
+Usage: gen-mover-table.py [--table src/randomizer/core/MoverTable.inc] [--src <repo root>]
+       [<FreelancerRandomizer-*.log> ...]
 
 With no logs given, reads every logs/FreelancerRandomizer-*.log of the repo
 (.prev.log copies included; a recording seen twice counts once), so a rerun never
 drops an earlier recording that is still in logs/.
 
 The recordings are the roles censuses of the setting "Record NPC movement
-(for mapping new variants)" (probe_roles, src/mod/RolesProbe.h), which needs "Log: level loads and campaign
+(for mapping new variants)" (probe_roles, src/randomizer/mod/RolesProbe.h), which needs "Log: level loads and campaign
 seeds" (log_missions) and "Log: map variant picks and loading"
 (log_map_variants) on as well (their default): the load and variant lines say
 which map variant a census is of. The recorder samples for the whole mission
@@ -23,7 +24,7 @@ repository ids of the actors that moved in every census of that scene that
 sampled them, each with a tier that says how it moves (not how far it
 ranges):
 - MoverTier::GoodWalker: passes the good-walker bar in every such census. The bar
-  matches fr::IsGoodWalker (src/core/RolesProbe.h): diagonal >= 15 m, traveled
+  matches fr::IsGoodWalker (src/randomizer/core/RolesProbe.h): diagonal >= 15 m, traveled
   >= 60 m and >= 1.5 x diagonal, cells >= 8, and (when the census line has it)
   late traveled >= 10 m in the last third of the samples.
 - MoverTier::Walker: not a GoodWalker, but keeps moving all mission, however small its
@@ -52,7 +53,7 @@ once it is down, so an early knockout looks stationary). Each "npc down:" line
 census makes that actor MoverTier::GoodWalker on the census's table, with "taken down
 at N s" in the row's comment. The exclusions below still win.
 
-Full map variants (src/core/FullVariant.cpp, read by this script): a full
+Full map variants (src/randomizer/core/FullVariant.cpp, read by this script): a full
 variant that swaps in its own scene (The Mutiny's scene_grog, the full
 Landslide's _scene_mamba, ...) counts as mild when the census logged it so and
 its mission brick (the package's) was found; its rows are its own scene's
@@ -75,7 +76,7 @@ runtime spawns), actors in the mission brick (dedicated targets: never swap
 candidates), the full variants' never-targets, and repository ids shared by
 two actors of a census.
 
-Map variants (src/core/Variants.h): each census is tagged with the variant its
+Map variants (src/randomizer/core/Variants.h): each census is tagged with the variant its
 scene load applied ("variant: <name> appends ..." confirmed by "variant: bricks
 after" or "every brick already present"; a restart keeps it while its bricks are
 still listed). A variant's censuses build that variant's own rows (a fourth row
@@ -83,7 +84,7 @@ field, the option's name; block header "// scene: <scene> (variant <name>)"),
 which the mod uses only while that variant is loaded; censuses of the normal map
 build the normal rows. The two never merge. A census on a partly loaded variant
 (the brick list may be damaged) is skipped. A lighting-only variant (every brick
-it appended belongs to an option without a check in src/core/Variants.cpp, or to
+it appended belongs to an option without a check in src/randomizer/core/Variants.cpp, or to
 a retired lighting option) changes no NPC, so its census is the normal map's.
 
 A variant recorded only on a showdown: a census of a hot scene
@@ -146,7 +147,8 @@ SUMMARY = re.compile(
 COMPLETE_SECONDS = 180.0
 WHOLE = re.compile(r"whole mission, (?P<seconds>\d+) s(?: so far)?$")
 
-# An actor going down (src/core/NpcDown.h, fr::FormatNpcDown): knocked out (pacified) or killed, during a scene load.
+# An actor going down (src/randomizer/core/NpcDown.h, fr::FormatNpcDown): knocked out (pacified) or killed, during a
+# scene load.
 DOWN = re.compile(STAMP + r'npc down: ".*" \S+ \[[^\]]*\] repo (?P<repo>[0-9a-fA-F-]{36}) .*; (?P<kind>dead|pacified); '
                   r".*at (?P<seconds>[\d.]+) s of play$")
 
@@ -162,14 +164,14 @@ LANDSLIDE_MISSION_BRICK = "00F48FAD6DC84140"
 ROW = re.compile(r'^\s*\{"(?P<scene>[^"]+)", "(?P<repo>[^"]+)"(?:, MoverTier::(?P<tier>GoodWalker|Walker|Stopper))?'
                  r'(?:, "(?P<variant>[^"]*)")?\},')
 TIERS = ("GoodWalker", "Walker", "Stopper")
-# A showdown scene and the mild scene of the same map (src/core/Variants.cpp pairs them: the same options).
+# A showdown scene and the mild scene of the same map (src/randomizer/core/Variants.cpp pairs them: the same options).
 HOT = re.compile(r"(?P<head>/scene_[^/]+)_hot_(?P<tail>[^/]+\.entity)$")
 # Marks a variant block built from a showdown census (its comment line), so that a real mild census replaces it.
 SHOWDOWN_MARK = "from a showdown"
 # Marks a row added by hand (its comment): a rebuild of its block keeps it (with_hand_rows).
 HAND_MARK = "added by hand"
 HEADER = re.compile(r"^// scene: (?P<scene>\S+)(?: \(variant (?P<variant>\w+)\))?$")
-# The map variant a scene load applied (src/mod/Variants.cpp). A load starts on the normal map; the pick's
+# The map variant a scene load applied (src/randomizer/mod/Variants.cpp). A load starts on the normal map; the pick's
 # "appends" line names the option, and "bricks after" (or "every brick already present") confirms it. A pick that is
 # skipped never confirms. Older builds logged no "appends" line: an added brick then names the variant.
 LOAD_SCENE = re.compile(STAMP + r"load scene \S+ \(")
@@ -183,16 +185,17 @@ VARIANT_RESTART = re.compile(STAMP + r"variant: restart: bricks \[(?P<bricks>.*)
 # scene_grog, ...), whose own rows are that variant's, so it counts as the normal map of that scene. A layer's key
 # tags its rows.
 SCENE_SWAPPED = re.compile(STAMP + r"(?:(?P<key>\w+): full version|variant: landslide scene test): scene now ")
-# Lighting bricks of options retired from src/core/Variants.cpp (older logs): the retired tod_zika_night and tod_flu
-# options (gfx_flu too).
+# Lighting bricks of options retired from src/randomizer/core/Variants.cpp (older logs): the retired tod_zika_night and
+# tod_flu options (gfx_flu too).
 RETIRED_LIGHTING_BRICKS = {"tod_zika_night", "tod_flu", "gfx_flu"}
-# Map variants removed from the mod (src/core/Variants.cpp): an older log's census with one of them loaded builds no
-# rows (the mod never loads it again), and the table's blocks of them are dropped. marrakesh_night is not here: its
-# loads swapped in the full Marrakesh night's scene, whose rows are that scene's (the full Entertainer's base).
+# Map variants removed from the mod (src/randomizer/core/Variants.cpp): an older log's census with one of them loaded
+# builds no rows (the mod never loads it again), and the table's blocks of them are dropped. marrakesh_night is not
+# here: its loads swapped in the full Marrakesh night's scene, whose rows are that scene's (the full Entertainer's
+# base).
 REMOVED_VARIANTS = {"colorado_day", "the_vector"}
 
 
-# --- What the C++ sources say (src/core/FullVariant.{h,cpp}, src/core/Variants.cpp) ---
+# --- What the C++ sources say (src/randomizer/core/FullVariant.{h,cpp}, src/randomizer/core/Variants.cpp) ---
 
 def strip_comments(text):
     """C++ text without // and /* */ comments (string literals kept)."""
@@ -250,10 +253,10 @@ def unquote(field):
 
 
 def read_full_variants(root):
-    """Every fr::FullVariant of src/core/FullVariant.cpp as a dict: key, display, option, scene (lower case),
+    """Every fr::FullVariant of src/randomizer/core/FullVariant.cpp as a dict: key, display, option, scene (lower case),
     full_name, never ({repo: name}), layer_of, appends."""
-    header = strip_comments(open(os.path.join(root, "src/core/FullVariant.h"), encoding="utf-8").read())
-    source = strip_comments(open(os.path.join(root, "src/core/FullVariant.cpp"), encoding="utf-8").read())
+    header = strip_comments(open(os.path.join(root, "src/randomizer/core/FullVariant.h"), encoding="utf-8").read())
+    source = strip_comments(open(os.path.join(root, "src/randomizer/core/FullVariant.cpp"), encoding="utf-8").read())
     consts = {m["name"]: m["value"] for m in re.finditer(
         r'constexpr std::string_view (?P<name>k\w+)\s*=\s*"(?P<value>[^"]*)"\s*;', header + source)}
     never = {}
@@ -264,17 +267,17 @@ def read_full_variants(root):
     for m in re.finditer(r"constexpr FullVariant (?P<name>k\w+) \{(?P<body>.*?)\n\};", source, re.S):
         f = split_fields(m["body"])
         if len(f) < 9:
-            raise SystemExit(f"gen-mover-table: cannot read {m['name']} in src/core/FullVariant.cpp")
+            raise SystemExit(f"gen-mover-table: cannot read {m['name']} in src/randomizer/core/FullVariant.cpp")
         scene = unquote(f[4])
         if scene is None:
             scene = consts.get(f[4])
         if scene is None or unquote(f[0]) is None:
             raise SystemExit(f"gen-mover-table: cannot read the key or scene of {m['name']} in "
-                             f"src/core/FullVariant.cpp")
+                             f"src/randomizer/core/FullVariant.cpp")
         targets = {} if f[8] in ("{}", "") else never.get(f[8])
         if targets is None:
             raise SystemExit(f"gen-mover-table: {m['name']}'s never-targets {f[8]} not found in "
-                             f"src/core/FullVariant.cpp")
+                             f"src/randomizer/core/FullVariant.cpp")
         # Fields after the never-targets (core/FullVariant.h): sharesCrowd, partition, partitionId, location,
         # contractBrick, droppable, layerOf, droppedWhy, appends, alsoMap; trailing ones may be left out.
         layer_of = unquote(f[15]) if len(f) > 15 else None
@@ -284,13 +287,14 @@ def read_full_variants(root):
             "layer_of": layer_of or "", "appends": len(f) > 17 and f[17] == "true",
         })
     if not variants:
-        raise SystemExit("gen-mover-table: no FullVariant found in src/core/FullVariant.cpp")
+        raise SystemExit("gen-mover-table: no FullVariant found in src/randomizer/core/FullVariant.cpp")
     return variants
 
 
 def read_lighting_bricks(root):
-    """The brick names of the lighting-only options of src/core/Variants.cpp (no check: fr::IsLightingOnly)."""
-    source = strip_comments(open(os.path.join(root, "src/core/Variants.cpp"), encoding="utf-8").read())
+    """The brick names of the lighting-only options of src/randomizer/core/Variants.cpp (no check:
+    fr::IsLightingOnly)."""
+    source = strip_comments(open(os.path.join(root, "src/randomizer/core/Variants.cpp"), encoding="utf-8").read())
     bricks = {m["name"]: m["brick"] for m in re.finditer(r'const VariantBrick (?P<name>k\w+)\s*\{\s*"(?P<brick>\w+)"',
                                                          source)}
     lighting = set()
@@ -304,10 +308,11 @@ def read_lighting_bricks(root):
             continue
         for ref in re.findall(r"&(k\w+)", f[1]):
             if ref not in bricks:
-                raise SystemExit(f"gen-mover-table: brick {ref} of {m['name']} not found in src/core/Variants.cpp")
+                raise SystemExit(f"gen-mover-table: brick {ref} of {m['name']} not found in "
+                                 f"src/randomizer/core/Variants.cpp")
             lighting.add(bricks[ref].lower())
     if not found:
-        raise SystemExit("gen-mover-table: no VariantOption found in src/core/Variants.cpp")
+        raise SystemExit("gen-mover-table: no VariantOption found in src/randomizer/core/Variants.cpp")
     return lighting | RETIRED_LIGHTING_BRICKS
 
 
@@ -335,8 +340,8 @@ class Sources:
         # them on the roles probe line.
         self.layer_keys = {v["key"] for v in self.full if v["layer_of"]}
         self.layer_names = {v["full_name"]: v["key"] for v in self.full if v["layer_of"] and v["full_name"]}
-        # Options whose pick always loads their full version's own scene (src/core/Variants.cpp: "their bricks are
-        # never appended"): an older log's census of one appended to the mild scene builds no rows.
+        # Options whose pick always loads their full version's own scene (src/randomizer/core/Variants.cpp: "their
+        # bricks are never appended"): an older log's census of one appended to the mild scene builds no rows.
         self.full_only_options = {v["option"] for v in self.full if v["option"] and not v["appends"]}
 
     def full_scene(self, scene):
@@ -719,12 +724,13 @@ HEADER_LINES = [
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--src", default=REPO_ROOT, help="the repository whose src/core files say which full "
-                        "variants and lighting-only options exist (default: this script's)")
-    parser.add_argument("--table", default=None, help="the table to update (default: <src>/src/core/MoverTable.inc)")
+    parser.add_argument("--src", default=REPO_ROOT, help="the repository whose src/randomizer/core files say which "
+                        "full variants and lighting-only options exist (default: this script's)")
+    parser.add_argument("--table", default=None,
+                        help="the table to update (default: <src>/src/randomizer/core/MoverTable.inc)")
     parser.add_argument("logs", nargs="*")
     args = parser.parse_args(argv)
-    table = args.table or os.path.join(args.src, "src", "core", "MoverTable.inc")
+    table = args.table or os.path.join(args.src, "src", "randomizer", "core", "MoverTable.inc")
     src = Sources(args.src)
 
     logs = args.logs or sorted(glob.glob(os.path.join(args.src, "logs", "FreelancerRandomizer-*.log")))

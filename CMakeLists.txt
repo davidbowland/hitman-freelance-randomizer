@@ -37,14 +37,19 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # Host-testable logic (src/core) and SDK glue (src/mod) go into FreelancerRandomizer,
-# with the shared log and guards in src/common.
+# with the shared log and guards in src/common. The randomizer's own files sit in the same
+# three folders under src/randomizer.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
 file(GLOB FR_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/mod/*.cpp")
 file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/common/*.cpp")
+file(GLOB FR_RANDOMIZER_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/core/*.cpp")
+file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.cpp")
+file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/common/*.cpp")
 
 # No FMA contraction: keeps rolls stable across compiler versions; host test golden values
 # may differ from the DLL in the last bit (different math libraries).
-set_source_files_properties(${FR_CORE_SOURCES} PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
+set_source_files_properties(${FR_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
+    PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
 
 # One mod DLL: C++23, the DirectX headers, ZHMModSDK and implot. implot is needed
 # because IPluginInterface::SetupUI (inline) calls ImPlot and the DevPkg's imported
@@ -64,8 +69,11 @@ function(add_mod_dll p_Name)
 endfunction()
 
 add_mod_dll(FreelancerRandomizer
-    SOURCES ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES} "${SRC}/editions/Randomizer.cpp"
+    SOURCES ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURCES}
+        ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
+        "${SRC}/editions/Randomizer.cpp"
     INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
+        "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
 )
 target_compile_definitions(FreelancerRandomizer PRIVATE FR_VERSION="${PROJECT_VERSION}")
 # The updater (src/mod/UpdateGlue.cpp): WinHTTP for GitHub, BCrypt for SHA-256, ShellExecuteW for links.

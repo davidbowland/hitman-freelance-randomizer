@@ -18,6 +18,10 @@ namespace fr {
 
 // --- What the mod keeps from the CPD (CpdSet events) ------------------------
 
+// A CPD number as a CpdSet writes it ("45.000000", "45"), as an integer, or
+// empty when it is not a whole number in int32 range.
+std::optional<int32_t> ParseCpdInt(std::string_view value);
+
 // The CPD values the plan needs, merged from every CpdSet (later values win)
 // and the gear slot events; kept in a small file in the mods folder.
 struct LoadoutState {

@@ -125,8 +125,9 @@ DROP_LOCAL_TARGETS = [
 KEEP_SCENE_TARGETS = []
 
 # The 59 NPCs of mission_copperhead that take every slot, in slot order (the comment is how each was picked),
-# re-picked from the mover table (src/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good walkers and 9 other
-# movers from 2 recordings, and its rows tagged badboy, 3 recordings of the full Bad Boy, which shares this pool):
+# re-picked from the mover table (src/randomizer/core/MoverTable.inc, 2026-11-29: _scene_copperhead's rows, 9 good
+# walkers and 9 other movers from 2 recordings, and its rows tagged badboy, 3 recordings of the full Bad Boy, which
+# shares this pool):
 # - the 22 movers of either section that mission_copperhead has: 9 good walkers and 2 more of the Bad Boy rows (Achille
 #   Ferri and Benilde Giordano, good because a recording took them down), then 9 other movers and 2 more of the Bad Boy
 #   rows (Isidoro Lorenzo, Piero Cocci). The Bad Boy rows' Alvaro Lombardo and Glen Matlock are mission_caipirinha's,
@@ -708,9 +709,9 @@ DELETE_BASE_EXITS = [(0xEB4CA2663E5F712E, "Exit_UseKey_Sportscar")]
 # Under the swap the scene is _scene_copperhead plus our two bricks; build_bricks.py walks the reference tables of
 # everything that loads and finds hero spawns in mission_copperhead (HeroSpawn_Copperhead_Main, The Icon's own start on
 # the south road and the default) and agencymarkup_location (its six). agencymarkup_octopus is not loaded, so its five
-# starts land on the default through the mod's runtime start fix (src/mod/HeroStart.h; the game does NOT fall back to
-# the default itself, observed in game). For a Freelancer contract The Icon's long story intro is gated off by its
-# ContractIdComparer (contract ...-000000000006), so the short walk-in (Copperhead_Intro_05) plays.
+# starts land on the default through the mod's runtime start fix (src/randomizer/mod/HeroStart.h; the game does NOT fall
+# back to the default itself, observed in game). For a Freelancer contract The Icon's long story intro is gated off by
+# its ContractIdComparer (contract ...-000000000006), so the short walk-in (Copperhead_Intro_05) plays.
 # agencymarkup_location's Cafe_Tower stays, hidden by agencymarkup_copperhead (m_bHide) but picked by the game all the
 # same (2026-11-29), one floor down from the canteen roof (MOVE_HERO_SPAWNS: two NPCs stood on its roof place); its
 # four starts outside the set go, and so

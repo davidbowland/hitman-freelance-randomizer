@@ -439,7 +439,7 @@ def deleted_by(bricks, subtree_of=None):
     """{(brick hash, entity id)} that the given read-only bricks delete (overrideDeletes). subtree_of: {brick hash:
     read-only Brick}: a delete into one of those bricks takes, with it, every entity logically under it in that brick
     (the game deletes an entity's logical subtree, but not other bricks' entities filed under it: the comment over
-    kMeyerExits in src/core/VariantExits.cpp)."""
+    kMeyerExits in src/randomizer/core/VariantExits.cpp)."""
     out = set()
     for b in bricks:
         for r in b.tblu["overrideDeletes"]:
@@ -2821,8 +2821,8 @@ def check_layer(spec, layer, built, names, audit):
         hits = [(k, v) for k, v in npcs.items() if v and last in v.lower()]
         if hits:
             audit.append("layer: never-target %s (%s) is %s: put the entity id in %s's NEVER_TARGETS and "
-                         "src/core/FullVariant.cpp" % (name, repo, ", ".join("%016x \"%s\"" % h for h in hits),
-                                                         spec.NAME))
+                         "src/randomizer/core/FullVariant.cpp"
+                         % (name, repo, ", ".join("%016x \"%s\"" % h for h in hits), spec.NAME))
         else:
             print("build_bricks: %s: WARNING: the never-target %s (%s) is not found by name among %s's %d NPCs" %
                   (spec.NAME, name, repo, layer.name, len(npcs)), file=sys.stderr)

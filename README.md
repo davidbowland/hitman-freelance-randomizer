@@ -161,7 +161,7 @@ scripts/locked.sh bash -c 'scripts/format.sh && scripts/build.sh'
 
 ### The map package
 
-Some map variants need game files the mod can't ship. So the DLL carries recipes instead, in `src/mod/VariantRecipes.inc`. A recipe copies pieces of the player's own game files. Its literal bytes never hold a run of 32 or more bytes from any of its sources.
+Some map variants need game files the mod can't ship. So the DLL carries recipes instead, in `src/randomizer/mod/VariantRecipes.inc`. A recipe copies pieces of the player's own game files. Its literal bytes never hold a run of 32 or more bytes from any of its sources.
 
 At game start, the mod:
 
@@ -176,7 +176,7 @@ Later starts skip all this until a source or the mod changes.
 - Turning off **Full map variants** removes the packages.
 - If loading a variant never finishes (a crash or quit), the mod turns it off at the next start. The Settings tab then offers to try it again.
 
-**Making recipes.** `scripts/build-variant-pkg.sh` makes them from your own extracted game files; `--help` lists what it needs. It runs outside Docker and needs host `python3`, ZHMTools ResourceTool, and a hash list. On arm64 it runs an amd64 container under emulation. Its intermediates hold game data, so they stay in a gitignored work folder (`build-variants/` by default). `package.sh` refuses a source that includes anything from the gitignored `src/mod/generated/`.
+**Making recipes.** `scripts/build-variant-pkg.sh` makes them from your own extracted game files; `--help` lists what it needs. It runs outside Docker and needs host `python3`, ZHMTools ResourceTool, and a hash list. On arm64 it runs an amd64 container under emulation. Its intermediates hold game data, so they stay in a gitignored work folder (`build-variants/` by default). `package.sh` refuses a source that includes anything from the gitignored `src/randomizer/mod/generated/`.
 
 **Testing recipes.** `FR_RECIPE_E2E=<folder> scripts/test.sh` rebuilds every package from real game files. Each must match a known-good copy. `<folder>` is a gitignored `build-*/` folder, given relative to the repository. It holds:
 

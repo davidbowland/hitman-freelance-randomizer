@@ -48,7 +48,7 @@ bool PickupItemKeepable(const PickupItemFacts& item);
 bool PickupItemIsKey(std::string_view icon, std::string_view itemType, bool merces);
 
 // The other id of an item the game files hold as a level copy and a wall ("_persistent") copy: the option
-// templates named <item> and <item>_persistent in src/core/CrateItemBoxes.inc (the ICA Titanium Crowbar, the
+// templates named <item> and <item>_persistent in src/randomizer/core/CrateItemBoxes.inc (the ICA Titanium Crowbar, the
 // Kalmer 2, the Outstanding Service coin, the Lockpick S3). Empty: no twin known.
 std::optional<Guid> PickupTwinOf(const Guid& item);
 

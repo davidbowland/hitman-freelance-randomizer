@@ -32,4 +32,4 @@ docs/
 example-mods/
 
 # IOI game data, generated locally; never committed
-src/mod/generated/
+src/randomizer/mod/generated/

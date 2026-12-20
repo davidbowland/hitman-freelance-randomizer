@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build src/core/BlendVariantSpots.inc: per map variant option, which blend start spots (src/core/BlendSpots.inc, the
-"hide in plain sight" setpieces) a mission with that option may start 47 on.
+"""Build src/randomizer/core/BlendVariantSpots.inc: per map variant option, which blend start spots
+(src/randomizer/core/BlendSpots.inc, the "hide in plain sight" setpieces) a mission with that option may start 47 on.
 
-For every appended option of a map that has blend spots (src/core/Variants.cpp; a full variant that appends, the full
-Gluttony and the spot fixes, with its fix brick, as the mod loads it), every spot of the map is audited on the map's
-mild scene and, where the option is offered there, its showdown (hot) scene, by variant_audit.blend_option (the
+For every appended option of a map that has blend spots (src/randomizer/core/Variants.cpp; a full variant that appends,
+the full Gluttony and the spot fixes, with its fix brick, as the mod loads it), every spot of the map is audited on the
+map's mild scene and, where the option is offered there, its showdown (hot) scene, by variant_audit.blend_option (the
 variant audit's blend check: deleted, moved or scripted by the option, sealed off by its navmesh, in a hostile area
 of its own, a prop on it, a new NPC near it). The two scenes hold the same setpieces under the same ids, and the table
 has one verdict per (option, spot): when mild and hot disagree the run fails and writes nothing.
@@ -20,7 +20,7 @@ are written for:
     python3 -I tools/variants/blend_variant_spots.py --cache build-variants/cache \\
         --names third_party/zhmtools/hash_list.txt --json build-variants/json --audit build-variants/audit \\
         [--deck build-variants/deckcopy/chunk<N> ... --extract <folder>] [--map Bangkok] [--option the_source] \\
-        [--rule strict|share] [--out src/core/BlendVariantSpots.inc]
+        [--rule strict|share] [--out src/randomizer/core/BlendVariantSpots.inc]
 
 --audit: the folder of variant_audit.py's per-map --bin folders (<audit>/<map, lower case, spaces as _>), read first;
 --bin: more folders of binaries; --deck: package folders a brick or navmesh found in none of those is extracted from
@@ -223,8 +223,8 @@ def main():
     ap.add_argument("--rule", choices=va.BLEND_RULES, default="strict",
                     help="the NPC rule: strict (the default) or share (variant_audit.py BLEND_RULES)")
     ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"))
-    ap.add_argument("--src", default=os.path.join(REPO, "src", "core"))
-    ap.add_argument("--out", default=os.path.join(REPO, "src", "core", "BlendVariantSpots.inc"))
+    ap.add_argument("--src", default=os.path.join(REPO, "src", "randomizer", "core"))
+    ap.add_argument("--out", default=os.path.join(REPO, "src", "randomizer", "core", "BlendVariantSpots.inc"))
     ap.add_argument("--patch-level", type=int, default=4)
     ap.add_argument("--dry-run", action="store_true", help="print only, write nothing")
     args = ap.parse_args()
