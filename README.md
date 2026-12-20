@@ -171,6 +171,7 @@ The repository builds two mods, or editions, from the same sources:
 - `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. Without it, both build.
 - `FR_DWARF=OFF scripts/build.sh`: leave out DWARF debug info. It's on by default, for GDB under Proton. Release builds leave it out.
 - `DOCKER_CPUS=<n>`: CPUs for the container. The default is two-thirds of Docker's.
+- `FR_IMAGE_PREBUILT=1`: skip building the `fl-randomizer-build` image and use the one already loaded (the scripts stop if there is none). CI sets it after building the image with Buildx.
 
 ### The Docker lock
 
@@ -233,13 +234,16 @@ The updater only offers a release newer than the build, so fake an older version
 
 ### Continuous integration
 
-GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build (`.github/workflows/build.yaml`, which **Release minor** also runs):
+GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build (`.github/workflows/build.yaml`, which **Release minor** also runs) runs these jobs in parallel:
 
-1. runs the Python tool tests;
-2. runs the unit tests, plain and under the sanitizers;
-3. builds and packages both editions;
-4. checks the formatting;
-5. uploads each edition's DLL, PDB, zip, and manifest (`manifest.json` or `essentials-manifest.json`) as build artifacts.
+- **Unit tests**, one job each for the plain run and the two sanitizer runs (address and undefined behavior; thread).
+- **Build and package**, which:
+  1. runs the Python tool tests;
+  2. builds and packages both editions;
+  3. checks the formatting;
+  4. uploads each edition's DLL, PDB, zip, and manifest (`manifest.json` or `essentials-manifest.json`) as build artifacts.
+
+Each job builds the Docker image with Buildx from layers kept in the GitHub Actions cache, so the Windows SDK is downloaded only when the cache is cold or `docker/` changes. Only the build job writes the cache. The jobs set `FR_IMAGE_PREBUILT=1`, so the scripts use that image instead of building their own.
 
 A newer push cancels an older run, except on `main`, where runs wait their turn.
 
