@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "CaseModels.h"
 #include "Config.h"
 #include "Footsteps.h"
 #include "NpcItemLabels.h"
@@ -149,7 +150,7 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
     CHECK(!fr::SettingSectionIntro(fr::SettingSection::Advanced).empty());
 
     // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
-    // switches, one per log topic (Testing tools, beside them, holds four); supply crates (with gun crates) and
+    // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
     // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their switch).
     for (size_t i = 0; i < static_cast<size_t>(fr::SettingGroup::Count); ++i) {
         const fr::SettingGroup group = static_cast<fr::SettingGroup>(i);
@@ -379,11 +380,23 @@ TEST_CASE("settings table: every footstep gait has its switch and range rows") {
 
 TEST_CASE("settings table: shares and chances are whole percents") {
     // The ini and the menu hold 33 for 33%; fr::Config keeps the fraction.
-    const std::set<std::string_view> percents = {
-        "target_pool_swap_min",   "target_pool_swap_max",         "enforcers_share_min",   "enforcers_share_max",
-        "door_locks_share_min",   "door_locks_share_max",         "crate_gun_chance",      "crate_guns_share",
-        "weapon_rarity_keep_min", "weapon_rarity_keep_max",       "payout_jackpot_chance", "crate_all_tools_chance",
-        "crate_merces_chance",    "footsteps_investigate_chance", "backup_guard_chance",   "blend_start_chance"};
+    const std::set<std::string_view> percents = {"target_pool_swap_min",
+                                                 "target_pool_swap_max",
+                                                 "enforcers_share_min",
+                                                 "enforcers_share_max",
+                                                 "door_locks_share_min",
+                                                 "door_locks_share_max",
+                                                 "crate_gun_chance",
+                                                 "crate_guns_share",
+                                                 "weapon_rarity_keep_min",
+                                                 "weapon_rarity_keep_max",
+                                                 "payout_jackpot_chance",
+                                                 "crate_all_tools_chance",
+                                                 "crate_merces_chance",
+                                                 "footsteps_investigate_chance",
+                                                 "backup_guard_chance",
+                                                 "blend_start_chance",
+                                                 "random_loadout_briefcase_chance"};
 
     for (const fr::SettingInfo& info : fr::SettingsTable()) {
         CAPTURE(info.key);
@@ -631,6 +644,68 @@ TEST_CASE("settings table: holsterable items only replaces the briefcase switch"
     CHECK(fr::FindSetting("random_loadout_briefcase") == nullptr);
 }
 
+TEST_CASE("settings table: the Briefcases group follows Loadout; its chance rounds and its checklist parses") {
+    const std::vector<fr::SettingGroup> gear = fr::SettingSectionGroups(fr::SettingSection::WeaponsGear);
+    REQUIRE(gear.size() >= 2);
+    CHECK(gear[0] == fr::SettingGroup::Loadout);
+    CHECK(gear[1] == fr::SettingGroup::Briefcases);
+
+    REQUIRE(fr::FindSetting("random_loadout_briefcase_chance") != nullptr);
+    REQUIRE(fr::FindSetting("random_loadout_briefcase_exclude") != nullptr);
+    const fr::SettingInfo& chance = *fr::FindSetting("random_loadout_briefcase_chance");
+    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_exclude");
+    CHECK(fr::NormalizeSettingNumber(chance, 37) == "35");
+    CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
+
+    // Nothing is excluded by default: every entry is on.
+    CHECK(fr::SettingListIds(models, models.def).empty());
+    CHECK(fr::CaseModelIdsOn(fr::SettingListIds(models, models.def)) == fr::AllCaseModelIds());
+    // Unknown ids drop out.
+    CHECK(fr::SettingListIds(models, "3, 99, x") == std::set<int32_t> {3});
+}
+
+TEST_CASE("settings: the random briefcase never-pick list names each model and keeps one unchecked") {
+    const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_exclude");
+    const std::vector<fr::SettingListOption> options = fr::SettingListOptions(models);
+    CHECK(options.size() == fr::CaseModels().size());
+    std::set<std::string> names;
+    std::set<int32_t> ids;
+
+    for (const fr::SettingListOption& option : options) {
+        CAPTURE(option.name);
+        CHECK(!option.name.empty());
+        CHECK(names.insert(option.name).second);
+        CHECK(ids.insert(option.id).second);
+        // Each box round-trips through the ini text.
+        CHECK(fr::SettingListIds(models, fr::SettingListToggle(models, "", option.id, true)) ==
+              std::set<int32_t> {option.id});
+        // Any one model left unchecked is enough.
+        std::set<int32_t> allBut = fr::AllCaseModelIds();
+        allBut.erase(option.id);
+        CHECK(fr::SettingListLeavesEnough(models, allBut));
+    }
+
+    CHECK(ids == fr::AllCaseModelIds());
+
+    // Excluding every entry leaves nothing; ids that name none don't count.
+    CHECK(fr::SettingListLeavesEnough(models, {}));
+    CHECK_FALSE(fr::SettingListLeavesEnough(models, ids));
+    std::set<int32_t> withUnknown = ids;
+    withUnknown.insert({0, 28});
+    CHECK_FALSE(fr::SettingListLeavesEnough(models, withUnknown));
+    CHECK(fr::SettingListToggle(models, "3, 14", 14, false) == "3");
+    CHECK(fr::SettingListToggle(models, "3", 14, true) == "3, 14");
+
+    // Its locked box has its own words; the other lists keep theirs.
+    for (const std::string_view key :
+         {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
+        CAPTURE(key);
+        const fr::SettingInfo& info = *fr::FindSetting(key);
+        CHECK(fr::SettingListLockedTip(info) != fr::SettingListLockedTip(models));
+        CHECK(fr::SettingListLockedFooter(info) != fr::SettingListLockedFooter(models));
+    }
+}
+
 TEST_CASE("settings values: booleans") {
     for (const char* yes : {"true", "TRUE", " 1 ", "yes", "on", "y"})
         CHECK(fr::ParseSettingBool(yes) == true);
@@ -811,8 +886,8 @@ TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") 
     CHECK(again == ids);
 
     // Every checklist the menu draws comes sorted.
-    for (const std::string_view key :
-         {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
+    for (const std::string_view key : {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude",
+                                       "dials_off", "sensor_dials_off", "random_loadout_briefcase_exclude"}) {
         CAPTURE(key);
         const fr::SettingInfo* info = fr::FindSetting(key);
         REQUIRE(info != nullptr);

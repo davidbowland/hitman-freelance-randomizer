@@ -963,7 +963,8 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
 
     for (const fr::SettingListOption& s_Option : fr::SettingListOptions(p_Info)) {
         bool s_On = s_Ids.contains(s_Option.id);
-        // Checking it would leave the shuffle too few to pick from: the box stays unchecked.
+        // Checking it would leave the shuffle too few to pick from: the box stays unchecked. A checked box is never
+        // locked, so a hand-edited list that leaves too few can still be fixed by unchecking.
         std::set<int32_t> s_With = s_Ids;
         s_With.insert(s_Option.id);
         const bool s_Locked =
@@ -982,14 +983,13 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
         }
 
         if (s_Locked && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("Uncheck another first: the shuffle needs enough left to pick from.");
+            ImGui::SetTooltip("%s", std::string(fr::SettingListLockedTip(p_Info)).c_str());
 
         ImGui::PopID();
     }
 
     if (s_AnyLocked) {
-        WrappedTextDisabled("The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.",
-                            ImGui::GetContentRegionAvail().x);
+        WrappedTextDisabled(fr::SettingListLockedFooter(p_Info), ImGui::GetContentRegionAvail().x);
     }
 
     ImGui::Unindent();

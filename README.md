@@ -15,6 +15,10 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Empty gear slots filled from gear you own
   - Gear wall items go back after the mission
   - Gear suits the objectives
+- Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
+  - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
+  - Bouquets and bags only hold items that fit
+- Long melee weapons fit in a briefcase
 - Free lockpick, explosive, poison, coin, and fish
   - Only when you bring none
   - Don't own a lockpick? You get nails or a slow one
@@ -33,7 +37,6 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Slot cost follows rarity
 - Sniper rifles legal wherever guns are
 - Holsterable mace
-- Long melee weapons fit in a briefcase
 - Guards carry random weapons their outfit allows
 
 ### Maps
