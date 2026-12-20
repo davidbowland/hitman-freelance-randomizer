@@ -898,6 +898,13 @@ const std::array kTable = {
         "escaping.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.arrangeMeetingFix)},
 
+    // --- Objectives & money: Showdowns ---------------------------------------------------------------------------
+    SettingInfo {"suspect_look_marks", G::Showdowns, "Mark suspects' looks in the camera",
+        "In showdowns, while you look through the camera, marks each clue with a check if the suspect in the "
+        "camera's center circle has that look, or an X if not. No marks when two suspects are in the circle or the "
+        "view is blocked.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.suspectLookMarks)},
+
     // --- Objectives & money: Payouts ------------------------------------------------------------------------------
     SettingInfo {"payouts", G::Money, "Random objective payouts",
         "Each objective's payout gets its own random multiplier, the same on the board, in the mission and at the "
@@ -1158,6 +1165,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Backup: return "Backup guards";
         case SettingGroup::ClientReqs: return "Common objectives";
         case SettingGroup::Prestige: return "Prestige objectives";
+        case SettingGroup::Showdowns: return "Showdowns";
         case SettingGroup::Money: return "Payouts";
         case SettingGroup::Loot: return "Loot money";
         case SettingGroup::Safehouse: return "Coin and fishing";
@@ -1212,6 +1220,7 @@ SettingSection SettingSectionOf(SettingGroup group) {
         case SettingGroup::Backup: return SettingSection::Guards;
         case SettingGroup::ClientReqs:
         case SettingGroup::Prestige:
+        case SettingGroup::Showdowns:
         case SettingGroup::Money:
         case SettingGroup::Loot: return SettingSection::ObjectivesMoney;
         case SettingGroup::Safehouse: return SettingSection::Safehouse;
