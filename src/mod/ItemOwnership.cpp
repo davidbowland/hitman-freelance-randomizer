@@ -87,12 +87,12 @@ __declspec(noinline) DWORD SafeEventName(const ZDynamicObject* p_Event, EventNam
 void ItemOwnership::ReadState(const std::function<void(const fr::LoadoutState& p_Live,
                                                        const std::optional<fr::LoadoutState>& p_Departure)>& f) const {
     std::lock_guard s_Lock(m_Mutex);
-    f(m_Live, m_Departure);
+    f(m_State.live, m_State.departure);
 }
 
 std::optional<int32_t> ItemOwnership::LiveInt(std::string_view p_Key) const {
     std::lock_guard s_Lock(m_Mutex);
-    return m_Live.Int(p_Key);
+    return m_State.live.Int(p_Key);
 }
 
 std::optional<int32_t> ItemOwnership::LiveOptinObjective() const {
@@ -107,7 +107,7 @@ std::optional<std::vector<fr::Guid>> ItemOwnership::OwnedItemIds() const {
     // items and the awarded items (collection and reward items, usually also on the wall: read anyway so an awarded
     // item is never offered by a crate).
     for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems", "AwardedItems"}) {
-        if (const std::vector<fr::Guid>* s_List = m_Live.List(s_Key)) {
+        if (const std::vector<fr::Guid>* s_List = m_State.live.List(s_Key)) {
             if (!s_Out)
                 s_Out.emplace();
 
@@ -156,11 +156,7 @@ void ItemOwnership::LoadState() noexcept {
         {
             std::lock_guard s_Lock(m_Mutex);
 
-            if (const auto s_Live = fr::ParseLoadoutState(s_Text, "live"))
-                m_Live = *s_Live;
-
-            m_Departure = fr::ParseLoadoutState(s_Text, "departure");
-            m_SafehouseCpdSinceFreeze = s_Text.find("meta.safehouse_cpd_since_freeze=1") != std::string::npos;
+            m_State.LoadFileText(s_Text);
             s_LoadSection = m_LoadSection;
         }
 
@@ -169,6 +165,7 @@ void ItemOwnership::LoadState() noexcept {
             s_LoadSection(s_Text);
 
         std::lock_guard s_Lock(m_Mutex);
+        const fr::LoadoutState& s_Live = m_State.live;
         const auto s_Count = [](const fr::LoadoutState& p_State, std::string_view p_Key) {
             const auto* s_List = p_State.List(p_Key);
             return s_List ? fmt::format("{}", s_List->size()) : std::string("-");
@@ -177,23 +174,12 @@ void ItemOwnership::LoadState() noexcept {
         LogTo(fr::LogTopic::Loadout,
               "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
               "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}",
-              s_Path.string(), m_Live.updatedUnix, s_Count(m_Live, "InventoryItems"),
-              s_Count(m_Live, "PersistentItems"), s_Count(m_Live, "TransientItems"),
-              m_Live.slotsTotal ? fmt::format("{}", *m_Live.slotsTotal) : "-",
-              m_Departure ? fmt::format("(updated {})", m_Departure->updatedUnix) : std::string("none"),
-              m_SafehouseCpdSinceFreeze);
+              s_Path.string(), s_Live.updatedUnix, s_Count(s_Live, "InventoryItems"),
+              s_Count(s_Live, "PersistentItems"), s_Count(s_Live, "TransientItems"),
+              s_Live.slotsTotal ? fmt::format("{}", *s_Live.slotsTotal) : "-",
+              m_State.departure ? fmt::format("(updated {})", m_State.departure->updatedUnix) : std::string("none"),
+              m_State.safehouseCpdSinceFreeze);
     });
-}
-
-std::string ItemOwnership::OwnText() const {
-    std::string s_Text = std::string(fr::LoadoutStateHeader()) + "\n";
-    s_Text += fr::FormatLoadoutState(m_Live, "live");
-
-    if (m_Departure)
-        s_Text += fr::FormatLoadoutState(*m_Departure, "departure");
-
-    s_Text += fmt::format("meta.safehouse_cpd_since_freeze={}\n", m_SafehouseCpdSinceFreeze ? 1 : 0);
-    return s_Text;
 }
 
 void ItemOwnership::SaveState(const char* p_Why) {
@@ -210,7 +196,7 @@ void ItemOwnership::SaveState(const char* p_Why) {
 
     {
         std::lock_guard s_Lock(m_Mutex);
-        s_Text = OwnText();
+        s_Text = m_State.FileText();
         s_Seq = ++m_SaveSeq;
         s_SaveSection = m_SaveSection;
     }
@@ -312,27 +298,16 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
         s_Hook = m_LedgerHook;
     }
 
-    bool s_Applied = false;
-    const std::function<void()> s_Apply = [&] {
-        if (s_Applied)
-            return;
-
-        s_Applied = true;
-        std::lock_guard s_Lock(m_Mutex);
-        m_Ledger.Event(p_Event, *s_Id, s_At);
-    };
-
-    // The hook (the random loadout's log lines) reads the carries before and after the event around s_Apply. Should it
-    // fail before applying it, the ledger still takes the event.
-    try {
-        s_Hook(p_Event, p_EventIndex, *s_Id, s_At, p_Json, s_Apply);
-    }
-    catch (...) {
-        s_Apply();
-        throw;
-    }
-
-    s_Apply();
+    // The hook (the random loadout's log lines) reads the carries before and after the event around the apply. Should
+    // it fail before applying it, or skip it, the ledger still takes the event (once).
+    fr::ApplyOnceAround(
+        [&](const std::function<void()>& p_ApplyOnce) {
+            s_Hook(p_Event, p_EventIndex, *s_Id, s_At, p_Json, p_ApplyOnce);
+        },
+        [&] {
+            std::lock_guard s_Lock(m_Mutex);
+            m_Ledger.Event(p_Event, *s_Id, s_At);
+        });
 }
 
 // --- the scene -------------------------------------------------------------------------
@@ -342,6 +317,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
         bool s_Save = false;
         {
             std::lock_guard s_Lock(m_Mutex);
+            ++m_SceneGen;
             m_Freelancer.store(fr::IsFreelancerScene(p_Type), std::memory_order_relaxed);
             m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
             m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
@@ -361,41 +337,38 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             // The departure snapshot: frozen from the live state when the safehouse
             // sent a CpdSet since the last freeze (or there is none yet); a restart
             // keeps it, so it plans the same loadout.
-            if (m_SafehouseCpdSinceFreeze || !m_Departure) {
-                m_Departure = m_Live;
-                m_SafehouseCpdSinceFreeze = false;
-                m_FrozenThisLoad = true;
-                s_Save = true;
+            m_FrozenThisLoad = m_State.FreezeForMission();
+            s_Save = m_FrozenThisLoad;
+
+            if (m_FrozenThisLoad)
+                LogTo(fr::LogTopic::Loadout,
+                      "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_When,
+                      m_State.live.updatedUnix ? UnixNow() - m_State.live.updatedUnix : -1);
+            else
+                LogTo(fr::LogTopic::Loadout,
+                      "loadout: {}: no safehouse CpdSet since the last freeze; the departure snapshot is kept (a "
+                      "restart plans the same loadout)",
+                      p_When);
+
+            // The item ledger: the packed items reach 47 at the start (their ItemPickedUp is not counted again). In
+            // the same critical section as the ledger's clear, so no item event in between counts one as a pickup.
+            if (m_State.departure) {
+                if (const auto* s_Packed = m_State.departure->List("InventoryItems")) {
+                    for (const fr::Guid& s_Id : *s_Packed)
+                        m_Ledger.Expect(s_Id);
+                }
             }
         }
 
+        // Without m_Mutex (the save section is the random loadout's).
         if (s_Save)
             SaveState("departure frozen");
-
-        std::lock_guard s_Lock(m_Mutex);
-
-        if (m_FrozenThisLoad)
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_When,
-                  m_Live.updatedUnix ? UnixNow() - m_Live.updatedUnix : -1);
-        else
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout: {}: no safehouse CpdSet since the last freeze; the departure snapshot is kept (a restart "
-                  "plans the same loadout)",
-                  p_When);
-
-        // The item ledger: the packed items reach 47 at the start (their ItemPickedUp is not counted again).
-        if (m_Departure) {
-            if (const auto* s_Packed = m_Departure->List("InventoryItems")) {
-                for (const fr::Guid& s_Id : *s_Packed)
-                    m_Ledger.Expect(s_Id);
-            }
-        }
     });
 }
 
 void ItemOwnership::BuildPickupJudge(const char* p_When) noexcept {
     Contained(kTag, "pickup judge", [&] {
+        uint64_t s_SceneGen = 0;
         {
             std::lock_guard s_Lock(m_Mutex);
 
@@ -406,9 +379,11 @@ void ItemOwnership::BuildPickupJudge(const char* p_When) noexcept {
                 m_PickupLate = true; // built if either is switched on mid-mission
                 return;
             }
+
+            s_SceneGen = m_SceneGen;
         }
 
-        BuildJudge(p_When);
+        BuildJudge(p_When, s_SceneGen);
     });
 }
 
@@ -439,17 +414,30 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
 
         std::lock_guard s_Lock(m_Mutex);
 
-        if (!m_Mission)
+        if (!m_Mission || m_PurchasedSearched)
             return;
 
         m_PurchasedSearched = true;
         m_Purchased.store(s_Found.empty() ? nullptr : s_Found[0], std::memory_order_release);
+
+        // Once per scene (the walk succeeds once).
+        if (s_Found.empty())
+            LogTo(fr::LogTopic::Loadout,
+                  "{}: pickup notice: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's "
+                  "briefcase sales get no notice this mission",
+                  kTag, static_cast<int>(p_Stage));
+        else
+            LogTo(fr::LogTopic::Loadout,
+                  "{}: pickup notice: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase "
+                  "sales are judged as they are placed",
+                  kTag, static_cast<int>(p_Stage));
     });
 }
 
 void ItemOwnership::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
+        ++m_SceneGen;
         // The judge is the last mission's until the next load resets it: no labels from it in between.
         m_PickupReady = false;
         m_PickupLate = false;
@@ -540,31 +528,24 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
             if (!m_Safehouse)
                 return;
 
-            const auto s_Value = fr::GearSlotsValue(s_Json);
-            std::optional<int32_t>& s_Slot = s_Total ? m_Live.slotsTotal : m_Live.slotsUsed;
+            const fr::OwnershipApply s_Apply = m_State.ApplyGearSlots(s_Total, s_Json, m_Safehouse, UnixNow());
 
-            if (s_Value && s_Slot != s_Value) {
-                LogTo(fr::LogTopic::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Value,
-                      s_Slot ? fmt::format("{}", *s_Slot) : "not seen");
-                s_Slot = s_Value;
-                m_Live.updatedUnix = UnixNow();
-                m_SafehouseCpdSinceFreeze = true;
+            if (s_Apply.dirty) {
+                const std::optional<int32_t>& s_Slot = s_Total ? m_State.live.slotsTotal : m_State.live.slotsUsed;
+                LogTo(fr::LogTopic::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Slot,
+                      s_Apply.slotsWas ? fmt::format("{}", *s_Apply.slotsWas) : "not seen");
                 s_Save = true;
                 s_Why = s_Total ? "GearSlotsTotal" : "GearSlotsUsed";
             }
         }
         else {
             // CpdSet.
-            const fr::CpdMerge s_Merge = fr::MergeCpdSet(m_Live, s_Json);
+            const fr::OwnershipApply s_Apply = m_State.ApplyCpdSet(s_Json, m_Safehouse, UnixNow());
 
-            if (s_Merge.lists.empty() && s_Merge.ints.empty())
+            if (!s_Apply.dirty)
                 return;
 
-            m_Live.updatedUnix = UnixNow();
-
-            if (m_Safehouse)
-                m_SafehouseCpdSinceFreeze = true;
-
+            const fr::CpdMerge& s_Merge = s_Apply.merge;
             std::string s_Lists;
             for (const std::string& s_List : s_Merge.lists)
                 s_Lists += (s_Lists.empty() ? "" : ", ") + s_List;
@@ -579,7 +560,7 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
             // The departure's lists in full (ids; names are logged at the mission load).
             if (m_Safehouse) {
                 for (const char* s_Key : {"InventoryItems", "TransientItems"}) {
-                    const auto* s_Ids = m_Live.List(s_Key);
+                    const auto* s_Ids = m_State.live.List(s_Key);
                     if (!s_Ids ||
                         std::none_of(s_Merge.lists.begin(), s_Merge.lists.end(), [&](const std::string& p_Entry) {
                             return p_Entry.starts_with(std::string(s_Key) + " ");
@@ -643,6 +624,7 @@ void ItemOwnership::SetOwnEntity(OwnEntity p_Own) {
 }
 
 void ItemOwnership::PickupLateBuild() {
+    uint64_t s_SceneGen = 0;
     {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -650,9 +632,10 @@ void ItemOwnership::PickupLateBuild() {
             return;
 
         m_PickupLate = false; // once: a failed build is logged and not retried this mission
+        s_SceneGen = m_SceneGen;
     }
 
-    BuildJudge("switched on mid-mission");
+    BuildJudge("switched on mid-mission", s_SceneGen);
 }
 
 // The pro.repo items for the judge; false, with p_Why, when there are none.
@@ -678,7 +661,7 @@ bool ItemOwnership::GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::str
 // A mission's scene load, after the random loadout's: pro.repo's items and the CPD's owned lists (the departure's and
 // the live state's, so an item used up or lent since still counts), and the mod's own items so far (SetExcluded: the
 // packed items, the grants' items, the wall loans; the random loadout's picks are added as they are made).
-void ItemOwnership::BuildJudge(const char* p_When) {
+void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     std::vector<RepoLoadoutEntry> s_Entries;
     std::string s_Why;
     const bool s_Scanned = GrantScan(s_Entries, s_Why);
@@ -694,6 +677,14 @@ void ItemOwnership::BuildJudge(const char* p_When) {
         s_ExcludedSource(s_Excluded);
 
     std::lock_guard s_Lock(m_Mutex);
+
+    // A scene load or clear while pro.repo was scanned with m_Mutex released: this judge is the old scene's.
+    if (m_SceneGen != p_SceneGen) {
+        LogTo(fr::LogTopic::Loadout, "{}: pickup notice: {}: the scene changed while the judge was built; dropped",
+              kTag, p_When);
+        return;
+    }
+
     m_LabelCarried.reset();
     m_GameNameTried.clear(); // the game names not found or faulted: one more try in this mission
 
@@ -721,9 +712,9 @@ void ItemOwnership::BuildJudge(const char* p_When) {
 
     std::vector<fr::Guid> s_Owned;
 
-    const fr::LoadoutState* s_Departure = m_Departure ? &*m_Departure : nullptr;
+    const fr::LoadoutState* s_Departure = m_State.departure ? &*m_State.departure : nullptr;
 
-    for (const fr::LoadoutState* s_State : {static_cast<const fr::LoadoutState*>(&m_Live), s_Departure}) {
+    for (const fr::LoadoutState* s_State : {static_cast<const fr::LoadoutState*>(&m_State.live), s_Departure}) {
         if (!s_State)
             continue;
 

@@ -18,15 +18,18 @@
 // places into an ICA Briefcase ("Purchased item actions".Item), is judged; a notice's lines go to the pickup sink. The
 // NPC labels ask it for each NPC's items (NpcLabelLines).
 //
-// Threads and locks: the event, pin and game threads all call in; every member below is guarded by m_Mutex. A caller
-// may hold its own lock while it calls any method here (RandomLoadout holds its m_Mutex: that lock comes first). No
-// stored callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is
-// ever called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken
-// again.
+// Threads and locks: the event, pin and game threads all call in; every member below is guarded by m_Mutex. No stored
+// callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is ever
+// called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken again.
+// Those callbacks take RandomLoadout's m_Mutex (and the sinks' own locks), so a caller of SaveState, LoadState,
+// OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick, OnEventSent or OnOutputPin must hold no lock that
+// RandomLoadout code takes after its own. RandomLoadout may hold its m_Mutex while it calls the other methods (that
+// lock comes first).
 
 #include "../core/NpcItemLabels.h"
 #include "HeroItemLedger.h"
 #include "LoadoutState.h"
+#include "OwnershipState.h"
 #include "PickupNotice.h"
 #include "Repository.h"
 
@@ -164,12 +167,12 @@ public:
 
 private:
     std::filesystem::path StatePath() const;
-    std::string OwnText() const; // m_Mutex held: the header, live, departure and meta lines
     bool GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json);
-    // m_Mutex not held: a judge from pro.repo and the CPD, less the excluded items.
-    void BuildJudge(const char* p_When);
+    // m_Mutex not held: a judge from pro.repo and the CPD, less the excluded items, for the scene of p_SceneGen (read
+    // with the caller's mission check; dropped when the scene changed meanwhile).
+    void BuildJudge(const char* p_When, uint64_t p_SceneGen);
     // m_Mutex not held, game thread: the judge of a mission loaded with both features off, once either is on.
     void PickupLateBuild();
     void JudgePickup(uint32_t p_EventIndex, const std::string& p_Json);
@@ -193,10 +196,8 @@ private:
     PickupSink m_PickupSink;
     KeySightings m_KeySightings;
 
-    // The merged CPD (live) and the snapshot frozen at the last departure.
-    fr::LoadoutState m_Live;
-    std::optional<fr::LoadoutState> m_Departure;
-    bool m_SafehouseCpdSinceFreeze = false;
+    // The merged CPD (live), the snapshot frozen at the last departure and the safehouse's change since it.
+    fr::OwnershipState m_State;
     bool m_FrozenThisLoad = false;
 
     // The state file's writes: each save's number, taken with its text; a save older than the last written is
@@ -206,6 +207,7 @@ private:
     uint64_t m_WrittenSeq = 0;
 
     // This scene.
+    uint64_t m_SceneGen = 0;                // bumped at each scene load and clear: a judge built across one is dropped
     std::atomic<bool> m_Freelancer {false}; // also read by the event hook without m_Mutex
     bool m_Mission = false;
     bool m_Safehouse = false;

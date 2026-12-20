@@ -1,0 +1,51 @@
+#pragma once
+
+// The pure part of the item ownership's state (the mod's ItemOwnership.h): the live CPD state merged from the
+// CpdSet and gear slot events, the departure snapshot a mission load freezes, and the state file's own lines.
+
+#include "LoadoutState.h"
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace fr {
+
+// What one CpdSet or gear slot event did to the live state.
+struct OwnershipApply {
+    bool dirty = false;              // the live state changed: save the state file
+    std::optional<int32_t> slotsWas; // a gear slot event: the slot's value before it
+    CpdMerge merge;                  // a CpdSet: what it merged (for the log)
+};
+
+struct OwnershipState {
+    LoadoutState live;                     // every CpdSet and gear slot event merged so far
+    std::optional<LoadoutState> departure; // frozen at a mission load
+    bool safehouseCpdSinceFreeze = false;  // the safehouse changed the live state since the last freeze
+
+    // A mission load: the departure snapshot is frozen from the live state when the safehouse changed it since the
+    // last freeze, or when there is none yet; a restart keeps it (so it plans the same loadout). True when frozen.
+    bool FreezeForMission();
+
+    // A CpdSet event's JSON merged into the live state (stamped p_Now when anything merged); in the safehouse the
+    // change marks the departure snapshot stale.
+    OwnershipApply ApplyCpdSet(std::string_view p_Json, bool p_Safehouse, int64_t p_Now);
+    // A GearSlotsTotal (p_Total) or GearSlotsUsed event: only the safehouse's count, and only a changed value.
+    OwnershipApply ApplyGearSlots(bool p_Total, std::string_view p_Json, bool p_Safehouse, int64_t p_Now);
+
+    // The state file's own lines: the header, the live and departure (when there is one) sections, the meta line.
+    // Other sections' lines follow them in the file.
+    std::string FileText() const;
+    // The state file's text read back: the live section when the file has one, the departure section (none when
+    // missing), the meta line. Other sections' lines are ignored.
+    void LoadFileText(std::string_view p_Text);
+};
+
+// Runs p_Hook with an apply-once wrapper of p_Apply, then makes sure p_Apply ran exactly once: whether the hook
+// called the wrapper, skipped it, called it more than once or threw (the exception is rethrown after p_Apply runs).
+void ApplyOnceAround(const std::function<void(const std::function<void()>& p_ApplyOnce)>& p_Hook,
+                     const std::function<void()>& p_Apply);
+
+} // namespace fr

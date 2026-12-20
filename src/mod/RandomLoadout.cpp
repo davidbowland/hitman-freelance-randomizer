@@ -965,6 +965,8 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership)
 }
 
 RandomLoadout::~RandomLoadout() {
+    // No thread still holds a copy of these: ~FreelancerMod runs after the SDK removed the mod's detours, and its body
+    // unregisters the frame update and joins its threads, before its members (this one) are destroyed.
     m_Ownership.SetStateSections(nullptr, nullptr);
     m_Ownership.SetLedgerHook(nullptr);
     m_Ownership.SetExcluded(nullptr);
