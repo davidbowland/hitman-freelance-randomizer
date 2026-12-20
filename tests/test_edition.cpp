@@ -132,7 +132,7 @@ TEST_CASE("edition: every QOL group lists a key and has an Essentials group") {
     }
 }
 
-TEST_CASE("edition: the editions' names and files differ, and OtherEdition swaps them") {
+TEST_CASE("edition: the editions' names and files differ") {
     const fr::EditionInfo& randomizer = fr::EditionOf(fr::Edition::Randomizer);
     const fr::EditionInfo& essentials = fr::EditionOf(fr::Edition::Essentials);
 
@@ -141,9 +141,6 @@ TEST_CASE("edition: the editions' names and files differ, and OtherEdition swaps
     CHECK(randomizer.modName != essentials.modName);
     CHECK(randomizer.manifestName != essentials.manifestName);
     CHECK(randomizer.displayName != essentials.displayName);
-
-    CHECK(fr::OtherEdition(fr::Edition::Randomizer) == fr::Edition::Essentials);
-    CHECK(fr::OtherEdition(fr::Edition::Essentials) == fr::Edition::Randomizer);
 
     CHECK(fr::SettingsFilePath(fr::Edition::Randomizer) != fr::SettingsFilePath(fr::Edition::Essentials));
 
@@ -158,7 +155,7 @@ TEST_CASE("edition: the editions' names and files differ, and OtherEdition swaps
     }
 }
 
-TEST_CASE("edition: PeerRandomizerActive") {
+TEST_CASE("edition: PeerRandomizerActive is the export's answer when loaded, active without it") {
     // Not loaded: never active, whatever the export would say.
     CHECK_FALSE(fr::PeerRandomizerActive(false, std::nullopt));
     CHECK_FALSE(fr::PeerRandomizerActive(false, true));

@@ -822,8 +822,8 @@ TEST_CASE("loadout: CpdSet merge and the state file") {
     CHECK(state.Int("OptinPayoutObjective") == std::optional<int32_t>(0));
 
     // A non-whole number is no int: the earlier value stays and nothing new is stored.
-    const fr::CpdMerge fractional =
-        fr::MergeCpdSet(state, R"({"Name":"CpdSet","Value":{"OptinPayoutObjective":4.5,"MildBridge_ClientReq02":4.5}})");
+    const fr::CpdMerge fractional = fr::MergeCpdSet(
+        state, R"({"Name":"CpdSet","Value":{"OptinPayoutObjective":4.5,"MildBridge_ClientReq02":4.5}})");
     CHECK(fractional.ints.empty());
     CHECK(state.Int("OptinPayoutObjective") == std::optional<int32_t>(0));
     CHECK(!state.Int("MildBridge_ClientReq02"));

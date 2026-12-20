@@ -1,6 +1,6 @@
 #pragma once
 
-// The [settings] keys of freelancerrandomizer.ini as one table: what the
+// The [settings] keys of the edition's ini (freelancerrandomizer.ini, freelanceressentials.ini) as one table: what the
 // overlay's Settings tab draws (section and group, label, help, widget, range) and what
 // the host tests check the mod against (every key the mod loads is here, and
 // each row's default is what fr::Config{} or fr::RandomizerConfig{} holds). To add a setting: load it in

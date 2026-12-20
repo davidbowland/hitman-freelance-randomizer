@@ -34,6 +34,10 @@ size_t IndexIn(fr::Edition edition, std::string_view key) {
     return table.size();
 }
 
+fr::Edition OtherEdition(fr::Edition edition) {
+    return edition == fr::Edition::Essentials ? fr::Edition::Randomizer : fr::Edition::Essentials;
+}
+
 } // namespace
 
 TEST_CASE("settings table: rows are well formed") {
@@ -1239,7 +1243,7 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         REQUIRE(probe != nullptr);
         REQUIRE(loadout != nullptr);
         CHECK(fr::SettingHelp(e, *probe).find(fr::SettingLabel(e, *loadout)) != std::string_view::npos);
-        const std::string_view otherLabel = fr::SettingLabel(fr::OtherEdition(e), *loadout);
+        const std::string_view otherLabel = fr::SettingLabel(OtherEdition(e), *loadout);
         CHECK(fr::SettingHelp(e, *probe).find(otherLabel) == std::string_view::npos);
     }
 
@@ -1248,7 +1252,7 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         CAPTURE(e);
         const std::string file = std::string(fr::EditionOf(e).modName) + ".log";
         CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(file) != std::string_view::npos);
-        const std::string other = std::string(fr::EditionOf(fr::OtherEdition(e)).modName) + ".log";
+        const std::string other = std::string(fr::EditionOf(OtherEdition(e)).modName) + ".log";
         CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(other) == std::string_view::npos);
     }
 

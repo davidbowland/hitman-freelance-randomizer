@@ -55,7 +55,7 @@ constexpr Row kRows[] = {
 
 } // namespace
 
-TEST_CASE("essentials pause: PlanPeerCheck") {
+TEST_CASE("essentials pause: PlanPeerCheck gives each check's state, action and update start") {
     for (const Row& r : kRows) {
         CAPTURE(static_cast<int>(r.check));
         CAPTURE(r.enabled);
@@ -85,7 +85,7 @@ TEST_CASE("essentials pause: a pause, then the Randomizer gone, resumes") {
     CHECK_FALSE(s_Plan.paused);
 }
 
-TEST_CASE("essentials pause: UtcText") {
+TEST_CASE("essentials pause: UtcText writes whole-second ISO 8601 UTC across a leap day") {
     using namespace std::chrono;
     CHECK(fr::UtcText(system_clock::time_point {}) == "1970-01-01T00:00:00Z");
     // A leap day, late in the day; the fraction of a second is dropped.

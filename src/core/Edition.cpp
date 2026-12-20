@@ -179,10 +179,6 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
     return FG::RandomizerOther;
 }
 
-Edition OtherEdition(Edition edition) {
-    return edition == Edition::Essentials ? Edition::Randomizer : Edition::Essentials;
-}
-
 std::string SettingsFilePath(Edition edition) {
     return "Retail/mods/" + ToLower(EditionOf(edition).modName) + ".ini";
 }

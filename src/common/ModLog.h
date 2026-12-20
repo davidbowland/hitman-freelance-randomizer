@@ -20,8 +20,8 @@ void InitModLog(std::string_view p_BaseName);
 // when it cannot be found.
 std::filesystem::path ModDirectory();
 
-// The mod's DLL itself (Retail/mods/FreelancerRandomizer.dll), as Windows reports its path (lower case under
-// Proton); empty when it cannot be found.
+// The mod's DLL itself (Retail/mods/FreelancerRandomizer.dll or FreelancerEssentials.dll), as Windows reports its
+// path (lower case under Proton); empty when it cannot be found.
 std::filesystem::path ModFile();
 
 // The mod's file logger. Before InitModLog (or if the file could not be

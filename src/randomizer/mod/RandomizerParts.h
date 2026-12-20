@@ -212,7 +212,7 @@ private:
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
 
-    // The migration from Freelancer Essentials (the spec's "Migration"). [migration] holds essentials_copied_from
+    // The migration from Freelancer Essentials (core/Migration.h). [migration] holds essentials_copied_from
     // (Essentials' [essentials] last_active at the last copy) and the notice: notice (fr::MigrationNoticeKey),
     // notice_unknown_keys and notice_seen.
     static constexpr std::string_view kMigration = "migration";

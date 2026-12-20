@@ -6,7 +6,7 @@
 // LogTo(fr::LogTopic::..., ...) (common/ModLog.h); the essential lines (the
 // mod loading, the settings it read, errors, the load fault recorder, and the
 // target watch's few "target picks (game):", "target pool (mod):" and
-// "target down" lines, mod/TargetWatch.h) use Log and are always written.
+// "target down" lines, randomizer/mod/TargetWatch.h) use Log and are always written.
 //
 // Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one
 // per feature a player can name (a settings group or two), holding the
@@ -16,7 +16,7 @@
 // backup_guard, whose lines are written whenever they run. So do four
 // probes in Advanced > Testing tools (SettingGroup::Testing, off by default):
 // the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
-// mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
+// randomizer/mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
 // check (probe_effective_values), the blend start probe (probe_blend_start) and
 // the spawn probe (probe_hero_spawn).
 // The fifth Testing tool, probe_npc_item_labels_all, changes what the NPC item

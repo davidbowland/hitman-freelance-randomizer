@@ -5,7 +5,7 @@
 //
 // State: every CpdSet and gear slot event of a Freelancer scene is merged into fr::LoadoutState (PersistentItems: the
 // gear wall; TransientItems: the Freelancer tools; InventoryItems: what 47 packs; OptinPayoutObjective), kept in
-// mods/freelancerrandomizer-loadout.txt so a game restart between the safehouse and the mission keeps it. A mission
+// the edition's mods/<mod name>-loadout.txt so a game restart between the safehouse and the mission keeps it. A mission
 // load freezes it as the departure snapshot (a restart keeps the snapshot). The file's other lines (the random
 // loadout's wall loans) come from SetStateSections.
 //

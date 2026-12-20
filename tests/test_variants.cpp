@@ -1481,7 +1481,7 @@ TEST_CASE("variant target exclusions: a variant's own story targets are never Fr
     CHECK(!excludedWith(fr::kStowaway).contains(*fr::ParseGuid("1ebca75b-d68f-44ca-adf3-6c994059518d"))); // Emily Patel
 
     // Every option has its contract's targets listed, except the ones with no such list: lighting only, the full
-    // versions (core/FullVariant.h) and the escalations.
+    // versions (randomizer/core/FullVariant.h) and the escalations.
     const std::set<std::string_view> without {"tod_ebola_night",
                                               "lighting_copperhead",
                                               "patient_zero",

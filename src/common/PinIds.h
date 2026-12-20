@@ -42,7 +42,7 @@ inline constexpr uint32_t kPinOut06 = Hash::Crc32("Out06");
 static_assert(kPinOut06 == 0x03640BCD);
 inline constexpr uint32_t kPinPoll = Hash::Crc32("Poll");
 static_assert(kPinPoll == 0x248E557B);
-// A ValueBool_Poll's answer (the safehouse hand-out's "Poll gameflow index", core/HandoutRoute.h).
+// A ValueBool_Poll's answer (the safehouse hand-out's "Poll gameflow index", randomizer/core/HandoutRoute.h).
 inline constexpr uint32_t kPinPollTrue = Hash::Crc32("PollTrue");
 static_assert(kPinPollTrue == 0x12847961);
 inline constexpr uint32_t kPinPollFalse = Hash::Crc32("PollFalse");
@@ -193,7 +193,7 @@ inline constexpr uint32_t kPinDeathContext = Hash::Crc32("DeathContext");
 static_assert(kPinDeathContext == 0x49DB559F);
 inline constexpr uint32_t kPinKillClass = Hash::Crc32("KillClass");
 static_assert(kPinKillClass == 0xACE21AD2);
-// A HIPS setpiece instance's visibility conditions (core/BlendStart.h, BlendVisibilityProperties): the
+// A HIPS setpiece instance's visibility conditions (randomizer/core/BlendStart.h, BlendVisibilityProperties): the
 // setpiece helper's ValueBool_OtherConditions_Visible / _Usable m_aValues, or a wrapper's own alias.
 inline constexpr uint32_t kPropConditionsVisible = Hash::Crc32("m_aValuesconditionsvisible");
 static_assert(kPropConditionsVisible == 0x07119314);

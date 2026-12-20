@@ -278,7 +278,7 @@ def read_full_variants(root):
         if targets is None:
             raise SystemExit(f"gen-mover-table: {m['name']}'s never-targets {f[8]} not found in "
                              f"src/randomizer/core/FullVariant.cpp")
-        # Fields after the never-targets (core/FullVariant.h): sharesCrowd, partition, partitionId, location,
+        # Fields after the never-targets (randomizer/core/FullVariant.h): sharesCrowd, partition, partitionId, location,
         # contractBrick, droppable, layerOf, droppedWhy, appends, alsoMap; trailing ones may be left out.
         layer_of = unquote(f[15]) if len(f) > 15 else None
         variants.append({

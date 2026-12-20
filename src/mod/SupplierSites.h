@@ -54,8 +54,6 @@ public:
     // the zone's boxes back to their originals (SupplierZone::RestoreAll). p_GameThread: pausing.
     void RestoreZones(const char* p_Why, bool p_GameThread) noexcept { m_Zone.RestoreAll(p_Why, p_GameThread); }
 
-    SupplierZone& Zone() { return m_Zone; }
-
 private:
     void Stage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
     void Tick(double p_GameSeconds);

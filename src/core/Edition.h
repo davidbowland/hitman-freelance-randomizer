@@ -87,7 +87,6 @@ bool EditionHas(Edition edition, FeatureGroup group);
 // The feature group owning a [settings] key: the Core, QolLogs or QOL group listing it, else the Randomizer group
 // of its SettingGroup (the map above).
 FeatureGroup FeatureOfSetting(const SettingInfo& info);
-Edition OtherEdition(Edition edition);
 // "Retail/mods/freelanceressentials.ini": the SDK's settings file, named after the lowercased modName.
 std::string SettingsFilePath(Edition edition);
 // Whether a loaded peer Randomizer runs its features: not loaded, false; loaded with the export missing (a release
