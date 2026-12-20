@@ -49,7 +49,7 @@ struct PayoutScaleConfig {
 // lean if not finite; jackpotChance if not finite or outside [0, 1];
 // jackpotBonus if not finite, outside [0, kPayoutJackpotMax] or not a
 // multiple of kPayoutStep.
-// The mod passes the settings' defaults (fr::Config) as def.
+// The mod passes the settings' defaults (fr::RandomizerConfig) as def.
 PayoutScaleConfig SanitizePayoutScaleConfig(PayoutScaleConfig cfg, const PayoutScaleConfig& def = {});
 
 // What the payout table gets.

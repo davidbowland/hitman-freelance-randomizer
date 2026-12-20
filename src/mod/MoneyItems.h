@@ -43,7 +43,7 @@ class ZObjectRef;
 
 class MoneyItems {
 public:
-    // At config load, with each kind's bounds (fr::Config::lootBounds, by
+    // At config load, with each kind's bounds (fr::RandomizerConfig::lootBounds, by
     // MoneyKind; sanitized). Nothing runs when off.
     void Configure(bool p_On, const std::array<fr::LootAmountBounds, fr::kMoneyKinds>& p_Bounds);
 

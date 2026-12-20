@@ -28,7 +28,7 @@ struct RollConfig {
 // Returns cfg with invalid fields replaced by def's: sigma (non-finite or
 // negative) and lean (non-finite) each fall back alone; the clamps fall back as
 // a pair if either is non-finite or <= 0, or clampMin > clampMax. The mod
-// passes the settings' defaults (fr::Config) as def.
+// passes the settings' defaults (fr::RandomizerConfig) as def.
 RollConfig SanitizeRollConfig(RollConfig cfg, const RollConfig& def = {});
 
 // Draws per roll before giving up and keeping the default (x1).

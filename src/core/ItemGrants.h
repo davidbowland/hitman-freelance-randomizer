@@ -30,7 +30,7 @@
 //     (FishingScript.h).
 //
 // What counts as carrying the kind: his own (not given) items, by the item
-// ledger (LockpickFree.h), whose id is a known one of the kind
+// ledger (HeroItemLedger.h), whose id is a known one of the kind
 // (IsGrantKindId) or a pro.repo item whose names and traits say so
 // (IsGrantKindItem): any coin; any lethal consumable poison (vials, pills,
 // the lethal frogs and flowers; never a syringe); any makeshift explosive

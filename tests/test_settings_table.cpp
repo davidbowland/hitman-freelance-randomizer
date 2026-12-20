@@ -396,9 +396,11 @@ TEST_CASE("settings table: each row gets its value from exactly one of Config an
 }
 
 TEST_CASE("settings table: every Essentials row reads the shared Config") {
+    // Each accessor, run on a default Config, gives back the row's default.
     for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Essentials)) {
         CAPTURE(info->key);
-        CHECK(info->current != nullptr);
+        REQUIRE(info->current);
+        CHECK(fr::SameSettingValue(*info, info->current(fr::Config {}), info->def));
     }
 }
 
