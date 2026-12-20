@@ -143,6 +143,10 @@ struct InstallResult {
 // and the .new file deleted. The error text names p_Dll's file name.
 InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const uint8_t> p_Bytes);
 
+// Turns a mod off for the next start: renames p_Dll to its .old name, replacing an older .old, with InstallUpdate's
+// retries. On failure every file stays as it was. The error text names p_Dll's file name. dllMissing is never set.
+InstallResult RetireDll(const std::filesystem::path& p_Dll);
+
 // Deletes the .old and .new files an earlier install left; returns how many were deleted. Errors are ignored:
 // the next start tries again.
 int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll);

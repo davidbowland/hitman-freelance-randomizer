@@ -289,6 +289,65 @@ TEST_CASE("update: InstallUpdate changes nothing when the .old file can't be rep
     CHECK_FALSE(std::filesystem::exists(fr::UpdateNewPath(s_Dll)));
 }
 
+TEST_CASE("update: RetireDll renames the DLL to .old, replacing an older .old") {
+    TempDir s_Dir("fr-update-test-retire-renames");
+    const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
+    WriteFile(s_Dll, "essentials build");
+    WriteFile(fr::UpdateOldPath(s_Dll), "older build");
+
+    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
+
+    CHECK(s_Result.ok);
+    CHECK(s_Result.error.empty());
+    CHECK_FALSE(std::filesystem::exists(s_Dll));
+    CHECK(ReadFile(s_Dir.path / "FreelancerEssentials.dll.old") == "essentials build");
+    CHECK_FALSE(std::filesystem::exists(fr::UpdateNewPath(s_Dll)));
+}
+
+TEST_CASE("update: RetireDll renames the DLL when no .old is there") {
+    TempDir s_Dir("fr-update-test-retire-no-old");
+    const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
+    WriteFile(s_Dll, "essentials build");
+
+    const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
+
+    CHECK(s_Result.ok);
+    CHECK_FALSE(std::filesystem::exists(s_Dll));
+    CHECK(ReadFile(fr::UpdateOldPath(s_Dll)) == "essentials build");
+}
+
+TEST_CASE("update: RetireDll fails and changes nothing when it can't rename") {
+    SUBCASE("the DLL is missing") {
+        TempDir s_Dir("fr-update-test-retire-missing");
+        const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
+        WriteFile(fr::UpdateOldPath(s_Dll), "older build");
+
+        const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
+
+        CHECK_FALSE(s_Result.ok);
+        CHECK(s_Result.error.find("FreelancerEssentials.dll") != std::string::npos);
+        CHECK_FALSE(s_Result.dllMissing);
+        CHECK_FALSE(std::filesystem::exists(s_Dll));
+        CHECK(ReadFile(fr::UpdateOldPath(s_Dll)) == "older build");
+    }
+
+    SUBCASE("the .old can't be replaced") {
+        TempDir s_Dir("fr-update-test-retire-old-locked");
+        const auto s_Dll = s_Dir.path / "FreelancerEssentials.dll";
+        WriteFile(s_Dll, "essentials build");
+        // A non-empty directory in the .old file's place can't be replaced by a file.
+        std::filesystem::create_directories(fr::UpdateOldPath(s_Dll) / "inside");
+        WriteFile(fr::UpdateOldPath(s_Dll) / "inside" / "kept.txt", "kept");
+
+        const fr::InstallResult s_Result = fr::RetireDll(s_Dll);
+
+        CHECK_FALSE(s_Result.ok);
+        CHECK(s_Result.error.find("FreelancerEssentials.dll") != std::string::npos);
+        CHECK(ReadFile(s_Dll) == "essentials build");
+        CHECK(ReadFile(fr::UpdateOldPath(s_Dll) / "inside" / "kept.txt") == "kept");
+    }
+}
+
 TEST_CASE("update: RemoveUpdateLeftovers deletes the .old and .new files only") {
     TempDir s_Dir("fr-update-test-remove-leftovers");
     const auto s_Dll = s_Dir.path / "FreelancerRandomizer.dll";
