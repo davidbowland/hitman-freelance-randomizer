@@ -67,9 +67,19 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
+// The icon before the mod's name: a die for the Randomizer, a wrench for Freelancer Essentials.
+const char* EditionIcon(fr::Edition p_Edition) {
+    switch (p_Edition) {
+        case fr::Edition::Essentials: return ICON_MD_BUILD;
+        case fr::Edition::Randomizer: break;
+    }
+
+    return ICON_MD_CASINO;
+}
+
 // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
 const char* WindowTitle() {
-    static const std::string s_Title = fmt::format(ICON_MD_CASINO " {}", Built().displayName);
+    static const std::string s_Title = fmt::format("{} {}", EditionIcon(fr::BuiltEdition()), Built().displayName);
     return s_Title.c_str();
 }
 
