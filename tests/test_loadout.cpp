@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "Loadout.h"
+#include "LoadoutState.h"
 
 #include <algorithm>
 #include <map>
@@ -780,6 +781,19 @@ TEST_CASE("loadout: client requirement keys of a mission scene") {
     CHECK(fr::ClientReqPrefixForScene("assembly:/_pro/scenes/missions/bangkok/scene_tiger_hot_sicbo.entity") ==
           std::optional<std::string>("Hot"));
     CHECK(!fr::ClientReqPrefixForScene("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
+}
+
+TEST_CASE("loadout: CPD numbers as integers") {
+    CHECK(fr::ParseCpdInt("45.000000") == 45);
+    CHECK(fr::ParseCpdInt("0.000000") == 0);
+    CHECK(fr::ParseCpdInt("59") == 59);
+    CHECK(fr::ParseCpdInt(" 7 ") == 7);
+    CHECK(fr::ParseCpdInt("-3.000000") == -3);
+    CHECK_FALSE(fr::ParseCpdInt("4.5"));
+    CHECK_FALSE(fr::ParseCpdInt("true"));
+    CHECK_FALSE(fr::ParseCpdInt("\"Assassination\""));
+    CHECK_FALSE(fr::ParseCpdInt(""));
+    CHECK_FALSE(fr::ParseCpdInt("1e12"));
 }
 
 TEST_CASE("loadout: CpdSet merge and the state file") {

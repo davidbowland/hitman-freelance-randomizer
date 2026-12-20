@@ -7,6 +7,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h"
 #include "Guard.h"
+#include "LoadoutState.h"
 #include "Merces.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining, fr::kValueIntValueId
 #include "LogTopics.h"
 #include "ModLog.h"

@@ -33,3 +33,4 @@ example-mods/
 
 # IOI game data, generated locally; never committed
 src/randomizer/mod/generated/
+src/mod/generated/

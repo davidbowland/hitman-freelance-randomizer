@@ -8,9 +8,10 @@
 
 namespace {
 
-// A log is capped at 8 MiB as it is written (ModLogCap.h); 32 MiB is deliberate headroom over that cap. A file
-// bigger than this is not one of the mod's, and is not read.
-constexpr uint64_t kMaxLogBytes = 32ull << 20;
+// The largest file read. The callers read a log (capped at 8 MiB as it is written, ModLogCap.h), mods.ini, or the
+// other edition's settings file (the last two a few KiB), so 32 MiB is headroom over the largest of them. A bigger
+// file is not one the mod expects, and is not read.
+constexpr uint64_t kMaxSharedFileBytes = 32ull << 20;
 // ReadFile's chunk.
 constexpr DWORD kReadChunk = 1u << 20;
 
@@ -50,7 +51,7 @@ SharedFileRead ReadSharedFile(const std::filesystem::path& p_Path) {
     LARGE_INTEGER s_Size {};
 
     if (!GetFileSizeEx(s_File.get(), &s_Size) || s_Size.QuadPart < 0 ||
-        static_cast<uint64_t>(s_Size.QuadPart) > kMaxLogBytes)
+        static_cast<uint64_t>(s_Size.QuadPart) > kMaxSharedFileBytes)
         return s_Read;
 
     // The size when opened: lines written after it wait for the next read.

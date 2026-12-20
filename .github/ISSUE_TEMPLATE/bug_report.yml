@@ -35,7 +35,7 @@ body:
     id: edition
     attributes:
       label: Which mod?
-      description: The mod the bug happened in. Its name is on its button in the `~` menu.
+      description: The mod you opened from the `~` menu. Its name is on the button.
       options:
         - Freelancer Randomizer
         - Freelancer Essentials
@@ -45,7 +45,7 @@ body:
     id: version
     attributes:
       label: Mod version
-      description: The first line of the log shows it.
+      description: The first line of your mod's log shows it, and so does the zip's report.txt.
       placeholder: 1.3.0
     validations:
       required: true
