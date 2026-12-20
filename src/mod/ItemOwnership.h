@@ -1,0 +1,242 @@
+#pragma once
+
+// What the player owns and what 47 carries, for the pickup notice (pickup_notice), the NPC labels (npc_item_labels),
+// the Arrange Meeting fix and the randomizer's own features.
+//
+// State: every CpdSet and gear slot event of a Freelancer scene is merged into fr::LoadoutState (PersistentItems: the
+// gear wall; TransientItems: the Freelancer tools; InventoryItems: what 47 packs; OptinPayoutObjective), kept in
+// mods/freelancerrandomizer-loadout.txt so a game restart between the safehouse and the mission keeps it. A mission
+// load freezes it as the departure snapshot (a restart keeps the snapshot). The file's other lines (the random
+// loadout's wall loans) come from SetStateSections.
+//
+// The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the packed items, the
+// items the mod gives him (LedgerExpect) and the game's ItemPickedUp, ItemRemovedFromInventory, ItemDropped and
+// ItemThrown.
+//
+// The pickup judge (fr::PickupNoticeJudge): built at a mission's load from pro.repo and the CPD's owned lists, less the
+// items the mod hands 47 itself (SetExcluded, Exclude). Each ItemPickedUp of a mission, and each item the supplier
+// places into an ICA Briefcase ("Purchased item actions".Item), is judged; a notice's lines go to the pickup sink. The
+// NPC labels ask it for each NPC's items (NpcLabelLines).
+//
+// Threads and locks: the event, pin and game threads all call in; every member below is guarded by m_Mutex. A caller
+// may hold its own lock while it calls any method here (RandomLoadout holds its m_Mutex: that lock comes first). No
+// stored callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is
+// ever called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken
+// again.
+
+#include "../core/NpcItemLabels.h"
+#include "HeroItemLedger.h"
+#include "LoadoutState.h"
+#include "PickupNotice.h"
+#include "Repository.h"
+
+#include <Glacier/ZEntity.h>
+#include <Glacier/ZObject.h>
+#include <Glacier/ZScene.h>
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class EventText;
+
+class ItemOwnership {
+public:
+    explicit ItemOwnership(ProRepository& p_Repo) : m_Repo(p_Repo) {}
+
+    // --- the state ---
+
+    // Reads: f runs under ItemOwnership's mutex with the live state and the departure state (empty: none); copy out
+    // what you keep. f must not call back into a caller that holds its own lock, nor take one.
+    void ReadState(const std::function<void(const fr::LoadoutState& p_Live,
+                                            const std::optional<fr::LoadoutState>& p_Departure)>& f) const;
+    // A CPD value as the CpdSets merged so far left it (the live state), or empty when none carried it.
+    std::optional<int32_t> LiveInt(std::string_view p_Key) const;
+    // OptinPayoutObjective of the live state (the prestige shuffle's log, the Arrange Meeting fix).
+    std::optional<int32_t> LiveOptinObjective() const;
+    // The items the CPD says the player owns as the CpdSets merged so far left them (the live state):
+    // PersistentItems (the gear wall), TransientItems (the Freelancer tools), InventoryItems (packed) and
+    // AwardedItems, or empty when none was seen. For crate_items: no item listed here is offered by a crate.
+    std::optional<std::vector<fr::Guid>> OwnedItemIds() const;
+    // Whether this scene's load froze a new departure snapshot (OnSceneLoad; false outside a mission).
+    bool DepartureFrozenThisLoad() const;
+
+    // Init: reads the state file (the live and departure lines here; the rest goes to the load section).
+    void LoadState() noexcept;
+    // Writes the state file: the header, the live and departure lines, then the save section's text. Never call it
+    // with m_Mutex held (it calls the save section).
+    void SaveState(const char* p_Why);
+    // At init: the state file's other lines. p_Save gives them (each ending in '\n'); p_Load gets the whole file text
+    // at LoadState.
+    void SetStateSections(std::function<std::string()> p_Save, std::function<void(std::string_view)> p_Load);
+
+    // --- the item ledger ---
+
+    size_t LedgerOwn(const fr::Guid& p_Id) const;
+    size_t LedgerGiven(const fr::Guid& p_Id) const;
+    // Given items whose ItemPickedUp has not come (yet).
+    size_t LedgerGivenPending(const fr::Guid& p_Id) const;
+    // Every id 47 carries now (fr::HeroItemLedger::Carried).
+    std::vector<fr::Guid> LedgerCarried() const;
+    // 47's items with an id p_IsKind accepts (run under m_Mutex: it must take no lock).
+    fr::LockpickCarry LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const;
+    void LedgerExpect(const fr::Guid& p_Id, bool p_Given = false);
+    void LedgerRetract(const fr::Guid& p_Id, bool p_Given = false);
+    // Each item event of a mission: called (without m_Mutex) with p_Apply, which applies the event to the ledger under
+    // m_Mutex; the hook calls it exactly once (if it does not, the event is applied after the hook returns). Without a
+    // hook the event is applied at once.
+    using LedgerHook = std::function<void(fr::HeroItemEvent, uint32_t p_EventIndex, const fr::Guid&, double p_At,
+                                          std::string_view p_Json, const std::function<void()>& p_Apply)>;
+    void SetLedgerHook(LedgerHook p_Hook);
+
+    // --- the pickup judge and the NPC labels ---
+
+    // pickup_notice, at config load: each ItemPickedUp of a Freelancer mission is judged (fr::PickupNoticeJudge,
+    // against the CPD's owned lists and the mod's own deliveries) and a notice's lines go to the sink.
+    void ConfigurePickupNotice(bool p_On);
+    // At init. Called on the event or game thread with the item's id, the notice's lines and the item for the log.
+    using PickupSink = std::function<void(fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What)>;
+    void SetPickupSink(PickupSink p_Sink);
+
+    // npc_item_labels, at config load: this mission's pickup judge is built for the labels too (with pickup_notice
+    // off, no notice is posted).
+    void ConfigureNpcLabels(bool p_On);
+    // npc_item_labels, game thread: one NPC's items judged against this mission's judge, the CPD's owned lists and
+    // what 47 carries (the item ledger, read and folded once per walk: when p_NewWalk); nullopt unless a Freelancer
+    // mission's judge is ready. The labels name each item as the game does (its pro.repo Name_LOC through the game's
+    // text lookup, UiText.h: a found name kept for the session, a miss tried once per mission), else by pro.repo's
+    // name. p_All (probe_npc_item_labels_all): owned and carried items and every key are named too.
+    std::optional<fr::NpcLabelReply> NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All,
+                                                   bool p_NewWalk);
+    // pro.repo's name of an item (the judge's), for the labels' log; empty when unknown.
+    std::string NpcItemName(const fr::Guid& p_Id);
+    // At init: the NPCs the labels saw carrying a key this mission, for the "47 picked up key" line.
+    using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;
+    void SetNpcKeySightings(KeySightings p_Sightings);
+
+    // At init: the mod's own items this mission, pulled at each judge build (without it, none). Called without
+    // m_Mutex.
+    using Excluded = std::function<void(std::set<fr::Guid>& p_Ids)>;
+    void SetExcluded(Excluded p_Excluded);
+    // An item the mod hands 47 itself, known after the judge was built (the random loadout's plan).
+    void Exclude(const fr::Guid& p_Id);
+    // At init: true for an item entity of the mod's own deliveries (its supplier briefcase pin is not the supplier's
+    // sale). Without it, none. Called without m_Mutex.
+    using OwnEntity = std::function<bool(ZEntityType** p_Entity)>;
+    void SetOwnEntity(OwnEntity p_Own);
+
+    // --- the scene ---
+
+    // Game thread, a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), before the random loadout's: the
+    // scene's state is cleared; in a mission the departure snapshot is frozen (or kept) and the packed items reach the
+    // ledger.
+    void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
+    // Game thread, after the random loadout's scene load: this mission's pickup judge (when either feature is on;
+    // else built at the first need once one is switched on).
+    void BuildPickupJudge(const char* p_When) noexcept;
+    // Game thread, from the SetLoadingStage detour: finds "Purchased item actions" in a mission.
+    void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
+    // Game thread, at a scene clear.
+    void OnSceneClear() noexcept;
+    // Frame update (game thread): the supplier's briefcase items placed since the last, judged.
+    void Tick() noexcept;
+
+    // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
+    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+
+    // SignalOutputPin detour (hot: one relaxed load until "Purchased item actions" is found with pickup_notice on).
+    bool BriefcasePinsOn() const {
+        return m_PickupOn.load(std::memory_order_relaxed) && m_Purchased.load(std::memory_order_relaxed) != nullptr;
+    }
+    // "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large
+    // item, about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out).
+    void OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+
+private:
+    std::filesystem::path StatePath() const;
+    std::string OwnText() const; // m_Mutex held: the header, live, departure and meta lines
+    bool GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
+    void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
+    void LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json);
+    // m_Mutex not held: a judge from pro.repo and the CPD, less the excluded items.
+    void BuildJudge(const char* p_When);
+    // m_Mutex not held, game thread: the judge of a mission loaded with both features off, once either is on.
+    void PickupLateBuild();
+    void JudgePickup(uint32_t p_EventIndex, const std::string& p_Json);
+    void NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& p_Json);
+    void PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity); // m_Mutex held
+    void PickupBriefcaseTick();
+    void ResolveGameNames(std::span<const fr::Guid> p_Items); // m_Mutex held
+
+    ProRepository& m_Repo;
+
+    // Guards everything below (events, pins and the game thread). Recursive: ReadState's f and LedgerCarry's
+    // p_IsKind may read through these methods again.
+    mutable std::recursive_mutex m_Mutex;
+
+    // The callbacks (copied under m_Mutex, called without it).
+    std::function<std::string()> m_SaveSection;
+    std::function<void(std::string_view)> m_LoadSection;
+    LedgerHook m_LedgerHook;
+    Excluded m_Excluded;
+    OwnEntity m_OwnEntity;
+    PickupSink m_PickupSink;
+    KeySightings m_KeySightings;
+
+    // The merged CPD (live) and the snapshot frozen at the last departure.
+    fr::LoadoutState m_Live;
+    std::optional<fr::LoadoutState> m_Departure;
+    bool m_SafehouseCpdSinceFreeze = false;
+    bool m_FrozenThisLoad = false;
+
+    // The state file's writes: each save's number, taken with its text; a save older than the last written is
+    // dropped (the threads' saves may finish out of order once the save section is read without m_Mutex).
+    uint64_t m_SaveSeq = 0;
+    std::mutex m_FileMutex; // the file write only (no callback is called under it)
+    uint64_t m_WrittenSeq = 0;
+
+    // This scene.
+    std::atomic<bool> m_Freelancer {false}; // also read by the event hook without m_Mutex
+    bool m_Mission = false;
+    bool m_Safehouse = false;
+    bool m_PurchasedSearched = false;                 // the evergreen_setup walk for it succeeded this scene
+    std::atomic<ZEntityType**> m_Purchased {nullptr}; // "Purchased item actions" (read by the pin hook)
+
+    // 47's items by the game's item events (the world inventory scan sees none; see HeroItemLedger.h).
+    fr::HeroItemLedger m_Ledger;
+
+    // pickup_notice.
+    std::atomic<bool> m_PickupOn {false}; // also read by the pin hook without m_Mutex
+    bool m_PickupReady = false; // this mission's judge has its items (kept when both features are switched off)
+    // Neither feature was on at this mission's load, so its judge was not built: built at the first need once one is
+    // switched on mid-mission (PickupLateBuild), tried once.
+    bool m_PickupLate = false;
+    fr::PickupNoticeJudge m_Pickup;
+    std::set<fr::Guid> m_ExcludedIds; // this scene's Exclude calls (kept across a judge build)
+    // The supplier's briefcase deliveries this mission (noticed at the placing, so the take-out shows none), and the
+    // purchased items placed since the last Tick, not yet judged.
+    fr::PickupBriefcaseMarks m_PickupBriefcase;
+    std::vector<fr::Guid> m_PickupBriefcasePending;
+
+    // npc_item_labels.
+    bool m_LabelsOn = false;
+    std::optional<fr::PickupCarried> m_LabelCarried; // what 47 carried at the labels' latest walk, folded
+    // The game's names of the items NPCs carried (ResolveGameNames), for the session: the text, or empty when pro.repo
+    // has no Name_LOC (the label keeps pro.repo's name).
+    std::map<fr::Guid, std::string> m_GameNames;
+    // The items whose lookup found nothing or faulted in this mission (cleared at each judge build, so each is tried
+    // once per mission).
+    std::set<fr::Guid> m_GameNameTried;
+    bool m_GameNameWaitLogged = false;        // "no Globals::UIText yet" logged
+    bool m_GameNameUnavailableLogged = false; // "the UI text lookup is unavailable" logged (once a session)
+};

@@ -102,6 +102,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Fishing.PinsOn())
         m_Fishing.OnOutputPin(entity, pinId);
 
+    // pickup_notice: an item bought from the supplier on its way into the ICA Briefcase ("Purchased item actions").
+    if (m_Ownership.BriefcasePinsOn())
+        m_Ownership.OnOutputPin(entity, pinId, data);
+
     if (m_Prestige.PinsOn())
         m_Prestige.OnOutputPin(entity, pinId, data);
 

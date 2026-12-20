@@ -1,13 +1,13 @@
 #pragma once
 
 // The NPC item labels (npc_item_labels, npc_item_labels_range, npc_item_labels_keys, and the testing tool
-// probe_npc_item_labels_all; the pure part is core/NpcItemLabels.h, the judging is RandomLoadout::NpcLabelLines).
+// probe_npc_item_labels_all; the pure part is core/NpcItemLabels.h, the judging is ItemOwnership::NpcLabelLines).
 //
 // Game thread (Tick, every frame of play): every kNpcLabelRefreshSeconds of game time it walks the activated actors;
 // each non-crowd one within range of 47 has its live items read (ReadActorItems) and judged (a dead one too, for the
 // log), and a living one gets a label when the judge names any. Between walks, the labeled actors' positions are
 // re-read every frame. The labels go to the render thread under m_CacheMutex. The labels name the items as the game
-// does (RandomLoadout::NpcLabelLines resolves each item's pro.repo Name_LOC through the game's text lookup, UiText.h),
+// does (ItemOwnership::NpcLabelLines resolves each item's pro.repo Name_LOC through the game's text lookup, UiText.h),
 // else by pro.repo's name.
 //
 // The one write to the game: a position read with a stale (dirty) world-transform cache has the engine refresh it

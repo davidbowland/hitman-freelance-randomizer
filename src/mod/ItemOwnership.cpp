@@ -1,0 +1,1054 @@
+// Item ownership (see ItemOwnership.h). Engine reads go through guarded steps (Guard.h).
+
+#include "ItemOwnership.h"
+#include "EventText.h"
+
+#include "EngineText.h"  // FaultText
+#include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
+#include "EntityWalk.h"  // FindSetupBrickEntities
+#include "GameIds.h"     // fr::kPurchasedActionsId
+#include "Guard.h"
+#include "ItemKinds.h" // fr::IsMercesItem
+#include "JsonScan.h"  // fr::JsonStringField, fr::JsonNumberField
+#include "LogTopics.h"
+#include "ModLog.h"
+#include "PinIds.h"
+#include "Scene.h"
+#include "UiText.h"
+
+#include <Glacier/ZObject.h>
+#include <Glacier/ZPrimitives.h>
+#include <Glacier/ZString.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+namespace {
+
+constexpr std::string_view kTag = "item ownership";
+constexpr const char* kStateFileName = "freelancerrandomizer-loadout.txt";
+
+int64_t UnixNow() {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+using PairArray = TArray<SDynamicObjectKeyValuePair>;
+
+struct EventNameOut {
+    char name[64];
+};
+
+// The event's "Name" string (top-level key), without serializing the event.
+__declspec(noinline) void EventNameOf(const ZDynamicObject* p_Event, EventNameOut* p_Out) {
+    p_Out->name[0] = '\0';
+    const PairArray* s_Pairs = p_Event->As<PairArray>();
+
+    if (!s_Pairs)
+        return;
+
+    for (size_t i = 0; i < s_Pairs->size(); ++i) {
+        const SDynamicObjectKeyValuePair& s_Pair = (*s_Pairs)[i];
+
+        if (s_Pair.sKey.ToStringView() != "Name")
+            continue;
+
+        if (const ZString* s_Text = s_Pair.value.As<ZString>()) {
+            const std::string_view s_View = s_Text->ToStringView();
+            const size_t s_Count = std::min(s_View.size(), sizeof(p_Out->name) - 1);
+            std::memcpy(p_Out->name, s_View.data(), s_Count);
+            p_Out->name[s_Count] = '\0';
+        }
+
+        return;
+    }
+}
+
+__declspec(noinline) DWORD SafeEventName(const ZDynamicObject* p_Event, EventNameOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        EventNameOf(p_Event, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+} // namespace
+
+// --- the state -------------------------------------------------------------------------
+
+void ItemOwnership::ReadState(const std::function<void(const fr::LoadoutState& p_Live,
+                                                       const std::optional<fr::LoadoutState>& p_Departure)>& f) const {
+    std::lock_guard s_Lock(m_Mutex);
+    f(m_Live, m_Departure);
+}
+
+std::optional<int32_t> ItemOwnership::LiveInt(std::string_view p_Key) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Live.Int(p_Key);
+}
+
+std::optional<int32_t> ItemOwnership::LiveOptinObjective() const {
+    return LiveInt("OptinPayoutObjective");
+}
+
+std::optional<std::vector<fr::Guid>> ItemOwnership::OwnedItemIds() const {
+    std::lock_guard s_Lock(m_Mutex);
+    std::optional<std::vector<fr::Guid>> s_Out;
+
+    // The gear wall, the Freelancer tools you keep (one of each; a packed tool moves to InventoryItems), the packed
+    // items and the awarded items (collection and reward items, usually also on the wall: read anyway so an awarded
+    // item is never offered by a crate).
+    for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems", "AwardedItems"}) {
+        if (const std::vector<fr::Guid>* s_List = m_Live.List(s_Key)) {
+            if (!s_Out)
+                s_Out.emplace();
+
+            s_Out->insert(s_Out->end(), s_List->begin(), s_List->end());
+        }
+    }
+
+    return s_Out;
+}
+
+bool ItemOwnership::DepartureFrozenThisLoad() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_FrozenThisLoad;
+}
+
+std::filesystem::path ItemOwnership::StatePath() const {
+    const std::filesystem::path s_Directory = ModDirectory();
+    return s_Directory.empty() ? s_Directory : s_Directory / kStateFileName;
+}
+
+void ItemOwnership::SetStateSections(std::function<std::string()> p_Save,
+                                     std::function<void(std::string_view)> p_Load) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_SaveSection = std::move(p_Save);
+    m_LoadSection = std::move(p_Load);
+}
+
+void ItemOwnership::LoadState() noexcept {
+    Contained(kTag, "reading the state file", [&] {
+        const std::filesystem::path s_Path = StatePath();
+        std::error_code s_Error;
+
+        if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error)) {
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout: no state file {} yet (written at the first CpdSet of a Freelancer scene)",
+                  s_Path.empty() ? std::string(kStateFileName) : s_Path.string());
+            return;
+        }
+
+        std::ifstream s_In(s_Path, std::ios::binary);
+        std::stringstream s_Buffer;
+        s_Buffer << s_In.rdbuf();
+        const std::string s_Text = s_Buffer.str();
+        std::function<void(std::string_view)> s_LoadSection;
+
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (const auto s_Live = fr::ParseLoadoutState(s_Text, "live"))
+                m_Live = *s_Live;
+
+            m_Departure = fr::ParseLoadoutState(s_Text, "departure");
+            m_SafehouseCpdSinceFreeze = s_Text.find("meta.safehouse_cpd_since_freeze=1") != std::string::npos;
+            s_LoadSection = m_LoadSection;
+        }
+
+        // The other sections' lines (the random loadout's wall loans), without m_Mutex.
+        if (s_LoadSection)
+            s_LoadSection(s_Text);
+
+        std::lock_guard s_Lock(m_Mutex);
+        const auto s_Count = [](const fr::LoadoutState& p_State, std::string_view p_Key) {
+            const auto* s_List = p_State.List(p_Key);
+            return s_List ? fmt::format("{}", s_List->size()) : std::string("-");
+        };
+
+        LogTo(fr::LogTopic::Loadout,
+              "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
+              "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}",
+              s_Path.string(), m_Live.updatedUnix, s_Count(m_Live, "InventoryItems"),
+              s_Count(m_Live, "PersistentItems"), s_Count(m_Live, "TransientItems"),
+              m_Live.slotsTotal ? fmt::format("{}", *m_Live.slotsTotal) : "-",
+              m_Departure ? fmt::format("(updated {})", m_Departure->updatedUnix) : std::string("none"),
+              m_SafehouseCpdSinceFreeze);
+    });
+}
+
+std::string ItemOwnership::OwnText() const {
+    std::string s_Text = std::string(fr::LoadoutStateHeader()) + "\n";
+    s_Text += fr::FormatLoadoutState(m_Live, "live");
+
+    if (m_Departure)
+        s_Text += fr::FormatLoadoutState(*m_Departure, "departure");
+
+    s_Text += fmt::format("meta.safehouse_cpd_since_freeze={}\n", m_SafehouseCpdSinceFreeze ? 1 : 0);
+    return s_Text;
+}
+
+void ItemOwnership::SaveState(const char* p_Why) {
+    const std::filesystem::path s_Path = StatePath();
+
+    if (s_Path.empty()) {
+        Log("loadout: state not saved ({}): the mods folder is unknown", p_Why);
+        return;
+    }
+
+    std::string s_Text;
+    uint64_t s_Seq = 0;
+    std::function<std::string()> s_SaveSection;
+
+    {
+        std::lock_guard s_Lock(m_Mutex);
+        s_Text = OwnText();
+        s_Seq = ++m_SaveSeq;
+        s_SaveSection = m_SaveSection;
+    }
+
+    // The other sections' lines (the random loadout's wall loans), without m_Mutex.
+    if (s_SaveSection)
+        s_Text += s_SaveSection();
+
+    std::lock_guard s_FileLock(m_FileMutex);
+
+    if (s_Seq < m_WrittenSeq)
+        return; // a later save was written already
+
+    m_WrittenSeq = s_Seq;
+    std::filesystem::path s_Temp = s_Path;
+    s_Temp += ".tmp";
+    bool s_Written = false;
+    {
+        std::ofstream s_Out(s_Temp, std::ios::binary | std::ios::trunc);
+
+        if (s_Out) {
+            s_Out.write(s_Text.data(), static_cast<std::streamsize>(s_Text.size()));
+            s_Out.close();
+            s_Written = static_cast<bool>(s_Out);
+        }
+    }
+
+    std::error_code s_Error;
+
+    if (s_Written)
+        std::filesystem::rename(s_Temp, s_Path, s_Error);
+
+    if (!s_Written || s_Error) {
+        std::filesystem::remove(s_Temp, s_Error);
+        Log("loadout: could not write {} ({})", s_Path.string(), p_Why);
+    }
+}
+
+// --- the item ledger -------------------------------------------------------------------
+
+size_t ItemOwnership::LedgerOwn(const fr::Guid& p_Id) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Own(p_Id);
+}
+
+size_t ItemOwnership::LedgerGiven(const fr::Guid& p_Id) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Given(p_Id);
+}
+
+size_t ItemOwnership::LedgerGivenPending(const fr::Guid& p_Id) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.GivenPending(p_Id);
+}
+
+std::vector<fr::Guid> ItemOwnership::LedgerCarried() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Carried();
+}
+
+fr::LockpickCarry ItemOwnership::LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Carry(p_IsKind);
+}
+
+void ItemOwnership::LedgerExpect(const fr::Guid& p_Id, bool p_Given) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_Ledger.Expect(p_Id, p_Given);
+}
+
+void ItemOwnership::LedgerRetract(const fr::Guid& p_Id, bool p_Given) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_Ledger.Retract(p_Id, p_Given);
+}
+
+void ItemOwnership::SetLedgerHook(LedgerHook p_Hook) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_LedgerHook = std::move(p_Hook);
+}
+
+// ItemPickedUp, ItemRemovedFromInventory, ItemDropped, ItemThrown in a mission (m_Mutex not held): the item ledger.
+void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+
+    if (!s_Id)
+        return;
+
+    const double s_At = fr::JsonNumberField(p_Json, "Timestamp").value_or(0.0);
+    LedgerHook s_Hook;
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_LedgerHook) {
+            m_Ledger.Event(p_Event, *s_Id, s_At);
+            return;
+        }
+
+        s_Hook = m_LedgerHook;
+    }
+
+    bool s_Applied = false;
+    const std::function<void()> s_Apply = [&] {
+        if (s_Applied)
+            return;
+
+        s_Applied = true;
+        std::lock_guard s_Lock(m_Mutex);
+        m_Ledger.Event(p_Event, *s_Id, s_At);
+    };
+
+    // The hook (the random loadout's log lines) reads the carries before and after the event around s_Apply. Should it
+    // fail before applying it, the ledger still takes the event.
+    try {
+        s_Hook(p_Event, p_EventIndex, *s_Id, s_At, p_Json, s_Apply);
+    }
+    catch (...) {
+        s_Apply();
+        throw;
+    }
+
+    s_Apply();
+}
+
+// --- the scene -------------------------------------------------------------------------
+
+void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept {
+    Contained(kTag, "scene load", [&] {
+        bool s_Save = false;
+        {
+            std::lock_guard s_Lock(m_Mutex);
+            m_Freelancer.store(fr::IsFreelancerScene(p_Type), std::memory_order_relaxed);
+            m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
+            m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
+            m_FrozenThisLoad = false;
+            m_PurchasedSearched = false;
+            m_Purchased.store(nullptr, std::memory_order_release);
+            m_Ledger.Clear();
+            m_PickupReady = false;
+            m_PickupLate = false;
+            m_PickupBriefcase.NewMission();
+            m_PickupBriefcasePending.clear();
+            m_ExcludedIds.clear();
+
+            if (!m_Mission)
+                return;
+
+            // The departure snapshot: frozen from the live state when the safehouse
+            // sent a CpdSet since the last freeze (or there is none yet); a restart
+            // keeps it, so it plans the same loadout.
+            if (m_SafehouseCpdSinceFreeze || !m_Departure) {
+                m_Departure = m_Live;
+                m_SafehouseCpdSinceFreeze = false;
+                m_FrozenThisLoad = true;
+                s_Save = true;
+            }
+        }
+
+        if (s_Save)
+            SaveState("departure frozen");
+
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (m_FrozenThisLoad)
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_When,
+                  m_Live.updatedUnix ? UnixNow() - m_Live.updatedUnix : -1);
+        else
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout: {}: no safehouse CpdSet since the last freeze; the departure snapshot is kept (a restart "
+                  "plans the same loadout)",
+                  p_When);
+
+        // The item ledger: the packed items reach 47 at the start (their ItemPickedUp is not counted again).
+        if (m_Departure) {
+            if (const auto* s_Packed = m_Departure->List("InventoryItems")) {
+                for (const fr::Guid& s_Id : *s_Packed)
+                    m_Ledger.Expect(s_Id);
+            }
+        }
+    });
+}
+
+void ItemOwnership::BuildPickupJudge(const char* p_When) noexcept {
+    Contained(kTag, "pickup judge", [&] {
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_Mission)
+                return;
+
+            if (!m_PickupOn.load(std::memory_order_relaxed) && !m_LabelsOn) {
+                m_PickupLate = true; // built if either is switched on mid-mission
+                return;
+            }
+        }
+
+        BuildJudge(p_When);
+    });
+}
+
+void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+    Contained(kTag, "loading stage", [&] {
+        if (!p_Context)
+            return;
+
+        // At the stages where the random loadout walks for its own entities.
+        if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated &&
+            p_Stage != ESceneLoadingStage::eLoading_SceneStarted &&
+            p_Stage != ESceneLoadingStage::eLoading_SceneActivated &&
+            p_Stage != ESceneLoadingStage::eLoading_ScenePlaying)
+            return;
+
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_Mission || m_PurchasedSearched)
+                return;
+        }
+
+        const uint64_t s_Ids[] = {fr::kPurchasedActionsId};
+        std::vector<ZEntityType**> s_Found;
+
+        if (!FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found).empty())
+            return; // tried again at the next stage
+
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_Mission)
+            return;
+
+        m_PurchasedSearched = true;
+        m_Purchased.store(s_Found.empty() ? nullptr : s_Found[0], std::memory_order_release);
+    });
+}
+
+void ItemOwnership::OnSceneClear() noexcept {
+    Contained(kTag, "scene clear", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        // The judge is the last mission's until the next load resets it: no labels from it in between.
+        m_PickupReady = false;
+        m_PickupLate = false;
+        m_PickupBriefcase.NewMission();
+        m_PickupBriefcasePending.clear();
+        m_PurchasedSearched = false;
+        m_Purchased.store(nullptr, std::memory_order_release);
+    });
+}
+
+void ItemOwnership::Tick() noexcept {
+    Contained(kTag, "frame update", [&] {
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_Mission)
+                return;
+        }
+
+        PickupBriefcaseTick();
+    });
+}
+
+// --- events --------------------------------------------------------------------------------
+
+void ItemOwnership::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+    Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
+}
+
+void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
+    if (!m_Freelancer.load(std::memory_order_relaxed))
+        return;
+
+    EventNameOut s_Name {};
+
+    if (SafeEventName(&p_Event.Event(), &s_Name))
+        return;
+
+    const std::string_view s_EventName = s_Name.name;
+    const bool s_Cpd = s_EventName == "CpdSet";
+    const bool s_Total = s_EventName == "GearSlotsTotal";
+    const bool s_Used = s_EventName == "GearSlotsUsed";
+    const bool s_Picked = s_EventName == "ItemPickedUp";
+    const std::optional<fr::HeroItemEvent> s_ItemEvent = fr::ParseHeroItemEvent(s_EventName);
+
+    if (!s_Cpd && !s_Total && !s_Used && !s_ItemEvent)
+        return;
+
+    const std::string s_Json(p_Event.JsonOrEmpty());
+
+    if (s_ItemEvent) {
+        bool s_Mission = false;
+        {
+            std::lock_guard s_Lock(m_Mutex);
+            s_Mission = m_Mission;
+        }
+
+        if (!s_Mission)
+            return;
+
+        LedgerEvent(*s_ItemEvent, p_EventIndex, s_Json);
+
+        if (!s_Picked)
+            return;
+
+        bool s_PickupOn = false;
+        bool s_LabelsOn = false;
+        {
+            std::lock_guard s_Lock(m_Mutex);
+            s_PickupOn = m_PickupOn.load(std::memory_order_relaxed);
+            s_LabelsOn = m_LabelsOn;
+        }
+
+        if (s_PickupOn || s_LabelsOn)
+            PickupLateBuild();
+
+        JudgePickup(p_EventIndex, s_Json);
+        NpcLabelKeyPickup(p_EventIndex, s_Json);
+        return;
+    }
+
+    bool s_Save = false;
+    const char* s_Why = "CpdSet";
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (s_Total || s_Used) {
+            if (!m_Safehouse)
+                return;
+
+            const auto s_Value = fr::GearSlotsValue(s_Json);
+            std::optional<int32_t>& s_Slot = s_Total ? m_Live.slotsTotal : m_Live.slotsUsed;
+
+            if (s_Value && s_Slot != s_Value) {
+                LogTo(fr::LogTopic::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Value,
+                      s_Slot ? fmt::format("{}", *s_Slot) : "not seen");
+                s_Slot = s_Value;
+                m_Live.updatedUnix = UnixNow();
+                m_SafehouseCpdSinceFreeze = true;
+                s_Save = true;
+                s_Why = s_Total ? "GearSlotsTotal" : "GearSlotsUsed";
+            }
+        }
+        else {
+            // CpdSet.
+            const fr::CpdMerge s_Merge = fr::MergeCpdSet(m_Live, s_Json);
+
+            if (s_Merge.lists.empty() && s_Merge.ints.empty())
+                return;
+
+            m_Live.updatedUnix = UnixNow();
+
+            if (m_Safehouse)
+                m_SafehouseCpdSinceFreeze = true;
+
+            std::string s_Lists;
+            for (const std::string& s_List : s_Merge.lists)
+                s_Lists += (s_Lists.empty() ? "" : ", ") + s_List;
+            std::string s_Ints;
+            for (const std::string& s_Int : s_Merge.ints)
+                s_Ints += (s_Ints.empty() ? "" : ", ") + s_Int;
+
+            LogTo(fr::LogTopic::Loadout, "loadout cpd #{} ({}): merged lists [{}], values [{}]{}", p_EventIndex,
+                  m_Safehouse ? "safehouse" : "mission", s_Lists, s_Ints,
+                  s_Merge.badIds ? fmt::format(", {} list entries not GUIDs", s_Merge.badIds) : std::string());
+
+            // The departure's lists in full (ids; names are logged at the mission load).
+            if (m_Safehouse) {
+                for (const char* s_Key : {"InventoryItems", "TransientItems"}) {
+                    const auto* s_Ids = m_Live.List(s_Key);
+                    if (!s_Ids ||
+                        std::none_of(s_Merge.lists.begin(), s_Merge.lists.end(), [&](const std::string& p_Entry) {
+                            return p_Entry.starts_with(std::string(s_Key) + " ");
+                        }))
+                        continue;
+
+                    std::string s_Text;
+                    for (const fr::Guid& s_Id : *s_Ids)
+                        s_Text += (s_Text.empty() ? "" : ",") + fr::FormatGuid(s_Id);
+                    LogTo(fr::LogTopic::Loadout, "loadout cpd #{}: {} = [{}]", p_EventIndex, s_Key, s_Text);
+                }
+            }
+
+            s_Save = true;
+        }
+    }
+
+    if (s_Save)
+        SaveState(s_Why);
+}
+
+// --- pickup_notice -----------------------------------------------------------------------
+
+// Switching a feature off keeps the mission's judge (the other feature, or this one switched back on, uses it; the
+// random loadout's picks keep being excluded from it either way). Switched on in a mission whose load built none (both
+// were off then), the judge is built at the first need on the game thread (PickupLateBuild).
+void ItemOwnership::ConfigurePickupNotice(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_PickupOn.store(p_On, std::memory_order_relaxed);
+}
+
+void ItemOwnership::ConfigureNpcLabels(bool p_On) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_LabelsOn = p_On;
+}
+
+void ItemOwnership::SetPickupSink(PickupSink p_Sink) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_PickupSink = std::move(p_Sink);
+}
+
+void ItemOwnership::SetNpcKeySightings(KeySightings p_Sightings) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_KeySightings = std::move(p_Sightings);
+}
+
+void ItemOwnership::SetExcluded(Excluded p_Excluded) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_Excluded = std::move(p_Excluded);
+}
+
+void ItemOwnership::Exclude(const fr::Guid& p_Id) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_ExcludedIds.insert(p_Id);
+    m_Pickup.Exclude(p_Id);
+}
+
+void ItemOwnership::SetOwnEntity(OwnEntity p_Own) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_OwnEntity = std::move(p_Own);
+}
+
+void ItemOwnership::PickupLateBuild() {
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_PickupLate || !m_Mission || m_PickupReady || !(m_PickupOn.load(std::memory_order_relaxed) || m_LabelsOn))
+            return;
+
+        m_PickupLate = false; // once: a failed build is logged and not retried this mission
+    }
+
+    BuildJudge("switched on mid-mission");
+}
+
+// The pro.repo items for the judge; false, with p_Why, when there are none.
+bool ItemOwnership::GrantScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
+    std::string s_Why;
+
+    if (!m_Repo.Ready(s_Why)) {
+        p_Why = "pro.repo: " + s_Why;
+        return false;
+    }
+
+    size_t s_Overflow = 0;
+    size_t s_Scanned = 0;
+
+    if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(p_Entries, &s_Overflow, &s_Scanned)) {
+        p_Why = fmt::format("the pro.repo item scan faulted ({})", FaultText(s_Code));
+        return false;
+    }
+
+    return true;
+}
+
+// A mission's scene load, after the random loadout's: pro.repo's items and the CPD's owned lists (the departure's and
+// the live state's, so an item used up or lent since still counts), and the mod's own items so far (SetExcluded: the
+// packed items, the grants' items, the wall loans; the random loadout's picks are added as they are made).
+void ItemOwnership::BuildJudge(const char* p_When) {
+    std::vector<RepoLoadoutEntry> s_Entries;
+    std::string s_Why;
+    const bool s_Scanned = GrantScan(s_Entries, s_Why);
+    Excluded s_ExcludedSource;
+    {
+        std::lock_guard s_Lock(m_Mutex);
+        s_ExcludedSource = m_Excluded;
+    }
+
+    // The mod's own items (the random loadout's), without m_Mutex.
+    std::set<fr::Guid> s_Excluded;
+    if (s_Scanned && s_ExcludedSource)
+        s_ExcludedSource(s_Excluded);
+
+    std::lock_guard s_Lock(m_Mutex);
+    m_LabelCarried.reset();
+    m_GameNameTried.clear(); // the game names not found or faulted: one more try in this mission
+
+    if (!s_Scanned) {
+        LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; {}", p_When, s_Why,
+              fr::PickupJudgeLostText(m_PickupOn.load(std::memory_order_relaxed), m_LabelsOn));
+        return;
+    }
+
+    std::vector<std::pair<fr::Guid, fr::PickupItemFacts>> s_Items;
+    s_Items.reserve(s_Entries.size());
+    size_t s_Keepable = 0;
+
+    for (const RepoLoadoutEntry& s_Entry : s_Entries) {
+        fr::PickupItemFacts s_Facts;
+        s_Facts.name = s_Entry.title;
+        s_Facts.nameLoc = s_Entry.nameLoc;
+        s_Facts.rarity = s_Entry.hasRarity && s_Entry.rarity > 0.0 ? static_cast<int32_t>(s_Entry.rarity) : 0;
+        s_Facts.merces = fr::IsMercesItem(s_Entry.title, s_Entry.icon) || fr::IsMercesItem(s_Entry.commonName, {});
+        s_Facts.key = fr::PickupItemIsKey(s_Entry.icon, s_Entry.itemType, s_Facts.merces);
+        s_Facts.weapon = fr::PickupItemIsWeapon(s_Entry.icon);
+        s_Keepable += fr::PickupItemKeepable(s_Facts) ? 1 : 0;
+        s_Items.emplace_back(s_Entry.guid, std::move(s_Facts));
+    }
+
+    std::vector<fr::Guid> s_Owned;
+
+    const fr::LoadoutState* s_Departure = m_Departure ? &*m_Departure : nullptr;
+
+    for (const fr::LoadoutState* s_State : {static_cast<const fr::LoadoutState*>(&m_Live), s_Departure}) {
+        if (!s_State)
+            continue;
+
+        for (const char* s_Key : {"PersistentItems", "TransientItems", "InventoryItems", "AwardedItems"}) {
+            if (const std::vector<fr::Guid>* s_List = s_State->List(s_Key))
+                s_Owned.insert(s_Owned.end(), s_List->begin(), s_List->end());
+        }
+    }
+
+    m_Pickup.Reset(std::move(s_Items), s_Owned);
+    // Ids pushed by Exclude while the excluded source was read are kept too.
+    s_Excluded.insert(m_ExcludedIds.begin(), m_ExcludedIds.end());
+    size_t s_ExcludedCount = 0;
+
+    for (const fr::Guid& s_Id : s_Excluded) {
+        if (!s_Id.IsEmpty()) {
+            m_Pickup.Exclude(s_Id);
+            ++s_ExcludedCount;
+        }
+    }
+
+    m_PickupReady = true;
+    LogTo(fr::LogTopic::Loadout,
+          "pickup notice: {}: {} pro.repo items ({} could be kept), {} owned ids listed, {} of the mod's own items "
+          "excluded so far",
+          p_When, s_Entries.size(), s_Keepable, s_Owned.size(), s_ExcludedCount);
+}
+
+// One ItemPickedUp in a mission (m_Mutex not held): a notice for an item the player could keep but does not own.
+void ItemOwnership::JudgePickup(uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+
+    if (!s_Id)
+        return;
+
+    PickupSink s_Sink;
+    fr::PickupJudgment s_Out;
+    std::string s_What;
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_Mission || !m_PickupOn.load(std::memory_order_relaxed) || !m_PickupReady)
+            return;
+
+        const auto s_NameField = fr::JsonStringField(p_Json, "ItemName");
+        const std::string s_Name = s_NameField ? std::string(*s_NameField) : std::string();
+        s_Out = m_Pickup.Judge(*s_Id, s_Name);
+        s_What = fmt::format("ItemPickedUp #{} {} \"{}\"", p_EventIndex, *s_IdText, s_Name);
+
+        // A purchased item placed this frame that reached 47 itself: this pickup is its notice, not the placing's.
+        const auto s_Queued = std::find(m_PickupBriefcasePending.begin(), m_PickupBriefcasePending.end(), *s_Id);
+        if (s_Queued != m_PickupBriefcasePending.end())
+            m_PickupBriefcasePending.erase(s_Queued);
+
+        if (s_Out.verdict != fr::PickupVerdict::Notice) {
+            LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What,
+                  fr::PickupVerdictName(s_Out.verdict));
+            return;
+        }
+
+        if (m_PickupBriefcase.TakeOut(*s_Id)) {
+            LogTo(fr::LogTopic::Loadout,
+                  "pickup notice: {}: not yet owned, but noticed when the supplier put it into the briefcase; 47 took "
+                  "it out: no second notice",
+                  s_What);
+            return;
+        }
+
+        s_Sink = m_PickupSink;
+    }
+
+    if (s_Sink)
+        s_Sink(*s_Id, std::move(s_Out.notice), std::move(s_What));
+}
+
+// The supplier briefcase pin (m_Mutex held): each item entity once (and one item id once per Tick: the pin's entity ref
+// may differ from the item's own pointer).
+void ItemOwnership::PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity) {
+    if (!m_PickupBriefcase.NewDelivery(reinterpret_cast<uintptr_t>(p_Entity)))
+        return;
+
+    if (std::find(m_PickupBriefcasePending.begin(), m_PickupBriefcasePending.end(), p_Id) !=
+        m_PickupBriefcasePending.end())
+        return;
+
+    m_PickupBriefcasePending.push_back(p_Id);
+}
+
+// Game thread, each Tick (m_Mutex not held): the purchased items placed since the last, judged as pickups under the
+// game's names.
+void ItemOwnership::PickupBriefcaseTick() {
+    std::vector<fr::Guid> s_Pending;
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (m_PickupBriefcasePending.empty())
+            return;
+
+        s_Pending.swap(m_PickupBriefcasePending);
+
+        if (!m_PickupOn.load(std::memory_order_relaxed))
+            return; // switched off since
+    }
+
+    PickupLateBuild();
+
+    for (const fr::Guid& s_Id : s_Pending) {
+        PickupSink s_Sink;
+        fr::PickupJudgment s_Out;
+        std::string s_What;
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_PickupReady) {
+                LogTo(fr::LogTopic::Loadout,
+                      "pickup notice: supplier briefcase {}: placed into the briefcase, but this mission has no judge; "
+                      "no notice",
+                      fr::FormatGuid(s_Id));
+                continue;
+            }
+
+            ResolveGameNames(std::span<const fr::Guid>(&s_Id, 1));
+            std::string s_Name; // the game's name when known, else pro.repo's
+            if (const fr::PickupItemFacts* s_Facts = m_Pickup.Facts(s_Id))
+                s_Name = s_Facts->display.empty() ? s_Facts->name : s_Facts->display;
+
+            s_Out = m_Pickup.Judge(s_Id, s_Name);
+            s_What = fmt::format("supplier briefcase {} \"{}\" (\"Purchased item actions\".Item)", fr::FormatGuid(s_Id),
+                                 s_Name);
+
+            if (s_Out.verdict != fr::PickupVerdict::Notice) {
+                LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What,
+                      fr::PickupVerdictName(s_Out.verdict));
+                continue;
+            }
+
+            m_PickupBriefcase.Mark(s_Id);
+            LogTo(fr::LogTopic::Loadout,
+                  "pickup notice: {}: not yet owned; posted now ({} briefcase item(s) noticed and not yet taken out; "
+                  "the take-out shows no second notice)",
+                  s_What, m_PickupBriefcase.Marked());
+            s_Sink = m_PickupSink;
+        }
+
+        if (s_Sink)
+            s_Sink(s_Id, std::move(s_Out.notice), std::move(s_What));
+    }
+}
+
+void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+    if (p_PinId != fr::kPinItem || !p_Entity.m_pObj || p_Entity.m_pObj != m_Purchased.load(std::memory_order_relaxed))
+        return;
+
+    Contained(kTag, "supplier briefcase pin", [&] {
+        EntityPayloadOut s_Payload {};
+
+        if (SafeEntityPayload(&p_Data, &s_Payload) || !s_Payload.entity)
+            return;
+
+        OwnEntity s_Own;
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_Mission || !m_PickupOn.load(std::memory_order_relaxed))
+                return;
+
+            s_Own = m_OwnEntity;
+        }
+
+        // The mod's own briefcase or pocket item (the random loadout's job), without m_Mutex.
+        if (s_Own && s_Own(s_Payload.entity))
+            return;
+
+        ItemOut s_Info {};
+
+        if (SafeItem(s_Payload.entity, &s_Info) || !s_Info.hasId)
+            return;
+
+        fr::Guid s_Id;
+        std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (m_Mission && m_PickupOn.load(std::memory_order_relaxed))
+            PickupBriefcasePin(s_Id, s_Payload.entity);
+    });
+}
+
+// --- npc_item_labels ---------------------------------------------------------------------------
+
+std::optional<fr::NpcLabelReply> ItemOwnership::NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys,
+                                                              bool p_All, bool p_NewWalk) {
+    PickupLateBuild();
+    std::lock_guard s_Lock(m_Mutex);
+
+    if (!m_Mission || !m_PickupReady)
+        return std::nullopt;
+
+    // Once per walk: the ledger's ids, folded by name, for all of the walk's actors.
+    if (p_NewWalk || !m_LabelCarried)
+        m_LabelCarried = m_Pickup.CarriedSet(m_Ledger.Carried());
+
+    ResolveGameNames(p_Items);
+
+    fr::NpcLabelReply s_Reply;
+    s_Reply.label = fr::JudgeNpcItemsCarrying(m_Pickup, p_Items, *m_LabelCarried, p_Keys, p_All);
+    s_Reply.repoItems = m_Pickup.ItemCount();
+    s_Reply.ownedIds = m_Pickup.OwnedIdCount();
+    s_Reply.carried = m_LabelCarried->ids.size();
+    return s_Reply;
+}
+
+// The game's name of each item (m_Mutex held, game thread): its Name_LOC looked up through the game's text lookup,
+// given to the judge for the labels. A found name, or no Name_LOC, is kept for the session; a lookup that found
+// nothing or faulted is tried again once in the next mission (m_GameNameTried, cleared by BuildJudge). Each attempt is
+// logged.
+void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
+    for (const fr::Guid& s_Id : p_Items) {
+        const fr::PickupItemFacts* s_Facts = m_Pickup.Facts(s_Id);
+
+        if (!s_Facts || !s_Facts->display.empty())
+            continue;
+
+        auto s_It = m_GameNames.find(s_Id);
+
+        if (s_It == m_GameNames.end()) {
+            if (m_GameNameTried.contains(s_Id))
+                continue; // not found or faulted this mission: pro.repo's name until the next
+
+            if (s_Facts->nameLoc.empty()) {
+                s_It = m_GameNames.emplace(s_Id, std::string()).first;
+                LogTo(fr::LogTopic::Loadout,
+                      "npc labels: game name of {} \"{}\": pro.repo has no Name_LOC; the label uses pro.repo's name",
+                      fr::FormatGuid(s_Id), s_Facts->name);
+            }
+            else {
+                const UiTextResult s_Text = LookUpUiText(s_Facts->nameLoc);
+
+                if (s_Text.outcome == UiTextOutcome::NoInstance) {
+                    if (!m_GameNameWaitLogged) {
+                        m_GameNameWaitLogged = true;
+                        LogTo(fr::LogTopic::Loadout,
+                              "npc labels: game names: no Globals::UIText yet; pro.repo's names until there is one");
+                    }
+
+                    continue; // again at the next walk
+                }
+
+                if (s_Text.outcome == UiTextOutcome::Unavailable) {
+                    m_GameNameTried.insert(s_Id);
+
+                    if (!m_GameNameUnavailableLogged) {
+                        m_GameNameUnavailableLogged = true;
+                        LogTo(fr::LogTopic::Loadout,
+                              "npc labels: game names: the UI text lookup is unavailable (its hook's original "
+                              "function is null, or an earlier lookup faulted); the labels use pro.repo's names");
+                    }
+
+                    continue; // tried again next mission
+                }
+
+                if (s_Text.outcome != UiTextOutcome::Found) {
+                    m_GameNameTried.insert(s_Id);
+                    LogTo(fr::LogTopic::Loadout,
+                          "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X} upper-case, then "
+                          "as-is) {}; the label uses pro.repo's name (tried again next mission)",
+                          fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
+                          UiTextOutcomeText(s_Text));
+                    continue;
+                }
+
+                s_It = m_GameNames.emplace(s_Id, s_Text.text).first;
+                LogTo(fr::LogTopic::Loadout,
+                      "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X}, {} key) -> \"{}\"",
+                      fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
+                      s_Text.upper ? "upper-case" : "as-is", s_Text.text);
+            }
+        }
+
+        if (!s_It->second.empty())
+            m_Pickup.SetDisplay(s_Id, s_It->second);
+    }
+}
+
+std::string ItemOwnership::NpcItemName(const fr::Guid& p_Id) {
+    std::lock_guard s_Lock(m_Mutex);
+    const fr::PickupItemFacts* s_Facts = m_PickupReady ? m_Pickup.Facts(p_Id) : nullptr;
+    return s_Facts ? s_Facts->name : std::string();
+}
+
+// ItemPickedUp of a key while the labels are on (m_Mutex not held): which NPCs the labels saw carrying it (for keys
+// the level holds outside the NPCs' inventories).
+void ItemOwnership::NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& p_Json) {
+    const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
+    const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
+
+    if (!s_Id)
+        return;
+
+    KeySightings s_Sightings;
+    std::string s_RepoName;
+    std::string s_LabelName;
+    {
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_Mission || !m_LabelsOn || !m_PickupReady)
+            return;
+
+        const fr::PickupItemFacts* s_Facts = m_Pickup.Facts(*s_Id);
+
+        if (!s_Facts || !s_Facts->key)
+            return;
+
+        s_RepoName = s_Facts->name;
+        s_LabelName = s_Facts->display.empty() ? s_Facts->name : s_Facts->display;
+        s_Sightings = m_KeySightings;
+    }
+
+    const auto s_Name = fr::JsonStringField(p_Json, "ItemName");
+    // The labels' sightings, without m_Mutex.
+    const std::string s_Seen = s_Sightings ? s_Sightings(*s_Id) : std::string();
+    LogTo(fr::LogTopic::Loadout,
+          "npc labels: 47 picked up key {} \"{}\" (ItemPickedUp #{}, pro.repo \"{}\", label name \"{}\"); NPCs seen "
+          "carrying it this mission: {}",
+          fr::FormatGuid(*s_Id), s_Name ? *s_Name : "", p_EventIndex, s_RepoName, s_LabelName,
+          s_Seen.empty() ? "none" : s_Seen);
+}

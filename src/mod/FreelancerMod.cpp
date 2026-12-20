@@ -510,21 +510,21 @@ void FreelancerMod::Init() {
         Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
             this, &FreelancerMod::ZCharacterSubcontrollerInventory_CreateItem);
 
-        m_Loadout.LoadState();
+        m_Ownership.LoadState();
         // The packs this player is entitled to (crates offer none he is not; the hand-out keeps such ids out).
         Entitlements().Load();
         // The plan's client requirements go highest payout first: what the payout table shows at scene start.
         m_Loadout.SetClientReqPayouts([this] { return m_Merces.ClientReqPayouts(); });
         // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
-        m_Loadout.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
+        m_Ownership.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
             m_PickupNotice.Post(p_Id, std::move(p_Lines), std::move(p_What));
         });
         // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
-        m_Loadout.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
+        m_Ownership.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
         // Blend starts: the blend hold keeps the briefcase item back while the blend start's entry is under way.
         m_Loadout.SetBlendEntry([this] { return m_BlendStart.EntryInProgress(); });
         // The Arrange Meeting fix acts while the live prestige objective is 135.
-        m_Meeting.SetObjectiveSource([this] { return m_Loadout.LiveOptinObjective(); });
+        m_Meeting.SetObjectiveSource([this] { return m_Ownership.LiveOptinObjective(); });
         // The effective-value check's lines say what this mission wrote to each parameter.
         m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
         // The crate spot lines (probe_roles) name the load's map variant.
@@ -702,7 +702,7 @@ void FreelancerMod::LoadConfig() {
     m_RandomizerConfig.crateItems.evenBoxes = LoadBool("crate_even_boxes", fr::CrateItemsConfig {}.evenBoxes);
     m_RandomizerConfig.crateItems.levelItems = LoadBool("crate_level_items", fr::CrateItemsConfig {}.levelItems);
     m_CrateGuns.Configure(m_RandomizerConfig.crateItems, m_RandomizerConfig.crateGuns,
-                          [this] { return m_Loadout.OwnedItemIds(); });
+                          [this] { return m_Ownership.OwnedItemIds(); });
     Log("config: crate_items {} (unloaded {}, even boxes {}, level items {}), crate_guns {}",
         m_RandomizerConfig.crateItems.on, m_RandomizerConfig.crateItems.unloaded,
         m_RandomizerConfig.crateItems.evenBoxes, m_RandomizerConfig.crateItems.levelItems,
@@ -1163,7 +1163,7 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
-    m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
+    m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
     m_Config.npcItemLabels = LoadBool("npc_item_labels", true);
     m_Config.npcItemLabelsKeys = LoadBool("npc_item_labels_keys", false);
@@ -1178,7 +1178,7 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
     // labels even with npc_item_labels off.
     m_Config.probeNpcItemLabelsAll = LoadBool("probe_npc_item_labels_all", false);
     const bool s_LabelsOn = m_Config.npcItemLabels || m_Config.probeNpcItemLabelsAll;
-    m_Loadout.ConfigureNpcLabels(s_LabelsOn);
+    m_Ownership.ConfigureNpcLabels(s_LabelsOn);
     m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
                           m_Config.probeNpcItemLabelsAll);
     m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
@@ -1364,7 +1364,7 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
         // plays; a campaign it shows to be the held one is persisted then, ContinueHeldCampaign).
         [this]() { return SafehouseSeed(); },
         [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_shuffle", p_Text); },
-        [this]() { return m_Loadout.LiveCampaignStep(); }, s_LastMission,
+        [this]() { return m_Ownership.LiveInt("CPD_CampaignStep"); }, s_LastMission,
         [this](const std::string& p_Text) { SetSetting(kCampaign, "prestige_last_mission", p_Text); });
     const auto s_Names = [](const std::set<int32_t>& p_Ids) {
         std::string s_Text;
@@ -2284,6 +2284,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         if (!s_Restart)
             m_SceneRaritySeed = m_Rarity.seed;
 
+        // Before the loadout: its scene state cleared, the departure snapshot frozen (or kept) and the packed items
+        // in the item ledger.
+        m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
+
         if (fr::IsFreelancerScene(m_Type))
             ApplyWeaponRepo(m_SceneRaritySeed, "LoadScene");
         else
@@ -2293,6 +2297,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 
         // After the rarity shuffle: the plan sees this campaign's rarities and costs.
         m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "LoadScene");
+        // After the loadout's scene setup: its packed items, grants and wall loans are excluded from the judge.
+        m_Ownership.BuildPickupJudge("LoadScene");
     }
     catch (const std::exception& e) {
         LogError("LoadScene hook failed: {}", e.what());
@@ -2383,6 +2389,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
                 EarlyApply("restart (eLoading_AssetsLoaded)");
             }
 
+            // As at LoadScene: before the loadout.
+            m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
+
             if (fr::IsFreelancerScene(m_Type))
                 ApplyWeaponRepo(m_SceneRaritySeed, "restart (eLoading_AssetsLoaded)");
             else
@@ -2391,6 +2400,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
             m_Variants.OnRestart(th->m_SceneInitParameters, m_Scene, m_IsMission);
             m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "restart (eLoading_AssetsLoaded)");
+            m_Ownership.BuildPickupJudge("restart (eLoading_AssetsLoaded)");
         }
         else if (stage == ESceneLoadingStage::eLoading_SceneStarted && th) {
             m_DialsWalkMs.reset();
@@ -2522,6 +2532,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     m_CrateLamps.OnLoadingStage(stage, th, m_Variants.Applied());
     m_SickSpots.OnLoadingStage(stage, th);
     m_SupplierWalk.OnLoadingStage(stage, th);
+    m_Ownership.OnLoadingStage(th, stage);
     m_Loadout.OnLoadingStage(stage, th);
     m_Coin.OnLoadingStage(stage, th);
     m_Fishing.OnLoadingStage(stage, th);
@@ -2579,13 +2590,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         m_Sensors.Restore("scene clear");
         PublishSensors();
         m_ClientReqs.OnSceneClear();
+        m_Ownership.OnSceneClear();
         m_Loadout.OnSceneClear();
         m_PickupNotice.OnSceneClear();
         m_NpcLabels.OnSceneClear();
         m_Coin.OnSceneClear();
         m_Fishing.OnSceneClear();
         m_Investigations.OnSceneClear();
-        m_Prestige.OnSceneClear(m_Loadout.LiveOptinObjective());
+        m_Prestige.OnSceneClear(m_Ownership.LiveOptinObjective());
         m_Meeting.OnSceneClear();
         m_DeathPenalty.OnSceneClear();
         m_RolesProbe.OnSceneClear();
@@ -2670,6 +2682,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent,
     if (m_ClientReqs.On())
         m_ClientReqs.OnEventSent(eventIndex, s_Event);
 
+    // Before the loadout: the CpdSet is merged and the item ledger has the item event when the loadout reads them.
+    m_Ownership.OnEventSent(eventIndex, s_Event);
     m_Loadout.OnEventSent(eventIndex, s_Event);
 
     // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
@@ -3393,6 +3407,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         m_SupplierWalk.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_ClientReqs.Tick();
         m_Loadout.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
+        m_Ownership.Tick();
         m_Coin.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Fishing.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());
         m_Investigations.Tick(p_UpdateEvent.m_GameTimeDelta.ToSeconds());

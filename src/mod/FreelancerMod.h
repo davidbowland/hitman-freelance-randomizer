@@ -15,6 +15,7 @@
 #include "GuardWeapons.h"
 #include "HeldCampaign.h"
 #include "InvestigationFeatures.h"
+#include "ItemOwnership.h"
 #include "VariantPackage.h"
 #include "MoneyItems.h"
 #include "CrateGuns.h"
@@ -553,9 +554,12 @@ private:
     MaceConceal m_Mace {m_Repo};                 // holsterable mace (concealable_mace)
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
-    RandomLoadout m_Loadout {m_Repo};       // random loadout (random_loadout) and its CPD / inventory reads
-    CoinSpawn m_Coin;                       // safehouse coin (safehouse_coin)
-    FishingSpot m_Fishing {m_Repo};         // safehouse fishing script (fishing_script)
+    // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
+    // labels and the Arrange Meeting fix read it, and so does m_Loadout (declared after it).
+    ItemOwnership m_Ownership {m_Repo};
+    RandomLoadout m_Loadout {m_Repo, m_Ownership}; // random loadout (random_loadout), its deliveries and grants
+    CoinSpawn m_Coin;                              // safehouse coin (safehouse_coin)
+    FishingSpot m_Fishing {m_Repo};                // safehouse fishing script (fishing_script)
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     uint32_t m_BackupNoticeSeen =
@@ -564,11 +568,11 @@ private:
     std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
     PickupNoticeShow m_PickupNotice;     // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
     // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
-    // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Loadout.
+    // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Ownership.
     NpcItemLabels m_NpcLabels {[this](std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All, bool p_NewWalk) {
-                                   return m_Loadout.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
+                                   return m_Ownership.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
                                },
-                               [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
+                               [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
     // In showdowns, a check or an X beside each of the camera's clue rows for the suspect in view
     // (suspect_look_marks).
     SuspectLookMarks m_SuspectMarks;
@@ -577,8 +581,8 @@ private:
     DeathPenalty m_DeathPenalty; // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     RolesProbe m_RolesProbe;     // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
-    // through m_Loadout).
-    TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Loadout.NpcItemName(p_Id); }};
+    // through m_Ownership).
+    TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)

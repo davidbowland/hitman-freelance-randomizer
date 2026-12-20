@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure part of the pickup notice (pickup_notice; glue in mod/RandomLoadout.cpp, which judges each ItemPickedUp of
+// Pure part of the pickup notice (pickup_notice; glue in mod/ItemOwnership.cpp, which judges each ItemPickedUp of
 // a Freelancer mission, and mod/PickupNoticeShow.cpp, which shows the text).
 //
 // When 47 picks up an item that could go on the gear wall or into the Freelancer tools but the player does not own
