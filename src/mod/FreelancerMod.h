@@ -10,6 +10,7 @@
 #include "EditionHooks.h"
 #include "EssentialsPause.h"
 #include "FishingSpot.h"
+#include "FreeItems.h"
 #include "ItemOwnership.h"
 #include "LegalSniperKits.h"
 #include "MaceConceal.h"
@@ -21,6 +22,7 @@
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
 #include "SettingsTable.h"
+#include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
 #include "TouchScroll.h"
@@ -70,6 +72,7 @@ public:
     // What the edition (EditionHooks, RandomizerParts) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
     ItemOwnership& Ownership() { return m_Ownership; }
+    FreeItems& Grants() { return m_FreeItems; }
     SupplierSites& Sites() { return m_SupplierSites; }
     const fr::Config& Config() const { return m_Config; }
 
@@ -174,6 +177,7 @@ private:
     // safehouse_coin, fishing_script, probe_npc_item_labels_all) into m_Config, each feature configured. LoadConfig
     // calls it before the edition's reads.
     void LoadQolConfig();
+    void LoadLockpickGrantConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.
     fr::UpdateChannel LoadUpdateChannel();
@@ -352,6 +356,9 @@ private:
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
     // labels and the Arrange Meeting fix read it, and so does the Randomizer's loadout (m_Edition, made after it).
     ItemOwnership m_Ownership {m_Repo};
+    // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
+    // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.
+    FreeItems m_FreeItems {m_Repo, m_Ownership};
     CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
     FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
     PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
@@ -367,6 +374,7 @@ private:
     MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
+    SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
 
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any

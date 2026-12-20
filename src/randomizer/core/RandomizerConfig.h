@@ -113,13 +113,9 @@ struct RandomizerConfig {
     bool doorLocks = true;
     double doorLocksShareMin = 0.5; // fr::kDefaultDoorLockShareMin: the share is drawn in [min, max]
     double doorLocksShareMax = 1.0; // fr::kDefaultDoorLockShareMax
-    // Lockpick grant (LockpickFree.h): in missions, 47 gets a lockpick when he
-    // brings none. slow_lockpick: a Tool_Lockpick; with only it, a lock takes
-    // lockpickSlowPicks times as long to open. nails:
-    // lockpickNails Rusty Old Nails (one pick each). Never saved.
-    std::string lockpickGrant = "nails"; // lockpick_grant: off, slow_lockpick or nails (fr::ParseLockpickGrantMode)
-    int32_t lockpickNails = 5;           // lockpick_nails: fr::kDefaultLockpickNails, clamped to 1-20
-    int32_t lockpickSlowPicks = 2;       // lockpick_slow_picks: fr::kDefaultLockpickSlowPicks, clamped to 1-4
+    // Slow lockpick (LockpickFree.h; lockpick_grant slow_lockpick, fr::Config::lockpickGrant): with only the given
+    // Tool_Lockpick, a lock takes lockpickSlowPicks times as long to open.
+    int32_t lockpickSlowPicks = 2; // lockpick_slow_picks: fr::kDefaultLockpickSlowPicks, clamped to 1-4
     // Client requirements shuffle: when a campaign is generated, each mild
     // location's optional client requirements are replaced by seeded picks
     // (ClientReqs.h). On by default; the game's picks and the planned ones are
@@ -148,12 +144,6 @@ struct RandomizerConfig {
     std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
-    // Item grants (ItemGrants.h): in missions, 47 gets the item when he carries
-    // none of its kind; no gear slot, never saved. Independent of random_loadout.
-    bool grantMakeshiftExplosive = true; // grant_makeshift_explosive: a Makeshift Explosive
-    bool grantLethalPoison = true;       // grant_lethal_poison: a Lethal Poison Vial
-    bool grantCoin = true;               // grant_coin: a Classic Coin
-    bool grantFish = true;               // grant_fish: a Fish
     // Investigations (Investigations.h): footsteps a guard hears draw a real
     // investigation (the game's investigate-here helper at 47) with
     // footstepsInvestigateChance percent per hearing (kDefaultFootstepInvestigateChance).
@@ -202,10 +192,6 @@ struct RandomizerConfig {
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
     bool sensorDials = true;
     std::set<std::string> sensorOff;
-    // Sick spot steer (SickSpots.h): emetic-poisoned NPCs prefer the vomit
-    // spots where 47 can kill them (toilets, push and snap-and-toss spots).
-    bool sickSpotKills = true;        // sick_spot_kills
-    int32_t sickSpotKillBoost = 1000; // sick_spot_kill_boost: added to those spots' priority (fr::kSickBoostDefault)
     // dials_sigma 0.7, dials_lean, dials_min, dials_max; also what invalid ini
     // values fall back to.
     RollConfig roll {0.7};

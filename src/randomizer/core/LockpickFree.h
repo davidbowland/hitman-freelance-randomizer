@@ -1,8 +1,9 @@
 #pragma once
 
-// Pure part of the lockpick grant (lockpick_grant, nails by default; glue in
-// mod/RandomLoadout.cpp, which gives the items, and mod/DoorLockShuffle.cpp,
-// which times the picks).
+// Pure part of the Randomizer's lockpick grant (lockpick_grant, nails by
+// default; the shared parts, nails and the lockpick ids, are in
+// LockpickGrant.h; src/mod/FreeItems.cpp gives the items, and
+// mod/DoorLockShuffle.cpp times the picks).
 //
 // What the door logic template (access_helper_doorlogic, 00376B0AC9245C86,
 // read from its QuickEntity dump) does for a lockpick: the subaction
@@ -57,11 +58,8 @@
 // (packed, found, bought, nails) a pick is vanilla. The given item is told
 // apart by the item ledger, not its id.
 //
-// nails: kRustyNailId ("Tool_Rusty_Nail_OneTimeUse", "Rusty Old Nail" in game,
-// a vanilla one-use lockpick from Freelancer's stash crates), N of them, each
-// its own item; the game uses one up per pick. No slowdown, and no save
-// protection: vanilla nails never come back to the safehouse (the save is
-// still logged).
+// nails: LockpickGrant.h (both editions). No slowdown, and no save
+// protection.
 //
 // Either is given only when 47 carries no lockpick-like item. The slow
 // lockpick never becomes his: while it exists, the mission's "Inventory
@@ -70,6 +68,7 @@
 
 #include "Guid.h"
 #include "HeroItemLedger.h" // LockpickCarry, HeroItemLedger
+#include "LockpickGrant.h"  // kRustyNailId, the nails, IsLockpickLikeName, GrantListBlocks
 #include "PinIds.h"
 
 #include <cstddef>
@@ -114,9 +113,8 @@ inline constexpr double kLockpickChoiceToStartSeconds = 3.0;
 // animation still runs, and after vanilla's own clears of Animating.
 inline constexpr double kLockpickHideDelaySeconds = 0.5;
 
-// The items given (pro.repo ids).
+// The slow lockpick's item (pro.repo id); the nails' is LockpickGrant.h's kRustyNailId.
 inline constexpr std::string_view kSlowLockpickId = "b39d7a0d-e839-417b-880c-cf9b165d4e11"; // Tool_Lockpick
-inline constexpr std::string_view kRustyNailId = "14bf3a3c-54c7-4c98-9452-1e7f67da09bf";    // Rusty Old Nail
 
 enum class LockpickGrantMode : uint8_t { Off, SlowLockpick, Nails };
 
@@ -130,18 +128,8 @@ bool LockpickGrantSlows(LockpickGrantMode mode);
 // Only the slow lockpick is kept out of the save (nails never persist).
 bool LockpickGrantGuardsSave(LockpickGrantMode mode);
 
-inline constexpr int32_t kDefaultLockpickNails = 5;
-inline constexpr int32_t kMinLockpickNails = 1;
-inline constexpr int32_t kMaxLockpickNails = 20;
-int32_t ClampLockpickNails(int32_t nails);
-
 // How many items the mode gives (0 for Off).
 int32_t LockpickGrantCount(LockpickGrantMode mode, int32_t nails);
-
-// A lockpick-like pro.repo item by its names (Title / CommonName): "lockpick",
-// "lock pick", "lock_pick" or "rusty nail" / "rusty_nail" (any case). Used to
-// list the candidates in the log and to tell whether 47 carries one.
-bool IsLockpickLikeName(std::string_view title, std::string_view commonName);
 
 // A pick is a free one (the slow lockpick's, held back) when 47 carries a
 // given lockpick and none of his own; empty when the carry is unknown.
@@ -150,11 +138,6 @@ std::optional<bool> IsFreePick(const std::optional<LockpickCarry>& carry);
 // For the log: "unknown", "with the given lockpick only", "with his own
 // lockpick (vanilla)" or "no lockpick seen (vanilla)".
 const char* LockpickCarryVerdict(const std::optional<LockpickCarry>& carry);
-
-// Whether the hook blocks an "Inventory items" pin: a PushRepositoryId or
-// RemoveRepositoryId whose id is the given one, while given items exist this
-// scene (from just before the first CreateItem to the scene's end).
-bool GrantListBlocks(bool givenThisScene, bool pushOrRemove, bool sameId);
 
 // kMinLockpickSlowPicks to kMaxLockpickSlowPicks.
 int32_t ClampLockpickSlowPicks(int32_t picks);

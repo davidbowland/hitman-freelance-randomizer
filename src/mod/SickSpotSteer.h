@@ -1,6 +1,6 @@
 #pragma once
 
-// Sick spot steer (sick_spot_kills, on by default; core/SickSpots.h has the
+// Sick spot steer (sick_spot_kills, on by default; src/core/SickSpots.h has the
 // pure logic and what the game files say): emetic-poisoned NPCs prefer the
 // vomit spots where 47 can kill them.
 //
@@ -28,7 +28,7 @@
 // Every engine step goes through the guarded helpers of EntityWalk.h,
 // EntityReads.h and ActorReads.h, or the guard pattern in Guard.h.
 
-#include "../core/SickSpots.h" // the pure logic
+#include "SickSpots.h" // the pure logic
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>

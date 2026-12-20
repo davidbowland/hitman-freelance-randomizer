@@ -294,30 +294,12 @@ TEST_CASE("grant modes: parsed by name, each with its item and count") {
     CHECK(fr::LockpickGrantCount(fr::LockpickGrantMode::Nails, 99) == fr::kMaxLockpickNails);
 }
 
-TEST_CASE("lockpick-like names: lockpicks and rusty nails, not ice picks") {
-    CHECK(fr::IsLockpickLikeName("(Tool) Lock pick S3", ""));
-    CHECK(fr::IsLockpickLikeName("", "(Tool) Lockpick S3"));
-    CHECK(fr::IsLockpickLikeName("", "Tool_Lockpick"));
-    CHECK(fr::IsLockpickLikeName("ui_prop_tool_lock_pick_name", ""));
-    CHECK(fr::IsLockpickLikeName("", "Tool_Rusty_Nail_OneTimeUse"));
-    CHECK_FALSE(fr::IsLockpickLikeName("Rusty Old Nail", "")); // the display name: pro.repo names are read
-    CHECK_FALSE(fr::IsLockpickLikeName("(Melee) Ice Pick", "Melee_IcePick"));
-    CHECK_FALSE(fr::IsLockpickLikeName("Screwdriver", "Tool_Screwdriver"));
-}
-
 TEST_CASE("a free pick: a given lockpick and none of 47's own") {
     CHECK_FALSE(fr::IsFreePick(std::nullopt).has_value());
     CHECK(fr::IsFreePick(fr::LockpickCarry {0, 1}) == true);
     CHECK(fr::IsFreePick(fr::LockpickCarry {1, 1}) == false); // his own one is vanilla
     CHECK(fr::IsFreePick(fr::LockpickCarry {1, 0}) == false);
     CHECK(fr::IsFreePick(fr::LockpickCarry {0, 0}) == false); // a pick with neither: not ours
-}
-
-TEST_CASE("the saved inventory list takes no push or remove of the given id while given items exist") {
-    CHECK(fr::GrantListBlocks(true, true, true));
-    CHECK_FALSE(fr::GrantListBlocks(false, true, true));
-    CHECK_FALSE(fr::GrantListBlocks(true, false, true));
-    CHECK_FALSE(fr::GrantListBlocks(true, true, false));
 }
 
 namespace {

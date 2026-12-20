@@ -7,6 +7,7 @@
 #include "EngineText.h"  // FaultText
 #include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
 #include "EntityWalk.h"  // FindSetupBrickEntities
+#include "EventName.h"   // SafeEventName
 #include "GameIds.h"     // fr::kPurchasedActionsId
 #include "Guard.h"
 #include "ItemKinds.h" // fr::IsMercesItem
@@ -42,49 +43,6 @@ const std::string& StateFileName() {
 int64_t UnixNow() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
-}
-
-using PairArray = TArray<SDynamicObjectKeyValuePair>;
-
-struct EventNameOut {
-    char name[64];
-};
-
-// The event's "Name" string (top-level key), without serializing the event.
-__declspec(noinline) void EventNameOf(const ZDynamicObject* p_Event, EventNameOut* p_Out) {
-    p_Out->name[0] = '\0';
-    const PairArray* s_Pairs = p_Event->As<PairArray>();
-
-    if (!s_Pairs)
-        return;
-
-    for (size_t i = 0; i < s_Pairs->size(); ++i) {
-        const SDynamicObjectKeyValuePair& s_Pair = (*s_Pairs)[i];
-
-        if (s_Pair.sKey.ToStringView() != "Name")
-            continue;
-
-        if (const ZString* s_Text = s_Pair.value.As<ZString>()) {
-            const std::string_view s_View = s_Text->ToStringView();
-            const size_t s_Count = std::min(s_View.size(), sizeof(p_Out->name) - 1);
-            std::memcpy(p_Out->name, s_View.data(), s_Count);
-            p_Out->name[s_Count] = '\0';
-        }
-
-        return;
-    }
-}
-
-__declspec(noinline) DWORD SafeEventName(const ZDynamicObject* p_Event, EventNameOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        EventNameOf(p_Event, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
 }
 
 } // namespace

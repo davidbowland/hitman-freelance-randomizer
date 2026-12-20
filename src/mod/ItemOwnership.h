@@ -21,10 +21,11 @@
 // Threads and locks: the event, pin and game threads all call in; every member below is guarded by m_Mutex. No stored
 // callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is ever
 // called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken again.
-// Those callbacks take RandomLoadout's m_Mutex (and the sinks' own locks), so a caller of SaveState, LoadState,
-// OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick, OnEventSent or OnOutputPin must hold no lock that
-// RandomLoadout code takes after its own. RandomLoadout may hold its m_Mutex while it calls the other methods (that
-// lock comes first).
+// Those callbacks take RandomLoadout's m_Mutex or FreeItems' (the ledger hook; and the sinks' own locks), so a caller
+// of SaveState, LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick, OnEventSent or OnOutputPin
+// must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout and FreeItems may hold
+// their mutex while they call the other methods (those locks come first): FreeItems' ledger hook takes FreeItems'
+// lock and then calls the ledger methods here.
 
 #include "../core/NpcItemLabels.h"
 #include "HeroItemLedger.h"
@@ -97,7 +98,7 @@ public:
     void LedgerRetract(const fr::Guid& p_Id, bool p_Given = false);
     // Each item event of a mission: called (without m_Mutex) with p_Apply, which applies the event to the ledger under
     // m_Mutex; the hook calls it exactly once (if it does not, the event is applied after the hook returns). Without a
-    // hook the event is applied at once.
+    // hook the event is applied at once. One slot: FreeItems holds it.
     using LedgerHook = std::function<void(fr::HeroItemEvent, uint32_t p_EventIndex, const fr::Guid&, double p_At,
                                           std::string_view p_Json, const std::function<void()>& p_Apply)>;
     void SetLedgerHook(LedgerHook p_Hook);

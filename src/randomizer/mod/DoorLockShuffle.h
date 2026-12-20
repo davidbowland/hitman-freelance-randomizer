@@ -36,7 +36,7 @@
 //
 // Lockpick grant (lockpick_grant, nails by default, independent of
 // door_locks; pure part and the door logic's wiring in
-// core/LockpickFree.h; RandomLoadout gives the items): the same walk also
+// core/LockpickFree.h; src/mod/FreeItems gives the items): the same walk also
 // finds each door's lockpick subaction, its DoorLogic and its "Unlock" group.
 // The doors stay vanilla. The pin hook sees each pick's start and the
 // DoorLogic's LockpickCompleted; with slow_lockpick, a pick done with only the
@@ -84,7 +84,8 @@ public:
     // lockpick_grant, at config load. p_Prepare finds the world inventory
     // (behind the loading screen, game thread); p_HeroLockpicks counts 47's
     // own and given lockpicks (empty with why when it cannot tell), on the
-    // game thread and from the pin hook.
+    // game thread and from the pin hook. It takes FreeItems' lock, then
+    // RandomLoadout's, one after the other, never both at once.
     using PrepareInventory = std::function<void()>;
     using HeroLockpicks = std::function<std::optional<fr::LockpickCarry>(std::string*)>;
     void ConfigureLockpickFree(fr::LockpickGrantMode p_Mode, int32_t p_SlowPicks, PrepareInventory p_Prepare,

@@ -18,8 +18,9 @@ constexpr size_t kGroupCount = static_cast<size_t>(FG::Count);
 // its SettingGroup, so a new QOL row left out of these stays hidden from Essentials.
 constexpr std::array<std::string_view, 4> kCoreKeys {"enabled", "check_for_updates", "update_channel", "auto_update"};
 // The log switches whose topics the QOL features write to.
-constexpr std::array<std::string_view, 7> kQolLogKeys {
-    "log_loadout",         // pickup notice, NPC item labels, suspect marks
+constexpr std::array<std::string_view, 8> kQolLogKeys {
+    "log_ai_difficulty",   // emetic poison spots
+    "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant
     "log_weapons",         // holsterable mace, long melee briefcases, legal sniper rifles
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
@@ -39,6 +40,10 @@ constexpr std::array<std::string_view, 1> kBriefcaseMeleeKeys {"long_melee_brief
 constexpr std::array<std::string_view, 1> kLegalSniperKeys {"legal_sniper_rifles"};
 constexpr std::array<std::string_view, 1> kSupplierSmallZoneKeys {"supplier_small_zone"};
 constexpr std::array<std::string_view, 1> kFishingScriptKeys {"fishing_script"};
+constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost"};
+constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
+                                                           "grant_makeshift_explosive"};
+constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
 
 // In enum order (checked below), so FeatureGroupOf indexes it. Core, QolLogs and the Randomizer groups have no
 // Essentials group of their own (SettingGroup::Count, unused).
@@ -56,9 +61,12 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::LegalSniper, "Legal sniper rifles", K::QualityOfLife, kLegalSniperKeys, SG::EssentialsWeapons},
     {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys, SG::EssentialsMissions},
     {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, SG::Safehouse},
+    {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
+    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::EssentialsWeapons},
+    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::EssentialsWeapons},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
     {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
-    {FG::FreeItems, "Free items", K::Randomizer, {}, SG::Count},
+    {FG::FreeItems, "Slow lockpick", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
     {FG::Crates, "Supply crates", K::Randomizer, {}, SG::Count},
     {FG::Rarity, "Weapon rarity", K::Randomizer, {}, SG::Count},
@@ -113,7 +121,10 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::BriefcaseMelee,
                                         FG::LegalSniper,
                                         FG::SupplierSmallZone,
-                                        FG::FishingScript};
+                                        FG::FishingScript,
+                                        FG::SickSpots,
+                                        FG::ItemGrants,
+                                        FG::LockpickGrant};
 
 constexpr std::array<EditionInfo, 2> kEditions {{
     {Edition::Randomizer, "Freelancer Randomizer", "FreelancerRandomizer", "manifest.json", kRandomizerGroups},

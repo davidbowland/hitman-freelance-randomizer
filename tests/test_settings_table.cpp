@@ -62,7 +62,19 @@ TEST_CASE("settings table: rows are well formed") {
                 CHECK(fr::SameSettingValue(info, fr::NormalizeSettingNumber(info, *def), info.def));
                 break;
             }
-            case fr::SettingType::Choice: CHECK(fr::SettingChoiceIndex(info, info.def) >= 0); break;
+            case fr::SettingType::Choice: {
+                // The default is a choice in both editions, and Essentials' choices, when it narrows them, are some
+                // of the row's own.
+                for (const fr::Edition e : kEditions) {
+                    CAPTURE(e);
+                    CHECK(fr::SettingChoiceIndex(e, info, info.def) >= 0);
+
+                    for (const std::string_view choice : fr::SettingChoices(e, info))
+                        CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, info, choice) >= 0);
+                }
+
+                break;
+            }
             case fr::SettingType::List: break;
         }
     }
@@ -78,7 +90,7 @@ TEST_CASE("settings table: rows are well formed") {
 
             // Every choice has a name the menu shows.
             if (info.type == fr::SettingType::Choice) {
-                for (const std::string_view choice : fr::SettingChoices(info))
+                for (const std::string_view choice : fr::SettingChoices(e, info))
                     CHECK(!fr::SettingChoiceLabel(info, choice).empty());
             }
 
@@ -239,10 +251,15 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
         // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
         // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their
-        // switch).
+        // switch). Essentials' Weapons and Missions & Objectives are each their section's one group, drawn as the
+        // section itself (no sub-section to keep short).
         for (const fr::SettingGroup group : drawn) {
             if (group == fr::SettingGroup::Variants || group == fr::SettingGroup::Logs ||
                 group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps)
+                continue;
+
+            if (fr::SettingGroupIsSection(e, group) &&
+                (group == fr::SettingGroup::EssentialsWeapons || group == fr::SettingGroup::EssentialsMissions))
                 continue;
 
             size_t rows = 0;
@@ -879,6 +896,15 @@ TEST_CASE("settings values: choices and lists") {
     CHECK(fr::SettingChoiceIndex(grant, "both") == -1);
     CHECK(fr::SameSettingValue(grant, "Nails", "nails"));
 
+    // Essentials offers no slow lockpick: Nothing and Rusty nails only.
+    CHECK(fr::SettingChoices(fr::Edition::Essentials, grant) == std::vector<std::string_view> {"off", "nails"});
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, " NAILS ") == 1);
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, "slow_lockpick") == -1);
+    CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, grant, "slow_lockpick") == 1);
+    // A row that doesn't narrow them offers the same in both.
+    const fr::SettingInfo& channel = *fr::FindSetting("update_channel");
+    CHECK(fr::SettingChoices(fr::Edition::Essentials, channel) == fr::SettingChoices(fr::Edition::Randomizer, channel));
+
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
     CHECK(fr::SettingChoices(force).front().empty()); // the seeded pick
     CHECK(fr::SettingChoiceIndex(force, "") == 0);
@@ -1210,7 +1236,8 @@ TEST_CASE("settings table: a QOL group's rows are the same rows in both editions
             const fr::SettingInfo* essentials = fr::FindSettingIn(fr::Edition::Essentials, key);
             REQUIRE(randomizer != nullptr);
             REQUIRE(essentials != nullptr);
-            // One row, so one key, type, default, choices and parent: the ini text means the same in both.
+            // One row, so one key, type, default and parent: the ini text means the same in both. Essentials may
+            // offer fewer choices (a subset holding the default, checked above).
             CHECK(randomizer == essentials);
             ++rows;
         }
@@ -1279,13 +1306,18 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
     };
 
     const std::vector<std::string_view> weapons = labelsOf(fr::SettingGroup::EssentialsWeapons);
-    CHECK(weapons == std::vector<std::string_view> {"Holsterable mace", "Label NPCs' new items", "Label range",
-                                                    "Also label keys", "Long melee weapons fit in a briefcase",
-                                                    "Show notification when picking up an unowned weapon or tool",
-                                                    "Sniper rifles legal where guns are"});
+    CHECK(weapons ==
+          std::vector<std::string_view> {
+              "Free coin (bird's nest)", "Free fish (fishing)", "Free lethal poison (shack distilled mushroom)",
+              "Free makeshift explosive (garage explosive bench)", "Holsterable mace", "Label NPCs' new items",
+              "Label range", "Also label keys", "Lockpick when you bring none", "Lockpick: rusty nails given",
+              "Long melee weapons fit in a briefcase", "Show notification when picking up an unowned weapon or tool",
+              "Sniper rifles legal where guns are"});
 
     const std::vector<std::string_view> missions = labelsOf(fr::SettingGroup::EssentialsMissions);
-    CHECK(missions == std::vector<std::string_view> {"Fix Arrange Meeting", "Mark suspects' looks in the camera",
+    CHECK(missions == std::vector<std::string_view> {"Emetic poison: sick NPCs go where you can kill them",
+                                                     "Emetic poison: how strongly they prefer those places",
+                                                     "Fix Arrange Meeting", "Mark suspects' looks in the camera",
                                                      "Skip the penalty for deaths you didn't cause",
                                                      "Small supplier zone"});
 
@@ -1336,4 +1368,32 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(essentialsIntro.find("campaign") == std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
     CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
+}
+
+TEST_CASE("settings table: a choice resolves to the edition's spelling, or falls back to the default") {
+    const fr::SettingInfo* grant = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_grant");
+    REQUIRE(grant != nullptr);
+
+    // Essentials has no slow lockpick: it falls back to the default.
+    const fr::ResolvedChoice essentialsSlow = fr::ResolveChoice(fr::Edition::Essentials, *grant, "slow_lockpick");
+    CHECK(essentialsSlow.fellBack);
+    CHECK(essentialsSlow.value == grant->def);
+
+    // The Randomizer keeps it, spelled as the table spells it.
+    const fr::ResolvedChoice randomizerSlow = fr::ResolveChoice(fr::Edition::Randomizer, *grant, " SLOW_Lockpick ");
+    CHECK_FALSE(randomizerSlow.fellBack);
+    CHECK(randomizerSlow.value == "slow_lockpick");
+
+    // A choice both editions have resolves the same in each.
+    for (const fr::Edition e : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        CAPTURE(e);
+        const fr::ResolvedChoice off = fr::ResolveChoice(e, *grant, "Off");
+        CHECK_FALSE(off.fellBack);
+        CHECK(off.value == "off");
+
+        // Text that is no choice at all: the default.
+        const fr::ResolvedChoice garbage = fr::ResolveChoice(e, *grant, "spoon");
+        CHECK(garbage.fellBack);
+        CHECK(garbage.value == grant->def);
+    }
 }

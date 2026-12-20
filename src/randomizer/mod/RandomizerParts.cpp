@@ -568,13 +568,11 @@ void RandomizerParts::OnEngineInitialized() {
 }
 
 // loot_amounts writes each money item's amount at its input pins and as it activates; the prestige shuffle draws at
-// Picker1's Pick input and counts its selectors' picks. lockpick_grant and the item grants keep the given items out
-// of the mission's saved inventory list. The map variants mute Diana's lines of their own story at each line's
-// Trigger input.
+// Picker1's Pick input and counts its selectors' picks. The map variants mute Diana's lines of their own story at
+// each line's Trigger input. (The free items and the slow lockpick keep their given items out of the mission's saved
+// inventory list: FreeItems::WantsInputPin.)
 bool RandomizerParts::WantsInputPin() const {
-    return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.lockpickGrant != "off" ||
-           m_RandomizerConfig.grantMakeshiftExplosive || m_RandomizerConfig.grantLethalPoison ||
-           m_RandomizerConfig.grantCoin || m_RandomizerConfig.grantFish || m_RandomizerConfig.variants;
+    return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants;
 }
 
 void RandomizerParts::EnsureDetours() {
@@ -776,7 +774,6 @@ void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadi
             // After the variants: reads the variant this load applied.
             m_SafeSpots.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
             m_CrateLamps.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
-            m_SickSpots.OnLoadingStage(p_Stage, p_Context);
             return;
         case StageStep::AfterOwnership: m_Loadout.OnLoadingStage(p_Stage, p_Context); return;
         case StageStep::AfterFishing:
@@ -915,7 +912,6 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             m_BlendStart.OnSceneClear();
             m_SafeSpots.OnSceneClear();
             m_CrateLamps.OnSceneClear();
-            m_SickSpots.OnSceneClear();
             m_MoneyItems.OnSceneClear();
             m_CrateGuns.OnSceneClear();
             return;
@@ -1041,9 +1037,6 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
             if (m_StockSteer.Armed())
                 m_StockSteer.OnOutputPin(p_Entity, p_PinId, p_Data);
 
-            if (m_SickSpots.PinsOn())
-                m_SickSpots.OnOutputPin(p_Entity, p_PinId, p_Data);
-
             if (m_Investigations.PinsOn())
                 m_Investigations.OnPin(p_Entity, p_PinId, p_Data, false);
 
@@ -1067,11 +1060,6 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
 bool RandomizerParts::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) {
     switch (p_Step) {
         case PinStep::InAfterMeeting:
-            // lockpick_grant: the given items' push or remove on the mission's "Inventory items" is skipped (never
-            // saved).
-            if (m_Loadout.GrantPinsOn() && m_Loadout.OnInputPin(p_Entity, p_PinId, p_Data))
-                return true;
-
             // A map variant's Diana lines: its own story (its target escaping or eliminated), never Freelancer's.
             if (m_Variants.LinePinsOn() && m_Variants.OnInputPin(p_Entity, p_PinId))
                 return true;
@@ -2110,17 +2098,6 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
         m_RandomizerConfig.randomLoadoutLockpickFirst, m_RandomizerConfig.randomLoadoutObjectiveItems,
         m_Config.pickupNotice, m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
         m_Config.probeNpcItemLabelsAll, m_Config.suspectLookMarks);
-
-    // The item grants (independent of random_loadout).
-    m_RandomizerConfig.grantMakeshiftExplosive = m_Mod.LoadBool("grant_makeshift_explosive", true);
-    m_RandomizerConfig.grantLethalPoison = m_Mod.LoadBool("grant_lethal_poison", true);
-    m_RandomizerConfig.grantCoin = m_Mod.LoadBool("grant_coin", true);
-    m_RandomizerConfig.grantFish = m_Mod.LoadBool("grant_fish", true);
-    m_Loadout.ConfigureItemGrants({m_RandomizerConfig.grantMakeshiftExplosive, m_RandomizerConfig.grantLethalPoison,
-                                   m_RandomizerConfig.grantCoin, m_RandomizerConfig.grantFish});
-    Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}, grant_fish {}",
-        m_RandomizerConfig.grantMakeshiftExplosive, m_RandomizerConfig.grantLethalPoison, m_RandomizerConfig.grantCoin,
-        m_RandomizerConfig.grantFish);
 }
 
 // footsteps_investigate (a heard footstep may draw a real investigation, with
@@ -2296,24 +2273,16 @@ void RandomizerParts::LoadDoorLocksConfig() {
     Log("config: door_locks {}, door_locks_share_min {}, door_locks_share_max {}", m_RandomizerConfig.doorLocks,
         fr::PercentText(m_RandomizerConfig.doorLocksShareMin), fr::PercentText(m_RandomizerConfig.doorLocksShareMax));
 
-    if (!m_Mod.HasSetting(kSettings, "lockpick_grant"))
-        m_Mod.SetSetting(kSettings, "lockpick_grant", std::string("nails"));
+    // lockpick_grant and lockpick_nails were read by FreelancerMod::LoadLockpickGrantConfig, which gives the nails
+    // (FreeItems). The slow lockpick is given by the same FreeItems, guarded out of the save.
+    const fr::LockpickGrantMode s_Mode =
+        fr::ParseLockpickGrantMode(m_Config.lockpickGrant).value_or(fr::LockpickGrantMode::Nails);
 
-    const ZString s_GrantText = m_Mod.GetSetting(kSettings, "lockpick_grant", "");
-    const std::optional<fr::LockpickGrantMode> s_Grant = fr::ParseLockpickGrantMode(s_GrantText.ToStringView());
+    if (s_Mode == fr::LockpickGrantMode::SlowLockpick)
+        m_Mod.Grants().SetLockpickGive(
+            fr::LockpickGive {fr::ParseGuid(fr::kSlowLockpickId).value_or(fr::Guid {}), 1, true, "slow_lockpick"});
 
-    if (!s_Grant)
-        Log("settings: lockpick_grant = \"{}\" is not off, slow_lockpick or nails; using nails",
-            s_GrantText.ToStringView());
-
-    const fr::LockpickGrantMode s_Mode = s_Grant.value_or(fr::LockpickGrantMode::Nails);
-    m_RandomizerConfig.lockpickGrant = fr::LockpickGrantModeName(s_Mode);
-    const int32_t s_Nails = m_Mod.LoadInt("lockpick_nails", fr::kDefaultLockpickNails);
-    m_RandomizerConfig.lockpickNails = fr::ClampLockpickNails(s_Nails);
-
-    if (m_RandomizerConfig.lockpickNails != s_Nails)
-        Log("settings: lockpick_nails {} is outside {}-{}; using {}", s_Nails, fr::kMinLockpickNails,
-            fr::kMaxLockpickNails, m_RandomizerConfig.lockpickNails);
+    m_Loadout.SetLockpickScan(s_Mode != fr::LockpickGrantMode::Off);
 
     // The slow lockpick is always the classic lockpick (fr::kSlowLockpickId).
     const int32_t s_Picks = m_Mod.LoadInt("lockpick_slow_picks", fr::kDefaultLockpickSlowPicks);
@@ -2323,12 +2292,14 @@ void RandomizerParts::LoadDoorLocksConfig() {
         Log("settings: lockpick_slow_picks {} is outside {}-{}; using {}", s_Picks, fr::kMinLockpickSlowPicks,
             fr::kMaxLockpickSlowPicks, m_RandomizerConfig.lockpickSlowPicks);
 
-    m_Loadout.ConfigureLockpickGrant(s_Mode, m_RandomizerConfig.lockpickNails);
     m_DoorLocks.ConfigureLockpickFree(
         s_Mode, m_RandomizerConfig.lockpickSlowPicks, [this] { m_Loadout.PrepareWorldInventory(); },
-        [this](std::string* p_Why) { return m_Loadout.HeroLockpicks(p_Why); });
-    Log("config: lockpick_grant {}, lockpick_nails {}, lockpick_slow_picks {}", m_RandomizerConfig.lockpickGrant,
-        m_RandomizerConfig.lockpickNails, m_RandomizerConfig.lockpickSlowPicks);
+        [this](std::string* p_Why) {
+            // FreeItems before the loadout's lock (FreeItems.h).
+            const FreeItems::LockpickView s_View = m_Mod.Grants().Lockpicks();
+            return m_Loadout.HeroLockpicks(s_View, p_Why);
+        });
+    Log("config: lockpick_slow_picks {}", m_RandomizerConfig.lockpickSlowPicks);
 }
 
 std::optional<int32_t> RandomizerParts::SafehouseSeed() {
@@ -2474,18 +2445,6 @@ void RandomizerParts::LoadSensesConfig() {
         s_OffKeys += fmt::format("{}{}", s_OffKeys.empty() ? "" : ", ", s_Key);
 
     Log("config: sensor_dials {}, sensor_dials_off [{}]", m_RandomizerConfig.sensorDials, s_OffKeys);
-
-    m_RandomizerConfig.sickSpotKills = m_Mod.LoadBool("sick_spot_kills", true);
-    const int32_t s_Boost = m_Mod.LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault);
-    m_RandomizerConfig.sickSpotKillBoost = fr::ClampSickBoost(s_Boost);
-
-    if (m_RandomizerConfig.sickSpotKillBoost != s_Boost)
-        Log("settings: sick_spot_kill_boost = {} is outside 0..{}; using {}", s_Boost, fr::kSickBoostMax,
-            m_RandomizerConfig.sickSpotKillBoost);
-
-    m_SickSpots.Configure(m_RandomizerConfig.sickSpotKills, m_RandomizerConfig.sickSpotKillBoost);
-    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_RandomizerConfig.sickSpotKills,
-        m_RandomizerConfig.sickSpotKillBoost);
 }
 
 // The persisted seed only when the key exists and holds a 32-bit integer

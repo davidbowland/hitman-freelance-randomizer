@@ -214,12 +214,6 @@ private:
 
 } // namespace
 
-bool IsLockpickId(const Guid& id) {
-    static const Guid s_Mk3 = *ParseGuid(kLockpickMk3Id);
-    static const Guid s_Collectors = *ParseGuid(kCollectorsLockpickId);
-    return id == s_Mk3 || id == s_Collectors;
-}
-
 const char* LoadoutSourceName(LoadoutSource source) {
     switch (source) {
         case LoadoutSource::Persistent: return "gear wall (PersistentItems)";
@@ -979,24 +973,6 @@ LoadoutPlan PlanLoadout(const LoadoutInput& input) {
     plan.usedAfter = used;
     plan.briefcasesAfter = briefcases;
     return plan;
-}
-
-const char* CreateItemTypeName(int32_t type) {
-    switch (type) {
-        case 0: return "support";
-        case 1: return "debug";
-        case 2: return "contract";
-        case 3: return "carried";
-        case 4: return "container";
-        default: return "unknown";
-    }
-}
-
-LoadoutItemTypeChoice ChooseLoadoutItemType(std::optional<int32_t> packedType) {
-    if (packedType)
-        return {*packedType, "the type the game used for a packed item in this mission"};
-    return {kCreateItemTypeContract,
-            "no packed item was seen being created; contract, as the SDK's Assets mod adds items to 47's inventory"};
 }
 
 bool NeedsDelivery(bool heroHasIt, bool requested) {

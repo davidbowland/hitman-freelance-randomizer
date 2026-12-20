@@ -43,8 +43,8 @@ enum class SettingSection : uint8_t {
     Safehouse,
     Advanced, // logs
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
-    Weapons,            // pickup notice, NPC item labels, mace, briefcases, sniper rifles
-    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone
+    Weapons,            // pickup notice, NPC item labels, mace, briefcases, sniper rifles, free items, lockpick grant
+    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
     Count,
 };
 
@@ -128,6 +128,9 @@ struct SettingInfo {
     // and help in both editions (SettingLabel, SettingHelp).
     std::string_view essentialsLabel;
     std::string_view essentialsHelp;
+    // Choice: the values Essentials offers, a subset of choices holding def, separated by '|'; empty: choices in
+    // both editions (SettingChoices).
+    std::string_view essentialsChoices;
 };
 
 // Every row, in the Randomizer's order.
@@ -170,10 +173,22 @@ std::string_view SettingAppliesText(SettingApplies applies);
 // off: with the mod off, everything but Now waits for a game restart.
 SettingApplies SettingAppliesWhile(SettingApplies applies, bool live);
 
-// The values a Choice offers, in order.
+// The values a Choice offers in the edition, in order: essentialsChoices in Essentials when it has some, else
+// choices.
+std::vector<std::string_view> SettingChoices(Edition edition, const SettingInfo& info);
+// SettingChoices(BuiltEdition(), info).
 std::vector<std::string_view> SettingChoices(const SettingInfo& info);
-// The index of text among the choices (case-insensitive, trimmed), or -1.
+// The index of text among the edition's choices (case-insensitive, trimmed), or -1.
+int SettingChoiceIndex(Edition edition, const SettingInfo& info, std::string_view text);
+// SettingChoiceIndex(BuiltEdition(), info, text).
 int SettingChoiceIndex(const SettingInfo& info, std::string_view text);
+// The choice a Choice row's ini text resolves to in the edition: the matching choice as the table spells it, or the
+// row's default when the text is none of the edition's choices (fellBack set).
+struct ResolvedChoice {
+    std::string value;
+    bool fellBack = false;
+};
+ResolvedChoice ResolveChoice(Edition edition, const SettingInfo& info, std::string_view text);
 // What the menu shows for a choice (the ini keeps the choice itself): plain
 // names for variant_force's option ids (the label of their variant_chance_
 // row), "(off)" for an empty choice, else the choice as it is.

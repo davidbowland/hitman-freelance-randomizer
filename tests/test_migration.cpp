@@ -452,6 +452,14 @@ TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
     CHECK_FALSE(fr::SettingValueLoads(*s_Bool, "maybe"));
     CHECK(fr::SettingValueLoads(*s_Choice, "BETA"));
     CHECK_FALSE(fr::SettingValueLoads(*s_Choice, "nightly"));
+
+    // A Choice loads against the Randomizer's choices, the copy's destination, though Essentials offers fewer.
+    const fr::SettingInfo* s_Grant = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_grant");
+    REQUIRE(s_Grant != nullptr);
+    REQUIRE(fr::SettingChoiceIndex(fr::Edition::Essentials, *s_Grant, "slow_lockpick") == -1);
+    CHECK(fr::SettingValueLoads(*s_Grant, "slow_lockpick"));
+    CHECK(fr::SettingValueLoads(*s_Grant, "nails"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Grant, "both"));
 }
 
 TEST_CASE("migration: every Essentials row has a type the copy loads") {
