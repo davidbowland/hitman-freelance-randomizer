@@ -2,13 +2,13 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Small fixes and helps for Freelancer, with no randomness and no difficulty changes. Spot the weapons and tools you don't own yet, stop Arrange Meeting from getting stuck, and always find the bird's nest coin. One-click updater included, so you're always current.
+Small fixes and conveniences for Freelancer, with no randomness and no difficulty changes. Spot the weapons and tools you don't own yet, stop Arrange Meeting from getting stuck, and always find the bird's nest coin. One-click updater included, so you're always current.
 
 Freelancer Essentials comes from [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. Both ship in the same release.
 
 ## Features
 
-Turn on and tune each feature in the in-game **Settings** tab.
+Every feature is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
 
 ### Weapons
 
@@ -34,15 +34,15 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ## Installation
 
+Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature.
+
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
 2. Download `FreelancerEssentials-<version>.zip` from the [latest release](https://github.com/davidbowland/hitman-freelance-randomizer/releases/latest).
-3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
+3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerEssentials** in the mod list, then restart the game.
 5. Press `~` and click **Freelancer Essentials** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
-
-Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has all of its features.
 
 ### Updating
 
@@ -67,17 +67,16 @@ Install [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance
 
 Until the next game start, Freelancer Essentials stays loaded but does nothing. Its window points to Freelancer Randomizer.
 
-Want to keep Freelancer Essentials? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs as before, and Freelancer Randomizer leaves it alone.
+Want to keep Freelancer Essentials? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab, close the game, and copy `FreelancerEssentials.dll` back into `Retail/mods` from its zip. Your Essentials settings are still there.
 
 ## Troubleshooting
 
 - **Logs**: `Retail/mods/FreelancerEssentials.log`, and `FreelancerEssentials.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `FreelancerEssentials.new.log`.
-- **Reporting a bug**: press `~`, click **Freelancer Essentials**, and open the **Report a bug** tab. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
+- **Reporting a bug**: press `~`, click **Freelancer Essentials**, and open **Report a bug**. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Freelancer Essentials**, and attach both logs. They hold your items and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Settings tab says so.
-- **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed and on. It has every Essentials feature, so Essentials steps aside. See [Switching to Freelancer Randomizer](#switching-to-freelancer-randomizer).
-- **Paused, but Freelancer Randomizer is turned off**: that Freelancer Randomizer is older than Freelancer Essentials, so it can't say it's off. Update Freelancer Randomizer, or remove it.
+- **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed and on. It has every Essentials feature, so Essentials steps aside. See Switching to Freelancer Randomizer above. Still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials. Update it.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced, or the copy Freelancer Randomizer turned off. Either mod deletes it at the next game start.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 

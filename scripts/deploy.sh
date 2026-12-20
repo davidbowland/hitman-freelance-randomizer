@@ -70,6 +70,9 @@ eol='\n'
 if grep -q $'\r$' "${ini}"; then
     eol='\r\n'
 fi
+if [ "${section}" = freelanceressentials ] && grep -qix '\[freelancerrandomizer\][[:space:]]*' "${ini}"; then
+    echo "Warning: Freelancer Randomizer is enabled in mods.ini and will turn Freelancer Essentials off at game start" >&2
+fi
 if grep -qix "\[${section}\][[:space:]]*" "${ini}"; then
     echo "[${section}] already present in mods.ini"
     exit 0

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cross-builds one DLL and PDB per edition in the fl-randomizer-build Docker image:
 # build/FreelancerRandomizer.{dll,pdb} and build/FreelancerEssentials.{dll,pdb}. FR_EDITIONS picks the
-# editions (randomizer, essentials, or both, separated by ";", "," or spaces); it defaults to both, so
-# FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
+# editions: randomizer and/or essentials, separated by ";", "," or spaces, or "both". It defaults to
+# both, so FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
 # FR_DWARF=OFF leaves the DWARF debug info (for GDB under Proton) out of the DLLs, as CI does for
 # releases; it defaults to ON.
 set -euo pipefail
@@ -13,6 +13,9 @@ editions="${FR_EDITIONS:-randomizer;essentials}"
 editions="$(tr ', ' ';;' <<< "${editions}" | tr -s ';')"
 editions="${editions#;}"
 editions="${editions%;}"
+if [ "${editions}" = both ]; then
+    editions="randomizer;essentials"
+fi
 
 # shellcheck source=scripts/lib/docker.sh
 . scripts/lib/docker.sh
