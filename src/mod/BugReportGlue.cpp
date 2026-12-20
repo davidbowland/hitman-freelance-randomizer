@@ -7,6 +7,7 @@
 #include "FreelancerMod.h"
 
 #include "BugReportZip.h"
+#include "Edition.h"
 #include "ModLog.h"
 #include "SharedFile.h"
 
@@ -47,8 +48,9 @@ std::optional<int64_t> WriteTime(const std::filesystem::path& p_Path) {
 
 // The logs to read in p_Folder (fr::ChooseLogNames says which).
 LogPaths ChooseLogs(const std::filesystem::path& p_Folder) {
-    const fr::ReportLogNames s_Names = fr::ChooseLogNames(WriteTime(p_Folder / "FreelancerRandomizer.log"),
-                                                          WriteTime(p_Folder / "FreelancerRandomizer.new.log"));
+    const std::string s_Base(fr::EditionOf(fr::BuiltEdition()).modName);
+    const fr::ReportLogNames s_Names = fr::ChooseLogNames(s_Base, WriteTime(p_Folder / (s_Base + ".log")),
+                                                          WriteTime(p_Folder / (s_Base + ".new.log")));
     return {p_Folder / s_Names.current, p_Folder / s_Names.previous};
 }
 
@@ -291,7 +293,9 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
         return;
     }
 
+    const fr::EditionInfo& s_Edition = fr::EditionOf(fr::BuiltEdition());
     fr::ReportContext s_Context;
+    s_Context.edition = s_Edition.edition;
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();
@@ -302,7 +306,7 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     s_Context.settings = p_Inputs.settings;
 
     if (const std::filesystem::path s_Game = GameDirectory(); !s_Game.empty())
-        s_Context.otherMods = fr::EnabledMods(fr::ReadSharedFile(s_Game / "mods.ini").bytes);
+        s_Context.otherMods = fr::EnabledMods(fr::ReadSharedFile(s_Game / "mods.ini").bytes, s_Edition.modName);
 
     std::vector<std::pair<std::string, std::string>> s_Entries;
     std::string s_FormUrl;
@@ -343,10 +347,11 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     s_Progress(0, s_Entries.size());
 
     for (int s_Try = 0; s_Try < kNameTries; ++s_Try) {
-        const std::optional<std::string> s_Name = fr::BundleFileName(p_Inputs.now.time, [&](const std::string& p_Name) {
-            std::error_code s_Error;
-            return std::filesystem::exists(s_Folder / PathOfUtf8(p_Name), s_Error);
-        });
+        const std::optional<std::string> s_Name =
+            fr::BundleFileName(s_Edition.modName, p_Inputs.now.time, [&](const std::string& p_Name) {
+                std::error_code s_Error;
+                return std::filesystem::exists(s_Folder / PathOfUtf8(p_Name), s_Error);
+            });
 
         if (!s_Name) {
             s_Fail(fr::ReportError::Rename, "every file name for this time is taken");

@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in Freelancer Randomizer doesn't work as it should
+description: Something in Freelancer Randomizer or Freelancer Essentials doesn't work as it should
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        **The easy way to attach your logs:** in the game, press `~`, open **Freelancer Randomizer** > **Report a bug**, and click **Create bug report file**. Then drag the zip into **Logs** below.
+        **The easy way to attach your logs:** in the game, press `~`, open **Freelancer Randomizer** or **Freelancer Essentials** (whichever mod you use) > **Report a bug**, and click **Create bug report file**. Then drag the zip into **Logs** below.
 
         Do it before you start the game again. The mod keeps only the last two sessions, so the one with the bug is gone after two more launches.
   - type: textarea
@@ -31,6 +31,16 @@ body:
       placeholder: Mumbai, showdown
     validations:
       required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Which mod?
+      description: The mod the bug happened in. Its name is on its button in the `~` menu.
+      options:
+        - Freelancer Randomizer
+        - Freelancer Essentials
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
@@ -54,9 +64,9 @@ body:
     attributes:
       label: Logs
       description: |
-        In the game, open **Freelancer Randomizer** > **Report a bug** > **Create bug report file**, then drag the zip here. It's in the game's `Retail/mods/bug-reports` folder.
+        In the game, open **Freelancer Randomizer** or **Freelancer Essentials** > **Report a bug** > **Create bug report file**, then drag the zip here. It's in the game's `Retail/mods/bug-reports` folder.
 
-        Can't make the zip? Drag both files here from the game's `Retail/mods` folder instead: `FreelancerRandomizer.log` and `FreelancerRandomizer.prev.log`. If there is only one, attach that.
+        Can't make the zip? Drag both of your mod's log files here from the game's `Retail/mods` folder instead. For Freelancer Randomizer, they're `FreelancerRandomizer.log` and `FreelancerRandomizer.prev.log`. For Freelancer Essentials, they're `FreelancerEssentials.log` and `FreelancerEssentials.prev.log`. If there is only one, attach that.
 
         Issues are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them. The two log files keep everything, including file paths that can show your username.
     validations:

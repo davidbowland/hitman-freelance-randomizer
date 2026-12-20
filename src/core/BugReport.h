@@ -9,6 +9,8 @@
 // Log lines are "[YYYY-MM-DD HH:MM:SS.mmm] text" (src/common/ModLog.cpp), stamped in local time with no UTC offset,
 // so every time here is a local one: the caller passes "now" in local time, and report.txt records the offset.
 
+#include "Edition.h"
+
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -44,12 +46,13 @@ struct ReportLogNames {
     std::string previous; // the launch before's
 };
 
-// ModLog.cpp renames the last launch's log to FreelancerRandomizer.prev.log; when it can't, it leaves it as
-// FreelancerRandomizer.log and writes FreelancerRandomizer.new.log. So .new.log is this launch's (and .log the
-// previous one) when it exists and was written no earlier than .log (or .log's time can't be read); an older one is
-// left from an earlier launch, and then .log and .prev.log are read. p_LogTime, p_NewTime: the last write times of
+// ModLog.cpp renames the last launch's log to <base>.prev.log; when it can't, it leaves it as <base>.log and writes
+// <base>.new.log. So .new.log is this launch's (and .log the previous one) when it exists and was written no earlier
+// than .log (or .log's time can't be read); an older one is left from an earlier launch, and then .log and .prev.log
+// are read. p_Base: the edition's modName ("FreelancerEssentials"). p_LogTime, p_NewTime: the last write times of
 // .log and .new.log on any one clock, empty when the file is missing or its time can't be read.
-ReportLogNames ChooseLogNames(std::optional<int64_t> p_LogTime, std::optional<int64_t> p_NewTime);
+ReportLogNames ChooseLogNames(std::string_view p_Base, std::optional<int64_t> p_LogTime,
+                              std::optional<int64_t> p_NewTime);
 
 // The lines the mod always writes (not a log topic, so log_missions and the topic cap never drop them) when a
 // Freelancer mission loads and when its scene clears: "mission marker: start <map>" and "mission marker: end".
@@ -82,12 +85,13 @@ inline constexpr ReportRange kReportRanges[] = {
 // "Last 10 minutes", "Last hour", "This mission", "Previous mission", "This game launch", "Previous game launch".
 std::string_view Label(ReportRange p_Range);
 
-// The tab's "What goes in the file" line: the zip holds the mod's log from p_Range and the summary, with the mod
-// version, the SDK version and where the player is ("unknown" for any of them given empty).
-std::string ContentsText(ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
+// The tab's "What goes in the file" line: the zip holds the mod's log from p_Range and the summary, with the
+// edition's displayName and version, the SDK version and where the player is ("unknown" for any of them given
+// empty).
+std::string ContentsText(Edition p_Edition, ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
                          std::string_view p_Where);
 
-// The text of the mod's logs: this launch's (FreelancerRandomizer.log, or .new.log) and the launch before's
+// The text of the mod's logs: this launch's (<modName>.log, or .new.log) and the launch before's
 // (.prev.log, or .log when this launch writes .new.log). An empty previous log counts as none.
 struct ReportLogs {
     std::string_view current;
@@ -202,6 +206,8 @@ std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf);
 
 // What the report says about the game and the mod, gathered by the caller.
 struct ReportContext {
+    // The edition reporting: it names the report and picks the settings listed.
+    Edition edition = Edition::Randomizer;
     std::string modVersion; // "1.4.2"
     std::string sdkVersion; // ZHMModSDK's
     std::string platform;   // "Windows", or "Linux (Proton, Wine 9.0)"
@@ -209,13 +215,14 @@ struct ReportContext {
     bool freelancerMission = false;
     LocalTime localTime {};   // when the report was made
     int utcOffsetMinutes = 0; // local time minus UTC
-    // freelancerrandomizer.ini's [settings] values by key. Only the keys fr::SettingsTable() has are reported.
+    // The edition's settings file's [settings] values by key. Only the keys fr::SettingsTableFor(edition) has are
+    // reported.
     std::map<std::string, std::string, std::less<>> settings;
     std::vector<std::string> otherMods; // EnabledMods
 };
 
 // Where the player is, for the tab's summary, report.txt's map and the form's "where": "Mumbai: Freelancer mission
-// (mild)" for a Freelancer map's scene (its name from fr::FindVariantMap) in a mission, "Mumbai (mild)" for one
+// (mild)" for a Freelancer map's scene (its name from fr::FindFreelancerMap) in a mission, "Mumbai (mild)" for one
 // outside a mission, "Safehouse", "Main menu", and for any other scene its path (with " (Freelancer mission)" in a
 // mission). Empty when p_Scene is empty.
 std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission);
@@ -223,21 +230,23 @@ std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission);
 // "UTC-05:00", "UTC+05:30".
 std::string UtcOffsetText(int p_Minutes);
 
-// report.txt: the description (trimmed; "(no description given)" when empty), then the context: version, SDK,
-// platform, map and whether it was a Freelancer mission, the local time with its UTC offset, the range with its
-// span, the settings (in the Settings table's order), and the other mods. The description is kept as the player
+// report.txt: "<displayName> bug report", the description (trimmed; "(no description given)" when empty), then the
+// context: "<displayName>: <version>", SDK, platform, map and whether it was a Freelancer mission, the local time
+// with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings table's order),
+// and the other mods. The description is kept as the player
 // wrote it, as the form link has it; the context goes through Redact with no user name.
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span);
 
 // The other mods ZHMModSDK loads: the section names of its mods.ini (one section per enabled mod), in file order,
-// without "sdk" and FreelancerRandomizer (ignoring case).
-std::vector<std::string> EnabledMods(std::string_view p_ModsIniText);
+// without "sdk" and p_OwnMod, this edition's modName (ignoring case). The other edition is listed when enabled.
+std::vector<std::string> EnabledMods(std::string_view p_ModsIniText, std::string_view p_OwnMod);
 
 // --- The GitHub bug form ---
 
 // Values for the bug form's fields, by their ids in .github/ISSUE_TEMPLATE/bug_report.yml.
 struct GitHubFormFields {
+    std::string edition;      // the "Which mod?" option: the edition's displayName
     std::string whatHappened; // what-happened
     std::string when;
     std::string where;
@@ -245,7 +254,7 @@ struct GitHubFormFields {
     std::string otherMods; // other-mods
 };
 
-// The form's fields from a report: the description, the range with its span and the report's date and time, the
+// The form's fields from a report: the edition, the description, the range with its span and the report's date and time, the
 // map (as WhereText gives it), the mod version, and the other mods.
 GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                                std::string_view p_Span);
@@ -260,9 +269,10 @@ std::string GitHubFormUrl(const GitHubFormFields& p_Fields);
 
 // --- The zip ---
 
-// "FreelancerRandomizer-bug-20261218-214512.zip", or with "-2", "-3", ... added before ".zip" while p_Exists says
-// the name is taken. Empty when 9999 names are all taken: a file is never overwritten.
-std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
+// "<p_Base>-bug-20261218-214512.zip" (p_Base: the edition's modName, "FreelancerEssentials"), or with "-2", "-3",
+// ... added before ".zip" while p_Exists says the name is taken. Empty when 9999 names are all taken: a file is never
+// overwritten.
+std::optional<std::string> BundleFileName(std::string_view p_Base, LocalTime p_LocalTime,
                                           const std::function<bool(const std::string&)>& p_Exists);
 
 // The zip's files, as (name, bytes): report.txt (ReportText), then log.txt, redacted with p_UsernameLeaf: the
