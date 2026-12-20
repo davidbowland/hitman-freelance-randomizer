@@ -519,14 +519,12 @@ void SuspectLookMarks::LogPick(double p_Now) {
 
         switch (s_Seen.pick) {
             case fr::looks::Pick::Sole:
-                m_Scene.pickLine = fmt::format("shown for suspect {} of {}: {} checks, {} X",
-                                               s_Seen.index.value_or(0) + 1, m_Scene.suspects.size(), s_Has,
-                                               s_Marks - s_Has);
+                m_Scene.pickLine =
+                    fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Seen.index.value_or(0) + 1,
+                                m_Scene.suspects.size(), s_Has, s_Marks - s_Has);
                 break;
             case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
-            case fr::looks::Pick::OutOfRange:
-                m_Scene.pickLine = "none: no suspect in the reticle within 80 m";
-                break;
+            case fr::looks::Pick::OutOfRange: m_Scene.pickLine = "none: no suspect in the reticle within 80 m"; break;
             case fr::looks::Pick::TwoOrMore:
                 m_Scene.pickLine = "none: two or more suspects in the reticle in plain view, or coming into it";
                 break;

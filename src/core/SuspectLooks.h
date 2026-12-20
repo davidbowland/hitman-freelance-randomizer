@@ -225,7 +225,15 @@ struct ShapeSegment {
 // The shape's segments: the upright line, then the star's arms. A world segment maps to a straight screen segment, so
 // each is tested with its two projected ends.
 inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
-    {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}, {0, 8}, {0, 9},
+    {0, 1},
+    {0, 2},
+    {0, 3},
+    {0, 4},
+    {0, 5},
+    {0, 6},
+    {0, 7},
+    {0, 8},
+    {0, 9},
 }};
 
 // Where the plain-view rays go, meters above O, in order: the first clear one counts. A body on the floor is seen when
@@ -233,10 +241,10 @@ inline constexpr std::array<ShapeSegment, 1 + kStarArms> ShapeSegments {{
 inline constexpr std::array<float, 3> kRayHeights {1.7f, 1.0f, 0.4f};
 
 // The render thread's reticle reading is used (rays, the log) only while at most this old, in real seconds.
-inline constexpr double kAimStaleSeconds = 0.5;
+inline constexpr double kReadingStaleSeconds = 0.5;
 
 // Whether a reticle reading can be used at p_Now (real seconds): it is for p_Generation, the suspect list in use, and
-// was last written (p_At, none when never) at most kAimStaleSeconds ago.
+// was last written (p_At, none when never) at most kReadingStaleSeconds ago.
 bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uint32_t p_Generation, double p_Now);
 
 // Whether screen segment ab touches the game's camera reticle, a circle 0.073 w around the center of a p_Width x
@@ -296,10 +304,10 @@ std::vector<bool> StillListed(std::span<const T> p_Cached, std::span<const T> p_
 
 // A suspect while 47 looks through the camera: whether its shape touches the reticle, and whether it counts as seen.
 struct ScreenSuspect {
-    size_t index;           // the caller's
-    bool inReticle;         // its shape, projected by WorldToScreen this frame, touches the reticle (ShapeInReticle)
-    bool visible;           // seen for sure: its SightGate shows it
-    bool clearNow = false;  // the ray reached it at this reading, though the gate may not show it yet
+    size_t index;          // the caller's
+    bool inReticle;        // its shape, projected by WorldToScreen this frame, touches the reticle (ShapeInReticle)
+    bool visible;          // seen for sure: its SightGate shows it
+    bool clearNow = false; // the ray reached it at this reading, though the gate may not show it yet
 };
 
 // The one visible suspect in the reticle. None when no such suspect is, and none when any other suspect in the
@@ -411,7 +419,7 @@ public:
     // an old clear run says nothing about now.
     static constexpr double kStaleSeconds = 1.0;
 
-    // One reading: p_RayClear when the ray reached the head, p_Meters the camera's distance to it. Returns Shown().
+    // One reading: p_RayClear when a ray reached the suspect, p_Meters the camera's distance to it. Returns Shown().
     bool Update(double p_Now, bool p_RayClear, float p_Meters);
 
     bool Shown() const { return m_Shown; }

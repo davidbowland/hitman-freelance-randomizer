@@ -48,7 +48,9 @@ struct Lens {
 };
 
 std::optional<fr::looks::ScreenPoint> ScreenOf(const Lens& p_Lens, const fr::looks::Vec3& p_World) {
-    const auto sub = [](fr::looks::Vec3 a, fr::looks::Vec3 b) { return fr::looks::Vec3 {a.x - b.x, a.y - b.y, a.z - b.z}; };
+    const auto sub = [](fr::looks::Vec3 a, fr::looks::Vec3 b) {
+        return fr::looks::Vec3 {a.x - b.x, a.y - b.y, a.z - b.z};
+    };
     const auto dot = [](fr::looks::Vec3 a, fr::looks::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
     const auto normal = [&](fr::looks::Vec3 v) {
         const float n = std::sqrt(dot(v, v));
@@ -479,7 +481,7 @@ TEST_CASE("a segment touches the reticle when its closest point is within 0.073 
     // Pointing at the center but stopping short of the circle.
     CHECK_FALSE(in({700.0f, 540.0f}, {800.0f, 540.0f}));
 
-    // On the Deck's 1280 x 800 the circle is 93 px across the center.
+    // On the Deck's 1280 x 800 the circle's radius is 93 px.
     CHECK(fr::looks::SegmentInReticle({640.0f, 310.0f}, {640.0f, 310.0f}, 1280.0f, 800.0f));
     CHECK_FALSE(fr::looks::SegmentInReticle({710.0f, 470.0f}, {710.0f, 470.0f}, 1280.0f, 800.0f)); // 99 px out
 
@@ -492,8 +494,8 @@ TEST_CASE("a segment with an end far off screen is still tested exactly") {
     // One end 10^6 px off to the left, crossing the circle.
     CHECK(fr::looks::SegmentInReticle({960.0f - 1e6f, 540.0f}, {1000.0f, 545.0f}, 1920.0f, 1080.0f));
     // Both ends 10^6 px out, the line through the center.
-    CHECK(fr::looks::SegmentInReticle({960.0f - 1e6f, 540.0f - 1e6f}, {960.0f + 1e6f, 540.0f + 1e6f}, 1920.0f,
-                                      1080.0f));
+    CHECK(
+        fr::looks::SegmentInReticle({960.0f - 1e6f, 540.0f - 1e6f}, {960.0f + 1e6f, 540.0f + 1e6f}, 1920.0f, 1080.0f));
     // The same, 200 px above the center.
     CHECK_FALSE(fr::looks::SegmentInReticle({960.0f - 1e6f, 340.0f}, {960.0f + 1e6f, 340.0f}, 1920.0f, 1080.0f));
 }
@@ -705,8 +707,8 @@ TEST_CASE("PickOf: two visible suspects in the circle pick no one") {
 TEST_CASE("a seated suspect's head in the circle picks the suspect") {
     // Seated at (14, 0, 0), its head at about 1.25 m; the camera at that height looks straight at it, zoomed to 10
     // degrees, so only the upright line's middle is in the circle.
-    const std::array<fr::looks::SuspectInView, 1> seated {JudgedThrough(AlongX({0.0f, 0.0f, 1.25f}, 10.0f),
-                                                                      {14.0f, 0.0f, 0.0f})};
+    const std::array<fr::looks::SuspectInView, 1> seated {
+        JudgedThrough(AlongX({0.0f, 0.0f, 1.25f}, 10.0f), {14.0f, 0.0f, 0.0f})};
     REQUIRE(seated[0].inCircle);
     const fr::looks::PickResult pick = fr::looks::PickOf(seated);
     CHECK(pick.pick == fr::looks::Pick::Sole);

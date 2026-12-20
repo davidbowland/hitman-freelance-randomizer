@@ -282,7 +282,7 @@ std::array<Vec3, kShapePointCount> ShapePoints(const Vec3& p_Origin) {
 }
 
 bool ReadingUsable(uint32_t p_ReadingGeneration, std::optional<double> p_At, uint32_t p_Generation, double p_Now) {
-    return p_ReadingGeneration == p_Generation && p_At && p_Now - *p_At <= kAimStaleSeconds;
+    return p_ReadingGeneration == p_Generation && p_At && p_Now - *p_At <= kReadingStaleSeconds;
 }
 
 bool SegmentInReticle(const ScreenPoint& p_A, const ScreenPoint& p_B, float p_Width, float p_Height) {
@@ -352,10 +352,9 @@ PickResult PickOf(std::span<const SuspectInView> p_Suspects) {
         return {Pick::NotSeenYet, std::nullopt};
 
     const size_t s_Count = std::min(p_Suspects.size(), kMaxSuspects);
-    const bool s_OutOfRange = std::any_of(p_Suspects.begin(), p_Suspects.begin() + static_cast<std::ptrdiff_t>(s_Count),
-                                          [](const SuspectInView& s) {
-                                              return s.inCircle && s.sight == Sight::OutOfRange;
-                                          });
+    const bool s_OutOfRange =
+        std::any_of(p_Suspects.begin(), p_Suspects.begin() + static_cast<std::ptrdiff_t>(s_Count),
+                    [](const SuspectInView& s) { return s.inCircle && s.sight == Sight::OutOfRange; });
 
     return {s_OutOfRange ? Pick::OutOfRange : Pick::NoneInCircle, std::nullopt};
 }

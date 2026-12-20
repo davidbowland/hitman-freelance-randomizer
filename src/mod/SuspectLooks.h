@@ -23,7 +23,7 @@
 //   given up on after kMaxLooksReads reads that do not); the leader (fr::looks::LeaderOf) and the clue list; the
 //   camera's position. Then for each suspect, standing, knocked out or dead (its looks still tell it apart), that the
 //   render thread saw in the reticle on any frame since the last poll (Seen, taken by the poll; for this generation
-//   and last written at most fr::looks::kAimStaleSeconds ago): within 80 m (to 1 m above its origin), rays from the
+//   and last written at most fr::looks::kReadingStaleSeconds ago): within 80 m (to 1 m above its origin), rays from the
 //   camera to fr::looks::kRayHeights above its origin until one is clear, debounced by fr::looks::SightGate; a suspect
 //   not in the reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its
 //   sight (fr::looks::Sight), gate and marks go to Cache.
@@ -59,7 +59,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <utility>
 #include <vector>
 
 class ZActor;
@@ -162,7 +161,7 @@ private:
 
         std::vector<Suspect> suspects;
         bool overCap = false;  // the last scan found more than kMaxSuspects suspects: no marks, as some go uncounted
-        bool pickable = false; // as published in Cache
+        bool pickable = false; // the last poll found everything a pick needs; Clear resets it
         double lastScanAt = -1'000.0;
         bool leaderFound = false; // at the last poll
         bool holdersTimed = false;
