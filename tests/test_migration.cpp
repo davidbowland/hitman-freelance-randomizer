@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,7 +16,10 @@
 
 namespace {
 
+using fr::CopyOutcome;
 using fr::MigrationNotice;
+
+const fr::EssentialsSnapshot kNoSnapshot;
 
 // The value the plan writes for p_Key, or empty when it doesn't write it.
 std::optional<std::string> Written(const fr::SettingsCopyPlan& p_Plan, const std::string& p_Key) {
@@ -32,14 +37,40 @@ std::optional<std::string> Written(const fr::SettingsCopyPlan& p_Plan, const std
     return s_Value;
 }
 
+// The value the plan writes to p_Key's snapshot line, or empty when it doesn't write it.
+std::optional<std::string> Snapshotted(const fr::SettingsCopyPlan& p_Plan, const std::string& p_Key) {
+    const std::string s_Line = fr::SnapshotKey(p_Key);
+
+    for (const auto& [s_Key, s_Text] : p_Plan.snapshotWrite) {
+        if (s_Key == s_Line)
+            return s_Text;
+    }
+
+    return std::nullopt;
+}
+
 bool Lists(const std::vector<std::string>& p_Keys, const std::string& p_Key) {
     return std::find(p_Keys.begin(), p_Keys.end(), p_Key) != p_Keys.end();
 }
 
-// The text after the body's last ". ", or the whole body when it has one sentence.
-std::string LastSentence(const std::string& p_Body) {
-    const size_t s_Break = p_Body.rfind(". ");
-    return s_Break == std::string::npos ? p_Body : p_Body.substr(s_Break + 2);
+// The Randomizer's [migration] section, as the glue keeps it: the plan's snapshot lines written over it.
+using MigrationSection = std::map<std::string, std::string, std::less<>>;
+
+void WriteSnapshot(MigrationSection& p_Migration, const fr::SettingsCopyPlan& p_Plan) {
+    for (const auto& [s_Key, s_Value] : p_Plan.snapshotWrite)
+        p_Migration.insert_or_assign(s_Key, s_Value);
+}
+
+// The snapshot as the glue reads it back: for each copyable row, the line at its SnapshotKey.
+fr::EssentialsSnapshot ReadSnapshot(const MigrationSection& p_Migration) {
+    fr::EssentialsSnapshot s_Snapshot;
+
+    for (const fr::SettingInfo* s_Info : fr::CopyableSettings()) {
+        if (const auto s_It = p_Migration.find(fr::SnapshotKey(s_Info->key)); s_It != p_Migration.end())
+            s_Snapshot.emplace(std::string(s_Info->key), s_It->second);
+    }
+
+    return s_Snapshot;
 }
 
 } // namespace
@@ -100,16 +131,44 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: PlanSettingsCopy copies Essentials' QOL values") {
+TEST_CASE("migration: CopyableSettings is Essentials' table without enabled") {
+    const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
+    const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
+
+    CHECK(s_Rows.size() + 1 == s_Table.size());
+
+    for (const fr::SettingInfo* s_Info : s_Rows) {
+        CAPTURE(s_Info->key);
+        CHECK(s_Info->key != "enabled");
+        CHECK(std::find(s_Table.begin(), s_Table.end(), s_Info) != s_Table.end());
+    }
+}
+
+TEST_CASE("migration: SnapshotKey gives each copyable row its own [migration] line") {
+    std::set<std::string> s_Keys;
+
+    for (const fr::SettingInfo* s_Info : fr::CopyableSettings()) {
+        CAPTURE(s_Info->key);
+        const std::string s_Key = fr::SnapshotKey(s_Info->key);
+        CHECK(s_Keys.insert(s_Key).second);
+        // Never one of the notice's own lines.
+        CHECK(s_Key != "notice");
+        CHECK(s_Key != "notice_seen");
+        // Nor the setting's own key: the snapshot lives beside, not over, the [settings] copy.
+        CHECK(s_Key != s_Info->key);
+    }
+}
+
+TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' changed QOL values") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
-                                                             "enabled = false\n"
+                                                             "enabled = true\n"
                                                              "pickup_notice = false\n"
                                                              "npc_item_labels_range = 35\n"
                                                              "update_channel = Beta\n"
-                                                             "log_loadout = no\n"
-                                                             "[essentials]\n"
-                                                             "last_active = 2026-12-20T18:04:05Z\n");
+                                                             "log_loadout = no\n",
+                                                             kNoSnapshot);
 
+    CHECK(s_Plan.essentialsOn);
     CHECK(s_Plan.write.size() == 4);
     CHECK(Written(s_Plan, "pickup_notice") == "false");
     CHECK(Written(s_Plan, "npc_item_labels_range") == "35");
@@ -118,23 +177,33 @@ TEST_CASE("migration: PlanSettingsCopy copies Essentials' QOL values") {
     CHECK(Written(s_Plan, "log_loadout") == "no");
     // `enabled` is each edition's own.
     CHECK_FALSE(Written(s_Plan, "enabled").has_value());
+    CHECK_FALSE(Snapshotted(s_Plan, "enabled").has_value());
     CHECK(s_Plan.unknown.empty());
     CHECK(s_Plan.invalid.empty());
-    CHECK(s_Plan.lastActive == "2026-12-20T18:04:05Z");
+
+    // Each copied value gets its snapshot line, with the same text; nothing else does.
+    CHECK(s_Plan.snapshotWrite.size() == s_Plan.write.size());
+
+    for (const auto& [s_Key, s_Value] : s_Plan.write) {
+        CAPTURE(s_Key);
+        CHECK(Snapshotted(s_Plan, s_Key) == s_Value);
+    }
 }
 
 TEST_CASE("migration: PlanSettingsCopy copies each changed QOL key once") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
                                                              "safehouse_coin = true\n"
                                                              "fishing_script = false\n"
-                                                             "safehouse_coin = false\n");
+                                                             "safehouse_coin = false\n",
+                                                             kNoSnapshot);
 
     CHECK(s_Plan.write.size() == 2);
     CHECK(Written(s_Plan, "safehouse_coin") == "false");
     CHECK(Written(s_Plan, "fishing_script") == "false");
+    CHECK(s_Plan.snapshotWrite.size() == 2);
 }
 
-TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's default") {
+TEST_CASE("migration: PlanSettingsCopy with no snapshot leaves out values equal to the row's default") {
     // Essentials writes a default for every key it reads, so a default isn't the player's choice: copying it would
     // overwrite a value the player set in the Randomizer.
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
@@ -144,15 +213,15 @@ TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's defa
                                                              "npc_item_labels_range = 20.0\n"
                                                              "update_channel = Stable\n"
                                                              "auto_update = no\n"
-                                                             "npc_item_labels_keys = on\n"
-                                                             "[essentials]\n"
-                                                             "last_active = 2026-12-20T18:04:05Z\n");
+                                                             "npc_item_labels_keys = on\n",
+                                                             kNoSnapshot);
 
     // Defaults, as written and spelled otherwise ("True", "1", "20.0", "Stable"): not copied, and not invalid.
     for (const char* s_Key : {"pickup_notice", "safehouse_coin", "fishing_script", "npc_item_labels_range",
                               "update_channel", "auto_update"}) {
         CAPTURE(s_Key);
         CHECK_FALSE(Written(s_Plan, s_Key).has_value());
+        CHECK_FALSE(Snapshotted(s_Plan, s_Key).has_value());
         CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
     }
 
@@ -160,13 +229,167 @@ TEST_CASE("migration: PlanSettingsCopy leaves out values equal to the row's defa
     CHECK(s_Plan.write.size() == 1);
     CHECK(Written(s_Plan, "npc_item_labels_keys") == "on");
     CHECK(s_Plan.invalid.empty());
-    CHECK(s_Plan.lastActive == "2026-12-20T18:04:05Z");
 }
 
 TEST_CASE("migration: PlanSettingsCopy copies a value just off the default") {
-    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nnpc_item_labels_range = 25\n");
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nnpc_item_labels_range = 25\n", kNoSnapshot);
 
     CHECK(Written(s_Plan, "npc_item_labels_range") == "25");
+}
+
+TEST_CASE("migration: PlanSettingsCopy compares with the snapshot by value") {
+    const fr::EssentialsSnapshot s_Snapshot {
+        {"pickup_notice", "false"},
+        {"npc_item_labels_range", "35"},
+        {"update_channel", "beta"},
+    };
+
+    SUBCASE("a value equal to its snapshot line, spelled otherwise, isn't copied") {
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                                 "pickup_notice = False\n"
+                                                                 "npc_item_labels_range = 35.0\n"
+                                                                 "update_channel = BETA\n",
+                                                                 s_Snapshot);
+        CHECK(s_Plan.write.empty());
+        CHECK(s_Plan.snapshotWrite.empty());
+    }
+
+    SUBCASE("a value changed since the snapshot is copied, including a change back to the default") {
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                                 "pickup_notice = true\n"
+                                                                 "npc_item_labels_range = 40\n"
+                                                                 "update_channel = beta\n",
+                                                                 s_Snapshot);
+        CHECK(s_Plan.write.size() == 2);
+        // true is pickup_notice's default: with a snapshot of false, it is the player's change.
+        CHECK(Written(s_Plan, "pickup_notice") == "true");
+        CHECK(Snapshotted(s_Plan, "pickup_notice") == "true");
+        CHECK(Written(s_Plan, "npc_item_labels_range") == "40");
+        CHECK(Snapshotted(s_Plan, "npc_item_labels_range") == "40");
+        CHECK_FALSE(Written(s_Plan, "update_channel").has_value());
+    }
+
+    SUBCASE("a row with no snapshot line compares with the default") {
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                                 "safehouse_coin = true\n"
+                                                                 "fishing_script = false\n",
+                                                                 s_Snapshot);
+        CHECK(s_Plan.write.size() == 1);
+        CHECK(Written(s_Plan, "fishing_script") == "false");
+    }
+
+    SUBCASE("a row Essentials' [settings] lacks is neither copied nor written to the snapshot") {
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nsafehouse_coin = false\n", s_Snapshot);
+        CHECK(s_Plan.write.size() == 1);
+        CHECK(Written(s_Plan, "safehouse_coin") == "false");
+
+        for (const char* s_Key : {"pickup_notice", "npc_item_labels_range", "update_channel"}) {
+            CAPTURE(s_Key);
+            CHECK_FALSE(Written(s_Plan, s_Key).has_value());
+            CHECK_FALSE(Snapshotted(s_Plan, s_Key).has_value());
+        }
+    }
+}
+
+TEST_CASE("migration: PlanSettingsCopy reads a snapshot line that doesn't load as the default") {
+    const fr::EssentialsSnapshot s_Snapshot {{"pickup_notice", "maybe"}, {"npc_item_labels_range", "far"}};
+
+    // The defaults: nothing changed.
+    const fr::SettingsCopyPlan s_Same =
+        fr::PlanSettingsCopy("[settings]\npickup_notice = true\nnpc_item_labels_range = 20\n", s_Snapshot);
+    CHECK(s_Same.write.empty());
+    CHECK(s_Same.snapshotWrite.empty());
+
+    // Off the defaults: copied, and the bad lines replaced.
+    const fr::SettingsCopyPlan s_Changed =
+        fr::PlanSettingsCopy("[settings]\npickup_notice = false\nnpc_item_labels_range = 30\n", s_Snapshot);
+    CHECK(Written(s_Changed, "pickup_notice") == "false");
+    CHECK(Snapshotted(s_Changed, "pickup_notice") == "false");
+    CHECK(Written(s_Changed, "npc_item_labels_range") == "30");
+    CHECK(Snapshotted(s_Changed, "npc_item_labels_range") == "30");
+}
+
+TEST_CASE("migration: PlanSettingsCopy's snapshot reads back so the next plan copies nothing") {
+    const std::string s_Ini = "[settings]\n"
+                              "pickup_notice = false\n"
+                              "safehouse_coin = true\n"
+                              "npc_item_labels_range = 35\n"
+                              "update_channel = Beta\n"
+                              "auto_update = yes\n";
+    MigrationSection s_Migration {{"notice", "copied"}, {"notice_seen", "false"}};
+
+    const fr::SettingsCopyPlan s_First = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+    REQUIRE(s_First.write.size() == 4);
+
+    // Every snapshot line is the SnapshotKey of a copied key.
+    for (const auto& [s_Line, s_Value] : s_First.snapshotWrite) {
+        CAPTURE(s_Line);
+        CHECK(std::any_of(s_First.write.begin(), s_First.write.end(),
+                          [&](const auto& p_Write) { return fr::SnapshotKey(p_Write.first) == s_Line; }));
+    }
+
+    WriteSnapshot(s_Migration, s_First);
+    // The notice's lines are left alone.
+    CHECK(s_Migration.at("notice") == "copied");
+    CHECK(s_Migration.at("notice_seen") == "false");
+
+    const fr::SettingsCopyPlan s_Second = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+    CHECK(s_Second.write.empty());
+    CHECK(s_Second.snapshotWrite.empty());
+}
+
+TEST_CASE("migration: switching back and forth copies only Essentials' changes since the last copy") {
+    MigrationSection s_Migration;
+
+    // Session A, Randomizer on: Essentials' changes are copied.
+    const fr::SettingsCopyPlan s_A =
+        fr::PlanSettingsCopy("[settings]\npickup_notice = false\n", ReadSnapshot(s_Migration));
+    CHECK(s_A.write.size() == 1);
+    WriteSnapshot(s_Migration, s_A);
+
+    // Session B, Randomizer off: the player changes Y (fishing_script) in Essentials. X, changed in the Randomizer,
+    // is unknown to Essentials. Session C, Randomizer on: only Y is copied.
+    const fr::SettingsCopyPlan s_C =
+        fr::PlanSettingsCopy("[settings]\npickup_notice = false\nfishing_script = false\n", ReadSnapshot(s_Migration));
+    CHECK(s_C.write.size() == 1);
+    CHECK(Written(s_C, "fishing_script") == "false");
+    WriteSnapshot(s_Migration, s_C);
+
+    // Had the player changed X in Essentials too, Essentials' X would be copied: a change since the last copy wins.
+    const fr::SettingsCopyPlan s_D =
+        fr::PlanSettingsCopy("[settings]\npickup_notice = true\nfishing_script = false\n", ReadSnapshot(s_Migration));
+    CHECK(s_D.write.size() == 1);
+    CHECK(Written(s_D, "pickup_notice") == "true");
+}
+
+TEST_CASE("migration: PlanSettingsCopy copies nothing while Essentials' own Mod enabled is off") {
+    const std::string s_Changes = "pickup_notice = false\n"
+                                  "future_feature = true\n"
+                                  "update_channel = nightly\n";
+
+    for (const char* s_Off : {"false", "0", "No", "off"}) {
+        CAPTURE(s_Off);
+        const fr::SettingsCopyPlan s_Plan =
+            fr::PlanSettingsCopy("[settings]\nenabled = " + std::string(s_Off) + "\n" + s_Changes, kNoSnapshot);
+        CHECK_FALSE(s_Plan.essentialsOn);
+        CHECK(s_Plan.write.empty());
+        CHECK(s_Plan.snapshotWrite.empty());
+        // Still reported, for the log.
+        CHECK(s_Plan.unknown == std::vector<std::string> {"future_feature"});
+        CHECK(s_Plan.invalid == std::vector<std::string> {"update_channel"});
+    }
+
+    // Absent, empty or unparseable: the default, on.
+    for (const char* s_Enabled : {"", "enabled =\n", "enabled = maybe\n", "enabled = True\n"}) {
+        CAPTURE(s_Enabled);
+        const fr::SettingsCopyPlan s_Plan =
+            fr::PlanSettingsCopy("[settings]\n" + std::string(s_Enabled) + s_Changes, kNoSnapshot);
+        CHECK(s_Plan.essentialsOn);
+        CHECK(Written(s_Plan, "pickup_notice") == "false");
+    }
+
+    // Only [settings] says: an enabled line elsewhere doesn't count.
+    CHECK(fr::PlanSettingsCopy("[other]\nenabled = false\n[settings]\n" + s_Changes, kNoSnapshot).essentialsOn);
 }
 
 TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
@@ -207,19 +430,22 @@ TEST_CASE("migration: every Essentials row has a type the copy loads") {
 TEST_CASE("migration: PlanSettingsCopy reports keys from a newer Essentials") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
                                                              "pickup_notice = false\n"
-                                                             "future_feature = true\n");
+                                                             "future_feature = true\n",
+                                                             kNoSnapshot);
 
     CHECK(Written(s_Plan, "pickup_notice") == "false");
     CHECK_FALSE(Written(s_Plan, "future_feature").has_value());
+    CHECK_FALSE(Snapshotted(s_Plan, "future_feature").has_value());
     CHECK(s_Plan.unknown == std::vector<std::string> {"future_feature"});
     CHECK(s_Plan.invalid.empty());
 }
 
 TEST_CASE("migration: PlanSettingsCopy leaves Randomizer-only keys alone") {
     // A Randomizer key in Essentials' file (edited by hand) is known, but not Essentials' to copy.
-    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nrandom_loadout = false\n");
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\nrandom_loadout = false\n", kNoSnapshot);
 
     CHECK(s_Plan.write.empty());
+    CHECK(s_Plan.snapshotWrite.empty());
     CHECK(s_Plan.unknown.empty());
     CHECK(s_Plan.invalid.empty());
 }
@@ -230,7 +456,8 @@ TEST_CASE("migration: PlanSettingsCopy skips values the row can't parse") {
                                                              "update_channel = nightly\n"
                                                              "npc_item_labels_range = far\n"
                                                              "safehouse_coin =\n"
-                                                             "fishing_script = off\n");
+                                                             "fishing_script = off\n",
+                                                             kNoSnapshot);
 
     CHECK(s_Plan.write.size() == 1);
     CHECK(Written(s_Plan, "fishing_script") == "off");
@@ -245,62 +472,47 @@ TEST_CASE("migration: PlanSettingsCopy skips values the row can't parse") {
     CHECK(s_Plan.unknown.empty());
 }
 
-TEST_CASE("migration: PlanSettingsCopy reads only [settings] and [essentials]") {
+TEST_CASE("migration: an invalid value leaves its snapshot line as it was") {
+    // The snapshot says false; a newer Essentials wrote a value this build can't parse.
+    const fr::EssentialsSnapshot s_Snapshot {{"pickup_notice", "false"}};
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\npickup_notice = maybe\n", s_Snapshot);
+
+    CHECK(Lists(s_Plan.invalid, "pickup_notice"));
+    CHECK(s_Plan.write.empty());
+    CHECK_FALSE(Snapshotted(s_Plan, "pickup_notice").has_value());
+}
+
+TEST_CASE("migration: PlanSettingsCopy reads only [settings]") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("pickup_notice = false\n"
                                                              "[updates]\n"
                                                              "last_version = 1.5.0\n"
                                                              "check_for_updates = false\n"
                                                              "[other]\n"
                                                              "safehouse_coin = false\n"
-                                                             "last_active = 2026-01-01T00:00:00Z\n"
-                                                             "[settings]\n");
+                                                             "[settings]\n",
+                                                             kNoSnapshot);
 
     CHECK(s_Plan.write.empty());
+    CHECK(s_Plan.snapshotWrite.empty());
     CHECK(s_Plan.unknown.empty());
     CHECK(s_Plan.invalid.empty());
-    CHECK_FALSE(s_Plan.lastActive.has_value());
-}
-
-TEST_CASE("migration: PlanSettingsCopy reads an empty last_active as absent") {
-    for (const char* s_Ini : {"[essentials]\nlast_active =\n", "[essentials]\nlast_active =   \r\n"}) {
-        CAPTURE(s_Ini);
-        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Ini);
-
-        CHECK_FALSE(s_Plan.lastActive.has_value());
-        CHECK_FALSE(fr::ShouldCopySettings(s_Plan.lastActive, std::nullopt));
-    }
 }
 
 TEST_CASE("migration: PlanSettingsCopy of an empty [settings] plans nothing") {
     for (const char* s_Ini : {"", "[settings]\n", "[settings]\n; nothing here\n\n"}) {
         CAPTURE(s_Ini);
-        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Ini);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Ini, kNoSnapshot);
 
+        CHECK(s_Plan.essentialsOn);
         CHECK(s_Plan.write.empty());
+        CHECK(s_Plan.snapshotWrite.empty());
         CHECK(s_Plan.unknown.empty());
         CHECK(s_Plan.invalid.empty());
-        CHECK_FALSE(s_Plan.lastActive.has_value());
     }
 }
 
-TEST_CASE("migration: ShouldCopySettings copies only settings used since the last copy") {
-    const std::optional<std::string> s_None;
-    const std::optional<std::string> s_First = "2026-12-20T18:04:05Z";
-    const std::optional<std::string> s_Later = "2026-12-21T09:00:00Z";
-
-    // Essentials never ran active: nothing to copy, whatever was copied before.
-    CHECK_FALSE(fr::ShouldCopySettings(s_None, s_None));
-    CHECK_FALSE(fr::ShouldCopySettings(s_None, s_First));
-    // Already copied from this session.
-    CHECK_FALSE(fr::ShouldCopySettings(s_First, s_First));
-    // Never copied, or used again since.
-    CHECK(fr::ShouldCopySettings(s_First, s_None));
-    CHECK(fr::ShouldCopySettings(s_Later, s_First));
-}
-
 TEST_CASE("migration: the notice round-trips through [migration]") {
-    constexpr std::array kNotices {MigrationNotice::None, MigrationNotice::TurnedOff, MigrationNotice::RenameFailed,
-                                   MigrationNotice::CouldNotRead};
+    constexpr std::array kNotices {MigrationNotice::None, MigrationNotice::Copied, MigrationNotice::CouldNotRead};
 
     for (const MigrationNotice s_Notice : kNotices) {
         CAPTURE(static_cast<int>(s_Notice));
@@ -315,104 +527,75 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
             CHECK(fr::MigrationNoticeKey(kNotices[s_A]) != fr::MigrationNoticeKey(kNotices[s_B]));
     }
 
-    for (const char* s_Text : {"", "turned off", "TURNED_OFF", "renamed", "could_not_read_x"}) {
+    // Unknown text, including the notices of the rename design this replaced: none.
+    for (const char* s_Text : {"", "turned_off", "rename_failed", "COPIED", "could_not_read_x"}) {
         CAPTURE(s_Text);
         CHECK(fr::ParseMigrationNotice(s_Text) == MigrationNotice::None);
     }
 }
 
-TEST_CASE("migration: NoticeAtStart clears only notices no migration will answer") {
-    struct Row {
-        MigrationNotice current;
-        bool migrationFollows;
-        MigrationNotice expected;
-    };
+TEST_CASE("migration: NextMigrationNotice for every notice, seen or not, and outcome") {
+    constexpr std::array kNotices {MigrationNotice::None, MigrationNotice::Copied, MigrationNotice::CouldNotRead};
+    constexpr std::array kOutcomes {CopyOutcome::EssentialsGone, CopyOutcome::CouldNotRead, CopyOutcome::NothingToCopy,
+                                    CopyOutcome::Copied};
 
-    constexpr std::array kRows {
-        // No migration this session (Essentials gone, or the Randomizer off beside a running Essentials): a failed
-        // rename or read has nothing left to ask; "turned off" waits to be seen.
-        Row {MigrationNotice::None, false, MigrationNotice::None},
-        Row {MigrationNotice::TurnedOff, false, MigrationNotice::TurnedOff},
-        Row {MigrationNotice::RenameFailed, false, MigrationNotice::None},
-        Row {MigrationNotice::CouldNotRead, false, MigrationNotice::None},
-        // A migration follows: kept for its attempt to overwrite.
-        Row {MigrationNotice::None, true, MigrationNotice::None},
-        Row {MigrationNotice::TurnedOff, true, MigrationNotice::TurnedOff},
-        Row {MigrationNotice::RenameFailed, true, MigrationNotice::RenameFailed},
-        Row {MigrationNotice::CouldNotRead, true, MigrationNotice::CouldNotRead},
-    };
+    for (const MigrationNotice s_Notice : kNotices) {
+        for (const bool s_Seen : {false, true}) {
+            for (const CopyOutcome s_Outcome : kOutcomes) {
+                CAPTURE(static_cast<int>(s_Notice));
+                CAPTURE(s_Seen);
+                CAPTURE(static_cast<int>(s_Outcome));
+                const fr::MigrationNoticeState s_Next = fr::NextMigrationNotice({s_Notice, s_Seen}, s_Outcome);
 
-    for (const Row& s_Row : kRows) {
-        CAPTURE(static_cast<int>(s_Row.current));
-        CAPTURE(s_Row.migrationFollows);
-        CHECK(fr::NoticeAtStart(s_Row.current, s_Row.migrationFollows) == s_Row.expected);
+                switch (s_Outcome) {
+                    case CopyOutcome::EssentialsGone:
+                        // Uninstalled: the notice state goes.
+                        CHECK(s_Next.notice == MigrationNotice::None);
+                        CHECK_FALSE(s_Next.seen);
+                        break;
+                    case CopyOutcome::CouldNotRead:
+                        CHECK(s_Next.notice == MigrationNotice::CouldNotRead);
+                        CHECK_FALSE(s_Next.seen);
+                        break;
+                    case CopyOutcome::NothingToCopy:
+                        if (s_Notice == MigrationNotice::CouldNotRead) {
+                            // Read at last: nothing left to say.
+                            CHECK(s_Next.notice == MigrationNotice::None);
+                            CHECK_FALSE(s_Next.seen);
+                        }
+                        else {
+                            CHECK(s_Next.notice == s_Notice);
+                            CHECK(s_Next.seen == s_Seen);
+                        }
+                        break;
+                    case CopyOutcome::Copied:
+                        // Shows again, even after an earlier Got it.
+                        CHECK(s_Next.notice == MigrationNotice::Copied);
+                        CHECK_FALSE(s_Next.seen);
+                        break;
+                }
+            }
+        }
     }
 }
 
 TEST_CASE("migration: MigrationNoticeText per notice") {
-    using fr::MigrationTone;
+    const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::Copied);
+    const fr::MigrationNoticeCopy s_CouldNotRead = fr::MigrationNoticeText(MigrationNotice::CouldNotRead);
+    const fr::MigrationNoticeCopy s_None = fr::MigrationNoticeText(MigrationNotice::None);
 
-    SUBCASE("turned off: done; says the settings were copied only when they were; the uninstall steps") {
-        const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true);
-        const fr::MigrationNoticeCopy s_NotCopied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, false);
+    CHECK(s_Copied.tone == fr::MigrationTone::Done);
+    CHECK(s_CouldNotRead.tone == fr::MigrationTone::Attention);
+    CHECK(s_Copied.title != s_CouldNotRead.title);
+    CHECK(s_Copied.body != s_CouldNotRead.body);
 
-        for (const fr::MigrationNoticeCopy& s_Text : {s_Copied, s_NotCopied})
-            CHECK(s_Text.tone == MigrationTone::Done);
-
-        // Copied or not, the same title and the same uninstall steps at the end.
-        CHECK(s_Copied.title == s_NotCopied.title);
-        CHECK(LastSentence(s_Copied.body) == LastSentence(s_NotCopied.body));
-        CHECK(LastSentence(s_Copied.body).find("uninstall") != std::string::npos);
-
-        CHECK(s_Copied.body.find("copied your Essentials settings and turned Freelancer Essentials off") !=
-              std::string::npos);
-        CHECK(s_NotCopied.body.starts_with(
-            "Freelancer Randomizer has every Freelancer Essentials feature, so it turned Freelancer Essentials off."));
-        CHECK(s_NotCopied.body.find("copied") == std::string::npos);
+    for (const fr::MigrationNoticeCopy& s_Text : {s_Copied, s_CouldNotRead}) {
+        CHECK_FALSE(s_Text.title.empty());
+        CHECK_FALSE(s_Text.body.empty());
     }
 
-    SUBCASE("rename failed: paused; says the settings were copied only when they were") {
-        const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::RenameFailed, false, true);
-        const fr::MigrationNoticeCopy s_NotCopied =
-            fr::MigrationNoticeText(MigrationNotice::RenameFailed, false, false);
-        CHECK(s_Copied.tone == MigrationTone::Paused);
-        CHECK(s_Copied.title == s_NotCopied.title);
-        CHECK(s_Copied.title != fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true).title);
-        CHECK(s_Copied.body.starts_with("Freelancer Randomizer copied your Essentials settings, but it couldn't"));
-        CHECK(s_NotCopied.body.starts_with("Freelancer Randomizer couldn't turn Freelancer Essentials off."));
-        CHECK(s_NotCopied.body.find("copied") == std::string::npos);
-        // Both end with how to remove it by hand.
-        CHECK(LastSentence(s_Copied.body) == LastSentence(s_NotCopied.body));
-        CHECK(LastSentence(s_Copied.body).find("delete FreelancerEssentials.dll") != std::string::npos);
-    }
-
-    SUBCASE("could not read: paused; a retry at the next start") {
-        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::CouldNotRead, false, false);
-        CHECK(s_Text.tone == MigrationTone::Paused);
-        CHECK(s_Text.body.find("try again at the next game start") != std::string::npos);
-    }
-
-    SUBCASE("none: no words") {
-        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::None, false, false);
-        CHECK(s_Text.body.empty());
-    }
-
-    SUBCASE("unknown keys: one sentence after the notice's own, except when the settings couldn't be read") {
-        const std::string s_Sentence = " Some settings from a newer Freelancer Essentials weren't copied. Update "
-                                       "Freelancer Randomizer to get them.";
-
-        for (const MigrationNotice s_Notice : {MigrationNotice::TurnedOff, MigrationNotice::RenameFailed}) {
-            CAPTURE(static_cast<int>(s_Notice));
-            const fr::MigrationNoticeCopy s_Without = fr::MigrationNoticeText(s_Notice, false, true);
-            const fr::MigrationNoticeCopy s_With = fr::MigrationNoticeText(s_Notice, true, true);
-            CHECK(s_With.body == s_Without.body + s_Sentence);
-            CHECK(s_With.title == s_Without.title);
-            CHECK(s_With.tone == s_Without.tone);
-        }
-
-        CHECK(fr::MigrationNoticeText(MigrationNotice::CouldNotRead, true, false).body ==
-              fr::MigrationNoticeText(MigrationNotice::CouldNotRead, false, false).body);
-    }
+    CHECK(s_None.title.empty());
+    CHECK(s_None.body.empty());
 }
 
 TEST_CASE("migration: CopiedSettingsTiming says when the copied values are used") {

@@ -1,12 +1,12 @@
 #pragma once
 
-// The pure part of the Randomizer's migration from Freelancer Essentials: reading Essentials' settings file,
-// deciding which of its values to copy, and the notice the Randomizer's [migration] section stores. The Randomizer
-// (RandomizerParts) reads the files, writes the copied values and renames Essentials' DLL (fr::RetireDll).
+// The pure part of the Randomizer's settings copy from Freelancer Essentials: reading Essentials' settings file,
+// deciding which of its values changed since the last copy (against the snapshot the Randomizer keeps in its own
+// [migration] section), and the notice that section stores. The Randomizer (RandomizerParts) reads the files and
+// writes the copied values, the notice and the snapshot. Neither mod writes, renames or deletes the other's files.
 
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,58 +16,79 @@ namespace fr {
 
 struct SettingInfo;
 
-// One [section]'s key = value pairs from an ini text, as the SDK's mINI reads them: section and key names
-// lowercased, surrounding whitespace trimmed, lines starting with ';' or '#' skipped (mINI keeps '#' lines as keys,
-// but no row key starts with '#'), a later duplicate wins.
+// One [section]'s key = value pairs from an ini text, as the SDK's mINI reads them: a UTF-8 BOM at the start
+// skipped, CRLF and LF line ends both read (the '\r' is trimmed as whitespace), section and key names lowercased,
+// values kept as written (case included), surrounding whitespace trimmed, lines starting with ';' or '#' skipped
+// (mINI keeps '#' lines as keys, but no row key starts with '#'), a later duplicate wins.
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
-struct SettingsCopyPlan {
-    std::vector<std::pair<std::string, std::string>> write; // key, value: valid, not the default, in both tables
-    std::vector<std::string> unknown;                       // keys this build doesn't have (a newer Essentials)
-    std::vector<std::string> invalid;                       // values the row can't parse (key names only)
-    std::optional<std::string> lastActive;                  // [essentials] last_active; empty text: absent
-};
-// Copies every key in SettingsTableFor(Essentials) except `enabled` that p_EssentialsIni's [settings] has, whose
-// value SettingValueLoads, and whose value isn't the row's default (IsDefaultSetting: "True" is "true", "20.0" is
-// "20"). Essentials writes a default for every key it reads, so only a value differing from it is the player's
-// choice; copying the rest would overwrite the Randomizer's own. Values are written as Essentials had them.
-SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni);
+// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled`, in that table's order.
+std::vector<const SettingInfo*> CopyableSettings();
+// The [migration] key holding a setting's snapshot line: "essentials_" + key.
+std::string SnapshotKey(std::string_view p_SettingKey);
+// The snapshot as the Randomizer read it: setting key (not SnapshotKey) -> value, for the rows that have a line.
+using EssentialsSnapshot = std::map<std::string, std::string, std::less<>>;
 
-// Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit), ParseSettingNumber or
-// SettingChoiceIndex by its type. A List row: false, since no Essentials row is a List and the copy never needs one.
+struct SettingsCopyPlan {
+    bool essentialsOn = true;                                       // Essentials' own [settings] enabled
+    std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value to copy
+    std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SnapshotKey(key), value
+    std::vector<std::string> unknown;                               // keys this build doesn't have (a newer Essentials)
+    std::vector<std::string> invalid;                               // values the row can't parse (key names only)
+};
+// essentialsOn: [settings] enabled as ParseSettingBool reads it; absent or unparseable is the default, on. When it is
+// off, the plan has no write and no snapshotWrite (unknown and invalid are still filled, for the log).
+// For each CopyableSettings row whose key p_EssentialsIni's [settings] has:
+// - its value doesn't load (SettingValueLoads): `invalid`; not copied, its snapshot line stays as it is;
+// - else, when it isn't SameSettingValue as the snapshot's value (the row's default when the snapshot has no line or
+//   a line that doesn't load): `write` (key, value as Essentials had it) and `snapshotWrite` (SnapshotKey(key), same
+//   value);
+// - else: nothing.
+// A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
+// (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
+SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot);
+
+// Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
+// Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a
+// List and the copy never needs one.
 bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 
-// Whether to copy: last_active is present and differs from the value recorded at the last copy.
-bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const std::optional<std::string>& p_Copied);
-
-// When the copied values are used, for the migration's log line: the updater's keys (SettingApplies::Now) at once,
-// every other key at the next scene load's re-read.
+// When the copied values are used, for the copy's log line: the updater's keys (SettingApplies::Now) at once, every
+// other key at the next scene load's re-read.
 std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write);
 
-// The migration notice, as [migration] stores it.
-enum class MigrationNotice : uint8_t { None, TurnedOff, RenameFailed, CouldNotRead };
-std::string_view MigrationNoticeKey(MigrationNotice p_Notice); // "", "turned_off", "rename_failed", "could_not_read"
+// The notice, as [migration] stores it.
+enum class MigrationNotice : uint8_t { None, Copied, CouldNotRead };
+std::string_view MigrationNoticeKey(MigrationNotice p_Notice); // "", "copied", "could_not_read"
 MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: None
 
-// The notice after a start-up check. No migration follows this session (Essentials isn't loaded, or the Randomizer
-// is off and Essentials runs): a RenameFailed or CouldNotRead notice is cleared (None), since nothing is left for
-// the player to do; TurnedOff stays until seen. A migration follows: unchanged, as its attempt overwrites it.
-MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_MigrationFollows);
+struct MigrationNoticeState {
+    MigrationNotice notice = MigrationNotice::None;
+    bool seen = false;
+};
+// What a start-up check found.
+enum class CopyOutcome : uint8_t {
+    EssentialsGone, // FreelancerEssentials.dll isn't on disk (uninstalled): the snapshot and notice state go
+    CouldNotRead,   // its settings file exists but couldn't be read
+    NothingToCopy,  // no file, Essentials' own Mod enabled off, or no value changed since the last copy
+    Copied,         // at least one value was copied
+};
+// The notice after a start-up check: EssentialsGone -> none (not seen); CouldNotRead -> CouldNotRead, not seen;
+// NothingToCopy -> a CouldNotRead notice cleared, any other kept as it was; Copied -> Copied, not seen.
+MigrationNoticeState NextMigrationNotice(MigrationNoticeState p_Current, CopyOutcome p_Outcome);
 
 // The notice's words, as the Randomizer's window callout and safehouse card show them (the Randomizer adds the icon
 // and color by tone).
 enum class MigrationTone : uint8_t {
-    Paused, // Essentials is still installed (paused)
-    Done,   // Essentials was turned off
+    Done,      // Copied
+    Attention, // CouldNotRead
 };
 struct MigrationNoticeCopy {
-    MigrationTone tone = MigrationTone::Paused;
+    MigrationTone tone = MigrationTone::Done;
     std::string_view title;
-    std::string body;
+    std::string_view body;
 };
-// p_UnknownKeys: some Essentials settings this build doesn't have weren't copied (known only once the settings were
-// read, so never added to CouldNotRead). p_Copied: Essentials' settings were copied (this session or an earlier one).
-MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, bool p_UnknownKeys, bool p_Copied);
+MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice); // None: empty title and body
 
 } // namespace fr

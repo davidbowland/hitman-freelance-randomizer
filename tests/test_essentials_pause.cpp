@@ -1,9 +1,7 @@
 #include "doctest.h"
 
 #include "EssentialsPause.h"
-#include "UtcText.h"
 
-#include <chrono>
 #include <string_view>
 
 namespace {
@@ -17,7 +15,7 @@ struct Row {
     // The plan.
     bool active, paused;
     PeerAction action;
-    bool writeLastActive, startUpdates;
+    bool startUpdates;
 };
 
 constexpr PeerCheck kInit = PeerCheck::EngineInitialized;
@@ -26,30 +24,30 @@ constexpr PeerCheck kLater = PeerCheck::LoadScene;
 
 // clang-format off
 constexpr Row kRows[] = {
-    // check  enabled wasActive wasPaused randomizer | active paused action               lastActive updates
-    // OnEngineInitialized: nothing ran yet, so nothing is put back; last_active waits for a LoadScene.
-    {kInit,  true,   false,    false,    false,       true,  false, PeerAction::None,    false,     false},
-    {kInit,  true,   false,    false,    true,        false, true,  PeerAction::None,    false,     false},
+    // check  enabled wasActive wasPaused randomizer | active paused action               updates
+    // OnEngineInitialized: nothing ran yet, so nothing is put back.
+    {kInit,  true,   false,    false,    false,       true,  false, PeerAction::None,    false},
+    {kInit,  true,   false,    false,    true,        false, true,  PeerAction::None,    false},
     // Disabled: never active; its update check starts here unless the Randomizer is active.
-    {kInit,  false,  false,    false,    false,       false, false, PeerAction::None,    false,     true},
-    {kInit,  false,  false,    false,    true,        false, true,  PeerAction::None,    false,     false},
+    {kInit,  false,  false,    false,    false,       false, false, PeerAction::None,    true},
+    {kInit,  false,  false,    false,    true,        false, true,  PeerAction::None,    false},
     // A LoadScene, Randomizer active: a running Essentials pauses (puts back its changes), a paused one stays so.
-    {kFirst, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false,     false},
-    {kLater, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false,     false},
-    {kFirst, true,   false,    true,     true,        false, true,  PeerAction::None,    false,     false},
-    {kLater, true,   false,    true,     true,        false, true,  PeerAction::None,    false,     false},
+    {kFirst, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false},
+    {kLater, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false},
+    {kFirst, true,   false,    true,     true,        false, true,  PeerAction::None,    false},
+    {kLater, true,   false,    true,     true,        false, true,  PeerAction::None,    false},
     // ... after a failed first check (neither running nor paused): paused, nothing to put back.
-    {kFirst, true,   false,    false,    true,        false, true,  PeerAction::None,    false,     false},
-    // A LoadScene, no active Randomizer: Essentials runs, writes last_active and starts its update check.
-    {kFirst, true,   true,     false,    false,       true,  false, PeerAction::None,    true,      true},
-    {kLater, true,   true,     false,    false,       true,  false, PeerAction::None,    true,      true},
-    {kFirst, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true,      true},
-    {kLater, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true,      true},
+    {kFirst, true,   false,    false,    true,        false, true,  PeerAction::None,    false},
+    // A LoadScene, no active Randomizer: Essentials runs and starts its update check.
+    {kFirst, true,   true,     false,    false,       true,  false, PeerAction::None,    true},
+    {kLater, true,   true,     false,    false,       true,  false, PeerAction::None,    true},
+    {kFirst, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true},
+    {kLater, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true},
     // ... after a failed first check: it starts (not "running again": nothing was paused).
-    {kFirst, true,   false,    false,    false,       true,  false, PeerAction::Start,   true,      true},
+    {kFirst, true,   false,    false,    false,       true,  false, PeerAction::Start,   true},
     // A LoadScene check while disabled (no detour calls it): the state stays, nothing happens.
-    {kLater, false,  false,    true,     false,       false, true,  PeerAction::None,    false,     false},
-    {kLater, false,  false,    false,    true,        false, false, PeerAction::None,    false,     false},
+    {kLater, false,  false,    true,     false,       false, true,  PeerAction::None,    false},
+    {kLater, false,  false,    false,    true,        false, false, PeerAction::None,    false},
 };
 // clang-format on
 
@@ -67,7 +65,6 @@ TEST_CASE("essentials pause: PlanPeerCheck gives each check's state, action and 
         CHECK(s_Plan.active == r.active);
         CHECK(s_Plan.paused == r.paused);
         CHECK(s_Plan.action == r.action);
-        CHECK(s_Plan.writeLastActive == r.writeLastActive);
         CHECK(s_Plan.startUpdates == r.startUpdates);
     }
 }
@@ -83,17 +80,6 @@ TEST_CASE("essentials pause: a pause, then the Randomizer gone, resumes") {
     CHECK(s_Plan.action == PeerAction::Resume);
     CHECK(s_Plan.active);
     CHECK_FALSE(s_Plan.paused);
-}
-
-TEST_CASE("essentials pause: UtcText writes whole-second ISO 8601 UTC across a leap day") {
-    using namespace std::chrono;
-    CHECK(fr::UtcText(system_clock::time_point {}) == "1970-01-01T00:00:00Z");
-    // A leap day, late in the day; the fraction of a second is dropped.
-    const sys_days s_LeapDay = year {2024} / February / 29;
-    CHECK(fr::UtcText(s_LeapDay + hours {23} + minutes {59} + seconds {58} + milliseconds {999}) ==
-          "2024-02-29T23:59:58Z");
-    // The day after a leap day is March 1.
-    CHECK(fr::UtcText(s_LeapDay + days {1}) == "2024-03-01T00:00:00Z");
 }
 
 TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts the update check") {
@@ -119,4 +105,35 @@ TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts th
         for (const bool s_Paused : {true, false})
             CHECK((fr::UpdateCheckWaitText(s_Enabled, s_Paused).find("starts") != std::string_view::npos) ==
                   (s_Enabled || !s_Paused));
+}
+
+TEST_CASE("essentials pause: PausedCalloutText differs only in the older Randomizer's way back") {
+    const fr::PausedCalloutCopy s_Current = fr::PausedCalloutText(false);
+    const fr::PausedCalloutCopy s_Older = fr::PausedCalloutText(true);
+
+    for (const fr::PausedCalloutCopy& s_Text : {s_Current, s_Older}) {
+        CHECK_FALSE(s_Text.title.empty());
+        CHECK_FALSE(s_Text.body.empty());
+        CHECK_FALSE(s_Text.uninstall.empty());
+    }
+
+    // The heading and the uninstall paragraph are the same either way.
+    CHECK(s_Current.title == s_Older.title);
+    CHECK(s_Current.uninstall == s_Older.uninstall);
+
+    // The body's opening sentences are shared; only the sentences after them differ, and both end a sentence.
+    CHECK(s_Current.body != s_Older.body);
+    size_t s_Shared = 0;
+
+    while (s_Shared < s_Current.body.size() && s_Shared < s_Older.body.size() &&
+           s_Current.body[s_Shared] == s_Older.body[s_Shared])
+        ++s_Shared;
+
+    const std::string_view s_Prefix = s_Current.body.substr(0, s_Current.body.rfind(". ", s_Shared) + 2);
+    CHECK(s_Prefix.size() > 2);
+    CHECK(s_Older.body.starts_with(s_Prefix));
+    CHECK(s_Current.body.size() > s_Prefix.size());
+    CHECK(s_Older.body.size() > s_Prefix.size());
+    CHECK(s_Current.body.ends_with('.'));
+    CHECK(s_Older.body.ends_with('.'));
 }

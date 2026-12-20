@@ -143,10 +143,6 @@ struct InstallResult {
 // and the .new file deleted. The error text names p_Dll's file name.
 InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const uint8_t> p_Bytes);
 
-// Turns a mod off for the next start: renames p_Dll to its .old name, replacing an older .old, with InstallUpdate's
-// retries. On failure every file stays as it was. The error text names p_Dll's file name. dllMissing is never set.
-InstallResult RetireDll(const std::filesystem::path& p_Dll);
-
 // Deletes the .old and .new files an earlier install left; returns how many were deleted. Errors are ignored:
 // the next start tries again.
 int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll);
@@ -155,5 +151,11 @@ int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll);
 // p_Path. Proton reports a loaded DLL's name in lower case ("freelancerrandomizer.dll"), and renaming to that
 // name would change the file's.
 std::filesystem::path OnDiskName(const std::filesystem::path& p_Path);
+
+// Whether p_Folder holds an entry named p_Name (UTF-8) ignoring case: a case-sensitive folder under Proton may hold
+// it in another case, or in two spellings. Also true when p_Folder is empty or can't be listed, so an error never
+// counts as the file being gone; false only when the folder lists and no entry matches. Never throws: any error
+// counts as on disk.
+bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) noexcept;
 
 } // namespace fr
