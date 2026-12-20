@@ -257,7 +257,7 @@ void FreelancerMod::RestoreRepoPatches() {
 // pro.repo, which the globaldata difficulty entities are built from later in
 // this load. Nothing is written again at scene start.
 void FreelancerMod::EarlyApply(const char* p_When) {
-    m_Mode = fr::ChooseMode(m_Config, true);
+    m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
     const fr::SeedResolution s_Seed = ResolveSceneSeed(std::nullopt, "not read (before the scene loads)");
 
@@ -357,7 +357,7 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
         }
 
         if (!s_Entry.hasValue || !WritableKind(s_Entry.kind)) {
-            if (fr::ModeFactor(p_Mode, m_Config, p_Seed, m_Scene, *s_Param, 1.0)) {
+            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Scene, *s_Param, 1.0)) {
                 ++s_Counts[*s_Param].notFloat;
                 LogTo(fr::LogTopic::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
                       fr::FormatGuid(s_Entry.guid),
@@ -371,7 +371,8 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
 
         const double s_Current = s_Entry.value;
         const double s_Base = m_RepoPatches.BaseFor(s_Key, *s_Param, s_Current);
-        const std::optional<double> s_Factor = fr::ModeFactor(p_Mode, m_Config, p_Seed, m_Scene, *s_Param, s_Base);
+        const std::optional<double> s_Factor =
+            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Scene, *s_Param, s_Base);
 
         if (!s_Factor)
             continue;
@@ -464,7 +465,8 @@ bool FreelancerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
 // p_Report collects per gait what its entries got, for LogFootsteps.
 void FreelancerMod::ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
                                        std::map<int32_t, std::string>& p_Report) {
-    const fr::FootstepDecision s_Step = fr::DecideFootstep(p_Seed, m_Scene, p_Param, m_Config.footsteps, m_Config.off);
+    const fr::FootstepDecision s_Step =
+        fr::DecideFootstep(p_Seed, m_Scene, p_Param, m_RandomizerConfig.footsteps, m_RandomizerConfig.off);
 
     if (s_Step.skip != fr::FootstepSkip::None)
         return;
@@ -532,7 +534,7 @@ void FreelancerMod::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::str
     const std::string s_Before =
         fmt::format("Value {}, Toggle {}", p_Entry.hasValue ? fmt::format("{:.9g}", p_Entry.value) : "none",
                     p_Entry.hasToggle ? (p_Entry.toggle ? "true" : "false") : "none");
-    const fr::AlwaysEmitDecision s_Decision = fr::DecideAlwaysEmit(m_Config.footsteps);
+    const fr::AlwaysEmitDecision s_Decision = fr::DecideAlwaysEmit(m_RandomizerConfig.footsteps);
 
     if (!s_Decision.write) {
         s_Add(fmt::format("{}: {}; left as it is ({})", fr::FormatGuid(p_Entry.guid), s_Before, s_Decision.why));
@@ -594,7 +596,7 @@ void FreelancerMod::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::str
 // One line per gait: on (base, roll, the range written, each entry) or why off.
 void FreelancerMod::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report,
                                  const std::string& p_AlwaysEmit) {
-    const fr::FootstepConfig& s_Cfg = m_Config.footsteps;
+    const fr::FootstepConfig& s_Cfg = m_RandomizerConfig.footsteps;
     LogTo(fr::LogTopic::AiDifficulty,
           "footsteps: {} (footsteps = {}); roll sigma {} lean {} x{}..x{} (footsteps' own); vegetation footsteps are "
           "not reachable (no pro.repo entry; the game keeps its built-in vegetation ranges)",
@@ -604,7 +606,8 @@ void FreelancerMod::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::st
           p_AlwaysEmit.empty() ? std::string("no pro.repo entry found") : p_AlwaysEmit);
 
     for (const fr::FootstepGait& s_Gait : fr::FootstepGaits()) {
-        const fr::FootstepDecision s_Step = fr::DecideFootstep(p_Seed, m_Scene, s_Gait.param, s_Cfg, m_Config.off);
+        const fr::FootstepDecision s_Step =
+            fr::DecideFootstep(p_Seed, m_Scene, s_Gait.param, s_Cfg, m_RandomizerConfig.off);
 
         if (s_Step.skip != fr::FootstepSkip::None) {
             LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): {}; vanilla (not heard)", s_Gait.key,
@@ -645,7 +648,7 @@ void FreelancerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
     };
 
     for (const auto& s_Param : p_Found) {
-        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_Config, s_Seed, m_Scene, *s_Param.param, 1.0))
+        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Scene, *s_Param.param, 1.0))
             continue;
 
         ++s_Changed;

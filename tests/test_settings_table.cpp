@@ -6,12 +6,14 @@
 #include "NpcItemLabels.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
+#include "RandomizerConfig.h"
 #include "SensorDials.h"
 #include "SettingsTable.h"
 #include "TextNoCase.h"
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -43,7 +45,6 @@ TEST_CASE("settings table: rows are well formed") {
         CHECK(info.group < fr::SettingGroup::Count);
         CHECK(!info.label.empty());
         CHECK(!info.help.empty());
-        CHECK(info.current != nullptr);
         // random_loadout_delay is set by hand in the ini only; the mod never writes it.
         CHECK(info.key != "random_loadout_delay");
 
@@ -349,14 +350,55 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(fr::SettingSectionOf(fr::Edition::Randomizer, fr::SettingGroup::Testing) == fr::SettingSection::Advanced);
 }
 
-TEST_CASE("settings table: each default is what Config{} holds") {
+TEST_CASE("settings table: each row with an accessor has its default in Config{}") {
     const fr::Config defaults;
 
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
-        const std::string held = info->current(defaults);
-        CAPTURE(info->key);
+    for (const fr::SettingInfo& info : fr::AllSettings()) {
+        if (!info.current)
+            continue;
+
+        const std::string held = info.current(defaults);
+        CAPTURE(info.key);
         CAPTURE(held);
-        CHECK(fr::SameSettingValue(*info, held, info->def));
+        CHECK(fr::SameSettingValue(info, held, info.def));
+    }
+}
+
+TEST_CASE("settings table: each row without an accessor has its default in RandomizerConfig{} (the extension)") {
+    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
+    REQUIRE(extension != nullptr);
+    const fr::RandomizerConfig defaults;
+
+    for (const fr::SettingInfo& info : fr::AllSettings()) {
+        if (info.current)
+            continue;
+
+        const std::optional<std::string> held = extension->current(info.key, defaults);
+        CAPTURE(info.key);
+        REQUIRE(held.has_value());
+        CAPTURE(*held);
+        CHECK(fr::SameSettingValue(info, *held, info.def));
+    }
+}
+
+TEST_CASE("settings table: each row gets its value from exactly one of Config and the extension") {
+    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
+    REQUIRE(extension != nullptr);
+    const fr::RandomizerConfig defaults;
+
+    for (const fr::SettingInfo& info : fr::AllSettings()) {
+        CAPTURE(info.key);
+        CHECK((info.current != nullptr) != extension->current(info.key, defaults).has_value());
+    }
+
+    // A key that is no row gets no value either.
+    CHECK_FALSE(extension->current("no_such_setting", defaults).has_value());
+}
+
+TEST_CASE("settings table: every Essentials row reads the shared Config") {
+    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Essentials)) {
+        CAPTURE(info->key);
+        CHECK(info->current != nullptr);
     }
 }
 
@@ -443,7 +485,7 @@ TEST_CASE("settings table: every footstep gait has its switch and range rows") {
 }
 
 TEST_CASE("settings table: shares and chances are whole percents") {
-    // The ini and the menu hold 33 for 33%; fr::Config keeps the fraction.
+    // The ini and the menu hold 33 for 33%; fr::RandomizerConfig keeps the fraction.
     const std::set<std::string_view> percents = {
         "target_pool_swap_min",   "target_pool_swap_max",         "enforcers_share_min",   "enforcers_share_max",
         "door_locks_share_min",   "door_locks_share_max",         "crate_gun_chance",      "crate_guns_share",
@@ -916,9 +958,9 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
-        const std::vector<std::string_view> pinnedLast =
-            e == fr::Edition::Randomizer ? std::vector<std::string_view> {"arrange_meeting_fix"}
-                                         : std::vector<std::string_view> {};
+        const std::vector<std::string_view> pinnedLast = e == fr::Edition::Randomizer
+                                                             ? std::vector<std::string_view> {"arrange_meeting_fix"}
+                                                             : std::vector<std::string_view> {};
         size_t pinnedFirstSeen = 0;
         const auto pinned = [&pinnedLast](const fr::SettingInfo& info) {
             return std::find(pinnedLast.begin(), pinnedLast.end(), info.key) != pinnedLast.end();
@@ -1115,8 +1157,8 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
             drawn.push_back(group);
     }
 
-    CHECK(drawn == std::vector<G> {G::General, G::EssentialsWeapons, G::EssentialsMissions, G::Safehouse, G::Logs,
-                                   G::Testing});
+    CHECK(drawn ==
+          std::vector<G> {G::General, G::EssentialsWeapons, G::EssentialsMissions, G::Safehouse, G::Logs, G::Testing});
 
     // Every row's display group is one of them.
     for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
@@ -1169,8 +1211,7 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
                                                      "Small supplier zone"});
 
     const std::vector<std::string_view> safehouse = labelsOf(fr::SettingGroup::Safehouse);
-    CHECK(safehouse ==
-          std::vector<std::string_view> {"Bird's nest coin always spawns", "Scripted fishing catches"});
+    CHECK(safehouse == std::vector<std::string_view> {"Bird's nest coin always spawns", "Scripted fishing catches"});
 }
 
 TEST_CASE("settings table: Essentials names its own log rows and log file") {

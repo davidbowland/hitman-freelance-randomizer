@@ -22,8 +22,8 @@
 //   plan the mod restores from when a pre-spawn write fails (BlendUndoPlan).
 
 #include "BlendStart.h"
-#include "Config.h"
 #include "Guid.h"
+#include "RandomizerConfig.h"
 #include "Seed.h"
 
 #include <cstddef>
@@ -48,7 +48,7 @@ enum class BlendStartMode : uint8_t {
 // "off", "chance", "even", "even over Freelancer's starts".
 const char* BlendStartModeName(BlendStartMode mode);
 
-// The pure input from the Starting locations settings (Config's evenStartingLocations, blendStarts and
+// The pure input from the Starting locations settings (RandomizerConfig's evenStartingLocations, blendStarts and
 // blendStartChance, a fraction 0..1).
 struct BlendStartSettings {
     bool even = true;
@@ -58,7 +58,7 @@ struct BlendStartSettings {
 
 // The settings as loaded: even from evenStartingLocations (even_starting_locations), on from blendStarts
 // (blend_starts), chance from blendStartChance (blend_start_chance, clamped to 0..1 at load).
-BlendStartSettings BlendStartSettingsOf(const Config& config);
+BlendStartSettings BlendStartSettingsOf(const RandomizerConfig& config);
 
 // Start blended in is the master switch for blend starts: off gives Off, or EvenNoBlend when Even starting locations
 // is on (no blend start; the mod picks one of Freelancer's starts evenly). On, Even starting locations gives Even

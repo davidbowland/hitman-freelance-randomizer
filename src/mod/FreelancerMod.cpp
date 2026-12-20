@@ -392,8 +392,8 @@ FreelancerMod::~FreelancerMod() {
     load_fault::Uninstall();
 
     if (m_FrameUpdateRegistered) {
-        const ZMemberDelegate<FreelancerMod, void(const SGameUpdateEvent&)> s_Delegate(
-            this, &FreelancerMod::OnFrameUpdate);
+        const ZMemberDelegate<FreelancerMod, void(const SGameUpdateEvent&)> s_Delegate(this,
+                                                                                       &FreelancerMod::OnFrameUpdate);
         Globals::GameLoopManager->UnregisterFrameUpdate(s_Delegate, 1, EUpdateMode::eUpdatePlayMode);
     }
 
@@ -449,9 +449,9 @@ void FreelancerMod::Init() {
             m_Config.updateChannel = LoadUpdateChannel();
             // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
             // the rest of the mod on.
-            m_Config.fullMapVariants = LoadBool("full_map_variants", true);
+            m_RandomizerConfig.fullMapVariants = LoadBool("full_map_variants", true);
 
-            if (!m_Config.fullMapVariants) {
+            if (!m_RandomizerConfig.fullMapVariants) {
                 m_VariantPackage.Install(kVersion, false);
                 m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
             }
@@ -477,7 +477,7 @@ void FreelancerMod::Init() {
         });
         // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
         // load is watched, so with Full map variants off no exception handler is added.
-        load_fault::Install(VariantPackage::BuiltIn() && m_Config.fullMapVariants);
+        load_fault::Install(VariantPackage::BuiltIn() && m_RandomizerConfig.fullMapVariants);
         PublishSettings();
         ResumeClientReqs();
 
@@ -486,7 +486,7 @@ void FreelancerMod::Init() {
         // can't come up is fixed for the session from here on.
         m_Variants.SetVariantPackage(&m_VariantPackage);
         m_Variants.SetRepository(&m_Repo);
-        m_VariantPackage.Install(kVersion, m_Config.fullMapVariants);
+        m_VariantPackage.Install(kVersion, m_RandomizerConfig.fullMapVariants);
         m_SettingsMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
 
         if (m_VariantPackage.Installed()) {
@@ -495,11 +495,11 @@ void FreelancerMod::Init() {
             Log("detour added (the full map variants' packages): IPackageManager_SPartitionInfo_SPartitionInfo");
         }
 
-        Hooks::ZEvergreenCampaignManager_OnGenerate->AddDetour(
-            this, &FreelancerMod::ZEvergreenCampaignManager_OnGenerate);
+        Hooks::ZEvergreenCampaignManager_OnGenerate->AddDetour(this,
+                                                               &FreelancerMod::ZEvergreenCampaignManager_OnGenerate);
         Hooks::ZEntitySceneContext_LoadScene->AddDetour(this, &FreelancerMod::ZEntitySceneContext_LoadScene);
-        Hooks::ZEntitySceneContext_SetLoadingStage->AddDetour(
-            this, &FreelancerMod::ZEntitySceneContext_SetLoadingStage);
+        Hooks::ZEntitySceneContext_SetLoadingStage->AddDetour(this,
+                                                              &FreelancerMod::ZEntitySceneContext_SetLoadingStage);
         Hooks::ZEntitySceneContext_ClearScene->AddDetour(this, &FreelancerMod::ZEntitySceneContext_ClearScene);
         Hooks::SignalOutputPin->AddDetour(this, &FreelancerMod::SignalOutputPin);
         Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->AddDetour(
@@ -528,8 +528,8 @@ void FreelancerMod::Init() {
         m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
         // The crate spot lines (probe_roles) name the load's map variant.
         m_CrateGuns.SetVariantSource([this]() -> const AppliedVariant& { return m_Variants.Applied(); });
-        Hooks::ZAchievementManagerSimple_OnEventSent->AddDetour(
-            this, &FreelancerMod::ZAchievementManagerSimple_OnEventSent);
+        Hooks::ZAchievementManagerSimple_OnEventSent->AddDetour(this,
+                                                                &FreelancerMod::ZAchievementManagerSimple_OnEventSent);
 
         EnsureDetours();
 
@@ -566,10 +566,10 @@ void FreelancerMod::LoadConfig() {
     m_Config.checkForUpdates = LoadBool("check_for_updates", true);
     m_Config.autoUpdate = LoadBool("auto_update", false);
     m_Config.updateChannel = LoadUpdateChannel();
-    m_Config.dials = LoadBool("dials", true);
-    m_Config.guardWeapons = LoadBool("guard_weapons", true);
-    m_Config.variants = LoadBool("variants", true);
-    m_Config.fullMapVariants = LoadBool("full_map_variants", true);
+    m_RandomizerConfig.dials = LoadBool("dials", true);
+    m_RandomizerConfig.guardWeapons = LoadBool("guard_weapons", true);
+    m_RandomizerConfig.variants = LoadBool("variants", true);
+    m_RandomizerConfig.fullMapVariants = LoadBool("full_map_variants", true);
 
     // One chance per option (literal keys: the settings table test reads them
     // from this file).
@@ -658,81 +658,95 @@ void FreelancerMod::LoadConfig() {
         if (s_Clamped != s_Percent)
             Log("settings: {} = {} is outside 0..100; using {}", fr::VariantChanceKey(*s_Option), s_Percent, s_Clamped);
 
-        fr::SetChance(m_Config.variantChances, *s_Option, s_Clamped);
+        fr::SetChance(m_RandomizerConfig.variantChances, *s_Option, s_Clamped);
         s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Clamped);
     }
 
     m_Config.logSafeSpots = LoadBool("log_safe_spots", true);
     m_SafeSpots.Configure(m_Config.logSafeSpots);
     Log("config: log_safe_spots {}", m_Config.logSafeSpots);
-    m_Config.lootAmounts = LoadBool("loot_amounts", true);
+    m_RandomizerConfig.lootAmounts = LoadBool("loot_amounts", true);
     LoadLootBounds(fr::MoneyKind::Vault, LoadInt("loot_amount_vault_min", 4000),
                    LoadInt("loot_amount_vault_max", 25000));
     LoadLootBounds(fr::MoneyKind::Safe, LoadInt("loot_amount_safe_min", 1500), LoadInt("loot_amount_safe_max", 10000));
     LoadLootBounds(fr::MoneyKind::Crate, LoadInt("loot_amount_crate_min", 250), LoadInt("loot_amount_crate_max", 5000));
     LoadLootBounds(fr::MoneyKind::Mule, LoadInt("loot_amount_mule_min", 250), LoadInt("loot_amount_mule_max", 3500));
-    m_MoneyItems.Configure(m_Config.lootAmounts, m_Config.lootBounds);
-    Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_Config.lootAmounts,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].min,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].max,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Safe)].min,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Safe)].max,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Crate)].min,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Crate)].max,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].min,
-        m_Config.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].max);
-    m_Config.crateGuns.on = LoadBool("crate_guns", true);
-    m_Config.crateGuns.poolChance = LoadPercent("crate_gun_chance", fr::CrateGunsConfig {}.poolChance);
-    m_Config.crateGuns.gunShare = LoadPercent("crate_guns_share", fr::CrateGunsConfig {}.gunShare);
-    m_Config.crateGuns.rarityMult[0] = LoadDouble("crate_guns_mult_common", fr::CrateGunsConfig {}.rarityMult[0]);
-    m_Config.crateGuns.rarityMult[1] = LoadDouble("crate_guns_mult_rare", fr::CrateGunsConfig {}.rarityMult[1]);
-    m_Config.crateGuns.rarityMult[2] = LoadDouble("crate_guns_mult_epic", fr::CrateGunsConfig {}.rarityMult[2]);
-    m_Config.crateGuns.rarityMult[3] = LoadDouble("crate_guns_mult_legendary", fr::CrateGunsConfig {}.rarityMult[3]);
-    m_Config.crateItems.on = LoadBool("crate_items", true);
-    m_Config.crateItems.toolsChance = LoadPercent("crate_all_tools_chance", fr::CrateItemsConfig {}.toolsChance);
-    m_Config.crateItems.mercesChance = LoadPercent("crate_merces_chance", fr::CrateItemsConfig {}.mercesChance);
-    m_Config.crateItems.unloaded = LoadBool("crate_items_unloaded", fr::CrateItemsConfig {}.unloaded);
-    m_Config.crateItems.evenBoxes = LoadBool("crate_even_boxes", fr::CrateItemsConfig {}.evenBoxes);
-    m_Config.crateItems.levelItems = LoadBool("crate_level_items", fr::CrateItemsConfig {}.levelItems);
-    m_CrateGuns.Configure(m_Config.crateItems, m_Config.crateGuns, [this] { return m_Loadout.OwnedItemIds(); });
-    Log("config: crate_items {} (unloaded {}, even boxes {}, level items {}), crate_guns {}", m_Config.crateItems.on,
-        m_Config.crateItems.unloaded, m_Config.crateItems.evenBoxes, m_Config.crateItems.levelItems,
-        m_Config.crateGuns.on);
-    m_Config.supplierSteer = LoadBool("supplier_steer", true);
-    m_Config.supplierSteerGear = LoadBool("supplier_steer_gear", true);
-    m_Config.supplierForcePick = LoadBool("supplier_force_pick", true);
+    m_MoneyItems.Configure(m_RandomizerConfig.lootAmounts, m_RandomizerConfig.lootBounds);
+    Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_RandomizerConfig.lootAmounts,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].min,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].max,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Safe)].min,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Safe)].max,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Crate)].min,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Crate)].max,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].min,
+        m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].max);
+    m_RandomizerConfig.crateGuns.on = LoadBool("crate_guns", true);
+    m_RandomizerConfig.crateGuns.poolChance = LoadPercent("crate_gun_chance", fr::CrateGunsConfig {}.poolChance);
+    m_RandomizerConfig.crateGuns.gunShare = LoadPercent("crate_guns_share", fr::CrateGunsConfig {}.gunShare);
+    m_RandomizerConfig.crateGuns.rarityMult[0] =
+        LoadDouble("crate_guns_mult_common", fr::CrateGunsConfig {}.rarityMult[0]);
+    m_RandomizerConfig.crateGuns.rarityMult[1] =
+        LoadDouble("crate_guns_mult_rare", fr::CrateGunsConfig {}.rarityMult[1]);
+    m_RandomizerConfig.crateGuns.rarityMult[2] =
+        LoadDouble("crate_guns_mult_epic", fr::CrateGunsConfig {}.rarityMult[2]);
+    m_RandomizerConfig.crateGuns.rarityMult[3] =
+        LoadDouble("crate_guns_mult_legendary", fr::CrateGunsConfig {}.rarityMult[3]);
+    m_RandomizerConfig.crateItems.on = LoadBool("crate_items", true);
+    m_RandomizerConfig.crateItems.toolsChance =
+        LoadPercent("crate_all_tools_chance", fr::CrateItemsConfig {}.toolsChance);
+    m_RandomizerConfig.crateItems.mercesChance =
+        LoadPercent("crate_merces_chance", fr::CrateItemsConfig {}.mercesChance);
+    m_RandomizerConfig.crateItems.unloaded = LoadBool("crate_items_unloaded", fr::CrateItemsConfig {}.unloaded);
+    m_RandomizerConfig.crateItems.evenBoxes = LoadBool("crate_even_boxes", fr::CrateItemsConfig {}.evenBoxes);
+    m_RandomizerConfig.crateItems.levelItems = LoadBool("crate_level_items", fr::CrateItemsConfig {}.levelItems);
+    m_CrateGuns.Configure(m_RandomizerConfig.crateItems, m_RandomizerConfig.crateGuns,
+                          [this] { return m_Loadout.OwnedItemIds(); });
+    Log("config: crate_items {} (unloaded {}, even boxes {}, level items {}), crate_guns {}",
+        m_RandomizerConfig.crateItems.on, m_RandomizerConfig.crateItems.unloaded,
+        m_RandomizerConfig.crateItems.evenBoxes, m_RandomizerConfig.crateItems.levelItems,
+        m_RandomizerConfig.crateGuns.on);
+    m_RandomizerConfig.supplierSteer = LoadBool("supplier_steer", true);
+    m_RandomizerConfig.supplierSteerGear = LoadBool("supplier_steer_gear", true);
+    m_RandomizerConfig.supplierForcePick = LoadBool("supplier_force_pick", true);
     m_Config.supplierSmallZone = LoadBool("supplier_small_zone", true);
-    m_StockSteer.Configure(m_Config.supplierSteer, m_Config.supplierSteerGear, m_Config.supplierForcePick);
+    m_StockSteer.Configure(m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear,
+                           m_RandomizerConfig.supplierForcePick);
     m_SupplierZone.Configure(m_Config.supplierSmallZone);
     // The steering, the force pick and the zone work from the supplier walk: any of them runs it in missions.
     m_SupplierWalk.SetSteer(&m_StockSteer);
     m_SupplierWalk.SetZone(&m_SupplierZone);
     Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
-        m_Config.supplierSteer, m_Config.supplierSteerGear, m_Config.supplierForcePick, m_Config.supplierSmallZone);
-    m_Config.targetPool = LoadBool("target_pool", true);
-    m_Config.targetPoolSwapMin = LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
-    m_Config.targetPoolSwapMax = LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
-    m_Config.targetPoolAnyGuard = LoadBool("target_pool_any_guard", fr::kDefaultTargetPoolAnyGuard);
-    m_TargetPool.Configure(m_Config.targetPool, m_Config.targetPoolSwapMin, m_Config.targetPoolSwapMax,
-                           m_Config.targetPoolAnyGuard);
+        m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear, m_RandomizerConfig.supplierForcePick,
+        m_Config.supplierSmallZone);
+    m_RandomizerConfig.targetPool = LoadBool("target_pool", true);
+    m_RandomizerConfig.targetPoolSwapMin = LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
+    m_RandomizerConfig.targetPoolSwapMax = LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
+    m_RandomizerConfig.targetPoolAnyGuard = LoadBool("target_pool_any_guard", fr::kDefaultTargetPoolAnyGuard);
+    m_TargetPool.Configure(m_RandomizerConfig.targetPool, m_RandomizerConfig.targetPoolSwapMin,
+                           m_RandomizerConfig.targetPoolSwapMax, m_RandomizerConfig.targetPoolAnyGuard);
     Log("config: target_pool {}, target_pool_swap_min {}, target_pool_swap_max {}, target_pool_any_guard {}",
-        m_Config.targetPool, fr::PercentText(m_Config.targetPoolSwapMin), fr::PercentText(m_Config.targetPoolSwapMax),
-        m_Config.targetPoolAnyGuard);
-    m_Config.enforcers = LoadBool("enforcers", true);
-    m_Config.enforcersShareMin = LoadPercent("enforcers_share_min", fr::kDefaultEnforcerShareMin);
-    m_Config.enforcersShareMax = LoadPercent("enforcers_share_max", fr::kDefaultEnforcerShareMax);
-    m_Config.enforcersAnyBrick = LoadBool("enforcers_any_brick", fr::kDefaultEnforcerAnyBrick);
-    m_Config.enforcersIncludeTargets = LoadBool("enforcers_include_targets", fr::kDefaultEnforcerIncludeTargets);
-    m_Config.enforcersIncludeLate = LoadBool("enforcers_include_late", fr::kDefaultEnforcerIncludeLate);
-    m_Config.enforcersIncludeSentries = LoadBool("enforcers_include_sentries", fr::kDefaultEnforcerIncludeSentries);
-    m_Enforcers.Configure(
-        m_Config.enforcers, m_Config.enforcersShareMin, m_Config.enforcersShareMax, m_Config.enforcersAnyBrick,
-        {m_Config.enforcersIncludeTargets, m_Config.enforcersIncludeLate, m_Config.enforcersIncludeSentries});
+        m_RandomizerConfig.targetPool, fr::PercentText(m_RandomizerConfig.targetPoolSwapMin),
+        fr::PercentText(m_RandomizerConfig.targetPoolSwapMax), m_RandomizerConfig.targetPoolAnyGuard);
+    m_RandomizerConfig.enforcers = LoadBool("enforcers", true);
+    m_RandomizerConfig.enforcersShareMin = LoadPercent("enforcers_share_min", fr::kDefaultEnforcerShareMin);
+    m_RandomizerConfig.enforcersShareMax = LoadPercent("enforcers_share_max", fr::kDefaultEnforcerShareMax);
+    m_RandomizerConfig.enforcersAnyBrick = LoadBool("enforcers_any_brick", fr::kDefaultEnforcerAnyBrick);
+    m_RandomizerConfig.enforcersIncludeTargets =
+        LoadBool("enforcers_include_targets", fr::kDefaultEnforcerIncludeTargets);
+    m_RandomizerConfig.enforcersIncludeLate = LoadBool("enforcers_include_late", fr::kDefaultEnforcerIncludeLate);
+    m_RandomizerConfig.enforcersIncludeSentries =
+        LoadBool("enforcers_include_sentries", fr::kDefaultEnforcerIncludeSentries);
+    m_Enforcers.Configure(m_RandomizerConfig.enforcers, m_RandomizerConfig.enforcersShareMin,
+                          m_RandomizerConfig.enforcersShareMax, m_RandomizerConfig.enforcersAnyBrick,
+                          {m_RandomizerConfig.enforcersIncludeTargets, m_RandomizerConfig.enforcersIncludeLate,
+                           m_RandomizerConfig.enforcersIncludeSentries});
     Log("config: enforcers {}, enforcers_share_min {}, enforcers_share_max {}, enforcers_any_brick {}, "
         "enforcers_include_targets {}, enforcers_include_late {}, enforcers_include_sentries {}",
-        m_Config.enforcers, fr::PercentText(m_Config.enforcersShareMin), fr::PercentText(m_Config.enforcersShareMax),
-        m_Config.enforcersAnyBrick, m_Config.enforcersIncludeTargets, m_Config.enforcersIncludeLate,
-        m_Config.enforcersIncludeSentries);
+        m_RandomizerConfig.enforcers, fr::PercentText(m_RandomizerConfig.enforcersShareMin),
+        fr::PercentText(m_RandomizerConfig.enforcersShareMax), m_RandomizerConfig.enforcersAnyBrick,
+        m_RandomizerConfig.enforcersIncludeTargets, m_RandomizerConfig.enforcersIncludeLate,
+        m_RandomizerConfig.enforcersIncludeSentries);
     LoadDoorLocksConfig();
 
     LoadClientReqsConfig();
@@ -745,18 +759,19 @@ void FreelancerMod::LoadConfig() {
     LoadPayoutConfig();
     LoadSensesConfig();
 
-    const fr::RollConfig s_Defaults = fr::Config {}.roll;
+    const fr::RollConfig s_Defaults = fr::RandomizerConfig {}.roll;
     const fr::RollConfig s_Loaded {
         LoadDouble("dials_sigma", s_Defaults.sigma),
         LoadDouble("dials_lean", s_Defaults.lean),
         LoadDouble("dials_min", s_Defaults.clampMin),
         LoadDouble("dials_max", s_Defaults.clampMax),
     };
-    m_Config.roll = fr::SanitizeRollConfig(s_Loaded, s_Defaults);
+    m_RandomizerConfig.roll = fr::SanitizeRollConfig(s_Loaded, s_Defaults);
 
     // LoadDouble already replaced NaN, so plain comparison detects every reset.
-    if (s_Loaded.sigma != m_Config.roll.sigma || s_Loaded.lean != m_Config.roll.lean ||
-        s_Loaded.clampMin != m_Config.roll.clampMin || s_Loaded.clampMax != m_Config.roll.clampMax) {
+    if (s_Loaded.sigma != m_RandomizerConfig.roll.sigma || s_Loaded.lean != m_RandomizerConfig.roll.lean ||
+        s_Loaded.clampMin != m_RandomizerConfig.roll.clampMin ||
+        s_Loaded.clampMax != m_RandomizerConfig.roll.clampMax) {
         Log("settings: invalid AI difficulty roll values reset to defaults (loaded dials_sigma {} dials_lean {} "
             "dials_min {} dials_max {})",
             s_Loaded.sigma, s_Loaded.lean, s_Loaded.clampMin, s_Loaded.clampMax);
@@ -767,14 +782,14 @@ void FreelancerMod::LoadConfig() {
 
     const ZString s_Off = GetSetting(kSettings, "dials_off", "");
     std::vector<std::string> s_Unknown;
-    m_Config.off = fr::ParseOffList(s_Off.ToStringView(), s_Unknown);
+    m_RandomizerConfig.off = fr::ParseOffList(s_Off.ToStringView(), s_Unknown);
 
     for (const auto& s_Name : s_Unknown)
         Log("settings: unknown parameter \"{}\" in dials_off; ignored", s_Name);
 
     std::string s_OffNames;
 
-    for (const int32_t s_Param : m_Config.off)
+    for (const int32_t s_Param : m_RandomizerConfig.off)
         s_OffNames += fmt::format("{}{}", s_OffNames.empty() ? "" : ", ", fr::ParamName(s_Param));
 
     if (!HasSetting(kSettings, "variant_force"))
@@ -782,7 +797,7 @@ void FreelancerMod::LoadConfig() {
 
     const ZString s_Force = GetSetting(kSettings, "variant_force", "");
     const auto s_ForceName = fr::ParseVariantForce(s_Force.ToStringView());
-    m_Config.variantForce = s_ForceName.value_or("");
+    m_RandomizerConfig.variantForce = s_ForceName.value_or("");
 
     if (!s_ForceName) {
         Log("settings: variant_force = \"{}\" is not one of {}; ignored", s_Force.ToStringView(),
@@ -791,9 +806,10 @@ void FreelancerMod::LoadConfig() {
 
     Log("config: enabled true, dials {}, guard_weapons {}, variants {}, full_map_variants {}, variant chances [{}], "
         "variant_force \"{}\", dials_sigma {}, dials_lean {}, dials_min {}, dials_max {}, dials_off [{}]",
-        m_Config.dials, m_Config.guardWeapons, m_Config.variants, m_Config.fullMapVariants, s_ChanceText,
-        m_Config.variantForce, m_Config.roll.sigma, m_Config.roll.lean, m_Config.roll.clampMin, m_Config.roll.clampMax,
-        s_OffNames);
+        m_RandomizerConfig.dials, m_RandomizerConfig.guardWeapons, m_RandomizerConfig.variants,
+        m_RandomizerConfig.fullMapVariants, s_ChanceText, m_RandomizerConfig.variantForce,
+        m_RandomizerConfig.roll.sigma, m_RandomizerConfig.roll.lean, m_RandomizerConfig.roll.clampMin,
+        m_RandomizerConfig.roll.clampMax, s_OffNames);
 
     // The log file's switches (log_safe_spots is read above with its feature).
     m_Config.logMissions = LoadBool("log_missions", true);
@@ -811,34 +827,36 @@ void FreelancerMod::LoadConfig() {
     fr::ApplyLogTopics(m_Config);
     // Not a topic: the NPC movement recorder and the variant and crate spot lines (probe_roles,
     // "Record NPC movement (for mapping new variants)").
-    m_Config.probeRoles = LoadBool("probe_roles", false);
-    m_RolesProbe.Configure(m_Config.probeRoles);
-    m_Variants.SetSpotReports(m_Config.probeRoles);
-    m_CrateGuns.SetCrateSpots(m_Config.probeRoles);
+    m_RandomizerConfig.probeRoles = LoadBool("probe_roles", false);
+    m_RolesProbe.Configure(m_RandomizerConfig.probeRoles);
+    m_Variants.SetSpotReports(m_RandomizerConfig.probeRoles);
+    m_CrateGuns.SetCrateSpots(m_RandomizerConfig.probeRoles);
     // Not a topic either: the effective-value check (it spawns the game's difficulty readers).
-    m_Config.probeEffectiveValues = LoadBool("probe_effective_values", false);
-    m_Effective.Configure(m_Config.probeEffectiveValues);
+    m_RandomizerConfig.probeEffectiveValues = LoadBool("probe_effective_values", false);
+    m_Effective.Configure(m_RandomizerConfig.probeEffectiveValues);
     // Not a topic either: the blend start probe (it moves a hero spawn and blends 47 in; BlendStart.h).
-    m_Config.probeBlendStart = LoadBool("probe_blend_start", false);
+    m_RandomizerConfig.probeBlendStart = LoadBool("probe_blend_start", false);
     // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
-    m_Config.probeHeroSpawn = LoadBool("probe_hero_spawn", false);
+    m_RandomizerConfig.probeHeroSpawn = LoadBool("probe_hero_spawn", false);
     // Starting locations: blend starts (BlendStart.h, core/BlendStartPlan.h). LoadPercent does not clamp.
-    m_Config.evenStartingLocations = LoadBool("even_starting_locations", true);
-    m_Config.blendStarts = LoadBool("blend_starts", true);
+    m_RandomizerConfig.evenStartingLocations = LoadBool("even_starting_locations", true);
+    m_RandomizerConfig.blendStarts = LoadBool("blend_starts", true);
     const double s_BlendChance = LoadPercent("blend_start_chance", 0.35);
-    m_Config.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, 1.0) : 0.35;
+    m_RandomizerConfig.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, 1.0) : 0.35;
 
     if (std::isnan(s_BlendChance))
-        Log("settings: blend_start_chance is not a number; using {}", fr::FractionToPercent(m_Config.blendStartChance));
-    else if (m_Config.blendStartChance != s_BlendChance)
+        Log("settings: blend_start_chance is not a number; using {}",
+            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
+    else if (m_RandomizerConfig.blendStartChance != s_BlendChance)
         Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
-            fr::FractionToPercent(m_Config.blendStartChance));
+            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
 
-    m_BlendStart.Configure(m_Config.probeBlendStart, m_Config.probeHeroSpawn, fr::BlendStartSettingsOf(m_Config));
+    m_BlendStart.Configure(m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn,
+                           fr::BlendStartSettingsOf(m_RandomizerConfig));
     LogTo(fr::LogTopic::Missions,
           "blend start: config: even_starting_locations {}, blend_starts {}, blend_start_chance {}%",
-          m_Config.evenStartingLocations, m_Config.blendStarts,
-          std::lround(fr::FractionToPercent(m_Config.blendStartChance)));
+          m_RandomizerConfig.evenStartingLocations, m_RandomizerConfig.blendStarts,
+          std::lround(fr::FractionToPercent(m_RandomizerConfig.blendStartChance)));
     std::string s_LogsOff;
 
     for (const fr::LogTopic s_Topic : fr::AllLogTopics()) {
@@ -848,8 +866,8 @@ void FreelancerMod::LoadConfig() {
 
     Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
         "probe_hero_spawn {}",
-        s_LogsOff, m_Config.probeRoles, m_Config.probeEffectiveValues, m_Config.probeBlendStart,
-        m_Config.probeHeroSpawn);
+        s_LogsOff, m_RandomizerConfig.probeRoles, m_RandomizerConfig.probeEffectiveValues,
+        m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn);
 }
 
 void FreelancerMod::ReloadConfigIfChanged(const char* p_When) {
@@ -881,12 +899,13 @@ void FreelancerMod::EnsureDetours() {
     // The map variants mute Diana's lines of their own story at each line's Trigger input.
     // log_prestige_cards: the meeting watch logs the meeting chain's input pins; arrange_meeting_fix sees the
     // used phone's Started .SetTrue.
-    const bool s_InputPin = m_Config.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
+    const bool s_InputPin = m_RandomizerConfig.lootAmounts || m_Fishing.Wanted() || m_Prestige.On() ||
                             m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
-                            m_Config.lockpickGrant != "off" || m_Config.grantMakeshiftExplosive ||
-                            m_Config.grantLethalPoison || m_Config.grantCoin || m_Config.grantFish || m_Config.variants;
+                            m_RandomizerConfig.lockpickGrant != "off" || m_RandomizerConfig.grantMakeshiftExplosive ||
+                            m_RandomizerConfig.grantLethalPoison || m_RandomizerConfig.grantCoin ||
+                            m_RandomizerConfig.grantFish || m_RandomizerConfig.variants;
     // crate_guns and the supplier steering watch offers: the activations under options.
-    const bool s_Activate = m_Config.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
+    const bool s_Activate = m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
     if (s_InputPin && !m_HookedInputPin) {
         Hooks::SignalInputPin->AddDetour(this, &FreelancerMod::SignalInputPin);
@@ -1005,12 +1024,12 @@ bool FreelancerMod::HasSetting(const ZString& p_Section, const ZString& p_Name) 
     return IPluginInterface::HasSetting(p_Section, p_Name);
 }
 
-// One kind's loot_amount_<kind>_min / _max into m_Config.lootBounds: rounded
+// One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
 // to the amount step, clamped to the settable range and swapped when
 // min > max (logged).
 void FreelancerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
     const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
-    m_Config.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
+    m_RandomizerConfig.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
     if (!s_Fix.rounded && !s_Fix.clamped && !s_Fix.swapped)
         return;
@@ -1033,24 +1052,24 @@ void FreelancerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t 
 
 // client_reqs (the client requirements shuffle) and its settings.
 void FreelancerMod::LoadClientReqsConfig() {
-    m_Config.clientReqs = LoadBool("client_reqs", true);
+    m_RandomizerConfig.clientReqs = LoadBool("client_reqs", true);
 
     if (!HasSetting(kSettings, "client_reqs_exclude"))
         SetSetting(kSettings, "client_reqs_exclude", std::string(fr::kDefaultClientReqExclude));
 
     const ZString s_Exclude = GetSetting(kSettings, "client_reqs_exclude", "");
     std::vector<std::string> s_Bad;
-    m_Config.clientReqsExclude = fr::ParseClientReqIds(s_Exclude.ToStringView(), s_Bad);
+    m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(s_Exclude.ToStringView(), s_Bad);
 
     for (const auto& s_Entry : s_Bad)
         Log("settings: client_reqs_exclude entry \"{}\" is not a requirement id; ignored", s_Entry);
 
-    if (!fr::ClientReqExcludeLeavesEnough(m_Config.clientReqsExclude)) {
+    if (!fr::ClientReqExcludeLeavesEnough(m_RandomizerConfig.clientReqsExclude)) {
         Log("settings: client_reqs_exclude \"{}\" leaves fewer than {} common objectives to pick from; using the "
             "default \"{}\"",
             s_Exclude.ToStringView(), fr::kMinClientReqPoolSize, fr::kDefaultClientReqExclude);
         std::vector<std::string> s_None;
-        m_Config.clientReqsExclude = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, s_None);
+        m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, s_None);
     }
 
     if (!HasSetting(kSettings, "client_reqs_mode"))
@@ -1058,27 +1077,27 @@ void FreelancerMod::LoadClientReqsConfig() {
 
     const ZString s_Mode = GetSetting(kSettings, "client_reqs_mode", "");
     const std::optional<fr::ClientReqMode> s_ParsedMode = fr::ParseClientReqMode(s_Mode.ToStringView());
-    m_Config.clientReqsMode = s_ParsedMode.value_or(fr::kDefaultClientReqMode);
+    m_RandomizerConfig.clientReqsMode = s_ParsedMode.value_or(fr::kDefaultClientReqMode);
 
     if (!s_ParsedMode)
         Log("settings: client_reqs_mode = \"{}\" is not campaign or mission; using {}", s_Mode.ToStringView(),
             fr::ClientReqModeName(fr::kDefaultClientReqMode));
 
-    m_Config.clientReqsPoolSize = LoadInt("client_reqs_pool_size", fr::kDefaultClientReqPoolSize);
+    m_RandomizerConfig.clientReqsPoolSize = LoadInt("client_reqs_pool_size", fr::kDefaultClientReqPoolSize);
 
-    if (m_Config.clientReqsPoolSize <= 0) {
-        Log("settings: client_reqs_pool_size = {}: using the default {}", m_Config.clientReqsPoolSize,
+    if (m_RandomizerConfig.clientReqsPoolSize <= 0) {
+        Log("settings: client_reqs_pool_size = {}: using the default {}", m_RandomizerConfig.clientReqsPoolSize,
             fr::kDefaultClientReqPoolSize);
-        m_Config.clientReqsPoolSize = fr::kDefaultClientReqPoolSize;
+        m_RandomizerConfig.clientReqsPoolSize = fr::kDefaultClientReqPoolSize;
     }
 
-    m_ClientReqs.Configure(m_Config.clientReqs, m_Config.clientReqsExclude, m_Config.clientReqsMode,
-                           m_Config.clientReqsPoolSize);
+    m_ClientReqs.Configure(m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsExclude,
+                           m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsPoolSize);
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
 void FreelancerMod::LoadWeaponRarityConfig() {
-    m_Config.weaponRarity = LoadBool("weapon_rarity", true);
+    m_RandomizerConfig.weaponRarity = LoadBool("weapon_rarity", true);
     const double s_Min = LoadPercent("weapon_rarity_keep_min", fr::kDefaultWeaponRarityKeepMin);
     const double s_Max = LoadPercent("weapon_rarity_keep_max", fr::kDefaultWeaponRarityKeepMax);
     const fr::KeepRange s_Keep = fr::SanitizeKeepRange(s_Min, s_Max);
@@ -1088,15 +1107,15 @@ void FreelancerMod::LoadWeaponRarityConfig() {
             "min <= max)",
             fr::PercentText(s_Min), fr::PercentText(s_Max), fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max));
 
-    m_Config.weaponRarityKeepMin = s_Keep.min;
-    m_Config.weaponRarityKeepMax = s_Keep.max;
-    m_Config.weaponRarityCapacity = LoadBool("weapon_rarity_capacity", true);
+    m_RandomizerConfig.weaponRarityKeepMin = s_Keep.min;
+    m_RandomizerConfig.weaponRarityKeepMax = s_Keep.max;
+    m_RandomizerConfig.weaponRarityCapacity = LoadBool("weapon_rarity_capacity", true);
     m_Config.concealableMace = LoadBool("concealable_mace", true);
-    m_WeaponRarity.Configure(m_Config.weaponRarity, s_Keep, m_Config.weaponRarityCapacity);
+    m_WeaponRarity.Configure(m_RandomizerConfig.weaponRarity, s_Keep, m_RandomizerConfig.weaponRarityCapacity);
     Log("config: weapon_rarity {}, weapon_rarity_keep_min {}, weapon_rarity_keep_max {}, weapon_rarity_capacity {}, "
         "concealable_mace {}",
-        m_Config.weaponRarity, fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max), m_Config.weaponRarityCapacity,
-        m_Config.concealableMace);
+        m_RandomizerConfig.weaponRarity, fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max),
+        m_RandomizerConfig.weaponRarityCapacity, m_Config.concealableMace);
 
     m_Config.legalSniperRifles = LoadBool("legal_sniper_rifles", true);
     m_LegalSniper.Configure(m_Config.legalSniperRifles);
@@ -1126,7 +1145,7 @@ void FreelancerMod::RestoreWeaponRepo(const char* p_When) {
 
 // random_loadout (the random loadout) and its settings.
 void FreelancerMod::LoadRandomLoadoutConfig() {
-    m_Config.randomLoadout = LoadBool("random_loadout", true);
+    m_RandomizerConfig.randomLoadout = LoadBool("random_loadout", true);
     // Not in the Settings tab: a troubleshooting value set by hand in the ini.
     double s_DelaySeconds = ReadIniOnlyDouble("random_loadout_delay", 1.0);
 
@@ -1135,12 +1154,13 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
         s_DelaySeconds = 1.0;
     }
 
-    m_Config.randomLoadoutDelay = s_DelaySeconds;
-    m_Config.randomLoadoutHolsterableOnly = LoadBool("random_loadout_holsterable_only", false);
-    m_Config.randomLoadoutLockpickFirst = LoadBool("random_loadout_lockpick_first", true);
-    m_Config.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
-    m_Loadout.Configure(m_Config.randomLoadout, s_DelaySeconds, !m_Config.randomLoadoutHolsterableOnly,
-                        m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems);
+    m_RandomizerConfig.randomLoadoutDelay = s_DelaySeconds;
+    m_RandomizerConfig.randomLoadoutHolsterableOnly = LoadBool("random_loadout_holsterable_only", false);
+    m_RandomizerConfig.randomLoadoutLockpickFirst = LoadBool("random_loadout_lockpick_first", true);
+    m_RandomizerConfig.randomLoadoutObjectiveItems = LoadBool("random_loadout_objective_items", true);
+    m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
+                        !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
+                        m_RandomizerConfig.randomLoadoutObjectiveItems);
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Loadout.ConfigurePickupNotice(m_Config.pickupNotice);
     m_PickupNotice.Configure(m_Config.pickupNotice);
@@ -1165,20 +1185,21 @@ void FreelancerMod::LoadRandomLoadoutConfig() {
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_lockpick_first {}, random_loadout_objective_items {}, pickup_notice {}, npc_item_labels {}, "
         "npc_item_labels_range {}, npc_item_labels_keys {}, probe_npc_item_labels_all {}, suspect_look_marks {}",
-        m_Config.randomLoadout, s_DelaySeconds, m_Config.randomLoadoutHolsterableOnly,
-        m_Config.randomLoadoutLockpickFirst, m_Config.randomLoadoutObjectiveItems, m_Config.pickupNotice,
-        m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys, m_Config.probeNpcItemLabelsAll,
-        m_Config.suspectLookMarks);
+        m_RandomizerConfig.randomLoadout, s_DelaySeconds, m_RandomizerConfig.randomLoadoutHolsterableOnly,
+        m_RandomizerConfig.randomLoadoutLockpickFirst, m_RandomizerConfig.randomLoadoutObjectiveItems,
+        m_Config.pickupNotice, m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
+        m_Config.probeNpcItemLabelsAll, m_Config.suspectLookMarks);
 
     // The item grants (independent of random_loadout).
-    m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
-    m_Config.grantLethalPoison = LoadBool("grant_lethal_poison", true);
-    m_Config.grantCoin = LoadBool("grant_coin", true);
-    m_Config.grantFish = LoadBool("grant_fish", true);
-    m_Loadout.ConfigureItemGrants(
-        {m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish});
+    m_RandomizerConfig.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
+    m_RandomizerConfig.grantLethalPoison = LoadBool("grant_lethal_poison", true);
+    m_RandomizerConfig.grantCoin = LoadBool("grant_coin", true);
+    m_RandomizerConfig.grantFish = LoadBool("grant_fish", true);
+    m_Loadout.ConfigureItemGrants({m_RandomizerConfig.grantMakeshiftExplosive, m_RandomizerConfig.grantLethalPoison,
+                                   m_RandomizerConfig.grantCoin, m_RandomizerConfig.grantFish});
     Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}, grant_fish {}",
-        m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish);
+        m_RandomizerConfig.grantMakeshiftExplosive, m_RandomizerConfig.grantLethalPoison, m_RandomizerConfig.grantCoin,
+        m_RandomizerConfig.grantFish);
 }
 
 // safehouse_coin (the bird's nest coin always spawns).
@@ -1200,49 +1221,52 @@ void FreelancerMod::LoadFishingConfig() {
 // footsteps_investigate_chance per hearing) and backup_guard (backup_guard_chance per backup);
 // InvestigationFeatures.h.
 void FreelancerMod::LoadInvestigationsConfig() {
-    m_Config.footstepsInvestigate = LoadBool("footsteps_investigate", true);
+    m_RandomizerConfig.footstepsInvestigate = LoadBool("footsteps_investigate", true);
     const int32_t s_Chance = static_cast<int32_t>(std::lround(fr::FractionToPercent(
         LoadPercent("footsteps_investigate_chance", fr::kDefaultFootstepInvestigateChance / 100.0))));
-    m_Config.footstepsInvestigateChance = fr::ClampFootstepInvestigateChance(s_Chance);
+    m_RandomizerConfig.footstepsInvestigateChance = fr::ClampFootstepInvestigateChance(s_Chance);
 
-    if (m_Config.footstepsInvestigateChance != s_Chance)
+    if (m_RandomizerConfig.footstepsInvestigateChance != s_Chance)
         Log("settings: footsteps_investigate_chance {} is outside 0-100; using {}", s_Chance,
-            m_Config.footstepsInvestigateChance);
+            m_RandomizerConfig.footstepsInvestigateChance);
 
     // backup_guard: a guard taken down mid-investigation of a noise brings another (Investigations.h), with
     // backup_guard_chance per backup.
-    m_Config.backupGuard = LoadBool("backup_guard", true);
+    m_RandomizerConfig.backupGuard = LoadBool("backup_guard", true);
     const int32_t s_BackupChance = static_cast<int32_t>(
         std::lround(fr::FractionToPercent(LoadPercent("backup_guard_chance", fr::kDefaultBackupChance / 100.0))));
-    m_Config.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
+    m_RandomizerConfig.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
 
-    if (m_Config.backupGuardChance != s_BackupChance)
-        Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance, m_Config.backupGuardChance);
+    if (m_RandomizerConfig.backupGuardChance != s_BackupChance)
+        Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance,
+            m_RandomizerConfig.backupGuardChance);
 
     const int32_t s_DelayMin = LoadInt("backup_guard_delay_min", fr::kDefaultBackupDelayMin);
     const int32_t s_DelayMax = LoadInt("backup_guard_delay_max", fr::kDefaultBackupDelayMax);
     const fr::BackupDelays s_Delays = fr::ClampBackupDelays(s_DelayMin, s_DelayMax);
-    m_Config.backupGuardDelayMin = s_Delays.min;
-    m_Config.backupGuardDelayMax = s_Delays.max;
+    m_RandomizerConfig.backupGuardDelayMin = s_Delays.min;
+    m_RandomizerConfig.backupGuardDelayMax = s_Delays.max;
 
     if (s_Delays.min != s_DelayMin || s_Delays.max != s_DelayMax)
         Log("settings: backup_guard_delay_min {} / backup_guard_delay_max {} are outside 0-{} or max is below min; "
             "using {} / {}",
             s_DelayMin, s_DelayMax, fr::kBackupDelayLimit, s_Delays.min, s_Delays.max);
 
-    m_Config.backupGuardNotice = LoadBool("backup_guard_notice", false);
-    m_Investigations.Configure(m_Config.footstepsInvestigate, m_Config.footstepsInvestigateChance, m_Config.backupGuard,
-                               m_Config.backupGuardChance, s_Delays, m_Config.backupGuardNotice);
+    m_RandomizerConfig.backupGuardNotice = LoadBool("backup_guard_notice", false);
+    m_Investigations.Configure(m_RandomizerConfig.footstepsInvestigate, m_RandomizerConfig.footstepsInvestigateChance,
+                               m_RandomizerConfig.backupGuard, m_RandomizerConfig.backupGuardChance, s_Delays,
+                               m_RandomizerConfig.backupGuardNotice);
     Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the call, "
         "chance {}%, notice {})",
-        m_Config.footstepsInvestigate, m_Config.footstepsInvestigateChance, m_Config.backupGuard, s_Delays.min,
-        s_Delays.max, m_Config.backupGuardChance, m_Config.backupGuardNotice);
+        m_RandomizerConfig.footstepsInvestigate, m_RandomizerConfig.footstepsInvestigateChance,
+        m_RandomizerConfig.backupGuard, s_Delays.min, s_Delays.max, m_RandomizerConfig.backupGuardChance,
+        m_RandomizerConfig.backupGuardNotice);
 }
 
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
 // and its persisted pick state ([campaign] prestige_shuffle).
 void FreelancerMod::LoadPrestigeShuffleConfig() {
-    m_Config.prestigeShuffle = LoadBool("prestige_shuffle", true);
+    m_RandomizerConfig.prestigeShuffle = LoadBool("prestige_shuffle", true);
 
     if (!HasSetting(kSettings, "prestige_exclude"))
         SetSetting(kSettings, "prestige_exclude", std::string(fr::kDefaultPrestigeExclude));
@@ -1274,8 +1298,8 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
             "outside the list",
             s_Exclude.ToStringView());
 
-    m_Config.prestigeExclude = s_Ids;
-    m_Config.showdownPrestigeShuffle = LoadBool("showdown_prestige_shuffle", true);
+    m_RandomizerConfig.prestigeExclude = s_Ids;
+    m_RandomizerConfig.showdownPrestigeShuffle = LoadBool("showdown_prestige_shuffle", true);
 
     if (!HasSetting(kSettings, "showdown_prestige_exclude"))
         SetSetting(kSettings, "showdown_prestige_exclude", std::string(fr::kDefaultShowdownPrestigeExclude));
@@ -1301,13 +1325,13 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
     }
 
     // Kept as is: a card the list can't fill gets one from the list.
-    if (!fr::ShowdownPrestigeExcludeLeavesEnough(s_ShowdownIds, m_Config.prestigeExclude))
+    if (!fr::ShowdownPrestigeExcludeLeavesEnough(s_ShowdownIds, m_RandomizerConfig.prestigeExclude))
         Log("settings: showdown_prestige_exclude \"{}\" leaves too few objectives for three showdown cards (card A "
             "takes 126 or a Silent Assassin or Timed objective prestige_exclude leaves; two others needed); kept: a "
             "card it can't fill gets one from the lists",
             s_ShowdownExclude.ToStringView());
 
-    m_Config.showdownPrestigeExclude = s_ShowdownIds;
+    m_RandomizerConfig.showdownPrestigeExclude = s_ShowdownIds;
     m_Config.arrangeMeetingFix = LoadBool("arrange_meeting_fix", true);
     m_Meeting.Configure(m_Config.arrangeMeetingFix);
     std::optional<fr::PrestigePickState> s_State;
@@ -1333,8 +1357,8 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
     }
 
     m_Prestige.Configure(
-        m_Config.prestigeShuffle, m_Config.prestigeExclude, m_Config.showdownPrestigeShuffle,
-        m_Config.showdownPrestigeExclude, s_State,
+        m_RandomizerConfig.prestigeShuffle, m_RandomizerConfig.prestigeExclude,
+        m_RandomizerConfig.showdownPrestigeShuffle, m_RandomizerConfig.showdownPrestigeExclude, s_State,
         // The safehouse's seed: generated this session > persisted (the live seed entity reads 0 until the scene
         // plays; a campaign it shows to be the held one is persisted then, ContinueHeldCampaign).
         [this]() { return SafehouseSeed(); },
@@ -1352,20 +1376,21 @@ void FreelancerMod::LoadPrestigeShuffleConfig() {
 
     Log("config: prestige_shuffle {} (pick state {}), prestige_exclude [{}], showdown_prestige_shuffle {} (last "
         "mission {}), showdown_prestige_exclude [{}], arrange_meeting_fix {}",
-        m_Config.prestigeShuffle, s_State ? fr::FormatPrestigePickState(*s_State) : std::string("none"),
-        s_Names(m_Config.prestigeExclude), m_Config.showdownPrestigeShuffle,
+        m_RandomizerConfig.prestigeShuffle, s_State ? fr::FormatPrestigePickState(*s_State) : std::string("none"),
+        s_Names(m_RandomizerConfig.prestigeExclude), m_RandomizerConfig.showdownPrestigeShuffle,
         s_LastMission ? fr::FormatPrestigeLastMission(*s_LastMission) : std::string("none"),
-        s_Names(m_Config.showdownPrestigeExclude), m_Config.arrangeMeetingFix);
+        s_Names(m_RandomizerConfig.showdownPrestigeExclude), m_Config.arrangeMeetingFix);
 }
 
 // door_locks (the door lock shuffle) and its settings.
 void FreelancerMod::LoadDoorLocksConfig() {
-    m_Config.doorLocks = LoadBool("door_locks", true);
-    m_Config.doorLocksShareMin = LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
-    m_Config.doorLocksShareMax = LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
-    m_DoorLocks.Configure(m_Config.doorLocks, m_Config.doorLocksShareMin, m_Config.doorLocksShareMax);
-    Log("config: door_locks {}, door_locks_share_min {}, door_locks_share_max {}", m_Config.doorLocks,
-        fr::PercentText(m_Config.doorLocksShareMin), fr::PercentText(m_Config.doorLocksShareMax));
+    m_RandomizerConfig.doorLocks = LoadBool("door_locks", true);
+    m_RandomizerConfig.doorLocksShareMin = LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
+    m_RandomizerConfig.doorLocksShareMax = LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
+    m_DoorLocks.Configure(m_RandomizerConfig.doorLocks, m_RandomizerConfig.doorLocksShareMin,
+                          m_RandomizerConfig.doorLocksShareMax);
+    Log("config: door_locks {}, door_locks_share_min {}, door_locks_share_max {}", m_RandomizerConfig.doorLocks,
+        fr::PercentText(m_RandomizerConfig.doorLocksShareMin), fr::PercentText(m_RandomizerConfig.doorLocksShareMax));
 
     if (!HasSetting(kSettings, "lockpick_grant"))
         SetSetting(kSettings, "lockpick_grant", std::string("nails"));
@@ -1378,28 +1403,28 @@ void FreelancerMod::LoadDoorLocksConfig() {
             s_GrantText.ToStringView());
 
     const fr::LockpickGrantMode s_Mode = s_Grant.value_or(fr::LockpickGrantMode::Nails);
-    m_Config.lockpickGrant = fr::LockpickGrantModeName(s_Mode);
+    m_RandomizerConfig.lockpickGrant = fr::LockpickGrantModeName(s_Mode);
     const int32_t s_Nails = LoadInt("lockpick_nails", fr::kDefaultLockpickNails);
-    m_Config.lockpickNails = fr::ClampLockpickNails(s_Nails);
+    m_RandomizerConfig.lockpickNails = fr::ClampLockpickNails(s_Nails);
 
-    if (m_Config.lockpickNails != s_Nails)
+    if (m_RandomizerConfig.lockpickNails != s_Nails)
         Log("settings: lockpick_nails {} is outside {}-{}; using {}", s_Nails, fr::kMinLockpickNails,
-            fr::kMaxLockpickNails, m_Config.lockpickNails);
+            fr::kMaxLockpickNails, m_RandomizerConfig.lockpickNails);
 
     // The slow lockpick is always the classic lockpick (fr::kSlowLockpickId).
     const int32_t s_Picks = LoadInt("lockpick_slow_picks", fr::kDefaultLockpickSlowPicks);
-    m_Config.lockpickSlowPicks = fr::ClampLockpickSlowPicks(s_Picks);
+    m_RandomizerConfig.lockpickSlowPicks = fr::ClampLockpickSlowPicks(s_Picks);
 
-    if (m_Config.lockpickSlowPicks != s_Picks)
+    if (m_RandomizerConfig.lockpickSlowPicks != s_Picks)
         Log("settings: lockpick_slow_picks {} is outside {}-{}; using {}", s_Picks, fr::kMinLockpickSlowPicks,
-            fr::kMaxLockpickSlowPicks, m_Config.lockpickSlowPicks);
+            fr::kMaxLockpickSlowPicks, m_RandomizerConfig.lockpickSlowPicks);
 
-    m_Loadout.ConfigureLockpickGrant(s_Mode, m_Config.lockpickNails);
+    m_Loadout.ConfigureLockpickGrant(s_Mode, m_RandomizerConfig.lockpickNails);
     m_DoorLocks.ConfigureLockpickFree(
-        s_Mode, m_Config.lockpickSlowPicks, [this] { m_Loadout.PrepareWorldInventory(); },
+        s_Mode, m_RandomizerConfig.lockpickSlowPicks, [this] { m_Loadout.PrepareWorldInventory(); },
         [this](std::string* p_Why) { return m_Loadout.HeroLockpicks(p_Why); });
-    Log("config: lockpick_grant {}, lockpick_nails {}, lockpick_slow_picks {}", m_Config.lockpickGrant,
-        m_Config.lockpickNails, m_Config.lockpickSlowPicks);
+    Log("config: lockpick_grant {}, lockpick_nails {}, lockpick_slow_picks {}", m_RandomizerConfig.lockpickGrant,
+        m_RandomizerConfig.lockpickNails, m_RandomizerConfig.lockpickSlowPicks);
 }
 
 std::optional<int32_t> FreelancerMod::SafehouseSeed() {
@@ -1414,8 +1439,8 @@ std::optional<int32_t> FreelancerMod::SafehouseSeed() {
 
 // payouts (random per-objective scale) and its settings.
 void FreelancerMod::LoadPayoutConfig() {
-    m_Config.payouts = LoadBool("payouts", true);
-    const fr::PayoutScaleConfig s_Defaults = fr::Config {}.payoutScale;
+    m_RandomizerConfig.payouts = LoadBool("payouts", true);
+    const fr::PayoutScaleConfig s_Defaults = fr::RandomizerConfig {}.payoutScale;
     const fr::PayoutScaleConfig s_Loaded {
         LoadDouble("payout_sigma", s_Defaults.sigma),
         LoadDouble("payout_min", s_Defaults.min),
@@ -1425,8 +1450,8 @@ void FreelancerMod::LoadPayoutConfig() {
         LoadDouble("payout_jackpot_bonus", s_Defaults.jackpotBonus),
         LoadBool("payout_same_base", s_Defaults.sameBase),
     };
-    m_Config.payoutScale = fr::SanitizePayoutScaleConfig(s_Loaded, s_Defaults);
-    const fr::PayoutScaleConfig& s_Safe = m_Config.payoutScale;
+    m_RandomizerConfig.payoutScale = fr::SanitizePayoutScaleConfig(s_Loaded, s_Defaults);
+    const fr::PayoutScaleConfig& s_Safe = m_RandomizerConfig.payoutScale;
 
     // LoadDouble already replaced NaN, so plain comparison detects every reset.
     if (s_Loaded.sigma != s_Safe.sigma || s_Loaded.min != s_Safe.min || s_Loaded.max != s_Safe.max ||
@@ -1443,18 +1468,18 @@ void FreelancerMod::LoadPayoutConfig() {
     m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
     Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
 
-    const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_Config.payouts);
+    const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_RandomizerConfig.payouts);
 
     Log("config: payouts {}, payout_sigma {}, payout_lean {}, payout_min {}, payout_max {}, payout_jackpot_chance {}, "
         "payout_jackpot_bonus {}, payout_same_base {}: payout table {}",
-        m_Config.payouts, s_Safe.sigma, s_Safe.lean, s_Safe.min, s_Safe.max, fr::PercentText(s_Safe.jackpotChance),
-        s_Safe.jackpotBonus, s_Safe.sameBase, fr::PayoutModeName(s_Mode));
+        m_RandomizerConfig.payouts, s_Safe.sigma, s_Safe.lean, s_Safe.min, s_Safe.max,
+        fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus, s_Safe.sameBase, fr::PayoutModeName(s_Mode));
 
     // Once configured, a reload configures it again even when it is now off.
     if (s_Mode != fr::PayoutMode::Off || m_MercesConfigured) {
         m_MercesConfigured = true;
         m_Merces.Configure(
-            s_Mode, m_Config.payoutScale, ReadPrestigeMemory(),
+            s_Mode, m_RandomizerConfig.payoutScale, ReadPrestigeMemory(),
             [this](const fr::PrestigeMemory& p_Memory) { SavePrestigeMemory(p_Memory); },
             // In a mission, the seed the dials settled for the scene (resolved
             // before it loaded; a restart reuses it). Elsewhere (the safehouse)
@@ -1523,8 +1548,8 @@ void FreelancerMod::LoadSensesConfig() {
     s_Steps.roll = {
         LoadDouble("footsteps_sigma", s_Defaults.roll.sigma), LoadDouble("footsteps_lean", s_Defaults.roll.lean),
         LoadDouble("footsteps_min", s_Defaults.roll.clampMin), LoadDouble("footsteps_max", s_Defaults.roll.clampMax)};
-    m_Config.footsteps = fr::SanitizeFootstepConfig(s_Steps);
-    const fr::RollConfig& s_Roll = m_Config.footsteps.roll;
+    m_RandomizerConfig.footsteps = fr::SanitizeFootstepConfig(s_Steps);
+    const fr::RollConfig& s_Roll = m_RandomizerConfig.footsteps.roll;
 
     if (s_Roll.sigma != s_Steps.roll.sigma || s_Roll.lean != s_Steps.roll.lean ||
         s_Roll.clampMin != s_Steps.roll.clampMin || s_Roll.clampMax != s_Steps.roll.clampMax) {
@@ -1537,47 +1562,49 @@ void FreelancerMod::LoadSensesConfig() {
     for (size_t i = 0; i < fr::kFootstepGaits; ++i) {
         const std::string_view s_Key = fr::FootstepGaits()[i].key;
 
-        if (m_Config.footsteps.range[i] != s_Steps.range[i]) {
+        if (m_RandomizerConfig.footsteps.range[i] != s_Steps.range[i]) {
             Log("settings: footsteps_{}_range = {} is not a range above 0; using {}", s_Key, s_Steps.range[i],
-                m_Config.footsteps.range[i]);
+                m_RandomizerConfig.footsteps.range[i]);
         }
 
-        s_Gaits += fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key,
-                               m_Config.footsteps.enabled[i] ? "on" : "off", m_Config.footsteps.range[i]);
+        s_Gaits +=
+            fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key,
+                        m_RandomizerConfig.footsteps.enabled[i] ? "on" : "off", m_RandomizerConfig.footsteps.range[i]);
     }
 
-    Log("config: footsteps {}: {}; roll sigma {} lean {} min {} max {}", m_Config.footsteps.on, s_Gaits, s_Roll.sigma,
-        s_Roll.lean, s_Roll.clampMin, s_Roll.clampMax);
+    Log("config: footsteps {}: {}; roll sigma {} lean {} min {} max {}", m_RandomizerConfig.footsteps.on, s_Gaits,
+        s_Roll.sigma, s_Roll.lean, s_Roll.clampMin, s_Roll.clampMax);
 
-    m_Config.sensorDials = LoadBool("sensor_dials", true);
+    m_RandomizerConfig.sensorDials = LoadBool("sensor_dials", true);
 
     if (!HasSetting(kSettings, "sensor_dials_off"))
         SetSetting(kSettings, "sensor_dials_off", "");
 
     const ZString s_Off = GetSetting(kSettings, "sensor_dials_off", "");
     std::vector<std::string> s_Unknown;
-    m_Config.sensorOff = fr::ParseSensorOffList(s_Off.ToStringView(), s_Unknown);
+    m_RandomizerConfig.sensorOff = fr::ParseSensorOffList(s_Off.ToStringView(), s_Unknown);
 
     for (const auto& s_Key : s_Unknown)
         Log("settings: unknown sensor dial \"{}\" in sensor_dials_off; ignored", s_Key);
 
     std::string s_OffKeys;
 
-    for (const std::string& s_Key : m_Config.sensorOff)
+    for (const std::string& s_Key : m_RandomizerConfig.sensorOff)
         s_OffKeys += fmt::format("{}{}", s_OffKeys.empty() ? "" : ", ", s_Key);
 
-    Log("config: sensor_dials {}, sensor_dials_off [{}]", m_Config.sensorDials, s_OffKeys);
+    Log("config: sensor_dials {}, sensor_dials_off [{}]", m_RandomizerConfig.sensorDials, s_OffKeys);
 
-    m_Config.sickSpotKills = LoadBool("sick_spot_kills", true);
+    m_RandomizerConfig.sickSpotKills = LoadBool("sick_spot_kills", true);
     const int32_t s_Boost = LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault);
-    m_Config.sickSpotKillBoost = fr::ClampSickBoost(s_Boost);
+    m_RandomizerConfig.sickSpotKillBoost = fr::ClampSickBoost(s_Boost);
 
-    if (m_Config.sickSpotKillBoost != s_Boost)
+    if (m_RandomizerConfig.sickSpotKillBoost != s_Boost)
         Log("settings: sick_spot_kill_boost = {} is outside 0..{}; using {}", s_Boost, fr::kSickBoostMax,
-            m_Config.sickSpotKillBoost);
+            m_RandomizerConfig.sickSpotKillBoost);
 
-    m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
-    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+    m_SickSpots.Configure(m_RandomizerConfig.sickSpotKills, m_RandomizerConfig.sickSpotKillBoost);
+    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_RandomizerConfig.sickSpotKills,
+        m_RandomizerConfig.sickSpotKillBoost);
 }
 
 double FreelancerMod::LoadDouble(std::string_view p_Key, double p_Default) {
@@ -2001,7 +2028,7 @@ void FreelancerMod::ResumeClientReqs() {
     // requirements a predicted variant can't support (fr::PredictClientReqVariants).
     m_ClientReqs.SetVariantContext([this] {
         fr::ClientReqVariantContext s_Context;
-        s_Context.variantsOn = m_Config.variants;
+        s_Context.variantsOn = m_RandomizerConfig.variants;
         // A mission's LoadScene resolves its seed before the live seed entity exists: generated > persisted.
         const fr::SeedResolution s_Seed = fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed());
 
@@ -2011,8 +2038,8 @@ void FreelancerMod::ResumeClientReqs() {
         // Settled: the campaign's own mission seed (adopted at the pick or at a mission's live read, and bound
         // to the weapon rarities' campaign then), not a generated seed the first live read replaces.
         s_Context.settled = s_Seed.source == fr::SeedSource::Persisted && m_Rarity.live == s_Seed.seed;
-        s_Context.chances = m_Config.variantChances;
-        s_Context.force = m_Config.variantForce;
+        s_Context.chances = m_RandomizerConfig.variantChances;
+        s_Context.force = m_RandomizerConfig.variantForce;
         s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
         return s_Context;
     });
@@ -2261,7 +2288,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         else
             RestoreWeaponRepo("LoadScene (not a Freelancer scene)");
 
-        m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_Config.guardWeapons);
+        m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
 
         // After the rarity shuffle: the plan sees this campaign's rarities and costs.
         m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "LoadScene");
@@ -2279,7 +2306,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     try {
         const std::string s_Scene(parameters.m_SceneResource.ToStringView());
         m_Variants.OnLoadScene(parameters, s_Scene, fr::IsFreelancerMission(parameters.m_Type.ToStringView(), s_Scene),
-                               s_Scene == m_Scene ? m_SceneSeed : std::nullopt, m_Config);
+                               s_Scene == m_Scene ? m_SceneSeed : std::nullopt, m_RandomizerConfig);
     }
     catch (const std::exception& e) {
         LogError("LoadScene variants failed: {}", e.what());
@@ -2360,7 +2387,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             else
                 RestoreWeaponRepo("restart (not a Freelancer scene)");
 
-            m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_Config.guardWeapons);
+            m_GuardWeapons.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
             m_Variants.OnRestart(th->m_SceneInitParameters, m_Scene, m_IsMission);
             m_Loadout.OnSceneLoad(m_Scene, m_Type, m_SceneSeed, "restart (eLoading_AssetsLoaded)");
         }
@@ -2465,11 +2492,11 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     // Guard senses: a Freelancer mission rolling AI dials (m_Mode is set by the load's early apply).
     try {
         SensorDials::Plan s_Plan;
-        s_Plan.write = m_IsMission && m_Mode == fr::Mode::Dials && m_Config.sensorDials;
+        s_Plan.write = m_IsMission && m_Mode == fr::Mode::Dials && m_RandomizerConfig.sensorDials;
         s_Plan.seed = m_SceneSeed ? m_SceneSeed->seed : 0;
         s_Plan.scene = m_Scene;
-        s_Plan.roll = m_Config.roll;
-        s_Plan.off = m_Config.sensorOff;
+        s_Plan.roll = m_RandomizerConfig.roll;
+        s_Plan.off = m_RandomizerConfig.sensorOff;
 
         if (m_Sensors.OnLoadingStage(stage, th, s_Plan))
             PublishSensors();
@@ -2809,7 +2836,7 @@ void FreelancerMod::OnSceneStarted(ZEntitySceneContext* p_Context) {
     if (!m_IsMission)
         m_Mode = fr::Mode::NotMission;
     else if (!m_RepoApplied)
-        m_Mode = fr::ChooseMode(m_Config, true);
+        m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
         p_Snapshot.scene = m_Scene;
@@ -2883,7 +2910,7 @@ void FreelancerMod::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>
         }
 
         const float s_Base = BaseOf(s_Param);
-        const auto s_Factor = fr::ModeFactor(p_Mode, m_Config, p_Seed, m_Scene, *s_Param.param, s_Base);
+        const auto s_Factor = fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Scene, *s_Param.param, s_Base);
 
         if (s_Factor)
             Write(s_Param, s_Base, *s_Factor, static_cast<float>(s_Base * *s_Factor));
@@ -3285,7 +3312,7 @@ void FreelancerMod::PublishRows() {
             s_Multiplier,
             s_Summary.status,
             {},
-            fr::RateDial(s_Summary.param, s_Summary.multiplier, m_Config.roll),
+            fr::RateDial(s_Summary.param, s_Summary.multiplier, m_RandomizerConfig.roll),
         };
 
         for (const fr::DialEntry& s_Entry : s_Summary.entries) {
@@ -3321,7 +3348,7 @@ void FreelancerMod::PublishRows() {
             s_Sensor.status,
             {fmt::format("guard sense: found {:.9g}, game value {:.9g}, new value {:.9g} x{:.4f}, {}", s_Sensor.found,
                          s_Sensor.base, s_Sensor.written, s_Sensor.multiplier, s_Sensor.status)},
-            fr::RateMultiplier(s_Sensor.multiplier, s_Sensor.dial->dir, m_Config.roll),
+            fr::RateMultiplier(s_Sensor.multiplier, s_Sensor.dial->dir, m_RandomizerConfig.roll),
         };
         s_Rows->push_back(std::move(s_Row));
     }
@@ -3337,7 +3364,7 @@ void FreelancerMod::PublishRows() {
         p_Snapshot.rows = std::move(s_Rows);
         p_Snapshot.hiddenRows = m_HiddenRows.size();
         p_Snapshot.valuesWritten = s_Entries.size();
-        p_Snapshot.bands = fr::BandsFor(m_Config.roll);
+        p_Snapshot.bands = fr::BandsFor(m_RandomizerConfig.roll);
     });
 }
 

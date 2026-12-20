@@ -1,9 +1,9 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
 #include "ItemGrants.h"
 #include "LockpickFree.h"
+#include "RandomizerConfig.h"
 #include "SettingsTable.h"
 
 #include <string_view>
@@ -175,10 +175,12 @@ TEST_CASE("settings table: the item grants are free item switches, on by default
         CHECK(info->type == fr::SettingType::Bool);
         CHECK(info->def == "true");
         CHECK(info->parent.empty());
-        CHECK(info->current(fr::Config {}) == "true");
+        const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
+        REQUIRE(extension != nullptr);
+        CHECK(extension->current(info->key, fr::RandomizerConfig {}).value_or("") == "true");
     }
 
-    const fr::Config config;
+    const fr::RandomizerConfig config;
     CHECK(config.grantMakeshiftExplosive);
     CHECK(config.grantLethalPoison);
     CHECK(config.grantCoin);

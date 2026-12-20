@@ -24,6 +24,7 @@
 #include "NpcItemLabels.h"
 #include "PickupNoticeShow.h"
 #include "PrestigeShuffle.h"
+#include "RandomizerConfig.h"
 #include "RandomLoadout.h"
 #include "RolesProbe.h"
 #include "Repository.h"
@@ -478,6 +479,7 @@ private:
 
 private:
     fr::Config m_Config;
+    fr::RandomizerConfig m_RandomizerConfig;  // the settings fr::Config doesn't hold
     std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed

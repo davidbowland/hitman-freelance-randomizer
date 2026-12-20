@@ -1,8 +1,8 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
 #include "Investigations.h"
+#include "RandomizerConfig.h"
 #include "Rng.h"
 #include "SettingsTable.h"
 
@@ -191,7 +191,7 @@ TEST_CASE("footsteps_investigate: settings rows and defaults") {
     CHECK(on->label == "Guards investigate footsteps");
     CHECK(on->group == fr::SettingGroup::Footsteps);
     CHECK(on->def == "true");
-    CHECK(fr::Config {}.footstepsInvestigate);
+    CHECK(fr::RandomizerConfig {}.footstepsInvestigate);
 
     const fr::SettingInfo* chance = fr::FindSetting("footsteps_investigate_chance");
     REQUIRE(chance != nullptr);
@@ -202,7 +202,7 @@ TEST_CASE("footsteps_investigate: settings rows and defaults") {
     CHECK(chance->min == 0.0);
     CHECK(chance->max == 100.0);
     CHECK(chance->step == 5.0);
-    CHECK(fr::Config {}.footstepsInvestigateChance == fr::kDefaultFootstepInvestigateChance);
+    CHECK(fr::RandomizerConfig {}.footstepsInvestigateChance == fr::kDefaultFootstepInvestigateChance);
 }
 
 TEST_CASE("investigation book: a takedown within the watch gives the backup window") {
@@ -989,7 +989,7 @@ TEST_CASE("backup: the first to answer decides the notice, once per backup") {
 }
 
 TEST_CASE("backup_guard: settings rows and defaults") {
-    const fr::Config c {};
+    const fr::RandomizerConfig c {};
     const fr::SettingInfo* on = fr::FindSetting("backup_guard");
     REQUIRE(on != nullptr);
     CHECK(on->type == fr::SettingType::Bool);
@@ -1021,7 +1021,9 @@ TEST_CASE("backup_guard: settings rows and defaults") {
     CHECK(chance->step == 5.0);
     CHECK(chance->unit == "%");
     CHECK(c.backupGuardChance == fr::kDefaultBackupChance);
-    CHECK(chance->current(c) == "85");
+    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
+    REQUIRE(extension != nullptr);
+    CHECK(extension->current(chance->key, c).value_or("") == "85");
     const auto table = fr::SettingsTable();
     const auto at = [&table](std::string_view key) {
         return std::find_if(table.begin(), table.end(), [key](const fr::SettingInfo* i) { return i->key == key; }) -

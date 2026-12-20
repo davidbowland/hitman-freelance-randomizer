@@ -184,7 +184,7 @@ const char* BlendStartModeName(BlendStartMode mode) {
     return "?";
 }
 
-BlendStartSettings BlendStartSettingsOf(const Config& config) {
+BlendStartSettings BlendStartSettingsOf(const RandomizerConfig& config) {
     BlendStartSettings settings;
     settings.even = config.evenStartingLocations;
     settings.on = config.blendStarts;

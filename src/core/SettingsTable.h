@@ -3,9 +3,9 @@
 // The [settings] keys of freelancerrandomizer.ini as one table: what the
 // overlay's Settings tab draws (section and group, label, help, widget, range) and what
 // the host tests check the mod against (every key the mod loads is here, and
-// each row's default is what fr::Config{} holds). To add a setting: load it in
-// FreelancerMod::LoadConfig, add a row in SettingsTable.cpp (with an
-// accessor for its fr::Config field); the tests fail until both agree.
+// each row's default is what fr::Config{} or fr::RandomizerConfig{} holds). To add a setting: load it in
+// FreelancerMod::LoadConfig, add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a
+// fr::RandomizerConfig field one in RandomizerSettings.cpp); the tests fail until both agree.
 
 #include <cstdint>
 #include <optional>
@@ -18,6 +18,7 @@
 namespace fr {
 
 struct Config;
+struct RandomizerConfig;      // RandomizerConfig.h
 enum class Edition : uint8_t; // Edition.h
 
 enum class SettingType : uint8_t {
@@ -115,7 +116,8 @@ struct SettingInfo {
     SettingApplies applies = SettingApplies::NextLoad;
     std::string_view unit; // shown after a number ("m", "s"), or empty
     // The value fr::Config holds for this key, as ini text (the defaults test
-    // compares Config{} with def).
+    // compares Config{} with def). Null for a row whose field is in fr::RandomizerConfig: the settings extension's
+    // current gives that one.
     std::string (*current)(const Config&) = nullptr;
     // The key of a Bool row in the same group that, while on, sets this row: the menu draws it disabled, with
     // lockedNote under it ("Set by Even starting locations"). Empty: never locked.
@@ -187,7 +189,7 @@ std::optional<int32_t> ParseSettingInt(std::string_view text);
 std::string FormatSettingNumber(double value);
 
 // Share and chance settings (door_locks_share_min, crate_gun_chance, ...): the
-// ini and the menu hold whole percents (33), fr::Config the fraction (0.33).
+// ini and the menu hold whole percents (33), fr::RandomizerConfig the fraction (0.33).
 double PercentToFraction(double percent);
 // The percent of a fraction without float noise (0.07: 7, not 7.000000000000001).
 double FractionToPercent(double fraction);
@@ -217,11 +219,26 @@ bool IsDefaultSetting(const SettingInfo& info, std::string_view text);
 // (fr::PrestigeExcludeOptions), dials_off (every AI difficulty value,
 // fr::DialInfoTable, by its EDifficultyParameter) and sensor_dials_off (every
 // guard sense, by its fr::SensorDialTable index), each with its plain name.
-// Empty for any other setting (a text field).
+// Empty for any other setting (a text field). These lists are the randomizer's: the four List functions below
+// forward to the settings extension, and without one return empty, empty, the text unchanged and true.
 struct SettingListOption {
     int32_t id;
     std::string name;
 };
+
+// The randomizer's typed parts of the table (src/randomizer/core/RandomizerSettings.cpp).
+struct SettingsExtension {
+    // The value RandomizerConfig holds for a row with no `current`, as ini text; empty for other keys.
+    std::optional<std::string> (*current)(std::string_view p_Key, const RandomizerConfig&);
+    std::vector<SettingListOption> (*listOptions)(const SettingInfo&);
+    std::set<int32_t> (*listIds)(const SettingInfo&, std::string_view p_Text);
+    std::string (*listToggle)(const SettingInfo&, std::string_view p_Text, int32_t p_Id, bool p_On);
+    bool (*listLeavesEnough)(const SettingInfo&, const std::set<int32_t>&, const std::set<int32_t>* p_Prestige);
+};
+// Defined once per DLL (src/editions/*.cpp): the Randomizer's, or null in Essentials. The host tests define the
+// Randomizer's.
+const SettingsExtension* BuiltSettingsExtension();
+
 // In the order the menu shows them: by name ignoring case (SortSettingListOptions). Only the menu's view:
 // the tables they come from keep their own order.
 std::vector<SettingListOption> SettingListOptions(const SettingInfo& info);
