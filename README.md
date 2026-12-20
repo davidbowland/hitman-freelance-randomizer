@@ -6,6 +6,8 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Every mission plays a little differently. Weapon rarity, guard AI, and payouts all vary, and maps can turn up in layouts Freelancer never uses, like Sapienza: Landslide. Settings has dozens more options, including shuffled locked doors, swapped enforcers, and notifications helping you find and identify guns you don't own. One-click updater included, so you're always current.
 
+**Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes. It ships in the same release.
+
 ## Features
 
 Turn on and tune each feature in the in-game **Settings** tab.
@@ -18,22 +20,16 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Free lockpick, explosive, poison, coin, and fish
   - Only when you bring none
   - Don't own a lockpick? You get nails or a slow one
-- Notification when you pick up unowned weapons or tools
-- Labels on NPCs carrying unowned weapons, tools, or keys
 
 ### Suppliers
 
 - Even odds on every supplier weapon
-- Smaller supplier busy zone
 - Crates stock new items, map finds, and unowned guns and tools
 
 ### Weapons
 
 - Weapon rarities shuffled each campaign
   - Slot cost follows rarity
-- Sniper rifles legal wherever guns are
-- Holsterable mace
-- Long melee weapons fit in a briefcase
 - Guards carry random weapons their outfit allows
 
 ### Maps
@@ -62,17 +58,27 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Common and prestige objectives shuffled each campaign
   - Objectives can be taken out of rotation
   - See them in the Status tab
-- Showdown camera marks each clue with a check or an X for the suspect in view
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, crates, couriers, and New York's vault
-- No penalty for deaths you didn't cause
 
-### Miscellaneous
+### Quality-of-life features
 
-- Arrange Meeting objectives no longer get stuck
-- Bird's nest coin always appears
-- Scripted first fishing catches
+Freelancer Essentials has these too.
+
+- Holsterable mace
+- Label NPCs' new items
+  - Label range
+  - Also label keys
+- Long melee weapons fit in a briefcase
+- Show notification when picking up an unowned weapon or tool
+- Sniper rifles legal where guns are
+- Fix Arrange Meeting
+- Mark suspects' looks in the camera
+- Skip the penalty for deaths you didn't cause
+- Small supplier zone
+- Bird's nest coin always spawns
+- Scripted fishing catches
 
 ### Good to know
 
@@ -117,6 +123,14 @@ To update by hand, download the latest release and repeat installation steps 2 a
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
+### Installing both
+
+You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
+
+If both are installed and Freelancer Randomizer is on, Freelancer Essentials does nothing. At the next game start, Freelancer Randomizer copies the Essentials settings you changed and turns Freelancer Essentials off. It renames `FreelancerEssentials.dll` to `FreelancerEssentials.dll.old` and shows a message in its window. You can then delete Freelancer Essentials. Close the game first, then delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`.
+
+Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game, and Freelancer Essentials runs instead.
+
 ## Troubleshooting
 
 - **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before.
@@ -133,14 +147,20 @@ This part is for developers. Everything builds in Docker, so you don't need Wind
 
 ```sh
 scripts/test.sh       # build and run the unit tests
-scripts/build.sh      # build build/FreelancerRandomizer.dll and build/FreelancerRandomizer.pdb
+scripts/build.sh      # build both editions' DLLs and PDBs in build/
 scripts/format.sh     # format src/ and tests/ (--check: fail on a diff instead)
-scripts/package.sh    # make the player zip and manifest.json in build/
+scripts/package.sh    # make both player zips, manifest.json, and essentials-manifest.json in build/
 ```
+
+The repository builds two mods, or editions, from the same sources:
+
+- **Freelancer Randomizer**: `build/FreelancerRandomizer.dll`, with every feature.
+- **Freelancer Essentials**: `build/FreelancerEssentials.dll`, with only the quality-of-life features. `src/core/Edition.cpp` lists which feature groups each edition has.
 
 - The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
 - `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.
-- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than the source, so run `build.sh` first.
+- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than the source, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match.
+- Adding or changing a quality-of-life feature? Update its line in both `README.md` and `ESSENTIALS.md`.
 - `test.sh` doesn't run the Python tool tests. CI runs `python3 -I -m unittest discover -s <dir> -p 'test_*.py'` in each folder that has them.
 
 ### Options
@@ -148,6 +168,7 @@ scripts/package.sh    # make the player zip and manifest.json in build/
 - `scripts/test.sh -tc="stock steer*"`: extra arguments go to doctest.
 - `FR_SANITIZE=address,undefined scripts/test.sh`: run the tests under ASan and UBSan.
 - `FR_SANITIZE=thread scripts/test.sh`: run the tests under TSan.
+- `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. Without it, both build.
 - `FR_DWARF=OFF scripts/build.sh`: leave out DWARF debug info. It's on by default, for GDB under Proton. Release builds leave it out.
 - `DOCKER_CPUS=<n>`: CPUs for the container. The default is two-thirds of Docker's.
 
@@ -198,6 +219,8 @@ Environment variables override `local.env`.
 - `scripts/fetch-log.sh`: copy both logs into `logs/`, with a timestamp in their names.
 - `scripts/ini-set.sh <ini name> <section> key=value ...`: change settings in an ini file in the mods folder. For example, `scripts/ini-set.sh freelancerrandomizer.ini settings footsteps=false`.
 
+Add `--essentials` to `deploy.sh` or `fetch-log.sh` to work on `FreelancerEssentials.dll` and its logs instead.
+
 `deploy.sh` and `ini-set.sh` refuse to run while the game is running.
 
 ### Testing the updater
@@ -214,15 +237,15 @@ GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build
 
 1. runs the Python tool tests;
 2. runs the unit tests, plain and under the sanitizers;
-3. builds and packages the DLL;
+3. builds and packages both editions;
 4. checks the formatting;
-5. uploads the DLL, PDB, zip, and `manifest.json` as build artifacts.
+5. uploads each edition's DLL, PDB, zip, and manifest (`manifest.json` or `essentials-manifest.json`) as build artifacts.
 
 A newer push cancels an older run, except on `main`, where runs wait their turn.
 
-`manifest.json` holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. The in-game updater reads it from the latest stable release, or from the `beta-channel` release on the Beta channel. It installs that release's DLL only if it matches.
+Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each edition's updater reads its own manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It installs that release's DLL only if it matches.
 
-A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), with all four files, and points the `beta-channel` release at the newest release's `manifest.json`. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), with all eight files (both editions'), and points the `beta-channel` release at the newest release's `manifest.json` and `essentials-manifest.json`. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 
