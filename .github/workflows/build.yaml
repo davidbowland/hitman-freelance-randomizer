@@ -1,10 +1,11 @@
 name: Build
 
-# Tests, builds and packages a commit, and uploads the DLL, the PDB, the player package and the
-# update manifest (manifest.json, which the mod's updater reads) as artifacts. The push pipeline
-# and "Release minor" both call it. The DLL carries only the full map variants' recipes
-# (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the player's game files at game
-# start.
+# Tests, builds and packages a commit for both editions, Freelancer Randomizer and Freelancer
+# Essentials, and uploads each edition's DLL, PDB, player package and update manifest (manifest.json
+# and essentials-manifest.json, which each edition's updater reads) as artifacts. The push pipeline
+# and "Release minor" both call it. The Randomizer's DLL carries only the full map variants' recipes
+# (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the player's game files at
+# game start.
 on:
   workflow_call:
     inputs:
@@ -63,14 +64,15 @@ jobs:
         env:
           FR_SANITIZE: thread
 
-      # No DWARF in the release DLL; its debug info is in FreelancerRandomizer.pdb.
-      - name: Build the DLL
+      # Both editions. No DWARF in the release DLLs; their debug info is in FreelancerRandomizer.pdb
+      # and FreelancerEssentials.pdb.
+      - name: Build the DLLs
         run: scripts/build.sh
         env:
           FR_DWARF: "OFF"
 
-      # The players' download (Retail/mods/FreelancerRandomizer.dll and install steps) and the
-      # updater's manifest.json.
+      # Each edition's download for players (Retail/mods/<DLL> and install steps) and its updater's
+      # manifest (manifest.json, essentials-manifest.json).
       - name: Package for players
         run: scripts/package.sh
 
@@ -85,14 +87,14 @@ jobs:
           path: build/FreelancerRandomizer.dll
           if-no-files-found: error
 
-      - name: Upload the player package
+      - name: Upload the Freelancer Randomizer player package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreelancerRandomizer-package
           path: build/FreelancerRandomizer-*.zip
           if-no-files-found: error
 
-      - name: Upload the update manifest
+      - name: Upload the Freelancer Randomizer update manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreelancerRandomizer-manifest
@@ -104,4 +106,32 @@ jobs:
         with:
           name: FreelancerRandomizer-pdb
           path: build/FreelancerRandomizer.pdb
+          if-no-files-found: error
+
+      - name: Upload FreelancerEssentials.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials
+          path: build/FreelancerEssentials.dll
+          if-no-files-found: error
+
+      - name: Upload the Freelancer Essentials player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-package
+          path: build/FreelancerEssentials-*.zip
+          if-no-files-found: error
+
+      - name: Upload the Freelancer Essentials update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-manifest
+          path: build/essentials-manifest.json
+          if-no-files-found: error
+
+      - name: Upload FreelancerEssentials.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-pdb
+          path: build/FreelancerEssentials.pdb
           if-no-files-found: error
