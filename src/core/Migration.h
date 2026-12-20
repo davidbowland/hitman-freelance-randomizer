@@ -44,7 +44,10 @@ struct SettingsCopyPlan {
 // - else, when it isn't SameSettingValue as the snapshot's value (the row's default when the snapshot has no line or
 //   a line that doesn't load): `write` (key, value as Essentials had it) and `snapshotWrite` (SnapshotKey(key), same
 //   value);
-// - else: nothing.
+// - else, when the snapshot has no line for it or one that doesn't load: `snapshotWrite` only, so every present row
+//   has a line after a plan's lines are written (a row with none compares with the default, and a later release's
+//   new default would make the old default Essentials' ini still holds look like the player's change);
+// - else: nothing (a plan against the snapshot its own lines made writes nothing).
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
 // (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot);

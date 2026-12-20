@@ -5,6 +5,7 @@
 #include "SettingsTable.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <array>
 #include <map>
 #include <optional>
@@ -181,7 +182,7 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' chang
     CHECK(s_Plan.unknown.empty());
     CHECK(s_Plan.invalid.empty());
 
-    // Each copied value gets its snapshot line, with the same text; nothing else does.
+    // Each copied value gets its snapshot line, with the same text (every present row here is copied).
     CHECK(s_Plan.snapshotWrite.size() == s_Plan.write.size());
 
     for (const auto& [s_Key, s_Value] : s_Plan.write) {
@@ -216,12 +217,18 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot leaves out values equal 
                                                              "npc_item_labels_keys = off\n",
                                                              kNoSnapshot);
 
-    // Defaults, as written and spelled otherwise ("True", "1", "20.0", "Stable"): not copied, and not invalid.
-    for (const char* s_Key : {"pickup_notice", "safehouse_coin", "fishing_script", "npc_item_labels_range",
-                              "update_channel", "auto_update"}) {
+    // Defaults, as written and spelled otherwise ("True", "1", "20.0", "Stable"): not copied, and not invalid. Each
+    // still gets its snapshot line, as Essentials had it.
+    for (const auto& [s_Key, s_Text] :
+         std::initializer_list<std::pair<const char*, const char*>> {{"pickup_notice", "true"},
+                                                                     {"safehouse_coin", "True"},
+                                                                     {"fishing_script", "1"},
+                                                                     {"npc_item_labels_range", "20.0"},
+                                                                     {"update_channel", "Stable"},
+                                                                     {"auto_update", "no"}}) {
         CAPTURE(s_Key);
         CHECK_FALSE(Written(s_Plan, s_Key).has_value());
-        CHECK_FALSE(Snapshotted(s_Plan, s_Key).has_value());
+        CHECK(Snapshotted(s_Plan, s_Key) == s_Text);
         CHECK_FALSE(Lists(s_Plan.invalid, s_Key));
     }
 
@@ -276,6 +283,9 @@ TEST_CASE("migration: PlanSettingsCopy compares with the snapshot by value") {
                                                                  s_Snapshot);
         CHECK(s_Plan.write.size() == 1);
         CHECK(Written(s_Plan, "fishing_script") == "false");
+        // The default, not copied, still gets its line.
+        CHECK(Snapshotted(s_Plan, "safehouse_coin") == "true");
+        CHECK(Snapshotted(s_Plan, "fishing_script") == "false");
     }
 
     SUBCASE("a row Essentials' [settings] lacks is neither copied nor written to the snapshot") {
@@ -294,11 +304,12 @@ TEST_CASE("migration: PlanSettingsCopy compares with the snapshot by value") {
 TEST_CASE("migration: PlanSettingsCopy reads a snapshot line that doesn't load as the default") {
     const fr::EssentialsSnapshot s_Snapshot {{"pickup_notice", "maybe"}, {"npc_item_labels_range", "far"}};
 
-    // The defaults: nothing changed.
+    // The defaults: nothing changed, and the bad lines replaced.
     const fr::SettingsCopyPlan s_Same =
         fr::PlanSettingsCopy("[settings]\npickup_notice = true\nnpc_item_labels_range = 20\n", s_Snapshot);
     CHECK(s_Same.write.empty());
-    CHECK(s_Same.snapshotWrite.empty());
+    CHECK(Snapshotted(s_Same, "pickup_notice") == "true");
+    CHECK(Snapshotted(s_Same, "npc_item_labels_range") == "20");
 
     // Off the defaults: copied, and the bad lines replaced.
     const fr::SettingsCopyPlan s_Changed =
@@ -320,12 +331,14 @@ TEST_CASE("migration: PlanSettingsCopy's snapshot reads back so the next plan co
 
     const fr::SettingsCopyPlan s_First = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
     REQUIRE(s_First.write.size() == 4);
+    // safehouse_coin is its default: not copied, but snapshotted with the four copied keys.
+    CHECK_FALSE(Written(s_First, "safehouse_coin").has_value());
+    CHECK(s_First.snapshotWrite.size() == 5);
 
-    // Every snapshot line is the SnapshotKey of a copied key.
-    for (const auto& [s_Line, s_Value] : s_First.snapshotWrite) {
-        CAPTURE(s_Line);
-        CHECK(std::any_of(s_First.write.begin(), s_First.write.end(),
-                          [&](const auto& p_Write) { return fr::SnapshotKey(p_Write.first) == s_Line; }));
+    for (const char* s_Key :
+         {"pickup_notice", "safehouse_coin", "npc_item_labels_range", "update_channel", "auto_update"}) {
+        CAPTURE(s_Key);
+        CHECK(Snapshotted(s_First, s_Key).has_value());
     }
 
     WriteSnapshot(s_Migration, s_First);
@@ -336,6 +349,28 @@ TEST_CASE("migration: PlanSettingsCopy's snapshot reads back so the next plan co
     const fr::SettingsCopyPlan s_Second = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
     CHECK(s_Second.write.empty());
     CHECK(s_Second.snapshotWrite.empty());
+}
+
+TEST_CASE("migration: a default Essentials' ini holds is snapshotted, so it never reads as a change later") {
+    // First start: Essentials' loader wrote pickup_notice's default. Nothing to copy, but the line is recorded.
+    MigrationSection s_Migration;
+    const std::string s_Ini = "[settings]\npickup_notice = true\n";
+    const fr::SettingsCopyPlan s_First = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+    CHECK(s_First.write.empty());
+    CHECK(Snapshotted(s_First, "pickup_notice") == "true");
+    WriteSnapshot(s_Migration, s_First);
+
+    // The next start with the same ini writes nothing: no copy, no snapshot line.
+    const fr::SettingsCopyPlan s_Again = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+    CHECK(s_Again.write.empty());
+    CHECK(s_Again.snapshotWrite.empty());
+
+    // A value off the row's default that equals its snapshot line (as an old default would, after a release changes
+    // the default) isn't copied and needs no new line.
+    const fr::SettingsCopyPlan s_Recorded =
+        fr::PlanSettingsCopy("[settings]\nnpc_item_labels_range = 35\n", {{"npc_item_labels_range", "35"}});
+    CHECK(s_Recorded.write.empty());
+    CHECK(s_Recorded.snapshotWrite.empty());
 }
 
 TEST_CASE("migration: switching back and forth copies only Essentials' changes since the last copy") {

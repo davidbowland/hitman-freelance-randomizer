@@ -418,7 +418,7 @@ private:
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
-    // The Randomizer while disabled beside a running Freelancer Essentials (NoteEssentialsRunning): no update card.
+    // The Randomizer while disabled beside a loaded Freelancer Essentials (NoteEssentialsRunning): no update card.
     std::atomic<bool> m_SuppressUpdateCard = false;
     // QueueWrittenSetting's updater keys (key, text), for the render thread (ApplyQueuedUpdateKeys).
     std::mutex m_WrittenUpdateMutex;

@@ -4,8 +4,8 @@
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
 // with this as their context. It reaches the shared plugin's members through FreelancerMod's accessors, and is the
-// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also moves a player over from
-// Freelancer Essentials: its settings copied, its DLL turned off, and the notice that says so.
+// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies Freelancer
+// Essentials' settings changed since the last copy (against a snapshot in [migration]) and shows the notice.
 
 #include "BlendStart.h"
 #include "BrickMemory.h"
@@ -231,13 +231,13 @@ private:
     // last copy (the copied keys, then the notice, then the snapshot). File I/O stays on this thread;
     // m_SettingsMutex is held only by each setting call.
     void RunMigration(const std::filesystem::path& p_Dll, const std::stop_token& p_Stop);
-    // Game thread, an enabled Randomizer's OnEngineInitialized check: Essentials' DLL is gone from the mods folder, so
-    // every snapshot line and the notice state are removed from [migration].
+    // On m_MigrationThread (the enabled Randomizer's OnEngineInitialized uninstall check): Essentials' DLL is gone from
+    // the mods folder, so every snapshot line and the notice state are removed from [migration].
     void ForgetEssentials();
-    // Any thread: the notice after a check's outcome (fr::NextMigrationNotice), written to [migration] and m_Notice
-    // only when it changes. Copied is always written (notice_seen = false), as a new copy is news.
+    // Any thread: the notice after a check's outcome (fr::NextMigrationNotice), into m_Notice under m_NoticeMutex and
+    // then to [migration] only when it changes. Copied is always written (notice_seen = false), as a new copy is news.
     void SettleNotice(fr::CopyOutcome p_Outcome);
-    // Any thread: p_State written to [migration] (notice, notice_seen) and to m_Notice.
+    // Any thread: p_State written to [migration] (notice, notice_seen); SettleNotice has updated m_Notice.
     void WriteMigrationNotice(fr::MigrationNoticeState p_State);
     // Game thread: p_Work on m_MigrationThread (any earlier work there stopped first), m_MigrationBusy while it runs.
     void StartMigrationWork(const char* p_What, std::function<void(const std::stop_token&)> p_Work);

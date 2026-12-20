@@ -144,16 +144,26 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Essent
 
         // The value at the last copy: the snapshot's line when it loads, else the default.
         std::string_view s_Last = s_Info->def;
+        bool s_HasLine = false;
 
         if (const auto s_Line = p_Snapshot.find(s_Info->key);
-            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second))
+            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
             s_Last = s_Line->second;
+            s_HasLine = true;
+        }
 
-        if (!s_Plan.essentialsOn || SameSettingValue(*s_Info, s_It->second, s_Last))
+        if (!s_Plan.essentialsOn)
             continue;
 
-        s_Plan.write.emplace_back(s_It->first, s_It->second);
-        s_Plan.snapshotWrite.emplace_back(SnapshotKey(s_It->first), s_It->second);
+        const bool s_Same = SameSettingValue(*s_Info, s_It->second, s_Last);
+
+        if (!s_Same)
+            s_Plan.write.emplace_back(s_It->first, s_It->second);
+
+        // Every present row gets a line, copied or not: a row with none would compare with the default, and a later
+        // release's new default would make the old one Essentials' ini still holds look like the player's change.
+        if (!s_Same || !s_HasLine)
+            s_Plan.snapshotWrite.emplace_back(SnapshotKey(s_It->first), s_It->second);
     }
 
     for (const auto& [s_Key, s_Value] : s_Settings) {

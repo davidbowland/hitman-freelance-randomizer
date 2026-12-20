@@ -234,7 +234,7 @@ void FreelancerMod::Init() {
 
 void FreelancerMod::OnEngineInitialized() {
     // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
-    // Randomizer looks for Essentials (its migration, its leftovers and its notices).
+    // Randomizer looks for Essentials (its settings copy, the uninstall check and its notices).
     CheckPeer(fr::PeerCheck::EngineInitialized);
 
     if (m_Edition)

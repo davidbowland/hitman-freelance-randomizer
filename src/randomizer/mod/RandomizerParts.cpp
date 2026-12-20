@@ -1437,20 +1437,25 @@ fr::MigrationNoticeState RandomizerParts::ReadMigrationNotice() {
 void RandomizerParts::WriteMigrationNotice(fr::MigrationNoticeState p_State) {
     m_Mod.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(p_State.notice)));
     m_Mod.SetSettingBool(kMigration, "notice_seen", p_State.seen);
-    {
-        std::lock_guard s_Lock(m_NoticeMutex);
-        m_Notice = p_State;
-    }
     Log("migration: [{}] notice = {}, notice_seen = {}", kMigration, fr::MigrationNoticeKey(p_State.notice),
         p_State.seen);
 }
 
 void RandomizerParts::SettleNotice(fr::CopyOutcome p_Outcome) {
-    const fr::MigrationNoticeState s_Before = ReadMigrationNotice();
-    const fr::MigrationNoticeState s_After = fr::NextMigrationNotice(s_Before, p_Outcome);
+    fr::MigrationNoticeState s_After;
+    bool s_Changed = false;
+    {
+        // Read, settle and update under one lock, so a "Got it" can't land in between; the ini after it's released.
+        std::lock_guard s_Lock(m_NoticeMutex);
+        const fr::MigrationNoticeState s_Before = m_Notice;
+        s_After = fr::NextMigrationNotice(s_Before, p_Outcome);
+        // A new copy is news even when the last one's notice is still unseen.
+        s_Changed =
+            p_Outcome == fr::CopyOutcome::Copied || s_After.notice != s_Before.notice || s_After.seen != s_Before.seen;
+        m_Notice = s_After;
+    }
 
-    // A new copy is news even when the last one's notice is still unseen.
-    if (p_Outcome == fr::CopyOutcome::Copied || s_After.notice != s_Before.notice || s_After.seen != s_Before.seen)
+    if (s_Changed)
         WriteMigrationNotice(s_After);
 }
 
@@ -1482,7 +1487,7 @@ void RandomizerParts::CheckEssentials(const char* p_When, bool p_EngineInitializ
     const PeerModule s_Peer = FindPeer(fr::Edition::Essentials);
     const std::string s_Path = s_Peer.loaded ? fr::LogPathText(s_Peer.path) : std::string();
 
-    if (!m_Config.enabled) {
+    if (!m_SessionOn.load()) {
         // Off this session: [migration] is neither read nor written. Its export answers false, so a loaded
         // Essentials can run, and the Status tab says how to switch.
         if (s_Peer.loaded) {
@@ -1618,31 +1623,35 @@ void RandomizerParts::RunMigration(const std::filesystem::path& p_Dll, const std
     if (s_Plan.write.empty()) {
         Log("migration: no Freelancer Essentials setting changed since the last copy");
         SettleNotice(fr::CopyOutcome::NothingToCopy);
-        return;
     }
+    else {
+        // 3. Copy.
+        for (const auto& [s_Key, s_Value] : s_Plan.write) {
+            if (p_Stop.stop_requested()) {
+                Log("migration: stopped (the mod is unloading); the next game start copies again");
+                return;
+            }
 
-    // 3. Copy.
-    for (const auto& [s_Key, s_Value] : s_Plan.write) {
-        if (p_Stop.stop_requested()) {
-            Log("migration: stopped (the mod is unloading); the next game start copies again");
-            return;
+            // m_SettingsMutex is held by this call alone.
+            m_Mod.SetSetting(kSettings, s_Key, s_Value);
+            // The next scene load's re-read doesn't reach the updater: its keys are acted on at once.
+            m_Mod.QueueWrittenSetting(s_Key, s_Value);
+            Log("migration: {} = \"{}\" (from Freelancer Essentials)", s_Key, s_Value);
         }
 
-        // m_SettingsMutex is held by this call alone.
-        m_Mod.SetSetting(kSettings, s_Key, s_Value);
-        // The next scene load's re-read doesn't reach the updater: its keys are acted on at once.
-        m_Mod.QueueWrittenSetting(s_Key, s_Value);
-        Log("migration: {} = \"{}\" (from Freelancer Essentials)", s_Key, s_Value);
+        // The next scene load reads the ini again: every other copied value takes effect there.
+        m_Mod.MarkSettingsChanged();
+        Log("migration: {} setting(s) copied ({})", s_Plan.write.size(), fr::CopiedSettingsTiming(s_Plan.write));
+
+        // 4. Notice.
+        SettleNotice(fr::CopyOutcome::Copied);
     }
 
-    // The next scene load reads the ini again: every other copied value takes effect there.
-    m_Mod.MarkSettingsChanged();
-    Log("migration: {} setting(s) copied ({})", s_Plan.write.size(), fr::CopiedSettingsTiming(s_Plan.write));
+    // 5. Snapshot, last: a copy cut short before it copies the same values again at the next start. Every present
+    // row gets a line, copied or not, and only lines that change are written.
+    if (s_Plan.snapshotWrite.empty())
+        return;
 
-    // 4. Notice.
-    SettleNotice(fr::CopyOutcome::Copied);
-
-    // 5. Snapshot, last: a copy cut short before it copies the same values again at the next start.
     for (const auto& [s_Key, s_Value] : s_Plan.snapshotWrite)
         m_Mod.SetSetting(kMigration, s_Key, s_Value);
 
