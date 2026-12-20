@@ -46,10 +46,6 @@ StockItemKind ClassifyStockItem(std::string_view commonName, std::string_view ti
     return IsFirearmIcon(icon) ? StockItemKind::Weapon : StockItemKind::Other;
 }
 
-bool IsSupplierVisitEvent(std::string_view name) {
-    return name == "SupplierVisited";
-}
-
 namespace {
 
 // Derived from the game's templates (setpiece_evergreen_supplierroom and its

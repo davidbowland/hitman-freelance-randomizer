@@ -6,6 +6,7 @@
 #include "ActorReads.h"  // SafeOwning
 #include "Collections.h" // fr::ArrayElements
 #include "EngineText.h"
+#include "EntityReads.h" // SafeTypeName
 #include "EntityWalk.h"
 #include "Guard.h"
 #include "LogTopics.h"
@@ -106,30 +107,11 @@ __declspec(noinline) DWORD SafePropertyList(const ZEntityType* p_Type, PropertyL
     return s_Code;
 }
 
-struct TypeNameOut {
+struct PropertyNameOut {
     char name[128];
 };
 
-__declspec(noinline) void TypeNameOf(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    p_Out->name[0] = '\0';
-    const IType* s_TypeInfo = p_TypeId->GetTypeInfo();
-    const char* s_Name = s_TypeInfo ? s_TypeInfo->pszTypeName : nullptr;
-    CopyPrintable(s_Name, sizeof(p_Out->name), p_Out->name);
-}
-
-__declspec(noinline) DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        TypeNameOf(p_TypeId, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-__declspec(noinline) void PropertyNameOf(const ZEntityType* p_Type, uint32_t p_Id, TypeNameOut* p_Out) {
+__declspec(noinline) void PropertyNameOf(const ZEntityType* p_Type, uint32_t p_Id, PropertyNameOut* p_Out) {
     p_Out->name[0] = '\0';
     const SPropertyData* s_Property = p_Type->FindProperty(p_Id);
 
@@ -142,7 +124,7 @@ __declspec(noinline) void PropertyNameOf(const ZEntityType* p_Type, uint32_t p_I
         CopyPrintable(s_Named->m_pszPropertyName, sizeof(p_Out->name), p_Out->name);
 }
 
-__declspec(noinline) DWORD SafePropertyName(const ZEntityType* p_Type, uint32_t p_Id, TypeNameOut* p_Out) {
+__declspec(noinline) DWORD SafePropertyName(const ZEntityType* p_Type, uint32_t p_Id, PropertyNameOut* p_Out) {
     DWORD s_Code = 0;
 
     __try {
@@ -278,6 +260,12 @@ bool SupplierWalk::WantsWalk() const {
     return m_Steer && m_Steer->On();
 }
 
+// pro.repo items load before the walk, so its logged time is the walk's own.
+void SupplierWalk::Walking() {
+    if (m_Steer && m_Steer->On())
+        LoadItems();
+}
+
 // Kept with the steering off too: the walk's line counts the selectors.
 void SupplierWalk::Visit(const VisitedEntity& p_Entity, uint64_t p_Rid, std::string_view p_Class) {
     if (p_Rid == fr::kCrateOptionTblu) {
@@ -290,10 +278,8 @@ void SupplierWalk::Visit(const VisitedEntity& p_Entity, uint64_t p_Rid, std::str
 }
 
 std::string SupplierWalk::Walked(std::string_view p_Scene, size_t& p_Faults) {
-    if (m_Steer && m_Steer->On()) {
-        LoadItems();
+    if (m_Steer && m_Steer->On())
         SetUpOptions(m_RawOptions, m_RawSelectors);
-    }
 
     HandOver(p_Scene);
     const size_t s_RawSelectors = m_RawSelectors.size();
@@ -350,7 +336,7 @@ void SupplierWalk::ReadSlots(size_t p_Entry) {
         if (!s_Size)
             continue;
 
-        TypeNameOut s_Name {};
+        PropertyNameOut s_Name {};
         SafePropertyName(s_Type, s_Entry.id, &s_Name);
         const uintptr_t s_Address = reinterpret_cast<uintptr_t>(s_Entity) + s_Entry.offset;
         Slot s_Slot {p_Entry, s_Name.name[0] ? s_Name.name : fmt::format("{:08x}", s_Entry.id), s_Address, s_Kind, {}};

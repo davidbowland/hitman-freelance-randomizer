@@ -5,8 +5,10 @@
 #include "SupplierSites.h"
 #include "EventText.h"
 
-#include "EngineText.h" // ShortSceneName
-#include "GameIds.h"    // fr::kSupplierPackageTblu
+#include "../core/GameIds.h" // fr::kSupplierPackageTblu, fr::IsSupplierVisitEvent
+#include "EngineText.h"      // ShortSceneName
+#include "EntityReads.h"     // SafeTypeName
+#include "EntityWalk.h"      // VisitAllEntities
 #include "Guard.h"
 #include "JsonScan.h" // fr::JsonEventName
 #include "LogTopics.h"
@@ -31,51 +33,7 @@ constexpr size_t kMaxHelpers = 64;      // supplier package helpers collected by
 constexpr size_t kMaxBoxesRaw = 50'000; // box volumes collected by the walk
 constexpr std::string_view kBoxVolumeClass = "ZBoxVolumeEntity";
 
-// The supplier's stock is rolled when 47 first reaches the supplier: the game
-// sends SupplierVisited then. The Randomizer's fr::IsSupplierVisitEvent
-// (core/SupplierRules.h) names the same event.
-constexpr std::string_view kSupplierVisitEvent = "SupplierVisited";
-
 // --- Guarded workers ---
-
-template <size_t N>
-void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
-    size_t i = 0;
-
-    for (; p_Text && i < p_Size && p_Text[i] && i + 1 < N; ++i) {
-        if (p_Text[i] < 0x20 || p_Text[i] > 0x7E) {
-            p_Out[0] = '\0';
-            return;
-        }
-
-        p_Out[i] = p_Text[i];
-    }
-
-    p_Out[i] = '\0';
-}
-
-struct TypeNameOut {
-    char name[128];
-};
-
-__declspec(noinline) void TypeNameOf(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    p_Out->name[0] = '\0';
-    const IType* s_TypeInfo = p_TypeId->GetTypeInfo();
-    const char* s_Name = s_TypeInfo ? s_TypeInfo->pszTypeName : nullptr;
-    CopyPrintable(s_Name, sizeof(p_Out->name), p_Out->name);
-}
-
-__declspec(noinline) DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out) {
-    DWORD s_Code = 0;
-
-    __try {
-        TypeNameOf(p_TypeId, p_Out);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
 
 __declspec(noinline) void ClassTypeOf(const ZEntityType* p_Type, const void** p_Out) {
     *p_Out = nullptr;
@@ -183,6 +141,10 @@ void SupplierSites::Stage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_S
 void SupplierSites::Walk(const TArray<SBrickAllocationInfo>& p_Bricks) {
     std::vector<ZEntityType**> s_Helpers; // supplier package helpers
     std::vector<ZEntityType**> s_Boxes;   // box volumes (a helper's private volume among them)
+
+    if (m_Extension)
+        m_Extension->Walking();
+
     const auto s_Start = std::chrono::steady_clock::now();
     const WalkStats s_Stats = VisitAllEntities(p_Bricks, [&](const VisitedEntity& p_Visited) {
         if (!p_Visited.type)
@@ -256,7 +218,7 @@ void SupplierSites::OnEventSent(uint32_t, const EventText& p_Event) noexcept {
 
 void SupplierSites::EventSent(const EventText& p_Event) {
     // The next frame tells the zone and the extension.
-    if (fr::JsonEventName(p_Event.JsonOrEmpty()) == kSupplierVisitEvent)
+    if (fr::IsSupplierVisitEvent(fr::JsonEventName(p_Event.JsonOrEmpty())))
         m_VisitPending.store(true, std::memory_order_relaxed);
 }
 
