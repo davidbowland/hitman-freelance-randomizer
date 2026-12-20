@@ -91,7 +91,9 @@ std::optional<fr::CrateBox> ReadCachedBox(ZEntityType** p_Box) {
 }
 
 // Writes the size, then the transform; true when the box then reads back as p_Want. *p_Why says why not.
-bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Why) {
+// p_GameThread false (RestoreAll at the mod's unload, which can run off the game thread): nothing is refreshed
+// through the engine, so the box isn't read back; true when both writes report success.
+bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Why, bool p_GameThread = true) {
     std::string s_How;
 
     if (!WriteVector3Property(p_Box, kBoxSizeProperty, p_Want.size, &s_How)) {
@@ -99,10 +101,13 @@ bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Wh
         return false;
     }
 
-    if (!WriteSpatialTransform(p_Box, p_Want.world, &s_How)) {
+    if (!WriteSpatialTransform(p_Box, p_Want.world, &s_How, p_GameThread)) {
         *p_Why = s_How;
         return false;
     }
+
+    if (!p_GameThread)
+        return true;
 
     // Both read back as one box (the same rule as the session memory's).
     const std::optional<fr::CrateBox> s_Back = ReadBox(p_Box);
@@ -559,7 +564,7 @@ void SupplierZone::ForgetSession() noexcept {
     });
 }
 
-void SupplierZone::RestoreAll(const char* p_Why) noexcept {
+void SupplierZone::RestoreAll(const char* p_Why, bool p_GameThread) noexcept {
     Contained(kTag, "restore all", [&] {
         if (m_Memory.empty()) {
             m_Loaded.clear();
@@ -588,7 +593,7 @@ void SupplierZone::RestoreAll(const char* p_Why) noexcept {
 
             std::string s_Why;
 
-            if (WriteBox(s_Box, s_Memory.original, &s_Why)) {
+            if (WriteBox(s_Box, s_Memory.original, &s_Why, p_GameThread)) {
                 ++s_Restored;
             }
             else {

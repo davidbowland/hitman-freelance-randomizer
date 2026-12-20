@@ -4,6 +4,7 @@
 #include "UtcText.h"
 
 #include <chrono>
+#include <string_view>
 
 namespace {
 
@@ -93,4 +94,30 @@ TEST_CASE("essentials pause: UtcText") {
           "2024-02-29T23:59:58Z");
     // The day after a leap day is March 1.
     CHECK(fr::UtcText(s_LeapDay + days {1}) == "2024-03-01T00:00:00Z");
+}
+
+TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts the update check") {
+    // Paused and disabled: no later check of the session starts the updates, and the text says so.
+    for (const bool s_RandomizerActive : {true, false})
+        CHECK_FALSE(fr::PlanPeerCheck(PeerCheck::LoadScene, false, false, true, s_RandomizerActive).startUpdates);
+    const std::string_view s_Never = fr::UpdateCheckWaitText(false, true);
+    CHECK(s_Never.starts_with("no check this session"));
+
+    // Paused and enabled: a scene load without an active Randomizer runs Essentials and starts the check.
+    const fr::PeerCheckPlan s_Resumed = fr::PlanPeerCheck(PeerCheck::LoadScene, true, false, true, false);
+    CHECK(s_Resumed.active);
+    CHECK(s_Resumed.startUpdates);
+    CHECK(fr::UpdateCheckWaitText(true, true) == "the check starts when Freelancer Essentials is active");
+
+    // Not paused: enabled waits for the first scene load; disabled starts at OnEngineInitialized.
+    CHECK(fr::PlanPeerCheck(PeerCheck::FirstLoadScene, true, false, false, false).startUpdates);
+    CHECK(fr::PlanPeerCheck(PeerCheck::EngineInitialized, false, false, false, false).startUpdates);
+    CHECK(fr::UpdateCheckWaitText(true, false).find("first scene load") != std::string_view::npos);
+    CHECK(fr::UpdateCheckWaitText(false, false).find("game finishes starting") != std::string_view::npos);
+
+    // Only the paused, disabled state promises nothing.
+    for (const bool s_Enabled : {true, false})
+        for (const bool s_Paused : {true, false})
+            CHECK((fr::UpdateCheckWaitText(s_Enabled, s_Paused).find("starts") != std::string_view::npos) ==
+                  (s_Enabled || !s_Paused));
 }

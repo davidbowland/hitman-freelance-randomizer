@@ -5,6 +5,7 @@
 // then applies the plan.
 
 #include <cstdint>
+#include <string_view>
 
 namespace fr {
 
@@ -35,5 +36,12 @@ struct PeerCheckPlan {
 // p_WasActive, p_WasPaused: the state before this check. p_RandomizerActive: fr::PeerRandomizerActive's answer.
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,
                             bool p_RandomizerActive);
+
+// check_for_updates turned on before this session's deferred update check began: when that check starts, for the
+// log line, by Essentials' state (p_Enabled: its "Mod enabled"; p_Paused: m_Paused). Paused and enabled: once it is
+// active (a scene load that finds no active Randomizer). Paused and disabled: not this session (a disabled Essentials
+// has no LoadScene check). Enabled and not paused: the first scene load. Disabled and not paused: as the game
+// finishes starting (the OnEngineInitialized check).
+std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused);
 
 } // namespace fr

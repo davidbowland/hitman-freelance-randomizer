@@ -6,6 +6,7 @@
 
 #include "Edition.h"
 #include "ModLog.h"
+#include "PathText.h"
 
 #include <IModSDK.h>
 
@@ -384,10 +385,10 @@ void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
     if (p_Key == "check_for_updates") {
         m_CheckForUpdates.store(p_On);
 
-        // Freelancer Essentials starts its checks at its first active scene load (BeginUpdateChecksOnce): before
-        // then, that start checks with the new value.
+        // Freelancer Essentials starts its checks when it first runs active, or a disabled one at its
+        // OnEngineInitialized check (BeginUpdateChecksOnce): before then, that start checks with the new value.
         if (p_On && s_Status == fr::UpdateStatus::Off && !m_UpdateChecksBegun.load())
-            Log("updates: check_for_updates turned on; the check starts at the first scene load");
+            Log("updates: check_for_updates turned on; {}", fr::UpdateCheckWaitText(m_Config.enabled, m_Paused.load()));
         else if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
             Log("updates: check_for_updates turned on; checking now");
     }
@@ -592,18 +593,19 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
     std::error_code s_Error;
 
     if (s_Dll.empty() || !std::filesystem::is_regular_file(s_Dll, s_Error))
-        return s_Fail(fmt::format("the mod's DLL wasn't found ({})", s_Dll.empty() ? "no module path" : s_Dll.string()),
-                      fmt::format("Couldn't find {}.dll. Nothing was changed.", s_Edition.modName));
+        return s_Fail(
+            fmt::format("the mod's DLL wasn't found ({})", s_Dll.empty() ? "no module path" : fr::PathUtf8(s_Dll)),
+            fmt::format("Couldn't find {}.dll. Nothing was changed.", s_Edition.modName));
 
     const fr::InstallResult s_Result = fr::InstallUpdate(
         s_Dll, std::span(reinterpret_cast<const uint8_t*>(s_Response.body.data()), s_Response.body.size()));
 
     if (!s_Result.ok && s_Result.dllMissing)
         return s_Fail(fmt::format("{}; and {} couldn't be renamed back", s_Result.error,
-                                  fr::UpdateOldPath(s_Dll).filename().string()),
+                                  fr::PathUtf8(fr::UpdateOldPath(s_Dll).filename())),
                       fmt::format("Couldn't finish the update. Before you start the game again, rename {} in the "
                                   "Retail\\mods folder to {}.",
-                                  fr::UpdateOldPath(s_Dll).filename().string(), s_Dll.filename().string()),
+                                  fr::PathUtf8(fr::UpdateOldPath(s_Dll).filename()), fr::PathUtf8(s_Dll.filename())),
                       true);
 
     if (!s_Result.ok) {
@@ -618,5 +620,5 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
 
     // Before the log line: the swap is done whatever the log does.
     SetUpdateStatus(fr::UpdateStatus::Installed);
-    Log("updates: installed {} as {}; it runs from the next game start", s_Version, s_Dll.filename().string());
+    Log("updates: installed {} as {}; it runs from the next game start", s_Version, fr::PathUtf8(s_Dll.filename()));
 }

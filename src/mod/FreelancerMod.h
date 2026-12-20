@@ -44,6 +44,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 class ZAchievementManagerSimple;
@@ -145,6 +146,13 @@ public:
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
     // Essentials runs. No update card this session (Essentials may draw one), and the Status tab says how to switch.
     void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
+    // Any thread: NoteEssentialsRunning was called (the Randomizer is off this session and Essentials runs).
+    bool EssentialsRunning() const { return m_SuppressUpdateCard.load(); }
+    // Any thread (the Randomizer's migration worker): p_Key was written to [settings] outside the Settings tab. An
+    // updater key (check_for_updates, auto_update, update_channel) is acted on at once, as the Settings tab's change
+    // would be, on the render thread's next frame; any other key waits for the next scene load. True for an updater
+    // key.
+    bool QueueWrittenSetting(std::string_view p_Key, std::string_view p_Text);
 
 private:
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
@@ -184,6 +192,11 @@ private:
     void PublishSettings();
     // The Settings tab's writer (render thread).
     void WriteMenuSetting(const fr::SettingInfo& p_Info, const std::string& p_Text);
+    // Render thread: an updater key's new text acted on (ApplyUpdateSetting or ApplyUpdateChannel); nothing for any
+    // other key.
+    void ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_view p_Text);
+    // Render thread, each frame: the updater keys QueueWrittenSetting queued, acted on in order.
+    void ApplyQueuedUpdateKeys();
 
     // Render thread: the IOI disclaimer, with a divider under it (the Status tab's top, or the Settings tab's
     // without one).
@@ -416,6 +429,9 @@ private:
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
     // The Randomizer while disabled beside a running Freelancer Essentials (NoteEssentialsRunning): no update card.
     std::atomic<bool> m_SuppressUpdateCard = false;
+    // QueueWrittenSetting's updater keys (key, text), for the render thread (ApplyQueuedUpdateKeys).
+    std::mutex m_WrittenUpdateMutex;
+    std::vector<std::pair<std::string, std::string>> m_WrittenUpdateKeys;
 
     // The bug report. The mission markers (fr::MissionStartLine and MissionEndLine) written this session, so the tab
     // reads the logs again when one is added (game thread writes, render thread reads).

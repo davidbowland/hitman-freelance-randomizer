@@ -41,15 +41,19 @@ bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 // Whether to copy: last_active is present and differs from the value recorded at the last copy.
 bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const std::optional<std::string>& p_Copied);
 
+// When the copied values are used, for the migration's log line: the updater's keys (SettingApplies::Now) at once,
+// every other key at the next scene load's re-read.
+std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write);
+
 // The migration notice, as [migration] stores it.
 enum class MigrationNotice : uint8_t { None, TurnedOff, RenameFailed, CouldNotRead };
 std::string_view MigrationNoticeKey(MigrationNotice p_Notice); // "", "turned_off", "rename_failed", "could_not_read"
 MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: None
 
-// The notice after a start-up check. Essentials not loaded: a RenameFailed or CouldNotRead notice is cleared (None),
-// since Essentials is gone and nothing is left to do; TurnedOff stays until seen. Essentials loaded: unchanged, as
-// the migration attempt that follows overwrites it.
-MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded);
+// The notice after a start-up check. No migration follows this session (Essentials isn't loaded, or the Randomizer
+// is off and Essentials runs): a RenameFailed or CouldNotRead notice is cleared (None), since nothing is left for
+// the player to do; TurnedOff stays until seen. A migration follows: unchanged, as its attempt overwrites it.
+MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_MigrationFollows);
 
 // The notice's words, as the Randomizer's window callout and safehouse card show them (the Randomizer adds the icon
 // and color by tone).

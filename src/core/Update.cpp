@@ -1,5 +1,7 @@
 #include "Update.h"
 
+#include "PathText.h"
+
 #include <cctype>
 #include <cwctype>
 #include <chrono>
@@ -407,7 +409,7 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
     };
 
     if (!std::filesystem::is_regular_file(p_Dll, s_Error))
-        return s_Fail("couldn't find " + p_Dll.filename().string());
+        return s_Fail("couldn't find " + PathUtf8(p_Dll.filename()));
 
     {
         std::ofstream s_Out(s_New, std::ios::binary | std::ios::trunc);
@@ -418,21 +420,21 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
         s_Out.close();
 
         if (!s_Out)
-            return s_Fail("couldn't write " + s_New.filename().string());
+            return s_Fail("couldn't write " + PathUtf8(s_New.filename()));
     }
 
     if (std::filesystem::exists(s_Old, s_Error) && !std::filesystem::remove(s_Old, s_Error))
-        return s_Fail("couldn't delete " + s_Old.filename().string() + " (" + s_Error.message() + ")");
+        return s_Fail("couldn't delete " + PathUtf8(s_Old.filename()) + " (" + s_Error.message() + ")");
 
     RenameWithRetry(p_Dll, s_Old, s_Error);
 
     if (s_Error)
-        return s_Fail("couldn't rename " + p_Dll.filename().string() + " (" + s_Error.message() + ")");
+        return s_Fail("couldn't rename " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")");
 
     RenameWithRetry(s_New, p_Dll, s_Error);
 
     if (s_Error) {
-        const std::string s_Why = "couldn't rename " + s_New.filename().string() + " (" + s_Error.message() + ")";
+        const std::string s_Why = "couldn't rename " + PathUtf8(s_New.filename()) + " (" + s_Error.message() + ")";
         std::error_code s_Back;
         RenameWithRetry(s_Old, p_Dll, s_Back);
         s_Fail(s_Why);
@@ -454,8 +456,8 @@ InstallResult RetireDll(const std::filesystem::path& p_Dll) {
     if (!std::filesystem::is_regular_file(s_Status)) {
         // status sets the error for a missing file too; any other error is an I/O error, not "couldn't find".
         s_Result.error = s_Error && s_Status.type() != std::filesystem::file_type::not_found
-                             ? "couldn't check " + p_Dll.filename().string() + " (" + s_Error.message() + ")"
-                             : "couldn't find " + p_Dll.filename().string();
+                             ? "couldn't check " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")"
+                             : "couldn't find " + PathUtf8(p_Dll.filename());
         return s_Result;
     }
 
@@ -463,7 +465,7 @@ InstallResult RetireDll(const std::filesystem::path& p_Dll) {
     RenameWithRetry(p_Dll, s_Old, s_Error);
 
     if (s_Error) {
-        s_Result.error = "couldn't rename " + p_Dll.filename().string() + " (" + s_Error.message() + ")";
+        s_Result.error = "couldn't rename " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")";
         return s_Result;
     }
 

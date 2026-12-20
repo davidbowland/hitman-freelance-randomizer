@@ -37,4 +37,13 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
     return s_Plan;
 }
 
+std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused) {
+    if (p_Paused)
+        return p_Enabled ? "the check starts when Freelancer Essentials is active"
+                         : "no check this session: Freelancer Essentials is paused while Freelancer Randomizer is "
+                           "active";
+
+    return p_Enabled ? "the check starts at the first scene load" : "the check starts as the game finishes starting";
+}
+
 } // namespace fr

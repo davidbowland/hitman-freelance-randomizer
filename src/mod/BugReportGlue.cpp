@@ -9,6 +9,7 @@
 #include "BugReportZip.h"
 #include "Edition.h"
 #include "ModLog.h"
+#include "PathText.h"
 #include "SharedFile.h"
 
 #include <shellapi.h>
@@ -52,11 +53,6 @@ LogPaths ChooseLogs(const std::filesystem::path& p_Folder) {
     const fr::ReportLogNames s_Names = fr::ChooseLogNames(s_Base, WriteTime(p_Folder / (s_Base + ".log")),
                                                           WriteTime(p_Folder / (s_Base + ".new.log")));
     return {p_Folder / s_Names.current, p_Folder / s_Names.previous};
-}
-
-std::string Utf8(const std::filesystem::path& p_Path) {
-    const std::u8string s_Text = p_Path.u8string();
-    return std::string(s_Text.begin(), s_Text.end());
 }
 
 std::filesystem::path PathOfUtf8(std::string_view p_Text) {
@@ -110,7 +106,7 @@ std::string UsernameLeaf() {
     if (s_Length == 0 || s_Length >= std::size(s_Name))
         return {};
 
-    return Utf8(std::filesystem::path(std::wstring(s_Name, s_Length)));
+    return fr::PathUtf8(std::filesystem::path(std::wstring(s_Name, s_Length)));
 }
 
 fr::LocalTime LocalTimeOf(const SYSTEMTIME& p_Time) {
@@ -367,7 +363,7 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
             Log("bug report: created {} ({})", *s_Name, s_SizeError ? std::string("size unknown") : SizeText(s_Size));
             std::lock_guard s_Lock(m_ReportMutex);
             m_ReportFormUrl = std::move(s_FormUrl);
-            fr::FinishBundle(m_Bundle, Utf8(s_Path));
+            fr::FinishBundle(m_Bundle, fr::PathUtf8(s_Path));
             return;
         }
 
@@ -438,5 +434,5 @@ void FreelancerMod::OpenReportFolder(const std::string& p_Path) {
         ShellExecuteW(nullptr, L"open", L"explorer.exe", s_Arguments.c_str(), nullptr, SW_SHOWNORMAL));
 
     if (s_Code <= 32)
-        LogError("bug report: couldn't open the folder of {} (error {})", Utf8(s_Path.filename()), s_Code);
+        LogError("bug report: couldn't open the folder of {} (error {})", fr::PathUtf8(s_Path.filename()), s_Code);
 }

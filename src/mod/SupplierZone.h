@@ -65,7 +65,9 @@ public:
     // the next walk), then the whole memory is forgotten. Only those boxes are read: the others' pointers may be
     // stale (their bricks unloaded), and reading one could write into reused memory. A box that reads otherwise
     // (written by something else, or a stale cached transform: nothing is refreshed here) is left alone.
-    void RestoreAll(const char* p_Why) noexcept;
+    // p_GameThread: the caller is on the game thread (Essentials pausing), so each write is read back; false (the
+    // mod's unload, any thread): nothing is refreshed through the engine, and a write that reports success counts.
+    void RestoreAll(const char* p_Why, bool p_GameThread) noexcept;
 
 private:
     // One box the diagnostics test: as the game had it, and as it is now.

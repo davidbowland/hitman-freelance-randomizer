@@ -143,6 +143,25 @@ bool ShouldCopySettings(const std::optional<std::string>& p_LastActive, const st
     return p_LastActive.has_value() && p_LastActive != p_Copied;
 }
 
+std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write) {
+    size_t s_Now = 0;
+
+    for (const auto& [s_Key, s_Value] : p_Write) {
+        const SettingInfo* s_Info = FindSetting(s_Key);
+
+        if (s_Info && s_Info->applies == SettingApplies::Now)
+            ++s_Now;
+    }
+
+    if (s_Now == 0)
+        return "used from the next scene load";
+
+    if (s_Now == p_Write.size())
+        return "used at once";
+
+    return "the update settings used at once, the rest from the next scene load";
+}
+
 std::string_view MigrationNoticeKey(MigrationNotice p_Notice) {
     switch (p_Notice) {
         case MigrationNotice::None: return "";
@@ -164,8 +183,8 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
     return MigrationNotice::None;
 }
 
-MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_EssentialsLoaded) {
-    if (p_EssentialsLoaded)
+MigrationNotice NoticeAtStart(MigrationNotice p_Current, bool p_MigrationFollows) {
+    if (p_MigrationFollows)
         return p_Current;
 
     switch (p_Current) {
@@ -185,10 +204,12 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, bool p_Unknown
         case MigrationNotice::TurnedOff:
             s_Text.tone = MigrationTone::Done;
             s_Text.title = "Freelancer Essentials turned off";
-            s_Text.body = "Freelancer Randomizer has every Freelancer Essentials feature, so it copied your Essentials "
-                          "settings and turned Freelancer Essentials off. You can uninstall Freelancer Essentials: "
-                          "delete any file in the game's Retail\\mods folder whose name starts with "
-                          "FreelancerEssentials.";
+            s_Text.body = p_Copied ? "Freelancer Randomizer has every Freelancer Essentials feature, so it copied "
+                                     "your Essentials settings and turned Freelancer Essentials off. "
+                                   : "Freelancer Randomizer has every Freelancer Essentials feature, so it turned "
+                                     "Freelancer Essentials off. ";
+            s_Text.body += "You can uninstall Freelancer Essentials: delete any file in the game's Retail\\mods "
+                           "folder whose name starts with FreelancerEssentials.";
             break;
         case MigrationNotice::RenameFailed:
             s_Text.body = p_Copied ? "Freelancer Randomizer copied your Essentials settings, but it couldn't turn "

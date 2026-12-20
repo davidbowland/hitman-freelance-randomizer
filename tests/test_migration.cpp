@@ -8,6 +8,8 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -313,20 +315,21 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
     }
 }
 
-TEST_CASE("migration: NoticeAtStart clears only notices Essentials' absence settles") {
+TEST_CASE("migration: NoticeAtStart clears only notices no migration will answer") {
     struct Row {
         MigrationNotice current;
-        bool essentialsLoaded;
+        bool migrationFollows;
         MigrationNotice expected;
     };
 
     constexpr std::array kRows {
-        // Essentials gone: a failed rename or read has nothing left to do; "turned off" waits to be seen.
+        // No migration this session (Essentials gone, or the Randomizer off beside a running Essentials): a failed
+        // rename or read has nothing left to ask; "turned off" waits to be seen.
         Row {MigrationNotice::None, false, MigrationNotice::None},
         Row {MigrationNotice::TurnedOff, false, MigrationNotice::TurnedOff},
         Row {MigrationNotice::RenameFailed, false, MigrationNotice::None},
         Row {MigrationNotice::CouldNotRead, false, MigrationNotice::None},
-        // Essentials loaded: kept for the migration attempt to overwrite.
+        // A migration follows: kept for its attempt to overwrite.
         Row {MigrationNotice::None, true, MigrationNotice::None},
         Row {MigrationNotice::TurnedOff, true, MigrationNotice::TurnedOff},
         Row {MigrationNotice::RenameFailed, true, MigrationNotice::RenameFailed},
@@ -335,21 +338,30 @@ TEST_CASE("migration: NoticeAtStart clears only notices Essentials' absence sett
 
     for (const Row& s_Row : kRows) {
         CAPTURE(static_cast<int>(s_Row.current));
-        CAPTURE(s_Row.essentialsLoaded);
-        CHECK(fr::NoticeAtStart(s_Row.current, s_Row.essentialsLoaded) == s_Row.expected);
+        CAPTURE(s_Row.migrationFollows);
+        CHECK(fr::NoticeAtStart(s_Row.current, s_Row.migrationFollows) == s_Row.expected);
     }
 }
 
 TEST_CASE("migration: MigrationNoticeText per notice") {
     using fr::MigrationTone;
 
-    SUBCASE("turned off: done, with the uninstall steps") {
-        const fr::MigrationNoticeCopy s_Text = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true);
-        CHECK(s_Text.tone == MigrationTone::Done);
-        CHECK(s_Text.title == "Freelancer Essentials turned off");
-        CHECK(s_Text.body.find("copied your Essentials settings and turned Freelancer Essentials off") !=
+    SUBCASE("turned off: done; says the settings were copied only when they were; the uninstall steps") {
+        const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, true);
+        const fr::MigrationNoticeCopy s_NotCopied = fr::MigrationNoticeText(MigrationNotice::TurnedOff, false, false);
+
+        for (const fr::MigrationNoticeCopy& s_Text : {s_Copied, s_NotCopied}) {
+            CHECK(s_Text.tone == MigrationTone::Done);
+            CHECK(s_Text.title == "Freelancer Essentials turned off");
+            CHECK(s_Text.body.ends_with("You can uninstall Freelancer Essentials: delete any file in the game's "
+                                        "Retail\\mods folder whose name starts with FreelancerEssentials."));
+        }
+
+        CHECK(s_Copied.body.find("copied your Essentials settings and turned Freelancer Essentials off") !=
               std::string::npos);
-        CHECK(s_Text.body.find("weren't copied") == std::string::npos);
+        CHECK(s_NotCopied.body.starts_with(
+            "Freelancer Randomizer has every Freelancer Essentials feature, so it turned Freelancer Essentials off."));
+        CHECK(s_NotCopied.body.find("copied") == std::string::npos);
     }
 
     SUBCASE("rename failed: paused; says the settings were copied only when they were") {
@@ -394,4 +406,23 @@ TEST_CASE("migration: MigrationNoticeText per notice") {
         CHECK(fr::MigrationNoticeText(MigrationNotice::CouldNotRead, true, false).body ==
               fr::MigrationNoticeText(MigrationNotice::CouldNotRead, false, false).body);
     }
+}
+
+TEST_CASE("migration: CopiedSettingsTiming says when the copied values are used") {
+    using Write = std::vector<std::pair<std::string, std::string>>;
+    const std::string_view s_NextLoad = fr::CopiedSettingsTiming(Write {{"pickup_notice", "false"}});
+    const std::string_view s_AtOnce =
+        fr::CopiedSettingsTiming(Write {{"check_for_updates", "false"}, {"update_channel", "beta"}});
+    const std::string_view s_Both =
+        fr::CopiedSettingsTiming(Write {{"pickup_notice", "false"}, {"auto_update", "true"}});
+
+    // pickup_notice waits for the re-read; the updater's keys don't.
+    CHECK(s_NextLoad.find("next scene load") != std::string_view::npos);
+    CHECK(s_NextLoad.find("at once") == std::string_view::npos);
+    CHECK(s_AtOnce.find("at once") != std::string_view::npos);
+    CHECK(s_AtOnce.find("next scene load") == std::string_view::npos);
+    CHECK(s_Both.find("at once") != std::string_view::npos);
+    CHECK(s_Both.find("next scene load") != std::string_view::npos);
+    // Nothing copied: nothing is used at once.
+    CHECK(fr::CopiedSettingsTiming(Write {}) == s_NextLoad);
 }

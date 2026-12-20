@@ -8,6 +8,7 @@
 #include "ModLog.h"
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"
+#include "PathText.h"
 #include "Scene.h"
 #include "SceneOf.h"
 #include "UtcText.h"
@@ -67,20 +68,6 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
-// A path for the log, in UTF-8 (path::string throws for a name outside the ANSI code page); never throws.
-std::string LogPathText(const std::filesystem::path& p_Path) noexcept {
-    try {
-        if (p_Path.empty())
-            return "path unread";
-
-        const std::u8string s_Text = p_Path.u8string();
-        return std::string(s_Text.begin(), s_Text.end());
-    }
-    catch (...) {
-        return "path unreadable";
-    }
-}
-
 // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
 const char* WindowTitle() {
     static const std::string s_Title = fmt::format(ICON_MD_CASINO " {}", Built().displayName);
@@ -119,7 +106,8 @@ FreelancerMod::~FreelancerMod() {
         m_Edition->Restore("mod unload");
 
     // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload.
-    m_SupplierSites.RestoreZones("mod unload");
+    // Off the game thread, maybe: nothing refreshed through the engine.
+    m_SupplierSites.RestoreZones("mod unload", false);
     m_Coin.Disarm("mod unload");
     m_Fishing.RestoreNow("mod unload");
 }
@@ -153,15 +141,20 @@ void FreelancerMod::Init() {
             Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
                 "and restart the game)",
                 Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
+            // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded. The
+            // Randomizer's checks begin here: marked first, so an InitUpdates that throws still leaves turning
+            // check_for_updates on in the menu to start one.
+            const bool s_BeginNow = fr::BuiltEdition() == fr::Edition::Randomizer;
+
+            if (s_BeginNow)
+                m_UpdateChecksBegun.store(true);
+
             // Contained: an updater failure must not skip the Settings tab below.
             Contained("updates", "the start-up", [&] {
                 InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
-                // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded.
-                if (fr::BuiltEdition() == fr::Edition::Randomizer) {
-                    m_UpdateChecksBegun.store(true);
+                if (s_BeginNow)
                     BeginUpdateChecks();
-                }
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -171,15 +164,20 @@ void FreelancerMod::Init() {
 
         Log("{} {} loaded (SDK {})", Built().modName, kVersion, ZHMMODSDK_VER);
         LoadConfig();
+        // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer). The
+        // Randomizer's checks begin here: marked first, so an InitUpdates that throws still leaves turning
+        // check_for_updates on in the menu to start one.
+        const bool s_BeginNow = fr::BuiltEdition() == fr::Edition::Randomizer;
+
+        if (s_BeginNow)
+            m_UpdateChecksBegun.store(true);
+
         // Contained: an updater failure must not skip the detours below.
         Contained("updates", "the start-up", [&] {
             InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
-            // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer).
-            if (fr::BuiltEdition() == fr::Edition::Randomizer) {
-                m_UpdateChecksBegun.store(true);
+            if (s_BeginNow)
                 BeginUpdateChecks();
-            }
         });
 
         PublishSettings();
@@ -449,16 +447,50 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
         Log("settings: {} = \"{}\" (set in the overlay; used {})", p_Info.key, p_Text,
             fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
 
-        if (p_Info.key == "check_for_updates" || p_Info.key == "auto_update")
-            ApplyUpdateSetting(p_Info.key, fr::SettingBoolOr(p_Info, p_Text));
-        else if (p_Info.key == "update_channel")
-            ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable));
+        ApplyUpdateKey(p_Info, p_Text);
     }
     catch (const std::exception& e) {
         LogError("settings: writing {} failed: {}", p_Info.key, e.what());
     }
     catch (...) {
         LogError("settings: writing {} failed: unknown exception", p_Info.key);
+    }
+}
+
+void FreelancerMod::ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_view p_Text) {
+    if (p_Info.key == "check_for_updates" || p_Info.key == "auto_update")
+        ApplyUpdateSetting(p_Info.key, fr::SettingBoolOr(p_Info, p_Text));
+    else if (p_Info.key == "update_channel")
+        ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable));
+}
+
+bool FreelancerMod::QueueWrittenSetting(std::string_view p_Key, std::string_view p_Text) {
+    const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
+
+    // Only the updater's keys are used at once; the rest wait for the next scene load's re-read.
+    if (!s_Info || s_Info->applies != fr::SettingApplies::Now)
+        return false;
+
+    std::lock_guard s_Lock(m_WrittenUpdateMutex);
+    m_WrittenUpdateKeys.emplace_back(std::string(p_Key), std::string(p_Text));
+    return true;
+}
+
+void FreelancerMod::ApplyQueuedUpdateKeys() {
+    std::vector<std::pair<std::string, std::string>> s_Keys;
+    {
+        std::lock_guard s_Lock(m_WrittenUpdateMutex);
+        s_Keys.swap(m_WrittenUpdateKeys);
+    }
+
+    for (const auto& [s_Key, s_Text] : s_Keys) {
+        // Contained: one key's failure must not skip the others or the frame's drawing.
+        Contained("updates", "a copied update setting", [&] {
+            if (const fr::SettingInfo* s_Info = fr::FindSetting(s_Key)) {
+                Log("updates: {} = \"{}\" was written outside the Settings tab; acting on it", s_Key, s_Text);
+                ApplyUpdateKey(*s_Info, s_Text);
+            }
+        });
     }
 }
 
@@ -1031,7 +1063,7 @@ void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
         if (s_Plan.action == fr::PeerAction::Pause)
             PauseQol("LoadScene: Freelancer Randomizer is active");
 
-        const std::string s_Path = LogPathText(s_Peer.path);
+        const std::string s_Path = fr::LogPathText(s_Peer.path);
         std::string s_Found = "not loaded";
 
         if (s_Peer.loaded && !s_Peer.randomizerActive)
@@ -1095,7 +1127,7 @@ void FreelancerMod::PauseQol(const char* p_Why) {
     m_Mace.Restore(p_Why);
     m_MeleeBriefcase.Restore(p_Why);
     m_LegalSniper.Restore(p_Why);
-    m_SupplierSites.RestoreZones(p_Why);
+    m_SupplierSites.RestoreZones(p_Why, true);
     m_Coin.Disarm(p_Why);
     m_Fishing.RestoreNow(p_Why);
     // The paused detours skip every scene clear and load from here on: nothing is left armed.
@@ -1187,6 +1219,9 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
 }
 
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
+    // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
+    ApplyQueuedUpdateKeys();
+
     // A paused Freelancer Essentials draws no notice card; its window keeps the update box.
     const bool s_Paused = m_Paused.load();
 

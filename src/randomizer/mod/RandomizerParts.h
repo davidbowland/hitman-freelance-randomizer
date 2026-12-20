@@ -228,9 +228,12 @@ private:
 
     // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled): looks
     // for Freelancer Essentials. Not loaded: its leftovers deleted (OnEngineInitialized only) and a notice about it
-    // that's left nothing to do cleared (fr::NoticeAtStart). Loaded: the migration starts when this session runs the
-    // Randomizer and the game is starting; a disabled Randomizer notes that Essentials runs.
+    // that's left nothing to do cleared (SettleNotice). Loaded: the migration starts when this session runs the
+    // Randomizer and the game is starting; a disabled Randomizer notes that Essentials runs and settles the notice.
     void CheckEssentials(const char* p_When, bool p_EngineInitialized);
+    // Game thread, when no migration follows this session: a notice left with nothing to ask of the player
+    // (fr::NoticeAtStart) is cleared in m_Notice and [migration], logged with p_Why.
+    void SettleNotice(const char* p_Why);
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
     // On m_MigrationThread: reads Essentials' settings file, copies its changed values, renames p_Dll to its .old

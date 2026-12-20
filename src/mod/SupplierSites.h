@@ -51,8 +51,8 @@ public:
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
     // Freelancer Essentials pausing (game thread) or the mod unloading (any thread, after the detours are removed):
-    // the zone's boxes back to their originals (SupplierZone::RestoreAll).
-    void RestoreZones(const char* p_Why) noexcept { m_Zone.RestoreAll(p_Why); }
+    // the zone's boxes back to their originals (SupplierZone::RestoreAll). p_GameThread: pausing.
+    void RestoreZones(const char* p_Why, bool p_GameThread) noexcept { m_Zone.RestoreAll(p_Why, p_GameThread); }
 
     SupplierZone& Zone() { return m_Zone; }
 
