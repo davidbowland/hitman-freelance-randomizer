@@ -3,7 +3,7 @@
 // Guarded reads of a template instance's blueprint (STemplateEntityBlueprint, behind
 // ZTemplateEntityBlueprintFactory::m_pTemplateEntityBlueprint): the blueprint of a template instance or factory, its
 // sub-entities' ids and authored names, and one sub-entity of the template that owns an entity. Game thread.
-// BlueprintRead.h (the Randomizer's) adds the pin connection reads.
+// src/guards/mod/BlueprintLinks.h adds the pin connection reads.
 
 #include <Glacier/ZEntity.h>
 

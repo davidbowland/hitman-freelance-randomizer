@@ -1,6 +1,6 @@
 #pragma once
 
-// The pure parts of two features built on AI investigations (src/randomizer/mod/InvestigationFeatures.h):
+// The pure parts of two features built on AI investigations (src/guards/mod/InvestigationFeatures.h):
 //
 // - footsteps_investigate (on by default; also the switch of its log lines): when
 //   a guard hears 47's footsteps (an Investigate_Curious event,

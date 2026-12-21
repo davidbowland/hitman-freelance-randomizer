@@ -49,11 +49,14 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The shared code: host-testable logic (src/core), SDK glue (src/mod), and the log and guards (src/common).
+# The guard features (backup investigations, footsteps), which not every edition has, are in src/guards.
 # The Randomizer's own files sit in the same three folders under src/randomizer; each edition's one
 # per-edition file is in src/editions.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
 file(GLOB FR_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/mod/*.cpp")
 file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/common/*.cpp")
+file(GLOB FR_GUARDS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/guards/core/*.cpp")
+file(GLOB FR_GUARDS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/guards/mod/*.cpp")
 file(GLOB FR_RANDOMIZER_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/core/*.cpp")
 file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.cpp")
 file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/common/*.cpp")
@@ -61,7 +64,7 @@ file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/comm
 # No FMA contraction: keeps rolls stable across compiler versions; host test golden values
 # may differ from the DLL in the last bit (different math libraries). src/core includes
 # SpatialMath.cpp's transform math, which must stay bit-identical.
-set_source_files_properties(${FR_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
+set_source_files_properties(${FR_CORE_SOURCES} ${FR_GUARDS_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
     PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
 
 # Our compile options, on the shared objects and on each DLL's own sources. /W4 /WX apply to our
@@ -90,12 +93,24 @@ add_library(fr_shared OBJECT ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURC
 target_include_directories(fr_shared PRIVATE "${SRC}/core" "${SRC}/mod" "${SRC}/common")
 fr_compile_options(fr_shared)
 
-# One mod DLL: the shared objects, the edition's own sources, and the libraries both editions link:
+# The guard features, compiled once and linked into the editions that have them (never Freelancer
+# Essentials). They see the shared folders and their own, so one that includes a randomizer header fails
+# to compile. Built only when an edition links them.
+add_library(fr_guards OBJECT EXCLUDE_FROM_ALL ${FR_GUARDS_CORE_SOURCES} ${FR_GUARDS_MOD_SOURCES})
+target_include_directories(fr_guards PRIVATE
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod")
+fr_compile_options(fr_guards)
+
+# One mod DLL: the shared objects, those of the object libraries in OBJECTS (fr_guards), the edition's
+# own sources, and the libraries every edition links:
 # WinHTTP for GitHub, BCrypt for SHA-256 and ShellExecuteW for links (the updater, src/mod/UpdateGlue.cpp),
 # and miniz for the bug report's zip.
 function(add_mod_dll p_Name)
-    cmake_parse_arguments(MOD "" "" "SOURCES;INCLUDES" ${ARGN})
+    cmake_parse_arguments(MOD "" "" "OBJECTS;SOURCES;INCLUDES" ${ARGN})
     add_library(${p_Name} SHARED $<TARGET_OBJECTS:fr_shared> ${MOD_SOURCES})
+    foreach (library IN LISTS MOD_OBJECTS)
+        target_sources(${p_Name} PRIVATE $<TARGET_OBJECTS:${library}>)
+    endforeach ()
     target_include_directories(${p_Name} PRIVATE ${MOD_INCLUDES})
     fr_compile_options(${p_Name})
     target_link_libraries(${p_Name} PRIVATE winhttp bcrypt shell32)
@@ -104,9 +119,11 @@ endfunction()
 
 if ("randomizer" IN_LIST FR_EDITIONS)
     add_mod_dll(FreelancerRandomizer
+        OBJECTS fr_guards
         SOURCES ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
             "${SRC}/editions/Randomizer.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
+            "${SRC}/guards/core" "${SRC}/guards/mod"
             "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
     )
 endif ()

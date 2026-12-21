@@ -1,7 +1,7 @@
 #pragma once
 
 // Two features built on AI investigations, Freelancer missions only (the pure
-// parts and the plan are in randomizer/core/Investigations.h):
+// parts and the plan are in guards/core/Investigations.h):
 //
 // footsteps_investigate (on by default; its lines are written while it is on): an
 // Investigate_Curious join with InvestigationType 2 (a guard heard 47's
