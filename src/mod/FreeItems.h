@@ -74,8 +74,10 @@ public:
     void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
     // Game thread, from the SetLoadingStage detour, after ItemOwnership's: the grants armed at eLoading_ScenePlaying.
     void OnLoadingStage(ESceneLoadingStage p_Stage) noexcept;
-    // Game thread, at a scene clear (and when Freelancer Essentials pauses): the summaries, then everything forgotten.
-    void OnSceneClear() noexcept;
+    // Game thread, at a scene clear (and when Freelancer Essentials pauses or runs again): the summaries, then
+    // everything forgotten. p_LoadPending: the clear is the old scene's, after the new one's OnSceneLoad: the mission
+    // flag and the censuses that load made are kept, and only the grants' run is forgotten.
+    void OnSceneClear(bool p_LoadPending) noexcept;
     // From the OnEventSent detour: a mission CpdSet's save checks.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
     // Frame update (game thread): the grants' timing, giving and confirmation.
@@ -119,7 +121,8 @@ private:
     void SceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When);
     void LoadingStage(ESceneLoadingStage p_Stage);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
-    void Forget();
+    void ForgetRun(); // the grants' run: jobs, save guard, entities
+    void Forget();    // the run, the mission flag and the censuses
     bool AnyItem() const;
     bool AnyGrant() const;
     void ResetItems();

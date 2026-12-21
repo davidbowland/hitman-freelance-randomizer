@@ -1008,7 +1008,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterOwnership);
 
-        m_FreeItems.OnSceneClear();
+        m_FreeItems.OnSceneClear(m_LoadPending);
         m_PickupNotice.OnSceneClear();
         m_NpcLabels.OnSceneClear();
         m_Coin.OnSceneClear();
@@ -1255,7 +1255,7 @@ void FreelancerMod::ForgetQolScene() {
     m_SickSpots.OnSceneClear();
     m_SupplierSites.SceneClear();
     m_Ownership.OnSceneClear();
-    m_FreeItems.OnSceneClear();
+    m_FreeItems.OnSceneClear(false);
     m_PickupNotice.OnSceneClear();
     m_NpcLabels.OnSceneClear();
     m_Coin.OnSceneClear();

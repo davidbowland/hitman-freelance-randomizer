@@ -173,7 +173,7 @@ void FreeItems::LoadingStage(ESceneLoadingStage p_Stage) {
     m_Armed.store(true, std::memory_order_release);
 }
 
-void FreeItems::OnSceneClear() noexcept {
+void FreeItems::OnSceneClear(bool p_LoadPending) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -194,26 +194,34 @@ void FreeItems::OnSceneClear() noexcept {
             }
         }
 
-        Forget();
+        // The old scene's clear after the new one's LoadScene: what that load set up stays for its loading stages.
+        if (p_LoadPending)
+            ForgetRun();
+        else
+            Forget();
     });
 }
 
-void FreeItems::Forget() {
+void FreeItems::ForgetRun() {
     m_Armed.store(false, std::memory_order_release);
     m_GuardOn.store(false, std::memory_order_release);
     m_List.store(nullptr, std::memory_order_release);
-    m_Mission = false;
-    m_Names.clear();
-    m_LockpickIds.clear();
-    m_LockpickNames.clear();
-    m_GrantKinds.clear();
-    m_GrantKindNames.clear();
     m_Hero = nullptr;
     m_HeroInventory = nullptr;
     m_Pick = LockpickJob {};
     ResetItems();
     m_GuardedIds.clear();
     m_LedgerLines = 0; // (ItemOwnership::OnSceneLoad clears the ledger itself)
+}
+
+void FreeItems::Forget() {
+    ForgetRun();
+    m_Mission = false;
+    m_Names.clear();
+    m_LockpickIds.clear();
+    m_LockpickNames.clear();
+    m_GrantKinds.clear();
+    m_GrantKindNames.clear();
 }
 
 // --- censuses ----------------------------------------------------------------------------------
