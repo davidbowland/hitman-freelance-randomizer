@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BackAttach.h"
 #include "BriefcaseMeleeLists.h"
 #include "BugReport.h"
 #include "CoinSpawn.h"
@@ -202,8 +203,8 @@ private:
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
 
-    // Puts back what ApplyHolsters wrote (outside Freelancer scenes, when Essentials pauses, at mod unload). Game
-    // thread, or the destructor.
+    // Puts back what ApplyHolsters wrote and turns the back attach points off (outside Freelancer scenes, when
+    // Essentials pauses, at mod unload). Game thread, or the destructor.
     void RestoreHolsters(const char* p_When);
 
     // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
@@ -354,6 +355,7 @@ private:
 
     MaceConceal m_Mace {m_Repo};            // holsterable mace (concealable_mace)
     MeleeHolster m_MeleeHolster {m_Repo};   // holsterable long melee weapons (holster_long_melee)
+    BackAttach m_BackAttach;                // the back attach points of those weapons
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC

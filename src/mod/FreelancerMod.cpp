@@ -642,11 +642,14 @@ void FreelancerMod::ApplyHolsters(const char* p_When) {
         m_MeleeHolster.Apply(p_When);
     else
         m_MeleeHolster.Restore(p_When);
+
+    m_BackAttach.SetItems(m_MeleeHolster.Items());
 }
 
 void FreelancerMod::RestoreHolsters(const char* p_When) {
     m_Mace.Restore(p_When);
     m_MeleeHolster.Restore(p_When);
+    m_BackAttach.SetItems({});
 }
 
 bool FreelancerMod::LoadBool(std::string_view p_Key, bool p_Default) {
@@ -1021,6 +1024,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
 
         m_FreeItems.OnSceneClear(m_LoadPending);
         m_PickupNotice.OnSceneClear();
+        m_BackAttach.OnSceneClear();
         m_NpcLabels.OnSceneClear();
         m_Coin.OnSceneClear();
         m_Fishing.OnSceneClear();
@@ -1130,6 +1134,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
             m_Edition->OnFrame(s_Dt, FrameStep::AfterMeeting);
 
         m_PickupNotice.Tick(s_Dt);
+        m_BackAttach.Tick();
         m_NpcLabels.Tick(s_Dt);
         m_SuspectMarks.Tick();
 
@@ -1268,6 +1273,7 @@ void FreelancerMod::ForgetQolScene() {
     m_Ownership.OnSceneClear();
     m_FreeItems.OnSceneClear(false);
     m_PickupNotice.OnSceneClear();
+    m_BackAttach.OnSceneClear();
     m_NpcLabels.OnSceneClear();
     m_Coin.OnSceneClear();
     m_Fishing.OnSceneClear();

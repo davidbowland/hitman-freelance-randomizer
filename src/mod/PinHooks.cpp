@@ -22,6 +22,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Edition)
         m_Edition->OnOutputPin(entity, pinId, data, PinStep::OutAfterMeeting);
 
+    // holster_long_melee: a weapon on its way into a hand. Before the features that can block a signal.
+    if (m_BackAttach.PinsOn())
+        m_BackAttach.OnOutputPin(entity, pinId);
+
     // A blocked signal returns early: the engine skips the pin and its connections.
     if (m_Coin.PinsOn() && m_Coin.OnOutputPin(entity, pinId))
         return HookResult<bool>(HookAction::Return(), false);
