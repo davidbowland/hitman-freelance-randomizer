@@ -4,8 +4,10 @@
 // mod/BackAttach.cpp).
 // A weapon's pro.repo "HolsterAbility" says where it goes when 47 puts it away: eHolsterTemporarilyOnly on his back
 // (the katana, the rifles), eCanNotBeHolstered nowhere (a baseball bat, the croquet mallet, an axe, a shovel, a
-// cane). A long melee weapon that holds the second gets the first. Its ItemSize stays large, so it still comes in a
-// briefcase. Their templates have no back attach point either, so BackPose says how one hangs.
+// cane). A long melee weapon that holds the second gets the first. Its ItemSize stays large. The game packs an item in
+// a briefcase only when it can't put it on 47: a packed croquet mallet starts on his back, an illegal long weapon still
+// comes in a briefcase (that being legal decides it is inferred from these, not proven). The templates of these weapons
+// have no back attach point either, so BackPose says how one hangs.
 
 #include "SpatialMath.h"
 

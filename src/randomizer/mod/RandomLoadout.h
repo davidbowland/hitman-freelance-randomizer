@@ -197,6 +197,7 @@ private:
         std::string name;
         fr::LoadoutSource source = fr::LoadoutSource::Persistent;
         bool briefcase = false;
+        bool back = false;   // a briefcase item that may go on 47's back instead (fr::IsBackItem)
         bool pocket = false; // a large holsterable item: the game's pocket call (fr::IsPocketDeliveryItem)
         // A briefcase item's container (fr::FitCaseModel; static data): null for the ICA Briefcase.
         const fr::DeliveryCaseInfo* deliveryCase = nullptr;

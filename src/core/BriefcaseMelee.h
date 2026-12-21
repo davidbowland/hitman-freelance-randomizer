@@ -3,8 +3,8 @@
 // Pure logic of long melee weapons in a briefcase (long_melee_briefcase; glue in mod/BriefcaseMeleeLists.cpp).
 //
 // Why 47 can take the croquet mallet out of a briefcase but never put it back: Freelancer packs it in one because it
-// is a large item that fits no pocket (pro.repo: ItemSize ITEMSIZE_LARGE, HolsterAbility eCanNotBeHolstered, or
-// eHolsterTemporarilyOnly, on his back, with holster_long_melee on; it is packed in one either way), and taking an
+// is a large item that fits no pocket (pro.repo: ItemSize ITEMSIZE_LARGE, HolsterAbility eCanNotBeHolstered;
+// with holster_long_melee on, eHolsterTemporarilyOnly, and a packed mallet starts on his back instead), and taking an
 // item out (the briefcase's Interaction_Retrieve) has no item check. Putting one in (Interaction_Conceal, with the
 // HandHasItem condition) refuses any item that holds a keyword of the briefcase's UnconcealableItems entity,
 // a plain ZEntity that every ZKeywordEntity under it registers its keyword on (the game files:

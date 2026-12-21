@@ -4,8 +4,10 @@
 // Freelancer packs an item in an ICA Briefcase when 47 cannot pocket it; an
 // item's pro.repo entry says whether he can: "HolsterAbility"
 // (eHolsteringAllowed: into the pockets; eHolsterTemporarilyOnly: on the
-// back; eCanNotBeHolstered: carried in the hands; packed, the last two go in a
-// briefcase) and "ItemSize" (ITEMSIZE_LARGE items are the briefcase items; this
+// back; eCanNotBeHolstered: carried in the hands; packed, the last goes in a
+// briefcase, and so does the one before it unless the game puts it on 47's
+// back at once, as it does the croquet mallet: LongMeleeHolster.h) and
+// "ItemSize" (ITEMSIZE_LARGE items are the briefcase items; this
 // mod's loadout planner reads it too). Both feed the item's config
 // (SItemConfig::m_ItemSize, ZHM5Item's holster ability) when it is built from
 // the repository. The mace (CommonName "Melee_Mace") becomes concealable by

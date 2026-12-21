@@ -2,9 +2,10 @@
 
 #include "ClientReqs.h"
 #include "ConcealableMace.h"
-#include "JsonScan.h"      // JsonStringField
-#include "LockpickGrant.h" // kLockpickMk3Id, kCollectorsLockpickId, IsLockpickId
-#include "Merces.h"        // PrestigeObjectiveName
+#include "JsonScan.h"         // JsonStringField
+#include "LockpickGrant.h"    // kLockpickMk3Id, kCollectorsLockpickId, IsLockpickId
+#include "LongMeleeHolster.h" // kHolsterTemporarilyOnly
+#include "Merces.h"           // PrestigeObjectiveName
 #include "Rng.h"
 #include "Scene.h"
 
@@ -257,6 +258,10 @@ bool IsBriefcaseItem(const LoadoutItem& item, bool useItemSize) {
     if (!item.holster.empty())
         return IsHandsOnlyHolster(item.holster);
     return useItemSize ? IsLargeItemSize(item.itemSize) : IsLargeIconGuess(item.icon);
+}
+
+bool IsBackItem(const LoadoutItem& item) {
+    return IsMeleeIcon(item.icon) && item.holster == kHolsterTemporarilyOnly;
 }
 
 DartPoison DartPoisonOf(const LoadoutItem& item) {
@@ -979,7 +984,17 @@ bool NeedsDelivery(bool heroHasIt, bool requested) {
     return !heroHasIt && !requested;
 }
 
+bool OnBackSoFar(const BriefcaseProgress& progress) {
+    const bool briefcasePath =
+        progress.pocketFailed || progress.briefcaseSpawned || progress.containerSet || progress.placeSent;
+    return progress.backItem && progress.setItemSent && !briefcasePath &&
+           (progress.ownerIsHero.value_or(false) || progress.itemPickedUp);
+}
+
 BriefcaseVerdict JudgeBriefcase(const BriefcaseProgress& progress, double settleSeconds, double timeoutSeconds) {
+    if (OnBackSoFar(progress))
+        return progress.secondsOnBack >= settleSeconds ? BriefcaseVerdict::OnBack : BriefcaseVerdict::Pending;
+
     // The owner, when read: 47 before any place means loose (once placed, 47
     // may be reported as the owner of what his briefcase holds, so it does not
     // decide then).
@@ -1014,6 +1029,7 @@ const char* BriefcaseVerdictName(BriefcaseVerdict verdict) {
     switch (verdict) {
         case BriefcaseVerdict::Pending: return "pending";
         case BriefcaseVerdict::InBriefcase: return "IN THE BRIEFCASE";
+        case BriefcaseVerdict::OnBack: return "ON 47'S BACK (no briefcase)";
         case BriefcaseVerdict::Loose: return "LOOSE (not in a briefcase)";
         case BriefcaseVerdict::Failed: return "FAILED (not placed in a briefcase in time)";
     }
@@ -1184,6 +1200,8 @@ std::string BriefcaseProgressText(const BriefcaseProgress& progress) {
     text += std::string(", owner 47 ") + maybe(progress.ownerIsHero);
     text += std::string(", owner the briefcase ") + maybe(progress.ownerIsBriefcase);
     text += std::string(", owner a storage ") + maybe(progress.ownerIsStorage);
+    if (progress.backItem)
+        text += ", can go on 47's back";
     if (progress.ownerProofNeeded)
         text += ", only an owner read proves the place";
     char seconds[64];

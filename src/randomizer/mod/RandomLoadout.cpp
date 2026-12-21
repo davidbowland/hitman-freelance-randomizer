@@ -1170,6 +1170,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_Planned.name = s_Item.name;
         s_Planned.source = s_Item.source;
         s_Planned.briefcase = s_Item.briefcase;
+        s_Planned.back = fr::IsBackItem(s_Item);
         s_Planned.pocket = fr::IsPocketDeliveryItem(s_Item);
         s_Planned.why = s_Pick.why;
 
@@ -2996,7 +2997,9 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
                   "loadout briefcase: ItemPickedUp #{} \"{}\" of the item itself at {:.1f} s ({}): {}", p_EventIndex,
                   s_Name ? *s_Name : "", m_Job.progress.seconds,
                   m_Job.progress.placeSent ? "after the place into the briefcase" : "BEFORE any place into a briefcase",
-                  m_Job.progress.placeSent ? "checked against the owner" : "it reached 47 LOOSE");
+                  m_Job.progress.placeSent          ? "checked against the owner"
+                  : fr::OnBackSoFar(m_Job.progress) ? "on 47's back, unless a briefcase follows"
+                                                    : "it reached 47 LOOSE");
         }
     }
 
@@ -3017,10 +3020,9 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
 
         if (s_Planned.briefcase && s_Planned.requested) {
             if (s_Planned.confirmed)
-                LogTo(fr::LogTopic::Loadout,
-                      "loadout pickup #{}: {} \"{}\": ItemPickedUp (confirmed in the briefcase before; 47 took it out)",
-                      p_EventIndex, *s_IdText, s_Name ? *s_Name : "");
-            return; // judged by the briefcase delivery, never confirmed by a pickup
+                LogTo(fr::LogTopic::Loadout, "loadout pickup #{}: {} \"{}\": ItemPickedUp (already confirmed by {})",
+                      p_EventIndex, *s_IdText, s_Name ? *s_Name : "", s_Planned.confirmedBy);
+            return; // judged by the briefcase delivery (JudgeBriefcase), never confirmed by a pickup
         }
 
         if (!s_Planned.requested) {
@@ -3981,6 +3983,7 @@ bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
     m_Job = BriefcaseJob {};
     m_Job.plan = p_Index;
     m_Job.step = BriefcaseJob::Step::WaitItem;
+    m_Job.progress.backItem = p_Planned.back;
 
     RequestArgs s_Args {this, m_Hero, p_Planned.id, m_World, 0, false, false, 0, 0};
     LogTo(fr::LogTopic::Loadout,
@@ -4011,10 +4014,11 @@ bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
         fr::LogTopic::Loadout,
         "loadout briefcase: {} \"{}\" (BRIEFCASE item) from the {}: requested from the world inventory (ticket {}, "
         "item {}); then \"Purchased item actions\".SetItem with it as {}: the game should fail to pocket it, spawn an "
-        "ICA Briefcase into 47's hands and place it inside; never CreateItem (that gives it loose)",
+        "ICA Briefcase into 47's hands and place it inside{}; never CreateItem (that gives it loose)",
         fr::FormatGuid(p_Planned.id), p_Planned.name, fr::LoadoutSourceName(p_Planned.source), s_Args.ticket,
         m_Job.progress.itemSpawned ? "already given" : "awaited",
-        m_ItemRefTypeName.empty() ? std::string("?") : m_ItemRefTypeName);
+        m_ItemRefTypeName.empty() ? std::string("?") : m_ItemRefTypeName,
+        p_Planned.back ? ", or put it on 47's back" : "");
     return true;
 }
 
@@ -4091,6 +4095,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
     s_Progress.seconds += p_Seconds;
     if (s_Progress.placeSent)
         s_Progress.secondsSincePlace += p_Seconds;
+    s_Progress.secondsOnBack = fr::OnBackSoFar(s_Progress) ? s_Progress.secondsOnBack + p_Seconds : 0;
 
     Planned& s_Planned = m_Plan[m_Job.plan];
 
@@ -4138,7 +4143,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
 
     BriefcaseCaseLogAndRestore();
 
-    // The item's owner (47 before the place: loose).
+    // The item's owner (47 before the place: loose, or a back item on his back).
     ItemOut s_Info {};
     if (!SafeItem(m_Job.item, &s_Info) && s_Info.item) {
         s_Progress.ownerIsHero = s_Info.owner && s_Info.owner == m_Hero;
@@ -4184,6 +4189,16 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
                   "loadout in inventory: {} \"{}\" (BRIEFCASE item): CONFIRMED IN THE BRIEFCASE ({}); {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Text, AfterConfirm(s_Planned.source));
             BriefcaseFinish("in the briefcase");
+            break;
+
+        case fr::BriefcaseVerdict::OnBack:
+            s_Planned.confirmed = true;
+            s_Planned.confirmedBy = "the briefcase delivery (on 47's back, no briefcase)";
+            s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
+            LogTo(fr::LogTopic::Loadout,
+                  "loadout in inventory: {} \"{}\" (BRIEFCASE item): CONFIRMED ON 47'S BACK ({}); {}",
+                  fr::FormatGuid(s_Planned.id), s_Planned.name, s_Text, AfterConfirm(s_Planned.source));
+            BriefcaseFinish("on 47's back");
             break;
 
         case fr::BriefcaseVerdict::Loose:

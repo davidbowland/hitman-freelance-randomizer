@@ -272,7 +272,7 @@ const std::array kTable = {
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
     SettingInfo {"holster_long_melee", G::WeaponsMisc, "Holster long melee weapons",
         "47 can carry long melee weapons on his back, such as the croquet mallet, a baseball bat, an axe, a shovel or "
-        "a cane. They still come in a briefcase.",
+        "a cane. Ones that are legal to carry may start there instead of in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.holsterLongMelee)},
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",

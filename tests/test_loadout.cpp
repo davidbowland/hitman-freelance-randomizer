@@ -1062,6 +1062,105 @@ TEST_CASE("loadout: briefcase delivery verdicts") {
     CHECK(std::string(fr::BriefcaseVerdictName(BriefcaseVerdict::Loose)).starts_with("LOOSE"));
 }
 
+namespace {
+
+fr::LoadoutItem Sized(fr::LoadoutItem item, std::string itemSize, std::string holster, bool useItemSize = true) {
+    item.itemSize = std::move(itemSize);
+    item.holster = std::move(holster);
+    item.briefcase = fr::IsBriefcaseItem(item, useItemSize);
+    return item;
+}
+
+} // namespace
+
+TEST_CASE("loadout: a melee weapon that stays on 47's back is delivered, a rifle is loose") {
+    using fr::BriefcaseVerdict;
+    const auto delivery = [](const fr::LoadoutItem& item) {
+        fr::BriefcaseProgress progress;
+        progress.itemSpawned = progress.setItemSent = true;
+        progress.backItem = fr::IsBackItem(item);
+        return progress;
+    };
+    const auto mallet =
+        Sized(Item("Croquet Mallet", "melee", 2, {"melee_nonlethal"}), "ITEMSIZE_LARGE", "eHolsterTemporarilyOnly");
+    const auto rifle =
+        Sized(Item("Jaeger 7", "sniperrifle", 3, {"sniperrifle"}), "ITEMSIZE_LARGE", "eHolsterTemporarilyOnly");
+    const auto handsOnly =
+        Sized(Item("Croquet Mallet", "melee", 2, {"melee_nonlethal"}), "ITEMSIZE_LARGE", "eCanNotBeHolstered");
+
+    SUBCASE("owned by 47 for the settle time, no briefcase") {
+        auto p = delivery(mallet);
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending); // not with him yet
+        p.ownerIsHero = true;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.secondsOnBack = fr::kBriefcaseSettleSeconds - 0.1;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.seconds = fr::kBriefcaseTimeoutSeconds; // the time limit does not undo what he has
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::OnBack);
+        p.ownerProofNeeded = true; // a container swapped in that never spawned
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::OnBack);
+    }
+
+    SUBCASE("picked up, the owner not read") {
+        auto p = delivery(mallet);
+        p.itemPickedUp = true;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::OnBack);
+    }
+
+    SUBCASE("a copy picked up before the SetItem does not start the settle time") {
+        auto p = delivery(mallet);
+        p.setItemSent = false;
+        p.itemPickedUp = true;
+        CHECK_FALSE(fr::OnBackSoFar(p));
+        p.setItemSent = true;
+        CHECK(fr::OnBackSoFar(p));
+    }
+
+    SUBCASE("never with 47: failed at the time limit") {
+        auto p = delivery(mallet);
+        p.ownerIsHero = false;
+        p.seconds = fr::kBriefcaseTimeoutSeconds;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Failed);
+    }
+
+    SUBCASE("the pocket step fails: the briefcase path's rules") {
+        auto p = delivery(mallet);
+        p.pocketFailed = true;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.briefcaseSpawned = p.containerSet = p.placeSent = true;
+        p.ownerIsHero = true; // he owns the briefcase
+        p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Pending);
+        p.secondsSincePlace = fr::kBriefcaseSettleSeconds;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::InBriefcase);
+    }
+
+    SUBCASE("any one sign of the briefcase path: with 47 before the place is loose") {
+        for (bool fr::BriefcaseProgress::* sign :
+             {&fr::BriefcaseProgress::pocketFailed, &fr::BriefcaseProgress::briefcaseSpawned,
+              &fr::BriefcaseProgress::containerSet}) {
+            auto p = delivery(mallet);
+            p.ownerIsHero = true;
+            p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+            p.*sign = true;
+            CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Loose);
+        }
+    }
+
+    SUBCASE("a rifle, and a melee weapon that can't be holstered, are loose at once") {
+        for (const auto& item : {rifle, handsOnly}) {
+            auto p = delivery(item);
+            p.ownerIsHero = true;
+            p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+            CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Loose);
+        }
+    }
+}
+
 TEST_CASE("loadout: the create type choice") {
     CHECK(std::string(fr::CreateItemTypeName(3)) == "carried");
     CHECK(std::string(fr::CreateItemTypeName(9)) == "unknown");
@@ -1252,17 +1351,6 @@ TEST_CASE("loadout: the varied fill stays deterministic and keeps the one-briefc
         CHECK(Briefcases(input, a) <= 1);
     }
 }
-
-namespace {
-
-fr::LoadoutItem Sized(fr::LoadoutItem item, std::string itemSize, std::string holster, bool useItemSize = true) {
-    item.itemSize = std::move(itemSize);
-    item.holster = std::move(holster);
-    item.briefcase = fr::IsBriefcaseItem(item, useItemSize);
-    return item;
-}
-
-} // namespace
 
 TEST_CASE("loadout: the briefcase rule: HolsterAbility decides; ItemSize only without one") {
     // Game data: the DAK SMG DTI Black Covert is not
