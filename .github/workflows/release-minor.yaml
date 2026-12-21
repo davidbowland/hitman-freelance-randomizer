@@ -8,7 +8,9 @@ name: Release minor
 #
 # To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
 # extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that
-# commit, and release.sh skips what's already done. The next push to main also finishes the bump.
+# commit, and release.sh skips what's already done. A new run builds the DLLs again, and a rebuild isn't
+# byte-identical, so it makes the files a release lacks from the DLLs already published there; a missing
+# PDB stays missing. The next push to main also finishes the bump.
 on: workflow_dispatch
 
 # Read-only by default; prepare and release write. Actions are pinned to commits (the tag each

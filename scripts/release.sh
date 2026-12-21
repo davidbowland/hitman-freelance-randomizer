@@ -8,6 +8,8 @@
 #
 # The mods (scripts/lib/mods.sh) share one version number, but a release carries only the mods that
 # changed since the previous release: the last X.Y.0 for a stable release, the newest tag otherwise. A
+# stable release also carries a mod released since that X.Y.0, even if its files are back to what they
+# were. If the previous release's files can't be listed, the run fails before publishing anything. A
 # mod it carries gets its zip, DLL, PDB and manifest. Every other mod gets the previous release's
 # manifest, copied as is: it names the version whose release has that mod's DLL, and the updater
 # downloads it from there. So every release has every mod's manifest.
@@ -15,8 +17,8 @@
 # Each step skips what's already done, so a re-run after a failure picks up where it stopped:
 #   1. a version of the other kind publishes nothing and bumps nothing, except an X.Y.0 version
 #      already released, which a push still syncs and bumps;
-#   2. a tag at <sha> gets only the files it lacks, for the mods it was published with; a tag at
-#      another commit is left alone;
+#   2. a tag at <sha> gets only the files it lacks, for the mods it was published with, and never ones
+#      that don't fit its published DLLs; a tag at another commit is left alone;
 #   3. a version older than the newest tag isn't published;
 #   4. when no mod changed, --prerelease publishes nothing and bumps nothing; --stable carries them all;
 #   5. each manifest on beta-channel is synced to the newest release's (one the newest release lacks: a
@@ -27,6 +29,8 @@ cd "$(dirname "$0")/.."
 
 # shellcheck source=scripts/lib/mods.sh
 . scripts/lib/mods.sh
+# shellcheck source=scripts/lib/pack.sh
+. scripts/lib/pack.sh
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
@@ -41,11 +45,12 @@ newest_tag() {
     git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
 }
 
-# The release <tag> is compared with: the newest X.Y.0 (--stable) or the newest version of any kind
-# (--prerelease) below <tag>, or nothing. Later tags don't count, so a re-run finds the same one.
+# The newest X.Y.0 (<kind> --stable) or the newest version of any kind (--prerelease) below <tag>, or
+# nothing. Later tags don't count, so a re-run finds the same one. The one of the release's own kind is
+# what the release is compared with.
 previous_tag() {
     local tag="$1" pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
-    if [ "${kind}" = --stable ]; then
+    if [ "$2" = --stable ]; then
         pattern='^v[0-9]+\.[0-9]+\.0$'
     fi
     { git tag --list 'v[0-9]*' | grep -E "${pattern}" | grep -vxF "${tag}" || true; echo "${tag}"; } |
@@ -54,6 +59,33 @@ previous_tag() {
 
 beta_title="Beta channel"
 beta_notes="The in-game updaters' pointer to the newest release, for players on the Beta update channel. Download the mods from the numbered releases, not from this one."
+
+# Runs a gh command up to 4 times, 5 seconds apart, until it works.
+retry() {
+    local attempt
+    for attempt in 1 2 3; do
+        if "$@"; then
+            return 0
+        fi
+        echo "failed (try ${attempt} of 4): ${*:1:4}" >&2
+        sleep 5
+    done
+    "$@"
+}
+
+# Sets listed to the names of the files the release <tag> has, or stops the run: without them, an
+# unlisted mod looks the same as a new one.
+list_files() {
+    if ! listed="$(retry gh release view "$1" --json assets -q '.assets[].name')"; then
+        echo "::error::couldn't list the files of release $1, so nothing is published; run this again (a $1 tag without a release fails every time)" >&2
+        exit 1
+    fi
+}
+
+# Whether listed names the file <name>.
+has_file() {
+    grep -qxF "$1" <<< "${listed}"
+}
 
 # Shows <message> on the run's summary page too: a run that publishes nothing still succeeds.
 summarize() {
@@ -178,23 +210,46 @@ carry_all_mods() {
     done
 }
 
-# Sets carried[<index>] to 1 for each mod that changed since the release <prev> (empty: none), else to 0.
+# Whether mod <index>'s manifest differs between the releases <prev> and <newest>, both of which have
+# one. One that can't be downloaded counts as different.
+manifest_differs() {
+    local name="${mod_manifests[$1]}" tag dir
+    dir="$(mktemp -d "${work}/compare.XXXXXX")"
+    for tag in "$2" "$3"; do
+        mkdir "${dir}/${tag}"
+        if ! retry gh release download "${tag}" --pattern "${name}" --dir "${dir}/${tag}" > /dev/null; then
+            echo "::warning::couldn't download ${tag}'s ${name}; ${mod_names[$1]} counts as changed"
+            return 0
+        fi
+    done
+    ! cmp -s "${dir}/$2/${name}" "${dir}/$3/${name}"
+}
+
+# Sets carried[<index>] to 1 for each mod that changed since the release <prev> (empty: none), else to
+# 0. <newest> is the newest release of any kind before this one, <prev> or a later pre-release. A mod
+# released since <prev> counts as changed even if its files are back to <prev>'s: otherwise players on
+# the Beta channel would stay on the build with the change that was taken back.
 choose_mods() {
-    local prev="$1" i assets
+    local prev="$1" newest="$2" i listed newest_files=""
     carry_all_mods
     if [ -z "${prev}" ]; then
         echo "no earlier release; every mod counts as changed"
         return
     fi
-    if ! assets="$(gh release view "${prev}" --json assets -q '.assets[].name')"; then
-        echo "::warning::couldn't list ${prev}'s files; every mod counts as changed"
-        return
+    if [ "${newest}" != "${prev}" ]; then
+        list_files "${newest}"
+        newest_files="${listed}"
     fi
+    list_files "${prev}"
     for i in "${!mod_stems[@]}"; do
-        if ! grep -qxF "${mod_manifests[$i]}" <<< "${assets}"; then
+        if ! has_file "${mod_manifests[$i]}"; then
             echo "${mod_names[$i]}: ${prev} has no ${mod_manifests[$i]}, so it counts as changed"
         elif mod_changed "${i}" "${prev}"; then
             echo "${mod_names[$i]}: changed since ${prev}"
+        elif [ "${newest}" != "${prev}" ] && {
+            ! grep -qxF "${mod_manifests[$i]}" <<< "${newest_files}" || manifest_differs "${i}" "${prev}" "${newest}"
+        }; then
+            echo "${mod_names[$i]}: same files as ${prev}, but released since, so it counts as changed"
         else
             echo "${mod_names[$i]}: not changed since ${prev}"
             carried[i]=0
@@ -207,10 +262,10 @@ choose_mods() {
 fetch_carried_manifest() {
     local name="${mod_manifests[$1]}" prev="$2"
     mkdir -p "${work}/carry"
-    gh release download "${prev}" --pattern "${name}" --dir "${work}/carry" --clobber > /dev/null || return 1
+    retry gh release download "${prev}" --pattern "${name}" --dir "${work}/carry" --clobber > /dev/null || return 1
     carry_version="$(sed -n 's/.*"version" *: *"\([0-9.]*\)".*/\1/p' "${work}/carry/${name}")" || return 1
     [[ "${carry_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-    carry_url="$(gh release view "v${carry_version}" --json url -q .url)" || return 1
+    carry_url="$(retry gh release view "v${carry_version}" --json url -q .url)" || return 1
     [ -n "${carry_url}" ]
 }
 
@@ -230,10 +285,11 @@ set_release_files() {
     done
 }
 
-# Creates the release <tag> with the mods in carried. Its notes end with a line players don't
-# see, naming the mods it carries: complete_release reads it.
+# Creates the release <tag> with the mods in carried. Its notes link each mod's zip, and end with a line
+# players don't see, naming the mods it carries: complete_release reads it.
 publish_release() {
-    local tag="$1" prev="$2" i title="" zips="" others="" stems="" left=0 args=()
+    local tag="$1" prev="$2" i zip repo title="" zips="" others="" stems="" left=0 args=()
+    repo="$(retry gh repo view --json url -q .url)"
     for i in "${!mod_stems[@]}"; do
         if [ "${carried[$i]}" -eq 0 ]; then
             if fetch_carried_manifest "${i}" "${prev}"; then
@@ -244,7 +300,8 @@ publish_release() {
             carried[i]=1
         fi
         left=$((left + 1))
-        zips+="- ${mod_names[$i]}: ${mod_stems[$i]}-${version}.zip"$'\n'
+        zip="${mod_stems[$i]}-${version}.zip"
+        zips+="- ${mod_names[$i]}: [${zip}](${repo}/releases/download/${tag}/${zip})"$'\n'
         stems+=" ${mod_stems[$i]}"
     done
     # "A", "A & B", "A, B & C".
@@ -260,7 +317,7 @@ publish_release() {
             fi
         fi
     done
-    local notes="Download the zip of the mod you want, under Assets:"$'\n\n'"${zips}"
+    local notes="Download the zip of the mod you want:"$'\n\n'"${zips}"
     if [ -n "${others}" ]; then
         notes+=$'\n'"These mods didn't change. Download their current version from its own release:"$'\n\n'"${others}"
     fi
@@ -281,44 +338,95 @@ publish_release() {
 }
 
 # Adds the files the published release <tag> lacks. Which mods it carries is read from its notes rather
-# than decided again: the first run may have counted a mod as changed because a download failed. A
-# rebuild isn't byte-identical, so the published files are never replaced: their manifests hold the
-# published DLLs' SHA-256s.
+# than decided again: the first run may have counted a mod as changed because a download failed.
 complete_release() {
-    local tag="$1" prev="$2" have stems i file missing=()
-    have="$(gh release view "${tag}" --json assets -q '.assets[].name')"
-    stems="$(gh release view "${tag}" --json body -q .body)"
+    local tag="$1" prev="$2" stems i name
+    list_files "${tag}"
+    stems="$(retry gh release view "${tag}" --json body -q .body)"
     stems="$(tr -d '\r' <<< "${stems}" | sed -n 's/^<!-- release\.sh carries:\(.*\) -->$/\1/p')"
     if [ -z "${stems}" ]; then
         echo "::warning::${tag}'s notes don't say which mods it carries, so no file is added; check that it has them all"
         return
     fi
-    carried=()
+    missing=()
     for i in "${!mod_stems[@]}"; do
+        name="${mod_manifests[$i]}"
         case "${stems} " in
-            *" ${mod_stems[$i]} "*) carried+=(1) ;;
-            *) carried+=(0) ;;
+            *" ${mod_stems[$i]} "*) find_missing_files "${i}" "${tag}" ;;
+            *)
+                if ! has_file "${name}"; then
+                    if ! fetch_carried_manifest "${i}" "${prev}"; then
+                        echo "::error::couldn't copy ${prev}'s ${name} to ${tag}; run this again" >&2
+                        exit 1
+                    fi
+                    missing+=("${work}/carry/${name}")
+                fi
+                ;;
         esac
     done
-    set_release_files
-    for file in "${files[@]}"; do
-        if ! grep -qxF "$(basename "${file}")" <<< "${have}"; then
-            missing+=("${file}")
-        fi
-    done
     if [ ${#missing[@]} -eq 0 ]; then
-        echo "${tag} already points to ${sha} and has all its files"
+        echo "${tag} already points to ${sha}; no files to add"
         return
     fi
-    for i in "${!mod_stems[@]}"; do
-        if [ "${carried[$i]}" -eq 0 ] && ! grep -qxF "${mod_manifests[$i]}" <<< "${have}" &&
-            ! fetch_carried_manifest "${i}" "${prev}"; then
-            echo "::error::couldn't copy ${prev}'s ${mod_manifests[$i]} to ${tag}; run this again" >&2
+    echo "${tag} already points to ${sha}; adding its missing files"
+    # --clobber: find_missing_files says when a published file is replaced.
+    gh release upload "${tag}" "${missing[@]}" --clobber
+}
+
+# Adds to missing the files the release <tag> (its files in listed) lacks for mod <index>, which it
+# carries. This run's build may not be the published one, and a rebuild isn't byte-identical. So when a
+# player can already have the published DLL (alone or in the zip), it stays, and the DLL, zip and
+# manifest are made from it. Its PDB can't be made again, so a missing one is left out. With neither
+# the DLL nor the zip published, every file comes from this build, replacing a lone PDB or manifest.
+find_missing_files() {
+    local stem="${mod_stems[$1]}" manifest="${mod_manifests[$1]}" tag="$2" min_sdk
+    local zip="${stem}-${version}.zip" dir="${work}/published/${stem}" from=release file
+    if has_file "${zip}" && has_file "${stem}.dll" && has_file "${stem}.pdb" && has_file "${manifest}"; then
+        return
+    fi
+    if ! has_file "${zip}" && ! has_file "${stem}.dll"; then
+        missing+=("release/${zip}" "release/${stem}.dll" "release/${stem}.pdb" "release/${manifest}")
+        return
+    fi
+
+    mkdir -p "${dir}/package" "${dir}/zip"
+    unzip -q "release/${zip}" -d "${dir}/package"
+    if has_file "${stem}.dll"; then
+        fetch_published "${tag}" "${stem}.dll" "${dir}"
+    else
+        fetch_published "${tag}" "${zip}" "${dir}/zip"
+        unzip -q -p "${dir}/zip/${zip}" "Retail/mods/${stem}.dll" > "${dir}/${stem}.dll"
+    fi
+    if ! cmp -s "${dir}/${stem}.dll" "release/${stem}.dll"; then
+        echo "${tag}'s ${stem}.dll is from another build; its missing files are made from it"
+        from="${dir}"
+        cp "${dir}/${stem}.dll" "${dir}/package/Retail/mods/${stem}.dll"
+        zip_package "${dir}/package" "${dir}/${zip}"
+        min_sdk="$(sed -n 's/.*"min_sdk":"\([0-9.]*\)".*/\1/p' "release/${manifest}")"
+        if [ -z "${min_sdk}" ]; then
+            echo "::error::release/${manifest} names no min_sdk" >&2
             exit 1
         fi
+        write_manifest "${dir}/${stem}.dll" "${version}" "${min_sdk}" "${dir}/${manifest}"
+    fi
+    for file in "${zip}" "${stem}.dll" "${stem}.pdb" "${manifest}"; do
+        if has_file "${file}"; then
+            continue
+        fi
+        if [ "${file}" = "${stem}.pdb" ] && [ "${from}" != release ]; then
+            echo "::warning::${tag} has no ${file}, and this build's doesn't fit its DLL, so it's left out"
+        else
+            missing+=("${from}/${file}")
+        fi
     done
-    echo "${tag} already points to ${sha}; adding its missing files"
-    gh release upload "${tag}" "${missing[@]}"
+}
+
+# Downloads the release <tag>'s file <name> into <dir>, or stops the run.
+fetch_published() {
+    if ! retry gh release download "$1" --pattern "$2" --dir "$3" --clobber > /dev/null; then
+        echo "::error::couldn't download $1's $2; run this again" >&2
+        exit 1
+    fi
 }
 
 # Commits the next patch version on top of main, if main still says ${version}. A push rejected
@@ -396,10 +504,11 @@ main() {
     done
 
     # 2. Already published. 3. Stale. 4. Nothing to publish. Otherwise publish.
-    local newest tag_sha prev
+    local newest tag_sha prev below
     fetch_tags
     newest="$(newest_tag)"
-    prev="$(previous_tag "${tag}")"
+    prev="$(previous_tag "${tag}" "${kind}")"
+    below="$(previous_tag "${tag}" --prerelease)"
     if tag_sha="$(git rev-parse --verify --quiet "refs/tags/${tag}^{commit}")"; then
         if [ "${tag_sha}" = "${sha}" ]; then
             complete_release "${tag}" "${prev}"
@@ -409,7 +518,7 @@ main() {
     elif [ -n "${newest}" ] && [ "$(printf '%s\n%s\n' "${tag}" "${newest}" | sort -V | tail -n 1)" = "${newest}" ]; then
         echo "::warning::${tag} is older than ${newest}; it isn't published"
     else
-        choose_mods "${prev}"
+        choose_mods "${prev}" "${below}"
         if [[ "${carried[*]}" != *1* ]]; then
             if [ "${kind}" = --prerelease ]; then
                 msg="No mod changed since ${prev}, so nothing is published and the version stays ${version}."
