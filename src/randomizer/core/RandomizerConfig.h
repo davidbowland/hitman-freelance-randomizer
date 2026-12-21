@@ -5,6 +5,7 @@
 #include "CrateItems.h"
 #include "Dials.h"
 #include "Footsteps.h"
+#include "Investigations.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
 #include "Variants.h"
@@ -141,22 +142,8 @@ struct RandomizerConfig {
     std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
-    // Investigations (Investigations.h): footsteps a guard hears draw a real
-    // investigation (the game's investigate-here helper at 47) with
-    // footstepsInvestigateChance percent per hearing (kDefaultFootstepInvestigateChance).
-    bool footstepsInvestigate = true;
-    int footstepsInvestigateChance = 70;
-    // Backup guard (Investigations.h): a guard taken down while he checks a
-    // noise distraction he radioed in is followed by another guard, with
-    // backupGuardChance percent (kDefaultBackupChance), sent
-    // backupGuardDelayMin..Max s after his call ended (both rolled per backup);
-    // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
-    // answers.
-    bool backupGuard = true;
-    int backupGuardChance = 85;
-    int backupGuardDelayMin = 20;
-    int backupGuardDelayMax = 45;
-    bool backupGuardNotice = false;
+    // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
+    InvestigationConfig investigations;
     // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,
     // probeNpcItemLabelsAll, is in fr::Config.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";

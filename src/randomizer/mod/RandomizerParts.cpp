@@ -15,6 +15,7 @@
 #include "EngineText.h"
 #include "EntitlementStore.h"
 #include "Guard.h"
+#include "GuardConfig.h"
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"
 #include "PathText.h"
@@ -777,7 +778,7 @@ void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadi
             return;
         case StageStep::AfterOwnership: m_Loadout.OnLoadingStage(p_Stage, p_Context); return;
         case StageStep::AfterFishing:
-            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Mod.IsMission(), m_SceneSeed);
             m_Prestige.OnLoadingStage(p_Stage, p_Context);
             return;
         case StageStep::AfterDeathPenalty: m_RolesProbe.OnLoadingStage(p_Stage, p_Context); return;
@@ -1334,7 +1335,7 @@ void RandomizerParts::DrawSettingsNotes() {
 }
 
 void RandomizerParts::DrawNotices() {
-    DrawBackupNotice();
+    m_BackupNotice.Draw(m_Investigations);
 
     PickMigrationCard();
 
@@ -1845,7 +1846,8 @@ void RandomizerParts::LoadConfig() {
     LoadClientReqsConfig();
     LoadWeaponRarityConfig();
     LoadRandomLoadoutConfig();
-    LoadInvestigationsConfig();
+    LoadInvestigationConfig(m_Mod, m_RandomizerConfig.investigations);
+    m_Investigations.Configure(m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
     LoadPayoutConfig();
     LoadSensesConfig();
@@ -2096,52 +2098,6 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
         m_Config.probeNpcItemLabelsAll, m_Config.suspectLookMarks);
 }
 
-// footsteps_investigate (a heard footstep may draw a real investigation, with
-// footsteps_investigate_chance per hearing) and backup_guard (backup_guard_chance per backup);
-// InvestigationFeatures.h.
-void RandomizerParts::LoadInvestigationsConfig() {
-    m_RandomizerConfig.footstepsInvestigate = m_Mod.LoadBool("footsteps_investigate", true);
-    const int32_t s_Chance = static_cast<int32_t>(std::lround(fr::FractionToPercent(
-        m_Mod.LoadPercent("footsteps_investigate_chance", fr::kDefaultFootstepInvestigateChance / 100.0))));
-    m_RandomizerConfig.footstepsInvestigateChance = fr::ClampFootstepInvestigateChance(s_Chance);
-
-    if (m_RandomizerConfig.footstepsInvestigateChance != s_Chance)
-        Log("settings: footsteps_investigate_chance {} is outside 0-100; using {}", s_Chance,
-            m_RandomizerConfig.footstepsInvestigateChance);
-
-    // backup_guard: a guard taken down mid-investigation of a noise brings another (Investigations.h), with
-    // backup_guard_chance per backup.
-    m_RandomizerConfig.backupGuard = m_Mod.LoadBool("backup_guard", true);
-    const int32_t s_BackupChance = static_cast<int32_t>(
-        std::lround(fr::FractionToPercent(m_Mod.LoadPercent("backup_guard_chance", fr::kDefaultBackupChance / 100.0))));
-    m_RandomizerConfig.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
-
-    if (m_RandomizerConfig.backupGuardChance != s_BackupChance)
-        Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance,
-            m_RandomizerConfig.backupGuardChance);
-
-    const int32_t s_DelayMin = m_Mod.LoadInt("backup_guard_delay_min", fr::kDefaultBackupDelayMin);
-    const int32_t s_DelayMax = m_Mod.LoadInt("backup_guard_delay_max", fr::kDefaultBackupDelayMax);
-    const fr::BackupDelays s_Delays = fr::ClampBackupDelays(s_DelayMin, s_DelayMax);
-    m_RandomizerConfig.backupGuardDelayMin = s_Delays.min;
-    m_RandomizerConfig.backupGuardDelayMax = s_Delays.max;
-
-    if (s_Delays.min != s_DelayMin || s_Delays.max != s_DelayMax)
-        Log("settings: backup_guard_delay_min {} / backup_guard_delay_max {} are outside 0-{} or max is below min; "
-            "using {} / {}",
-            s_DelayMin, s_DelayMax, fr::kBackupDelayLimit, s_Delays.min, s_Delays.max);
-
-    m_RandomizerConfig.backupGuardNotice = m_Mod.LoadBool("backup_guard_notice", false);
-    m_Investigations.Configure(m_RandomizerConfig.footstepsInvestigate, m_RandomizerConfig.footstepsInvestigateChance,
-                               m_RandomizerConfig.backupGuard, m_RandomizerConfig.backupGuardChance, s_Delays,
-                               m_RandomizerConfig.backupGuardNotice);
-    Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the call, "
-        "chance {}%, notice {})",
-        m_RandomizerConfig.footstepsInvestigate, m_RandomizerConfig.footstepsInvestigateChance,
-        m_RandomizerConfig.backupGuard, s_Delays.min, s_Delays.max, m_RandomizerConfig.backupGuardChance,
-        m_RandomizerConfig.backupGuardNotice);
-}
-
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
 // and its persisted pick state ([campaign] prestige_shuffle).
 void RandomizerParts::LoadPrestigeShuffleConfig() {
@@ -2353,47 +2309,7 @@ void RandomizerParts::LoadPayoutConfig() {
 
 // Footsteps (Footsteps.h) and sensor dials (SensorDials.h); both apply only with dials.
 void RandomizerParts::LoadSensesConfig() {
-    const fr::FootstepConfig s_Defaults = fr::DefaultFootstepConfig();
-    fr::FootstepConfig s_Steps = s_Defaults;
-    s_Steps.on = m_Mod.LoadBool("footsteps", s_Defaults.on);
-    std::string s_Gaits;
-
-    for (size_t i = 0; i < fr::kFootstepGaits; ++i) {
-        const fr::FootstepGait& s_Gait = fr::FootstepGaits()[i];
-        s_Steps.enabled[i] = m_Mod.LoadBool(fmt::format("footsteps_{}", s_Gait.key), s_Defaults.enabled[i]);
-        s_Steps.range[i] = m_Mod.LoadDouble(fmt::format("footsteps_{}_range", s_Gait.key), s_Defaults.range[i]);
-    }
-
-    s_Steps.roll = {m_Mod.LoadDouble("footsteps_sigma", s_Defaults.roll.sigma),
-                    m_Mod.LoadDouble("footsteps_lean", s_Defaults.roll.lean),
-                    m_Mod.LoadDouble("footsteps_min", s_Defaults.roll.clampMin),
-                    m_Mod.LoadDouble("footsteps_max", s_Defaults.roll.clampMax)};
-    m_RandomizerConfig.footsteps = fr::SanitizeFootstepConfig(s_Steps);
-    const fr::RollConfig& s_Roll = m_RandomizerConfig.footsteps.roll;
-
-    if (s_Roll.sigma != s_Steps.roll.sigma || s_Roll.lean != s_Steps.roll.lean ||
-        s_Roll.clampMin != s_Steps.roll.clampMin || s_Roll.clampMax != s_Steps.roll.clampMax) {
-        Log("settings: invalid footstep roll values reset to defaults (loaded footsteps_sigma {} footsteps_lean {} "
-            "footsteps_min {} footsteps_max {}; using {} {} {} {})",
-            s_Steps.roll.sigma, s_Steps.roll.lean, s_Steps.roll.clampMin, s_Steps.roll.clampMax, s_Roll.sigma,
-            s_Roll.lean, s_Roll.clampMin, s_Roll.clampMax);
-    }
-
-    for (size_t i = 0; i < fr::kFootstepGaits; ++i) {
-        const std::string_view s_Key = fr::FootstepGaits()[i].key;
-
-        if (m_RandomizerConfig.footsteps.range[i] != s_Steps.range[i]) {
-            Log("settings: footsteps_{}_range = {} is not a range above 0; using {}", s_Key, s_Steps.range[i],
-                m_RandomizerConfig.footsteps.range[i]);
-        }
-
-        s_Gaits +=
-            fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key,
-                        m_RandomizerConfig.footsteps.enabled[i] ? "on" : "off", m_RandomizerConfig.footsteps.range[i]);
-    }
-
-    Log("config: footsteps {}: {}; roll sigma {} lean {} min {} max {}", m_RandomizerConfig.footsteps.on, s_Gaits,
-        s_Roll.sigma, s_Roll.lean, s_Roll.clampMin, s_Roll.clampMax);
+    LoadFootstepConfig(m_Mod, m_RandomizerConfig.footsteps);
 
     m_RandomizerConfig.sensorDials = m_Mod.LoadBool("sensor_dials", true);
 
@@ -3756,32 +3672,6 @@ void RandomizerParts::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
 
         ImGui::EndTable();
     }
-}
-
-// backup_guard_notice: "Backup has been called" (the backup set off), then "Backup is on the way" (a guard answered
-// it; "Someone is coming to investigate" for a civilian) for a few seconds each, menu open or not (render thread;
-// the feature counts the notices on the game thread). A newer notice replaces the one on screen and restarts its
-// time. Drawn as a title-only notice card (DrawNoticeCard: a warning triangle and the text in amber) where the
-// updater's card goes, on the right of the screen: that card shows only on a safehouse visit and backup comes only
-// in missions, so the two never show together.
-void RandomizerParts::DrawBackupNotice() {
-    const uint32_t s_Serial = m_Investigations.NoticeSerial();
-    const double s_Now = ImGui::GetTime();
-
-    if (s_Serial != m_BackupNoticeSeen) {
-        m_BackupNoticeSeen = s_Serial;
-        m_BackupNoticeText = m_Investigations.NoticeText();
-        m_BackupNoticeUntil = s_Now + fr::kBackupNoticeSeconds;
-    }
-
-    // A clock that went back (a new ImGui context) ends the notice.
-    if (m_BackupNoticeUntil - s_Now > fr::kBackupNoticeSeconds)
-        m_BackupNoticeUntil = 0.0;
-
-    if (s_Now >= m_BackupNoticeUntil || m_BackupNoticeText.empty())
-        return;
-
-    DrawNoticeCard(ImGui::ColorConvertFloat4ToU32(kNotableColor), ICON_MD_WARNING, m_BackupNoticeText);
 }
 
 // Every template blueprint factory the game builds: while a map variant's load

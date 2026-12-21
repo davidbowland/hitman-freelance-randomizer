@@ -453,6 +453,23 @@ struct BackupDelays {
 };
 BackupDelays ClampBackupDelays(int p_Min, int p_Max);
 
+// Both features' settings (InvestigationFeatures::Configure).
+struct InvestigationConfig {
+    // Footsteps a guard hears draw a real investigation (the game's investigate-here helper at 47) with
+    // footstepsInvestigateChance percent per hearing.
+    bool footstepsInvestigate = true;
+    int footstepsInvestigateChance = kDefaultFootstepInvestigateChance;
+    // A guard taken down while he checks a noise distraction he radioed in is followed by another guard, with
+    // backupGuardChance percent, sent backupGuardDelayMin..Max s after his call ended (both rolled per backup);
+    // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
+    // answers.
+    bool backupGuard = true;
+    int backupGuardChance = kDefaultBackupChance;
+    int backupGuardDelayMin = kDefaultBackupDelayMin;
+    int backupGuardDelayMax = kDefaultBackupDelayMax;
+    bool backupGuardNotice = false;
+};
+
 // One backup's delay: u from DialHash(seed, scene, kBackupGuardFeature, index); seconds = min + u * (max - min).
 struct BackupDelayRoll {
     double u = 0.0;

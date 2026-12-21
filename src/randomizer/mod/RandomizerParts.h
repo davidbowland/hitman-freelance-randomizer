@@ -7,6 +7,7 @@
 // supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies Freelancer
 // Essentials' settings changed since the last copy (against a snapshot in [migration]) and shows the notice.
 
+#include "BackupNoticeCard.h"
 #include "BlendStart.h"
 #include "BrickMemory.h"
 #include "ClientReqShuffle.h"
@@ -270,7 +271,6 @@ private:
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
-    void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard(_chance)
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
@@ -361,9 +361,6 @@ private:
     void PublishSensors(); // the sensor dials' summary and rows
     // Render thread: the Status tab's Random values section (the AI values table).
     void DrawStatusDials(const OverlaySnapshot& p_Snapshot);
-    // Render thread: the latest backup notice for a few seconds, when a backup sets off and when someone answers
-    // it (backup_guard_notice); a newer one replaces it.
-    void DrawBackupNotice();
 
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
@@ -443,10 +440,7 @@ private:
     RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
-    uint32_t m_BackupNoticeSeen =
-        0; // render thread: the last backup notice shown (InvestigationFeatures::NoticeSerial)
-    double m_BackupNoticeUntil = 0.0;    // render thread: ImGui time the notice goes away
-    std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
+    BackupNoticeCard m_BackupNotice; // render thread: backup_guard_notice's card
     PrestigeShuffle m_Prestige;          // prestige card shuffle (prestige_shuffle)
     RolesProbe m_RolesProbe;             // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items

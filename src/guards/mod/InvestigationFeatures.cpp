@@ -15,7 +15,6 @@
 #include "ModLog.h"
 #include "EntityReads.h"
 #include "SceneKinds.h" // fr::BehaviorName
-#include "Scene.h"
 #include "SceneOf.h"
 
 #include <Functions.h>
@@ -224,14 +223,13 @@ void InvestigationFeatures::Line(bool p_Helper, fmt::format_string<A...> p_Forma
     LogIf(s_On && TakeLine(), p_Format, std::forward<A>(p_Args)...);
 }
 
-void InvestigationFeatures::Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard,
-                                      int p_BackupChance, fr::BackupDelays p_BackupDelays, bool p_BackupNotice) {
-    m_StepOn = p_FootstepInvestigate;
-    m_StepChance = fr::ClampFootstepInvestigateChance(p_FootstepChance);
-    m_BackupOn = p_BackupGuard;
-    m_BackupChance = fr::ClampBackupChance(p_BackupChance);
-    m_BackupDelays = fr::ClampBackupDelays(p_BackupDelays.min, p_BackupDelays.max);
-    m_NoticeOn = p_BackupNotice;
+void InvestigationFeatures::Configure(const fr::InvestigationConfig& p_Config) {
+    m_StepOn = p_Config.footstepsInvestigate;
+    m_StepChance = fr::ClampFootstepInvestigateChance(p_Config.footstepsInvestigateChance);
+    m_BackupOn = p_Config.backupGuard;
+    m_BackupChance = fr::ClampBackupChance(p_Config.backupGuardChance);
+    m_BackupDelays = fr::ClampBackupDelays(p_Config.backupGuardDelayMin, p_Config.backupGuardDelayMax);
+    m_NoticeOn = p_Config.backupGuardNotice;
 }
 
 std::string InvestigationFeatures::SeedText() const {
@@ -253,13 +251,13 @@ bool InvestigationFeatures::HelperWindow() const {
     return HelperOut() && m_Now - m_Helper.windowStart <= m_Helper.watch;
 }
 
-void InvestigationFeatures::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+void InvestigationFeatures::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                                            const std::optional<fr::SeedResolution>& p_Seed) noexcept {
     if (Wanted() || m_Mission)
-        Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed); });
+        Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Allowed, p_Seed); });
 }
 
-void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                                          const std::optional<fr::SeedResolution>& p_Seed) {
     if (!p_Context)
         return;
@@ -276,20 +274,14 @@ void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntityScen
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
         return;
 
-    if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying || m_Playing || !Wanted())
-        return;
-
-    const std::string s_Logical = SceneOf(p_Context);
-    const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
-
-    if (!fr::IsFreelancerMission(s_Type, s_Logical))
+    if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying || m_Playing || !p_Allowed || !Wanted())
         return;
 
     Forget();
     m_Mission = true;
     m_Playing = true;
     m_Scene = SceneLabelOf(p_Context->m_SceneInitParameters.m_SceneResource.ToStringView());
-    m_RollScene = s_Logical;
+    m_RollScene = SceneOf(p_Context);
     m_Lines.store(0, std::memory_order_relaxed);
     m_PlaySeconds.store(0.0, std::memory_order_relaxed);
 
