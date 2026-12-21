@@ -302,7 +302,7 @@ private:
     // in memory and in the ini.
     void SetRarityCampaign(const fr::RarityCampaign& p_Campaign);
     // The payouts' campaign ([campaign] payout_seed and payout_live,
-    // core/PayoutSeed.h), which the objectives' repair plans from too: loaded
+    // randomizer/core/PayoutSeed.h), which the objectives' repair plans from too: loaded
     // at init, changed at a generation, at a pick, at a mission's live read
     // and when the held campaign continues.
     void LoadPayoutCampaign();
@@ -310,7 +310,7 @@ private:
     void SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When);
 
     // The started campaign, held while the mod follows a newer one that was
-    // not started (core/HeldCampaign.h; [campaign] started_seed and held).
+    // not started (randomizer/core/HeldCampaign.h; [campaign] started_seed and held).
     void LoadHeldCampaign();
     void SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held);
     // What the mod follows now, for holding it.

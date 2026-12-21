@@ -12,7 +12,7 @@
 //   those are watched for going down instead.
 // - Down: each watched actor's alive bit, and the game's Kill and Pacify events (any thread; matched by repository
 //   id at the next poll): one "target down (game pick):" or "target down (mod pool):" line per going down, however
-//   far 47 is (core/TargetPicks.h).
+//   far 47 is (randomizer/core/TargetPicks.h).
 
 #include "../core/TargetPicks.h"
 

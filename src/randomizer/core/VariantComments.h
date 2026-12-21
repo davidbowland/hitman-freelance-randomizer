@@ -17,7 +17,7 @@
 //   "Report target down", "Report mission complete" (vitoffgraveyard): the
 //   escalation's own targets and finish.
 // No other variant brick the mod loads has a ZHintEntity (every brick of
-// core/Variants.cpp, read from the game's packages). Freelancer has no
+// randomizer/core/Variants.cpp, read from the game's packages). Freelancer has no
 // vitality, so every ZHintEntity in the variant's own bricks is muted: its
 // OnHintStarted output is blocked (no line starts; its timeout is not
 // aborted, and only unqueues it). The hint manager then waits on that hint
@@ -35,7 +35,7 @@
 // comments' thresholds is crossed, the music's tension ("HighTension_Intensity")
 // does not rise, "47RanOutofStamina" never reaches "harebell_dream", the
 // threshold stinger ("47TakesDamage_Sound") never plays, and "Depleted"
-// never switches the timed damage on (core/VariantDamage.h stays as the
+// never switches the timed damage on (randomizer/core/VariantDamage.h stays as the
 // safety net). Freelancer's own bricks are never searched.
 //
 // Envy and Lust talk without hints (decoded with tools/rpkg): their lines are ActorOneLiner and sweetdialog

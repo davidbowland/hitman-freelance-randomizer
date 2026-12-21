@@ -19,7 +19,7 @@
 // actors are handled at load like the rest (their lists are readable then,
 // and a swapped list survives activation), only ever with another
 // start-disabled actor as partner. Selection: fr::PlanEnforcerShuffle
-// (core/Enforcers.h), seeded by the dials' scene seed; with no known seed
+// (randomizer/core/Enforcers.h), seeded by the dials' scene seed; with no known seed
 // nothing changes. In a showdown the mission brick is mission_hot_<game>.brick,
 // which holds the suspects, lookouts and assassins, so they are never touched.
 

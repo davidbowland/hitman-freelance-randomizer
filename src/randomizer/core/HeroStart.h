@@ -215,8 +215,8 @@ StartDecision DecideHeroStart(std::span<const HeroSpawnFacts> spawns, const std:
                               std::span<const DeletedSpawn> deleted = KnownDeletedSpawns(),
                               std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
 
-// The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; mod/BlendStart.h): the spawn this load starts 47
-// at, going through the scene's spawns one load at a time.
+// The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; randomizer/mod/BlendStart.h): the spawn this load
+// starts 47 at, going through the scene's spawns one load at a time.
 struct SpawnTurn {
     std::vector<size_t> order;   // the spawns taken in turn (indices into spawns), by instance id, then entrance
     std::optional<size_t> spawn; // this load's (index into spawns); empty: none to take

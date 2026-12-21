@@ -25,7 +25,7 @@
 // once the scene's entities exist: m_fDamage set to 0, so whatever switches it
 // on it never hurts 47, and m_fInterval set to a value no mission lasts, so it
 // never ticks at all (no hurt sound or hit effect either). The vitality is
-// kept full and its comments muted too (core/VariantComments.h); this stays as
+// kept full and its comments muted too (randomizer/core/VariantComments.h); this stays as
 // the safety net. The rest of the variant (NPCs, set dressing) is left as it
 // is. Freelancer's own bricks are never searched.
 

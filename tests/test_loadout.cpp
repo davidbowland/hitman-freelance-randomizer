@@ -1,7 +1,9 @@
 #include "doctest.h"
 
+#include "ItemGrants.h"
 #include "Loadout.h"
 #include "LoadoutState.h"
+#include "LockpickGrant.h"
 
 #include <algorithm>
 #include <map>

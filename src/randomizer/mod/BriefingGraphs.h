@@ -1,8 +1,8 @@
 #pragma once
 
 // The template blueprints Diana's briefing finder, the mission story search
-// and the variant exit fix read (core/DianaBriefing.h, core/MissionStories.h,
-// core/VariantExits.h), copied in the blueprint factory constructor hook while
+// and the variant exit fix read (randomizer/core/DianaBriefing.h, randomizer/core/MissionStories.h,
+// randomizer/core/VariantExits.h), copied in the blueprint factory constructor hook while
 // a map variant's load is armed: by scene start the game no longer holds them.
 // Kept across restarts (a restart builds no new factories); the oldest copies
 // are dropped past the budgets. Also the helpers those features share to read

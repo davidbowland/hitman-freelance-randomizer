@@ -1,7 +1,7 @@
-// The blend start feature's start pool table (core/BlendStartPlan.h, VanillaStartsOf): one row per Freelancer start,
-// {sceneKey, map, entrance, spawn, name, note}, grouped by map. N for a map is its number of rows: the entrances
-// Freelancer can request on it, from docs/research/random-starts/existing-starts.md's per-map tables: the rows
-// marked IN POOL (seen in logs, observed-entrances.txt) plus "in pool" (a suit start or Freelancer's own, not seen
+// The blend start feature's start pool table (randomizer/core/BlendStartPlan.h, VanillaStartsOf): one row per
+// Freelancer start, {sceneKey, map, entrance, spawn, name, note}, grouped by map. N for a map is its number of rows:
+// the entrances Freelancer can request on it, from docs/research/random-starts/existing-starts.md's per-map tables: the
+// rows marked IN POOL (seen in logs, observed-entrances.txt) plus "in pool" (a suit start or Freelancer's own, not seen
 // yet). entrance is the spawn's m_sRepositoryId and spawn its herospawn template instance id (spawns.json, which
 // holds the same spawns in the mild and the hot scene). Left out: m_bHide spawns (Sapienza AbandonedShop_HeroSpawn),
 // Hokkaido's HeroSpawn_PatientRoom (the story's gown start) and Marrakesh's HeroSpawn_MainEntrance ("in pool?",

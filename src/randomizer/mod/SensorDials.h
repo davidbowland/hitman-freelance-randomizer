@@ -1,6 +1,6 @@
 #pragma once
 
-// Sensor dials (core/SensorDials.h): in a Freelancer mission with dials and
+// Sensor dials (randomizer/core/SensorDials.h): in a Freelancer mission with dials and
 // sensor_dials on, the professional difficulty's shared sensor gets the
 // mission's rolled values while the scene loads. The sensor is found the way
 // Freelancer reaches it: the difficulty collection whose enable condition is

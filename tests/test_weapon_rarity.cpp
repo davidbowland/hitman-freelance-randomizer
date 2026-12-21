@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "ItemKinds.h"
 #include "WeaponRarity.h"
 
 #include <algorithm>

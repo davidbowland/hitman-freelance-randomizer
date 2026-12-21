@@ -5,13 +5,10 @@
 // read. The JSON field readers for event JSON are in JsonScan.h.
 
 #include "GameIds.h"
-#include "JsonScan.h"
 #include "Merces.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 

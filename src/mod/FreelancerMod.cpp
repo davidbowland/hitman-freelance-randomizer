@@ -22,7 +22,6 @@
 #include <Glacier/ZGameLoopManager.h>
 
 #include <exception>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>

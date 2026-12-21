@@ -2,15 +2,15 @@
 
 // Official map variants. In the LoadScene detour of a Freelancer mission whose
 // map has variant options, picks one option or none per campaign seed and map
-// (core/Variants.h) and appends the option's bricks to the scene's additional
+// (randomizer/core/Variants.h) and appends the option's bricks to the scene's additional
 // bricks, after checking that each one's resource is in a chunk. An option with
-// a full version (core/FullVariant.h) loads the mod's package instead
+// a full version (randomizer/core/FullVariant.h) loads the mod's package instead
 // (VariantPackage.h): its own scene, or the option's bricks plus a fix brick,
 // once its checks pass, and the normal map otherwise. Once the scene's entities
 // exist, the variant's own story is kept out of Freelancer's mission: Diana's
-// briefing and lines (core/DianaBriefing.h), its mission stories
-// (core/MissionStories.h), map markers (core/VariantMarkers.h), timed damage
-// (core/VariantDamage.h) and commentary (core/VariantComments.h) are muted, the
+// briefing and lines (randomizer/core/DianaBriefing.h), its mission stories
+// (randomizer/core/MissionStories.h), map markers (randomizer/core/VariantMarkers.h), timed damage
+// (randomizer/core/VariantDamage.h) and commentary (randomizer/core/VariantComments.h) are muted, the
 // NPCs it strands are switched off (VariantCleanup.h), the hero's start is
 // fixed (HeroStart.h) and its exits run Freelancer's exit flow (VariantExits.h).
 // A heavy option's target pool is checked at scene start and in play. With
@@ -18,7 +18,7 @@
 // logs each pool actor's position, and every time 47 stands still for
 // fr::kSpotStillSeconds a "variant spot:" line lists the NPCs nearest him
 // (name, id, repository id, position, distance), so an NPC seen in game can
-// be named (core/SpotProbe.h).
+// be named (randomizer/core/SpotProbe.h).
 
 #include "../core/DianaBriefing.h"
 #include "../core/SpotProbe.h"
@@ -154,7 +154,7 @@ private:
     void LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_Scene, bool p_IsMission,
                    const std::optional<fr::SeedResolution>& p_Seed, const fr::RandomizerConfig& p_Config);
 
-    // A full variant that does not append (core/FullVariant.h): runs the
+    // A full variant that does not append (randomizer/core/FullVariant.h): runs the
     // checks and, when they pass, writes its crash sentinel and loads its own
     // scene with its package's bricks instead of the contract's (a
     // difficulty's brick of the contract is left out, logged). True when
@@ -216,7 +216,7 @@ private:
     double m_SpotNext = 0.0;
     size_t m_SpotReports = 0;
 
-    // Diana's briefing in the option's bricks (core/DianaBriefing.h), found at
+    // Diana's briefing in the option's bricks (randomizer/core/DianaBriefing.h), found at
     // scene allocation (else scene start) from the blueprints copied while the
     // scene loaded (BriefingGraphs.h), and muted while this load applied the
     // option; kept across restarts (found again at each scene allocation).
@@ -272,9 +272,9 @@ private:
         std::array<Resend, fr::kLineMaxResend> resend {}; // written before the pin is armed
         size_t resendCount = 0;
         bool line = false;    // it feeds a Diana line
-        bool story = false;   // it feeds a mission story (core/MissionStories.h)
+        bool story = false;   // it feeds a mission story (randomizer/core/MissionStories.h)
         bool comment = false; // it starts the variant's commentary (a hint, a sin's line) or feeds Sloth's vitality
-                              // (core/VariantComments.h)
+                              // (randomizer/core/VariantComments.h)
     };
     enum class LineOutKind { Line, Story, Comment };
     std::array<LineOut, kMaxLines> m_LineOuts {};

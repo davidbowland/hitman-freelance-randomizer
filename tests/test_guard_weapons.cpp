@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "ActorTypes.h"
 #include "GuardWeapons.h"
 #include "Rng.h"
 

@@ -7,7 +7,6 @@
 #include "SceneKinds.h" // fr::MissionBrickPath, fr::RoleFromActorName
 #include "../core/VariantComments.h"
 #include "ActorReads.h"
-#include "BlueprintRead.h"
 #include "BriefingGraphs.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
@@ -409,7 +408,8 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
         TArray<ZString>* s_Array = &p_Parameters.m_aAdditionalBrickResources;
         const BrickList s_Before = ReadBricks(s_Array);
         // A full variant that can't be picked this session (Full map variants off, not built from the game's
-        // files, or its package not installed) never is: its chance counts as 0, and forcing it falls back to the chances.
+        // files, or its package not installed) never is: its chance counts as 0, and forcing it falls back to the
+        // chances.
         const fr::FullVariantAvailable s_Available = [this](const fr::FullVariant& p_Full) {
             return m_VariantPackage && m_VariantPackage->Available(p_Full);
         };
@@ -729,7 +729,7 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
     m_HeroStart.Arm(m_SwappedScene, fmt::format("{} (full version)", p_Variant.key), {});
     // Its exits are its package's business: listed only.
     m_Exits.Arm(m_SwappedScene, fmt::format("{} (full version)", p_Variant.key), {}, false);
-    // Its mission stories are switched off as an appended variant's are (core/MissionStories.h).
+    // Its mission stories are switched off as an appended variant's are (randomizer/core/MissionStories.h).
     ArmStories(m_SwappedScene, p_Variant);
     m_Applied = {std::string(p_Scene), std::string(p_Variant.key), true, {}};
 
@@ -1028,20 +1028,20 @@ std::optional<std::vector<briefing_graphs::Resend>> ResolveResend(const Briefing
     return s_Resend;
 }
 
-// A map tracker in the variant's bricks (core/VariantMarkers.h).
+// A map tracker in the variant's bricks (randomizer/core/VariantMarkers.h).
 struct MarkerSeen {
     ZEntityType** entity = nullptr;
     uint64_t id = 0;
     variant_markers::Seen seen;
 };
 
-// A ZHitmanDamageOverTime in the variant's bricks (core/VariantDamage.h).
+// A ZHitmanDamageOverTime in the variant's bricks (randomizer/core/VariantDamage.h).
 struct DamageSeen {
     ZEntityType** entity = nullptr;
     uint64_t id = 0;
 };
 
-// A ZHintEntity in the variant's bricks (core/VariantComments.h), muted after the walk.
+// A ZHintEntity in the variant's bricks (randomizer/core/VariantComments.h), muted after the walk.
 struct HintSeen {
     ZEntityType** entity = nullptr;
     ZEntityBlueprintFactoryBase* parentFactory = nullptr;
@@ -1050,7 +1050,7 @@ struct HintSeen {
     uint64_t brickRid = 0;
 };
 
-// The variant's timed damage switched off (core/VariantDamage.h): never hurts 47, never ticks.
+// The variant's timed damage switched off (randomizer/core/VariantDamage.h): never hurts 47, never ticks.
 fr::DamageTally SwitchOffDamage(const std::vector<DamageSeen>& p_Damage, std::string* p_Failures) {
     fr::DamageTally s_Tally;
 
@@ -1231,9 +1231,9 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
     size_t s_ReadFaults = 0;
     std::string s_Class;
     std::map<std::string, size_t> s_StoryCounts; // fr::IsStoryClass classes in the variant's bricks
-    std::vector<MarkerSeen> s_Markers;           // the map trackers (core/VariantMarkers.h)
-    std::vector<DamageSeen> s_Damage;            // the timed damage entities (core/VariantDamage.h)
-    std::vector<HintSeen> s_Hints;               // the commentary's hints (core/VariantComments.h)
+    std::vector<MarkerSeen> s_Markers;           // the map trackers (randomizer/core/VariantMarkers.h)
+    std::vector<DamageSeen> s_Damage;            // the timed damage entities (randomizer/core/VariantDamage.h)
+    std::vector<HintSeen> s_Hints;               // the commentary's hints (randomizer/core/VariantComments.h)
 
     const WalkStats s_Walk =
         s_Order.empty()
@@ -1250,7 +1250,8 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
                                            s_Rid = 0;
                                        }
 
-                                       // A full variant's swapped scene: its mission stories, and Diana only in the bricks its swap appends.
+                                       // A full variant's swapped scene: its mission stories, and Diana only in the
+                                       // bricks its swap appends.
                                        const bool s_Diana = s_DianaBrick(p_Visited.brickRid);
                                        const bool s_Speaker = s_Diana && s_Rid != 0 && fr::IsDianaSpeakResource(s_Rid);
                                        const bool s_Story = s_Rid != 0 && fr::IsOpportunityResource(s_Rid);
@@ -1266,10 +1267,12 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
                                            return false;
                                        }
 
-                                       // A line of the sin's own voice (Envy's, Lust's, core/VariantComments.h): muted after the walk.
+                                       // A line of the sin's own voice (Envy's, Lust's,
+                                       // randomizer/core/VariantComments.h): muted after the walk.
                                        const bool s_SinLine = s_Diana && fr::FindSinLine(s_Id);
 
-                                       // The variant's own map markers (core/VariantMarkers.h): switched off after the walk.
+                                       // The variant's own map markers (randomizer/core/VariantMarkers.h): switched off
+                                       // after the walk.
                                        if (s_Diana) {
                                            variant_markers::Seen s_Marker = variant_markers::Read(p_Visited.entity);
 
@@ -1279,11 +1282,13 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
                                                s_Markers.push_back({p_Visited.entity, s_Id, std::move(s_Marker)});
                                        }
 
-                                       // The variant's own timed damage (Sloth's vitality, core/VariantDamage.h): switched off after the walk.
+                                       // The variant's own timed damage (Sloth's vitality,
+                                       // randomizer/core/VariantDamage.h): switched off after the walk.
                                        if (s_Diana && fr::IsDamageOverTimeClass(s_Class))
                                            s_Damage.push_back({p_Visited.entity, s_Id});
 
-                                       // The variant's own commentary (Sloth's vitality comments, core/VariantComments.h): muted after the walk.
+                                       // The variant's own commentary (Sloth's vitality comments,
+                                       // randomizer/core/VariantComments.h): muted after the walk.
                                        if (s_Diana && fr::IsHintClass(s_Class))
                                            s_Hints.push_back({p_Visited.entity, p_Visited.parentFactory,
                                                               p_Visited.index, s_Id, p_Visited.brickRid});
@@ -1566,8 +1571,8 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         }
     }
 
-    // The mission stories (opportunity template instances, core/MissionStories.h): each pin connection into one
-    // is blocked at its feeding output pin, the signal sent on along that pin's other links, so the story is never
+    // The mission stories (opportunity template instances, randomizer/core/MissionStories.h): each pin connection into
+    // one is blocked at its feeding output pin, the signal sent on along that pin's other links, so the story is never
     // unlocked or tracked.
     struct StoryBrick {
         uint64_t rid = 0;
@@ -1689,8 +1694,8 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         }
     }
 
-    // The variant's own commentary (core/VariantComments.h): each ZHintEntity's OnHintStarted blocked, so no line
-    // starts; Sloth's vitality kept full by blocking every pin into its helper, as a mission story's feeds are.
+    // The variant's own commentary (randomizer/core/VariantComments.h): each ZHintEntity's OnHintStarted blocked, so no
+    // line starts; Sloth's vitality kept full by blocking every pin into its helper, as a mission story's feeds are.
     fr::CommentTally s_Comments;
     std::string s_CommentFailures;
 
@@ -1768,8 +1773,8 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         }
     }
 
-    // Envy's and Lust's lines (core/VariantComments.h): every pin that starts one blocked, its signal sent on along
-    // its other links and the line's own end links, so the line is skipped as if it had played.
+    // Envy's and Lust's lines (randomizer/core/VariantComments.h): every pin that starts one blocked, its signal sent
+    // on along its other links and the line's own end links, so the line is skipped as if it had played.
     for (const auto& [s_Key, s_Group] : s_Groups) {
         if (s_Group.sinLines.empty())
             continue;

@@ -3,6 +3,7 @@
 
 #include "WeaponRarityShuffle.h"
 
+#include "ItemKinds.h" // fr::IsFirearmIcon
 #include "LogTopics.h"
 #include "ModLog.h"
 

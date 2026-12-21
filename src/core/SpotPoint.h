@@ -4,7 +4,6 @@
 // nearest one, and whether a read position can stand for a real one.
 
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <vector>
 

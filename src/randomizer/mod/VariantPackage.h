@@ -1,6 +1,6 @@
 #pragma once
 
-// The full map variants' packages and their safety net (core/FullVariant.h).
+// The full map variants' packages and their safety net (randomizer/core/FullVariant.h).
 // One package per map partition holds that map's full variants' bricks:
 // Runtime/chunk<partition>patch290.rpkg (the partitions: fr::FullVariants()),
 // with the partition raised to patch level 290 so the game mounts it. Each

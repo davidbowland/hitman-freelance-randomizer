@@ -21,7 +21,7 @@
 // unlocks and tracks it.
 //
 // Connection-driven input pins never pass through the SignalInputPin hook
-// (core/DianaBriefing.h), so a mission story is switched off on the output
+// (randomizer/core/DianaBriefing.h), so a mission story is switched off on the output
 // side, as Diana's lines are: every pin connection of the blueprint into an
 // opportunity instance (any input pin: Unlock, SetTracked, or whatever another
 // brick uses) has its feeding output pin blocked, and the signal is sent on

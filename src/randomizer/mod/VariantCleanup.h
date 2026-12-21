@@ -3,15 +3,15 @@
 // Stranded NPCs out of the scene (the variant cleanup). A map variant can
 // strand scene NPCs: The Reflection's deletes leave two guards by the cable
 // car exit standing on nothing. Each option lists them
-// (fr::VariantOption::removed); they are never targets (the target pool swap takes them out of Freelancer's pool), and at
-// eLoading_SceneAllocated (after the target pool swap) every listed NPC of the
+// (fr::VariantOption::removed); they are never targets (the target pool swap takes them out of Freelancer's pool), and
+// at eLoading_SceneAllocated (after the target pool swap) every listed NPC of the
 // options whose bricks are all loaded gets m_bStartEnabled false, the way the
 // game keeps an actor out of a scene. Freelancer's target pool (the mission
 // brick's ZVsTargetPicker lists) is read first: one still in it is left in,
 // and with the pool not found or not fully read nobody is switched off (a
 // showdown has no picker: its targets are the mission brick's own). Read back
 // at scene playing. Logged as "variant cleanup:" lines. Never touches the full
-// Landslide's day crowd (core/VariantCleanup.h). Every raw engine step
+// Landslide's day crowd (randomizer/core/VariantCleanup.h). Every raw engine step
 // follows the guard pattern in Guard.h.
 
 #include "../core/VariantCleanup.h" // the pure logic (this header shares its name)

@@ -83,7 +83,6 @@
 //
 #include "CrateGunMath.h"
 #include "Guid.h"
-#include "ItemKinds.h"
 #include "LootMerces.h"
 #include "SpatialMath.h"
 
@@ -95,7 +94,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace fr {

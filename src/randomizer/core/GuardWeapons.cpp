@@ -1,5 +1,6 @@
 #include "GuardWeapons.h"
 
+#include "ActorTypes.h" // kActorTypeGuard
 #include "Rng.h"
 #include "Scene.h"
 

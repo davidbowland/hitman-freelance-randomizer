@@ -3,9 +3,9 @@
 Freelancer's map, against every place Freelancer spawns something or puts 47.
 
 A variant is either appended (its option's bricks loaded after Freelancer's own scene: the elusive target layers, the
-escalation sets, the dressings) or full (core/FullVariant.*: a scene swap with our two bricks, or, for the full
-Gluttony, the option's bricks plus our fix brick). Full scene swaps are audited by scene_audit.run_variant (our built
-bricks in --built, as on Sapienza); everything else here.
+escalation sets, the dressings) or full (randomizer/core/FullVariant.*: a scene swap with our two bricks, or, for the
+full Gluttony, the option's bricks plus our fix brick). Full scene swaps are audited by
+scene_audit.run_variant (our built bricks in --built, as on Sapienza); everything else here.
 
 For an appended option on a map's mild (and, when offered there, showdown) scene, the scene is Freelancer's scene's
 bricks followed by the option's bricks and everything they load. Checked:

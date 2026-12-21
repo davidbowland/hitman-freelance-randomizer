@@ -6,9 +6,10 @@
 
 #include "Collections.h"     // fr::EntityRefSize
 #include "../core/Loadout.h" // HeroStateBit, kHgsInSequence, kHgsMvDisguiseSafeZone
-#include "../core/Merces.h"  // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
+#include "../core/Merces.h"  // fr::JsonScalarsWithKeyContaining
+#include "JsonScan.h"        // fr::JsonEventName
 #include "Scene.h"           // fr::ToLower, fr::IsFreelancerMission
-#include "BlueprintRead.h"
+#include "TemplateBlueprint.h"
 #include "EngineText.h"
 #include "EntityReads.h"
 #include "EntityWalk.h"

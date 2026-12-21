@@ -17,7 +17,7 @@
 // eLoading_SceneAllocated, or eLoading_SceneStarted when there are no doors
 // yet) finds every door, its lock value, lockpick and crowbar flags, open
 // state and open mode. With the shuffle on and a known
-// seed, fr::PlanDoorLocks (core/DoorLocks.h) picks which locked lockpickable
+// seed, fr::PlanDoorLocks (randomizer/core/DoorLocks.h) picks which locked lockpickable
 // doors unlock and which unlocked ones lock (same count). When the scene
 // starts playing, UnlockDoor / LockDoor are signaled on the door entities (the
 // game's own lock logic), then the lock values are read back and, for a door

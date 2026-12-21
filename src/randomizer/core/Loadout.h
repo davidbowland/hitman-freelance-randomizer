@@ -54,9 +54,6 @@
 // Make Target Slip alone (ItemNeed::spawned).
 
 #include "Guid.h"
-#include "ItemGrants.h"    // the create type: kCreateItemTypeContract, ChooseLoadoutItemType
-#include "LoadoutState.h"  // LoadoutState, MergeCpdSet, the state file
-#include "LockpickGrant.h" // kLockpickMk3Id, kCollectorsLockpickId, IsLockpickId
 
 #include <array>
 #include <cstddef>

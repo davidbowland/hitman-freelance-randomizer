@@ -1917,7 +1917,7 @@ void RandomizerParts::LoadConfig() {
     m_RandomizerConfig.probeBlendStart = m_Mod.LoadBool("probe_blend_start", false);
     // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
     m_RandomizerConfig.probeHeroSpawn = m_Mod.LoadBool("probe_hero_spawn", false);
-    // Starting locations: blend starts (BlendStart.h, core/BlendStartPlan.h). LoadPercent does not clamp.
+    // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h). LoadPercent does not clamp.
     m_RandomizerConfig.evenStartingLocations = m_Mod.LoadBool("even_starting_locations", true);
     m_RandomizerConfig.blendStarts = m_Mod.LoadBool("blend_starts", true);
     const double s_BlendChance = m_Mod.LoadPercent("blend_start_chance", 0.35);

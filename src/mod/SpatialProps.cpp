@@ -7,7 +7,6 @@
 #include "EntityReads.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "ModLog.h"
 
 #include <Glacier/Hash.h>
 #include <Glacier/ZMath.h>

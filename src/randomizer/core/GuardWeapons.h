@@ -3,7 +3,6 @@
 // Pure logic of guard weapons: weapon buckets, pools, deterministic picks,
 // eligibility and log names.
 
-#include "ActorTypes.h" // kActorTypeGuard, ActorTypeName
 #include "Guid.h"
 
 #include <array>

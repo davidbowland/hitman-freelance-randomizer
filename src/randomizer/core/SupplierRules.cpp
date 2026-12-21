@@ -1,5 +1,6 @@
 #include "SupplierRules.h"
 
+#include "ItemKinds.h" // IsFirearmIcon
 #include "TextNoCase.h"
 #include "WeaponRarity.h"
 

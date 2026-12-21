@@ -1,13 +1,13 @@
 #pragma once
 
-// Pure part of the target picks and target down lines (always written, Freelancer missions; mod/TargetWatch.h):
-// which actors the game marks as the mission's contract targets (the actor's contract-target bit, set on the
-// targets the ZVsTargetPicker picked from the pool, and on any later pick: "target picks (game):"), where each came
-// from in the target pool as the mod left it, and each picked target going down (dead or pacified), named however
-// far 47 is, with what the game's Kill or Pacify event says about the cause ("target down (game pick):").
-// When no actor is marked by kPoolFallbackAfter s of play, the game's picks are taken as unreadable: the pool as
-// the mod left it is logged instead ("target pool (mod):", candidates, not confirmed targets) and every one of its
-// actors is watched for going down ("target down (mod pool):").
+// Pure part of the target picks and target down lines (always written, Freelancer missions;
+// randomizer/mod/TargetWatch.h): which actors the game marks as the mission's contract targets (the actor's
+// contract-target bit, set on the targets the ZVsTargetPicker picked from the pool, and on any later pick: "target
+// picks (game):"), where each came from in the target pool as the mod left it, and each picked target going down (dead
+// or pacified), named however far 47 is, with what the game's Kill or Pacify event says about the cause ("target down
+// (game pick):"). When no actor is marked by kPoolFallbackAfter s of play, the game's picks are taken as unreadable:
+// the pool as the mod left it is logged instead ("target pool (mod):", candidates, not confirmed targets) and every one
+// of its actors is watched for going down ("target down (mod pool):").
 
 #include "Guid.h"
 #include "NpcDown.h"   // DownWatch, DownKind
@@ -41,7 +41,7 @@ enum class TargetSource {
 // The fallback is due: kPoolFallbackAfter s of play passed with no actor ever marked, and the mod read a pool.
 bool PoolFallbackDue(double playSeconds, size_t everMarked, bool poolRead);
 
-// --- The target pool as the mod left it (mod/TargetPoolSwap.h) ---
+// --- The target pool as the mod left it (randomizer/mod/TargetPoolSwap.h) ---
 
 // One actor of the pool.
 struct PoolOrigin {
@@ -146,7 +146,7 @@ private:
         std::optional<double> clearedAt; // the alive bit read clear, waiting for an event
     };
 
-    DownWatch m_Alive; // the alive bit's going down (core/NpcDown.h)
+    DownWatch m_Alive; // the alive bit's going down (randomizer/core/NpcDown.h)
     std::unordered_map<uint64_t, State> m_States;
 };
 

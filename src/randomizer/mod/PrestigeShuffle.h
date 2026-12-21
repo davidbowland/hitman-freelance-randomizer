@@ -2,7 +2,7 @@
 
 // Prestige card shuffle (prestige_shuffle, on by default): the three prestige
 // objectives the safehouse laptop offers come from the campaign seed and a
-// pick counter (fr::DrawPrestigeCards; ids and chain in core/PrestigeCards.h).
+// pick counter (fr::DrawPrestigeCards; ids and chain in randomizer/core/PrestigeCards.h).
 //
 // In the Freelancer safehouse the mod finds the three card pickers' selectors
 // and the m_Weight of each choice. Right before Picker1 .Pick it draws three

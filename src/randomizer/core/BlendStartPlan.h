@@ -1,7 +1,7 @@
 #pragma once
 
 // The blend start feature's pure decision layer: whether a Freelancer mission load starts 47 blended in at one of
-// the map's blend spots (core/BlendStart.h, BlendSpots), and at which one.
+// the map's blend spots (randomizer/core/BlendStart.h, BlendSpots), and at which one.
 //
 // - N, the map's Freelancer start pool (BlendStartPools.inc, from docs/research/random-starts/existing-starts.md),
 //   and M, the eligible spots (EligibleBlendSpots: the scene's table spots found in the loaded bricks, minus the
@@ -78,7 +78,7 @@ struct VanillaStart {
 };
 
 // The loaded variant's option as the start fix and KnownSealedSpawns name it: an appended variant's option as it is, a
-// full variant's key with " (full version)" ("patientzero (full version)", as mod/Variants.cpp arms them).
+// full variant's key with " (full version)" ("patientzero (full version)", as randomizer/mod/Variants.cpp arms them).
 std::string VariantOptionName(std::string_view option, bool full);
 
 // A map's vanilla starts, in table order; empty: no rows (unknown maps are gated off). option: the loaded variant
@@ -104,7 +104,7 @@ std::span<const VariantDeletedStart> VariantDeletedStarts();
 
 // Why a vanilla start is not open under the loaded variant.
 enum class VanillaDropWhy : uint8_t {
-    Sealed,   // FindSealedSpawn flags its spawn under the option (core/HeroStart.h)
+    Sealed,   // FindSealedSpawn flags its spawn under the option (randomizer/core/HeroStart.h)
     Deleted,  // the option deletes its spawn (VariantDeletedStarts)
     NotFound, // its spawn is not in the loaded bricks (read at runtime)
 };

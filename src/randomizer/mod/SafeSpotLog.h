@@ -4,7 +4,7 @@
 // nothing in the game. In a Freelancer mission, the game picks one of the
 // map's safe spots (instances of the safe setpiece) and a map variant's set
 // dressing can bury it, so this logs, as "safe spots:" lines, one summary
-// per check (how many spots, which looks picked and where; core/SafeSpots.h
+// per check (how many spots, which looks picked and where; randomizer/core/SafeSpots.h
 // says by which values):
 // - at eLoading_SceneStarted, how many spots the walk found and the summary;
 // - at eLoading_ScenePlaying, the summary again;

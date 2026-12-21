@@ -4,7 +4,7 @@
 
 #include "MercesPayouts.h"
 
-#include "BlueprintRead.h"
+#include "TemplateBlueprint.h"
 #include "BrickMemory.h"
 #include "ClientReqs.h" // PayoutObjectiveName
 #include "ActorReads.h" // SafeOwning

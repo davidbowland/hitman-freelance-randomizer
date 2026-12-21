@@ -11,8 +11,9 @@ has one verdict per (option, spot): when mild and hot disagree the run fails and
 
 Every audited (option, spot) gets a row, kept or not, with why. An option with no rows gets no blend start. No rows
 are written for:
-  - full scene swaps (core/FullVariant.*, a FullVariant that does not append: Landslide, The Author, The Icon,
-    Marrakesh at night, The Bad Boy, Patient Zero, The Entertainer, The Mutiny): their scene is not Freelancer's;
+  - full scene swaps (randomizer/core/FullVariant.*, a FullVariant that does not append: Landslide, The Author,
+    The Icon, Marrakesh at night, The Bad Boy, Patient Zero, The Entertainer, The Mutiny): their scene is not
+    Freelancer's;
   - EXCLUDED (The Reflection: the user's decision, 2026-12-02);
   - options not audited (their map's partition not confirmed, or a scene not read) and with no rows from the previous
     table: the header names each, with why.

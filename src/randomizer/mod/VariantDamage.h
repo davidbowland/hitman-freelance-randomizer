@@ -1,6 +1,6 @@
 #pragma once
 
-// A map variant's own timed damage switched off (core/VariantDamage.h): the
+// A map variant's own timed damage switched off (randomizer/core/VariantDamage.h): the
 // option's bricks are walked by the Diana briefing search (Variants.cpp
 // FindBriefings, once the scene's entities exist), and each
 // ZHitmanDamageOverTime among them gets m_fDamage set to 0 and m_fInterval

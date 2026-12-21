@@ -6,7 +6,7 @@
 
 #include "../core/Merces.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
 #include "Scene.h"          // fr::ToLower
-#include "BlueprintRead.h"
+#include "TemplateBlueprint.h"
 #include "EngineText.h"
 #include "EntityReads.h"
 #include "EntityWalk.h"

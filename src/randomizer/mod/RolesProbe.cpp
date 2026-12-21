@@ -8,7 +8,7 @@
 #include "EntityReads.h" // ReadPosition, ReadHeroEntity
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "Merces.h" // fr::JsonEventName
+#include "JsonScan.h" // fr::JsonEventName
 #include "ModLog.h"
 #include "Scene.h"
 #include "SceneKinds.h"

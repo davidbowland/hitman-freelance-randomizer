@@ -241,7 +241,7 @@ struct TargetPoolPlan {
 // the trim. In TargetSourceBricks, a guard (kGuardActorKind) is eligible when
 // anyGuard is set, and any actor (guard or civilian) when its repository id
 // is in walkers (the scene's good walkers and other walkers of its mover table,
-// fr::TargetPoolWalkers in core/MoverTable.h; a MoverTier::Stopper row is
+// fr::TargetPoolWalkers in randomizer/core/MoverTable.h; a MoverTier::Stopper row is
 // not one); walkers null (no table) leaves guards only (none without
 // anyGuard). An actor there that passes every other rule but is not
 // eligible is rejected by what it is: a guard (anyGuard off) as

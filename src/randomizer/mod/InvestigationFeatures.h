@@ -1,14 +1,14 @@
 #pragma once
 
 // Two features built on AI investigations, Freelancer missions only (the pure
-// parts and the plan are in core/Investigations.h):
+// parts and the plan are in randomizer/core/Investigations.h):
 //
 // footsteps_investigate (on by default; its lines are written while it is on): an
 // Investigate_Curious join with InvestigationType 2 (a guard heard 47's
 // footsteps) that passes the cooldowns is rolled once against
 // footsteps_investigate_chance (fr::DecideFootstepInvestigate, drawn at the
-// time, not from the seed, so a replay of the same hearings rolls anew; a miss starts that guard's cooldown, so his next
-// footsteps are not rolled again within it). A hit marks the gate and opens a
+// time, not from the seed, so a replay of the same hearings rolls anew; a miss starts that guard's cooldown, so his
+// next footsteps are not rolled again within it). A hit marks the gate and opens a
 // fr::FootstepCase for the hearer (he must be followed: his behavior is read
 // by the follow sampler every kInvestigatorSampleEvery s), 47's position at
 // the hearing kept as the spot. At once the game's investigate-curious
@@ -43,8 +43,8 @@
 // When it is due, the living NPCs are read (those taken down this scene left
 // out) and fr::PlanBackupReach sets the sound range (the nearest guard not on
 // a post, plus a margin: posted are checkpoint sentries (m_bActiveSentry) and
-// guards seen in a BT_Sentry* behavior this scene); with no guard read, no backup is sent. Else the investigate-curious helper is spawned at
-// the spot (a footstep helper out is retired first; another backup's helper
+// guards seen in a BT_Sentry* behavior this scene); with no guard read, no backup is sent. Else the investigate-curious
+// helper is spawned at the spot (a footstep helper out is retired first; another backup's helper
 // is waited for) with its sound ranges written to that range, its sphere and
 // perceptible range to fr::kBackupPerceptibleRange (so a civilian walking by
 // is not drawn), and its two sound events' m_eType to sounds of a struggle

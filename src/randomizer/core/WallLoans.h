@@ -22,6 +22,7 @@
 
 #include "Guid.h"
 #include "Loadout.h"
+#include "LoadoutState.h"
 
 #include <cstdint>
 #include <optional>

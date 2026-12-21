@@ -1,6 +1,6 @@
 #pragma once
 
-// The variant exit fix (core/VariantExits.h): a map variant's own exits run
+// The variant exit fix (randomizer/core/VariantExits.h): a map variant's own exits run
 // Freelancer's exit flow, and Freelancer's exits whose sequence the variant
 // broke still end the level. Armed whenever a map variant loads (an appended
 // option; a full version's scene is only listed: its package handles exits).

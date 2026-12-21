@@ -13,9 +13,10 @@
 #include "GameIds.h"
 #include "Guard.h"
 #include "ItemKeys.h" // KeyItem, WriteKeyItem, item resources
+#include "ItemKinds.h"
+#include "JsonScan.h" // fr::JsonEventName, fr::JsonStringField
 #include "LogTopics.h"
 #include "LootMerces.h"
-#include "Merces.h" // fr::JsonEventName
 #include "ModLog.h"
 #include "EntityReads.h" // ReadPosition
 #include "Repository.h"

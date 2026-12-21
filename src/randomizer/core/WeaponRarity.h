@@ -15,7 +15,6 @@
 // whatever order the weapons are listed in.
 
 #include "Guid.h"
-#include "ItemKinds.h" // IsFirearmIcon
 
 #include <array>
 #include <cstddef>

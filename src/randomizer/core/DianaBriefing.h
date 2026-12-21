@@ -173,7 +173,7 @@ private:
 // Diana's other lines in a variant's bricks belong to its own contract (its
 // target identified, escaping, eliminated; its mission stories), never to
 // Freelancer's: each DianaSpeak's input pin kDianaLinePin is blocked. The
-// mission stories are switched off too (core/MissionStories.h). The story's
+// mission stories are switched off too (randomizer/core/MissionStories.h). The story's
 // other parts (the target's escape and its "target escaping" message) are not
 // decoded yet: the search logs the entities of these engine classes in the
 // variant's bricks, so a playtest names what to switch off next.

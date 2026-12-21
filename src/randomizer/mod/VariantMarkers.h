@@ -1,6 +1,6 @@
 #pragma once
 
-// A map variant's own map markers switched off (core/VariantMarkers.h): the
+// A map variant's own map markers switched off (randomizer/core/VariantMarkers.h): the
 // option's bricks are walked by the Diana briefing search (Variants.cpp
 // FindBriefings, once the scene's entities exist), each entity's interfaces
 // read here, and the objective and opportunity markers among them get every

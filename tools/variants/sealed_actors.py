@@ -18,9 +18,10 @@ under Freelancer's navmesh either (a seat, a parked actor below the map) says no
 or any of its acts is sealed off; it is never a target while the option is loaded (an entry of the pool is replaced or
 dropped, a candidate is rejected), whatever its brick.
 
-Full scene swaps (core/FullVariant.*) load their own scene and navmesh: their pools are built by build_bricks.py
-from actors chosen by hand and checked there; with --built, it lists their pool actors on their navmesh against
-Freelancer's (information only: nothing is written for them unless a pool actor is sealed, which fails the run).
+Full scene swaps (randomizer/core/FullVariant.*) load their own scene and navmesh: their pools are built by
+build_bricks.py from actors chosen by hand and checked there; with --built, it lists their pool actors on their
+navmesh against Freelancer's (information only: nothing is written for them unless a pool actor is sealed, which fails the
+run).
 
     python3 -I tools/variants/sealed_actors.py --cache build-variants/cache \\
         --names third_party/zhmtools/hash_list.txt --json build-variants/json --audit build-variants/audit \\

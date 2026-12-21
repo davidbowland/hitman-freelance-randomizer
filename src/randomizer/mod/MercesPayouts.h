@@ -1,6 +1,6 @@
 #pragma once
 
-// Merces payouts (payouts; pure part in core/PayoutScale.h and core/Merces.h),
+// Merces payouts (payouts; pure part in randomizer/core/PayoutScale.h and randomizer/core/Merces.h),
 // in Freelancer scenes (missions and the safehouse):
 // - The payout table: found once per load at eLoading_SceneStarted by one walk
 //   of the loaded bricks (the bricks that held it earlier this session first).
@@ -12,7 +12,7 @@
 //   scaled by its own seeded factor (fr::RollPayoutFactor, fr::RolledPayout,
 //   fr::PayoutJackpot). Without a known campaign seed nothing is written.
 //   Listed in the overlay's Payouts section. A campaign keeps the seed it was
-//   generated with (core/PayoutSeed.h), so the safehouse shows before the pick
+//   generated with (randomizer/core/PayoutSeed.h), so the safehouse shows before the pick
 //   what its missions pay: the safehouse's table is scaled again when a
 //   campaign is generated, or an earlier one continues, after its scene start.
 // - Prestige wall (safehouse): each card's display poll signal, and its copy,

@@ -1,6 +1,5 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
 #include "SettingsTable.h"
 #include "SickSpots.h"

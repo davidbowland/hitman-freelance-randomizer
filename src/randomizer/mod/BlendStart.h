@@ -1,8 +1,8 @@
 #pragma once
 
 // Blend starts (Starting locations: even_starting_locations, blend_starts,
-// blend_start_chance; the pure parts in core/BlendStart.h and
-// core/BlendStartPlan.h): a Freelancer mission may start 47 already blended
+// blend_start_chance; the pure parts in randomizer/core/BlendStart.h and
+// randomizer/core/BlendStartPlan.h): a Freelancer mission may start 47 already blended
 // in at a HIPS setpiece, in his suit, instead of at Freelancer's own start.
 //
 // At eLoading_SceneAllocated of each Freelancer mission (showdowns included;
@@ -136,6 +136,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class EventText;

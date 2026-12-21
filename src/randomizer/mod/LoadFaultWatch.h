@@ -2,7 +2,7 @@
 
 // The load fault watch: while a full map variant's load is in progress (from
 // the swap in LoadScene until the load reaches play), every fatal-kind
-// exception (core/LoadFault.h) any thread raises is written, with its module
+// exception (randomizer/core/LoadFault.h) any thread raises is written, with its module
 // and offset and the likely return addresses on that thread's stack, to
 // FreelancerRandomizer-loadfault.txt next to the log. The file is written
 // from the exception handler itself (no heap, no lock), so it survives a

@@ -1,6 +1,6 @@
 #pragma once
 
-// Supplier steering (supplier_steer; pure part in core/StockSteerMath.h).
+// Supplier steering (supplier_steer; pure part in randomizer/core/StockSteerMath.h).
 // Weights only: no choice list and no choice condition is ever written, so
 // the game's own rule (only guns you do not own and are entitled to) still
 // decides what can be offered.
@@ -18,7 +18,7 @@
 // - Gear (supplier_steer_gear): the options no selector draws, less the
 //   firearms and those without a weight math, are one pseudo-slot planned
 //   the same way; it is restored at fr::GearRestoreClock's moment.
-// - Force pick (supplier_force_pick; core/SupplierForcePick.h): after the gun
+// - Force pick (supplier_force_pick; randomizer/core/SupplierForcePick.h): after the gun
 //   selectors' burst of pick signals (fr::GunPickBurst), each gun selector
 //   that stayed silent, never picked this scene and has an eligible gun gets
 //   its Pick input signaled (outside the lock: its answer comes back through

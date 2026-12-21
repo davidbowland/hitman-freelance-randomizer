@@ -2,9 +2,9 @@
 
 #include "ClientReqs.h"
 #include "ConcealableMace.h"
-#include "JsonScan.h"
-#include "LootMerces.h" // JsonStringField
-#include "Merces.h"     // PrestigeObjectiveName
+#include "JsonScan.h"      // JsonStringField
+#include "LockpickGrant.h" // kLockpickMk3Id, kCollectorsLockpickId, IsLockpickId
+#include "Merces.h"        // PrestigeObjectiveName
 #include "Rng.h"
 #include "Scene.h"
 

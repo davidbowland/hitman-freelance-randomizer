@@ -1,6 +1,6 @@
 #pragma once
 
-// Random loadout (random_loadout; the plan in core/Loadout.h), with the
+// Random loadout (random_loadout; the plan in randomizer/core/Loadout.h), with the
 // always-on state it needs. The free items and the lockpick grant's
 // giving are FreeItems' (src/mod/FreeItems.h).
 //
@@ -37,7 +37,7 @@
 // - A pending RequestNewItem calls back into this object (a member delegate);
 //   unloading the mod in the seconds before it arrives is not supported.
 //
-// Hand-out guard (always on, every Freelancer scene; core/Entitlements.h): an id
+// Hand-out guard (always on, every Freelancer scene; randomizer/core/Entitlements.h): an id
 // in the saved InventoryItems of a pack the player is not entitled to stalls
 // the game's "Inventory items" hand-out (the item never reaches 47 and no id
 // after it is handed out). Once the list entity is found (scene allocated),
@@ -51,7 +51,7 @@
 // At a mission's exit every unentitled id 47 picked up or packed joins the
 // exit's RemoveRepositoryId rounds, so it is never saved.
 //
-// Hand-out route (always on, the safehouse; core/HandoutRoute.h): after the
+// Hand-out route (always on, the safehouse; randomizer/core/HandoutRoute.h): after the
 // safehouse was left by the menu, CPD_GameflowIndex is 10 until a destination
 // is picked, and the game's hand-out sends each saved item down a path that
 // never reaches 47. While it reads 10, the hand-out's "Poll gameflow index"
@@ -495,7 +495,8 @@ private:
     std::optional<fr::Guid> m_HandsItem;  // the delivered item last reported in 47's hands
     std::array<ZEntityType**, kFlowCount> m_FlowEntities {};
     // The "Briefcase" spawner's key for a bouquet, bag or briefcase model delivery. Its resource is requested in Plan
-    // (eLoading_SceneStarted or later), never inside the LoadScene detour; the key flips only in play (BriefcaseSwapCase).
+    // (eLoading_SceneStarted or later), never inside the LoadScene detour; the key flips only in play
+    // (BriefcaseSwapCase).
     DeliveryCaseSwap m_DeliveryCase;
     // random_loadout_briefcase_chance and the ids not in random_loadout_briefcase_exclude (ConfigureBriefcaseModels).
     double m_BriefcaseChance = 0;
@@ -511,7 +512,8 @@ private:
     CasePick m_CasePick;
     // The packed briefcase's container this mission (fr::FitCaseModel of the pick with the packed briefcase item, at
     // PackedCaseRequest; null: the ICA Briefcase). m_PackedCaseHold holds its resource for this mission only
-    // (released at the clear after the keys are restored); m_DeliveryCase holds the delivery's, which may be the same one.
+    // (released at the clear after the keys are restored); m_DeliveryCase holds the delivery's, which may be the same
+    // one.
     const fr::DeliveryCaseInfo* m_PackedCaseModel = nullptr;
     DeliveryCaseSwap m_PackedCaseHold;
     // The evergreen_setup "Briefcase Spawner" 4a76d9af57d452af: the game's own delivery of the player's packed

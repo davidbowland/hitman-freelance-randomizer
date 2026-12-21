@@ -86,9 +86,10 @@ void OnBlueprintBuilt(const void* p_Factory, const STemplateEntityBlueprint* p_B
             return;
         }
 
-        // A briefing's blueprint, one that unlocks or tracks a mission story (core/MissionStories.h), a Freelancer
-        // exit template (core/VariantExits.h; a vanilla exit template's is a briefing's by its pins), or one that
-        // queues a hint (a variant's commentary, with Sloth's vitality next to it: core/VariantComments.h).
+        // A briefing's blueprint, one that unlocks or tracks a mission story (randomizer/core/MissionStories.h), a
+        // Freelancer exit template (randomizer/core/VariantExits.h; a vanilla exit template's is a briefing's by its
+        // pins), or one that queues a hint (a variant's commentary, with Sloth's vitality next to it:
+        // randomizer/core/VariantComments.h).
         if (!fr::MayHoldBriefing(s_EventOut, s_TriggerIn) && !s_StoryIn && !s_ExitIn && !s_HintIn)
             return;
 

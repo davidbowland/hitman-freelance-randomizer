@@ -12,10 +12,10 @@
 //   5 s of play for the whole mission, and a per-actor mover/stationary
 //   summary at 180 s ("complete"), every 180 s after it and when the mission
 //   ends ("whole mission"); an actor stops counting once it goes down (its
-//   body may be carried). core/RolesProbe.h has the numbers.
+//   body may be carried). randomizer/core/RolesProbe.h has the numbers.
 // - NPC down: every activated or spawned actor's alive bit about once a
 //   second for the whole mission, and the Pacify events' repository ids: one
-//   "npc down:" line per actor going down (core/NpcDown.h). The generator
+//   "npc down:" line per actor going down (randomizer/core/NpcDown.h). The generator
 //   makes an actor taken down in a recording a good walker.
 // A full variant's swapped-in scene counts as a mild mission (SceneOf.h; the
 // walk finds the package's mission brick); its census is named by the scene

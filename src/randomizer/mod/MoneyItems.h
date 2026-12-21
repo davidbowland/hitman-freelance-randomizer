@@ -1,7 +1,7 @@
 #pragma once
 
 // Loot amounts (setting loot_amounts, on by default; fr::RollLootAmount in
-// core/LootAmounts.h). In Freelancer missions, the merces a safe, a supply
+// randomizer/core/LootAmounts.h). In Freelancer missions, the merces a safe, a supply
 // crate's merces option or a money mule gives comes from a money item
 // (prop_questitem_evergreen_moneyitem_{small,medium,large}_amount_runtime)
 // spawned at runtime; its ZRandEntity_int32 rolls the amount in

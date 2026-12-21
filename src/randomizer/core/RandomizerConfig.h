@@ -5,7 +5,6 @@
 #include "CrateItems.h"
 #include "Dials.h"
 #include "Footsteps.h"
-#include "FullVariant.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
 #include "Variants.h"
@@ -31,7 +30,7 @@ struct RandomizerConfig {
     bool guardWeapons = true;
     // Official map variant bricks in Freelancer missions, independent of Mode.
     bool variants = true;
-    // The full map variants (core/FullVariant.h): their packages are built
+    // The full map variants (randomizer/core/FullVariant.h): their packages are built
     // from the game's files at game start (full_map_variants). A pick always
     // loads the full version (the normal map when its checks fail). Off: the
     // mod removes its packages and never picks them; one its game files can't
@@ -100,10 +99,11 @@ struct RandomizerConfig {
     bool enforcersIncludeTargets = true;  // fr::kDefaultEnforcerIncludeTargets: possible targets take part
     bool enforcersIncludeLate = true;     // fr::kDefaultEnforcerIncludeLate: start-disabled actors take part
     bool enforcersIncludeSentries = true; // fr::kDefaultEnforcerIncludeSentries: sentries take part
-    // Blend starts (Starting locations; mod/BlendStart.h, core/BlendStartPlan.h): a mission may start 47 blended in
-    // at a hide in plain sight spot instead of at Freelancer's start. blend_starts is the master switch: off, none;
-    // on, the share is blendStartChance (blend_start_chance, a fraction), unless even_starting_locations is on too:
-    // then the spots count as extra starting locations, each start as likely, and the chance is ignored.
+    // Blend starts (Starting locations; randomizer/mod/BlendStart.h, randomizer/core/BlendStartPlan.h): a mission may
+    // start 47 blended in at a hide in plain sight spot instead of at Freelancer's start. blend_starts is the master
+    // switch: off, none; on, the share is blendStartChance (blend_start_chance, a fraction), unless
+    // even_starting_locations is on too: then the spots count as extra starting locations, each start as likely, and
+    // the chance is ignored.
     bool evenStartingLocations = true;
     bool blendStarts = true;
     double blendStartChance = 0.35;
@@ -160,17 +160,17 @@ struct RandomizerConfig {
     // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,
     // probeNpcItemLabelsAll, is in fr::Config.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
-    // mod/RolesProbe.h). Also the variant spot report (core/SpotProbe.h) and the crate spot lines
-    // (mod/CrateGuns.h).
+    // randomizer/mod/RolesProbe.h). Also the variant spot report (randomizer/core/SpotProbe.h) and the crate spot lines
+    // (randomizer/mod/CrateGuns.h).
     bool probeRoles = false;
-    // The effective-value check (probe_effective_values, "Verify the AI uses the mod's difficulty"; mod/EffectiveValues.h):
-    // it spawns the game's difficulty readers in each mission.
+    // The effective-value check (probe_effective_values, "Verify the AI uses the mod's difficulty";
+    // randomizer/mod/EffectiveValues.h): it spawns the game's difficulty readers in each mission.
     bool probeEffectiveValues = false;
-    // The blend start probe (probe_blend_start, "Start at each blend spot in turn"; mod/BlendStart.h): it moves a
-    // hero spawn onto a HIPS setpiece and tries to start 47 blended in there, in each Freelancer mission.
+    // The blend start probe (probe_blend_start, "Start at each blend spot in turn"; randomizer/mod/BlendStart.h): it
+    // moves a hero spawn onto a HIPS setpiece and tries to start 47 blended in there, in each Freelancer mission.
     bool probeBlendStart = false;
-    // The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; mod/BlendStart.h): it starts 47 at the loaded
-    // scene's next hero spawn in each Freelancer mission, ahead of the blend start probe.
+    // The spawn probe (probe_hero_spawn, "Start at each spawn in turn"; randomizer/mod/BlendStart.h): it starts 47 at
+    // the loaded scene's next hero spawn in each Freelancer mission, ahead of the blend start probe.
     bool probeHeroSpawn = false;
     // Prestige card shuffle: the laptop's three cards drawn from the campaign
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.

@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "LoadoutState.h"
 #include "WallLoans.h"
 
 #include <string>

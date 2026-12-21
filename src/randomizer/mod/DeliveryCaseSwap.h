@@ -1,6 +1,6 @@
 #pragma once
 
-// random_loadout_briefcase_chance in the game (picked in core/CaseModels.h):
+// random_loadout_briefcase_chance in the game (picked in randomizer/core/CaseModels.h):
 // a container's resource requested and held until the scene clears, and an
 // ItemSpawner's key (by default the evergreen_setup "Briefcase" spawner's)
 // pointed at it, then back at the ICA Briefcase.
@@ -22,8 +22,8 @@ public:
     // view).
     explicit DeliveryCaseSwap(std::string_view p_Spawner = "the \"Briefcase\" spawner") : m_Spawner(p_Spawner) {}
 
-    // Requests the container's resource (a briefcase model, the bouquet or the bag: core/CaseModels.h). A key still
-    // swapped to another container is restored first.
+    // Requests the container's resource (a briefcase model, the bouquet or the bag: randomizer/core/CaseModels.h). A
+    // key still swapped to another container is restored first.
     void Hold(const fr::DeliveryCaseInfo& p_Case);
 
     // Before the delivery's SetItem: the resource is loaded (else *p_Why says how far it got).

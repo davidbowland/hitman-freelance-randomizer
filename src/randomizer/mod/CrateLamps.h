@@ -1,6 +1,6 @@
 #pragma once
 
-// Night crate lamps (core/CrateLamps.h has the pure logic and the crate's
+// Night crate lamps (randomizer/core/CrateLamps.h has the pure logic and the crate's
 // lights): on a night load (a night map variant, fr::JudgeNightLoad), every
 // Freelancer supply crate's lamp is dimmed so opening a crate no longer
 // blinds. At eLoading_ScenePlaying of a Freelancer mission, one pass over

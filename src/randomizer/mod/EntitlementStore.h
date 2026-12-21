@@ -1,7 +1,7 @@
 #pragma once
 
-// The entitlement book of this player (fr::EntitlementBook, core/Entitlements.h), shared by the features that
-// learn it (StockSteer at its steer, CrateGuns at each crate open: the option helpers' entitled flags) and those
+// The entitlement book of this player (fr::EntitlementBook, randomizer/core/Entitlements.h), shared by the features
+// that learn it (StockSteer at its steer, CrateGuns at each crate open: the option helpers' entitled flags) and those
 // that use it (CrateGuns: no crate offers an item the player is not entitled to; RandomLoadout: an unentitled id
 // is kept out of "Inventory items"). Kept in mods/freelancerrandomizer-entitlements.txt, so a safehouse load (whose
 // hand-out runs before any flag is set) knows it. Also pro.repo's pack string of each item

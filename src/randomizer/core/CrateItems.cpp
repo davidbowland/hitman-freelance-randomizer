@@ -1,5 +1,6 @@
 #include "CrateItems.h"
 
+#include "ItemKinds.h"
 #include "Rng.h"
 #include "WeaponRarity.h"
 

@@ -723,7 +723,7 @@ def main():
 // %(total)d bytes of resources: %(copied)d copied from %(sources)d sources, %(literal)d literal.
 // kLiterals adds %(pads)d pad bytes no op reads, between stored literal runs no output joins.
 
-// One full map variant the package carries (fr::FullVariant, core/FullVariant.h, by name).
+// One full map variant the package carries (fr::FullVariant, randomizer/core/FullVariant.h, by name).
 struct Variant {
     const char* name;  // "landslide", "author"
     const char* scene; // the scene the swap loads

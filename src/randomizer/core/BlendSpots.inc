@@ -1,8 +1,8 @@
 // Generated from docs/research/random-starts/blend/inventory_mild.tsv (the rows graded "clean" or "trespass-ok"):
-// the blend start spots (core/BlendStart.h). Map, scene key (scene_<key>_mild|hot_*.entity), the
+// the blend start spots (randomizer/core/BlendStart.h). Map, scene key (scene_<key>_mild|hot_*.entity), the
 // setpiece's brick (for the log), its entity id in that brick, its name, its grade and the research's hero point.
 // The showdown (hot) scenes hold the same setpieces under the same ids (tables_hot.md).
-// Removed by hand: 14 spots a game start or a story drives (core/BlendStart.h, BlendSpots).
+// Removed by hand: 14 spots a game start or a story drives (randomizer/core/BlendStart.h, BlendSpots).
 // Added by hand at the end: Haven's rows graded "npc" (an NPC within 3 m, >= 0.7 m) with verdict VALID (no
 // requirement), first as NpcProbeOnly (the probe cycles through them, the feature never offers them); the in-game
 // sweep of 2026-12-02 moved three to Clean (Meditate_Ground, the Sit_Normal at -65,97, LIP_Roleplay_Sit_Normal_01)

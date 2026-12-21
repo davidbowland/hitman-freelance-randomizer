@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure part of blend starts (mod/BlendStart.h; the decision in
+// Pure part of blend starts (randomizer/mod/BlendStart.h; the decision in
 // BlendStartPlan.h) and of the blend start probe (probe_blend_start,
 // "Start at each blend spot in turn"): 47 starts a Freelancer mission already
 // blended in at a HIPS setpiece, in his suit.

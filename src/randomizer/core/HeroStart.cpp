@@ -64,8 +64,8 @@ std::span<const SealedSpawn> KnownSealedSpawns() {
         {"illusions_of_grandeur", 0x033d8b8196931cdfull, "HeroSpawn_Kashmirian",
          "Illusions of Grandeur makes the chawl a trespassing area, with Kunal 0.5 m from the spawn "
          "(scenario_kingcobra)"},
-        // A full variant arms the start fix with "<FullVariant::key> (full version)" (mod/Variants.cpp), not with its
-        // option's name ("patient_zero").
+        // A full variant arms the start fix with "<FullVariant::key> (full version)" (randomizer/mod/Variants.cpp), not
+        // with its option's name ("patient_zero").
         {"patientzero (full version)", 0x4cdba5a4bcb9ffc1ull, "HeroSpawn_Ninja",
          "Patient Zero has two guards (Yasuaki Inagaki, Oliver Drablos) and a handyman stop about 1 m from the spawn, "
          "on a cliff top in a trespassing area (Zone_Outside_Cliffs)"},

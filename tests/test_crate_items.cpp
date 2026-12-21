@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "CrateItems.h"
+#include "ItemKinds.h"
 
 #include <algorithm>
 #include <array>

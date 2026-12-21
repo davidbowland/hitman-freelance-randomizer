@@ -3,12 +3,11 @@
 
 #include "TargetPoolSwap.h"
 
-#include "../core/GuardWeapons.h" // fr::ActorTypeName
-#include "../core/FullVariant.h"  // fr::FullVariant
-#include "../core/MoverTable.h"   // the scene's movers
-#include "SceneKinds.h"           // mild scenes, mission brick, known helper ids, role names
-#include "SettingsTable.h"        // fr::PercentText
-#include "../core/Variants.h"     // fr::TargetPoolExclusions, fr::MoverTableVariants
+#include "ActorTypes.h"          // fr::ActorTypeName
+#include "../core/FullVariant.h" // fr::FullVariant
+#include "../core/MoverTable.h"  // the scene's movers
+#include "SceneKinds.h"          // mild scenes, mission brick, known helper ids, role names
+#include "../core/Variants.h"    // fr::TargetPoolExclusions, fr::MoverTableVariants
 #include "ActorReads.h"
 #include "Collections.h" // fr::ArrayElements
 #include "EngineText.h"

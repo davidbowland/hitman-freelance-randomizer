@@ -505,8 +505,8 @@ const VariantBrick kMissionGrogBrick {"mission_grog", "assembly:/_pro/scenes/mis
 
 // Never targets: an option's own story targets (an elusive target, a Sarajevo
 // Six target, a bonus mission's or special assignment's targets) stay in the
-// scene, but Freelancer's target pool never uses them (the showdown censuses put The Appraiser herself, Miranda Jamison, and The
-// Stowaway's Jimmy Chen in the mover rows). The game does not mark them: it
+// scene, but Freelancer's target pool never uses them (the showdown censuses put The Appraiser herself, Miranda
+// Jamison, and The Stowaway's Jimmy Chen in the mover rows). The game does not mark them: it
 // never loads their contract, and every census reads their contract-target
 // bits false. So each option lists its official contract's targets: the
 // repository ids of the contract's kill objectives (a Kill event's
@@ -517,7 +517,7 @@ const VariantBrick kMissionGrogBrick {"mission_grog", "assembly:/_pro/scenes/mis
 // Dead by Punch", elusive_skittlebomb's "DianaSpeak ID Jimmy Chen",
 // elusive_goldendoublet's "Is Jamison Alive"); "the target" where no log has
 // seen it yet. Options without such a list: lighting only, the full versions
-// (their never-targets are in core/FullVariant.h) and the escalations
+// (their never-targets are in randomizer/core/FullVariant.h) and the escalations
 // (their targets change by level).
 // The Source in full: the bricks scene_zika lists beyond Freelancer Bangkok
 // (mission_tiger is already there), in its order. mission_zika brings the
@@ -530,7 +530,7 @@ const VariantOption kTheSource {"the_source",
                                 true,
                                 {"010e451b-99de-4a73-a6df-520158636654",   // Oybek Nabazov
                                  "893ecd0c-9a13-42a6-b3f5-72c6059d4b16"}}; // Sister Yulduz
-// The options with a full version (core/FullVariant.h: Patient Zero, The
+// The options with a full version (randomizer/core/FullVariant.h: Patient Zero, The
 // Author, Landslide, The Icon, The Bad Boy, Marrakesh's night, The
 // Entertainer, The Mutiny) are offered on their mild map only, and a pick always loads
 // the full version (the normal map when its checks fail): their bricks are
@@ -593,7 +593,7 @@ const VariantOption kLightingCopperhead {
 // The Bad Boy (Bartholomew Argus on The Icon's set, an elusive target
 // mission): its scene is The Icon's (the same bricks); the full version is
 // the full Icon with his own brick (mission_caipirinha) appended
-// (core/FullVariant.h). Added last on Sapienza, so the other options roll
+// (randomizer/core/FullVariant.h). Added last on Sapienza, so the other options roll
 // as before.
 const VariantOption kTheBadBoy {"the_bad_boy", {&kTodSummerNightClearBrick, &kLightingCopperheadBrick}, 10, false};
 // Holiday Hoarders is _scene_paris (all inside Freelancer Paris) plus this one
@@ -770,11 +770,11 @@ const VariantOption kTheExtractor {
     "the_extractor", {&kMissionGinfizzBrick}, 10, true, {"756f6462-9c1f-460e-bbf4-331f2916508a"}}; // the target
 // Removed: Marrakesh at night alone (marrakesh_night, the night level without
 // The Entertainer). Its full version, the full Marrakesh night, stays as the
-// full Entertainer's base (core/FullVariant.h).
+// full Entertainer's base (randomizer/core/FullVariant.h).
 // The Entertainer (an elusive target mission on the night level, _scene_python,
 // A House Built on Sand's base, which loads Marrakesh's own night time of
 // day): the full version is the full Marrakesh night with his own brick
-// (mission_marrakesh_maitai) appended (core/FullVariant.h). Added last on
+// (mission_marrakesh_maitai) appended (randomizer/core/FullVariant.h). Added last on
 // Marrakesh, so the other options roll as before. The Brothers, the other elusive target mission
 // on the night level, cannot be added: chunk25patch1 deletes its brick
 // (mission_marrakesh_negroni) and its outfits from the game.

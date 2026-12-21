@@ -3,7 +3,7 @@
 
 #include "EnforcerShuffle.h"
 
-#include "../core/GuardWeapons.h"   // fr::ActorTypeName
+#include "ActorTypes.h"             // fr::ActorTypeName
 #include "SceneKinds.h"             // mild scenes, mission brick, role names
 #include "../core/VariantCleanup.h" // fr::VariantRemovedRepos
 #include "ActorReads.h"

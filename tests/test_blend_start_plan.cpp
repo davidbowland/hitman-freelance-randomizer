@@ -2,6 +2,7 @@
 
 #include "BlendStart.h"
 #include "BlendStartPlan.h"
+#include "FullVariant.h"
 #include "Guid.h"
 #include "Rng.h"
 #include "Seed.h"

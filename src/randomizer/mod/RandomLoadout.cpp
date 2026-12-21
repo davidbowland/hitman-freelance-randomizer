@@ -194,7 +194,7 @@ constexpr std::array<FlowEntity, 10> kFlowEntities {{
     // The pocket items' path: SetItem -> OnItemChanged -> PickupIntoPocket.
     {0xe15f202bdc5860fd, "HeroItemAction"},
     // The game's own "47 holds a briefcase" condition (OnTrue -> Once -> Evergreen_Gear_SuitcasePickup); the blend
-    // start asks it before it blends 47 in (core/BlendStart.h, JudgeHeroBriefcase).
+    // start asks it before it blends 47 in (randomizer/core/BlendStart.h, JudgeHeroBriefcase).
     {0xa1361b9db769df3d, "Hero Holding Suitcase"},
 }};
 
@@ -629,7 +629,7 @@ std::optional<uint64_t> ReadQword(uint64_t p_Address) {
 //
 // ZHitman5 keeps its EHeroGameState bits as a uint64 at +0xE28 and its current
 // movement at +0xAA0 (EBaseMovementType at +0x28 of it); see fr::JudgeBlendHold
-// in core/Loadout.h for how that was found. Both offsets are trusted only if
+// in randomizer/core/Loadout.h for how that was found. Both offsets are trusted only if
 // the two code sites that use them are found once each in the exe, with these
 // offsets in them: ZHeroStateConditionEntity's update (mov rdx, [rcx+0x20]
 // (its 47) ... test [rdx+0xE28], rax with rax = 1 << m_eState) and the start
@@ -1174,8 +1174,9 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_Planned.why = s_Pick.why;
 
         if (s_Item.briefcase) {
-            // This mission's pick, fitted to this item (a bouquet or bag holds only an item that fits one). The plan has
-            // at most one briefcase item, so m_DeliveryCase holds at most one container (maybe the packed briefcase's too).
+            // This mission's pick, fitted to this item (a bouquet or bag holds only an item that fits one). The plan
+            // has at most one briefcase item, so m_DeliveryCase holds at most one container (maybe the packed
+            // briefcase's too).
             const fr::CaseModelChoice s_Case = fr::FitCaseModel(m_CasePick.choice, m_CasePick.enabled, &s_Item,
                                                                 m_CasePick.seed, m_Scene, m_CasePick.step);
             s_Planned.deliveryCase = s_Case.model;
@@ -1721,7 +1722,7 @@ void RandomLoadout::ExitRemoveTick(double p_Seconds) {
 // --- the hand-out guard (see RandomLoadout.h) ------------------------------------------------------------------
 
 // The safehouse: "Inventory items", and the hand-out route's "Poll gameflow index" and CPD_GameflowIndex
-// (core/HandoutRoute.h). The mission finds the list with the briefcase path (FindEntities).
+// (randomizer/core/HandoutRoute.h). The mission finds the list with the briefcase path (FindEntities).
 void RandomLoadout::HandoutFindList(ZEntitySceneContext* p_Context, const char* p_Stage) {
     const std::array<uint64_t, 3> s_Ids {kInventoryItemsId, fr::kGameflowPollId, fr::kGameflowIndexId};
     std::vector<ZEntityType**> s_Found;
@@ -4502,14 +4503,14 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
 
 // --- random_loadout_briefcase_chance ----------------------------------------------------------
 //
-// One pick per Freelancer mission (core/CaseModels.h: a briefcase model, the bouquet or the bag), drawn at the scene
-// load after the departure freeze. At eLoading_SceneStarted it is fitted to each briefcase's item (fr::FitCaseModel:
-// a bouquet or bag holds only an item that fits one, else a checked briefcase model): the packed briefcase's in
-// PackedCaseRequest (m_PackedCaseHold), the mod's own delivery's in Plan (m_DeliveryCase). Only those containers' resources
-// are requested, held for that mission and released at the scene clear after the keys are restored. The packed one is
-// swapped into the game's own "Briefcase Spawner" key from eLoading_SceneActivated until 60 s of play; the delivery's
-// into the "Briefcase" spawner's key (BriefcaseSwapCase). Holding all 25 models for the session crashed a partial-unload
-// restart.
+// One pick per Freelancer mission (randomizer/core/CaseModels.h: a briefcase model, the bouquet or the bag), drawn at
+// the scene load after the departure freeze. At eLoading_SceneStarted it is fitted to each briefcase's item
+// (fr::FitCaseModel: a bouquet or bag holds only an item that fits one, else a checked briefcase model): the packed
+// briefcase's in PackedCaseRequest (m_PackedCaseHold), the mod's own delivery's in Plan (m_DeliveryCase). Only those
+// containers' resources are requested, held for that mission and released at the scene clear after the keys are
+// restored. The packed one is swapped into the game's own "Briefcase Spawner" key from eLoading_SceneActivated until 60
+// s of play; the delivery's into the "Briefcase" spawner's key (BriefcaseSwapCase). Holding all 25 models for the
+// session crashed a partial-unload restart.
 //
 // No request ever comes from the scene load: that runs inside the LoadScene detour (or at a restart's
 // eLoading_AssetsLoaded), and on a partial-unload restart a request there for a resource the clear had just released
@@ -4578,8 +4579,8 @@ std::optional<fr::LoadoutItem> RandomLoadout::PackedBriefcaseItem() const {
 
 // Once per scene, from LoadingStage at eLoading_SceneStarted (or later): this mission's pick fitted to the packed
 // briefcase item (fr::FitCaseModel; with no such item known, a bouquet or bag gives way to a briefcase model), and that
-// container's resource requested. Never from the scene load (see this section's header). The hold is m_PackedCaseHold's,
-// dropped at the scene clear after the keys are restored.
+// container's resource requested. Never from the scene load (see this section's header). The hold is
+// m_PackedCaseHold's, dropped at the scene clear after the keys are restored.
 void RandomLoadout::PackedCaseRequest(const char* p_When) {
     m_CaseRequestPending = false;
 

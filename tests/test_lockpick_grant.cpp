@@ -3,8 +3,6 @@
 #include "Guid.h"
 #include "LockpickGrant.h"
 
-#include <string_view>
-
 // The lockpick grant's shared parts (both editions): the nails, the lockpick-like names and the save guard.
 
 TEST_CASE("lockpick-like names: lockpicks and rusty nails, not ice picks") {

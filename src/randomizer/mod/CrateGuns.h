@@ -1,8 +1,8 @@
 #pragma once
 
 // Supply crates in Freelancer missions: crate items (crate_items; pure part in
-// core/CrateItems.h) and, with crate_items off, crate guns (crate_guns; pure
-// part in core/CrateGunMath.h).
+// randomizer/core/CrateItems.h) and, with crate_items off, crate guns (crate_guns; pure
+// part in randomizer/core/CrateGunMath.h).
 // - At scene playing one walk of the loaded bricks finds the shared stash
 //   items instance: its crate seed, branch choices and crate options; with
 //   crate_items also its slot selectors, the mission's other option helpers
@@ -52,7 +52,8 @@ struct RepoLoadoutEntry;
 
 class CrateGuns {
 public:
-    // The CPD's owned items (never offered by crate_items; fr::CrateGunOwned's "listed"), or empty when no list was seen.
+    // The CPD's owned items (never offered by crate_items; fr::CrateGunOwned's "listed"), or empty when no list was
+    // seen.
     using OwnedItems = std::function<std::optional<std::vector<fr::Guid>>()>;
 
     explicit CrateGuns(ProRepository& p_Repo) : m_Repo(p_Repo) {}
@@ -311,10 +312,10 @@ private:
     std::optional<fr::Guid> OptionItemNow(size_t p_Option) const;
     // crate_items: the plan for crate number p_Crate (its items' resources requested).
     Prepared PlanItems(uint32_t p_Crate, const char* p_When);
-    // Each candidate's entitlement (fr::JudgeEntitled, core/Entitlements.h): the base game's items always; a pack's
-    // item by its option helpers' entitled flags when p_ReadFlags (read now; each reading taught to the book), else
-    // by the book. Not entitled, or not known to be: never offered (CrateCandidate::entitled). The ones left out are
-    // logged when they change.
+    // Each candidate's entitlement (fr::JudgeEntitled, randomizer/core/Entitlements.h): the base game's items always; a
+    // pack's item by its option helpers' entitled flags when p_ReadFlags (read now; each reading taught to the book),
+    // else by the book. Not entitled, or not known to be: never offered (CrateCandidate::entitled). The ones left out
+    // are logged when they change.
     void RefreshEntitlement(bool p_ReadFlags, const char* p_When);
     // A crate's plan into the options (p_Crate empty: crate #1's keys at scene playing, no flags).
     void ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate, const char* p_When);

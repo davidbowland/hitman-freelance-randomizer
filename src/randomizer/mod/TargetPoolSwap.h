@@ -7,7 +7,7 @@
 // replaces one seeded share of the target pool (drawn per mission load from
 // the scene seed, between target_pool_swap_min and _max) with other
 // always-present scene actors, drawn at random from these: the walkers (the
-// actors the scene's mover table, core/MoverTable.h, lists as good walkers or
+// actors the scene's mover table, randomizer/core/MoverTable.h, lists as good walkers or
 // other walkers: fr::TargetPoolWalkers; a MoverTier::Stopper row counts as
 // standing still), guards or civilians, and (target_pool_any_guard) guards who
 // are not walkers; any slot may take any of them. About 1 swap in 10
@@ -32,7 +32,7 @@
 // (kept entries from the tail fill their slots), only when m_aVolumes is
 // empty and every header holds the list as read (otherwise they stay, logged
 // as an error). Anything unreadable, unexpected or faulting leaves the pool
-// untouched. The selection is fr::PlanTargetSwaps (core/TargetPool.h).
+// untouched. The selection is fr::PlanTargetSwaps (randomizer/core/TargetPool.h).
 // The full Landslide, the full Author and the full Icon count as mild
 // Sapienza (SceneOf.h), with the package's mission brick; the full Landslide
 // and the full Icon with their own scene's mover table (keyed by the scene

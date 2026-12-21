@@ -4,7 +4,7 @@
 // entrance asks for, which leaves 47 at the scene's placeholder in the sky.
 // Armed whenever a map variant loads; at eLoading_SceneAllocated, when no
 // loaded spawn answers the entrance, another spawn on the map is re-pointed to
-// it (rules in core/HeroStart.h). 47 is never moved; afterwards where he
+// it (rules in randomizer/core/HeroStart.h). 47 is never moved; afterwards where he
 // started is judged from his position, his first position in play and the
 // game's HeroSpawn_Location (fr::JudgeStart; "start check:" lines).
 
