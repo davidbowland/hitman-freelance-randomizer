@@ -7,8 +7,8 @@
 
 namespace fr {
 
-// The settings shared code reads, in both editions: the mod switch, the updater, the quality-of-life features and
-// the log switches. The randomizer's own settings are in fr::RandomizerConfig (RandomizerConfig.h).
+// The settings shared code reads: the mod switch, the updater, the quality-of-life features (Randomizer and
+// Essentials), where the small editions run, and the log switches. The randomizer's own settings are in fr::RandomizerConfig (RandomizerConfig.h).
 struct Config {
     bool enabled = true;
     // The updater (check_for_updates, update_channel, auto_update). The plugin
@@ -17,6 +17,11 @@ struct Config {
     bool checkForUpdates = true;
     bool autoUpdate = false;
     UpdateChannel updateChannel = UpdateChannel::Stable;
+    // where_campaign, where_escalations, where_freelancer (Places.h): the mission types Backup Investigations and Loud
+    // Footsteps run in. The other editions have no such settings.
+    bool whereCampaign = true;
+    bool whereEscalations = false;
+    bool whereFreelancer = true;
     // waive_death_penalty (DeathCharge.h): a non-target's death the game says 47 did not cause takes no Merces.
     bool waiveDeathPenalty = true;
     // log_safe_spots, log only: where each safe can

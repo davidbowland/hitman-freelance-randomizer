@@ -41,4 +41,20 @@ bool IsMainMenuScene(std::string_view sceneResource) {
     return ToLower(sceneResource).ends_with("/frontend/mainmenu.entity");
 }
 
+MissionKind MissionKindOf(std::string_view type, std::string_view sceneResource) {
+    if (IsMainMenuScene(sceneResource))
+        return MissionKind::None;
+
+    if (IsFreelancerMission(type, sceneResource))
+        return MissionKind::Freelancer;
+
+    if (type == "mission")
+        return MissionKind::Campaign;
+
+    if (type == "escalation")
+        return MissionKind::Escalation;
+
+    return MissionKind::None;
+}
+
 } // namespace fr
