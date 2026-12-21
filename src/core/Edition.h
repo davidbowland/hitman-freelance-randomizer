@@ -1,11 +1,12 @@
 #pragma once
 
-// The mod's editions (Freelancer Randomizer and Freelancer Essentials) and the feature groups each holds. Every
-// per-edition decision (which settings rows a DLL shows, its names and files) reads this registry; the two edition
-// lists in Edition.cpp are the only place that says which edition has which feature.
+// The mod's editions (Freelancer Randomizer, Freelancer Essentials, Backup Investigations and Loud Footsteps) and the
+// feature groups each holds. Every per-edition decision (which settings rows a DLL shows, its names and files) reads
+// this registry; the edition lists in Edition.cpp are the only place that says which edition has which feature.
 
 #include "SettingsTable.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -14,18 +15,26 @@
 
 namespace fr {
 
-enum class Edition : uint8_t { Randomizer, Essentials };
+// Backup and Footsteps are the small editions (IsSmallEdition): one Randomizer feature each, outside Freelancer too.
+enum class Edition : uint8_t { Randomizer, Essentials, Backup, Footsteps };
+constexpr size_t kEditionCount = 4;
 
 enum class FeatureKind : uint8_t {
-    Core,          // the mod itself: Mod enabled, the updater, the QOL features' log switches (QolLogs)
-    QualityOfLife, // in every edition
+    Core,          // the mod itself: Mod enabled, the updater, the log switches more than one edition has
+    Place,         // where a small edition runs: both small editions, never the Randomizer or Essentials
+    QualityOfLife, // Randomizer and Essentials
+    Guards,        // Randomizer and one small edition
     Randomizer,    // Randomizer only
 };
 
 enum class FeatureGroup : uint8_t {
     // Core kind
-    Core,    // enabled, check_for_updates, update_channel, auto_update
-    QolLogs, // the log switches the QOL features write to (below)
+    Core,        // enabled, check_for_updates, update_channel, auto_update; every edition
+    QolLogs,     // the log switches only the QOL features and the Randomizer write to; Randomizer and Essentials
+    MissionLogs, // log_missions; every edition
+    AiLogs,      // log_ai_difficulty; every edition but Backup
+    // Place kind
+    Places, // where_campaign, where_escalations, where_freelancer
     // Quality of life
     PickupNotice,       // pickup_notice
     NpcItemLabels,      // npc_item_labels, npc_item_labels_range, npc_item_labels_keys, probe_npc_item_labels_all
@@ -41,7 +50,10 @@ enum class FeatureGroup : uint8_t {
     SickSpots,          // sick_spot_kills, sick_spot_kill_boost
     ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
     LockpickGrant,      // lockpick_grant, lockpick_nails
-    // Randomizer kind: every row no Core or QOL group lists, by its SettingGroup (FeatureOfSetting).
+    // Guards kind
+    Footsteps, // the gait switches and ranges, footsteps_investigate, footsteps_investigate_chance
+    Backup,    // backup_guard_chance, backup_guard_delay_min, backup_guard_delay_max, backup_guard_notice
+    // Randomizer kind: every row no other group lists, by its SettingGroup (FeatureOfSetting).
     Loadout,
     Briefcases,
     Supplier,
@@ -55,15 +67,15 @@ enum class FeatureGroup : uint8_t {
     Enforcers,
     Dials,
     Senses,
-    Footsteps,
-    Backup,
+    FootstepVariation, // footsteps, footsteps_sigma, footsteps_lean, footsteps_min, footsteps_max
+    BackupSwitch,      // backup_guard
     ClientReqs,
     Prestige,
     Money,
     Loot,
-    RandomizerLogs,   // SettingGroup::Logs rows QolLogs doesn't list
+    RandomizerLogs,   // SettingGroup::Logs rows no Core group lists
     RandomizerProbes, // SettingGroup::Testing rows NpcItemLabels doesn't list
-    RandomizerOther,  // a General, Free items, Showdowns or Safehouse row no Core or QOL group lists (none today)
+    RandomizerOther,  // a General, Free items, Showdowns or Safehouse row no other group lists (none today)
     Count,
 };
 
@@ -71,7 +83,8 @@ struct FeatureGroupInfo {
     FeatureGroup group;
     std::string_view name; // "Pickup notice", for logs and test messages
     FeatureKind kind;
-    std::span<const std::string_view> keys; // the [settings] keys it owns (Core, QolLogs and QOL groups only)
+    std::span<const std::string_view> keys; // the [settings] keys it owns (empty: a Randomizer group's come from
+                                            // its SettingGroup, FeatureOfSetting)
     SettingGroup essentialsGroup;           // QOL groups: the group Essentials shows them in
 };
 
@@ -87,14 +100,22 @@ std::span<const FeatureGroupInfo> FeatureGroups();
 const FeatureGroupInfo& FeatureGroupOf(FeatureGroup group);
 const EditionInfo& EditionOf(Edition edition);
 bool EditionHas(Edition edition, FeatureGroup group);
-// The feature group owning a [settings] key: the Core, QolLogs or QOL group listing it, else the Randomizer group
-// of its SettingGroup (the map above).
+// Runs the quality-of-life features: Randomizer and Essentials.
+bool EditionRunsQol(Edition edition);
+// Backup and Footsteps: one Randomizer feature alone, in the mission types the player picks (Places.h).
+bool IsSmallEdition(Edition edition);
+// The feature group owning a [settings] key: the group listing it, else the Randomizer group of its SettingGroup.
 FeatureGroup FeatureOfSetting(const SettingInfo& info);
 // "Retail/mods/freelanceressentials.ini": the SDK's settings file, named after the lowercased modName.
 std::string SettingsFilePath(Edition edition);
 // Whether a loaded peer Randomizer runs its features: not loaded, false; loaded with the export missing (a release
 // from before Essentials), true; else the export's answer.
 bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export);
+
+// Whether the built edition may draw its update card beside these loaded editions, since every edition's card is in the
+// same place: a small edition only when no edition earlier in the enum is loaded. Always true for the Randomizer and
+// Essentials, which have rules of their own.
+bool DrawsUpdateCard(Edition built, std::span<const Edition> loadedPeers);
 
 // Defined once per DLL (src/editions/*.cpp); the host tests define it as Randomizer.
 Edition BuiltEdition();

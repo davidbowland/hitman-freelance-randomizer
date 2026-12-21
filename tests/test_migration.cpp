@@ -132,13 +132,13 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the QOL log rows") {
+TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the log rows") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
     const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
 
     for (const fr::SettingInfo* s_Info : s_Table) {
         CAPTURE(s_Info->key);
-        const bool s_Left = s_Info->key == "enabled" || fr::FeatureOfSetting(*s_Info) == fr::FeatureGroup::QolLogs;
+        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs;
         CHECK((std::find(s_Rows.begin(), s_Rows.end(), s_Info) == s_Rows.end()) == s_Left);
     }
 

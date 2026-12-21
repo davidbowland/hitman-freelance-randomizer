@@ -10,10 +10,12 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
-constexpr std::array kEditions {fr::Edition::Randomizer, fr::Edition::Essentials};
+constexpr std::array kEditions {fr::Edition::Randomizer, fr::Edition::Essentials, fr::Edition::Backup,
+                                fr::Edition::Footsteps};
 
 bool Lists(fr::Edition edition, fr::FeatureGroup group) {
     const auto groups = fr::EditionOf(edition).groups;
@@ -22,7 +24,7 @@ bool Lists(fr::Edition edition, fr::FeatureGroup group) {
 
 } // namespace
 
-TEST_CASE("edition: every quality-of-life group is in both editions") {
+TEST_CASE("edition: every quality-of-life group is in the Randomizer and Essentials only") {
     // Over the registry itself, not a hand list: a QOL group dropped from Essentials' list fails here.
     size_t qol = 0;
 
@@ -36,25 +38,51 @@ TEST_CASE("edition: every quality-of-life group is in both editions") {
         CHECK(Lists(fr::Edition::Essentials, info.group));
         CHECK(fr::EditionHas(fr::Edition::Randomizer, info.group));
         CHECK(fr::EditionHas(fr::Edition::Essentials, info.group));
+        CHECK_FALSE(fr::EditionHas(fr::Edition::Backup, info.group));
+        CHECK_FALSE(fr::EditionHas(fr::Edition::Footsteps, info.group));
     }
 
     CHECK(qol > 0);
 }
 
-TEST_CASE("edition: every group is in the Randomizer's list") {
+TEST_CASE("edition: the Randomizer has every group but the places, which only the small editions have") {
+    size_t places = 0;
+
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
         INFO(info.name);
-        CHECK(Lists(fr::Edition::Randomizer, info.group));
+        const bool place = info.kind == fr::FeatureKind::Place;
+        places += place;
+        CHECK(Lists(fr::Edition::Randomizer, info.group) == !place);
+
+        if (place) {
+            CHECK_FALSE(fr::EditionHas(fr::Edition::Essentials, info.group));
+            CHECK(fr::EditionHas(fr::Edition::Backup, info.group));
+            CHECK(fr::EditionHas(fr::Edition::Footsteps, info.group));
+        }
     }
+
+    CHECK(places > 0);
 }
 
-TEST_CASE("edition: Essentials has no randomizer group") {
-    size_t randomizerOnly = 0;
+TEST_CASE("edition: a guard feature is in the Randomizer and one small edition") {
+    size_t guards = 0;
 
-    for (const fr::FeatureGroup group : fr::EditionOf(fr::Edition::Essentials).groups) {
-        INFO(fr::FeatureGroupOf(group).name);
-        CHECK(fr::FeatureGroupOf(group).kind != fr::FeatureKind::Randomizer);
+    for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
+        if (info.kind != fr::FeatureKind::Guards)
+            continue;
+
+        INFO(info.name);
+        ++guards;
+        CHECK(fr::EditionHas(fr::Edition::Randomizer, info.group));
+        CHECK_FALSE(fr::EditionHas(fr::Edition::Essentials, info.group));
+        CHECK(fr::EditionHas(fr::Edition::Backup, info.group) != fr::EditionHas(fr::Edition::Footsteps, info.group));
     }
+
+    CHECK(guards == 2);
+}
+
+TEST_CASE("edition: no other edition has a randomizer group") {
+    size_t randomizerOnly = 0;
 
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
         if (info.kind != fr::FeatureKind::Randomizer)
@@ -62,15 +90,18 @@ TEST_CASE("edition: Essentials has no randomizer group") {
 
         INFO(info.name);
         ++randomizerOnly;
-        CHECK_FALSE(fr::EditionHas(fr::Edition::Essentials, info.group));
-        CHECK(fr::EditionHas(fr::Edition::Randomizer, info.group));
+
+        for (const fr::Edition e : kEditions) {
+            CAPTURE(e);
+            CHECK(fr::EditionHas(e, info.group) == (e == fr::Edition::Randomizer));
+        }
     }
 
     CHECK(randomizerOnly > 0);
 }
 
-TEST_CASE("edition: Core and QolLogs are in both") {
-    for (const fr::FeatureGroup group : {fr::FeatureGroup::Core, fr::FeatureGroup::QolLogs}) {
+TEST_CASE("edition: Core and the mission logs are in every edition") {
+    for (const fr::FeatureGroup group : {fr::FeatureGroup::Core, fr::FeatureGroup::MissionLogs}) {
         INFO(fr::FeatureGroupOf(group).name);
 
         for (const fr::Edition e : kEditions) {
@@ -130,16 +161,18 @@ TEST_CASE("edition: every QOL group lists a key and has an Essentials group") {
 }
 
 TEST_CASE("edition: the editions' names and files differ") {
-    const fr::EditionInfo& randomizer = fr::EditionOf(fr::Edition::Randomizer);
-    const fr::EditionInfo& essentials = fr::EditionOf(fr::Edition::Essentials);
+    std::set<std::string_view> modNames, manifestNames, displayNames;
+    std::set<std::string> files;
 
-    CHECK(randomizer.edition == fr::Edition::Randomizer);
-    CHECK(essentials.edition == fr::Edition::Essentials);
-    CHECK(randomizer.modName != essentials.modName);
-    CHECK(randomizer.manifestName != essentials.manifestName);
-    CHECK(randomizer.displayName != essentials.displayName);
-
-    CHECK(fr::SettingsFilePath(fr::Edition::Randomizer) != fr::SettingsFilePath(fr::Edition::Essentials));
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::EditionInfo& info = fr::EditionOf(e);
+        CHECK(info.edition == e);
+        CHECK(modNames.insert(info.modName).second);
+        CHECK(manifestNames.insert(info.manifestName).second);
+        CHECK(displayNames.insert(info.displayName).second);
+        CHECK(files.insert(fr::SettingsFilePath(e)).second);
+    }
 
     // The SDK's file: under Retail/mods, the mod name lowercased, with .ini.
     for (const fr::Edition e : kEditions) {
@@ -177,7 +210,7 @@ TEST_CASE("edition: FeatureOfSetting maps a row no group lists to a Randomizer-k
 
         CAPTURE(info.key);
         ++unlisted;
-        // Not a Core or QOL group, so Essentials never shows or runs it.
+        // A Randomizer-only group, so no other edition shows or runs it.
         CHECK(fr::FeatureGroupOf(fr::FeatureOfSetting(info)).kind == fr::FeatureKind::Randomizer);
     }
 
@@ -195,5 +228,56 @@ TEST_CASE("edition: Essentials has a QOL group's every row") {
             CAPTURE(key);
             CHECK(fr::FindSettingIn(fr::Edition::Essentials, key) != nullptr);
         }
+    }
+}
+
+TEST_CASE("edition: only the Randomizer and Essentials run the quality-of-life features") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const auto groups = fr::EditionOf(e).groups;
+        const bool holdsQol = std::any_of(groups.begin(), groups.end(), [](fr::FeatureGroup group) {
+            return fr::FeatureGroupOf(group).kind == fr::FeatureKind::QualityOfLife;
+        });
+        CHECK(fr::EditionRunsQol(e) == holdsQol);
+        // Every edition is one or the other.
+        CHECK(fr::IsSmallEdition(e) != fr::EditionRunsQol(e));
+    }
+}
+
+TEST_CASE("edition: at most one small edition draws the update card, none beside the Randomizer or Essentials") {
+    // Every set of loaded editions, each one asking with the others as its peers.
+    for (unsigned loaded = 1; loaded < (1u << kEditions.size()); ++loaded) {
+        CAPTURE(loaded);
+        size_t smallLoaded = 0;
+        size_t smallDrawing = 0;
+        bool bigLoaded = false;
+
+        for (size_t i = 0; i < kEditions.size(); ++i) {
+            if (!(loaded & (1u << i)))
+                continue;
+
+            std::vector<fr::Edition> peers;
+
+            // Last edition first: the peers' order doesn't matter.
+            for (size_t j = kEditions.size(); j-- > 0;) {
+                if (j != i && (loaded & (1u << j)))
+                    peers.push_back(kEditions[j]);
+            }
+
+            const bool draws = fr::DrawsUpdateCard(kEditions[i], peers);
+
+            if (fr::IsSmallEdition(kEditions[i])) {
+                ++smallLoaded;
+                smallDrawing += draws;
+            }
+            else {
+                bigLoaded = true;
+                // Their own rules decide; a small edition never takes their card away.
+                CHECK(draws);
+            }
+        }
+
+        // Exactly one when only small editions are loaded, so an update is never left without a card.
+        CHECK(smallDrawing == (!bigLoaded && smallLoaded > 0 ? 1u : 0u));
     }
 }

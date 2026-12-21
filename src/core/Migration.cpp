@@ -40,7 +40,7 @@ std::string AsciiLower(std::string_view p_Text) {
     return s_Lower;
 }
 
-// Whether any edition's table has the key: AllSettings holds every row of both.
+// Whether any edition's table has the key: AllSettings holds every row of them all.
 bool KnownSetting(std::string_view p_Key) {
     const std::span<const SettingInfo> s_All = AllSettings();
     return std::any_of(s_All.begin(), s_All.end(), [&](const SettingInfo& p_Info) { return p_Info.key == p_Key; });
@@ -111,7 +111,11 @@ std::vector<const SettingInfo*> CopyableSettings() {
     std::vector<const SettingInfo*> s_Rows;
 
     for (const SettingInfo* s_Info : SettingsTableFor(Edition::Essentials)) {
-        if (s_Info->key != kEnabledKey && FeatureOfSetting(*s_Info) != FeatureGroup::QolLogs)
+        const FeatureGroup s_Group = FeatureOfSetting(*s_Info);
+        const bool s_Log =
+            s_Group == FeatureGroup::QolLogs || s_Group == FeatureGroup::MissionLogs || s_Group == FeatureGroup::AiLogs;
+
+        if (s_Info->key != kEnabledKey && !s_Log)
             s_Rows.push_back(s_Info);
     }
 
