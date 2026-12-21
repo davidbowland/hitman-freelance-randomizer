@@ -55,8 +55,8 @@ std::string ChecklistNames(const fr::SettingInfo& p_Info, std::string_view p_Tex
 // checklist: the checked names).
 std::string ValueLabel(const fr::SettingInfo& p_Info, std::string_view p_Text) {
     // A choice drawn as a checkbox, as the checkbox reads.
-    if (p_Info.type == fr::SettingType::Choice && fr::SettingIsCheckbox(fr::BuiltEdition(), p_Info))
-        return fr::SettingChecked(fr::BuiltEdition(), p_Info, p_Text) ? "on" : "off";
+    if (p_Info.type == fr::SettingType::Choice && fr::SettingIsCheckbox(p_Info))
+        return fr::SettingChecked(p_Info, p_Text) ? "on" : "off";
 
     if (std::string s_Names = ChecklistNames(p_Info, p_Text); !s_Names.empty())
         return s_Names;
@@ -112,7 +112,7 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
 
 // Why a row is disabled while its switch is off; empty for no switch.
 std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
-    const std::string_view s_Key = fr::SettingParent(fr::BuiltEdition(), p_Info);
+    const std::string_view s_Key = p_Info.parent;
     const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
     return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltEdition(), *s_Parent))
                     : std::string();
@@ -435,11 +435,11 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
 void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
     for (const fr::SettingInfo* s_Info : p_Rows) {
         bool s_ParentOn = true;
-        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltEdition(), *s_Info);
+        const std::string_view s_ParentKey = s_Info->parent;
         const fr::SettingInfo* s_Parent = s_ParentKey.empty() ? nullptr : fr::FindSetting(s_ParentKey);
 
         if (s_Parent)
-            s_ParentOn = fr::SettingChecked(fr::BuiltEdition(), *s_Parent, FrameValue(*s_Parent));
+            s_ParentOn = fr::SettingChecked(*s_Parent, FrameValue(*s_Parent));
 
         // Set by another switch of this group while that one and its own parent are on (Blend start chance under
         // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
@@ -526,18 +526,18 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     // A choice shortened to fit its box: the tooltip shows it whole.
     std::string s_ShortenedChoice;
 
-    // A checkbox: every Bool, and a choice the edition draws as one (Essentials' lockpick grant: nails or off).
-    const bool s_Checkbox = fr::SettingIsCheckbox(fr::BuiltEdition(), p_Info);
+    // A checkbox: every Bool, and a choice drawn as one (the lockpick grant: nails or off).
+    const bool s_Checkbox = fr::SettingIsCheckbox(p_Info);
 
     switch (s_Checkbox ? fr::SettingType::Bool : p_Info.type) {
         case fr::SettingType::Bool: {
-            bool s_On = fr::SettingChecked(fr::BuiltEdition(), p_Info, p_Value);
+            bool s_On = fr::SettingChecked(p_Info, p_Value);
             s_LabelDrawn = ImGui::GetFrameHeight() + s_Style.ItemInnerSpacing.x +
                                ImGui::CalcTextSize(s_Label.c_str()).x + s_Marks <=
                            ImGui::GetContentRegionAvail().x;
 
             if (ImGui::Checkbox(s_LabelDrawn ? s_Label.c_str() : "##value", &s_On) && Accept())
-                Commit(p_Info, fr::SettingCheckedValue(fr::BuiltEdition(), p_Info, s_On));
+                Commit(p_Info, fr::SettingCheckedValue(p_Info, s_On));
 
             break;
         }
@@ -711,8 +711,8 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
         // A checkbox's label toggles it, as the checkbox's own label does.
         if (s_Checkbox && !s_Disabled && Tapped() && Accept()) {
-            const bool s_On = !fr::SettingChecked(fr::BuiltEdition(), p_Info, p_Value);
-            Commit(p_Info, fr::SettingCheckedValue(fr::BuiltEdition(), p_Info, s_On));
+            const bool s_On = !fr::SettingChecked(p_Info, p_Value);
+            Commit(p_Info, fr::SettingCheckedValue(p_Info, s_On));
         }
     }
 

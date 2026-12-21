@@ -7,19 +7,17 @@
 // loadout has created its items (fr::DecideGrantStart; Freelancer Essentials has none), 47's items are counted by
 // the item ledger (fr::HeroItemLedger: the packed items, the mod's CreateItems and the game's item events). Each asked
 // item he carries none of (by kind), and the lockpick give when he carries no lockpick-like item, is created in his
-// inventory with CreateItem (HeroInventory.h; no gear slot). The item grants' ids, and the lockpick give's when it
-// guards the save (the Randomizer's slow lockpick; never the nails), are kept out of "Inventory items": the
-// SignalInputPin hook blocks their pushes and removes, from just before the first CreateItem to the scene's end, but
-// for this mod's own signals (OwnListSignal). Each mission CpdSet is checked for them (log only). The item grants'
-// items need no exit removal: none of them has a rarity, and the game drops every such item before the safehouse.
-// The Randomizer's exit rounds for its slow lockpick stay in RandomLoadout (GuardedLockpickGiven).
+// inventory with CreateItem (HeroInventory.h; no gear slot). The item grants' ids are kept out of "Inventory items":
+// the SignalInputPin hook blocks their pushes and removes, from just before the first CreateItem to the scene's end,
+// but for this mod's own signals (OwnListSignal). The nails are not: vanilla nails never come back to the safehouse.
+// Each mission CpdSet is checked for the given ids (log only). The item grants' items need no exit removal: none of
+// them has a rarity, and the game drops every such item before the safehouse.
 //
 // Logged under log_loadout as "loadout item grant..." and "loadout lockpick grant..." lines.
 //
 // Threads and locks: the event, pin and game threads all call in; m_Mutex guards everything below. This lock comes
 // before RandomLoadout's. The two nest in one place only: CreateItem runs under m_Mutex on the game thread, and the
 // Randomizer's CreateItem detour takes RandomLoadout's m_Mutex inside it. No other thread ever holds both.
-// RandomLoadout reads GuardedLockpickGiven and Lockpicks only before it takes its own lock, never while holding it.
 // The edition's inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock (the
 // Randomizer's read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after this
 // one.
@@ -65,7 +63,7 @@ public:
     void SetLoadoutPending(std::function<bool()> p_Pending);
     void SetPackedCreateType(std::function<std::optional<int32_t>()> p_Type);
 
-    // Whether the SignalInputPin detour is needed: an item grant is on, or the lockpick give guards the save.
+    // Whether the SignalInputPin detour is needed: an item grant is on.
     bool WantsInputPin() const;
 
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), after ItemOwnership::OnSceneLoad
@@ -90,18 +88,6 @@ public:
     bool InputPinsOn() const { return m_GuardOn.load(std::memory_order_relaxed); }
     bool OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
-    // The Randomizer's exit rounds: the lockpick give's id when it guards the save and was created this scene.
-    std::optional<fr::Guid> GuardedLockpickGiven() const;
-
-    // The Randomizer's pick timing (DoorLockShuffle): 47's lockpick-like items by the item ledger (his own and the
-    // given ones), and the pro.repo ids that count as lockpicks this scene (with fr::IsLockpickId's).
-    struct LockpickView {
-        fr::LockpickCarry carry;
-        std::set<fr::Guid> ids;
-        std::optional<fr::Guid> given; // the given lockpick's id, once created this scene (not his own)
-    };
-    LockpickView Lockpicks() const;
-
 private:
     // The lockpick grant, this scene.
     struct LockpickJob {
@@ -110,9 +96,6 @@ private:
         double timer = 0;
         double scanTimer = 0;
         int32_t created = 0; // CreateItem calls that did not fault
-        size_t pushesBlocked = 0;
-        size_t removesBlocked = 0;
-        size_t unread = 0; // pins of "Inventory items" whose payload could not be read
         std::string outcome;
     };
 

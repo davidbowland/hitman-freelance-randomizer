@@ -62,7 +62,7 @@ constexpr double kHeroWaitSeconds = 10.0; // game time to wait for 47 and his in
 constexpr double kConfirmSeconds = 15.0;  // game time to watch for the created items
 constexpr double kScanEverySeconds = 0.5;
 constexpr double kHandsWatchSeconds = 20.0; // game time after the delivery to report a delivered item in 47's hands
-// The exit rounds (the slow lockpick's RemoveRepositoryId, the hand-out guard's and the wall return): one this often,
+// The exit rounds (the hand-out guard's RemoveRepositoryId and the wall return): one this often,
 constexpr double kExitRemoveEverySeconds = 0.5;
 constexpr uint32_t kExitRemoveEveryTicks = 30;  // ... or this many frames (game time may stand still at the exit)
 constexpr size_t kExitRemoveMax = 120;          // ... at most this many
@@ -879,7 +879,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_CaseRequestPending = false;
 
     m_Hold = BlendHold {};
-    m_Exit = GrantExit {};
+    m_Exit = ExitRemoval {};
     m_LoanRepairs.clear();
     m_LoanRepairDone = false;
     m_Return = WallReturn {};
@@ -1282,7 +1282,7 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 
     // The exe scan and the world inventory lookup take about half a second:
     // done behind the loading screen, not as the items are given (a stutter).
-    if (p_Stage == ESceneLoadingStage::eLoading_SceneActivated && (m_Planned || m_LockpickScan)) {
+    if (p_Stage == ESceneLoadingStage::eLoading_SceneActivated && m_Planned) {
         ResolveWorldInventory();
 
         // The blend hold's exe check (once per process), for a briefcase item.
@@ -1424,7 +1424,7 @@ void RandomLoadout::OnSceneClear() noexcept {
         m_HandsWatch = 0;
         m_HandsItem.reset();
 
-        m_Exit = GrantExit {};
+        m_Exit = ExitRemoval {};
 
         if (m_Mission && !m_Return.items.empty() && !m_Return.checked)
             LogTo(fr::LogTopic::Loadout,
@@ -1580,49 +1580,6 @@ void RandomLoadout::SetPhase(Phase p_Phase) {
                            std::memory_order_release);
 }
 
-void RandomLoadout::PrepareWorldInventory() noexcept {
-    Contained(kTag, "world inventory for lockpick_grant", [&] {
-        std::lock_guard s_Lock(m_Mutex);
-        ResolveWorldInventory();
-    });
-}
-
-std::optional<fr::LockpickCarry> RandomLoadout::HeroLockpicks(const FreeItems::LockpickView& p_View,
-                                                              std::string* p_Why) noexcept {
-    std::optional<fr::LockpickCarry> s_Out;
-
-    Contained(kTag, "lockpick check", [&] {
-        std::lock_guard s_Lock(m_Mutex);
-        // The item ledger decides (p_View, read by the caller before this lock); the world inventory scan only adds
-        // the lockpicks of his own it sees (it reads no items in the current game).
-        fr::LockpickCarry s_Carry = p_View.carry;
-        ResolveWorldInventory();
-        const WorldScan s_Scan = ScanWorld();
-        size_t s_SeenOwn = 0;
-
-        if (s_Scan.ok) {
-            for (const WorldItem& s_Item : s_Scan.items) {
-                if (s_Item.owner == s_Scan.hero && s_Item.hasId && s_Item.id != p_View.given &&
-                    (fr::IsLockpickId(s_Item.id) || p_View.ids.contains(s_Item.id)))
-                    ++s_SeenOwn;
-            }
-
-            s_Carry.own = std::max(s_Carry.own, s_SeenOwn);
-        }
-
-        if (p_Why)
-            *p_Why = s_Scan.ok && s_Scan.entries > 0
-                         ? fmt::format("item events; world inventory scan: {} lockpick-like items", s_SeenOwn)
-                         : std::string("item events");
-        s_Out = s_Carry;
-    });
-
-    if (!s_Out && p_Why && p_Why->empty())
-        *p_Why = "the check failed";
-
-    return s_Out;
-}
-
 // --- ItemOwnership's callbacks --------------------------------------------------------------
 
 // The loadout's own items so far, for the pickup judge, built after the scene load: the packed items and the wall
@@ -1648,7 +1605,7 @@ bool RandomLoadout::IsOwnEntity(ZEntityType** p_Entity) {
     return p_Entity == m_Job.item || p_Entity == m_Job.briefcase || (s_Pocket && p_Entity == s_Pocket->item);
 }
 
-// --- the pro.repo scan and the slow lockpick's exit rounds ---------------------------------
+// --- the pro.repo scan and the hand-out guard's exit rounds -------------------------------
 
 // The pro.repo items (the hand-out guard's pack strings and names); false,
 // with p_Why, when pro.repo isn't ready or the scan faults.
@@ -1671,68 +1628,38 @@ bool RandomLoadout::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::stri
     return true;
 }
 
-// The exit (EvergreenExitTriggered): the given ids that must not be saved
-// (the slow lockpick's) get the exit's RemoveRepositoryId rounds, unless 47
-// has one of his own with that id. The item grants' items need none: none of
-// them has a rarity, and the game drops every such item before the safehouse
-// (core/ItemGrants.h).
-void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName,
-                                   const std::optional<fr::Guid>& p_GuardedLockpick) {
+// The exit (EvergreenExitTriggered): the hand-out guard's unentitled ids get the exit's RemoveRepositoryId rounds.
+// The item grants' items need none: none of them has a rarity, and the game drops every such item before the
+// safehouse (core/ItemGrants.h).
+void RandomLoadout::ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_EventName) {
     if (!m_Mission || m_Exit.on || m_Exit.done)
         return;
 
-    std::vector<std::pair<fr::Guid, std::string>> s_Given;
-
-    if (p_GuardedLockpick)
-        s_Given.emplace_back(*p_GuardedLockpick, "the given lockpick");
-
-    // The hand-out guard: an item of a pack the player is not entitled to must not be saved either (the next
-    // hand-out would stall on it), whoever owns the copy.
+    // The hand-out guard: an item of a pack the player is not entitled to must not be saved (the next hand-out
+    // would stall on it), whoever owns the copy.
     const std::vector<std::pair<fr::Guid, std::string>> s_Unentitled = ExitUnentitled();
-    const size_t s_GrantCount = s_Given.size();
-    s_Given.insert(s_Given.end(), s_Unentitled.begin(), s_Unentitled.end());
 
-    if (s_Given.empty())
+    if (s_Unentitled.empty())
         return;
 
     const bool s_ListFound = m_InventoryList.load(std::memory_order_relaxed) != nullptr;
     std::string s_Sent;
     m_Exit.ids.clear();
 
-    for (size_t i = 0; i < s_Given.size(); ++i) {
-        const auto& [s_Id, s_What] = s_Given[i];
-
-        if (i >= s_GrantCount) {
-            if (!s_ListFound) {
-                Log("loadout hand-out exit (#{} {}): {} ({}) NOT removed: the \"Inventory items\" entity was not found",
-                    p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What);
-                continue;
-            }
-
-            if (std::find(m_Exit.ids.begin(), m_Exit.ids.end(), s_Id) != m_Exit.ids.end())
-                continue;
-
-            Log("loadout hand-out exit (#{} {}): removing {} ({}) from \"Inventory items\" until the mission's CpdSet",
+    for (const auto& [s_Id, s_What] : s_Unentitled) {
+        if (!s_ListFound) {
+            Log("loadout hand-out exit (#{} {}): {} ({}) NOT removed: the \"Inventory items\" entity was not found",
                 p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What);
-            m_Exit.ids.push_back(s_Id);
-            s_Sent += fmt::format("{}{} ({})", s_Sent.empty() ? "" : ", ", fr::FormatGuid(s_Id), s_What);
             continue;
         }
 
-        const size_t s_Own = m_Ownership.LedgerOwn(s_Id);
-
-        if (s_Own > 0 || !s_ListFound) {
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout grant exit (#{} {}): NO RemoveRepositoryId of {} ({}) on \"Inventory items\": {}",
-                  p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What,
-                  s_Own > 0 ? fmt::format("47 has {} of his own with this id (item events)", s_Own)
-                            : std::string("the list entity was not found"));
+        if (std::find(m_Exit.ids.begin(), m_Exit.ids.end(), s_Id) != m_Exit.ids.end())
             continue;
-        }
 
+        Log("loadout hand-out exit (#{} {}): removing {} ({}) from \"Inventory items\" until the mission's CpdSet",
+            p_EventIndex, p_EventName, fr::FormatGuid(s_Id), s_What);
         m_Exit.ids.push_back(s_Id);
-        s_Sent += fmt::format("{}{} ({}, {} given by the item events)", s_Sent.empty() ? "" : ", ",
-                              fr::FormatGuid(s_Id), s_What, m_Ownership.LedgerGiven(s_Id));
+        s_Sent += fmt::format("{}{} ({})", s_Sent.empty() ? "" : ", ", fr::FormatGuid(s_Id), s_What);
     }
 
     if (m_Exit.ids.empty()) {
@@ -1744,8 +1671,8 @@ void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_Eve
     m_Exit.timer = 0;
     m_Exit.sendTimer = kExitRemoveEverySeconds; // the first round at the next frame
     LogTo(fr::LogTopic::Loadout,
-          "loadout grant exit (#{} {}): \"Inventory items\" gets a RemoveRepositoryId of each of [{}] every {:.1f} s "
-          "(or {} frames) until the mission's CpdSet, at most {} rounds (the given items must not be saved)",
+          "loadout hand-out exit (#{} {}): \"Inventory items\" gets a RemoveRepositoryId of each of [{}] every {:.1f} "
+          "s (or {} frames) until the mission's CpdSet, at most {} rounds (they must not be saved)",
           p_EventIndex, p_EventName, s_Sent, kExitRemoveEverySeconds, kExitRemoveEveryTicks, kExitRemoveMax);
 }
 
@@ -1753,7 +1680,7 @@ void RandomLoadout::GrantExitStart(uint32_t p_EventIndex, std::string_view p_Eve
 // RemoveRepositoryId of each given id now and then (whether the exit fills
 // the list with what 47 carries before the save is not known; a remove of an
 // id it does not hold does nothing).
-void RandomLoadout::GrantExitTick(double p_Seconds) {
+void RandomLoadout::ExitRemoveTick(double p_Seconds) {
     if (!m_Exit.on)
         return;
 
@@ -1771,8 +1698,9 @@ void RandomLoadout::GrantExitTick(double p_Seconds) {
     if (!s_List || m_Exit.sends >= kExitRemoveMax) {
         m_Exit.on = false;
         m_Exit.done = true;
-        LogTo(fr::LogTopic::Loadout, "loadout grant exit: stopped after {} RemoveRepositoryId rounds and {:.1f} s ({})",
-              m_Exit.sends, m_Exit.timer, s_List ? "the most sent" : "the list entity is gone");
+        LogTo(fr::LogTopic::Loadout,
+              "loadout hand-out exit: stopped after {} RemoveRepositoryId rounds and {:.1f} s ({})", m_Exit.sends,
+              m_Exit.timer, s_List ? "the most sent" : "the list entity is gone");
         return;
     }
 
@@ -1785,7 +1713,7 @@ void RandomLoadout::GrantExitTick(double p_Seconds) {
 
         if (m_Exit.sends <= 3 || s_Code)
             LogTo(fr::LogTopic::Loadout,
-                  "loadout grant exit: RemoveRepositoryId {} on \"Inventory items\" #{} at {:.1f} s: {}",
+                  "loadout hand-out exit: RemoveRepositoryId {} on \"Inventory items\" #{} at {:.1f} s: {}",
                   fr::FormatGuid(s_Id), m_Exit.sends, m_Exit.timer, s_Code ? FaultText(s_Code) : "sent");
     }
 }
@@ -2976,11 +2904,9 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
         return;
 
     if (s_Exit) {
-        // Read before m_Mutex: FreeItems' lock comes before this one (FreeItems.h).
-        const std::optional<fr::Guid> s_GuardedLockpick = m_Grants.GuardedLockpickGiven();
         std::lock_guard s_Lock(m_Mutex);
-        // The slow lockpick and the hand-out guard: the exit may now fill "Inventory items" with what 47 carries out.
-        GrantExitStart(p_EventIndex, s_EventName, s_GuardedLockpick);
+        // The hand-out guard: the exit may now fill "Inventory items" with what 47 carries out.
+        ExitRemoveStart(p_EventIndex, s_EventName);
         // The lent gear wall items: back to the wall, not into the loadout (not on "...OrWounded" alone: a
         // wounded exit is not a carry-out).
         if (s_EventName == "EvergreenExitTriggered")
@@ -3028,10 +2954,11 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
     if (m_Mission && m_Exit.on) {
         m_Exit.on = false;
         m_Exit.done = true;
-        LogTo(fr::LogTopic::Loadout,
-              "loadout grant exit: the mission's CpdSet #{} came after {:.1f} s and {} RemoveRepositoryId rounds; no "
-              "more",
-              p_EventIndex, m_Exit.timer, m_Exit.sends);
+        LogTo(
+            fr::LogTopic::Loadout,
+            "loadout hand-out exit: the mission's CpdSet #{} came after {:.1f} s and {} RemoveRepositoryId rounds; no "
+            "more",
+            p_EventIndex, m_Exit.timer, m_Exit.sends);
     }
 }
 
@@ -3188,7 +3115,7 @@ void RandomLoadout::Tick(double p_GameSeconds) noexcept {
         HoldTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         BriefcaseTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         PocketTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
-        GrantExitTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
+        ExitRemoveTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         PackedCaseTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         WallReturnTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         LoanRepairTick(p_GameSeconds > 0 ? p_GameSeconds : 0);

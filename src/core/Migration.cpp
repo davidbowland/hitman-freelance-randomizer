@@ -100,7 +100,7 @@ bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value) {
         case SettingType::Bool: return ParseSettingBool(p_Value).has_value();
         case SettingType::Int: return ParseSettingInt(p_Value).has_value();
         case SettingType::Number: return ParseSettingNumber(p_Value).has_value();
-        case SettingType::Choice: return SettingChoiceIndex(Edition::Randomizer, p_Info, p_Value) >= 0;
+        case SettingType::Choice: return SettingChoiceIndex(p_Info, p_Value) >= 0;
         case SettingType::List: return false;
     }
 

@@ -113,9 +113,6 @@ struct RandomizerConfig {
     bool doorLocks = true;
     double doorLocksShareMin = 0.5; // fr::kDefaultDoorLockShareMin: the share is drawn in [min, max]
     double doorLocksShareMax = 1.0; // fr::kDefaultDoorLockShareMax
-    // Slow lockpick (LockpickFree.h; lockpick_grant slow_lockpick, fr::Config::lockpickGrant): with only the given
-    // Tool_Lockpick, a lock takes lockpickSlowPicks times as long to open.
-    int32_t lockpickSlowPicks = 2; // lockpick_slow_picks: fr::kDefaultLockpickSlowPicks, clamped to 1-4
     // Client requirements shuffle: when a campaign is generated, each mild
     // location's optional client requirements are replaced by seeded picks
     // (ClientReqs.h). On by default; the game's picks and the planned ones are

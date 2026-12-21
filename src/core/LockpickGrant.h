@@ -4,8 +4,7 @@
 // src/mod/FreeItems.cpp): when 47 starts a mission with no lockpick-like item, he gets a few Rusty Old Nails
 // (kRustyNailId, "Tool_Rusty_Nail_OneTimeUse", a vanilla one-use lockpick from Freelancer's stash crates), each its
 // own item; the game uses one up per pick. Nails are not kept out of the save: vanilla nails never come back to the
-// safehouse (the save is still logged). The Randomizer can give its slow lockpick instead (LockpickFree.h): FreeItems
-// gives whatever LockpickGive it holds.
+// safehouse (the save is still logged).
 
 #include "Guid.h"
 
@@ -37,17 +36,15 @@ bool IsLockpickLikeName(std::string_view title, std::string_view commonName);
 // scene (from just before the first CreateItem to the scene's end).
 bool GrantListBlocks(bool givenThisScene, bool pushOrRemove, bool sameId);
 
-// What the lockpick grant gives 47 when he carries no lockpick: `count` items of `id`. guardSave: the mission's
-// "Inventory items" takes no push or remove of the id, so the save never holds it. name: the setting's choice, for
-// the log ("nails", "slow_lockpick").
+// What the lockpick grant gives 47 when he carries no lockpick: `count` items of `id`. name: the setting's choice,
+// for the log ("nails").
 struct LockpickGive {
     Guid id;
     int32_t count = 0;
-    bool guardSave = false;
     std::string_view name;
 };
 
-// The nails: kRustyNailId, `nails` of them (clamped), not guarded.
+// The nails: kRustyNailId, `nails` of them (clamped).
 LockpickGive NailsGive(int32_t nails);
 
 } // namespace fr

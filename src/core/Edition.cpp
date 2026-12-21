@@ -66,7 +66,6 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::EssentialsWeapons},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
     {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
-    {FG::SlowLockpick, "Slow lockpick", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
     {FG::Crates, "Supply crates", K::Randomizer, {}, SG::Count},
     {FG::Rarity, "Weapon rarity", K::Randomizer, {}, SG::Count},
@@ -165,7 +164,6 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
     switch (info.group) {
         case SG::Loadout: return FG::Loadout;
         case SG::Briefcases: return FG::Briefcases;
-        case SG::FreeItems: return FG::SlowLockpick;
         case SG::Supplier: return FG::Supplier;
         case SG::Crates: return FG::Crates;
         case SG::Rarity: return FG::Rarity;
@@ -186,6 +184,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::Logs: return FG::RandomizerLogs;
         case SG::Testing: return FG::RandomizerProbes;
         case SG::General:
+        case SG::FreeItems:
         case SG::Showdowns:
         case SG::Safehouse:
         case SG::EssentialsWeapons:

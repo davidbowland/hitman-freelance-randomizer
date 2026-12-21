@@ -75,7 +75,6 @@ const std::array kRows = {
     RandomizerRow {"random_loadout_briefcase_chance", FR_PCT(c.randomLoadoutBriefcaseChance)},
     RandomizerRow {"random_loadout_briefcase_exclude",
         +[](const RandomizerConfig& c) { return FormatClientReqIds(c.randomLoadoutBriefcaseExclude); }},
-    RandomizerRow {"lockpick_slow_picks", FR_GET(c.lockpickSlowPicks)},
     RandomizerRow {"supplier_steer", FR_GET(c.supplierSteer)},
     RandomizerRow {"supplier_steer_gear", FR_GET(c.supplierSteerGear)},
     RandomizerRow {"supplier_force_pick", FR_GET(c.supplierForcePick)},

@@ -396,17 +396,15 @@ void FreelancerMod::LoadQolConfig() {
     }
 }
 
-// lockpick_grant and lockpick_nails. The edition's choices (Essentials has no slow_lockpick); nails are given here,
-// and the Randomizer gives its slow lockpick through the same FreeItems (RandomizerParts::LoadDoorLocksConfig, after
-// this).
+// lockpick_grant and lockpick_nails, the same in both editions: nails are given here.
 void FreelancerMod::LoadLockpickGrantConfig() {
     if (!HasSetting(kSettings, "lockpick_grant"))
         SetSetting(kSettings, "lockpick_grant", std::string("nails"));
 
     const ZString s_Text = GetSetting(kSettings, "lockpick_grant", "");
     const fr::SettingInfo* const s_Info = fr::FindSetting("lockpick_grant");
-    const fr::ResolvedChoice s_Choice = s_Info ? fr::ResolveChoice(fr::BuiltEdition(), *s_Info, s_Text.ToStringView())
-                                               : fr::ResolvedChoice {"nails", true};
+    const fr::ResolvedChoice s_Choice =
+        s_Info ? fr::ResolveChoice(*s_Info, s_Text.ToStringView()) : fr::ResolvedChoice {"nails", true};
 
     if (s_Choice.fellBack) {
         const std::vector<std::string_view> s_Choices =
@@ -414,7 +412,10 @@ void FreelancerMod::LoadLockpickGrantConfig() {
         std::string s_Valid;
         for (size_t i = 0; i < s_Choices.size(); ++i)
             s_Valid += fmt::format("{}{}", i == 0 ? "" : i + 1 == s_Choices.size() ? " or " : ", ", s_Choices[i]);
-        Log("settings: lockpick_grant = \"{}\" is not {}; using {}", s_Text.ToStringView(), s_Valid, s_Choice.value);
+        // An older Randomizer's slow lockpick was removed: its players get the nails.
+        const bool s_Slow = s_Info && fr::SameSettingValue(*s_Info, s_Text.ToStringView(), "slow_lockpick");
+        Log("settings: lockpick_grant = \"{}\" is not {}; using {}{}", s_Text.ToStringView(), s_Valid, s_Choice.value,
+            s_Slow ? " (the slow lockpick was removed)" : "");
     }
 
     m_Config.lockpickGrant = s_Choice.value;

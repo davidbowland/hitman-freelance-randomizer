@@ -99,7 +99,7 @@ std::string LoanOutcomeText(const LoanOutcome& outcome);
 // never lent: Luxurious and Ancestral sets, collection items.)
 //
 // So from EvergreenExitTriggered until the mission's CpdSet, every
-// kExitRemoveEverySeconds (as the slow lockpick's exit rounds, which keep a
+// kExitRemoveEverySeconds (as the hand-out guard's exit rounds, which keep a
 // carried item out of the save), each lent item
 // gets: RemoveRepositoryId on "Inventory items", and RemoveRepositoryId then
 // PushRepositoryId on "Persistent items". After a round the wall holds

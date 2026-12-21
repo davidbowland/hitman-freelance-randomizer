@@ -41,7 +41,7 @@ bool GrantListBlocks(bool givenThisScene, bool pushOrRemove, bool sameId) {
 }
 
 LockpickGive NailsGive(int32_t nails) {
-    return {ParseGuid(kRustyNailId).value_or(Guid {}), ClampLockpickNails(nails), false, "nails"};
+    return {ParseGuid(kRustyNailId).value_or(Guid {}), ClampLockpickNails(nails), "nails"};
 }
 
 } // namespace fr

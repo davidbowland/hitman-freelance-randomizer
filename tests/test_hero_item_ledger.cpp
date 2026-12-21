@@ -1,0 +1,147 @@
+#include "doctest.h"
+
+#include "Guid.h"
+#include "HeroItemLedger.h"
+#include "LockpickGrant.h"
+
+#include <string_view>
+#include <vector>
+
+// The item ledger (HeroItemLedger.h): what 47 carries, his own and the given items, as the lockpick grant and the
+// free items read it.
+
+namespace {
+
+fr::Guid G(std::string_view text) {
+    return *fr::ParseGuid(text);
+}
+
+const fr::Guid kNail = G(fr::kRustyNailId);
+const fr::Guid kMk3 = G(fr::kLockpickMk3Id);
+const fr::Guid kCollectors = G(fr::kCollectorsLockpickId);
+const fr::Guid kClassic = G("2eacd4f6-0018-41a5-800d-5fd85f9ecefe");
+const fr::Guid kFish = G("4d0d6b2a-dd81-474c-a412-3bf19af8233d");
+
+bool IsPick(const fr::Guid& id) {
+    return id == kNail || id == kMk3 || id == kCollectors || id == kClassic;
+}
+
+} // namespace
+
+TEST_CASE("item event names") {
+    CHECK(fr::ParseHeroItemEvent("ItemPickedUp") == fr::HeroItemEvent::PickedUp);
+    CHECK(fr::ParseHeroItemEvent("ItemRemovedFromInventory") == fr::HeroItemEvent::Removed);
+    CHECK(fr::ParseHeroItemEvent("ItemDropped") == fr::HeroItemEvent::Dropped);
+    CHECK(fr::ParseHeroItemEvent("ItemThrown") == fr::HeroItemEvent::Thrown);
+    CHECK_FALSE(fr::ParseHeroItemEvent("ItemStashed"));
+    CHECK_FALSE(fr::ParseHeroItemEvent("CpdSet"));
+}
+
+TEST_CASE("ledger: the random loadout's Collector's Lockpick blocks the grant") {
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kFish); // packed
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    // The random loadout's CreateItem of the Collector's Lockpick: no ItemPickedUp ever came.
+    ledger.Expect(kCollectors);
+    const auto carry = ledger.Carry(IsPick);
+    CHECK(carry.own == 1);
+    CHECK(carry.given == 0);
+}
+
+TEST_CASE("ledger: the given nail, its ItemPickedUp not counted twice; his own lockpick counts apart") {
+    fr::HeroItemLedger ledger;
+    CHECK(ledger.Carry(IsPick).own == 0);
+    CHECK(ledger.Carry(IsPick).given == 0);
+
+    ledger.Expect(kNail, true);
+    CHECK(ledger.GivenPending(kNail) == 1);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 19.2); // the grant's ItemPickedUp
+    CHECK(ledger.GivenPending(kNail) == 0);
+    CHECK(ledger.Given(kNail) == 1);
+    CHECK(ledger.Own(kNail) == 0);
+    CHECK(ledger.Carry(IsPick).own == 0);
+    CHECK(ledger.Carry(IsPick).given == 1);
+
+    // He buys a Lockpick Mk III: his own.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 90.0);
+    CHECK(ledger.Carry(IsPick).own == 1);
+    CHECK(ledger.Carry(IsPick).given == 1);
+
+    // He throws it away (ItemRemovedFromInventory and ItemThrown together: one removal).
+    ledger.Event(fr::HeroItemEvent::Removed, kMk3, 120.0);
+    ledger.Event(fr::HeroItemEvent::Thrown, kMk3, 120.0);
+    CHECK(ledger.Own(kMk3) == 0);
+    CHECK(ledger.Carry(IsPick).own == 0);
+    CHECK(ledger.Carry(IsPick).given == 1);
+
+    // Non-lockpicks never count as lockpicks.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 130.0);
+    CHECK(ledger.Carry(IsPick).own == 0);
+}
+
+TEST_CASE("ledger: a dropped given nail picked up again is given, not his own") {
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kNail, true);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 19.0);
+    ledger.Event(fr::HeroItemEvent::Dropped, kNail, 40.0);
+    CHECK(ledger.Given(kNail) == 0);
+    CHECK(ledger.Carry(IsPick).own == 0); // no lockpick at all
+    CHECK(ledger.Carry(IsPick).given == 0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 50.0);
+    CHECK(ledger.Given(kNail) == 1);
+    CHECK(ledger.Own(kNail) == 0);
+}
+
+TEST_CASE("ledger: two removals of one id seconds apart are two; never below zero") {
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kMk3);
+    ledger.Expect(kMk3);
+    ledger.Event(fr::HeroItemEvent::Removed, kMk3, 10.0);
+    ledger.Event(fr::HeroItemEvent::Removed, kMk3, 10.5); // the same kind twice: two items
+    CHECK(ledger.Own(kMk3) == 0);
+    ledger.Event(fr::HeroItemEvent::Dropped, kMk3, 30.0);
+    CHECK(ledger.Own(kMk3) == 0);
+    // A removal long after another of the other kind is its own.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 40.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 41.0);
+    ledger.Event(fr::HeroItemEvent::Removed, kMk3, 50.0);
+    ledger.Event(fr::HeroItemEvent::Dropped, kMk3, 60.0);
+    CHECK(ledger.Own(kMk3) == 0);
+}
+
+TEST_CASE("ledger: a packed lockpick's own ItemPickedUp is not a second lockpick; a retracted expect is gone") {
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kMk3);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 0.5);
+    CHECK(ledger.Own(kMk3) == 1);
+
+    ledger.Expect(kNail, true);
+    ledger.Retract(kNail, true); // the CreateItem faulted
+    CHECK(ledger.Given(kNail) == 0);
+    CHECK(ledger.GivenPending(kNail) == 0);
+
+    ledger.Clear();
+    CHECK(ledger.Carry(IsPick).own == 0);
+}
+
+TEST_CASE("ledger: Carried lists what 47 carries now") {
+    fr::HeroItemLedger ledger;
+    CHECK(ledger.Carried().empty());
+
+    // Picked up: listed; dropped: gone.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kFish});
+    ledger.Event(fr::HeroItemEvent::Dropped, kFish, 2.0);
+    CHECK(ledger.Carried().empty());
+
+    // Expected: listed before its pickup, and once after it.
+    ledger.Expect(kCollectors);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kCollectors});
+    ledger.Event(fr::HeroItemEvent::PickedUp, kCollectors, 3.0);
+    CHECK(ledger.Carried() == std::vector<fr::Guid> {kCollectors});
+
+    // Given: listed.
+    fr::HeroItemLedger given;
+    given.Expect(kNail, true);
+    CHECK(given.Carried() == std::vector<fr::Guid> {kNail});
+}

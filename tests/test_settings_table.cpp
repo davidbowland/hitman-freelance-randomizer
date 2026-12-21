@@ -63,16 +63,8 @@ TEST_CASE("settings table: rows are well formed") {
                 break;
             }
             case fr::SettingType::Choice: {
-                // The default is a choice in both editions, and Essentials' choices, when it narrows them, are some
-                // of the row's own.
-                for (const fr::Edition e : kEditions) {
-                    CAPTURE(e);
-                    CHECK(fr::SettingChoiceIndex(e, info, info.def) >= 0);
-
-                    for (const std::string_view choice : fr::SettingChoices(e, info))
-                        CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, info, choice) >= 0);
-                }
-
+                // The default is one of the choices.
+                CHECK(fr::SettingChoiceIndex(info, info.def) >= 0);
                 break;
             }
             case fr::SettingType::List: break;
@@ -90,19 +82,19 @@ TEST_CASE("settings table: rows are well formed") {
 
             // Every choice has a name the menu shows.
             if (info.type == fr::SettingType::Choice) {
-                for (const std::string_view choice : fr::SettingChoices(e, info))
+                for (const std::string_view choice : fr::SettingChoices(info))
                     CHECK(!fr::SettingChoiceLabel(info, choice).empty());
             }
 
-            // A choice Essentials draws as a checkbox offers there "off" and one other value (checked).
-            if (info.essentialsCheckbox) {
+            // A choice drawn as a checkbox offers "off" and one other value (checked).
+            if (info.checkbox) {
                 CHECK(info.type == fr::SettingType::Choice);
-                const std::vector<std::string_view> choices = fr::SettingChoices(fr::Edition::Essentials, info);
+                const std::vector<std::string_view> choices = fr::SettingChoices(info);
                 CHECK(choices.size() == 2);
                 CHECK(std::count(choices.begin(), choices.end(), "off") == 1);
             }
 
-            const std::string_view parentKey = fr::SettingParent(e, info);
+            const std::string_view parentKey = info.parent;
 
             if (parentKey.empty())
                 continue;
@@ -111,7 +103,7 @@ TEST_CASE("settings table: rows are well formed") {
             // drawn under it).
             const fr::SettingInfo* parent = fr::FindSettingIn(e, parentKey);
             REQUIRE(parent != nullptr);
-            CHECK(fr::SettingIsCheckbox(e, *parent));
+            CHECK(fr::SettingIsCheckbox(*parent));
             CHECK(fr::SettingSectionOf(e, fr::DisplayGroup(e, *parent)) ==
                   fr::SettingSectionOf(e, fr::DisplayGroup(e, info)));
             CHECK(IndexIn(e, parent->key) < i);
@@ -306,9 +298,8 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(index("npc_item_labels_keys") == index("npc_item_labels") + 2);
     CHECK(groupOf("grant_coin") == fr::SettingGroup::FreeItems);
     CHECK(groupOf("lockpick_grant") == fr::SettingGroup::FreeItems);
-    // The nail count and the slow lockpick's time follow the lockpick grant's choice, right under it.
+    // The nail count hangs right under the lockpick grant's checkbox.
     CHECK(index("lockpick_nails") == index("lockpick_grant") + 1);
-    CHECK(index("lockpick_slow_picks") == index("lockpick_grant") + 2);
     CHECK(groupOf("supplier_steer") == fr::SettingGroup::Supplier);
     CHECK(groupOf("supplier_steer_gear") == fr::SettingGroup::Supplier);
     CHECK(fr::FindSetting("supplier_steer_gear")->parent == "supplier_steer");
@@ -895,26 +886,20 @@ TEST_CASE("settings values: numbers") {
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("payout_jackpot_bonus"), 5023.0) == "5000");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 7.6) == "8");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 0.0) == "3");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_slow_picks"), 0.0) == "1");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_slow_picks"), 9.0) == "4");
+    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 0.0) == "1");
+    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 99.0) == "20");
     CHECK(fr::FindSetting("lockpick_free_time_factor") == nullptr);
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("dials_lean"), -0.30000000000000004) == "-0.3");
 }
 
 TEST_CASE("settings values: choices and lists") {
     const fr::SettingInfo& grant = *fr::FindSetting("lockpick_grant");
-    CHECK(fr::SettingChoiceIndex(grant, " NAILS ") == 2);
+    CHECK(fr::SettingChoices(grant) == std::vector<std::string_view> {"off", "nails"});
+    CHECK(fr::SettingChoiceIndex(grant, " NAILS ") == 1);
     CHECK(fr::SettingChoiceIndex(grant, "both") == -1);
+    // The removed slow lockpick is no choice anymore.
+    CHECK(fr::SettingChoiceIndex(grant, "slow_lockpick") == -1);
     CHECK(fr::SameSettingValue(grant, "Nails", "nails"));
-
-    // Essentials offers no slow lockpick: Nothing and Rusty nails only.
-    CHECK(fr::SettingChoices(fr::Edition::Essentials, grant) == std::vector<std::string_view> {"off", "nails"});
-    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, " NAILS ") == 1);
-    CHECK(fr::SettingChoiceIndex(fr::Edition::Essentials, grant, "slow_lockpick") == -1);
-    CHECK(fr::SettingChoiceIndex(fr::Edition::Randomizer, grant, "slow_lockpick") == 1);
-    // A row that doesn't narrow them offers the same in both.
-    const fr::SettingInfo& channel = *fr::FindSetting("update_channel");
-    CHECK(fr::SettingChoices(fr::Edition::Essentials, channel) == fr::SettingChoices(fr::Edition::Randomizer, channel));
 
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
     CHECK(fr::SettingChoices(force).front().empty()); // the seeded pick
@@ -1094,12 +1079,12 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
         // The switch a row is drawn under in its group, or empty.
         const auto levelOf = [e](const fr::SettingInfo& info) -> std::string_view {
-            const std::string_view key = fr::SettingParent(e, info);
+            const std::string_view key = info.parent;
             const fr::SettingInfo* parent = key.empty() ? nullptr : fr::FindSettingIn(e, key);
             return parent && fr::DisplayGroup(e, *parent) == fr::DisplayGroup(e, info) ? key : std::string_view {};
         };
         const auto leads = [&](const fr::SettingInfo& info) {
-            if (!fr::SettingIsCheckbox(e, info) || !heads.contains(info.key))
+            if (!fr::SettingIsCheckbox(info) || !heads.contains(info.key))
                 return false;
 
             return std::any_of(table.begin(), table.end(),
@@ -1155,7 +1140,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                         ++pinnedFirstSeen;
                     }
 
-                    if (fr::SettingIsCheckbox(e, *info) && !leads(*info) && !first)
+                    if (fr::SettingIsCheckbox(*info) && !leads(*info) && !first)
                         run.push_back(info);
                     else
                         check();
@@ -1247,9 +1232,7 @@ TEST_CASE("settings table: a QOL group's rows are the same rows in both editions
             const fr::SettingInfo* essentials = fr::FindSettingIn(fr::Edition::Essentials, key);
             REQUIRE(randomizer != nullptr);
             REQUIRE(essentials != nullptr);
-            // One row, so one key, type and default: the ini text means the same in both. Essentials may offer
-            // fewer choices (a subset holding the default, checked above), draw a choice as a checkbox and hang a
-            // row under it (essentialsCheckbox, essentialsParent).
+            // One row, so one key, type, default and choices: the ini text means the same in both.
             CHECK(randomizer == essentials);
             ++rows;
         }
@@ -1382,81 +1365,58 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
     CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
 }
 
-TEST_CASE("settings table: a choice resolves to the edition's spelling, or falls back to the default") {
-    const fr::SettingInfo* grant = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_grant");
+TEST_CASE("settings table: a choice resolves to the table's spelling, or falls back to the default") {
+    const fr::SettingInfo* grant = fr::FindSetting("lockpick_grant");
     REQUIRE(grant != nullptr);
 
-    // Essentials has no slow lockpick: it falls back to the default.
-    const fr::ResolvedChoice essentialsSlow = fr::ResolveChoice(fr::Edition::Essentials, *grant, "slow_lockpick");
-    CHECK(essentialsSlow.fellBack);
-    CHECK(essentialsSlow.value == grant->def);
+    const fr::ResolvedChoice off = fr::ResolveChoice(*grant, " Off ");
+    CHECK_FALSE(off.fellBack);
+    CHECK(off.value == "off");
 
-    // The Randomizer keeps it, spelled as the table spells it.
-    const fr::ResolvedChoice randomizerSlow = fr::ResolveChoice(fr::Edition::Randomizer, *grant, " SLOW_Lockpick ");
-    CHECK_FALSE(randomizerSlow.fellBack);
-    CHECK(randomizerSlow.value == "slow_lockpick");
-
-    // A choice both editions have resolves the same in each.
-    for (const fr::Edition e : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
-        CAPTURE(e);
-        const fr::ResolvedChoice off = fr::ResolveChoice(e, *grant, "Off");
-        CHECK_FALSE(off.fellBack);
-        CHECK(off.value == "off");
-
-        // Text that is no choice at all: the default.
-        const fr::ResolvedChoice garbage = fr::ResolveChoice(e, *grant, "spoon");
-        CHECK(garbage.fellBack);
-        CHECK(garbage.value == grant->def);
+    // The removed slow lockpick, or text that is no choice at all: the default (nails).
+    for (const std::string_view text : {"slow_lockpick", " SLOW_Lockpick ", "spoon", ""}) {
+        CAPTURE(text);
+        const fr::ResolvedChoice resolved = fr::ResolveChoice(*grant, text);
+        CHECK(resolved.fellBack);
+        CHECK(resolved.value == grant->def);
     }
 }
 
-TEST_CASE("settings table: Essentials draws the lockpick grant as a checkbox over its nail count") {
-    using E = fr::Edition;
-    const fr::SettingInfo* grant = fr::FindSettingIn(E::Essentials, "lockpick_grant");
-    const fr::SettingInfo* nails = fr::FindSettingIn(E::Essentials, "lockpick_nails");
-    REQUIRE(grant != nullptr);
-    REQUIRE(nails != nullptr);
-
-    // The Randomizer keeps its combo, and the nail count stands on its own there.
-    CHECK_FALSE(fr::SettingIsCheckbox(E::Randomizer, *grant));
-    CHECK(fr::SettingParent(E::Randomizer, *nails).empty());
-    // Essentials: a checkbox, the nail count under it.
-    CHECK(fr::SettingIsCheckbox(E::Essentials, *grant));
-    CHECK(fr::SettingParent(E::Essentials, *nails) == "lockpick_grant");
-    CHECK(IndexIn(E::Essentials, "lockpick_nails") == IndexIn(E::Essentials, "lockpick_grant") + 1);
-
-    // Checked is nails, unchecked off: the same ini text the Randomizer writes, so the settings copy reads it as is.
-    CHECK(fr::SettingCheckedValue(E::Essentials, *grant, true) == "nails");
-    CHECK(fr::SettingCheckedValue(E::Essentials, *grant, false) == "off");
-    CHECK(fr::SettingChecked(E::Essentials, *grant, "nails"));
-    CHECK(fr::SettingChecked(E::Essentials, *grant, " Nails "));
-    CHECK_FALSE(fr::SettingChecked(E::Essentials, *grant, "off"));
-    CHECK_FALSE(fr::SettingChecked(E::Essentials, *grant, "OFF"));
-    // The default (nails) is checked.
-    CHECK(fr::SettingChecked(E::Essentials, *grant, grant->def));
-
-    // A hand-edited slow lockpick, or anything else Essentials doesn't offer, falls back to nails: checked, as the mod
-    // gives nails for it.
-    for (const std::string_view text : {"slow_lockpick", "spoon", ""}) {
-        CAPTURE(text);
-        CHECK(fr::SettingChecked(E::Essentials, *grant, text));
-        CHECK(fr::ResolveChoice(E::Essentials, *grant, text).value == "nails");
+TEST_CASE("settings table: both editions draw the lockpick grant as a checkbox over its nail count") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::SettingInfo* grant = fr::FindSettingIn(e, "lockpick_grant");
+        const fr::SettingInfo* nails = fr::FindSettingIn(e, "lockpick_nails");
+        REQUIRE(grant != nullptr);
+        REQUIRE(nails != nullptr);
+        CHECK(fr::SettingLabel(e, *grant) == "Rusty nails when you bring no lockpick");
+        CHECK(fr::SettingLabel(e, *nails) == "Rusty nails given");
+        CHECK(fr::SettingIsCheckbox(*grant));
+        CHECK(nails->parent == "lockpick_grant");
+        CHECK(IndexIn(e, "lockpick_nails") == IndexIn(e, "lockpick_grant") + 1);
     }
+
+    const fr::SettingInfo& grant = *fr::FindSetting("lockpick_grant");
+
+    // Checked is nails, unchecked off: the ini text both editions always wrote, so the settings copy reads it as is.
+    CHECK(fr::SettingCheckedValue(grant, true) == "nails");
+    CHECK(fr::SettingCheckedValue(grant, false) == "off");
+    CHECK(fr::SettingChecked(grant, "nails"));
+    CHECK(fr::SettingChecked(grant, " Nails "));
+    CHECK_FALSE(fr::SettingChecked(grant, "off"));
+    CHECK_FALSE(fr::SettingChecked(grant, "OFF"));
+    // The default (nails) is checked.
+    CHECK(fr::SettingChecked(grant, grant.def));
+
+    // An older Randomizer's slow lockpick, or anything else that is no choice, falls back to nails: checked, as the
+    // mod gives nails for it.
+    for (const std::string_view text : {"slow_lockpick", "spoon", ""})
+        CHECK(fr::SettingChecked(grant, text));
 
     // Each state round-trips through its text.
     for (const bool on : {false, true}) {
         CAPTURE(on);
-        CHECK(fr::SettingChecked(E::Essentials, *grant, fr::SettingCheckedValue(E::Essentials, *grant, on)) == on);
-    }
-
-    // The nail count's help reads without the combo's "With Rusty nails" in Essentials; neither row's Essentials help
-    // names the Randomizer's slow lockpick or its loadout's Lockpick first.
-    for (const fr::SettingInfo* info : {grant, nails}) {
-        CAPTURE(info->key);
-        const std::string_view help = fr::SettingHelp(E::Essentials, *info);
-        CHECK(help.find("Slow lockpick") == std::string_view::npos);
-        CHECK(help.find("Lockpick first") == std::string_view::npos);
-        CHECK(help.find("With Rusty nails") == std::string_view::npos);
+        CHECK(fr::SettingChecked(grant, fr::SettingCheckedValue(grant, on)) == on);
     }
 }
 
@@ -1469,25 +1429,17 @@ TEST_CASE("settings table: a switch's checkbox state and written text") {
             CAPTURE(info->key);
 
             if (info->type != fr::SettingType::Bool) {
-                // Only an essentialsCheckbox choice is drawn as one, and only in Essentials.
-                CHECK(fr::SettingIsCheckbox(e, *info) ==
-                      (e == fr::Edition::Essentials && info->type == fr::SettingType::Choice &&
-                       info->essentialsCheckbox));
+                // Only a checkbox choice is drawn as one.
+                CHECK(fr::SettingIsCheckbox(*info) == (info->type == fr::SettingType::Choice && info->checkbox));
                 continue;
             }
 
-            CHECK(fr::SettingIsCheckbox(e, *info));
-            CHECK(fr::SettingCheckedValue(e, *info, true) == "true");
-            CHECK(fr::SettingCheckedValue(e, *info, false) == "false");
-            CHECK(fr::SettingChecked(e, *info, "yes"));
-            CHECK_FALSE(fr::SettingChecked(e, *info, "Off"));
-            CHECK(fr::SettingChecked(e, *info, "garbage") == fr::SettingBoolOr(*info, info->def));
+            CHECK(fr::SettingIsCheckbox(*info));
+            CHECK(fr::SettingCheckedValue(*info, true) == "true");
+            CHECK(fr::SettingCheckedValue(*info, false) == "false");
+            CHECK(fr::SettingChecked(*info, "yes"));
+            CHECK_FALSE(fr::SettingChecked(*info, "Off"));
+            CHECK(fr::SettingChecked(*info, "garbage") == fr::SettingBoolOr(*info, info->def));
         }
     }
-
-    // A row without an Essentials parent of its own has the same parent in both editions.
-    const fr::SettingInfo* range = fr::FindSettingIn(fr::Edition::Essentials, "npc_item_labels_range");
-    REQUIRE(range != nullptr);
-    CHECK(fr::SettingParent(fr::Edition::Essentials, *range) == "npc_item_labels");
-    CHECK(fr::SettingParent(fr::Edition::Randomizer, *range) == "npc_item_labels");
 }

@@ -569,8 +569,8 @@ void RandomizerParts::OnEngineInitialized() {
 
 // loot_amounts writes each money item's amount at its input pins and as it activates; the prestige shuffle draws at
 // Picker1's Pick input and counts its selectors' picks. The map variants mute Diana's lines of their own story at
-// each line's Trigger input. (The free items and the slow lockpick keep their given items out of the mission's saved
-// inventory list: FreeItems::WantsInputPin.)
+// each line's Trigger input. (The free items keep their given items out of the mission's saved inventory list:
+// FreeItems::WantsInputPin.)
 bool RandomizerParts::WantsInputPin() const {
     return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants;
 }
@@ -996,10 +996,6 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
 
             return false;
         case PinStep::OutAfterCoin:
-            // lockpick_grant: a pick with only the given lockpick has its LockpickCompleted held back (given later).
-            if (m_DoorLocks.LockpickPinsOn() && m_DoorLocks.OnOutputPin(p_Entity, p_PinId))
-                return true;
-
             // A map variant's elusive target brick: Diana's fly-in briefing would talk over Freelancer's own, and
             // her other lines belong to the variant's own story.
             if (m_Variants.OutputPinsOn() && m_Variants.OnOutputPin(p_Entity, p_PinId, p_Data))
@@ -2272,34 +2268,6 @@ void RandomizerParts::LoadDoorLocksConfig() {
                           m_RandomizerConfig.doorLocksShareMax);
     Log("config: door_locks {}, door_locks_share_min {}, door_locks_share_max {}", m_RandomizerConfig.doorLocks,
         fr::PercentText(m_RandomizerConfig.doorLocksShareMin), fr::PercentText(m_RandomizerConfig.doorLocksShareMax));
-
-    // lockpick_grant and lockpick_nails were read by FreelancerMod::LoadLockpickGrantConfig, which gives the nails
-    // (FreeItems). The slow lockpick is given by the same FreeItems, guarded out of the save.
-    const fr::LockpickGrantMode s_Mode =
-        fr::ParseLockpickGrantMode(m_Config.lockpickGrant).value_or(fr::LockpickGrantMode::Nails);
-
-    if (s_Mode == fr::LockpickGrantMode::SlowLockpick)
-        m_Mod.Grants().SetLockpickGive(
-            fr::LockpickGive {fr::ParseGuid(fr::kSlowLockpickId).value_or(fr::Guid {}), 1, true, "slow_lockpick"});
-
-    m_Loadout.SetLockpickScan(s_Mode != fr::LockpickGrantMode::Off);
-
-    // The slow lockpick is always the classic lockpick (fr::kSlowLockpickId).
-    const int32_t s_Picks = m_Mod.LoadInt("lockpick_slow_picks", fr::kDefaultLockpickSlowPicks);
-    m_RandomizerConfig.lockpickSlowPicks = fr::ClampLockpickSlowPicks(s_Picks);
-
-    if (m_RandomizerConfig.lockpickSlowPicks != s_Picks)
-        Log("settings: lockpick_slow_picks {} is outside {}-{}; using {}", s_Picks, fr::kMinLockpickSlowPicks,
-            fr::kMaxLockpickSlowPicks, m_RandomizerConfig.lockpickSlowPicks);
-
-    m_DoorLocks.ConfigureLockpickFree(
-        s_Mode, m_RandomizerConfig.lockpickSlowPicks, [this] { m_Loadout.PrepareWorldInventory(); },
-        [this](std::string* p_Why) {
-            // FreeItems before the loadout's lock (FreeItems.h).
-            const FreeItems::LockpickView s_View = m_Mod.Grants().Lockpicks();
-            return m_Loadout.HeroLockpicks(s_View, p_Why);
-        });
-    Log("config: lockpick_slow_picks {}", m_RandomizerConfig.lockpickSlowPicks);
 }
 
 std::optional<int32_t> RandomizerParts::SafehouseSeed() {

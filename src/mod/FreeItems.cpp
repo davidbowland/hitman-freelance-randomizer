@@ -76,8 +76,7 @@ void FreeItems::SetPackedCreateType(std::function<std::optional<int32_t>()> p_Ty
 
 bool FreeItems::WantsInputPin() const {
     std::lock_guard s_Lock(m_Mutex);
-    return std::any_of(m_ItemOn.begin(), m_ItemOn.end(), [](bool p_On) { return p_On; }) ||
-           (m_LockpickGive && m_LockpickGive->guardSave);
+    return std::any_of(m_ItemOn.begin(), m_ItemOn.end(), [](bool p_On) { return p_On; });
 }
 
 bool FreeItems::AnyItem() const {
@@ -233,11 +232,8 @@ void FreeItems::OnSceneClear() noexcept {
         std::lock_guard s_Lock(m_Mutex);
 
         if (m_Mission && m_Give && m_Pick.step != LockpickJob::Step::Idle)
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout lockpick grant summary: mode {}: {}; \"Inventory items\": {} pushes and {} removes of {} "
-                  "blocked",
-                  m_Give->name, m_Pick.outcome.empty() ? std::string("not finished") : m_Pick.outcome,
-                  m_Pick.pushesBlocked, m_Pick.removesBlocked, fr::FormatGuid(m_Give->id));
+            LogTo(fr::LogTopic::Loadout, "loadout lockpick grant summary: mode {}: {} ({})", m_Give->name,
+                  m_Pick.outcome.empty() ? std::string("not finished") : m_Pick.outcome, fr::FormatGuid(m_Give->id));
 
         if (m_Mission && m_Jobs.step != ItemJobs::Step::Idle) {
             for (const fr::GrantItem s_Item : fr::kGrantItems) {
@@ -582,12 +578,7 @@ void FreeItems::LockpickGive() {
     const fr::LockpickGive& s_Give = *m_Give;
     const fr::LoadoutItemTypeChoice s_Type = CreateType();
 
-    // Before the first CreateItem: the game may record the item in "Inventory items" at once.
-    // Nails are not guarded: vanilla nails never come back to the safehouse.
-    if (s_Give.guardSave) {
-        m_GuardedIds.insert(s_Give.id);
-        m_GuardOn.store(true, std::memory_order_release);
-    }
+    // Nails are not kept out of "Inventory items": vanilla nails never come back to the safehouse.
     std::string s_Results;
 
     for (int32_t i = 0; i < s_Give.count; ++i) {
@@ -611,9 +602,7 @@ void FreeItems::LockpickGive() {
           "CreateItem {} x{} (type {}, {}; no gear slot): [{}]; {}",
           fmt::ptr(m_Hero), m_LockpickIds.size(), s_Give.name, fr::FormatGuid(s_Give.id), s_Give.count, s_Type.type,
           fr::CreateItemTypeName(s_Type.type), s_Results,
-          s_Give.guardSave
-              ? "the mission's \"Inventory items\" now takes no push or remove of it (so the save never holds it)"
-              : "not kept out of the save (vanilla nails never persist; the save check logs it)");
+          "not kept out of the save (vanilla nails never persist; the save check logs it)");
 
     m_Pick.step = LockpickJob::Step::Confirm;
     m_Pick.timer = 0;
@@ -633,8 +622,7 @@ void FreeItems::LockpickConfirm(bool p_Final) {
     LogTo(fr::LogTopic::Loadout, "loadout lockpick grant: {} after {:.1f} s (by ItemPickedUp){}", m_Pick.outcome,
           m_Pick.timer,
           s_All ? "; the item ledger counts them as given"
-                : "; NOT all confirmed: the item ledger still counts them as given (a pick with no lockpick of his "
-                  "own is held back)");
+                : "; NOT all confirmed: the item ledger still counts them as given");
     m_Pick.step = LockpickJob::Step::Done;
 }
 
@@ -651,15 +639,12 @@ void FreeItems::LockpickSaveCheck(uint32_t p_EventIndex, const std::string& p_Js
     const auto s_Name = m_LockpickNames.find(s_Id);
     const size_t s_Saved = static_cast<size_t>(std::count(s_Inventory->begin(), s_Inventory->end(), s_Id));
     LogTo(fr::LogTopic::Loadout,
-          "loadout lockpick grant save check (CpdSet #{}): {} \"{}\" in InventoryItems x{}: {} ({} pushes and {} "
-          "removes of it blocked on \"Inventory items\", {} pins with an unreadable payload; 47 has {} of his own "
+          "loadout lockpick grant save check (CpdSet #{}): {} \"{}\" in InventoryItems x{}: {} (47 has {} of his own "
           "with this id by the item events)",
           p_EventIndex, fr::FormatGuid(s_Id), s_Name == m_LockpickNames.end() ? "?" : s_Name->second, s_Saved,
-          !m_Give->guardSave ? (s_Saved == 0 ? "not saved (nails are not guarded; the game does not keep them)"
-                                             : "SAVED (nails are not guarded, and the game kept them)")
-          : s_Saved == 0     ? "OK: the given lockpick is not saved"
-                             : "WRONG: SAVED, the player keeps it (or it is his own, picked up in the mission)",
-          m_Pick.pushesBlocked, m_Pick.removesBlocked, m_Pick.unread, m_Ownership.LedgerOwn(s_Id));
+          s_Saved == 0 ? "not saved (nails are not guarded; the game does not keep them)"
+                       : "SAVED (nails are not guarded, and the game kept them)",
+          m_Ownership.LedgerOwn(s_Id));
 }
 
 // --- the item grants ---------------------------------------------------------------------------
@@ -919,34 +904,28 @@ bool FreeItems::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
             RepoIdPayload(p_Data, m_RepoIdType.load(std::memory_order_acquire), &s_Why);
 
         if (!s_Read) {
-            ++m_Pick.unread;
             LogTo(fr::LogTopic::Loadout,
-                  "loadout lockpick grant: \"Inventory items\" {}: payload unreadable ({}); let through",
+                  "loadout item grant: \"Inventory items\" {}: payload unreadable ({}); let through",
                   s_Push ? "PushRepositoryId" : "RemoveRepositoryId", s_Why);
             return;
         }
 
         const fr::Guid s_Id = *s_Read;
 
-        // The guarded ids: the guarded lockpick's and the item grants' (from just before their CreateItem).
+        // The guarded ids: the item grants' (from just before their CreateItem).
         if (!fr::GrantListBlocks(m_GuardOn.load(std::memory_order_relaxed), true, m_GuardedIds.contains(s_Id)))
             return;
 
         s_Block = true;
-        const char* s_Who = "lockpick grant";
 
-        if (m_Give && s_Id == m_Give->id)
-            ++(s_Push ? m_Pick.pushesBlocked : m_Pick.removesBlocked);
         for (ItemJob& s_Job : m_Jobs.items) {
-            if (s_Job.id == s_Id) {
+            if (s_Job.id == s_Id)
                 ++(s_Push ? s_Job.pushesBlocked : s_Job.removesBlocked);
-                s_Who = "item grant";
-            }
         }
         LogTo(fr::LogTopic::Loadout,
-              "loadout {}: \"Inventory items\" {} {} blocked (the given items are not saved; one 47 picks up in the "
-              "mission is not either)",
-              s_Who, s_Push ? "PushRepositoryId" : "RemoveRepositoryId", fr::FormatGuid(s_Id));
+              "loadout item grant: \"Inventory items\" {} {} blocked (the given items are not saved; one 47 picks up "
+              "in the mission is not either)",
+              s_Push ? "PushRepositoryId" : "RemoveRepositoryId", fr::FormatGuid(s_Id));
     });
 
     return s_Block;
@@ -1000,25 +979,4 @@ void FreeItems::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, co
                   s_KindBefore.own, s_After.own, s_KindBefore.given, s_After.given);
         }
     });
-}
-
-// --- the Randomizer's reads ----------------------------------------------------------------------
-
-std::optional<fr::Guid> FreeItems::GuardedLockpickGiven() const {
-    std::lock_guard s_Lock(m_Mutex);
-
-    if (m_Give && m_Give->guardSave && m_Pick.created > 0)
-        return m_Give->id;
-
-    return std::nullopt;
-}
-
-FreeItems::LockpickView FreeItems::Lockpicks() const {
-    std::lock_guard s_Lock(m_Mutex);
-    LockpickView s_View;
-    s_View.carry = LedgerCarry();
-    s_View.ids = m_LockpickIds;
-    if (m_Give && m_Pick.created > 0)
-        s_View.given = m_Give->id;
-    return s_View;
 }

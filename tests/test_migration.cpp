@@ -475,12 +475,12 @@ TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
     CHECK(fr::SettingValueLoads(*s_Choice, "BETA"));
     CHECK_FALSE(fr::SettingValueLoads(*s_Choice, "nightly"));
 
-    // A Choice loads against the Randomizer's choices, the copy's destination, though Essentials offers fewer.
-    const fr::SettingInfo* s_Grant = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_grant");
+    // The lockpick grant's checkbox text loads; the removed slow lockpick doesn't, so a hand-edited one isn't copied.
+    const fr::SettingInfo* s_Grant = fr::FindSettingIn(fr::Edition::Essentials, "lockpick_grant");
     REQUIRE(s_Grant != nullptr);
-    REQUIRE(fr::SettingChoiceIndex(fr::Edition::Essentials, *s_Grant, "slow_lockpick") == -1);
-    CHECK(fr::SettingValueLoads(*s_Grant, "slow_lockpick"));
     CHECK(fr::SettingValueLoads(*s_Grant, "nails"));
+    CHECK(fr::SettingValueLoads(*s_Grant, "off"));
+    CHECK_FALSE(fr::SettingValueLoads(*s_Grant, "slow_lockpick"));
     CHECK_FALSE(fr::SettingValueLoads(*s_Grant, "both"));
 }
 

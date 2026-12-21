@@ -33,34 +33,16 @@
 // mod unlocked are not watched. Door log lines name the door by its template
 // id (shared by every door of that template), entity pointer (unique in a
 // load) and position.
-//
-// Lockpick grant (lockpick_grant, nails by default, independent of
-// door_locks; pure part and the door logic's wiring in
-// core/LockpickFree.h; src/mod/FreeItems gives the items): the same walk also
-// finds each door's lockpick subaction, its DoorLogic and its "Unlock" group.
-// The doors stay vanilla. The pin hook sees each pick's start and the
-// DoorLogic's LockpickCompleted; with slow_lockpick, a pick done with only the
-// given lockpick plays as normal but has its LockpickCompleted held back and
-// signaled again later, so the lock takes lockpick_slow_picks times as long
-// to open, timed from the lockpick's choice in the Unlock menu. While held,
-// the door's "Animating" is true (as during a normal pick), so the Unlock
-// entry is hidden and offers no second pick; "Can use lockpick" is set off
-// only as a fallback.
 
 #include "DoorLocks.h"
-#include "LockpickFree.h"
 #include "Seed.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
 
-#include <atomic>
 #include <cstdint>
-#include <functional>
-#include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 class DoorLockShuffle {
@@ -81,23 +63,6 @@ public:
     // Game thread, every play-mode frame: polls the watched doors when due.
     void Tick(double p_Seconds) noexcept;
 
-    // lockpick_grant, at config load. p_Prepare finds the world inventory
-    // (behind the loading screen, game thread); p_HeroLockpicks counts 47's
-    // own and given lockpicks (empty with why when it cannot tell), on the
-    // game thread and from the pin hook. It takes FreeItems' lock, then
-    // RandomLoadout's, one after the other, never both at once.
-    using PrepareInventory = std::function<void()>;
-    using HeroLockpicks = std::function<std::optional<fr::LockpickCarry>(std::string*)>;
-    void ConfigureLockpickFree(fr::LockpickGrantMode p_Mode, int32_t p_SlowPicks, PrepareInventory p_Prepare,
-                               HeroLockpicks p_HeroLockpicks);
-
-    // SignalOutputPin detour (hot: one relaxed load when nothing is armed;
-    // then a locked lookup only for the five lockpick pins).
-    bool LockpickPinsOn() const { return m_LpArmed.load(std::memory_order_relaxed); }
-
-    // True: block this signal (a free pick's LockpickCompleted, given later).
-    bool OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
-
     // One door found by the walk, with the entities its state lives in.
     struct Door {
         ZEntityType** entity = nullptr;
@@ -113,15 +78,7 @@ public:
         std::optional<bool> open;            // m_rDoorOpen's value
         std::optional<int32_t> initialState; // m_InitialState
         std::optional<int32_t> openMode;     // m_OpenMode
-        // lockpick_grant: the door's DoorLogic and its interaction parts.
-        ZEntityType** logic = nullptr;       // the DoorLogic instance
-        ZEntityType** useLockpick = nullptr; // IS_UseLockpick
-        std::vector<ZEntityType**> useLockpickKids;
-        ZEntityType** lockpickValue = nullptr;    // the entity holding "Can use lockpick"'s m_bValue
-        ZEntityType** animating = nullptr;        // "Animating" (ZValueBoolBasic): true hides the Unlock entry
-        ZEntityType** unlockVisible = nullptr;    // InteactionGroupVisible (the Unlock group's visible condition)
-        ZEntityType** unlockConditions = nullptr; // ConditionListUnlockDoor
-        std::string why;                          // why the lock state was not read
+        std::string why;                     // why the lock state was not read
     };
 
 private:
@@ -136,20 +93,6 @@ private:
     void Watch(size_t p_Door);
     void LogWatching();
     void PollWatch();
-
-    // lockpick_grant (the end of DoorLockShuffle.cpp).
-    void ApplyLockpickFree();
-    void LockpickTick(double p_Seconds);
-    void LockpickSceneClear();
-    void ReleaseLockpick(size_t p_Door);
-    // A held door's Unlock entry hidden (Animating true; "Can use lockpick"
-    // off as a fallback), kept hidden each frame, and shown again (game thread).
-    std::string SetLockpickFlag(ZEntityType** p_Value, bool p_On);
-    std::string SetAnimating(ZEntityType** p_Entity, bool p_Value, std::optional<bool>* p_Back);
-    void HideLockpick(size_t p_Door);
-    void KeepAnimating();
-    void ShowLockpick(size_t p_Door, const char* p_When);
-    void ShowAllLockpicks(const char* p_When);
 
     bool m_On = false;
     fr::ShareRange m_Shares {fr::kDefaultDoorLockShareMin, fr::kDefaultDoorLockShareMax};
@@ -183,36 +126,4 @@ private:
         bool value; // false again once the watch unlocked it
     };
     std::vector<Written> m_LastWritten;
-
-    // lockpick_grant.
-    bool m_LockpickFree = false; // any mode but off
-    int32_t m_LockpickSlowPicks = fr::kDefaultLockpickSlowPicks;
-    PrepareInventory m_PrepareInventory;
-    std::atomic<bool> m_LpArmed {false};
-    std::mutex m_LpMutex; // guards everything below (pin hook and game thread)
-    // Written under the lock; the game thread may read them without it.
-    fr::LockpickGrantMode m_LpMode = fr::LockpickGrantMode::Off;
-    HeroLockpicks m_HeroLockpicks;
-    std::unordered_map<ZEntityType**, size_t> m_LpSubactions; // lockpick subaction (root and inner) -> door
-    std::unordered_map<ZEntityType**, size_t> m_LpLogic;      // DoorLogic -> door
-    std::unordered_map<size_t, std::string> m_LpDoorLines;    // door -> its log name (the hook never reads m_Doors)
-    std::unordered_map<size_t, double> m_LpLastStart;         // door -> clock of its last start
-    fr::LockpickTiming m_LpTiming;
-    double m_LpClock = 0.0; // game seconds since the scene started playing
-    struct LpVerify {
-        size_t door;
-        double at;
-        const char* what;
-    };
-    std::vector<LpVerify> m_LpVerify;
-    // Held doors whose Unlock entry this mod hid (game thread only): Animating
-    // set true, and/or "Can use lockpick" set off (the fallback).
-    struct LpHidden {
-        size_t door;
-        ZEntityType** animating = nullptr; // set true by this mod (SetFalse due)
-        ZEntityType** value = nullptr;     // "Can use lockpick" set off by this mod
-    };
-    std::vector<LpHidden> m_LpHidden;
-    fr::AnimatingResets m_LpAnimating; // the hidden doors' Animating, re-set when it reads false
-    size_t m_LpMade = 0, m_LpStarted = 0, m_LpHeld = 0, m_LpPassed = 0, m_LpReleased = 0, m_LpLines = 0;
 };

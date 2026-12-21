@@ -3,7 +3,8 @@
 #include "Config.h"
 #include "Edition.h"
 #include "ItemGrants.h"
-#include "LockpickFree.h"
+#include "HeroItemLedger.h"
+#include "LockpickGrant.h"
 #include "SettingsTable.h"
 
 #include <set>
@@ -156,17 +157,16 @@ TEST_CASE("item grants: the ledger's count of a kind (packed, picked up, given)"
 }
 
 TEST_CASE("item grants: another kind's given items are not lockpicks") {
-    const fr::Guid kSlow = Id(fr::kSlowLockpickId);
-    const auto isPick = [&](const fr::Guid& id) { return id == kSlow; };
+    const fr::Guid kNail = Id(fr::kRustyNailId);
+    const auto isPick = [&](const fr::Guid& id) { return id == kNail; };
     fr::HeroItemLedger ledger;
     ledger.Expect(kClassicCoin, true);
     ledger.Expect(kVial, true);
     CHECK(ledger.Carry(isPick).given == 0);
-    CHECK(fr::IsFreePick(ledger.Carry(isPick)) == false);
 
-    ledger.Expect(kSlow, true);
+    ledger.Expect(kNail, true);
     CHECK(ledger.Carry(isPick).given == 1);
-    CHECK(fr::IsFreePick(ledger.Carry(isPick)) == true);
+    CHECK(ledger.Carry(isPick).own == 0);
 }
 
 TEST_CASE("settings table: the free items are switches in both editions, read from the shared config") {
@@ -190,10 +190,6 @@ TEST_CASE("settings table: the free items are switches in both editions, read fr
             REQUIRE(info->current != nullptr);
             CHECK(info->current(config) == info->def);
         }
-
-        // The slow lockpick's own setting is the Randomizer's alone.
-        const fr::SettingInfo* slow = fr::FindSettingIn(edition, "lockpick_slow_picks");
-        CHECK((slow != nullptr) == (edition == fr::Edition::Randomizer));
     }
 
     // The nail count's clamp matches the slider's range.

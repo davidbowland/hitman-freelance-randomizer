@@ -55,9 +55,8 @@ struct SettingsCopyPlan {
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot);
 
 // Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
-// Int row), ParseSettingNumber or SettingChoiceIndex by its type. A Choice checks the Randomizer's choices (the
-// copy's destination), even where Essentials offers fewer (lockpick_grant's slow_lockpick). A List row: false, since
-// no Essentials row is a List and the copy never needs one.
+// Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a
+// List and the copy never needs one.
 bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 
 // When the copied values are used, for the copy's log line: the updater's keys (SettingApplies::Now) at once, every

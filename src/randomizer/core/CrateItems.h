@@ -381,8 +381,8 @@ std::string DescribeCratePlan(const CratePlan& plan, std::span<const CrateCandid
 // the safehouse brick's spawners and false for the rest, and false for every
 // spawner that spawns on demand that they dumped (the crate options'
 // "selectable item" spawners, the safes' money stacks). ZWorldInventory::m_aItems
-// would list the spawned items, but it reads 0 entries (LockpickFree.h); the
-// spawners do not need it.
+// would list the spawned items, but it reads 0 entries; the spawners do not
+// need it.
 // The walk runs at scene playing, before crate #1 is planned, so the pool is
 // complete then.
 //

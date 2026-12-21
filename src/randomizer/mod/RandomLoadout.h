@@ -1,8 +1,7 @@
 #pragma once
 
-// Random loadout (random_loadout; the plan in core/Loadout.h) and the slow
-// lockpick's exit rounds (lockpick_grant slow_lockpick; core/LockpickFree.h),
-// with the always-on state they need. The free items and the lockpick grant's
+// Random loadout (random_loadout; the plan in core/Loadout.h), with the
+// always-on state it needs. The free items and the lockpick grant's
 // giving are FreeItems' (src/mod/FreeItems.h).
 //
 // State: the merged CPD and its departure snapshot, the item ledger and the
@@ -11,8 +10,7 @@
 // (SetStateSections). Lock order: FreeItems' first, then m_Mutex, then
 // ItemOwnership's. The two locks nest in one place only: FreeItems holds its
 // lock across a CreateItem on the game thread, and the CreateItem detour's
-// OnCreateItem takes m_Mutex there. No other thread ever holds both. This
-// class reads FreeItems only before it takes m_Mutex, never while holding it.
+// OnCreateItem takes m_Mutex there. No other thread ever holds both.
 //
 // Plan and delivery: the plan (fr::PlanLoadout) is made at eLoading_SceneStarted,
 // once the payout table is written, so the client requirements go highest
@@ -60,10 +58,7 @@
 // PollTrue is blocked and PollFalse sent instead, so each item is handed to 47
 // as at any other safehouse load. Nothing is written to the CPD.
 //
-// Slow lockpick: FreeItems gives it and keeps it out of "Inventory items"
-// (FreeItems.h). From the exit until the mission's CpdSet this class also
-// sends a RemoveRepositoryId of its id twice a second (GrantExitStart, with
-// FreeItems::GuardedLockpickGiven). FreeItems waits for this loadout's
+// FreeItems (the free items and the lockpick grant) waits for this loadout's
 // CreateItems (SetLoadoutPending) and uses the packed items' create type
 // (SetPackedCreateType); both read atomics.
 
@@ -76,7 +71,6 @@
 #include "HeroInventory.h"
 #include "Loadout.h"
 #include "ItemOwnership.h"
-#include "LockpickFree.h"
 #include "Repository.h"
 #include "Seed.h"
 #include "WallLoans.h"
@@ -148,18 +142,6 @@ public:
 
     // Frame update (game thread): delivery, confirmation, gear wall removals.
     void Tick(double p_GameSeconds) noexcept;
-
-    // slow_lockpick's pick timing (DoorLockShuffle): find the world inventory at eLoading_SceneActivated too.
-    void SetLockpickScan(bool p_On) { m_LockpickScan = p_On; }
-
-    // slow_lockpick (DoorLockShuffle): finds the world inventory now (about
-    // half a second; call behind the loading screen). Game thread.
-    void PrepareWorldInventory() noexcept;
-
-    // slow_lockpick: 47's lockpick-like items by the item ledger (p_View, from FreeItems::Lockpicks, read before
-    // this is called), plus his own a world inventory scan sees; empty, with *p_Why, when the check failed. Game
-    // thread.
-    std::optional<fr::LockpickCarry> HeroLockpicks(const FreeItems::LockpickView& p_View, std::string* p_Why) noexcept;
 
     // random_loadout_briefcase_chance (a fraction) and the setting ids not in random_loadout_briefcase_exclude
     // (fr::CaseModelIdsOn): what each
@@ -258,10 +240,9 @@ private:
     };
 
     // The exit (EvergreenExitTriggered): "Inventory items" gets a
-    // RemoveRepositoryId of each guarded id (the slow lockpick's, and the
-    // unentitled ids of the hand-out guard) every kExitRemoveEverySeconds
-    // until the mission's CpdSet.
-    struct GrantExit {
+    // RemoveRepositoryId of each of the hand-out guard's unentitled ids every
+    // kExitRemoveEverySeconds until the mission's CpdSet.
+    struct ExitRemoval {
         bool on = false;
         bool done = false;
         double timer = 0;
@@ -421,9 +402,7 @@ private:
     HeroFind FindHeroInventory(std::string& p_Text);
     bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void SetPhase(Phase p_Phase);
-    // p_GuardedLockpick: FreeItems::GuardedLockpickGiven, read before m_Mutex.
-    void GrantExitStart(uint32_t p_EventIndex, std::string_view p_EventName,
-                        const std::optional<fr::Guid>& p_GuardedLockpick);
+    void ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_EventName);
     // The hand-out guard (see the top): the list's checks once it is found, the removals at each stage, the
     // watch's tick (stall), its pins and landings, and the exit's unentitled ids.
     void HandoutFindList(ZEntitySceneContext* p_Context, const char* p_Stage);
@@ -436,7 +415,7 @@ private:
     std::string HandoutItemText(const fr::Guid& p_Id);
     bool HandoutRouteToHero();
     std::vector<std::pair<fr::Guid, std::string>> ExitUnentitled();
-    void GrantExitTick(double p_Seconds);
+    void ExitRemoveTick(double p_Seconds);
     // ItemOwnership's callbacks: the pickup judge's exclusions (packed items, the wall loans, the plan's picks) and
     // the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket job's item).
     void PickupExcluded(std::set<fr::Guid>& p_Ids);
@@ -572,9 +551,7 @@ private:
     bool m_HeroStateOk = false;      // both code sites matched once: ZHitman5+0xE28 / +0xAA0 are trusted
     std::string m_HeroStateWhy;      // why not
 
-    // slow_lockpick: the world inventory is found behind the loading screen (SetLockpickScan).
-    bool m_LockpickScan = false;
-    GrantExit m_Exit;
+    ExitRemoval m_Exit;
 
     // The hand-out guard, this scene.
     fr::HandoutWatch m_Handout;
