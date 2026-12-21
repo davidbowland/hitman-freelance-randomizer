@@ -57,7 +57,8 @@ enum class ClearStep : uint8_t {
     AfterMarkers,      // after the clear's line and the bug report's mission marker
     AfterSites,        // after the legal sniper rifles, the long melee briefcases and the supplier sites
     AfterOwnership,    // after the item ownership
-    AfterFishing,      // after the pickup notice, the back attach points, the NPC labels, the coin and the fishing
+    AfterFishing,      // after the pickup notice, the back attach points, the NPC labels, the coin and the
+                       // fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks; the clear ends after it while a load is pending
 };

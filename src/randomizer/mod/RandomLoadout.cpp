@@ -581,8 +581,9 @@ PlanInputBuild BuildPlanInput(const fr::LoadoutState& p_State, const EntryMap& p
     s_Input.scene = p_Scene;
     s_Input.startCount = p_State.Int("CPD_CampaignStep").value_or(0);
     // random_loadout_holsterable_only off: a briefcase item (at most one) is delivered
-    // inside an ICA Briefcase through the game's purchase path; on, no rule
-    // picks one (a need only briefcase items meet is skipped and noted).
+    // through the game's purchase path, inside an ICA Briefcase or, for some long
+    // melee weapons, on 47's back (fr::IsBackItem); on, no rule picks one (a
+    // need only briefcase items meet is skipped and noted).
     s_Input.briefcaseItems = p_Briefcase;
     s_Input.lockpickFirst = p_LockpickFirst;
     s_Input.objectiveItems = p_ObjectiveItems;
@@ -1196,9 +1197,10 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         "loadout plan: {} items; slots {} -> {} of {}; briefcase items {} -> {} (random_loadout_holsterable_only {}){}",
         s_Plan.picks.size(), s_Plan.usedBefore, s_Plan.usedAfter, s_Plan.total, s_Plan.briefcasesBefore,
         s_Plan.briefcasesAfter, m_Briefcase ? "off" : "on",
-        fmt::format("; given to 47 directly (CreateItem with the packed items' type; a briefcase item inside an ICA "
-                    "Briefcase through the game's purchase path; a large holsterable item into the pockets through "
-                    "the game's pocket call) {} s of game time after the packed items",
+        fmt::format("; given to 47 directly (CreateItem with the packed items' type; a briefcase item through the "
+                    "game's purchase path, inside an ICA Briefcase or, a long melee weapon, maybe on his back; a large "
+                    "holsterable item into the pockets through the game's pocket call) {} s of game time after the "
+                    "packed items",
                     m_DelaySeconds));
 
     m_Planned = !m_Plan.empty();
@@ -2292,7 +2294,7 @@ bool RandomLoadout::Deliver() {
             if (s_Item.hasId && s_Item.id == s_Planned.id)
                 s_Planned.before.insert(s_Item.entity);
 
-        // A large item: inside a briefcase, never CreateItem (that gives it loose).
+        // A large item: through the game's purchase path, never CreateItem (that gives it loose).
         if (s_Planned.briefcase) {
             const size_t s_Index = static_cast<size_t>(&s_Planned - m_Plan.data());
 
@@ -2982,7 +2984,7 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
     const auto s_Name = fr::JsonStringField(p_Json, "ItemName");
 
     // The briefcase item's delivery: the ICA Briefcase reaching 47, or the item
-    // itself reaching him loose.
+    // itself reaching him loose or on his back.
     if (m_Job.step == BriefcaseJob::Step::Watch || m_Job.step == BriefcaseJob::Step::WaitItem) {
         if (*s_Id == *fr::ParseGuid(fr::kIcaBriefcaseId)) {
             m_Job.progress.briefcasePickedUp = true;
@@ -4007,9 +4009,7 @@ bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
 
     m_Job.ticket = s_Args.ticket;
     p_Planned.requested = true;
-    p_Planned.requestNote = fmt::format("inside an ICA Briefcase through the game's purchase path (RequestNewItem "
-                                        "ticket {})",
-                                        s_Args.ticket);
+    p_Planned.requestNote = fmt::format("through the game's purchase path (RequestNewItem ticket {})", s_Args.ticket);
     LogTo(
         fr::LogTopic::Loadout,
         "loadout briefcase: {} \"{}\" (BRIEFCASE item) from the {}: requested from the world inventory (ticket {}, "

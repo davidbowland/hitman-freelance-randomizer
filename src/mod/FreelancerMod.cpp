@@ -630,8 +630,8 @@ void FreelancerMod::RemoveSetting(const ZString& p_Section, const ZString& p_Nam
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) and
-// long melee weapons (holster_long_melee) are written first, so the rarity
-// shuffle and the random loadout plan that follow read the mace's ItemSize.
+// long melee weapons (holster_long_melee) are written first, so the random
+// loadout plan that follows reads the HolsterAbility and ItemSize they leave.
 void FreelancerMod::ApplyHolsters(const char* p_When) {
     if (m_Config.concealableMace)
         m_Mace.Apply(p_When);

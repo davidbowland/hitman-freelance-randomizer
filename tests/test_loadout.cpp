@@ -1604,7 +1604,7 @@ fr::LoadoutItem Keyed(std::string name, std::string icon, int32_t capacity, std:
 std::vector<fr::LoadoutItem> KeyedWall() {
     return {
         Keyed("Kitchen Knife", "melee", 1, {"melee_lethal"}, 1, "ITEMSIZE_SMALL", "eHolsteringAllowed"),
-        Keyed("Katana", "melee", 2, {"melee_lethal"}, 3, "ITEMSIZE_LARGE", "eCanNotBeHolstered"),
+        Keyed("Katana", "melee", 2, {"melee_lethal"}, 3, "ITEMSIZE_LARGE", "eHolsterTemporarilyOnly"),
         Keyed("Jaeger 7 Covert", "sniperrifle", 4, {"sniperrifle"}, 3, "ITEMSIZE_LARGE", "eHolsterTemporarilyOnly",
               true),
         Keyed("Sieger 300 Ghost Compact", "sniperrifle", 2, {"sniperrifle"}, 4, "ITEMSIZE_SMALL", "eHolsteringAllowed"),

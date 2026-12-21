@@ -41,8 +41,9 @@
 // A poison need draws a dart gun of its kind only when no poison item of the
 // kind fits (syringe, then other poison, then the dart).
 // Briefcase items only with LoadoutInput::briefcaseItems (the inverse of
-// random_loadout_holsterable_only: the mod delivers a large item inside an ICA Briefcase, the way
-// the game delivers a large item bought in a mission; false: no rule picks
+// random_loadout_holsterable_only: the mod delivers a large item the way the
+// game delivers one bought in a mission, inside an ICA Briefcase or, for some
+// long melee weapons, on 47's back (IsBackItem); false: no rule picks
 // one and a need that only briefcase items meet is skipped and noted). Never
 // more slots than the player has, at most one briefcase item in the
 // whole loadout (packed items included), never an item twice, only items the
@@ -304,8 +305,9 @@ bool NeedsDelivery(bool heroHasIt, bool requested);
 // game's own path for a large item bought in a mission, in the
 // evergreen_setup brick:
 //   "Purchased item actions".SetItem(item) -> OnItemChanged -> PickupIntoPocket;
-//   a large item cannot be pocketed -> OnFailed -> "Drop existing briefcase and
-//   equip new briefcase with item" -> "Existing briefcase container actions"
+//   a large item that goes neither in a pocket nor on 47's back (IsBackItem)
+//   -> OnFailed -> "Drop existing briefcase and equip new briefcase with
+//   item" -> "Existing briefcase container actions"
 //   .FindEquippedContainerItem -> NoContainerItem (or the old briefcase is
 //   dropped) -> "Briefcase" (an ItemSpawner of the ICA Briefcase).SpawnItem ->
 //   ItemSpawned -> "Briefcase actions".SetItem -> PickupIntoHands and "Briefcase
