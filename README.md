@@ -75,7 +75,7 @@ Freelancer Essentials has these too.
   - Label range
   - Also label keys
 - Long melee weapons fit in a briefcase
-- Rusty nails when you bring no lockpick
+- Lockpick when you bring none
   - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
