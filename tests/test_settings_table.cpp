@@ -1114,6 +1114,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "npc_item_labels_range",
                                                                             "npc_item_labels_keys",
                                                                             "pickup_notice",
+                                                                            "holster_long_melee",
                                                                             "concealable_mace",
                                                                             "long_melee_briefcase",
                                                                             "legal_sniper_rifles",
