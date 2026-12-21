@@ -86,22 +86,14 @@ static_assert(kPinOnFalse == 0x31FF04ED);
 // Objectives.
 inline constexpr uint32_t kPinObjectiveId = Hash::Crc32("ObjectiveId");
 static_assert(kPinObjectiveId == 0x7F808678);
-inline constexpr uint32_t kPinStarted = Hash::Crc32("Started");
-static_assert(kPinStarted == 0x7B2BAF46);
 inline constexpr uint32_t kPinCompleted = Hash::Crc32("Completed");
 static_assert(kPinCompleted == 0xB809DECD);
 
-// Doors and lockpicks.
+// Doors.
 inline constexpr uint32_t kPinLockDoor = Hash::Crc32("LockDoor");
 static_assert(kPinLockDoor == 0x0DFF2B60);
 inline constexpr uint32_t kPinUnlockDoor = Hash::Crc32("UnlockDoor");
 static_assert(kPinUnlockDoor == 0xB9BDE913);
-inline constexpr uint32_t kPinStartedLockPick = Hash::Crc32("StartedLockPick");
-static_assert(kPinStartedLockPick == 0xA3AF3C10);
-inline constexpr uint32_t kPinLockpickCompleted = Hash::Crc32("LockpickCompleted");
-static_assert(kPinLockpickCompleted == 0x9782623B);
-inline constexpr uint32_t kPinItemUsed = Hash::Crc32("ItemUsed");
-static_assert(kPinItemUsed == 0x8A7DCCB8);
 
 // Items, repository keys and spawners.
 inline constexpr uint32_t kPinItem = Hash::Crc32("Item");

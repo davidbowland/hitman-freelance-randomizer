@@ -160,9 +160,13 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.grantMakeshiftExplosive)},
     // A checkbox: checked writes "nails", unchecked "off". The nail count hangs under it.
     SettingInfo {"lockpick_grant", G::FreeItems, "Rusty nails when you bring no lockpick",
+        "If 47 starts a mission with no lockpick of his own (packed, or added by Lockpick first), he gets a few "
+        "Rusty Old Nails for that mission only, one lock each. Off: he gets none.",
+        T::Choice, "nails", 0, 0, 0, false, "off|nails", {}, {}, {}, FR_GET(c.lockpickGrant), {}, {}, {},
+        // Essentials has no Lockpick first.
         "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
         "one lock each. Off: he gets none.",
-        T::Choice, "nails", 0, 0, 0, false, "off|nails", {}, {}, {}, FR_GET(c.lockpickGrant), {}, {}, {}, {}, true},
+        true},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "How many Rusty Old Nails 47 gets.",
         T::Int, "5", 1, 20, 1, false, {}, "lockpick_grant", {}, {}, FR_GET(c.lockpickNails)},

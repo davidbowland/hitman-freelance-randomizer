@@ -569,8 +569,8 @@ void FreeItems::LockpickGive() {
 
     if (!s_Own.empty()) {
         m_Pick.outcome = "47 carries his own lockpick";
-        LogTo(fr::LogTopic::Loadout,
-              "loadout lockpick grant: 47 carries a lockpick of his own ({}); nothing given, picks are vanilla", s_Own);
+        LogTo(fr::LogTopic::Loadout, "loadout lockpick grant: 47 carries a lockpick of his own ({}); nothing given",
+              s_Own);
         m_Pick.step = LockpickJob::Step::Done;
         return;
     }

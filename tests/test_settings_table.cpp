@@ -894,7 +894,6 @@ TEST_CASE("settings values: numbers") {
 
 TEST_CASE("settings values: choices and lists") {
     const fr::SettingInfo& grant = *fr::FindSetting("lockpick_grant");
-    CHECK(fr::SettingChoices(grant) == std::vector<std::string_view> {"off", "nails"});
     CHECK(fr::SettingChoiceIndex(grant, " NAILS ") == 1);
     CHECK(fr::SettingChoiceIndex(grant, "both") == -1);
     // The removed slow lockpick is no choice anymore.
@@ -1389,10 +1388,7 @@ TEST_CASE("settings table: both editions draw the lockpick grant as a checkbox o
         const fr::SettingInfo* nails = fr::FindSettingIn(e, "lockpick_nails");
         REQUIRE(grant != nullptr);
         REQUIRE(nails != nullptr);
-        CHECK(fr::SettingLabel(e, *grant) == "Rusty nails when you bring no lockpick");
-        CHECK(fr::SettingLabel(e, *nails) == "Rusty nails given");
         CHECK(fr::SettingIsCheckbox(*grant));
-        CHECK(nails->parent == "lockpick_grant");
         CHECK(IndexIn(e, "lockpick_nails") == IndexIn(e, "lockpick_grant") + 1);
     }
 

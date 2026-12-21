@@ -415,7 +415,12 @@ void FreelancerMod::LoadLockpickGrantConfig() {
         // An older Randomizer's slow lockpick was removed: its players get the nails.
         const bool s_Slow = s_Info && fr::SameSettingValue(*s_Info, s_Text.ToStringView(), "slow_lockpick");
         Log("settings: lockpick_grant = \"{}\" is not {}; using {}{}", s_Text.ToStringView(), s_Valid, s_Choice.value,
-            s_Slow ? " (the slow lockpick was removed)" : "");
+            s_Slow ? " (the slow lockpick was removed; the ini now says nails)" : "");
+
+        // Written back, as a missing key is above, so the next load logs nothing and the menu shows the default. An
+        // ini write marks no overlay change, so no reload follows.
+        if (s_Slow)
+            SetSetting(kSettings, "lockpick_grant", s_Choice.value);
     }
 
     m_Config.lockpickGrant = s_Choice.value;
