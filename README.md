@@ -57,6 +57,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Random AI difficulty, leaning harder
   - Random guard senses
 - Guards hear and investigate footsteps
+  - Only where you aren't allowed to be: when you're trespassing or in a hostile area
 - Take down an investigating guard, and backup may come
 
 ### Objectives & payouts

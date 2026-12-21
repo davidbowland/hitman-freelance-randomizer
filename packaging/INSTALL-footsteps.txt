@@ -1,8 +1,9 @@
 Loud Footsteps @VERSION@ - how to install
 
 Loud Footsteps is a mod for HITMAN World of Assassination. Guards hear 47's
-footsteps and come to check. It needs ZHMModSDK, the mod loader, installed
-first.
+footsteps and come to check. They only react where you aren't allowed to be:
+when you're trespassing or in a hostile area. It needs ZHMModSDK, the mod
+loader, installed first.
 
 It works in campaign missions and Freelancer missions. You can turn on
 escalations and turn off either of the others in its settings, under "Where it

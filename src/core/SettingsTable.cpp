@@ -733,14 +733,16 @@ const std::array kTable = {
 
     // --- Guards & AI: Footsteps -----------------------------------------------------------------------------------
     SettingInfo {"footsteps", G::Footsteps, "Guards hear footsteps",
-        "Guards hear 47's footsteps for the movements checked below, at a random range each mission. Off: "
-        "guards hear only what the normal game lets them hear.",
+        "Guards hear 47's footsteps for the movements checked below, at a random range each mission, but only "
+        "where 47 isn't allowed to be: trespassing or in a hostile area. Off: guards hear only what the normal "
+        "game lets them hear.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
 
     // --- Footsteps: a heard footstep is investigated (Investigations.h); listed before the movements ---
     SettingInfo {"footsteps_investigate", G::Footsteps, "Guards investigate footsteps",
         "When a guard hears 47's footsteps, the mod can make a noise where 47 stands, the kind the game uses for "
-        "noisy objects, so the guard comes over to check. At most once every 8 seconds, and once every 20 seconds "
+        "noisy objects, so the guard comes over to check. Only where 47 isn't allowed to be: trespassing or in a "
+        "hostile area. At most once every 8 seconds, and once every 20 seconds "
         "per guard. What it does is written to the log file, for troubleshooting; the detail lines stop after "
         "2,000 per scene.",
         T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
