@@ -149,8 +149,8 @@ public:
     // The ini came from an earlier install. Decided once, in Init, before any setting is read or written.
     bool ExistingInstall() const { return m_ExistingInstall; }
 
-    // Any thread: a scene the session's notice cards may show in is playing: the Freelancer safehouse and, in Backup
-    // Investigations and Loud Footsteps, the main menu.
+    // Any thread: a scene the session's notice cards may show in is playing (fr::IsUpdateCardScene): the Freelancer
+    // safehouse; in Backup Investigations and Loud Footsteps instead, the main menu or a mission the mod runs in.
     bool CardScenePlaying() const { return m_CardScenePlaying.load(); }
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
     // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
@@ -453,6 +453,9 @@ private:
     // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
+    // A picked card that waits for another small mod's to go (fr::UpdateCardDelaySeconds): the ImGui times it was
+    // picked at and is posted at.
+    std::optional<std::pair<double, double>> m_UpdateNoticeWait;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};

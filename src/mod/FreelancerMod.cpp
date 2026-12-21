@@ -986,11 +986,13 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
                 m_Edition->OnLoadingStage(th, stage, StageStep::Branch);
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
-            // The updater's notice waits for the safehouse (CheckUpdateNotice). A small mod's player may never visit
-            // it, so there the main menu counts too.
+            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice): the safehouse for the
+            // Randomizer and Essentials; for a small mod, whose player may never visit it, the main menu or a mission
+            // it runs in.
             const bool s_Safehouse = fr::IsFreelancerScene(m_Type) && !m_IsMission;
+            const bool s_RunsHere = m_Edition && m_Edition->RunsHere();
 
-            if (s_Safehouse || (fr::IsSmallEdition(fr::BuiltEdition()) && fr::IsMainMenuScene(m_Scene)))
+            if (fr::IsUpdateCardScene(fr::BuiltEdition(), s_Safehouse, fr::IsMainMenuScene(m_Scene), s_RunsHere))
                 m_CardScenePlaying.store(true);
 
             if (m_Edition)

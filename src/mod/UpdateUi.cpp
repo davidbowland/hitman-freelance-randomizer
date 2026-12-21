@@ -1,5 +1,5 @@
-// The updater's drawing: the session's notice card (in the safehouse, or a small mod's main menu), and the update box
-// at the top of the mod's window (UpdateGlue.cpp does the work).
+// The updater's drawing: the session's notice card (in the safehouse, or a small mod's main menu or a mission it runs
+// in), and the update box at the top of the mod's window (UpdateGlue.cpp does the work).
 #include "FreelancerMod.h"
 
 #include "Edition.h"
@@ -17,6 +17,7 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -46,9 +47,22 @@ std::vector<fr::Edition> LoadedPeers() {
 // The session's notice, picked once the updater has settled in the first scene the cards show in (CardScenePlaying). A
 // check still running when the player leaves that scene waits for the next one. The edition's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
-// Essentials draws none, so the two editions never show a card at once. Nor does a small mod beside an edition that
-// goes before it (fr::DrawsUpdateCard): the window's update box tells its news.
+// Essentials draws none, so the two editions never show a card at once. A small mod's card never shows in the
+// safehouse, theirs only there (fr::IsUpdateCardScene). Loud Footsteps beside Backup Investigations posts its card once
+// Backup Investigations' is gone (fr::UpdateCardDelaySeconds), as both pick theirs as the same scene starts.
 void FreelancerMod::CheckUpdateNotice() {
+    if (m_UpdateNoticeWait) {
+        const double s_Now = ImGui::GetTime();
+
+        // A clock that went back (a new ImGui context) posts it at once.
+        if (s_Now >= m_UpdateNoticeWait->second || s_Now < m_UpdateNoticeWait->first) {
+            m_UpdateNoticeWait.reset();
+            m_UpdateNotice.Post();
+        }
+
+        return;
+    }
+
     if (m_UpdateNoticePicked || !m_CardScenePlaying.load() || m_SuppressUpdateCard.load())
         return;
 
@@ -72,10 +86,15 @@ void FreelancerMod::CheckUpdateNotice() {
 
     const bool s_Small = fr::IsSmallEdition(fr::BuiltEdition());
     // Looked up only now, once a session: every start-up mod has loaded.
-    const bool s_Draws = !s_Small || fr::DrawsUpdateCard(fr::BuiltEdition(), LoadedPeers());
+    const double s_Delay = fr::UpdateCardDelaySeconds(fr::BuiltEdition(), LoadedPeers(), kUpdateNoticeSeconds);
 
-    if (s_Draws)
+    if (s_Delay > 0.0) {
+        const double s_Now = ImGui::GetTime();
+        m_UpdateNoticeWait = std::pair {s_Now, s_Now + s_Delay};
+    }
+    else {
         m_UpdateNotice.Post();
+    }
 
     // Announced once, by the card or by the window's box alone: the next session announces nothing for this version.
     if (*s_Notice == fr::UpdateNotice::Updated)
@@ -85,7 +104,8 @@ void FreelancerMod::CheckUpdateNotice() {
     constexpr std::array<const char*, 5> kNames {"none", "update available", "installed, restart to use it", "updated",
                                                  "needs attention"};
     Log("updates: {}: {} ({}){}", s_Small ? "notice" : "safehouse notice", kNames[static_cast<size_t>(*s_Notice)],
-        m_UpdateNoticeVersion, s_Draws ? "" : ": in the window only, another mod's card goes first");
+        m_UpdateNoticeVersion,
+        s_Delay > 0.0 ? fmt::format(": card in {:.0f} s, after another mod's", s_Delay) : std::string());
 }
 
 void FreelancerMod::DrawUpdateNotice() {

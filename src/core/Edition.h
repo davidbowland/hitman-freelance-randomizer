@@ -113,10 +113,20 @@ std::string SettingsFilePath(Edition edition);
 // from before Essentials), true; else the export's answer.
 bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export);
 
-// Whether the built edition may draw its update card beside these loaded editions, since every edition's card is in the
-// same place: a small edition only when no edition earlier in the enum is loaded. Always true for the Randomizer and
-// Essentials, which have rules of their own.
-bool DrawsUpdateCard(Edition built, std::span<const Edition> loadedPeers);
+// Whether the built edition's update card may show in the scene now playing: the Randomizer and Essentials in the
+// Freelancer safehouse; a small edition at the main menu, or in a mission it runs in (p_RunsHere: its place verdict is
+// Run). So the safehouse never shows a small edition's card, nor a mission the other two's.
+bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_RunsHere);
+
+// The gap between one small edition's update card going away and the next one's showing.
+inline constexpr double kUpdateCardGapSeconds = 2.0;
+
+// How long the built edition waits, from picking its update notice, before showing its card, beside these loaded
+// editions: every edition's card is in the same place, and the small editions show theirs in the same scenes. Each
+// loaded small edition earlier in the enum goes first, for p_CardSeconds (the card's display time) plus
+// kUpdateCardGapSeconds. Zero for the Randomizer and Essentials, whose cards show only where a small edition's never
+// does.
+double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds);
 
 // Defined once per DLL (src/editions/*.cpp); the host tests define it as Randomizer.
 Edition BuiltEdition();

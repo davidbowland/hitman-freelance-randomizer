@@ -55,6 +55,7 @@ public:
     void OnFrameFailed() override {}
 
     bool HasStatusTab() const override { return false; }
+    bool RunsHere() const override { return Runs(); }
     void DrawStatusTab(const ModOverlaySnapshot&) override {}
     // Why the mod runs nowhere, from the boxes as they are checked now.
     void DrawSettingsNotes() override;

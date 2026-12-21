@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -244,13 +245,29 @@ TEST_CASE("edition: only the Randomizer and Essentials run the quality-of-life f
     }
 }
 
-TEST_CASE("edition: at most one small edition draws the update card, none beside the Randomizer or Essentials") {
-    // Every set of loaded editions, each one asking with the others as its peers.
+TEST_CASE(
+    "edition: the update card's scenes: the safehouse for the Randomizer and Essentials, else a small edition's") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const bool small = fr::IsSmallEdition(e);
+
+        CHECK(fr::IsUpdateCardScene(e, true, false, false) == !small);
+        CHECK(fr::IsUpdateCardScene(e, false, true, false) == small);
+        CHECK(fr::IsUpdateCardScene(e, false, false, true) == small);
+        CHECK(fr::IsUpdateCardScene(e, false, true, true) == small);
+        // A mission the edition doesn't run in.
+        CHECK_FALSE(fr::IsUpdateCardScene(e, false, false, false));
+    }
+}
+
+TEST_CASE("edition: loaded small editions' update cards follow one another, and every card shows") {
+    constexpr double card = 12.0;
+
+    // Every set of loaded editions, each one asking with the others as its peers, all picking their notice at once in
+    // the same scene.
     for (unsigned loaded = 1; loaded < (1u << kEditions.size()); ++loaded) {
         CAPTURE(loaded);
-        size_t smallLoaded = 0;
-        size_t smallDrawing = 0;
-        bool bigLoaded = false;
+        std::vector<std::pair<double, double>> smallCards; // [shown, gone)
 
         for (size_t i = 0; i < kEditions.size(); ++i) {
             if (!(loaded & (1u << i)))
@@ -264,20 +281,25 @@ TEST_CASE("edition: at most one small edition draws the update card, none beside
                     peers.push_back(kEditions[j]);
             }
 
-            const bool draws = fr::DrawsUpdateCard(kEditions[i], peers);
+            const double delay = fr::UpdateCardDelaySeconds(kEditions[i], peers, card);
+            CHECK(delay >= 0.0);
 
             if (fr::IsSmallEdition(kEditions[i])) {
-                ++smallLoaded;
-                smallDrawing += draws;
+                smallCards.emplace_back(delay, delay + card);
             }
             else {
-                bigLoaded = true;
-                // Their own rules decide; a small edition never takes their card away.
-                CHECK(draws);
+                // Their cards show in the safehouse only, where a small edition's never does: no wait.
+                CHECK(delay == 0.0);
             }
         }
 
-        // Exactly one when only small editions are loaded, so an update is never left without a card.
-        CHECK(smallDrawing == (!bigLoaded && smallLoaded > 0 ? 1u : 0u));
+        std::sort(smallCards.begin(), smallCards.end());
+
+        if (!smallCards.empty())
+            CHECK(smallCards.front().first == 0.0); // the first one doesn't wait
+
+        // Never two on screen at once, the next one shown a gap after the last one went.
+        for (size_t k = 1; k < smallCards.size(); ++k)
+            CHECK(smallCards[k].first >= smallCards[k - 1].second + fr::kUpdateCardGapSeconds);
     }
 }

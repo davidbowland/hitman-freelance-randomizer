@@ -268,11 +268,20 @@ bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export) {
     return p_Loaded && p_Export.value_or(true);
 }
 
-bool DrawsUpdateCard(Edition built, std::span<const Edition> loadedPeers) {
+bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_RunsHere) {
     if (!IsSmallEdition(built))
-        return true;
+        return p_Safehouse;
 
-    return std::none_of(loadedPeers.begin(), loadedPeers.end(), [built](Edition peer) { return peer < built; });
+    return !p_Safehouse && (p_MainMenu || p_RunsHere);
+}
+
+double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds) {
+    if (!IsSmallEdition(built))
+        return 0.0;
+
+    const auto s_Before = std::count_if(loadedPeers.begin(), loadedPeers.end(),
+                                        [built](Edition peer) { return IsSmallEdition(peer) && peer < built; });
+    return static_cast<double>(s_Before) * (p_CardSeconds + kUpdateCardGapSeconds);
 }
 
 } // namespace fr

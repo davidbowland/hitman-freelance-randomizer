@@ -121,6 +121,10 @@ public:
     // Whether the edition has a Status tab: the window's first tab, with the disclaimer and the mod-off note. Without
     // one those head the Settings tab, and FreelancerMod writes the shared "load scene" line itself. Any thread.
     virtual bool HasStatusTab() const { return true; }
+    // Game thread: Backup Investigations and Loud Footsteps run their feature in the scene now loading or playing (its
+    // place verdict, judged at eLoading_AssetsLoaded, is Run), so their update card may show there
+    // (fr::IsUpdateCardScene). False in the Randomizer.
+    virtual bool RunsHere() const { return false; }
 
     // Render thread.
     // The Status tab, below the disclaimer, while the mod is on; p_Mod is the window's copy of FreelancerMod's

@@ -101,8 +101,8 @@ enum class UpdateStatus : uint8_t {
     InstallFailed,
 };
 
-// The one notice of a game session, shown at the first safehouse visit or, in a small edition, the first main
-// menu if that comes sooner (FreelancerMod::CardScenePlaying).
+// The one notice of a game session, shown at the first safehouse visit or, in a small edition instead, the first main
+// menu or mission it runs in (fr::IsUpdateCardScene, FreelancerMod::CardScenePlaying).
 enum class UpdateNotice : uint8_t {
     None,
     Available, // a newer version is out
