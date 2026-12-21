@@ -1,38 +1,34 @@
 #!/usr/bin/env bash
-# Packs each edition's DLL for players: build/FreelancerRandomizer.dll into
-# build/FreelancerRandomizer-<version>.zip and build/FreelancerEssentials.dll into
-# build/FreelancerEssentials-<version>.zip, each a Retail/mods folder to copy into the game's folder
-# plus its install steps (packaging/INSTALL.txt or packaging/INSTALL-essentials.txt). Also writes each
-# edition's update manifest, which its updater reads from its channel's release: build/manifest.json
-# (Freelancer Randomizer) and build/essentials-manifest.json (Freelancer Essentials), holding the
-# version, the oldest ZHMModSDK it runs on (the DevPkg it was built against), and the DLL's size and
-# SHA-256. The version is the one CMakeLists.txt sets (scripts/version.sh). At the end it prints the
-# quality-of-life features from README.md and the features from ESSENTIALS.md, one after the other,
-# for the person packaging to compare by eye; it checks nothing in them. Run after scripts/build.sh
-# with both editions (the default); needs zip.
+# Packs each mod's DLL for players: build/<mod>.dll into build/<mod>-<version>.zip, a Retail/mods folder
+# to copy into the game's folder plus the mod's install steps (packaging/INSTALL*.txt). Also writes each
+# mod's update manifest, which its updater reads from its channel's release: build/manifest.json for
+# Freelancer Randomizer, build/{essentials,backup,footsteps}-manifest.json for the others. A manifest
+# holds the version, the oldest ZHMModSDK the mod runs on (the DevPkg it was built against), and the
+# DLL's size and SHA-256. The version is the one CMakeLists.txt sets (scripts/version.sh).
+# scripts/lib/mods.sh lists the mods. At the end it prints the quality-of-life features from README.md
+# and the features from ESSENTIALS.md, one after the other, for the person packaging to compare by eye;
+# it checks nothing in them. Run after scripts/build.sh with every mod (the default); needs zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Each edition: its DLL stem, its install steps and its update manifest.
-stems=(FreelancerRandomizer FreelancerEssentials)
-installs=(packaging/INSTALL.txt packaging/INSTALL-essentials.txt)
-manifests=(manifest.json essentials-manifest.json)
+# shellcheck source=scripts/lib/mods.sh
+. scripts/lib/mods.sh
 
 if [ $# -gt 0 ]; then
-    echo "usage: $0 (takes no arguments; packs build/FreelancerRandomizer.dll and build/FreelancerEssentials.dll)" >&2
+    echo "usage: $0 (takes no arguments; packs every mod in build/)" >&2
     exit 1
 fi
 # A failed run must not leave an older manifest behind to be published.
-for manifest in "${manifests[@]}"; do
+for manifest in "${mod_manifests[@]}"; do
     rm -f "build/${manifest}"
 done
-for stem in "${stems[@]}"; do
+for stem in "${mod_stems[@]}"; do
     if [ ! -f "build/${stem}.dll" ]; then
-        echo "build/${stem}.dll not found -- run scripts/build.sh first (with both editions)" >&2
+        echo "build/${stem}.dll not found -- run scripts/build.sh first (with every mod)" >&2
         exit 1
     fi
 done
-for install in "${installs[@]}"; do
+for install in "${mod_installs[@]}"; do
     if [ ! -f "${install}" ]; then
         echo "${install} not found" >&2
         exit 1
@@ -52,20 +48,16 @@ if [ "${status}" -ne 1 ]; then
     echo "checking src/ for included game data failed (grep exit ${status})" >&2
     exit 1
 fi
-# Each DLL must be built from its own sources as they are now (CMakeLists.txt): both compile the shared
-# folders, only Freelancer Randomizer compiles src/randomizer (never its generated/, as checked above), and
-# each has its own file in src/editions.
-# A build after an edit to one edition's files leaves the other's DLL as it was.
-for stem in "${stems[@]}"; do
-    case "${stem}" in
-        FreelancerRandomizer) not_compiled=(-path src/randomizer/mod/generated -o -path src/editions/Essentials.cpp) ;;
-        FreelancerEssentials) not_compiled=(-path src/randomizer -o -path src/editions/Randomizer.cpp) ;;
-        *)
-            echo "no source list for ${stem}" >&2
-            exit 1
-            ;;
-    esac
-    newer="$(find src CMakeLists.txt \( "${not_compiled[@]}" \) -prune -o \
+# Each DLL must be built from its own sources as they are now. A build after an edit to one mod's files
+# leaves the other mods' DLLs as they were, so files a mod isn't built from don't count for it.
+for i in "${!mod_stems[@]}"; do
+    stem="${mod_stems[$i]}"
+    set_not_compiled "${i}"
+    skip=()
+    for path in "${not_compiled[@]}"; do
+        skip+=(-path "${path}" -o)
+    done
+    newer="$(find src CMakeLists.txt \( "${skip[@]}" -false \) -prune -o \
         -type f -newer "build/${stem}.dll" -print -quit)"
     if [ -n "${newer}" ]; then
         echo "${newer} is newer than build/${stem}.dll -- run scripts/build.sh first" >&2
@@ -123,8 +115,8 @@ pack() {
     echo "Wrote build/${manifest}"
 }
 
-for i in "${!stems[@]}"; do
-    pack "${stems[$i]}" "${installs[$i]}" "${manifests[$i]}"
+for i in "${!mod_stems[@]}"; do
+    pack "${mod_stems[$i]}" "${mod_installs[$i]}" "${mod_manifests[$i]}"
 done
 
 # Prints <file>'s section under the heading line <heading>, up to the next heading of the same or a

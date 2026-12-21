@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
 # Copies build/FreelancerRandomizer.dll to the Steam Deck (or another Linux machine running the game
-# over SSH) and enables it in Retail/mods.ini. With --essentials it deploys
-# build/FreelancerEssentials.dll and enables [freelanceressentials] instead. Requires SSH on the
-# target. Host and game folder come from DECK_HOST and GAME_DIR, set in the environment or in
-# scripts/local.env (see scripts/local.env.example); the environment wins.
-# Usage: scripts/deploy.sh [--essentials]
+# over SSH) and enables it in Retail/mods.ini. --essentials, --backup or --footsteps deploys Freelancer
+# Essentials, Backup Investigations or Loud Footsteps instead. Requires SSH on the target. Host and game
+# folder come from DECK_HOST and GAME_DIR, set in the environment or in scripts/local.env (see
+# scripts/local.env.example); the environment wins.
+# Usage: scripts/deploy.sh [--essentials | --backup | --footsteps]
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-stem=FreelancerRandomizer
-if [ $# -eq 1 ] && [ "$1" = --essentials ]; then
-    stem=FreelancerEssentials
-elif [ $# -gt 0 ]; then
-    echo "usage: $0 [--essentials] (deploys build/FreelancerRandomizer.dll, or build/FreelancerEssentials.dll)" >&2
+# shellcheck source=scripts/lib/mods.sh
+. scripts/lib/mods.sh
+if ! pick_mod "$@"; then
+    echo "usage: $0 [--essentials | --backup | --footsteps] (deploys FreelancerRandomizer.dll without an option)" >&2
     exit 1
 fi
+stem="${mod_stems[$mod_index]}"
 # The SDK reads mods.ini sections lowercased.
 section="$(tr '[:upper:]' '[:lower:]' <<< "${stem}")"
 fetch_log_args=""
-if [ "${stem}" = FreelancerEssentials ]; then
-    fetch_log_args=" --essentials"
+if [ $# -gt 0 ]; then
+    fetch_log_args=" $1"
 fi
-
-cd "$(dirname "$0")/.."
+play="Play a Freelancer mission."
+case "${mod_editions[$mod_index]}" in
+    backup | footsteps) play="Play a mission of a type turned on under Where it works." ;;
+esac
 
 # shellcheck source=scripts/lib/deck.sh
 . scripts/lib/deck.sh
@@ -55,8 +58,8 @@ ssh -- "${DECK_HOST}" "mkdir -p $(printf '%q' "${RETAIL}/mods") && cat > ${dest}
     < "build/${stem}.dll"
 echo "Copied build/${stem}.dll to ${DECK_HOST}:${RETAIL}/mods/"
 
-# Adds the mod's mods.ini section ([freelancerrandomizer] or [freelanceressentials]) when it is
-# missing. New lines use the file's line ending (CRLF if it already has one).
+# Adds the mod's mods.ini section (its DLL's name in lower case) when it is missing. New
+# lines use the file's line ending (CRLF if it already has one).
 ssh -- "${DECK_HOST}" "bash -s -- $(printf '%q' "${RETAIL}") $(printf '%q' "${section}")" <<'EOF'
 set -euo pipefail
 retail="$1"
@@ -70,8 +73,15 @@ eol='\n'
 if grep -q $'\r$' "${ini}"; then
     eol='\r\n'
 fi
-if [ "${section}" = freelanceressentials ] && grep -qix '\[freelancerrandomizer\][[:space:]]*' "${ini}"; then
-    echo "Warning: Freelancer Randomizer is enabled in mods.ini: Freelancer Essentials pauses while it's on, and the Randomizer copies Essentials' changed settings at game start" >&2
+if [ "${section}" != freelancerrandomizer ] && grep -qix '\[freelancerrandomizer\][[:space:]]*' "${ini}"; then
+    case "${section}" in
+        freelanceressentials)
+            echo "Warning: Freelancer Randomizer is enabled in mods.ini: Freelancer Essentials pauses while it's on, and the Randomizer copies Essentials' changed settings at game start" >&2
+            ;;
+        *)
+            echo "Warning: Freelancer Randomizer is enabled in mods.ini: while it's on, this mod does nothing in Freelancer, and the Randomizer copies its changed settings once, at game start" >&2
+            ;;
+    esac
 fi
 if grep -qix "\[${section}\][[:space:]]*" "${ini}"; then
     echo "[${section}] already present in mods.ini"
@@ -89,6 +99,6 @@ cat <<EOF
 
 Next steps:
   1. Start HITMAN (a mod must be enabled in mods.ini before the game starts).
-  2. Play a Freelancer mission.
+  2. ${play}
   3. Run scripts/fetch-log.sh${fetch_log_args} to copy the logs back.
 EOF

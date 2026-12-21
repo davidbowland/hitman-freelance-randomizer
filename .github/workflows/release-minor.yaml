@@ -2,8 +2,9 @@ name: Release minor
 
 # Started by hand (Actions > "Release minor" > "Run workflow") on main. Commits the next minor
 # version (or reuses an X.Y.0 version main already says), builds that commit, and publishes it as
-# the stable release marked Latest. Then it points the beta-channel release at the newest release
-# and commits the first patch version (X.Y.1).
+# the stable release marked Latest, carrying the mods that changed since the last X.Y.0 (or all of
+# them if none did). Then it points the beta-channel release at the newest release and commits the
+# first patch version (X.Y.1).
 #
 # To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
 # extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that
@@ -102,11 +103,12 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
 
-      # Both editions' files (DLLs, PDBs, zips and manifests) land in release/.
+      # Every mod's files (DLLs, PDBs, zips and manifests) land in release/; release.sh stops if one is
+      # missing. The pattern leaves out the build records Docker's action uploads.
       - name: Download the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: Freelancer*
+          pattern: "{Freelancer,BackupInvestigations,LoudFootsteps}*"
           path: release
           merge-multiple: true
 
