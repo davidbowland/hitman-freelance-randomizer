@@ -9,7 +9,8 @@
 namespace fr {
 
 // Fallback: no source held a non-zero seed; rolls use seed 0.
-enum class SeedSource { Live, Generated, Persisted, Fallback };
+// Drawn: not a campaign's seed, a random one drawn for this mission.
+enum class SeedSource { Live, Generated, Persisted, Fallback, Drawn };
 
 struct SeedResolution {
     SeedSource source;
@@ -27,7 +28,7 @@ SeedResolution ResolveSeed(std::optional<int32_t> live, std::optional<int32_t> g
 
 // True when the resolved seed should be written to the settings file: a known
 // seed from the live or generated source (persisted is already stored, and the
-// fallback 0 is never stored).
+// fallback 0 and a drawn seed are never stored).
 bool ShouldPersist(const SeedResolution& resolution);
 
 // What a later read of the live seed means for a scene whose seed was resolved

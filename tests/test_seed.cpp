@@ -91,6 +91,8 @@ TEST_CASE("should_persist_resolution") {
     // Never persist the fallback (seed 0).
     CHECK_FALSE(fr::ShouldPersist(fr::ResolveSeed(0, 0, 0)));
     CHECK_FALSE(fr::ShouldPersist({SeedSource::Live, 0}));
+    // A seed drawn for one mission is no campaign's.
+    CHECK_FALSE(fr::ShouldPersist({SeedSource::Drawn, 5}));
 }
 
 TEST_CASE("late_seed") {
