@@ -1,5 +1,7 @@
 #include "Update.h"
 
+#include "PathText.h"
+
 #include <cctype>
 #include <cwctype>
 #include <chrono>
@@ -7,6 +9,8 @@
 #include <map>
 #include <system_error>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace fr {
 
@@ -172,6 +176,35 @@ bool IsLowerHex(std::string_view p_Text) {
     return true;
 }
 
+std::wstring LowerName(const std::filesystem::path& p_Name) {
+    std::wstring s_Name = p_Name.wstring();
+
+    for (wchar_t& s_Char : s_Name)
+        s_Char = static_cast<wchar_t>(std::towlower(static_cast<std::wint_t>(s_Char)));
+
+    return s_Name;
+}
+
+// The entries of p_Folder whose file name is p_Name ignoring case; nullopt when the folder can't be listed (missing,
+// not a folder, or an error part way through).
+std::optional<std::vector<std::filesystem::path>> EntriesNamed(const std::filesystem::path& p_Folder,
+                                                               const std::filesystem::path& p_Name) {
+    const std::wstring s_Wanted = LowerName(p_Name);
+    std::vector<std::filesystem::path> s_Found;
+    std::error_code s_Error;
+
+    for (std::filesystem::directory_iterator s_It(p_Folder, s_Error), s_End; !s_Error && s_It != s_End;
+         s_It.increment(s_Error)) {
+        if (LowerName(s_It->path().filename()) == s_Wanted)
+            s_Found.push_back(s_It->path());
+    }
+
+    if (s_Error)
+        return std::nullopt;
+
+    return s_Found;
+}
+
 } // namespace
 
 std::optional<Version> ParseVersion(std::string_view p_Text) {
@@ -244,8 +277,9 @@ std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text) {
     return std::nullopt;
 }
 
-std::string_view ManifestPath(UpdateChannel p_Channel) {
-    return p_Channel == UpdateChannel::Beta ? "/download/beta-channel/manifest.json" : "/latest/download/manifest.json";
+std::string ManifestPath(UpdateChannel p_Channel, std::string_view p_ManifestName) {
+    const std::string_view s_Dir = p_Channel == UpdateChannel::Beta ? "/download/beta-channel/" : "/latest/download/";
+    return std::string(s_Dir) + std::string(p_ManifestName);
 }
 
 std::optional<UpdateManifest> ParseUpdateManifest(std::string_view p_Json, std::string* p_Error) {
@@ -406,7 +440,7 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
     };
 
     if (!std::filesystem::is_regular_file(p_Dll, s_Error))
-        return s_Fail("couldn't find " + p_Dll.filename().string());
+        return s_Fail("couldn't find " + PathUtf8(p_Dll.filename()));
 
     {
         std::ofstream s_Out(s_New, std::ios::binary | std::ios::trunc);
@@ -417,21 +451,21 @@ InstallResult InstallUpdate(const std::filesystem::path& p_Dll, std::span<const 
         s_Out.close();
 
         if (!s_Out)
-            return s_Fail("couldn't write " + s_New.filename().string());
+            return s_Fail("couldn't write " + PathUtf8(s_New.filename()));
     }
 
     if (std::filesystem::exists(s_Old, s_Error) && !std::filesystem::remove(s_Old, s_Error))
-        return s_Fail("couldn't delete " + s_Old.filename().string() + " (" + s_Error.message() + ")");
+        return s_Fail("couldn't delete " + PathUtf8(s_Old.filename()) + " (" + s_Error.message() + ")");
 
     RenameWithRetry(p_Dll, s_Old, s_Error);
 
     if (s_Error)
-        return s_Fail("couldn't rename " + p_Dll.filename().string() + " (" + s_Error.message() + ")");
+        return s_Fail("couldn't rename " + PathUtf8(p_Dll.filename()) + " (" + s_Error.message() + ")");
 
     RenameWithRetry(s_New, p_Dll, s_Error);
 
     if (s_Error) {
-        const std::string s_Why = "couldn't rename " + s_New.filename().string() + " (" + s_Error.message() + ")";
+        const std::string s_Why = "couldn't rename " + PathUtf8(s_New.filename()) + " (" + s_Error.message() + ")";
         std::error_code s_Back;
         RenameWithRetry(s_Old, p_Dll, s_Back);
         s_Fail(s_Why);
@@ -457,29 +491,25 @@ int RemoveUpdateLeftovers(const std::filesystem::path& p_Dll) {
 }
 
 std::filesystem::path OnDiskName(const std::filesystem::path& p_Path) {
-    const auto s_Lower = [](std::wstring p_Name) {
-        for (wchar_t& s_Char : p_Name)
-            s_Char = static_cast<wchar_t>(std::towlower(static_cast<std::wint_t>(s_Char)));
+    const std::optional<std::vector<std::filesystem::path>> s_Found =
+        EntriesNamed(p_Path.parent_path(), p_Path.filename());
 
-        return p_Name;
-    };
+    // Not listed, missing, or two spellings (a case-sensitive folder): keep the one given.
+    return s_Found && s_Found->size() == 1 ? s_Found->front() : p_Path;
+}
 
-    const std::wstring s_Wanted = s_Lower(p_Path.filename().wstring());
-    std::optional<std::filesystem::path> s_Found;
-    std::error_code s_Error;
+bool DllOnDisk(const std::filesystem::path& p_Folder, std::string_view p_Name) noexcept {
+    try {
+        if (p_Folder.empty())
+            return true;
 
-    for (std::filesystem::directory_iterator s_It(p_Path.parent_path(), s_Error), s_End; !s_Error && s_It != s_End;
-         s_It.increment(s_Error)) {
-        if (s_Lower(s_It->path().filename().wstring()) != s_Wanted)
-            continue;
-
-        if (s_Found)
-            return p_Path; // two spellings (a case-sensitive folder): keep the one given
-
-        s_Found = s_It->path();
+        const std::optional<std::vector<std::filesystem::path>> s_Found =
+            EntriesNamed(p_Folder, std::filesystem::path(std::u8string(p_Name.begin(), p_Name.end())));
+        return !s_Found || !s_Found->empty();
     }
-
-    return s_Error || !s_Found ? p_Path : *s_Found;
+    catch (...) {
+        return true; // a name that can't be converted, or out of memory: never counts as gone
+    }
 }
 
 } // namespace fr

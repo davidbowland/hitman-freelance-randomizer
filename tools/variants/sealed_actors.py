@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build src/core/SealedActors.inc: per map variant, the NPCs that stand or walk in an area the variant seals off, so
-the target pool never makes one of them a Freelancer target (src/core/Variants.h VariantTargetExclusions).
+"""Build src/randomizer/core/SealedActors.inc: per map variant, the NPCs that stand or walk in an area the variant seals
+off, so the target pool never makes one of them a Freelancer target (src/randomizer/core/Variants.h
+VariantTargetExclusions).
 
 The Garden Show (Dartmoor, scenario_smoothsnake) closes the mansion: its navmesh has no floor in the rooms, and the
 mansion staff of Freelancer's own target pool (mission_mild_bridge's dedicated targets, start disabled until picked)
@@ -17,13 +18,14 @@ under Freelancer's navmesh either (a seat, a parked actor below the map) says no
 or any of its acts is sealed off; it is never a target while the option is loaded (an entry of the pool is replaced or
 dropped, a candidate is rejected), whatever its brick.
 
-Full scene swaps (core/FullVariant.*) load their own scene and navmesh: their pools are built by build_bricks.py
-from actors chosen by hand and checked there; with --built, it lists their pool actors on their navmesh against
-Freelancer's (information only: nothing is written for them unless a pool actor is sealed, which fails the run).
+Full scene swaps (randomizer/core/FullVariant.*) load their own scene and navmesh: their pools are built by
+build_bricks.py from actors chosen by hand and checked there; with --built, it lists their pool actors on their
+navmesh against Freelancer's (information only: nothing is written for them unless a pool actor is sealed, which fails the
+run).
 
     python3 -I tools/variants/sealed_actors.py --cache build-variants/cache \\
         --names third_party/zhmtools/hash_list.txt --json build-variants/json --audit build-variants/audit \\
-        [--map Dartmoor] [--out src/core/SealedActors.inc]
+        [--map Dartmoor] [--out src/randomizer/core/SealedActors.inc]
 
 --audit: the folder of variant_audit.py's per-map --bin folders (<audit>/<map, lower case, spaces as _>): every
 brick and navmesh is read from there (or --json); nothing is extracted. A map whose folder or navmeshes are missing is
@@ -306,8 +308,8 @@ def main():
     ap.add_argument("--map", action="append", help="only these maps (Variants.cpp names)")
     ap.add_argument("--option", action="append", help="only these options")
     ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"))
-    ap.add_argument("--src", default=os.path.join(REPO, "src", "core"))
-    ap.add_argument("--out", default=os.path.join(REPO, "src", "core", "SealedActors.inc"))
+    ap.add_argument("--src", default=os.path.join(REPO, "src", "randomizer", "core"))
+    ap.add_argument("--out", default=os.path.join(REPO, "src", "randomizer", "core", "SealedActors.inc"))
     ap.add_argument("--patch-level", type=int, default=4)
     ap.add_argument("--dry-run", action="store_true", help="print only, write nothing")
     args = ap.parse_args()

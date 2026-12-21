@@ -2,14 +2,14 @@
 
 // The overlay's Settings tab: every row of fr::SettingsTable(), under section
 // headings (fr::SettingSection, never folded) in folding groups (the only
-// fold-outs), the map variant chances under a heading per map, with the ini's
-// current value, a tooltip, a reset per section (two taps), and a mark on
-// values changed since the mod last read the ini. Edits are written
-// at once through the writer (the SDK's settings API, which saves the ini);
-// the mod re-reads the ini at the next scene load (TakeChanged).
+// fold-outs), with the ini's current value, a tooltip, a reset per section
+// (two taps), and a mark on values changed since the mod last read the ini.
+// An edition's own parts (the Randomizer's map variant chances under a heading
+// per map) come from its SettingsMenuExtension. Edits are written at once
+// through the writer (the SDK's settings API, which saves the ini); the mod
+// re-reads the ini at the next scene load (TakeChanged).
 
 #include "Debounce.h"
-#include "FullVariant.h"
 #include "SettingsTable.h"
 
 #include <array>
@@ -21,6 +21,24 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+class SettingsMenu;
+
+// An edition's parts of the Settings tab, called on the render thread while the menu draws. For Mark and
+// ChoiceDisabled, an empty p_Choice asks about the row itself (its label's marks; whether the whole row is
+// disabled).
+class SettingsMenuExtension {
+public:
+    virtual ~SettingsMenuExtension() = default;
+    // Draws a group's rows itself (the map variants' chances under a heading per map); false: the menu draws them.
+    virtual bool DrawGroupRows(SettingsMenu&, fr::SettingGroup, const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
+    // After a row is written: a variant chance lowers its map's other chances (each written through the menu).
+    virtual void AfterCommit(SettingsMenu&, const fr::SettingInfo&, const std::string& p_Text) = 0;
+    // " (unavailable)" after a choice or chance, its tooltip line, and whether the choice can be picked.
+    virtual std::string_view Mark(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
+    virtual void Tooltip(const fr::SettingInfo&) const = 0;
+    virtual bool ChoiceDisabled(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
+};
 
 class SettingsMenu {
 public:
@@ -34,42 +52,47 @@ public:
     // missing key: its default). Clears the "changed" marks.
     void Loaded(std::map<std::string, std::string> p_Values);
 
-    // The map variant options (VariantOption::name) that can't come up this
-    // session, and why (fr::FullOptionAvailability, never Available).
-    using UnavailableOptions = std::map<std::string, fr::FullAvailability>;
-
-    // Game thread, at Init: their chances are grayed out, and variant_force
-    // can't pick them.
-    void SetUnavailable(UnavailableOptions p_Options);
+    // At Init, before the first Draw: the edition's parts of the tab (null: none). Not owned.
+    void SetExtension(SettingsMenuExtension* p_Extension) { m_Extension = p_Extension; }
 
     // Game thread: true once after any edit since the last call.
     bool TakeChanged() { return m_Changed.exchange(false); }
+    // Any thread, after p_Info's text is written to the ini (by Commit, or outside the tab by the Randomizer's
+    // migration): the tab shows p_Text at once, marked as waiting unless it applies Now, and the next scene load
+    // reads the ini again.
+    void Written(const fr::SettingInfo& p_Info, const std::string& p_Text);
 
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
 
-private:
-    void DrawSection(fr::SettingSection p_Section, const std::map<std::string, std::string>& p_Values,
-                     const std::set<std::string>& p_Pending, bool p_Live);
-    // p_Heading: under its own folded header (else always open, as Mod enabled is).
-    void DrawGroup(fr::SettingGroup p_Group, const std::map<std::string, std::string>& p_Values,
-                   const std::set<std::string>& p_Pending, bool p_Live, bool p_Heading);
-    // The map variant chances among p_Rows, under a heading per map.
-    void DrawVariantPlaces(const std::vector<const fr::SettingInfo*>& p_Rows,
-                           const std::map<std::string, std::string>& p_Values, const std::set<std::string>& p_Pending,
-                           bool p_Live);
+    // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
+    // ini has none), whether a change to it waits, and Draw's p_Live.
+    std::string FrameValue(const fr::SettingInfo& p_Info) const;
+    bool FramePending(const fr::SettingInfo& p_Info) const;
+    bool FrameLive() const { return m_FrameLive; }
+
+    // Render thread: the ini's text per key as last read or written, edits made this frame included.
+    std::map<std::string, std::string> Values();
+
+    // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
+    // switch is in p_Group, disabled while the switch is off or its lockedBy switch is on.
+    void DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
     // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a variant chance
     // under its map's heading leaves the map's name out). p_Locked: set by its lockedBy switch, which is on:
     // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
                  bool p_Live, bool p_Indent, std::string_view p_Shown = {}, bool p_Locked = false);
+    // Writes one row. p_Extend: the extension's AfterCommit runs after it (false for a reset, which writes
+    // every default as is, and for the extension's own writes).
+    void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
+
+private:
+    void DrawSection(fr::SettingSection p_Section);
+    // p_Heading: under its own folded header (else always open, as Mod enabled is).
+    void DrawGroup(fr::SettingGroup p_Group, bool p_Heading);
     // Opens or closes every group.
     void OpenAll(bool p_Open);
-    // p_Fit: a variant chance also lowers the other chances of its map so they
-    // add up to 100 % at most (each lowered one written too).
-    void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Fit = true);
-    void FitVariantChances(const fr::SettingInfo& p_Info, const std::string& p_Text);
     // p_Choice: a choice shortened to fit its box, shown whole (empty: none).
     void Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::string_view p_Choice = {});
     // A List of ids with options (fr::SettingListOptions): one checkbox per id
@@ -78,16 +101,18 @@ private:
     void DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked, bool p_Disabled);
 
     Writer m_Writer;
+    SettingsMenuExtension* m_Extension = nullptr;
     std::atomic<bool> m_Changed {false};
 
     std::mutex m_Mutex;                          // guards the two below
     std::map<std::string, std::string> m_Values; // the ini's text per key, as last read or written
     std::set<std::string> m_Pending;             // keys written and not yet in effect
-    UnavailableOptions m_Missing;                // SetUnavailable's options
 
     // Render thread only.
-    UnavailableOptions m_MissingNow;              // m_Missing, copied each frame
-    std::map<std::string, std::string> m_Editing; // a slider or text being edited (written when released)
+    std::map<std::string, std::string> m_FrameValues; // m_Values, copied each frame
+    std::set<std::string> m_FramePending;             // m_Pending, copied each frame
+    bool m_FrameLive = true;                          // Draw's p_Live
+    std::map<std::string, std::string> m_Editing;     // a slider or text being edited (written when released)
     std::array<bool, static_cast<size_t>(fr::SettingGroup::Count)> m_Open {}; // a group unfolded (all start closed)
     int m_ConfirmReset = -1;                // the section whose reset asks "Yes, reset?" (-1: none)
     std::map<std::string, bool> m_ListOpen; // a checklist row unfolded (closed until tapped)

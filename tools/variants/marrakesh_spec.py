@@ -127,8 +127,8 @@ DROP_LOCAL_TARGETS = [
 ]
 
 # Pool actors of the generic crowd bricks that keep their slot: the 4 of mission_mild_mancala's 7 that are movers of
-# the mover table (src/core/MoverTable.inc, 2026-11-29). The other three were picked before any recording and are
-# gone at night: mission_marrakesh_python deletes the groups they hang off (npc_ambient_market_generic's HandyMen
+# the mover table (src/randomizer/core/MoverTable.inc, 2026-11-29). The other three were picked before any recording and
+# are gone at night: mission_marrakesh_python deletes the groups they hang off (npc_ambient_market_generic's HandyMen
 # 443c564b9b9652aa: Riaasat Hussein c7a44a993008a4cd and Hasan Halim 8da51deec01b47ca; npc_ambient_shisha_generic's
 # VIP 37876784e5f76210: Khair al Din Yusef Sarkis fc5256a80e0af85b), so they never load (no census saw them). Kevin
 # Goertzen (npc_ambient_streets_generic) keeps his slot again: dressing_streets_python, which also references
@@ -144,11 +144,11 @@ KEEP_SCENE_TARGETS = [
 # The 33 night NPCs that take the other slots (the 11 dropped dedicated targets, the three gone generic crowd actors,
 # and the 19 that lived in npc_mission_spider and npc_ambient_plaza_spider, which the night does not load), in slot
 # order: (brick, entity id, name; the comment is how each was picked). Re-picked from the mover table
-# (src/core/MoverTable.inc, 2026-11-29: _scene_python's rows tagged entertainer, 36 good walkers and 30 other movers from one
-# recording of the full Entertainer; the full Marrakesh night is only ever loaded as The Entertainer): its 32 good
-# walkers in mission_marrakesh_python, the two night crowd bricks and the three generic crowd bricks that are not kept
-# above (tourists, shoppers, food vendors, waiters, police, soldiers of the bazaar and the streets), then the other
-# mover that walked farthest (Laurent Courcelle). The table's movers of mission_marrakesh_maitai (Amin Shafeeq
+# (src/randomizer/core/MoverTable.inc, 2026-11-29: _scene_python's rows tagged entertainer, 36 good walkers and 30 other
+# movers from one recording of the full Entertainer; the full Marrakesh night is only ever loaded as The Entertainer):
+# its 32 good walkers in mission_marrakesh_python, the two night crowd bricks and the three generic crowd bricks that
+# are not kept above (tourists, shoppers, food vendors, waiters, police, soldiers of the bazaar and the streets), then
+# the other mover that walked farthest (Laurent Courcelle). The table's movers of mission_marrakesh_maitai (Amin Shafeeq
 # Mikhail, Philip Giggles) are the layer's, which this pool cannot name. The earlier picks that the recording found
 # stationary, and six other movers (Adilah 'Adawiyah Botros, Aziz Shamoon, Connor Taber, Hayat Uwaysah Maloof, Jakob
 # Lystbak, Koby Darbyshire), left the pool for good walkers.
@@ -192,7 +192,7 @@ POOL_ADDITIONS = [
     ("base", 0xFEAE29714DC6D192, "Laurent Courcelle"),  # mover
 ]
 
-# A House Built on Sand's two targets never enter the pool (fr::MarrakeshFull().neverTargets too): Kong Tuo-Kwang, the
+# A House Built on Sand's two targets never enter the pool (kMarrakeshFull.neverTargets too): Kong Tuo-Kwang, the
 # Chinese contractor, and Matthieu Mendola, the architect. Both live in mission_marrakesh_python, the night's base.
 NEVER_IN_POOL = [
     0x57E229B4E7543CAA,  # Kong Tuo-Kwang (repository id 23415c1d-6ee8-41a8-9975-523f3eede581)
@@ -360,8 +360,8 @@ DELETE_BASE_EXITS = []  # the night's exits are location's two gates, which over
 # plaza and the default: entrance a20e45b9) and agencymarkup_location (four; agencymarkup_python hides all of them,
 # m_bHide: untested whether a hidden start can still be picked; if not, the default plays). agencymarkup_spider (the
 # consulate's and the school's starts) and mission_marrakesh_spider (the bazaar entrance) are not loaded, so an
-# entrance id of theirs lands on the default through the mod's runtime start fix (src/mod/HeroStart.h; the game does
-# NOT fall back to the default itself, observed in game).
+# entrance id of theirs lands on the default through the mod's runtime start fix (src/randomizer/mod/HeroStart.h; the
+# game does NOT fall back to the default itself, observed in game).
 DEFAULT_HERO_SPAWN = 0xDFCF4632F0362256  # mission_marrakesh_python HeroSpawn (13, -72, 0)
 HERO_SPAWN_TYPE = 0x00F3EA8B2DB49189
 HERO_SPAWN_REQUIRED = [MISSION_PYTHON[0], AGENCYMARKUP_LOCATION, AGENCYMARKUP_PYTHON]

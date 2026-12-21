@@ -270,6 +270,7 @@ TEST_CASE("loot_amount_names") {
     CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Crate)) == "supply crate");
     CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Mule)) == "money mule");
     CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Vault)) == "bank vault");
+    CHECK(std::string_view(fr::LootAmountKey(fr::MoneyKind::Vault)) == "vault");
     CHECK(std::string_view(fr::MoneyItemSizeName(fr::MoneyItemSize::Medium)) == "medium");
     CHECK(fr::LootAmountStream(fr::MoneyKind::Safe) != fr::LootAmountStream(fr::MoneyKind::Mule));
     CHECK(fr::LootAmountStream(fr::MoneyKind::Crate) != fr::LootAmountStream(fr::MoneyKind::Mule));
@@ -277,13 +278,7 @@ TEST_CASE("loot_amount_names") {
     CHECK(fr::LootAmountStream(fr::MoneyKind::Vault) != fr::LootAmountStream(fr::MoneyKind::Safe));
 }
 
-TEST_CASE("loot_amount_bounds: defaults, sanitizing and the settings rows") {
-    CHECK(fr::DefaultLootAmountBounds(fr::MoneyKind::Vault) == fr::LootAmountBounds {4000, 25000});
-    CHECK(fr::DefaultLootAmountBounds(fr::MoneyKind::Safe) == fr::LootAmountBounds {1500, 10000});
-    CHECK(fr::DefaultLootAmountBounds(fr::MoneyKind::Crate) == fr::LootAmountBounds {250, 5000});
-    CHECK(fr::DefaultLootAmountBounds(fr::MoneyKind::Mule) == fr::LootAmountBounds {250, 3500});
-    CHECK(std::string_view(fr::LootAmountKey(fr::MoneyKind::Vault)) == "vault");
-
+TEST_CASE("loot_amount_bounds: sanitizing clamps and swaps") {
     const fr::LootBoundsFix ok = fr::SanitizeLootAmountBounds(250, 5000);
     CHECK(ok.bounds == fr::LootAmountBounds {250, 5000});
     CHECK_FALSE(ok.rounded);

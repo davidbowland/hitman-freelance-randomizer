@@ -1,6 +1,6 @@
 # tools/rpkg: reading HITMAN 3's resource packages
 
-Standard-library Python (3.9 or later), no Docker. Two modules and their self-test:
+Standard-library Python (3.9 or later), no Docker. Two modules, their self-test and the tools built on them:
 
 - `rpkg.py`: reads the game's packages (`Runtime/chunk<N>.rpkg`, `chunk<N>patch<K>.rpkg`), resolves which copy of a
   resource the game uses, lists resources and their references, and extracts resources decompressed. It also writes
@@ -19,29 +19,28 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
 - `test_rpkg.py`: `python3 -I tools/rpkg/test_rpkg.py` (synthetic packages and resources; no game data).
 - `crate_poses.py`: where the game lays each item in a Freelancer supply crate and the selector box over it, from
   chunk0's crate option templates (`chunk0patch3` and `4` hold them all; `chunk0.rpkg` is not needed), and with
-  `--twins` the rows of `kCrateTwins` in `src/core/CrateItems.cpp` (items with no crate option of their own, laid as
-  the crate item with the same box), and with `--boxes src/core/CrateItemBoxes.inc` every template's box center from
-  its spawner (`kCrateItemBoxes`: items with neither a crate option nor a twin are centered in their slot by it), and
-  with `--sizes src/core/CrateItemSizes.inc` the model size of each item with no option template (`kCrateItemModelSizes`:
-  the bounding boxes of the PRIMs its `pro.repo` Runtime template's item art places; only the models the packages
-  given hold, so add the sparse chunk0 copy and the cache). It also prints the tool slots' room (how long an item the
-  game lays in a slot: `kCrateSlotLengthMeters`, the size rule in `JudgeCrateItemFit`).
+  `--twins` the rows of `kCrateTwins` in `src/randomizer/core/CrateItems.cpp` (items with no crate option of their own,
+  laid as the crate item with the same box), and with `--boxes src/randomizer/core/CrateItemBoxes.inc` every template's
+  box center from its spawner (`kCrateItemBoxes`: items with neither a crate option nor a twin are centered in their
+  slot by it), and with `--sizes src/randomizer/core/CrateItemSizes.inc` the model size of each item with no option
+  template (`kCrateItemModelSizes`: the bounding boxes of the PRIMs its `pro.repo` Runtime template's item art places;
+  only the models the packages given hold, so add the sparse chunk0 copy and the cache). It also prints the tool slots'
+  room (how long an item the game lays in a slot: `kCrateSlotLengthMeters`, the size rule in `JudgeCrateItemFit`).
   `python3 -I tools/rpkg/crate_poses.py --dir build-variants/deckcopy/chunk0 --dir build-variants/deckcopy/chunk0sparse
-  --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --twins --boxes src/core/CrateItemBoxes.inc
-  --sizes src/core/CrateItemSizes.inc`.
+  --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --twins
+  --boxes src/randomizer/core/CrateItemBoxes.inc --sizes src/randomizer/core/CrateItemSizes.inc`.
 - `level_items.py`: the items a supply crate may take from around the level (`crate_level_items`). `--inc
-  src/core/NotPickupItems.inc` writes the items the player gets no pick-up for (pro.repo items whose runtime
+  src/randomizer/core/NotPickupItems.inc` writes the items the player gets no pick-up for (pro.repo items whose runtime
   template is built on a poisonable item core, from the packages' reference tables, and those spawned with
   `EnablePickUpOnSpawn` false); `--walk` approximates the mod's level item walk map by map from the bricks (templates in chunk0.rpkg, which the Deck copy lacks, are counted, not read). It
   imports `build_bricks`, `gen_package_inc` and `variant_audit` from tools/variants (read only). `python3 -I
   tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache --names
-  third_party/zhmtools/hash_list.txt --inc src/core/NotPickupItems.inc --walk`.
-
+  third_party/zhmtools/hash_list.txt --inc src/randomizer/core/NotPickupItems.inc --walk`.
 - `template_dump.py`: one entity template as text: each sub-entity's index, sub-entity id, name, type, parent and
   properties, the root's property aliases and exposed entities, and the pins (the source of the sick spot templates'
-  ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir build-variants/deckcopy/chunk0 --dir
-  build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache --names
-  third_party/zhmtools/hash_list.txt 0098C7BD51E1C742`.
+  ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir
+  build-variants/deckcopy/chunk0 --dir build-variants/deckcopy/chunk0sparse --chunks 0 --cache build-variants/cache
+  --names third_party/zhmtools/hash_list.txt 0098C7BD51E1C742`.
 - `entity_dump.py`: one entity template in full: every sub-entity with its type and property values, then its
   blueprint's pin connections and input/output pin forwardings (a template's pin names). The Deck copy of
   `chunk0.rpkg` is sparse, so most base blueprints are unreadable there: the TEMP is still printed, with its

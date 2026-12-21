@@ -1,4 +1,4 @@
-"""Where a full variant's moved Freelancer entities go (build_bricks.py, specs with SPOT_MOVES: the full Icon).
+"""Where a full variant's moved Freelancer entities go (build_bricks.py, specs with SPOT_MOVES).
 
 A set-only map (The Icon's movie set) has room for few of Freelancer's vanilla spots, so the spec moves the others
 (each keeps its id and its randomizer slot) to a nominal place beside one of the map's own acts. Before a position is
@@ -592,7 +592,7 @@ def crate_problem(mesh, pos, yaw):
 # streets slope up to 0.2 m in 1 m, a stair's two risers do not), and not a landing: the floor within LANDING_M has no level both LEVEL_DZ above and LEVEL_DZ below it (Garden Show's Safe02 stood
 # at 3.1 on a landing between the garden at 1.2 and the terrace at 4.15).
 # front_room: the navmesh straight out from the object's front face (crate_room's lines; a safe's from its door face,
-# 0.89 m behind its origin), at least FRONT_M; and no other quarter turn backed by a wall has ROOM_MARGIN_M more
+# 0.89 m behind its origin), at least the kind's front (OBJECTS); and no other quarter turn backed by a wall has ROOM_MARGIN_M more
 # (moved_problem; a crate in a room deeper than wide faced across it, its quarter turn down the room).
 
 OBJECTS = {
@@ -946,8 +946,8 @@ def _floor(mesh, x, y, z):
 # A moved safe's wall (scene_audit.wall_problems): the navmesh's end behind it (backed_problem) is a wall to the
 # navmesh, but a closet, a hiding spot or a prop the navmesh goes round ends it as well (Garden Show's Safe02 stood
 # against a wicker chest one can hide a body in). What stands in this zone behind it must be the level's architecture:
-# in the object's frame, across its width (OBJECTS' lines) with WALL_ZONE_SIDE_M either side, from WALL_ZONE_NEAR_M to
-# WALL_ZONE_FAR_M behind its origin (a safe's navmesh ends 0.9-1.35 m behind it; a chest against the wall stands
+# in the object's frame, across its width (OBJECTS' lines) with WALL_ZONE_SIDE_M either side, from WALL_ZONE's near to
+# its far (m) behind its origin (a safe's navmesh ends 0.9-1.35 m behind it; a chest against the wall stands
 # 1.3-2.3 m), WALL_ZONE_DZ (below, above) its floor.
 WALL_ZONE_SIDE_M = 0.3
 WALL_ZONE = {"safe": (0.6, 2.2), "stash": (0.0, 1.2)}

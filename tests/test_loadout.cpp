@@ -1,9 +1,11 @@
 #include "doctest.h"
 
+#include "ItemGrants.h"
 #include "Loadout.h"
+#include "LoadoutState.h"
+#include "LockpickGrant.h"
 
 #include <algorithm>
-#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -782,6 +784,19 @@ TEST_CASE("loadout: client requirement keys of a mission scene") {
     CHECK(!fr::ClientReqPrefixForScene("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
 }
 
+TEST_CASE("loadout: CPD numbers as integers") {
+    CHECK(fr::ParseCpdInt("45.000000") == 45);
+    CHECK(fr::ParseCpdInt("0.000000") == 0);
+    CHECK(fr::ParseCpdInt("59") == 59);
+    CHECK(fr::ParseCpdInt(" 7 ") == 7);
+    CHECK(fr::ParseCpdInt("-3.000000") == -3);
+    CHECK_FALSE(fr::ParseCpdInt("4.5"));
+    CHECK_FALSE(fr::ParseCpdInt("true"));
+    CHECK_FALSE(fr::ParseCpdInt("\"Assassination\""));
+    CHECK_FALSE(fr::ParseCpdInt(""));
+    CHECK_FALSE(fr::ParseCpdInt("1e12"));
+}
+
 TEST_CASE("loadout: CpdSet merge and the state file") {
     const std::string json =
         R"({"Name":"CpdSet","ContractSessionId":"x","Value":{"InventoryItems":["d3387f28-866d-4262-88cb-6e5b1076bac0","bad"],)"
@@ -806,6 +821,13 @@ TEST_CASE("loadout: CpdSet merge and the state file") {
     fr::MergeCpdSet(state, R"({"Name":"CpdSet","Value":{"OptinPayoutObjective":0}})");
     CHECK(state.List("PersistentItems")->size() == 1);
     CHECK(state.Int("OptinPayoutObjective") == std::optional<int32_t>(0));
+
+    // A non-whole number is no int: the earlier value stays and nothing new is stored.
+    const fr::CpdMerge fractional = fr::MergeCpdSet(
+        state, R"({"Name":"CpdSet","Value":{"OptinPayoutObjective":4.5,"MildBridge_ClientReq02":4.5}})");
+    CHECK(fractional.ints.empty());
+    CHECK(state.Int("OptinPayoutObjective") == std::optional<int32_t>(0));
+    CHECK(!state.Int("MildBridge_ClientReq02"));
 
     CHECK(fr::GearSlotsValue(R"({"Name":"GearSlotsTotal","Value":"15","UserId":"u"})") == std::optional<int32_t>(15));
 
@@ -958,12 +980,6 @@ TEST_CASE("loadout: with briefcaseItems Epic Sniper Kill brings a large sniper r
     CHECK(Briefcases(input, plan) == 1);
     CHECK(plan.briefcasesBefore == 1);
     CHECK(plan.briefcasesAfter == 1);
-}
-
-TEST_CASE("loadout: the ICA Briefcase id") {
-    const auto id = fr::ParseGuid(fr::kIcaBriefcaseId);
-    REQUIRE(id);
-    CHECK(fr::FormatGuid(*id) == "15e6200e-2000-4966-9771-923ab13c6a1c");
 }
 
 TEST_CASE("loadout: briefcase delivery verdicts") {

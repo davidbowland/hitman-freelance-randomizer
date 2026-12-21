@@ -3,7 +3,6 @@
 #include "FishingScript.h"
 #include "Guid.h"
 
-#include <array>
 #include <optional>
 #include <vector>
 

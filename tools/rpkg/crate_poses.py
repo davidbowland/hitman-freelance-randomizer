@@ -1,10 +1,11 @@
 """Where the game lays each item in a Freelancer supply crate, and the box over it, from the chunk0 entity templates
-(standard library only; run with python3 -I). The source of kCrateTwins in src/core/CrateItems.cpp and of
-src/core/CrateItemBoxes.inc.
+(standard library only; run with python3 -I). The source of kCrateTwins in src/randomizer/core/CrateItems.cpp and of
+src/randomizer/core/CrateItemBoxes.inc.
 
     python3 -I tools/rpkg/crate_poses.py --dir build-variants/deckcopy/chunk0 --names third_party/zhmtools/hash_list.txt
-        [--twins] [--boxes src/core/CrateItemBoxes.inc]
-        [--sizes src/core/CrateItemSizes.inc --dir build-variants/deckcopy/chunk0sparse --cache build-variants/cache]
+        [--twins] [--boxes src/randomizer/core/CrateItemBoxes.inc]
+        [--sizes src/randomizer/core/CrateItemSizes.inc --dir build-variants/deckcopy/chunk0sparse --cache
+        build-variants/cache]
 
 What it reads (chunk0patch3 and 4 hold every template used here; chunk0.rpkg is not needed):
 - Each crate option is a helper_evergreen_selectableitem_<item> template (296 of them): a ZCompositeEntity root, the
@@ -40,14 +41,14 @@ Slot room (always printed): how long an item the game itself lays in a three-ite
 sit 0.46 and 0.52 m apart along the crate (stash X 0.52, 0.06, -0.46); the slots' options reach 0.43 m across it
 (slot Y -0.205 to 0.225). The longest option is the Rusty Crowbar (0.614 m, the Large items slot, along the crate
 into its neighbors' room); after it the Lead Pipe (0.452 m). An item laid in any slot at any yaw fits only when its
-longest side is about that (kCrateSlotLengthMeters in src/core/CrateItems.h; the Hatchet, 0.61 m, laid across slot 1
-in Bangkok, stood out of the crate).
+longest side is about that (kCrateSlotLengthMeters in src/randomizer/core/CrateItems.h; the Hatchet, 0.61 m, laid across
+slot 1 in Bangkok, stood out of the crate).
 
 Model sizes (--sizes FILE): for the pro.repo items with no option template (no box above), the size of their model:
 the item's Runtime template, its item art template(s) (_pro/items/templates/...), the PRIM(s) they place, each
 PRIM's bounding box (the PrimObjectHeader's min and max). Rows {item, size}, the size the box's sides along the
-model's axes (m), the rows of kCrateItemModelSizes (src/core/CrateItemSizes.inc, CrateItemLongestSide). An item is
-left out when a model is not in the packages given (most are in chunk0.rpkg, which the Deck copy holds only in
+model's axes (m), the rows of kCrateItemModelSizes (src/randomizer/core/CrateItemSizes.inc, CrateItemLongestSide). An
+item is left out when a model is not in the packages given (most are in chunk0.rpkg, which the Deck copy holds only in
 part: pass --dir build-variants/deckcopy/chunk0sparse --cache build-variants/cache for the parts there), when its
 models' longest sides differ by more than 2 cm (a wrapped and an unwrapped fiber wire: which one lies in the crate
 is not known), and for firearms (never in a three-item crate).
@@ -347,9 +348,10 @@ def main(argv=None):
     ap.add_argument("--dir", action="append", required=True, help="folder with chunk0's packages")
     ap.add_argument("--names", required=True, help="ZHMTools hash_list.txt")
     ap.add_argument("--twins", action="store_true", help="print the C++ rows of kCrateTwins")
-    ap.add_argument("--boxes", metavar="FILE", help="write the C++ rows of kCrateItemBoxes (src/core/CrateItemBoxes.inc)")
+    ap.add_argument("--boxes", metavar="FILE",
+                    help="write the C++ rows of kCrateItemBoxes (src/randomizer/core/CrateItemBoxes.inc)")
     ap.add_argument("--sizes", metavar="FILE",
-                    help="write the C++ rows of kCrateItemModelSizes (src/core/CrateItemSizes.inc)")
+                    help="write the C++ rows of kCrateItemModelSizes (src/randomizer/core/CrateItemSizes.inc)")
     ap.add_argument("--cache", help="package metadata cache (for --dir build-variants/deckcopy/chunk0sparse)")
     args = ap.parse_args(argv)
     idx = newest(args.dir, args.cache)

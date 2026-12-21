@@ -7,7 +7,6 @@
 #include "EntityReads.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "ModLog.h"
 
 #include <Glacier/Hash.h>
 #include <Glacier/ZMath.h>
@@ -35,10 +34,25 @@ std::array<float, 12> RowsOf(const fr::SpatialTransform& p_Transform) {
     return s_Rows;
 }
 
+// The world transform from the cache, never refreshed through the engine (off the game thread); empty when unread.
+std::optional<fr::SpatialTransform> ReadCachedSpatial(ZEntityType** p_Entity) {
+    const PositionRead s_Read = ReadPosition(p_Entity, false);
+
+    if (s_Read.faultCode || !s_Read.at || !s_Read.axes)
+        return std::nullopt;
+
+    return fr::SpatialTransform {*s_Read.axes, {s_Read.at->x, s_Read.at->y, s_Read.at->z}};
+}
+
 } // namespace
 
-bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p_Want, std::string* p_How) {
+bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p_Want, std::string* p_How,
+                           bool p_GameThread) {
+    // Off the game thread a write that reports success is taken at its word: a read-back would need a refresh.
     const auto s_ReadsBack = [&] {
+        if (!p_GameThread)
+            return true;
+
         const std::optional<fr::SpatialTransform> s_Back = ReadSpatial(p_Entity);
         return s_Back && fr::SameTransform(*s_Back, p_Want);
     };
@@ -52,7 +66,7 @@ bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p
     else if (!s_Parent.entity)
         s_ParentWorld = fr::SpatialTransform {}; // no parent: under the world
     else {
-        s_ParentWorld = ReadSpatial(s_Parent.entity);
+        s_ParentWorld = p_GameThread ? ReadSpatial(s_Parent.entity) : ReadCachedSpatial(s_Parent.entity);
 
         if (!s_ParentWorld)
             s_Local = "m_eidParent's transform unread";
@@ -63,8 +77,8 @@ bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p
         const uint32_t s_Code =
             WriteLocalTransform(p_Entity, RowsOf(fr::LocalTransform(*s_ParentWorld, p_Want)), &s_Ok);
 
-        if (!s_Code && s_ReadsBack()) {
-            *p_How = "m_mTransform written";
+        if (!s_Code && (p_GameThread ? s_ReadsBack() : s_Ok)) {
+            *p_How = p_GameThread ? "m_mTransform written" : "m_mTransform written (not read back)";
             return true;
         }
 
@@ -77,7 +91,8 @@ bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p
     const uint32_t s_Code = WriteWorldTransform(p_Entity, RowsOf(p_Want), &s_Found);
 
     if (!s_Code && s_Found && s_ReadsBack()) {
-        *p_How = s_Local + "; SetObjectToWorldMatrixFromEditor written";
+        *p_How = s_Local + (p_GameThread ? "; SetObjectToWorldMatrixFromEditor written"
+                                         : "; SetObjectToWorldMatrixFromEditor written (not read back)");
         return true;
     }
 

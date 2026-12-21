@@ -4,9 +4,7 @@
 
 #include "SickSpotSteer.h"
 
-#include "../core/SafeSpots.h" // fr::IsReadPoint
 #include "ActorReads.h"
-#include "BlueprintRead.h"
 #include "EntityWalk.h"
 #include "EngineText.h"
 #include "Guard.h"
@@ -16,6 +14,8 @@
 #include "EntityReads.h"
 #include "Scene.h"
 #include "SceneOf.h"
+#include "SpotPoint.h" // fr::IsReadPoint
+#include "TemplateBlueprint.h"
 
 #include <Globals.h>
 
@@ -25,7 +25,6 @@
 #include <Glacier/ZString.h>
 #include <Glacier/ZTypeRegistry.h>
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 #include <initializer_list>

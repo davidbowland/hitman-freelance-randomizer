@@ -15,7 +15,7 @@ The layer check (build_bricks.check_layer) needs mission_caipirinha's TEMP and T
 them; scripts/build-variant-pkg.sh --help lists them). With them, the build stops when
 mission_caipirinha deletes or disables one of fr_mission_mild_icon's pool actors, deletes an entity either of the
 Icon's bricks points at, or puts one of its props or acts on a Freelancer spot or exit; it prints its NPCs (Argus's
-entity id among them, for NEVER_TARGETS and fr::BadBoyFull()), its exits, starts and overrides. Without them the
+entity id among them, for NEVER_TARGETS and kBadBoyFull), its exits, starts and overrides. Without them the
 build says loudly that the layer check did not run, as it did for the Icon's navmesh. With them the Icon's spot
 placement also steps past the layer's acts (PLACEMENT_BRICKS), so a moved spot does not land on one of his people.
 
@@ -60,7 +60,7 @@ FINGERPRINTS = [
     (CAIPIRINHA_OUTFITS[0], "caipirinha_outfits.brick"),
 ]
 
-# Never targets under the full Bad Boy (fr::BadBoyFull().neverTargets): The Icon's three (icon_spec.NEVER_IN_POOL, still
+# Never targets under the full Bad Boy (kBadBoyFull.neverTargets): The Icon's three (icon_spec.NEVER_IN_POOL, still
 # loaded) and Bartholomew Argus, The Bad Boy (the contract's one Kill objective), whose story (his escape) keeps
 # running. (name, repository id, entity id in mission_caipirinha, as the layer check printed it: the check fails if
 # it is not one of the brick's NPCs.)

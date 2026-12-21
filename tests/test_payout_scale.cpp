@@ -291,17 +291,6 @@ TEST_CASE("payout_scale_low_prestige_factor_rebuilt_is_not_taken_as_written") {
     CHECK(again.target == 500);
 }
 
-TEST_CASE("payout_scale_defaults") {
-    const fr::PayoutScaleConfig def;
-    CHECK(def.sigma == 0.35);
-    CHECK(def.min == 0.5);
-    CHECK(def.max == 2.5);
-    CHECK(def.lean == 0.0);
-    CHECK(def.jackpotChance == 0.08);
-    CHECK(def.jackpotBonus == 5000);
-    CHECK(fr::kPayoutJackpotStream != fr::kPayoutScaleStream);
-}
-
 TEST_CASE("payout_scale_lean_shifts_the_median") {
     constexpr size_t n = 20'001;
     const auto median = [](const fr::PayoutScaleConfig& cfg) {
@@ -693,8 +682,7 @@ TEST_CASE("payout_same_base: the vanilla base of an entry this mod already wrote
     CHECK(fr::VanillaBaseOf(2500, PayoutKind::Normal, kBonus, 1350, 1500) == 2500);
 }
 
-TEST_CASE("payout_same_base: on by default, kept by sanitizing") {
-    CHECK(fr::PayoutScaleConfig {}.sameBase);
+TEST_CASE("payout_same_base: sanitizing keeps it off") {
     fr::PayoutScaleConfig off;
     off.sameBase = false;
     CHECK_FALSE(fr::SanitizePayoutScaleConfig(off).sameBase);

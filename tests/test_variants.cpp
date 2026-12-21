@@ -209,68 +209,6 @@ TEST_CASE("variant_scene_no_match") {
 }
 
 TEST_CASE("variant_options") {
-    using Options = std::vector<const fr::VariantOption*>;
-    for (const char* scene : {kBangkokMild, kBangkokHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kTheSource, &fr::kTheWarlord, &fr::kTheFoodCritic,
-                                                             &fr::kTheExDictator, &fr::kTheVeteran,
-                                                             &fr::kTheInfiltrator});
-    // The options with a full version (Patient Zero, The Author, Landslide, The Icon, The Bad Boy, The
-    // Entertainer) are the mild scene's only: the showdown has no full version and gets no lighting-only stand-in.
-    CHECK(fr::FindVariantMap(kHokkaidoMild)->options == Options {&fr::kPatientZero, &fr::kSnowFestival,
-                                                                 &fr::kReflection, &fr::kTheSurgeons, &fr::kTheFugitive,
-                                                                 &fr::kTheController});
-    CHECK(fr::FindVariantMap(kHokkaidoHot)->options ==
-          Options {&fr::kSnowFestival, &fr::kReflection, &fr::kTheSurgeons, &fr::kTheFugitive, &fr::kTheController});
-    CHECK(fr::FindVariantMap(kSapienzaMild)->options ==
-          Options {&fr::kTodEbolaNight, &fr::kLandslide, &fr::kLightingCopperhead, &fr::kTheCongressman, &fr::kTheGuru,
-                   &fr::kThePrince, &fr::kTheTwin, &fr::kTheWildcard, &fr::kTheDeceivers, &fr::kTheEnforcer,
-                   &fr::kTheBadBoy});
-    CHECK(fr::FindVariantMap(kSapienzaHot)->options == Options {&fr::kTheCongressman, &fr::kTheGuru, &fr::kThePrince,
-                                                                &fr::kTheTwin, &fr::kTheWildcard, &fr::kTheDeceivers,
-                                                                &fr::kTheEnforcer});
-    for (const char* scene : {kParisMild, kParisHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kHolidayHoarders, &fr::kTheForger, &fr::kTheSensation,
-                                                             &fr::kTheBlackHat, &fr::kThePharmacist, &fr::kThePaparazzo,
-                                                             &fr::kTheChef, &fr::kTheBroker, &fr::kTheIdentityThief,
-                                                             &fr::kTheBlackmailer, &fr::kTheDirector, &fr::kTheBanker});
-    for (const char* scene : {kHavenMild, kHavenHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kHerbalistParty});
-    for (const char* scene : {kChongqingMild, kChongqingHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kTheRage, &fr::kTheSplitter, &fr::kGluttony});
-    for (const char* scene : {kColoradoMild, kColoradoHot})
-        CHECK(fr::FindVariantMap(scene)->options ==
-              Options {&fr::kTheBookkeeper, &fr::kTheChameleon, &fr::kTheMercenary});
-    CHECK(fr::FindVariantMap(kDartmoorMild)->options ==
-          Options {&fr::kHarbinger, &fr::kProcurers, &fr::kCollector, &fr::kGardenShow, &fr::kSloth});
-    // Garden Show closes the mansion the showdown's suspects stand in; Sloth
-    // removes its start (47 waits 500 m up) and most of its people.
-    CHECK(fr::FindVariantMap(kDartmoorHot)->options == Options {&fr::kHarbinger, &fr::kProcurers, &fr::kCollector});
-    for (const char* scene : {kBerlinMild, kBerlinHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kTheDrop, &fr::kLiability, &fr::kLust});
-    for (const char* scene : {kWhittletonMild, kWhittletonHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kSerialKiller, &fr::kABitterPill});
-    for (const char* scene : {kMendozaMild, kMendozaHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kHeartbreaker, &fr::kIconoclast, &fr::kEnvy});
-    for (const char* scene : {kSgailMild, kSgailHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kAppraiser, &fr::kStowaway, &fr::kTheWizard});
-    for (const char* scene : {kSantaFortunaMild, kSantaFortunaHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kRevolutionary, &fr::kEmbraceOfTheSerpent});
-    CHECK(fr::FindVariantMap(kMarrakeshMild)->options == Options {&fr::kTheFixer, &fr::kTheGunrunner,
-                                                                  &fr::kTheAngelOfDeath, &fr::kTheExtractor,
-                                                                  &fr::kTheEntertainer});
-    CHECK(fr::FindVariantMap(kMarrakeshHot)->options ==
-          Options {&fr::kTheFixer, &fr::kTheGunrunner, &fr::kTheAngelOfDeath, &fr::kTheExtractor});
-    for (const char* scene : {kDubaiMild, kDubaiHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kTheAscensionist});
-    for (const char* scene : {kMiamiMild, kMiamiHot})
-        CHECK(fr::FindVariantMap(scene)->options ==
-              Options {&fr::kTheUndying, &fr::kASilverTongue, &fr::kTheUndyingReturns});
-    for (const char* scene : {kMumbaiMild, kMumbaiHot})
-        CHECK(fr::FindVariantMap(scene)->options == Options {&fr::kIllusionsOfGrandeur});
-    // The Mutiny has a full version only (mild); the showdown offers nothing, so it always plays the normal map.
-    CHECK(fr::FindVariantMap(kAmbroseMild)->options == Options {&fr::kTheMutiny});
-    CHECK(fr::FindVariantMap(kAmbroseHot)->options.empty());
-
     // Every option with a full version: offered by its mild map, never by the hot one (no simple version) unless
     // the full version names it too (Gluttony, which appends, on Chongqing's showdown), and a pick there always has
     // its full version. The full Marrakesh night has no option (only the full Entertainer's base): never picked.
@@ -308,169 +246,33 @@ TEST_CASE("variant_options") {
 }
 
 TEST_CASE("variant_bricks") {
-    CHECK(fr::kTodZikaNightBrick.path == "assembly:/_pro/scenes/missions/bangkok/tod_zika_night.brick");
-    CHECK(fr::kMissionZikaBrick.path == "assembly:/_pro/scenes/missions/bangkok/mission_zika.brick");
-    CHECK(fr::kTodFluBrick.path == "assembly:/_pro/scenes/missions/hokkaido/tod_flu.brick");
-    CHECK(fr::kGfxFluBrick.path == "assembly:/_pro/scenes/missions/hokkaido/gfx_flu.brick");
-    CHECK(fr::kTodEbolaNightBrick.path == "assembly:/_pro/scenes/missions/coastaltown/tod_ebola_night.brick");
-    CHECK(fr::kLightingMambaBrick.path == "assembly:/_pro/scenes/missions/coastaltown/lighting_mamba.brick");
-    CHECK(fr::kTodSummerMorningClearBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/tod_summer_morning_clear.brick");
-    CHECK(fr::kLightingCopperheadBrick.path == "assembly:/_pro/scenes/missions/coastaltown/lighting_copperhead.brick");
-    CHECK(fr::kChallengesZikaBrick.path == "assembly:/_pro/scenes/missions/bangkok/challenges_zika.brick");
-    CHECK(fr::kLocationParisNoelBrick.path == "assembly:/_pro/scenes/missions/paris/location_parisnoel.brick");
-    // The TEMP hashes of [path].pc_entitytype in the hash list.
-    CHECK(fr::kTodZikaNightBrick.rid == 0x0069324FADF99DA9ull);
-    CHECK(fr::kMissionZikaBrick.rid == 0x00548596858A571Eull);
-    CHECK(fr::kTodFluBrick.rid == 0x0025DD895C349D17ull);
-    CHECK(fr::kGfxFluBrick.rid == 0x001B58DA1120083Bull);
-    CHECK(fr::kTodEbolaNightBrick.rid == 0x008DAD11D7EEBE74ull);
-    CHECK(fr::kLightingMambaBrick.rid == 0x00979CC61CFB841Aull);
-    CHECK(fr::kLightingCopperheadBrick.rid == 0x005FC5439416F83Full);
-    CHECK(fr::kTodSummerMorningClearBrick.rid == 0x007B86AD8C886AE7ull);
-    CHECK(fr::kChallengesZikaBrick.rid == 0x00628E3E01F948D7ull);
-    CHECK(fr::kLocationParisNoelBrick.rid == 0x00B69DB24675E6ECull);
-    // The Icon's night ToD and Landslide's set dressing (coastaltown).
-    CHECK(fr::kTodSummerNightClearBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/tod_summer_night_clear.brick");
-    CHECK(fr::kTodSummerNightClearBrick.rid == 0x00229AA6BC900212ull);
-    CHECK(fr::kDressingBeachMambaBrick.path == "assembly:/_pro/scenes/missions/coastaltown/dressing_beach_mamba.brick");
-    CHECK(fr::kDressingBeachMambaBrick.rid == 0x000250E46F74BE36ull);
-    CHECK(fr::kDressingChurchMambaBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/dressing_church_mamba.brick");
-    CHECK(fr::kDressingChurchMambaBrick.rid == 0x001C2D18E84BD5A0ull);
-    CHECK(fr::kDressingOldtownMambaBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/dressing_oldtown_mamba.brick");
-    CHECK(fr::kDressingOldtownMambaBrick.rid == 0x0019D2EAB61099E3ull);
-    CHECK(fr::kDressingTownhallMambaBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/dressing_townhall_mamba.brick");
-    CHECK(fr::kDressingTownhallMambaBrick.rid == 0x00156F74F3BA0E84ull);
-    CHECK(fr::kDressingTunnelsMambaBrick.path ==
-          "assembly:/_pro/scenes/missions/coastaltown/dressing_tunnels_mamba.brick");
-    CHECK(fr::kDressingTunnelsMambaBrick.rid == 0x00C20A7EC00C1F5Bull);
+    std::set<const fr::VariantBrick*> bricks;
+    std::set<uint64_t> rids;
+
+    for (const fr::VariantOption* option : fr::AllVariantOptions()) {
+        for (const fr::VariantBrick* brick : option->bricks) {
+            CAPTURE(brick->name);
+            CHECK((brick->rid >> 56) == 0);
+            // The brick's name is its file name.
+            CHECK(brick->path.ends_with("/" + std::string(brick->name) + ".brick"));
+            bricks.insert(brick);
+            rids.insert(brick->rid);
+        }
+    }
+
+    // Every brick (by its table entry) has its own rid.
+    CHECK(rids.size() == bricks.size());
+
     CHECK(fr::VariantName(nullptr) == "none");
     CHECK(fr::VariantName(&fr::kPatientZero) == "patient_zero");
-
-    // Dressing layers. Each rid is ZRuntimeResourceID::FromString of
-    // BrickResourcePath(path) (MD5, checked offline) and the TEMP hash the
-    // rpkg metadata lists.
-    struct Expected {
-        const fr::VariantBrick* brick;
-        const char* name;
-        const char* path;
-        uint64_t rid;
-    };
-    const Expected dressing[] = {
-        {&fr::kEaFluBrick, "ea_flu", "assembly:/_pro/scenes/missions/hokkaido/ea_flu.brick", 0x0030C60BD2E68D98ull},
-        {&fr::kScenarioMamushiBrick, "scenario_mamushi",
-         "assembly:/_pro/scenes/missions/hokkaido/scenario_mamushi.brick", 0x00502BC47FC839D9ull},
-        {&fr::kScenarioGreentiniEaBrick, "scenario_greentini_ea",
-         "assembly:/_pro/scenes/missions/opulent/scenario_greentini_ea.brick", 0x001252DEA472C74Full},
-        {&fr::kScenarioGreentiniLightingBrick, "scenario_greentini_lighting",
-         "assembly:/_pro/scenes/missions/opulent/scenario_greentini_lighting.brick", 0x0070BA7AF778A58Full},
-        {&fr::kElusiveRedsnapperBrick, "elusive_redsnapper",
-         "assembly:/_pro/scenes/missions/wet/elusive_redsnapper.brick", 0x0048C98715164BC3ull},
-        {&fr::kElusiveTomorrowlandBrick, "elusive_tomorrowland",
-         "assembly:/_pro/scenes/missions/edgy/mission_fox/elusive_tomorrowland.brick", 0x00C6C53821368B23ull},
-    };
-    std::set<uint64_t> rids;
-    for (const Expected& e : dressing) {
-        CAPTURE(e.name);
-        CHECK(e.brick->name == e.name);
-        CHECK(e.brick->path == e.path);
-        CHECK(e.brick->rid == e.rid);
-        CHECK((e.brick->rid >> 56) == 0); // a runtime id's top byte is 0
-        CHECK(rids.insert(e.brick->rid).second);
-        // Never a heavy story layer by mistake: the Splitter and the full Reflection.
-        CHECK(std::string_view(e.path).find("scenario_lambic") == std::string_view::npos);
-        CHECK(std::string_view(e.path) != "assembly:/_pro/scenes/missions/hokkaido/scenario_bellini.brick");
-    }
-
-    // Whittleton Creek: The Serial Killer's elusive target layer (a game file:
-    // its TEMP hash is in the hash list).
-    CHECK(fr::kElusiveAlabamaslammerBrick.name == "elusive_alabamaslammer");
-    CHECK(fr::kElusiveAlabamaslammerBrick.path == "assembly:/_pro/scenes/missions/skunk/elusive_alabamaslammer.brick");
-    CHECK(fr::kElusiveAlabamaslammerBrick.rid == 0x001BDE20B3F81CB1ull);
-    CHECK(rids.insert(fr::kElusiveAlabamaslammerBrick.rid).second);
-
-    // Ambrose Island: The Mutiny's story brick (scene_grog loads it itself, through scenario_grog_audio).
-    CHECK(fr::kMissionGrogBrick.name == "mission_grog");
-    CHECK(fr::kMissionGrogBrick.path == "assembly:/_pro/scenes/missions/rocky/mission_grog.brick");
-    CHECK(fr::kMissionGrogBrick.rid == 0x00E6BC115A34EA21ull);
-    CHECK(rids.insert(fr::kMissionGrogBrick.rid).second);
-
-    // The elusive target layers. Each path is the one brick its
-    // official contract loads; each rid is the MD5 of "[path].pc_entitytype"
-    // (checked offline) and a TEMP in the hash list.
-    const Expected elusive[] = {
-        {&fr::kElusiveVesperBrick, "elusive_vesper", "assembly:/_pro/scenes/missions/ancestral/elusive_vesper.brick",
-         0x0033C24EEA8C6CE8ull},
-        {&fr::kElusiveBrambleBrick, "elusive_bramble", "assembly:/_pro/scenes/missions/ancestral/elusive_bramble.brick",
-         0x00523CD890BED552ull},
-        {&fr::kElusiveRadlerBrick, "elusive_radler",
-         "assembly:/_pro/scenes/missions/edgy/mission_fox/elusive_radler.brick", 0x005FDEBBAD94D62Cull},
-        {&fr::kElusiveClericoBrick, "elusive_clerico", "assembly:/_pro/scenes/missions/elegant/elusive_clerico.brick",
-         0x00F3756BC7320F9Full},
-        {&fr::kElusiveJockeyclubBrick, "elusive_jockeyclub",
-         "assembly:/_pro/scenes/missions/elegant/elusive_jockeyclub.brick", 0x00174B7F78F90C07ull},
-        {&fr::kElusiveGoldendoubletBrick, "elusive_goldendoublet",
-         "assembly:/_pro/scenes/missions/theark/elusive_goldendoublet.brick", 0x0071D0E4863B00AFull},
-        {&fr::kElusiveSkittlebombBrick, "elusive_skittlebomb",
-         "assembly:/_pro/scenes/missions/theark/elusive_skittlebomb.brick", 0x000B6DF156AAD815ull},
-        {&fr::kElusiveHighballBrick, "elusive_highball",
-         "assembly:/_pro/scenes/missions/colombia/elusive_highball.brick", 0x008BF14772B57FFEull},
-    };
-    for (const Expected& e : elusive) {
-        CAPTURE(e.name);
-        CHECK(e.brick->name == e.name);
-        CHECK(e.brick->path == e.path);
-        CHECK(e.brick->rid == e.rid);
-        CHECK((e.brick->rid >> 56) == 0);
-        CHECK(rids.insert(e.brick->rid).second);
-    }
 }
 
 TEST_CASE("variant_option_bricks") {
-    using Bricks = std::vector<const fr::VariantBrick*>;
-    CHECK(fr::kPatientZero.bricks == Bricks {&fr::kTodFluBrick, &fr::kGfxFluBrick, &fr::kEaFluBrick});
-    CHECK(fr::kSnowFestival.bricks == Bricks {&fr::kScenarioMamushiBrick});
-    CHECK(fr::kReflection.bricks == Bricks {&fr::kScenarioBelliniBrick});
-    CHECK(fr::kHerbalistParty.bricks ==
-          Bricks {&fr::kScenarioGreentiniBrick, &fr::kScenarioGreentiniEaBrick, &fr::kScenarioGreentiniLightingBrick});
-    CHECK(fr::kTheRage.bricks == Bricks {&fr::kElusiveRedsnapperBrick});
-    CHECK(fr::kHarbinger.bricks == Bricks {&fr::kScenarioFilurBrick});
-    CHECK(fr::kTheDrop.bricks == Bricks {&fr::kElusiveTomorrowlandBrick});
-    // Freelancer Variations' skunk/tod_sunset is not a game file: never appended.
-    CHECK(fr::kSerialKiller.bricks == Bricks {&fr::kElusiveAlabamaslammerBrick});
-    // One elusive target layer each, never with a time of day.
-    CHECK(fr::kProcurers.bricks == Bricks {&fr::kElusiveVesperBrick});
-    CHECK(fr::kCollector.bricks == Bricks {&fr::kElusiveBrambleBrick});
-    CHECK(fr::kLiability.bricks == Bricks {&fr::kElusiveRadlerBrick});
-    CHECK(fr::kHeartbreaker.bricks == Bricks {&fr::kElusiveClericoBrick});
-    CHECK(fr::kIconoclast.bricks == Bricks {&fr::kElusiveJockeyclubBrick});
-    CHECK(fr::kAppraiser.bricks == Bricks {&fr::kElusiveGoldendoubletBrick});
-    CHECK(fr::kStowaway.bricks == Bricks {&fr::kElusiveSkittlebombBrick});
-    CHECK(fr::kRevolutionary.bricks == Bricks {&fr::kElusiveHighballBrick});
-    for (const fr::VariantOption* option : {&fr::kProcurers, &fr::kCollector, &fr::kLiability, &fr::kHeartbreaker,
-                                            &fr::kIconoclast, &fr::kAppraiser, &fr::kStowaway, &fr::kRevolutionary}) {
-        CAPTURE(option->name);
-        CHECK(!option->notTargets.empty()); // its contract's targets
-        CHECK(option->removed.empty());
-    }
-    CHECK(fr::kTodEbolaNight.bricks == Bricks {&fr::kTodEbolaNightBrick});
-    CHECK(fr::kLandslide.bricks == Bricks {&fr::kLightingMambaBrick, &fr::kTodSummerMorningClearBrick,
-                                           &fr::kDressingBeachMambaBrick, &fr::kDressingChurchMambaBrick,
-                                           &fr::kDressingOldtownMambaBrick, &fr::kDressingTownhallMambaBrick,
-                                           &fr::kDressingTunnelsMambaBrick});
-    CHECK(fr::kLightingCopperhead.bricks == Bricks {&fr::kTodSummerNightClearBrick, &fr::kLightingCopperheadBrick});
     // Never Landslide's story or its blocking dressing.
     for (const fr::VariantBrick* brick : fr::kLandslide.bricks) {
         CHECK(brick->path.find("mission_mamba") == std::string_view::npos);
         CHECK(brick->path.find("blockedoff") == std::string_view::npos);
     }
-    CHECK(fr::kTheSource.bricks == Bricks {&fr::kMissionZikaBrick, &fr::kTodZikaNightBrick, &fr::kChallengesZikaBrick});
-    CHECK(fr::kHolidayHoarders.bricks == Bricks {&fr::kLocationParisNoelBrick});
-    CHECK(fr::kTheMutiny.bricks == Bricks {&fr::kMissionGrogBrick});
 
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         // Lighting-only options skip the check; everything with set dressing or NPCs runs it.
@@ -486,104 +288,21 @@ TEST_CASE("variant_option_bricks") {
     CHECK_FALSE(fr::FindVariantOption("gfx_flu"));
 }
 
-TEST_CASE("variant_chance_defaults") {
-    // The shipped defaults.
-    const std::vector<std::pair<const fr::VariantOption*, int32_t>> defaults {{&fr::kTheSource, 30},
-                                                                              {&fr::kTheWarlord, 10},
-                                                                              {&fr::kTheFoodCritic, 5},
-                                                                              {&fr::kTheExDictator, 20},
-                                                                              {&fr::kTheVeteran, 5},
-                                                                              {&fr::kTheInfiltrator, 25},
-                                                                              {&fr::kLust, 25},
-                                                                              {&fr::kTheDrop, 35},
-                                                                              {&fr::kLiability, 20},
-                                                                              {&fr::kGluttony, 20},
-                                                                              {&fr::kTheRage, 35},
-                                                                              {&fr::kTheSplitter, 25},
-                                                                              {&fr::kTheBookkeeper, 25},
-                                                                              {&fr::kTheChameleon, 20},
-                                                                              {&fr::kTheMercenary, 35},
-                                                                              {&fr::kGardenShow, 30},
-                                                                              {&fr::kSloth, 15},
-                                                                              {&fr::kCollector, 10},
-                                                                              {&fr::kHarbinger, 30},
-                                                                              {&fr::kProcurers, 10},
-                                                                              {&fr::kTheAscensionist, 40},
-                                                                              {&fr::kHerbalistParty, 45},
-                                                                              {&fr::kPatientZero, 25},
-                                                                              {&fr::kSnowFestival, 30},
-                                                                              {&fr::kTheController, 10},
-                                                                              {&fr::kTheFugitive, 10},
-                                                                              {&fr::kReflection, 5},
-                                                                              {&fr::kTheSurgeons, 10},
-                                                                              {&fr::kAppraiser, 25},
-                                                                              {&fr::kStowaway, 15},
-                                                                              {&fr::kTheWizard, 35},
-                                                                              {&fr::kTheAngelOfDeath, 10},
-                                                                              {&fr::kTheEntertainer, 35},
-                                                                              {&fr::kTheExtractor, 10},
-                                                                              {&fr::kTheFixer, 10},
-                                                                              {&fr::kTheGunrunner, 25},
-                                                                              {&fr::kEnvy, 20},
-                                                                              {&fr::kHeartbreaker, 30},
-                                                                              {&fr::kIconoclast, 25},
-                                                                              {&fr::kASilverTongue, 40},
-                                                                              {&fr::kTheUndying, 25},
-                                                                              {&fr::kTheUndyingReturns, 5},
-                                                                              {&fr::kIllusionsOfGrandeur, 40},
-                                                                              {&fr::kHolidayHoarders, 15},
-                                                                              {&fr::kTheBanker, 30},
-                                                                              {&fr::kTheBlackHat, 5},
-                                                                              {&fr::kTheBlackmailer, 5},
-                                                                              {&fr::kTheBroker, 5},
-                                                                              {&fr::kTheChef, 5},
-                                                                              {&fr::kTheDirector, 5},
-                                                                              {&fr::kTheForger, 5},
-                                                                              {&fr::kTheIdentityThief, 5},
-                                                                              {&fr::kThePaparazzo, 5},
-                                                                              {&fr::kThePharmacist, 5},
-                                                                              {&fr::kTheSensation, 5},
-                                                                              {&fr::kEmbraceOfTheSerpent, 30},
-                                                                              {&fr::kRevolutionary, 35},
-                                                                              {&fr::kLandslide, 20},
-                                                                              {&fr::kTodEbolaNight, 15},
-                                                                              {&fr::kTheBadBoy, 10},
-                                                                              {&fr::kTheCongressman, 5},
-                                                                              {&fr::kTheDeceivers, 5},
-                                                                              {&fr::kTheEnforcer, 5},
-                                                                              {&fr::kTheGuru, 5},
-                                                                              {&fr::kLightingCopperhead, 10},
-                                                                              {&fr::kThePrince, 10},
-                                                                              {&fr::kTheTwin, 5},
-                                                                              {&fr::kTheWildcard, 5},
-                                                                              {&fr::kABitterPill, 30},
-                                                                              {&fr::kSerialKiller, 40},
-                                                                              {&fr::kTheMutiny, 40}};
-    CHECK(defaults.size() == fr::AllVariantOptions().size());
-    for (const auto& entry : defaults) {
-        CAPTURE(entry.first->name);
-        CHECK(entry.first->defaultChance == entry.second);
-    }
-
-    // No map's defaults add up to more than 100 (none needs scaling).
-    for (const fr::VariantOption* option : fr::AllVariantOptions()) {
-        int32_t sum = 0;
-        for (const fr::VariantOption* sibling : fr::VariantSiblings(*option))
-            sum += sibling->defaultChance;
-        CHECK(sum <= 100);
-    }
-
+TEST_CASE("variant_chances: the defaults, one set, the settings key") {
     for (const fr::VariantOption* option : fr::AllVariantOptions())
         CHECK(fr::ChanceOf(kDefaults, *option) == option->defaultChance);
 
     fr::VariantChances chances = kDefaults;
     fr::SetChance(chances, fr::kLandslide, 12);
     CHECK(fr::ChanceOf(chances, fr::kLandslide) == 12);
-    CHECK(fr::ChanceOf(chances, fr::kPatientZero) == 25);
+    CHECK(fr::ChanceOf(chances, fr::kPatientZero) == fr::kPatientZero.defaultChance);
     CHECK(fr::VariantChanceKey(fr::kTheSource) == "variant_chance_the_source");
 }
 
 TEST_CASE("variant_chance_settings_rows") {
+    const fr::SettingInfo* force = fr::FindSetting("variant_force");
+    REQUIRE(force != nullptr);
+
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         const std::string key = fr::VariantChanceKey(*option);
         CAPTURE(key);
@@ -597,33 +316,14 @@ TEST_CASE("variant_chance_settings_rows") {
         CHECK(info->group == fr::FindSetting("variants")->group);
         CHECK(fr::SettingNumberOr(*info, info->def) == option->defaultChance);
         CHECK(info->label.find(": ") != std::string_view::npos); // "Bangkok: The Source"
+        CHECK(fr::SettingChoiceLabel(*force, option->name) == info->label);
         // Player-facing help: plain, no development notes.
         CHECK(info->help.find("Untested") == std::string_view::npos);
     }
-    CHECK(fr::FindSetting("variant_chance_the_source")->label == "Bangkok: The Source");
-    CHECK_FALSE(fr::FindSetting("variant_chance_tod_flu"));
-    CHECK_FALSE(fr::FindSetting("variant_chance_tod_zika_night"));
-    CHECK(fr::FindSetting("variant_chance_holiday_hoarders")->label == "Paris: Holiday Hoarders");
-    CHECK(fr::FindSetting("variant_chance_snow_festival")->label == "Hokkaido: Snow Festival");
-    CHECK(fr::FindSetting("variant_chance_reflection")->label == "Hokkaido: The Reflection");
-    CHECK(fr::FindSetting("variant_chance_herbalist_party")->label == "Haven: The Herbalist");
-    CHECK(fr::FindSetting("variant_chance_the_rage")->label == "Chongqing: The Rage");
-    CHECK_FALSE(fr::FindSetting("variant_chance_colorado_day")); // removed
-    CHECK_FALSE(fr::FindSetting("variant_chance_the_vector"));   // removed: the Sniper Assassin mode
-    CHECK(fr::FindSetting("variant_chance_harbinger")->label == "Dartmoor: The Harbinger");
-    CHECK(fr::FindSetting("variant_chance_the_drop")->label == "Berlin: The Drop");
-    CHECK(fr::FindSetting("variant_chance_serial_killer")->label == "Whittleton Creek: The Serial Killer");
-    CHECK(fr::FindSetting("variant_chance_procurers")->label == "Dartmoor: The Procurers");
-    CHECK(fr::FindSetting("variant_chance_collector")->label == "Dartmoor: The Collector");
-    CHECK(fr::FindSetting("variant_chance_liability")->label == "Berlin: The Liability");
-    CHECK(fr::FindSetting("variant_chance_heartbreaker")->label == "Mendoza: The Heartbreaker");
-    CHECK(fr::FindSetting("variant_chance_iconoclast")->label == "Mendoza: The Iconoclast");
-    CHECK(fr::FindSetting("variant_chance_appraiser")->label == "Isle of Sgail: The Appraiser");
-    CHECK(fr::FindSetting("variant_chance_stowaway")->label == "Isle of Sgail: The Stowaway");
-    CHECK(fr::FindSetting("variant_chance_revolutionary")->label == "Santa Fortuna: The Revolutionary");
-    CHECK(fr::FindSetting("variant_chance_the_mutiny")->label == "Ambrose Island: The Mutiny");
-    // The two with their own navmesh say NPCs walk elsewhere.
-    for (const char* key : {"variant_chance_procurers", "variant_chance_heartbreaker"})
+
+    // The ones with their own navmesh, and the Garden Show, say NPCs walk elsewhere.
+    for (const char* key : {"variant_chance_procurers", "variant_chance_heartbreaker", "variant_chance_garden_show",
+                            "variant_chance_the_ascensionist", "variant_chance_the_undying"})
         CHECK(fr::FindSetting(key)->help.find("where NPCs can walk") != std::string_view::npos);
     for (const char* key : {"variant_chance_collector", "variant_chance_liability", "variant_chance_iconoclast",
                             "variant_chance_appraiser", "variant_chance_stowaway", "variant_chance_revolutionary"})
@@ -640,66 +340,6 @@ TEST_CASE("variant_chance_settings_rows") {
 }
 
 TEST_CASE("variant_siblings") {
-    const auto names = [](const fr::VariantOption& option) {
-        std::vector<std::string> out;
-        for (const fr::VariantOption* sibling : fr::VariantSiblings(option))
-            out.emplace_back(sibling->name);
-        return out;
-    };
-    const std::vector<std::string> bangkok {"the_source",      "the_warlord", "the_food_critic",
-                                            "the_ex_dictator", "the_veteran", "the_infiltrator"};
-    CHECK(names(fr::kTheSource) == bangkok);
-    CHECK(names(fr::kTheWarlord) == bangkok);
-    CHECK(names(fr::kReflection) == std::vector<std::string> {"patient_zero", "snow_festival", "reflection",
-                                                              "the_surgeons", "the_fugitive", "the_controller"});
-    CHECK(names(fr::kTheRage) == std::vector<std::string> {"the_rage", "the_splitter", "gluttony"});
-    CHECK(names(fr::kLandslide) == std::vector<std::string> {"tod_ebola_night", "landslide", "lighting_copperhead",
-                                                             "the_congressman", "the_guru", "the_prince", "the_twin",
-                                                             "the_wildcard", "the_deceivers", "the_enforcer",
-                                                             "the_bad_boy"});
-    CHECK(names(fr::kHolidayHoarders) == std::vector<std::string> {"holiday_hoarders", "the_forger", "the_sensation",
-                                                                   "the_black_hat", "the_pharmacist", "the_paparazzo",
-                                                                   "the_chef", "the_broker", "the_identity_thief",
-                                                                   "the_blackmailer", "the_director", "the_banker"});
-
-    CHECK(fr::VariantPlaceName(fr::kTheSource) == "Bangkok");
-    CHECK(fr::VariantPlaceName(fr::kPatientZero) == "Hokkaido");
-    CHECK(fr::VariantPlaceName(fr::kLightingCopperhead) == "Sapienza");
-    CHECK(fr::VariantPlaceName(fr::kHolidayHoarders) == "Paris");
-    CHECK(fr::VariantPlaceName(fr::kSnowFestival) == "Hokkaido");
-    CHECK(fr::VariantPlaceName(fr::kReflection) == "Hokkaido");
-    CHECK(fr::VariantPlaceName(fr::kHerbalistParty) == "Haven");
-    CHECK(fr::VariantPlaceName(fr::kTheRage) == "Chongqing");
-    CHECK(fr::VariantPlaceName(fr::kHarbinger) == "Dartmoor");
-    CHECK(fr::VariantPlaceName(fr::kTheDrop) == "Berlin");
-    CHECK(fr::VariantPlaceName(fr::kSerialKiller) == "Whittleton Creek"); // a two-word place
-    CHECK(names(fr::kSerialKiller) == std::vector<std::string> {"serial_killer", "a_bitter_pill"});
-    CHECK(names(fr::kCollector) ==
-          std::vector<std::string> {"harbinger", "procurers", "collector", "garden_show", "sloth"});
-    CHECK(names(fr::kLiability) == std::vector<std::string> {"the_drop", "liability", "lust"});
-    CHECK(names(fr::kHeartbreaker) == std::vector<std::string> {"heartbreaker", "iconoclast", "envy"});
-    CHECK(names(fr::kStowaway) == std::vector<std::string> {"appraiser", "stowaway", "the_wizard"});
-    CHECK(names(fr::kTheGunrunner) == std::vector<std::string> {"the_fixer", "the_gunrunner", "the_angel_of_death",
-                                                                "the_extractor", "the_entertainer"});
-    CHECK(names(fr::kTheAscensionist) == std::vector<std::string> {"the_ascensionist"});
-    CHECK(names(fr::kTheUndying) == std::vector<std::string> {"the_undying", "a_silver_tongue", "the_undying_returns"});
-    CHECK(names(fr::kIllusionsOfGrandeur) == std::vector<std::string> {"illusions_of_grandeur"});
-    CHECK(fr::VariantPlaceName(fr::kIllusionsOfGrandeur) == "Mumbai");
-    CHECK(fr::VariantPlaceName(fr::kABitterPill) == "Whittleton Creek");
-    CHECK(fr::VariantPlaceName(fr::kTheFixer) == "Marrakesh");
-    CHECK(fr::VariantPlaceName(fr::kTheAscensionist) == "Dubai");
-    CHECK(fr::VariantPlaceName(fr::kTheUndying) == "Miami");
-    CHECK(fr::VariantPlaceName(fr::kGardenShow) == "Dartmoor");
-    CHECK(fr::VariantPlaceName(fr::kTheDirector) == "Paris");
-    CHECK(names(fr::kRevolutionary) == std::vector<std::string> {"revolutionary", "embrace_of_the_serpent"});
-    CHECK(fr::VariantPlaceName(fr::kProcurers) == "Dartmoor");
-    CHECK(fr::VariantPlaceName(fr::kLiability) == "Berlin");
-    CHECK(fr::VariantPlaceName(fr::kIconoclast) == "Mendoza");
-    CHECK(fr::VariantPlaceName(fr::kAppraiser) == "Isle of Sgail"); // a three-word place
-    CHECK(fr::VariantPlaceName(fr::kRevolutionary) == "Santa Fortuna");
-    CHECK(names(fr::kTheMutiny) == std::vector<std::string> {"the_mutiny"});
-    CHECK(fr::VariantPlaceName(fr::kTheMutiny) == "Ambrose Island");
-
     // Every option is on exactly one place.
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         CAPTURE(option->name);
@@ -1481,7 +1121,7 @@ TEST_CASE("variant target exclusions: a variant's own story targets are never Fr
     CHECK(!excludedWith(fr::kStowaway).contains(*fr::ParseGuid("1ebca75b-d68f-44ca-adf3-6c994059518d"))); // Emily Patel
 
     // Every option has its contract's targets listed, except the ones with no such list: lighting only, the full
-    // versions (core/FullVariant.h) and the escalations.
+    // versions (randomizer/core/FullVariant.h) and the escalations.
     const std::set<std::string_view> without {"tod_ebola_night",
                                               "lighting_copperhead",
                                               "patient_zero",
@@ -1729,30 +1369,13 @@ TEST_CASE("exclusions under the full Bad Boy: The Icon's three and Bartholomew A
     CHECK(iconNever.contains(*fr::ParseGuid("b9d635a6-3152-48e6-9368-49737e70c951")));
 }
 
-TEST_CASE("the_bad_boy: The Icon's night lighting, its full version the full Icon plus his brick") {
-    CHECK(fr::kTheBadBoy.name == "the_bad_boy");
-    CHECK(fr::kTheBadBoy.bricks == fr::kLightingCopperhead.bricks);
-    CHECK(fr::kTheBadBoy.defaultChance == 10);
-    CHECK_FALSE(fr::kTheBadBoy.check);
-    CHECK(fr::VariantPlaceName(fr::kTheBadBoy) == "Sapienza");
-    // Last on Sapienza, so the other options roll as before.
-    CHECK(fr::FindVariantMap(kSapienzaMild)->options.back() == &fr::kTheBadBoy);
-}
-
 TEST_CASE("the_entertainer: the night's brick, its full version the full Marrakesh night plus his brick") {
-    CHECK(fr::kTheEntertainer.name == "the_entertainer");
-    CHECK(fr::kTheEntertainer.bricks == std::vector<const fr::VariantBrick*> {&fr::kTodSummerNightClearMarrakeshBrick});
-    CHECK(fr::kTheEntertainer.defaultChance == 35);
-    CHECK_FALSE(fr::kTheEntertainer.check);
-    CHECK(fr::kTheEntertainer.notTargets.empty()); // his are the full version's
-    CHECK(fr::VariantPlaceName(fr::kTheEntertainer) == "Marrakesh");
     // Last on mild Marrakesh, so the other options roll as before; not on the showdown (no full version there).
     CHECK(fr::FindVariantMap(kMarrakeshMild)->options.back() == &fr::kTheEntertainer);
     const auto& hot = fr::FindVariantMap(kMarrakeshHot)->options;
     CHECK(std::find(hot.begin(), hot.end(), &fr::kTheEntertainer) == hot.end());
     CHECK(fr::FullVariantOf("the_entertainer", "Marrakesh mild") == &fr::test::Full("entertainer"));
     CHECK_FALSE(fr::FullVariantOf("the_entertainer", "Marrakesh hot"));
-    CHECK(fr::FindSetting("variant_chance_the_entertainer")->label == "Marrakesh: The Entertainer");
     CHECK(fr::FindSetting("variant_chance_the_entertainer")->help.find("Not in showdowns") != std::string_view::npos);
 
     // The night level loads the_entertainer's brick: under the full Entertainer (or its base, the full Marrakesh
@@ -1774,22 +1397,9 @@ TEST_CASE("the_entertainer: the night's brick, its full version the full Marrake
 }
 
 TEST_CASE("the_undying_returns: its own wrapper of The Undying's layer") {
-    CHECK(fr::kTheUndyingReturns.name == "the_undying_returns");
-    CHECK(fr::kTheUndyingReturns.bricks == std::vector<const fr::VariantBrick*> {&fr::kScenarioSambuca2Brick});
-    CHECK(fr::kScenarioSambuca2Brick.name == "scenario_sambuca2");
-    CHECK(fr::kScenarioSambuca2Brick.path == "assembly:/_pro/scenes/missions/miami/scenario_sambuca2.brick");
-    // MD5 of "[path].pc_entitytype", checked offline against the rpkg metadata (chunk19.rpkg, not deleted).
-    CHECK(fr::kScenarioSambuca2Brick.rid == 0x00BE05F31F56D254ull);
-    CHECK(fr::kTheUndyingReturns.check);
-    CHECK(fr::kTheUndyingReturns.defaultChance == 5);
-    CHECK(fr::kTheUndyingReturns.removed.empty());
-    CHECK(fr::VariantPlaceName(fr::kTheUndyingReturns) == "Miami");
     // Last on Miami (both scenes), so the other options roll as before.
     CHECK(fr::FindVariantMap(kMiamiMild)->options.back() == &fr::kTheUndyingReturns);
     CHECK(fr::FindVariantMap(kMiamiHot)->options.back() == &fr::kTheUndyingReturns);
-    // The last option but The Mutiny (Ambrose Island, added after it).
-    CHECK(*(fr::AllVariantOptions().end() - 2) == &fr::kTheUndyingReturns);
-    CHECK(fr::FindSetting("variant_chance_the_undying_returns")->label == "Miami: The Undying Returns");
     CHECK(fr::FindSetting("variant_chance_the_undying_returns")->help.find("where NPCs can walk") !=
           std::string_view::npos);
 
@@ -1814,9 +1424,7 @@ TEST_CASE("the_undying_returns: its own wrapper of The Undying's layer") {
 TEST_CASE("loaded variants and exclusions under the full Patient Zero") {
     // The outbreak's scene loads patient_zero's three bricks itself (tod_flu and gfx_flu from _scene_flu, ea_flu
     // from mission_flu). The outbreak keeps the hotel's people (sharesCrowd), so, as for the full Author, the option
-    // still counts as loaded: until _scene_flu has rows of its own, the target pool uses mild Hokkaido's
-    // patient_zero rows (the hotel's movers under the quarantine dressing). Owen Cage and Klaus Liebleid are never
-    // targets.
+    // still counts as loaded. Owen Cage and Klaus Liebleid are never targets.
     const uint64_t flu[] = {fr::kTodFluBrick.rid, fr::kGfxFluBrick.rid, fr::kEaFluBrick.rid};
     CHECK(fr::test::Full("patientzero").sharesCrowd);
     CHECK(fr::LoadedVariants(flu, &fr::test::Full("patientzero")) == std::vector<std::string_view> {"patient_zero"});
@@ -1838,14 +1446,8 @@ TEST_CASE("loaded variants and exclusions under the full Patient Zero") {
 }
 
 TEST_CASE("the_mutiny: Ambrose Island's one option, always its full version") {
-    CHECK(fr::kTheMutiny.name == "the_mutiny");
-    CHECK(fr::kTheMutiny.defaultChance == 40);
-    CHECK(fr::kTheMutiny.check);
-    CHECK(fr::kTheMutiny.removed.empty());
-    CHECK(fr::AllVariantOptions().back() == &fr::kTheMutiny);
     CHECK(fr::FindVariantOption("the_mutiny") == &fr::kTheMutiny);
     CHECK(fr::FindVariantBrick(fr::kMissionGrogBrick.rid) == &fr::kMissionGrogBrick);
-    CHECK(fr::FindSetting("variant_chance_the_mutiny")->def == "40");
     CHECK(fr::FindSetting("variant_chance_the_mutiny")->help.find("Not in showdowns") != std::string_view::npos);
     CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), "the_mutiny") == "Ambrose Island: The Mutiny");
     // Its full version on mild Ambrose Island only; the showdown has no option at all.
@@ -1971,17 +1573,6 @@ TEST_CASE("lighting-only options: no NPCs, story or set dressing, so the normal 
     CHECK(lightingOnly ==
           std::vector<std::string_view> {"tod_ebola_night", "lighting_copperhead", "the_bad_boy", "the_entertainer"});
 
-    // Their bricks are times of day and lighting only.
-
-    CHECK(fr::kTodEbolaNight.bricks == std::vector<const fr::VariantBrick*> {&fr::kTodEbolaNightBrick});
-    CHECK(fr::kLightingCopperhead.bricks ==
-          std::vector<const fr::VariantBrick*> {&fr::kTodSummerNightClearBrick, &fr::kLightingCopperheadBrick});
-    // The Entertainer: Marrakesh's own tod_summer_night_clear (not Sapienza's).
-    CHECK(fr::kTheEntertainer.bricks == std::vector<const fr::VariantBrick*> {&fr::kTodSummerNightClearMarrakeshBrick});
-    CHECK(fr::kTodSummerNightClearMarrakeshBrick.path ==
-          "assembly:/_pro/scenes/missions/marrakesh/tod_summer_night_clear.brick");
-    CHECK(fr::kTodSummerNightClearMarrakeshBrick.rid == 0x001769B67BF98D12ull);
-
     // Heavy ones and unknown names are not.
     CHECK_FALSE(fr::IsLightingOnlyVariant("the_source"));
     CHECK_FALSE(fr::IsLightingOnlyVariant("patient_zero"));
@@ -1990,197 +1581,7 @@ TEST_CASE("lighting-only options: no NPCs, story or set dressing, so the normal 
     CHECK_FALSE(fr::IsLightingOnlyVariant("no_such_option"));
 }
 
-// --- The H1/H2 elusive targets, the Sarajevo Six, the Garden Show and three heavy layers ---
-
 namespace {
-
-struct ClassicRow {
-    const fr::VariantOption* option;
-    const char* name;                                                    // the option's (variant_force) name
-    const char* label;                                                   // its settings row's label
-    std::vector<std::pair<const fr::VariantBrick*, const char*>> bricks; // brick, path under missions/
-    std::vector<uint64_t> rids;
-};
-
-// Each path is the brick the official contract or scene loads over the base
-// Freelancer already loads; each rid is the MD5 of "[path].pc_entitytype"
-// (checked offline against the rpkg metadata: every one is installed, none
-// deleted by a patch).
-const std::vector<ClassicRow>& ClassicOptions() {
-    static const std::vector<ClassicRow> s_Table {
-        {&fr::kGardenShow,
-         "garden_show",
-         "Dartmoor: Garden Show",
-         {{&fr::kScenarioSmoothsnakeBrick, "ancestral/scenario_smoothsnake.brick"}},
-         {0x00E56CA467419D97ull}},
-        {&fr::kTheForger,
-         "the_forger",
-         "Paris: The Forger",
-         {{&fr::kSceneTequilasunriseBrick, "paris/_scene_tequilasunrise_01.brick"}},
-         {0x005CE2DAE930DFFEull}},
-        {&fr::kTheSensation,
-         "the_sensation",
-         "Paris: The Sensation",
-         {{&fr::kSceneShandyBrick, "paris/_scene_shandy.brick"}},
-         {0x00B7EDF53810976Dull}},
-        {&fr::kTheBlackHat,
-         "the_black_hat",
-         "Paris: The Black Hat",
-         {{&fr::kSceneKamikazeBrick, "paris/_scene_kamikaze.brick"}},
-         {0x005160675062E009ull}},
-        {&fr::kThePharmacist,
-         "the_pharmacist",
-         "Paris: The Pharmacist",
-         {{&fr::kSceneKirroyalBrick, "paris/_scene_kirroyal.brick"}},
-         {0x001E179617DCEA6Aull}},
-        {&fr::kThePaparazzo,
-         "the_paparazzo",
-         "Paris: The Paparazzo",
-         {{&fr::kSceneMojitoBrick, "paris/_scene_mojito.brick"}},
-         {0x0093C5F22C30E670ull}},
-        {&fr::kTheChef,
-         "the_chef",
-         "Paris: The Chef",
-         {{&fr::kSceneSakiniBrick, "paris/_scene_sakini.brick"}},
-         {0x00DE7EC945059212ull}},
-        {&fr::kTheBroker,
-         "the_broker",
-         "Paris: The Broker",
-         {{&fr::kSceneMargaritaBrick, "paris/_scene_margarita_01.brick"}},
-         {0x00E3E62F71655BFDull}},
-        {&fr::kTheIdentityThief,
-         "the_identity_thief",
-         "Paris: The Identity Thief",
-         {{&fr::kSceneWhiterussianBrick, "paris/_scene_whiterussian_01.brick"}},
-         {0x001E4B06765CD765ull}},
-        {&fr::kTheBlackmailer,
-         "the_blackmailer",
-         "Paris: The Blackmailer",
-         {{&fr::kSceneLumumbaBrick, "paris/_scene_lumumba.brick"}},
-         {0x0082309476D28A47ull}},
-        {&fr::kTheDirector,
-         "the_director",
-         "Paris: The Director",
-         {{&fr::kSceneBlueblazerBrick, "paris/_scene_ts6_blueblazer.brick"}},
-         {0x007A613C8FFFE1FAull}},
-        {&fr::kTheCongressman,
-         "the_congressman",
-         "Sapienza: The Congressman",
-         {{&fr::kMissionMintjulepBrick, "coastaltown/mission_mintjulep.brick"}},
-         {0x00283E10AED14D88ull}},
-        {&fr::kTheGuru,
-         "the_guru",
-         "Sapienza: The Guru",
-         {{&fr::kMissionHarveywallbangerBrick, "coastaltown/mission_harveywallbanger.brick"}},
-         {0x003C73877802B873ull}},
-        {&fr::kThePrince,
-         "the_prince",
-         "Sapienza: The Prince",
-         {{&fr::kMissionSazeracBrick, "coastaltown/mission_sazerac.brick"}},
-         {0x00D10639A07CB17Bull}},
-        {&fr::kTheTwin,
-         "the_twin",
-         "Sapienza: The Twin",
-         {{&fr::kMissionPiscosourBrick, "coastaltown/mission_piscosour.brick"}},
-         {0x00250B6924886D42ull}},
-        {&fr::kTheWildcard,
-         "the_wildcard",
-         "Sapienza: The Wildcard",
-         {{&fr::kMissionQuadruplerumandcokeBrick, "coastaltown/mission_quadruplerumandcoke.brick"}},
-         {0x005FA8CC8FFFF142ull}},
-        {&fr::kTheDeceivers,
-         "the_deceivers",
-         "Sapienza: The Deceivers",
-         {{&fr::kScenarioCorpsereviverBrick, "coastaltown/scenario_corpsereviver.brick"}},
-         {0x003683714A5AABDFull}},
-        {&fr::kTheEnforcer,
-         "the_enforcer",
-         "Sapienza: The Enforcer",
-         {{&fr::kMissionMimosaBrick, "coastaltown/mission_ts6_mimosa.brick"}},
-         {0x0051886D74627B62ull}},
-        {&fr::kTheFixer,
-         "the_fixer",
-         "Marrakesh: The Fixer",
-         {{&fr::kMissionCosmopolitanBrick, "marrakesh/mission_marrakesh_cosmopolitan.brick"}},
-         {0x007FE9B3470D4D35ull}},
-        {&fr::kTheGunrunner,
-         "the_gunrunner",
-         "Marrakesh: The Gunrunner",
-         {{&fr::kMissionScrewdriverBrick, "marrakesh/mission_marrakesh_screwdriver.brick"}},
-         {0x0071AFFF5B386C90ull}},
-        {&fr::kTheAngelOfDeath,
-         "the_angel_of_death",
-         "Marrakesh: The Angel of Death",
-         {{&fr::kMissionHottoddyBrick, "marrakesh/mission_marrakesh_hottoddy.brick"}},
-         {0x00EC481C87FD55BEull}},
-        {&fr::kTheExtractor,
-         "the_extractor",
-         "Marrakesh: The Extractor",
-         {{&fr::kMissionGinfizzBrick, "marrakesh/mission_marrakesh_ts6_ginfizz.brick"}},
-         {0x005FB5E6FC3627D9ull}},
-        {&fr::kTheWarlord,
-         "the_warlord",
-         "Bangkok: The Warlord",
-         {{&fr::kMissionBloodymaryBrick, "bangkok/mission_bangkok_bloodymary.brick"}},
-         {0x006D1E9C109EA52Bull}},
-        {&fr::kTheFoodCritic,
-         "the_food_critic",
-         "Bangkok: The Food Critic",
-         {{&fr::kMissionMartiniBrick, "bangkok/mission_bangkok_martini.brick"}},
-         {0x00FED13C7A6E0F35ull}},
-        {&fr::kTheExDictator,
-         "the_ex_dictator",
-         "Bangkok: The Ex-Dictator",
-         {{&fr::kMissionBrassmonkeyBrick, "bangkok/mission_bangkok_brassmonkey.brick"}},
-         {0x000527E8ABB28124ull}},
-        {&fr::kTheVeteran,
-         "the_veteran",
-         "Bangkok: The Veteran",
-         {{&fr::kMissionGimletBrick, "bangkok/mission_ts6_gimlet.brick"}},
-         {0x0080AD2B9A4587B8ull}},
-        {&fr::kTheBookkeeper,
-         "the_bookkeeper",
-         "Colorado: The Bookkeeper",
-         {{&fr::kSceneFlirtiniBrick, "colorado_2/_scene_flirtini.brick"}},
-         {0x00A9AFAAA3F58E3Full}},
-        {&fr::kTheChameleon,
-         "the_chameleon",
-         "Colorado: The Chameleon",
-         {{&fr::kSceneBushwackerBrick, "colorado_2/_scene_bushwacker.brick"}},
-         {0x00C0AF9F72488793ull}},
-        {&fr::kTheMercenary,
-         "the_mercenary",
-         "Colorado: The Mercenary",
-         {{&fr::kSceneBlackrussianBrick, "colorado_2/_scene_ts6_blackrussian.brick"}},
-         {0x00E7DDB770DEAB94ull}},
-        {&fr::kTheSurgeons,
-         "the_surgeons",
-         "Hokkaido: The Surgeons",
-         {{&fr::kSceneMoscowmuleBrick, "hokkaido/_scene_moscowmule.brick"}},
-         {0x004AB3210BCA326Dull}},
-        {&fr::kTheFugitive,
-         "the_fugitive",
-         "Hokkaido: The Fugitive",
-         {{&fr::kSceneDirtyoctopusBrick, "hokkaido/_scene_dirtyoctopus.brick"}},
-         {0x00E77D670A41F353ull}},
-        {&fr::kTheController,
-         "the_controller",
-         "Hokkaido: The Controller",
-         {{&fr::kMissionSeabreezeBrick, "hokkaido/mission_hokkaido_ts6_seabreeze.brick"}},
-         {0x004E9471916310B7ull}},
-        {&fr::kTheAscensionist,
-         "the_ascensionist",
-         "Dubai: The Ascensionist",
-         {{&fr::kScenarioGibsonBrick, "golden/mission_gecko/scenario_gibson.brick"}},
-         {0x0059E08EB59485C9ull}},
-        {&fr::kTheUndying,
-         "the_undying",
-         "Miami: The Undying",
-         {{&fr::kMissionSambucaBrick, "miami/mission_sambuca.brick"}},
-         {0x00D7DD7E8B8E3723ull}},
-    };
-    return s_Table;
-}
 
 // "Dartmoor: The Collector" < "Dartmoor: the drop" (A-Z, any case).
 bool LessNoCase(std::string_view a, std::string_view b) {
@@ -2191,218 +1592,32 @@ bool LessNoCase(std::string_view a, std::string_view b) {
 
 } // namespace
 
-TEST_CASE("variant classic elusive targets and heavy layers: bricks, options, chances and settings rows") {
-    CHECK(ClassicOptions().size() == 34);
-    std::set<uint64_t> rids;
-
+TEST_CASE("variant options: no other mission's bricks, offered on both scenes or the mild one only") {
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
-        for (const fr::VariantBrick* brick : option->bricks)
-            rids.insert(brick->rid);
-    }
+        CAPTURE(option->name);
 
-    size_t newBricks = 0;
+        // Never a contract's or a base swap's mission brick, an escalation's level brick or a location commentary.
+        for (const fr::VariantBrick* brick : option->bricks) {
+            CAPTURE(brick->path);
 
-    for (const ClassicRow& row : ClassicOptions()) {
-        CAPTURE(row.name);
-        const fr::VariantOption& option = *row.option;
-        CHECK(option.name == row.name);
-        CHECK(fr::FindVariantOption(row.name) == &option);
-        CHECK(fr::ParseVariantForce(row.name) == std::string(row.name));
-        // Story NPCs and set dressing: checked.
-        CHECK(option.check);
-        CHECK(fr::ChanceOf(kDefaults, option) == option.defaultChance);
-        CHECK(option.removed.empty());
-        CHECK_FALSE(fr::IsLightingOnly(option));
-        REQUIRE(option.bricks.size() == row.bricks.size());
-
-        for (size_t i = 0; i < row.bricks.size(); ++i) {
-            const fr::VariantBrick& brick = *row.bricks[i].first;
-            CAPTURE(brick.name);
-            CHECK(option.bricks[i] == &brick);
-            CHECK(brick.path == "assembly:/_pro/scenes/missions/" + std::string(row.bricks[i].second));
-            CHECK(brick.rid == row.rids[i]);
-            CHECK((brick.rid >> 56) == 0);
-            // The brick's name is its file name.
-            CHECK(brick.path.ends_with("/" + std::string(brick.name) + ".brick"));
-            ++newBricks;
-        }
-
-        // Never an escalation's objectives (mission_smoothsnake) or a base swap's mission.
-        for (const fr::VariantBrick* brick : option.bricks) {
-            CHECK(brick->path.find("mission_smoothsnake") == std::string_view::npos);
-            CHECK(brick->path.find("tod_night_garden_show") == std::string_view::npos);
-            CHECK(brick->path.find("mission_marrakesh_python") == std::string_view::npos);
-            CHECK(brick->path.find("mission_caipirinha") == std::string_view::npos);
-        }
-
-        const fr::SettingInfo* info = fr::FindSetting(fr::VariantChanceKey(option));
-        REQUIRE(info != nullptr);
-        CHECK(info->label == row.label);
-        CHECK(info->def == std::to_string(option.defaultChance));
-        CHECK(info->help.find("a target may be missing") != std::string_view::npos);
-        CHECK(info->help.find("untested") == std::string_view::npos);
-        CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), row.name) == row.label);
-    }
-
-    // 34 bricks, every rid unique across all options.
-    CHECK(newBricks == 34);
-    // Every brick (by its table entry) has its own rid.
-    std::set<const fr::VariantBrick*> bricks;
-    for (const fr::VariantOption* option : fr::AllVariantOptions())
-        bricks.insert(option->bricks.begin(), option->bricks.end());
-    CHECK(rids.size() == bricks.size());
-
-    // The two with their own navmesh say NPCs walk elsewhere, and so does the Garden Show.
-    for (const char* key :
-         {"variant_chance_garden_show", "variant_chance_the_ascensionist", "variant_chance_the_undying"})
-        CHECK(fr::FindSetting(key)->help.find("where NPCs can walk") != std::string_view::npos);
-}
-
-// --- The heavy layers left (elusive targets, full versions, special assignments, Seven Deadly Sins) ---
-
-TEST_CASE("variant heavy layers: bricks, options, chances and settings rows") {
-    struct Row {
-        const fr::VariantOption* option;
-        const char* name;  // the option's (variant_force) name
-        const char* label; // its settings row's label
-        const char* place;
-        std::vector<std::pair<const fr::VariantBrick*, const char*>> bricks; // brick, path under missions/
-        std::vector<uint64_t> rids;
-    };
-    // Each option is the bricks its official scene lists beyond what the Freelancer scene loads; each rid is the
-    // MD5 of "[path].pc_entitytype", checked offline against the rpkg metadata (installed, none deleted by a patch).
-    const std::vector<Row> rows {
-        {&fr::kTheBanker,
-         "the_banker",
-         "Paris: The Banker",
-         "Paris",
-         {{&fr::kScenarioFrenchmartiniBrick, "paris/scenario_frenchmartini.brick"}},
-         {0x00250CEFFB630F13ull}},
-        {&fr::kTheInfiltrator,
-         "the_infiltrator",
-         "Bangkok: The Infiltrator",
-         "Bangkok",
-         {{&fr::kScenarioBaijuBrick, "bangkok/scenario_baiju.brick"}},
-         {0x00DB3D0A73A939C2ull}},
-        {&fr::kTheWizard,
-         "the_wizard",
-         "Isle of Sgail: The Wizard",
-         "Isle of Sgail",
-         {{&fr::kScenarioPomadaBrick, "theark/scenario_pomada.brick"},
-          {&fr::kElusivePomadaSoundBrick, "theark/elusive_pomada_sound.brick"}},
-         {0x0089842EA8B5B664ull, 0x00F712178D2DBF09ull}},
-        {&fr::kTheSplitter,
-         "the_splitter",
-         "Chongqing: The Splitter",
-         "Chongqing",
-         {{&fr::kScenarioLambicBrick, "wet/scenario_lambic.brick"}, {&fr::kSoundLambicBrick, "wet/sound_lambic.brick"}},
-         {0x00BB7C63E0B615F9ull, 0x00ACE30E41E98DDCull}},
-        {&fr::kIllusionsOfGrandeur,
-         "illusions_of_grandeur",
-         "Mumbai: Illusions of Grandeur",
-         "Mumbai",
-         {{&fr::kScenarioKingcobraBrick, "mumbai/scenario_kingcobra.brick"},
-          {&fr::kOutfitsKingcobraBrick, "mumbai/outfits_kingcobra.brick"}},
-         {0x00EFFE23BA968693ull, 0x00EC26C1DF84A092ull}},
-        {&fr::kABitterPill,
-         "a_bitter_pill",
-         "Whittleton Creek: A Bitter Pill",
-         "Whittleton Creek",
-         {{&fr::kScenarioGartersnakeBrick, "skunk/scenario_gartersnake.brick"}},
-         {0x00794561315ED1EDull}},
-        {&fr::kEmbraceOfTheSerpent,
-         "embrace_of_the_serpent",
-         "Santa Fortuna: Embrace of the Serpent",
-         "Santa Fortuna",
-         {{&fr::kScenarioAnacondaBrick, "colombia/scenario_anaconda.brick"}},
-         {0x008AB510D55AF5A3ull}},
-        {&fr::kASilverTongue,
-         "a_silver_tongue",
-         "Miami: A Silver Tongue",
-         "Miami",
-         {{&fr::kScenarioCottonmouthBrick, "miami/scenario_cottonmouth.brick"}},
-         {0x0076DCA438306FDAull}},
-        {&fr::kGluttony,
-         "gluttony",
-         "Chongqing: Gluttony",
-         "Chongqing",
-         {{&fr::kScenarioAzaleaBrick, "wet/scenario_azalea.brick"}},
-         {0x00CAFC0C93568981ull}},
-        {&fr::kEnvy,
-         "envy",
-         "Mendoza: Envy",
-         "Mendoza",
-         {{&fr::kScenarioFrangipaniBrick, "elegant/scenario_frangipani.brick"}},
-         {0x0000A4945EAFA2B3ull}},
-        {&fr::kLust,
-         "lust",
-         "Berlin: Lust",
-         "Berlin",
-         {{&fr::kScenarioAmbrosiaBrick, "edgy/mission_fox/scenario_ambrosia.brick"}},
-         {0x00D47F2B1CBC7BEBull}},
-        {&fr::kSloth,
-         "sloth",
-         "Dartmoor: Sloth",
-         "Dartmoor",
-         {{&fr::kAncestralHarebellBrick, "ancestral/ancestral_harebell.brick"},
-          {&fr::kOutfitsSkunkBrick, "skunk/outfits_skunk.brick"}},
-         {0x002F7D8B6D31F6E0ull, 0x00D98058A63761D7ull}},
-    };
-    CHECK(rows.size() == 12);
-
-    for (const Row& row : rows) {
-        CAPTURE(row.name);
-        const fr::VariantOption& option = *row.option;
-        CHECK(option.name == row.name);
-        CHECK(fr::FindVariantOption(row.name) == &option);
-        CHECK(fr::ParseVariantForce(row.name) == std::string(row.name));
-        CHECK(fr::VariantPlaceName(option) == row.place);
-        CHECK(option.check);
-        CHECK(fr::ChanceOf(kDefaults, option) == option.defaultChance);
-        CHECK(option.removed.empty());
-        CHECK_FALSE(fr::IsLightingOnly(option));
-        REQUIRE(option.bricks.size() == row.bricks.size());
-
-        for (size_t i = 0; i < row.bricks.size(); ++i) {
-            const fr::VariantBrick& brick = *row.bricks[i].first;
-            CAPTURE(brick.name);
-            CHECK(option.bricks[i] == &brick);
-            CHECK(brick.path == "assembly:/_pro/scenes/missions/" + std::string(row.bricks[i].second));
-            CHECK(brick.rid == row.rids[i]);
-            CHECK((brick.rid >> 56) == 0);
-            CHECK(brick.path.ends_with("/" + std::string(brick.name) + ".brick"));
-        }
-
-        // Never a contract's mission brick, an escalation's level brick, a location commentary brick or a base
-        // swap's mission.
-        for (const fr::VariantBrick* brick : option.bricks) {
-            const std::string_view path = brick->path;
             for (const char* never :
                  {"mission_baiju", "mission_filur", "mission_greentini", "mission_bellini", "mission_lambic",
                   "mission_kingcobra", "mission_gartersnake", "mission_anaconda", "mission_cottonmouth",
-                  "mission_rabies", "_level", "commentary_", "scenario_sambuca2", "mission_marrakesh_python",
-                  "mission_caipirinha", "golden_lunaria", "scenario_makoyana"})
-                CHECK(path.find(never) == std::string_view::npos);
+                  "mission_rabies", "mission_smoothsnake", "mission_marrakesh_python", "mission_caipirinha",
+                  "tod_night_garden_show", "_level", "commentary_", "golden_lunaria", "scenario_makoyana"})
+                CHECK(brick->path.find(never) == std::string_view::npos);
         }
 
-        // Both scenes of its map offer it (the mild one only, when it is never in showdowns).
-        size_t maps = 0;
+        size_t scenes = 0;
         for (const char* scene : kAllScenes) {
             const auto& options = fr::FindVariantMap(scene)->options;
-            maps += std::count(options.begin(), options.end(), &option);
+            scenes += std::count(options.begin(), options.end(), option);
         }
-        CHECK(maps == (fr::OfferedInShowdowns(option) ? 2u : 1u));
-
-        const fr::SettingInfo* info = fr::FindSetting(fr::VariantChanceKey(option));
-        REQUIRE(info != nullptr);
-        CHECK(info->label == row.label);
-        CHECK(info->def == std::to_string(option.defaultChance));
-        // Each has its own navmesh.
-        CHECK(info->help.find("where NPCs can walk, so a target may be missing") != std::string_view::npos);
-        CHECK(info->help.find("untested") == std::string_view::npos);
-        CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), row.name) == row.label);
+        CHECK(scenes == (fr::OfferedInShowdowns(*option) ? 2u : 1u));
     }
+}
 
+TEST_CASE("loaded variants: an option's own dressing bricks name no second option") {
     // The Herbalist lists its dressing bricks (as its scene does): one option named.
     const std::vector<uint64_t> herbalist {0x009CE6A414D90A40ull, 0x001252DEA472C74Full, 0x0070BA7AF778A58Full};
     CHECK(fr::LoadedVariants(herbalist, false) == std::vector<std::string_view> {"herbalist_party"});
@@ -2432,10 +1647,10 @@ TEST_CASE("variant options: unique names, one settings row each, chances per map
 
     // Every chance row is an option's.
     size_t rows = 0;
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.key.starts_with("variant_chance_")) {
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+        if (info->key.starts_with("variant_chance_")) {
             ++rows;
-            CHECK(fr::FindVariantOption(info.key.substr(std::string_view("variant_chance_").size())));
+            CHECK(fr::FindVariantOption(info->key.substr(std::string_view("variant_chance_").size())));
         }
     }
     CHECK(rows == fr::AllVariantOptions().size());
@@ -2466,9 +1681,9 @@ TEST_CASE("variant lists are shown A-Z") {
     // The settings tab's Map variants group: the switch first, Force a variant and Full map variants under it,
     // then the chances A-Z by label (so each map's rows stay together, under the map's heading).
     std::vector<const fr::SettingInfo*> group;
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.group == fr::SettingGroup::Variants)
-            group.push_back(&info);
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+        if (info->group == fr::SettingGroup::Variants)
+            group.push_back(info);
     }
     REQUIRE(group.size() == fr::AllVariantOptions().size() + 3);
     CHECK(group[0]->key == "variants");

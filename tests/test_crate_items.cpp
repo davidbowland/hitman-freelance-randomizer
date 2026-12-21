@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "CrateItems.h"
+#include "ItemKinds.h"
 
 #include <algorithm>
 #include <array>
@@ -2370,7 +2371,8 @@ TEST_CASE("crate items: the branch a crate's plan writes") {
     fr::CratePlan items;
     items.kind = fr::CratePlanKind::Items;
     items.slots = {0, 1, 2};
-    // Three items always force the tool pool: the game's merces crate (vanilla weights tool 0.85 / weapon 0.15) comes only from the merces chance now. Items out change nothing.
+    // Three items always force the tool pool: the game's merces crate (vanilla weights tool 0.85 / weapon 0.15) comes
+    // only from the merces chance now. Items out change nothing.
     CHECK(Pick(&items, false, false) == std::pair(S::Tool, R::ToolPlan));
     CHECK(Pick(&items, false, true) == std::pair(S::Tool, R::ToolPlan));
     CHECK(Pick(&items, true, false) == std::pair(S::Tool, R::ToolPlan));

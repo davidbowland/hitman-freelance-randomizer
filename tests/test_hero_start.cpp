@@ -508,7 +508,7 @@ TEST_CASE("hero start: the full Patient Zero's closed starts go to the variant's
         return spawns;
     };
 
-    // The option as mod/Variants.cpp arms the start fix for a full variant.
+    // The option as randomizer/mod/Variants.cpp arms the start fix for a full variant.
     const fr::FullVariant* full = fr::FullVariantOfScene(fr::kPatientZeroScene);
     REQUIRE(full != nullptr);
     const auto patientZero = spawnsUnder(std::string(full->key) + " (full version)");

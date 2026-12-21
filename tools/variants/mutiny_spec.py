@@ -82,7 +82,6 @@ SCENE_ROCKY_MILD_POKER = (0x0083E8004D67AF65, 0x00507EAA3CBD08C3)  # the contrac
 # Freelancer's scene, for the own-NPC check's prop test (build_bricks.npc_prop_check: what scene_grog places that it
 # does not).
 FREELANCER_SCENE = SCENE_ROCKY_MILD_POKER[0]
-DIFFICULTY_HARD = 0x008075B16E3D2D49  # difficulty_hard_dugong (left out by the swap)
 
 # grog's navmesh (scene_grog.navp, 1060268 bytes in chunk28patch1): build_bricks.py finds *<HASH>.NAVP in its --navp
 # folders. Freelancer's (scene_rocky_mild_poker.navp, override_poker's) for the crate check.
@@ -190,10 +189,10 @@ KEEP_SCENE_NAMES = {}
 # townspeople's; Mahika Lodi's slot leaves the pool, DROP_POOL_SLOTS), in slot order: (brick, entity id, name; the
 # comment is how each was picked), all npcactors of scenario_grog with a name no other NPC of the flashback has (its
 # guards, "Nero Pamperin" and the like, share names) and every one start-enabled. Re-picked from the mover table
-# (src/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good walkers and 5 other movers from 2 recordings): the 6 movers
-# with a name of their own (4 good, 2 other), then the 14 guards with a name of their own that the table does not list,
-# then 22 of the earlier picks that both recordings found stationary, the ones that moved most first. Every one stands
-# on grog's navmesh, on the start's island.
+# (src/randomizer/core/MoverTable.inc, 2026-11-29: scene_grog's rows, 13 good walkers and 5 other movers from 2
+# recordings): the 6 movers with a name of their own (4 good, 2 other), then the 14 guards with a name of their own that
+# the table does not list, then 22 of the earlier picks that both recordings found stationary, the ones that moved most
+# first. Every one stands on grog's navmesh, on the start's island.
 # Left out of the pool (the target pool swap may still take some of them; only NEVER_IN_POOL never): The Mutiny's
 # three targets and its story's people (NEVER_TARGETS), Auntie Farah (Ambrose Island's story character), Zui's
 # bodyguard (Chandrayan Bora 5412406faf9339ec) and Spoon's friend (Abhaijeet Oak 9f6c713305f7cd6d), the NPCs that
@@ -248,7 +247,7 @@ POOL_ADDITIONS = [
     ("base", 0xA0D63AEE64FFAAC0, "Eswari Ravi"),  # stationary
 ]
 
-# The Mutiny's three targets and its story's people never enter the pool (fr::MutinyFull().neverTargets too): (entity
+# The Mutiny's three targets and its story's people never enter the pool (kMutinyFull.neverTargets too): (entity
 # id in scenario_grog, repository id, name).
 NEVER_TARGETS = [
     (0x74CB4229C10749A2, "50751716-3fe4-4a60-8c05-5b70aefb1e69", "Zui"),

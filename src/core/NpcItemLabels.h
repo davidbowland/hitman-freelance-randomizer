@@ -1,7 +1,7 @@
 #pragma once
 
 // Pure part of the NPC item labels (npc_item_labels; glue in mod/NpcItemLabels.cpp, which reads the actors and draws,
-// and mod/RandomLoadout.cpp, which owns the mission's PickupNoticeJudge and 47's item ledger).
+// and mod/ItemOwnership.cpp, which owns the mission's PickupNoticeJudge and 47's item ledger).
 //
 // In a Freelancer mission, each living, non-crowd NPC near 47 gets a short label over the head naming the items it
 // carries that the player could keep (PickupItemKeepable) but does not own: not in the CPD's lists (by id, name or
@@ -72,7 +72,7 @@ struct NpcItemLabel {
 NpcItemLabel JudgeNpcItems(const PickupNoticeJudge& judge, std::span<const Guid> items, std::span<const Guid> carried,
                            bool keys, bool all = false);
 
-// The mission's answer for one NPC (RandomLoadout::NpcLabelLines), with the judge's sizes for the log.
+// The mission's answer for one NPC (ItemOwnership::NpcLabelLines), with the judge's sizes for the log.
 struct NpcLabelReply {
     NpcItemLabel label;
     size_t repoItems = 0; // pro.repo items the judge knows

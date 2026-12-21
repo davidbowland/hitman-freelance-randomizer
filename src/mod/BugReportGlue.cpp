@@ -4,14 +4,16 @@
 // GitHub form opens in the player's browser.
 #include <Common.h> // Windows.h with NOMINMAX, as the SDK headers need
 
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
 #include "BugReportZip.h"
+#include "Edition.h"
 #include "ModLog.h"
+#include "PathText.h"
+#include "SharedFile.h"
 
 #include <shellapi.h>
 
-#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -26,74 +28,8 @@
 
 namespace {
 
-// A log is capped at 8 MiB as it is written (ModLogCap.h); 32 MiB is deliberate headroom over that cap. A file
-// bigger than this is not one of the mod's, and is not read.
-constexpr uint64_t kMaxLogBytes = 32ull << 20;
-// ReadFile's chunk.
-constexpr DWORD kReadChunk = 1u << 20;
 // Tries at a file name another process took between the check and the rename.
 constexpr int kNameTries = 3;
-
-class FileHandle {
-public:
-    explicit FileHandle(HANDLE p_Handle) : m_Handle(p_Handle) {}
-    ~FileHandle() {
-        if (m_Handle != INVALID_HANDLE_VALUE)
-            CloseHandle(m_Handle);
-    }
-    FileHandle(const FileHandle&) = delete;
-    FileHandle& operator=(const FileHandle&) = delete;
-
-    HANDLE get() const { return m_Handle; }
-    explicit operator bool() const { return m_Handle != INVALID_HANDLE_VALUE; }
-
-private:
-    HANDLE m_Handle;
-};
-
-struct FileRead {
-    bool ok = false; // the file was read whole
-    std::string bytes;
-};
-
-// A file's bytes, opened for shared reads, writes and deletes: the mod's logger keeps its log open for writing
-// (spdlog opens it _SH_DENYNO), and a read must not stop it.
-FileRead ReadSharedFile(const std::filesystem::path& p_Path) {
-    FileRead s_Read;
-    const FileHandle s_File(CreateFileW(p_Path.c_str(), GENERIC_READ,
-                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                                        FILE_ATTRIBUTE_NORMAL, nullptr));
-
-    if (!s_File)
-        return s_Read;
-
-    LARGE_INTEGER s_Size {};
-
-    if (!GetFileSizeEx(s_File.get(), &s_Size) || s_Size.QuadPart < 0 ||
-        static_cast<uint64_t>(s_Size.QuadPart) > kMaxLogBytes)
-        return s_Read;
-
-    // The size when opened: lines written after it wait for the next read.
-    s_Read.bytes.resize(static_cast<size_t>(s_Size.QuadPart));
-    size_t s_At = 0;
-
-    while (s_At < s_Read.bytes.size()) {
-        const DWORD s_Want = static_cast<DWORD>(std::min<size_t>(s_Read.bytes.size() - s_At, kReadChunk));
-        DWORD s_Got = 0;
-
-        if (!ReadFile(s_File.get(), s_Read.bytes.data() + s_At, s_Want, &s_Got, nullptr))
-            return s_Read;
-
-        if (s_Got == 0)
-            break;
-
-        s_At += s_Got;
-    }
-
-    s_Read.bytes.resize(s_At);
-    s_Read.ok = true;
-    return s_Read;
-}
 
 struct LogPaths {
     std::filesystem::path current;  // this launch's
@@ -113,14 +49,10 @@ std::optional<int64_t> WriteTime(const std::filesystem::path& p_Path) {
 
 // The logs to read in p_Folder (fr::ChooseLogNames says which).
 LogPaths ChooseLogs(const std::filesystem::path& p_Folder) {
-    const fr::ReportLogNames s_Names = fr::ChooseLogNames(WriteTime(p_Folder / "FreelancerRandomizer.log"),
-                                                          WriteTime(p_Folder / "FreelancerRandomizer.new.log"));
+    const std::string s_Base(fr::EditionOf(fr::BuiltEdition()).modName);
+    const fr::ReportLogNames s_Names = fr::ChooseLogNames(s_Base, WriteTime(p_Folder / (s_Base + ".log")),
+                                                          WriteTime(p_Folder / (s_Base + ".new.log")));
     return {p_Folder / s_Names.current, p_Folder / s_Names.previous};
-}
-
-std::string Utf8(const std::filesystem::path& p_Path) {
-    const std::u8string s_Text = p_Path.u8string();
-    return std::string(s_Text.begin(), s_Text.end());
 }
 
 std::filesystem::path PathOfUtf8(std::string_view p_Text) {
@@ -174,7 +106,7 @@ std::string UsernameLeaf() {
     if (s_Length == 0 || s_Length >= std::size(s_Name))
         return {};
 
-    return Utf8(std::filesystem::path(std::wstring(s_Name, s_Length)));
+    return fr::PathUtf8(std::filesystem::path(std::wstring(s_Name, s_Length)));
 }
 
 fr::LocalTime LocalTimeOf(const SYSTEMTIME& p_Time) {
@@ -246,7 +178,7 @@ std::string SizeText(uintmax_t p_Bytes) {
 
 } // namespace
 
-FreelancerRandomizer::ReportClock FreelancerRandomizer::ReportNow() {
+FreelancerMod::ReportClock FreelancerMod::ReportNow() {
     SYSTEMTIME s_Utc {};
     GetSystemTime(&s_Utc);
     SYSTEMTIME s_Local {};
@@ -262,7 +194,7 @@ FreelancerRandomizer::ReportClock FreelancerRandomizer::ReportNow() {
     return s_Clock;
 }
 
-void FreelancerRandomizer::ReadReportLogs(ReportLogText& p_Logs) {
+void FreelancerMod::ReadReportLogs(ReportLogText& p_Logs) {
     const std::filesystem::path s_Folder = ModDirectory();
 
     if (s_Folder.empty())
@@ -270,17 +202,17 @@ void FreelancerRandomizer::ReadReportLogs(ReportLogText& p_Logs) {
 
     const LogPaths s_Paths = ChooseLogs(s_Folder);
 
-    if (FileRead s_Current = ReadSharedFile(s_Paths.current); s_Current.ok) {
+    if (auto s_Current = fr::ReadSharedFile(s_Paths.current); s_Current.ok) {
         p_Logs.current = fr::CompleteLines(std::move(s_Current.bytes));
         p_Logs.currentRead = true;
     }
 
     // A finished file: kept whole. One that can't be read is left out, as if there were none.
-    if (FileRead s_Previous = ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
+    if (auto s_Previous = fr::ReadSharedFile(s_Paths.previous); s_Previous.ok && !s_Previous.bytes.empty())
         p_Logs.previous = std::move(s_Previous.bytes);
 }
 
-FreelancerRandomizer::ReportInputs FreelancerRandomizer::SnapshotReportInputs(const OverlaySnapshot& p_Snapshot) {
+FreelancerMod::ReportInputs FreelancerMod::SnapshotReportInputs(const OverlaySnapshot& p_Snapshot) {
     ReportInputs s_Inputs;
     s_Inputs.description = m_ReportDescription;
     s_Inputs.range = m_ReportRange;
@@ -293,7 +225,7 @@ FreelancerRandomizer::ReportInputs FreelancerRandomizer::SnapshotReportInputs(co
     return s_Inputs;
 }
 
-bool FreelancerRandomizer::StartBundle(ReportInputs p_Inputs, double p_Now) {
+bool FreelancerMod::StartBundle(ReportInputs p_Inputs, double p_Now) {
     if (m_ReportBusy.exchange(true))
         return false;
 
@@ -342,7 +274,7 @@ bool FreelancerRandomizer::StartBundle(ReportInputs p_Inputs, double p_Now) {
 }
 
 // m_ReportThread. Reads only p_Inputs, the files and what Init set (the SDK version).
-void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop) {
+void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_token& p_Stop) {
     const std::filesystem::path s_Mods = ModDirectory();
     const std::filesystem::path s_Folder = s_Mods.empty() ? std::filesystem::path() : s_Mods / "bug-reports";
     const char s_Drive = DriveOf(s_Folder);
@@ -357,7 +289,9 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
         return;
     }
 
+    const fr::EditionInfo& s_Edition = fr::EditionOf(fr::BuiltEdition());
     fr::ReportContext s_Context;
+    s_Context.edition = s_Edition.edition;
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();
@@ -368,7 +302,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
     s_Context.settings = p_Inputs.settings;
 
     if (const std::filesystem::path s_Game = GameDirectory(); !s_Game.empty())
-        s_Context.otherMods = fr::EnabledMods(ReadSharedFile(s_Game / "mods.ini").bytes);
+        s_Context.otherMods = fr::EnabledMods(fr::ReadSharedFile(s_Game / "mods.ini").bytes, s_Edition.modName);
 
     std::vector<std::pair<std::string, std::string>> s_Entries;
     std::string s_FormUrl;
@@ -409,10 +343,11 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
     s_Progress(0, s_Entries.size());
 
     for (int s_Try = 0; s_Try < kNameTries; ++s_Try) {
-        const std::optional<std::string> s_Name = fr::BundleFileName(p_Inputs.now.time, [&](const std::string& p_Name) {
-            std::error_code s_Error;
-            return std::filesystem::exists(s_Folder / PathOfUtf8(p_Name), s_Error);
-        });
+        const std::optional<std::string> s_Name =
+            fr::BundleFileName(s_Edition.modName, p_Inputs.now.time, [&](const std::string& p_Name) {
+                std::error_code s_Error;
+                return std::filesystem::exists(s_Folder / PathOfUtf8(p_Name), s_Error);
+            });
 
         if (!s_Name) {
             s_Fail(fr::ReportError::Rename, "every file name for this time is taken");
@@ -428,7 +363,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
             Log("bug report: created {} ({})", *s_Name, s_SizeError ? std::string("size unknown") : SizeText(s_Size));
             std::lock_guard s_Lock(m_ReportMutex);
             m_ReportFormUrl = std::move(s_FormUrl);
-            fr::FinishBundle(m_Bundle, Utf8(s_Path));
+            fr::FinishBundle(m_Bundle, fr::PathUtf8(s_Path));
             return;
         }
 
@@ -450,7 +385,7 @@ void FreelancerRandomizer::RunBundle(const ReportInputs& p_Inputs, const std::st
     s_Fail(ReportErrorOf(fr::ZipError::NameTaken), ZipErrorText(fr::ZipError::NameTaken));
 }
 
-bool FreelancerRandomizer::StartReportScan() {
+bool FreelancerMod::StartReportScan() {
     if (m_ReportBusy.load() || m_ReportScanBusy.exchange(true))
         return false;
 
@@ -480,7 +415,7 @@ bool FreelancerRandomizer::StartReportScan() {
     return true;
 }
 
-void FreelancerRandomizer::StopBugReport() {
+void FreelancerMod::StopBugReport() {
     m_ReportThread.request_stop();
     m_ReportScanThread.request_stop();
 
@@ -491,7 +426,7 @@ void FreelancerRandomizer::StopBugReport() {
         m_ReportScanThread.join();
 }
 
-void FreelancerRandomizer::OpenReportFolder(const std::string& p_Path) {
+void FreelancerMod::OpenReportFolder(const std::string& p_Path) {
     // Explorer opens the folder with the zip selected; the path is quoted for its spaces.
     const std::filesystem::path s_Path = PathOfUtf8(p_Path);
     const std::wstring s_Arguments = L"/select,\"" + s_Path.wstring() + L"\"";
@@ -499,5 +434,5 @@ void FreelancerRandomizer::OpenReportFolder(const std::string& p_Path) {
         ShellExecuteW(nullptr, L"open", L"explorer.exe", s_Arguments.c_str(), nullptr, SW_SHOWNORMAL));
 
     if (s_Code <= 32)
-        LogError("bug report: couldn't open the folder of {} (error {})", Utf8(s_Path.filename()), s_Code);
+        LogError("bug report: couldn't open the folder of {} (error {})", fr::PathUtf8(s_Path.filename()), s_Code);
 }

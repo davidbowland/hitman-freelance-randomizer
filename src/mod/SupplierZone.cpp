@@ -3,6 +3,7 @@
 
 #include "SupplierZone.h"
 
+#include "../core/GameIds.h" // fr::kSupplierPackageTblu
 #include "ActorReads.h"
 #include "EngineText.h"
 #include "EntityReads.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace {
 
@@ -73,8 +75,26 @@ std::optional<fr::CrateBox> ReadBox(ZEntityType** p_Box) {
     return fr::CrateBox {*s_World, *s_Size};
 }
 
+// The box from its cached world transform, never refreshed through the engine (RestoreAll's check, which can run
+// off the game thread); empty when unread or stale.
+std::optional<fr::CrateBox> ReadCachedBox(ZEntityType** p_Box) {
+    const PositionRead s_Read = ReadPosition(p_Box, false);
+
+    if (s_Read.faultCode || !s_Read.at || !s_Read.axes)
+        return std::nullopt;
+
+    const std::optional<std::array<double, 3>> s_Size = ReadVector3Property(p_Box, kBoxSizeProperty);
+
+    if (!s_Size)
+        return std::nullopt;
+
+    return fr::CrateBox {fr::SpatialTransform {*s_Read.axes, {s_Read.at->x, s_Read.at->y, s_Read.at->z}}, *s_Size};
+}
+
 // Writes the size, then the transform; true when the box then reads back as p_Want. *p_Why says why not.
-bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Why) {
+// p_GameThread false (RestoreAll at the mod's unload, which can run off the game thread): nothing is refreshed
+// through the engine, so the box isn't read back; true when both writes report success.
+bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Why, bool p_GameThread = true) {
     std::string s_How;
 
     if (!WriteVector3Property(p_Box, kBoxSizeProperty, p_Want.size, &s_How)) {
@@ -82,10 +102,13 @@ bool WriteBox(ZEntityType** p_Box, const fr::CrateBox& p_Want, std::string* p_Wh
         return false;
     }
 
-    if (!WriteSpatialTransform(p_Box, p_Want.world, &s_How)) {
+    if (!WriteSpatialTransform(p_Box, p_Want.world, &s_How, p_GameThread)) {
         *p_Why = s_How;
         return false;
     }
+
+    if (!p_GameThread)
+        return true;
 
     // Both read back as one box (the same rule as the session memory's).
     const std::optional<fr::CrateBox> s_Back = ReadBox(p_Box);
@@ -237,6 +260,8 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
         return;
     }
 
+    // Read in this scene: RestoreAll may read it until the next scene clear.
+    m_Loaded.insert(p_Box);
     const auto s_Found = m_Memory.find(p_Box);
     const std::optional<fr::SupplierZoneMemory> s_Memory =
         s_Found == m_Memory.end() ? std::nullopt : std::optional(s_Found->second);
@@ -521,6 +546,7 @@ void SupplierZone::Line(const std::string& p_Text) {
 void SupplierZone::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         m_Scene.clear();
+        m_Loaded.clear();
         m_SmallestHere.reset();
         m_Watched.clear();
         m_Lines = 0;
@@ -534,6 +560,56 @@ void SupplierZone::ForgetSession() noexcept {
                   m_Memory.size());
 
         m_Memory.clear();
+        m_Loaded.clear();
+        m_Remembered.store(0, std::memory_order_relaxed);
+    });
+}
+
+void SupplierZone::RestoreAll(const char* p_Why, bool p_GameThread) noexcept {
+    Contained(kTag, "restore all", [&] {
+        if (m_Memory.empty()) {
+            m_Loaded.clear();
+            return;
+        }
+
+        size_t s_Restored = 0;
+        size_t s_Skipped = 0;
+        size_t s_Failed = 0;
+        size_t s_Unloaded = 0;
+
+        for (const auto& [s_Box, s_Memory] : m_Memory) {
+            // Not found by the last Apply: its brick may be unloaded, so the pointer is never read.
+            if (!m_Loaded.contains(s_Box)) {
+                ++s_Unloaded;
+                continue;
+            }
+
+            // Read first, without a refresh: a box written by something else (or with a stale cache) is left alone.
+            const std::optional<fr::CrateBox> s_Now = ReadCachedBox(s_Box);
+
+            if (!s_Now || fr::NextSupplierZoneStep(false, *s_Now, s_Memory) != fr::SupplierZoneStep::Restore) {
+                ++s_Skipped;
+                continue;
+            }
+
+            std::string s_Why;
+
+            if (WriteBox(s_Box, s_Memory.original, &s_Why, p_GameThread)) {
+                ++s_Restored;
+            }
+            else {
+                ++s_Failed;
+                LogTo(fr::LogTopic::SupplierCrates, "supplier zone: {}: box {}: NOT WRITTEN: restore: {}", p_Why,
+                      IdText(IdentityOf(s_Box).id), s_Why);
+            }
+        }
+
+        LogTo(fr::LogTopic::SupplierCrates,
+              "supplier zone: {}: {} remembered boxes: {} restored, {} not as the mod wrote them (left alone), {} not "
+              "written, {} not in the loaded scene (not read); memory forgotten",
+              p_Why, m_Memory.size(), s_Restored, s_Skipped, s_Failed, s_Unloaded);
+        m_Memory.clear();
+        m_Loaded.clear();
         m_Remembered.store(0, std::memory_order_relaxed);
     });
 }

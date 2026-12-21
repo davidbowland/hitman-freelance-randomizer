@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of blend_variant_spots.py (the blend start spots each map variant option keeps,
-src/core/BlendVariantSpots.inc): which options it audits and which get no rows, merging the mild and hot verdicts (a
-disagreement fails the run), the row format and the table's round trip (no game data):
+src/randomizer/core/BlendVariantSpots.inc): which options it audits and which get no rows, merging the mild and hot
+verdicts (a disagreement fails the run), the row format and the table's round trip (no game data):
 python3 -I tools/variants/test_blend_variant_spots.py"""
 import io
 import os

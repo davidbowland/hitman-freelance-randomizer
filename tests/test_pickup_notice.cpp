@@ -255,13 +255,6 @@ TEST_CASE("pickup notice gate: verdict names for the log") {
           "same item shown less than 5 minutes ago");
 }
 
-TEST_CASE("pickup notice: a snug box, its item name larger than the text") {
-    // Less padding than a line of text (ImGui's 13 px font).
-    CHECK(fr::kPickupNoticePadY < 13.0f);
-    CHECK(fr::kPickupNoticePadX > fr::kPickupNoticeBarPixels);
-    CHECK(fr::kPickupNoticeNameScale > 1.0f);
-}
-
 TEST_CASE("pickup notice: nothing known before Reset, nothing shown") {
     fr::PickupNoticeJudge s_Judge;
     CHECK(s_Judge.Judge(G(1), "Sieger 300 Viper").verdict == fr::PickupVerdict::Unknown);

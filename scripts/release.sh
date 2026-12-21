@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Publishes the version CMakeLists.txt sets as a GitHub Release, points the beta-channel release at
-# the newest release, and commits the next patch version to main. Both release workflows run it.
+# Publishes the version CMakeLists.txt sets as a GitHub Release carrying both editions (Freelancer
+# Randomizer and Freelancer Essentials), points the beta-channel release at the newest release, and
+# commits the next patch version to main. Both release workflows run it.
 # Usage: scripts/release.sh --prerelease|--stable <sha>
 #   --prerelease  a patch version (X.Y.Z, Z >= 1): a pre-release, not marked Latest
 #   --stable      an X.Y.0 version: a release marked Latest
@@ -10,7 +11,9 @@
 #      already released, which a push still syncs and bumps;
 #   2. a tag at <sha> gets only the files it lacks; a tag at another commit is left alone;
 #   3. a version older than the newest tag isn't published;
-#   4. beta-channel's manifest.json is synced to the newest release;
+#   4. beta-channel's manifest.json and essentials-manifest.json are each synced to the newest
+#      release (a release from before Freelancer Essentials has no essentials-manifest.json: a
+#      warning, and beta-channel's copy is left as is);
 #   5. if main still says this version, main gets the next patch version.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,29 +28,39 @@ newest_tag() {
     git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true
 }
 
-# Downloads release <tag>'s manifest.json into directory <dir>; fails if it has none.
+# The update manifests a release carries, one per edition.
+manifest_names=(manifest.json essentials-manifest.json)
+beta_title="Freelancer Randomizer & Essentials beta channel"
+
+# Downloads release <tag>'s manifest <name> into directory <dir>; fails if it has none.
 download_manifest() {
-    gh release download "$1" --pattern manifest.json --dir "$2" > /dev/null 2>&1
+    gh release download "$1" --pattern "$2" --dir "$3" > /dev/null 2>&1
 }
 
 ensure_beta_channel() {
-    if gh release view beta-channel > /dev/null 2>&1; then
+    local title
+    if title="$(gh release view beta-channel --json name -q .name 2> /dev/null)"; then
+        # A beta-channel made before Freelancer Essentials keeps the old title until renamed here.
+        if [ "${title}" != "${beta_title}" ]; then
+            gh release edit beta-channel --title "${beta_title}" > /dev/null ||
+                echo "::warning::couldn't rename beta-channel to \"${beta_title}\""
+        fi
         return
     fi
     # Another run may create it at the same time; either one's release will do.
-    gh release create beta-channel --target "${sha}" --title "Freelancer Randomizer beta channel" \
+    gh release create beta-channel --target "${sha}" --title "${beta_title}" \
         --prerelease --latest=false \
-        --notes "The in-game updater's pointer to the newest release, for players on the Beta update channel. Download Freelancer Randomizer from the numbered releases, not from this one." ||
+        --notes "The in-game updaters' pointer to the newest release, for players on the Beta update channel. Download Freelancer Randomizer or Freelancer Essentials from the numbered releases, not from this one." ||
         gh release view beta-channel > /dev/null
 }
 
-# Copies the newest release's manifest.json to beta-channel unless beta-channel's is already the
+# Copies the newest release's manifest <name> to beta-channel unless beta-channel's is already the
 # same file, then checks again, since a release made meanwhile may be newer. The whole file is
-# compared, not only its version, so the SHA-256 always matches the newest release's DLL.
-# Uploads at most 3 times.
-sync_beta_channel() {
-    ensure_beta_channel
-    local attempt newest dir
+# compared, not only its version, so the SHA-256 always matches the newest release's DLL. If the
+# newest release has no <name> (essentials-manifest.json before the first release with Freelancer
+# Essentials), it warns and leaves beta-channel's copy as is. Uploads at most 3 times.
+sync_beta_manifest() {
+    local name="$1" attempt newest dir
     for attempt in 0 1 2 3; do
         fetch_tags
         newest="$(newest_tag)"
@@ -57,15 +70,15 @@ sync_beta_channel() {
         fi
         dir="$(mktemp -d)"
         mkdir "${dir}/newest" "${dir}/beta"
-        if ! download_manifest "${newest}" "${dir}/newest"; then
+        if ! download_manifest "${newest}" "${name}" "${dir}/newest"; then
             rm -rf "${dir}"
-            echo "::warning::${newest} has no manifest.json; beta-channel left as is"
+            echo "::warning::${newest} has no ${name}; beta-channel's ${name} left as is"
             return
         fi
-        if download_manifest beta-channel "${dir}/beta" &&
-            cmp -s "${dir}/newest/manifest.json" "${dir}/beta/manifest.json"; then
+        if download_manifest beta-channel "${name}" "${dir}/beta" &&
+            cmp -s "${dir}/newest/${name}" "${dir}/beta/${name}"; then
             rm -rf "${dir}"
-            echo "beta-channel points to ${newest}"
+            echo "beta-channel's ${name} points to ${newest}"
             return
         fi
         if [ "${attempt}" -eq 3 ]; then
@@ -73,14 +86,24 @@ sync_beta_channel() {
             break
         fi
         # Another run uploading at the same moment can make this fail; the next pass checks again.
-        if gh release upload beta-channel "${dir}/newest/manifest.json" --clobber; then
-            echo "beta-channel: uploaded ${newest}'s manifest.json"
+        if gh release upload beta-channel "${dir}/newest/${name}" --clobber; then
+            echo "beta-channel: uploaded ${newest}'s ${name}"
         else
-            echo "::warning::uploading ${newest}'s manifest.json to beta-channel failed; checking again"
+            echo "::warning::uploading ${newest}'s ${name} to beta-channel failed; checking again"
         fi
         rm -rf "${dir}"
     done
-    echo "::warning::beta-channel still doesn't match ${newest}'s manifest.json after 3 uploads"
+    echo "::warning::beta-channel still doesn't match ${newest}'s ${name} after 3 uploads"
+}
+
+# Syncs each edition's manifest to beta-channel on its own, so one edition's missing manifest never
+# holds back the other's.
+sync_beta_channel() {
+    ensure_beta_channel
+    local name
+    for name in "${manifest_names[@]}"; do
+        sync_beta_manifest "${name}"
+    done
 }
 
 # Commits the next patch version on top of main, if main still says ${version}. A push rejected
@@ -151,7 +174,9 @@ main() {
 
     local tag="v${version}"
     local files=("release/FreelancerRandomizer-${version}.zip" release/FreelancerRandomizer.dll
-        release/FreelancerRandomizer.pdb release/manifest.json)
+        release/FreelancerRandomizer.pdb release/manifest.json
+        "release/FreelancerEssentials-${version}.zip" release/FreelancerEssentials.dll
+        release/FreelancerEssentials.pdb release/essentials-manifest.json)
     local file
     for file in "${files[@]}"; do
         if [ ! -f "${file}" ]; then
@@ -167,7 +192,7 @@ main() {
     if tag_sha="$(git rev-parse --verify --quiet "refs/tags/${tag}^{commit}")"; then
         if [ "${tag_sha}" = "${sha}" ]; then
             # A rebuild isn't byte-identical, so the published files are never replaced: their
-            # manifest.json holds the published DLL's SHA-256. Only files the release lacks are added.
+            # manifests hold the published DLLs' SHA-256s. Only files the release lacks are added.
             local have missing=()
             have="$(gh release view "${tag}" --json assets -q '.assets[].name')"
             for file in "${files[@]}"; do
@@ -201,7 +226,8 @@ main() {
         else
             args+=(--prerelease --latest=false)
         fi
-        gh release create "${tag}" --target "${sha}" --title "Freelancer Randomizer ${version}" --generate-notes \
+        gh release create "${tag}" --target "${sha}" --title "Freelancer Randomizer & Essentials ${version}" --generate-notes \
+            --notes "Download FreelancerRandomizer-${version}.zip or FreelancerEssentials-${version}.zip." \
             "${args[@]}" "${files[@]}"
         echo "published ${tag}"
     fi

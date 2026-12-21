@@ -327,8 +327,8 @@ DELETE_SCENE_PROPS = {
 # one of the scene's herospawn entities (found by the entrance's repository id, m_sId). An entrance id with no hero
 # spawn in the scene does NOT fall back to the scene's default one (m_bDefaultHeroSpawn), as the data seemed to say:
 # observed in game (snow_festival), 47 stays at location.brick's placeholder, in the sky. The mod's runtime start fix
-# (src/mod/HeroStart.h) covers it: with no spawn for the requested entrance, it re-points one (the default, here
-# Mamba_HeroSpawn) to that entrance once the scene's entities exist. In vanilla mild Sapienza the candidates are
+# (src/randomizer/mod/HeroStart.h) covers it: with no spawn for the requested entrance, it re-points one (the default,
+# here Mamba_HeroSpawn) to that entrance once the scene's entities exist. In vanilla mild Sapienza the candidates are
 # agencymarkup_location's six and agencymarkup_octopus's five (override_bingo loads both, and turns off MainSquare's
 # default flag). Under the swap the scene is _scene_mamba plus our two bricks; build_bricks.py walks the reference
 # tables of everything that loads and finds hero spawns in two bricks only: mission_mamba (Mamba_HeroSpawn, Landslide's

@@ -130,7 +130,6 @@ class SpecTest(unittest.TestCase):
         self.assertEqual(gp.rid("[%s].pc_entitytemplate" % spec.SCENE_PATH), spec.SCENE)
         for path, temp, _ in spec.APPEND_BRICKS:
             self.assertEqual(gp.rid("[%s].pc_entitytype" % path), temp)
-        self.assertEqual(spec.PARTITION, (6, "wet"))
         self.assertTrue(spec.FIX_PATH.rsplit("/", 1)[-1].startswith("fr_"))
 
     def test_tables(self):

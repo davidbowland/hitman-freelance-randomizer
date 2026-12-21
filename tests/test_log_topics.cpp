@@ -11,10 +11,10 @@
 TEST_CASE("log topics: one Logs row per topic") {
     std::vector<std::string_view> rows;
 
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
         // Every Logs row is a topic's switch; the probe_* rows, no topics, are in Testing tools (see below).
-        if (info.group == fr::SettingGroup::Logs)
-            rows.push_back(info.key);
+        if (info->group == fr::SettingGroup::Logs)
+            rows.push_back(info->key);
     }
 
     std::vector<std::string_view> topics;
@@ -68,10 +68,10 @@ TEST_CASE("log topics: AllLogTopics holds every topic but Count") {
 TEST_CASE("log topics: the probe_* rows are on/off switches in Testing tools, and none is a log topic") {
     std::vector<std::string_view> probes;
 
-    for (const fr::SettingInfo& info : fr::SettingsTable()) {
-        if (info.key.substr(0, 6) == "probe_") {
-            CHECK(info.group == fr::SettingGroup::Testing);
-            probes.push_back(info.key);
+    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+        if (info->key.substr(0, 6) == "probe_") {
+            CHECK(info->group == fr::SettingGroup::Testing);
+            probes.push_back(info->key);
         }
     }
 

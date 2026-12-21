@@ -20,6 +20,7 @@
 class IEntityFactory;
 class ZHM5Item;
 class ZObjectRef;
+struct STypeID;
 
 // An entity-reference property (ZEntityRef or TEntityRef<...>) read raw: its
 // entity, or why not (missing, other type, fault).
@@ -191,3 +192,23 @@ DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out);
 // An item entity's repository id (SafeItem, then the id when it has one); empty
 // for no item, no id or a fault (*p_Fault, when given, gets the fault code or 0).
 std::optional<fr::Guid> ReadItemRepositoryId(ZEntityType** p_Entity, DWORD* p_Fault = nullptr);
+
+// A pin payload: its type and, when it holds an entity reference (ZEntityRef
+// or TEntityRef<...>, the entity first), the entity. SafeEntityPayload reads it guarded.
+struct EntityPayloadOut {
+    const STypeID* type;
+    char typeName[96];
+    uint16_t size;
+    ZEntityType** entity;
+};
+
+DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPayloadOut* p_Out);
+
+// A type's name (IType::pszTypeName), read guarded: at most 127 characters of
+// printable ASCII; any other character empties it (a garbage pointer, not a
+// name). Returns 0 or the fault code.
+struct TypeNameOut {
+    char name[128];
+};
+
+DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out);

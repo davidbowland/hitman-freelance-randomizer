@@ -1,6 +1,6 @@
 #pragma once
 
-// Sick spot steer (sick_spot_kills, on by default; core/SickSpots.h has the
+// Sick spot steer (sick_spot_kills, on by default; src/core/SickSpots.h has the
 // pure logic and what the game files say): emetic-poisoned NPCs prefer the
 // vomit spots where 47 can kill them.
 //
@@ -19,16 +19,15 @@
 // load (the counts) and one line per spot in trouble only (its position or
 // priority unread, or a priority write that did not take: name, template,
 // blueprint, position, class, nearest kill guide, priority before -> after
-// as read back). In play, the
-// output pins of each spot's own entities that tell an NPC took it (the
-// role's OnIActorChanged, the act's OnStart / OnReached / FXActivatePuke and
-// the like) are logged with the spot's class and, when the pin carries the
-// actor, the actor's name and distance to that spot, to the nearest kill spot
+// as read back). In play, the output pins of each spot's own entities that
+// tell an NPC took it (the role's OnIActorChanged, the act's OnStart /
+// OnReached / FXActivatePuke and the like) are logged with the spot's class
+// and, when the pin carries the actor, the actor's name and distance to that spot, to the nearest kill spot
 // and to the nearest plain one: whether the priority beats the distance.
 // Every engine step goes through the guarded helpers of EntityWalk.h,
 // EntityReads.h and ActorReads.h, or the guard pattern in Guard.h.
 
-#include "../core/SickSpots.h" // the pure logic
+#include "SickSpots.h" // the pure logic
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>

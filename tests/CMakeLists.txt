@@ -10,13 +10,13 @@ set(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 # miniz, built as the root CMakeLists.txt builds it.
 include("${REPO_ROOT}/cmake/miniz.cmake")
 
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/core/*.cpp")
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/core/*.cpp" "${REPO_ROOT}/src/randomizer/core/*.cpp")
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-# The pure part of src/common (the package format).
+# The pure part of src/randomizer/common (the package format).
 set(COMMON_SOURCES
-    "${REPO_ROOT}/src/common/PatchPackage.cpp"
-    "${REPO_ROOT}/src/common/RecipeBuild.cpp"
-    "${REPO_ROOT}/src/common/RpkgRead.cpp"
+    "${REPO_ROOT}/src/randomizer/common/PatchPackage.cpp"
+    "${REPO_ROOT}/src/randomizer/common/RecipeBuild.cpp"
+    "${REPO_ROOT}/src/randomizer/common/RpkgRead.cpp"
 )
 
 # Golden roll values must not depend on FMA contraction.
@@ -29,6 +29,8 @@ target_compile_definitions(fr_tests PRIVATE FR_REPO_ROOT="${REPO_ROOT}")
 target_include_directories(fr_tests PRIVATE
     "${REPO_ROOT}/src/core"
     "${REPO_ROOT}/src/common"
+    "${REPO_ROOT}/src/randomizer/core"
+    "${REPO_ROOT}/src/randomizer/common"
 )
 target_include_directories(fr_tests SYSTEM PRIVATE "${REPO_ROOT}/third_party/devpkg/include")
 target_link_libraries(fr_tests PRIVATE miniz)

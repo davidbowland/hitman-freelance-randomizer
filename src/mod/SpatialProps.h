@@ -4,7 +4,7 @@
 // SVector3 property (a ZBoxVolumeEntity's size), shared by the supply crates
 // (CrateGuns) and the supplier zone (SupplierZone).
 
-#include "CrateItems.h"
+#include "SpatialMath.h"
 
 #include <Glacier/ZEntity.h>
 
@@ -21,7 +21,12 @@ std::optional<fr::SpatialTransform> ReadSpatial(ZEntityType** p_Entity);
 // transform under m_eidParent, computed from the parent's world transform),
 // else SetObjectToWorldMatrixFromEditor. True when the world transform reads
 // back as p_Want; *p_How says which way took, or why neither did.
-bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p_Want, std::string* p_How);
+// p_GameThread false (a caller that may be off the game thread): nothing is
+// refreshed through the engine (ZSpatialEntity_UpdateCachedWorldMat is game
+// thread only). The parent's cached world transform is used, and a write that
+// reports success isn't read back.
+bool WriteSpatialTransform(ZEntityType** p_Entity, const fr::SpatialTransform& p_Want, std::string* p_How,
+                           bool p_GameThread = true);
 
 inline constexpr std::string_view kBoxSizeProperty =
     "m_vGlobalSize"; // ZBoxVolumeEntity's size (SVector3, along its axes)

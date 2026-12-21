@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Self-test of sealed_actors.py (the NPCs a map variant shuts in, src/core/SealedActors.inc): the sealed test on two
-navmeshes, the NPCs' starts and acts on a small synthetic brick, and the table's round trip (no game data):
+"""Self-test of sealed_actors.py (the NPCs a map variant shuts in, src/randomizer/core/SealedActors.inc): the sealed
+test on two navmeshes, the NPCs' starts and acts on a small synthetic brick, and the table's round trip (no game data):
 python3 -I tools/variants/test_sealed_actors.py"""
 import os
 import sys

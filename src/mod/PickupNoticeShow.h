@@ -1,6 +1,6 @@
 #pragma once
 
-// The pickup notice's display (pickup_notice; the judge is fr::PickupNoticeJudge, run by RandomLoadout on the event
+// The pickup notice's display (pickup_notice; the judge is fr::PickupNoticeJudge, run by ItemOwnership on the event
 // thread, which posts each qualifying pickup here).
 //
 // The game thread's Tick offers each posted pickup to fr::PickupNoticeGate (each item's first pickup in a mission,

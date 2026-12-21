@@ -2,9 +2,11 @@
 // work runs on m_UpdateThread; the overlay reads m_Update (UpdateUi.cpp).
 #include <Common.h> // Windows.h with NOMINMAX, as the SDK headers need
 
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
+#include "Edition.h"
 #include "ModLog.h"
+#include "PathText.h"
 
 #include <IModSDK.h>
 
@@ -23,7 +25,6 @@
 namespace {
 
 constexpr std::string_view kReleases = "https://github.com/davidbowland/hitman-freelance-randomizer/releases";
-constexpr const wchar_t* kUserAgent = L"FreelancerRandomizer-updater";
 // WinHttpSetTimeouts: name resolution, connect, send, and each receive.
 constexpr int kResolveMs = 10'000;
 constexpr int kConnectMs = 10'000;
@@ -55,6 +56,15 @@ struct HttpResult {
     std::string error; // for the log
 };
 
+// "<modName>-updater", sent with every request.
+const std::wstring& UserAgent() {
+    static const std::wstring s_Agent = [] {
+        const std::string_view s_Name = fr::EditionOf(fr::BuiltEdition()).modName;
+        return std::wstring(s_Name.begin(), s_Name.end()) + L"-updater"; // the name is ASCII
+    }();
+    return s_Agent;
+}
+
 std::string LastErrorText(std::string_view p_Step) {
     return fmt::format("{} failed (error {})", p_Step, GetLastError());
 }
@@ -80,12 +90,13 @@ HttpResult HttpGet(std::string_view p_Url, uint64_t p_MaxBytes, std::atomic<uint
     const std::wstring s_Path(s_Parts.lpszUrlPath, s_Parts.dwUrlPathLength + s_Parts.dwExtraInfoLength);
 
     // Windows 8.1 and later find the proxy themselves; older ones (and Wine without it) use the default.
+    const wchar_t* s_Agent = UserAgent().c_str();
     HINTERNET s_Opened =
-        WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        WinHttpOpen(s_Agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 
     if (!s_Opened)
-        s_Opened = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-                               WINHTTP_NO_PROXY_BYPASS, 0);
+        s_Opened =
+            WinHttpOpen(s_Agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 
     const InternetHandle s_Session(s_Opened);
 
@@ -214,11 +225,11 @@ std::string Sha256Hex(std::string_view p_Bytes) {
 
 } // namespace
 
-std::string FreelancerRandomizer::ReleaseUrl(const fr::Version& p_Version) {
+std::string FreelancerMod::ReleaseUrl(const fr::Version& p_Version) {
     return fmt::format("{}/tag/v{}", kReleases, fr::VersionText(p_Version));
 }
 
-void FreelancerRandomizer::OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url) {
+void FreelancerMod::OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url) {
     const std::wstring s_Url(p_Url.begin(), p_Url.end()); // the URLs are ASCII
     const auto s_Code =
         reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", s_Url.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
@@ -227,8 +238,8 @@ void FreelancerRandomizer::OpenUrl(std::string_view p_Tag, std::string_view p_Wh
         LogError("{}: couldn't open {} (error {})", p_Tag, p_What, s_Code);
 }
 
-void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
-                                       fr::UpdateChannel p_Channel) {
+void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, bool p_AutoUpdate,
+                                fr::UpdateChannel p_Channel) {
     m_CheckForUpdates.store(p_CheckForUpdates);
     m_AutoUpdate.store(p_AutoUpdate);
     m_UpdateChannel.store(p_Channel);
@@ -241,8 +252,8 @@ void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUp
 
         if (const std::optional<fr::Version> s_Parsed = fr::ParseVersion(s_Test)) {
             m_CheckVersion = *s_Parsed;
-            Log("updates: {} is set: checking as if this were Freelancer Randomizer {}", kTestVersionKey,
-                fr::VersionText(m_CheckVersion));
+            Log("updates: {} is set: checking as if this were {} {}", kTestVersionKey,
+                fr::EditionOf(fr::BuiltEdition()).displayName, fr::VersionText(m_CheckVersion));
         }
         else if (!s_Test.empty()) {
             LogError("updates: ignoring {} = '{}': not a version", kTestVersionKey, s_Test);
@@ -266,19 +277,22 @@ void FreelancerRandomizer::InitUpdates(bool p_ExistingInstall, bool p_CheckForUp
     const std::filesystem::path s_Dll = ModFile();
     const int s_Removed = s_Dll.empty() ? 0 : fr::RemoveUpdateLeftovers(s_Dll);
 
-    Log("updates: Freelancer Randomizer {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
-        fr::VersionText(m_Version), m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
+    Log("updates: {} {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
+        fr::EditionOf(fr::BuiltEdition()).displayName, fr::VersionText(m_Version),
+        m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
         fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
+}
 
+void FreelancerMod::BeginUpdateChecks() {
     if (m_CheckForUpdates.load())
         StartUpdateWork(false);
     else
         Log("updates: not checking (check_for_updates is off)");
 }
 
-void FreelancerRandomizer::StopUpdates() {
+void FreelancerMod::StopUpdates() {
     m_UpdateThread.request_stop();
 
     if (m_UpdateThread.joinable())
@@ -286,7 +300,7 @@ void FreelancerRandomizer::StopUpdates() {
 }
 
 // Init or render thread.
-bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
+bool FreelancerMod::StartUpdateWork(bool p_Install) {
     if (m_UpdateBusy.exchange(true))
         return false;
 
@@ -353,25 +367,29 @@ bool FreelancerRandomizer::StartUpdateWork(bool p_Install) {
     return true;
 }
 
-void FreelancerRandomizer::SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error, bool p_DllMissing) {
+void FreelancerMod::SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error, bool p_DllMissing) {
     std::lock_guard s_Lock(m_UpdateMutex);
     m_Update.status = p_Status;
     m_Update.error = std::move(p_Error);
     m_Update.dllMissing = p_DllMissing;
 }
 
-FreelancerRandomizer::UpdateShared FreelancerRandomizer::ReadUpdate() {
+FreelancerMod::UpdateShared FreelancerMod::ReadUpdate() {
     std::lock_guard s_Lock(m_UpdateMutex);
     return m_Update;
 }
 
-void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
+void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
     const fr::UpdateStatus s_Status = ReadUpdate().status;
 
     if (p_Key == "check_for_updates") {
         m_CheckForUpdates.store(p_On);
 
-        if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
+        // Freelancer Essentials starts its checks when it first runs active, or a disabled one at its
+        // OnEngineInitialized check (BeginUpdateChecksOnce): before then, that start checks with the new value.
+        if (p_On && s_Status == fr::UpdateStatus::Off && !m_UpdateChecksBegun.load())
+            Log("updates: check_for_updates turned on; {}", fr::UpdateCheckWaitText(m_Config.enabled, m_Paused.load()));
+        else if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
             Log("updates: check_for_updates turned on; checking now");
     }
     else if (p_Key == "auto_update") {
@@ -385,7 +403,7 @@ void FreelancerRandomizer::ApplyUpdateSetting(std::string_view p_Key, bool p_On)
 // Render thread. A finished check (up to date, available, needs-SDK or failed) or a failed install that left the
 // DLL in place is followed by a check on the new channel; a running check switches to it after its download
 // (RunUpdateCheck) or as it finishes (StartUpdateWork).
-void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
+void FreelancerMod::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
     fr::UpdateStatus s_Status;
     bool s_DllMissing;
@@ -442,7 +460,7 @@ void FreelancerRandomizer::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
     Log("updates: update_channel changed; the next game start checks the new channel");
 }
 
-fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_Stop) {
+fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
     SetUpdateStatus(fr::UpdateStatus::Checking);
 
     // A channel changed during the check (after the download, or after reading the manifest) starts it over on the
@@ -462,7 +480,8 @@ fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_
     };
 
     while (true) {
-        const std::string s_Url = fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel));
+        const std::string s_Url =
+            fmt::format("{}{}", kReleases, fr::ManifestPath(s_Channel, fr::EditionOf(fr::BuiltEdition()).manifestName));
         const HttpResult s_Response = HttpGet(s_Url, fr::kMaxManifestBytes, nullptr, nullptr, p_Stop);
 
         if (s_Changed())
@@ -530,7 +549,7 @@ fr::UpdateChannel FreelancerRandomizer::RunUpdateCheck(const std::stop_token& p_
     return s_Channel;
 }
 
-void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
+void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
     std::optional<fr::UpdateManifest> s_Release;
     {
         std::lock_guard s_Lock(m_UpdateMutex);
@@ -541,6 +560,7 @@ void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
         return;
 
     const std::string s_Version = fr::VersionText(s_Release->version);
+    const fr::EditionInfo& s_Edition = fr::EditionOf(fr::BuiltEdition());
     const auto s_Fail = [&](std::string p_Log, std::string p_Shown, bool p_DllMissing = false) {
         SetUpdateStatus(fr::UpdateStatus::InstallFailed, std::move(p_Shown), p_DllMissing);
         LogError("updates: {} not installed: {}", s_Version, p_Log);
@@ -550,14 +570,14 @@ void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
     m_UpdateTotal.store(s_Release->size);
     SetUpdateStatus(fr::UpdateStatus::Downloading);
 
-    const std::string s_Url = fmt::format("{}/download/v{}/FreelancerRandomizer.dll", kReleases, s_Version);
+    const std::string s_Url = fmt::format("{}/download/v{}/{}.dll", kReleases, s_Version, s_Edition.modName);
     const HttpResult s_Response = HttpGet(s_Url, s_Release->size, &m_UpdateReceived, &m_UpdateTotal, p_Stop);
 
     if (!s_Response.ok)
         return s_Fail(fmt::format("download failed: {}", s_Response.error),
-                      fmt::format("Couldn't download Freelancer Randomizer {}. Check your connection and try again. "
-                                  "Nothing was changed.",
-                                  s_Version));
+                      fmt::format("Couldn't download {} {}. Check your connection and try again. Nothing was "
+                                  "changed.",
+                                  s_Edition.displayName, s_Version));
 
     const std::string s_Digest = Sha256Hex(s_Response.body);
 
@@ -573,18 +593,19 @@ void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
     std::error_code s_Error;
 
     if (s_Dll.empty() || !std::filesystem::is_regular_file(s_Dll, s_Error))
-        return s_Fail(fmt::format("the mod's DLL wasn't found ({})", s_Dll.empty() ? "no module path" : s_Dll.string()),
-                      "Couldn't find FreelancerRandomizer.dll. Nothing was changed.");
+        return s_Fail(
+            fmt::format("the mod's DLL wasn't found ({})", s_Dll.empty() ? "no module path" : fr::PathUtf8(s_Dll)),
+            fmt::format("Couldn't find {}.dll. Nothing was changed.", s_Edition.modName));
 
     const fr::InstallResult s_Result = fr::InstallUpdate(
         s_Dll, std::span(reinterpret_cast<const uint8_t*>(s_Response.body.data()), s_Response.body.size()));
 
     if (!s_Result.ok && s_Result.dllMissing)
         return s_Fail(fmt::format("{}; and {} couldn't be renamed back", s_Result.error,
-                                  fr::UpdateOldPath(s_Dll).filename().string()),
+                                  fr::PathUtf8(fr::UpdateOldPath(s_Dll).filename())),
                       fmt::format("Couldn't finish the update. Before you start the game again, rename {} in the "
                                   "Retail\\mods folder to {}.",
-                                  fr::UpdateOldPath(s_Dll).filename().string(), s_Dll.filename().string()),
+                                  fr::PathUtf8(fr::UpdateOldPath(s_Dll).filename()), fr::PathUtf8(s_Dll.filename())),
                       true);
 
     if (!s_Result.ok) {
@@ -599,5 +620,5 @@ void FreelancerRandomizer::RunUpdateInstall(const std::stop_token& p_Stop) {
 
     // Before the log line: the swap is done whatever the log does.
     SetUpdateStatus(fr::UpdateStatus::Installed);
-    Log("updates: installed {} as {}; it runs from the next game start", s_Version, s_Dll.filename().string());
+    Log("updates: installed {} as {}; it runs from the next game start", s_Version, fr::PathUtf8(s_Dll.filename()));
 }

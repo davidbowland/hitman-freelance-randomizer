@@ -199,7 +199,7 @@ TEST_CASE("ClassifyMotion thresholds") {
         CHECK(fr::ClassifyMotion(s) == fr::Motion::Stationary);
     }
 
-    SUBCASE("behaviours do not hold a mover back") {
+    SUBCASE("behaviors do not hold a mover back") {
         s.behaviorSamples = 36;
         s.movingSamples = 0; // BT_Act everywhere, as on Colombia R-0
         CHECK(fr::ClassifyMotion(s) == fr::Motion::Mover);

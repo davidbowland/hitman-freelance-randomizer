@@ -45,7 +45,7 @@ remote="${GAME_DIR}/Retail/mods/${ini}"
 remote_args="$(printf '%q ' "${remote}" "${section}" "$@")"
 
 # Each pair is split on its first '='. Existing keys match with optional whitespace around
-# '='; keys the section lacks are added at its end. Exit 3 means the section is missing.
+# '='; keys the section lacks are added at its end. Exit 3 means the file or the section is missing.
 status=0
 ssh -- "${DECK_HOST}" "bash -s -- ${remote_args}" <<'EOF' || status=$?
 set -euo pipefail

@@ -1,10 +1,13 @@
 name: Build
 
-# Tests, builds and packages a commit, and uploads the DLL, the PDB, the player package and the
-# update manifest (manifest.json, which the mod's updater reads) as artifacts. The push pipeline
-# and "Release minor" both call it. The DLL carries only the full map variants' recipes
-# (src/mod/VariantRecipes.inc) and builds their packages from the player's game files at game
-# start.
+# Tests, builds and packages a commit for both editions, Freelancer Randomizer and Freelancer
+# Essentials, and uploads each edition's DLL, PDB, player package and update manifest (manifest.json
+# and essentials-manifest.json, which each edition's updater reads) as artifacts. The push pipeline
+# and "Release minor" both call it. The Randomizer's DLL carries only the full map variants' recipes
+# (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the player's game files at
+# game start. The unit tests (plain and under each sanitizer) and the build run as parallel jobs;
+# every job loads the build image from the GitHub Actions layer cache, which only the build job
+# writes.
 on:
   workflow_call:
     inputs:
@@ -18,10 +21,63 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Test, build and package
+  unit-tests:
+    name: Unit tests (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    # The scripts use the image the step below loads instead of building their own.
+    env:
+      FR_IMAGE_PREBUILT: "1"
+    strategy:
+      # One sanitizer's failure shouldn't hide the others' results.
+      fail-fast: false
+      matrix:
+        include:
+          - name: plain
+            sanitize: ""
+          - name: address and undefined behavior sanitizers
+            sanitize: address,undefined
+          - name: thread sanitizer
+            sanitize: thread
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Reads the layers the build job cached; only that job writes the cache, so the jobs
+      # don't all upload the same layers.
+      - name: Load the build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker
+          tags: fl-randomizer-build
+          load: true
+          cache-from: type=gha,scope=fl-randomizer-build
+
+      # GCC 13's TSan and ASan crash on runner kernels that use 32 bits of mmap ASLR entropy.
+      - name: Lower ASLR entropy for the sanitizers
+        if: matrix.sanitize != ''
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      # The scripts fetch the DevPkg themselves. test.sh sets UBSAN_OPTIONS (halt_on_error,
+      # print_stacktrace).
+      - name: Run unit tests
+        run: scripts/test.sh
+        env:
+          FR_SANITIZE: ${{ matrix.sanitize }}
+
+  build:
+    name: Build and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The scripts use the image the step below loads instead of building their own.
+    env:
+      FR_IMAGE_PREBUILT: "1"
     steps:
       - name: Check out the code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -42,39 +98,33 @@ jobs:
             python3 -I -m unittest discover -s "$d" -p 'test_*.py'
           done
 
-      # The scripts fetch the DevPkg themselves. The first step builds the Docker image from
-      # scratch (no layer cache between runs, so it downloads the Windows SDK every time);
-      # the later steps reuse that image.
-      - name: Run unit tests
-        run: scripts/test.sh
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # GCC 13's TSan and ASan crash on runner kernels that use 32 bits of mmap ASLR entropy.
-      - name: Lower ASLR entropy for the sanitizers
-        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      # Builds the image from the cached layers (a cold cache downloads the Windows SDK) and
+      # writes every layer back to the cache for the next run and the test jobs.
+      - name: Build the build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker
+          tags: fl-randomizer-build
+          load: true
+          cache-from: type=gha,scope=fl-randomizer-build
+          cache-to: type=gha,mode=max,scope=fl-randomizer-build
 
-      # test.sh sets UBSAN_OPTIONS (halt_on_error, print_stacktrace).
-      - name: Run unit tests (address and undefined behavior sanitizers)
-        run: scripts/test.sh
-        env:
-          FR_SANITIZE: address,undefined
-
-      - name: Run unit tests (thread sanitizer)
-        run: scripts/test.sh
-        env:
-          FR_SANITIZE: thread
-
-      # No DWARF in the release DLL; its debug info is in FreelancerRandomizer.pdb.
-      - name: Build the DLL
+      # Both editions. No DWARF in the release DLLs; their debug info is in FreelancerRandomizer.pdb
+      # and FreelancerEssentials.pdb. The scripts fetch the DevPkg themselves.
+      - name: Build the DLLs
         run: scripts/build.sh
         env:
           FR_DWARF: "OFF"
 
-      # The players' download (Retail/mods/FreelancerRandomizer.dll and install steps) and the
-      # updater's manifest.json.
+      # Each edition's download for players (Retail/mods/<DLL> and install steps) and its updater's
+      # manifest (manifest.json, essentials-manifest.json).
       - name: Package for players
         run: scripts/package.sh
 
-      # After the build, so a formatting failure doesn't hide the test and build results.
+      # After the build, so a formatting failure doesn't hide the build results.
       - name: Check formatting
         run: scripts/format.sh --check
 
@@ -85,14 +135,14 @@ jobs:
           path: build/FreelancerRandomizer.dll
           if-no-files-found: error
 
-      - name: Upload the player package
+      - name: Upload the Freelancer Randomizer player package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreelancerRandomizer-package
           path: build/FreelancerRandomizer-*.zip
           if-no-files-found: error
 
-      - name: Upload the update manifest
+      - name: Upload the Freelancer Randomizer update manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreelancerRandomizer-manifest
@@ -104,4 +154,32 @@ jobs:
         with:
           name: FreelancerRandomizer-pdb
           path: build/FreelancerRandomizer.pdb
+          if-no-files-found: error
+
+      - name: Upload FreelancerEssentials.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials
+          path: build/FreelancerEssentials.dll
+          if-no-files-found: error
+
+      - name: Upload the Freelancer Essentials player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-package
+          path: build/FreelancerEssentials-*.zip
+          if-no-files-found: error
+
+      - name: Upload the Freelancer Essentials update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-manifest
+          path: build/essentials-manifest.json
+          if-no-files-found: error
+
+      - name: Upload FreelancerEssentials.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: FreelancerEssentials-pdb
+          path: build/FreelancerEssentials.pdb
           if-no-files-found: error

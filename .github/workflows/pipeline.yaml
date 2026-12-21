@@ -1,7 +1,7 @@
 name: Pipeline
 
-# Every push tests and builds (build.yaml), and uploads the DLL, the PDB, the player package and
-# the update manifest as artifacts. A push to main also publishes the patch version
+# Every push tests and builds both editions (build.yaml), and uploads each edition's DLL, PDB,
+# player package and update manifest as artifacts. A push to main also publishes the patch version
 # CMakeLists.txt sets as a GitHub pre-release (tag v<version>), points the beta-channel release
 # at the newest release, and bumps the patch version for the next one. "Release minor"
 # (release-minor.yaml) publishes stable releases.
@@ -37,10 +37,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Both editions' files (DLLs, PDBs, zips and manifests) land in release/.
       - name: Download the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: FreelancerRandomizer*
+          pattern: Freelancer*
           path: release
           merge-multiple: true
 

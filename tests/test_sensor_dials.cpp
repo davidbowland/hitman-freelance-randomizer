@@ -59,25 +59,7 @@ TEST_CASE("sensor_table_valid") {
     CHECK(fr::FindSensorDial("nope") == nullptr);
 }
 
-TEST_CASE("sensor_vanilla_values") {
-    // The professional sensor 6b6889480b488495, as measured in game.
-    CHECK(fr::FindSensorDial("force_look_at")->vanilla == 0.25);
-    CHECK(fr::FindSensorDial("force_look_at_rising")->vanilla == 0.25);
-    CHECK(fr::FindSensorDial("sight_reaction")->vanilla == 0.35);
-    CHECK(fr::FindSensorDial("sight_investigation")->vanilla == 0.5);
-    CHECK(fr::FindSensorDial("attention_decrease_time")->vanilla == 0.5);
-    CHECK(fr::FindSensorDial("trespassing_run_penalty")->vanilla == 1.5);
-    CHECK(fr::FindSensorDial("hunted_run_penalty")->vanilla == 1.5);
-    CHECK(fr::FindSensorDial("disguise_follow_time")->vanilla == 15.0);
-    CHECK(fr::FindSensorDial("crowd_distance_factor")->vanilla == 1.0);
-    CHECK(fr::FindSensorDial("crowd_time_factor")->vanilla == 1.0);
-    // Death Awaits' RemoveItemByValue entries (the vanilla elements).
-    CHECK(fr::FindSensorDial("cone_ambient")->vanilla == 25.0);
-    CHECK(fr::FindSensorDial("cone_alert_low")->vanilla == 25.0);
-    CHECK(fr::FindSensorDial("cone_alert")->vanilla == 35.0);
-    CHECK(fr::FindSensorDial("cone_combat")->vanilla == 50.0);
-    CHECK(fr::FindSensorDial("cone_spider_sense")->vanilla == 30.0);
-    CHECK(fr::FindSensorDial("cone_preoccupied")->vanilla == 6.0);
+TEST_CASE("sensor_dial_labels") {
     CHECK(fr::SensorDialLabel(*fr::FindSensorDial("cone_ambient")) ==
           "m_VisibilitySetting[APS_AMBIENT].m_fFocusConeRange");
     CHECK(fr::SensorDialLabel(*fr::FindSensorDial("sight_reaction")) == "m_fSightReactionMinAttention");

@@ -22,7 +22,7 @@
 #include <vector>
 
 namespace recipes {
-#include "../src/mod/VariantRecipes.inc"
+#include "../src/randomizer/mod/VariantRecipes.inc"
 }
 
 namespace {
@@ -233,7 +233,7 @@ TEST_CASE("variant recipes: every fingerprint's contents are checked at game sta
     CHECK(s_Unrecorded == 0);
 #else
     MESSAGE(s_Unrecorded << " fingerprints have no recorded hash: their variants stay out of rotation until "
-                            "scripts/build-variant-pkg.sh regenerates src/mod/VariantRecipes.inc");
+                            "scripts/build-variant-pkg.sh regenerates src/randomizer/mod/VariantRecipes.inc");
 #endif
 }
 

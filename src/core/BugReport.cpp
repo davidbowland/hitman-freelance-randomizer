@@ -1,8 +1,9 @@
 #include "BugReport.h"
 
+#include "Edition.h"
+#include "FreelancerMaps.h"
 #include "Scene.h"
 #include "SettingsTable.h"
-#include "Variants.h"
 
 #include <algorithm>
 #include <iterator>
@@ -28,7 +29,8 @@ constexpr std::string_view kEnDash = "\xE2\x80\x93";
 constexpr std::string_view kFormBase =
     "https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml";
 
-constexpr std::string_view kBundlePrefix = "FreelancerRandomizer-bug-";
+// After the edition's modName: "FreelancerEssentials-bug-".
+constexpr std::string_view kBundleInfix = "-bug-";
 constexpr int kMaxBundleNames = 9999;
 
 constexpr std::string_view kOtherHelper = "Try again. No partial file was left behind.";
@@ -749,8 +751,9 @@ std::string CompleteLines(std::string p_Text) {
     return p_Text;
 }
 
-ReportLogNames ChooseLogNames(std::optional<int64_t> p_LogTime, std::optional<int64_t> p_NewTime) {
-    const std::string s_Base = "FreelancerRandomizer";
+ReportLogNames ChooseLogNames(std::string_view p_Base, std::optional<int64_t> p_LogTime,
+                              std::optional<int64_t> p_NewTime) {
+    const std::string s_Base(p_Base);
 
     if (p_NewTime && (!p_LogTime || *p_NewTime >= *p_LogTime))
         return {s_Base + ".new.log", s_Base + ".log"};
@@ -794,7 +797,7 @@ std::string_view Label(ReportRange p_Range) {
     return "";
 }
 
-std::string ContentsText(ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
+std::string ContentsText(Edition p_Edition, ReportRange p_Range, std::string_view p_Version, std::string_view p_Sdk,
                          std::string_view p_Where) {
     std::string_view s_From;
 
@@ -811,8 +814,8 @@ std::string ContentsText(ReportRange p_Range, std::string_view p_Version, std::s
         return std::string(p_Text.empty() ? std::string_view("unknown") : p_Text);
     };
 
-    return "A zip with the mod's log from " + std::string(s_From) +
-           " and a summary: your description, Freelancer Randomizer " + s_OrUnknown(p_Version) + ", ZHMModSDK " +
+    return "A zip with the mod's log from " + std::string(s_From) + " and a summary: your description, " +
+           std::string(EditionOf(p_Edition).displayName) + " " + s_OrUnknown(p_Version) + ", ZHMModSDK " +
            s_OrUnknown(p_Sdk) + ", the date and time, your settings, your other mods, and where you are (" +
            s_OrUnknown(p_Where) + ").";
 }
@@ -990,7 +993,7 @@ std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
     if (IsMainMenuScene(p_Scene))
         return "Main menu";
 
-    if (const VariantMap* s_Map = FindVariantMap(p_Scene)) {
+    if (const FreelancerMap* s_Map = FindFreelancerMap(p_Scene)) {
         // "Mumbai mild": the place, then the kind of scene.
         const std::string_view s_Name = s_Map->name;
         const size_t s_Space = s_Name.rfind(' ');
@@ -1010,7 +1013,8 @@ std::string UtcOffsetText(int p_Minutes) {
 
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span) {
-    std::string s_Out = "Freelancer Randomizer: " + p_Context.modVersion + "\n";
+    const std::string s_DisplayName(EditionOf(p_Context.edition).displayName);
+    std::string s_Out = s_DisplayName + ": " + p_Context.modVersion + "\n";
     s_Out += "ZHMModSDK: " + p_Context.sdkVersion + "\n";
     s_Out += "Platform: " + p_Context.platform + "\n";
     s_Out += "Map: " + (p_Context.map.empty() ? std::string("(unknown)") : p_Context.map) + "\n";
@@ -1021,13 +1025,13 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out += "Settings:\n";
     bool s_AnySetting = false;
 
-    for (const SettingInfo& s_Info : SettingsTable()) {
-        const auto s_Value = p_Context.settings.find(s_Info.key);
+    for (const SettingInfo* s_Info : SettingsTableFor(p_Context.edition)) {
+        const auto s_Value = p_Context.settings.find(s_Info->key);
 
         if (s_Value == p_Context.settings.end())
             continue;
 
-        s_Out += "  " + std::string(s_Info.key) + " = " + s_Value->second + "\n";
+        s_Out += "  " + std::string(s_Info->key) + " = " + s_Value->second + "\n";
         s_AnySetting = true;
     }
 
@@ -1040,13 +1044,13 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
 
     // The description as the player wrote it, as the form link has it; the context redacted.
     const std::string_view s_Description = Trim(p_Description);
-    std::string s_Head = "Freelancer Randomizer bug report\n\nWhat happened:\n";
+    std::string s_Head = s_DisplayName + " bug report\n\nWhat happened:\n";
     s_Head += s_Description.empty() ? std::string_view("(no description given)") : s_Description;
     s_Head += "\n\n";
     return s_Head + Redact(s_Out, "");
 }
 
-std::vector<std::string> EnabledMods(std::string_view p_ModsIniText) {
+std::vector<std::string> EnabledMods(std::string_view p_ModsIniText, std::string_view p_OwnMod) {
     std::vector<std::string> s_Mods;
 
     for (const std::string_view s_Raw : SplitLines(p_ModsIniText)) {
@@ -1057,7 +1061,7 @@ std::vector<std::string> EnabledMods(std::string_view p_ModsIniText) {
 
         const std::string_view s_Name = Trim(s_Line.substr(1, s_Line.size() - 2));
 
-        if (s_Name.empty() || EqualsNoCase(s_Name, "sdk") || EqualsNoCase(s_Name, "FreelancerRandomizer"))
+        if (s_Name.empty() || EqualsNoCase(s_Name, "sdk") || EqualsNoCase(s_Name, p_OwnMod))
             continue;
 
         s_Mods.emplace_back(s_Name);
@@ -1071,6 +1075,7 @@ std::vector<std::string> EnabledMods(std::string_view p_ModsIniText) {
 GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                                std::string_view p_Span) {
     GitHubFormFields s_Fields;
+    s_Fields.edition = std::string(EditionOf(p_Context.edition).displayName);
     s_Fields.whatHappened = std::string(Trim(p_Description));
     s_Fields.when = RangeLine(p_Range, p_Span) + "; report made " + DateClockText(p_Context.localTime) + " (" +
                     UtcOffsetText(p_Context.utcOffsetMinutes) + ")";
@@ -1081,41 +1086,45 @@ GitHubFormFields FormFieldsFor(const ReportContext& p_Context, std::string_view 
 }
 
 std::string GitHubFormUrl(const GitHubFormFields& p_Fields) {
+    // In the form's order.
     FormParam s_Params[] = {
         {"what-happened", p_Fields.whatHappened},
         {"when", p_Fields.when},
         {"where", p_Fields.where},
+        {"edition", p_Fields.edition},
         {"version", p_Fields.version},
         {"other-mods", p_Fields.otherMods},
     };
+    FormParam& s_WhatHappened = s_Params[0];
+    FormParam& s_OtherMods = s_Params[std::size(s_Params) - 1];
     std::string s_Url = FormUrl(s_Params);
 
     if (s_Url.size() <= kMaxFormUrlChars)
         return s_Url;
 
     // The description is always in report.txt.
-    s_Params[0].value = {};
+    s_WhatHappened.value = {};
     s_Url = FormUrl(s_Params);
 
     if (s_Url.size() <= kMaxFormUrlChars)
         return s_Url;
 
-    s_Params[4].value = {};
+    s_OtherMods.value = {};
     const std::string s_Rest = FormUrl(s_Params);
     const size_t s_Overhead = s_Rest.size() + std::string_view("&other-mods=").size();
 
     if (s_Overhead < kMaxFormUrlChars)
-        s_Params[4].value = FitEncoded(p_Fields.otherMods, kMaxFormUrlChars - s_Overhead);
+        s_OtherMods.value = FitEncoded(p_Fields.otherMods, kMaxFormUrlChars - s_Overhead);
 
     return FormUrl(s_Params);
 }
 
 // --- The zip ---
 
-std::optional<std::string> BundleFileName(LocalTime p_LocalTime,
+std::optional<std::string> BundleFileName(std::string_view p_Base, LocalTime p_LocalTime,
                                           const std::function<bool(const std::string&)>& p_Exists) {
     const DateTimeParts s_Parts = Parts(p_LocalTime);
-    const std::string s_Stem = std::string(kBundlePrefix) + Pad(s_Parts.year, 4) +
+    const std::string s_Stem = std::string(p_Base) + std::string(kBundleInfix) + Pad(s_Parts.year, 4) +
                                Pad(static_cast<int>(s_Parts.month), 2) + Pad(static_cast<int>(s_Parts.day), 2) + "-" +
                                Pad(s_Parts.hour, 2) + Pad(s_Parts.minute, 2) + Pad(s_Parts.second, 2);
 

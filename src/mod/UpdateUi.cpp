@@ -1,7 +1,8 @@
 // The updater's drawing: the notice card on the first safehouse visit, and the update box at the top of the mod's
 // window (UpdateGlue.cpp does the work).
-#include "FreelancerRandomizer.h"
+#include "FreelancerMod.h"
 
+#include "Edition.h"
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
 #include "OverlayCallout.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -26,9 +28,14 @@ std::string Megabytes(uint64_t p_Bytes) {
 } // namespace
 
 // The notice for the first safehouse visit of the session, picked once the updater has settled. A check still
-// running when the player leaves the safehouse waits for the next visit.
-void FreelancerRandomizer::CheckUpdateNotice() {
-    if (m_UpdateNoticePicked || !m_SafehousePlaying.load())
+// running when the player leaves the safehouse waits for the next visit. The edition's card (the Randomizer's
+// migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
+// Essentials draws none, so the two editions never show a card at once.
+void FreelancerMod::CheckUpdateNotice() {
+    if (m_UpdateNoticePicked || !m_SafehousePlaying.load() || m_SuppressUpdateCard.load())
+        return;
+
+    if (m_Edition && m_Edition->WantsNoticeCard())
         return;
 
     const UpdateShared s_Update = ReadUpdate();
@@ -58,32 +65,31 @@ void FreelancerRandomizer::CheckUpdateNotice() {
     Log("updates: safehouse notice: {} ({})", kNames[static_cast<size_t>(*s_Notice)], m_UpdateNoticeVersion);
 }
 
-void FreelancerRandomizer::DrawUpdateNotice() {
+void FreelancerMod::DrawUpdateNotice() {
     if (!m_UpdateNotice.Visible(ImGui::GetTime()))
         return;
 
     const ImU32 s_Amber = ImGui::ColorConvertFloat4ToU32(kNotableColor);
     const ImU32 s_Green = ImGui::ColorConvertFloat4ToU32(kGoodColor);
     const std::string& s_Version = m_UpdateNoticeVersion;
+    const std::string_view s_Name = fr::EditionOf(fr::BuiltEdition()).displayName;
 
     switch (m_UpdateNoticeKind) {
         case fr::UpdateNotice::Available:
-            DrawNoticeCard(s_Amber, ICON_MD_SYSTEM_UPDATE,
-                           fmt::format("Freelancer Randomizer {} is available", s_Version),
-                           "Press ~ and open Freelancer Randomizer to update.");
+            DrawNoticeCard(s_Amber, ICON_MD_SYSTEM_UPDATE, fmt::format("{} {} is available", s_Name, s_Version),
+                           fmt::format("Press ~ and open {} to update.", s_Name));
             break;
         case fr::UpdateNotice::Installed:
-            DrawNoticeCard(s_Green, ICON_MD_RESTART_ALT,
-                           fmt::format("Freelancer Randomizer {} has been installed", s_Version),
+            DrawNoticeCard(s_Green, ICON_MD_RESTART_ALT, fmt::format("{} {} has been installed", s_Name, s_Version),
                            "Restart the game to start using it.");
             break;
         case fr::UpdateNotice::Updated:
-            DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("Freelancer Randomizer updated to {}", s_Version),
-                           "Press ~ and open Freelancer Randomizer to see what's new.");
+            DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("{} updated to {}", s_Name, s_Version),
+                           fmt::format("Press ~ and open {} to see what's new.", s_Name));
             break;
         case fr::UpdateNotice::Attention:
-            DrawNoticeCard(s_Amber, ICON_MD_WARNING, "Freelancer Randomizer update needs your attention",
-                           "Press ~ and open Freelancer Randomizer.");
+            DrawNoticeCard(s_Amber, ICON_MD_WARNING, fmt::format("{} update needs your attention", s_Name),
+                           fmt::format("Press ~ and open {}.", s_Name));
             break;
         case fr::UpdateNotice::None: break;
     }
@@ -91,7 +97,7 @@ void FreelancerRandomizer::DrawUpdateNotice() {
 
 // The box at the top of the window, above the tabs, while there is an update to offer, under way, done or failed,
 // or this is the first session on a new version. Nothing otherwise.
-void FreelancerRandomizer::DrawUpdateSection() {
+void FreelancerMod::DrawUpdateSection() {
     const UpdateShared s_Update = ReadUpdate();
     const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated);
 
@@ -103,15 +109,16 @@ void FreelancerRandomizer::DrawUpdateSection() {
     const ImVec4 s_Disabled = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled];
     const bool s_Good = s_Section == fr::UpdateSection::Installed || s_Section == fr::UpdateSection::JustUpdated;
     const ImVec4& s_Color = s_Good ? kGoodColor : kNotableColor;
+    const std::string_view s_Name = fr::EditionOf(fr::BuiltEdition()).displayName;
 
     ImGui::PushID("fr-update");
     Callout(s_Color, [&](float p_Width) {
         switch (s_Section) {
             case fr::UpdateSection::Available:
                 CalloutHeading(s_Color, ICON_MD_SYSTEM_UPDATE, "Update available", p_Width);
-                WrappedText(fmt::format("Freelancer Randomizer {} is out. You have {}.", s_Newest,
-                                        fr::VersionText(m_CheckVersion)),
-                            p_Width);
+                WrappedText(
+                    fmt::format("{} {} is out. You have {}.", s_Name, s_Newest, fr::VersionText(m_CheckVersion)),
+                    p_Width);
 
                 if (ImGui::Button(fmt::format(ICON_MD_DOWNLOAD " Update to {}", s_Newest).c_str()) &&
                     m_UpdateDebounce.Accept(ImGui::GetTime())) {
@@ -134,7 +141,7 @@ void FreelancerRandomizer::DrawUpdateSection() {
                 const uint64_t s_Received = m_UpdateReceived.load();
                 const uint64_t s_Total = std::max<uint64_t>(m_UpdateTotal.load(), 1);
                 CalloutHeading(s_Color, ICON_MD_SYSTEM_UPDATE, "Updating", p_Width);
-                WrappedText(fmt::format("Downloading Freelancer Randomizer {}...", s_Newest), p_Width);
+                WrappedText(fmt::format("Downloading {} {}...", s_Name, s_Newest), p_Width);
                 ImGui::ProgressBar(static_cast<float>(std::min(s_Received, s_Total)) / static_cast<float>(s_Total),
                                    ImVec2(p_Width, 0.0f),
                                    fmt::format("{} of {}", Megabytes(s_Received), Megabytes(s_Total)).c_str());
@@ -143,15 +150,14 @@ void FreelancerRandomizer::DrawUpdateSection() {
 
             case fr::UpdateSection::Installed:
                 CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE, "Update installed", p_Width);
-                WrappedText(fmt::format("Freelancer Randomizer {} has been installed. Restart the game to start "
-                                        "using it.",
-                                        s_Newest),
-                            p_Width);
+                WrappedText(
+                    fmt::format("{} {} has been installed. Restart the game to start using it.", s_Name, s_Newest),
+                    p_Width);
                 break;
 
             case fr::UpdateSection::NeedsSdk:
                 CalloutHeading(s_Color, ICON_MD_WARNING, "Update ZHMModSDK first", p_Width);
-                WrappedText(fmt::format("Freelancer Randomizer {} needs ZHMModSDK {} or newer. You have {}.", s_Newest,
+                WrappedText(fmt::format("{} {} needs ZHMModSDK {} or newer. You have {}.", s_Name, s_Newest,
                                         s_Update.release ? fr::VersionText(s_Update.release->minSdk) : "a newer one",
                                         m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "an unknown version"),
                             p_Width);

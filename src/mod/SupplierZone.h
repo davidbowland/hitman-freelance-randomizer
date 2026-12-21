@@ -3,7 +3,7 @@
 // supplier_small_zone: each supplier helper's busy box (its privateVolume,
 // a ZBoxVolumeEntity) fitted to fr::kSupplierZoneTarget (pure part in
 // core/SupplierZoneMath.h) at eLoading_SceneStarted of every Freelancer mission.
-// - The supplier walk (SupplierWalk.h) collects the package helpers (TBLU
+// - The supplier walk (SupplierSites.h) collects the package helpers (TBLU
 //   fr::kSupplierPackageTblu) and every box, and calls Apply right after it.
 // - Each write is read back, and rolled back when it doesn't.
 // - The originals are kept per box for the session (cleared at the main
@@ -13,7 +13,8 @@
 //   mod's while 47 is near a supplier, and at each visit, leaving out the
 //   supplier's own (m_rActorProvider and the helper's exclusionList).
 // Lines start with "supplier zone". Game thread, except NeedsWalk (any
-// thread). Every engine read and write is guarded; the entry points catch
+// thread) and RestoreAll at the mod's unload (any thread, after the detours
+// are removed). Every engine read and write is guarded; the entry points catch
 // whatever their body throws.
 
 #include "../core/SupplierZoneMath.h"
@@ -26,9 +27,9 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 class SupplierZone {
@@ -51,11 +52,21 @@ public:
     // A SupplierVisited event: diagnostics for the helper nearest 47.
     void OnSupplierVisited() noexcept;
 
-    // The per-scene state; the session memory stays.
+    // The per-scene state, and which remembered boxes are in the loaded scene (each Apply finds them again); the
+    // session memory stays.
     void OnSceneClear() noexcept;
 
     // The main menu: the session memory too.
     void ForgetSession() noexcept;
+
+    // Freelancer Essentials pausing, or the mod unloading: each remembered box the last Apply found (in the scene
+    // still loaded) that still reads as the mod wrote it gets its original back (as supplier_small_zone off does at
+    // the next walk), then the whole memory is forgotten. Only those boxes are read: the others' pointers may be
+    // stale (their bricks unloaded), and reading one could write into reused memory. A box that reads otherwise
+    // (written by something else, or a stale cached transform: nothing is refreshed here) is left alone.
+    // p_GameThread: the caller is on the game thread (Essentials pausing), so each write is read back; false (the
+    // mod's unload, any thread): nothing is refreshed through the engine, and a write that reports success counts.
+    void RestoreAll(const char* p_Why, bool p_GameThread) noexcept;
 
 private:
     // One box the diagnostics test: as the game had it, and as it is now.
@@ -102,6 +113,9 @@ private:
 
     // Game thread, session.
     std::map<ZEntityType**, fr::SupplierZoneMemory> m_Memory;
+    // The boxes the last Apply read since the last scene clear: entities of the loaded scene. Only these are safe
+    // to read outside Apply (RestoreAll).
+    std::set<ZEntityType**> m_Loaded;
     std::optional<Smallest> m_SmallestSession;
 
     // Game thread, per scene.

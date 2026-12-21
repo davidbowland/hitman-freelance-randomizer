@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads a Glacier 2 NAVP (NavPower navmesh) and answers the full variants' placement questions offline: is a point
 on the navmesh, how far is it from the mesh's edge (walls, drops, obstacles), which island is it on, and where is the
-nearest good floor point to a nominal spot. build_bricks.py uses it for a spec with NAVMESH (the full Icon).
+nearest good floor point to a nominal spot. build_bricks.py uses it for a spec with NAVMESH.
 
 Layout (third_party/devpkg/include/NavPower.h, Binary namespace):
   Header 24 B | SectionHeader 12 B | NavSetHeader 12 B | NavGraphHeader 324 B | areas (m_areaBytes) | kd tree ...

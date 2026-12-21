@@ -3,8 +3,8 @@
 
 #include "ActorReads.h"
 
-#include "../core/GuardWeapons.h" // fr::ActorTypeName, fr::kActorTypeGuard
-#include "Collections.h"          // fr::ArrayElements
+#include "ActorTypes.h"  // fr::ActorTypeName, fr::kActorTypeGuard
+#include "Collections.h" // fr::ArrayElements
 #include "EngineText.h"
 #include "EntityReads.h" // ReadItemRepositoryId
 

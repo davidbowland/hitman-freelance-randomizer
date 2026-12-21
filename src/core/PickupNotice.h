@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure part of the pickup notice (pickup_notice; glue in mod/RandomLoadout.cpp, which judges each ItemPickedUp of
+// Pure part of the pickup notice (pickup_notice; glue in mod/ItemOwnership.cpp, which judges each ItemPickedUp of
 // a Freelancer mission, and mod/PickupNoticeShow.cpp, which shows the text).
 //
 // When 47 picks up an item that could go on the gear wall or into the Freelancer tools but the player does not own
@@ -14,11 +14,11 @@
 // - Owned: the CPD's lists as crate_items reads them (CrateOwnedItems: PersistentItems, TransientItems,
 //   InventoryItems, AwardedItems), by id or by pro.repo name (CrateItemListed), or through the item's level/wall
 //   twin (PickupTwinOf): a level copy and the wall's copy of one item have two ids.
-// - Excluded: what the mod itself hands 47 (the random loadout's packed and planned items, wall loans, the grants'
-//   items), whose deliveries raise ItemPickedUp too.
+// - Excluded: what the mod itself hands 47 (the random loadout's packed and planned items, wall loans, the free items
+//   and the lockpick grant's items), whose deliveries raise ItemPickedUp too.
 
-#include "CrateItems.h"
 #include "Guid.h"
+#include "ItemKinds.h"
 
 #include <cstdint>
 #include <optional>
@@ -48,7 +48,7 @@ bool PickupItemKeepable(const PickupItemFacts& item);
 bool PickupItemIsKey(std::string_view icon, std::string_view itemType, bool merces);
 
 // The other id of an item the game files hold as a level copy and a wall ("_persistent") copy: the option
-// templates named <item> and <item>_persistent in src/core/CrateItemBoxes.inc (the ICA Titanium Crowbar, the
+// templates named <item> and <item>_persistent in src/randomizer/core/CrateItemBoxes.inc (the ICA Titanium Crowbar, the
 // Kalmer 2, the Outstanding Service coin, the Lockpick S3). Empty: no twin known.
 std::optional<Guid> PickupTwinOf(const Guid& item);
 

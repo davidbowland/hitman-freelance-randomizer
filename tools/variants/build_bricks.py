@@ -17,11 +17,13 @@ the Bad Boy is on the Icon: the vanilla mission_marrakesh_maitai appended to the
 full Gluttony, swaps no scene: it is a fix brick (FIX_PATH: fr_gluttony, deletes only) appended after the vanilla
 scenario_azalea on the contract's own Chongqing scene, in partition 6's package (build_fix); its checks and clash audit
 (gluttony_audit.py) read the bricks' binaries from the --bin folders (tools/rpkg/entity.py), never JSON.
+mutiny_spec.py is the full Mutiny (on Ambrose Island's scene_grog, in partition 28's package), and spotfix_spec.py the
+spot fixes of appended variants: a fix brick each, as the full Gluttony's (spot_fix.py).
 
     python3 -I tools/variants/build_bricks.py --cache <rpkg metadata> --json <ResourceLib JSON folder>... --out <dir>
         [--variant landslide|author ...]
 
---json folders hold ZHMTools ResourceTool `convert` output, named <HASH>.<TYPE>.json (any prefix, such as rpkg2.py's
+--json folders hold ZHMTools ResourceTool `convert` output, named <HASH>.<TYPE>.json (any prefix, such as rpkg.py's
 <package>_<HASH>.<TYPE>.json, is fine). Needed (TEMP and TBLU each): mission_mild_bingo, override_bingo, each variant's
 base brick and reach sources (mission_mamba; scenario_ebola), and, for the starting-location check, every brick of a
 swapped scene that holds hero spawns (agencymarkup_location) plus the bricks whose blockers count (blockedoff_mansion,
@@ -439,7 +441,7 @@ def deleted_by(bricks, subtree_of=None):
     """{(brick hash, entity id)} that the given read-only bricks delete (overrideDeletes). subtree_of: {brick hash:
     read-only Brick}: a delete into one of those bricks takes, with it, every entity logically under it in that brick
     (the game deletes an entity's logical subtree, but not other bricks' entities filed under it: the comment over
-    kMeyerExits in src/core/VariantExits.cpp)."""
+    kMeyerExits in src/randomizer/core/VariantExits.cpp)."""
     out = set()
     for b in bricks:
         for r in b.tblu["overrideDeletes"]:
@@ -2821,8 +2823,8 @@ def check_layer(spec, layer, built, names, audit):
         hits = [(k, v) for k, v in npcs.items() if v and last in v.lower()]
         if hits:
             audit.append("layer: never-target %s (%s) is %s: put the entity id in %s's NEVER_TARGETS and "
-                         "src/core/FullVariant.cpp" % (name, repo, ", ".join("%016x \"%s\"" % h for h in hits),
-                                                         spec.NAME))
+                         "src/randomizer/core/FullVariant.cpp"
+                         % (name, repo, ", ".join("%016x \"%s\"" % h for h in hits), spec.NAME))
         else:
             print("build_bricks: %s: WARNING: the never-target %s (%s) is not found by name among %s's %d NPCs" %
                   (spec.NAME, name, repo, layer.name, len(npcs)), file=sys.stderr)
@@ -3194,7 +3196,7 @@ def _find_raw(v, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cache", required=True, help="folder of rpkg metadata (rpkg2.py cache)")
+    ap.add_argument("--cache", required=True, help="folder of rpkg metadata (rpkg.py meta)")
     ap.add_argument("--json", required=True, action="append", help="folder of ResourceLib JSON (repeatable)")
     ap.add_argument("--names", required=True, help="hash list (hash.TYPE,path lines) for the types' names")
     ap.add_argument("--patch-level", type=int, default=4)

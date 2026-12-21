@@ -1,22 +1,21 @@
 #pragma once
 
 // Pure part of the item grants (grant_makeshift_explosive, grant_lethal_poison,
-// grant_coin, grant_fish; each on by default; glue in mod/RandomLoadout.cpp,
-// beside the lockpick grant, whose delivery and save guard they share).
+// grant_coin, grant_fish; each on by default; glue in src/mod/FreeItems.cpp,
+// beside the lockpick grant, whose delivery and save guard they share), and
+// the create type and timing both grants use.
 //
 // The four items free for the taking in the safehouse (a Makeshift Explosive
 // from the garage explosive bench, a Lethal Poison Vial from the distilled
 // mushroom, the bird's nest Coin, a Fish from the fishing spot): picked up in
 // snug/scene_vanilla, they come again at the next mission's start as packed
 // items, so the grants spare the player fetching them before every mission.
-// With a grant on, 47 gets the item at the start of
-// each Freelancer mission when he carries none of its kind, created in his
-// inventory with the random loadout's CreateItem (no gear slot is used). None
-// of the four has a rarity (pro.repo rarity 0, as the stock supplier lines log
-// them), and the game drops every item or weapon without
-// one before the safehouse, so the player never keeps a given item (the slow
-// lockpick's exit guard, which keeps it out of the mission's saved
-// InventoryItems, is not needed for them and does not run for them).
+// With a grant on, 47 gets the item at the start of each Freelancer mission
+// when he carries none of its kind, created in his inventory with CreateItem,
+// as the random loadout gives its items (no gear slot is used). None of the
+// four has a rarity (pro.repo rarity 0, as the stock supplier lines log them),
+// and the game drops every item or weapon without one before the safehouse, so
+// the player never keeps a given item (no exit removal is needed for them).
 //
 // The given items (ids from their ItemPickedUp events; pro.repo names):
 //   Makeshift Explosive 8f1bae41 ("Makeshift Remote Explosive" in pro.repo),
@@ -30,7 +29,7 @@
 //     (FishingScript.h).
 //
 // What counts as carrying the kind: his own (not given) items, by the item
-// ledger (LockpickFree.h), whose id is a known one of the kind
+// ledger (HeroItemLedger.h), whose id is a known one of the kind
 // (IsGrantKindId) or a pro.repo item whose names and traits say so
 // (IsGrantKindItem): any coin; any lethal consumable poison (vials, pills,
 // the lethal frogs and flowers; never a syringe); any makeshift explosive
@@ -43,6 +42,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace fr {
@@ -93,9 +94,10 @@ GrantVerdict DecideGrant(bool on, size_t ownOfKind);
 
 // When a waiting grant (lockpick_grant and the item grants) gives, counted in
 // game time from eLoading_ScenePlaying: never before kGrantDelaySeconds; then
-// once the packed items are in (listDone: "Inventory items" OnDone, or the
-// caller's list wait ran out) and the random loadout is no longer before its
-// CreateItems (loadoutPending: its WaitList, Delay or Deliver phase). Its
+// once the packed items are in (listDone: "Inventory items" OnDone, or
+// kGrantListWaitSeconds ran out) and the edition's random loadout is no longer
+// before its CreateItems (loadoutPending: its WaitList, Delay or Deliver phase;
+// always false in Freelancer Essentials, which has none). Its
 // CreateItems count in the item ledger at once, so a lockpick or grant kind
 // it brings is seen without waiting out its 15 s confirm window (gating on
 // that window could keep the grant from coming at all: a short mission ends,
@@ -114,5 +116,33 @@ struct GrantStartInput {
 
 GrantStartVerdict DecideGrantStart(const GrantStartInput& input);
 const char* GrantStartVerdictName(GrantStartVerdict verdict);
+
+// The grants' other waits, in game time: for "Inventory items" OnDone after eLoading_ScenePlaying, for 47 and his
+// inventory, for the given items' ItemPickedUp; how often the confirmation looks; the item ledger lines per scene.
+inline constexpr double kGrantListWaitSeconds = 20.0;
+inline constexpr double kGrantHeroWaitSeconds = 10.0;
+inline constexpr double kGrantConfirmSeconds = 15.0;
+inline constexpr double kGrantScanEverySeconds = 0.5;
+inline constexpr uint32_t kGrantMaxLedgerLines = 200;
+
+// --- the create type ---------------------------------------------------------------
+//
+// Items are given straight to 47 with the engine's
+// ZCharacterSubcontrollerInventory::CreateItem (what the SDK's Assets mod
+// does for "Add to inventory").
+
+// ZCharacterSubcontrollerInventory::ECreateItemType values: 0 support, 1
+// debug, 2 contract, 3 carried, 4 container.
+inline constexpr int32_t kCreateItemTypeContract = 2;
+const char* CreateItemTypeName(int32_t type); // "support", ..., "unknown"
+
+struct LoadoutItemTypeChoice {
+    int32_t type = kCreateItemTypeContract;
+    std::string why;
+};
+
+// The create type for the given items: the type seen for a packed item
+// (packedType), else contract.
+LoadoutItemTypeChoice ChooseLoadoutItemType(std::optional<int32_t> packedType);
 
 } // namespace fr

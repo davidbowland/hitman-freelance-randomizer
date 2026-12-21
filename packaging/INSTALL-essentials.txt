@@ -1,0 +1,38 @@
+Freelancer Essentials @VERSION@ - how to install
+
+Freelancer Essentials is a mod for HITMAN World of Assassination's Freelancer
+mode. It needs ZHMModSDK, the mod loader, installed first.
+
+If you also use Freelancer Randomizer, you don't need this mod. Freelancer
+Randomizer has every Freelancer Essentials feature. While Freelancer
+Randomizer is on, Freelancer Essentials pauses.
+
+1. Install ZHMModSDK, if you haven't already. Follow the instructions at
+   https://github.com/OrfeasZ/ZHMModSDK
+
+2. Close the game.
+
+3. Open the game's folder. In Steam, right-click HITMAN World of Assassination,
+   choose Manage, then Browse local files.
+   On a Steam Deck, do this in Desktop Mode.
+
+4. Copy the "Retail" folder from this zip into the game's folder. If you're asked
+   whether to replace files, choose Replace. This puts FreelancerEssentials.dll in
+   Retail\mods.
+
+5. Start the game. Press ~ (the key under Esc) to open the SDK menu, find
+   FreelancerEssentials in the mod list and turn it on, then restart the game.
+   The mod can't change missions until that restart.
+
+6. In the game, press ~ and click Freelancer Essentials to see its settings.
+   On a Steam Deck, press Steam+X for the keyboard to type ~, or bind ~ to a
+   back button.
+
+If you report a bug, check the mod's logs before you share them. They hold
+your items and file paths on your PC.
+
+To update: Freelancer Essentials checks GitHub for new versions when the game
+starts and tells you on your first safehouse visit. Press ~, click Freelancer
+Essentials, and click "Update to <version>" at the top of its window, then
+restart the game. To update by hand instead, repeat steps 2 to 4. To stop the
+mod from checking, turn off "Check for updates" in the Settings tab (General).

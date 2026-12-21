@@ -1,6 +1,6 @@
 #include "PickupNotice.h"
 
-#include "WeaponRarity.h"
+#include "ItemKinds.h" // IsFirearmIcon, LevelItemCategory
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@ struct TwinPair {
     const char* wall;
 };
 
-// src/core/CrateItemBoxes.inc: <item> and <item>_persistent.
+// src/randomizer/core/CrateItemBoxes.inc: <item> and <item>_persistent.
 constexpr std::array<TwinPair, 4> kTwins = {{
     {"736132de-78f3-4366-b927-ed9a401dbe26", "4404fc8d-ffc0-472d-a63a-6480be973e74"}, // icatitaniumcrowbar
     {"808ebdcb-aafe-496a-9541-5903bf03c12e", "948811dd-5cf7-4f4b-9491-f1f94a000529"}, // kalmer2tranquilizer

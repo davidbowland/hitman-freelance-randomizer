@@ -121,6 +121,13 @@ void FishingSpot::OnSceneClear() noexcept {
     Reset();
 }
 
+void FishingSpot::RestoreNow(const char* p_Why) noexcept {
+    Contained(kTag, "restore", [&] {
+        std::lock_guard s_Lock(m_Mutex);
+        Restore(p_Why);
+    });
+}
+
 void FishingSpot::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) {
     if (!p_Context)
         return;

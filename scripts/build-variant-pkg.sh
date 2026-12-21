@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds src/mod/VariantRecipes.inc, the full map variants' package recipes, from game files
+# Builds src/randomizer/mod/VariantRecipes.inc, the full map variants' package recipes, from game files
 # extracted on the Deck. The .inc is committed: it holds no IOI data, only instructions to rebuild each
 # package resource from the player's own game files plus literal bytes, with no run of 32 or more bytes
 # of any candidate source of the same package (gen_package_inc.py checks). Everything else it writes
@@ -97,7 +97,7 @@
 # Steps: ResourceTool convert of every raw resource without JSON yet (cached in <work>/json); the tool
 # self-tests; build_bricks.py (the edits of tools/variants/*_spec.py) into <work>/built; ResourceTool
 # generate; convert the generated binaries back and require JSON identical to what build_bricks.py wrote;
-# gen_package_inc.py --recipes src/mod/VariantRecipes.inc (it prints each resource's copied and literal
+# gen_package_inc.py --recipes src/randomizer/mod/VariantRecipes.inc (it prints each resource's copied and literal
 # bytes). Stops at the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -193,7 +193,7 @@ echo "== gen_package_inc.py"
 SOURCES=()
 for r in "${RAWS[@]}" ${BIN_DIRS[@]+"${BIN_DIRS[@]}"}; do SOURCES+=(--raw "$r"); done
 python3 -I tools/variants/gen_package_inc.py --cache "$CACHE" "${SOURCES[@]}" --built "$WORK/built" \
-    --names "$NAMES" --recipes src/mod/VariantRecipes.inc | grep -v "^not in any package"
+    --names "$NAMES" --recipes src/randomizer/mod/VariantRecipes.inc | grep -v "^not in any package"
 python3 -I - "$WORK" <<'EOF'
 import json, os, sys
 with open(os.path.join(sys.argv[1], "built", "package_bricks.json")) as f:

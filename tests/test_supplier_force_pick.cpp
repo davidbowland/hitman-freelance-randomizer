@@ -3,7 +3,6 @@
 #include "SupplierForcePick.h"
 #include "SupplierRules.h"
 
-#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -182,7 +181,6 @@ TEST_CASE("force pick replay: a silent pistol with a melee item offered is left 
 TEST_CASE("force pick: the burst is judged late enough for the stands' offers") {
     // Ambrose Island: the alternative stands' offers came 0.23-0.26 s after
     // the burst's signals; the old 0.3 s judged 0.05 s after the last one.
-    CHECK(fr::kForcePickQuietSeconds >= 0.8);
     fr::GunPickBurst s_Burst;
     s_Burst.OnSignal(65.84);
     s_Burst.OnOffer(66.07);

@@ -16,6 +16,7 @@
 #include <Glacier/ZGeomEntity.h>
 #include <Glacier/ZHitman5.h>
 #include <Glacier/ZItem.h>
+#include <Glacier/ZObject.h>
 #include <Glacier/ZString.h>
 #include <Glacier/SExternalReferences.h>
 #include <Glacier/ZSpatialEntity.h>
@@ -1033,6 +1034,93 @@ __declspec(noinline) DWORD SafeItem(ZEntityType** p_Entity, ItemOut* p_Out) {
 
     __try {
         ItemOf(p_Entity, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+namespace {
+
+__declspec(noinline) void EntityPayloadOf(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
+    p_Out->type = p_Data->GetTypeID();
+    p_Out->typeName[0] = '\0';
+    p_Out->size = 0;
+    p_Out->entity = nullptr;
+
+    if (!p_Out->type)
+        return;
+
+    const IType* s_Info = p_Out->type->GetTypeInfo();
+
+    if (!s_Info)
+        return;
+
+    p_Out->size = s_Info->m_nTypeSize;
+
+    if (s_Info->pszTypeName) {
+        const std::string_view s_Name = s_Info->pszTypeName;
+        const size_t s_Count = std::min(s_Name.size(), sizeof(p_Out->typeName) - 1);
+        std::memcpy(p_Out->typeName, s_Name.data(), s_Count);
+        p_Out->typeName[s_Count] = '\0';
+    }
+
+    const std::string_view s_Name = p_Out->typeName;
+    const void* s_Bytes = p_Data->GetData();
+
+    if (s_Bytes && p_Out->size >= 8 && (s_Name == "ZEntityRef" || s_Name.starts_with("TEntityRef<")))
+        std::memcpy(&p_Out->entity, s_Bytes, sizeof(p_Out->entity));
+}
+
+} // namespace
+
+__declspec(noinline) DWORD SafeEntityPayload(const ZObjectRef* p_Data, EntityPayloadOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        EntityPayloadOf(p_Data, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
+namespace {
+
+// Copies at most N - 1 characters of printable ASCII and terminates p_Out;
+// any other character empties it.
+template <size_t N>
+void CopyPrintable(const char* p_Text, size_t p_Size, char (&p_Out)[N]) {
+    size_t i = 0;
+
+    for (; p_Text && i < p_Size && p_Text[i] && i + 1 < N; ++i) {
+        if (p_Text[i] < 0x20 || p_Text[i] > 0x7E) {
+            p_Out[0] = '\0';
+            return;
+        }
+
+        p_Out[i] = p_Text[i];
+    }
+
+    p_Out[i] = '\0';
+}
+
+__declspec(noinline) void TypeNameOf(const STypeID* p_TypeId, TypeNameOut* p_Out) {
+    p_Out->name[0] = '\0';
+    const IType* s_TypeInfo = p_TypeId->GetTypeInfo();
+    const char* s_Name = s_TypeInfo ? s_TypeInfo->pszTypeName : nullptr;
+    CopyPrintable(s_Name, sizeof(p_Out->name), p_Out->name);
+}
+
+} // namespace
+
+__declspec(noinline) DWORD SafeTypeName(const STypeID* p_TypeId, TypeNameOut* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        TypeNameOf(p_TypeId, p_Out);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }

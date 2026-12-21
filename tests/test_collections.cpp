@@ -2,10 +2,6 @@
 
 #include "Collections.h"
 
-#include <optional>
-#include <string>
-#include <string_view>
-
 TEST_CASE("collections: entity ref types have their sizes, other types none") {
     CHECK(fr::EntityRefSize("ZEntityRef") == 8u);
     CHECK(fr::EntityRefSize("TEntityRef<ZDifficultyParameterEntity>") == 16u);

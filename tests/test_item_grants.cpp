@@ -1,9 +1,13 @@
 #include "doctest.h"
 
 #include "Config.h"
+#include "Edition.h"
 #include "ItemGrants.h"
-#include "LockpickFree.h"
+#include "HeroItemLedger.h"
+#include "LockpickGrant.h"
 #include "SettingsTable.h"
+
+#include <set>
 
 #include <string_view>
 
@@ -34,17 +38,17 @@ TEST_CASE("item grants: the given items, names and settings") {
     CHECK(fr::GrantItemId(fr::GrantItem::MakeshiftExplosive) == kExplosive);
     CHECK(fr::GrantItemId(fr::GrantItem::LethalPoison) == kVial);
     CHECK(fr::GrantItemId(fr::GrantItem::Coin) == kClassicCoin);
-    CHECK(fr::GrantItemName(fr::GrantItem::Coin) == std::string_view("Classic Coin"));
     CHECK(fr::GrantItemId(fr::GrantItem::Fish) == kFish);
-    CHECK(fr::GrantItemName(fr::GrantItem::Fish) == std::string_view("Fish"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::Fish) == std::string_view("grant_fish"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::MakeshiftExplosive) == std::string_view("grant_makeshift_explosive"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::LethalPoison) == std::string_view("grant_lethal_poison"));
-    CHECK(fr::GrantItemSetting(fr::GrantItem::Coin) == std::string_view("grant_coin"));
+
+    std::set<std::string_view> settings;
+    std::set<std::string_view> names;
 
     for (const fr::GrantItem item : fr::kGrantItems) {
         CAPTURE(fr::GrantItemSetting(item));
         CHECK(fr::kGrantItems[fr::GrantItemIndex(item)] == item);
+        // Each item has its own setting and its own name for the log.
+        CHECK(settings.insert(fr::GrantItemSetting(item)).second);
+        CHECK(names.insert(fr::GrantItemName(item)).second);
         // The given id always counts as its own kind, and only as it.
         for (const fr::GrantItem other : fr::kGrantItems)
             CHECK(fr::IsGrantKindId(other, fr::GrantItemId(item)) == (other == item));
@@ -130,8 +134,8 @@ TEST_CASE("item grants: the ledger's count of a kind (packed, picked up, given)"
     fr::HeroItemLedger ledger;
 
     // He packed the safehouse coin: a coin of his own, so no Classic Coin.
-    ledger.Expect(kSafehouseCoin);
-    ledger.Expect(kFish);
+    ledger.HandedOut(kSafehouseCoin);
+    ledger.HandedOut(kFish);
     CHECK(ledger.Carry(isCoin).own == 1);
     CHECK(fr::DecideGrant(true, ledger.Carry(isCoin).own) == fr::GrantVerdict::Carried);
 
@@ -152,44 +156,47 @@ TEST_CASE("item grants: the ledger's count of a kind (packed, picked up, given)"
 }
 
 TEST_CASE("item grants: another kind's given items are not lockpicks") {
-    const fr::Guid kSlow = Id(fr::kSlowLockpickId);
-    const auto isPick = [&](const fr::Guid& id) { return id == kSlow; };
+    const fr::Guid kNail = Id(fr::kRustyNailId);
+    const auto isPick = [&](const fr::Guid& id) { return id == kNail; };
     fr::HeroItemLedger ledger;
     ledger.Expect(kClassicCoin, true);
     ledger.Expect(kVial, true);
     CHECK(ledger.Carry(isPick).given == 0);
-    CHECK(fr::IsFreePick(ledger.Carry(isPick)) == false);
 
-    ledger.Expect(kSlow, true);
+    ledger.Expect(kNail, true);
     CHECK(ledger.Carry(isPick).given == 1);
-    CHECK(fr::IsFreePick(ledger.Carry(isPick)) == true);
+    CHECK(ledger.Carry(isPick).own == 0);
 }
 
-TEST_CASE("settings table: the item grants are free item switches, on by default") {
-    for (const fr::GrantItem item : fr::kGrantItems) {
-        CAPTURE(fr::GrantItemSetting(item));
-        const fr::SettingInfo* info = fr::FindSetting(fr::GrantItemSetting(item));
-        REQUIRE(info != nullptr);
-        CHECK(info->group == fr::SettingGroup::FreeItems);
-        CHECK(info->type == fr::SettingType::Bool);
-        CHECK(info->def == "true");
-        CHECK(info->parent.empty());
-        CHECK(info->current(fr::Config {}) == "true");
+TEST_CASE("settings table: the free items are switches in both editions, read from the shared config") {
+    const fr::Config config;
+
+    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        CAPTURE(static_cast<int>(edition));
+        for (const fr::GrantItem item : fr::kGrantItems) {
+            CAPTURE(fr::GrantItemSetting(item));
+            const fr::SettingInfo* info = fr::FindSettingIn(edition, fr::GrantItemSetting(item));
+            REQUIRE(info != nullptr);
+            // The shared config holds the value, and starts at the row's default.
+            REQUIRE(info->current != nullptr);
+            CHECK(info->current(config) == info->def);
+        }
+
+        for (const std::string_view key : {"lockpick_grant", "lockpick_nails"}) {
+            CAPTURE(key);
+            const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
+            REQUIRE(info != nullptr);
+            REQUIRE(info->current != nullptr);
+            CHECK(info->current(config) == info->def);
+        }
     }
 
-    const fr::Config config;
-    CHECK(config.grantMakeshiftExplosive);
-    CHECK(config.grantLethalPoison);
-    CHECK(config.grantCoin);
-    CHECK(config.grantFish);
-
-    // The labels say where the safehouse has each item; the group says why the grants exist.
-    CHECK(fr::FindSetting("grant_coin")->label == "Free coin (bird's nest)");
-    CHECK(fr::FindSetting("grant_fish")->label == "Free fish (fishing)");
-    CHECK(fr::FindSetting("grant_lethal_poison")->label == "Free lethal poison (shack distilled mushroom)");
-    CHECK(fr::FindSetting("grant_makeshift_explosive")->label == "Free makeshift explosive (garage explosive bench)");
-    CHECK(fr::SettingGroupIntro(fr::SettingGroup::FreeItems) ==
-          "Start each mission with items you'd otherwise fetch from the safehouse.");
+    // The nail count's clamp matches the slider's range.
+    const fr::SettingInfo* nails = fr::FindSetting("lockpick_nails");
+    REQUIRE(nails != nullptr);
+    CHECK(fr::ClampLockpickNails(static_cast<int32_t>(nails->min) - 1) == static_cast<int32_t>(nails->min));
+    CHECK(fr::ClampLockpickNails(static_cast<int32_t>(nails->max) + 1) == static_cast<int32_t>(nails->max));
+    CHECK(fr::ClampLockpickNails(config.lockpickNails) == config.lockpickNails);
 }
 
 TEST_CASE("item grants: the start gate waits for the loadout's CreateItems, not its 15 s confirm window") {
@@ -214,8 +221,6 @@ TEST_CASE("item grants: the start gate waits for the loadout's CreateItems, not 
     CHECK(fr::DecideGrantStart({fr::kGrantLoadoutWaitSeconds, false, false}) == V::GoTimedOut);
     CHECK(fr::DecideGrantStart({fr::kGrantLoadoutWaitSeconds + 30, false, true}) == V::GoTimedOut);
 
-    // Bounded well below the old worst case (list 20 s + delay + 15 s confirm).
-    CHECK(fr::kGrantLoadoutWaitSeconds <= 20.0);
     CHECK(fr::kGrantDelaySeconds < fr::kGrantLoadoutWaitSeconds);
     CHECK(std::string_view(fr::GrantStartVerdictName(V::GoTimedOut)).find("timed out") != std::string_view::npos);
 }

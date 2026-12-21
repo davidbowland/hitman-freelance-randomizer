@@ -3,9 +3,9 @@
 
 Checks that each census is tagged with the map variant its scene load applied, that a variant's census builds only
 that variant's rows and a normal-map census only the normal rows, that a full variant's census stays on its own
-scene's rows (The Mutiny's scene_grog among them, read from src/core/FullVariant.cpp), that an NPC taken down during
-a recording (an "npc down:" line of the same scene load) is a good walker unless an exclusion leaves it out, and that
-rows added by hand survive a rebuild.
+scene's rows (The Mutiny's scene_grog among them, read from src/randomizer/core/FullVariant.cpp), that an NPC taken down
+during a recording (an "npc down:" line of the same scene load) is a good walker unless an exclusion leaves it out, and
+that rows added by hand survive a rebuild.
 """
 import importlib.util
 import io
@@ -599,7 +599,7 @@ class GenMoverTableTest(unittest.TestCase):
 
     def test_full_mutiny_gets_its_own_scene_rows_without_its_never_targets(self):
         # The Mutiny swaps in scene_grog (counted as mild Ambrose Island): its census builds scene_grog's own
-        # untagged rows, never mild Ambrose's; Zui (a never-target, src/core/FullVariant.cpp) is left out.
+        # untagged rows, never mild Ambrose's; Zui (a never-target, src/randomizer/core/FullVariant.cpp) is left out.
         swap = [stamped(f"mutiny: full version: scene now {GROG}; bricks "
                         "[assembly:/_pro/scenes/missions/rocky/fr_mission_mild_mutiny.brick] (the contract's "
                         "were [])")]
@@ -616,7 +616,8 @@ class GenMoverTableTest(unittest.TestCase):
         self.assertIn("never a target under the full Mutiny", err)
 
     def test_todays_census_line_reads(self):
-        # The recorder today writes "traveled" and "behavior" (src/mod/RolesProbe.cpp); older logs "travelled".
+        # The recorder today writes "traveled" and "behavior" (src/randomizer/mod/RolesProbe.cpp); older logs
+        # "travelled".
         line = stamped('roles census: "Walker" 35503eb8cb258912 [eAT_Civilian] outfit '
                        "6e84215c-28b7-44b2-9d15-83e9be490965 brick 0077E0D59EFFE1AD mover: 37 samples from 0 s (0 "
                        "skipped as dirty), traveled 120.0 m, max displacement 30.0 m, diagonal 30.0 m, 20 cells, late "

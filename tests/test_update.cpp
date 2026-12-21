@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "Edition.h"
 #include "Update.h"
 #include "support/TempFilesTestUtil.h"
 
@@ -141,12 +142,24 @@ TEST_CASE("update: DecideUpdate offers only a newer release the SDK can run") {
 }
 
 TEST_CASE("update: each channel checks its own release's manifest") {
-    const std::string_view s_Stable = fr::ManifestPath(fr::UpdateChannel::Stable);
-    const std::string_view s_Beta = fr::ManifestPath(fr::UpdateChannel::Beta);
+    const std::string s_Stable = fr::ManifestPath(fr::UpdateChannel::Stable, "manifest.json");
+    const std::string s_Beta = fr::ManifestPath(fr::UpdateChannel::Beta, "manifest.json");
 
     CHECK(s_Stable != s_Beta);
     CHECK(s_Stable.ends_with("/manifest.json"));
     CHECK(s_Beta.ends_with("/manifest.json"));
+}
+
+TEST_CASE("update: ManifestPath names the edition's manifest") {
+    const std::string_view s_Randomizer = fr::EditionOf(fr::Edition::Randomizer).manifestName;
+    const std::string_view s_Essentials = fr::EditionOf(fr::Edition::Essentials).manifestName;
+
+    // Every released Randomizer fetches these paths: the Randomizer's must never move.
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Stable, s_Randomizer) == "/latest/download/manifest.json");
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Beta, s_Randomizer) == "/download/beta-channel/manifest.json");
+
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Stable, s_Essentials) == "/latest/download/essentials-manifest.json");
+    CHECK(fr::ManifestPath(fr::UpdateChannel::Beta, s_Essentials) == "/download/beta-channel/essentials-manifest.json");
 }
 
 TEST_CASE("update: ParseUpdateChannel reads update_channel's value") {
@@ -305,4 +318,28 @@ TEST_CASE("update: OnDiskName keeps the file's own spelling") {
     WriteFile(s_Dir.path / "freelancerrandomizer.dll", "other build");
     CHECK(fr::OnDiskName(s_Dir.path / "freelancerrandomizer.dll") == s_Dir.path / "freelancerrandomizer.dll");
     CHECK(fr::OnDiskName(s_Dir.path / "FREELANCERRANDOMIZER.dll") == s_Dir.path / "FREELANCERRANDOMIZER.dll");
+}
+
+TEST_CASE("update: DllOnDisk finds the DLL in any case and counts an unlisted folder as holding it") {
+    TempDir s_Dir("fr-update-test-dll-on-disk");
+    WriteFile(s_Dir.path / "FreelancerEssentials.dll", "build");
+
+    SUBCASE("the name as written and in another case") {
+        CHECK(fr::DllOnDisk(s_Dir.path, "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path, "freelanceressentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path, "FREELANCERESSENTIALS.DLL"));
+    }
+
+    SUBCASE("a folder without it, though it holds similar names") {
+        WriteFile(s_Dir.path / "FreelancerEssentials.dll.old", "old build");
+        CHECK_FALSE(fr::DllOnDisk(s_Dir.path, "FreelancerRandomizer.dll"));
+        std::filesystem::remove(s_Dir.path / "FreelancerEssentials.dll");
+        CHECK_FALSE(fr::DllOnDisk(s_Dir.path, "FreelancerEssentials.dll"));
+    }
+
+    SUBCASE("a folder that can't be listed: missing, a file, or no folder given") {
+        CHECK(fr::DllOnDisk(s_Dir.path / "missing", "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk(s_Dir.path / "FreelancerEssentials.dll", "FreelancerEssentials.dll"));
+        CHECK(fr::DllOnDisk({}, "FreelancerEssentials.dll"));
+    }
 }

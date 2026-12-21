@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Generates src/mod/VariantRecipes.inc (committed): recipes that rebuild what FreelancerRandomizer's packages hold
-from vanilla resources the player's game already has, and the tables of their safety checks, per full variant. One
-package per partition: Sapienza's Runtime/chunk26patch290.rpkg with the full Landslide's, the full Author's and the
-full Icon's bricks; Marrakesh's chunk25patch290.rpkg with the full Marrakesh night's; Hokkaido's chunk22patch290.rpkg
-with the full Patient Zero's; Chongqing's chunk6patch290.rpkg with the full Gluttony's fix brick; and the spot fixes'.
+"""Generates src/randomizer/mod/VariantRecipes.inc (committed): recipes that rebuild what FreelancerRandomizer's
+packages hold from vanilla resources the player's game already has, and the tables of their safety checks, per full
+variant. One package per partition: Sapienza's Runtime/chunk26patch290.rpkg with the full Landslide's, the full Author's
+and the full Icon's bricks; Marrakesh's chunk25patch290.rpkg with the full Marrakesh night's; Hokkaido's
+chunk22patch290.rpkg with the full Patient Zero's; Chongqing's chunk6patch290.rpkg with the full Gluttony's fix brick;
+Ambrose Island's chunk28patch290.rpkg with the full Mutiny's; and the spot fixes'.
 
     python3 -I tools/variants/gen_package_inc.py --cache <rpkg metadata folder> --raw <extracted resources folder> \
         [--raw <another> ...] --built <build_bricks.py output folder> [--names <hash list>] \
-        --recipes src/mod/VariantRecipes.inc
+        --recipes src/randomizer/mod/VariantRecipes.inc
 
 --cache holds the start of every rpkg of the variants' chunks and chunk 0 (header, deletions, index and info table),
 named <package>.rpkg.<size>.meta, as tools/rpkg/rpkg.py meta caches them. --raw folders (searched with their
@@ -29,9 +30,9 @@ match another package's candidates (allowed). It prints each resource's and the 
 
 What it writes:
 - the packages' resources: each variant's two Freelancer bricks (TEMP and TBLU each, the full Landslide's first) from
-  --built, as recipes (kSources, kLiterals, kResources of fr::RecipeResource, src/core/Recipe.h), with the reference
-  tables build_bricks.py made and the partition whose package holds them (the manifest's, 26 when it names none);
-  plus byte copies of vanilla resources under a new path hash (COPIES, none now);
+  --built, as recipes (kSources, kLiterals, kResources of fr::RecipeResource, src/randomizer/core/Recipe.h), with the
+  reference tables build_bricks.py made and the partition whose package holds them (the manifest's, 26 when it names
+  none); plus byte copies of vanilla resources under a new path hash (COPIES, none now);
 - whether the package carries the Freelancer layer (targets, supplier, exits: true with the built bricks);
 - per variant (kVariants): its name, the scene its swap loads and the bricks it loads instead of the contract's (the
   manifest's), its own resources, its fingerprints and its dependencies:
@@ -180,10 +181,10 @@ def check_bin1(data, e, what):
 def scene_problem(variants):
     """Why the manifest's variants cannot share their scenes as they do, or None.
 
-    The runtime keys a variant three ways (src/core/FullVariant.cpp, src/mod/VariantPackage.cpp): its tables by
-    its name (TableOf: name, scene and partition), the variant of a pick by its option and map (FullVariantOf), and
-    the variant of a swapped load by the scene it swaps in (FullVariantOfScene, behind the target pool's mover rows
-    and never-targets; a layer through its scene alias's key, FullVariantOfLoad). So:
+    The runtime keys a variant three ways (src/randomizer/core/FullVariant.cpp, src/randomizer/mod/VariantPackage.cpp):
+    its tables by its name (TableOf: name, scene and partition), the variant of a pick by its option and map
+    (FullVariantOf), and the variant of a swapped load by the scene it swaps in (FullVariantOfScene, behind the target
+    pool's mover rows and never-targets; a layer through its scene alias's key, FullVariantOfLoad). So:
     - names are unique (the tables, the sentinel files and the alias key would otherwise name two);
     - a scene swap's scene is no other swap's: the scene alone must name it. A layer (layerOf) is the exception the
       alias key tells apart: it shares its base's scene;
@@ -441,7 +442,7 @@ def main():
     ap.add_argument("--built", required=True, help="build_bricks.py's output after ResourceTool generate")
     ap.add_argument("--names", help="hash list (hash.TYPE,path lines) for the sources' names")
     ap.add_argument("--patch-level", type=int, default=4, help="the game's patch level of chunks 0 and 26")
-    ap.add_argument("--recipes", required=True, help="the .inc to write (src/mod/VariantRecipes.inc)")
+    ap.add_argument("--recipes", required=True, help="the .inc to write (src/randomizer/mod/VariantRecipes.inc)")
     args = ap.parse_args()
 
     extracted = {}  # file name -> path, the first of each name in --raw order
@@ -713,15 +714,16 @@ def main():
         return path.rsplit("/", 1)[-1]
 
     parts = ["""// Generated by tools/variants/gen_package_inc.py --recipes -- do not edit. Committed: it holds recipes
-// that rebuild the packages' resources from the player's own game files (src/core/Recipe.h), and no run of 32 or
-// more bytes of any candidate source of the same package. Included inside a namespace by
-// src/mod/VariantPackage.cpp, after src/core/FullVariant.h and src/core/Recipe.h. One package per partition
-// (Runtime/chunk<partition>patch290.rpkg): each resource and each variant names its partition.
+// that rebuild the packages' resources from the player's own game files (src/randomizer/core/Recipe.h), and no
+// run of 32 or more bytes of any candidate source of the same package. Included inside a namespace by
+// src/randomizer/mod/VariantPackage.cpp, after src/randomizer/core/FullVariant.h and
+// src/randomizer/core/Recipe.h. One package per partition (Runtime/chunk<partition>patch290.rpkg): each resource
+// and each variant names its partition.
 // Built against chunks %(chunks)s at patch level %(level)d.
 // %(total)d bytes of resources: %(copied)d copied from %(sources)d sources, %(literal)d literal.
 // kLiterals adds %(pads)d pad bytes no op reads, between stored literal runs no output joins.
 
-// One full map variant the package carries (fr::FullVariant, core/FullVariant.h, by name).
+// One full map variant the package carries (fr::FullVariant, randomizer/core/FullVariant.h, by name).
 struct Variant {
     const char* name;  // "landslide", "author"
     const char* scene; // the scene the swap loads

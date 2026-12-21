@@ -1,8 +1,8 @@
 """Disassemble HITMAN3.exe around an RVA (capstone + pefile).
 
-usage: python3 -I tools/re/disasm.py EXE RVA [--before N] [--after N] [--func]
+usage: python3 -I tools/re/disasm.py EXE RVA [--before N] [--after N] [--func] [--callers]
   RVA in hex (0xF2DE19). --func: start at the function containing RVA (from .pdata).
-  --callers RVA: list direct E8 calls to the function at RVA.
+  --callers: list direct E8 calls to the function at RVA.
 """
 import argparse, struct
 import pefile, capstone

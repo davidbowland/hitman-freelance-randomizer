@@ -3,7 +3,6 @@
 #include "SafeSpots.h"
 
 #include <limits>
-#include <string>
 #include <vector>
 
 TEST_CASE("safe spots: a spot is picked when any of its values says so") {

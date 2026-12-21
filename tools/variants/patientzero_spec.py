@@ -191,7 +191,7 @@ POOL_ADDITIONS = [
     ("base", 0xE0ECE3ADB75643BF, "Oscar Himura"),
 ]
 
-# Patient Zero's two named targets never enter the pool (fr::PatientZeroFull().neverTargets too): (entity id in
+# Patient Zero's two named targets never enter the pool (kPatientZeroFull.neverTargets too): (entity id in
 # mission_flu, repository id, name). The infected are picked by the outbreak's story at run time; that story is
 # switched off (STORY_SWITCH), so nobody is infected.
 NEVER_TARGETS = [
@@ -299,7 +299,8 @@ DELETE_HERO_SPAWNS = {}
 # check came in (2026-11-29) and left as they are, pending review: none was moved or deleted.
 # Since 2026-12-10 the mod never starts 47 at HeroSpawn_Ninja, HeroSpawn_Morgue, HeroSpawn_Kitchen,
 # HeroSpawn_Sleeping_Quarters, HeroSpawn_Garden or HeroSpawn_OperatingTheater under Patient Zero (KnownSealedSpawns in
-# src/core/HeroStart.cpp); the package still contains them, so the check still finds them and their rows stay.
+# src/randomizer/core/HeroStart.cpp); the package still contains them, so the check still finds them and their rows
+# stay.
 START_COMPANY_ALLOWANCES = {
     (0x07C7453EB5E842FA, 0xE04680F45356B477): "HeroSpawn_Morgue: Yukio Matsushima "
                                               "(NoteMortician_CHAR_Hokkaido_Worker_MorgueDoctor_M_HPA2507), its start "

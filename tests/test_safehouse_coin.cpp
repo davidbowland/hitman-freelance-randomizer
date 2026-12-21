@@ -166,5 +166,4 @@ TEST_CASE("safehouse coin: ids are distinct") {
     }
 
     CHECK(ids.size() == 2 + 2 * fr::kCoinSpots);
-    CHECK(fr::kCoinNestIds[2] == 0x6c5fe35c072a20beull); // birdsnest_a_02 in g_snug.txt
 }

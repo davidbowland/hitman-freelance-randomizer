@@ -2,9 +2,6 @@
 
 #include "ConcealableMace.h"
 
-#include <map>
-#include <string>
-
 TEST_CASE("concealable mace: mace names") {
     CHECK(fr::IsMaceName("Mace", ""));
     CHECK(fr::IsMaceName("", "Melee_Mace"));

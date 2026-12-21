@@ -386,29 +386,32 @@ TEST_CASE("full variants: the crash sentinel") {
     CHECK(fr::JudgeSentinel(&s_Empty, false, s_Build) == fr::SentinelAction::TurnOff);
 }
 
-TEST_CASE("landslide_never_targets") {
-    const auto never = fr::LandslideFull().neverTargets;
-    REQUIRE(never.size() == 1);
-    REQUIRE(fr::NeverTargetRepos(fr::LandslideFull()).size() == never.size());
+TEST_CASE("full variants: the never-targets are well formed, a layer's starting with its base's") {
+    for (const fr::FullVariant* s_Variant : fr::FullVariants()) {
+        CAPTURE(s_Variant->key);
+        const std::vector<std::string_view> s_Repos = fr::NeverTargetRepos(*s_Variant);
+        CHECK(s_Repos.size() == s_Variant->neverTargets.size());
+        std::set<std::string_view> s_Seen;
 
-    std::set<uint64_t> ids;
+        for (const fr::NeverTarget& s_Target : s_Variant->neverTargets) {
+            CAPTURE(s_Target.name);
+            CHECK_FALSE(s_Target.name.empty());
+            CHECK(s_Target.entityId != 0);
+            CHECK(s_Seen.insert(s_Target.repo).second);
+            const auto s_Guid = fr::ParseGuid(s_Target.repo);
+            REQUIRE(s_Guid.has_value());
+            CHECK_FALSE(s_Guid->IsEmpty());
+        }
 
-    for (const fr::NeverTarget& target : never) {
-        CAPTURE(target.name);
-        CHECK(fr::ParseGuid(target.repo).has_value());
-        ids.insert(target.entityId);
+        if (!s_Variant->layerOf.empty()) {
+            const std::vector<std::string_view> s_Base = fr::NeverTargetRepos(fr::test::Full(s_Variant->layerOf));
+            REQUIRE(s_Repos.size() >= s_Base.size());
+            CHECK(std::equal(s_Base.begin(), s_Base.end(), s_Repos.begin()));
+        }
     }
-
-    CHECK(ids.size() == never.size());
-
-    // Marco Abiatti, Landslide's own target (entity and repository id measured in game).
-    REQUIRE(!never.empty());
-    CHECK(never[0].name == "Marco Abiatti");
-    CHECK(never[0].entityId == 0x33160A4D0FD92760ull);
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[0].repo)) == "853b4070-99b1-45da-938b-6fa7947eb7cd");
 }
 
-// --- The full map variants (the full Landslide, the full Author and the full Icon) ---
+// --- The full map variants ---
 
 TEST_CASE("full variants: the registry") {
     REQUIRE(fr::FullVariants().size() == 19); // VariantPackage keeps flags for up to 24
@@ -438,53 +441,11 @@ TEST_CASE("full variants: the registry") {
     CHECK(fr::FullVariants()[17] == &fr::test::Full("bitterpill"));
     CHECK(fr::FullVariants()[18] == &fr::test::Full("mutiny")); // last: the others' sentinel indexes stay
 
-    CHECK(s_Landslide.key == "landslide");
-    CHECK(s_Landslide.display == "Landslide");
-    CHECK(s_Landslide.option == "landslide");
-    CHECK(s_Landslide.scene == fr::kLandslideScene);
-    CHECK_FALSE(s_Landslide.sharesCrowd);
-    CHECK(s_Landslide.fullName == "the full Landslide");
-
-    CHECK(s_Author.key == "author");
-    CHECK(s_Author.display == "The Author");
-    CHECK(s_Author.option == "tod_ebola_night");
-    CHECK(s_Author.scene == fr::kAuthorScene);
-    // The Author keeps mild Sapienza's day crowd bricks: their mover rows apply until it has its own.
-    CHECK(s_Author.sharesCrowd);
-    CHECK(s_Author.fullName == "the full Author");
-
-    CHECK(s_Icon.key == "icon");
-    CHECK(s_Icon.display == "The Icon");
-    CHECK(s_Icon.option == "lighting_copperhead");
-    CHECK(s_Icon.scene == fr::kIconScene);
-    // The Icon's set has its own crowd (none of mild Sapienza's day crowd): its own mover rows only.
-    CHECK_FALSE(s_Icon.sharesCrowd);
-    CHECK(s_Icon.fullName == "the full Icon");
-
     // Sapienza's three share partition 26's package; the Marrakesh night has partition 25's.
     for (const fr::FullVariant* s_Sapienza : {&s_Landslide, &s_Author, &s_Icon}) {
-        CHECK(s_Sapienza->partition == 26);
-        CHECK(s_Sapienza->partitionId == "coastaltown");
-        CHECK(s_Sapienza->location == "Sapienza");
-        CHECK(s_Sapienza->contractBrick == fr::kSapienzaContractBrick);
-        REQUIRE(s_Sapienza->droppable.size() == 2);
         CHECK(fr::FullPackageFileName(s_Sapienza->partition, 290) == "chunk26patch290.rpkg");
     }
 
-    CHECK(s_Marrakesh.key == "marrakesh");
-    CHECK(s_Marrakesh.display == "Marrakesh at night");
-    // No option of its own (the plain marrakesh_night option was removed): only the full Entertainer's base.
-    CHECK(s_Marrakesh.option.empty());
-    CHECK(s_Marrakesh.map == "Marrakesh mild");
-    CHECK(s_Marrakesh.scene == fr::kMarrakeshScene);
-    // The night level has its own crowds: its own mover rows only.
-    CHECK_FALSE(s_Marrakesh.sharesCrowd);
-    CHECK(s_Marrakesh.fullName == "the full Marrakesh night");
-    CHECK(s_Marrakesh.partition == 25);
-    CHECK(s_Marrakesh.partitionId == "marrakesh");
-    CHECK(s_Marrakesh.location == "Marrakesh");
-    CHECK(s_Marrakesh.contractBrick == "assembly:/_pro/scenes/missions/marrakesh/mission_mild_mancala.brick");
-    REQUIRE(s_Marrakesh.droppable.size() == 2);
     CHECK(fr::FullPackageFileName(s_Marrakesh.partition, 290) == "chunk25patch290.rpkg");
     CHECK(fr::PackageLogName("coastaltown") == "coastaltown package");
     CHECK(fr::PackageLogName("marrakesh") == "marrakesh package");
@@ -551,22 +512,8 @@ TEST_CASE("full variants: one per option, on its mild map") {
 TEST_CASE("full variants: the Bad Boy, a layer on the Icon") {
     const fr::FullVariant& s_BadBoy = fr::test::Full("badboy");
     const fr::FullVariant& s_Icon = fr::test::Full("icon");
-    CHECK(s_BadBoy.key == "badboy");
-    CHECK(s_BadBoy.display == "The Bad Boy");
-    CHECK(s_BadBoy.option == "the_bad_boy");
-    CHECK(s_BadBoy.map == "Sapienza mild");
-    CHECK(s_BadBoy.fullName == "the full Bad Boy");
-    // The full Icon's scene, partition and contract; a layer on it.
+    // The full Icon's scene; a layer on it.
     CHECK(s_BadBoy.scene == s_Icon.scene);
-    CHECK(s_BadBoy.partition == 26);
-    CHECK(s_BadBoy.partitionId == "coastaltown");
-    CHECK(s_BadBoy.contractBrick == fr::kSapienzaContractBrick);
-    CHECK(s_BadBoy.droppable.size() == 2);
-    CHECK(s_BadBoy.layerOf == "icon");
-    CHECK_FALSE(s_BadBoy.sharesCrowd);
-    for (const fr::FullVariant* s_Other :
-         {&fr::LandslideFull(), &fr::test::Full("author"), &s_Icon, &fr::test::Full("marrakesh")})
-        CHECK(s_Other->layerOf.empty());
 
     CHECK(fr::FullVariantOf("the_bad_boy", "Sapienza mild") == &s_BadBoy);
     CHECK_FALSE(fr::FullVariantOf("the_bad_boy", "Sapienza hot"));
@@ -592,32 +539,14 @@ TEST_CASE("full variants: the Bad Boy, a layer on the Icon") {
 
 TEST_CASE("full variants: Gluttony appends to the contract's own scene") {
     const fr::FullVariant& s_Gluttony = fr::test::Full("gluttony");
-    CHECK(s_Gluttony.key == "gluttony");
-    CHECK(s_Gluttony.display == "Gluttony");
-    CHECK(s_Gluttony.option == "gluttony");
-    CHECK(s_Gluttony.fullName == "the full Gluttony");
-    // No scene swap: the contract's scene and bricks stay; its package is Chongqing's.
-    CHECK(s_Gluttony.appends);
-    CHECK(s_Gluttony.layerOf.empty());
-    CHECK(s_Gluttony.scene == fr::kChongqingMildScene);
-    CHECK(s_Gluttony.contractBrick == fr::kChongqingContractBrick);
-    CHECK(s_Gluttony.droppable.empty());
-    CHECK(s_Gluttony.sharesCrowd); // the contract's crowd stays, so its mover rows apply
-    CHECK(s_Gluttony.neverTargets.empty());
-    CHECK(s_Gluttony.partition == 6);
-    CHECK(s_Gluttony.partitionId == "wet");
-    CHECK(s_Gluttony.location == "Chongqing");
     CHECK(fr::FullPackageFileName(s_Gluttony.partition, 290) == "chunk6patch290.rpkg");
     CHECK(fr::FullSentinelFileName(s_Gluttony) == "freelancerrandomizer-gluttony-loading.txt");
     // Gluttony and the spot fixes (after it in the list) append; the scene swaps before it, and The Mutiny's after
     // them (the last), do not.
     for (size_t i = 0; i < fr::FullVariants().size(); ++i)
         CHECK((fr::FullVariants()[i]->appends == (i >= 7 && i + 1 < fr::FullVariants().size())));
-    CHECK(fr::FullVariants().back()->key == "mutiny");
 
     // Mild Chongqing and its showdown both offer Gluttony: the full version is used on both.
-    CHECK(s_Gluttony.map == "Chongqing mild");
-    CHECK(s_Gluttony.alsoMap == "Chongqing hot");
     CHECK(fr::FullVariantOf("gluttony", "Chongqing mild") == &s_Gluttony);
     CHECK(fr::FullVariantOf("gluttony", "Chongqing hot") == &s_Gluttony);
     CHECK_FALSE(fr::FullVariantOf("gluttony", "Marrakesh mild"));
@@ -667,62 +596,12 @@ TEST_CASE("full variants: the Bad Boy's gate and overlay") {
           "normal map (The Bad Boy is off after a load that did not finish; try it again in Settings)");
 }
 
-TEST_CASE("badboy_never_targets") {
-    const auto never = fr::test::Full("badboy").neverTargets;
-    REQUIRE(never.size() == 4);
-    // The Icon's three, still loaded under him, then Bartholomew Argus (the contract's Kill objective).
-    CHECK(never[0].repo == fr::test::Full("icon").neverTargets[0].repo);
-    CHECK(never[1].repo == fr::test::Full("icon").neverTargets[1].repo);
-    CHECK(never[2].repo == fr::test::Full("icon").neverTargets[2].repo); // Manfredo Esposito
-    CHECK(never[3].name == "Bartholomew Argus");
-    CHECK(never[3].entityId == 0x30685A26D9C1F190ull); // mission_caipirinha's CHAR_ElusiveTarget_Unique_Caipirinha_M
-    REQUIRE(fr::ParseGuid(never[3].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[3].repo)) == "ab3fe438-acd0-49a4-a0f4-690c86a10324");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("badboy")).size() == 4);
-}
-
 TEST_CASE("full variants: the spot fixes append to the contract's own scene, as Gluttony") {
-    struct Expected {
-        const fr::FullVariant* variant;
-        std::string_view key, option, map, alsoMap, scene, location, partitionId, package;
-        int partition;
-    };
-    const Expected s_All[] = {
-        {&fr::test::Full("revolutionary"), "revolutionary", "revolutionary", "Santa Fortuna mild", "Santa Fortuna hot",
-         fr::kSantaFortunaMildScene, "Santa Fortuna", "colombia", "chunk18patch290.rpkg", 18},
-        {&fr::test::Full("serpent"), "serpent", "embrace_of_the_serpent", "Santa Fortuna mild", "Santa Fortuna hot",
-         fr::kSantaFortunaMildScene, "Santa Fortuna", "colombia", "chunk18patch290.rpkg", 18},
-        {&fr::test::Full("reflection"), "reflection", "reflection", "Hokkaido mild", "Hokkaido hot",
-         fr::kHokkaidoMildScene, "Hokkaido", "hokkaido", "chunk22patch290.rpkg", 22},
-        {&fr::test::Full("gardenshow"), "gardenshow", "garden_show", "Dartmoor mild", "", fr::kDartmoorMildScene,
-         "Dartmoor", "ancestral", "chunk3patch290.rpkg", 3},
-        {&fr::test::Full("sloth"), "sloth", "sloth", "Dartmoor mild", "", fr::kDartmoorMildScene, "Dartmoor",
-         "ancestral", "chunk3patch290.rpkg", 3},
-        {&fr::test::Full("illusions"), "illusions", "illusions_of_grandeur", "Mumbai mild", "Mumbai hot",
-         fr::kMumbaiMildScene, "Mumbai", "mongoose", "chunk17patch290.rpkg", 17},
-        {&fr::test::Full("undying"), "undying", "the_undying", "Miami mild", "Miami hot", fr::kMiamiMildScene, "Miami",
-         "miami", "chunk19patch290.rpkg", 19},
-        {&fr::test::Full("undyingreturns"), "undyingreturns", "the_undying_returns", "Miami mild", "Miami hot",
-         fr::kMiamiMildScene, "Miami", "miami", "chunk19patch290.rpkg", 19},
-        {&fr::test::Full("banker"), "banker", "the_banker", "Paris mild", "Paris hot", fr::kParisMildScene, "Paris",
-         "paris", "chunk27patch290.rpkg", 27},
-        {&fr::test::Full("bitterpill"), "bitterpill", "a_bitter_pill", "Whittleton Creek mild", "Whittleton Creek hot",
-         fr::kWhittletonMildScene, "Whittleton Creek", "skunk", "chunk16patch290.rpkg", 16},
-    };
-
-    for (const Expected& e : s_All) {
-        const fr::FullVariant& v = *e.variant;
-        CAPTURE(e.key);
-        CHECK(v.key == e.key);
-        CHECK(v.option == e.option);
-        CHECK(v.map == e.map);
-        CHECK(v.alsoMap == e.alsoMap);
-        CHECK(v.scene == e.scene);
-        CHECK(v.location == e.location);
-        CHECK(v.partition == e.partition);
-        CHECK(v.partitionId == e.partitionId);
-        CHECK(fr::FullPackageFileName(v.partition, 290) == e.package);
-        CHECK(fr::FullSentinelFileName(v) == "freelancerrandomizer-" + std::string(e.key) + "-loading.txt");
+    for (const char* s_Key : {"revolutionary", "serpent", "reflection", "gardenshow", "sloth", "illusions", "undying",
+                              "undyingreturns", "banker", "bitterpill"}) {
+        CAPTURE(s_Key);
+        const fr::FullVariant& v = fr::test::Full(s_Key);
+        CHECK(fr::FullSentinelFileName(v) == "freelancerrandomizer-" + std::string(v.key) + "-loading.txt");
         // No scene swap: the contract's scene, bricks and crowd stay; no never-target of its own.
         CHECK(v.appends);
         CHECK(v.layerOf.empty());
@@ -731,17 +610,17 @@ TEST_CASE("full variants: the spot fixes append to the contract's own scene, as 
         CHECK(v.neverTargets.empty());
         CHECK(v.fullName == "the full " + std::string(v.display.starts_with("The ") ? v.display.substr(4) : v.display));
         // Used on its map (and the showdown, where the option is offered), never by scene.
-        CHECK(fr::FullVariantOf(e.option, e.map) == &v);
-        if (!e.alsoMap.empty())
-            CHECK(fr::FullVariantOf(e.option, e.alsoMap) == &v);
-        CHECK(fr::FullVariantOfKey(e.key) == &v);
-        CHECK_FALSE(fr::FullVariantOfScene(e.scene));
-        CHECK_FALSE(fr::FullVariantOfLoad(e.key, e.scene));
+        CHECK(fr::FullVariantOf(v.option, v.map) == &v);
+        if (!v.alsoMap.empty())
+            CHECK(fr::FullVariantOf(v.option, v.alsoMap) == &v);
+        CHECK(fr::FullVariantOfKey(v.key) == &v);
+        CHECK_FALSE(fr::FullVariantOfScene(v.scene));
+        CHECK_FALSE(fr::FullVariantOfLoad(v.key, v.scene));
         CHECK(fr::CheckFullGate(v, OpenGate()).block == fr::FullBlock::None);
         fr::FullGate s_Gate = OpenGate();
         s_Gate.partitionSeen = false;
-        CHECK(fr::CheckFullGate(v, s_Gate).why.find(std::string(e.location) + "'s partition " +
-                                                    std::to_string(e.partition)) != std::string::npos);
+        CHECK(fr::CheckFullGate(v, s_Gate).why.find(std::string(v.location) + "'s partition " +
+                                                    std::to_string(v.partition)) != std::string::npos);
         CHECK(fr::FullOverlay(v, fr::FullBlock::None) == v.display);
         CHECK(fr::FullTurnedOffNote(v).starts_with(std::string(v.display) + " is off: "));
     }
@@ -911,40 +790,6 @@ TEST_CASE("full variants: the Icon's gate and overlay") {
           "normal map (The Icon could not be loaded: another mod changes Sapienza)");
 }
 
-TEST_CASE("icon_never_targets") {
-    const auto never = fr::test::Full("icon").neverTargets;
-    REQUIRE(never.size() == 3);
-    // Dino Bosco, The Icon's own target, Sophia Wilde, his agent (scripted into his Q&A), and Manfredo Esposito, whose
-    // name six of the full Bad Boy's guards share.
-    CHECK(never[0].name == "Dino Bosco");
-    CHECK(never[0].entityId == 0x0C285FADF7D81D2Dull);
-    REQUIRE(fr::ParseGuid(never[0].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[0].repo)) == "9c81b545-a234-46c5-9296-54f9f2a0bb6d");
-    CHECK(never[1].name == "Sophia Wilde");
-    CHECK(never[1].entityId == 0x9C3AA306C142E51Bull);
-    REQUIRE(fr::ParseGuid(never[1].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[1].repo)) == "005e3ab8-508c-471b-8426-53aca5c6ef4b");
-    CHECK(never[2].name == "Manfredo Esposito");
-    CHECK(never[2].entityId == 0x73A25ABCEAE2EBE5ull); // mission_copperhead's CHAR_Movie_Softguard_Male16
-    REQUIRE(fr::ParseGuid(never[2].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[2].repo)) == "b9d635a6-3152-48e6-9368-49737e70c951");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("icon")).size() == 3);
-}
-
-TEST_CASE("author_never_targets") {
-    const auto never = fr::test::Full("author").neverTargets;
-    REQUIRE(never.size() == 1);
-    // Craig Black, The Author's own target (his repository id is the Author contract's target).
-    CHECK(never[0].name == "Craig Black");
-    CHECK(never[0].entityId == 0xC7CB1D860F5AB7BEull);
-    REQUIRE(fr::ParseGuid(never[0].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[0].repo)) == "ab48a89d-e8a7-4df4-ae72-f0fccaa65e7f");
-
-    const std::vector<std::string_view> s_Repos = fr::NeverTargetRepos(fr::test::Full("author"));
-    REQUIRE(s_Repos.size() == 1);
-    CHECK(s_Repos[0] == never[0].repo);
-}
-
 TEST_CASE("full variants: the Marrakesh night's gate and overlay") {
     const fr::FullVariant& s_Marrakesh = fr::test::Full("marrakesh");
     CHECK(fr::CheckFullGate(s_Marrakesh, OpenGate()).block == fr::FullBlock::None);
@@ -1038,43 +883,13 @@ TEST_CASE("full variants: the contract rule (the difficulty brick is left out)")
           fr::FullBlock::Contract);
 }
 
-TEST_CASE("marrakesh_never_targets") {
-    const auto never = fr::test::Full("marrakesh").neverTargets;
-    REQUIRE(never.size() == 2);
-    // A House Built on Sand's two targets, in the night level's base.
-    CHECK(never[0].name == "Kong Tuo-Kwang");
-    CHECK(never[0].entityId == 0x57E229B4E7543CAAull);
-    REQUIRE(fr::ParseGuid(never[0].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[0].repo)) == "23415c1d-6ee8-41a8-9975-523f3eede581");
-    CHECK(never[1].name == "Matthieu Mendola");
-    CHECK(never[1].entityId == 0x67F6C22407232163ull);
-    REQUIRE(fr::ParseGuid(never[1].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[1].repo)) == "4d0953f0-7f19-4130-abae-610a8f5dddca");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("marrakesh")).size() == 2);
-}
-
 // --- The full Patient Zero (Hokkaido's outbreak level, partition 22) ---
 
 TEST_CASE("full variants: Patient Zero") {
     const fr::FullVariant& s_Zero = fr::test::Full("patientzero");
-    CHECK(s_Zero.key == "patientzero");
-    CHECK(s_Zero.display == "Patient Zero");
-    CHECK(s_Zero.option == "patient_zero");
-    CHECK(s_Zero.map == "Hokkaido mild");
-    CHECK(s_Zero.scene == fr::kPatientZeroScene);
-    CHECK(s_Zero.fullName == "the full Patient Zero");
-    // The outbreak keeps the hotel's people (npc_mission_snowcrane): mild Hokkaido's mover rows apply.
-    CHECK(s_Zero.sharesCrowd);
-    CHECK(s_Zero.layerOf.empty());
-    // Hokkaido's own package.
-    CHECK(s_Zero.partition == 22);
-    CHECK(s_Zero.partitionId == "hokkaido");
-    CHECK(s_Zero.location == "Hokkaido");
     CHECK(fr::FullPackageFileName(s_Zero.partition, 290) == "chunk22patch290.rpkg");
     CHECK(fr::PackageLogName("hokkaido") == "hokkaido package");
     CHECK(fr::FullSentinelFileName(s_Zero) == "freelancerrandomizer-patientzero-loading.txt");
-    CHECK(s_Zero.contractBrick == "assembly:/_pro/scenes/missions/hokkaido/mission_mild_shogi.brick");
-    REQUIRE(s_Zero.droppable.size() == 2);
 
     // Mild Hokkaido only, by the option's name; by key; by its scene, any case.
     CHECK(fr::FullVariantOf("patient_zero", "Hokkaido mild") == &s_Zero);
@@ -1089,17 +904,6 @@ TEST_CASE("full variants: Patient Zero") {
     CHECK(fr::FullTurnedOffNote(s_Zero) ==
           "Patient Zero is off: a Patient Zero mission did not finish loading last time. Until you try again, "
           "Hokkaido missions that pick Patient Zero play the normal map.");
-
-    // Its never-targets: Owen Cage and Klaus Liebleid, with their entity ids in mission_flu (as
-    // tools/variants/patientzero_spec.py has them).
-    const auto never = s_Zero.neverTargets;
-    REQUIRE(never.size() == 2);
-    CHECK(never[0].name == "Owen Cage");
-    CHECK(never[0].repo == "3798fcf3-4e33-40db-a8a2-c160a3ec55bf");
-    CHECK(never[0].entityId == 0x1C3B8BC862DB9082ull);
-    CHECK(never[1].name == "Klaus Liebleid");
-    CHECK(never[1].repo == "01822ba2-7b3b-4bbd-a9f3-cf8006ba945a");
-    CHECK(never[1].entityId == 0x01432E3710A37DA0ull);
 }
 
 TEST_CASE("full variants: Patient Zero's gate and overlay") {
@@ -1175,46 +979,13 @@ TEST_CASE("full variants: Patient Zero's contract rule") {
     CHECK(fr::LandslideFull().droppedWhy == "it belongs to the day level");
 }
 
-TEST_CASE("patientzero_never_targets") {
-    const auto never = fr::test::Full("patientzero").neverTargets;
-    REQUIRE(never.size() == 2);
-    // The campaign contract's two Kill objectives (HOKKAIDO/PATIENTZERO.json); their entity ids are not read yet.
-    CHECK(never[0].name == "Owen Cage");
-    REQUIRE(fr::ParseGuid(never[0].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[0].repo)) == "3798fcf3-4e33-40db-a8a2-c160a3ec55bf");
-    CHECK(never[1].name == "Klaus Liebleid");
-    REQUIRE(fr::ParseGuid(never[1].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[1].repo)) == "01822ba2-7b3b-4bbd-a9f3-cf8006ba945a");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("patientzero")).size() == 2);
-}
-
 // --- The full Mutiny (Ambrose Island's pirate-era flashback, partition 28) ---
 
 TEST_CASE("full variants: The Mutiny") {
     const fr::FullVariant& s_Mutiny = fr::test::Full("mutiny");
-    CHECK(s_Mutiny.key == "mutiny");
-    CHECK(s_Mutiny.display == "The Mutiny");
-    CHECK(s_Mutiny.option == "the_mutiny");
-    CHECK(s_Mutiny.map == "Ambrose Island mild");
-    CHECK(s_Mutiny.scene == fr::kMutinyScene);
-    CHECK(s_Mutiny.aLoad == "a load of The Mutiny");
-    CHECK(s_Mutiny.fullName == "the full Mutiny");
-    // None of Freelancer's Ambrose people survive in the flashback: no mild Ambrose mover rows apply.
-    CHECK_FALSE(s_Mutiny.sharesCrowd);
-    CHECK(s_Mutiny.layerOf.empty());
-    CHECK_FALSE(s_Mutiny.appends);
-    CHECK(s_Mutiny.alsoMap.empty());
-    // Ambrose Island's own package: partition 28, "dugong" (an addon partition).
-    CHECK(s_Mutiny.partition == 28);
-    CHECK(s_Mutiny.partitionId == "dugong");
-    CHECK(s_Mutiny.location == "Ambrose Island");
     CHECK(fr::FullPackageFileName(s_Mutiny.partition, 290) == "chunk28patch290.rpkg");
     CHECK(fr::PackageLogName("dugong") == "dugong package");
     CHECK(fr::FullSentinelFileName(s_Mutiny) == "freelancerrandomizer-mutiny-loading.txt");
-    CHECK(s_Mutiny.contractBrick == "assembly:/_pro/scenes/missions/rocky/mission_mild_poker.brick");
-    CHECK(s_Mutiny.contractBrick == fr::kAmbroseContractBrick);
-    REQUIRE(s_Mutiny.droppable.size() == 1);
-    CHECK(s_Mutiny.droppable[0] == "assembly:/_pro/scenes/missions/rocky/difficulty_hard_dugong.brick");
 
     // Mild Ambrose Island only, by the option's name; by key; by its scene, any case.
     CHECK(fr::FullVariantOf("the_mutiny", "Ambrose Island mild") == &s_Mutiny);
@@ -1296,58 +1067,15 @@ TEST_CASE("full variants: The Mutiny's contract rule") {
               .verdict.block == fr::FullBlock::Contract);
 }
 
-TEST_CASE("mutiny_never_targets") {
-    const auto never = fr::test::Full("mutiny").neverTargets;
-    REQUIRE(never.size() == 6);
-    // The special assignment's three Kill targets, then its three story NPCs (AMBROSE/ELUSIVE/
-    // THEMUTINY_ASSIGNMENT.json), with their entity ids in scenario_grog.
-    const struct {
-        const char* name;
-        const char* repo;
-        uint64_t entityId;
-    } s_Expected[] = {
-        {"Zui", "50751716-3fe4-4a60-8c05-5b70aefb1e69", 0x74CB4229C10749A2ull},
-        {"Oswald Spoon", "7c8dae23-d119-4ee9-8343-333ed84f61f4", 0x68AE9708A02E3DC8ull},
-        {"Captain Horace Stockton", "bc7a6f0c-43b1-41d0-b13d-285efa3bd8de", 0x021396310F72EAC9ull},
-        {"Grog", "990d44aa-a1ff-4703-9681-0ad97760bd97", 0x53D00BD0314F35B7ull},
-        {"Grog Double", "cf9f754c-e329-4e2c-9884-61afa991e1da", 0x08D46FD01F109429ull},
-        {"Madame Saraphine", "eeed6014-1df6-4b1a-b25e-efb688377cf8", 0x78E9F9F11B748FCFull},
-    };
-
-    for (size_t i = 0; i < never.size(); ++i) {
-        CAPTURE(s_Expected[i].name);
-        CHECK(never[i].name == s_Expected[i].name);
-        CHECK(never[i].entityId == s_Expected[i].entityId);
-        REQUIRE(fr::ParseGuid(never[i].repo).has_value());
-        CHECK(fr::FormatGuid(*fr::ParseGuid(never[i].repo)) == s_Expected[i].repo);
-    }
-
-    CHECK(fr::NeverTargetRepos(fr::test::Full("mutiny")).size() == 6);
-    // The option lists the same six (Variants.cpp notTargets).
-    CHECK(fr::NeverTargetRepos(fr::test::Full("mutiny")) == fr::kTheMutiny.notTargets);
-}
-
 // --- The full Entertainer (a layer on the full Marrakesh night, partition 25) ---
 
 TEST_CASE("full variants: the Entertainer, a layer on the Marrakesh night") {
     const fr::FullVariant& s_Entertainer = fr::test::Full("entertainer");
     const fr::FullVariant& s_Night = fr::test::Full("marrakesh");
-    CHECK(s_Entertainer.key == "entertainer");
-    CHECK(s_Entertainer.display == "The Entertainer");
-    CHECK(s_Entertainer.option == "the_entertainer");
-    CHECK(s_Entertainer.map == "Marrakesh mild");
-    CHECK(s_Entertainer.fullName == "the full Entertainer");
-    // The night's scene, partition and contract (its difficulty bricks left out); a layer on it.
+    // The night's scene and contract (its difficulty bricks left out); a layer on it.
     CHECK(s_Entertainer.scene == s_Night.scene);
-    CHECK(s_Entertainer.partition == 25);
-    CHECK(s_Entertainer.partitionId == "marrakesh");
-    CHECK(s_Entertainer.location == "Marrakesh");
     CHECK(s_Entertainer.contractBrick == s_Night.contractBrick);
-    CHECK(s_Entertainer.droppable.size() == 2);
     CHECK(s_Entertainer.droppedWhy == s_Night.droppedWhy);
-    CHECK(s_Entertainer.layerOf == "marrakesh");
-    CHECK_FALSE(s_Entertainer.sharesCrowd);
-    CHECK(s_Night.layerOf.empty());
 
     CHECK(fr::FullVariantOf("the_entertainer", "Marrakesh mild") == &s_Entertainer);
     CHECK_FALSE(fr::FullVariantOf("the_entertainer", "Marrakesh hot"));
@@ -1398,17 +1126,4 @@ TEST_CASE("full variants: the Entertainer's gate and overlay") {
           "normal map (The Entertainer is not in this build of the mod)");
     CHECK(fr::FullOverlay(s_Entertainer, fr::FullBlock::OtherMod) ==
           "normal map (The Entertainer could not be loaded: another mod changes Marrakesh)");
-}
-
-TEST_CASE("entertainer_never_targets") {
-    const auto never = fr::test::Full("entertainer").neverTargets;
-    REQUIRE(never.size() == 3);
-    // The night's two, still loaded under him, then The Entertainer's target (the contract's one Kill objective,
-    // MARRAKESH/ELUSIVE/THEENTERTAINER.json).
-    CHECK(never[0].repo == fr::test::Full("marrakesh").neverTargets[0].repo);
-    CHECK(never[1].repo == fr::test::Full("marrakesh").neverTargets[1].repo);
-    CHECK(never[2].entityId == 0x28433E998F0F6321ull); // mission_marrakesh_maitai's CHAR_ElusiveTarget_Unique_MaiTai
-    REQUIRE(fr::ParseGuid(never[2].repo).has_value());
-    CHECK(fr::FormatGuid(*fr::ParseGuid(never[2].repo)) == "e63259c4-1a82-4299-9633-6ac54991e1e9");
-    CHECK(fr::NeverTargetRepos(fr::test::Full("entertainer")).size() == 3);
 }

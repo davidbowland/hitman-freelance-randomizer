@@ -42,7 +42,7 @@ inline constexpr uint32_t kPinOut06 = Hash::Crc32("Out06");
 static_assert(kPinOut06 == 0x03640BCD);
 inline constexpr uint32_t kPinPoll = Hash::Crc32("Poll");
 static_assert(kPinPoll == 0x248E557B);
-// A ValueBool_Poll's answer (the safehouse hand-out's "Poll gameflow index", core/HandoutRoute.h).
+// A ValueBool_Poll's answer (the safehouse hand-out's "Poll gameflow index", randomizer/core/HandoutRoute.h).
 inline constexpr uint32_t kPinPollTrue = Hash::Crc32("PollTrue");
 static_assert(kPinPollTrue == 0x12847961);
 inline constexpr uint32_t kPinPollFalse = Hash::Crc32("PollFalse");
@@ -86,22 +86,14 @@ static_assert(kPinOnFalse == 0x31FF04ED);
 // Objectives.
 inline constexpr uint32_t kPinObjectiveId = Hash::Crc32("ObjectiveId");
 static_assert(kPinObjectiveId == 0x7F808678);
-inline constexpr uint32_t kPinStarted = Hash::Crc32("Started");
-static_assert(kPinStarted == 0x7B2BAF46);
 inline constexpr uint32_t kPinCompleted = Hash::Crc32("Completed");
 static_assert(kPinCompleted == 0xB809DECD);
 
-// Doors and lockpicks.
+// Doors.
 inline constexpr uint32_t kPinLockDoor = Hash::Crc32("LockDoor");
 static_assert(kPinLockDoor == 0x0DFF2B60);
 inline constexpr uint32_t kPinUnlockDoor = Hash::Crc32("UnlockDoor");
 static_assert(kPinUnlockDoor == 0xB9BDE913);
-inline constexpr uint32_t kPinStartedLockPick = Hash::Crc32("StartedLockPick");
-static_assert(kPinStartedLockPick == 0xA3AF3C10);
-inline constexpr uint32_t kPinLockpickCompleted = Hash::Crc32("LockpickCompleted");
-static_assert(kPinLockpickCompleted == 0x9782623B);
-inline constexpr uint32_t kPinItemUsed = Hash::Crc32("ItemUsed");
-static_assert(kPinItemUsed == 0x8A7DCCB8);
 
 // Items, repository keys and spawners.
 inline constexpr uint32_t kPinItem = Hash::Crc32("Item");
@@ -193,7 +185,7 @@ inline constexpr uint32_t kPinDeathContext = Hash::Crc32("DeathContext");
 static_assert(kPinDeathContext == 0x49DB559F);
 inline constexpr uint32_t kPinKillClass = Hash::Crc32("KillClass");
 static_assert(kPinKillClass == 0xACE21AD2);
-// A HIPS setpiece instance's visibility conditions (core/BlendStart.h, BlendVisibilityProperties): the
+// A HIPS setpiece instance's visibility conditions (randomizer/core/BlendStart.h, BlendVisibilityProperties): the
 // setpiece helper's ValueBool_OtherConditions_Visible / _Usable m_aValues, or a wrapper's own alias.
 inline constexpr uint32_t kPropConditionsVisible = Hash::Crc32("m_aValuesconditionsvisible");
 static_assert(kPropConditionsVisible == 0x07119314);
