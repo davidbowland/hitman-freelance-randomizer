@@ -182,6 +182,24 @@ TEST_CASE("footstep roll: 0 never, 100 always, about the chance in between") {
     CHECK(fr::ClampFootstepInvestigateChance(101) == 100);
 }
 
+TEST_CASE("footsteps switch: off, footsteps are not investigated, and backup guards stay as set") {
+    for (const bool investigate : {false, true}) {
+        for (const bool backup : {false, true}) {
+            for (const bool footsteps : {false, true}) {
+                CAPTURE(investigate);
+                CAPTURE(backup);
+                CAPTURE(footsteps);
+                fr::InvestigationConfig config;
+                config.footstepsInvestigate = investigate;
+                config.backupGuard = backup;
+                const fr::InvestigationConfig used = fr::WithFootstepsSwitch(config, footsteps);
+                CHECK(used.footstepsInvestigate == (investigate && footsteps));
+                CHECK(used.backupGuard == backup);
+            }
+        }
+    }
+}
+
 TEST_CASE("investigation book: a takedown within the watch gives the backup window") {
     fr::InvestigationBook book;
     CHECK(book.Join(G(kA), 7, 100.0));

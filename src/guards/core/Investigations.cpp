@@ -316,6 +316,11 @@ void FootstepGate::Reset() {
     m_Hearings = 0;
 }
 
+InvestigationConfig WithFootstepsSwitch(InvestigationConfig p_Config, bool p_FootstepsOn) {
+    p_Config.footstepsInvestigate = p_Config.footstepsInvestigate && p_FootstepsOn;
+    return p_Config;
+}
+
 int ClampFootstepInvestigateChance(int p_Percent) {
     return std::clamp(p_Percent, 0, 100);
 }

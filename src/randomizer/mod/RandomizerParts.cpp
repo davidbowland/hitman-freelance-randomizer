@@ -2051,10 +2051,12 @@ void RandomizerParts::LoadConfig() {
     LoadWeaponRarityConfig();
     LoadRandomLoadoutConfig();
     LoadInvestigationConfig(m_Mod, m_RandomizerConfig.investigations);
-    m_Investigations.Configure(m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
     LoadPayoutConfig();
     LoadSensesConfig();
+    // After LoadSensesConfig, which reads the footsteps switch.
+    m_Investigations.Configure(
+        fr::WithFootstepsSwitch(m_RandomizerConfig.investigations, m_RandomizerConfig.footsteps.on));
 
     const fr::RollConfig s_Defaults = fr::RandomizerConfig {}.roll;
     const fr::RollConfig s_Loaded {

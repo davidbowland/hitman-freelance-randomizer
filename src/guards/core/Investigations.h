@@ -469,6 +469,8 @@ struct InvestigationConfig {
     int backupGuardDelayMax = kDefaultBackupDelayMax;
     bool backupGuardNotice = false;
 };
+// p_Config as it runs with the footsteps switch at p_FootstepsOn: off, no footstep is investigated.
+InvestigationConfig WithFootstepsSwitch(InvestigationConfig p_Config, bool p_FootstepsOn);
 
 // One backup's delay: u from DialHash(seed, scene, kBackupGuardFeature, index); seconds = min + u * (max - min).
 struct BackupDelayRoll {
