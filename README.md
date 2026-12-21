@@ -176,7 +176,7 @@ The repository builds four mods, or editions, from the same sources:
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
 
-`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, and `release.sh` to tell which mods changed.
+`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL.
 
 Good to know about the scripts:
 
@@ -262,7 +262,7 @@ GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build
 - **Unit tests**, one job each for the plain run and the two sanitizer runs (address and undefined behavior; thread).
 - **Build and package**, which:
   1. runs the Python tool tests;
-  2. builds and packages all four mods, changed or not;
+  2. builds and packages all four mods;
   3. checks the formatting;
   4. uploads each mod's DLL, PDB, zip, and manifest as build artifacts.
 
@@ -273,8 +273,6 @@ A newer push cancels an older run, except on `main`, where runs wait their turn.
 Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, and `footsteps-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
 
 A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's four manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
-
-All four mods share one version number, but a release carries only the mods that changed since the previous release (for a stable release, the last `X.Y.0`). A mod changed when something its DLL is built from did: a source folder it compiles, `CMakeLists.txt` (apart from the version), `cmake/`, `docker/`, or the pinned DevPkg. Docs, tests, and scripts don't count. A stable release also carries any mod released since the last `X.Y.0`, even if its change was taken back. An unchanged mod gets only its manifest, copied from the previous release, so its updater still finds the version that has its DLL. If no mod changed, a push publishes nothing and keeps the version, and **Release minor** publishes all four.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 
