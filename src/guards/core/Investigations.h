@@ -467,7 +467,7 @@ struct InvestigationConfig {
     int backupGuardChance = kDefaultBackupChance;
     int backupGuardDelayMin = kDefaultBackupDelayMin;
     int backupGuardDelayMax = kDefaultBackupDelayMax;
-    bool backupGuardNotice = false;
+    bool backupGuardNotice = true;
 };
 // p_Config as it runs with the footsteps switch at p_FootstepsOn: off, no footstep is investigated.
 InvestigationConfig WithFootstepsSwitch(InvestigationConfig p_Config, bool p_FootstepsOn);

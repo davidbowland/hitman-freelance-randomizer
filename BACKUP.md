@@ -11,7 +11,7 @@ Backup Investigations does one thing [Freelancer Randomizer](https://github.com/
 - A guard hears a noise, like a thrown coin or a radio, radios it in, and goes to check. Take him down before he's done, and backup may come.
   - Set how often it comes (85% by default)
   - Set how soon it sets off after the radio call (20 to 45 seconds by default)
-- Optional on-screen messages when backup is called and when someone is on the way (off by default)
+- Optional on-screen messages when backup is called and when someone is on the way (on by default)
 
 No backup comes when the guard finishes checking first, or when you take him down before he radios it in.
 

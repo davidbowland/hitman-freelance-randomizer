@@ -736,13 +736,8 @@ const std::array kTable = {
         "Guards hear 47's footsteps for the movements checked below, at a random range each mission. Off: "
         "guards hear only what the normal game lets them hear.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
-    SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
-        "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
-    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
-        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
-        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
 
-    // --- Footsteps: a heard footstep is investigated (Investigations.h) ---
+    // --- Footsteps: a heard footstep is investigated (Investigations.h); listed before the movements ---
     SettingInfo {"footsteps_investigate", G::Footsteps, "Guards investigate footsteps",
         "When a guard hears 47's footsteps, the mod can make a noise where 47 stands, the kind the game uses for "
         "noisy objects, so the guard comes over to check. At most once every 8 seconds, and once every 20 seconds "
@@ -752,6 +747,11 @@ const std::array kTable = {
     SettingInfo {"footsteps_investigate_chance", G::Footsteps, "Investigate chance",
         "How often a guard who hears 47's footsteps comes over to check, instead of only turning to look.",
         T::Int, "70", 0, 100, 5, false, {}, "footsteps_investigate", {}, "%", nullptr},
+    SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
+        "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
+    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
+        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
+        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
     SettingInfo {"footsteps_run", G::Footsteps, "Running heard",
         "Guards hear 47 running.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
     SettingInfo {"footsteps_crouch_walk_slow", G::Footsteps, "Slow crouch walking heard",
@@ -824,7 +824,7 @@ const std::array kTable = {
         "Short messages on screen: \"Backup has been called\" when the backup sets off, then \"Backup is on the way\" "
         "when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
         "first). No second message when nobody comes.",
-        T::Bool, "false", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
     SettingInfo {"client_reqs", G::ClientReqs, "Shuffle common objectives",
@@ -1198,7 +1198,7 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             }
 
             // In the small editions the rows that are no checkbox keep their places, and the checkboxes are sorted
-            // among theirs.
+            // among theirs, except Guards investigate footsteps, which stays ahead of the movements it follows.
             std::vector<size_t> places;
             std::vector<const SettingInfo*> sorted;
 
@@ -1210,6 +1210,12 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             }
 
             std::stable_sort(sorted.begin(), sorted.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
+                const bool aFirst = a->key == "footsteps_investigate";
+                const bool bFirst = b->key == "footsteps_investigate";
+
+                if (aFirst || bFirst)
+                    return aFirst && !bFirst;
+
                 return LessNoCase(SettingLabel(edition, *a), SettingLabel(edition, *b));
             });
 

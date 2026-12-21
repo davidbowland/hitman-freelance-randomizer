@@ -630,7 +630,7 @@ TEST_CASE("migration: PlanFirstCopy leaves defaults and values that don't load")
                                                                             "backup_guard_chance = 085\n"
                                                                             "backup_guard_delay_min = soon\n"
                                                                             "backup_guard_delay_max = 60\n"
-                                                                            "backup_guard_notice = False\n"
+                                                                            "backup_guard_notice = True\n"
                                                                             "where_campaign = perhaps\n");
     using Write = std::vector<std::pair<std::string, std::string>>;
     // The chance and the notice are their defaults, spelled otherwise.

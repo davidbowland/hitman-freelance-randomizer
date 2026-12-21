@@ -866,6 +866,9 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
     // in all: the user wants Mod enabled at the very top of General, above the update switches, so it stands apart
     // from the list after it (like a head row).
     static constexpr std::array<std::string_view, 1> pinnedFirst {"enabled"};
+    // Guards investigate footsteps (with its chance) comes before the movements, so it stands apart from the
+    // alphabetical list after it, like a head row; the position itself is pinned by the order tests.
+    static constexpr std::array<std::string_view, 1> headRows {"footsteps_investigate"};
 
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
@@ -950,7 +953,9 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                         ++pinnedFirstSeen;
                     }
 
-                    if (fr::SettingIsCheckbox(*info) && !leads(*info) && !first)
+                    const bool head = std::find(headRows.begin(), headRows.end(), info->key) != headRows.end();
+
+                    if (fr::SettingIsCheckbox(*info) && !leads(*info) && !first && !head)
                         run.push_back(info);
                     else
                         check();
@@ -1034,8 +1039,8 @@ TEST_CASE("settings table: Backup Investigations' rows, in the order its tab sho
 }
 
 TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them") {
-    // The checkboxes A-Z by label ("Crouch running heard", ..., "Slow crouch walking heard", ...), each with its range or
-    // chance right under it.
+    // Guards investigate footsteps first, its chance right under it; then the movement checkboxes A-Z by label
+    // ("Crouch running heard", ..., "Slow crouch walking heard", ...), each with its range right under it.
     CHECK(KeysOf(fr::Edition::Footsteps) == std::vector<std::string_view> {"enabled",
                                                                            "check_for_updates",
                                                                            "update_channel",
@@ -1043,12 +1048,12 @@ TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them
                                                                            "where_campaign",
                                                                            "where_escalations",
                                                                            "where_freelancer",
+                                                                           "footsteps_investigate",
+                                                                           "footsteps_investigate_chance",
                                                                            "footsteps_crouch_run",
                                                                            "footsteps_crouch_run_range",
                                                                            "footsteps_crouch_walk",
                                                                            "footsteps_crouch_walk_range",
-                                                                           "footsteps_investigate",
-                                                                           "footsteps_investigate_chance",
                                                                            "footsteps_run",
                                                                            "footsteps_run_range",
                                                                            "footsteps_crouch_walk_slow",
