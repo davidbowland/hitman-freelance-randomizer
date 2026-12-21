@@ -143,9 +143,13 @@ void SmallParts::EnterScene() {
 }
 
 void SmallParts::SceneStarted(ZEntitySceneContext* p_Context) {
-    // Another scene than the one recorded: a load that bypassed LoadScene. Judged again.
-    if (std::string s_Scene = SceneOf(p_Context); !s_Scene.empty() && s_Scene != m_Mod.Scene()) {
-        m_Mod.SetScene(std::move(s_Scene), std::string(p_Context->m_SceneInitParameters.m_Type.ToStringView()));
+    std::string s_Scene = SceneOf(p_Context);
+    std::string s_Type(p_Context->m_SceneInitParameters.m_Type.ToStringView());
+
+    // Another scene or mission type than the one recorded (an elusive target shares its map with a campaign mission):
+    // a load that bypassed LoadScene. Judged again.
+    if (!s_Scene.empty() && (s_Scene != m_Mod.Scene() || s_Type != m_Mod.Type())) {
+        m_Mod.SetScene(std::move(s_Scene), std::move(s_Type));
         m_Mod.UpdateSnapshot([&](FreelancerMod::OverlaySnapshot& p_Snapshot) {
             p_Snapshot.scene = m_Mod.Scene();
             p_Snapshot.type = m_Mod.Type();
