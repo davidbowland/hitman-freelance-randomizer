@@ -441,7 +441,7 @@ void FreelancerMod::LoadQolConfig() {
     }
 }
 
-// lockpick_grant and lockpick_nails, the same in both editions: nails are given here.
+// lockpick_grant and lockpick_nails, the same in the Randomizer and Essentials: nails are given here.
 void FreelancerMod::LoadLockpickGrantConfig() {
     if (!HasSetting(kSettings, "lockpick_grant"))
         SetSetting(kSettings, "lockpick_grant", std::string("nails"));

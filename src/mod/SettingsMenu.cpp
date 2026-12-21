@@ -412,8 +412,8 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
         ImGui::Spacing();
     }
 
-    // Each group under its own folding header, but for a section's only group in Essentials, or one named as its
-    // section in the Randomizer (fr::SettingGroupIsSection): its rows go right under the section's heading.
+    // Each group under its own folding header, but for one named as its section in the Randomizer, or a section's only
+    // group in the other editions (fr::SettingGroupIsSection): its rows go right under the section's heading.
     for (const fr::SettingGroup s_Group : s_Groups)
         DrawGroup(s_Group, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
 

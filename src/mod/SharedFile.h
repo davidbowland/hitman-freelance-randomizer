@@ -1,7 +1,7 @@
 #pragma once
 
 // Reading a file another process (or the mod's own logger) may be writing: the bug report's logs and mods.ini, and the
-// settings file of the other edition.
+// settings files of the other editions.
 
 #include <filesystem>
 #include <string>

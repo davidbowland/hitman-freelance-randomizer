@@ -249,7 +249,8 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
                        std::string_view p_Span);
 
 // The other mods ZHMModSDK loads: the section names of its mods.ini (one section per enabled mod), in file order,
-// without "sdk" and p_OwnMod, this edition's modName (ignoring case). The other edition is listed when enabled.
+// without "sdk" and p_OwnMod, this edition's modName (ignoring case). The other editions are listed when
+// enabled.
 std::vector<std::string> EnabledMods(std::string_view p_ModsIniText, std::string_view p_OwnMod);
 
 // --- The GitHub bug form ---

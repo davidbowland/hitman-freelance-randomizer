@@ -101,7 +101,8 @@ enum class UpdateStatus : uint8_t {
     InstallFailed,
 };
 
-// The one notice shown at the first safehouse visit of a game session.
+// The one notice of a game session, shown at the first safehouse visit or, in a small edition, the first main
+// menu if that comes sooner (FreelancerMod::CardScenePlaying).
 enum class UpdateNotice : uint8_t {
     None,
     Available, // a newer version is out
@@ -110,7 +111,7 @@ enum class UpdateNotice : uint8_t {
     Attention, // a newer ZHMModSDK is needed, or auto-update couldn't install: the mod's window says why
 };
 
-// The notice for the first safehouse visit, or empty while the updater is still checking or downloading (asked
+// The session's notice, or empty while the updater is still checking or downloading (asked
 // again later). p_JustUpdated: this session runs a newer version than the player last saw a notice for.
 std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_AutoUpdate, bool p_JustUpdated);
 

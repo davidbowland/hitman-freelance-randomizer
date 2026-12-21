@@ -143,7 +143,7 @@ public:
     // Render thread: a drag that started in the overlay window scrolls it.
     bool WindowDragging() const { return m_Window.Dragging(); }
 
-    // Init only decides it, before any setting is read or written: the ini came from an earlier install.
+    // The ini came from an earlier install. Decided once, in Init, before any setting is read or written.
     bool ExistingInstall() const { return m_ExistingInstall; }
 
     // Any thread: a scene the session's notice cards may show in is playing: the Freelancer safehouse and, in Backup

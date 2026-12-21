@@ -37,7 +37,7 @@ std::set<int32_t> ParseOffList(std::string_view csv, std::vector<std::string>& u
     return result;
 }
 
-bool TurnFootstepsOff(bool existingInstall, bool alreadyDone, std::optional<bool> dials) {
+bool ShouldTurnFootstepsOff(bool existingInstall, bool alreadyDone, std::optional<bool> dials) {
     return existingInstall && !alreadyDone && dials == false;
 }
 

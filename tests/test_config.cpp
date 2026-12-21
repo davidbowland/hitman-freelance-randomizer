@@ -34,17 +34,17 @@ TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
 }
 
 TEST_CASE("config: footsteps are turned off only for an unhandled older install with dials off") {
-    CHECK(fr::TurnFootstepsOff(true, false, false));
+    CHECK(fr::ShouldTurnFootstepsOff(true, false, false));
 
-    CHECK_FALSE(fr::TurnFootstepsOff(true, false, true));
-    CHECK_FALSE(fr::TurnFootstepsOff(true, false, std::nullopt)); // no dials in the ini: they default to on
+    CHECK_FALSE(fr::ShouldTurnFootstepsOff(true, false, true));
+    CHECK_FALSE(fr::ShouldTurnFootstepsOff(true, false, std::nullopt)); // no dials in the ini: they default to on
 
     for (const std::optional<bool> dials : {std::optional<bool> {}, std::optional(false), std::optional(true)}) {
         CAPTURE(dials.has_value());
         CAPTURE(dials.value_or(false));
-        CHECK_FALSE(fr::TurnFootstepsOff(true, true, dials));   // handled at an earlier start
-        CHECK_FALSE(fr::TurnFootstepsOff(false, false, dials)); // a new install
-        CHECK_FALSE(fr::TurnFootstepsOff(false, true, dials));
+        CHECK_FALSE(fr::ShouldTurnFootstepsOff(true, true, dials));   // handled at an earlier start
+        CHECK_FALSE(fr::ShouldTurnFootstepsOff(false, false, dials)); // a new install
+        CHECK_FALSE(fr::ShouldTurnFootstepsOff(false, true, dials));
     }
 }
 

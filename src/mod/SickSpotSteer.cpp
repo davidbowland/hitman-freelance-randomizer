@@ -1,6 +1,6 @@
 // Sick spot steer (see SickSpotSteer.h). Engine reads and writes only through
 // the guarded helpers of EntityWalk.h, EntityReads.h, ActorReads.h and
-// BlueprintRead.h, or the guard pattern in Guard.h.
+// TemplateBlueprint.h, or the guard pattern in Guard.h.
 
 #include "SickSpotSteer.h"
 

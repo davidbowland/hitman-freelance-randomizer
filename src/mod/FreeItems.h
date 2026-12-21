@@ -1,7 +1,8 @@
 #pragma once
 
 // Free items (grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive; core/ItemGrants.h) and the
-// lockpick grant's giving (lockpick_grant, lockpick_nails; core/LockpickGrant.h), in both editions.
+// lockpick grant's giving (lockpick_grant, lockpick_nails; core/LockpickGrant.h), in the Randomizer and
+// Essentials.
 //
 // Once a Freelancer mission plays, "Inventory items" has handed 47 his saved items (ItemOwnership::Handout; at most
 // kGrantListWaitSeconds) and the edition's random loadout has created its items (fr::DecideGrantStart; Freelancer

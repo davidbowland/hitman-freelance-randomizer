@@ -2,8 +2,6 @@
 
 #include "DialInfo.h"
 
-#include <Glacier/Enums.h>
-
 #include <algorithm>
 #include <map>
 

@@ -12,7 +12,7 @@
 // The hand-out (fr::HandoutList): in every Freelancer scene, evergreen_setup's "Inventory items" hands 47 the game's
 // own saved InventoryItems (OnRepositoryId each, then OnDone). Once it finishes, the stored InventoryItems is made to
 // match what it handed out (fr::OwnershipState::HealInventoryItems): the state file can go stale (the save changed
-// while this mod was off, or with the other edition's file), and the random loadout plans from it before the hand-out.
+// while this mod was off, or with another edition's file), and the random loadout plans from it before the hand-out.
 //
 // The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the saved items the
 // hand-out gives him (never the stored record), the items the mod gives him (LedgerExpect) and the game's

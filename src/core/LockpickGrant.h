@@ -1,7 +1,7 @@
 #pragma once
 
-// Pure part of the lockpick grant's giving, in both editions (lockpick_grant, lockpick_nails; glue in
-// src/mod/FreeItems.cpp): when 47 starts a mission with no lockpick-like item, he gets a few Rusty Old Nails
+// Pure part of the lockpick grant's giving, in the Randomizer and Essentials (lockpick_grant, lockpick_nails; glue
+// in src/mod/FreeItems.cpp): when 47 starts a mission with no lockpick-like item, he gets a few Rusty Old Nails
 // (kRustyNailId, "Tool_Rusty_Nail_OneTimeUse", a vanilla one-use lockpick from Freelancer's stash crates), each its
 // own item; the game uses one up per pick. Nails are not kept out of the save: vanilla nails never come back to the
 // safehouse (the save is still logged).

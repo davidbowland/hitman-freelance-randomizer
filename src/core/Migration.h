@@ -110,8 +110,8 @@ struct MigrationNoticeState {
 };
 // notice_mods and notice_off (switchedOff): the mods' modNames, "BackupInvestigations, LoudFootsteps".
 std::string NoticeModsText(std::span<const Edition> p_Mods);
-// The notice from [migration]'s notice, notice_seen, notice_mods and notice_off. Names that aren't a small edition's are skipped; a
-// small notice left with no mod is None.
+// The notice from [migration]'s notice, notice_seen, notice_mods and notice_off. Names that aren't
+// a small edition's are skipped; a small notice left with no mod is None.
 MigrationNoticeState LoadedMigrationNotice(std::string_view p_Notice, bool p_Seen, std::string_view p_Mods,
                                            std::string_view p_Off);
 

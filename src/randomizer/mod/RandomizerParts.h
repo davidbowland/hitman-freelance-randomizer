@@ -235,7 +235,7 @@ private:
     // is contained, so one that fails doesn't stop the next.
     void RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop);
     // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
-    // off for a player whose Random AI difficulty (dials) is off (fr::TurnFootstepsOff).
+    // off for a player whose Random AI difficulty (dials) is off (fr::ShouldTurnFootstepsOff).
     void KeepFootstepsOff();
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();

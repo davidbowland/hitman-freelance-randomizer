@@ -5,8 +5,9 @@
 // the host tests check the mod against (every key the mod loads is here, and
 // each row's default is what fr::Config{} or fr::RandomizerConfig{} holds). To add a setting: load it in
 // FreelancerMod::LoadConfig (a quality-of-life key: FreelancerMod::LoadQolConfig; a randomizer key:
-// RandomizerParts::LoadConfig), add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a
-// fr::RandomizerConfig field one in RandomizerSettings.cpp); the tests fail until both agree.
+// RandomizerParts::LoadConfig; a footsteps or backup key: GuardConfig.cpp; a where_* key: FreelancerMod::LoadPlaces),
+// add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a fr::RandomizerConfig field one in
+// RandomizerSettings.cpp); the tests fail until both agree.
 
 #include <cstdint>
 #include <optional>
@@ -277,8 +278,8 @@ struct SettingsExtension {
     std::string (*listToggle)(const SettingInfo&, std::string_view p_Text, int32_t p_Id, bool p_On);
     bool (*listLeavesEnough)(const SettingInfo&, const std::set<int32_t>&, const std::set<int32_t>* p_Prestige);
 };
-// Defined once per DLL (src/editions/*.cpp): the Randomizer's, or null in Essentials. The host tests define the
-// Randomizer's.
+// Defined once per DLL (src/editions/*.cpp): the Randomizer's, or null in the other editions. The host tests
+// define the Randomizer's.
 const SettingsExtension* BuiltSettingsExtension();
 
 // In the order the menu shows them: by name ignoring case (SortSettingListOptions). Only the menu's view:

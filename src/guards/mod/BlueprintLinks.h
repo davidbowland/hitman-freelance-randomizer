@@ -10,8 +10,7 @@
 #include <string>
 #include <vector>
 
-// One pin connection or forwarding of a template blueprint, copied out
-// (Diana's briefing finder). Pin names longer than the buffers are cut.
+// One pin connection or forwarding of a template blueprint, copied out. Pin names longer than the buffers are cut.
 struct BlueprintLink {
     enum class Kind { Connection, InputForwarding, OutputForwarding };
 

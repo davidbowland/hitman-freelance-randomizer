@@ -8,8 +8,8 @@
 
 namespace {
 
-// The largest file read. The callers read a log (capped at 8 MiB as it is written, ModLogCap.h), mods.ini, or the
-// other edition's settings file (the last two a few KiB), so 32 MiB is headroom over the largest of them. A bigger
+// The largest file read. The callers read a log (capped at 8 MiB as it is written, ModLogCap.h), mods.ini, or
+// another edition's settings file (the last two a few KiB), so 32 MiB is headroom over the largest of them. A bigger
 // file is not one the mod expects, and is not read.
 constexpr uint64_t kMaxSharedFileBytes = 32ull << 20;
 // ReadFile's chunk.

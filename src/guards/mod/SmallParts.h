@@ -39,7 +39,7 @@ public:
     // The window needs to know whether the Randomizer is active before the first load.
     void OnEngineInitialized() override;
     void LoadConfig() override;
-    // EnsureDetours adds the pin, named after the setting that needs it.
+    // EnsureDetours adds the pin, named after the feature that needs it.
     bool WantsInputPin() const override { return false; }
     void EnsureDetours() override;
 

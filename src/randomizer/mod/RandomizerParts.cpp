@@ -1851,7 +1851,7 @@ void RandomizerParts::KeepFootstepsOff() {
                                             ? std::optional(m_Mod.GetSettingBool(kSettings, "dials", true))
                                             : std::nullopt;
 
-    if (fr::TurnFootstepsOff(m_Mod.ExistingInstall(), false, s_Dials)) {
+    if (fr::ShouldTurnFootstepsOff(m_Mod.ExistingInstall(), false, s_Dials)) {
         m_Mod.SetSettingBool(kSettings, "footsteps", false);
         Log("migration: footsteps = false: dials (Random AI difficulty) is off, which kept them off before they had "
             "their own switch");
