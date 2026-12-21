@@ -56,7 +56,7 @@ constexpr std::string_view kVariantForces =
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
 // The rows leave out the trailing fields they don't use (lockedBy, lockedNote, soloLabel, soloHelp, smallLabel,
-// smallHelp, checkbox): their defaults are meant.
+// smallHelp, smallParent, checkbox): their defaults are meant.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
@@ -169,7 +169,7 @@ const std::array kTable = {
         // Essentials has no Lockpick first.
         "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
         "one lock each. Off: he gets none.",
-        {}, {}, true},
+        {}, {}, {}, true},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "How many Rusty Old Nails 47 gets.",
         T::Int, "5", 1, 20, 1, false, {}, "lockpick_grant", {}, {}, FR_GET(c.lockpickNails)},
@@ -733,8 +733,8 @@ const std::array kTable = {
 
     // --- Guards & AI: Footsteps -----------------------------------------------------------------------------------
     SettingInfo {"footsteps", G::Footsteps, "Guards hear footsteps",
-        "Guards hear 47's footsteps for the movements checked below, at a random range each mission. Off: as "
-        "in the normal game, guards never hear footsteps in Freelancer.",
+        "Guards hear 47's footsteps for the movements checked below, at a random range each mission. Off: "
+        "guards hear only what the normal game lets them hear.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
         "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
@@ -764,22 +764,28 @@ const std::array kTable = {
     // Footstep ranges.
     SettingInfo {"footsteps_walk_range", G::Footsteps, "Walk range",
         "How far away guards hear 47 walking, before each mission's random change.", T::Number, "10", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking."},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking.",
+        {}, {}, "footsteps_walk"},
     SettingInfo {"footsteps_walk_slow_range", G::Footsteps, "Slow walk range",
         "How far away guards hear 47 walking slowly, before each mission's random change.", T::Number, "6", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking slowly."},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking slowly.",
+        {}, {}, "footsteps_walk_slow"},
     SettingInfo {"footsteps_run_range", G::Footsteps, "Run range",
         "How far away guards hear 47 running, before each mission's random change.", T::Number, "18", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 running."},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 running.",
+        {}, {}, "footsteps_run"},
     SettingInfo {"footsteps_crouch_walk_range", G::Footsteps, "Crouch walk range",
         "How far away guards hear 47 crouch walking, before each mission's random change.", T::Number, "4", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking."},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking.",
+        {}, {}, "footsteps_crouch_walk"},
     SettingInfo {"footsteps_crouch_walk_slow_range", G::Footsteps, "Slow crouch walk range",
         "How far away guards hear 47 crouch walking slowly, before each mission's random change.", T::Number, "2",
-        0.5, 30, 0.5, false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking slowly."},
+        0.5, 30, 0.5, false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking slowly.",
+        {}, {}, "footsteps_crouch_walk_slow"},
     SettingInfo {"footsteps_crouch_run_range", G::Footsteps, "Crouch run range",
         "How far away guards hear 47 crouch running, before each mission's random change.", T::Number, "8", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch running."},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch running.",
+        {}, {}, "footsteps_crouch_run"},
     SettingInfo {"footsteps_sigma", G::Footsteps, "Footstep spread",
         "How far each mission's footstep ranges can stray from the ranges above. Separate from the AI difficulty "
         "spread.",
@@ -1145,7 +1151,8 @@ namespace {
 
 // The edition's rows, section by section in its order, each section's groups in enum order. The Randomizer's keep the
 // table's order. In the others, General keeps table order (Mod enabled, then the updater rows); every other group goes
-// A-Z by label, each row followed by its refinements (rows whose switch is in the same group).
+// A-Z by label (in the small editions only its checkboxes do), each row followed by its refinements (rows whose switch
+// is in the same group).
 std::vector<const SettingInfo*> BuildTable(Edition edition) {
     std::vector<const SettingInfo*> held;
 
@@ -1184,22 +1191,37 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             std::vector<const SettingInfo*> tops;
 
             for (const SettingInfo* row : rows) {
-                const std::string_view parent = row->parent;
+                const std::string_view parent = SettingParent(edition, *row);
 
                 if (parent.empty() || !inGroup(parent))
                     tops.push_back(row);
             }
 
-            std::stable_sort(tops.begin(), tops.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
+            // In the small editions the rows that are no checkbox keep their places, and the checkboxes are sorted
+            // among theirs.
+            std::vector<size_t> places;
+            std::vector<const SettingInfo*> sorted;
+
+            for (size_t i = 0; i < tops.size(); ++i) {
+                if (!IsSmallEdition(edition) || SettingIsCheckbox(*tops[i])) {
+                    places.push_back(i);
+                    sorted.push_back(tops[i]);
+                }
+            }
+
+            std::stable_sort(sorted.begin(), sorted.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
                 return LessNoCase(SettingLabel(edition, *a), SettingLabel(edition, *b));
             });
+
+            for (size_t i = 0; i < places.size(); ++i)
+                tops[places[i]] = sorted[i];
 
             // A row, then its refinements in table order (each followed by its own).
             const auto append = [&](const auto& self, const SettingInfo* row) -> void {
                 out.push_back(row);
 
                 for (const SettingInfo* child : rows) {
-                    if (child->parent == row->key)
+                    if (SettingParent(edition, *child) == row->key)
                         self(self, child);
                 }
             };
@@ -1280,6 +1302,10 @@ SettingGroup DisplayGroup(Edition edition, const SettingInfo& info) {
         return info.group;
 
     return FeatureGroupOf(FeatureOfSetting(info)).essentialsGroup;
+}
+
+std::string_view SettingParent(Edition edition, const SettingInfo& info) {
+    return IsSmallEdition(edition) && !info.smallParent.empty() ? info.smallParent : info.parent;
 }
 
 std::string_view SettingLabel(Edition edition, const SettingInfo& info) {
@@ -1555,13 +1581,18 @@ bool SettingGroupIsSection(Edition edition, SettingGroup group) {
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {
+    return SettingAppliesTextIn(BuiltEdition(), applies);
+}
+
+std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies) {
     switch (applies) {
         case SettingApplies::Restart: return "after restarting the game";
         case SettingApplies::Now: return "at once";
         case SettingApplies::NextLoad: break;
     }
 
-    return "at the next mission start, restart or safehouse visit";
+    return IsSmallEdition(edition) ? "at the next mission start or restart"
+                                   : "at the next mission start, restart or safehouse visit";
 }
 
 SettingApplies SettingAppliesWhile(SettingApplies applies, bool live) {

@@ -243,6 +243,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::Loot: return FG::Loot;
         case SG::Logs: return FG::RandomizerLogs;
         case SG::Testing: return FG::RandomizerProbes;
+        case SG::Places: return FG::Places;
         case SG::General:
         case SG::FreeItems:
         case SG::Showdowns:
@@ -250,7 +251,6 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::EssentialsUnowned:
         case SG::EssentialsWeapons:
         case SG::EssentialsMissions:
-        case SG::Places:
         case SG::Count: break;
     }
 

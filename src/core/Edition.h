@@ -104,7 +104,7 @@ bool EditionHas(Edition edition, FeatureGroup group);
 bool EditionRunsQol(Edition edition);
 // Backup and Footsteps: one Randomizer feature alone, in the mission types the player picks (Places.h).
 bool IsSmallEdition(Edition edition);
-// The feature group owning a [settings] key: the group listing it, else the Randomizer group of its SettingGroup.
+// The feature group owning a [settings] key: the group listing it, else the group its SettingGroup maps to.
 FeatureGroup FeatureOfSetting(const SettingInfo& info);
 // "Retail/mods/freelanceressentials.ini": the SDK's settings file, named after the lowercased modName.
 std::string SettingsFilePath(Edition edition);

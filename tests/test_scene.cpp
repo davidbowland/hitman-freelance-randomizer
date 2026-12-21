@@ -73,11 +73,12 @@ TEST_CASE("mission_kind_safehouse_and_main_menu_are_none") {
                                          "assembly:/_PRO/Scenes/Missions/SNUG/scene_vanilla.entity",
                                          "assembly:/_PRO/Scenes/Frontend/MainMenu.entity"}) {
         CAPTURE(scene);
-        CHECK(fr::MissionKindOf("evergreen", scene) == fr::MissionKind::None);
-    }
 
-    CHECK(fr::MissionKindOf("", "assembly:/_PRO/Scenes/Frontend/MainMenu.entity") == fr::MissionKind::None);
-    CHECK(fr::MissionKindOf("mission", "assembly:/_PRO/Scenes/Frontend/MainMenu.entity") == fr::MissionKind::None);
+        for (const std::string_view type : {"evergreen", "mission", "escalation", ""}) {
+            CAPTURE(type);
+            CHECK(fr::MissionKindOf(type, scene) == fr::MissionKind::None);
+        }
+    }
 }
 
 TEST_CASE("mission_kind_reads_the_type_as_freelancer_detection_does") {

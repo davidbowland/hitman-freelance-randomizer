@@ -109,7 +109,7 @@ TEST_CASE("settings table: rows are well formed") {
                 CHECK(std::count(choices.begin(), choices.end(), "off") == 1);
             }
 
-            const std::string_view parentKey = info.parent;
+            const std::string_view parentKey = fr::SettingParent(e, info);
 
             if (parentKey.empty())
                 continue;
@@ -533,6 +533,14 @@ TEST_CASE("settings table: with the mod off, everything but Now waits for a game
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }
 
+TEST_CASE("settings table: only the Randomizer and Essentials say a change waits for a safehouse visit") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        CHECK((fr::SettingAppliesTextIn(e, fr::SettingApplies::NextLoad).find("safehouse") != std::string_view::npos) ==
+              fr::EditionRunsQol(e));
+    }
+}
+
 TEST_CASE("settings table: Mod enabled heads General, the update settings follow") {
     // General's rows in each edition, in table order: Mod enabled heads it, then the update switches with the
     // channel between them.
@@ -881,7 +889,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
         // The switch a row is drawn under in its group, or empty.
         const auto levelOf = [e](const fr::SettingInfo& info) -> std::string_view {
-            const std::string_view key = info.parent;
+            const std::string_view key = fr::SettingParent(e, info);
             const fr::SettingInfo* parent = key.empty() ? nullptr : fr::FindSettingIn(e, key);
             return parent && fr::DisplayGroup(e, *parent) == fr::DisplayGroup(e, info) ? key : std::string_view {};
         };
@@ -1021,12 +1029,13 @@ TEST_CASE("settings table: Backup Investigations' rows, in the order its tab sho
     CHECK(KeysOf(fr::Edition::Backup) ==
           std::vector<std::string_view> {"enabled", "check_for_updates", "update_channel", "auto_update",
                                          "where_campaign", "where_escalations", "where_freelancer",
-                                         "backup_guard_delay_min", "backup_guard_delay_max", "backup_guard_chance",
+                                         "backup_guard_chance", "backup_guard_delay_min", "backup_guard_delay_max",
                                          "backup_guard_notice", "log_missions"});
 }
 
 TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them") {
-    // A-Z by label ("Crouch run range", "Crouch running heard", ...), the chance under its switch.
+    // The checkboxes A-Z by label ("Crouch running heard", ..., "Slow crouch walking heard", ...), each with its range or
+    // chance right under it.
     CHECK(KeysOf(fr::Edition::Footsteps) == std::vector<std::string_view> {"enabled",
                                                                            "check_for_updates",
                                                                            "update_channel",
@@ -1034,22 +1043,55 @@ TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them
                                                                            "where_campaign",
                                                                            "where_escalations",
                                                                            "where_freelancer",
-                                                                           "footsteps_crouch_run_range",
                                                                            "footsteps_crouch_run",
-                                                                           "footsteps_crouch_walk_range",
+                                                                           "footsteps_crouch_run_range",
                                                                            "footsteps_crouch_walk",
+                                                                           "footsteps_crouch_walk_range",
                                                                            "footsteps_investigate",
                                                                            "footsteps_investigate_chance",
-                                                                           "footsteps_run_range",
                                                                            "footsteps_run",
-                                                                           "footsteps_crouch_walk_slow_range",
+                                                                           "footsteps_run_range",
                                                                            "footsteps_crouch_walk_slow",
-                                                                           "footsteps_walk_slow_range",
+                                                                           "footsteps_crouch_walk_slow_range",
                                                                            "footsteps_walk_slow",
-                                                                           "footsteps_walk_range",
+                                                                           "footsteps_walk_slow_range",
                                                                            "footsteps_walk",
+                                                                           "footsteps_walk_range",
                                                                            "log_ai_difficulty",
                                                                            "log_missions"});
+}
+
+TEST_CASE("settings table: the small editions draw a range or chance under a switch they have") {
+    // The switch each row hangs under in the edition's table; empty for a row on its own.
+    const auto drawnUnder = [](fr::Edition e, std::string_view key) -> std::string_view {
+        const fr::SettingInfo* info = fr::FindSettingIn(e, key);
+        REQUIRE(info != nullptr);
+        const fr::SettingInfo* parent = fr::FindSettingIn(e, fr::SettingParent(e, *info));
+        return parent ? parent->key : std::string_view {};
+    };
+
+    // Loud Footsteps: a range under its own movement. The Randomizer keeps every range under Guards hear footsteps.
+    for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
+        const std::string movement = "footsteps_" + std::string(gait.key);
+        CAPTURE(movement);
+        CHECK(drawnUnder(fr::Edition::Footsteps, movement).empty());
+        CHECK(drawnUnder(fr::Edition::Footsteps, movement + "_range") == movement);
+        CHECK(IndexIn(fr::Edition::Footsteps, movement + "_range") == IndexIn(fr::Edition::Footsteps, movement) + 1);
+        CHECK(drawnUnder(fr::Edition::Randomizer, movement + "_range") == "footsteps");
+    }
+
+    CHECK(drawnUnder(fr::Edition::Footsteps, "footsteps_investigate_chance") == "footsteps_investigate");
+    CHECK(drawnUnder(fr::Edition::Footsteps, "footsteps_investigate").empty());
+
+    // Backup Investigations: no row is under a switch, since its feature's switch isn't there.
+    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Backup)) {
+        if (info->group != fr::SettingGroup::Backup)
+            continue;
+
+        CAPTURE(info->key);
+        CHECK(drawnUnder(fr::Edition::Backup, info->key).empty());
+        CHECK(drawnUnder(fr::Edition::Randomizer, info->key) == "backup_guard");
+    }
 }
 
 TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
@@ -1108,13 +1150,6 @@ TEST_CASE("settings table: the small editions' sections") {
 
     CHECK(drawn(fr::Edition::Backup) == std::vector<G> {G::General, G::Places, G::Backup, G::Logs});
     CHECK(drawn(fr::Edition::Footsteps) == std::vector<G> {G::General, G::Places, G::Footsteps, G::Logs});
-
-    for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps}) {
-        CAPTURE(e);
-        CHECK(fr::SettingSectionName(e, S::Places) == "Where it works");
-        CHECK(fr::SettingSectionIntro(e, S::Places) ==
-              "Never runs in elusive targets, sniper missions or player-made contracts.");
-    }
 
     // The other editions never show the places.
     for (const fr::Edition e : kQolEditions) {
@@ -1253,7 +1288,7 @@ TEST_CASE("settings table: each edition draws a row right under its switch") {
 
         for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
             const fr::SettingGroup group = fr::DisplayGroup(e, *info);
-            const fr::SettingInfo* parent = info->parent.empty() ? nullptr : fr::FindSettingIn(e, info->parent);
+            const fr::SettingInfo* parent = fr::FindSettingIn(e, fr::SettingParent(e, *info));
 
             // The map variants' chances are drawn map by map under headings of their own, not under the switch.
             if (group == fr::SettingGroup::Variants || !parent || fr::DisplayGroup(e, *parent) != group)
@@ -1273,7 +1308,7 @@ TEST_CASE("settings table: each edition draws a row right under its switch") {
                 const fr::SettingInfo* above = between;
 
                 while (above && above != parent)
-                    above = above->parent.empty() ? nullptr : fr::FindSettingIn(e, above->parent);
+                    above = fr::FindSettingIn(e, fr::SettingParent(e, *above));
 
                 CHECK(above == parent);
             }

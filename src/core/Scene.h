@@ -34,7 +34,8 @@ enum class MissionKind : uint8_t { None, Campaign, Escalation, Freelancer };
 
 // Freelancer: IsFreelancerMission. Campaign: type "mission". Escalation: type "escalation". The type is compared as
 // IsFreelancerScene compares it (exact case). None for every other type (elusive targets, sniper missions,
-// player-made contracts, an empty or unknown type), the main menu and the safehouse.
+// player-made contracts, an empty or unknown type), and for the main menu and the safehouse (under /snug/) whatever
+// their type.
 MissionKind MissionKindOf(std::string_view type, std::string_view sceneResource);
 
 } // namespace fr

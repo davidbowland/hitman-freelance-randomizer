@@ -123,7 +123,7 @@ struct SettingInfo {
     double step = 0.0;        // Number: values snap to multiples of this (0: none)
     bool logScale = false;    // Number: logarithmic slider
     std::string_view choices; // Choice: values separated by '|'
-    std::string_view parent;  // the switch this setting refines (drawn under it), or empty
+    std::string_view parent;  // the switch this setting refines (drawn under it), or empty (SettingParent)
     SettingApplies applies = SettingApplies::NextLoad;
     std::string_view unit; // shown after a number ("m", "s"), or empty
     // The value fr::Config holds for this key, as ini text (the defaults test
@@ -141,6 +141,8 @@ struct SettingInfo {
     // The small editions' own, where the solo words (or the row's own) don't fit them; empty: as Essentials.
     std::string_view smallLabel;
     std::string_view smallHelp;
+    // The switch the row refines in the small editions, where that isn't parent; empty: parent.
+    std::string_view smallParent;
     // Choice: the menu draws the row as a checkbox (SettingIsCheckbox): its choices are "off" and one other value,
     // written when checked.
     bool checkbox = false;
@@ -149,8 +151,9 @@ struct SettingInfo {
 // Every row, in the Randomizer's order.
 std::span<const SettingInfo> AllSettings();
 // The edition's rows (EditionHas of each row's feature group), in its display order: the Randomizer's in table order;
-// the others' section by section, each group's rows A-Z by label (General's in table order), a row's refinements right
-// under it. A row whose parent the edition doesn't have stands on its own.
+// the others' section by section, each group's rows A-Z by label (General's in table order; in the small editions only
+// the checkboxes go A-Z and the other rows keep their places), a row's refinements right under it. A row whose switch
+// (SettingParent) the edition doesn't have stands on its own.
 std::span<const SettingInfo* const> SettingsTableFor(Edition edition);
 // SettingsTableFor(BuiltEdition()).
 std::span<const SettingInfo* const> SettingsTable();
@@ -160,6 +163,9 @@ const SettingInfo* FindSettingIn(Edition edition, std::string_view key);
 // The group the edition's Settings tab shows the row under: its own group; in Essentials its feature group's
 // essentialsGroup, but for General, Logs and Testing rows, which keep theirs.
 SettingGroup DisplayGroup(Edition edition, const SettingInfo& info);
+// The key of the switch the row refines in the edition, or empty. The edition may not have that switch
+// (FindSettingIn is null): the row then stands on its own, never disabled for it.
+std::string_view SettingParent(Edition edition, const SettingInfo& info);
 // The row's label and help as the edition shows them.
 std::string_view SettingLabel(Edition edition, const SettingInfo& info);
 std::string_view SettingHelp(Edition edition, const SettingInfo& info);
@@ -189,7 +195,9 @@ std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection s
 // as the section (General); Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with
 // several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
-// "at the next mission start, ..." / "after restarting the game" / "at once".
+// "at the next mission start, ..." / "after restarting the game" / "at once". The small editions' names no safehouse.
+std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies);
+// SettingAppliesTextIn(BuiltEdition()).
 std::string_view SettingAppliesText(SettingApplies applies);
 // When a change to a row with this timing is used while the mod is live or
 // off: with the mod off, everything but Now waits for a game restart.
