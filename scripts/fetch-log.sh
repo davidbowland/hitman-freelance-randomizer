@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # Copies FreelancerRandomizer.log and, if present, FreelancerRandomizer.prev.log from the
 # Steam Deck (or another Linux machine running the game over SSH) into logs/, named with the
-# current timestamp. Fails if FreelancerRandomizer.log doesn't exist. With --essentials it copies
-# Freelancer Essentials' logs instead (FreelancerEssentials.log and .prev.log).
+# current timestamp. Fails if FreelancerRandomizer.log doesn't exist. --essentials, --backup or
+# --footsteps copies the logs of Freelancer Essentials, Backup Investigations or Loud Footsteps instead.
 # Host and game folder come from DECK_HOST and GAME_DIR, set in the environment or in
 # scripts/local.env (see scripts/local.env.example); the environment wins.
-# Usage: scripts/fetch-log.sh [--essentials]
+# Usage: scripts/fetch-log.sh [--essentials | --backup | --footsteps]
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-stem=FreelancerRandomizer
-if [ $# -eq 1 ] && [ "$1" = --essentials ]; then
-    stem=FreelancerEssentials
-elif [ $# -gt 0 ]; then
-    echo "usage: $0 [--essentials] (fetches FreelancerRandomizer's logs, or FreelancerEssentials')" >&2
+# shellcheck source=scripts/lib/mods.sh
+. scripts/lib/mods.sh
+if ! pick_mod "$@"; then
+    echo "usage: $0 [--essentials | --backup | --footsteps] (fetches FreelancerRandomizer's logs without an option)" >&2
     exit 1
 fi
-
-cd "$(dirname "$0")/.."
+stem="${mod_stems[$mod_index]}"
 
 # shellcheck source=scripts/lib/deck.sh
 . scripts/lib/deck.sh

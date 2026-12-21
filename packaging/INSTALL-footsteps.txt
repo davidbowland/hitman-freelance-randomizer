@@ -1,0 +1,43 @@
+Loud Footsteps @VERSION@ - how to install
+
+Loud Footsteps is a mod for HITMAN World of Assassination. Guards hear 47's
+footsteps and come to check. It needs ZHMModSDK, the mod loader, installed
+first.
+
+It works in campaign missions and Freelancer missions. You can turn on
+escalations and turn off either of the others in its settings, under "Where it
+works". It never runs in elusive targets, sniper missions or player-made
+contracts.
+
+If you also use Freelancer Randomizer, it handles this in Freelancer, with its
+own settings. Loud Footsteps keeps working in the other places you chose.
+
+1. Install ZHMModSDK, if you haven't already. Follow the instructions at
+   https://github.com/OrfeasZ/ZHMModSDK
+
+2. Close the game.
+
+3. Open the game's folder. In Steam, right-click HITMAN World of Assassination,
+   choose Manage, then Browse local files.
+   On a Steam Deck, do this in Desktop Mode.
+
+4. Copy the "Retail" folder from this zip into the game's folder. If you're
+   asked whether to replace files, choose Replace. This puts LoudFootsteps.dll
+   in Retail\mods.
+
+5. Start the game. Press ~ (the key under Esc) to open the SDK menu, find
+   LoudFootsteps in the mod list and turn it on, then restart the game. The mod
+   can't change missions until that restart.
+
+6. In the game, press ~ and click Loud Footsteps to see its settings.
+   On a Steam Deck, press Steam+X for the keyboard to type ~, or bind ~ to a
+   back button.
+
+If you report a bug, check the mod's logs before you share them. They hold file
+paths on your PC.
+
+To update: Loud Footsteps checks GitHub for new versions when the game starts.
+Press ~ and click Loud Footsteps. If a new version is out, click "Update to
+<version>" at the top of its window, then restart the game. To update by hand
+instead, repeat steps 2 to 4 with the newest Loud Footsteps zip. To stop the mod
+from checking, turn off "Check for updates" in the Settings tab (General).

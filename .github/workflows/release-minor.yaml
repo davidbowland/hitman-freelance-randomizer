@@ -102,11 +102,12 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
 
-      # Both editions' files (DLLs, PDBs, zips and manifests) land in release/.
+      # Every mod's files (DLLs, PDBs, zips and manifests) land in release/; release.sh stops if one is
+      # missing. The pattern leaves out the build records Docker's action uploads.
       - name: Download the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: Freelancer*
+          pattern: "{Freelancer,BackupInvestigations,LoudFootsteps}*"
           path: release
           merge-multiple: true
 
