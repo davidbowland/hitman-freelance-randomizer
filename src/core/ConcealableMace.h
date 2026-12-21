@@ -3,8 +3,9 @@
 // Pure logic of the concealable mace (concealable_mace, with or without weapon_rarity).
 // Freelancer packs an item in an ICA Briefcase when 47 cannot pocket it; an
 // item's pro.repo entry says whether he can: "HolsterAbility"
-// (eHolsteringAllowed: into the pockets; eHolsterTemporarilyOnly /
-// eCanNotBeHolstered: carried in the hands, a briefcase when packed) and
+// (eHolsteringAllowed: into the pockets; eHolsterTemporarilyOnly: on the
+// back; eCanNotBeHolstered: carried in the hands; packed, the last two go in a
+// briefcase) and
 // "ItemSize" (ITEMSIZE_LARGE items are the briefcase items; this mod's
 // loadout planner reads it too). Both feed the item's config
 // (SItemConfig::m_ItemSize, ZHM5Item's holster ability) when it is built from

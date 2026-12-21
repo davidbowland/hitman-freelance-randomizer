@@ -123,8 +123,9 @@ int32_t SlotCost(const LoadoutItem& item);
 bool IsFirearmItem(const LoadoutItem& item);
 
 // A HolsterAbility that keeps the item out of the pockets: any but
-// eHolsteringAllowed and eUndecided (carried in the hands; packed, it goes in a
-// briefcase; see ConcealableMace.h). eHolsterSecondaryOnly too: the (Pomada)
+// eHolsteringAllowed and eUndecided (carried in the hands, or on the back with
+// eHolsterTemporarilyOnly; packed, it goes in a briefcase; see
+// ConcealableMace.h). eHolsterSecondaryOnly too: the (Pomada)
 // Boombox Distraction has it, and 47 can't holster it. eUndecided is
 // holsterable: the small poisons (Lethal Poison, FataLIDOMIDE, Lethal Pills,
 // VomiTOROL, Emetic Pills, ReTYNZINE, Sedative Pills) have it and the game

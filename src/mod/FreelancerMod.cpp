@@ -100,8 +100,8 @@ FreelancerMod::~FreelancerMod() {
     }
 
     // Unloaded at runtime (from the SDK's mod list): put back every value
-    // still patched (the mace's, then the weapon rarity shuffle's).
-    m_Mace.Restore("mod unload");
+    // still patched (the holsters', then the weapon rarity shuffle's).
+    RestoreHolsters("mod unload");
 
     if (m_Edition)
         m_Edition->RestoreRarities("mod unload");
@@ -331,8 +331,10 @@ void FreelancerMod::LoadQolConfig() {
     m_Config.suspectLookMarks = LoadBool("suspect_look_marks", true);
     m_SuspectMarks.Configure(m_Config.suspectLookMarks);
 
-    // concealable_mace: ApplyMace reads it at each weapon pro.repo write.
+    // concealable_mace, holster_long_melee: ApplyHolsters reads them at each weapon pro.repo write.
     m_Config.concealableMace = LoadBool("concealable_mace", true);
+    m_Config.holsterLongMelee = LoadBool("holster_long_melee", true);
+    Log("config: holster_long_melee {}", m_Config.holsterLongMelee);
 
     m_Config.legalSniperRifles = LoadBool("legal_sniper_rifles", true);
     m_LegalSniper.Configure(m_Config.legalSniperRifles);
@@ -627,14 +629,24 @@ void FreelancerMod::RemoveSetting(const ZString& p_Section, const ZString& p_Nam
     IPluginInterface::RemoveSetting(p_Section, p_Name);
 }
 
-// The holsterable mace (concealable_mace, independent of weapon_rarity) is
-// written first, so the rarity shuffle and the random loadout plan that
-// follow read its ItemSize.
-void FreelancerMod::ApplyMace(const char* p_When) {
+// The holsterable mace (concealable_mace, independent of weapon_rarity) and
+// long melee weapons (holster_long_melee) are written first, so the rarity
+// shuffle and the random loadout plan that follow read the mace's ItemSize.
+void FreelancerMod::ApplyHolsters(const char* p_When) {
     if (m_Config.concealableMace)
         m_Mace.Apply(p_When);
     else
         m_Mace.Restore(p_When);
+
+    if (m_Config.holsterLongMelee)
+        m_MeleeHolster.Apply(p_When);
+    else
+        m_MeleeHolster.Restore(p_When);
+}
+
+void FreelancerMod::RestoreHolsters(const char* p_When) {
+    m_Mace.Restore(p_When);
+    m_MeleeHolster.Restore(p_When);
 }
 
 bool FreelancerMod::LoadBool(std::string_view p_Key, bool p_Default) {
@@ -788,12 +800,12 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         // The ledger fills as "Inventory items" hands out the packed items.
         m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
 
-        // The mace first, then the edition's rarities (ApplyMace).
+        // The holsters first, then the edition's rarities (ApplyHolsters).
         if (fr::IsFreelancerScene(m_Type)) {
-            ApplyMace("LoadScene");
+            ApplyHolsters("LoadScene");
         }
         else {
-            m_Mace.Restore("LoadScene (not a Freelancer scene)");
+            RestoreHolsters("LoadScene (not a Freelancer scene)");
 
             if (m_Edition)
                 m_Edition->RestoreRarities("LoadScene (not a Freelancer scene)");
@@ -887,10 +899,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
 
             if (fr::IsFreelancerScene(m_Type)) {
-                ApplyMace("restart (eLoading_AssetsLoaded)");
+                ApplyHolsters("restart (eLoading_AssetsLoaded)");
             }
             else {
-                m_Mace.Restore("restart (not a Freelancer scene)");
+                RestoreHolsters("restart (not a Freelancer scene)");
 
                 if (m_Edition)
                     m_Edition->RestoreRarities("restart (not a Freelancer scene)");
@@ -1226,7 +1238,7 @@ void FreelancerMod::LogPeerCheckFailed(const char* p_What) {
 }
 
 void FreelancerMod::PauseQol(const char* p_Why) {
-    m_Mace.Restore(p_Why);
+    RestoreHolsters(p_Why);
     m_MeleeBriefcase.Restore(p_Why);
     m_LegalSniper.Restore(p_Why);
     m_SupplierSites.RestoreZones(p_Why, true);

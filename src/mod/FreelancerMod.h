@@ -15,6 +15,7 @@
 #include "LegalSniperKits.h"
 #include "MaceConceal.h"
 #include "MeetingWatch.h"
+#include "MeleeHolster.h"
 #include "ModOverlaySnapshot.h"
 #include "NpcItemLabels.h"
 #include "PickupNoticeShow.h"
@@ -75,10 +76,11 @@ public:
     SupplierSites& Sites() { return m_SupplierSites; }
     const fr::Config& Config() const { return m_Config; }
 
-    // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace on), or its restore (off). Every
-    // weapon pro.repo write runs the mace first, then the edition's rarities; every restore elsewhere and the
-    // destructor's do the same (m_Mace.Restore, then EditionHooks::RestoreRarities).
-    void ApplyMace(const char* p_When);
+    // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons
+    // (holster_long_melee), each applied with its setting on, or restored with it off. Every weapon pro.repo write runs
+    // these first, then the edition's rarities; every restore elsewhere and the destructor's do the same
+    // (RestoreHolsters, then EditionHooks::RestoreRarities).
+    void ApplyHolsters(const char* p_When);
 
     // A Settings tab key's value; a missing key gets its default written.
     bool LoadBool(std::string_view p_Key, bool p_Default);
@@ -200,14 +202,18 @@ private:
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
 
+    // Puts back what ApplyHolsters wrote (outside Freelancer scenes, when Essentials pauses, at mod unload). Game
+    // thread, or the destructor.
+    void RestoreHolsters(const char* p_When);
+
     // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
     // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work;
     // fr::PlanPeerCheck decides what the check changes. Game thread. Nothing in the Randomizer, which has no paused
     // state.
     void CheckPeer(fr::PeerCheck p_Check);
-    // Game thread, after CheckPeer has cleared m_Active: puts back everything Essentials patched (the mace, the long
-    // melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights) and forgets
-    // the scene.
+    // Game thread, after CheckPeer has cleared m_Active: puts back everything Essentials patched (the holsters, the
+    // long melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights) and
+    // forgets the scene.
     void PauseQol(const char* p_Why);
     // Game thread, before CheckPeer sets m_Active: forgets what the skipped detours left (this scene load on).
     void ResumeQol();
@@ -347,6 +353,7 @@ private:
     ProRepository m_Repo;
 
     MaceConceal m_Mace {m_Repo};            // holsterable mace (concealable_mace)
+    MeleeHolster m_MeleeHolster {m_Repo};   // holsterable long melee weapons (holster_long_melee)
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC

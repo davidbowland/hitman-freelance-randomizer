@@ -26,6 +26,8 @@ struct Config {
     // Small supplier zone (SupplierZoneMath.h): each supplier's busy box fitted
     // to the smallest one in the game. Runs the supplier walk too.
     bool supplierSmallZone = true;
+    bool holsterLongMelee =
+        true; // holster_long_melee: 47 can holster long melee weapons on his back (LongMeleeHolster.h)
     bool concealableMace =
         true; // concealable_mace: the mace is pocketable, with or without weapon_rarity (ConcealableMace.h)
     bool longMeleeBriefcase =
