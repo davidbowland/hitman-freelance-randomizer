@@ -2,8 +2,9 @@ name: Pipeline
 
 # Every push tests and builds every mod (build.yaml), and uploads each mod's DLL, PDB, player
 # package and update manifest as artifacts. A push to main also publishes the patch version
-# CMakeLists.txt sets as a GitHub pre-release (tag v<version>), points the beta-channel release
-# at the newest release, and bumps the patch version for the next one. "Release minor"
+# CMakeLists.txt sets as a GitHub pre-release (tag v<version>) carrying the mods that changed since
+# the last release, points the beta-channel release at the newest release, and bumps the patch
+# version for the next one. When no mod changed, it publishes and bumps nothing. "Release minor"
 # (release-minor.yaml) publishes stable releases.
 on: push
 
@@ -53,9 +54,9 @@ jobs:
           git config --local user.email "${GIT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
           git config --local user.name "github-actions[bot]"
 
-      # An X.Y.0 version publishes nothing here: "Release minor" owns it. release.sh skips what
-      # an earlier run already did, and commits the next patch version on top of main. A push
-      # with the workflow's token starts no new run.
+      # An X.Y.0 version publishes nothing here: "Release minor" owns it. release.sh picks the mods to
+      # publish by comparing with the last release, skips what an earlier run already did, and commits
+      # the next patch version on top of main. A push with the workflow's token starts no new run.
       - name: Publish the pre-release and bump the version
         env:
           GH_TOKEN: ${{ github.token }}

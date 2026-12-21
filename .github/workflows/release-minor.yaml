@@ -2,8 +2,9 @@ name: Release minor
 
 # Started by hand (Actions > "Release minor" > "Run workflow") on main. Commits the next minor
 # version (or reuses an X.Y.0 version main already says), builds that commit, and publishes it as
-# the stable release marked Latest. Then it points the beta-channel release at the newest release
-# and commits the first patch version (X.Y.1).
+# the stable release marked Latest, carrying the mods that changed since the last X.Y.0 (or all of
+# them if none did). Then it points the beta-channel release at the newest release and commits the
+# first patch version (X.Y.1).
 #
 # To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
 # extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that
