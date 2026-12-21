@@ -66,10 +66,13 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
-// The icon before the mod's name: a die for the Randomizer, a wrench for Freelancer Essentials.
+// The icon before the mod's name: a die for the Randomizer, a wrench for Freelancer Essentials, a person being added
+// for Backup Investigations, a walker for Loud Footsteps.
 const char* EditionIcon(fr::Edition p_Edition) {
     switch (p_Edition) {
         case fr::Edition::Essentials: return ICON_MD_BUILD;
+        case fr::Edition::Backup: return ICON_MD_GROUP_ADD;
+        case fr::Edition::Footsteps: return ICON_MD_DIRECTIONS_WALK;
         case fr::Edition::Randomizer: break;
     }
 
