@@ -2,7 +2,7 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's campaign, escalations, and Freelancer mode.
 
-Guards hear 47's footsteps and come to check. Running up behind someone gets you noticed, and how you move matters again. Guards only react to footsteps where you aren't allowed to be: when you're trespassing or in a hostile area. One-click updater included, so you're always current.
+Guards hear 47's footsteps and come to check. Guards only react to footsteps where you aren't allowed to be: when you're trespassing or in a hostile area. One-click updater included, so you're always current.
 
 Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does, but Freelancer Randomizer does it only in Freelancer. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
 
@@ -52,19 +52,9 @@ You can run both. While Freelancer Randomizer is on, it handles Freelancer with 
 
 The first time you start the game with both on, Freelancer Randomizer copies the Loud Footsteps settings you changed. It does this once. After that, change each mod's settings in its own window.
 
-Update Freelancer Randomizer too. An older version doesn't know Loud Footsteps, so it won't copy its settings.
-
-Play only Freelancer? Then you don't need Loud Footsteps beside Freelancer Randomizer.
-
-### With the other mods
-
-Loud Footsteps runs beside [Freelancer Essentials](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/ESSENTIALS.md) and [Backup Investigations](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/BACKUP.md). None of them pauses another.
-
 ### Updating
 
 Loud Footsteps checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
-
-Its version number can jump, for example from 1.5.0 to 1.5.3. It shares version numbers with the other mods and skips the releases where it didn't change.
 
 Three settings in the Settings tab (**General**) control updates:
 

@@ -6,8 +6,6 @@ Small fixes and conveniences for Freelancer. Easily spot the weapons and tools y
 
 Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, this mod will disable itself and any settings you configured will be transferred to Freelancer Randomizer.
 
-Two more mods run beside this one, in Freelancer, campaign missions, and escalations (off until you turn them on): [Backup Investigations](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/BACKUP.md) and [Loud Footsteps](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/FOOTSTEPS.md).
-
 ## Features
 
 Every feature is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
