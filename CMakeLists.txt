@@ -1,9 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
 
-# Builds one mod DLL per edition in FR_EDITIONS (FreelancerRandomizer.dll, FreelancerEssentials.dll)
-# against the ZHMModSDK v4.2.1 DevPkg. Cross-built with cmake/clang-cl.cmake inside the fl-randomizer-build
-# image (see scripts/build.sh). Host unit tests live in tests/ as a separate project.
-# The version is set here only (scripts/version.sh reads this line); both DLLs get it
+# Builds one mod DLL per edition in FR_EDITIONS (FreelancerRandomizer.dll, FreelancerEssentials.dll,
+# BackupInvestigations.dll, LoudFootsteps.dll) against the ZHMModSDK v4.2.1 DevPkg. Cross-built with
+# cmake/clang-cl.cmake inside the fl-randomizer-build image (see scripts/build.sh). Host unit tests
+# live in tests/ as a separate project.
+# The version is set here only (scripts/version.sh reads this line); every DLL gets it
 # as FR_VERSION.
 project(FreelancerRandomizer VERSION 1.4.7 LANGUAGES C CXX)
 
@@ -12,14 +13,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The editions to build, each its own DLL: FR_EDITIONS=essentials builds Freelancer Essentials alone.
-set(FR_EDITIONS "randomizer;essentials" CACHE STRING "Editions to build: randomizer, essentials, or randomizer;essentials")
-set(FR_KNOWN_EDITIONS randomizer essentials)
+set(FR_KNOWN_EDITIONS randomizer essentials backup footsteps)
+set(FR_EDITIONS "${FR_KNOWN_EDITIONS}" CACHE STRING "Editions to build, ;-separated: any of ${FR_KNOWN_EDITIONS}")
 if (FR_EDITIONS STREQUAL "")
-    message(FATAL_ERROR "FR_EDITIONS names no edition; use randomizer, essentials, or randomizer;essentials")
+    message(FATAL_ERROR "FR_EDITIONS names no edition; use any of ${FR_KNOWN_EDITIONS}")
 endif ()
 foreach (edition IN LISTS FR_EDITIONS)
     if (NOT edition IN_LIST FR_KNOWN_EDITIONS)
-        message(FATAL_ERROR "Unknown edition '${edition}' in FR_EDITIONS; use randomizer, essentials, or randomizer;essentials")
+        message(FATAL_ERROR "Unknown edition '${edition}' in FR_EDITIONS; use any of ${FR_KNOWN_EDITIONS}")
     endif ()
 endforeach ()
 
@@ -132,5 +133,21 @@ if ("essentials" IN_LIST FR_EDITIONS)
     add_mod_dll(FreelancerEssentials
         SOURCES "${SRC}/editions/Essentials.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
+    )
+endif ()
+
+if ("backup" IN_LIST FR_EDITIONS)
+    add_mod_dll(BackupInvestigations
+        OBJECTS fr_guards
+        SOURCES "${SRC}/editions/Backup.cpp"
+        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
+    )
+endif ()
+
+if ("footsteps" IN_LIST FR_EDITIONS)
+    add_mod_dll(LoudFootsteps
+        OBJECTS fr_guards
+        SOURCES "${SRC}/editions/Footsteps.cpp"
+        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
     )
 endif ()
