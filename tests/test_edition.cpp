@@ -184,17 +184,6 @@ TEST_CASE("edition: FeatureOfSetting maps a row no group lists to a Randomizer-k
     CHECK(unlisted > 0);
 }
 
-TEST_CASE("edition: OtherEdition swaps the editions, and twice gives the original") {
-    CHECK(fr::OtherEdition(fr::Edition::Randomizer) == fr::Edition::Essentials);
-    CHECK(fr::OtherEdition(fr::Edition::Essentials) == fr::Edition::Randomizer);
-
-    for (const fr::Edition e : kEditions) {
-        CAPTURE(e);
-        CHECK(fr::OtherEdition(e) != e);
-        CHECK(fr::OtherEdition(fr::OtherEdition(e)) == e);
-    }
-}
-
 TEST_CASE("edition: Essentials has a QOL group's every row") {
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
         if (info.kind != fr::FeatureKind::QualityOfLife)

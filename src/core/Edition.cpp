@@ -146,10 +146,6 @@ const EditionInfo& EditionOf(Edition edition) {
     return edition == Edition::Essentials ? kEditions[1] : kEditions[0];
 }
 
-Edition OtherEdition(Edition edition) {
-    return edition == Edition::Essentials ? Edition::Randomizer : Edition::Essentials;
-}
-
 bool EditionHas(Edition edition, FeatureGroup group) {
     const std::span<const FeatureGroup> groups = EditionOf(edition).groups;
     return std::find(groups.begin(), groups.end(), group) != groups.end();

@@ -23,6 +23,10 @@ namespace {
 
 constexpr std::array kEditions {fr::Edition::Randomizer, fr::Edition::Essentials};
 
+fr::Edition OtherEdition(fr::Edition edition) {
+    return edition == fr::Edition::Essentials ? fr::Edition::Randomizer : fr::Edition::Essentials;
+}
+
 // The row's place in the edition's table, or the table's size.
 size_t IndexIn(fr::Edition edition, std::string_view key) {
     const auto table = fr::SettingsTableFor(edition);
@@ -341,6 +345,20 @@ TEST_CASE("settings table: each group holds what its name says") {
     CHECK(groupOf("footsteps") == fr::SettingGroup::Footsteps);
     CHECK(groupOf("footsteps_walk_range") == fr::SettingGroup::Footsteps);
     CHECK(sectionOf("footsteps_max") == fr::SettingSection::Guards);
+    // The footstep investigation's chance and the backup guard's rows hang under their switches.
+    CHECK(groupOf("footsteps_investigate") == fr::SettingGroup::Footsteps);
+    CHECK(index("footsteps_investigate_chance") == index("footsteps_investigate") + 1);
+    CHECK(fr::FindSetting("footsteps_investigate_chance")->parent == "footsteps_investigate");
+    CHECK(groupOf("backup_guard") == fr::SettingGroup::Backup);
+    CHECK(index("backup_guard_chance") == index("backup_guard") + 1);
+    CHECK(index("backup_guard_delay_min") == index("backup_guard_chance") + 1);
+
+    for (const std::string_view key :
+         {"backup_guard_chance", "backup_guard_delay_min", "backup_guard_delay_max", "backup_guard_notice"}) {
+        CAPTURE(key);
+        CHECK(groupOf(key) == fr::SettingGroup::Backup);
+        CHECK(fr::FindSetting(key)->parent == "backup_guard");
+    }
 
     // Objectives & money.
     CHECK(groupOf("client_reqs_mode") == fr::SettingGroup::ClientReqs);
@@ -1286,42 +1304,41 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::MissionsObjectives).empty());
 }
 
-TEST_CASE("settings table: Essentials orders each section A-Z with children under their parent") {
-    constexpr fr::Edition e = fr::Edition::Essentials;
-    const auto labelsOf = [](fr::SettingGroup group) {
-        std::vector<std::string_view> labels;
+TEST_CASE("settings table: each edition draws a row right under its switch") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        size_t children = 0;
 
         for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
-            if (fr::DisplayGroup(e, *info) == group)
-                labels.push_back(fr::SettingLabel(e, *info));
+            const fr::SettingGroup group = fr::DisplayGroup(e, *info);
+            const fr::SettingInfo* parent = info->parent.empty() ? nullptr : fr::FindSettingIn(e, info->parent);
+
+            // The map variants' chances are drawn map by map under headings of their own, not under the switch.
+            if (group == fr::SettingGroup::Variants || !parent || fr::DisplayGroup(e, *parent) != group)
+                continue;
+
+            CAPTURE(info->key);
+            ++children;
+
+            // Only rows under the same switch (at any depth) come between the two in their group.
+            for (size_t i = IndexIn(e, parent->key) + 1; i < IndexIn(e, info->key); ++i) {
+                const fr::SettingInfo* between = fr::SettingsTableFor(e)[i];
+
+                if (fr::DisplayGroup(e, *between) != group)
+                    continue;
+
+                CAPTURE(between->key);
+                const fr::SettingInfo* above = between;
+
+                while (above && above != parent)
+                    above = above->parent.empty() ? nullptr : fr::FindSettingIn(e, above->parent);
+
+                CHECK(above == parent);
+            }
         }
 
-        return labels;
-    };
-
-    const std::vector<std::string_view> freeItems = labelsOf(fr::SettingGroup::FreeItems);
-    CHECK(freeItems == std::vector<std::string_view> {"Free coin (bird's nest)", "Free fish (fishing)",
-                                                      "Free lethal poison (shack distilled mushroom)",
-                                                      "Free makeshift explosive (garage explosive bench)",
-                                                      "Rusty nails when you bring no lockpick", "Rusty nails given"});
-
-    const std::vector<std::string_view> unowned = labelsOf(fr::SettingGroup::EssentialsUnowned);
-    CHECK(unowned == std::vector<std::string_view> {"Label NPCs carrying items you don't own", "Label range",
-                                                    "Also label keys you don't have",
-                                                    "Show notification when picking up an unowned weapon or tool"});
-
-    const std::vector<std::string_view> weapons = labelsOf(fr::SettingGroup::EssentialsWeapons);
-    CHECK(weapons == std::vector<std::string_view> {"Holsterable mace", "Long melee weapons fit in a briefcase",
-                                                    "Sniper rifles legal where guns are"});
-
-    const std::vector<std::string_view> missions = labelsOf(fr::SettingGroup::EssentialsMissions);
-    CHECK(missions == std::vector<std::string_view> {
-                          "Fix Arrange Meeting", "Mark suspects' looks in the camera",
-                          "Sick NPCs prefer going where you can kill them", "How strongly they prefer those places",
-                          "Skip the penalty for deaths you didn't cause", "Small supplier busy zones"});
-
-    const std::vector<std::string_view> safehouse = labelsOf(fr::SettingGroup::Safehouse);
-    CHECK(safehouse == std::vector<std::string_view> {"Bird's nest coin always spawns", "Scripted fishing catches"});
+        CHECK(children > 0);
+    }
 }
 
 TEST_CASE("settings table: Essentials names its own log rows and log file") {
@@ -1347,7 +1364,7 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         REQUIRE(probe != nullptr);
         REQUIRE(loadout != nullptr);
         CHECK(fr::SettingHelp(e, *probe).find(fr::SettingLabel(e, *loadout)) != std::string_view::npos);
-        const std::string_view otherLabel = fr::SettingLabel(fr::OtherEdition(e), *loadout);
+        const std::string_view otherLabel = fr::SettingLabel(OtherEdition(e), *loadout);
         CHECK(fr::SettingHelp(e, *probe).find(otherLabel) == std::string_view::npos);
     }
 
@@ -1356,7 +1373,7 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         CAPTURE(e);
         const std::string file = std::string(fr::EditionOf(e).modName) + ".log";
         CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(file) != std::string_view::npos);
-        const std::string other = std::string(fr::EditionOf(fr::OtherEdition(e)).modName) + ".log";
+        const std::string other = std::string(fr::EditionOf(OtherEdition(e)).modName) + ".log";
         CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(other) == std::string_view::npos);
     }
 

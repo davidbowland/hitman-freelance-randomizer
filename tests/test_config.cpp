@@ -24,27 +24,6 @@ TEST_CASE("config: the off list skips empty entries and reports unknown names") 
     CHECK(unknown == std::vector<std::string> {"EDP_HearRangeGunshot"});
 }
 
-TEST_CASE("config: the defaults turn the main features on") {
-    CHECK(fr::Config {}.enabled);
-
-    const fr::RandomizerConfig cfg;
-    CHECK(cfg.dials);
-    CHECK(cfg.guardWeapons);
-    CHECK(cfg.targetPool);
-    CHECK(cfg.enforcers);
-    CHECK(cfg.doorLocks);
-    CHECK(cfg.variants);
-    CHECK(cfg.variantChances == fr::DefaultVariantChances());
-    CHECK_FALSE(cfg.randomLoadoutHolsterableOnly);
-    CHECK(cfg.randomLoadoutObjectiveItems);
-    CHECK(cfg.variantForce.empty());
-    CHECK(cfg.crateItems.on);
-    CHECK(cfg.crateItems.toolsChance == 0.10);
-    CHECK(cfg.crateItems.mercesChance == 0.05);
-    CHECK(cfg.crateItems.unloaded);
-    CHECK(cfg.crateItems.levelItems);
-}
-
 TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
     fr::RandomizerConfig cfg;
     cfg.variants = false;

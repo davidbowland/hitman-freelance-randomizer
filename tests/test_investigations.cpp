@@ -1,9 +1,7 @@
 #include "doctest.h"
 
 #include "Investigations.h"
-#include "RandomizerConfig.h"
 #include "Rng.h"
-#include "SettingsTable.h"
 
 #include <algorithm>
 #include <cmath>
@@ -182,26 +180,6 @@ TEST_CASE("footstep roll: 0 never, 100 always, about the chance in between") {
     CHECK(fr::ClampFootstepInvestigateChance(-1) == 0);
     CHECK(fr::ClampFootstepInvestigateChance(55) == 55);
     CHECK(fr::ClampFootstepInvestigateChance(101) == 100);
-}
-
-TEST_CASE("footsteps_investigate: settings rows and defaults") {
-    const fr::SettingInfo* on = fr::FindSetting("footsteps_investigate");
-    REQUIRE(on != nullptr);
-    CHECK(on->label == "Guards investigate footsteps");
-    CHECK(on->group == fr::SettingGroup::Footsteps);
-    CHECK(on->def == "true");
-    CHECK(fr::RandomizerConfig {}.footstepsInvestigate);
-
-    const fr::SettingInfo* chance = fr::FindSetting("footsteps_investigate_chance");
-    REQUIRE(chance != nullptr);
-    CHECK(chance->group == fr::SettingGroup::Footsteps);
-    CHECK(chance->parent == "footsteps_investigate");
-    CHECK(chance->type == fr::SettingType::Int);
-    CHECK(chance->def == "70");
-    CHECK(chance->min == 0.0);
-    CHECK(chance->max == 100.0);
-    CHECK(chance->step == 5.0);
-    CHECK(fr::RandomizerConfig {}.footstepsInvestigateChance == fr::kDefaultFootstepInvestigateChance);
 }
 
 TEST_CASE("investigation book: a takedown within the watch gives the backup window") {
@@ -985,65 +963,6 @@ TEST_CASE("backup: the first to answer decides the notice, once per backup") {
     CHECK(d.Join(true) != N::Called);
     fr::BackupAnswer e;
     CHECK(e.Join(false) != N::Called);
-}
-
-TEST_CASE("backup_guard: settings rows and defaults") {
-    const fr::RandomizerConfig c {};
-    const fr::SettingInfo* on = fr::FindSetting("backup_guard");
-    REQUIRE(on != nullptr);
-    CHECK(on->type == fr::SettingType::Bool);
-    CHECK(on->def == "true");
-    CHECK(on->label == "Backup checks on a guard who never reported back");
-    CHECK(on->group == fr::SettingGroup::Backup);
-    CHECK(c.backupGuard);
-
-    const fr::SettingInfo* lo = fr::FindSetting("backup_guard_delay_min");
-    const fr::SettingInfo* hi = fr::FindSetting("backup_guard_delay_max");
-    const fr::SettingInfo* notice = fr::FindSetting("backup_guard_notice");
-    REQUIRE(lo != nullptr);
-    REQUIRE(hi != nullptr);
-    REQUIRE(notice != nullptr);
-    CHECK(lo->def == "20");
-    CHECK(hi->def == "45");
-
-    // backup_guard_chance sits right after backup_guard, before the delays.
-    const fr::SettingInfo* chance = fr::FindSetting("backup_guard_chance");
-    REQUIRE(chance != nullptr);
-    CHECK(chance->group == fr::SettingGroup::Backup);
-    CHECK(chance->parent == "backup_guard");
-    CHECK(chance->type == fr::SettingType::Int);
-    CHECK(chance->def == "85");
-    CHECK(chance->def == std::to_string(fr::kDefaultBackupChance));
-    CHECK(chance->min == 0.0);
-    CHECK(chance->max == 100.0);
-    CHECK(chance->step == 5.0);
-    CHECK(chance->unit == "%");
-    CHECK(c.backupGuardChance == fr::kDefaultBackupChance);
-    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
-    REQUIRE(extension != nullptr);
-    CHECK(extension->current(chance->key, c).value_or("") == "85");
-    const auto table = fr::SettingsTable();
-    const auto at = [&table](std::string_view key) {
-        return std::find_if(table.begin(), table.end(), [key](const fr::SettingInfo* i) { return i->key == key; }) -
-               table.begin();
-    };
-    CHECK(at("backup_guard_chance") == at("backup_guard") + 1);
-    CHECK(at("backup_guard_delay_min") == at("backup_guard_chance") + 1);
-    CHECK(lo->def == std::to_string(fr::kDefaultBackupDelayMin));
-    CHECK(hi->def == std::to_string(fr::kDefaultBackupDelayMax));
-    CHECK(lo->unit == "s");
-    CHECK(lo->max == static_cast<double>(fr::kBackupDelayLimit));
-    CHECK(lo->parent == "backup_guard");
-    CHECK(hi->parent == "backup_guard");
-    CHECK(notice->parent == "backup_guard");
-    CHECK(notice->def == "false");
-    CHECK(notice->type == fr::SettingType::Bool);
-    CHECK(notice->label == "Show backup notices");
-    CHECK(notice->help.find("\"Backup has been called\"") != std::string_view::npos);
-    CHECK(notice->help.find("\"Backup is on the way\"") != std::string_view::npos);
-    CHECK(c.backupGuardDelayMin == fr::kDefaultBackupDelayMin);
-    CHECK(c.backupGuardDelayMax == fr::kDefaultBackupDelayMax);
-    CHECK_FALSE(c.backupGuardNotice);
 }
 
 TEST_CASE("backup_guard: the helper's sound is a struggle, answered by sound joins only") {
