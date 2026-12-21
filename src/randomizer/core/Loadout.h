@@ -459,7 +459,7 @@ inline constexpr double kBlendUnreadSeconds = 2.0;
 // A mask with a bit at or past eHGS_NUM is not this field.
 bool IsHeroStateMaskSane(uint64_t mask);
 
-// "eHGS_MvLocomotion, eHGS_Sneaking" (lowest bit first), "none", or with an
+// "eHGS_Sneaking, eHGS_MvLocomotion" (lowest bit first), "none", or with an
 // unknown bit "bit 52".
 std::string HeroStateText(uint64_t mask);
 

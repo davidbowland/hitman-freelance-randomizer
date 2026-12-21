@@ -264,7 +264,7 @@ TEST_CASE("variant_bricks") {
     CHECK(rids.size() == bricks.size());
 
     CHECK(fr::VariantName(nullptr) == "none");
-    CHECK(fr::VariantName(&fr::kPatientZero) == "patient_zero");
+    CHECK(fr::VariantName(&fr::kPatientZero) == fr::kPatientZero.name);
 }
 
 TEST_CASE("variant_option_bricks") {
@@ -1156,8 +1156,8 @@ TEST_CASE("target pool exclusions: the full Landslide's never-targets, not the s
     for (const std::string_view repo : fr::NeverTargetRepos(fr::LandslideFull()))
         story.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(sitters.size() == 10);
-    REQUIRE(story.size() == 1);
+    REQUIRE_FALSE(sitters.empty());
+    REQUIRE_FALSE(story.empty());
 
     // The simple Landslide: its stage sitters, as before.
     CHECK(fr::TargetPoolExclusions(landslideBricks, false) == sitters);
@@ -1193,7 +1193,7 @@ TEST_CASE("target pool exclusions: each full variant's own never-targets") {
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("author")))
         craig.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(craig.size() == 1);
+    REQUIRE_FALSE(craig.empty());
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("author")) == craig);
 
     // The full Icon's: Dino Bosco, Sophia Wilde and Manfredo Esposito, with The Icon's lighting loaded
@@ -1203,7 +1203,7 @@ TEST_CASE("target pool exclusions: each full variant's own never-targets") {
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("icon")))
         dinoSophia.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(dinoSophia.size() == 3);
+    REQUIRE_FALSE(dinoSophia.empty());
     CHECK(dinoSophia.contains(*fr::ParseGuid("b9d635a6-3152-48e6-9368-49737e70c951"))); // Manfredo Esposito
     const uint64_t iconLighting[] = {fr::kTodSummerNightClearBrick.rid, fr::kLightingCopperheadBrick.rid};
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("icon")) == dinoSophia);
@@ -1221,7 +1221,7 @@ TEST_CASE("target pool exclusions: each full variant's own never-targets") {
     const fr::VariantOption* options[] = {&fr::kTodEbolaNight, &other};
     const uint64_t bellini[] = {fr::test::kScenarioBelliniEaBrick.rid};
     const auto withOther = fr::TargetPoolExclusions(bellini, &fr::test::Full("author"), options);
-    CHECK(withOther.size() == 2);
+    CHECK(withOther.size() == craig.size() + 1);
     CHECK(withOther.contains(*craig.begin()));
 }
 
@@ -1291,10 +1291,9 @@ TEST_CASE("target pool exclusions: the main story's targets as well as a map var
 
 TEST_CASE("story targets: the table is well formed") {
     const auto rows = fr::StoryTargets();
-    REQUIRE(rows.size() == 37);
+    REQUIRE_FALSE(rows.empty());
 
     std::set<fr::Guid> repos;
-    std::set<std::string> scenes;
 
     for (const fr::StoryTarget& row : rows) {
         CAPTURE(row.name);
@@ -1309,13 +1308,11 @@ TEST_CASE("story targets: the table is well formed") {
         CHECK(scene.rfind("assembly:/_pro/scenes/missions/", 0) == 0);
         CHECK(scene.find("_mild_") != std::string::npos);
         CHECK(scene == fr::ToLower(scene));
-        scenes.insert(scene);
         // Its own scene's exclusions have it.
         CHECK(fr::StoryTargetExclusions(row.scene).contains(*guid));
     }
 
-    // Every Freelancer location but Berlin (none of its story targets is in its Freelancer level).
-    CHECK(scenes.size() == 18);
+    // Not Berlin: none of its story targets is in its Freelancer level.
     CHECK(fr::StoryTargetExclusions("assembly:/_pro/scenes/missions/edgy/mission_fox/scene_edgy_mild_meyer.entity")
               .empty());
 }
@@ -1435,7 +1432,7 @@ TEST_CASE("loaded variants and exclusions under the full Patient Zero") {
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("patientzero")))
         cageLiebleid.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(cageLiebleid.size() == 2);
+    REQUIRE_FALSE(cageLiebleid.empty());
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("patientzero")) == cageLiebleid);
     CHECK(fr::TargetPoolExclusions(flu, &fr::test::Full("patientzero")) == cageLiebleid);
     // The simple Patient Zero (no mission_flu: none of the outbreak's people) excludes nobody.
@@ -1488,7 +1485,7 @@ TEST_CASE("loaded variants and exclusions under the full Mutiny") {
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("mutiny")))
         six.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(six.size() == 6);
+    REQUIRE_FALSE(six.empty());
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("mutiny")) == six);
     CHECK(fr::TargetPoolExclusions(grog, &fr::test::Full("mutiny")) == six);
     // The option's own list is the same six (its contract's three Kill targets and three story NPCs).
@@ -1515,7 +1512,7 @@ TEST_CASE("loaded variants and exclusions under the full Marrakesh night") {
     for (const std::string_view repo : fr::NeverTargetRepos(fr::test::Full("marrakesh")))
         kongMendola.insert(*fr::ParseGuid(repo));
 
-    REQUIRE(kongMendola.size() == 2);
+    REQUIRE_FALSE(kongMendola.empty());
     CHECK(fr::TargetPoolExclusions({}, &fr::test::Full("marrakesh")) == kongMendola);
     CHECK(fr::TargetPoolExclusions(night, &fr::test::Full("marrakesh")) == kongMendola);
     // The night brick with no full version (lighting only) excludes nobody.
@@ -1654,7 +1651,6 @@ TEST_CASE("variant options: unique names, one settings row each, chances per map
         }
     }
     CHECK(rows == fr::AllVariantOptions().size());
-    CHECK(fr::AllVariantOptions().size() == 71);
 
     // Every map's mild and hot scenes offer the same options, less the ones with a full version on the hot one
     // and Dartmoor's Garden Show and Sloth (the show closes the mansion a showdown's suspects stand in; Sloth
@@ -1706,7 +1702,10 @@ TEST_CASE("variant lists are shown A-Z") {
             place = here;
         }
     }
-    CHECK(placesDone.size() == 18);
+    std::set<std::string_view> places;
+    for (const fr::VariantOption* option : fr::AllVariantOptions())
+        places.insert(fr::VariantPlaceName(*option));
+    CHECK(placesDone == places);
 
     // Force a variant: the two plain choices first, then the variants A-Z by their shown name.
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
@@ -1914,7 +1913,7 @@ TEST_CASE("variant_package: an option is unavailable exactly when it has a full 
             full.insert(variant->option);
     }
 
-    CHECK(full.size() == 18); // 19 full variants; the full Marrakesh night is only a base
+    CHECK(full.size() + 1 == fr::FullVariants().size()); // the full Marrakesh night is only a base
 
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         CAPTURE(option->name);

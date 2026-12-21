@@ -47,8 +47,8 @@ enum class StageStep : uint8_t {
     Branch,            // inside eLoading_SceneStarted's and eLoading_ScenePlaying's own steps
     AfterBlock,        // after the first guarded block
     AfterBriefcase,    // after the legal sniper rifles and the long melee briefcases
-    AfterOwnership,    // after the supplier sites and the item ownership
-    AfterFishing,      // after the coin and the fishing script
+    AfterOwnership,    // after the sick spots, the supplier sites and the item ownership
+    AfterFishing,      // after the free items, the coin and the fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks, last
 };
@@ -57,10 +57,11 @@ enum class StageStep : uint8_t {
 enum class ClearStep : uint8_t {
     Start,             // before the clear's guarded block
     AfterMarkers,      // after the clear's line and the bug report's mission marker
-    AfterSites,        // after the legal sniper rifles, the long melee briefcases and the supplier sites
+    AfterSites,        // after the sick spots, the legal sniper rifles, the long melee briefcases and the supplier
+                       // sites
     AfterOwnership,    // after the item ownership
-    AfterFishing,      // after the pickup notice, the back attach points, the NPC labels, the coin and the
-                       // fishing script
+    AfterFishing,      // after the free items, the pickup notice, the back attach points, the NPC labels, the coin
+                       // and the fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks; the clear ends after it while a load is pending
 };
@@ -70,7 +71,7 @@ enum class FrameStep : uint8_t {
     Start,          // first
     AfterBriefcase, // after the legal sniper rifles and the long melee briefcases
     AfterSites,     // after the supplier sites
-    AfterFishing,   // after the item ownership, the coin and the fishing script
+    AfterFishing,   // after the free items, the item ownership, the coin and the fishing script
     AfterMeeting,   // after the Arrange Meeting fix
     End,            // after the pickup notice, the back attach points, the NPC labels and the suspect marks, last
 };

@@ -222,7 +222,7 @@ std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice)
 
 // The ini's boolean words (true, 1, yes, on, y / false, 0, no, off, n; any case).
 std::optional<bool> ParseSettingBool(std::string_view text);
-// A whole finite number (whitespace trimmed); empty otherwise.
+// The whole text as a finite number (whitespace trimmed, a leading '+' allowed); empty otherwise.
 std::optional<double> ParseSettingNumber(std::string_view text);
 // ParseSettingNumber rounded to the nearest whole number, as the settings
 // window rounds it ("+5", "25.0" and "24.6" are 5, 25 and 25); empty outside

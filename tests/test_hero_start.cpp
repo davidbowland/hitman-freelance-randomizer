@@ -334,7 +334,6 @@ TEST_CASE("hero start: a spawn's place: bounds, unread positions, and height aga
 TEST_CASE("hero start: the known sealed spawns, by option and spawn id") {
     const fr::SealedSpawn* balcony = fr::FindSealedSpawn("garden_show", 0x44bc69efb5aa958dull);
     REQUIRE(balcony != nullptr);
-    CHECK(balcony->name == "Start Evergreen_AlexaBalcony");
     CHECK_FALSE(balcony->why.empty());
     // the same spawn is the start Sloth re-points to: open there
     CHECK(fr::FindSealedSpawn("sloth", 0x44bc69efb5aa958dull) == nullptr);

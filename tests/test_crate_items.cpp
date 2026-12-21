@@ -26,16 +26,13 @@ fr::CrateRestSample Sample(std::optional<fr::WorldAxes> axes, std::optional<bool
 
 } // namespace
 
-TEST_CASE("crate items: the eight option keys, the menu name's among them") {
-    CHECK(fr::IsCrateOptionKeyId(0x3303c63a6583a672ull));
-    CHECK(fr::IsCrateOptionKeyId(0xacce7665084a7786ull));
-    CHECK(fr::IsCrateOptionKeyId(0x6135c34b3c1c8f6full));
-    CHECK(fr::IsCrateOptionKeyId(0xac6acba75274fcd2ull)); // the menu entry's headline and name
-    CHECK(fr::IsCrateOptionKeyId(0x0bafd98c5f317a92ull));
-    CHECK(fr::IsCrateOptionKeyId(0x6eb7aa2232670446ull));
-    CHECK(fr::IsCrateOptionKeyId(0xb4da20a580a21989ull));
-    CHECK(fr::IsCrateOptionKeyId(0xcf78fa909113e50full));
-    CHECK(std::set<uint64_t>(fr::kCrateOptionKeyIds.begin(), fr::kCrateOptionKeyIds.end()).size() == 8);
+TEST_CASE("crate items: the option keys, distinct, the menu name's among them") {
+    for (const uint64_t id : fr::kCrateOptionKeyIds)
+        CHECK(fr::IsCrateOptionKeyId(id));
+
+    CHECK(fr::IsCrateOptionKeyId(fr::kOptionMenuKeyId)); // the menu entry's headline and name
+    CHECK(std::set<uint64_t>(fr::kCrateOptionKeyIds.begin(), fr::kCrateOptionKeyIds.end()).size() ==
+          fr::kCrateOptionKeyIds.size());
     CHECK_FALSE(fr::IsCrateOptionKeyId(fr::kOptionChoiceId));
     CHECK_FALSE(fr::IsCrateOptionKeyId(fr::kOptionConditionId));
 }
@@ -284,16 +281,26 @@ TEST_CASE("crate items: config is sanitized") {
     CHECK(s.toolsChance == 1.0);
     CHECK(s.mercesChance == fr::CrateItemsConfig {}.mercesChance);
     CHECK(fr::DescribeCrateItemsConfig(LoadedOnly(), fr::CrateGunsConfig {}).find("loaded only") != std::string::npos);
-    // Items the map has not loaded, by default (an unloaded gun streams in when the crate opens).
-    CHECK(fr::CrateItemsConfig {}.unloaded);
-    // The defaults: gun 5%, tools 10%, merces 5%, the rest regular.
-    CHECK(fr::DescribeCrateItemsConfig(fr::CrateItemsConfig {}, fr::CrateGunsConfig {})
+    // Gun 5%, tools 10%, merces 5%, the rest regular, and items the map has not loaded.
+    fr::CrateItemsConfig shown;
+    shown.toolsChance = 0.10;
+    shown.mercesChance = 0.05;
+    shown.unloaded = true;
+    fr::CrateGunsConfig guns;
+    guns.poolChance = 0.05;
+    CHECK(fr::DescribeCrateItemsConfig(shown, guns)
               .find("gun 5%, tools 10%, merces 5%, regular 80%, gun and tool crates take items the map has not "
                     "loaded too") == 0);
 }
 
 TEST_CASE("crate items: the kinds' chances, scaled down together when they add up to more than 100%") {
-    const fr::CrateKindChances d = fr::CrateKindChancesOf(fr::CrateItemsConfig {}, fr::CrateGunsConfig {});
+    // Under 100%: each as set, the rest regular.
+    fr::CrateItemsConfig under;
+    under.toolsChance = 0.10;
+    under.mercesChance = 0.05;
+    fr::CrateGunsConfig on;
+    on.poolChance = 0.05;
+    const fr::CrateKindChances d = fr::CrateKindChancesOf(under, on);
     CHECK(d.gun == doctest::Approx(0.05));
     CHECK(d.tools == doctest::Approx(0.10));
     CHECK(d.merces == doctest::Approx(0.05));
@@ -374,8 +381,9 @@ TEST_CASE("crate items: pools sort the candidates") {
 }
 
 TEST_CASE("crate items: a mission's quest item is never a crate's, wherever the map holds it") {
-    // Miami: Keycard (Sierra Knox ID), a QuestItem lying on the level, lies invisible in a crate. Quest items from the level, the mission's option helpers or a vanilla crate are left
-    // out; a key (icon key) and the merces (QuestItem merces by name) are told apart.
+    // Miami: Keycard (Sierra Knox ID), a QuestItem lying on the level, lies invisible in a crate. Quest items from
+    // the level, the mission's option helpers or a vanilla crate are left out; a key (icon key) and the merces
+    // (QuestItem merces by name) are told apart.
     fr::CrateCandidate level = Cand(1, "Keycard (Sierra Knox ID)", "QuestItem");
     level.onLevel = true;
     fr::CrateCandidate map = Cand(2, "Event Pass Invitation", "questitem");
@@ -715,10 +723,10 @@ TEST_CASE("crate items: the level's items join the regular pool, each once, neve
     CHECK(levelNamed);
 
     // The config line says whether the level's items are in.
-    CHECK(fr::CrateItemsConfig {}.levelItems);
-    CHECK(fr::DescribeCrateItemsConfig(fr::CrateItemsConfig {}, fr::CrateGunsConfig {})
-              .find("items around the level "
-                    "too") != std::string::npos);
+    fr::CrateItemsConfig in;
+    in.levelItems = true;
+    CHECK(fr::DescribeCrateItemsConfig(in, fr::CrateGunsConfig {}).find("items around the level too") !=
+          std::string::npos);
     fr::CrateItemsConfig off;
     off.levelItems = false;
     CHECK(fr::DescribeCrateItemsConfig(off, fr::CrateGunsConfig {}).find("no items from around the level") !=
@@ -1221,8 +1229,8 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     CHECK(fr::CrateSlotActions(free, 2, false) == std::vector<A> {A::Offer, A::Offer, A::Offer, A::Offer});
 
     // Crate #0 left option 1's item (nobody took it), and it comes along to crate #1, where its menu entry names
-    // it over crate #1's item. Now crate #1 reuses that option: it gets crate #1's item
-    // and is alone drawn, so one item lies in the slot and the menu names it.
+    // it over crate #1's item. Now crate #1 reuses that option: it gets crate #1's item and is alone drawn, so one
+    // item lies in the slot and the menu names it.
     const std::vector<H> left {H(), H(0), H(), H()};
     CHECK(fr::CrateSlotActions(left, 1, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Exclude});
 
@@ -1232,7 +1240,8 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     CHECK(fr::CrateSlotActions(held, 2, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Rewrite});
 
     // Crate #1 opened again with its own item still lying in it: nothing is drawn (options drawn again spawn their
-    // items a second time, and the first ones stay and come along to the next crates). The other item out is rewritten, kept out.
+    // items a second time, and the first ones stay and come along to the next crates). The other item out is
+    // rewritten, kept out.
     CHECK(fr::CrateSlotActions(held, 1, false) == std::vector<A> {A::Exclude, A::Rewrite, A::Exclude, A::Exclude});
     // The crate opened last, opened again: every item out is its own.
     const std::vector<H> again {H(), H(4), H(), H()};
@@ -2154,9 +2163,9 @@ TEST_CASE("crate items: a slot's box middle, where its items sit") {
 TEST_CASE("crate items: heights from each slot's own floor in a crate read tilted") {
     using P = fr::CratePlacement;
 
-    // Game data, a Mendoza crate opened after another: the transforms read at its open were where the stash stood in crate #3, tilted 2
-    // degrees along the slots (its X 0.03 down). Slot 1 (Small lethal) stands 0.46 m along X from slot 3 (Large),
-    // slot 2 0.52 m the other way: slot 1's floor 1.4 cm lower, slot 2's 1.6 cm higher.
+    // Game data, a Mendoza crate opened after another: the transforms read at its open were where the stash stood in
+    // crate #3, tilted 2 degrees along the slots (its X 0.03 down). Slot 1 (Small lethal) stands 0.46 m along X from
+    // slot 3 (Large), slot 2 0.52 m the other way: slot 1's floor 1.4 cm lower, slot 2's 1.6 cm higher.
     const fr::WorldAxes tilted {1, 0, -0.03f, 0, 1, 0, 0.03f, 0, 1};
     const auto at = [&](double x) {
         return fr::SpatialTransform {tilted, {static_cast<float>(x), 0, static_cast<float>(-0.03 * x)}};
@@ -2195,9 +2204,9 @@ TEST_CASE("crate items: heights from each slot's own floor in a crate read tilte
     CHECK(*r->lift == doctest::Approx(0.0));
     CHECK(fr::FitSpawner(iron, floor3, *r).change.lift == 0.0);
 
-    // A flat crate: the slots' floors are the crate's, so the
-    // heights of the items found right there (Emetic Pills 1.4 cm, the Emetic Poison Vial 2.4 cm, the Squeaky Toy
-    // 5.4 cm, the Apple and the Tripwire Explosive at the floor) are as they were.
+    // A flat crate: the slots' floors are the crate's, so the heights of the items found right there (Emetic Pills
+    // 1.4 cm, the Emetic Poison Vial 2.4 cm, the Squeaky Toy 5.4 cm, the Apple and the Tripwire Explosive at the
+    // floor) are as they were.
     const fr::WorldAxes flat {1, 0, 0, 0, 1, 0, 0, 0, 1};
     const std::vector<fr::SpatialTransform> flat1 {{flat, {0.46f, 0, 0}}};
     const std::vector<fr::SpatialTransform> flatAll {{flat, {0.46f, 0, 0}}, {flat, {0, 0, 0}}, {flat, {-0.52f, 0, 0}}};
@@ -2611,7 +2620,8 @@ TEST_CASE("crate items: an item seen standing on its end is laid on its widest f
     CHECK_FALSE(fr::MeasuredRestAxis(*flat, phone, *flat));
     CHECK_FALSE(fr::LayItemFlat(*flat, phone));
 
-    // A spawner turned against the item (the item a quarter turn of yaw off it): its own local axis along the thin side.
+    // A spawner turned against the item (the item a quarter turn of yaw off it): its own local axis along the thin
+    // side.
     const fr::SpatialTransform spawner {{0, 0, 1, -1, 0.04f, 0, -0.04f, -1, 0}, item.at};
     CHECK(fr::MeasuredRestAxis(item, phone, spawner) == std::optional<fr::LocalAxis>(fr::LocalAxis {1, false}));
 

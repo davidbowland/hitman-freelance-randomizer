@@ -310,5 +310,5 @@ private:
     std::set<uint64_t> m_NotFound; // game thread only: brick RIDs the SDK listed in no chunk this session
 
     std::mutex m_OverlayMutex;
-    std::string m_Overlay; // "Bangkok hot: the_source", or empty
+    std::string m_Overlay; // "The Source", "normal map (...)", or empty
 };

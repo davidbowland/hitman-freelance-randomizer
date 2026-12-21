@@ -363,7 +363,8 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
     if (!s_AnyRow)
         return;
 
-    // Never folded: a heading with a divider, with room above it (the groups below fold).
+    // Never folded: a heading with a divider, with room above it (the groups below fold, but for one that stands for
+    // the section: fr::SettingGroupIsSection).
     const int s_Index = static_cast<int>(p_Section);
     const std::string s_Name(fr::SettingSectionName(fr::BuiltEdition(), p_Section));
     ImGui::Spacing();
@@ -430,7 +431,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
     const size_t s_Index = static_cast<size_t>(p_Group);
 
     if (p_Heading) {
-        // The only fold-outs: a framed, full-width tap target.
+        // A group's fold-out: a framed, full-width tap target.
         const std::string s_Label = fmt::format("{}###settings-group-{}", fr::SettingGroupName(p_Group), s_Index);
         bool s_Now = false;
         {

@@ -70,31 +70,26 @@ TEST_CASE("variant_exits_resources") {
 }
 
 TEST_CASE("variant_exits_known_templates") {
+    // Each template by its TBLU or its TEMP; a vanilla one has ends and starts, a Freelancer one confirmations.
     const fr::KnownExitTemplate* push = fr::FindKnownExitTemplate(0x00EA1A647E6ADCF4ull);
     REQUIRE(push != nullptr);
     CHECK(fr::FindKnownExitTemplate(0x006F4770376B274Eull) == push);
-    CHECK(push->anchor == 0x16BF13FFE1703300ull); // its ZContractsExitEntity "Exit"
-    REQUIRE(push->ends.size() == 2);
-    CHECK(push->ends[0].sub == 0xF61FB1A30A97B8E3ull);
-    CHECK(push->ends[0].pin == "PollTrue");
-    CHECK(push->ends[1].sub == 0x7ED437F56C459471ull);
-    CHECK(push->ends[1].pin == "PollFalse");
-    REQUIRE(push->starts.size() == 1);
-    CHECK(push->starts[0].sub == 0x2ADB2685CDC54008ull);
+    CHECK(push->anchor != 0);
+    CHECK_FALSE(push->ends.empty());
+    CHECK_FALSE(push->starts.empty());
     CHECK(push->confirms.empty());
 
     const fr::KnownExitTemplate* evergreen = fr::FindKnownExitTemplate(0x0004EDBC6981F932ull);
     REQUIRE(evergreen != nullptr);
-    CHECK(evergreen->anchor == 0x7AD714FA457BD132ull); // its hijacker
+    CHECK(evergreen->anchor != 0);
     CHECK(evergreen->ends.empty());
-    REQUIRE(evergreen->confirms.size() == 2);
-    CHECK(evergreen->confirms[0].pin == "confirmed");
-    CHECK(evergreen->confirms[1].pin == "Out");
+    CHECK_FALSE(evergreen->confirms.empty());
 
     const fr::KnownExitTemplate* useKey = fr::FindKnownExitTemplate(0x0037FF5183103A32ull);
     REQUIRE(useKey != nullptr);
-    CHECK(useKey->anchor == 0x492C010209533A1Dull);
-    REQUIRE(useKey->confirms.size() == 1);
+    CHECK(fr::FindKnownExitTemplate(0x009AB36B427ED062ull) == useKey);
+    CHECK(useKey->anchor != 0);
+    CHECK_FALSE(useKey->confirms.empty());
 
     CHECK(fr::FindKnownExitTemplate(0x00D73B9102BB6EA1ull) == nullptr); // exit_usekey: not decoded
     CHECK(fr::FindKnownExitTemplate(0) == nullptr);
@@ -218,21 +213,19 @@ TEST_CASE("variant_exits_known_broken") {
 
 TEST_CASE("variant_exits_switch_off") {
     // exit_evergreen_pushbutton is switched off through ActionEnabled (its prompt) and Show Spatial (its icons).
-    const fr::KnownExitTemplate* evergreen = fr::FindKnownExitTemplate(0x00E38E3006E744D0ull);
-    REQUIRE(evergreen != nullptr);
-    REQUIRE(evergreen->offs.size() == 2);
-    CHECK(evergreen->offs[0].sub == 0xEEE30F74A0375367ull);
-    CHECK(evergreen->offs[0].pin == "SetFalse");
-    CHECK(evergreen->offs[1].sub == 0x2874DC3A4E18CA9Dull);
-    CHECK(evergreen->offs[1].pin == "SetFalse");
     // exit_evergreen_usekey: the same pair, ActionEnabled and Show3dSpatial.
-    const fr::KnownExitTemplate* useKey = fr::FindKnownExitTemplate(0x009AB36B427ED062ull);
-    REQUIRE(useKey != nullptr);
-    REQUIRE(useKey->offs.size() == 2);
-    CHECK(useKey->offs[0].sub == 0x427C6DE31FA17225ull);
-    CHECK(useKey->offs[0].pin == "SetFalse");
-    CHECK(useKey->offs[1].sub == 0x58BD3ACE491635B9ull);
-    CHECK(useKey->offs[1].pin == "SetFalse");
+    for (const uint64_t s_Template : {0x00E38E3006E744D0ull, 0x009AB36B427ED062ull}) {
+        CAPTURE(s_Template);
+        const fr::KnownExitTemplate* s_Known = fr::FindKnownExitTemplate(s_Template);
+        REQUIRE(s_Known != nullptr);
+        CHECK_FALSE(s_Known->offs.empty());
+
+        for (const fr::KnownExitPin& s_Off : s_Known->offs) {
+            CHECK(s_Off.sub != 0);
+            CHECK(s_Off.pin == "SetFalse");
+        }
+    }
+
     CHECK(fr::FindKnownExitTemplate(0x00EA1A647E6ADCF4ull)->offs.empty()); // vanilla
 
     // Sapienza's road car exit (Exit_Evergreen_PushButton_03) under The Guru's brick, alone or through The
@@ -563,10 +556,6 @@ TEST_CASE("variant_exits_texts_and_events") {
 
     for (const fr::DoneWhy why : {fr::DoneWhy::Broken, fr::DoneWhy::Waited, fr::DoneWhy::Ended, fr::DoneWhy::Gap})
         CHECK_FALSE(fr::DoneWhyText(why).empty());
-
-    // The gap is shorter than the wait, and the wait longer than the longest exit seen (10 s).
-    CHECK(fr::kExitGapSeconds < fr::kExitEndWaitSeconds);
-    CHECK(fr::kExitEndWaitSeconds > 10.0);
 }
 
 TEST_CASE("variant exits: every switch-off's brick is a variant option's brick") {

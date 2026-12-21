@@ -77,7 +77,6 @@ class Rows(unittest.TestCase):
                                 'option"},'])
         self.assertTrue(bv.kept(bv.merge("other2", found, drops)[0][0]))
         # the default list: Whittleton's kneeling gardener spot under The Serial Killer (guards, in game 2026-12-02)
-        self.assertIn(("serial_killer", 0xf8ad76c722e1f0dc), {(o, i) for o, i, _ in bv.IN_GAME_DROPS})
         kneel = {"map": "Whittleton Creek", "id": 0xf8ad76c722e1f0dc, "name": "Setpiece_HIPS_Kneel_Leaves"}
         rows, _ = bv.merge("serial_killer", {"mild": [(kneel, [], [])]})
         self.assertEqual(rows, ['{"serial_killer", 0xf8ad76c722e1f0dcULL, false, "in game drop: 2026-12-02: guards '

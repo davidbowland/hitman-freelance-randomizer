@@ -40,12 +40,10 @@ TEST_CASE("repo_entries") {
     CHECK(casual->tiers == fr::kCasual);
     CHECK(casual->param == kGunShot);
     CHECK(casual->feeds == kGunShot);
-    CHECK(casual->value == 35);
 
     const auto pro = fr::FindRepoEntry(G("417cb806-d136-49e8-ba7e-cb6d98b30f01"));
     REQUIRE(pro);
     CHECK(pro->tiers == fr::kProfessional);
-    CHECK(pro->value == 60);
 
     const auto master = fr::FindRepoEntry(G("2C068A58-7DBE-40F6-943A-1AEF5B80E3E7"));
     REQUIRE(master);

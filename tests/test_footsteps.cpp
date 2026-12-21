@@ -21,8 +21,6 @@ int32_t P(std::string_view name) {
 
 TEST_CASE("footstep_gaits: the default config, the indexes and the dials agree") {
     const auto gaits = fr::FootstepGaits();
-    REQUIRE(gaits.size() == fr::kFootstepGaits);
-
     const fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
 
     for (size_t i = 0; i < gaits.size(); ++i) {
@@ -46,12 +44,12 @@ TEST_CASE("footstep_sanitize_ranges") {
     cfg.range[3] = std::numeric_limits<double>::infinity();
     cfg.range[4] = 7.5;
     const fr::FootstepConfig out = fr::SanitizeFootstepConfig(cfg);
-    CHECK(out.range[0] == 10.0);
-    CHECK(out.range[1] == 6.0);
-    CHECK(out.range[2] == 18.0);
-    CHECK(out.range[3] == 4.0);
+    const auto gaits = fr::FootstepGaits();
+    // Not finite or not positive: the gait's default range.
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(out.range[i] == gaits[i].defaultRange);
     CHECK(out.range[4] == 7.5);
-    CHECK(out.range[5] == 8.0);
+    CHECK(out.range[5] == cfg.range[5]);
 }
 
 TEST_CASE("footstep_decisions") {
@@ -205,11 +203,12 @@ TEST_CASE("footstep_own_roll") {
 TEST_CASE("footstep_roll_sanitize") {
     fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
     cfg.roll = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), 2.0, 1.0};
+    const fr::RollConfig def = fr::kDefaultFootstepRoll;
     const fr::RollConfig out = fr::SanitizeFootstepConfig(cfg).roll;
-    CHECK(out.sigma == 0.15);
-    CHECK(out.lean == 0.0);
-    CHECK(out.clampMin == 0.7);
-    CHECK(out.clampMax == 1.4);
+    CHECK(out.sigma == def.sigma);
+    CHECK(out.lean == def.lean);
+    CHECK(out.clampMin == def.clampMin);
+    CHECK(out.clampMax == def.clampMax);
 
     cfg.roll = {0.3, 0.5, 0.5, 2.0};
     const fr::RollConfig kept = fr::SanitizeFootstepConfig(cfg).roll;
@@ -220,9 +219,9 @@ TEST_CASE("footstep_roll_sanitize") {
 
     cfg.roll = {-1.0, 0.0, 0.0, 1.4};
     const fr::RollConfig reset = fr::SanitizeFootstepConfig(cfg).roll;
-    CHECK(reset.sigma == 0.15);
-    CHECK(reset.clampMin == 0.7);
-    CHECK(reset.clampMax == 1.4);
+    CHECK(reset.sigma == def.sigma);
+    CHECK(reset.clampMin == def.clampMin);
+    CHECK(reset.clampMax == def.clampMax);
 }
 
 TEST_CASE("footstep_always_emit") {

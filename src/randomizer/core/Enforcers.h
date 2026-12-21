@@ -9,7 +9,7 @@
 // state (a start-disabled actor's list goes to another start-disabled actor);
 // each move is one swap of a list with an empty one, so
 // the number of enforcers (overall and per list) never changes. A share drawn
-// per mission (at least kDefaultEnforcerShareMin) says how many of the
+// per mission (between enforcers_share_min and _max) says how many of the
 // scene's enforcers move. Deterministic in (seed, scene), independent of
 // engine pointers and walk order.
 

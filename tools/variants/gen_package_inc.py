@@ -6,8 +6,8 @@ and the full Icon's bricks; Marrakesh's chunk25patch290.rpkg with the full Marra
 chunk22patch290.rpkg with the full Patient Zero's; Chongqing's chunk6patch290.rpkg with the full Gluttony's fix brick;
 Ambrose Island's chunk28patch290.rpkg with the full Mutiny's; and the spot fixes'.
 
-    python3 -I tools/variants/gen_package_inc.py --cache <rpkg metadata folder> --raw <extracted resources folder> \
-        [--raw <another> ...] --built <build_bricks.py output folder> [--names <hash list>] \
+    python3 -I tools/variants/gen_package_inc.py --cache <rpkg metadata folder> --raw <extracted resources folder> \\
+        [--raw <another> ...] --built <build_bricks.py output folder> [--names <hash list>] \\
         --recipes src/randomizer/mod/VariantRecipes.inc
 
 --cache holds the start of every rpkg of the variants' chunks and chunk 0 (header, deletions, index and info table),
@@ -93,7 +93,6 @@ COPIES = []
 # test brick (frandomizer_spike_dressing.brick).
 FORMER = [0x00D1C948471CA87F]
 
-CHUNKS = (0, 26)
 # A variant's partition when the manifest names none (builds before partitions): Sapienza's.
 SAPIENZA_PARTITION = (26, "coastaltown")
 # The partition whose package FORMER belongs to.
@@ -140,12 +139,12 @@ def parse_meta(raw, is_patch):
     return deletions, out
 
 
-def load_newest(cache, patch_level, chunks=None):
-    """{hash: entry + package} of the newest copy of every resource the game mounts from chunks (default CHUNKS),
+def load_newest(cache, patch_level, chunks):
+    """{hash: entry + package} of the newest copy of every resource the game mounts from chunks,
     and every hash seen in any cached package of them (mods' included)."""
     newest = {}
     every = set()
-    for chunk in chunks or CHUNKS:
+    for chunk in chunks:
         found = {}
         for path in glob.glob(os.path.join(cache, "chunk%d*.rpkg.*.meta" % chunk)):
             m = re.match(r"chunk%d(?:patch(\d+))?\.rpkg\." % chunk, os.path.basename(path))
@@ -441,7 +440,8 @@ def main():
                          "repeatable")
     ap.add_argument("--built", required=True, help="build_bricks.py's output after ResourceTool generate")
     ap.add_argument("--names", help="hash list (hash.TYPE,path lines) for the sources' names")
-    ap.add_argument("--patch-level", type=int, default=4, help="the game's patch level of chunks 0 and 26")
+    ap.add_argument("--patch-level", type=int, default=4,
+                    help="the game's patch level of chunk 0 and the variants' partitions")
     ap.add_argument("--recipes", required=True, help="the .inc to write (src/randomizer/mod/VariantRecipes.inc)")
     args = ap.parse_args()
 

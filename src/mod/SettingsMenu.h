@@ -1,9 +1,11 @@
 #pragma once
 
 // The overlay's Settings tab: every row of fr::SettingsTable(), under section
-// headings (fr::SettingSection, never folded) in folding groups (the only
-// fold-outs), with the ini's current value, a tooltip, a reset per section
-// (two taps), and a mark on values changed since the mod last read the ini.
+// headings (fr::SettingSection, never folded) in folding groups (a group that
+// stands for its section, fr::SettingGroupIsSection, sits right under the
+// heading; a checklist row folds too), with the ini's current value, a tooltip,
+// a reset per section (two taps), and a mark on values changed since the mod
+// last read the ini.
 // An edition's own parts (the Randomizer's map variant chances under a heading
 // per map) come from its SettingsMenuExtension. Edits are written at once
 // through the writer (the SDK's settings API, which saves the ini); the mod

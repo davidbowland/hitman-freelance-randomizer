@@ -1,6 +1,6 @@
 #pragma once
 
-// A timed on-screen notice: the updater's card (header-only).
+// A timed on-screen notice: the updater's card and the migration card (header-only).
 
 #include <atomic>
 #include <cstdint>

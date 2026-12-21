@@ -1,7 +1,6 @@
 #pragma once
 
-// Pure logic of the merces payouts: the known Freelancer payout amounts, line caps, which sent events are payout
-// events (read with JsonScan.h's helpers), the payout table's ids,
+// Pure logic of the merces payouts: the known Freelancer payout amounts, the payout table's ids,
 // scaling an entry (prestige entries get a bonus added after the write),
 // classifying entries, planning a write that never doubles twice, learning
 // the prestige bonus from what changed, and the payout chain's pin entities.

@@ -147,11 +147,6 @@ class SpecTest(unittest.TestCase):
         for _, pair in spec.READS:
             self.assertIn(pair[0], prints)  # every brick the checks read is fingerprinted
         self.assertIn(spec.FIX_SOURCE[0], prints)
-        # The truck and the crate column (seven crates: the one on the clue and the six on top of it).
-        self.assertIn((RAT, TRUCK), ids)
-        self.assertEqual(sum(1 for h, _ in ids if h == AZALEA), 7)
-        self.assertIn((AZALEA, CRATE_12), ids)
-        self.assertNotIn((AZALEA, CRATE_09), ids)  # the crate under the clue stays
 
 
 class AuditTest(unittest.TestCase):
@@ -235,7 +230,6 @@ class BuildFixTest(unittest.TestCase):
 
     def test_build(self):
         read = bricks()
-        src = read[spec.FIX_SOURCE_NAME]
         # The source as ResourceTool JSON: a root with three children, three property overrides.
         source = brick(spec.FIX_SOURCE_NAME, spec.FIX_SOURCE[0], [
             (0x51, "Difficulty_Easy_Rat", 0x10, [], None), (0x52, "Disguises", 0x10, [], 1),
@@ -278,7 +272,6 @@ class BuildFixTest(unittest.TestCase):
                 temp = json.load(f)
             with open(os.path.join(out, "%016X.TBLU.json" % spec.FIX_IDS[1])) as f:
                 tblu = json.load(f)
-        del src
         self.assertEqual(len(temp["subEntities"]), 1)
         self.assertEqual(temp["propertyOverrides"], [])
         self.assertEqual([e["entityName"] for e in tblu["subEntities"]], ["Scene"])

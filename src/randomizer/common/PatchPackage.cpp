@@ -44,7 +44,7 @@ uint64_t GetU64(const uint8_t* p_Data) {
 
 using fr::StartsWithNoCase;
 
-// Reads p_Size bytes at p_At of p_File; false when that runs past its end.
+// p_Size bytes at p_At fit in p_File; false when they run past its end.
 bool Within(std::span<const uint8_t> p_File, uint64_t p_At, uint64_t p_Size) {
     return p_At <= p_File.size() && p_Size <= p_File.size() - p_At;
 }

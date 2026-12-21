@@ -229,7 +229,7 @@ struct SpawnTurn {
 SpawnTurn NextSpawnInTurn(std::span<const HeroSpawnFacts> spawns, size_t cursor,
                           std::span<const OffMapSpawn> offMap = KnownOffMapSpawns());
 
-// "it stands where HeroSpawn_Restaurant stood", "the variant's default spawn", ...
+// "it stands where the deleted spawn stood", "the map variant's default spawn", ...
 std::string_view RepointWhyText(RepointWhy why);
 
 // Where a spawn's position was read: the ZHeroSpawn itself, or (when it has

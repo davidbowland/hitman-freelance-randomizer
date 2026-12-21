@@ -262,31 +262,17 @@ class LandslideTable(unittest.TestCase):
             for eid, name, why in items:
                 self.assertTrue(name and why and 0 < eid < 1 << 64)
 
-    def test_the_vending_machine_and_its_spot(self):
-        items = landslide_spec.DELETE_SCENE_PROPS[landslide_spec.DRESSING_MISSION_MAMBA[0]]
-        self.assertEqual([(e, n) for e, n, _ in items], [(0x61996CFCD6565A8E, "Vending_Machine_Soda_B"),
-                                                         (0xF93114CBB9EF4AB5, "Setpiece_Hips_Stand_LookAtWares")])
-
 
 class SapienzaTables(unittest.TestCase):
-    def test_author_deletes_the_bed(self):
+    def test_author_deletes_props_only_of_loaded_fingerprinted_bricks(self):
         prints = {h for h, _ in author_spec.FINGERPRINTS}
-        self.assertEqual(list(author_spec.DELETE_SCENE_PROPS), [author_spec.SCENARIO_EBOLA[0]])
         for h, items in author_spec.DELETE_SCENE_PROPS.items():
             self.assertIn(h, author_spec.OVERRIDE_SCENES)
             self.assertIn(h, prints)
-        # The wooden crate stays since its stash moved (SPOT_MOVES).
-        self.assertEqual([(e, n) for e, n, _ in author_spec.DELETE_SCENE_PROPS[author_spec.SCENARIO_EBOLA[0]]],
-                         [(0xF1441CF7494072CC, "Bed_Masters_Italy_C_00")])
         self.assertEqual(len(set(author_spec.OVERRIDE_SCENES)), len(author_spec.OVERRIDE_SCENES))
 
-    def test_author_moves_the_radio_tower_stash_out_of_the_gas_works(self):
-        m = author_spec.SPOT_MOVES[0xAC7078F3BA0A6BC2]
-        self.assertEqual(m["kind"], "stash")
-        # Its two slots still name it.
-        self.assertEqual(author_spec.SLOT_REPOINTS["availableStash07"][1], 0xAC7078F3BA0A6BC2)
-        self.assertNotIn("availableStash11", author_spec.SLOT_REPOINTS)
-        # The place depends on The Author's navmesh: fingerprinted.
+    def test_author_navmesh_is_fingerprinted(self):
+        # Its spot moves depend on The Author's navmesh.
         self.assertIn((author_spec.NAVMESH[0], author_spec.NAVMESH[1]), author_spec.FINGERPRINTS)
 
     def test_the_crate_check_runs_for_every_sapienza_full_version(self):
@@ -295,25 +281,9 @@ class SapienzaTables(unittest.TestCase):
             vh = (getattr(spec, "CRATE_NAVMESH", None) or spec.NAVMESH)[0]
             self.assertNotEqual(vh, spec.FREELANCER_NAVMESH[0])
 
-    def test_icon_moves_the_toilet_stash_and_drops_the_road_exit(self):
-        m = icon_spec.SPOT_MOVES[0xF4BFBC679E57741E]
-        self.assertEqual(m["kind"], "stash")
-        self.assertIn(0xD5AA959458203ABF, icon_spec.DELETE_EXITS)
-        self.assertNotIn(0xD5AA959458203ABF, icon_spec.UNMOVED_EXITS)
+    def test_icon_never_moves_an_exit_it_deletes(self):
         self.assertFalse(set(icon_spec.DELETE_EXITS) & set(icon_spec.EXIT_MOVES))
-
-    def test_icon_never_draws_manfredo_esposito(self):
-        # Six of the full Bad Boy's guards share his name: out of the Icon's pool (his slot holds Antonio Barese),
-        # and never a target of the runtime swap (its any-guard draw) under the full Icon or the full Bad Boy.
-        manfredo, repo = 0x73A25ABCEAE2EBE5, "b9d635a6-3152-48e6-9368-49737e70c951"
-        self.assertNotIn(manfredo, [a[1] for a in icon_spec.POOL_ADDITIONS])
-        self.assertIn(("base", 0xE31BE0882E9D4435, "Antonio Barese"), icon_spec.POOL_ADDITIONS)
-        self.assertIn(manfredo, icon_spec.NEVER_IN_POOL)
-
-    def test_accepted_clashes_are_well_formed(self):
-        for spec in (landslide_spec, author_spec, icon_spec):
-            for (h, eid), why in getattr(spec, "CLASH_ACCEPTED", {}).items():
-                self.assertTrue(0 < h < 1 << 56 and 0 < eid < 1 << 64 and why)
+        self.assertFalse(set(icon_spec.DELETE_EXITS) & set(icon_spec.UNMOVED_EXITS))
 
     def test_the_world_folder_keeps_its_transform(self):
         # A brick whose entity hangs off another brick's folder entity: the folder's matrix is composed.

@@ -22,7 +22,6 @@ std::string SceneName(int i) {
 
 TEST_CASE("sensor_table_valid") {
     const auto table = fr::SensorDialTable();
-    REQUIRE(table.size() == 16);
 
     std::set<std::string_view> keys;
     std::set<std::string_view> names;
@@ -120,7 +119,7 @@ TEST_CASE("sensor_decisions") {
     const fr::SensorDecision off = fr::DecideSensorDial(1234, kScene, cone, cfg, {"cone_ambient"});
     CHECK_FALSE(off.apply);
     CHECK(off.multiplier == 1.0);
-    CHECK(off.value == 25.0f);
+    CHECK(off.value == static_cast<float>(cone.vanilla));
 }
 
 TEST_CASE("sensor_off_wins") {

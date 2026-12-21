@@ -63,7 +63,7 @@ def path_of(sc, names, h, j):
     return names.get(b.temp_refs[b.temp["subEntities"][j]["entityTypeResourceIndex"]][1], "")
 
 
-def line(sc, names, h, j, q, extra=""):
+def line(sc, names, h, j, extra=""):
     b = sc.B[h]
     path = path_of(sc, names, h, j)
     return "%-8s %s %016x \"%s\" %s%s%s" % (sca.kind_of(path), bb.gp_name(h), b.tblu["subEntities"][j]["entityId"],
@@ -81,7 +81,7 @@ def near(args, sc, names, mesh, ours):
             if e["entityId"] not in want:
                 continue
             p = sc.pos(h, i)
-            print("== %s at %s" % (line(sc, names, h, i, p), pl.fmt(p) if p else "NO PLACE"))
+            print("== %s at %s" % (line(sc, names, h, i), pl.fmt(p) if p else "NO PLACE"))
             if p is None:
                 continue
             hit = mesh.area_at(p, up=0.5, down=1.5) if mesh is not None else None
@@ -111,7 +111,7 @@ def near(args, sc, names, mesh, ours):
                     inside = shape is not None and w is not None and sca.in_blocker(p, w, shape, 0.0)[0]
                     if (d < args.radius and abs(dz) < 3) or inside or ("door" in path.lower() and d < 8 and
                                                                        abs(dz) < 4):
-                        print("     %5.2f m dz %+5.2f %s%s" % (d, dz, line(sc, names, h2, j, q),
+                        print("     %5.2f m dz %+5.2f %s%s" % (d, dz, line(sc, names, h2, j),
                                                              " INSIDE-BLOCKER" if inside else ""))
 
 
@@ -136,7 +136,7 @@ def box(args, sc, names, mesh, ours):
                 if shape:
                     extra = " %s %s collideHitman=%s" % (shape[0], shape[1], sca.prop_value(sc.P[h][j],
                                                                                          "m_bCollideHitman"))
-            print("%s X(%.2f, %.2f) %s" % (pl.fmt(q), w[0][0], w[1][0], line(sc, names, h, j, q, extra)))
+            print("%s X(%.2f, %.2f) %s" % (pl.fmt(q), w[0][0], w[1][0], line(sc, names, h, j, extra)))
 
 
 def navmap(args, sc, names, mesh, ours):

@@ -17,7 +17,7 @@ namespace fr {
 // or a professional member written while loading, or the scene-start fallback).
 struct DialEntry {
     int32_t param;
-    std::string copy;             // "pro.repo <guid prefix>", "entity" or "uncollected entity"
+    std::string copy;             // "table entry <guid prefix>" or "level copy"
     std::optional<uint8_t> tiers; // empty: tier unknown (entry not in the table, entity without a repository id)
     std::optional<int32_t> feeds; // the collection entity's parameter (an entity's own parameter)
     double base;
@@ -65,10 +65,11 @@ std::vector<DialSummary> SummarizeDials(std::span<const DialEntry> entries);
 bool NoEffect(const DialSummary& summary);
 
 // The Freelancer value as the overlay shows it: "60 -> 120.1" (no unit; the
-// overlay has a unit column), "2 professional entries", "5 -> 6.2 (entity,
-// unverified)" or "7 -> 3.5, 6 -> 3 (2 entities, unverified)" for uncollected
-// entities (each written entity, in input order), "professional
-// entry is 0 (unchanged)", "60 -> 120.1 (tier unknown)" or "no professional entry".
+// overlay has a unit column), "2 Professional copies", "5 -> 6.2 (level copy,
+// may have no effect)" or "7 -> 3.5, 6 -> 3 (2 level copies, may have no
+// effect)" for uncollected entities (each written entity, in input order),
+// "Professional value is 0 (unchanged)", "60 -> 120.1 (difficulty unknown)" or
+// "no professional entry".
 // withUnit adds the unit as FormatDialChange does ("60 -> 120.1 m (?)"), for the log.
 std::string FreelancerValueText(const DialSummary& summary, bool withUnit);
 

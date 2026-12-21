@@ -2,7 +2,7 @@
 
 // Pure part of the door lock shuffle: which
 // lockpickable doors trade their locked state. A seeded share (drawn per
-// mission, at least kDefaultDoorLockShareMin) of the eligible locked doors is
+// mission between door_locks_share_min and _max) of the eligible locked doors is
 // unlocked, and as many eligible unlocked doors are locked, preferring a door
 // of the same brick, so the number of locked doors never changes. Only the
 // locked state moves: a door's key (the keywords its RequiredKey holds) is

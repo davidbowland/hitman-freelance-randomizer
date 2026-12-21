@@ -46,8 +46,8 @@ std::string_view UpdateChannelName(UpdateChannel p_Channel);
 // update_channel's value (ASCII case-insensitive, surrounding whitespace ignored), or empty when it's neither.
 std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text);
 
-// The path under .../releases of the manifest p_ManifestName (the edition's: "manifest.json" or
-// "essentials-manifest.json") the channel checks: Stable "/latest/download/<name>" (GitHub's latest skips
+// The path under .../releases of the manifest p_ManifestName (the edition's, such as "manifest.json"
+// or "essentials-manifest.json") the channel checks: Stable "/latest/download/<name>" (GitHub's latest skips
 // pre-releases), Beta "/download/beta-channel/<name>".
 std::string ManifestPath(UpdateChannel p_Channel, std::string_view p_ManifestName);
 

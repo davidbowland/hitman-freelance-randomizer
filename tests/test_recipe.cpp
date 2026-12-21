@@ -187,14 +187,14 @@ TEST_CASE("recipe_copy_source_index_out_of_range") {
 
 TEST_CASE("recipe_source_table_index_out_of_range") {
     Fixture s_F;
-    s_F.resourceSources[0] = 7; // kSources has two
+    s_F.resourceSources[0] = 7; // the source table has two
     s_F.Refresh();
     CHECK(s_F.Apply().failure == fr::RecipeFailure::OpOutOfRange);
 }
 
 TEST_CASE("recipe_literal_past_literals_end") {
     Fixture s_F;
-    s_F.ops[1] = {fr::OpKind::Literal, 0, 3, 3}; // kLiterals is 5 bytes
+    s_F.ops[1] = {fr::OpKind::Literal, 0, 3, 3}; // the literals are 5 bytes
     s_F.Refresh();
     const fr::RecipeResult s_Result = s_F.Apply();
     CHECK(s_Result.failure == fr::RecipeFailure::OpOutOfRange);

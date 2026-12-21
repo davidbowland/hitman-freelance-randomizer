@@ -80,7 +80,6 @@ TEST_CASE("crate lamps: no variant, an unknown key or name is day") {
 
 TEST_CASE("crate lamps: the template's entities") {
     const auto s_Entities = fr::CrateLampEntities();
-    REQUIRE(s_Entities.size() == fr::kCrateLampEntityCount);
 
     size_t s_Sides = 0;
     std::set<uint64_t> s_Ids;

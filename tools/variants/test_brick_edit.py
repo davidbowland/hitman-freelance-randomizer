@@ -224,7 +224,6 @@ class BrickEditTest(unittest.TestCase):
         self.assertEqual(b.scenes, [LOC, NEW])
         self.assertEqual(b.get(0x33, "m_rOut")["externalSceneIndex"], 1)
 
-
     def test_repoint_into_an_added_scene(self):
         b = sample()
         b.add_external_scene(NEW)

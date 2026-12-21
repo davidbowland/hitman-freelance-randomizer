@@ -2212,7 +2212,7 @@ void CrateGuns::Balance(const char* p_Why) {
     m_Open->otherUsed = s_Other;
 }
 
-// "Scissors [melee, no rarity, state 3] (keys hold (COMIC) Duck Cane)": the
+// "Scissors [melee, no rarity, state 3] (keys hold (COMIC) Duck Cane (melee) 0123abcd-...)": the
 // option is named by its own item; the item its keys hold now (what it
 // spawns) is added when the mod wrote another.
 std::string CrateGuns::OptionText(size_t p_Option) const {

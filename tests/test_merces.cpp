@@ -356,7 +356,7 @@ TEST_CASE("merces_id_list") {
 }
 
 TEST_CASE("merces_prestige_display_ids") {
-    // 36 helpers, objectives 101-136 each once, ids distinct.
+    // One helper per prestige objective, each objective once, ids distinct.
     std::set<int32_t> objectives;
     std::set<uint64_t> ids;
 
@@ -366,11 +366,12 @@ TEST_CASE("merces_prestige_display_ids") {
         CHECK(fr::PrestigeHelperObjective(helper.id) == helper.objective);
     }
 
-    CHECK(objectives.size() == 36);
-    CHECK(*objectives.begin() == 101);
-    CHECK(*objectives.rbegin() == 136);
-    CHECK(ids.size() == 36);
-    CHECK(fr::PrestigeHelperObjective(0x283ab5e07d1b5593ull) == 134); // Help_Prestige_BlowOpenSafe
+    REQUIRE_FALSE(objectives.empty());
+    CHECK(objectives.size() == fr::kPrestigeHelpers.size());
+    CHECK(objectives.size() == static_cast<size_t>(fr::kPrestigeObjectiveLast - fr::kPrestigeObjectiveFirst + 1));
+    CHECK(*objectives.begin() == fr::kPrestigeObjectiveFirst);
+    CHECK(*objectives.rbegin() == fr::kPrestigeObjectiveLast);
+    CHECK(ids.size() == fr::kPrestigeHelpers.size());
     CHECK(fr::PrestigeHelperObjective(fr::kPayoutTableId) == std::nullopt);
     CHECK(std::string(fr::PrestigeObjectiveName(134)) == "Open Safe - Explosive");
     CHECK(std::string(fr::PrestigeObjectiveName(109)) == "Headshot Kill - Legendary");

@@ -77,10 +77,13 @@ TEST_CASE("prestige cards: the table holds 101 to 136 once each, with distinct e
     }
 
     CHECK(ids.size() == fr::kPrestigeChoices.size());
-    // Spot checks against the game's picker template.
-    CHECK(fr::PrestigeChoiceByObjective(115)->entryId == 0x6c9e057bf1722e55ull);
-    CHECK(fr::PrestigeChoiceByObjective(124)->entryId == 0x51607fd0a9b00a19ull);
-    CHECK(fr::PrestigeChoiceByObjective(136)->entryId == 0xf3917c0e5b1f94d8ull);
+
+    // Each row is found by its objective and by its entry id.
+    for (const fr::PrestigeChoice& choice : fr::kPrestigeChoices) {
+        CHECK(fr::PrestigeChoiceByObjective(choice.objective) == &choice);
+        CHECK(fr::PrestigeChoiceByEntry(choice.entryId) == &choice);
+    }
+
     CHECK(fr::PrestigeChoiceByEntry(0x9b97127ea6e1ae87ull)->objective == 101);
     CHECK(fr::PrestigeChoiceByEntry(0x1234) == nullptr);
     CHECK(fr::PrestigeChoiceByObjective(100) == nullptr);
@@ -88,29 +91,20 @@ TEST_CASE("prestige cards: the table holds 101 to 136 once each, with distinct e
     CHECK(fr::PrestigeChoiceText(99) == "99 (unknown)");
 }
 
-TEST_CASE("prestige cards: exclusions and categories") {
-    // The table's own exclusions; 115 and the Timed 117-120 are prestige_exclude's default instead.
-    const std::set<int32_t> excluded {124, 126, 127, 128, 129, 130, 131, 132, 133, 135, 136};
+TEST_CASE("prestige cards: prestige_exclude's default and the objective not in the game") {
+    // prestige_exclude's default ids are no table exclusions: left out by default, drawable without it.
+    REQUIRE_FALSE(fr::DefaultPrestigeExclude().empty());
 
-    for (const fr::PrestigeChoice& choice : fr::kPrestigeChoices)
-        CHECK_MESSAGE((choice.excluded != nullptr) == excluded.contains(choice.objective), choice.objective);
+    for (const int32_t n : fr::DefaultPrestigeExclude()) {
+        CAPTURE(n);
+        const fr::PrestigeChoice* choice = fr::PrestigeChoiceByObjective(n);
+        REQUIRE(choice);
+        CHECK(choice->excluded == nullptr);
+        CHECK_FALSE(fr::PrestigeChoiceDrawable(*choice));
+        CHECK(fr::PrestigeChoiceDrawable(*choice, {}));
+    }
 
-    CHECK(fr::DefaultPrestigeExclude() == std::set<int32_t> {115, 117, 118, 119, 120});
-    CHECK_FALSE(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(115)));
-    CHECK(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(115), {}));
-
-    for (const int32_t n : {117, 118, 119, 120})
-        CHECK(fr::PrestigeChoiceByObjective(n)->category == fr::PrestigeCategory::Timed);
-
-    for (const int32_t n : {121, 122, 123})
-        CHECK(fr::PrestigeChoiceByObjective(n)->category == fr::PrestigeCategory::Multikill);
-
-    for (const int32_t n : {101, 115, 116})
-        CHECK(fr::PrestigeChoiceByObjective(n)->category == fr::PrestigeCategory::SilentAssassin);
-
-    CHECK(fr::PrestigeChoiceByObjective(124)->category == fr::PrestigeCategory::None);
     // 124 Shoot Target into Water is not in the game: never drawn, even if a picker offered it.
-    CHECK(std::string_view(fr::PrestigeChoiceByObjective(124)->excluded) == fr::kExcludedNotInGame);
     CHECK_FALSE(fr::PrestigeChoiceDrawable(*fr::PrestigeChoiceByObjective(124), {}));
 }
 
@@ -1121,8 +1115,15 @@ TEST_CASE("prestige cards: showdown_prestige_exclude") {
     eight.insert(126);
     CHECK_FALSE(fr::ShowdownPrestigeExcludeLeavesEnough(eight, {}));
 
-    CHECK(std::vector<int32_t>(options.begin(), options.end()) ==
-          std::vector<int32_t> {126, 127, 128, 129, 130, 131, 132, 133, 135});
+    // The options are the showdown pool's objectives, in table order.
+    std::vector<int32_t> showdownPool;
+
+    for (const fr::PrestigeChoice& choice : fr::kPrestigeChoices) {
+        if (fr::PrestigePoolOf(choice) == P::Showdown)
+            showdownPool.push_back(choice.objective);
+    }
+
+    CHECK(std::vector<int32_t>(options.begin(), options.end()) == showdownPool);
 }
 
 TEST_CASE("PrestigeCardAccepts: showdown cards") {

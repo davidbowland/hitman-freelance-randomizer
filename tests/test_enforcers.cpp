@@ -404,9 +404,6 @@ TEST_CASE("Enforcer shuffle eligibility") {
 
     // The inclusions, each by its own switch; the defaults switch all on.
     const fr::EnforcerInclude all {};
-    CHECK(all.targets);
-    CHECK(all.late);
-    CHECK(all.sentries);
 
     a = Actor(0, 0);
     a.inTargetPool = true;

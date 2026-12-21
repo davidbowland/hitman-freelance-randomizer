@@ -33,7 +33,6 @@
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
 
-#include <cstdint>
 #include <string>
 #include <vector>
 

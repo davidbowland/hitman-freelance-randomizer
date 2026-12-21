@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <vector>
 
 // Which of the pins BriefingGraphs.h copies blueprints for the blueprint's
 // connections use, read guarded. Returns 0, or the fault code. Cheap: pin

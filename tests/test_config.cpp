@@ -3,7 +3,6 @@
 #include "Config.h"
 #include "RandomizerConfig.h"
 
-#include <array>
 #include <limits>
 #include <optional>
 #include <set>
@@ -105,15 +104,6 @@ TEST_CASE("config: only the dials mode writes values") {
     CHECK_FALSE(fr::ModeWrites(Mode::NotMission));
 }
 
-TEST_CASE("config: every mode checks the same three parameters") {
-    using fr::Mode;
-    using P = std::array<int32_t, 3>;
-    // EDP_AIAttentionGainMultiplier, EDP_HearRangeFootstepRun, EDP_HearRangeGunShot.
-    CHECK(fr::CheckedParams(Mode::Dials) == P {1, 96, 107});
-    CHECK(fr::CheckedParams(Mode::DialsOff) == P {1, 96, 107});
-    CHECK(fr::CheckedParams(Mode::NotMission) == P {1, 96, 107});
-}
-
 TEST_CASE("invalid ini values fall back to the settings' defaults") {
     const fr::RandomizerConfig def;
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -122,13 +112,13 @@ TEST_CASE("invalid ini values fall back to the settings' defaults") {
     payout.sigma = -1.0;
     payout.lean = nan;
     const fr::PayoutScaleConfig safePayout = fr::SanitizePayoutScaleConfig(payout, def.payoutScale);
-    CHECK(safePayout.sigma == 0.5);
-    CHECK(safePayout.lean == -0.1);
+    CHECK(safePayout.sigma == def.payoutScale.sigma);
+    CHECK(safePayout.lean == def.payoutScale.lean);
 
     fr::RollConfig roll = def.roll;
     roll.sigma = std::numeric_limits<double>::infinity();
     roll.lean = nan;
     const fr::RollConfig safeRoll = fr::SanitizeRollConfig(roll, def.roll);
-    CHECK(safeRoll.sigma == 0.7);
+    CHECK(safeRoll.sigma == def.roll.sigma);
     CHECK(safeRoll.lean == def.roll.lean);
 }

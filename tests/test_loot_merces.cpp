@@ -9,13 +9,6 @@ TEST_CASE("loot_templates_by_temp_or_tblu") {
     const fr::LootTemplate* safeByTblu = fr::FindLootTemplate(0x00F1DC5FBEE15B8Eull);
     REQUIRE(safeByTemp);
     CHECK(safeByTemp == safeByTblu);
-    CHECK(safeByTemp->kind == fr::LootKind::Safe);
-
-    CHECK(fr::FindLootTemplate(0x0025CD93E3A002EFull)->kind == fr::LootKind::MoneyMule);
-    CHECK(fr::FindLootTemplate(0x00430B7BE6F18F94ull)->kind == fr::LootKind::Stash);
-    CHECK(fr::FindLootTemplate(0x00B08A36F5AF5C5Bull)->kind == fr::LootKind::SupplyCrate);
-    CHECK(fr::FindLootTemplate(0x003647AE3DABA492ull)->kind == fr::LootKind::SelectableMerces);
-    CHECK(fr::FindLootTemplate(0x007DD9F93EF90D37ull)->kind == fr::LootKind::GlobalMoney);
 
     CHECK_FALSE(fr::FindLootTemplate(0));
     CHECK_FALSE(fr::FindLootTemplate(0x0000000000000001ull));

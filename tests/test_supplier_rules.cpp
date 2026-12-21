@@ -1,6 +1,5 @@
 #include "doctest.h"
 
-#include "GameIds.h"
 #include "SupplierRules.h"
 
 #include <string>

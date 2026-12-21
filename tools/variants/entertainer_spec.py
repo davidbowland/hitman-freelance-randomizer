@@ -15,12 +15,12 @@ the night's dependencies plus every reference of those.
 
 The layer check (build_bricks.check_layer) needs mission_marrakesh_maitai's TEMP and TBLU decoded: both were read with
 the Marrakesh night's files (chunk25patch4_007A11AAC4947561.TEMP and _00F9B5789EBE9F2A.TBLU, in the
-Marrakesh --raw folder), so the next package build runs it; maitai_outfits' TEMP and TBLU (for PLACEMENT_BRICKS) are
+Marrakesh --raw folder), so the package build runs it; maitai_outfits' TEMP and TBLU (for PLACEMENT_BRICKS) are
 optional, as caipirinha_outfits' are for the Bad Boy. As read from that JSON: 7 NPCs, the target "Philip Giggles"
 (CHAR_ElusiveTarget_Unique_MaiTai, repository id e63259c4-..., entity 28433e998f0f6321), his three bodyguards
 (Donatien Richer, Leal Covillon, Fabrice Charpentier), a café worker and two tourists (one of them also named "Philip
-Giggles", repository id ad18d05c-...: not the contract's target). The layer check itself has not run yet (no package
-build since): it is what says whether the brick leaves the night's pool, spots and exits alone.
+Giggles", repository id ad18d05c-...: not the contract's target). The layer check is what says whether the brick
+leaves the night's pool, spots and exits alone.
 
 Design: from IOI's rpkg metadata and contract data only (The Entertainer is a class-A layer
 on the full night).

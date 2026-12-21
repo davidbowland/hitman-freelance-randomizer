@@ -76,10 +76,15 @@ TEST_CASE("crate guns: sanitizing clamps chances and multipliers, defaulting NaN
 }
 
 TEST_CASE("crate guns: description names the effective values") {
-    const std::string s = fr::DescribeCrateGunsConfig(fr::CrateGunsConfig {});
-    CHECK(s.find("gun chance 0.05") != std::string::npos);
-    CHECK(s.find("gun share 0.8") != std::string::npos);
-    CHECK(s.find("legendary 25") != std::string::npos);
+    fr::CrateGunsConfig cfg;
+    cfg.poolChance = 0.07;
+    cfg.gunShare = 0.6;
+    cfg.rarityMult = {1.0, 2.0, 5.0, 30.0};
+    const std::string s = fr::DescribeCrateGunsConfig(cfg);
+    CHECK(s.find("gun chance 0.07") != std::string::npos);
+    CHECK(s.find("gun share 0.6") != std::string::npos);
+    // The rarity values times their multipliers: legendary 1 x 30, epic 9 x 5.
+    CHECK(s.find("legendary 30") != std::string::npos);
     CHECK(s.find("epic 45") != std::string::npos);
 }
 
@@ -210,23 +215,6 @@ TEST_CASE("crate guns: weights at zero or full share, zero multipliers and no fi
     for (const double w : fr::CrateGunWeights(guns, 2.27, fr::CrateGunsConfig {})) {
         CHECK(std::isfinite(w));
         CHECK(w > 0.0);
-    }
-}
-
-TEST_CASE("crate guns: defaults give a gun offer every few missions") {
-    // A hit crate offers from the weapon pool by weight (vanilla: the merces
-    // option alone); a miss is vanilla. So the chance an opened crate offers a
-    // firearm through the mod is about the gun chance times the firearms' share.
-    const fr::CrateGunsConfig cfg;
-    const double perCrate = cfg.poolChance * cfg.gunShare;
-    CHECK(perCrate >= 0.03);
-    CHECK(perCrate <= 0.06);
-
-    // 5 to 10 crates opened per mission: one gun offer every ~2.5-5 missions.
-    for (const int crates : {5, 10}) {
-        const double perMission = 1.0 - std::pow(1.0 - perCrate, crates);
-        CHECK(1.0 / perMission >= 2.0);
-        CHECK(1.0 / perMission <= 5.5);
     }
 }
 

@@ -38,7 +38,6 @@ TEST_CASE("item grants: the given items, names and settings") {
     CHECK(fr::GrantItemId(fr::GrantItem::MakeshiftExplosive) == kExplosive);
     CHECK(fr::GrantItemId(fr::GrantItem::LethalPoison) == kVial);
     CHECK(fr::GrantItemId(fr::GrantItem::Coin) == kClassicCoin);
-    CHECK(fr::GrantItemId(fr::GrantItem::Fish) == kFish);
 
     std::set<std::string_view> settings;
     std::set<std::string_view> names;

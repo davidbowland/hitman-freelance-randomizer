@@ -38,7 +38,7 @@ const std::array<VariantMap, 36>& Maps() {
     static const Options kColorado {&kTheBookkeeper, &kTheChameleon, &kTheMercenary};
     static const Options kDartmoor {&kHarbinger, &kProcurers, &kCollector, &kGardenShow, &kSloth};
     // Showdowns: not Garden Show, which closes the mansion its suspects stand in (and they spawn in a
-    // basement the garden layout lacks).
+    // basement the garden layout lacks), nor Sloth, which removes the showdown's start.
     static const Options kDartmoorHot {&kHarbinger, &kProcurers, &kCollector};
     static const Options kSgail {&kAppraiser, &kStowaway, &kTheWizard};
     static const Options kHaven {&kHerbalistParty};
@@ -887,10 +887,10 @@ const VariantOption kASilverTongue {
 // Gluttony has a full version that appends (FullVariant.cpp, kGluttonyFull):
 // after scenario_azalea, the package's fr_gluttony deletes the props of the
 // set and of Freelancer's Chongqing that would stand in each other; a pick
-// plays the normal map when its checks fail. So do nine more (their spot
+// plays the normal map when its checks fail. So do ten more (their spot
 // fixes, FullVariant.h: reflection, revolutionary, embrace_of_the_serpent,
 // garden_show, sloth, illusions_of_grandeur, the_undying,
-// the_undying_returns, the_banker): after the option's bricks, the package's
+// the_undying_returns, the_banker, a_bitter_pill): after the option's bricks, the package's
 // fr_<option> moves or re-points the territory spots the option spoils.
 const VariantOption kGluttony {"gluttony", {&kScenarioAzaleaBrick}, 20, true};
 const VariantOption kEnvy {"envy", {&kScenarioFrangipaniBrick}, 20, true};
@@ -927,7 +927,8 @@ std::span<const VariantOption* const> AllVariantOptions() {
         &kReflection,
         &kTheSurgeons,
         &kTheFugitive,
-        &kTheController, // Sapienza
+        &kTheController,
+        // Sapienza
         &kTodEbolaNight,
         &kLandslide,
         &kLightingCopperhead,

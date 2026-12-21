@@ -223,7 +223,7 @@ struct BlendSpotSkip {
 
 std::span<const BlendSpotSkip> BlendSpotSkips();
 
-// Whether the spot is on BlendSpotSkips() (the probe marks it "(on the skip list)").
+// Whether the spot is on BlendSpotSkips() (the probe marks it "(spot 3 of 9, on the skip list)").
 bool BlendSpotSkipped(std::string_view sceneKey, uint64_t id);
 
 // --- Freelancer's own override blend starts -------------------------------------------------------------------
@@ -307,7 +307,8 @@ BlendStartDecision DecideClosedStart(const std::optional<SeedResolution>& seed, 
                                      const Guid& entrance, const VariantVanillaPool& variant);
 
 // After the pick: "the spot can't take a briefcase" when the picked spot cannot take the animated entry
-// (animatedForwarded: BlendSpotEntry's animated pin is null) and a briefcase is expected or unknown. Empty otherwise.
+// (animatedForwarded false: BlendSpotEntry's animated pin is null) and a briefcase is expected or unknown. Empty
+// otherwise.
 std::optional<std::string> BlendBriefcaseVeto(BriefcaseExpected expected, bool animatedForwarded);
 
 // --- the undo plan --------------------------------------------------------------------------------------------

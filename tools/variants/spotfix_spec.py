@@ -53,8 +53,6 @@ class SpotFix:
     DELETES = []
     BROKEN = {}
     CLASH_ACCEPTED = {}
-    # An option brick in no mounted package (Sloth's outfits_skunk, chunk1): outfits only, left out of the checks.
-    NOT_MOUNTED_OK = []
 
 
 # --- Santa Fortuna (partition 18, "colombia") -------------------------------------------------------------------------
@@ -613,7 +611,6 @@ class Sloth(Dartmoor):
     FIX_PATH = MISSIONS + "ancestral/fr_sloth.brick"
     FIX_IDS = (0x0064412BCC303F9C, 0x00061D1ACE672DB5)
     APPEND_BRICKS = [(MISSIONS + "ancestral/ancestral_harebell.brick", 0x002F7D8B6D31F6E0, 0x0062F83DFAFC749F)]
-    NOT_MOUNTED_OK = [0x00D98058A63761D7]  # outfits_skunk (chunk1): outfits only
     REPOINTS = {
         "availableStash14": (D_STASH[14], D_STASH[3],
                              "Spawnable_10 (9, 1, 18): Suitcase_Box_A_00, two pots and fabric rolls on it"),

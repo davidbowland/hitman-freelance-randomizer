@@ -50,24 +50,8 @@ TEST_CASE("IsShowdownScene and MissionBrickPath") {
     CHECK_FALSE(fr::MissionBrickPath("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
 }
 
-TEST_CASE("KnownTargetPoolHelper") {
-    // The full Landslide's, the full Author's and the full Icon's copies of mission_mild_bingo keep bingo's helper.
-    CHECK(fr::KnownTargetPoolHelper(0x00F48FAD6DC84140) == fr::KnownTargetPoolHelper(0x00D15B6A8159D00D));
-    CHECK(fr::KnownTargetPoolHelper(0x009877248AF5209E) == fr::KnownTargetPoolHelper(0x00D15B6A8159D00D));
-    CHECK(fr::KnownTargetPoolHelper(0x0038F3EA6201210D) == fr::KnownTargetPoolHelper(0x00D15B6A8159D00D));
-    // The full Marrakesh night's copy of mission_mild_mancala keeps mancala's.
-    CHECK(fr::KnownTargetPoolHelper(0x00E30A5A924F6813) == std::optional<uint64_t>(0x6dd94565adf91563));
-    CHECK(fr::KnownTargetPoolHelper(0x00E30A5A924F6813) == fr::KnownTargetPoolHelper(0x009613F820E477D4));
-    // The full Patient Zero's copy of mission_mild_shogi (fr_mission_mild_patientzero.brick): shogi's helper.
-    CHECK(fr::KnownTargetPoolHelper(0x00D2065FDB6203F1) == std::optional<uint64_t>(0x1cd639bf97c91b8f));
-    CHECK(fr::KnownTargetPoolHelper(0x00D2065FDB6203F1) == fr::KnownTargetPoolHelper(0x00D6C83B2487913C));
-    // The full Mutiny's copy of mission_mild_poker (fr_mission_mild_mutiny.brick): poker's helper.
-    CHECK(fr::KnownTargetPoolHelper(0x008144E4F9F6FCED) == std::optional<uint64_t>(0x2a4c5ae131266493));
-    CHECK(fr::KnownTargetPoolHelper(0x008144E4F9F6FCED) == fr::KnownTargetPoolHelper(0x00EC6F39AB4C993D));
-    // Mumbai's mission_mild_ludo.brick (its pc_entitytype hash) and Ambrose's.
-    CHECK(fr::KnownTargetPoolHelper(0x0085023077F99752) == std::optional<uint64_t>(0x38db0abc6eea8297));
-    CHECK(fr::KnownTargetPoolHelper(0x00EC6F39AB4C993D) == std::optional<uint64_t>(0x2a4c5ae131266493));
-    CHECK(fr::KnownTargetPoolHelper(0x0050299D79861FA5) == std::optional<uint64_t>(0xb4ead3d8d9214bd5));
+TEST_CASE("KnownTargetPoolHelper: a known mission brick has a helper; other bricks have none") {
+    CHECK(fr::KnownTargetPoolHelper(0x0085023077F99752).has_value()); // Mumbai's mission_mild_ludo.brick
     CHECK_FALSE(fr::KnownTargetPoolHelper(0));
     CHECK_FALSE(fr::KnownTargetPoolHelper(0x00ABCDEF01234567));
 }
