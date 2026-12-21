@@ -4,13 +4,11 @@ Backup Investigations is a mod for HITMAN World of Assassination. When you take
 down a guard who radioed in a noise and went to check it, another guard may
 come. It needs ZHMModSDK, the mod loader, installed first.
 
-It works in campaign missions and Freelancer missions. You can turn on
-escalations and turn off either of the others in its settings, under "Where it
-works". It never runs in elusive targets, sniper missions or player-made
-contracts.
+It works in campaign missions and Freelancer missions, and can work in
+escalations. Choose in its settings, under "Where it works".
 
-If you also use Freelancer Randomizer, it handles this in Freelancer, with its
-own settings. Backup Investigations keeps working in the other places you chose.
+If you also use Freelancer Randomizer, it handles Freelancer and this mod
+handles the rest.
 
 1. Install ZHMModSDK, if you haven't already. Follow the instructions at
    https://github.com/OrfeasZ/ZHMModSDK

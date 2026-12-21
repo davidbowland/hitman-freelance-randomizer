@@ -8,12 +8,10 @@ Every mission plays a little differently. Weapon rarity, guard AI, and payouts a
 
 **Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes.
 
-**Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too, once you turn that on. They never affect elusive targets or sniper missions.
+**Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too.
 
 - [Backup Investigations](BACKUP.md): when a guard radios in a noise and never reports back, another guard may come to check.
 - [Loud Footsteps](FOOTSTEPS.md): guards hear 47's footsteps and come to check.
-
-Each mod is its own download, and you can [run them together](#running-several-of-these-mods).
 
 ## Features
 
@@ -97,7 +95,7 @@ Freelancer Essentials has these too.
 
 ### Good to know
 
-**Scope.** The mod changes Freelancer missions and the safehouse only. For backup guards or footsteps in campaign missions, add [Backup Investigations](BACKUP.md) or [Loud Footsteps](FOOTSTEPS.md). Both can also run in escalations, which are off until you turn them on.
+**Scope.** The mod changes Freelancer missions and the safehouse only.
 
 **Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
 
@@ -110,7 +108,7 @@ Freelancer Essentials has these too.
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Open the [releases page](../../releases) and find the newest release that lists `FreelancerRandomizer-<version>.zip` under **Assets**. Not every release has it. Download that zip. A release marked **Pre-release** is a Beta version.
+2. Download the newest `FreelancerRandomizer-<version>.zip` from the [releases page](../../releases).
 3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode). Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerRandomizer** in the mod list, then restart the game.
 5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
@@ -127,8 +125,6 @@ Three settings in the Settings tab (**General**) control this:
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
-The version number can jump. All four mods share version numbers, and each skips the releases where it didn't change.
-
 To update by hand, repeat installation steps 2 and 3.
 
 ### Uninstalling
@@ -140,7 +136,7 @@ To update by hand, repeat installation steps 2 and 3.
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
-### Running several of these mods
+### With the other mods
 
 **Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
@@ -150,9 +146,7 @@ You don't need Freelancer Essentials anymore, so uninstalling it is optional but
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 
-**Backup Investigations and Loud Footsteps.** Run either or both beside Freelancer Randomizer. While Freelancer Randomizer is on, it handles Freelancer with its own settings, and they work only in the other places you chose: campaign missions, escalations, or both. The first time you start the game with one of them and Freelancer Randomizer on, Freelancer Randomizer copies the settings you changed in it. It does this once. Its window shows one notice per game start, so when it copies settings from several mods at once, only the log may mention some of them.
-
-If you play only Freelancer, you don't need them beside Freelancer Randomizer. They also run beside Freelancer Essentials.
+**Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. The first time you start the game with both on, Freelancer Randomizer copies the settings you changed.
 
 ## Troubleshooting
 

@@ -8,23 +8,11 @@ Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbo
 
 ## Features
 
-Every distance and chance below is adjustable in the in-game **Settings** tab.
-
-- Guards hear 47 move, from a distance that depends on how he moves
-
-  | Movement | Heard by default | Distance |
-  |---|---|---|
-  | Running | Yes | 18 m |
-  | Walking | Yes | 10 m |
-  | Slow walking | Yes | 6 m |
-  | Crouch running | No | 8 m |
-  | Crouch walking | No | 4 m |
-  | Slow crouch walking | No | 2 m |
-
-- Guards who hear footsteps may come over to check, instead of only turning to look
-  - Set how often they do (70% by default), or turn it off
-
-The distances are the same in every mission. A movement you turn off works as it does in the normal game.
+- Guards hear running, walking, and slow walking
+  - Optionally hear crouch running, crouch walking, and slow crouch walking
+  - Set how far away guards hear each one
+- Guards who hear footsteps may come over to check
+  - Set how often they do (70% by default)
 
 ### Where it works
 
@@ -39,7 +27,7 @@ It never runs in elusive targets, sniper missions, player-made contracts, or any
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Open the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases) and find the newest release that lists `LoudFootsteps-<version>.zip` under **Assets**. Not every release has it. Download that zip. A release marked **Pre-release** is a Beta version.
+2. Download the newest `LoudFootsteps-<version>.zip` from the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases).
 3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **LoudFootsteps** in the mod list, then restart the game.
 5. Press `~` and click **Loud Footsteps** for the settings. Changes apply the next time a mission starts or restarts, except the update switches, which apply at once.
@@ -56,10 +44,10 @@ The first time you start the game with both on, Freelancer Randomizer copies the
 
 Loud Footsteps checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
 
-Three settings in the Settings tab (**General**) control updates:
+Three settings in the Settings tab (**General**) control this:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
-- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Installed a Beta version? Choose **Beta** to get updates until a stable release is out. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
+- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
 To update by hand, repeat installation steps 2 and 3.
@@ -74,9 +62,9 @@ To update by hand, repeat installation steps 2 and 3.
 - **Logs**: `Retail/mods/LoudFootsteps.log`, and `LoudFootsteps.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `LoudFootsteps.new.log`.
 - **Reporting a bug**: press `~`, click **Loud Footsteps**, and open **Report a bug**. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Loud Footsteps**, and attach both logs. They hold file paths, so check them before you share them.
-- **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. If it still does nothing, check **Where it works** for the kind of mission you're playing. Guards also ignore footsteps where you're allowed to be (see the top of this page).
+- **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. If it still does nothing, check **Where it works** for the kind of mission you're playing. Guards also ignore footsteps where you're allowed to be.
 - **The Settings tab says "Paused"**: Freelancer Randomizer is on, and **Freelancer** is the only place you chose. Turn on **Campaign** or **Escalations** to use Loud Footsteps there.
-- **A guard heard you but didn't come over**: it's a matter of chance, unless you set **Investigate chance** to 100%. The mod also waits a few seconds between checks, and longer before it sends the same guard again.
+- **A guard heard you but didn't come over**: it's a matter of chance, unless you set **Investigate chance** to 100%.
 - **`LoudFootsteps.dll.old`**: the version an update replaced. Loud Footsteps deletes it at the next game start.
 - **Settings file**: `Retail/mods/loudfootsteps.ini`.
 
