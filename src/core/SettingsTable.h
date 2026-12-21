@@ -43,7 +43,9 @@ enum class SettingSection : uint8_t {
     Safehouse,
     Advanced, // logs
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
-    Weapons,            // pickup notice, NPC item labels, mace, briefcases, sniper rifles, free items, lockpick grant
+    FreeItems,          // item grants, lockpick grant
+    UnownedItems,       // NPC item labels, pickup notice
+    Weapons,            // mace, briefcases, sniper rifles
     MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
     Count,
 };
@@ -57,7 +59,7 @@ enum class SettingGroup : uint8_t {
     // Weapons & gear
     Loadout,
     Briefcases, // what the briefcase comes as, long melee weapons in it
-    FreeItems,  // item grants, lockpick grant
+    FreeItems,  // item grants, lockpick grant; Essentials' Free items section shows this group too
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
@@ -85,6 +87,7 @@ enum class SettingGroup : uint8_t {
     Testing, // testing tools: the probes, off by default (two change where 47 starts)
     // Essentials only (DisplayGroup): each its section's one group, under the section's name. No row has one as
     // its group; the Randomizer never shows them.
+    EssentialsUnowned,
     EssentialsWeapons,
     EssentialsMissions,
     Count,
@@ -171,7 +174,7 @@ std::string_view SettingSectionIntro(Edition edition, SettingSection section);
 // The section's groups that hold at least one of the edition's rows, in enum order.
 std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
 // The tab shows no sub-heading for the group, only the section's. Essentials: the group is its section's only one
-// (Weapons, Missions & Objectives, Safehouse). Randomizer: the section's only group, named as the section (General);
+// (every feature section; Advanced has two). Randomizer: the section's only group, named as the section (General);
 // Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
 // "at the next mission start, ..." / "after restarting the game" / "at once".

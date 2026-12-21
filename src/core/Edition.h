@@ -72,7 +72,7 @@ struct FeatureGroupInfo {
     std::string_view name; // "Pickup notice", for logs and test messages
     FeatureKind kind;
     std::span<const std::string_view> keys; // the [settings] keys it owns (Core, QolLogs and QOL groups only)
-    SettingGroup essentialsGroup;           // QOL groups: EssentialsWeapons, EssentialsMissions or Safehouse
+    SettingGroup essentialsGroup;           // QOL groups: the group Essentials shows them in
 };
 
 struct EditionInfo {

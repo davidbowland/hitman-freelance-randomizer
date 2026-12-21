@@ -101,7 +101,7 @@ const std::array kTable = {
         "Collector's Lockpick. It skips this if you packed a lockpick. Off: you get a lockpick only if the random "
         "fill picks one.",
         T::Bool, "true", 0, 0, 0, false, {}, "random_loadout", {}, {}, nullptr},
-    SettingInfo {"npc_item_labels", G::Loadout, "Label NPCs' new items",
+    SettingInfo {"npc_item_labels", G::Loadout, "Label NPCs carrying items you don't own",
         "In a Freelancer mission, a short label over the head of each NPC within range names the weapons and tools "
         "they carry that could go on your gear wall or into your Freelancer tools but that you don't own yet, by the "
         "names the game shows for them. Items you own, carry, or can't keep show nothing.",
@@ -109,7 +109,7 @@ const std::array kTable = {
     SettingInfo {"npc_item_labels_range", G::Loadout, "Label range",
         "How far from 47 an NPC can be and still get a label, in steps of 5 m.", T::Number, "20", 5, 50, 5, false, {},
         "npc_item_labels", {}, "m", FR_GET(c.npcItemLabelsRange)},
-    SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys",
+    SettingInfo {"npc_item_labels_keys", G::Loadout, "Also label keys you don't have",
         "The labels also name the keys and keycards NPCs carry, except any that 47 carries now.",
         T::Bool, "true", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
     SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
@@ -269,14 +269,6 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, nullptr},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
-    SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Emetic poison: sick NPCs go where you can kill them",
-        "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
-        "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.sickSpotKills)},
-    SettingInfo {"sick_spot_kill_boost", G::WeaponsMisc, "Emetic poison: how strongly they prefer those places",
-        "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
-        "to reach one. 0: no preference.",
-        T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
@@ -284,6 +276,14 @@ const std::array kTable = {
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+    SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Sick NPCs prefer going where you can kill them",
+        "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
+        "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.sickSpotKills)},
+    SettingInfo {"sick_spot_kill_boost", G::WeaponsMisc, "How strongly they prefer those places",
+        "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
+        "to reach one. 0: no preference.",
+        T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
     SettingInfo {"legal_sniper_rifles", G::WeaponsMisc, "Sniper rifles legal where guns are",
         "In a disguise that lets 47 carry a gun openly, such as most guards', a sniper rifle in his hands is legal "
         "too, not only in the few disguises that already allow one.",
@@ -1039,14 +1039,14 @@ const std::array kTable = {
     // keys keep their probe_* names.
     SettingInfo {"probe_npc_item_labels_all", G::Testing, "Label every item NPCs carry",
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
-        "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
-        "\"npc labels:\" lines written to the log (Log: loadout and free items) mark the items only this shows. Off "
-        "for normal play.",
+        "the NPC item labels. Shows the labels even with \"Label NPCs carrying items you don't own\" off (at its Label "
+        "range). The \"npc labels:\" lines written to the log (Log: loadout and free items) mark the items only this "
+        "shows. Off for normal play.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.probeNpcItemLabelsAll), {}, {}, {},
         "Labels every gun, tool and key the NPCs near 47 carry, including ones 47 already owns or carries, to check "
-        "the NPC item labels. Shows the labels even with Label NPCs' new items off (at its Label range). The "
-        "\"npc labels:\" lines written to the log (Log: pickup notices, NPC item labels, suspect marks and free "
-        "items) mark the items only this shows. Off for normal play."},
+        "the NPC item labels. Shows the labels even with \"Label NPCs carrying items you don't own\" off (at its Label "
+        "range). The \"npc labels:\" lines written to the log (Log: pickup notices, NPC item labels, suspect marks and "
+        "free items) mark the items only this shows. Off for normal play."},
     SettingInfo {"probe_roles", G::Testing, "Record NPC movement (for mapping new variants)",
         "Writes where every NPC is every 5 s for the whole mission, and who is knocked out or killed, to the log "
         "for scripts/gen-mover-table.py, which builds the target pool's table of NPCs that walk around. After a "
@@ -1277,7 +1277,8 @@ std::span<const SettingSection> SettingSectionsFor(Edition edition) {
     using S = SettingSection;
     static constexpr std::array s_Randomizer {S::General,         S::WeaponsGear, S::Maps,    S::Guards,
                                               S::ObjectivesMoney, S::Safehouse,   S::Advanced};
-    static constexpr std::array s_Essentials {S::General, S::Weapons, S::MissionsObjectives, S::Safehouse, S::Advanced};
+    static constexpr std::array s_Essentials {
+        S::General, S::FreeItems, S::UnownedItems, S::Weapons, S::MissionsObjectives, S::Safehouse, S::Advanced};
 
     if (edition == Edition::Essentials)
         return s_Essentials;
@@ -1312,6 +1313,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Safehouse: return "Coin and fishing";
         case SettingGroup::Logs: return "Logs";
         case SettingGroup::Testing: return "Testing tools";
+        case SettingGroup::EssentialsUnowned: return "Items you don't own";
         case SettingGroup::EssentialsWeapons: return "Weapons";
         case SettingGroup::EssentialsMissions: return "Missions & Objectives";
         case SettingGroup::Count: break;
@@ -1347,6 +1349,8 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
     if (edition == Edition::Essentials) {
         switch (group) {
             case SettingGroup::General: return SettingSection::General;
+            case SettingGroup::FreeItems: return SettingSection::FreeItems;
+            case SettingGroup::EssentialsUnowned: return SettingSection::UnownedItems;
             case SettingGroup::EssentialsWeapons: return SettingSection::Weapons;
             case SettingGroup::EssentialsMissions: return SettingSection::MissionsObjectives;
             case SettingGroup::Safehouse: return SettingSection::Safehouse;
@@ -1382,6 +1386,7 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
         case SettingGroup::Safehouse: return SettingSection::Safehouse;
         case SettingGroup::Logs:
         case SettingGroup::Testing: return SettingSection::Advanced;
+        case SettingGroup::EssentialsUnowned:
         case SettingGroup::EssentialsWeapons:
         case SettingGroup::EssentialsMissions:
         case SettingGroup::Count: break;
@@ -1399,6 +1404,8 @@ std::string_view SettingSectionName(Edition, SettingSection section) {
         case SettingSection::ObjectivesMoney: return "Objectives & money";
         case SettingSection::Safehouse: return "Safehouse";
         case SettingSection::Advanced: return "Advanced";
+        case SettingSection::FreeItems: return "Free items";
+        case SettingSection::UnownedItems: return "Items you don't own";
         case SettingSection::Weapons: return "Weapons";
         case SettingSection::MissionsObjectives: return "Missions & Objectives";
         case SettingSection::Count: break;
@@ -1408,9 +1415,12 @@ std::string_view SettingSectionName(Edition, SettingSection section) {
 }
 
 std::string_view SettingSectionIntro(Edition, SettingSection section) {
+    // Essentials' Free items has none here: its group's intro (SettingGroupIntro) shows under the heading.
+    if (section == SettingSection::UnownedItems)
+        return "Spot the weapons and tools you don't own yet.";
+
     if (section == SettingSection::Weapons)
-        return "Spot the weapons and tools you don't own yet, carry some of them more easily, and start each mission "
-               "with a few items you'd otherwise fetch from the safehouse.";
+        return "Carry some weapons more easily.";
 
     if (section == SettingSection::MissionsObjectives)
         return "Fixes and small helps for missions, prestige objectives and showdowns.";

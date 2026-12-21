@@ -121,7 +121,9 @@ TEST_CASE("edition: every QOL group lists a key and has an Essentials group") {
 
         INFO(info.name);
         CHECK(!info.keys.empty());
-        CHECK((info.essentialsGroup == fr::SettingGroup::EssentialsWeapons ||
+        CHECK((info.essentialsGroup == fr::SettingGroup::FreeItems ||
+               info.essentialsGroup == fr::SettingGroup::EssentialsUnowned ||
+               info.essentialsGroup == fr::SettingGroup::EssentialsWeapons ||
                info.essentialsGroup == fr::SettingGroup::EssentialsMissions ||
                info.essentialsGroup == fr::SettingGroup::Safehouse));
     }

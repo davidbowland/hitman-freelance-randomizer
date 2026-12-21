@@ -50,8 +50,8 @@ constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", 
 constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::Core, "Core", K::Core, kCoreKeys, SG::Count},
     {FG::QolLogs, "QOL logs", K::Core, kQolLogKeys, SG::Count},
-    {FG::PickupNotice, "Pickup notice", K::QualityOfLife, kPickupNoticeKeys, SG::EssentialsWeapons},
-    {FG::NpcItemLabels, "NPC item labels", K::QualityOfLife, kNpcItemLabelsKeys, SG::EssentialsWeapons},
+    {FG::PickupNotice, "Pickup notice", K::QualityOfLife, kPickupNoticeKeys, SG::EssentialsUnowned},
+    {FG::NpcItemLabels, "NPC item labels", K::QualityOfLife, kNpcItemLabelsKeys, SG::EssentialsUnowned},
     {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, SG::EssentialsMissions},
     {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys, SG::EssentialsMissions},
     {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, SG::Safehouse},
@@ -62,8 +62,8 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys, SG::EssentialsMissions},
     {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, SG::Safehouse},
     {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
-    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::EssentialsWeapons},
-    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::EssentialsWeapons},
+    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::FreeItems},
+    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::FreeItems},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
     {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
@@ -187,6 +187,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::FreeItems:
         case SG::Showdowns:
         case SG::Safehouse:
+        case SG::EssentialsUnowned:
         case SG::EssentialsWeapons:
         case SG::EssentialsMissions:
         case SG::Count: break;

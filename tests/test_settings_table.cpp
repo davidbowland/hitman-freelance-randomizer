@@ -254,15 +254,10 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
         // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
         // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their
-        // switch). Essentials' Weapons and Missions & Objectives are each their section's one group, drawn as the
-        // section itself (no sub-section to keep short).
+        // switch).
         for (const fr::SettingGroup group : drawn) {
             if (group == fr::SettingGroup::Variants || group == fr::SettingGroup::Logs ||
                 group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps)
-                continue;
-
-            if (fr::SettingGroupIsSection(e, group) &&
-                (group == fr::SettingGroup::EssentialsWeapons || group == fr::SettingGroup::EssentialsMissions))
                 continue;
 
             size_t rows = 0;
@@ -1149,9 +1144,9 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
             }
         }
 
-        // The lists are found: Logs, Free items, Footsteps, ... in the Randomizer; Weapons, Missions & Objectives,
-        // Safehouse and Logs in Essentials (a broken walk would pass vacuously).
-        CHECK(lists >= (e == fr::Edition::Randomizer ? 10u : 4u));
+        // The lists are found: Logs, Free items, Footsteps, ... in the Randomizer; Free items, Weapons, Missions &
+        // Objectives, Safehouse and Logs in Essentials (a broken walk would pass vacuously).
+        CHECK(lists >= (e == fr::Edition::Randomizer ? 10u : 5u));
         // Every pinned row exists and ends a real list (a stale or misplaced pin fails here).
         CHECK(pinnedSeen == pinnedLast.size());
         CHECK(pinnedFirstSeen == pinnedFirst.size());
@@ -1255,8 +1250,8 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
             drawn.push_back(group);
     }
 
-    CHECK(drawn ==
-          std::vector<G> {G::General, G::EssentialsWeapons, G::EssentialsMissions, G::Safehouse, G::Logs, G::Testing});
+    CHECK(drawn == std::vector<G> {G::General, G::FreeItems, G::EssentialsUnowned, G::EssentialsWeapons,
+                                   G::EssentialsMissions, G::Safehouse, G::Logs, G::Testing});
 
     // Every row's display group is one of them.
     for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
@@ -1264,8 +1259,10 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
         CHECK(std::find(drawn.begin(), drawn.end(), fr::DisplayGroup(e, *info)) != drawn.end());
     }
 
-    // Weapons, Missions & Objectives and Safehouse are each their section's one group: no sub-heading (Essentials is
-    // flat). Advanced's groups (Logs, Testing tools) keep theirs.
+    // Each feature section has one group: no sub-heading (Essentials is flat). Advanced's groups (Logs, Testing tools)
+    // keep theirs.
+    CHECK(fr::SettingGroupIsSection(e, G::FreeItems));
+    CHECK(fr::SettingGroupIsSection(e, G::EssentialsUnowned));
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsWeapons));
     CHECK(fr::SettingGroupIsSection(e, G::EssentialsMissions));
     CHECK(fr::SettingSectionGroups(e, S::Safehouse) == std::vector<G> {G::Safehouse});
@@ -1278,10 +1275,13 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     // The Randomizer never shows the Essentials groups.
     for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
         CAPTURE(info->key);
+        CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsUnowned);
         CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsWeapons);
         CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsMissions);
     }
 
+    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::FreeItems).empty());
+    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::UnownedItems).empty());
     CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::Weapons).empty());
     CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::MissionsObjectives).empty());
 }
@@ -1299,21 +1299,26 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
         return labels;
     };
 
+    const std::vector<std::string_view> freeItems = labelsOf(fr::SettingGroup::FreeItems);
+    CHECK(freeItems == std::vector<std::string_view> {"Free coin (bird's nest)", "Free fish (fishing)",
+                                                      "Free lethal poison (shack distilled mushroom)",
+                                                      "Free makeshift explosive (garage explosive bench)",
+                                                      "Rusty nails when you bring no lockpick", "Rusty nails given"});
+
+    const std::vector<std::string_view> unowned = labelsOf(fr::SettingGroup::EssentialsUnowned);
+    CHECK(unowned == std::vector<std::string_view> {"Label NPCs carrying items you don't own", "Label range",
+                                                    "Also label keys you don't have",
+                                                    "Show notification when picking up an unowned weapon or tool"});
+
     const std::vector<std::string_view> weapons = labelsOf(fr::SettingGroup::EssentialsWeapons);
-    CHECK(weapons ==
-          std::vector<std::string_view> {
-              "Free coin (bird's nest)", "Free fish (fishing)", "Free lethal poison (shack distilled mushroom)",
-              "Free makeshift explosive (garage explosive bench)", "Holsterable mace", "Label NPCs' new items",
-              "Label range", "Also label keys", "Long melee weapons fit in a briefcase",
-              "Rusty nails when you bring no lockpick", "Rusty nails given",
-              "Show notification when picking up an unowned weapon or tool", "Sniper rifles legal where guns are"});
+    CHECK(weapons == std::vector<std::string_view> {"Holsterable mace", "Long melee weapons fit in a briefcase",
+                                                    "Sniper rifles legal where guns are"});
 
     const std::vector<std::string_view> missions = labelsOf(fr::SettingGroup::EssentialsMissions);
-    CHECK(missions == std::vector<std::string_view> {"Emetic poison: sick NPCs go where you can kill them",
-                                                     "Emetic poison: how strongly they prefer those places",
-                                                     "Fix Arrange Meeting", "Mark suspects' looks in the camera",
-                                                     "Skip the penalty for deaths you didn't cause",
-                                                     "Small supplier zone"});
+    CHECK(missions == std::vector<std::string_view> {
+                          "Fix Arrange Meeting", "Mark suspects' looks in the camera",
+                          "Sick NPCs prefer going where you can kill them", "How strongly they prefer those places",
+                          "Skip the penalty for deaths you didn't cause", "Small supplier zone"});
 
     const std::vector<std::string_view> safehouse = labelsOf(fr::SettingGroup::Safehouse);
     CHECK(safehouse == std::vector<std::string_view> {"Bird's nest coin always spawns", "Scripted fishing catches"});

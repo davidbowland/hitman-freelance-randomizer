@@ -70,18 +70,18 @@ Freelancer Essentials has these too.
 - Free lethal poison (shack distilled mushroom)
 - Free makeshift explosive (garage explosive bench)
 - Holsterable mace
-- Label NPCs' new items
+- Label NPCs carrying items you don't own
   - Label range
-  - Also label keys
+  - Also label keys you don't have
 - Long melee weapons fit in a briefcase
 - Rusty nails when you bring no lockpick
   - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
-- Emetic poison: sick NPCs go where you can kill them
-  - Emetic poison: how strongly they prefer those places
 - Fix Arrange Meeting
 - Mark suspects' looks in the camera
+- Sick NPCs prefer going where you can kill them
+  - How strongly they prefer those places
 - Skip the penalty for deaths you didn't cause
 - Small supplier zone
 - Bird's nest coin always spawns
