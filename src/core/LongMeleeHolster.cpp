@@ -22,9 +22,8 @@ bool NamesNoWeapon(std::string_view name) {
 }
 
 // The katana's back attach point.
-constexpr SpatialTransform kKatana {{0.02529f, 0.99452f, 0.10142f, 0.97030f, 0.0f, -0.24192f, -0.24060f, 0.10453f,
-                                     -0.96498f},
-                                    {0.03f, -0.04f, 0.08f}};
+constexpr SpatialTransform kKatana {
+    {0.02529f, 0.99452f, 0.10142f, 0.97030f, 0.0f, -0.24192f, -0.24060f, 0.10453f, -0.96498f}, {0.03f, -0.04f, 0.08f}};
 
 constexpr double kMiddleHeight = -0.08; // m, the model's middle in the back frame: between the shoulder blades
 constexpr float kMaxSide = 5.0f;        // m

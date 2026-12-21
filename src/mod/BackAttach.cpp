@@ -24,7 +24,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <map>
 #include <optional>
 #include <string_view>
 
@@ -340,7 +339,6 @@ void BackAttach::Tick() noexcept {
         // One pickup raises several pins, from the weapon and from entities above it. They are one weapon by its
         // ZHM5Item, handled once, through an entity that has the property.
         std::set<ZHM5Item*> s_Handled;
-        std::map<ZHM5Item*, fr::Guid> s_Without;
 
         for (const Pickup& s_Pickup : s_Queue) {
             if (!m_Ids.contains(s_Pickup.id) || s_Handled.contains(s_Pickup.item))
@@ -355,10 +353,8 @@ void BackAttach::Tick() noexcept {
 
             const PropertyLocation s_Back = LocateProperty(s_Pickup.entity, kBackAttach);
 
-            if (s_Back.status == PropertyLocation::Status::Missing) {
-                s_Without.emplace(s_Pickup.item, s_Pickup.id);
-                continue;
-            }
+            if (s_Back.status == PropertyLocation::Status::Missing)
+                continue; // an entity above the weapon; the weapon's own pin may come in another frame
 
             s_Handled.insert(s_Pickup.item);
             std::string s_Done;
@@ -368,10 +364,6 @@ void BackAttach::Tick() noexcept {
             else if (!s_Done.empty())
                 LogTo(fr::LogTopic::Weapons, "back attach: {}: {}", fr::FormatGuid(s_Pickup.id), s_Done);
         }
-
-        for (const auto& [s_Item, s_Id] : s_Without)
-            if (!s_Handled.contains(s_Item))
-                Fail(s_Id, fmt::format("no entity of it has {}", kBackAttach));
     });
 }
 
