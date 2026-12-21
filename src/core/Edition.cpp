@@ -20,7 +20,7 @@ constexpr std::array<std::string_view, 4> kCoreKeys {"enabled", "check_for_updat
 // The log switches whose topics the QOL features write to, and no small edition does.
 constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant
-    "log_weapons",         // holsterable mace, long melee briefcases, legal sniper rifles
+    "log_weapons",         // holsterable long melee weapons and mace, long melee briefcases, legal sniper rifles
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
     "log_money",           // death penalty waiver
@@ -37,6 +37,7 @@ constexpr std::array<std::string_view, 1> kSuspectLooksKeys {"suspect_look_marks
 constexpr std::array<std::string_view, 1> kArrangeMeetingFixKeys {"arrange_meeting_fix"};
 constexpr std::array<std::string_view, 1> kSafehouseCoinKeys {"safehouse_coin"};
 constexpr std::array<std::string_view, 1> kDeathPenaltyWaiverKeys {"waive_death_penalty"};
+constexpr std::array<std::string_view, 1> kHolsterLongMeleeKeys {"holster_long_melee"};
 constexpr std::array<std::string_view, 1> kConcealableMaceKeys {"concealable_mace"};
 constexpr std::array<std::string_view, 1> kBriefcaseMeleeKeys {"long_melee_briefcase"};
 constexpr std::array<std::string_view, 1> kLegalSniperKeys {"legal_sniper_rifles"};
@@ -82,6 +83,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys, SG::EssentialsMissions},
     {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, SG::Safehouse},
     {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys, SG::EssentialsMissions},
+    {FG::HolsterLongMelee, "Holster long melee", K::QualityOfLife, kHolsterLongMeleeKeys, SG::EssentialsWeapons},
     {FG::ConcealableMace, "Holsterable mace", K::QualityOfLife, kConcealableMaceKeys, SG::EssentialsWeapons},
     {FG::BriefcaseMelee, "Briefcase melee", K::QualityOfLife, kBriefcaseMeleeKeys, SG::EssentialsWeapons},
     {FG::LegalSniper, "Legal sniper rifles", K::QualityOfLife, kLegalSniperKeys, SG::EssentialsWeapons},
@@ -156,6 +158,7 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::ArrangeMeetingFix,
                                         FG::SafehouseCoin,
                                         FG::DeathPenaltyWaiver,
+                                        FG::HolsterLongMelee,
                                         FG::ConcealableMace,
                                         FG::BriefcaseMelee,
                                         FG::LegalSniper,

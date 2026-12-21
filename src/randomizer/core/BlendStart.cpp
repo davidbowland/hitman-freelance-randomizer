@@ -478,7 +478,8 @@ BriefcaseExpectation JudgeBriefcaseExpected(const BriefcaseExpectFacts& facts) {
         for (const std::string& name : facts.packedBriefcases)
             names += (names.empty() ? "" : ", ") + name;
         return {BriefcaseExpected::Yes, "packed briefcase item " + names +
-                                            ": the game hands it out inside an ICA Briefcase after the packed items"};
+                                            ": the game hands it out inside an ICA Briefcase after the packed items "
+                                            "(a long melee weapon may go on his back)"};
     }
 
     // The mod's own briefcase item never comes into his hands in the blend: the loadout's blend hold

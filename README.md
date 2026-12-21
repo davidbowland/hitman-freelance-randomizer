@@ -75,6 +75,7 @@ Freelancer Essentials has these too.
 - Free fish (fishing)
 - Free lethal poison (shack distilled mushroom)
 - Free makeshift explosive (garage explosive bench)
+- Holster long melee weapons
 - Holsterable mace
 - Label NPCs carrying items you don't own
   - Label range

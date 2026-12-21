@@ -334,7 +334,8 @@ const char* BlendSpotEntryPin(const BlendSpotPins& pins, BlendEntry entry);
 //
 // At eLoading_SceneAllocated, when the carrier is moved, 47 has nothing yet. What will put a briefcase in his hands
 // at the start: a packed briefcase item (the departure's InventoryItems judged with the loadout's briefcase rule,
-// fr::IsBriefcaseItem: the game hands it out inside an ICA Briefcase). The mod's own briefcase delivery (the random
+// fr::IsBriefcaseItem: the game hands it out inside an ICA Briefcase, or puts a long melee weapon like the croquet
+// mallet on his back, which counts as expected too). The mod's own briefcase delivery (the random
 // loadout with random_loadout_holsterable_only off) does not count: the loadout's blend hold (fr::JudgeBlendHold) keeps
 // it back while the blend start's entry is under way and then while 47 is blended, so it is only named in the log.
 enum class BriefcaseExpected : uint8_t { No, Yes, Unknown };

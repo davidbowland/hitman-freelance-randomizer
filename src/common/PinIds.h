@@ -120,6 +120,13 @@ inline constexpr uint32_t kPinPushRepositoryId = Hash::Crc32("PushRepositoryId")
 static_assert(kPinPushRepositoryId == 0x11C51774);
 inline constexpr uint32_t kPinRemoveRepositoryId = Hash::Crc32("RemoveRepositoryId");
 static_assert(kPinRemoveRepositoryId == 0x946484E5);
+// A weapon's, as it comes into a hand.
+inline constexpr uint32_t kPinOnAttach = Hash::Crc32("OnAttach");
+static_assert(kPinOnAttach == 0x26B1E084);
+inline constexpr uint32_t kPinEquipped = Hash::Crc32("Equipped");
+static_assert(kPinEquipped == 0xEC16B35E);
+inline constexpr uint32_t kPinWeaponPlayerEquipped = Hash::Crc32("WeaponPlayerEquipped");
+static_assert(kPinWeaponPlayerEquipped == 0xFF178A3B);
 
 // Exits and Freelancer's hijackers.
 inline constexpr uint32_t kPinExitActivated = Hash::Crc32("exitActivated");

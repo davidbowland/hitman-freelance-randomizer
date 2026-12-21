@@ -27,6 +27,7 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 
 ### Weapons
 
+- Holster long melee weapons
 - Holsterable mace
 - Long melee weapons fit in a briefcase
 - Sniper rifles legal where guns are

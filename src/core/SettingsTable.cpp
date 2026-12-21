@@ -92,7 +92,8 @@ const std::array kTable = {
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
-        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
+        "The loadout never packs an item that comes in a briefcase, such as a rifle or a long melee weapon. Off: it "
+        "may pack one.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, nullptr},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "
@@ -272,6 +273,10 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, nullptr},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
+    SettingInfo {"holster_long_melee", G::WeaponsMisc, "Holster long melee weapons",
+        "47 can carry long melee weapons on his back, such as the croquet mallet, a baseball bat, an axe, a shovel or "
+        "a cane. Ones that are legal to carry may start there instead of in a briefcase.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.holsterLongMelee)},
     SettingInfo {"concealable_mace", G::WeaponsMisc, "Holsterable mace",
         "47 can holster the mace, so it no longer comes in a briefcase.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.concealableMace)},
@@ -1035,13 +1040,14 @@ const std::array kTable = {
         "Writes which NPCs become possible targets, which enforcers swap and which weapons guards get to the log "
         "file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logTargets)},
-    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, mace, briefcases and sniper rifles",
-        "Writes the shuffled weapon rarities, the holsterable mace, the briefcases long melee weapons now fit in "
-        "and the disguises where sniper rifles were made legal to the log file, for troubleshooting.",
+    SettingInfo {"log_weapons", G::Logs, "Log: weapon rarities, holstering, briefcases and sniper rifles",
+        "Writes the shuffled weapon rarities, the long melee weapons and the mace 47 can now holster, the briefcases "
+        "long melee weapons now fit in and the disguises where sniper rifles were made legal to the log file, for "
+        "troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logWeapons), {}, {},
-        "Log: mace, briefcases and sniper rifles",
-        "Writes the holsterable mace, the briefcases long melee weapons now fit in and the sniper rifles made "
-        "legal to the log file, for troubleshooting."},
+        "Log: holstering, briefcases and sniper rifles",
+        "Writes the long melee weapons and the mace 47 can now holster, the briefcases long melee weapons now fit in "
+        "and the sniper rifles made legal to the log file, for troubleshooting."},
     SettingInfo {"log_safe_spots", G::Logs, "Log: where safes can appear",
         "Writes how many places each mission has for its safe, which one the game picked and where, and what a map "
         "variant placed near it to the log file, for troubleshooting.",

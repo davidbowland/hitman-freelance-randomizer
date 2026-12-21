@@ -42,6 +42,7 @@ enum class FeatureGroup : uint8_t {
     ArrangeMeetingFix,  // arrange_meeting_fix
     SafehouseCoin,      // safehouse_coin
     DeathPenaltyWaiver, // waive_death_penalty
+    HolsterLongMelee,   // holster_long_melee
     ConcealableMace,    // concealable_mace
     BriefcaseMelee,     // long_melee_briefcase
     LegalSniper,        // legal_sniper_rifles
