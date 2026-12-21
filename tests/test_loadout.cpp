@@ -1111,6 +1111,17 @@ TEST_CASE("loadout: a melee weapon that stays on 47's back is delivered, a rifle
         CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::OnBack);
     }
 
+    SUBCASE("picked up, but the owner read is not 47: another copy, not confirmed") {
+        auto p = delivery(mallet);
+        p.itemPickedUp = true;
+        p.ownerIsHero = false;
+        p.secondsOnBack = fr::kBriefcaseSettleSeconds;
+        CHECK_FALSE(fr::OnBackSoFar(p));
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::Loose);
+        p.ownerIsHero = true;
+        CHECK(fr::JudgeBriefcase(p) == BriefcaseVerdict::OnBack);
+    }
+
     SUBCASE("a copy picked up before the SetItem does not start the settle time") {
         auto p = delivery(mallet);
         p.setItemSent = false;

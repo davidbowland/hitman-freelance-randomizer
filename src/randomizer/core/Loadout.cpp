@@ -988,7 +988,7 @@ bool OnBackSoFar(const BriefcaseProgress& progress) {
     const bool briefcasePath =
         progress.pocketFailed || progress.briefcaseSpawned || progress.containerSet || progress.placeSent;
     return progress.backItem && progress.setItemSent && !briefcasePath &&
-           (progress.ownerIsHero.value_or(false) || progress.itemPickedUp);
+           progress.ownerIsHero.value_or(progress.itemPickedUp);
 }
 
 BriefcaseVerdict JudgeBriefcase(const BriefcaseProgress& progress, double settleSeconds, double timeoutSeconds) {

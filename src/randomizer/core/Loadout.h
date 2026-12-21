@@ -350,8 +350,9 @@ struct BriefcaseProgress {
     double secondsOnBack = 0; // game time in a row that OnBackSoFar has held
 };
 
-// A back item that 47 has (its owner, or picked up) after its SetItem, with no sign of the briefcase path: the pocket
-// step has not failed, no briefcase was spawned or set up, and no place was sent.
+// A back item that 47 has after its SetItem, with no sign of the briefcase path: the pocket step has not failed, no
+// briefcase was spawned or set up, and no place was sent. The item's owner says whether 47 has it. A pickup counts only
+// when the owner was not read: it is matched by repository id, so it may be of another copy.
 bool OnBackSoFar(const BriefcaseProgress& progress);
 
 enum class BriefcaseVerdict : uint8_t {
