@@ -36,6 +36,7 @@ const char* SeedSourceName(SeedSource source) {
         case SeedSource::Generated: return "generated";
         case SeedSource::Persisted: return "persisted";
         case SeedSource::Fallback: return "fallback (seed not yet known)";
+        case SeedSource::Drawn: return "drawn for this mission";
     }
     return "unknown";
 }

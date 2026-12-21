@@ -1,17 +1,15 @@
-// Writing pro.repo before the scene loads (every entry whose "Parameter"
-// names a parameter the mode changes), checking the entities built from it at
-// scene start, and restoring pro.repo and (fallback) entity values.
+// The AI difficulty dials: writing pro.repo before the scene loads (every entry whose "Parameter"
+// names a parameter the mode changes; the footsteps' entries are FootstepRepo's),
+// checking the entities built from it at scene start, and restoring pro.repo and (fallback) entity values.
 
 #include "RandomizerParts.h"
 
 #include "DialRows.h"
-#include "Dials.h"
 #include "Footsteps.h"
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "ParamNames.h"
-
-#include <Glacier/Enums.h>
+#include "RepoWrite.h"
 
 #include <chrono>
 #include <cstdint>
@@ -22,28 +20,6 @@ namespace {
 
 using fr::ParamLabel;
 
-constexpr int32_t kAlwaysEmitFootsteps =
-    static_cast<int32_t>(EDifficultyParameter::EDP_AIAudioPerceptionAlwaysEmitFootstepSoundEvents);
-
-// The Parameter text of a scanned entry.
-std::string_view ParameterText(const RepoParamEntry& p_Entry) {
-    return std::string_view(p_Entry.parameter);
-}
-
-// The known parameter a scanned entry names, or empty (also when our copy of
-// the text was cut). pro.repo itself cuts names at 63 characters; those match
-// the one enumerator that starts with the text (fr::ParamFromRepoName).
-std::optional<int32_t> ParameterOf(const RepoParamEntry& p_Entry) {
-    if (p_Entry.parameterCut)
-        return std::nullopt;
-
-    return fr::ParamFromRepoName(ParameterText(p_Entry));
-}
-
-bool WritableKind(RepoValueKind p_Kind) {
-    return p_Kind == RepoValueKind::Float32 || p_Kind == RepoValueKind::Float64;
-}
-
 double MsSince(std::chrono::steady_clock::time_point p_Start) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p_Start).count();
 }
@@ -52,8 +28,9 @@ fr::PatchKey EntityKey(const ZEntityRef& p_Entity) {
     return {reinterpret_cast<uintptr_t>(p_Entity.GetEntity()), 0};
 }
 
-fr::PatchKey RepoKey(const fr::Guid& p_Guid) {
-    return {p_Guid.High(), p_Guid.Low()};
+// "19.3 / 24.1": one more value of a list for the log.
+void AppendValue(std::string& p_List, double p_Value) {
+    p_List += fmt::format("{}{:.9g}", p_List.empty() ? "" : " / ", p_Value);
 }
 
 std::vector<uint64_t> LoadedBrickIds(const TArray<SBrickAllocationInfo>& p_Bricks) {
@@ -69,9 +46,8 @@ std::vector<uint64_t> LoadedBrickIds(const TArray<SBrickAllocationInfo>& p_Brick
 } // namespace
 
 void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
-    LogTo(fr::LogTopic::AiDifficulty,
-          "restoring values patched in {} ({}): {} entity values, {} pro.repo values, {} pro.repo toggles",
-          m_PatchedScene, p_When, m_EntityPatches.Size(), m_RepoPatches.Size(), m_RepoToggles.Size());
+    LogTo(fr::LogTopic::AiDifficulty, "restoring values patched in {} ({}): {} entity values, {} pro.repo values",
+          m_PatchedScene, p_When, m_EntityPatches.Size(), m_RepoPatches.Size());
     RestoreEntityPatches(p_Bricks);
     RestoreRepoPatches();
 }
@@ -169,7 +145,6 @@ void RandomizerParts::RestoreRepoPatches() {
     }
 
     size_t s_Restored = 0, s_Already = 0, s_Elsewhere = 0, s_Failed = 0, s_Missing = 0;
-    size_t s_ToggleRestored = 0, s_ToggleAlready = 0, s_ToggleElsewhere = 0, s_ToggleFailed = 0, s_ToggleMissing = 0;
 
     for (size_t i = 0; i < s_Entries.size(); ++i) {
         const fr::Patch& s_Patch = s_Entries[i].second;
@@ -181,36 +156,6 @@ void RandomizerParts::RestoreRepoPatches() {
             LogTo(fr::LogTopic::AiDifficulty, "restore pro.repo {} ({}): {}; forgotten", fr::FormatGuid(s_Keys[i]),
                   fr::ParamLabel(s_Patch.tag), s_Reason);
             continue;
-        }
-
-        // Footsteps: the Toggle this mod turned on goes back too (same entry, same rules).
-        if (const fr::Patch* s_Toggle = m_RepoToggles.Find(s_Entries[i].first)) {
-            if (!s_Lookup.hasToggle) {
-                ++s_ToggleMissing;
-            }
-            else {
-                switch (fr::DecideRestore(s_Lookup.toggle ? 1.0 : 0.0, *s_Toggle)) {
-                    case fr::RestoreDecision::Restore:
-                        if (const uint32_t s_Code = m_Repo.WriteToggle(s_Lookup, s_Toggle->original != 0.0)) {
-                            ++s_ToggleFailed;
-                            Log("restore pro.repo {} ({}) Toggle: write fault (exception 0x{:08X})",
-                                fr::FormatGuid(s_Keys[i]), fr::ParamLabel(s_Toggle->tag), s_Code);
-                        }
-                        else {
-                            ++s_ToggleRestored;
-                        }
-                        break;
-                    case fr::RestoreDecision::AlreadyOriginal: ++s_ToggleAlready; break;
-                    case fr::RestoreDecision::ChangedElsewhere:
-                        ++s_ToggleElsewhere;
-                        LogTo(fr::LogTopic::AiDifficulty,
-                              "restore pro.repo {} ({}) Toggle is {} (wrote {}, original {}): changed elsewhere, left "
-                              "alone",
-                              fr::FormatGuid(s_Keys[i]), fr::ParamLabel(s_Toggle->tag), s_Lookup.toggle,
-                              s_Toggle->written != 0.0, s_Toggle->original != 0.0);
-                        break;
-                }
-            }
         }
 
         switch (fr::DecideRestore(s_Lookup.value, s_Patch)) {
@@ -241,15 +186,7 @@ void RandomizerParts::RestoreRepoPatches() {
           "writable",
           s_Restored, s_Already, s_Elsewhere, s_Failed, s_Missing);
 
-    if (!m_RepoToggles.Empty()) {
-        LogTo(fr::LogTopic::AiDifficulty,
-              "restore pro.repo toggles (footsteps): {} restored, {} already original, {} changed elsewhere, {} write "
-              "faulted, {} without a Toggle now",
-              s_ToggleRestored, s_ToggleAlready, s_ToggleElsewhere, s_ToggleFailed, s_ToggleMissing);
-    }
-
     m_RepoPatches.Clear();
-    m_RepoToggles.Clear();
 }
 
 // In a Freelancer mission's LoadScene detour (before the original runs), or at eLoading_AssetsLoaded of a load without LoadScene (a restart):
@@ -270,7 +207,7 @@ void RandomizerParts::EarlyApply(const char* p_When) {
         m_RepoApplied = true; // nothing to write; no fallback at scene start either
         m_AppliedAt = p_When;
         UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.appliedAt = m_AppliedAt; });
-        LogTo(fr::LogTopic::AiDifficulty, "{}: {}: no changes", p_When, fr::ModeName(m_Mode));
+        LogTo(fr::LogTopic::AiDifficulty, "{}: {}: no AI values changed", p_When, fr::ModeName(m_Mode));
         return;
     }
 
@@ -298,7 +235,8 @@ void RandomizerParts::EarlyApply(const char* p_When) {
 // repository PatchBook by GUID; a value still holding what was written is
 // rolled from its original (no stacking); an entry already patched for a
 // different parameter is skipped. Returns false when pro.repo is unavailable
-// or its scan faulted before anything was written.
+// or its scan faulted before anything was written. The footsteps' entries (the
+// gaits, always emit) are left to FootstepRepo: fr::ModeFactor has none for them.
 bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
     std::string s_Why;
 
@@ -333,30 +271,17 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     };
 
     std::map<int32_t, Counts> s_Counts;
-    std::map<int32_t, std::string> s_Footsteps; // per gait: what its entries got
-    std::string s_AlwaysEmit;                   // EDP_AIAudioPerceptionAlwaysEmitFootstepSoundEvents' entries
     m_PatchedScene = m_Mod.Scene();
 
     for (const RepoParamEntry& s_Entry : s_Entries) {
-        const std::optional<int32_t> s_Param = ParameterOf(s_Entry);
+        const std::optional<int32_t> s_Param = RepoParameterOf(s_Entry);
 
         if (!s_Param)
             continue;
 
         const fr::PatchKey s_Key = RepoKey(s_Entry.guid);
 
-        if (p_Mode == fr::Mode::Dials && *s_Param == kAlwaysEmitFootsteps) {
-            ApplyAlwaysEmitEntry(s_Entry, s_AlwaysEmit);
-            continue;
-        }
-
-        // Footsteps: Value 0 and Toggle false in vanilla, so the dial roll alone never moves them.
-        if (p_Mode == fr::Mode::Dials && fr::FootstepGaitIndex(*s_Param) >= 0) {
-            ApplyFootstepEntry(s_Entry, *s_Param, p_Seed, s_Footsteps);
-            continue;
-        }
-
-        if (!s_Entry.hasValue || !WritableKind(s_Entry.kind)) {
+        if (!s_Entry.hasValue || !IsWritableRepoKind(s_Entry.kind)) {
             if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, 1.0)) {
                 ++s_Counts[*s_Param].notFloat;
                 LogTo(fr::LogTopic::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
@@ -441,9 +366,6 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
               s_Count.failed ? fmt::format("; {} write faults", s_Count.failed) : std::string());
     }
 
-    if (p_Mode == fr::Mode::Dials)
-        LogFootsteps(p_Seed, s_Footsteps, s_AlwaysEmit);
-
     LogTo(fr::LogTopic::AiDifficulty,
           "{}: pro.repo: {} entries of {} parameters written ({}); {} skipped without a float Value, {} skipped as "
           "patched for another parameter, {} write faults{}",
@@ -458,174 +380,13 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     return s_ScanCode == 0 || s_Total.written > 0;
 }
 
-// Footsteps (Footsteps.h): one pro.repo entry of an enabled gait gets Toggle
-// true and Value = the configured range x the dial roll; a disabled gait's
-// entries stay vanilla. Value and Toggle are recorded for the restore (the
-// original from memory when the entry still holds an earlier write).
-// p_Report collects per gait what its entries got, for LogFootsteps.
-void RandomizerParts::ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
-                                         std::map<int32_t, std::string>& p_Report) {
-    const fr::FootstepDecision s_Step =
-        fr::DecideFootstep(p_Seed, m_Mod.Scene(), p_Param, m_RandomizerConfig.footsteps, m_RandomizerConfig.off);
-
-    if (s_Step.skip != fr::FootstepSkip::None)
+void RandomizerParts::ApplyFootsteps(const char* p_When) {
+    if (m_FootstepsApplied || !m_Mod.IsMission() || !m_SceneSeed)
         return;
 
-    const fr::PatchKey s_Key = RepoKey(p_Entry.guid);
-    const std::optional<fr::RepoEntryInfo> s_Known = fr::FindRepoEntry(p_Entry.guid);
-    const std::string s_Tier = s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown";
-    std::string& s_Report = p_Report[p_Param];
-    const auto s_Add = [&](const std::string& p_Text) { s_Report += (s_Report.empty() ? "" : "; ") + p_Text; };
-
-    if (!p_Entry.hasValue || !WritableKind(p_Entry.kind)) {
-        s_Add(fmt::format("{} ({}): no float Value, skipped", fr::FormatGuid(p_Entry.guid), s_Tier));
-        return;
-    }
-
-    if (const fr::Patch* s_Previous = m_RepoPatches.Find(s_Key); s_Previous && s_Previous->tag != p_Param) {
-        s_Add(fmt::format("{} ({}): already patched for {}, skipped", fr::FormatGuid(p_Entry.guid), s_Tier,
-                          ParamLabel(static_cast<int32_t>(s_Previous->tag))));
-        return;
-    }
-
-    const double s_Original = m_RepoPatches.BaseFor(s_Key, p_Param, p_Entry.value);
-    const double s_Value = fr::ScaleRepoValue(s_Step.base, s_Step.multiplier, p_Entry.kind == RepoValueKind::Float32);
-
-    if (const uint32_t s_Code = m_Repo.Write(p_Entry, s_Value)) {
-        s_Add(fmt::format("{} ({}): Value write fault (exception 0x{:08X})", fr::FormatGuid(p_Entry.guid), s_Tier,
-                          s_Code));
-        return;
-    }
-
-    m_RepoPatches.Record(s_Key, p_Param, s_Original, s_Value);
-
-    // The Toggle: without it the range is most likely ignored (Death Awaits sets both).
-    std::string s_Toggle;
-
-    if (!p_Entry.hasToggle) {
-        s_Toggle = "no Toggle key (footsteps may stay off)";
-    }
-    else {
-        const double s_ToggleOriginal = m_RepoToggles.BaseFor(s_Key, p_Param, p_Entry.toggle ? 1.0 : 0.0);
-        const uint32_t s_Code = p_Entry.toggle ? 0 : m_Repo.WriteToggle(p_Entry, true);
-
-        if (s_Code) {
-            s_Toggle = fmt::format("Toggle write fault (exception 0x{:08X}; footsteps stay off)", s_Code);
-        }
-        else {
-            m_RepoToggles.Record(s_Key, p_Param, s_ToggleOriginal, 1.0);
-            s_Toggle = fmt::format("Toggle {} -> true", s_ToggleOriginal != 0.0);
-        }
-    }
-
-    // The overlay's row: "0 -> 19.3", the roll as its multiplier.
-    m_RepoWrites.push_back({p_Entry.guid, p_Param, p_Entry.kind, s_Original, s_Step.multiplier, s_Value, "written"});
-    s_Add(fmt::format("{} ({}): Value {:.9g} -> {:.9g}, {}", fr::FormatGuid(p_Entry.guid), s_Tier, s_Original, s_Value,
-                      s_Toggle));
-}
-
-// Footsteps.h: EDP_AIAudioPerceptionAlwaysEmitFootstepSoundEvents'
-// entry gets Value 1 and Toggle true while footsteps are on (vanilla has both
-// already); both recorded for the restore. The Toggle is written only when the
-// Value was recorded: the restore finds a Toggle by its Value's record.
-// p_Report: before and after, per entry.
-void RandomizerParts::ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::string& p_Report) {
-    const auto s_Add = [&](const std::string& p_Text) { p_Report += (p_Report.empty() ? "" : "; ") + p_Text; };
-    const std::string s_Before =
-        fmt::format("Value {}, Toggle {}", p_Entry.hasValue ? fmt::format("{:.9g}", p_Entry.value) : "none",
-                    p_Entry.hasToggle ? (p_Entry.toggle ? "true" : "false") : "none");
-    const fr::AlwaysEmitDecision s_Decision = fr::DecideAlwaysEmit(m_RandomizerConfig.footsteps);
-
-    if (!s_Decision.write) {
-        s_Add(fmt::format("{}: {}; left as it is ({})", fr::FormatGuid(p_Entry.guid), s_Before, s_Decision.why));
-        return;
-    }
-
-    const fr::PatchKey s_Key = RepoKey(p_Entry.guid);
-
-    if (const fr::Patch* s_Previous = m_RepoPatches.Find(s_Key);
-        s_Previous && s_Previous->tag != kAlwaysEmitFootsteps) {
-        s_Add(fmt::format("{}: already patched for {}, skipped", fr::FormatGuid(p_Entry.guid),
-                          ParamLabel(static_cast<int32_t>(s_Previous->tag))));
-        return;
-    }
-
-    std::string s_Value = "no float Value";
-    bool s_ValueRecorded = false;
-
-    if (p_Entry.hasValue && WritableKind(p_Entry.kind)) {
-        const double s_Original = m_RepoPatches.BaseFor(s_Key, kAlwaysEmitFootsteps, p_Entry.value);
-        const uint32_t s_Code = p_Entry.value == fr::kAlwaysEmitValue ? 0 : m_Repo.Write(p_Entry, fr::kAlwaysEmitValue);
-
-        if (s_Code) {
-            s_Value = fmt::format("Value write fault (exception 0x{:08X})", s_Code);
-        }
-        else {
-            m_RepoPatches.Record(s_Key, kAlwaysEmitFootsteps, s_Original, fr::kAlwaysEmitValue);
-            s_ValueRecorded = true;
-            s_Value = fmt::format("Value {:.9g} -> {:.9g}", s_Original, fr::kAlwaysEmitValue);
-        }
-    }
-
-    std::string s_Toggle = "no Toggle key";
-
-    if (p_Entry.hasToggle && !s_ValueRecorded) {
-        s_Toggle = "Toggle left as it is (no Value change to restore it with)";
-    }
-    else if (p_Entry.hasToggle) {
-        const double s_Original = m_RepoToggles.BaseFor(s_Key, kAlwaysEmitFootsteps, p_Entry.toggle ? 1.0 : 0.0);
-        const uint32_t s_Code = p_Entry.toggle ? 0 : m_Repo.WriteToggle(p_Entry, true);
-
-        if (s_Code) {
-            s_Toggle = fmt::format("Toggle write fault (exception 0x{:08X})", s_Code);
-        }
-        else {
-            m_RepoToggles.Record(s_Key, kAlwaysEmitFootsteps, s_Original, 1.0);
-            s_Toggle = fmt::format("Toggle {} -> true", s_Original != 0.0);
-        }
-    }
-
-    const std::optional<fr::RepoEntryInfo> s_Known = fr::FindRepoEntry(p_Entry.guid);
-    s_Add(fmt::format("{} ({}): before {}; {}, {}", fr::FormatGuid(p_Entry.guid),
-                      !s_Known              ? std::string("tier unknown")
-                      : s_Known->tiers == 0 ? std::string("in no difficulty collection")
-                                            : fr::RepoTierLabel(s_Known->tiers),
-                      s_Before, s_Value, s_Toggle));
-}
-
-// One line per gait: on (base, roll, the range written, each entry) or why off.
-void RandomizerParts::LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report,
-                                   const std::string& p_AlwaysEmit) {
-    const fr::FootstepConfig& s_Cfg = m_RandomizerConfig.footsteps;
-    LogTo(fr::LogTopic::AiDifficulty,
-          "footsteps: {} (footsteps = {}); roll sigma {} lean {} x{}..x{} (footsteps' own); vegetation footsteps are "
-          "not reachable (no pro.repo entry; the game keeps its built-in vegetation ranges)",
-          s_Cfg.on ? "on" : "OFF: every footstep entry stays vanilla (Value 0, Toggle false)", s_Cfg.on,
-          s_Cfg.roll.sigma, s_Cfg.roll.lean, s_Cfg.roll.clampMin, s_Cfg.roll.clampMax);
-    LogTo(fr::LogTopic::AiDifficulty, "footsteps always emit ({}): {}", ParamLabel(kAlwaysEmitFootsteps),
-          p_AlwaysEmit.empty() ? std::string("no pro.repo entry found") : p_AlwaysEmit);
-
-    for (const fr::FootstepGait& s_Gait : fr::FootstepGaits()) {
-        const fr::FootstepDecision s_Step =
-            fr::DecideFootstep(p_Seed, m_Mod.Scene(), s_Gait.param, s_Cfg, m_RandomizerConfig.off);
-
-        if (s_Step.skip != fr::FootstepSkip::None) {
-            LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): {}; vanilla (not heard)", s_Gait.key,
-                  ParamLabel(s_Gait.param),
-                  s_Step.skip == fr::FootstepSkip::GaitOff ? fmt::format("footsteps_{} = false", s_Gait.key)
-                                                           : std::string(fr::FootstepSkipName(s_Step.skip)));
-            continue;
-        }
-
-        const fr::RollResult s_Roll {s_Step.multiplier, s_Step.attempts, s_Step.fellBack};
-        const std::string s_Note = fr::RollNote(s_Roll);
-        const auto s_It = p_Report.find(s_Gait.param);
-        LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): base {:.9g} m {} -> {:.4g} m{}; entries: {}", s_Gait.key,
-              ParamLabel(s_Gait.param), s_Step.base,
-              s_Step.rolled ? fmt::format("x{:.4f}", s_Step.multiplier) : std::string("(in off: not rolled)"),
-              s_Step.value, s_Note.empty() ? std::string() : " (" + s_Note + ")",
-              s_It == p_Report.end() ? std::string("none found in pro.repo") : s_It->second);
-    }
+    m_FootstepsApplied = m_Footsteps.Apply(m_RandomizerConfig.footsteps, m_RandomizerConfig.off, m_SceneSeed->seed,
+                                           m_Mod.Scene(), p_When);
+    Contained("footsteps", "showing the rows", [&] { PublishRows(); });
 }
 
 // At scene start after an early apply: the globaldata entities were just
@@ -648,6 +409,12 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
     };
 
     for (const auto& s_Param : p_Found) {
+        // A footstep gait: its values for the lines below, its check is the footsteps' (FootstepRepo::CheckEntities).
+        if (s_Param.param && s_Param.value && fr::FootstepGaitIndex(*s_Param.param) >= 0) {
+            AppendValue(m_EntityValues[*s_Param.param], *s_Param.value);
+            continue;
+        }
+
         if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Mod.Scene(), *s_Param.param, 1.0))
             continue;
 
@@ -659,8 +426,7 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
             continue;
         }
 
-        std::string& s_Values = m_EntityValues[*s_Param.param];
-        s_Values += fmt::format("{}{:.9g}", s_Values.empty() ? "" : " / ", *s_Param.value);
+        AppendValue(m_EntityValues[*s_Param.param], *s_Param.value);
 
         const fr::Patch* s_Patch = m_RepoPatches.Find(RepoKey(*s_Param.repoId));
 
@@ -703,53 +469,20 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
           s_OtherParam ? fmt::format(" ({} linked to an entry written for another parameter)", s_OtherParam)
                        : std::string());
 
+    const std::vector<const RepoWrite*> s_Writes = RepoWrites();
+
     for (const int32_t s_Param : fr::CheckedParams(m_Mode)) {
         std::string s_Repo;
 
-        for (const auto& s_Write : m_RepoWrites) {
-            if (s_Write.param == s_Param)
-                s_Repo += fmt::format("{}{:.9g}", s_Repo.empty() ? "" : " / ", s_Write.written);
+        for (const RepoWrite* s_Write : s_Writes) {
+            if (s_Write->param == s_Param)
+                AppendValue(s_Repo, s_Write->written);
         }
 
         const auto s_It = m_EntityValues.find(s_Param);
         LogTo(fr::LogTopic::AiDifficulty, "scene start check: {}: entities [{}], pro.repo written [{}]",
               ParamLabel(s_Param), s_It == m_EntityValues.end() ? std::string("none found") : s_It->second,
               s_Repo.empty() ? std::string("none") : s_Repo);
-    }
-
-    // Footsteps: the entities built from the written entries should hold the range and m_bToggle true.
-    // One line: only the entities whose Toggle is still off (or unreadable) are named.
-    if (!m_RepoToggles.Empty()) {
-        size_t s_Entities = 0, s_ToggleOn = 0, s_NotWritten = 0;
-        std::string s_Off;
-
-        for (const auto& s_Param : p_Found) {
-            if (!s_Param.param || fr::FootstepGaitIndex(*s_Param.param) < 0 || !s_Param.repoId)
-                continue;
-
-            ++s_Entities;
-
-            if (!m_RepoToggles.Find(RepoKey(*s_Param.repoId))) {
-                ++s_NotWritten;
-                continue;
-            }
-
-            if (s_Param.toggle && *s_Param.toggle) {
-                ++s_ToggleOn;
-                continue;
-            }
-
-            const std::optional<fr::RepoEntryInfo> s_Known = fr::FindRepoEntry(*s_Param.repoId);
-            s_Off += fmt::format("{}{} entity {} ({}) = {}, toggle {}", s_Off.empty() ? "" : "; ",
-                                 ParamLabel(s_Param.param), fr::FormatGuid(*s_Param.repoId),
-                                 s_Known ? fr::RepoTierLabel(s_Known->tiers) : "tier unknown",
-                                 s_Param.value ? fmt::format("{:.9g}", *s_Param.value) : std::string("<unreadable>"),
-                                 s_Param.toggle ? "false" : "<unreadable>");
-        }
-
-        LogTo(fr::LogTopic::AiDifficulty, "footsteps check: {} entities, {} toggle on, {} entry toggle not written{}",
-              s_Entities, s_ToggleOn, s_NotWritten,
-              s_Off.empty() ? std::string() : "; TOGGLE STILL OFF (the entity did not take the Toggle): " + s_Off);
     }
 
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {

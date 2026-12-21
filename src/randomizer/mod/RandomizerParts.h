@@ -7,6 +7,7 @@
 // supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies Freelancer
 // Essentials' settings changed since the last copy (against a snapshot in [migration]) and shows the notice.
 
+#include "BackupNoticeCard.h"
 #include "BlendStart.h"
 #include "BrickMemory.h"
 #include "ClientReqShuffle.h"
@@ -20,6 +21,7 @@
 #include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
 #include "EntityWalk.h"
+#include "FootstepRepo.h"
 #include "FreelancerMod.h"
 #include "GuardWeapons.h"
 #include "HeldCampaign.h"
@@ -32,6 +34,7 @@
 #include "RandomizerConfig.h"
 #include "RandomLoadout.h"
 #include "Repository.h"
+#include "RepoWrite.h"
 #include "RolesProbe.h"
 #include "SafeSpotLog.h"
 #include "ScreenNotice.h"
@@ -114,18 +117,6 @@ private:
         std::string status;             // "written", "write failed", then the read-back result
         bool readBackStopped = false;   // a read-back faulted; this entity is not read again
         std::optional<fr::Guid> repoId; // m_RepositoryId, for the overlay's difficulty tier
-    };
-
-    // One pro.repo entry written because its "Parameter" names a parameter the
-    // mode changes (every such entry, before the scene loads).
-    struct RepoWrite {
-        fr::Guid guid;
-        int32_t param;
-        RepoValueKind kind;
-        double base;
-        double multiplier;
-        double written;
-        std::string status; // "written", then the read-back result
     };
 
     // Play-time checks after playing starts: read back written values and/or
@@ -225,6 +216,9 @@ private:
     // starting (m_GameStart), the copy starts on m_MigrationThread, once a session. Every other case is logged and
     // leaves [migration] untouched.
     void CheckEssentials(const char* p_When, bool p_EngineInitialized);
+    // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
+    // off for a player whose Random AI difficulty (dials) is off (fr::TurnFootstepsOff).
+    void KeepFootstepsOff();
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
     // On m_MigrationThread: reads Essentials' settings file beside p_Dll and copies the values that changed since the
@@ -270,7 +264,6 @@ private:
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
-    void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard(_chance)
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
@@ -344,10 +337,10 @@ private:
     // entities at scene start and restoring (RepoPatch.cpp).
     void EarlyApply(const char* p_When);
     bool ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When);
-    void ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
-                            std::map<int32_t, std::string>& p_Report);
-    void ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::string& p_Report);
-    void LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report, const std::string& p_AlwaysEmit);
+    // The footsteps' pro.repo writes (FootstepRepo), whatever dials says: in a Freelancer mission, once per load, with
+    // the mission's resolved seed. At eLoading_AssetsLoaded, after every restore of the load; when that failed, once
+    // more at scene start.
+    void ApplyFootsteps(const char* p_When);
     void CheckEntities(const std::vector<FoundParam>& p_Found);
     void RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When);
     void RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks);
@@ -357,13 +350,12 @@ private:
     // What this mission wrote to a difficulty parameter, for the effective-value lines.
     std::string WrittenText(int32_t p_Param) const;
     std::vector<fr::DialEntry> DialEntries() const; // this mission's writes: pro.repo entries, then entities
+    std::vector<const RepoWrite*>
+    RepoWrites() const; // this mission's pro.repo entries: the dials', then the footsteps'
     void PublishRows();
     void PublishSensors(); // the sensor dials' summary and rows
     // Render thread: the Status tab's Random values section (the AI values table).
     void DrawStatusDials(const OverlaySnapshot& p_Snapshot);
-    // Render thread: the latest backup notice for a few seconds, when a backup sets off and when someone answers
-    // it (backup_guard_notice); a newer one replaces it.
-    void DrawBackupNotice();
 
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
@@ -391,9 +383,11 @@ private:
     std::optional<int32_t> m_SceneRaritySeed; // the rarity seed this scene loaded with; its restarts keep it
     bool m_SceneStartedHandled = false;
     std::vector<Applied> m_Applied;                // entity writes: the scene-start fallback
-    std::vector<RepoWrite> m_RepoWrites;           // pro.repo entries written for this mission
+    std::vector<RepoWrite> m_RepoWrites;           // the dials' pro.repo entries written for this mission
     std::set<std::string> m_HiddenRows;            // PublishRows' log lines for rows left out of the table
-    bool m_RepoApplied = false;                    // pro.repo was written for this load (before the scene loaded)
+    bool m_RepoApplied = false;                    // the dials' part of pro.repo was written for this load (before
+                                                   // the scene loaded), or dials are off
+    bool m_FootstepsApplied = false;               // m_Footsteps wrote this load's footsteps (or they are off)
     std::string m_AppliedAt;                       // when: "LoadScene", "restart (eLoading_AssetsLoaded)", ...
     fr::Mode m_Mode = fr::Mode::NotMission;        // what this map gets
     std::map<int32_t, std::string> m_EntityValues; // per parameter, the entity values seen at scene start
@@ -413,17 +407,17 @@ private:
     // before its LoadScene).
     fr::SceneSeedMemory m_FirstSeeds;
 
-    // Values this mod changed and has not restored: entities keyed by
+    // Values the dials changed and have not restored: entities keyed by
     // (pointer, 0), pro.repo entries by (GUID high, GUID low). Restored on
     // ClearScene of the patched mission, before a new scene is patched, at a
     // non-mission scene start and on mod unload; a
     // value still holding what was written is rolled from its original (no stacking).
     fr::PatchBook m_EntityPatches;
     fr::PatchBook m_RepoPatches;
-    // Footsteps: pro.repo Toggles turned on (1) from their original (0 or 1),
-    // keyed like m_RepoPatches; restored with them.
-    fr::PatchBook m_RepoToggles;
     std::string m_PatchedScene;
+    // The footsteps' pro.repo values, with their own originals: restored at every scene clear, first in LoadScene, at a
+    // non-mission scene start and on mod unload.
+    FootstepRepo m_Footsteps {m_Repo};
 
     GuardWeapons m_GuardWeapons {m_Repo};        // guard weapon swap (guard_weapons)
     VariantPackage m_VariantPackage;             // the full variants' packages and checks
@@ -443,12 +437,9 @@ private:
     RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
-    uint32_t m_BackupNoticeSeen =
-        0; // render thread: the last backup notice shown (InvestigationFeatures::NoticeSerial)
-    double m_BackupNoticeUntil = 0.0;    // render thread: ImGui time the notice goes away
-    std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
-    PrestigeShuffle m_Prestige;          // prestige card shuffle (prestige_shuffle)
-    RolesProbe m_RolesProbe;             // NPC movement recorder for the mover table (probe_roles; logging only)
+    BackupNoticeCard m_BackupNotice; // render thread: backup_guard_notice's card
+    PrestigeShuffle m_Prestige;      // prestige card shuffle (prestige_shuffle)
+    RolesProbe m_RolesProbe;         // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Ownership).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};

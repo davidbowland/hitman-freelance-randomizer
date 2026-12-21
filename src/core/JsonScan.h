@@ -26,6 +26,22 @@ struct JsonMember {
 // Malformed JSON stops the scan; what was found before is kept.
 std::vector<JsonMember> JsonMembersWithKeyContaining(std::string_view json, std::span<const std::string_view> parts);
 
+// A key and its value's text in single-line JSON.
+struct JsonScalar {
+    std::string_view key;
+    std::string_view value;
+};
+
+// The keys containing any of parts whose value is a scalar (true, false,
+// null, a number, or a string with its quotes), each once, in text order, in
+// compact single-line JSON such as a CpdSet's. Keys whose value is an object
+// or array are skipped.
+std::vector<JsonScalar> JsonScalarsWithKeyContaining(std::string_view json, std::span<const std::string_view> parts);
+
+// The text with control characters (line breaks, tabs) replaced by spaces,
+// cut after maxChars characters with a "... (<total> chars)" note.
+std::string OneLine(std::string_view text, size_t maxChars);
+
 // --- JSON fields (single-line event JSON as ZDynamicObject_ToString writes it) ---
 
 // The event's "Name" string in its JSON text, or empty.

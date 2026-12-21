@@ -5,7 +5,7 @@
 #include "EventText.h"
 
 #include "Guid.h"
-#include "../core/Merces.h"   // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
+#include "JsonScan.h"         // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
 #include "Scene.h"            // fr::ToLower
 #include "../core/Variants.h" // fr::FindVariantBrick
 #include "BriefingGraphs.h"

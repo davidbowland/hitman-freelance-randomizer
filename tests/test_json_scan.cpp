@@ -7,6 +7,12 @@
 #include <string_view>
 #include <vector>
 
+namespace {
+
+constexpr std::array<std::string_view, 3> kCpdParts {"Payout", "Money", "Merces"};
+
+} // namespace
+
 TEST_CASE("contains_any_ignores_case") {
     constexpr std::array<std::string_view, 2> parts {"abc", ""};
     CHECK(fr::ContainsAnyNoCase("xxABcx", parts));
@@ -41,6 +47,52 @@ TEST_CASE("json_members_with_key_at_any_depth") {
     REQUIRE(cut.size() == 1);
     CHECK(cut[0].key == "item");
     CHECK(fr::JsonMembersWithKeyContaining("", parts).empty());
+}
+
+TEST_CASE("json_cpd_scalars") {
+    constexpr std::string_view cpd =
+        R"({"Name":"CpdSet","Value":{"MyMoney":4112.000000,"MyPayout":6750.000000,"Sapo_BasePayout":250.000000,)"
+        R"("CPD_TotalMercesEarned":37844622,"PayoutTable":{"MyPayout":1},"Sapo_Name":"Payout","Other":1}})";
+    const auto found = fr::JsonScalarsWithKeyContaining(cpd, kCpdParts);
+
+    REQUIRE(found.size() == 5);
+    CHECK(found[0].key == "MyMoney");
+    CHECK(found[0].value == "4112.000000");
+    CHECK(found[1].key == "MyPayout");
+    CHECK(found[1].value == "6750.000000");
+    CHECK(found[2].key == "Sapo_BasePayout");
+    CHECK(found[2].value == "250.000000");
+    CHECK(found[3].key == "CPD_TotalMercesEarned");
+    CHECK(found[3].value == "37844622");
+    // Nested scalars are found; the object-valued "PayoutTable" and the string
+    // value "Payout" are not keys with scalars.
+    CHECK(found[4].key == "MyPayout");
+    CHECK(found[4].value == "1");
+}
+
+TEST_CASE("json_cpd_scalars_once_per_key") {
+    // A key containing two parts, and a part twice in one key.
+    constexpr std::string_view json = R"({"MercesPayout":5,"PayoutPayout":"x","Plain":2})";
+    const auto found = fr::JsonScalarsWithKeyContaining(json, kCpdParts);
+
+    REQUIRE(found.size() == 2);
+    CHECK(found[0].key == "MercesPayout");
+    CHECK(found[0].value == "5");
+    CHECK(found[1].key == "PayoutPayout");
+    CHECK(found[1].value == "\"x\"");
+
+    CHECK(fr::JsonScalarsWithKeyContaining("", kCpdParts).empty());
+    CHECK(fr::JsonScalarsWithKeyContaining(json, {}).empty());
+}
+
+TEST_CASE("json_one_line") {
+    CHECK(fr::OneLine("a\nb\tc\r", 100) == "a b c ");
+    CHECK(fr::OneLine("abcdef", 3) == "abc... (6 chars)");
+    CHECK(fr::OneLine("abc", 3) == "abc");
+    CHECK(fr::OneLine("", 3).empty());
+    CHECK(fr::OneLine("a\x01"
+                      "b\x7f",
+                      100) == "a b ");
 }
 
 TEST_CASE("credentials_are_redacted") {

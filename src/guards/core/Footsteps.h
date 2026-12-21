@@ -15,9 +15,9 @@
 // but footsteps' own narrow roll, FootstepConfig::roll: ini footsteps_sigma,
 // footsteps_lean, footsteps_min, footsteps_max, defaults 0.15 / 0 / 0.7 / 1.4,
 // so run stays 13 to 25 m instead of the general dial's 7 to 54 m); a
-// parameter in the off list gets its base unrolled. A disabled gait, or the
-// footsteps switch off, leaves the entries vanilla. Both Value and Toggle are
-// restored when the scene is cleared.
+// parameter in the off list, or every one with FootstepConfig::vary off, gets
+// its base unrolled. A disabled gait, or the footsteps switch off, leaves the
+// entries vanilla. Both Value and Toggle are restored when the scene is cleared.
 //
 // EDP_AIAudioPerceptionAlwaysEmitFootstepSoundEvents: one pro.repo entry
 // (15879247-ac0e-48cb-a0ee-ae09d1fd2683), in no difficulty collection, Value 1
@@ -68,6 +68,7 @@ struct FootstepConfig {
     bool on = true; // ini footsteps: master switch
     std::array<bool, kFootstepGaits> enabled {};
     std::array<double, kFootstepGaits> range {};
+    bool vary = true; // each mission rolls each range (roll); false: every mission gets the configured ranges
     RollConfig roll = kDefaultFootstepRoll;
 };
 
@@ -91,9 +92,9 @@ const char* FootstepSkipName(FootstepSkip skip);
 struct FootstepDecision {
     FootstepSkip skip;
     double base = 0.0;       // the configured range
-    double multiplier = 1.0; // the dial roll; 1 when the parameter is in the off list
+    double multiplier = 1.0; // the dial roll; 1 when not rolled
     double value = 0.0;      // base * multiplier
-    bool rolled = false;     // false: in the off list (base written as is)
+    bool rolled = false;     // false: cfg.vary is off or the parameter is in the off list (base written as is)
     int attempts = 0;
     bool fellBack = false;
 };

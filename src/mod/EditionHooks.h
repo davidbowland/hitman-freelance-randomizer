@@ -22,9 +22,10 @@ struct ModOverlaySnapshot;
 
 // Init's points (FreelancerMod::Init).
 enum class InitStep : uint8_t {
-    ModOff, // the mod is off: after the updater's keys are read
-    Start,  // after the config and the updater's start: the edition's own start-up and detours
-    Wired,  // after the item ownership state is loaded: the edition's callbacks
+    ModOff,       // the mod is off: after the updater's keys are read
+    BeforeConfig, // the mod is on: before the config is read (which writes every missing key's default)
+    Start,        // after the config and the updater's start: the edition's own start-up and detours
+    Wired,        // after the item ownership state is loaded: the edition's callbacks
 };
 
 // LoadScene's and the restart's points (a restart: SetLoadingStage's eLoading_AssetsLoaded after a clear without a

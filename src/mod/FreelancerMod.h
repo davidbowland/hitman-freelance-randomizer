@@ -137,8 +137,11 @@ public:
     // Render thread: a drag that started in the overlay window scrolls it.
     bool WindowDragging() const { return m_Window.Dragging(); }
 
-    // Any thread: the Freelancer safehouse is playing (the session's notice cards wait for it).
-    bool SafehousePlaying() const { return m_SafehousePlaying.load(); }
+    // Init only decides it, before any setting is read or written: the ini came from an earlier install.
+    bool ExistingInstall() const { return m_ExistingInstall; }
+
+    // Any thread: a scene the session's notice cards may show in is playing: the Freelancer safehouse.
+    bool CardScenePlaying() const { return m_CardScenePlaying.load(); }
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
     // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
     // switch.
@@ -401,9 +404,11 @@ private:
     std::atomic<bool> m_CheckForUpdates = true;
     std::atomic<bool> m_AutoUpdate = false;
     std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;
-    // The Freelancer safehouse is playing: set at its eLoading_ScenePlaying (game thread), cleared at the next
-    // LoadScene or ClearScene; read by CheckUpdateNotice.
-    std::atomic<bool> m_SafehousePlaying = false;
+    bool m_ExistingInstall =
+        false; // Init: [settings] had enabled, which every released build writes at its first start
+    // A scene the notice cards show in, the Freelancer safehouse, is playing: set at its eLoading_ScenePlaying (game
+    // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
+    std::atomic<bool> m_CardScenePlaying = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
     // is the first session on a newer version than the player last saw a notice for.
     fr::Version m_Version;

@@ -132,8 +132,9 @@ void FreelancerMod::Init() {
 
     try {
         // Before any setting is read (reading one writes its default): whether this ini comes from an earlier
-        // install, for the updater's "updated to" notice. Every released build wrote enabled at its first start.
-        const bool s_ExistingInstall = HasSetting(kSettings, "enabled");
+        // install, for the updater's "updated to" notice and the edition. Every released build wrote enabled at its
+        // first start.
+        m_ExistingInstall = HasSetting(kSettings, "enabled");
         m_Config.enabled = LoadBool("enabled", true);
 
         if (!m_Config.enabled) {
@@ -158,7 +159,7 @@ void FreelancerMod::Init() {
 
             // Contained: an updater failure must not skip the Settings tab below.
             Contained("updates", "the start-up", [&] {
-                InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+                InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
                 if (s_BeginNow)
                     BeginUpdateChecks();
@@ -170,6 +171,10 @@ void FreelancerMod::Init() {
         }
 
         Log("{} {} loaded (SDK {})", Built().modName, kVersion, ZHMMODSDK_VER);
+
+        if (m_Edition)
+            m_Edition->Init(InitStep::BeforeConfig);
+
         LoadConfig();
         // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer). The
         // Randomizer's checks begin here: marked first, so an InitUpdates that throws still leaves turning
@@ -181,7 +186,7 @@ void FreelancerMod::Init() {
 
         // Contained: an updater failure must not skip the detours below.
         Contained("updates", "the start-up", [&] {
-            InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+            InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
 
             if (s_BeginNow)
                 BeginUpdateChecks();
@@ -726,7 +731,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     if (!m_Active)
         return HookResult<bool>(HookAction::Continue());
 
-    m_SafehousePlaying.store(false);
+    m_CardScenePlaying.store(false);
     // A setting changed in the overlay: this scene gets the new values.
     ReloadConfigIfChanged("LoadScene");
 
@@ -911,7 +916,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
             // The updater's notice waits for the safehouse (CheckUpdateNotice).
             if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
-                m_SafehousePlaying.store(true);
+                m_CardScenePlaying.store(true);
 
             if (m_Edition)
                 m_Edition->OnLoadingStage(th, stage, StageStep::Branch);
@@ -973,7 +978,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
     if (!m_Active)
         return HookResult<void>(HookAction::Continue());
 
-    m_SafehousePlaying.store(false);
+    m_CardScenePlaying.store(false);
 
     if (m_Edition)
         m_Edition->OnClearScene(th, ClearStep::Start);
@@ -1234,7 +1239,7 @@ void FreelancerMod::PauseQol(const char* p_Why) {
     m_Fishing.RestoreNow(p_Why);
     // The paused detours skip every scene clear and load from here on: nothing is left armed.
     ForgetQolScene();
-    m_SafehousePlaying.store(false);
+    m_CardScenePlaying.store(false);
 
     // The bug report's mission ends here (the paused LoadScene writes no marker).
     if (m_MissionMarkerOpen) {

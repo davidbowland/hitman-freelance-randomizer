@@ -1,8 +1,8 @@
 #pragma once
 
-// Guarded reads of a template blueprint's pin connections and forwardings (the links the template was authored
-// with), on top of the shared TemplateBlueprint.h (the blueprint itself, sub-entity names, the owning template's
-// sub-entity). Used to name objectives and to copy briefing graphs. Game thread.
+// Diana's briefing reads of a template blueprint: which briefing pins its connections use, and a copy of its graph,
+// on top of TemplateBlueprint.h (the blueprint itself, sub-entity names, the owning template's sub-entity) and
+// BlueprintLinks.h (its pin connections). Used to name objectives and to copy briefing graphs. Game thread.
 
 #include "../core/DianaBriefing.h"
 #include "TemplateBlueprint.h"
@@ -13,24 +13,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-
-// One pin connection or forwarding of a template blueprint, copied out
-// (Diana's briefing finder). Pin names longer than the buffers are cut.
-struct BlueprintLink {
-    enum class Kind { Connection, InputForwarding, OutputForwarding };
-
-    Kind kind;
-    int32_t from;
-    int32_t to;
-    char fromPin[96];
-    char toPin[96];
-};
-
-// The blueprint's pin connections, input forwardings and output forwardings,
-// in that order, read guarded. Empty with *p_Why set on a fault or an
-// implausible count.
-std::optional<std::vector<BlueprintLink>> ReadBlueprintLinks(const STemplateEntityBlueprint* p_Blueprint,
-                                                             std::string* p_Why);
 
 // Which of the pins BriefingGraphs.h copies blueprints for the blueprint's
 // connections use, read guarded. Returns 0, or the fault code. Cheap: pin

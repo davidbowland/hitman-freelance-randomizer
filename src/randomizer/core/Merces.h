@@ -50,22 +50,6 @@ NumericKind NumericKindOf(std::string_view typeName);
 // Bytes the kind occupies (0 for Other).
 size_t NumericKindSize(NumericKind kind);
 
-// A key and its value's text in single-line JSON.
-struct JsonScalar {
-    std::string_view key;
-    std::string_view value;
-};
-
-// The keys containing any of parts whose value is a scalar (true, false,
-// null, a number, or a string with its quotes), each once, in text order, in
-// compact single-line JSON such as a CpdSet's. Keys whose value is an object
-// or array are skipped.
-std::vector<JsonScalar> JsonScalarsWithKeyContaining(std::string_view json, std::span<const std::string_view> parts);
-
-// The text with control characters (line breaks, tabs) replaced by spaces,
-// cut after maxChars characters with a "... (<total> chars)" note.
-std::string OneLine(std::string_view text, size_t maxChars);
-
 // The payout table: its instance entity has this sub-entity id; its ZValueInt children hold one
 // objective amount each in m_nValue.
 inline constexpr uint64_t kPayoutTableId = 0x1c8a3cd106f999feull;

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <limits>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -30,6 +31,21 @@ TEST_CASE("variants_and_guard_weapons_are_independent_of_mode") {
     cfg.variantChances.fill(100);
     cfg.guardWeapons = true;
     CHECK(fr::ChooseMode(cfg, true) == fr::Mode::Dials);
+}
+
+TEST_CASE("config: footsteps are turned off only for an unhandled older install with dials off") {
+    CHECK(fr::TurnFootstepsOff(true, false, false));
+
+    CHECK_FALSE(fr::TurnFootstepsOff(true, false, true));
+    CHECK_FALSE(fr::TurnFootstepsOff(true, false, std::nullopt)); // no dials in the ini: they default to on
+
+    for (const std::optional<bool> dials : {std::optional<bool> {}, std::optional(false), std::optional(true)}) {
+        CAPTURE(dials.has_value());
+        CAPTURE(dials.value_or(false));
+        CHECK_FALSE(fr::TurnFootstepsOff(true, true, dials));   // handled at an earlier start
+        CHECK_FALSE(fr::TurnFootstepsOff(false, false, dials)); // a new install
+        CHECK_FALSE(fr::TurnFootstepsOff(false, true, dials));
+    }
 }
 
 TEST_CASE("config: a Freelancer mission rolls dials unless dials are off; elsewhere nothing changes") {
@@ -76,12 +92,12 @@ TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls
     off.off.insert(hitPoints);
     CHECK_FALSE(fr::ModeFactor(Mode::Dials, off, 42, scene, hitPoints, 100.0).has_value());
 
-    // Footstep gaits roll with footsteps' own roll, not the general one.
-    const int32_t run = 96; // EDP_HearRangeFootstepRun
-    REQUIRE(fr::FootstepGaitIndex(run) >= 0);
-    const auto step = fr::DecideDial(42, scene, run, 18.f, cfg.footsteps.roll, cfg.off);
-    REQUIRE(step.apply);
-    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, run, 18.0) == step.multiplier);
+    // Footstep gaits are the footsteps', never the dials': a level's built value (18, no longer vanilla's 0) must not be
+    // rolled a second time.
+    for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
+        CAPTURE(gait.key);
+        CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gait.param, 18.0).has_value());
+    }
 }
 
 TEST_CASE("config: only the dials mode writes values") {
