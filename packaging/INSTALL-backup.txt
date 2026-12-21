@@ -42,3 +42,8 @@ starts. Press ~ and click Backup Investigations. If a new version is out, click
 by hand instead, repeat steps 2 to 4 with the newest Backup Investigations zip.
 To stop the mod from checking, turn off "Check for updates" in the Settings tab
 (General).
+
+To uninstall: close the game and delete Retail\mods\BackupInvestigations.dll.
+To remove its settings, logs and other files too, delete every file in
+Retail\mods whose name starts with BackupInvestigations, in upper or lower
+case.
