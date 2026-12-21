@@ -468,7 +468,7 @@ void FreelancerMod::EnsureDetours() {
     if (s_InputPin) {
         if (m_Edition)
             EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-                           "arrange_meeting_fix / lockpick_grant / grant_* / variants");
+                           "arrange_meeting_fix / grant_* / variants");
         else
             EnsureInputPin("fishing_script / log_prestige_cards / arrange_meeting_fix / grant_*");
     }
@@ -785,8 +785,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         if (m_Edition)
             m_Edition->OnLoadScene(th, parameters, LoadStep::BeforeWeapons);
 
-        // Before the loadout: its scene state cleared, the departure snapshot frozen (or kept) and the packed items
-        // in the item ledger.
+        // Before the loadout: its scene state and the item ledger cleared, the departure snapshot frozen (or kept).
+        // The ledger fills as "Inventory items" hands out the packed items.
         m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
 
         // The mace first, then the edition's rarities (ApplyMace).

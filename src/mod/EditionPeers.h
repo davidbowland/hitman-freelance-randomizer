@@ -15,6 +15,6 @@ struct PeerModule {
 };
 
 // The other edition's DLL ("FreelancerRandomizer.dll" / "FreelancerEssentials.dll") in this process: the name
-// with GetModuleHandleW (case-insensitive, also under Proton), then its file path, spelled as on disk
+// with GetModuleHandleExW (case-insensitive, also under Proton), then its file path, spelled as on disk
 // (fr::OnDiskName). For the Randomizer, also GetProcAddress(module, "FrRandomizerActive").
 PeerModule FindPeer(fr::Edition p_Other);

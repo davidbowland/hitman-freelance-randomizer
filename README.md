@@ -142,7 +142,7 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 
 ## Troubleshooting
 
-- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before.
+- **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `FreelancerRandomizer.new.log`.
 - **Reporting a bug**: press `~`, click **Freelancer Randomizer**, and open the **Report a bug** tab. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again: after two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
   - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, campaign seeds, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
@@ -165,6 +165,8 @@ The repository builds two mods, or editions, from the same sources:
 
 - **Freelancer Randomizer**: `build/FreelancerRandomizer.dll`, with every feature.
 - **Freelancer Essentials**: `build/FreelancerEssentials.dll`, with only the quality-of-life features. `src/core/Edition.cpp` lists which feature groups each edition has.
+
+Good to know about the scripts:
 
 - The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
 - `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.

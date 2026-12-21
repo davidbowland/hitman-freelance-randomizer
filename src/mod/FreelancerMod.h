@@ -171,10 +171,8 @@ private:
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
 
     void LoadConfig();
-    // The quality-of-life keys (pickup_notice, npc_item_labels*, suspect_look_marks, concealable_mace,
-    // legal_sniper_rifles, long_melee_briefcase, waive_death_penalty, arrange_meeting_fix, supplier_small_zone,
-    // safehouse_coin, fishing_script, probe_npc_item_labels_all) into m_Config, each feature configured. LoadConfig
-    // calls it before the edition's reads.
+    // Every quality-of-life key (the FeatureKind::QualityOfLife groups, Edition.cpp) into m_Config, each feature configured.
+    // LoadConfig calls it before the edition's reads.
     void LoadQolConfig();
     void LoadLockpickGrantConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the

@@ -288,7 +288,7 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
         s_Hook = m_LedgerHook;
     }
 
-    // The hook (the random loadout's log lines) reads the carries before and after the event around the apply. Should
+    // The hook (the free items' log lines) reads the carries before and after the event around the apply. Should
     // it fail before applying it, or skip it, the ledger still takes the event (once).
     fr::ApplyOnceAround(
         [&](const std::function<void()>& p_ApplyOnce) {

@@ -4,7 +4,8 @@
 // overlay's Settings tab draws (section and group, label, help, widget, range) and what
 // the host tests check the mod against (every key the mod loads is here, and
 // each row's default is what fr::Config{} or fr::RandomizerConfig{} holds). To add a setting: load it in
-// FreelancerMod::LoadConfig, add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a
+// FreelancerMod::LoadConfig (a quality-of-life key: FreelancerMod::LoadQolConfig; a randomizer key:
+// RandomizerParts::LoadConfig), add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a
 // fr::RandomizerConfig field one in RandomizerSettings.cpp); the tests fail until both agree.
 
 #include <cstdint>
