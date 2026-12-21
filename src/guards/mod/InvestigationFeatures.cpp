@@ -1538,7 +1538,10 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
     // A joiner of a backup's helper: who answered it, and with which type (logged whatever it is).
     if (p_Window && m_Helper.backup) {
         const bool s_Guard = p_Npc && IsGuard(p_Npc->actor);
-        const bool s_Answer = p_Event.investigationType && fr::AnswersBackupNoise(s_Type);
+        // Out of the sound's reach he can't have heard it, whatever he joined (as in ScanBackupAnswer). An unread
+        // position doesn't rule him out.
+        const bool s_TooFar = p_Pos && fr::Distance(*p_Pos, m_Helper.at) > m_Helper.reach;
+        const bool s_Answer = p_Event.investigationType && fr::AnswersBackupNoise(s_Type) && !s_TooFar;
         const std::string s_TypeText =
             p_Event.investigationType ? fr::InvestigationTypeName(s_Type) : std::string("(no investigation type)");
         const fr::BackupNotice s_Notice = s_Answer ? m_Helper.answer.Join(s_Guard) : fr::BackupNotice::None;
@@ -1553,8 +1556,12 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
               (m_Helper.joins > 1 ? fmt::format("; joiner {} of this helper", m_Helper.joins) : std::string()) +
                   (s_Answer ? fmt::format("; {} counts as an answer to the {} sound", s_TypeText,
                                           fr::SoundEventName(m_Helper.sound))
-                            : fmt::format("; joined {} near the backup spot; not counted as an answer (no notice)",
-                                          s_TypeText)));
+                   : s_TooFar
+                       ? fmt::format("; joined {} outside the sound's {:.1f} m reach; not counted as an answer (no "
+                                     "notice)",
+                                     s_TypeText, m_Helper.reach)
+                       : fmt::format("; joined {} near the backup spot; not counted as an answer (no notice)",
+                                     s_TypeText)));
 
         ShowBackupNotice(s_Notice, s_Who, s_Guard, p_Pos);
 

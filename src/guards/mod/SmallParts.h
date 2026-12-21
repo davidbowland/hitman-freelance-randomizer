@@ -83,7 +83,11 @@ private:
     void EnterScene();
     void SceneStarted(ZEntitySceneContext* p_Context);
     void ApplyFootsteps(const char* p_When);
-    // Whether the footsteps written reached the scene's difficulty entities, logged (log_ai_difficulty).
+    // How many pro.repo entries hold the configured distance, logged (log_ai_difficulty).
+    void ReadBackFootsteps();
+    // check_footsteps: whether the footsteps written reached the scene's difficulty entities, logged
+    // (log_ai_difficulty). It walks every loaded brick, at most once a session, then only the bricks that walk found
+    // the entities in.
     void CheckFootsteps(const ZEntitySceneContext* p_Context);
     // The scene is over: footsteps restored, no verdict.
     void LeaveScene(const char* p_When);
@@ -101,8 +105,10 @@ private:
     std::optional<fr::SeedResolution> m_Seed;
     bool m_FootstepsApplied = false;
 
-    // The bricks the session's first entity check found the difficulty entities in: later checks walk only those.
-    std::vector<uint64_t> m_ParamBricks;
+    // check_footsteps, a number set by hand in the ini (0, off, when it isn't there) and never written.
+    bool m_CheckFootsteps = false;
+    bool m_FullWalkTried = false;        // this session, whatever it found
+    std::vector<uint64_t> m_ParamBricks; // where the full walk found the difficulty entities
     // An active Randomizer at the last check; the window reads it too.
     std::atomic<bool> m_RandomizerActive = false;
 };

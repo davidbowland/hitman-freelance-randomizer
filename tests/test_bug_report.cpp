@@ -564,34 +564,69 @@ TEST_CASE("bug report: the log names follow the given base") {
 
 TEST_CASE("bug report: where the player is reads as the map's name") {
     // Scene paths as the variant table lists them (Variants.cpp), any case.
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true) ==
-          "Mumbai: Freelancer mission (mild)");
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_hot_ludo.entity", true) ==
-          "Mumbai: Freelancer mission (hot)");
-    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/CoastalTown/scene_costaltown_mild_bingo.entity", true) ==
-          "Sapienza: Freelancer mission (mild)");
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/skunk/scene_skunk_hot_solitaire.entity", true) ==
-          "Whittleton Creek: Freelancer mission (hot)");
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", false) ==
-          "Isle of Sgail (mild)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true,
+                        fr::MissionKind::Freelancer) == "Mumbai: Freelancer mission (mild)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_hot_ludo.entity", true,
+                        fr::MissionKind::Freelancer) == "Mumbai: Freelancer mission (hot)");
+    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/CoastalTown/scene_costaltown_mild_bingo.entity", true,
+                        fr::MissionKind::Freelancer) == "Sapienza: Freelancer mission (mild)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/skunk/scene_skunk_hot_solitaire.entity", true,
+                        fr::MissionKind::Freelancer) == "Whittleton Creek: Freelancer mission (hot)");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", false,
+                        fr::MissionKind::None) == "Isle of Sgail (mild)");
 
     // The safehouse and the main menu.
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity", false) == "Safehouse");
-    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/SNUG/scene_snug_vanilla.entity", false) == "Safehouse");
-    CHECK(fr::WhereText("assembly:/_pro/scenes/frontend/mainmenu.entity", false) == "Main menu");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity", false, fr::MissionKind::None) ==
+          "Safehouse");
+    CHECK(fr::WhereText("assembly:/_PRO/Scenes/Missions/SNUG/scene_snug_vanilla.entity", false,
+                        fr::MissionKind::None) == "Safehouse");
+    CHECK(fr::WhereText("assembly:/_pro/scenes/frontend/mainmenu.entity", false, fr::MissionKind::None) == "Main menu");
 
     // Any other scene: its path.
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mumbai.entity", false) ==
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mumbai.entity", false, fr::MissionKind::None) ==
           "assembly:/_pro/scenes/missions/mumbai/scene_mumbai.entity");
-    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/x/scene_new.entity", true) ==
+    CHECK(fr::WhereText("assembly:/_pro/scenes/missions/x/scene_new.entity", true, fr::MissionKind::Freelancer) ==
           "assembly:/_pro/scenes/missions/x/scene_new.entity (Freelancer mission)");
-    CHECK(fr::WhereText("", true).empty());
+    CHECK(fr::WhereText("", true, fr::MissionKind::Freelancer).empty());
 
     // report.txt and the form carry it.
     fr::ReportContext s_Context = Context();
-    s_Context.map = fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true);
+    s_Context.map = fr::WhereText("assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity", true,
+                                  fr::MissionKind::Freelancer);
     CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "Map: Mumbai: Freelancer mission (mild)\n"));
     CHECK(fr::FormFieldsFor(s_Context, "x", ReportRange::Last10Min, "").where == "Mumbai: Freelancer mission (mild)");
+}
+
+TEST_CASE("bug report: a campaign or escalation scene reads as its mission folder") {
+    const auto s_Where = [](std::string_view p_Type, std::string_view p_Scene) {
+        return fr::WhereText(p_Scene, fr::IsFreelancerMission(p_Type, p_Scene), fr::MissionKindOf(p_Type, p_Scene));
+    };
+    const std::string s_Paris = "assembly:/_pro/scenes/missions/paris/_scene_paris.entity";
+    CHECK(s_Where("mission", s_Paris) == "paris");
+    CHECK(s_Where("escalation", "assembly:/_PRO/Scenes/Missions/CoastalTown/_scene_mamba.entity") == "CoastalTown");
+    // A folder in the mission's folder.
+    CHECK(s_Where("mission", "assembly:/_pro/scenes/missions/golden/mission_gecko/scene_gecko_basic.entity") ==
+          "golden");
+    // In no mission folder, or of another type: the path.
+    CHECK(s_Where("mission", "assembly:/_pro/scenes/missions/scene_new.entity") ==
+          "assembly:/_pro/scenes/missions/scene_new.entity");
+    CHECK(s_Where("mission", "assembly:/_pro/scenes/other/scene_new.entity") ==
+          "assembly:/_pro/scenes/other/scene_new.entity");
+    CHECK(s_Where("elusive", s_Paris) == s_Paris);
+    // The menu and the safehouse keep their names whatever the type.
+    CHECK(s_Where("mission", "assembly:/_pro/scenes/frontend/mainmenu.entity") == "Main menu");
+
+    // report.txt keeps the whole path beside the name.
+    fr::ReportContext s_Context = Context();
+    s_Context.edition = fr::Edition::Backup;
+    s_Context.missionKind = fr::MissionKind::Campaign;
+    s_Context.scene = s_Paris;
+    s_Context.map = s_Where("mission", s_Paris);
+    CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "Map: paris\nScene: " + s_Paris + "\n"));
+
+    // A Freelancer mission's report has no such line.
+    s_Context.missionKind = fr::MissionKind::Freelancer;
+    CHECK_FALSE(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "Scene:"));
 }
 
 // --- Redaction ---

@@ -296,7 +296,8 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();
-    s_Context.map = fr::WhereText(p_Inputs.scene, p_Inputs.freelancerMission);
+    s_Context.map = fr::WhereText(p_Inputs.scene, p_Inputs.freelancerMission, p_Inputs.missionKind);
+    s_Context.scene = p_Inputs.scene;
     s_Context.freelancerMission = p_Inputs.freelancerMission;
     s_Context.missionKind = p_Inputs.missionKind;
     s_Context.localTime = p_Inputs.now.time;

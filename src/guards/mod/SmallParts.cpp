@@ -15,6 +15,7 @@
 #include <IconsMaterialDesign.h>
 
 #include <algorithm>
+#include <chrono>
 #include <random>
 #include <set>
 #include <string>
@@ -79,6 +80,7 @@ void SmallParts::LoadConfig() {
         s_Footsteps.vary = false;
         LoadFootstepConfig(m_Mod, s_Footsteps);
         m_FootstepConfig = s_Footsteps;
+        m_CheckFootsteps = m_Mod.ReadIniOnlyDouble("check_footsteps", 0.0) != 0.0;
     }
 
     m_Mod.LoadLogSwitches();
@@ -157,7 +159,10 @@ void SmallParts::SceneStarted(ZEntitySceneContext* p_Context) {
 
     // Only when pro.repo could not be written before the entities were built: likely too late for them.
     ApplyFootsteps("scene start (fallback)");
-    CheckFootsteps(p_Context);
+    ReadBackFootsteps();
+
+    if (m_CheckFootsteps)
+        CheckFootsteps(p_Context);
 }
 
 void SmallParts::ApplyFootsteps(const char* p_When) {
@@ -168,24 +173,63 @@ void SmallParts::ApplyFootsteps(const char* p_When) {
     m_FootstepsApplied = m_Footsteps.Apply(m_FootstepConfig, std::set<int32_t> {}, m_Seed->seed, m_Mod.Scene(), p_When);
 }
 
+void SmallParts::ReadBackFootsteps() {
+    const size_t s_Written = m_Footsteps.Writes().size();
+
+    if (s_Written == 0 || !fr::LogTopicOn(fr::LogTopic::AiDifficulty))
+        return;
+
+    const RepoReadBack s_Now = m_Footsteps.ReadBack("scene start");
+    LogTo(fr::LogTopic::AiDifficulty,
+          "footsteps read-back: {} of {} pro.repo entries hold the configured distance ({} changed, {} unreadable)",
+          s_Now.held, s_Written, s_Now.changed, s_Now.unreadable);
+}
+
 void SmallParts::CheckFootsteps(const ZEntitySceneContext* p_Context) {
     if (m_Footsteps.Empty() || !fr::LogTopicOn(fr::LogTopic::AiDifficulty))
         return;
 
+    const bool s_Full = !m_FullWalkTried;
+
+    if (!s_Full && m_ParamBricks.empty()) {
+        LogTo(fr::LogTopic::AiDifficulty,
+              "footsteps check: skipped: this session's one full walk found no difficulty entities");
+        return;
+    }
+
+    // Before the walk: one that throws isn't tried again either.
+    m_FullWalkTried = true;
+
     std::vector<FoundParam> s_Found;
+    const size_t s_Cap = s_Full ? kWideWalkEntityCap : kWalkEntityCap;
+    const auto s_Start = std::chrono::steady_clock::now();
+    const WalkStats s_Stats =
+        FindDifficultyParams(p_Context->m_aLoadedBricks, s_Found, s_Full ? nullptr : &m_ParamBricks, 0, s_Cap);
+    const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
+    LogTo(fr::LogTopic::AiDifficulty,
+          "footsteps check: entity walk ({}): {} bricks walked, {} entities visited, {} difficulty parameters, {} "
+          "faults{}, {:.1f} ms",
+          s_Full ? "all loaded bricks" : "remembered bricks only", s_Stats.bricks.size(), s_Stats.visited,
+          s_Found.size(), s_Stats.faults,
+          s_Stats.capped ? fmt::format(", stopped at the {}-entity cap", s_Cap) : std::string(), s_Ms);
 
-    if (!m_ParamBricks.empty())
-        FindDifficultyParams(p_Context->m_aLoadedBricks, s_Found, &m_ParamBricks);
-
-    // The first check of the session, or the entities are in another brick this time.
-    if (s_Found.empty()) {
-        FindDifficultyParams(p_Context->m_aLoadedBricks, s_Found, nullptr, 0, kWideWalkEntityCap);
-        m_ParamBricks.clear();
-
+    if (s_Full) {
         for (const FoundParam& s_Param : s_Found) {
             if (std::find(m_ParamBricks.begin(), m_ParamBricks.end(), s_Param.brickRid) == m_ParamBricks.end())
                 m_ParamBricks.push_back(s_Param.brickRid);
         }
+    }
+
+    const bool s_AnyFootstep = std::any_of(s_Found.begin(), s_Found.end(), [](const FoundParam& p_Param) {
+        return p_Param.param && fr::FootstepGaitIndex(*p_Param.param) >= 0;
+    });
+
+    // An unfinished walk that met none doesn't show there are none.
+    if (!s_AnyFootstep && (s_Stats.capped || s_Stats.faults > 0)) {
+        LogTo(fr::LogTopic::AiDifficulty,
+              "footsteps check: no result: the walk did not finish ({}) and met no footstep entity before it stopped",
+              s_Stats.capped ? "entity cap reached" : "read faults");
+        return;
     }
 
     m_Footsteps.CheckEntities(s_Found);

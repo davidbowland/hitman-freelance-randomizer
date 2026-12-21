@@ -983,7 +983,28 @@ std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf) {
 
 // --- report.txt ---
 
-std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
+namespace {
+
+bool IsCampaignOrEscalation(MissionKind p_Kind) {
+    return p_Kind == MissionKind::Campaign || p_Kind == MissionKind::Escalation;
+}
+
+// "paris" of "assembly:/_pro/scenes/missions/paris/_scene_paris.entity"; empty for a scene in no mission folder.
+std::string_view MissionFolder(std::string_view p_Scene) {
+    constexpr std::string_view kMissions = "/scenes/missions/";
+    const size_t s_At = ToLower(p_Scene).find(kMissions);
+
+    if (s_At == std::string::npos)
+        return {};
+
+    const std::string_view s_Rest = p_Scene.substr(s_At + kMissions.size());
+    const size_t s_End = s_Rest.find('/');
+    return s_End == std::string_view::npos ? std::string_view() : s_Rest.substr(0, s_End);
+}
+
+} // namespace
+
+std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission, MissionKind p_Kind) {
     if (p_Scene.empty())
         return {};
 
@@ -1001,6 +1022,11 @@ std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
         const std::string s_Kind(s_Space == std::string_view::npos ? std::string_view() : s_Name.substr(s_Space + 1));
         const std::string s_Paren = s_Kind.empty() ? std::string() : " (" + s_Kind + ")";
         return p_FreelancerMission ? s_Place + ": Freelancer mission" + s_Paren : s_Place + s_Paren;
+    }
+
+    if (IsCampaignOrEscalation(p_Kind)) {
+        if (const std::string_view s_Folder = MissionFolder(p_Scene); !s_Folder.empty())
+            return std::string(s_Folder);
     }
 
     return std::string(p_Scene) + (p_FreelancerMission ? " (Freelancer mission)" : "");
@@ -1029,6 +1055,9 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out += "ZHMModSDK: " + p_Context.sdkVersion + "\n";
     s_Out += "Platform: " + p_Context.platform + "\n";
     s_Out += "Map: " + (p_Context.map.empty() ? std::string("(unknown)") : p_Context.map) + "\n";
+
+    if (IsCampaignOrEscalation(p_Context.missionKind) && !p_Context.scene.empty())
+        s_Out += "Scene: " + p_Context.scene + "\n";
 
     if (IsSmallEdition(p_Context.edition))
         s_Out += "Mission kind: " + std::string(MissionKindText(p_Context.missionKind)) + "\n";

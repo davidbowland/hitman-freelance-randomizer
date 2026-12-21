@@ -215,6 +215,7 @@ struct ReportContext {
     std::string platform;   // "Windows", or "Linux (Proton, Wine 9.0)"
     std::string map;        // the current or last map, as WhereText gives it; empty when unknown
     bool freelancerMission = false;
+    std::string scene; // that map's scene path; reported for a campaign or escalation mission
     // The current or last scene's; reported by the small editions (IsSmallEdition), in place of freelancerMission.
     MissionKind missionKind = MissionKind::None;
     LocalTime localTime {};   // when the report was made
@@ -227,9 +228,10 @@ struct ReportContext {
 
 // Where the player is, for the tab's summary, report.txt's map and the form's "where": "Mumbai: Freelancer mission
 // (mild)" for a Freelancer map's scene (its name from fr::FindFreelancerMap) in a mission, "Mumbai (mild)" for one
-// outside a mission, "Safehouse", "Main menu", and for any other scene its path (with " (Freelancer mission)" in a
+// outside a mission, "Safehouse", "Main menu", the mission folder's name ("paris", the folder under scenes/missions)
+// for a campaign or escalation scene (p_Kind), and for any other scene its path (with " (Freelancer mission)" in a
 // mission). Empty when p_Scene is empty.
-std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission);
+std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission, MissionKind p_Kind);
 
 // "campaign", "escalation", "Freelancer", or "none" (a mission type the small editions don't run in, or no mission).
 std::string_view MissionKindText(MissionKind p_Kind);
@@ -238,7 +240,8 @@ std::string_view MissionKindText(MissionKind p_Kind);
 std::string UtcOffsetText(int p_Minutes);
 
 // report.txt: "<displayName> bug report", the description (trimmed; "(no description given)" when empty), then the
-// context: "<displayName>: <version>", SDK, platform, map and whether it was a Freelancer mission, the local time
+// context: "<displayName>: <version>", SDK, platform, map (with a "Scene:" line for a campaign or escalation
+// mission), whether it was a Freelancer mission (or, in the small editions, its mission kind), the local time
 // with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings table's order),
 // and the other mods. The description is kept as the player wrote it, as the form link has it; the context goes
 // through Redact with no user name.
