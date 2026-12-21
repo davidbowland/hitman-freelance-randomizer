@@ -187,7 +187,7 @@ TEST_CASE("heal: a matching hand-out changes nothing, whatever its order") {
 TEST_CASE("heal: a restart's hand-out leaves the live list the game wrote since the departure") {
     fr::OwnershipState state = Stored({kDart, kLockpickS3});
     REQUIRE(state.FreezeForMission());
-    state.live.lists["InventoryItems"] = {kSaber}; // the mission's CpdSet
+    state.live.lists["InventoryItems"] = Ids {kSaber}; // the mission's CpdSet
 
     const fr::InventoryHeal heal = state.HealInventoryItems({kDart}, {}, true, 30);
     CHECK(heal.departure);
