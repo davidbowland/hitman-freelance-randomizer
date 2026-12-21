@@ -1318,7 +1318,7 @@ TEST_CASE("settings table: Essentials orders each section A-Z with children unde
     CHECK(missions == std::vector<std::string_view> {
                           "Fix Arrange Meeting", "Mark suspects' looks in the camera",
                           "Sick NPCs prefer going where you can kill them", "How strongly they prefer those places",
-                          "Skip the penalty for deaths you didn't cause", "Small supplier zone"});
+                          "Skip the penalty for deaths you didn't cause", "Small supplier busy zones"});
 
     const std::vector<std::string_view> safehouse = labelsOf(fr::SettingGroup::Safehouse);
     CHECK(safehouse == std::vector<std::string_view> {"Bird's nest coin always spawns", "Scripted fishing catches"});

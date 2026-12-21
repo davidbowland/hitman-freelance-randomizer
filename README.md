@@ -83,7 +83,7 @@ Freelancer Essentials has these too.
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places
 - Skip the penalty for deaths you didn't cause
-- Small supplier zone
+- Small supplier busy zones
 - Bird's nest coin always spawns
 - Scripted fishing catches
 

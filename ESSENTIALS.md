@@ -38,7 +38,7 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 - Sick NPCs prefer going where you can kill them
   - Adjust how strongly they prefer those places
 - Skip the penalty for deaths you didn't cause
-- Small supplier busy zone
+- Small supplier busy zones
 
 ### Safehouse
 

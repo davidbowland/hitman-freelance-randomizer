@@ -183,7 +183,7 @@ const std::array kTable = {
         "When one of the supplier's gun slots comes up empty even though it has a gun you don't own, the slot "
         "offers one.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
-    SettingInfo {"supplier_small_zone", G::Supplier, "Small supplier zone",
+    SettingInfo {"supplier_small_zone", G::Supplier, "Small supplier busy zones",
         "A supplier won't deal while someone stands in the area around him. This shrinks every supplier's area to "
         "the size of the smallest one in the game, so passers-by bother him less. Off: each supplier keeps his own "
         "area.",
