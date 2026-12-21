@@ -96,7 +96,6 @@ std::string_view MigrationNoticeKey(MigrationNotice p_Notice);
 MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: None
 // Copied and CouldNotRead: gone with Essentials.
 bool IsEssentialsNotice(MigrationNotice p_Notice);
-bool IsSmallNotice(MigrationNotice p_Notice);
 
 struct MigrationNoticeState {
     MigrationNotice notice = MigrationNotice::None;

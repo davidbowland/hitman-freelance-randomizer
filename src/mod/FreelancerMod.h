@@ -432,8 +432,8 @@ private:
     std::atomic<bool> m_CheckForUpdates = true;
     std::atomic<bool> m_AutoUpdate = false;
     std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;
-    bool m_ExistingInstall =
-        false; // Init: [settings] had enabled, which every released build writes at its first start
+    // Init: [settings] had enabled, which every released build writes at its first start.
+    bool m_ExistingInstall = false;
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;

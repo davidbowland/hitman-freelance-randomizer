@@ -99,6 +99,10 @@ bool KnownSetting(std::string_view p_Key) {
     return std::any_of(s_All.begin(), s_All.end(), [&](const SettingInfo& p_Info) { return p_Info.key == p_Key; });
 }
 
+bool IsSmallNotice(MigrationNotice p_Notice) {
+    return p_Notice == MigrationNotice::CopiedSmall || p_Notice == MigrationNotice::CouldNotReadSmall;
+}
+
 } // namespace
 
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section) {
@@ -318,10 +322,6 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
 
 bool IsEssentialsNotice(MigrationNotice p_Notice) {
     return p_Notice == MigrationNotice::Copied || p_Notice == MigrationNotice::CouldNotRead;
-}
-
-bool IsSmallNotice(MigrationNotice p_Notice) {
-    return p_Notice == MigrationNotice::CopiedSmall || p_Notice == MigrationNotice::CouldNotReadSmall;
 }
 
 std::string NoticeModsText(std::span<const Edition> p_Mods) {

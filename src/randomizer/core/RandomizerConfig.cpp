@@ -37,8 +37,8 @@ std::set<int32_t> ParseOffList(std::string_view csv, std::vector<std::string>& u
     return result;
 }
 
-bool ShouldTurnFootstepsOff(bool existingInstall, bool alreadyDone, std::optional<bool> dials) {
-    return existingInstall && !alreadyDone && dials == false;
+bool ShouldTurnFootstepsOff(bool existingInstall, std::optional<bool> dials) {
+    return existingInstall && dials == false;
 }
 
 Mode ChooseMode(const RandomizerConfig& cfg, bool isMission) {

@@ -211,9 +211,9 @@ std::optional<double> ModeFactor(Mode mode, const RandomizerConfig& cfg, int32_t
                                  int32_t param, double base);
 
 // Footsteps' own switch once needed Random AI difficulty (dials) too. True when this start must turn footsteps off, so
-// a player who had dials off still hears none: an install from before this start, not handled yet (alreadyDone:
-// [migration] footsteps_own_switch), whose ini has dials (empty: missing) off.
-bool ShouldTurnFootstepsOff(bool existingInstall, bool alreadyDone, std::optional<bool> dials);
+// a player who had dials off still hears none: an install from before this start whose ini has dials (empty: missing)
+// off. The caller runs it only until [migration] footsteps_own_switch is set.
+bool ShouldTurnFootstepsOff(bool existingInstall, std::optional<bool> dials);
 
 // Parses a comma-separated list of EDifficultyParameter names. Entries are
 // whitespace-trimmed; empty entries are ignored; unknown names are appended to

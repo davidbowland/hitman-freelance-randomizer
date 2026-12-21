@@ -3,15 +3,6 @@
 #include "Config.h"
 #include "Places.h"
 
-#include <string_view>
-
-namespace {
-
-constexpr std::string_view kNothingChecked = "Nothing is checked under Where it works, so this mod does nothing.";
-constexpr std::string_view kPaused = "Paused: Freelancer Randomizer handles Freelancer, and you chose Freelancer only.";
-
-} // namespace
-
 TEST_CASE("places: each mission kind follows its own box, Freelancer only without an active Randomizer") {
     using V = fr::PlaceVerdict;
 
@@ -48,21 +39,23 @@ TEST_CASE("places: an untouched ini runs the mod in campaign and Freelancer miss
 }
 
 TEST_CASE("places: the notice for every choice of boxes") {
+    using N = fr::PlaceNotice;
+
     struct Case {
         bool campaign, escalations, freelancer;
-        std::string_view alone;          // the text with no active Randomizer
-        std::string_view withRandomizer; // and with one
+        N alone;          // the notice with no active Randomizer
+        N withRandomizer; // and with one
     };
 
     constexpr Case cases[] = {
-        {false, false, false, kNothingChecked, kNothingChecked},
-        {false, false, true, "", kPaused},
-        {false, true, false, "", ""},
-        {false, true, true, "", ""},
-        {true, false, false, "", ""},
-        {true, false, true, "", ""},
-        {true, true, false, "", ""},
-        {true, true, true, "", ""},
+        {false, false, false, N::NothingChecked, N::NothingChecked},
+        {false, false, true, N::None, N::PausedFreelancerOnly},
+        {false, true, false, N::None, N::None},
+        {false, true, true, N::None, N::None},
+        {true, false, false, N::None, N::None},
+        {true, false, true, N::None, N::None},
+        {true, true, false, N::None, N::None},
+        {true, true, true, N::None, N::None},
     };
 
     for (const Case& c : cases) {
@@ -70,9 +63,15 @@ TEST_CASE("places: the notice for every choice of boxes") {
         CAPTURE(c.escalations);
         CAPTURE(c.freelancer);
         const fr::PlaceChoices choices {c.campaign, c.escalations, c.freelancer};
-        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(true, choices, false)) == c.alone);
-        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(true, choices, true)) == c.withRandomizer);
+        CHECK(fr::PlaceNoticeFor(true, choices, false) == c.alone);
+        CHECK(fr::PlaceNoticeFor(true, choices, true) == c.withRandomizer);
     }
+}
+
+TEST_CASE("places: every notice but None has text") {
+    CHECK(fr::PlaceNoticeText(fr::PlaceNotice::None).empty());
+    CHECK_FALSE(fr::PlaceNoticeText(fr::PlaceNotice::NothingChecked).empty());
+    CHECK_FALSE(fr::PlaceNoticeText(fr::PlaceNotice::PausedFreelancerOnly).empty());
 }
 
 TEST_CASE("places: with the mod enabled, a notice shows exactly when it runs in no mission kind") {

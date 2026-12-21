@@ -1,5 +1,6 @@
-// The Backup Investigations DLL's edition (a knocked-out guard brings another): the one per-edition source file it
-// builds. Its features are the guard features the Randomizer shares (src/guards), run by SmallParts.
+// The Backup Investigations DLL's edition (a guard taken down after radioing in a noise may bring another): the one
+// per-edition source file it builds. Its features are the guard features the Randomizer shares (src/guards), run by
+// SmallParts.
 
 #include "Edition.h"
 #include "EditionHooks.h"

@@ -1206,7 +1206,7 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             }
 
             // In the small editions the rows that are no checkbox keep their places, and the checkboxes are sorted
-            // among theirs, except Guards investigate footsteps, which stays ahead of the movements it follows.
+            // among theirs, except Guards investigate footsteps, which stays ahead of the movement checkboxes.
             std::vector<size_t> places;
             std::vector<const SettingInfo*> sorted;
 
