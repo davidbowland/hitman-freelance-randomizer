@@ -1006,6 +1006,17 @@ std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission) {
     return std::string(p_Scene) + (p_FreelancerMission ? " (Freelancer mission)" : "");
 }
 
+std::string_view MissionKindText(MissionKind p_Kind) {
+    switch (p_Kind) {
+        case MissionKind::None: break;
+        case MissionKind::Campaign: return "campaign";
+        case MissionKind::Escalation: return "escalation";
+        case MissionKind::Freelancer: return "Freelancer";
+    }
+
+    return "none";
+}
+
 std::string UtcOffsetText(int p_Minutes) {
     const int s_Abs = p_Minutes < 0 ? -p_Minutes : p_Minutes;
     return std::string("UTC") + (p_Minutes < 0 ? "-" : "+") + Pad(s_Abs / 60, 2) + ":" + Pad(s_Abs % 60, 2);
@@ -1018,7 +1029,12 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out += "ZHMModSDK: " + p_Context.sdkVersion + "\n";
     s_Out += "Platform: " + p_Context.platform + "\n";
     s_Out += "Map: " + (p_Context.map.empty() ? std::string("(unknown)") : p_Context.map) + "\n";
-    s_Out += std::string("Freelancer mission: ") + (p_Context.freelancerMission ? "yes" : "no") + "\n";
+
+    if (IsSmallEdition(p_Context.edition))
+        s_Out += "Mission kind: " + std::string(MissionKindText(p_Context.missionKind)) + "\n";
+    else
+        s_Out += std::string("Freelancer mission: ") + (p_Context.freelancerMission ? "yes" : "no") + "\n";
+
     s_Out += "Local time: " + StampText(p_Context.localTime) + " " + UtcOffsetText(p_Context.utcOffsetMinutes) + "\n";
     s_Out += "Range: " + RangeLine(p_Range, p_Span) + "\n\n";
 

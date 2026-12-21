@@ -18,6 +18,7 @@
 #include "ModOverlaySnapshot.h"
 #include "NpcItemLabels.h"
 #include "PickupNoticeShow.h"
+#include "Places.h"
 #include "Repository.h"
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
@@ -93,6 +94,11 @@ public:
     double SettingDouble(std::string_view p_Key, double p_Default);
     // A Load* default that differs from the settings table's is logged (a row to fix).
     void CheckTableDefault(std::string_view p_Key, std::string_view p_Default);
+    // where_campaign, where_escalations and where_freelancer (Backup Investigations and Loud Footsteps) into
+    // fr::Config; returned.
+    fr::PlaceChoices LoadPlaces();
+    // Render thread: the same boxes as the Settings tab shows them now, before the mod reads them again.
+    fr::PlaceChoices MenuPlaces();
     // log_safe_spots into fr::Config (the edition reads it with its feature); returned.
     bool LoadLogSafeSpots();
     // The log file's switches (log_<topic>) into fr::Config, then applied (fr::ApplyLogTopics). LoadConfig reads them
@@ -140,7 +146,8 @@ public:
     // Init only decides it, before any setting is read or written: the ini came from an earlier install.
     bool ExistingInstall() const { return m_ExistingInstall; }
 
-    // Any thread: a scene the session's notice cards may show in is playing: the Freelancer safehouse.
+    // Any thread: a scene the session's notice cards may show in is playing: the Freelancer safehouse and, in Backup
+    // Investigations and Loud Footsteps, the main menu.
     bool CardScenePlaying() const { return m_CardScenePlaying.load(); }
     // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
     // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
@@ -171,6 +178,12 @@ private:
                           uint32_t eventIndex, const ZDynamicObject& event);
 
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
+
+    // The edition has a Status tab (the Randomizer).
+    bool HasStatusTab() const;
+    // Game thread: the recorded scene is a mission the bug report's markers bracket: a Freelancer mission or, in Backup
+    // Investigations and Loud Footsteps, any mission type they can run in (fr::MissionKind).
+    bool MarksMission() const;
 
     void LoadConfig();
     // Every quality-of-life key (the FeatureKind::QualityOfLife groups, Edition.cpp) into m_Config, each feature configured.
@@ -260,7 +273,8 @@ private:
     // Opens p_Url (ASCII) in the browser; a failure is logged as "<p_Tag>: couldn't open <p_What> (error N)", never
     // with p_Url itself (the bug form's link carries the player's description).
     static void OpenUrl(std::string_view p_Tag, std::string_view p_What, const std::string& p_Url);
-    // Render thread: picks the first safehouse visit's notice, draws it, and draws the window's update box.
+    // Render thread: picks the session's notice in the first scene the cards show in, draws it, and draws the window's
+    // update box.
     void CheckUpdateNotice();
     void DrawUpdateNotice();
     void DrawUpdateSection();
@@ -287,6 +301,7 @@ private:
         ReportClock now;
         std::string scene; // OverlaySnapshot::scene
         bool freelancerMission = false;
+        fr::MissionKind missionKind = fr::MissionKind::None;
         std::map<std::string, std::string, std::less<>> settings; // the ini's text per Settings tab key
         std::string usernameLeaf;                                 // %USERNAME%
     };
@@ -321,15 +336,19 @@ private:
                           const OverlaySnapshot& p_Snapshot);
 
 private:
+    // The shared quality-of-life features run (Randomizer and Essentials). While false none of them is configured,
+    // hooked, ticked or drawn, and their settings are neither read nor written.
+    const bool m_Qol = fr::EditionRunsQol(fr::BuiltEdition());
+
     fr::Config m_Config;
     bool m_FrameUpdateRegistered = false;
 
-    // Every shared detour and the frame update pass straight through while false: true from Init in the Randomizer;
+    // Every shared detour and the frame update pass straight through while false: true from Init, but
     // in Essentials false until its first check (CheckPeer), then false while paused. Any thread.
     std::atomic<bool> m_Active = false;
     // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
     std::atomic<bool> m_Paused = false;
-    // The update checks have started (the Randomizer's at Init; Essentials' deferred one, at most once): until then
+    // The update checks have started (at Init; Essentials' deferred one, at most once): until then
     // turning check_for_updates on starts nothing. Any thread.
     std::atomic<bool> m_UpdateChecksBegun = false;
     bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by (OnEngineInitialized's check then
@@ -389,7 +408,7 @@ private:
     enum class OverlayPane : uint8_t { Status, Settings, Report };
 
     bool m_ShowWindow = false; // render thread only
-    // Render thread only: the tab shown; it opens on the first, Status in the Randomizer and Settings in Essentials.
+    // Render thread only: the tab shown; it opens on the first, Status in the Randomizer and Settings elsewhere.
     OverlayPane m_Pane = fr::BuiltEdition() == fr::Edition::Randomizer ? OverlayPane::Status : OverlayPane::Settings;
     TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
@@ -406,7 +425,7 @@ private:
     std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;
     bool m_ExistingInstall =
         false; // Init: [settings] had enabled, which every released build writes at its first start
-    // A scene the notice cards show in, the Freelancer safehouse, is playing: set at its eLoading_ScenePlaying (game
+    // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
@@ -422,7 +441,7 @@ private:
     std::atomic<uint64_t> m_UpdateReceived = 0; // the DLL download's bytes so far, and its size
     std::atomic<uint64_t> m_UpdateTotal = 0;
     std::atomic<bool> m_UpdateBusy = false; // m_UpdateThread is running
-    // Render thread only: the first safehouse visit's notice, once picked, and the update box's buttons.
+    // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;

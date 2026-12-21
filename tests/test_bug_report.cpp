@@ -756,6 +756,52 @@ TEST_CASE("bug report: report text heads with the context's edition and lists th
     CHECK(Has(s_Randomizer, "  pickup_notice = false\n"));
 }
 
+TEST_CASE("bug report: report text names the mission kind in the small editions only") {
+    for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
+        fr::ReportContext s_Context = Context();
+        s_Context.edition = s_Edition;
+        s_Context.freelancerMission = false;
+
+        s_Context.missionKind =
+            fr::MissionKindOf("mission", "assembly:/_pro/scenes/missions/paris/_scene_paris.entity");
+        const std::string s_Campaign = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+        CHECK(Has(s_Campaign, "\nMission kind: campaign\n"));
+        CHECK_FALSE(Has(s_Campaign, "Freelancer mission:"));
+
+        s_Context.missionKind =
+            fr::MissionKindOf("escalation", "assembly:/_pro/scenes/missions/paris/_scene_paris.entity");
+        CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "\nMission kind: escalation\n"));
+
+        s_Context.missionKind =
+            fr::MissionKindOf("evergreen", "assembly:/_pro/scenes/missions/mumbai/scene_mongoose_mild_ludo.entity");
+        CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "\nMission kind: Freelancer\n"));
+
+        s_Context.missionKind =
+            fr::MissionKindOf("elusive", "assembly:/_pro/scenes/missions/paris/_scene_paris.entity");
+        CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "\nMission kind: none\n"));
+    }
+
+    for (const fr::Edition s_Edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        fr::ReportContext s_Context = Context();
+        s_Context.edition = s_Edition;
+        s_Context.missionKind = fr::MissionKind::Freelancer;
+        const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+        CHECK(Has(s_Text, "\nFreelancer mission: yes\n"));
+        CHECK_FALSE(Has(s_Text, "Mission kind"));
+    }
+}
+
+TEST_CASE("bug report: a small edition's report lists its own settings") {
+    fr::ReportContext s_Context = Context();
+    s_Context.edition = fr::Edition::Backup;
+    s_Context.settings = {{"where_campaign", "true"}, {"backup_guard_chance", "40"}, {"footsteps_walk", "true"}};
+    const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+    CHECK(s_Text.starts_with("Backup Investigations bug report\n"));
+    CHECK(Has(s_Text, "  where_campaign = true\n"));
+    CHECK(Has(s_Text, "  backup_guard_chance = 40\n"));
+    CHECK_FALSE(Has(s_Text, "footsteps_walk"));
+}
+
 TEST_CASE("bug report: UTC offsets are written with their sign") {
     CHECK(fr::UtcOffsetText(-300) == "UTC-05:00");
     CHECK(fr::UtcOffsetText(330) == "UTC+05:30");

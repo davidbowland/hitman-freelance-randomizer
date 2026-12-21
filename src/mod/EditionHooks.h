@@ -1,12 +1,13 @@
 #pragma once
 
-// An edition's own features, as FreelancerMod (the shared plugin) calls them: the Randomizer's are RandomizerParts;
-// Freelancer Essentials has none (MakeEditionHooks returns nullptr), and FreelancerMod checks before every call.
+// An edition's own features, as FreelancerMod (the shared plugin) calls them: the Randomizer's are RandomizerParts,
+// Backup Investigations' and Loud Footsteps' are SmallParts; Freelancer Essentials has none (MakeEditionHooks returns
+// nullptr), and FreelancerMod checks before every call.
 //
 // FreelancerMod's detours interleave the shared (quality-of-life) handlers with the edition's. So every handler keeps
 // the place it had before the split, the detours call the edition at each point between shared handlers, named by
 // the step argument (the shared handler just before it). Every call runs on the thread its FreelancerMod caller runs
-// on.
+// on. An edition without the shared handlers (fr::EditionRunsQol) gets every step all the same.
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZObject.h>
@@ -116,6 +117,10 @@ public:
     // The frame update threw (it skips the rest of that frame).
     virtual void OnFrameFailed() = 0;
 
+    // Whether the edition has a Status tab: the window's first tab, with the disclaimer and the mod-off note. Without
+    // one those head the Settings tab, and FreelancerMod writes the shared "load scene" line itself. Any thread.
+    virtual bool HasStatusTab() const { return true; }
+
     // Render thread.
     // The Status tab, below the disclaimer, while the mod is on; p_Mod is the window's copy of FreelancerMod's
     // snapshot.
@@ -123,8 +128,7 @@ public:
     virtual void DrawSettingsNotes() = 0; // the Settings tab's notes above the settings
     virtual void DrawNotices() = 0;       // on screen, menu open or not
     virtual void DrawWindowTop() = 0;     // the window's top, above the update box, whichever tab is open
-    // Whether the edition's notice card shows, or is about to, at this safehouse visit: the update card waits for
-    // it to end.
+    // Whether the edition's notice card shows, or is about to, in this scene: the update card waits for it to end.
     virtual bool WantsNoticeCard() = 0;
     virtual SettingsMenuExtension* MenuExtension() = 0;
 
@@ -134,6 +138,6 @@ public:
     virtual void Restore(const char* p_When) = 0;
 };
 
-// Defined once per DLL (src/editions/*.cpp): the Randomizer's parts, or nullptr in Essentials. FreelancerMod makes it
+// Defined once per DLL (src/editions/*.cpp): the edition's parts, or nullptr in Essentials. FreelancerMod makes it
 // as it is built, after the shared members it reaches.
 std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod);
