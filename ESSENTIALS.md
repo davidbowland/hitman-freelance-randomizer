@@ -6,6 +6,8 @@ Small fixes and conveniences for Freelancer. Easily spot the weapons and tools y
 
 Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, this mod will disable itself and any settings you configured will be transferred to Freelancer Randomizer.
 
+Two more mods run beside this one, in Freelancer, campaign missions, and escalations: [Backup Investigations](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/BACKUP.md) and [Loud Footsteps](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/FOOTSTEPS.md).
+
 ## Features
 
 Every feature is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
@@ -50,7 +52,7 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses.
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Download `FreelancerEssentials-<version>.zip` from the [latest release](https://github.com/davidbowland/hitman-freelance-randomizer/releases/latest).
+2. Download `FreelancerEssentials-<version>.zip` from the [latest release](https://github.com/davidbowland/hitman-freelance-randomizer/releases/latest). Not there? Freelancer Essentials didn't change in that release. The release notes link to the release that has its current version.
 3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerEssentials** in the mod list, then restart the game.
 5. Press `~` and click **Freelancer Essentials** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
@@ -67,7 +69,7 @@ Three settings in the Settings tab (**General**) control this:
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
-To update by hand, download the latest release and repeat installation steps 2 and 3.
+To update by hand, repeat installation steps 2 and 3.
 
 ### Uninstalling
 
