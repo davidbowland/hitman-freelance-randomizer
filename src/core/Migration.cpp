@@ -1,9 +1,9 @@
 #include "Migration.h"
 
-#include "Edition.h"
 #include "SettingsTable.h"
 
 #include <algorithm>
+#include <array>
 #include <span>
 
 namespace fr {
@@ -38,6 +38,59 @@ std::string AsciiLower(std::string_view p_Text) {
     }
 
     return s_Lower;
+}
+
+// The small editions, in enum order.
+constexpr std::array kSmallEditions {Edition::Backup, Edition::Footsteps};
+
+// A mod's own [settings] enabled; absent or unparseable is the default, on.
+bool ModEnabled(const std::map<std::string, std::string, std::less<>>& p_Settings) {
+    const auto s_It = p_Settings.find(kEnabledKey);
+    return s_It == p_Settings.end() || ParseSettingBool(s_It->second).value_or(true);
+}
+
+// "Backup Investigations and Loud Footsteps"
+std::string ModNames(std::span<const Edition> p_Mods) {
+    std::string s_Names;
+
+    for (size_t i = 0; i < p_Mods.size(); ++i) {
+        s_Names += i == 0 ? "" : (i + 1 == p_Mods.size() ? " and " : ", ");
+        s_Names += EditionOf(p_Mods[i]).displayName;
+    }
+
+    return s_Names;
+}
+
+// The small editions whose modNames p_Text lists, separated by commas; each once, in enum order.
+std::vector<Edition> SmallModsIn(std::string_view p_Text) {
+    std::vector<Edition> s_Mods;
+
+    while (!p_Text.empty()) {
+        const size_t s_Comma = p_Text.find(',');
+        const std::string_view s_Name = Trim(p_Text.substr(0, s_Comma));
+        p_Text.remove_prefix(s_Comma == std::string_view::npos ? p_Text.size() : s_Comma + 1);
+
+        for (const Edition s_Mod : kSmallEditions) {
+            if (s_Name == EditionOf(s_Mod).modName)
+                s_Mods.push_back(s_Mod);
+        }
+    }
+
+    std::sort(s_Mods.begin(), s_Mods.end());
+    s_Mods.erase(std::unique(s_Mods.begin(), s_Mods.end()), s_Mods.end());
+    return s_Mods;
+}
+
+// " "Guards hear footsteps" is off in Freelancer Randomizer, so ...": CopiedSmall's sentence for a switched-off mod.
+std::string SwitchedOffText(Edition p_Small) {
+    const SettingInfo* s_Switch = FindSetting(RandomizerSwitchOf(p_Small));
+
+    if (!s_Switch)
+        return {};
+
+    return " \"" + std::string(s_Switch->label) + "\" is off in Freelancer Randomizer, so " +
+           (p_Small == Edition::Backup ? "no backup comes" : "footsteps don't change") +
+           " in Freelancer until you turn it on.";
 }
 
 // Whether any edition's table has the key: AllSettings holds every row of them all.
@@ -132,8 +185,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Essent
     const auto s_Settings = IniSection(p_EssentialsIni, kSettingsSection);
     SettingsCopyPlan s_Plan;
 
-    if (const auto s_It = s_Settings.find(kEnabledKey); s_It != s_Settings.end())
-        s_Plan.essentialsOn = ParseSettingBool(s_It->second).value_or(true);
+    s_Plan.essentialsOn = ModEnabled(s_Settings);
 
     for (const SettingInfo* s_Info : CopyableSettings()) {
         const auto s_It = s_Settings.find(s_Info->key);
@@ -178,6 +230,51 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Essent
     return s_Plan;
 }
 
+std::string_view FirstCopyKey(Edition p_Small) {
+    switch (p_Small) {
+        case Edition::Backup: return "backup_copied";
+        case Edition::Footsteps: return "footsteps_copied";
+        case Edition::Randomizer:
+        case Edition::Essentials: break;
+    }
+
+    return {};
+}
+
+std::string_view RandomizerSwitchOf(Edition p_Small) {
+    switch (p_Small) {
+        case Edition::Backup: return "backup_guard";
+        case Edition::Footsteps: return "footsteps";
+        case Edition::Randomizer:
+        case Edition::Essentials: break;
+    }
+
+    return {};
+}
+
+FirstCopyPlan PlanFirstCopy(Edition p_Small, std::string_view p_Ini) {
+    const auto s_Settings = IniSection(p_Ini, kSettingsSection);
+    FirstCopyPlan s_Plan;
+    s_Plan.modOn = ModEnabled(s_Settings);
+
+    for (const SettingInfo* s_Info : SettingsTableFor(p_Small)) {
+        if (FeatureGroupOf(FeatureOfSetting(*s_Info)).kind != FeatureKind::Guards)
+            continue;
+
+        const auto s_It = s_Settings.find(s_Info->key);
+
+        if (s_It == s_Settings.end())
+            continue;
+
+        if (!SettingValueLoads(*s_Info, s_It->second))
+            s_Plan.invalid.push_back(s_It->first);
+        else if (s_Plan.modOn && !SameSettingValue(*s_Info, s_It->second, s_Info->def))
+            s_Plan.write.emplace_back(s_It->first, s_It->second);
+    }
+
+    return s_Plan;
+}
+
 std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write) {
     size_t s_Now = 0;
 
@@ -202,13 +299,16 @@ std::string_view MigrationNoticeKey(MigrationNotice p_Notice) {
         case MigrationNotice::None: return "";
         case MigrationNotice::Copied: return "copied";
         case MigrationNotice::CouldNotRead: return "could_not_read";
+        case MigrationNotice::CopiedSmall: return "copied_small";
+        case MigrationNotice::CouldNotReadSmall: return "could_not_read_small";
     }
 
     return "";
 }
 
 MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
-    for (const MigrationNotice s_Notice : {MigrationNotice::Copied, MigrationNotice::CouldNotRead}) {
+    for (const MigrationNotice s_Notice : {MigrationNotice::Copied, MigrationNotice::CouldNotRead,
+                                           MigrationNotice::CopiedSmall, MigrationNotice::CouldNotReadSmall}) {
         if (p_Text == MigrationNoticeKey(s_Notice))
             return s_Notice;
     }
@@ -216,21 +316,80 @@ MigrationNotice ParseMigrationNotice(std::string_view p_Text) {
     return MigrationNotice::None;
 }
 
-MigrationNoticeState NextMigrationNotice(MigrationNoticeState p_Current, CopyOutcome p_Outcome) {
-    switch (p_Outcome) {
-        case CopyOutcome::EssentialsGone: return {};
-        case CopyOutcome::CouldNotRead: return {MigrationNotice::CouldNotRead, false};
-        case CopyOutcome::NothingToCopy:
-            // A file read at last has nothing left to say "couldn't read" about; any other notice stays until seen.
-            return p_Current.notice == MigrationNotice::CouldNotRead ? MigrationNoticeState {} : p_Current;
-        case CopyOutcome::Copied: return {MigrationNotice::Copied, false};
-    }
-
-    return p_Current;
+bool IsEssentialsNotice(MigrationNotice p_Notice) {
+    return p_Notice == MigrationNotice::Copied || p_Notice == MigrationNotice::CouldNotRead;
 }
 
-MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
-    switch (p_Notice) {
+bool IsSmallNotice(MigrationNotice p_Notice) {
+    return p_Notice == MigrationNotice::CopiedSmall || p_Notice == MigrationNotice::CouldNotReadSmall;
+}
+
+std::string NoticeModsText(std::span<const Edition> p_Mods) {
+    std::string s_Text;
+
+    for (const Edition s_Mod : p_Mods) {
+        s_Text += s_Text.empty() ? "" : ", ";
+        s_Text += EditionOf(s_Mod).modName;
+    }
+
+    return s_Text;
+}
+
+MigrationNoticeState LoadedMigrationNotice(std::string_view p_Notice, bool p_Seen, std::string_view p_Mods,
+                                           std::string_view p_Off) {
+    MigrationNoticeState s_State {ParseMigrationNotice(p_Notice), p_Seen};
+
+    if (!IsSmallNotice(s_State.notice))
+        return s_State;
+
+    s_State.mods = SmallModsIn(p_Mods);
+
+    if (s_State.mods.empty())
+        return {};
+
+    if (s_State.notice == MigrationNotice::CopiedSmall) {
+        s_State.switchedOff = SmallModsIn(p_Off);
+        std::erase_if(s_State.switchedOff, [&](Edition p_Mod) {
+            return std::find(s_State.mods.begin(), s_State.mods.end(), p_Mod) == s_State.mods.end();
+        });
+    }
+
+    return s_State;
+}
+
+MigrationNoticeState StartNotice(const StartResults& p_Results) {
+    if (p_Results.essentials == CopyOutcome::CouldNotRead)
+        return {MigrationNotice::CouldNotRead, false};
+
+    if (p_Results.essentials == CopyOutcome::Copied)
+        return {MigrationNotice::Copied, false};
+
+    if (!p_Results.smallUnread.empty())
+        return {MigrationNotice::CouldNotReadSmall, false, p_Results.smallUnread};
+
+    if (!p_Results.smallCopied.empty())
+        return {MigrationNotice::CopiedSmall, false, p_Results.smallCopied, p_Results.smallOff};
+
+    return {};
+}
+
+MigrationNoticeState NextMigrationNotice(const MigrationNoticeState& p_Current, const StartResults& p_Results) {
+    if (MigrationNoticeState s_New = StartNotice(p_Results); s_New.notice != MigrationNotice::None)
+        return s_New;
+
+    const bool s_Over =
+        (p_Results.essentials == CopyOutcome::EssentialsGone && IsEssentialsNotice(p_Current.notice)) ||
+        // A file read at last has nothing left to say "couldn't read" about.
+        (p_Results.essentials == CopyOutcome::NothingToCopy && p_Current.notice == MigrationNotice::CouldNotRead) ||
+        (p_Results.smallDone && p_Current.notice == MigrationNotice::CouldNotReadSmall);
+    return s_Over ? MigrationNoticeState {} : p_Current;
+}
+
+MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State) {
+    const std::string s_Names = ModNames(p_State.mods);
+    const bool s_One = p_State.mods.size() == 1;
+
+    switch (p_State.notice) {
         case MigrationNotice::Copied:
             return {MigrationTone::Done, "Freelancer Essentials settings copied",
                     "Freelancer Randomizer copied the settings you changed in Freelancer Essentials. Freelancer "
@@ -242,6 +401,21 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
             return {MigrationTone::Attention, "Freelancer Essentials settings not copied",
                     "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "
                     "at the next game start. Freelancer Essentials pauses while Freelancer Randomizer is on."};
+        case MigrationNotice::CopiedSmall: {
+            std::string s_Body = "Freelancer Randomizer copied the settings you changed in " + s_Names +
+                                 ". In Freelancer, its own settings are used from now on: change them in its Settings "
+                                 "tab. Outside Freelancer, " +
+                                 s_Names + (s_One ? " still works" : " still work") + " in the places you checked.";
+
+            for (const Edition s_Mod : p_State.switchedOff)
+                s_Body += SwitchedOffText(s_Mod);
+
+            return {MigrationTone::Done, s_Names + " settings copied", std::move(s_Body)};
+        }
+        case MigrationNotice::CouldNotReadSmall:
+            return {MigrationTone::Attention, s_Names + " settings not copied",
+                    std::string("Freelancer Randomizer couldn't read the settings ") + (s_One ? "file" : "files") +
+                        " of " + s_Names + ". It will try again at the next game start."};
         case MigrationNotice::None: break;
     }
 
@@ -249,6 +423,8 @@ MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice) {
 }
 
 void GameStartWatch::OnLoadScene() {
+    m_LoadSceneSeen = true;
+
     if (m_EngineInitialized || m_LoadSceneFirst)
         return;
 

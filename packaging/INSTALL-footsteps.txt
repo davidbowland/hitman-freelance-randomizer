@@ -41,3 +41,7 @@ Press ~ and click Loud Footsteps. If a new version is out, click "Update to
 <version>" at the top of its window, then restart the game. To update by hand
 instead, repeat steps 2 to 4 with the newest Loud Footsteps zip. To stop the mod
 from checking, turn off "Check for updates" in the Settings tab (General).
+
+To uninstall: close the game and delete Retail\mods\LoudFootsteps.dll. To
+remove its settings, logs and other files too, delete every file in Retail\mods
+whose name starts with LoudFootsteps, in upper or lower case.

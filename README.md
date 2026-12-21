@@ -8,7 +8,7 @@ Every mission plays a little differently. Weapon rarity, guard AI, and payouts a
 
 **Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes.
 
-**Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions, escalations, and Freelancer:
+**Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too, once you turn that on. They never affect elusive targets or sniper missions.
 
 - [Backup Investigations](BACKUP.md): when a guard radios in a noise and never reports back, another guard may come to check.
 - [Loud Footsteps](FOOTSTEPS.md): guards hear 47's footsteps and come to check.
@@ -96,7 +96,7 @@ Freelancer Essentials has these too.
 
 ### Good to know
 
-**Scope.** The mod changes Freelancer missions and the safehouse only. For backup guards or footsteps in campaign missions and escalations, add [Backup Investigations](BACKUP.md) or [Loud Footsteps](FOOTSTEPS.md).
+**Scope.** The mod changes Freelancer missions and the safehouse only. For backup guards or footsteps in campaign missions, add [Backup Investigations](BACKUP.md) or [Loud Footsteps](FOOTSTEPS.md). Both can also run in escalations, which are off until you turn them on.
 
 **Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
 
@@ -279,7 +279,7 @@ Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sd
 
 A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's four manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
 
-All four mods share one version number, but a release carries only the mods that changed since the previous release (for a stable release, the last `X.Y.0`). A mod changed when something its DLL is built from did: a source folder it compiles, `CMakeLists.txt` (apart from the version), `cmake/`, `docker/`, or the pinned DevPkg. Docs, tests, and scripts don't count. An unchanged mod gets only its manifest, copied from the previous release, so its updater still finds the version that has its DLL. If no mod changed, a push publishes nothing and keeps the version, and **Release minor** publishes all four.
+All four mods share one version number, but a release carries only the mods that changed since the previous release (for a stable release, the last `X.Y.0`). A mod changed when something its DLL is built from did: a source folder it compiles, `CMakeLists.txt` (apart from the version), `cmake/`, `docker/`, or the pinned DevPkg. Docs, tests, and scripts don't count. A stable release also carries any mod released since the last `X.Y.0`, even if its change was taken back. An unchanged mod gets only its manifest, copied from the previous release, so its updater still finds the version that has its DLL. If no mod changed, a push publishes nothing and keeps the version, and **Release minor** publishes all four.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 

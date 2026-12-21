@@ -13,6 +13,8 @@ cd "$(dirname "$0")/.."
 
 # shellcheck source=scripts/lib/mods.sh
 . scripts/lib/mods.sh
+# shellcheck source=scripts/lib/pack.sh
+. scripts/lib/pack.sh
 
 if [ $# -gt 0 ]; then
     echo "usage: $0 (takes no arguments; packs every mod in build/)" >&2
@@ -91,27 +93,10 @@ pack() {
     sed -e "s/@VERSION@/${version}/" -e 's/$/\r/' "${install}" > "${dir}/${guide}"
 
     local zip_path="build/${stem}-${version}.zip"
-    rm -f "${zip_path}"
-    (cd "${dir}" && zip -q -X -r - "${guide}" Retail) > "${zip_path}"
+    zip_package "${dir}" "${zip_path}"
     echo "Packed ${zip_path}"
 
-    local sha size
-    if command -v sha256sum > /dev/null; then
-        sha="$(sha256sum "${dll}" | cut -d' ' -f1)"
-    else
-        sha="$(shasum -a 256 "${dll}" | cut -d' ' -f1)"
-    fi
-    size="$(wc -c < "${dll}" | tr -d ' ')"
-    if ! [[ "${sha}" =~ ^[0-9a-f]{64}$ ]]; then
-        echo "the SHA-256 of ${dll} is not 64 hex digits: '${sha}'" >&2
-        exit 1
-    fi
-    if ! [[ "${size}" =~ ^[0-9]+$ ]] || [ "${size}" -le 0 ]; then
-        echo "${dll} has no usable size: '${size}'" >&2
-        exit 1
-    fi
-    printf '{"version":"%s","min_sdk":"%s","sha256":"%s","size":%s}\n' \
-        "${version}" "${min_sdk}" "${sha}" "${size}" > "build/${manifest}"
+    write_manifest "${dll}" "${version}" "${min_sdk}" "build/${manifest}"
     echo "Wrote build/${manifest}"
 }
 
