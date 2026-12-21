@@ -89,7 +89,8 @@ const std::array kTable = {
         "as with any tool, one 47 drops or uses up is gone, and only one he carries out comes back.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"random_loadout_holsterable_only", G::Loadout, "Holsterable items only",
-        "The loadout never packs an item 47 can't holster (one that comes in a briefcase). Off: it may pack one.",
+        "The loadout never packs an item that comes in a briefcase, such as a rifle or a long melee weapon. Off: it "
+        "may pack one.",
         T::Bool, "false", 0, 0, 0, false, {}, "random_loadout", {}, {}, nullptr},
     SettingInfo {"random_loadout_objective_items", G::Loadout, "Items for objectives",
         "The loadout packs what the chosen prestige objective needs, then what the common objectives need (the "

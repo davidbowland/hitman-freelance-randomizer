@@ -60,11 +60,18 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
         size_t s_Written = 0;
         size_t s_Held = 0;
         size_t s_Failed = 0;
+        // The changed weapons by name, once per session: the first pass with the topic on lists them.
+        const bool s_ListWeapons = !m_LoggedWeapons && fr::LogTopicOn(fr::LogTopic::Weapons);
         std::string s_Weapons;
+        const auto s_List = [&](const RepoConcealEntry& p_Entry) {
+            if (s_ListWeapons)
+                s_Weapons += fmt::format("{}{}", s_Weapons.empty() ? "" : "; ", NameOf(p_Entry));
+        };
 
         for (const RepoConcealEntry& s_Entry : s_Entries) {
             if (s_Entry.holster == fr::kHolsterTemporarilyOnly && m_Written.contains(s_Entry.guid)) {
                 ++s_Held;
+                s_List(s_Entry);
                 continue;
             }
 
@@ -93,9 +100,7 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
 
             m_Written.insert(s_Entry.guid);
             ++s_Written;
-
-            if (!m_LoggedWeapons)
-                s_Weapons += fmt::format("{}{}", s_Weapons.empty() ? "" : "; ", NameOf(s_Entry));
+            s_List(s_Entry);
         }
 
         if (!s_Weapons.empty()) {
