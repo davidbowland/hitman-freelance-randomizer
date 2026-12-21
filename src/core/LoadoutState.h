@@ -55,8 +55,8 @@ std::optional<int32_t> GearSlotsValue(std::string_view eventJson);
 std::string_view LoadoutStateHeader();
 
 // The state as text (one "<section>.key=value" per line, no header) and
-// back. Parse ignores
-// unknown and malformed lines; empty when the text is not a state file.
+// back. Parse ignores unknown and malformed lines; empty when the text is not a
+// state file.
 std::string FormatLoadoutState(const LoadoutState& state, std::string_view section);
 std::optional<LoadoutState> ParseLoadoutState(std::string_view text, std::string_view section);
 

@@ -29,7 +29,7 @@
 // 1. Roll: for crate open n of the load, a seeded roll (DialHash of the
 //    scene seed, the scene and n) hits with probability poolChance (ini
 //    crate_gun_chance, default 5 %: with 5-10 crates opened per mission and
-//    a gun offered in ~90% of hit crates, a gun offer every ~2.5-5 missions;
+//    a gun offered in ~80% of hit crates, a gun offer every ~2.5-5 missions;
 //    vanilla crates add whatever they offer on their own, which in the logged
 //    crates was never a gun). A hit forces the weapon pool (the two
 //    branch choices get m_Weight 0 / 1, so the game's own pick can only land

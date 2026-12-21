@@ -29,7 +29,8 @@ enum class PeerAction : uint8_t {
     None,
     Pause,  // Essentials was running: put back every change it made (FreelancerMod::PauseQol)
     Resume, // Essentials was paused and runs again: forget what the paused detours skipped
-    Start,  // Essentials ran neither (an earlier check failed): forget what the skipped detours left, then run
+    Start,  // Essentials was neither running nor paused (an earlier check failed): forget what the skipped detours
+            // left, then run
 };
 
 struct PeerCheckPlan {

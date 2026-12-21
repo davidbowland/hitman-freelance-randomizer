@@ -895,7 +895,7 @@ enum class CrateBranchReason : uint8_t {
     NoPlan,          // vanilla: no plan (the crate as the game fills it)
     OneItem,         // weapon pool: a one-item crate (a gun or a large item in the merces option)
     Merces,          // weapon pool: a merces crate (the merces option with its own item)
-    ToolPlan,        // tool pool: three items (regular, tools or a gun): no merces crate unless planned
+    ToolPlan,        // tool pool: three items (regular or tools): no merces crate unless planned
     OneItemHeld,     // tool pool: the one-item option still has another crate's item out (a vanilla plan)
     ToolSlotItemOut, // tool pool: a tool slot still has an item out (a vanilla plan; it would lie beside the merces)
     Other,           // vanilla: a vanilla plan (too few items), nothing out

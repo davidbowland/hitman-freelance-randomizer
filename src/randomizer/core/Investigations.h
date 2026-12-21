@@ -55,9 +55,8 @@
 //   been called" when the helper is out (the backup's sound goes out), then, when
 //   a guard joins an investigation in the helper's window, once
 //   (BackupAnswer): "Backup is on the way" ("Someone is coming to investigate"
-//   when a civilian answers first), replacing the first if it is still up. A
-//   civilian who answers anyway (walked into reach after the spawn) shows
-//   nothing; nobody, no second notice.
+//   when a civilian answers first), replacing the first if it is still up.
+//   Later answers show nothing; nobody, no second notice.
 //
 // The helper's template (entity_dump.py 00A824E80BF70DFE; property names
 // from their CRC32 against ResourceLib_HM3's strings): root (aliases)

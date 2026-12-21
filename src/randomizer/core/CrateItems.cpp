@@ -2,7 +2,6 @@
 
 #include "ItemKinds.h"
 #include "Rng.h"
-#include "WeaponRarity.h"
 
 #include <algorithm>
 #include <cmath>

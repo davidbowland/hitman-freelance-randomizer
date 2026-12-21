@@ -20,7 +20,6 @@
 #include <Glacier/ZTypeRegistry.h>
 
 #include <algorithm>
-#include <cmath>
 #include <string_view>
 
 namespace {

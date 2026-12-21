@@ -32,8 +32,8 @@ enum class SettingType : uint8_t {
 
 // The Settings tab's top-level sections, each a heading (never folded) over
 // its groups (SettingSectionOf; the groups fold), in the order the tab shows
-// them: the ones a player is likeliest to change first, Advanced (the logs)
-// last. General (Mod enabled, Check for updates, Install updates
+// them: the ones a player is likeliest to change first, Advanced (logs and
+// testing tools) last. General (Mod enabled, Check for updates, Install updates
 // automatically) is drawn at the top, without a heading.
 enum class SettingSection : uint8_t {
     General,
@@ -42,7 +42,7 @@ enum class SettingSection : uint8_t {
     Guards,          // AI difficulty, guard senses, footsteps
     ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
     Safehouse,
-    Advanced, // logs
+    Advanced, // logs, testing tools
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
     FreeItems,          // item grants, lockpick grant
     UnownedItems,       // NPC item labels, pickup notice

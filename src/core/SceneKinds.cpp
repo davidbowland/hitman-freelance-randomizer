@@ -3,6 +3,7 @@
 #include "Scene.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdio>
 
 namespace fr {

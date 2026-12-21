@@ -95,7 +95,7 @@ public:
     // Game thread, from the SetLoadingStage detour. Catches what it throws.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
 
-    // Game thread, at a scene clear: writes the original elements back and forgets the scene.
+    // Game thread, at a scene clear: writes the original weights back and forgets the scene.
     // p_Optin: the CPD's OptinPayoutObjective now (for the no-pick line), or empty.
     void OnSceneClear(std::optional<int32_t> p_Optin) noexcept;
 

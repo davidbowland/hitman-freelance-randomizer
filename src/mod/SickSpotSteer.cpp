@@ -25,7 +25,6 @@
 #include <Glacier/ZString.h>
 #include <Glacier/ZTypeRegistry.h>
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 #include <initializer_list>

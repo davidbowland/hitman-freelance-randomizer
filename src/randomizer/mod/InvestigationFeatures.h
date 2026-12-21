@@ -118,7 +118,7 @@ public:
     bool EventsWanted() const { return m_SceneOn.load(std::memory_order_relaxed); }
     bool PinsOn() const { return m_PinsOn.load(std::memory_order_relaxed); }
 
-    // Game thread, from the SetLoadingStage detour; p_Seed: the mission's seed when resolved (the footstep rolls').
+    // Game thread, from the SetLoadingStage detour; p_Seed: the mission's seed when resolved (the backup rolls').
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed) noexcept;
     // Game thread, at a scene clear: a summary, then the scene is forgotten (the helper goes with the scene).
@@ -338,8 +338,8 @@ private:
     bool m_Playing = false;
     double m_Now = 0.0; // s of play
     std::string m_Scene;
-    std::string m_RollScene;                     // the logical scene (SceneOf), hashed into the footstep rolls
-    std::optional<fr::SeedResolution> m_Seed;    // this load's, for the footstep rolls (0 while unknown)
+    std::string m_RollScene;                     // the logical scene (SceneOf), hashed into the backup rolls
+    std::optional<fr::SeedResolution> m_Seed;    // this load's, for the backup rolls (0 while unknown)
     std::array<int32_t, 2> m_Resources {-1, -1}; // resource index of the helper and the attractor
     std::array<bool, 2> m_SpawnFaulted {};
     fr::FootstepGate m_Gate;

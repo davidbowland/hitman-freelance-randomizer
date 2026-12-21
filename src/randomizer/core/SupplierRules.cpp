@@ -2,7 +2,6 @@
 
 #include "ItemKinds.h" // IsFirearmIcon
 #include "TextNoCase.h"
-#include "WeaponRarity.h"
 
 #include <algorithm>
 #include <array>

@@ -36,7 +36,7 @@ public:
     // At config load.
     void Configure(bool p_On, fr::KeepRange p_Keep, bool p_Capacity);
 
-    // Game thread: a Freelancer scene loads or a campaign was generated. With
+    // Game thread: a Freelancer scene loads, or a campaign is picked or continued. With
     // a known seed (set and not 0) the campaign's plan is written; without
     // one, vanilla values are put back.
     void Apply(std::optional<int32_t> p_Seed, const char* p_When) noexcept;

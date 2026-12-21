@@ -17,7 +17,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
 #include <string_view>
 
@@ -57,11 +56,10 @@ struct LootAmountRange {
 
 // The ranges. Sigma per kind so the tails fit the bounds (percentiles of the
 // kept draws):
-// - safe: median 3,250, sigma 0.70, [1,500, 10,000]: a median 5,400 in
-//   [2,500, 25,000] scaled by 0.6 with the bounds, so 1,500
+// - safe: median 3,250, sigma 0.70, [1,500, 10,000]: 1,500
 //   is -1.10 sigma (13.5% redrawn, which lifts the kept median to about
-//   3,600) and 15,000 is +2.18 sigma (1.4% redrawn); p10 1,900, p90 8,000,
-//   about 2% above 12,000;
+//   3,500) and 10,000 is +1.61 sigma (5.4% redrawn); p10 1,900, p90 7,000,
+//   about 6% above 8,000;
 // - supply crate: median 1,250, sigma 0.60, [250, 5,000]: a wider sigma so the
 //   low end reaches
 //   toward 250 (-2.68 sigma, 0.4% redrawn; ~6% below 500); 5,000 is +2.31

@@ -10,11 +10,10 @@
 // only what it gave so far counts: a spare free item or nail costs little (neither is saved), no lockpick and no nails
 // costs more. Each asked item he carries none of (by kind), and the lockpick give when he carries no lockpick-like item,
 // is created in his inventory with CreateItem (HeroInventory.h; no gear slot). The item grants' ids are kept out of
-// "Inventory items":
-// the SignalInputPin hook blocks their pushes and removes, from just before the first CreateItem to the scene's end,
-// but for this mod's own signals (OwnListSignal). The nails are not: vanilla nails never come back to the safehouse.
-// Each mission CpdSet is checked for the given ids (log only). The item grants' items need no exit removal: none of
-// them has a rarity, and the game drops every such item before the safehouse.
+// "Inventory items": the SignalInputPin hook blocks their pushes and removes, from just before the first CreateItem to
+// the scene's end, but for this mod's own signals (OwnListSignal). The nails are not: vanilla nails never come
+// back to the safehouse. Each mission CpdSet is checked for the given ids (log only). The item grants' items need no
+// exit removal: none of them has a rarity, and the game drops every such item before the safehouse.
 //
 // Logged under log_loadout as "loadout item grant..." and "loadout lockpick grant..." lines.
 //

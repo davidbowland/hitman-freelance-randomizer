@@ -3,10 +3,8 @@
 // Freelancer scene kinds (mild missions, showdowns) and their mission brick,
 // the known target-pool helper ids, behavior type names and role names.
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 

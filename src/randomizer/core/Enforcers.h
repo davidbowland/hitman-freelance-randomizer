@@ -30,7 +30,7 @@ namespace fr {
 // The Rng feature tag of the shuffle's rolls.
 constexpr std::string_view kEnforcerFeature = "enforcers";
 
-// The least share of a scene's enforcers moved per mission and the most
+// The least and the most share of a scene's enforcers moved per mission;
 // the share is drawn uniformly between them. Settings
 // enforcers_share_min, enforcers_share_max.
 constexpr double kDefaultEnforcerShareMin = 0.55;
