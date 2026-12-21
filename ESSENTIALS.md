@@ -2,9 +2,9 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Small fixes and conveniences for Freelancer, with no randomness and no difficulty changes. Spot the weapons and tools you don't own yet, get a free coin, fish, poison, explosive or lockpick nails when you bring none, stop Arrange Meeting from getting stuck, and always find the bird's nest coin. One-click updater included, so you're always current.
+Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scriptied and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
 
-Freelancer Essentials comes from [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. Both ship in the same release.
+Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, this mod will disable itself and any settings you configured will be transferred to Freelancer Randomizer.
 
 ## Features
 
@@ -17,23 +17,22 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 - Free lethal poison (shack distilled mushroom)
 - Free makeshift explosive (garage explosive bench)
 - Holsterable mace
-- Label NPCs' new items
+- Label above the head of NPCs' with items you don't own
   - Label range
-  - Also label keys
+  - Optionally label keys you don't possess
 - Long melee weapons fit in a briefcase
 - Rusty nails when you bring no lockpick
-  - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
 
 ### Missions & Objectives
 
-- Emetic poison: sick NPCs go where you can kill them
-  - Emetic poison: how strongly they prefer those places
-- Fix Arrange Meeting
+- Sick NPCs prefer going where you can kill them
+  - Adjust how strongly they prefer those places
+- Fix Arrange Meeting so it works in all scenarios
 - Mark suspects' looks in the camera
 - Skip the penalty for deaths you didn't cause
-- Small supplier zone
+- Small supplier busy zone
 
 ### Safehouse
 
@@ -68,20 +67,6 @@ To update by hand, download the latest release and repeat installation steps 2 a
 
 1. Turn FreelancerEssentials off in the SDK's mod list, or delete `Retail/mods/FreelancerEssentials.dll`.
 2. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`, in upper or lower case.
-
-## Switching to Freelancer Randomizer
-
-Install [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) and leave it on. Freelancer Randomizer has every Freelancer Essentials feature, so Freelancer Essentials pauses while it's on. A paused Freelancer Essentials changes nothing. Its window explains why.
-
-At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something. It copies nothing while Freelancer Essentials' own **Mod enabled** is off.
-
-You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
-
-## Going back to Freelancer Essentials
-
-Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials runs again by itself, with the settings it had. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
-
-Uninstalled Freelancer Essentials? Install it again first, as in Installation above. If you deleted its settings file too, it starts from its defaults.
 
 ## Troubleshooting
 
