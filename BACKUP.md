@@ -17,7 +17,7 @@ Backup Investigations does one thing [Freelancer Randomizer](https://github.com/
 
 Choose in the **Settings** tab, under **Where it works**:
 
-- **Campaign** (on by default): the main story missions
+- **Campaign** (on by default): the main story missions and special assignments
 - **Escalations** (off by default)
 - **Freelancer** (on by default): Freelancer missions
 

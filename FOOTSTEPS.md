@@ -18,7 +18,7 @@ Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbo
 
 Choose in the **Settings** tab, under **Where it works**:
 
-- **Campaign** (on by default): the main story missions
+- **Campaign** (on by default): the main story missions and special assignments
 - **Escalations** (off by default)
 - **Freelancer** (on by default): Freelancer missions
 

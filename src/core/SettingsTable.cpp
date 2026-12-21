@@ -1097,7 +1097,7 @@ const std::array kTable = {
     // --- Where it works (Places.h) --------------------------------------------------------------------------------
     // Backup Investigations and Loud Footsteps only.
     SettingInfo {"where_campaign", G::Places, "Campaign",
-        "Main story missions.", T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereCampaign)},
+        "Main story missions and special assignments.", T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereCampaign)},
     SettingInfo {"where_escalations", G::Places, "Escalations",
         "Escalation contracts.", T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereEscalations)},
     SettingInfo {"where_freelancer", G::Places, "Freelancer",

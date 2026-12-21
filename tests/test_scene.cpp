@@ -58,6 +58,7 @@ TEST_CASE("mission_kind_by_type") {
 
     CHECK(fr::MissionKindOf("evergreen", mission) == K::Freelancer);
     CHECK(fr::MissionKindOf("mission", mission) == K::Campaign);
+    CHECK(fr::MissionKindOf("flashback", mission) == K::Campaign); // special assignments
     CHECK(fr::MissionKindOf("escalation", mission) == K::Escalation);
 
     // Every other type, known or not, is none of them.

@@ -57,7 +57,7 @@ MissionKind MissionKindOf(std::string_view type, std::string_view sceneResource)
     if (IsFreelancerScene(type))
         return MissionKind::Freelancer;
 
-    if (type == "mission")
+    if (type == "mission" || type == "flashback")
         return MissionKind::Campaign;
 
     if (type == "escalation")
