@@ -707,13 +707,15 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
         MigrationNoticeState {MigrationNotice::CouldNotRead, true, {}},
         MigrationNoticeState {MigrationNotice::CopiedSmall, false, s_Both},
         MigrationNoticeState {MigrationNotice::CopiedSmall, true, {fr::Edition::Footsteps}},
+        MigrationNoticeState {MigrationNotice::CopiedSmall, false, s_Both, {fr::Edition::Backup}},
         MigrationNoticeState {MigrationNotice::CouldNotReadSmall, false, {fr::Edition::Backup}},
     };
 
     for (const MigrationNoticeState& s_State : s_States) {
         CAPTURE(static_cast<int>(s_State.notice));
         CHECK(fr::LoadedMigrationNotice(fr::MigrationNoticeKey(s_State.notice), s_State.seen,
-                                        fr::NoticeModsText(s_State.mods)) == s_State);
+                                        fr::NoticeModsText(s_State.mods),
+                                        fr::NoticeModsText(s_State.switchedOff)) == s_State);
     }
 
     // Unknown text, including the notices of the rename design this replaced: none.
@@ -725,13 +727,17 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
 
 TEST_CASE("migration: a hand-edited notice_mods names only the small mods it knows, once") {
     const MigrationNoticeState s_State = fr::LoadedMigrationNotice(
-        "copied_small", false, "LoudFootsteps,FreelancerEssentials, Other ,BackupInvestigations,LoudFootsteps,");
+        "copied_small", false, "LoudFootsteps,FreelancerEssentials, Other ,BackupInvestigations,LoudFootsteps,", "");
     CHECK(s_State.mods == std::vector<fr::Edition> {fr::Edition::Backup, fr::Edition::Footsteps});
 
+    // A switched-off mod the notice isn't about is dropped.
+    CHECK(fr::LoadedMigrationNotice("copied_small", false, "LoudFootsteps", "BackupInvestigations, LoudFootsteps")
+              .switchedOff == std::vector<fr::Edition> {fr::Edition::Footsteps});
+
     // A small notice about no mod has nothing to say.
-    CHECK(fr::LoadedMigrationNotice("copied_small", true, "Other") == MigrationNoticeState {});
+    CHECK(fr::LoadedMigrationNotice("copied_small", true, "Other", "") == MigrationNoticeState {});
     // An Essentials notice names no mods.
-    CHECK(fr::LoadedMigrationNotice("copied", false, "LoudFootsteps").mods.empty());
+    CHECK(fr::LoadedMigrationNotice("copied", false, "LoudFootsteps", "").mods.empty());
 }
 
 TEST_CASE("migration: one start posts one notice, the most important") {
@@ -829,41 +835,69 @@ TEST_CASE("migration: a start with nothing new clears only the notices that no l
     }
 }
 
-TEST_CASE("migration: MigrationNoticeText names the small mods, with verbs that agree") {
+TEST_CASE("migration: the copied notice names the small mods and the Randomizer switches that are off") {
+    using E = fr::Edition;
+    // The switches by their labels in the Settings tab.
+    const std::string s_BackupOff = " \"" + std::string(fr::FindSetting("backup_guard")->label) +
+                                    "\" is off in Freelancer Randomizer, so no backup comes in Freelancer until you "
+                                    "turn it on.";
+    const std::string s_FootstepsOff = " \"" + std::string(fr::FindSetting("footsteps")->label) +
+                                       "\" is off in Freelancer Randomizer, so footsteps don't change in Freelancer "
+                                       "until you turn it on.";
+    const std::string s_OneBody =
+        "Freelancer Randomizer copied the settings you changed in Backup Investigations. In Freelancer, its own "
+        "settings are used from now on: change them in its Settings tab. Outside Freelancer, Backup Investigations "
+        "still works in the places you checked.";
+    const std::string s_BothBody =
+        "Freelancer Randomizer copied the settings you changed in Backup Investigations and Loud Footsteps. In "
+        "Freelancer, its own settings are used from now on: change them in its Settings tab. Outside Freelancer, "
+        "Backup Investigations and Loud Footsteps still work in the places you checked.";
+
+    // The notice a start posts, stored and loaded again, as after a restart.
+    const auto s_Text = [](std::vector<E> p_Copied, std::vector<E> p_Off) {
+        fr::StartResults s_Results;
+        s_Results.smallCopied = std::move(p_Copied);
+        s_Results.smallOff = std::move(p_Off);
+        const MigrationNoticeState s_Made = fr::StartNotice(s_Results);
+        return fr::MigrationNoticeText(fr::LoadedMigrationNotice(fr::MigrationNoticeKey(s_Made.notice), s_Made.seen,
+                                                                 fr::NoticeModsText(s_Made.mods),
+                                                                 fr::NoticeModsText(s_Made.switchedOff)));
+    };
+
+    const fr::MigrationNoticeCopy s_On = s_Text({E::Backup}, {});
+    CHECK(s_On.tone == fr::MigrationTone::Done);
+    CHECK(s_On.title == "Backup Investigations settings copied");
+    CHECK(s_On.body == s_OneBody);
+    CHECK(s_Text({E::Backup}, {E::Backup}).body == s_OneBody + s_BackupOff);
+
+    CHECK(s_Text({E::Backup, E::Footsteps}, {}).title == "Backup Investigations and Loud Footsteps settings copied");
+    CHECK(s_Text({E::Backup, E::Footsteps}, {E::Footsteps}).body == s_BothBody + s_FootstepsOff);
+    CHECK(s_Text({E::Backup, E::Footsteps}, {E::Backup, E::Footsteps}).body ==
+          s_BothBody + s_BackupOff + s_FootstepsOff);
+}
+
+TEST_CASE("migration: the could-not-read notice names the small mods") {
     const std::vector<fr::Edition> s_Backup {fr::Edition::Backup};
     const std::vector<fr::Edition> s_Both {fr::Edition::Backup, fr::Edition::Footsteps};
 
-    const fr::MigrationNoticeCopy s_One = fr::MigrationNoticeText(MigrationNotice::CopiedSmall, s_Backup);
-    CHECK(s_One.tone == fr::MigrationTone::Done);
-    CHECK(s_One.title == "Backup Investigations settings copied");
-    CHECK(s_One.body ==
-          "Freelancer Randomizer copied the settings you changed in Backup Investigations. In Freelancer, Freelancer "
-          "Randomizer's own settings are used from now on. Backup Investigations still works in the other places you "
-          "chose. Changes you make there later aren't copied.");
-
-    const fr::MigrationNoticeCopy s_Two = fr::MigrationNoticeText(MigrationNotice::CopiedSmall, s_Both);
-    CHECK(s_Two.title == "Backup Investigations and Loud Footsteps settings copied");
-    CHECK(s_Two.body ==
-          "Freelancer Randomizer copied the settings you changed in Backup Investigations and Loud Footsteps. In "
-          "Freelancer, Freelancer Randomizer's own settings are used from now on. Backup Investigations and Loud "
-          "Footsteps still work in the other places you chose. Changes you make there later aren't copied.");
-
-    const fr::MigrationNoticeCopy s_Unread = fr::MigrationNoticeText(MigrationNotice::CouldNotReadSmall, s_Backup);
+    const fr::MigrationNoticeCopy s_Unread =
+        fr::MigrationNoticeText({MigrationNotice::CouldNotReadSmall, false, s_Backup});
     CHECK(s_Unread.tone == fr::MigrationTone::Attention);
     CHECK(s_Unread.title == "Backup Investigations settings not copied");
     CHECK(s_Unread.body == "Freelancer Randomizer couldn't read the settings file of Backup Investigations. It will "
                            "try again at the next game start.");
 
-    const fr::MigrationNoticeCopy s_UnreadBoth = fr::MigrationNoticeText(MigrationNotice::CouldNotReadSmall, s_Both);
+    const fr::MigrationNoticeCopy s_UnreadBoth =
+        fr::MigrationNoticeText({MigrationNotice::CouldNotReadSmall, false, s_Both});
     CHECK(s_UnreadBoth.title == "Backup Investigations and Loud Footsteps settings not copied");
     CHECK(s_UnreadBoth.body == "Freelancer Randomizer couldn't read the settings files of Backup Investigations and "
                                "Loud Footsteps. It will try again at the next game start.");
 }
 
 TEST_CASE("migration: MigrationNoticeText for Essentials' notices") {
-    const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText(MigrationNotice::Copied, {});
-    const fr::MigrationNoticeCopy s_CouldNotRead = fr::MigrationNoticeText(MigrationNotice::CouldNotRead, {});
-    const fr::MigrationNoticeCopy s_None = fr::MigrationNoticeText(MigrationNotice::None, {});
+    const fr::MigrationNoticeCopy s_Copied = fr::MigrationNoticeText({MigrationNotice::Copied});
+    const fr::MigrationNoticeCopy s_CouldNotRead = fr::MigrationNoticeText({MigrationNotice::CouldNotRead});
+    const fr::MigrationNoticeCopy s_None = fr::MigrationNoticeText({MigrationNotice::None});
 
     CHECK(s_Copied.tone == fr::MigrationTone::Done);
     CHECK(s_CouldNotRead.tone == fr::MigrationTone::Attention);
@@ -910,8 +944,10 @@ TEST_CASE("migration: GameStartWatch tells a normal start from a mid-session loa
         // Decided at the LoadScene already.
         CHECK(s_Watch.Starting());
         CHECK(s_Watch.LoadSceneCameFirst());
+        CHECK_FALSE(s_Watch.BothSeen());
         s_Watch.OnEngineInitialized(true);
         CHECK(s_Watch.Starting());
+        CHECK(s_Watch.BothSeen());
     }
 
     SUBCASE("normal start: OnEngineInitialized before any LoadScene, no scene loaded") {
@@ -919,8 +955,10 @@ TEST_CASE("migration: GameStartWatch tells a normal start from a mid-session loa
         s_Watch.OnEngineInitialized(false);
         CHECK(s_Watch.Starting());
         CHECK_FALSE(s_Watch.LoadSceneCameFirst());
+        CHECK_FALSE(s_Watch.BothSeen());
         s_Watch.OnLoadScene();
         CHECK(s_Watch.Starting());
+        CHECK(s_Watch.BothSeen());
         CHECK_FALSE(s_Watch.LoadSceneCameFirst());
     }
 

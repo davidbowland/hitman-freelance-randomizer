@@ -205,8 +205,8 @@ private:
 
     // The settings copies from the other mods (core/Migration.h). [migration] holds the snapshot (one fr::SnapshotKey
     // line per Essentials setting, its value at the last copy), each small mod's copied flag (fr::FirstCopyKey) and the
-    // notice: notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods. Read and written only
-    // while the Randomizer is on this session.
+    // notice: notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and
+    // written only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
     static constexpr double kMigrationCardSeconds = 12.0;
 
@@ -227,8 +227,9 @@ private:
         fr::StartResults results;
         fr::MigrationNoticeState posted;
     };
-    // Game thread, at OnEngineInitialized, when every start-up mod has loaded: looks for the other mods and starts the
-    // job. A disabled Randomizer only notes that Essentials can run.
+    // Game thread, at the later of OnEngineInitialized and the session's first LoadScene (a mod that loads between the two
+    // is found): looks for the other mods and starts the job, once a session. A disabled Randomizer, which sees no
+    // LoadScene, comes here at OnEngineInitialized and only notes that Essentials can run.
     void CheckOtherMods();
     // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), then each small mod's. Each
     // is contained, so one that fails doesn't stop the next.
@@ -257,7 +258,7 @@ private:
     // On m_MigrationThread, after each step: the notice after the results so far (fr::NextMigrationNotice), into m_Notice
     // and [migration]. A notice this run already posted isn't posted again, so a "Got it" between two steps holds.
     void SettleNotice(StartRun& p_Run);
-    // m_NoticeWriteMutex held: p_State written to [migration] (notice_mods, notice, notice_seen).
+    // m_NoticeWriteMutex held: p_State written to [migration] (notice_mods, notice_off, notice, notice_seen).
     void WriteMigrationNotice(const fr::MigrationNoticeState& p_State);
     // Game thread: p_Work on m_MigrationThread, m_MigrationBusy while it runs.
     void StartMigrationWork(StartWork p_Work);

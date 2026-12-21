@@ -65,6 +65,10 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Essent
 // other editions.
 std::string_view FirstCopyKey(Edition p_Small);
 
+// The Randomizer's own switch for a small edition's feature, which the copy never writes: "backup_guard" or "footsteps".
+// Empty for the other editions.
+std::string_view RandomizerSwitchOf(Edition p_Small);
+
 // The one copy from a small edition, p_Small, given its settings file's text.
 struct FirstCopyPlan {
     bool modOn = true;                                      // its own [settings] enabled (absent or unparseable: on)
@@ -97,15 +101,19 @@ bool IsSmallNotice(MigrationNotice p_Notice);
 struct MigrationNoticeState {
     MigrationNotice notice = MigrationNotice::None;
     bool seen = false;
-    std::vector<Edition> mods; // the small mods a small notice is about, in enum order; empty for any other notice
+    // The small mods a small notice is about, in enum order; empty for any other notice.
+    std::vector<Edition> mods = {};
+    // CopiedSmall: those of mods whose Randomizer switch (RandomizerSwitchOf) was off when the notice was made.
+    std::vector<Edition> switchedOff = {};
 
     bool operator==(const MigrationNoticeState&) const = default;
 };
-// notice_mods: the mods' modNames, "BackupInvestigations, LoudFootsteps".
+// notice_mods and notice_off (switchedOff): the mods' modNames, "BackupInvestigations, LoudFootsteps".
 std::string NoticeModsText(std::span<const Edition> p_Mods);
-// The notice from [migration]'s notice, notice_seen and notice_mods. Names that aren't a small edition's are skipped; a
+// The notice from [migration]'s notice, notice_seen, notice_mods and notice_off. Names that aren't a small edition's are skipped; a
 // small notice left with no mod is None.
-MigrationNoticeState LoadedMigrationNotice(std::string_view p_Notice, bool p_Seen, std::string_view p_Mods);
+MigrationNoticeState LoadedMigrationNotice(std::string_view p_Notice, bool p_Seen, std::string_view p_Mods,
+                                           std::string_view p_Off);
 
 // What a start-up check of Freelancer Essentials found.
 enum class CopyOutcome : uint8_t {
@@ -118,6 +126,7 @@ enum class CopyOutcome : uint8_t {
 struct StartResults {
     std::optional<CopyOutcome> essentials; // empty: not checked, or no answer (its notice stays)
     std::vector<Edition> smallCopied;      // at least one value was copied
+    std::vector<Edition> smallOff;         // those copied whose Randomizer switch is off
     std::vector<Edition> smallUnread;      // its settings file couldn't be read
     bool smallDone = false;                // every loaded small mod was checked
 };
@@ -140,8 +149,9 @@ struct MigrationNoticeCopy {
     std::string title;
     std::string body;
 };
-// p_Mods: the mods a small notice names (ignored by the others). None: empty title and body.
-MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice, std::span<const Edition> p_Mods);
+// CopiedSmall adds a sentence for each switched-off mod, naming the switch by its label in the Settings tab. None: empty
+// title and body.
+MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State);
 
 // Whether the game is starting, so the settings copy may run (assumption A5). At a normal start the game's first
 // LoadScene (the main menu) can come before OnEngineInitialized; a mod loaded from the SDK's mod list mid-session
@@ -154,6 +164,8 @@ public:
     // At OnEngineInitialized. p_SceneLoaded: the scene context has a scene.
     void OnEngineInitialized(bool p_SceneLoaded);
 
+    // Both came: every start-up mod has loaded, so the other mods can be looked for.
+    bool BothSeen() const { return m_EngineInitialized && m_LoadSceneSeen; }
     // The game is starting: decided by the first of the two calls, then fixed for the session. False before either.
     bool Starting() const { return m_Starting; }
     // A LoadScene came before OnEngineInitialized (for the log).
@@ -161,6 +173,7 @@ public:
 
 private:
     bool m_EngineInitialized = false;
+    bool m_LoadSceneSeen = false;
     bool m_LoadSceneFirst = false;
     bool m_Starting = false;
 };

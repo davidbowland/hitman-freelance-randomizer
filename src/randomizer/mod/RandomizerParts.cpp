@@ -424,7 +424,7 @@ struct MigrationText {
 
 // fr::MigrationNoticeText's words, with the tone's icon and color.
 MigrationText MigrationNoticeLook(const fr::MigrationNoticeState& p_State) {
-    fr::MigrationNoticeCopy s_Copy = fr::MigrationNoticeText(p_State.notice, p_State.mods);
+    fr::MigrationNoticeCopy s_Copy = fr::MigrationNoticeText(p_State);
     const bool s_Done = s_Copy.tone == fr::MigrationTone::Done;
     return {s_Done ? ICON_MD_CHECK_CIRCLE : ICON_MD_ERROR_OUTLINE, s_Done ? &kGoodColor : &kNotableColor,
             std::move(s_Copy.title), std::move(s_Copy.body)};
@@ -592,7 +592,10 @@ void RandomizerParts::OnEngineInitialized() {
                 ? "a scene load came first (the game is starting)"
                 : (m_GameStart.Starting() ? "no scene loaded yet (the game is starting)"
                                           : "a scene is loaded (the mod was loaded after the game started)"));
-        CheckOtherMods();
+
+        // On this session: at the first LoadScene when it comes later (OnLoadScene).
+        if (!m_SessionOn.load() || m_GameStart.BothSeen())
+            CheckOtherMods();
     });
 }
 
@@ -628,9 +631,12 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
             m_Footsteps.Restore("LoadScene");
             m_Variants.ClearOverlay();
 
-            // Before OnEngineInitialized, a scene load means the game is starting; the settings copies wait for
-            // OnEngineInitialized (CheckOtherMods).
+            // Before OnEngineInitialized, a scene load means the game is starting, and OnEngineInitialized looks for the
+            // other mods. After it, the first scene load does.
             m_GameStart.OnLoadScene();
+
+            if (!m_MigrationStarted && m_GameStart.BothSeen())
+                Contained("migration", "the first LoadScene check", [&] { CheckOtherMods(); });
 
             return;
         case LoadStep::Reset: LoadSceneReset(p_Parameters); return;
@@ -1454,7 +1460,8 @@ void RandomizerParts::LoadMigrationNotice() {
     const fr::MigrationNoticeState s_State =
         fr::LoadedMigrationNotice(m_Mod.GetSetting(kMigration, "notice", "").ToStringView(),
                                   m_Mod.GetSettingBool(kMigration, "notice_seen", false),
-                                  m_Mod.GetSetting(kMigration, "notice_mods", "").ToStringView());
+                                  m_Mod.GetSetting(kMigration, "notice_mods", "").ToStringView(),
+                                  m_Mod.GetSetting(kMigration, "notice_off", "").ToStringView());
 
     if (s_State.notice != fr::MigrationNotice::None)
         Log("migration: notice \"{}\"{}", fr::MigrationNoticeKey(s_State.notice),
@@ -1471,16 +1478,21 @@ fr::MigrationNoticeState RandomizerParts::ReadMigrationNotice() {
 
 void RandomizerParts::WriteMigrationNotice(const fr::MigrationNoticeState& p_State) {
     const std::string s_Mods = fr::NoticeModsText(p_State.mods);
-
-    if (!s_Mods.empty())
-        m_Mod.SetSetting(kMigration, "notice_mods", s_Mods);
-    else if (m_Mod.HasSetting(kMigration, "notice_mods"))
-        m_Mod.RemoveSetting(kMigration, "notice_mods");
+    const std::string s_Off = fr::NoticeModsText(p_State.switchedOff);
+    const auto s_WriteMods = [this](std::string_view p_Key, const std::string& p_Text) {
+        if (!p_Text.empty())
+            m_Mod.SetSetting(kMigration, p_Key, p_Text);
+        else if (m_Mod.HasSetting(kMigration, p_Key))
+            m_Mod.RemoveSetting(kMigration, p_Key);
+    };
+    s_WriteMods("notice_mods", s_Mods);
+    s_WriteMods("notice_off", s_Off);
 
     m_Mod.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(p_State.notice)));
     m_Mod.SetSettingBool(kMigration, "notice_seen", p_State.seen);
-    Log("migration: [{}] notice = {}, notice_seen = {}{}", kMigration, fr::MigrationNoticeKey(p_State.notice),
-        p_State.seen, s_Mods.empty() ? std::string() : ", notice_mods = " + s_Mods);
+    Log("migration: [{}] notice = {}, notice_seen = {}{}{}", kMigration, fr::MigrationNoticeKey(p_State.notice),
+        p_State.seen, s_Mods.empty() ? std::string() : ", notice_mods = " + s_Mods,
+        s_Off.empty() ? std::string() : ", notice_off = " + s_Off);
 }
 
 void RandomizerParts::SettleNotice(StartRun& p_Run) {
@@ -1614,6 +1626,16 @@ void RandomizerParts::RunStartWork(const StartWork& p_Work, const std::stop_toke
 
     s_Run.results.smallDone = s_Done;
     SettleNotice(s_Run);
+
+    // One notice a start: a small mod's result that a more important one hid is said here only.
+    const auto s_LogHidden = [&](const std::vector<fr::Edition>& p_Mods, fr::MigrationNotice p_Notice) {
+        if (!p_Mods.empty() && s_Run.posted.notice != p_Notice)
+            Log("migration: no notice says \"{}\" for {}: \"{}\" is shown instead (one notice a start)",
+                fr::MigrationNoticeKey(p_Notice), fr::NoticeModsText(p_Mods),
+                fr::MigrationNoticeKey(s_Run.posted.notice));
+    };
+    s_LogHidden(s_Run.results.smallUnread, fr::MigrationNotice::CouldNotReadSmall);
+    s_LogHidden(s_Run.results.smallCopied, fr::MigrationNotice::CopiedSmall);
 }
 
 void RandomizerParts::CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_token& p_Stop) {
@@ -1801,8 +1823,16 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
         if (!WriteCopied(s_Plan.write, s_Name, p_Stop))
             return;
 
-        // 4. Notice.
+        // 4. Notice. The Randomizer's own switch is never copied, so the notice says when it is off.
         p_Run.results.smallCopied.push_back(p_Peer.edition);
+        const std::string_view s_Switch = fr::RandomizerSwitchOf(p_Peer.edition);
+        const fr::SettingInfo* s_Info = fr::FindSetting(s_Switch);
+
+        if (s_Info && !m_Mod.GetSettingBool(kSettings, s_Switch, s_Info->def == "true")) {
+            p_Run.results.smallOff.push_back(p_Peer.edition);
+            Log("migration: {}: {} is off in Freelancer Randomizer and stays off", s_Name, s_Switch);
+        }
+
         SettleNotice(p_Run);
     }
 

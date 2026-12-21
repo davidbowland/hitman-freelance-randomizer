@@ -349,7 +349,9 @@ FootstepCheck FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found
             continue;
 
         ++s_Entities;
-        s_Check.entities += s_Written.contains(*s_Param.param) ? 1 : 0;
+        // Counted for the Status tab only when this mission wrote the gait: a restore that failed leaves patches of others.
+        const bool s_Counted = s_Written.contains(*s_Param.param);
+        s_Check.entities += s_Counted ? 1 : 0;
         const fr::PatchKey s_Key = RepoKey(*s_Param.repoId);
         const fr::Patch* s_Patch = m_Values.Find(s_Key);
 
@@ -364,11 +366,11 @@ FootstepCheck FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found
         s_ToggleOn += s_On ? 1 : 0;
 
         if (s_RangeHeld && s_On) {
-            ++s_Check.held;
+            s_Check.held += s_Counted ? 1 : 0;
             continue;
         }
 
-        if (!s_RangeHeld && s_Param.value && fr::EntityMatchesRepo(*s_Param.value, s_Patch->original))
+        if (s_Counted && !s_RangeHeld && s_Param.value && fr::EntityMatchesRepo(*s_Param.value, s_Patch->original))
             ++s_Check.original;
 
         s_Wrong +=
