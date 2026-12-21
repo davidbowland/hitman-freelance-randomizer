@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -33,12 +34,25 @@ std::optional<HeroItemEvent> ParseHeroItemEvent(std::string_view name);
 // and ItemThrown together.
 inline constexpr double kHeroItemSameRemovalSeconds = 1.0;
 
+// Where 47's own copies of one id came from (for the log): what the game's hand-out gave him, what the mod created
+// for him (the random loadout), what he picked up, and how many of his own left him since.
+struct OwnSources {
+    size_t handedOut = 0;
+    size_t created = 0;
+    size_t pickedUp = 0;
+    size_t removed = 0;
+};
+
+// "handed out 1", "picked up 1, 1 removed", "handed out 1, the mod's CreateItem 1"; "none" when all are 0.
+std::string DescribeOwnSources(const OwnSources& sources);
+
 // 47's items by the game's own events, per repository id: why the world
 // inventory scan is not enough (ZWorldInventory::m_aItems reads 0 entries in
-// every mission, so the scan sees no item). An item the mod knows reaches him (packed, the random loadout's
-// CreateItem, the grant's: Expect) counts at once, and its ItemPickedUp, when
-// one comes, is not counted again (a CreateItem'd item may send none: the
-// Collector's Lockpick never did). Any other ItemPickedUp counts one more; a
+// every mission, so the scan sees no item). An item known to reach him (handed out by "Inventory items": HandedOut;
+// the random loadout's CreateItem, the grant's: Expect) counts at once, and its ItemPickedUp, when
+// one comes, is not counted again (a hand-out or CreateItem'd item often sends none: the
+// Collector's Lockpick never did). Nothing is counted from the stored record of what he packed: only what the game
+// hands out. Any other ItemPickedUp counts one more; a
 // removal (ItemRemovedFromInventory, ItemDropped or ItemThrown, one per
 // removal) one less, given items first (then a later pickup of the id is a
 // given one coming back), never below 0. Unknown counts err toward "his
@@ -47,8 +61,10 @@ class HeroItemLedger {
 public:
     void Clear() { m_Items.clear(); }
 
-    // An item the mod knows is about to reach 47; `given`: one the grant gives.
+    // An item the mod is about to create in 47's inventory; `given`: one the grant gives.
     void Expect(const Guid& id, bool given = false);
+    // "Inventory items" handed out one saved copy of id: his own.
+    void HandedOut(const Guid& id);
     // An Expect whose CreateItem faulted.
     void Retract(const Guid& id, bool given = false);
     // An item event at `at` seconds (the event's Timestamp).
@@ -58,6 +74,8 @@ public:
     size_t Given(const Guid& id) const;
     // Given items whose ItemPickedUp has not come (yet).
     size_t GivenPending(const Guid& id) const;
+    // Where his own copies of id came from.
+    OwnSources Sources(const Guid& id) const;
 
     // 47's items with an id isLockpick accepts (his lockpicks, or another
     // kind's items for the item grants): own = not given; given = given ones.
@@ -73,6 +91,7 @@ private:
         size_t given = 0;
         size_t givenPending = 0;
         size_t givenOut = 0; // given items that left him (a pickup of the id brings one back)
+        OwnSources sources;
         std::optional<HeroItemEvent> lastRemoval;
         double lastRemovalAt = 0;
     };

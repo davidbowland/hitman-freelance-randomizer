@@ -3,11 +3,14 @@
 // Free items (grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive; core/ItemGrants.h) and the
 // lockpick grant's giving (lockpick_grant, lockpick_nails; core/LockpickGrant.h), in both editions.
 //
-// Once a Freelancer mission plays, the packed items are in ("Inventory items" OnDone) and the edition's random
-// loadout has created its items (fr::DecideGrantStart; Freelancer Essentials has none), 47's items are counted by
-// the item ledger (fr::HeroItemLedger: the packed items, the mod's CreateItems and the game's item events). Each asked
-// item he carries none of (by kind), and the lockpick give when he carries no lockpick-like item, is created in his
-// inventory with CreateItem (HeroInventory.h; no gear slot). The item grants' ids are kept out of "Inventory items":
+// Once a Freelancer mission plays, "Inventory items" has handed 47 his saved items (ItemOwnership::Handout; at most
+// kGrantListWaitSeconds) and the edition's random loadout has created its items (fr::DecideGrantStart; Freelancer
+// Essentials has none), 47's items are counted by the item ledger (fr::HeroItemLedger: the handed-out items, the mod's
+// CreateItems and the game's item events; never the stored record of what he packed). Of a hand-out that never finishes,
+// only what it gave so far counts: a spare free item or nail costs little (neither is saved), no lockpick and no nails
+// costs more. Each asked item he carries none of (by kind), and the lockpick give when he carries no lockpick-like item,
+// is created in his inventory with CreateItem (HeroInventory.h; no gear slot). The item grants' ids are kept out of
+// "Inventory items":
 // the SignalInputPin hook blocks their pushes and removes, from just before the first CreateItem to the scene's end,
 // but for this mod's own signals (OwnListSignal). The nails are not: vanilla nails never come back to the safehouse.
 // Each mission CpdSet is checked for the given ids (log only). The item grants' items need no exit removal: none of
@@ -69,19 +72,14 @@ public:
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), after ItemOwnership::OnSceneLoad
     // and before its BuildPickupJudge: the censuses, and the given ids kept out of the pickup judge.
     void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
-    // Game thread, from the SetLoadingStage detour: "Inventory items" found; the grants armed at eLoading_ScenePlaying.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    // Game thread, from the SetLoadingStage detour, after ItemOwnership's: the grants armed at eLoading_ScenePlaying.
+    void OnLoadingStage(ESceneLoadingStage p_Stage) noexcept;
     // Game thread, at a scene clear (and when Freelancer Essentials pauses): the summaries, then everything forgotten.
     void OnSceneClear() noexcept;
     // From the OnEventSent detour: a mission CpdSet's save checks.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
     // Frame update (game thread): the grants' timing, giving and confirmation.
     void Tick(double p_GameSeconds) noexcept;
-
-    // SignalOutputPin detour (hot: one relaxed load until "Inventory items" is found): its OnDone or NoValue (the
-    // packed items are in).
-    bool OutputPinsOn() const { return m_ListWatch.load(std::memory_order_relaxed) != nullptr; }
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given). True: block this signal (a push or remove
     // of a guarded id on "Inventory items").
@@ -119,9 +117,8 @@ private:
     };
 
     void SceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When);
-    void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
+    void LoadingStage(ESceneLoadingStage p_Stage);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
-    void FindList(ZEntitySceneContext* p_Context, const char* p_Stage);
     void Forget();
     bool AnyItem() const;
     bool AnyGrant() const;
@@ -172,8 +169,6 @@ private:
     std::map<fr::Guid, std::string> m_LockpickNames;
     std::map<fr::Guid, fr::GrantItem> m_GrantKinds; // pro.repo items of the asked kinds (the item census)
     std::map<fr::Guid, std::string> m_GrantKindNames;
-    bool m_ListFound = false;
-    bool m_ListDone = false; // "Inventory items" OnDone or NoValue: the packed items are in
     ZEntityType** m_Hero = nullptr;
     void* m_HeroInventory = nullptr;
     LockpickJob m_Pick;
@@ -182,9 +177,8 @@ private:
     uint32_t m_LedgerLines = 0;      // the item ledger's lines this scene
 
     // Read by the hooks without m_Mutex.
-    std::atomic<bool> m_Armed {false};                // a grant waits or runs: Tick works
-    std::atomic<bool> m_GuardOn {false};              // given items exist: the "Inventory items" pins are watched
-    std::atomic<ZEntityType**> m_List {nullptr};      // "Inventory items" this scene
-    std::atomic<ZEntityType**> m_ListWatch {nullptr}; // the same, until its OnDone
-    std::atomic<const void*> m_RepoIdType {nullptr};  // ZRepositoryID's STypeID
+    std::atomic<bool> m_Armed {false};               // a grant waits or runs: Tick works
+    std::atomic<bool> m_GuardOn {false};             // given items exist: the "Inventory items" pins are watched
+    std::atomic<ZEntityType**> m_List {nullptr};     // "Inventory items" this scene
+    std::atomic<const void*> m_RepoIdType {nullptr}; // ZRepositoryID's STypeID
 };

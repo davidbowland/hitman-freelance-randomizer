@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fr {
 
@@ -18,6 +19,15 @@ struct OwnershipApply {
     bool dirty = false;              // the live state changed: save the state file
     std::optional<int32_t> slotsWas; // a gear slot event: the slot's value before it
     CpdMerge merge;                  // a CpdSet: what it merged (for the log)
+};
+
+// What a finished hand-out did to the stored InventoryItems (OwnershipState::HealInventoryItems).
+struct InventoryHeal {
+    bool live = false;         // the live InventoryItems was rewritten
+    bool departure = false;    // the departure snapshot's InventoryItems was rewritten
+    std::vector<Guid> dropped; // stored but not handed out (each copy)
+    std::vector<Guid> added;   // handed out but not stored (each copy)
+    bool Changed() const { return live || departure; }
 };
 
 struct OwnershipState {
@@ -34,6 +44,14 @@ struct OwnershipState {
     OwnershipApply ApplyCpdSet(std::string_view p_Json, bool p_Safehouse, int64_t p_Now);
     // A GearSlotsTotal (p_Total) or GearSlotsUsed event: only the safehouse's count, and only a changed value.
     OwnershipApply ApplyGearSlots(bool p_Total, std::string_view p_Json, bool p_Safehouse, int64_t p_Now);
+
+    // "Inventory items" finished handing out handedOut (the saved copies: the game's own InventoryItems; never the
+    // mod's own creations): the stored record is made to match it, so a stale entry lasts one hand-out at most. Lists
+    // are compared as multisets (order alone is no change). The safehouse: the live list (a safehouse change: the
+    // next mission load freezes it). A mission: the departure snapshot's list (it is what the mission handed out, and
+    // a restart plans from it), and the live list only while it still equals the departure's (a mission CpdSet since
+    // the freeze is the game's own newer value). p_Now stamps a rewritten live state.
+    InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, bool mission, int64_t p_Now);
 
     // The state file's own lines: the header, the live and departure (when there is one) sections, the meta line.
     // Other sections' lines follow them in the file.

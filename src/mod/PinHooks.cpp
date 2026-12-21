@@ -44,9 +44,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Ownership.BriefcasePinsOn())
         m_Ownership.OnOutputPin(entity, pinId, data);
 
-    // The free items: "Inventory items" OnDone (the packed items are in).
-    if (m_FreeItems.OutputPinsOn())
-        m_FreeItems.OnOutputPin(entity, pinId);
+    // The hand-out: "Inventory items" hands 47 his saved items (the item ledger, the free items' wait, the stored
+    // InventoryItems' heal).
+    if (m_Ownership.HandoutPinsOn())
+        m_Ownership.OnHandoutPin(entity, pinId, data);
 
     if (m_Edition)
         m_Edition->OnOutputPin(entity, pinId, data, PinStep::OutAfterFishing);

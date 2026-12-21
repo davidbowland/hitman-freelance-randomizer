@@ -1,8 +1,40 @@
 #include "OwnershipState.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace fr {
+
+namespace {
+
+constexpr std::string_view kInventoryKey = "InventoryItems";
+
+std::vector<Guid> ListOf(const LoadoutState& state) {
+    const std::vector<Guid>* list = state.List(kInventoryKey);
+    return list ? *list : std::vector<Guid> {};
+}
+
+// Each copy in a not matched by one in b.
+std::vector<Guid> Minus(std::vector<Guid> a, std::vector<Guid> b) {
+    std::vector<Guid> out;
+
+    for (const Guid& id : a) {
+        const auto it = std::find(b.begin(), b.end(), id);
+
+        if (it != b.end())
+            b.erase(it);
+        else
+            out.push_back(id);
+    }
+
+    return out;
+}
+
+bool SameCopies(const std::vector<Guid>& a, const std::vector<Guid>& b) {
+    return a.size() == b.size() && Minus(a, b).empty();
+}
+
+} // namespace
 
 bool OwnershipState::FreezeForMission() {
     if (!safehouseCpdSinceFreeze && departure)
@@ -47,6 +79,46 @@ OwnershipApply OwnershipState::ApplyGearSlots(bool p_Total, std::string_view p_J
     safehouseCpdSinceFreeze = true;
     s_Out.dirty = true;
     return s_Out;
+}
+
+InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handedOut, bool mission, int64_t p_Now) {
+    InventoryHeal out;
+
+    if (!mission) {
+        const std::vector<Guid> stored = ListOf(live);
+
+        if (SameCopies(stored, handedOut))
+            return out;
+
+        out.dropped = Minus(stored, handedOut);
+        out.added = Minus(handedOut, stored);
+        live.lists[std::string(kInventoryKey)] = handedOut;
+        live.updatedUnix = p_Now;
+        safehouseCpdSinceFreeze = true;
+        out.live = true;
+        return out;
+    }
+
+    if (!departure)
+        return out;
+
+    const std::vector<Guid> frozen = ListOf(*departure);
+
+    if (SameCopies(frozen, handedOut))
+        return out;
+
+    out.dropped = Minus(frozen, handedOut);
+    out.added = Minus(handedOut, frozen);
+    departure->lists[std::string(kInventoryKey)] = handedOut;
+    out.departure = true;
+
+    if (SameCopies(ListOf(live), frozen)) {
+        live.lists[std::string(kInventoryKey)] = handedOut;
+        live.updatedUnix = p_Now;
+        out.live = true;
+    }
+
+    return out;
 }
 
 std::string OwnershipState::FileText() const {

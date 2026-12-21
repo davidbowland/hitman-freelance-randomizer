@@ -9,9 +9,14 @@
 // load freezes it as the departure snapshot (a restart keeps the snapshot). The file's other lines (the random
 // loadout's wall loans) come from SetStateSections.
 //
-// The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the packed items, the
-// items the mod gives him (LedgerExpect) and the game's ItemPickedUp, ItemRemovedFromInventory, ItemDropped and
-// ItemThrown.
+// The hand-out (fr::HandoutList): in every Freelancer scene, evergreen_setup's "Inventory items" hands 47 the game's
+// own saved InventoryItems (OnRepositoryId each, then OnDone). Once it finishes, the stored InventoryItems is made to
+// match what it handed out (fr::OwnershipState::HealInventoryItems): the state file can go stale (the save changed
+// while this mod was off, or with the other edition's file), and the random loadout plans from it before the hand-out.
+//
+// The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the saved items the
+// hand-out gives him (never the stored record), the items the mod gives him (LedgerExpect) and the game's
+// ItemPickedUp, ItemRemovedFromInventory, ItemDropped and ItemThrown.
 //
 // The pickup judge (fr::PickupNoticeJudge): built at a mission's load from pro.repo and the CPD's owned lists, less the
 // items the mod hands 47 itself (SetExcluded, Exclude). Each ItemPickedUp of a mission, and each item the supplier
@@ -28,6 +33,7 @@
 // lock and then calls the ledger methods here.
 
 #include "../core/NpcItemLabels.h"
+#include "HandoutList.h"
 #include "HeroItemLedger.h"
 #include "LoadoutState.h"
 #include "OwnershipState.h"
@@ -90,6 +96,8 @@ public:
     size_t LedgerGiven(const fr::Guid& p_Id) const;
     // Given items whose ItemPickedUp has not come (yet).
     size_t LedgerGivenPending(const fr::Guid& p_Id) const;
+    // Where 47's own copies of p_Id came from (the grants' log).
+    fr::OwnSources LedgerSources(const fr::Guid& p_Id) const;
     // Every id 47 carries now (fr::HeroItemLedger::Carried).
     std::vector<fr::Guid> LedgerCarried() const;
     // 47's items with an id p_IsKind accepts (run under m_Mutex: it must take no lock).
@@ -142,17 +150,17 @@ public:
     // --- the scene ---
 
     // Game thread, a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), before the random loadout's: the
-    // scene's state is cleared; in a mission the departure snapshot is frozen (or kept) and the packed items reach the
-    // ledger.
+    // scene's state is cleared; in a mission the departure snapshot is frozen (or kept).
     void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
     // Game thread, after the random loadout's scene load: this mission's pickup judge (when either feature is on;
     // else built at the first need once one is switched on).
     void BuildPickupJudge(const char* p_When) noexcept;
-    // Game thread, from the SetLoadingStage detour: finds "Purchased item actions" in a mission.
+    // Game thread, from the SetLoadingStage detour: finds "Inventory items" in a Freelancer scene and "Purchased item
+    // actions" in a mission.
     void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
     // Game thread, at a scene clear.
     void OnSceneClear() noexcept;
-    // Frame update (game thread): the supplier's briefcase items placed since the last, judged.
+    // Frame update (game thread): a healed state saved; the supplier's briefcase items placed since the last, judged.
     void Tick() noexcept;
 
     // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
@@ -165,6 +173,23 @@ public:
     // "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large
     // item, about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out).
     void OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+
+    // --- the hand-out ---
+
+    // SignalOutputPin detour (hot: one relaxed load while "Inventory items" is watched): its OnRepositoryId, OnDone
+    // and NoValue until the hand-out ends.
+    bool HandoutPinsOn() const { return m_HandoutWatch.load(std::memory_order_relaxed) != nullptr; }
+    void OnHandoutPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    // This scene's hand-out: the list found, finished, copies handed out (all) and the saved ones among them.
+    struct HandoutProgress {
+        bool found = false;
+        bool done = false;
+        size_t handedOut = 0;
+        size_t saved = 0;
+    };
+    HandoutProgress Handout() const;
+    // "Inventory items" this scene (null until found).
+    ZEntityType** HandoutListEntity() const;
 
 private:
     std::filesystem::path StatePath() const;
@@ -181,6 +206,8 @@ private:
     void NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& p_Json);
     void PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity); // m_Mutex held
     void PickupBriefcaseTick();
+    void HandoutFindList(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
+    void HandoutEnded(const char* p_Pin);                     // m_Mutex held
     void ResolveGameNames(std::span<const fr::Guid> p_Items); // m_Mutex held
 
     ProRepository& m_Repo;
@@ -218,6 +245,16 @@ private:
 
     // 47's items by the game's item events (the world inventory scan sees none; see HeroItemLedger.h).
     fr::HeroItemLedger m_Ledger;
+
+    // The hand-out.
+    fr::HandoutList m_Handout;
+    ZEntityType** m_HandoutEntity = nullptr;             // "Inventory items" this scene
+    std::atomic<ZEntityType**> m_HandoutWatch {nullptr}; // the same, until its hand-out ends (read by the pin hook)
+    std::atomic<const void*> m_RepoIdType {nullptr};     // ZRepositoryID's STypeID
+    size_t m_HandoutUnreadable = 0;                      // OnRepositoryId payloads not read
+    bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
+    bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene
+    const char* m_SavePending = nullptr;                 // a heal to save at the next Tick (why)
 
     // pickup_notice.
     std::atomic<bool> m_PickupOn {false}; // also read by the pin hook without m_Mutex

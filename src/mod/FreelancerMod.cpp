@@ -947,7 +947,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterOwnership);
 
     // After the Randomizer's loadout armed its delivery (it waits for its CreateItems).
-    m_FreeItems.OnLoadingStage(stage, th);
+    m_FreeItems.OnLoadingStage(stage);
     m_Coin.OnLoadingStage(stage, th);
     m_Fishing.OnLoadingStage(stage, th);
 

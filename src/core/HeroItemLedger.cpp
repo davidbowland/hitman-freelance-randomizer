@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace fr {
 
@@ -27,7 +28,15 @@ void HeroItemLedger::Expect(const Guid& id, bool given) {
     else {
         ++e.own;
         ++e.ownPending;
+        ++e.sources.created;
     }
+}
+
+void HeroItemLedger::HandedOut(const Guid& id) {
+    Entry& e = m_Items[id];
+    ++e.own;
+    ++e.ownPending;
+    ++e.sources.handedOut;
 }
 
 void HeroItemLedger::Retract(const Guid& id, bool given) {
@@ -43,6 +52,9 @@ void HeroItemLedger::Retract(const Guid& id, bool given) {
     if (pending > 0 && count > 0) {
         --pending;
         --count;
+
+        if (!given && e.sources.created > 0)
+            --e.sources.created;
     }
 }
 
@@ -58,8 +70,10 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
             --e.givenOut; // a given item he dropped, picked up again
             ++e.given;
         }
-        else
+        else {
             ++e.own;
+            ++e.sources.pickedUp;
+        }
         return;
     }
 
@@ -80,6 +94,7 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
     else if (e.own > 0) {
         --e.own;
         e.ownPending = std::min(e.ownPending, e.own);
+        ++e.sources.removed;
     }
 }
 
@@ -96,6 +111,28 @@ size_t HeroItemLedger::Given(const Guid& id) const {
 size_t HeroItemLedger::GivenPending(const Guid& id) const {
     const auto it = m_Items.find(id);
     return it == m_Items.end() ? 0 : it->second.givenPending;
+}
+
+OwnSources HeroItemLedger::Sources(const Guid& id) const {
+    const auto it = m_Items.find(id);
+    return it == m_Items.end() ? OwnSources {} : it->second.sources;
+}
+
+std::string DescribeOwnSources(const OwnSources& sources) {
+    std::string out;
+    const auto add = [&](size_t count, std::string_view what, bool countFirst) {
+        if (count == 0)
+            return;
+        if (!out.empty())
+            out += ", ";
+        out += countFirst ? std::to_string(count) + " " + std::string(what)
+                          : std::string(what) + " " + std::to_string(count);
+    };
+    add(sources.handedOut, "handed out", false);
+    add(sources.created, "the mod's CreateItem", false);
+    add(sources.pickedUp, "picked up", false);
+    add(sources.removed, "removed", true);
+    return out.empty() ? std::string("none") : out;
 }
 
 LockpickCarry HeroItemLedger::Carry(const std::function<bool(const Guid&)>& isLockpick) const {

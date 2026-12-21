@@ -39,7 +39,7 @@ TEST_CASE("item event names") {
 
 TEST_CASE("ledger: the random loadout's Collector's Lockpick blocks the grant") {
     fr::HeroItemLedger ledger;
-    ledger.Expect(kFish); // packed
+    ledger.HandedOut(kFish);
     ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
     // The random loadout's CreateItem of the Collector's Lockpick: no ItemPickedUp ever came.
     ledger.Expect(kCollectors);
@@ -111,7 +111,7 @@ TEST_CASE("ledger: two removals of one id seconds apart are two; never below zer
 
 TEST_CASE("ledger: a packed lockpick's own ItemPickedUp is not a second lockpick; a retracted expect is gone") {
     fr::HeroItemLedger ledger;
-    ledger.Expect(kMk3);
+    ledger.HandedOut(kMk3);
     ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 0.5);
     CHECK(ledger.Own(kMk3) == 1);
 
@@ -144,4 +144,43 @@ TEST_CASE("ledger: Carried lists what 47 carries now") {
     fr::HeroItemLedger given;
     given.Expect(kNail, true);
     CHECK(given.Carried() == std::vector<fr::Guid> {kNail});
+}
+
+TEST_CASE("ledger: a handed-out lockpick is his own with no ItemPickedUp; each copy counts") {
+    fr::HeroItemLedger ledger;
+    ledger.HandedOut(kMk3);
+    CHECK(ledger.Carry(IsPick).own == 1);
+    CHECK(ledger.Carry(IsPick).given == 0);
+
+    ledger.HandedOut(kMk3);
+    CHECK(ledger.Own(kMk3) == 2);
+
+    // The late pickups of both are the same two items; a third is another one.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 3.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 4.0);
+    CHECK(ledger.Own(kMk3) == 2);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 5.0);
+    CHECK(ledger.Own(kMk3) == 3);
+}
+
+TEST_CASE("ledger: the log says where his own copies came from") {
+    fr::HeroItemLedger ledger;
+    CHECK(fr::DescribeOwnSources(ledger.Sources(kMk3)) == "none");
+
+    ledger.HandedOut(kMk3);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 1.0); // the handed-out one arriving
+    CHECK(fr::DescribeOwnSources(ledger.Sources(kMk3)) == "handed out 1");
+
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 2.0);
+    ledger.Event(fr::HeroItemEvent::Dropped, kMk3, 9.0);
+    CHECK(fr::DescribeOwnSources(ledger.Sources(kMk3)) == "handed out 1, picked up 1, 1 removed");
+
+    ledger.Expect(kCollectors);
+    ledger.Expect(kCollectors);
+    ledger.Retract(kCollectors);
+    CHECK(fr::DescribeOwnSources(ledger.Sources(kCollectors)) == "the mod's CreateItem 1");
+
+    // Given items are not his own.
+    ledger.Expect(kNail, true);
+    CHECK(fr::DescribeOwnSources(ledger.Sources(kNail)) == "none");
 }

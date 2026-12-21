@@ -135,8 +135,8 @@ TEST_CASE("item grants: the ledger's count of a kind (packed, picked up, given)"
     fr::HeroItemLedger ledger;
 
     // He packed the safehouse coin: a coin of his own, so no Classic Coin.
-    ledger.Expect(kSafehouseCoin);
-    ledger.Expect(kFish);
+    ledger.HandedOut(kSafehouseCoin);
+    ledger.HandedOut(kFish);
     CHECK(ledger.Carry(isCoin).own == 1);
     CHECK(fr::DecideGrant(true, ledger.Carry(isCoin).own) == fr::GrantVerdict::Carried);
 
