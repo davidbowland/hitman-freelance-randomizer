@@ -168,7 +168,7 @@ TEST_CASE("item grants: another kind's given items are not lockpicks") {
     CHECK(ledger.Carry(isPick).own == 0);
 }
 
-TEST_CASE("settings table: the free items are switches in both editions, read from the shared config") {
+TEST_CASE("settings table: the free items are switches in the Randomizer and Essentials, read from the shared config") {
     const fr::Config config;
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {

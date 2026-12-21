@@ -1400,7 +1400,8 @@ TEST_CASE("settings table: the Randomizer and Essentials draw the lockpick grant
 
     const fr::SettingInfo& grant = *fr::FindSetting("lockpick_grant");
 
-    // Checked is nails, unchecked off: the ini text both editions always wrote, so the settings copy reads it as is.
+    // Checked is nails, unchecked off: the ini text the Randomizer and Essentials always wrote, so the settings copy
+    // reads it as is.
     CHECK(fr::SettingCheckedValue(grant, true) == "nails");
     CHECK(fr::SettingCheckedValue(grant, false) == "off");
     CHECK(fr::SettingChecked(grant, "nails"));

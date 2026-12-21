@@ -851,7 +851,7 @@ TEST_CASE("bug report: enabled mods are mods.ini's sections without the SDK and 
     CHECK(fr::EnabledMods("", "FreelancerRandomizer").empty());
 }
 
-TEST_CASE("bug report: enabled mods skip the given own mod and keep the other edition") {
+TEST_CASE("bug report: enabled mods skip the given own mod and keep the other editions") {
     const std::string s_Ini =
         "[sdk]\n[FreelancerRandomizer]\n[ FREELANCERESSENTIALS ]\n[FreeCam]\n[freelanceressentials]\n";
     CHECK(fr::EnabledMods(s_Ini, "FreelancerEssentials") ==

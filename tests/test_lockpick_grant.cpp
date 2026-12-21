@@ -3,7 +3,8 @@
 #include "Guid.h"
 #include "LockpickGrant.h"
 
-// The lockpick grant's shared parts (both editions): the nails, the lockpick-like names and the save guard.
+// The lockpick grant's shared parts (the Randomizer and Essentials): the nails, the lockpick-like names and the save
+// guard.
 
 TEST_CASE("lockpick-like names: lockpicks and rusty nails, not ice picks") {
     CHECK(fr::IsLockpickLikeName("(Tool) Lock pick S3", ""));
