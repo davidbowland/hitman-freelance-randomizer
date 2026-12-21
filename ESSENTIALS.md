@@ -2,7 +2,7 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scriptied and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
+Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
 
 Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, this mod will disable itself and any settings you configured will be transferred to Freelancer Randomizer.
 
@@ -10,27 +10,33 @@ Freelancer Essentials provides a subset of the features of [Freelancer Randomize
 
 Every feature is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
 
-### Weapons
+### Free items
 
 - Free coin (bird's nest)
 - Free fish (fishing)
 - Free lethal poison (shack distilled mushroom)
 - Free makeshift explosive (garage explosive bench)
-- Holsterable mace
-- Label above the head of NPCs' with items you don't own
+- Rusty nails when you bring no lockpick
+
+### Items you don't own
+
+- Label above the head of NPCs with items you don't own
   - Label range
   - Optionally label keys you don't possess
-- Long melee weapons fit in a briefcase
-- Rusty nails when you bring no lockpick
 - Show notification when picking up an unowned weapon or tool
+
+### Weapons
+
+- Holsterable mace
+- Long melee weapons fit in a briefcase
 - Sniper rifles legal where guns are
 
 ### Missions & Objectives
 
-- Sick NPCs prefer going where you can kill them
-  - Adjust how strongly they prefer those places
 - Fix Arrange Meeting so it works in all scenarios
 - Mark suspects' looks in the camera
+- Sick NPCs prefer going where you can kill them
+  - Adjust how strongly they prefer those places
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zone
 
@@ -76,7 +82,7 @@ To update by hand, download the latest release and repeat installation steps 2 a
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Settings tab says so.
 - **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed. It has every Essentials feature, so Freelancer Essentials pauses while it's on.
-  - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, see Going back to Freelancer Essentials above.
+  - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
   - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
