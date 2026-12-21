@@ -82,7 +82,6 @@ SCENE_ROCKY_MILD_POKER = (0x0083E8004D67AF65, 0x00507EAA3CBD08C3)  # the contrac
 # Freelancer's scene, for the own-NPC check's prop test (build_bricks.npc_prop_check: what scene_grog places that it
 # does not).
 FREELANCER_SCENE = SCENE_ROCKY_MILD_POKER[0]
-DIFFICULTY_HARD = 0x008075B16E3D2D49  # difficulty_hard_dugong (left out by the swap)
 
 # grog's navmesh (scene_grog.navp, 1060268 bytes in chunk28patch1): build_bricks.py finds *<HASH>.NAVP in its --navp
 # folders. Freelancer's (scene_rocky_mild_poker.navp, override_poker's) for the crate check.
@@ -248,7 +247,7 @@ POOL_ADDITIONS = [
     ("base", 0xA0D63AEE64FFAAC0, "Eswari Ravi"),  # stationary
 ]
 
-# The Mutiny's three targets and its story's people never enter the pool (fr::MutinyFull().neverTargets too): (entity
+# The Mutiny's three targets and its story's people never enter the pool (kMutinyFull.neverTargets too): (entity
 # id in scenario_grog, repository id, name).
 NEVER_TARGETS = [
     (0x74CB4229C10749A2, "50751716-3fe4-4a60-8c05-5b70aefb1e69", "Zui"),

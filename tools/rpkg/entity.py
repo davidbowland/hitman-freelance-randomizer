@@ -21,7 +21,6 @@ import zlib
 NULL = 0xFFFFFFFFFFFFFFFF
 
 TYPE_SEGMENT = 0x3989BF9F
-RELOC_SEGMENT = 0x12EBA5ED
 
 # Property names tools/variants and the rpkg tools read (the binary keeps only their crc32).
 PROPERTY_NAMES = [

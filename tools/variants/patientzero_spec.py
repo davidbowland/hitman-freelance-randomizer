@@ -191,7 +191,7 @@ POOL_ADDITIONS = [
     ("base", 0xE0ECE3ADB75643BF, "Oscar Himura"),
 ]
 
-# Patient Zero's two named targets never enter the pool (fr::PatientZeroFull().neverTargets too): (entity id in
+# Patient Zero's two named targets never enter the pool (kPatientZeroFull.neverTargets too): (entity id in
 # mission_flu, repository id, name). The infected are picked by the outbreak's story at run time; that story is
 # switched off (STORY_SWITCH), so nobody is infected.
 NEVER_TARGETS = [

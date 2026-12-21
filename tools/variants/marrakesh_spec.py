@@ -192,7 +192,7 @@ POOL_ADDITIONS = [
     ("base", 0xFEAE29714DC6D192, "Laurent Courcelle"),  # mover
 ]
 
-# A House Built on Sand's two targets never enter the pool (fr::MarrakeshFull().neverTargets too): Kong Tuo-Kwang, the
+# A House Built on Sand's two targets never enter the pool (kMarrakeshFull.neverTargets too): Kong Tuo-Kwang, the
 # Chinese contractor, and Matthieu Mendola, the architect. Both live in mission_marrakesh_python, the night's base.
 NEVER_IN_POOL = [
     0x57E229B4E7543CAA,  # Kong Tuo-Kwang (repository id 23415c1d-6ee8-41a8-9975-523f3eede581)

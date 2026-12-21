@@ -215,7 +215,7 @@ POOL_ADDITIONS = [
     ("base", 0x374B3E0F757B84A8, "Germana Castiglione"),  # stationary
 ]
 
-# Never in the pool (fr::IconFull().neverTargets too): Dino Bosco, The Icon's own target, whose script runs the shoot,
+# Never in the pool (kIconFull.neverTargets too): Dino Bosco, The Icon's own target, whose script runs the shoot,
 # the Q&A and the VIP evacuation (and 399 accident-kill entities), Sophia Wilde, his agent, scripted into his Q&A, and
 # Manfredo Esposito, whose name six of the full Bad Boy's guards share (a contract on him would be ambiguous; the
 # runtime swap's any-guard draw would otherwise take him from mission_copperhead).

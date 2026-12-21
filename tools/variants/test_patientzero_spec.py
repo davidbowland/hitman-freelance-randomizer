@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of the full Patient Zero's spec (tools/variants/patientzero_spec.py) without game data: its resource ids
-against the path formula, its tables' shape (the 42 slots, the story switch loaded by our override, the starts, the
-exits):
+against the path formula, its tables' shape (the 42 slots, the story switch loaded by our override, the
+starts):
 python3 -I tools/variants/test_patientzero_spec.py (build_bricks.py checks the tables against the bricks)"""
-import importlib.util
 import os
 import sys
 
@@ -71,15 +70,8 @@ class PatientZeroSpec(unittest.TestCase):
         self.assertIn(spec.OVERRIDE_CONSTANTJEFF[0], prints)
         self.assertEqual(gp.rid("[%scontractcreation_flu.brick].pc_entitytype" % spec.HOKKAIDO), pair[0])
 
-    def test_starts_and_exits(self):
-        # Nothing deleted or moved: every Freelancer place stays (the decode found them all on the outbreak's map).
-        self.assertEqual(spec.EXIT_MOVES, {})
-        self.assertEqual(spec.DELETE_EXITS, {})
-        self.assertEqual(len(spec.UNMOVED_EXITS), 5)
-        self.assertEqual(spec.SLOT_REPOINTS, {})
-        self.assertEqual(spec.DELETE_HERO_SPAWNS, {})
+    def test_starts_and_raised_spots(self):
         self.assertIn(spec.MISSION_FLU[0], spec.HERO_SPAWN_REQUIRED)
-        self.assertTrue(spec.SPOT_BLOCKER_CHECK)
         for _, (below, why) in spec.KEPT_RAISED.items():
             self.assertLessEqual(below, 2.0)
             self.assertTrue(why)

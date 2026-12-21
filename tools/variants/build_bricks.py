@@ -17,11 +17,13 @@ the Bad Boy is on the Icon: the vanilla mission_marrakesh_maitai appended to the
 full Gluttony, swaps no scene: it is a fix brick (FIX_PATH: fr_gluttony, deletes only) appended after the vanilla
 scenario_azalea on the contract's own Chongqing scene, in partition 6's package (build_fix); its checks and clash audit
 (gluttony_audit.py) read the bricks' binaries from the --bin folders (tools/rpkg/entity.py), never JSON.
+mutiny_spec.py is the full Mutiny (on Ambrose Island's scene_grog, in partition 28's package), and spotfix_spec.py the
+spot fixes of appended variants: a fix brick each, as the full Gluttony's (spot_fix.py).
 
     python3 -I tools/variants/build_bricks.py --cache <rpkg metadata> --json <ResourceLib JSON folder>... --out <dir>
         [--variant landslide|author ...]
 
---json folders hold ZHMTools ResourceTool `convert` output, named <HASH>.<TYPE>.json (any prefix, such as rpkg2.py's
+--json folders hold ZHMTools ResourceTool `convert` output, named <HASH>.<TYPE>.json (any prefix, such as rpkg.py's
 <package>_<HASH>.<TYPE>.json, is fine). Needed (TEMP and TBLU each): mission_mild_bingo, override_bingo, each variant's
 base brick and reach sources (mission_mamba; scenario_ebola), and, for the starting-location check, every brick of a
 swapped scene that holds hero spawns (agencymarkup_location) plus the bricks whose blockers count (blockedoff_mansion,
@@ -3194,7 +3196,7 @@ def _find_raw(v, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cache", required=True, help="folder of rpkg metadata (rpkg2.py cache)")
+    ap.add_argument("--cache", required=True, help="folder of rpkg metadata (rpkg.py meta)")
     ap.add_argument("--json", required=True, action="append", help="folder of ResourceLib JSON (repeatable)")
     ap.add_argument("--names", required=True, help="hash list (hash.TYPE,path lines) for the types' names")
     ap.add_argument("--patch-level", type=int, default=4)

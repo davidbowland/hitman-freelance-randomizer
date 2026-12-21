@@ -58,7 +58,7 @@ FINGERPRINTS = [
     (MAITAI_OUTFITS[0], "maitai_outfits.brick"),
 ]
 
-# Never targets under the full Entertainer (fr::EntertainerFull().neverTargets): the night's two
+# Never targets under the full Entertainer (kEntertainerFull.neverTargets): the night's two
 # (marrakesh_spec.NEVER_IN_POOL, still loaded) and the elusive target (the contract's one Kill objective), whose story
 # keeps running. (name, repository id, entity id in mission_marrakesh_maitai, as its JSON has it: the check fails if it
 # is not one of the brick's NPCs.) The contract's other objective (f8b7e382-...) is an item to pick up, not a person.

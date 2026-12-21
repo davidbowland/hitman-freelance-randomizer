@@ -4,7 +4,7 @@ packages hold from vanilla resources the player's game already has, and the tabl
 variant. One package per partition: Sapienza's Runtime/chunk26patch290.rpkg with the full Landslide's, the full Author's
 and the full Icon's bricks; Marrakesh's chunk25patch290.rpkg with the full Marrakesh night's; Hokkaido's
 chunk22patch290.rpkg with the full Patient Zero's; Chongqing's chunk6patch290.rpkg with the full Gluttony's fix brick;
-and the spot fixes'.
+Ambrose Island's chunk28patch290.rpkg with the full Mutiny's; and the spot fixes'.
 
     python3 -I tools/variants/gen_package_inc.py --cache <rpkg metadata folder> --raw <extracted resources folder> \
         [--raw <another> ...] --built <build_bricks.py output folder> [--names <hash list>] \

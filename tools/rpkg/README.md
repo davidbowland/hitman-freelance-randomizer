@@ -1,6 +1,6 @@
 # tools/rpkg: reading HITMAN 3's resource packages
 
-Standard-library Python (3.9 or later), no Docker. Two modules and their self-test:
+Standard-library Python (3.9 or later), no Docker. Two modules, their self-test and the tools built on them:
 
 - `rpkg.py`: reads the game's packages (`Runtime/chunk<N>.rpkg`, `chunk<N>patch<K>.rpkg`), resolves which copy of a
   resource the game uses, lists resources and their references, and extracts resources decompressed. It also writes
@@ -36,7 +36,6 @@ Standard-library Python (3.9 or later), no Docker. Two modules and their self-te
   imports `build_bricks`, `gen_package_inc` and `variant_audit` from tools/variants (read only). `python3 -I
   tools/rpkg/level_items.py --deck build-variants/deckcopy --cache build-variants/cache --names
   third_party/zhmtools/hash_list.txt --inc src/randomizer/core/NotPickupItems.inc --walk`.
-
 - `template_dump.py`: one entity template as text: each sub-entity's index, sub-entity id, name, type, parent and
   properties, the root's property aliases and exposed entities, and the pins (the source of the sick spot templates'
   ids in `src/core/SickSpots.h`). `python3 -I tools/rpkg/template_dump.py --dir
