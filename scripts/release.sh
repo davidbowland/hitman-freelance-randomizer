@@ -8,6 +8,8 @@
 #
 # The mods (scripts/lib/mods.sh) share one version number, but a release carries only the mods that
 # changed since the previous release: the last X.Y.0 for a stable release, the newest tag otherwise. A
+# mod changed when what its DLL is built from, the build and packaging scripts, the build workflow or
+# its own install notes changed (mod_changed); docs, tests, tools and dev-only scripts don't count. A
 # stable release also carries a mod released since that X.Y.0, even if its files are back to what they
 # were. If the previous release's files can't be listed, the run fails before publishing anything. A
 # mod it carries gets its zip, DLL, PDB and manifest. Every other mod gets the previous release's
@@ -173,10 +175,35 @@ build_setup() {
         git show "$1:scripts/fetch-devpkg.sh" | grep -E '^(VERSION|SHA256)='
 }
 
-# Whether what mod <index>'s DLL is built from differs between <prev> and this commit. A folder counts
-# unless it is listed as not compiled, here for every mod or in scripts/lib/mods.sh for this one.
+# Files outside src/ and the build setup that change what players download, for every mod: the scripts
+# the build and packaging run, and the workflow that sets their build options (FR_DWARF). Each mod's
+# install notes (mod_installs) also count, for that mod only. Other scripts (deploy, tests, tools, this
+# one) and the other workflows don't count.
+build_files=(scripts/build.sh scripts/package.sh scripts/version.sh scripts/lib/mods.sh
+    scripts/lib/docker.sh scripts/lib/pack.sh .github/workflows/build.yaml)
+
+# Whether <pathspec>... differs between the release <prev> and this commit. Fails the run when git
+# can't compare them.
+paths_differ() {
+    local prev="$1" status=0
+    shift
+    git diff --quiet "refs/tags/${prev}" "${sha}" -- "$@" || status=$?
+    case "${status}" in
+        0) return 1 ;;
+        1) return 0 ;;
+        *)
+            echo "::error::couldn't compare ${sha} with ${prev} (git diff exit ${status})" >&2
+            exit 1
+            ;;
+    esac
+}
+
+# Whether what players download of mod <index> differs between <prev> and this commit: what its DLL is
+# built from (CMakeLists.txt without the version, the DevPkg pin, cmake/, docker/ and every folder
+# under src/ unless it is listed as not compiled, here for every mod or in scripts/lib/mods.sh for this
+# one), build_files, or its own install notes.
 mod_changed() {
-    local mod="$1" prev="$2" before after path status=0
+    local mod="$1" prev="$2" before after path
     if ! before="$(build_setup "${prev}")" || ! after="$(build_setup "${sha}")" ||
         [ "${before}" != "${after}" ]; then
         return 0
@@ -190,15 +217,10 @@ mod_changed() {
     for path in "${not_compiled[@]}"; do
         paths+=(":(exclude,glob)${path}")
     done
-    git diff --quiet "refs/tags/${prev}" "${sha}" -- "${paths[@]}" || status=$?
-    case "${status}" in
-        0) return 1 ;;
-        1) return 0 ;;
-        *)
-            echo "::error::couldn't compare ${sha} with ${prev} (git diff exit ${status})" >&2
-            exit 1
-            ;;
-    esac
+    # An exclude beats every other match in the same call, so the files taken back in from the excluded
+    # folders get a call of their own.
+    paths_differ "${prev}" "${paths[@]}" ||
+        paths_differ "${prev}" "${build_files[@]}" "${mod_installs[$mod]}"
 }
 
 # Sets carried[<index>] to 1 for every mod: the release carries them all.
@@ -210,7 +232,7 @@ carry_all_mods() {
     done
 }
 
-# Whether mod <index>'s manifest differs between the releases <prev> and <newest>, both of which have
+# Whether mod <index>'s manifest differs between the releases <prev> and <newest_below>, both of which have
 # one. One that can't be downloaded counts as different.
 manifest_differs() {
     local name="${mod_manifests[$1]}" tag dir
@@ -226,19 +248,19 @@ manifest_differs() {
 }
 
 # Sets carried[<index>] to 1 for each mod that changed since the release <prev> (empty: none), else to
-# 0. <newest> is the newest release of any kind before this one, <prev> or a later pre-release. A mod
+# 0. <newest_below> is the newest release of any kind before this one, <prev> or a later pre-release. A mod
 # released since <prev> counts as changed even if its files are back to <prev>'s: otherwise players on
 # the Beta channel would stay on the build with the change that was taken back.
 choose_mods() {
-    local prev="$1" newest="$2" i listed newest_files=""
+    local prev="$1" newest_below="$2" i listed newest_below_files=""
     carry_all_mods
     if [ -z "${prev}" ]; then
         echo "no earlier release; every mod counts as changed"
         return
     fi
-    if [ "${newest}" != "${prev}" ]; then
-        list_files "${newest}"
-        newest_files="${listed}"
+    if [ "${newest_below}" != "${prev}" ]; then
+        list_files "${newest_below}"
+        newest_below_files="${listed}"
     fi
     list_files "${prev}"
     for i in "${!mod_stems[@]}"; do
@@ -246,8 +268,9 @@ choose_mods() {
             echo "${mod_names[$i]}: ${prev} has no ${mod_manifests[$i]}, so it counts as changed"
         elif mod_changed "${i}" "${prev}"; then
             echo "${mod_names[$i]}: changed since ${prev}"
-        elif [ "${newest}" != "${prev}" ] && {
-            ! grep -qxF "${mod_manifests[$i]}" <<< "${newest_files}" || manifest_differs "${i}" "${prev}" "${newest}"
+        elif [ "${newest_below}" != "${prev}" ] && {
+            ! grep -qxF "${mod_manifests[$i]}" <<< "${newest_below_files}" ||
+                manifest_differs "${i}" "${prev}" "${newest_below}"
         }; then
             echo "${mod_names[$i]}: same files as ${prev}, but released since, so it counts as changed"
         else
@@ -504,11 +527,11 @@ main() {
     done
 
     # 2. Already published. 3. Stale. 4. Nothing to publish. Otherwise publish.
-    local newest tag_sha prev below
+    local newest tag_sha prev newest_below
     fetch_tags
     newest="$(newest_tag)"
     prev="$(previous_tag "${tag}" "${kind}")"
-    below="$(previous_tag "${tag}" --prerelease)"
+    newest_below="$(previous_tag "${tag}" --prerelease)"
     if tag_sha="$(git rev-parse --verify --quiet "refs/tags/${tag}^{commit}")"; then
         if [ "${tag_sha}" = "${sha}" ]; then
             complete_release "${tag}" "${prev}"
@@ -518,7 +541,7 @@ main() {
     elif [ -n "${newest}" ] && [ "$(printf '%s\n%s\n' "${tag}" "${newest}" | sort -V | tail -n 1)" = "${newest}" ]; then
         echo "::warning::${tag} is older than ${newest}; it isn't published"
     else
-        choose_mods "${prev}" "${below}"
+        choose_mods "${prev}" "${newest_below}"
         if [[ "${carried[*]}" != *1* ]]; then
             if [ "${kind}" = --prerelease ]; then
                 msg="No mod changed since ${prev}, so nothing is published and the version stays ${version}."
