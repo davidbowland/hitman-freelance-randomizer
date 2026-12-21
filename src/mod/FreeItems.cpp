@@ -700,13 +700,14 @@ void FreeItems::ItemGive() {
         m_GuardOn.store(true, std::memory_order_release);
 
         CreateArgs s_Args {m_HeroInventory, s_Job.id, s_Type.type, nullptr};
-        m_Ownership.LedgerExpect(s_Job.id, true); // before: its ItemPickedUp may come at once
+        // Before: its ItemPickedUp may come at once. The guard above blocks its push onto the list.
+        m_Ownership.LedgerExpect(s_Job.id, true, fr::ListPush::Blocked);
         const uint32_t s_Code = SafeCreateItem(&s_Args);
 
         if (!s_Code)
             ++s_Job.created;
         else {
-            m_Ownership.LedgerRetract(s_Job.id, true);
+            m_Ownership.LedgerRetract(s_Job.id, true, fr::ListPush::Blocked);
             s_Job.outcome = "CreateItem faulted: " + FaultText(s_Code);
         }
 

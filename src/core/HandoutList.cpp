@@ -4,12 +4,15 @@
 
 namespace fr {
 
-void HandoutList::ModCreate(const Guid& id) {
-    if (!m_Done)
+void HandoutList::ModCreate(const Guid& id, ListPush push) {
+    if (!m_Ended && push == ListPush::Possible)
         m_ModPending.push_back(id);
 }
 
-void HandoutList::ModRetract(const Guid& id) {
+void HandoutList::ModRetract(const Guid& id, ListPush push) {
+    if (push == ListPush::Blocked)
+        return;
+
     const auto it = std::find(m_ModPending.begin(), m_ModPending.end(), id);
 
     if (it != m_ModPending.end())
@@ -17,10 +20,11 @@ void HandoutList::ModRetract(const Guid& id) {
 }
 
 HandoutCopy HandoutList::HandedOut(const Guid& id) {
-    if (m_Done)
+    if (m_Ended)
         return HandoutCopy::AfterEnd;
 
     ++m_Count;
+    m_Empty = false;
     const auto mod = std::find(m_ModPending.begin(), m_ModPending.end(), id);
 
     if (mod != m_ModPending.end()) {
@@ -32,24 +36,38 @@ HandoutCopy HandoutList::HandedOut(const Guid& id) {
     return HandoutCopy::Saved;
 }
 
+void HandoutList::Unreadable() {
+    if (m_Ended)
+        return;
+
+    ++m_Count;
+    ++m_Unreadable;
+    m_Empty = false;
+}
+
 bool HandoutList::End(bool onDone) {
-    if (m_Done || (!onDone && m_Count > 0))
+    if (m_Ended)
         return false;
 
-    m_Done = true;
+    if (!onDone) {
+        m_Empty = m_Count == 0;
+        return false;
+    }
+
+    m_Ended = true;
     m_ModPending.clear();
     return true;
 }
 
-std::string HandoutHealBlock(bool done, size_t unreadable, bool foundLate, bool gameWrote) {
+std::string HandoutHealBlock(const HandoutList& list, bool foundLate, bool gameWrote) {
+    if (!list.ended())
+        return "the hand-out did not finish (no OnDone)";
     if (gameWrote)
         return "the game wrote InventoryItems itself in this scene; its value stands";
     if (foundLate)
         return "\"Inventory items\" was found after the hand-out may have begun (ids may have been missed)";
-    if (!done)
-        return "the hand-out did not finish (no OnDone)";
-    if (unreadable > 0)
-        return std::to_string(unreadable) + " handed-out id(s) could not be read";
+    if (list.unreadable() > 0)
+        return std::to_string(list.unreadable()) + " handed-out id(s) could not be read";
     return {};
 }
 

@@ -81,41 +81,43 @@ OwnershipApply OwnershipState::ApplyGearSlots(bool p_Total, std::string_view p_J
     return s_Out;
 }
 
-InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handedOut, bool mission, int64_t p_Now) {
+InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handedOut,
+                                                 const std::vector<Guid>& modRemoved, bool mission, int64_t p_Now) {
     InventoryHeal out;
 
-    if (!mission) {
-        const std::vector<Guid> stored = ListOf(live);
-
-        if (SameCopies(stored, handedOut))
-            return out;
-
-        out.dropped = Minus(stored, handedOut);
-        out.added = Minus(handedOut, stored);
-        live.lists[std::string(kInventoryKey)] = handedOut;
-        live.updatedUnix = p_Now;
-        safehouseCpdSinceFreeze = true;
-        out.live = true;
+    if (mission && !departure)
         return out;
+
+    const std::string key(kInventoryKey);
+    const std::vector<Guid> stored = ListOf(mission ? *departure : live);
+    std::vector<Guid> healed = handedOut;
+
+    for (const Guid& id : Minus(stored, handedOut)) {
+        const bool keep = std::find(modRemoved.begin(), modRemoved.end(), id) != modRemoved.end();
+        (keep ? out.kept : out.dropped).push_back(id);
+
+        if (keep)
+            healed.push_back(id);
     }
 
-    if (!departure)
+    out.added = Minus(handedOut, stored);
+
+    if (out.dropped.empty() && out.added.empty())
         return out;
 
-    const std::vector<Guid> frozen = ListOf(*departure);
+    out.live = !mission || SameCopies(ListOf(live), stored);
 
-    if (SameCopies(frozen, handedOut))
-        return out;
+    if (mission) {
+        departure->lists[key] = healed;
+        out.departure = true;
+    }
+    else {
+        safehouseCpdSinceFreeze = true;
+    }
 
-    out.dropped = Minus(frozen, handedOut);
-    out.added = Minus(handedOut, frozen);
-    departure->lists[std::string(kInventoryKey)] = handedOut;
-    out.departure = true;
-
-    if (SameCopies(ListOf(live), frozen)) {
-        live.lists[std::string(kInventoryKey)] = handedOut;
+    if (out.live) {
+        live.lists[key] = healed;
         live.updatedUnix = p_Now;
-        out.live = true;
     }
 
     return out;

@@ -1889,6 +1889,9 @@ void RandomLoadout::HandoutRemove(const char* p_Why) {
     ++m_HandoutSends;
 
     for (const fr::Guid& s_Id : m_HandoutRemove) {
+        // Before the signal: the hand-out may end inside it. The stored InventoryItems keeps the id, so the next
+        // load's HandoutCheck still finds it should the game's save still hold it.
+        m_Ownership.HandoutModRemoved(s_Id);
         const RepoIdSignal s_Remove {s_List, fr::kPinRemoveRepositoryId, s_Id};
         const OwnListSignal s_Own;
         const uint32_t s_Code = SafeSignalRepoId(&s_Remove);

@@ -102,8 +102,10 @@ public:
     std::vector<fr::Guid> LedgerCarried() const;
     // 47's items with an id p_IsKind accepts (run under m_Mutex: it must take no lock).
     fr::LockpickCarry LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const;
-    void LedgerExpect(const fr::Guid& p_Id, bool p_Given = false);
-    void LedgerRetract(const fr::Guid& p_Id, bool p_Given = false);
+    // Around a CreateItem of the mod's in 47's inventory (Retract: it faulted). p_Push: whether the game may push the
+    // item onto "Inventory items" (Blocked for the ids FreeItems' save guard keeps off it).
+    void LedgerExpect(const fr::Guid& p_Id, bool p_Given = false, fr::ListPush p_Push = fr::ListPush::Possible);
+    void LedgerRetract(const fr::Guid& p_Id, bool p_Given = false, fr::ListPush p_Push = fr::ListPush::Possible);
     // Each item event of a mission: called (without m_Mutex) with p_Apply, which applies the event to the ledger under
     // m_Mutex; the hook calls it exactly once (if it does not, the event is applied after the hook returns). Without a
     // hook the event is applied at once. One slot: FreeItems holds it.
@@ -188,6 +190,9 @@ public:
         size_t saved = 0;
     };
     HandoutProgress Handout() const;
+    // The edition is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
+    // copies, though the list does not hand them out.
+    void HandoutModRemoved(const fr::Guid& p_Id);
     // "Inventory items" this scene (null until found).
     ZEntityType** HandoutListEntity() const;
 
@@ -207,7 +212,8 @@ private:
     void PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity); // m_Mutex held
     void PickupBriefcaseTick();
     void HandoutFindList(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
-    void HandoutEnded(const char* p_Pin);                     // m_Mutex held
+    void HandoutEnded();      // m_Mutex held
+    void HandoutUnfinished(); // m_Mutex held: the scene goes; logged when the list was found but sent no OnDone
     void ResolveGameNames(std::span<const fr::Guid> p_Items); // m_Mutex held
 
     ProRepository& m_Repo;
@@ -251,7 +257,7 @@ private:
     ZEntityType** m_HandoutEntity = nullptr;             // "Inventory items" this scene
     std::atomic<ZEntityType**> m_HandoutWatch {nullptr}; // the same, until its hand-out ends (read by the pin hook)
     std::atomic<const void*> m_RepoIdType {nullptr};     // ZRepositoryID's STypeID
-    size_t m_HandoutUnreadable = 0;                      // OnRepositoryId payloads not read
+    std::vector<fr::Guid> m_HandoutModRemoved;           // ids the edition took off the list this scene
     bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
     bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene
     const char* m_SavePending = nullptr;                 // a heal to save at the next Tick (why)

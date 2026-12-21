@@ -236,17 +236,17 @@ fr::LockpickCarry ItemOwnership::LedgerCarry(const std::function<bool(const fr::
     return m_Ledger.Carry(p_IsKind);
 }
 
-void ItemOwnership::LedgerExpect(const fr::Guid& p_Id, bool p_Given) {
+void ItemOwnership::LedgerExpect(const fr::Guid& p_Id, bool p_Given, fr::ListPush p_Push) {
     std::lock_guard s_Lock(m_Mutex);
     m_Ledger.Expect(p_Id, p_Given);
     // Should the game push it onto "Inventory items" while that still hands out, that copy is the mod's.
-    m_Handout.ModCreate(p_Id);
+    m_Handout.ModCreate(p_Id, p_Push);
 }
 
-void ItemOwnership::LedgerRetract(const fr::Guid& p_Id, bool p_Given) {
+void ItemOwnership::LedgerRetract(const fr::Guid& p_Id, bool p_Given, fr::ListPush p_Push) {
     std::lock_guard s_Lock(m_Mutex);
     m_Ledger.Retract(p_Id, p_Given);
-    m_Handout.ModRetract(p_Id);
+    m_Handout.ModRetract(p_Id, p_Push);
 }
 
 void ItemOwnership::SetLedgerHook(LedgerHook p_Hook) {
@@ -310,6 +310,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
         {
             std::lock_guard s_Lock(m_Mutex);
             ++m_SceneGen;
+            HandoutUnfinished(); // a load may come before the old scene's clear
             m_Freelancer.store(fr::IsFreelancerScene(p_Type), std::memory_order_relaxed);
             m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
             m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
@@ -325,7 +326,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             m_HandoutWatch.store(nullptr, std::memory_order_release);
             m_HandoutEntity = nullptr;
             m_Handout.Reset();
-            m_HandoutUnreadable = 0;
+            m_HandoutModRemoved.clear();
             m_HandoutFoundLate = false;
             m_InventoryCpdThisScene = false;
 
@@ -437,6 +438,7 @@ void ItemOwnership::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
         ++m_SceneGen;
+        HandoutUnfinished();
         // The judge is the last mission's until the next load resets it: no labels from it in between.
         m_PickupReady = false;
         m_PickupLate = false;
@@ -475,6 +477,11 @@ ItemOwnership::HandoutProgress ItemOwnership::Handout() const {
     return {m_HandoutEntity != nullptr, m_Handout.done(), m_Handout.handedOut(), m_Handout.saved().size()};
 }
 
+void ItemOwnership::HandoutModRemoved(const fr::Guid& p_Id) {
+    std::lock_guard s_Lock(m_Mutex);
+    m_HandoutModRemoved.push_back(p_Id);
+}
+
 ZEntityType** ItemOwnership::HandoutListEntity() const {
     std::lock_guard s_Lock(m_Mutex);
     return m_HandoutEntity;
@@ -511,7 +518,7 @@ void ItemOwnership::HandoutFindList(ZEntitySceneContext* p_Context, ESceneLoadin
     m_HandoutFoundLate =
         p_Stage != ESceneLoadingStage::eLoading_SceneAllocated && p_Stage != ESceneLoadingStage::eLoading_SceneStarted;
 
-    if (!m_Handout.done())
+    if (!m_Handout.ended())
         m_HandoutWatch.store(s_Found[0], std::memory_order_release);
 
     LogTo(fr::LogTopic::Loadout, "{}: hand-out: \"Inventory items\" found at loading stage {}{}", kTag,
@@ -542,12 +549,12 @@ void ItemOwnership::OnHandoutPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
 
         if (p_PinId != fr::kPinOnRepositoryId) {
             if (m_Handout.End(p_PinId == fr::kPinOnDone))
-                HandoutEnded(p_PinId == fr::kPinOnDone ? "OnDone" : "NoValue");
+                HandoutEnded();
             return;
         }
 
         if (!s_Id) {
-            ++m_HandoutUnreadable;
+            m_Handout.Unreadable();
             LogTo(fr::LogTopic::Loadout, "{}: hand-out: OnRepositoryId payload unreadable ({}); not counted", kTag,
                   s_Why);
             return;
@@ -559,17 +566,16 @@ void ItemOwnership::OnHandoutPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
     });
 }
 
-// m_Mutex held: the list ended. The stored InventoryItems is made to match what it handed out (saved at the next
+// m_Mutex held: the list sent OnDone. The stored InventoryItems is made to match what it handed out (saved at the next
 // Tick), unless HandoutHealBlock says not to.
-void ItemOwnership::HandoutEnded(const char* p_Pin) {
+void ItemOwnership::HandoutEnded() {
     m_HandoutWatch.store(nullptr, std::memory_order_release);
     const std::vector<fr::Guid>& s_Saved = m_Handout.saved();
-    const size_t s_ModOwn = m_Handout.handedOut() - s_Saved.size();
+    const size_t s_ModOwn = m_Handout.handedOut() - m_Handout.unreadable() - s_Saved.size();
     const std::string s_Given =
-        fmt::format("{} {} handed out: [{}]{}", p_Pin, s_Saved.size(), fr::CompactIds(s_Saved),
+        fmt::format("OnDone: {} handed out: [{}]{}", s_Saved.size(), fr::CompactIds(s_Saved),
                     s_ModOwn ? fmt::format(" and {} of the mod's own creations (not saved items)", s_ModOwn) : "");
-    const std::string s_Block =
-        fr::HandoutHealBlock(m_Handout.done(), m_HandoutUnreadable, m_HandoutFoundLate, m_InventoryCpdThisScene);
+    const std::string s_Block = fr::HandoutHealBlock(m_Handout, m_HandoutFoundLate, m_InventoryCpdThisScene);
 
     if (!s_Block.empty()) {
         LogTo(fr::LogTopic::Loadout, "{}: hand-out: {}; the stored InventoryItems is not healed: {}", kTag, s_Given,
@@ -577,21 +583,37 @@ void ItemOwnership::HandoutEnded(const char* p_Pin) {
         return;
     }
 
-    const fr::InventoryHeal s_Heal = m_State.HealInventoryItems(s_Saved, m_Mission, UnixNow());
+    const fr::InventoryHeal s_Heal = m_State.HealInventoryItems(s_Saved, m_HandoutModRemoved, m_Mission, UnixNow());
+    const std::string s_Kept =
+        s_Heal.kept.empty() ? std::string()
+                            : fmt::format(", kept [{}] (the mod took it off the list; the save may still hold it)",
+                                          fr::CompactIds(s_Heal.kept));
 
     if (!s_Heal.Changed()) {
-        LogTo(fr::LogTopic::Loadout, "{}: hand-out: {}; the stored InventoryItems matches", kTag, s_Given);
+        LogTo(fr::LogTopic::Loadout, "{}: hand-out: {}; the stored InventoryItems matches{}", kTag, s_Given, s_Kept);
         return;
     }
 
     LogTo(fr::LogTopic::Loadout,
           "{}: hand-out: {}; the stored InventoryItems is HEALED to match ({}): dropped [{}] (not handed out), added "
-          "[{}]",
+          "[{}]{}",
           kTag, s_Given,
           s_Heal.departure ? (s_Heal.live ? "the departure snapshot and the live list" : "the departure snapshot")
                            : "the live list",
-          fr::CompactIds(s_Heal.dropped), fr::CompactIds(s_Heal.added));
+          fr::CompactIds(s_Heal.dropped), fr::CompactIds(s_Heal.added), s_Kept);
     m_SavePending = "hand-out healed InventoryItems";
+}
+
+void ItemOwnership::HandoutUnfinished() {
+    if (!m_HandoutEntity || m_Handout.ended())
+        return;
+
+    LogTo(fr::LogTopic::Loadout,
+          "{}: hand-out: the scene ends with {} handed out: [{}]{}; the stored InventoryItems is not healed: {}", kTag,
+          m_Handout.saved().size(), fr::CompactIds(m_Handout.saved()),
+          m_Handout.unreadable() ? fmt::format(" and {} unreadable", m_Handout.unreadable()) : std::string(),
+          fr::HandoutHealBlock(m_Handout, m_HandoutFoundLate, m_InventoryCpdThisScene));
+    m_HandoutEntity = nullptr; // once
 }
 
 // --- events --------------------------------------------------------------------------------

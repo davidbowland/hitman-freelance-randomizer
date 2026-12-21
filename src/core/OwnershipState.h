@@ -27,6 +27,7 @@ struct InventoryHeal {
     bool departure = false;    // the departure snapshot's InventoryItems was rewritten
     std::vector<Guid> dropped; // stored but not handed out (each copy)
     std::vector<Guid> added;   // handed out but not stored (each copy)
+    std::vector<Guid> kept;    // stored, not handed out because the mod took it off the list (each copy)
     bool Changed() const { return live || departure; }
 };
 
@@ -50,8 +51,11 @@ struct OwnershipState {
     // are compared as multisets (order alone is no change). The safehouse: the live list (a safehouse change: the
     // next mission load freezes it). A mission: the departure snapshot's list (it is what the mission handed out, and
     // a restart plans from it), and the live list only while it still equals the departure's (a mission CpdSet since
-    // the freeze is the game's own newer value). p_Now stamps a rewritten live state.
-    InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, bool mission, int64_t p_Now);
+    // the freeze is the game's own newer value). modRemoved: ids the mod itself took off the list (the Randomizer's
+    // hand-out guard). Their stored copies stay: the game's save may still hold them, and the guard finds what to
+    // remove at the next load in this record. p_Now stamps a rewritten live state.
+    InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, const std::vector<Guid>& modRemoved,
+                                     bool mission, int64_t p_Now);
 
     // The state file's own lines: the header, the live and departure (when there is one) sections, the meta line.
     // Other sections' lines follow them in the file.
