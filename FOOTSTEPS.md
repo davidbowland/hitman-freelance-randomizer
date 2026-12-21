@@ -39,7 +39,7 @@ It never runs in elusive targets, sniper missions, player-made contracts, or any
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Download `LoudFootsteps-<version>.zip` from the [latest release](https://github.com/davidbowland/hitman-freelance-randomizer/releases/latest). Not there? Loud Footsteps didn't change in that release. The release notes link to the release that has its current version.
+2. Open the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases) and find the newest release that lists `LoudFootsteps-<version>.zip` under **Assets**. Not every release has it. Download that zip. A release marked **Pre-release** is a Beta version.
 3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **LoudFootsteps** in the mod list, then restart the game.
 5. Press `~` and click **Loud Footsteps** for the settings. Changes apply the next time a mission starts or restarts, except the update switches, which apply at once.
@@ -51,6 +51,8 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 You can run both. While Freelancer Randomizer is on, it handles Freelancer with its own settings, whatever **Freelancer** says under **Where it works**. Loud Footsteps keeps running in the other places you chose.
 
 The first time you start the game with both on, Freelancer Randomizer copies the Loud Footsteps settings you changed. It does this once. After that, change each mod's settings in its own window.
+
+Update Freelancer Randomizer too. An older version doesn't know Loud Footsteps, so it won't copy its settings.
 
 Play only Freelancer? Then you don't need Loud Footsteps beside Freelancer Randomizer.
 
@@ -67,7 +69,7 @@ Its version number can jump, for example from 1.5.0 to 1.5.3. It shares version 
 Three settings in the Settings tab (**General**) control updates:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
-- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
+- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Installed a Beta version? Choose **Beta** to get updates until a stable release is out. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
 To update by hand, repeat installation steps 2 and 3.
