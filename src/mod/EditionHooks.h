@@ -57,7 +57,7 @@ enum class ClearStep : uint8_t {
     AfterMarkers,      // after the clear's line and the bug report's mission marker
     AfterSites,        // after the legal sniper rifles, the long melee briefcases and the supplier sites
     AfterOwnership,    // after the item ownership
-    AfterFishing,      // after the pickup notice, the NPC labels, the coin and the fishing script
+    AfterFishing,      // after the pickup notice, the back attach points, the NPC labels, the coin and the fishing
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks; the clear ends after it while a load is pending
 };
@@ -69,7 +69,7 @@ enum class FrameStep : uint8_t {
     AfterSites,     // after the supplier sites
     AfterFishing,   // after the item ownership, the coin and the fishing script
     AfterMeeting,   // after the Arrange Meeting fix
-    End,            // after the pickup notice, the NPC labels and the suspect marks, last
+    End,            // after the pickup notice, the back attach points, the NPC labels and the suspect marks, last
 };
 
 // The pin detours' points. Some handlers may block the signal (true: the detour returns at once).
