@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 namespace {
@@ -372,12 +373,22 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
           p_When, s_Total.written, s_Params, fr::ModeName(p_Mode), s_Total.notFloat, s_Total.otherParam, s_Total.failed,
           s_ScanCode ? " (Parameter scan incomplete)" : "");
 
-    UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
-        p_Snapshot.repoSummary = fmt::format("Difficulty table entries changed: {} ({} values, every difficulty)",
-                                             s_Total.written, s_Params);
-    });
+    PublishRepoSummary();
 
     return s_ScanCode == 0 || s_Total.written > 0;
+}
+
+void RandomizerParts::PublishRepoSummary() {
+    const std::vector<const RepoWrite*> s_Writes = RepoWrites();
+    std::set<int32_t> s_Params;
+
+    for (const RepoWrite* s_Write : s_Writes)
+        s_Params.insert(s_Write->param);
+
+    UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
+        p_Snapshot.repoSummary = fmt::format("Difficulty table entries changed: {} ({} values, every difficulty)",
+                                             s_Writes.size(), s_Params.size());
+    });
 }
 
 void RandomizerParts::ApplyFootsteps(const char* p_When) {
@@ -386,13 +397,19 @@ void RandomizerParts::ApplyFootsteps(const char* p_When) {
 
     m_FootstepsApplied = m_Footsteps.Apply(m_RandomizerConfig.footsteps, m_RandomizerConfig.off, m_SceneSeed->seed,
                                            m_Mod.Scene(), p_When);
-    Contained("footsteps", "showing the rows", [&] { PublishRows(); });
+    Contained("footsteps", "showing the rows", [&] {
+        PublishRows();
+
+        // Nothing written: the dials' own summary, or none with them off.
+        if (!m_Footsteps.Writes().empty())
+            PublishRepoSummary();
+    });
 }
 
 // At scene start after an early apply: the globaldata entities were just
 // built from pro.repo, so each entity of a changed parameter should hold its
-// linked entry's written value (m_RepositoryId). Logs the counts; nothing is
-// written.
+// linked entry's written value (m_RepositoryId). The footsteps' check runs here
+// too, so the Status tab's line counts both. Logs the counts; nothing is written.
 void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
     constexpr size_t kMaxDetailLines = 60;
 
@@ -485,9 +502,12 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
               s_Repo.empty() ? std::string("none") : s_Repo);
     }
 
+    const FootstepCheck s_Steps = m_Footsteps.CheckEntities(p_Found);
+
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
         p_Snapshot.entityCheck =
             fmt::format("Level copies at the start: {} of {} have the new value ({} still the game's, {} other).",
-                        s_Match, s_Changed, s_Original, s_Other + s_NotPatched + s_Unreadable);
+                        s_Match + s_Steps.held, s_Changed + s_Steps.entities, s_Original + s_Steps.original,
+                        s_Other + s_NotPatched + s_Unreadable + s_Steps.entities - s_Steps.held - s_Steps.original);
     });
 }

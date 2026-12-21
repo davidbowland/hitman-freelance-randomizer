@@ -189,7 +189,7 @@ enum class Mode {
     Dials,      // roll AI dials
 };
 
-// Writes happen only in Freelancer missions, and only with dials.
+// The dials' own writes happen only in Freelancer missions, and only with dials. The footsteps have their own switch.
 Mode ChooseMode(const RandomizerConfig& cfg, bool isMission);
 
 const char* ModeName(Mode mode);

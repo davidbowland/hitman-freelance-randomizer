@@ -7,7 +7,7 @@
 // The edition applies at eLoading_AssetsLoaded, on normal loads and restarts alike: the globaldata difficulty entities
 // are built from pro.repo later in the load. It restores at ClearScene, at LoadScene (first) and at the mod's unload.
 // So every restore comes before any write for the next scene, in every DLL that has this feature, and none records
-// another's value as the original.
+// another's value as the original unless a restore failed.
 //
 // Game thread (the restore at the unload too).
 
@@ -16,6 +16,7 @@
 #include "RepoWrite.h"
 #include "Repository.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -25,6 +26,13 @@
 #include <vector>
 
 struct FoundParam;
+
+// FootstepRepo::CheckEntities' counts, for the Status tab.
+struct FootstepCheck {
+    size_t entities = 0; // the difficulty entities of the gaits written
+    size_t held = 0;     // hold the written range, m_bToggle true
+    size_t original = 0; // still hold the game's own range
+};
 
 class FootstepRepo {
 public:
@@ -46,8 +54,8 @@ public:
     bool Empty() const { return m_Values.Empty() && m_Toggles.Empty(); }
 
     // Scene start: whether the difficulty entities built from the written entries hold the range and m_bToggle true.
-    // Logged, nothing written.
-    void CheckEntities(const std::vector<FoundParam>& p_Found) const;
+    // Logged and counted, nothing written.
+    FootstepCheck CheckEntities(const std::vector<FoundParam>& p_Found) const;
 
     // Re-reads each write and updates its status (ReadBackWrites).
     RepoReadBack ReadBack(const char* p_Label) { return ReadBackWrites(m_Repo, m_Writes, p_Label); }
