@@ -235,7 +235,7 @@ std::string SetUp(ZEntityType** p_Item, const PropertyLocation& p_Back, ZEntityT
     if (const uint32_t s_Code = ReadEngineBytes(p_Back.address, &s_Now, sizeof(s_Now)))
         return fmt::format("{} unread: {}", kBackAttach, FaultText(s_Code));
 
-    if (s_Now.entity)
+    if (s_Now.entity && s_Now.spatial)
         return {};
 
     const RefRead s_Hand = ReadEntityRefProperty(p_Item, "m_PosHandAttach");

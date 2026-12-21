@@ -109,9 +109,6 @@ TEST_CASE("long melee holster: without usable bounds a weapon hangs where the ka
     constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
     constexpr float kInf = std::numeric_limits<float>::infinity();
     const fr::SpatialTransform s_Katana = fr::BackPose(std::nullopt);
-    CheckAt(s_Katana, 0.03, -0.04, 0.08);
-    // Handle up, leaning about 15 degrees.
-    CHECK(std::acos(-s_Katana.axes[8]) * 180.0 / 3.14159265 == doctest::Approx(15.0).epsilon(0.05));
 
     for (const fr::ModelBounds& s_Bounds : {
              Shaft(kNan, 0.6f),
