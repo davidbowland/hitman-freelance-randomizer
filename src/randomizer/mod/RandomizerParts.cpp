@@ -595,6 +595,9 @@ void RandomizerParts::EnsureDetours() {
 void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitParameters& p_Parameters, LoadStep p_Step) {
     switch (p_Step) {
         case LoadStep::Start:
+            // First: every guard mod's footsteps are vanilla before any writes the next scene's. Normally restored at
+            // the last ClearScene already.
+            m_Footsteps.Restore("LoadScene");
             m_Variants.ClearOverlay();
 
             // The session's first scene load: a start-up check (every start-up mod has loaded by now), unless the
@@ -716,6 +719,9 @@ void RandomizerParts::OnRestart(ZEntitySceneContext* p_Context, LoadStep p_Step)
         case LoadStep::Start: RestartStart(p_Context); return;
         case LoadStep::BeforeWeapons:
             // Normally restored at ClearScene already.
+            if (!m_Mod.IsMission())
+                m_Footsteps.Restore("load without LoadScene (not a mission)");
+
             if (!m_Mod.IsMission() && (!m_EntityPatches.Empty() || !m_RepoPatches.Empty()))
                 RestorePatches(nullptr, "load without LoadScene (not a mission)");
 
@@ -809,7 +815,8 @@ void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
         CheckLateSeed(p_Context->m_aLoadedBricks, "scene playing");
 
     m_ReadBack = {};
-    m_ReadBack.readValues = s_Written > 0 || !m_RepoWrites.empty();
+    const size_t s_RepoWritten = m_RepoWrites.size() + m_Footsteps.Writes().size();
+    m_ReadBack.readValues = s_Written > 0 || s_RepoWritten > 0;
     m_ReadBack.checkSeed = m_SceneSeed.has_value();
     m_ReadBack.armed = m_ReadBack.readValues || m_ReadBack.checkSeed;
 
@@ -817,7 +824,7 @@ void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
         LogTo(fr::LogTopic::AiDifficulty,
               "scene playing: will read back {} written pro.repo entries and {} written entity values after 5 s "
               "and 60 s of play",
-              m_RepoWrites.size(), s_Written);
+              s_RepoWritten, s_Written);
     }
 
     if (m_ReadBack.checkSeed)
@@ -830,6 +837,11 @@ void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
 
 // After SetLoadingStage's first guarded block. Each guards itself.
 void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+    // On a restart too: its seed was resolved in this stage's first block (EarlyApply). The scene's entities are not
+    // built yet.
+    if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
+        ApplyFootsteps("eLoading_AssetsLoaded");
+
     // Missions log: the bricks the game loads for this scene, once per load (the list is complete once the scene is
     // allocated).
     try {
@@ -904,6 +916,10 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
 void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_Step) {
     switch (p_Step) {
         case ClearStep::Start:
+            // Also during a pending load (the engine clearing the old scene after LoadScene): its footsteps are written
+            // after this, or at its scene start.
+            m_Footsteps.Restore("scene clear");
+            m_FootstepsApplied = false;
             m_GeneratedThisVisit = false;
             m_HeldCheck = {};
             return;
@@ -1199,6 +1215,7 @@ void RandomizerParts::Restore(const char* p_When) {
     m_Sensors.Restore(p_When);
     // The supplier's steered weights.
     m_StockSteer.Restore(p_When);
+    m_Footsteps.Restore(p_When);
 
     // Every other value still patched. Restoring pro.repo needs no bricks; entity restores need
     // the current scene's bricks to find the entities again.
@@ -2307,7 +2324,7 @@ void RandomizerParts::LoadPayoutConfig() {
     }
 }
 
-// Footsteps (Footsteps.h) and sensor dials (SensorDials.h); both apply only with dials.
+// Footsteps (Footsteps.h), whatever dials says, and sensor dials (SensorDials.h), only with dials.
 void RandomizerParts::LoadSensesConfig() {
     LoadFootstepConfig(m_Mod, m_RandomizerConfig.footsteps);
 
@@ -2864,10 +2881,10 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
 std::string RandomizerParts::WrittenText(int32_t p_Param) const {
     std::string s_Repo;
 
-    for (const auto& s_Write : m_RepoWrites) {
-        if (s_Write.param == p_Param)
+    for (const RepoWrite* s_Write : RepoWrites()) {
+        if (s_Write->param == p_Param)
             s_Repo +=
-                fmt::format("{}{:.9g} (original {:.9g})", s_Repo.empty() ? "" : " / ", s_Write.written, s_Write.base);
+                fmt::format("{}{:.9g} (original {:.9g})", s_Repo.empty() ? "" : " / ", s_Write->written, s_Write->base);
     }
 
     std::string s_Entities;
@@ -2898,6 +2915,7 @@ void RandomizerParts::ResetMapState() {
     m_RepoWrites.clear();
     m_HiddenRows.clear();
     m_RepoApplied = false;
+    m_FootstepsApplied = false;
     m_AppliedAt.clear();
     m_Mode = fr::Mode::NotMission;
     m_EntityValues.clear();
@@ -2941,6 +2959,9 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         LogTo(fr::LogTopic::Missions,
               "scene start without a matching LoadScene call; using the scene context's {} (type \"{}\")",
               m_Mod.Scene(), m_Mod.Type());
+
+        // The footsteps were rolled for the other scene too: restored, or rolled again, below.
+        m_FootstepsApplied = false;
 
         // What was applied before the load was for another scene: applied
         // again below (the patch books keep that from stacking).
@@ -3004,6 +3025,8 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
     });
 
     if (!m_Mod.IsMission()) {
+        m_Footsteps.Restore("non-mission scene start");
+
         if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
             RestorePatches(&s_Bricks, "non-mission scene start");
 
@@ -3018,7 +3041,9 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         LogTo(fr::LogTopic::AiDifficulty, "scene start: values were applied at {} ({}); not written again", m_AppliedAt,
               fr::ModeName(m_Mode));
         CheckLateSeed(s_Bricks, "scene start");
+        ApplyFootsteps("scene start (fallback)");
         CheckEntities(s_Found);
+        m_Footsteps.CheckEntities(s_Found);
         PublishRows();
         return;
     }
@@ -3031,6 +3056,8 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
           "(likely too late for entities built from pro.repo)");
     const fr::SeedResolution s_Seed = ResolveSceneSeed(ReadLiveSeed(s_Bricks), nullptr);
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.seed = s_Seed; });
+    ApplyFootsteps("scene start (fallback)");
+    m_Footsteps.CheckEntities(s_Found);
 
     if (fr::ModeWrites(m_Mode)) {
         if (m_Mode == fr::Mode::Dials && s_Seed.source == fr::SeedSource::Fallback)
@@ -3348,81 +3375,57 @@ void RandomizerParts::ReadBack(const char* p_Label) {
               ParamLabel(s_Applied.param), s_Applied.written, s_Applied.status);
     }
 
-    // The pro.repo entries, in one lookup pass.
-    std::vector<fr::Guid> s_RepoKeys;
-    s_RepoKeys.reserve(m_RepoWrites.size());
-
-    for (const auto& s_Write : m_RepoWrites)
-        s_RepoKeys.push_back(s_Write.guid);
-
-    std::vector<RepoLookup> s_Repo;
-    std::string s_RepoWhy;
-    const bool s_RepoReady = !s_RepoKeys.empty() && m_Repo.Ready(s_RepoWhy);
-
-    if (s_RepoReady) {
-        if (const uint32_t s_Code = m_Repo.Lookup(s_RepoKeys, s_Repo))
-            s_RepoWhy = fmt::format("lookup faulted (exception 0x{:08X})", s_Code);
-    }
-
-    size_t s_RepoHeld = 0;
-    size_t s_RepoChanged = 0;
-    size_t s_RepoUnreadable = 0;
-
-    for (size_t i = 0; i < m_RepoWrites.size(); ++i) {
-        RepoWrite& s_Write = m_RepoWrites[i];
-        const RepoLookup* s_Now = s_RepoReady && i < s_Repo.size() ? &s_Repo[i] : nullptr;
-
-        if (!s_Now || !RepoUnwritableReason(*s_Now).empty()) {
-            ++s_RepoUnreadable;
-            s_Write.status =
-                fmt::format("unreadable: {} ({})", s_Now ? RepoUnwritableReason(*s_Now) : s_RepoWhy, p_Label);
-        }
-        else if (s_Now->value == s_Write.written) {
-            ++s_RepoHeld;
-            s_Write.status = fmt::format("held ({})", p_Label);
-        }
-        else {
-            ++s_RepoChanged;
-            s_Write.status = fmt::format("changed (now {:.9g}) ({})", s_Now->value, p_Label);
-        }
-
-        if (s_Write.status.rfind("held", 0) != 0) {
-            LogTo(fr::LogTopic::AiDifficulty, "read-back {}: {} pro.repo {} wrote {:.9g}: {}", p_Label,
-                  ParamLabel(s_Write.param), fr::FormatGuid(s_Write.guid), s_Write.written, s_Write.status);
-        }
-    }
+    // The pro.repo entries: the dials' and the footsteps'.
+    RepoReadBack s_Repo = ReadBackWrites(m_Repo, m_RepoWrites, p_Label);
+    const RepoReadBack s_Steps = m_Footsteps.ReadBack(p_Label);
+    s_Repo.held += s_Steps.held;
+    s_Repo.changed += s_Steps.changed;
+    s_Repo.unreadable += s_Steps.unreadable;
 
     LogTo(fr::LogTopic::AiDifficulty,
           "read-back {}: pro.repo: {} held, {} changed, {} unreadable; entities: {} held, {} reset by game, {} "
           "unreadable",
-          p_Label, s_RepoHeld, s_RepoChanged, s_RepoUnreadable, s_Held, s_Reset, s_Unreadable);
+          p_Label, s_Repo.held, s_Repo.changed, s_Repo.unreadable, s_Held, s_Reset, s_Unreadable);
     PublishRows();
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) {
-        const size_t s_RepoTotal = s_RepoHeld + s_RepoChanged + s_RepoUnreadable;
+        const size_t s_RepoTotal = s_Repo.held + s_Repo.changed + s_Repo.unreadable;
         p_Snapshot.readBack =
-            fmt::format("AI values still in place after {} of play: {} of {}{}", p_Label, s_RepoHeld, s_RepoTotal,
+            fmt::format("AI values still in place after {} of play: {} of {}{}", p_Label, s_Repo.held, s_RepoTotal,
                         m_Applied.empty() ? std::string()
                                           : fmt::format("; copies in this level: {} of {} kept", s_Held,
                                                         s_Held + s_Reset + s_Unreadable));
     });
 }
 
+std::vector<const RepoWrite*> RandomizerParts::RepoWrites() const {
+    std::vector<const RepoWrite*> s_Writes;
+
+    for (const RepoWrite& s_Write : m_RepoWrites)
+        s_Writes.push_back(&s_Write);
+
+    for (const RepoWrite& s_Write : m_Footsteps.Writes())
+        s_Writes.push_back(&s_Write);
+
+    return s_Writes;
+}
+
 std::vector<fr::DialEntry> RandomizerParts::DialEntries() const {
     std::vector<fr::DialEntry> s_Entries;
-    s_Entries.reserve(m_RepoWrites.size() + m_Applied.size());
+    const std::vector<const RepoWrite*> s_Writes = RepoWrites();
+    s_Entries.reserve(s_Writes.size() + m_Applied.size());
 
-    // Tier and collection parameter from the pro.repo table (DialRows.h); both empty for an entry it does not know.
+    // Tier and collection parameter from the pro.repo table (RepoEntries.h); both empty for an entry it does not know.
     const auto s_Known = [](const std::optional<fr::Guid>& p_Guid) {
         return p_Guid ? fr::FindRepoEntry(*p_Guid) : std::nullopt;
     };
 
-    for (const auto& s_Write : m_RepoWrites) {
-        const auto s_Info = s_Known(s_Write.guid);
+    for (const RepoWrite* s_Write : s_Writes) {
+        const auto s_Info = s_Known(s_Write->guid);
         // The GUID's first 8 characters are enough to find it in the log.
-        s_Entries.push_back({s_Write.param, "table entry " + fr::FormatGuid(s_Write.guid).substr(0, 8),
+        s_Entries.push_back({s_Write->param, "table entry " + fr::FormatGuid(s_Write->guid).substr(0, 8),
                              s_Info ? std::optional(s_Info->tiers) : std::nullopt,
-                             s_Info ? s_Info->feeds : std::nullopt, s_Write.base, s_Write.multiplier, s_Write.written,
-                             s_Write.status});
+                             s_Info ? s_Info->feeds : std::nullopt, s_Write->base, s_Write->multiplier,
+                             s_Write->written, s_Write->status});
     }
 
     for (const auto& s_Applied : m_Applied) {

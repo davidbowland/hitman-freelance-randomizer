@@ -92,12 +92,12 @@ TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls
     off.off.insert(hitPoints);
     CHECK_FALSE(fr::ModeFactor(Mode::Dials, off, 42, scene, hitPoints, 100.0).has_value());
 
-    // Footstep gaits roll with footsteps' own roll, not the general one.
-    const int32_t run = 96; // EDP_HearRangeFootstepRun
-    REQUIRE(fr::FootstepGaitIndex(run) >= 0);
-    const auto step = fr::DecideDial(42, scene, run, 18.f, cfg.footsteps.roll, cfg.off);
-    REQUIRE(step.apply);
-    CHECK(fr::ModeFactor(Mode::Dials, cfg, 42, scene, run, 18.0) == step.multiplier);
+    // Footstep gaits are the footsteps', never the dials': a level's built value (18, no longer vanilla's 0) must not be
+    // rolled a second time.
+    for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
+        CAPTURE(gait.key);
+        CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gait.param, 18.0).has_value());
+    }
 }
 
 TEST_CASE("config: only the dials mode writes values") {

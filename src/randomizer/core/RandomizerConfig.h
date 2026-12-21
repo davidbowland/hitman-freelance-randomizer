@@ -168,9 +168,9 @@ struct RandomizerConfig {
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
     std::set<int32_t> showdownPrestigeExclude {126};
-    // Footstep hearing (Footsteps.h): with dials, turns the professional
+    // Footstep hearing (Footsteps.h), whatever dials says: turns the
     // footstep entries on (Toggle) at a configured range per gait, rolled
-    // like a dial. ini footsteps, footsteps_<gait>, footsteps_<gait>_range.
+    // like a dial (never those in off). ini footsteps, footsteps_<gait>, footsteps_<gait>_range.
     FootstepConfig footsteps = DefaultFootstepConfig();
     // Sensor dials (SensorDials.h): with dials, roll the professional shared
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
@@ -205,7 +205,8 @@ std::array<int32_t, 3> CheckedParams(Mode mode);
 
 // The multiplier the mode applies to one value of param loaded as base, or
 // empty when the mode leaves it alone: dials as DecideDial decides (not in the
-// table, off, or base 0: empty), nothing in the modes that change nothing. The
+// table, off, or base 0: empty), nothing in the modes that change nothing and
+// for the footstep gaits, which have their own switch and roll (DecideFootstep). The
 // same for every value of a parameter (base only decides a dial's zero skip).
 std::optional<double> ModeFactor(Mode mode, const RandomizerConfig& cfg, int32_t seed, std::string_view scene,
                                  int32_t param, double base);

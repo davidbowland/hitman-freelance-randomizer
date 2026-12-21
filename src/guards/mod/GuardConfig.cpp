@@ -114,8 +114,8 @@ void LoadFootstepConfig(FreelancerMod& p_Mod, fr::FootstepConfig& p_Config) {
                 p_Config.range[i]);
         }
 
-        s_Gaits += fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key,
-                               p_Config.enabled[i] ? "on" : "off", p_Config.range[i]);
+        s_Gaits += fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key, p_Config.enabled[i] ? "on" : "off",
+                               p_Config.range[i]);
     }
 
     Log("config: footsteps {}: {}; {}", p_Config.on, s_Gaits,
