@@ -168,7 +168,7 @@ The repository builds two mods, or editions, from the same sources:
 
 - The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
 - `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.
-- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than the source, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match.
+- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than its own sources, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match.
 - Adding or changing a quality-of-life feature? Update its line in both `README.md` and `ESSENTIALS.md`.
 - `test.sh` doesn't run the Python tool tests. CI runs `python3 -I -m unittest discover -s <dir> -p 'test_*.py'` in each folder that has them.
 

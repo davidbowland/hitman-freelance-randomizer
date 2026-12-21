@@ -52,9 +52,21 @@ if [ "${status}" -ne 1 ]; then
     echo "checking src/ for included game data failed (grep exit ${status})" >&2
     exit 1
 fi
-# Each DLL must be built from the sources as they are now.
+# Each DLL must be built from its own sources as they are now (CMakeLists.txt): both compile the shared
+# folders, only Freelancer Randomizer compiles src/randomizer (never its generated/, as checked above), and
+# each has its own file in src/editions.
+# A build after an edit to one edition's files leaves the other's DLL as it was.
 for stem in "${stems[@]}"; do
-    newer="$(find src CMakeLists.txt -newer "build/${stem}.dll" -type f -print -quit)"
+    case "${stem}" in
+        FreelancerRandomizer) not_compiled=(-path src/randomizer/mod/generated -o -path src/editions/Essentials.cpp) ;;
+        FreelancerEssentials) not_compiled=(-path src/randomizer -o -path src/editions/Randomizer.cpp) ;;
+        *)
+            echo "no source list for ${stem}" >&2
+            exit 1
+            ;;
+    esac
+    newer="$(find src CMakeLists.txt \( "${not_compiled[@]}" \) -prune -o \
+        -type f -newer "build/${stem}.dll" -print -quit)"
     if [ -n "${newer}" ]; then
         echo "${newer} is newer than build/${stem}.dll -- run scripts/build.sh first" >&2
         exit 1
