@@ -11,9 +11,9 @@
 // once, as it does the croquet mallet (LongMeleeHolster.h).
 // Both keys feed the item's config (SItemConfig::m_ItemSize,
 // ZHM5Item's holster ability) when it is built from the repository. The mace
-// (CommonName "Melee_Mace") becomes concealable by taking the HolsterAbility and ItemSize a pocketable melee weapon has: the
-// ItemSize most common among the melee items that allow holstering (never a
-// large one).
+// (CommonName "Melee_Mace") becomes concealable by taking the HolsterAbility
+// and ItemSize a pocketable melee weapon has: the ItemSize most common among
+// the melee items that allow holstering (never a large one).
 
 #include <cstddef>
 #include <map>
