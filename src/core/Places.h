@@ -34,7 +34,8 @@ enum class PlaceNotice : uint8_t {
     PausedFreelancerOnly, // Freelancer is the only box checked, and the Randomizer handles it
 };
 
-PlaceNotice PlaceNoticeFor(const PlaceChoices& p_Choices, bool p_RandomizerActive);
+// p_Enabled: Mod enabled. While it is off there is no notice: that is why the mod runs nowhere, and the tab says so.
+PlaceNotice PlaceNoticeFor(bool p_Enabled, const PlaceChoices& p_Choices, bool p_RandomizerActive);
 // The callout's text; empty for None.
 std::string_view PlaceNoticeText(PlaceNotice p_Notice);
 

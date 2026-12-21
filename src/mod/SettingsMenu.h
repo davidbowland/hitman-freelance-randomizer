@@ -25,11 +25,6 @@
 
 class SettingsMenu;
 
-// Why something outside the settings decides a checkbox (SettingsMenuExtension::RowLock), shown under it.
-struct RowLockText {
-    std::string_view note;
-};
-
 // An edition's parts of the Settings tab, called on the render thread while the menu draws. For Mark and
 // ChoiceDisabled, an empty p_Choice asks about the row itself (its label's marks; whether the whole row is
 // disabled).
@@ -44,9 +39,9 @@ public:
     virtual std::string_view Mark(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
     virtual void Tooltip(const fr::SettingInfo&) const = 0;
     virtual bool ChoiceDisabled(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
-    // A checkbox something outside the settings decides now: drawn disabled and unchecked, with the note under it. Its
-    // saved value stays as it is, also through a section reset.
-    virtual std::optional<RowLockText> RowLock(const fr::SettingInfo&) const { return std::nullopt; }
+    // The note under a checkbox something outside the settings decides now, saying why: the checkbox is drawn disabled
+    // and unchecked, and its saved value stays as it is, also through a section reset. nullopt: not locked.
+    virtual std::optional<std::string_view> RowLock(const fr::SettingInfo&) const { return std::nullopt; }
 };
 
 class SettingsMenu {
@@ -100,8 +95,8 @@ private:
     void DrawSection(fr::SettingSection p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(fr::SettingGroup p_Group, bool p_Heading);
-    // The extension's lock on a row, if any.
-    std::optional<RowLockText> RowLock(const fr::SettingInfo& p_Info) const;
+    // The extension's note for a locked row, if it is locked.
+    std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.
     void OpenAll(bool p_Open);
     // p_Choice: a choice shortened to fit its box, shown whole (empty: none).

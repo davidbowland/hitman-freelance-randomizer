@@ -20,8 +20,8 @@ PlaceVerdict DecidePlace(MissionKind p_Kind, const PlaceChoices& p_Choices, bool
     return s_Checked ? PlaceVerdict::Run : PlaceVerdict::SwitchedOff;
 }
 
-PlaceNotice PlaceNoticeFor(const PlaceChoices& p_Choices, bool p_RandomizerActive) {
-    if (p_Choices.campaign || p_Choices.escalations)
+PlaceNotice PlaceNoticeFor(bool p_Enabled, const PlaceChoices& p_Choices, bool p_RandomizerActive) {
+    if (!p_Enabled || p_Choices.campaign || p_Choices.escalations)
         return PlaceNotice::None;
 
     if (!p_Choices.freelancer)

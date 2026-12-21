@@ -260,7 +260,8 @@ void SmallParts::OnFrame(double p_Dt, FrameStep p_Step) {
 }
 
 void SmallParts::DrawSettingsNotes() {
-    const fr::PlaceNotice s_Notice = fr::PlaceNoticeFor(m_Mod.MenuPlaces(), m_RandomizerActive.load());
+    const fr::PlaceNotice s_Notice =
+        fr::PlaceNoticeFor(m_Mod.Config().enabled, m_Mod.MenuPlaces(), m_RandomizerActive.load());
 
     if (s_Notice == fr::PlaceNotice::None)
         return;
@@ -282,9 +283,9 @@ void SmallParts::Restore(const char* p_When) {
     m_Footsteps.Restore(p_When);
 }
 
-std::optional<RowLockText> SmallParts::RowLock(const fr::SettingInfo& p_Info) const {
+std::optional<std::string_view> SmallParts::RowLock(const fr::SettingInfo& p_Info) const {
     if (p_Info.key != "where_freelancer" || !m_RandomizerActive.load())
         return std::nullopt;
 
-    return RowLockText {"Freelancer Randomizer is on, so its own setting decides this in Freelancer."};
+    return "Freelancer Randomizer is on, so its own setting decides this in Freelancer.";
 }

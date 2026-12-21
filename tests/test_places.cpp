@@ -70,12 +70,12 @@ TEST_CASE("places: the notice for every choice of boxes") {
         CAPTURE(c.escalations);
         CAPTURE(c.freelancer);
         const fr::PlaceChoices choices {c.campaign, c.escalations, c.freelancer};
-        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(choices, false)) == c.alone);
-        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(choices, true)) == c.withRandomizer);
+        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(true, choices, false)) == c.alone);
+        CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(true, choices, true)) == c.withRandomizer);
     }
 }
 
-TEST_CASE("places: a notice shows exactly when the mod runs in no mission kind") {
+TEST_CASE("places: with the mod enabled, a notice shows exactly when it runs in no mission kind") {
     for (int bits = 0; bits < 8; ++bits) {
         const fr::PlaceChoices choices {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0};
         CAPTURE(bits);
@@ -88,7 +88,19 @@ TEST_CASE("places: a notice shows exactly when the mod runs in no mission kind")
                  {fr::MissionKind::Campaign, fr::MissionKind::Escalation, fr::MissionKind::Freelancer})
                 runs = runs || fr::DecidePlace(kind, choices, active) == fr::PlaceVerdict::Run;
 
-            CHECK((fr::PlaceNoticeFor(choices, active) == fr::PlaceNotice::None) == runs);
+            CHECK((fr::PlaceNoticeFor(true, choices, active) == fr::PlaceNotice::None) == runs);
+        }
+    }
+}
+
+TEST_CASE("places: no notice while the mod is disabled, whatever is checked") {
+    for (int bits = 0; bits < 8; ++bits) {
+        const fr::PlaceChoices choices {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0};
+        CAPTURE(bits);
+
+        for (const bool active : {false, true}) {
+            CAPTURE(active);
+            CHECK(fr::PlaceNoticeText(fr::PlaceNoticeFor(false, choices, active)).empty());
         }
     }
 }

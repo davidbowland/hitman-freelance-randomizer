@@ -75,7 +75,7 @@ public:
     std::string_view Mark(const fr::SettingInfo&, std::string_view) const override { return {}; }
     void Tooltip(const fr::SettingInfo&) const override {}
     bool ChoiceDisabled(const fr::SettingInfo&, std::string_view) const override { return false; }
-    std::optional<RowLockText> RowLock(const fr::SettingInfo& p_Info) const override;
+    std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const override;
 
 private:
     void CheckRandomizer();

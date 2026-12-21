@@ -333,7 +333,7 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 }
 
-std::optional<RowLockText> SettingsMenu::RowLock(const fr::SettingInfo& p_Info) const {
+std::optional<std::string_view> SettingsMenu::RowLock(const fr::SettingInfo& p_Info) const {
     return m_Extension ? m_Extension->RowLock(p_Info) : std::nullopt;
 }
 
@@ -529,7 +529,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const bool s_Unusable = m_Extension && m_Extension->ChoiceDisabled(p_Info, {});
     const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltEdition(), p_Info) : p_Shown;
     const std::string s_Label = fmt::format("{}{}", s_Shown, s_Mark);
-    const std::optional<RowLockText> s_RowLock = RowLock(p_Info);
+    const std::optional<std::string_view> s_RowLock = RowLock(p_Info);
     // Its switch off, unavailable, set by another switch (p_Locked) or decided outside the settings: disabled as one.
     const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked || s_RowLock;
     ImGui::PushID(s_Key.c_str());
@@ -772,7 +772,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         WrappedTextDisabled(p_Info.lockedNote, ImGui::GetContentRegionAvail().x);
 
     if (s_RowLock)
-        WrappedTextDisabled(s_RowLock->note, ImGui::GetContentRegionAvail().x);
+        WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
     else if (!p_ParentOn && fr::IsSmallEdition(fr::BuiltEdition()))
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
