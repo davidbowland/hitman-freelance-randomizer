@@ -20,7 +20,6 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
-- Bring no lockpick, and you can get a slow one instead of rusty nails
 
 ### Suppliers
 
@@ -75,7 +74,7 @@ Freelancer Essentials has these too.
   - Label range
   - Also label keys
 - Long melee weapons fit in a briefcase
-- Lockpick when you bring none
+- Rusty nails when you bring no lockpick
   - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
