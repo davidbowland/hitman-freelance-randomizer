@@ -330,9 +330,16 @@ void FootstepRepo::RestoreEntries(const char* p_When) {
 }
 
 // One line: only the entities that don't hold what was written are named.
-void FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found) const {
+FootstepCheck FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found) const {
+    FootstepCheck s_Check;
+
     if (Empty())
-        return;
+        return s_Check;
+
+    std::set<int32_t> s_Written; // the gaits this mission wrote
+
+    for (const RepoWrite& s_Write : m_Writes)
+        s_Written.insert(s_Write.param);
 
     size_t s_Entities = 0, s_Held = 0, s_ToggleOn = 0, s_NotWritten = 0;
     std::string s_Wrong;
@@ -342,6 +349,7 @@ void FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found) const {
             continue;
 
         ++s_Entities;
+        s_Check.entities += s_Written.contains(*s_Param.param) ? 1 : 0;
         const fr::PatchKey s_Key = RepoKey(*s_Param.repoId);
         const fr::Patch* s_Patch = m_Values.Find(s_Key);
 
@@ -355,8 +363,13 @@ void FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found) const {
         s_Held += s_RangeHeld ? 1 : 0;
         s_ToggleOn += s_On ? 1 : 0;
 
-        if (s_RangeHeld && s_On)
+        if (s_RangeHeld && s_On) {
+            ++s_Check.held;
             continue;
+        }
+
+        if (!s_RangeHeld && s_Param.value && fr::EntityMatchesRepo(*s_Param.value, s_Patch->original))
+            ++s_Check.original;
 
         s_Wrong +=
             fmt::format("{}{} entity {} ({}) = {} (wrote {:.9g}), toggle {}{}", s_Wrong.empty() ? "" : "; ",
@@ -371,4 +384,5 @@ void FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found) const {
           s_Held, s_ToggleOn, s_NotWritten,
           s_Wrong.empty() ? std::string()
                           : "; NOT AS WRITTEN (the entity did not take the range or the Toggle): " + s_Wrong);
+    return s_Check;
 }

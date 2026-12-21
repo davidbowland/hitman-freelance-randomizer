@@ -341,6 +341,8 @@ private:
     // the mission's resolved seed. At eLoading_AssetsLoaded, after every restore of the load; when that failed, once
     // more at scene start.
     void ApplyFootsteps(const char* p_When);
+    // The Status tab's count of this mission's pro.repo entries, the dials' and the footsteps'.
+    void PublishRepoSummary();
     void CheckEntities(const std::vector<FoundParam>& p_Found);
     void RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When);
     void RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks);

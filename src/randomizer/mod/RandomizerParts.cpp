@@ -3065,7 +3065,6 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         CheckLateSeed(s_Bricks, "scene start");
         ApplyFootsteps("scene start (fallback)");
         CheckEntities(s_Found);
-        m_Footsteps.CheckEntities(s_Found);
         PublishRows();
         return;
     }
