@@ -20,9 +20,9 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 - Label NPCs' new items
   - Label range
   - Also label keys
-- Lockpick when you bring none
-- Lockpick: rusty nails given
 - Long melee weapons fit in a briefcase
+- Rusty nails when you bring no lockpick
+  - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
 

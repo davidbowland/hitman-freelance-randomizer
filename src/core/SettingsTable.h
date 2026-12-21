@@ -131,6 +131,12 @@ struct SettingInfo {
     // Choice: the values Essentials offers, a subset of choices holding def, separated by '|'; empty: choices in
     // both editions (SettingChoices).
     std::string_view essentialsChoices;
+    // Choice: Essentials draws the row as a checkbox (SettingIsCheckbox): its essentialsChoices are "off" and one
+    // other value, written when checked.
+    bool essentialsCheckbox = false;
+    // The switch this row refines in Essentials when it differs from parent (a row under an essentialsCheckbox row,
+    // which isn't a switch in the Randomizer); empty: parent in both editions (SettingParent).
+    std::string_view essentialsParent;
 };
 
 // Every row, in the Randomizer's order.
@@ -149,6 +155,16 @@ SettingGroup DisplayGroup(Edition edition, const SettingInfo& info);
 // The row's label and help as the edition shows them.
 std::string_view SettingLabel(Edition edition, const SettingInfo& info);
 std::string_view SettingHelp(Edition edition, const SettingInfo& info);
+// The key of the switch the row refines in the edition (drawn under it, disabled while it is unchecked):
+// essentialsParent in Essentials when set, else parent. Empty: none.
+std::string_view SettingParent(Edition edition, const SettingInfo& info);
+// The edition draws the row as a checkbox: every Bool, and in Essentials a Choice with essentialsCheckbox.
+bool SettingIsCheckbox(Edition edition, const SettingInfo& info);
+// A checkbox row's state for its ini text: a Bool's word (SettingBoolOr); a Choice's choice as ResolveChoice reads it
+// (text that is none of the edition's choices is the default) is not "off".
+bool SettingChecked(Edition edition, const SettingInfo& info, std::string_view text);
+// The ini text a checkbox row writes for a state: "true" / "false"; a Choice's other choice / "off".
+std::string SettingCheckedValue(Edition edition, const SettingInfo& info, bool on);
 // The edition's sections, in the order its tab shows them.
 std::span<const SettingSection> SettingSectionsFor(Edition edition);
 

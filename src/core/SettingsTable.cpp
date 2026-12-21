@@ -56,7 +56,7 @@ constexpr std::string_view kVariantForces =
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
 // The rows leave out the trailing fields they don't use (lockedBy, lockedNote, essentialsLabel, essentialsHelp,
-// essentialsChoices): their defaults are meant.
+// essentialsChoices, essentialsCheckbox, essentialsParent): their defaults are meant.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
@@ -145,13 +145,16 @@ const std::array kTable = {
         "If 47 starts a mission with no lockpick of his own (packed, or added by Lockpick first), he gets one for "
         "that mission only. Nothing: he gets none. Slow lockpick: the classic lockpick, which opens locks more "
         "slowly. Rusty nails: a few Rusty Old Nails, one lock each.",
-        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, FR_GET(c.lockpickGrant), {}, {}, {},
+        T::Choice, "nails", 0, 0, 0, false, "off|slow_lockpick|nails", {}, {}, {}, FR_GET(c.lockpickGrant), {}, {},
+        // Essentials: a checkbox (nails or off), its nail count under it.
+        "Rusty nails when you bring no lockpick",
         "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
-        "one lock each. Nothing: he gets none.",
-        "off|nails"},
+        "one lock each. Off: he gets none.",
+        "off|nails", true},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "With Rusty nails: how many Rusty Old Nails 47 gets.",
-        T::Int, "5", 1, 20, 1, false, {}, {}, {}, {}, FR_GET(c.lockpickNails), {}, {}, "Lockpick: rusty nails given"},
+        T::Int, "5", 1, 20, 1, false, {}, {}, {}, {}, FR_GET(c.lockpickNails), {}, {}, {},
+        "How many Rusty Old Nails 47 gets.", {}, false, "lockpick_grant"},
     SettingInfo {"lockpick_slow_picks", G::FreeItems, "Slow lockpick: time per lock",
         "With Slow lockpick: how many times as long each lock takes to open with the given lockpick. 47 picks as "
         "usual, and the lock opens a little after he finishes; until then the Unlock and Open prompts stay "
@@ -1170,7 +1173,9 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             std::vector<const SettingInfo*> tops;
 
             for (const SettingInfo* row : rows) {
-                if (row->parent.empty() || !inGroup(row->parent))
+                const std::string_view parent = SettingParent(edition, *row);
+
+                if (parent.empty() || !inGroup(parent))
                     tops.push_back(row);
             }
 
@@ -1183,7 +1188,7 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
                 out.push_back(row);
 
                 for (const SettingInfo* child : rows) {
-                    if (child->parent == row->key)
+                    if (SettingParent(edition, *child) == row->key)
                         self(self, child);
                 }
             };
@@ -1247,6 +1252,37 @@ std::string_view SettingLabel(Edition edition, const SettingInfo& info) {
 
 std::string_view SettingHelp(Edition edition, const SettingInfo& info) {
     return edition == Edition::Essentials && !info.essentialsHelp.empty() ? info.essentialsHelp : info.help;
+}
+
+std::string_view SettingParent(Edition edition, const SettingInfo& info) {
+    return edition == Edition::Essentials && !info.essentialsParent.empty() ? info.essentialsParent : info.parent;
+}
+
+bool SettingIsCheckbox(Edition edition, const SettingInfo& info) {
+    return info.type == SettingType::Bool ||
+           (info.type == SettingType::Choice && edition == Edition::Essentials && info.essentialsCheckbox);
+}
+
+bool SettingChecked(Edition edition, const SettingInfo& info, std::string_view text) {
+    if (info.type == SettingType::Choice)
+        return ResolveChoice(edition, info, text).value != "off";
+
+    return SettingBoolOr(info, text);
+}
+
+std::string SettingCheckedValue(Edition edition, const SettingInfo& info, bool on) {
+    if (info.type != SettingType::Choice)
+        return on ? "true" : "false";
+
+    if (!on)
+        return "off";
+
+    for (const std::string_view choice : SettingChoices(edition, info)) {
+        if (choice != "off")
+            return std::string(choice);
+    }
+
+    return std::string(info.def);
 }
 
 std::span<const SettingSection> SettingSectionsFor(Edition edition) {
