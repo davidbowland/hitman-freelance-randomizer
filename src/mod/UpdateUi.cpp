@@ -1,8 +1,9 @@
-// The updater's drawing: the notice card on the first safehouse visit, and the update box at the top of the mod's
-// window (UpdateGlue.cpp does the work).
+// The updater's drawing: the session's notice card (in the safehouse, or a small mod's main menu), and the update box
+// at the top of the mod's window (UpdateGlue.cpp does the work).
 #include "FreelancerMod.h"
 
 #include "Edition.h"
+#include "EditionPeers.h"
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
 #include "OverlayCallout.h"
@@ -16,6 +17,7 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -25,12 +27,27 @@ std::string Megabytes(uint64_t p_Bytes) {
     return fmt::format("{:.1f} MB", static_cast<double>(p_Bytes) / (1024.0 * 1024.0));
 }
 
+// The other editions' DLLs in this process.
+std::vector<fr::Edition> LoadedPeers() {
+    std::vector<fr::Edition> s_Peers;
+
+    for (size_t i = 0; i < fr::kEditionCount; ++i) {
+        const fr::Edition s_Edition = static_cast<fr::Edition>(i);
+
+        if (s_Edition != fr::BuiltEdition() && FindPeer(s_Edition).loaded)
+            s_Peers.push_back(s_Edition);
+    }
+
+    return s_Peers;
+}
+
 } // namespace
 
-// The notice for the first safehouse visit of the session, picked once the updater has settled. A check still
-// running when the player leaves the safehouse waits for the next visit. The edition's card (the Randomizer's
+// The session's notice, picked once the updater has settled in the first scene the cards show in (CardScenePlaying). A
+// check still running when the player leaves that scene waits for the next one. The edition's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
-// Essentials draws none, so the two editions never show a card at once.
+// Essentials draws none, so the two editions never show a card at once. Nor does a small mod beside an edition that
+// goes before it (fr::DrawsUpdateCard): the window's update box tells its news.
 void FreelancerMod::CheckUpdateNotice() {
     if (m_UpdateNoticePicked || !m_CardScenePlaying.load() || m_SuppressUpdateCard.load())
         return;
@@ -53,16 +70,22 @@ void FreelancerMod::CheckUpdateNotice() {
     if (*s_Notice == fr::UpdateNotice::None)
         return;
 
-    m_UpdateNotice.Post();
+    const bool s_Small = fr::IsSmallEdition(fr::BuiltEdition());
+    // Looked up only now, once a session: every start-up mod has loaded.
+    const bool s_Draws = !s_Small || fr::DrawsUpdateCard(fr::BuiltEdition(), LoadedPeers());
 
-    // Announced once: the next session announces nothing for this version.
+    if (s_Draws)
+        m_UpdateNotice.Post();
+
+    // Announced once, by the card or by the window's box alone: the next session announces nothing for this version.
     if (*s_Notice == fr::UpdateNotice::Updated)
         Contained("updates", "saving the announced version",
                   [&] { SetSetting(kUpdates, kLastVersionKey, fr::VersionText(m_Version)); });
 
     constexpr std::array<const char*, 5> kNames {"none", "update available", "installed, restart to use it", "updated",
                                                  "needs attention"};
-    Log("updates: safehouse notice: {} ({})", kNames[static_cast<size_t>(*s_Notice)], m_UpdateNoticeVersion);
+    Log("updates: {}: {} ({}){}", s_Small ? "notice" : "safehouse notice", kNames[static_cast<size_t>(*s_Notice)],
+        m_UpdateNoticeVersion, s_Draws ? "" : ": in the window only, another mod's card goes first");
 }
 
 void FreelancerMod::DrawUpdateNotice() {
