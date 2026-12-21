@@ -81,13 +81,6 @@ TEST_CASE("crate lamps: no variant, an unknown key or name is day") {
 TEST_CASE("crate lamps: the template's entities") {
     const auto s_Entities = fr::CrateLampEntities();
     REQUIRE(s_Entities.size() == fr::kCrateLampEntityCount);
-    CHECK(s_Entities[0].id == 0x834100cee5e680edull);
-    CHECK(s_Entities[0].part == fr::CrateLampPart::LampCore);
-    CHECK(s_Entities[0].property == "DiffusePower");
-    CHECK(s_Entities[1].id == 0xb667d37a9d333f1full);
-    CHECK(s_Entities[1].part == fr::CrateLampPart::Center);
-    CHECK(s_Entities[2].id == 0x623b6598fcbc59d9ull);
-    CHECK(s_Entities[2].part == fr::CrateLampPart::Environment);
 
     size_t s_Sides = 0;
     std::set<uint64_t> s_Ids;

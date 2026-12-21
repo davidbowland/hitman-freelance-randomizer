@@ -2,8 +2,6 @@
 
 #include "SpotProbe.h"
 
-#include <vector>
-
 TEST_CASE("StandStill reports once per stop, after the still time") {
     fr::StandStill still;
     double t = 0.0;

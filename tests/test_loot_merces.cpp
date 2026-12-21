@@ -2,10 +2,7 @@
 
 #include "LootMerces.h"
 
-#include <set>
-#include <cstdint>
 #include <string_view>
-#include <vector>
 
 TEST_CASE("loot_templates_by_temp_or_tblu") {
     const fr::LootTemplate* safeByTemp = fr::FindLootTemplate(0x004F5ED36051B2C6ull);

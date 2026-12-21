@@ -6,7 +6,6 @@
 
 #include <cmath>
 #include <optional>
-#include <string>
 
 TEST_CASE("param_label") {
     CHECK(fr::ParamLabel(1) == "EDP_AIAttentionGainMultiplier");

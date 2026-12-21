@@ -3,10 +3,8 @@
 #include "HandoutList.h"
 #include "HeroItemLedger.h"
 #include "ItemGrants.h"
-#include "LockpickGrant.h"
 #include "OwnershipState.h"
 
-#include <string>
 #include <string_view>
 #include <vector>
 

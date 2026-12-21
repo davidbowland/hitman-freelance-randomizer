@@ -4,10 +4,9 @@
 #include "GuardWeapons.h"
 #include "Rng.h"
 
-#include <algorithm>
 #include <map>
 #include <set>
-#include <utility>
+#include <string>
 #include <vector>
 
 namespace {

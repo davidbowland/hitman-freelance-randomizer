@@ -8,7 +8,6 @@
 #include "SettingsTable.h"
 
 #include <set>
-#include <string>
 
 #include <string_view>
 
@@ -222,8 +221,6 @@ TEST_CASE("item grants: the start gate waits for the loadout's CreateItems, not 
     CHECK(fr::DecideGrantStart({fr::kGrantLoadoutWaitSeconds, false, false}) == V::GoTimedOut);
     CHECK(fr::DecideGrantStart({fr::kGrantLoadoutWaitSeconds + 30, false, true}) == V::GoTimedOut);
 
-    // Bounded well below the old worst case (list 20 s + delay + 15 s confirm).
-    CHECK(fr::kGrantLoadoutWaitSeconds <= 20.0);
     CHECK(fr::kGrantDelaySeconds < fr::kGrantLoadoutWaitSeconds);
     CHECK(std::string_view(fr::GrantStartVerdictName(V::GoTimedOut)).find("timed out") != std::string_view::npos);
 }

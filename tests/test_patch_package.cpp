@@ -4,18 +4,12 @@
 #include "PatchPackage.h"
 #include "support/PatchPackageTestUtil.h"
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace {

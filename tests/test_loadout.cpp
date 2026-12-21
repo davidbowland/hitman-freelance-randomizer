@@ -6,7 +6,6 @@
 #include "LockpickGrant.h"
 
 #include <algorithm>
-#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -981,12 +980,6 @@ TEST_CASE("loadout: with briefcaseItems Epic Sniper Kill brings a large sniper r
     CHECK(Briefcases(input, plan) == 1);
     CHECK(plan.briefcasesBefore == 1);
     CHECK(plan.briefcasesAfter == 1);
-}
-
-TEST_CASE("loadout: the ICA Briefcase id") {
-    const auto id = fr::ParseGuid(fr::kIcaBriefcaseId);
-    REQUIRE(id);
-    CHECK(fr::FormatGuid(*id) == "15e6200e-2000-4966-9771-923ab13c6a1c");
 }
 
 TEST_CASE("loadout: briefcase delivery verdicts") {

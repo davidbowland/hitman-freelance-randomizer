@@ -2,10 +2,10 @@
 
 #include "MeetingWatch.h"
 
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <string>
-#include <vector>
 
 namespace {
 

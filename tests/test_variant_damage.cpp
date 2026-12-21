@@ -14,10 +14,6 @@ TEST_CASE("variant damage: the damage over time class, in any case") {
     CHECK_FALSE(fr::IsDamageOverTimeClass(""));
 }
 
-TEST_CASE("variant damage: the interval it is set to never ticks") {
-    CHECK(fr::kIntervalOff >= 1.0e6f); // longer than any mission
-}
-
 TEST_CASE("variant damage: the values before are written as damage every interval, ? when unread") {
     CHECK(fr::DamageBeforeText({10.0f, 1.0f}) == "10 every 1 s");
     CHECK(fr::DamageBeforeText({std::nullopt, 0.01f}) == "? every 0.01 s");

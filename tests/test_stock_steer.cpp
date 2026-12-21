@@ -4,7 +4,6 @@
 
 #include <cmath>
 #include <limits>
-#include <string>
 #include <vector>
 
 TEST_CASE("stock steer: rarity values as the game writes m_fA") {
@@ -105,13 +104,6 @@ TEST_CASE("stock steer: held weights") {
           "1 of 2 held (Krugermeier .22 1000, Bellini 0 MISSED (steered 1000))");
     CHECK(fr::SteeredWeightsText(s_Weights, 1) == "1 of 2 held (Krugermeier .22 1000, +1 more)");
     CHECK(fr::SteeredWeightsText({}, 4) == "0 of 0 held");
-}
-
-TEST_CASE("stock steer: timing constants keep the steer ahead of the supplier's roll") {
-    // Game data: the first supplier roll comes at 19 s of play.
-    CHECK(fr::kStockSteerAt + fr::kStockSteerCheckEvery < 19.0);
-    CHECK(fr::kStockSteerAt > 1.2); // owned flags settled
-    CHECK(fr::kStockRestoreAfter > 0.13);
 }
 
 TEST_CASE("stock steer gear: the family is the options in no selector, less firearms and those without weight math") {

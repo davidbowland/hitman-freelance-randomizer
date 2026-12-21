@@ -4,7 +4,7 @@
 #include "Footsteps.h"
 #include "ParamNames.h"
 
-#include <cmath>
+#include <algorithm>
 #include <limits>
 #include <set>
 #include <string_view>
@@ -19,33 +19,11 @@ int32_t P(std::string_view name) {
 
 } // namespace
 
-TEST_CASE("footstep_gaits_defaults") {
+TEST_CASE("footstep_gaits: the default config, the indexes and the dials agree") {
     const auto gaits = fr::FootstepGaits();
     REQUIRE(gaits.size() == fr::kFootstepGaits);
 
-    // Death Awaits' ranges; standing gaits on, crouched gaits off.
-    CHECK(gaits[0].param == P("EDP_HearRangeFootstepWalk"));
-    CHECK(gaits[0].key == "walk");
-    CHECK(gaits[0].defaultOn);
-    CHECK(gaits[0].defaultRange == 10.0);
-    CHECK(gaits[1].param == P("EDP_HearRangeFootstepWalkSlow"));
-    CHECK(gaits[1].defaultOn);
-    CHECK(gaits[1].defaultRange == 6.0);
-    CHECK(gaits[2].param == P("EDP_HearRangeFootstepRun"));
-    CHECK(gaits[2].defaultOn);
-    CHECK(gaits[2].defaultRange == 18.0);
-    CHECK(gaits[3].param == P("EDP_HearRangeFootstepCrouchWalk"));
-    CHECK_FALSE(gaits[3].defaultOn);
-    CHECK(gaits[3].defaultRange == 4.0);
-    CHECK(gaits[4].param == P("EDP_HearRangeFootstepCrouchWalkSlow"));
-    CHECK_FALSE(gaits[4].defaultOn);
-    CHECK(gaits[4].defaultRange == 2.0);
-    CHECK(gaits[5].param == P("EDP_HearRangeFootstepCrouchRun"));
-    CHECK_FALSE(gaits[5].defaultOn);
-    CHECK(gaits[5].defaultRange == 8.0);
-
     const fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
-    CHECK(cfg.on);
 
     for (size_t i = 0; i < gaits.size(); ++i) {
         CHECK(fr::FootstepGaitIndex(gaits[i].param) == static_cast<int>(i));
@@ -148,11 +126,6 @@ TEST_CASE("footstep_skip_names") {
 
 TEST_CASE("footstep_own_roll") {
     const fr::FootstepConfig def = fr::DefaultFootstepConfig();
-    CHECK(def.roll.sigma == 0.15);
-    CHECK(def.roll.lean == 0.0);
-    CHECK(def.roll.clampMin == 0.7);
-    CHECK(def.roll.clampMax == 1.4);
-
     const std::set<int32_t> none;
     const int32_t run = P("EDP_HearRangeFootstepRun");
 

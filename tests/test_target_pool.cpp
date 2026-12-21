@@ -9,7 +9,6 @@
 #include "Variants.h"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <map>
 #include <set>
@@ -1176,7 +1175,7 @@ TEST_CASE("Mover table: the full Landslide's rows, keyed by _scene_mamba as the 
     }
 }
 
-TEST_CASE("Mover table: the full Author uses mild Sapienza's rows until it has its own") {
+TEST_CASE("Mover table: the full Author uses its own rows, or mild Sapienza's while it has none") {
     constexpr const char* kBingo = "assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity";
     fr::SceneAlias alias {std::string(fr::kAuthorScene),
                           kBingo,
@@ -1187,7 +1186,7 @@ TEST_CASE("Mover table: the full Author uses mild Sapienza's rows until it has i
     alias.sharesCrowd = fr::test::Full("author").sharesCrowd;
     REQUIRE(alias.sharesCrowd);
 
-    // No census of the full Author yet: the table scene is mild Sapienza's, whose rows exist.
+    // The table scene is the full Author's own once it has rows, else mild Sapienza's; either has rows.
     const bool own = fr::SceneMovers(alias.actual).has_value();
     const std::string table = fr::MoverTableScene(&alias, alias.actual, own);
     CHECK(table == (own ? alias.actual : std::string(kBingo)));
@@ -1213,7 +1212,7 @@ TEST_CASE("Mover table: the full Icon uses only its own scene's rows (the census
     REQUIRE_FALSE(alias.sharesCrowd);
 
     // Its crowd is the movie set's, not mild Sapienza's: the table is looked up by its own scene, with or without
-    // rows recorded for it (none until a census; then the target pool lists no civilian walker).
+    // rows recorded for it.
     CHECK(fr::MoverTableScene(&alias, alias.actual, false) == alias.actual);
     CHECK(fr::MoverTableScene(&alias, alias.actual, true) == alias.actual);
 
@@ -1229,7 +1228,7 @@ TEST_CASE("Mover table: the full Icon uses only its own scene's rows (the census
 TEST_CASE("Mover table: the full Bad Boy's rows are its own, apart from the full Icon's") {
     // Both load _scene_copperhead (no shared crowd: its own scene is the table's): the Bad Boy's census rows are
     // tagged "badboy" and chosen only under it; under the full Icon no variant is loaded, so the scene's untagged
-    // rows (the Icon's own, none recorded yet) apply.
+    // rows (the Icon's own) apply.
     const uint64_t icon[] = {fr::kTodSummerNightClearBrick.rid, fr::kLightingCopperheadBrick.rid};
     const auto badboyTags = fr::MoverTableVariants(icon, &fr::test::Full("badboy"));
     const fr::MoverTableChoice badboy = fr::ChooseMoverTable(fr::kIconScene, badboyTags);

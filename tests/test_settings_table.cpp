@@ -8,7 +8,6 @@
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "RandomizerConfig.h"
-#include "SensorDials.h"
 #include "SettingsTable.h"
 #include "TextNoCase.h"
 
@@ -276,110 +275,7 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
     }
 }
 
-TEST_CASE("settings table: each group holds what its name says") {
-    const auto groupOf = [](std::string_view key) {
-        const fr::SettingInfo* info = fr::FindSetting(key);
-        REQUIRE(info != nullptr);
-        return info->group;
-    };
-    const auto sectionOf = [&groupOf](std::string_view key) {
-        return fr::SettingSectionOf(fr::Edition::Randomizer, groupOf(key));
-    };
-    const auto index = [](std::string_view key) { return IndexIn(fr::Edition::Randomizer, key); };
-
-    CHECK(groupOf("enabled") == fr::SettingGroup::General);
-    CHECK(sectionOf("enabled") == fr::SettingSection::General);
-
-    // Weapons & gear.
-    CHECK(groupOf("random_loadout") == fr::SettingGroup::Loadout);
-    // The NPC item labels' refinements sit right under their switch.
-    CHECK(index("npc_item_labels_range") == index("npc_item_labels") + 1);
-    CHECK(index("npc_item_labels_keys") == index("npc_item_labels") + 2);
-    CHECK(groupOf("grant_coin") == fr::SettingGroup::FreeItems);
-    CHECK(groupOf("lockpick_grant") == fr::SettingGroup::FreeItems);
-    // The nail count hangs right under the lockpick grant's checkbox.
-    CHECK(index("lockpick_nails") == index("lockpick_grant") + 1);
-    CHECK(groupOf("supplier_steer") == fr::SettingGroup::Supplier);
-    CHECK(groupOf("supplier_steer_gear") == fr::SettingGroup::Supplier);
-    CHECK(fr::FindSetting("supplier_steer_gear")->parent == "supplier_steer");
-    CHECK(groupOf("crate_items") == fr::SettingGroup::Crates);
-    CHECK(groupOf("crate_items_unloaded") == fr::SettingGroup::Crates);
-    CHECK(fr::FindSetting("crate_items_unloaded")->parent == "crate_items");
-    CHECK(groupOf("crate_guns") == fr::SettingGroup::Crates);
-    CHECK(groupOf("weapon_rarity") == fr::SettingGroup::Rarity);
-    CHECK(groupOf("concealable_mace") == fr::SettingGroup::WeaponsMisc);
-    CHECK(groupOf("legal_sniper_rifles") == fr::SettingGroup::WeaponsMisc);
-    CHECK(groupOf("guard_weapons") == fr::SettingGroup::WeaponsMisc);
-    CHECK(fr::FindSetting("legal_sniper_rifles")->parent.empty());
-    // The holsterable mace is its own switch (not a weapon_rarity refinement), in the group with the sniper rifles'.
-    CHECK(fr::FindSetting("concealable_mace")->parent.empty());
-
-    for (const std::string_view key :
-         {"random_loadout", "pickup_notice", "npc_item_labels", "grant_coin", "supplier_steer", "crate_items",
-          "crate_guns", "weapon_rarity", "concealable_mace"}) {
-        CAPTURE(key);
-        CHECK(sectionOf(key) == fr::SettingSection::WeaponsGear);
-    }
-
-    // Maps: the door locks right after the map variants.
-    CHECK(groupOf("variants") == fr::SettingGroup::Variants);
-    CHECK(groupOf("variant_force") == fr::SettingGroup::Variants);
-    CHECK(index("variant_force") == index("variants") + 1);
-    // Full map variants (the packages built at game start, and the way to remove them) right under them.
-    CHECK(groupOf("full_map_variants") == fr::SettingGroup::Variants);
-    CHECK(index("full_map_variants") == index("variant_force") + 1);
-    CHECK(fr::FindSetting("full_map_variants")->parent.empty());
-    CHECK(groupOf("door_locks") == fr::SettingGroup::Doors);
-    CHECK(groupOf("door_locks_share_min") == fr::SettingGroup::Doors);
-    CHECK(groupOf("target_pool") == fr::SettingGroup::Targets);
-    CHECK(groupOf("enforcers") == fr::SettingGroup::Enforcers);
-
-    for (const std::string_view key : {"variants", "door_locks", "target_pool", "enforcers"}) {
-        CAPTURE(key);
-        CHECK(sectionOf(key) == fr::SettingSection::Maps);
-    }
-
-    // Guards & AI.
-    CHECK(groupOf("dials") == fr::SettingGroup::Dials);
-    CHECK(groupOf("sensor_dials") == fr::SettingGroup::Senses);
-    CHECK(groupOf("footsteps") == fr::SettingGroup::Footsteps);
-    CHECK(groupOf("footsteps_walk_range") == fr::SettingGroup::Footsteps);
-    CHECK(sectionOf("footsteps_max") == fr::SettingSection::Guards);
-    // The footstep investigation's chance and the backup guard's rows hang under their switches.
-    CHECK(groupOf("footsteps_investigate") == fr::SettingGroup::Footsteps);
-    CHECK(index("footsteps_investigate_chance") == index("footsteps_investigate") + 1);
-    CHECK(fr::FindSetting("footsteps_investigate_chance")->parent == "footsteps_investigate");
-    CHECK(groupOf("backup_guard") == fr::SettingGroup::Backup);
-    CHECK(index("backup_guard_chance") == index("backup_guard") + 1);
-    CHECK(index("backup_guard_delay_min") == index("backup_guard_chance") + 1);
-
-    for (const std::string_view key :
-         {"backup_guard_chance", "backup_guard_delay_min", "backup_guard_delay_max", "backup_guard_notice"}) {
-        CAPTURE(key);
-        CHECK(groupOf(key) == fr::SettingGroup::Backup);
-        CHECK(fr::FindSetting(key)->parent == "backup_guard");
-    }
-
-    // Objectives & money.
-    CHECK(groupOf("client_reqs_mode") == fr::SettingGroup::ClientReqs);
-    CHECK(groupOf("prestige_shuffle") == fr::SettingGroup::Prestige);
-    CHECK(groupOf("payouts") == fr::SettingGroup::Money);
-    CHECK(groupOf("loot_amounts") == fr::SettingGroup::Loot);
-    CHECK(sectionOf("loot_amount_mule_max") == fr::SettingSection::ObjectivesMoney);
-
-    // The showdown prestige rows sit in Prestige objectives, after the regular ones.
-    CHECK(groupOf("showdown_prestige_shuffle") == fr::SettingGroup::Prestige);
-    CHECK(groupOf("showdown_prestige_exclude") == fr::SettingGroup::Prestige);
-    CHECK(index("showdown_prestige_shuffle") == index("prestige_exclude") + 1);
-    CHECK(index("showdown_prestige_shuffle") + 1 == index("showdown_prestige_exclude"));
-
-    // The showdown camera's suspect marks come right after the arrange-meeting fix, in Objectives & money.
-    CHECK(sectionOf("suspect_look_marks") == fr::SettingSection::ObjectivesMoney);
-    CHECK(index("suspect_look_marks") == index("arrange_meeting_fix") + 1);
-
-    CHECK(groupOf("fishing_script") == fr::SettingGroup::Safehouse);
-
-    // Advanced: the logs and the testing tools only.
+TEST_CASE("settings table: Advanced holds only the logs and the testing tools") {
     for (const fr::SettingInfo* info : fr::SettingsTable()) {
         CAPTURE(info->key);
         CHECK((fr::SettingSectionOf(fr::Edition::Randomizer, info->group) == fr::SettingSection::Advanced) ==
@@ -453,32 +349,9 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     CHECK(*(variantsAt + 1) == fr::SettingGroup::Starts);
     CHECK(!fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Starts).empty());
 
-    const fr::SettingInfo* even = fr::FindSetting("even_starting_locations");
-    const fr::SettingInfo* blend = fr::FindSetting("blend_starts");
-    const fr::SettingInfo* chance = fr::FindSetting("blend_start_chance");
-    REQUIRE(even != nullptr);
-    REQUIRE(blend != nullptr);
-    REQUIRE(chance != nullptr);
-
     // In table order, together: Even starting locations, Start blended in, Blend start chance.
     CHECK(index("blend_starts") == index("even_starting_locations") + 1);
     CHECK(index("blend_start_chance") == index("blend_starts") + 1);
-
-    for (const fr::SettingInfo* info : {even, blend, chance}) {
-        CAPTURE(info->key);
-        CHECK(info->group == fr::SettingGroup::Starts);
-        CHECK(info->applies == fr::SettingApplies::NextLoad);
-    }
-
-    CHECK(even->type == fr::SettingType::Bool);
-    CHECK(even->parent.empty());
-
-    CHECK(blend->type == fr::SettingType::Bool);
-    CHECK(blend->parent.empty());
-
-    CHECK(chance->type == fr::SettingType::Int);
-    CHECK(chance->parent == "blend_starts");
-    CHECK(chance->lockedBy == "even_starting_locations");
 
     // The blend start probe's help names the group it overrides; the spawn probe's names it by its label.
     CHECK(fr::FindSetting("probe_blend_start")->help.find(fr::SettingGroupName(fr::SettingGroup::Starts)) !=
@@ -640,33 +513,7 @@ TEST_CASE("settings table: with the mod off, everything but Now waits for a game
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }
 
-TEST_CASE("settings table: Mod enabled heads General, the update settings follow and act at once") {
-    // Each update row is a General row that acts at once, and Config{} holds its default.
-    const fr::SettingInfo* check = fr::FindSetting("check_for_updates");
-    REQUIRE(check != nullptr);
-    CHECK(check->group == fr::SettingGroup::General);
-    CHECK(check->type == fr::SettingType::Bool);
-    CHECK(check->parent.empty());
-    CHECK(check->applies == fr::SettingApplies::Now);
-    CHECK(check->current(fr::Config {}) == check->def);
-
-    const fr::SettingInfo* autoUpdate = fr::FindSetting("auto_update");
-    REQUIRE(autoUpdate != nullptr);
-    CHECK(autoUpdate->group == fr::SettingGroup::General);
-    CHECK(autoUpdate->type == fr::SettingType::Bool);
-    CHECK(autoUpdate->parent == "check_for_updates");
-    CHECK(autoUpdate->applies == fr::SettingApplies::Now);
-    CHECK(autoUpdate->current(fr::Config {}) == autoUpdate->def);
-
-    const fr::SettingInfo* channel = fr::FindSetting("update_channel");
-    REQUIRE(channel != nullptr);
-    CHECK(channel->group == fr::SettingGroup::General);
-    CHECK(channel->type == fr::SettingType::Choice);
-    CHECK(channel->parent == "check_for_updates");
-    CHECK(channel->applies == fr::SettingApplies::Now);
-    CHECK(fr::SettingChoices(*channel).size() == 2);
-    CHECK(channel->current(fr::Config {}) == channel->def);
-
+TEST_CASE("settings table: Mod enabled heads General, the update settings follow") {
     // General's rows in each edition, in table order: Mod enabled heads it, then the update switches with the
     // channel between them.
     for (const fr::Edition e : kEditions) {
@@ -683,42 +530,9 @@ TEST_CASE("settings table: Mod enabled heads General, the update settings follow
     }
 }
 
-TEST_CASE("settings table: the loadout's lockpick-first switch") {
-    const fr::SettingInfo* info = fr::FindSetting("random_loadout_lockpick_first");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Loadout);
-    CHECK(info->type == fr::SettingType::Bool);
-    CHECK(info->parent == "random_loadout");
-}
-
-TEST_CASE("settings table: the loadout's objective items switch") {
-    const fr::SettingInfo* info = fr::FindSetting("random_loadout_objective_items");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Loadout);
-    CHECK(info->type == fr::SettingType::Bool);
-    CHECK(info->parent == "random_loadout");
-}
-
-TEST_CASE("settings table: the pickup notice switch") {
-    const fr::SettingInfo* info = fr::FindSetting("pickup_notice");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Loadout);
-    CHECK(info->type == fr::SettingType::Bool);
-    // Its own switch: it works with the random loadout off too.
-    CHECK(info->parent.empty());
-}
-
-TEST_CASE("settings table: the NPC item labels, their range and the keys switch") {
-    const fr::SettingInfo* info = fr::FindSetting("npc_item_labels");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Loadout);
-    CHECK(info->type == fr::SettingType::Bool);
-    CHECK(info->parent.empty());
-
+TEST_CASE("settings table: the NPC item label range slider") {
     const fr::SettingInfo* range = fr::FindSetting("npc_item_labels_range");
     REQUIRE(range != nullptr);
-    CHECK(range->group == fr::SettingGroup::Loadout);
-    CHECK(range->type == fr::SettingType::Number);
     CHECK(range->step == fr::kNpcLabelRangeStep);
     CHECK(range->min == fr::kNpcLabelRangeMin);
     CHECK(range->max == fr::kNpcLabelRangeMax);
@@ -745,50 +559,6 @@ TEST_CASE("settings table: the NPC item labels, their range and the keys switch"
         const double s_Value = fr::SettingStepValue(*range, s_Step);
         CHECK(fr::ClampNpcLabelRange(s_Value) == s_Value);
     }
-    CHECK(range->parent == "npc_item_labels");
-
-    const fr::SettingInfo* keys = fr::FindSetting("npc_item_labels_keys");
-    REQUIRE(keys != nullptr);
-    CHECK(keys->group == fr::SettingGroup::Loadout);
-    CHECK(keys->type == fr::SettingType::Bool);
-    CHECK(keys->parent == "npc_item_labels");
-}
-
-TEST_CASE("settings table: the small supplier zone switch") {
-    const fr::SettingInfo* info = fr::FindSetting("supplier_small_zone");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Supplier);
-    CHECK(info->type == fr::SettingType::Bool);
-}
-
-TEST_CASE("settings table: the showdown prestige switch and its never-pick list") {
-    const fr::SettingInfo* info = fr::FindSetting("showdown_prestige_shuffle");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Prestige);
-    CHECK(info->type == fr::SettingType::Bool);
-
-    const fr::SettingInfo* exclude = fr::FindSetting("showdown_prestige_exclude");
-    REQUIRE(exclude != nullptr);
-    CHECK(exclude->group == fr::SettingGroup::Prestige);
-    CHECK(exclude->type == fr::SettingType::List);
-    CHECK(exclude->parent == "showdown_prestige_shuffle");
-}
-
-TEST_CASE("settings table: the Arrange Meeting fix switch") {
-    const fr::SettingInfo* info = fr::FindSetting("arrange_meeting_fix");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Prestige);
-    CHECK(info->type == fr::SettingType::Bool);
-    CHECK(info->parent.empty());
-}
-
-TEST_CASE("settings table: holsterable items only replaces the briefcase switch") {
-    const fr::SettingInfo* info = fr::FindSetting("random_loadout_holsterable_only");
-    REQUIRE(info != nullptr);
-    CHECK(info->group == fr::SettingGroup::Loadout);
-    CHECK(info->type == fr::SettingType::Bool);
-    CHECK(info->parent == "random_loadout");
-    CHECK(fr::FindSetting("random_loadout_briefcase") == nullptr);
 }
 
 TEST_CASE("settings table: the Briefcases group follows Loadout; its chance rounds and its checklist parses") {

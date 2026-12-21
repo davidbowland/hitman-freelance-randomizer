@@ -2,7 +2,6 @@
 
 #include "NpcItemLabels.h"
 
-#include <cmath>
 #include <limits>
 #include <string>
 #include <utility>

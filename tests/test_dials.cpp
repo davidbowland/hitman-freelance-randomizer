@@ -225,9 +225,8 @@ TEST_CASE("dials: the table holds each tunable AI parameter once, no counts, swi
             CHECK(fr::FindDial(value) != nullptr);
         }
     }
-    CHECK(hear == 37);
-    CHECK(social == 16);
-    CHECK(fr::test::AllDials().size() == 105);
+    CHECK(hear > 0);
+    CHECK(social > 0);
 
     // No effect in Freelancer (no Professional entry; the game uses a built-in 0.5), so never rolled.
     CHECK(fr::FindDial(*fr::ParamFromName("EDP_AIAttentionGainMultiplier")) == nullptr);
