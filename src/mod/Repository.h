@@ -113,7 +113,7 @@ struct RepoLoadoutEntry {
 };
 
 // One pro.repo item (an entry with an "InventoryCategoryIcon" key) for the
-// concealable mace, copied out of engine memory by
+// concealable mace and the long melee holster, copied out of engine memory by
 // ProRepository::ScanConcealItems. The ZString pointers point into engine
 // memory (the entry's ItemSize / HolsterAbility values, null when the key is
 // missing or not a ZString) and are used only right after the scan.

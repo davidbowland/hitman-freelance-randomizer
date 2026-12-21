@@ -130,8 +130,7 @@ struct RandomizerConfig {
     bool weaponRarityCapacity = true;          // weapon_rarity_capacity: capacity cost follows the rarity change
     bool randomLoadout = true;                 // random_loadout: fill the free gear slots at mission start
     double randomLoadoutDelay = 1.0;           // random_loadout_delay: game seconds after the packed items
-    bool randomLoadoutHolsterableOnly = false; // random_loadout_holsterable_only: never an item 47 can't holster
-        // (one that comes in a briefcase); was random_loadout_briefcase, inverted
+    bool randomLoadoutHolsterableOnly = false; // random_loadout_holsterable_only: no item that comes in a briefcase
     // random_loadout_briefcase_chance (a fraction): the chance that a Freelancer mission's briefcase comes as another
     // model, the bouquet or the bag, for the player's packed briefcase and the loadout's own briefcase delivery
     // (CaseModels.h, fr::ChooseCaseModel)

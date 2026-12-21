@@ -46,7 +46,7 @@ enum class SettingSection : uint8_t {
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
     FreeItems,          // item grants, lockpick grant
     UnownedItems,       // NPC item labels, pickup notice
-    Weapons,            // mace, briefcases, sniper rifles
+    Weapons,            // long melee weapons, mace, briefcases, sniper rifles
     MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
     Count,
 };
@@ -64,7 +64,7 @@ enum class SettingGroup : uint8_t {
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
-    WeaponsMisc, // sniper rifles, mace, guard weapons, emetic poison's sick spots
+    WeaponsMisc, // long melee weapons, sniper rifles, mace, guard weapons, emetic poison's sick spots
     // Maps
     Variants, // map variants (the chances drawn map by map)
     Starts,   // starting locations (blend starts)

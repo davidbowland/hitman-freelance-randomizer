@@ -215,7 +215,8 @@ private:
 };
 
 // The supplier's briefcase deliveries of one mission. A large item bought from a supplier reaches 47 inside an ICA
-// Briefcase ("Purchased item actions".Item -> PlaceIntoContainerItemInstant): ItemPickedUp names only the briefcase,
+// Briefcase, unless the game puts it on his back: then its own ItemPickedUp is an ordinary pickup. In a briefcase
+// ("Purchased item actions".Item -> PlaceIntoContainerItemInstant), ItemPickedUp names only the briefcase,
 // and the item's own ItemPickedUp comes when 47 takes it out. The item is judged when the supplier places it (its
 // notice then goes to PickupNoticeGate like any pickup's), and its take-out shows no second notice.
 //

@@ -30,7 +30,8 @@
 //   and created with CreateItem (it may then arrive in 47's hands).
 // - The briefcase item is spawned the same way and handed to "Purchased item
 //   actions".SetItem, the game's path for a large item bought in a mission:
-//   it arrives in an ICA Briefcase in 47's hands. A briefcase in his hands
+//   it arrives in an ICA Briefcase in 47's hands, or a long melee weapon on
+//   his back (fr::IsBackItem). A briefcase in his hands
 //   ends a blend or an act and can leave him stuck, so while his state bits
 //   (ZHitman5+0xE28) say he is in one, it is held (fr::JudgeBlendHold); so
 //   too while the blend start's entry is under way (SetBlendEntry).
@@ -197,6 +198,7 @@ private:
         std::string name;
         fr::LoadoutSource source = fr::LoadoutSource::Persistent;
         bool briefcase = false;
+        bool back = false;   // a briefcase item that may go on 47's back instead (fr::IsBackItem)
         bool pocket = false; // a large holsterable item: the game's pocket call (fr::IsPocketDeliveryItem)
         // A briefcase item's container (fr::FitCaseModel; static data): null for the ICA Briefcase.
         const fr::DeliveryCaseInfo* deliveryCase = nullptr;

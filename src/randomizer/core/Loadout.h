@@ -41,8 +41,9 @@
 // A poison need draws a dart gun of its kind only when no poison item of the
 // kind fits (syringe, then other poison, then the dart).
 // Briefcase items only with LoadoutInput::briefcaseItems (the inverse of
-// random_loadout_holsterable_only: the mod delivers a large item inside an ICA Briefcase, the way
-// the game delivers a large item bought in a mission; false: no rule picks
+// random_loadout_holsterable_only: the mod delivers a large item the way the
+// game delivers one bought in a mission, inside an ICA Briefcase or, for some
+// long melee weapons, on 47's back (IsBackItem); false: no rule picks
 // one and a need that only briefcase items meet is skipped and noted). Never
 // more slots than the player has, at most one briefcase item in the
 // whole loadout (packed items included), never an item twice, only items the
@@ -93,7 +94,8 @@ struct LoadoutItem {
     bool dartGun = false;   // a dart gun (fr::IsDartGun): a pistol that never kills
     std::string itemSize;   // ItemSize ("ITEMSIZE_LARGE", ...), empty when missing or not a string
     std::string holster;    // HolsterAbility ("eHolsteringAllowed", ...), likewise
-    bool briefcase = false; // a briefcase item (IsBriefcaseItem), delivered in a briefcase (the caller decides how)
+    bool briefcase = false; // a briefcase item (IsBriefcaseItem), delivered in a briefcase or, for some long melee
+                            // weapons, on 47's back (IsBackItem; the caller decides how)
     bool known = true;      // found in pro.repo
     LoadoutSource source = LoadoutSource::Persistent;
 };
@@ -123,9 +125,10 @@ int32_t SlotCost(const LoadoutItem& item);
 bool IsFirearmItem(const LoadoutItem& item);
 
 // A HolsterAbility that keeps the item out of the pockets: any but
-// eHolsteringAllowed and eUndecided (carried in the hands; packed, it goes in a
-// briefcase; see ConcealableMace.h). eHolsterSecondaryOnly too: the (Pomada)
-// Boombox Distraction has it, and 47 can't holster it. eUndecided is
+// eHolsteringAllowed and eUndecided (carried in the hands, or on the back with
+// eHolsterTemporarilyOnly; packed, it goes in a briefcase, except one the game
+// puts on the back at once; see IsBackItem and ConcealableMace.h).
+// eHolsterSecondaryOnly too: the (Pomada) Boombox Distraction has it, and 47 can't holster it. eUndecided is
 // holsterable: the small poisons (Lethal Poison, FataLIDOMIDE, Lethal Pills,
 // VomiTOROL, Emetic Pills, ReTYNZINE, Sedative Pills) have it and the game
 // pockets them; the user confirmed every eUndecided item fits a pocket
@@ -153,7 +156,14 @@ bool IsLargeIconGuess(std::string_view icon);
 // HolsterAbility: with useItemSize (the player's items have a string ItemSize
 // key), an ItemSize containing "large" (IsLargeItemSize); without, the icon
 // guess (IsLargeIconGuess).
+// Some long melee weapons (IsBackItem) reach 47 without a briefcase. They are
+// briefcase items all the same: which ones do is not known before the
+// delivery, and a second briefcase would make the game drop a packed one.
 bool IsBriefcaseItem(const LoadoutItem& item, bool useItemSize);
+
+// A melee item whose HolsterAbility puts it on 47's back (kHolsterTemporarilyOnly,
+// LongMeleeHolster.h): the game may put it there instead of in a briefcase.
+bool IsBackItem(const LoadoutItem& item);
 
 // The item's category for the random fill's variety: its icon, lower case
 // (pistol, smg, assaultrifle, shotgun, sniperrifle ("sniper" too), melee,
@@ -295,8 +305,9 @@ bool NeedsDelivery(bool heroHasIt, bool requested);
 // game's own path for a large item bought in a mission, in the
 // evergreen_setup brick:
 //   "Purchased item actions".SetItem(item) -> OnItemChanged -> PickupIntoPocket;
-//   a large item cannot be pocketed -> OnFailed -> "Drop existing briefcase and
-//   equip new briefcase with item" -> "Existing briefcase container actions"
+//   a large item that goes neither in a pocket nor on 47's back (IsBackItem)
+//   -> OnFailed -> "Drop existing briefcase and equip new briefcase with
+//   item" -> "Existing briefcase container actions"
 //   .FindEquippedContainerItem -> NoContainerItem (or the old briefcase is
 //   dropped) -> "Briefcase" (an ItemSpawner of the ICA Briefcase).SpawnItem ->
 //   ItemSpawned -> "Briefcase actions".SetItem -> PickupIntoHands and "Briefcase
@@ -309,6 +320,9 @@ bool NeedsDelivery(bool heroHasIt, bool requested);
 // Helper" packs them at mission start, which cannot be re-run.) In vanilla only
 // one briefcase is carried (the planner allows one briefcase item in the whole
 // loadout, packed ones included).
+//
+// PickupIntoPocket can also succeed for a melee weapon that goes on 47's back
+// (IsBackItem): it is then on his back, no briefcase comes, and it is delivered.
 
 // The ICA Briefcase (pro.repo, OnlineTraits "case"; the briefcase the game
 // gives 47 with a packed large item at mission start, seen in ItemPickedUp).
@@ -334,21 +348,32 @@ struct BriefcaseProgress {
     // set): no verdict from the settle time alone. Set for a container other than the ICA Briefcase
     // (DeliveryCase.h), whose instant place has never been seen to work.
     bool ownerProofNeeded = false;
+    bool backItem = false;    // IsBackItem: with 47 and no briefcase, it is delivered (on his back)
+    double secondsOnBack = 0; // game time in a row that OnBackSoFar has held
 };
+
+// A back item that 47 has after its SetItem, with no sign of the briefcase path: the pocket step has not failed, no
+// briefcase was spawned or set up, and no place was sent. The item's owner says whether 47 has it. A pickup counts only
+// when the owner was not read: it is matched by repository id, so it may be of another copy.
+bool OnBackSoFar(const BriefcaseProgress& progress);
 
 enum class BriefcaseVerdict : uint8_t {
     Pending,     // still waiting
     InBriefcase, // placed into the briefcase and 47 has the briefcase: confirmed
+    OnBack,      // a back item that stayed with 47, no briefcase: confirmed
     Loose,       // the item reached 47 without the briefcase: undo it
     Failed,      // timed out before the item was placed: undo it
 };
 
 // Seconds of game time after the place before InBriefcase (a loose
-// ItemPickedUp would come within it) and the overall time limit.
+// ItemPickedUp would come within it), or with 47 before OnBack (the briefcase
+// path would start within it), and the overall time limit.
 inline constexpr double kBriefcaseSettleSeconds = 1.5;
 inline constexpr double kBriefcaseTimeoutSeconds = 20.0;
 
-// The verdict: Loose when the item's owner is 47 or it was picked up before
+// The verdict: while OnBackSoFar holds, OnBack after the settle time and
+// Pending before it, whatever the time limit. Otherwise, for any item: Loose
+// when the item's owner is 47 or it was picked up before
 // the place (after it, a pickup without the briefcase as the owner is loose
 // too); InBriefcase when its owner is the briefcase, or a container's storage
 // (ZItemStorageEntity: the briefcase holds its items there) once a briefcase

@@ -642,7 +642,8 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
         }
         case LoadStep::BeforeWeapons: LoadSceneBeforeWeapons(); return;
         case LoadStep::AfterWeapons:
-            // The rarities after the mace (FreelancerMod::ApplyMace; outside Freelancer scenes RestoreRarities ran).
+            // The rarities after the holsters (FreelancerMod::ApplyHolsters; outside Freelancer scenes RestoreRarities
+            // ran).
             if (fr::IsFreelancerScene(m_Mod.Type()))
                 m_WeaponRarity.Apply(m_SceneRaritySeed, "LoadScene");
 
@@ -2528,7 +2529,7 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
         // In the safehouse the gear wall reads pro.repo, so the new rarities
         // show at once.
         if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
-            m_Mod.ApplyMace("campaign picked");
+            m_Mod.ApplyHolsters("campaign picked");
             m_WeaponRarity.Apply(m_Rarity.seed, "campaign picked");
         }
     }
@@ -2655,7 +2656,7 @@ bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const 
 
     // The safehouse shows both at once, before the player packs.
     if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
-        m_Mod.ApplyMace("campaign continued");
+        m_Mod.ApplyHolsters("campaign continued");
         m_WeaponRarity.Apply(m_Rarity.seed, "campaign continued");
         m_Merces.OnCampaignGenerated(fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, s_Seed}).seed,
                                      true, "started campaign continued");

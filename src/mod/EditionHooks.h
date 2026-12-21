@@ -33,8 +33,8 @@ enum class LoadStep : uint8_t {
     Start,         // first (LoadScene: before its guarded block; FreelancerMod::Scene() is still the last scene)
     Reset,         // LoadScene only: first in its guarded block (FreelancerMod::Scene() is still the last scene)
     Recorded,      // LoadScene only: after the scene is recorded (the edition logs it and its bricks)
-    BeforeWeapons, // after the bug report's mission marker, before the item ownership's scene load and the mace
-    AfterWeapons,  // after the mace (FreelancerMod::ApplyMace, or its restore outside Freelancer scenes)
+    BeforeWeapons, // after the bug report's mission marker, before the item ownership's scene load and the holsters
+    AfterWeapons,  // after the holsters (FreelancerMod::ApplyHolsters, or RestoreHolsters outside Freelancer scenes)
     Variants,      // LoadScene only: after its guarded block, in a guard of its own
 };
 
@@ -57,7 +57,8 @@ enum class ClearStep : uint8_t {
     AfterMarkers,      // after the clear's line and the bug report's mission marker
     AfterSites,        // after the legal sniper rifles, the long melee briefcases and the supplier sites
     AfterOwnership,    // after the item ownership
-    AfterFishing,      // after the pickup notice, the NPC labels, the coin and the fishing script
+    AfterFishing,      // after the pickup notice, the back attach points, the NPC labels, the coin and the
+                       // fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks; the clear ends after it while a load is pending
 };
@@ -69,7 +70,7 @@ enum class FrameStep : uint8_t {
     AfterSites,     // after the supplier sites
     AfterFishing,   // after the item ownership, the coin and the fishing script
     AfterMeeting,   // after the Arrange Meeting fix
-    End,            // after the pickup notice, the NPC labels and the suspect marks, last
+    End,            // after the pickup notice, the back attach points, the NPC labels and the suspect marks, last
 };
 
 // The pin detours' points. Some handlers may block the signal (true: the detour returns at once).
@@ -127,7 +128,7 @@ public:
     virtual bool WantsNoticeCard() = 0;
     virtual SettingsMenuExtension* MenuExtension() = 0;
 
-    // Game thread. Each runs right after FreelancerMod's m_Mace.Restore: the weapon rarity shuffle's pro.repo values.
+    // Game thread. Each runs right after FreelancerMod's RestoreHolsters: the weapon rarity shuffle's pro.repo values.
     virtual void RestoreRarities(const char* p_When) = 0;
     // ~FreelancerMod, after the shared restores: the edition's other values still patched.
     virtual void Restore(const char* p_When) = 0;
