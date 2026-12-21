@@ -216,6 +216,9 @@ private:
     // starting (m_GameStart), the copy starts on m_MigrationThread, once a session. Every other case is logged and
     // leaves [migration] untouched.
     void CheckEssentials(const char* p_When, bool p_EngineInitialized);
+    // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
+    // off for a player whose Random AI difficulty (dials) is off (fr::TurnFootstepsOff).
+    void KeepFootstepsOff();
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
     // On m_MigrationThread: reads Essentials' settings file beside p_Dll and copies the values that changed since the

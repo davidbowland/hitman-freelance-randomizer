@@ -499,6 +499,9 @@ void RandomizerParts::Init(InitStep p_Step) {
             }
 
             return;
+        case InitStep::BeforeConfig:
+            Contained("migration", "the footsteps' own switch", [&] { KeepFootstepsOff(); });
+            return;
         case InitStep::Start:
             // On for this session: a loaded Freelancer Essentials pauses.
             fr::SetRandomizerActive(true);
@@ -1410,7 +1413,7 @@ bool RandomizerParts::WantsNoticeCard() {
 
 void RandomizerParts::PickMigrationCard() {
     // Off this session: no card (as DrawWindowTop shows no callout).
-    if (m_MigrationCardPicked || !m_SessionOn.load() || !m_Mod.SafehousePlaying() || m_MigrationBusy.load())
+    if (m_MigrationCardPicked || !m_SessionOn.load() || !m_Mod.CardScenePlaying() || m_MigrationBusy.load())
         return;
 
     // Once per session, at the first safehouse visit.
@@ -1671,6 +1674,25 @@ void RandomizerParts::RunMigration(const std::filesystem::path& p_Dll, const std
         m_Mod.SetSetting(kMigration, s_Key, s_Value);
 
     Log("migration: [{}] snapshot updated ({} line(s))", kMigration, s_Plan.snapshotWrite.size());
+}
+
+void RandomizerParts::KeepFootstepsOff() {
+    constexpr std::string_view kDoneKey = "footsteps_own_switch";
+
+    if (m_Mod.HasSetting(kMigration, kDoneKey))
+        return;
+
+    const std::optional<bool> s_Dials = m_Mod.HasSetting(kSettings, "dials")
+                                            ? std::optional(m_Mod.GetSettingBool(kSettings, "dials", true))
+                                            : std::nullopt;
+
+    if (fr::TurnFootstepsOff(m_Mod.ExistingInstall(), false, s_Dials)) {
+        m_Mod.SetSettingBool(kSettings, "footsteps", false);
+        Log("migration: footsteps = false: dials (Random AI difficulty) is off, which kept them off before they had "
+            "their own switch");
+    }
+
+    m_Mod.SetSettingBool(kMigration, kDoneKey, true);
 }
 
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini (FreelancerMod reads the shared keys first).

@@ -32,7 +32,7 @@ std::string Megabytes(uint64_t p_Bytes) {
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
 // Essentials draws none, so the two editions never show a card at once.
 void FreelancerMod::CheckUpdateNotice() {
-    if (m_UpdateNoticePicked || !m_SafehousePlaying.load() || m_SuppressUpdateCard.load())
+    if (m_UpdateNoticePicked || !m_CardScenePlaying.load() || m_SuppressUpdateCard.load())
         return;
 
     if (m_Edition && m_Edition->WantsNoticeCard())
