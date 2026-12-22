@@ -71,7 +71,7 @@
             { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 639], "caption": "Suspect looks" },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 481], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 647], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "item-labels-multiple-items.jpg", "crop": [440, 200, 1080, 559], "caption": "Item labels" }
+            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [10, 250, 630, 598], "caption": "Unowned items", "brightness": 1.7 }
           ]
         },
         {
@@ -90,7 +90,7 @@
             { "file": "suspect-look-helper.jpg", "crop": [500, 230, 1115, 727], "caption": "Suspect looks", "caption_at": "bottom right" },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 560, 499], "caption": "Item labels", "caption_at": "bottom left", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [380, 310, 780, 633], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "item-labels-multiple-items.jpg", "crop": [450, 200, 850, 523], "caption": "Item labels" }
+            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [12, 230, 462, 593], "caption": "Unowned items", "brightness": 1.7 }
           ]
         }
       ]
