@@ -1382,8 +1382,17 @@ void RandomizerParts::DrawNotices() {
     m_BackupNotice.Draw(m_Investigations);
 
     PickMigrationCard();
+    const bool s_Visible = m_MigrationCard.Visible(ImGui::GetTime());
 
-    if (!m_MigrationCard.Visible(ImGui::GetTime()))
+    // For a paused Freelancer Essentials, whose update card waits until these are over (FrRandomizerCardsDone).
+    fr::SessionCards s_Cards;
+    s_Cards.shown = m_SessionOn.load();
+    s_Cards.editionCardPicked = m_MigrationCardPicked;
+    s_Cards.editionCardVisible = s_Visible;
+    m_Mod.UpdateCardState(s_Cards);
+    fr::SetRandomizerCardsDone(fr::SessionCardsDone(s_Cards));
+
+    if (!s_Visible)
         return;
 
     const MigrationText s_Text = MigrationNoticeLook(ReadMigrationNotice());
@@ -1588,8 +1597,10 @@ void RandomizerParts::CheckOtherMods() {
     for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         PeerModule s_Small = FindPeer(s_Edition);
 
-        if (!s_Small.loaded)
+        if (!s_Small.loaded) {
+            s_Work.smallAbsent.push_back(s_Edition);
             continue;
+        }
 
         Log("migration: {} is loaded ({}){}", fr::EditionOf(s_Edition).displayName, fr::LogPathText(s_Small.path),
             s_Work.starting ? "" : "; the mod was loaded after the game started, so its settings are not copied now");
@@ -1608,6 +1619,13 @@ void RandomizerParts::RunStartWork(const StartWork& p_Work, const std::stop_toke
         else if (!p_Work.essentialsDll.empty())
             CopyEssentials(p_Work.essentialsDll, s_Run, p_Stop);
     });
+
+    for (const fr::Edition s_Small : p_Work.smallAbsent) {
+        if (p_Stop.stop_requested())
+            return;
+
+        Contained("migration", fr::EditionOf(s_Small).displayName, [&] { ForgetUninstalledSmallMod(s_Small, p_Stop); });
+    }
 
     if (!p_Work.starting)
         return;
@@ -1652,6 +1670,28 @@ void RandomizerParts::CheckEssentialsUninstalled(StartRun& p_Run, const std::sto
 
     if (!p_Stop.stop_requested())
         ForgetEssentials(p_Run);
+}
+
+void RandomizerParts::ForgetUninstalledSmallMod(fr::Edition p_Small, const std::stop_token& p_Stop) {
+    const std::string s_Name = std::string(fr::EditionOf(p_Small).modName) + ".dll";
+
+    // Only an uninstall: the DLL gone from disk, not merely not loaded.
+    if (fr::DllOnDisk(ModDirectory(), s_Name) || p_Stop.stop_requested())
+        return;
+
+    int s_Removed = 0;
+
+    for (const std::string& s_Key : fr::SmallCopyLines(p_Small)) {
+        if (m_Mod.HasSetting(kMigration, s_Key)) {
+            m_Mod.RemoveSetting(kMigration, s_Key);
+            ++s_Removed;
+        }
+    }
+
+    if (s_Removed > 0)
+        Log("migration: {} is uninstalled (not in the mods folder); removed {} line(s) from [{}] (the snapshot of its "
+            "settings)",
+            fr::EditionOf(p_Small).displayName, s_Removed, kMigration);
 }
 
 void RandomizerParts::ForgetEssentials(StartRun& p_Run) {
@@ -1823,9 +1863,8 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
     }
 
     if (s_CopiedBefore)
-        Log("migration: {}: copied once by an earlier version ([{}] {}); its settings without a snapshot line are "
-            "taken "
-            "as copied, not copied again",
+        Log("migration: {}: copied once by an earlier version ([{}] {}); its settings without a snapshot line "
+            "are taken as copied, not copied again",
             s_Name, kMigration, s_Flag);
 
     if (s_Plan.write.empty()) {

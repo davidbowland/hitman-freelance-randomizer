@@ -322,3 +322,60 @@ TEST_CASE("edition: a paused Essentials' update card follows both of the Randomi
     // Running beside a Randomizer that is off (it shows no card): no wait.
     CHECK(fr::UpdateCardDelaySeconds(fr::Edition::Essentials, peers, card, false) == 0.0);
 }
+
+TEST_CASE("edition: SessionCardsDone holds once every card is picked and gone, or none is shown") {
+    fr::SessionCards cards;
+    CHECK_FALSE(fr::SessionCardsDone(cards)); // nothing picked yet: a card may still come
+
+    cards.editionCardPicked = true;
+    cards.editionCardVisible = true;
+    CHECK_FALSE(fr::SessionCardsDone(cards));
+    cards.editionCardVisible = false;
+    CHECK_FALSE(fr::SessionCardsDone(cards)); // the update notice not picked yet (updater not settled)
+
+    cards.updatePicked = true;
+    cards.updateWaiting = true;
+    CHECK_FALSE(fr::SessionCardsDone(cards));
+    cards.updateWaiting = false;
+    cards.updateVisible = true;
+    CHECK_FALSE(fr::SessionCardsDone(cards));
+    cards.updateVisible = false;
+    CHECK(fr::SessionCardsDone(cards));
+
+    // Not showing cards this session: done whatever the rest says.
+    CHECK(fr::SessionCardsDone(fr::SessionCards {.shown = false}));
+}
+
+TEST_CASE("edition: UpdateCardWait follows the Randomizer's answer, plus the gap") {
+    constexpr double gap = fr::kUpdateCardGapSeconds;
+    fr::UpdateCardWait wait(100.0, 28.0);
+
+    // The Randomizer's cards run late (its updater settles at 150): no card, however long past the fixed delay.
+    CHECK_FALSE(wait.Due(130.0, false, true));
+    CHECK_FALSE(wait.Due(149.0, false, true));
+    CHECK_FALSE(wait.Due(150.0, true, true));
+    CHECK_FALSE(wait.Due(150.0 + gap / 2, true, true));
+    // A new card of the Randomizer's starts the gap over.
+    CHECK_FALSE(wait.Due(151.0, false, true));
+    CHECK_FALSE(wait.Due(160.0, true, true));
+    CHECK_FALSE(wait.Due(160.0 + gap / 2, true, true));
+    CHECK(wait.Due(160.0 + gap, true, true));
+}
+
+TEST_CASE("edition: UpdateCardWait waits for a card scene, and an older Randomizer's fixed delay") {
+    fr::UpdateCardWait left(0.0, 28.0);
+    // Its turn came while the player was away from the safehouse: the next visit shows it.
+    CHECK_FALSE(left.Due(40.0, true, false));
+    CHECK_FALSE(left.Due(45.0, true, false));
+    CHECK(left.Due(300.0, true, true));
+
+    // No answer (a Randomizer from before FrRandomizerCardsDone, or a small mod): the fixed delay.
+    fr::UpdateCardWait fixed(10.0, 28.0);
+    CHECK_FALSE(fixed.Due(37.9, std::nullopt, true));
+    CHECK_FALSE(fixed.Due(38.0, std::nullopt, false));
+    CHECK(fixed.Due(38.0, std::nullopt, true));
+
+    // A clock that went back (a new ImGui context): at once.
+    fr::UpdateCardWait reset(50.0, 28.0);
+    CHECK(reset.Due(1.0, false, false));
+}

@@ -129,10 +129,43 @@ inline constexpr double kUpdateCardGapSeconds = 2.0;
 //   first, for p_CardSeconds plus kUpdateCardGapSeconds.
 // - Essentials beside an active Randomizer (p_RandomizerActive; Essentials is paused): both show theirs in the
 //   safehouse, and the Randomizer's settings-copy notice card, then its update card, go first:
-//   2 × (p_CardSeconds + kUpdateCardGapSeconds).
+//   2 × (p_CardSeconds + kUpdateCardGapSeconds). Only the fallback for a Randomizer that can't say when its cards are
+//   done (UpdateCardWait).
 // - Otherwise zero: the Randomizer's and Essentials' cards show only where a small edition's never does.
 double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds,
                               bool p_RandomizerActive);
+
+// An edition's notice cards of this session, for SessionCardsDone.
+struct SessionCards {
+    bool shown = true;               // it shows cards this session (the Randomizer: on this session)
+    bool editionCardPicked = false;  // its own card's turn came (the Randomizer's settings-copy notice), shown or not
+    bool editionCardVisible = false; // ... and it is on screen
+    bool updatePicked = false;       // its update notice was picked (none to show counts)
+    bool updateWaiting = false;      // ... and its card waits for its turn
+    bool updateVisible = false;      // ... or is on screen
+};
+// Whether every card the edition shows this session is over: none shown, or each picked and gone. Until then a later
+// card may still come (an updater not settled yet, an install downloading, the copy still at work).
+bool SessionCardsDone(const SessionCards& p_Cards);
+
+// A picked update card waiting for its turn, on ImGui's clock (seconds).
+class UpdateCardWait {
+public:
+    // p_Delay: UpdateCardDelaySeconds' answer.
+    UpdateCardWait(double p_PickedAt, double p_Delay) : m_PickedAt(p_PickedAt), m_Delay(p_Delay) {}
+
+    // Each frame; true once the card may show. p_PeerDone: the active Randomizer's SessionCardsDone, asked by a paused
+    // Essentials (empty: not asked, or a Randomizer from before the answer, so the fixed delay counts). With an
+    // answer, the card shows kUpdateCardGapSeconds after it was last seen turning true. p_CardScene: a scene the card
+    // shows in is playing; a turn that comes outside one waits for the next. A clock that went back (a new ImGui
+    // context) shows it at once.
+    bool Due(double p_Now, std::optional<bool> p_PeerDone, bool p_CardScene);
+
+private:
+    double m_PickedAt;
+    double m_Delay;
+    std::optional<double> m_PeerDoneAt;
+};
 
 // Defined once per DLL (src/editions/*.cpp); the host tests define it as Randomizer.
 Edition BuiltEdition();

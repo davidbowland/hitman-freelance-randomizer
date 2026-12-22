@@ -12,6 +12,8 @@ namespace {
 // What FrRandomizerActive answers: true until Init has read enabled, then that value (it takes effect only at a
 // restart, so it holds for the session).
 std::atomic<bool> g_RandomizerActive {true};
+// What FrRandomizerCardsDone answers: false until the render thread finds the session's notice cards over.
+std::atomic<bool> g_RandomizerCardsDone {false};
 
 } // namespace
 
@@ -36,4 +38,14 @@ void fr::SetRandomizerActive(bool p_Active) {
 // such export, and Essentials pauses for it too.
 extern "C" __declspec(dllexport) bool FrRandomizerActive() {
     return g_RandomizerActive.load();
+}
+
+void fr::SetRandomizerCardsDone(bool p_Done) {
+    g_RandomizerCardsDone.store(p_Done);
+}
+
+// A paused Freelancer Essentials asks this (PeerRandomizerCardsDone, render thread) before it shows its update card:
+// true once the Randomizer's notice cards of this session are over (fr::SessionCardsDone).
+extern "C" __declspec(dllexport) bool FrRandomizerCardsDone() {
+    return g_RandomizerCardsDone.load();
 }

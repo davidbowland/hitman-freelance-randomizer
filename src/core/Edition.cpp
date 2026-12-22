@@ -288,4 +288,33 @@ double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeer
     return static_cast<double>(s_Before) * (p_CardSeconds + kUpdateCardGapSeconds);
 }
 
+bool SessionCardsDone(const SessionCards& p_Cards) {
+    if (!p_Cards.shown)
+        return true;
+
+    return p_Cards.editionCardPicked && !p_Cards.editionCardVisible && p_Cards.updatePicked && !p_Cards.updateWaiting &&
+           !p_Cards.updateVisible;
+}
+
+bool UpdateCardWait::Due(double p_Now, std::optional<bool> p_PeerDone, bool p_CardScene) {
+    if (p_Now < m_PickedAt)
+        return true;
+
+    bool s_Turn = false;
+
+    if (p_PeerDone) {
+        if (!*p_PeerDone)
+            m_PeerDoneAt.reset();
+        else if (!m_PeerDoneAt)
+            m_PeerDoneAt = p_Now;
+
+        s_Turn = m_PeerDoneAt && p_Now >= *m_PeerDoneAt + kUpdateCardGapSeconds;
+    }
+    else {
+        s_Turn = p_Now >= m_PickedAt + m_Delay;
+    }
+
+    return s_Turn && p_CardScene;
+}
+
 } // namespace fr

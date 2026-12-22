@@ -56,6 +56,8 @@ struct SettingsCopyPlan {
 //   has a line after a plan's lines are written (a row with none compares with the default, and a later release's
 //   new default would make the old default Essentials' ini still holds look like the player's change);
 // - else: nothing (a plan against the snapshot its own lines made writes nothing).
+// The update switches (SettingApplies::Now) only while p_Snapshot is empty (the first copy: the player moving from
+// Essentials to the Randomizer); after it they are left out, so each mod keeps its own.
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
 // (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
@@ -82,16 +84,20 @@ struct SmallCopyPlan {
     std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod had it
     std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
     std::vector<std::string> invalid;                               // values the row can't parse (key names only)
-    bool dropFlag = false;                                          // remove CopiedFlagKey's line
+    bool dropFlag = false;                                          // remove CopiedFlagKey's line (see below)
 };
 // The copy from a small edition, p_Small, given its settings file's text (empty when it has none) and its snapshot.
 // As PlanSettingsCopy, for SmallCopyableSettings' rows alone (no `unknown`): modOn as essentialsOn; while it is off,
 // no write, no snapshotWrite and the flag stays. p_CopiedBefore (CopiedFlagKey is true: an earlier release copied
 // once, with no snapshot): a row with no loadable snapshot line is seeded, a snapshotWrite of the small mod's value
-// and no write, so what that copy took (or the player changed in the Randomizer since) isn't copied again; dropFlag is
-// set.
+// and no write, so what that copy took (or the player changed in the Randomizer since) isn't copied again. dropFlag:
+// the mod is on, p_CopiedBefore, and every row its [settings] has holds a loadable line or gets one from this plan
+// (a value that doesn't load keeps the flag).
 SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
                             bool p_CopiedBefore);
+// Every [migration] line the small mod's copies keep: its snapshot lines and CopiedFlagKey. The Randomizer removes
+// them all once the small mod is uninstalled (its DLL gone from the mods folder), so a reinstall starts afresh.
+std::vector<std::string> SmallCopyLines(Edition p_Small);
 
 // Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
 // Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a

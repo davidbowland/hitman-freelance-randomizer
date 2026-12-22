@@ -876,6 +876,125 @@ TEST_CASE("migration: each small mod's snapshot lines are its own and clash with
     CHECK(fr::SmallSnapshotKey(fr::Edition::Randomizer, "footsteps_run").empty());
 }
 
+TEST_CASE("migration: an uninstalled small mod's lines go, so a reinstall at its defaults copies nothing") {
+    for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
+        CAPTURE(s_Small);
+        const bool s_Backup = s_Small == fr::Edition::Backup;
+        const std::string s_Key = s_Backup ? "backup_guard_chance" : "footsteps_run";
+        const std::string s_Changed = "[settings]\n" + s_Key + " = " + (s_Backup ? "40" : "false") + "\n";
+
+        // Copied once, then the player changed it back in the Randomizer.
+        RandomizerFiles s_Files;
+        SmallStart(s_Small, s_Changed, s_Files);
+        const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
+        REQUIRE(s_Info);
+        s_Files.settings[s_Key] = std::string(s_Info->def);
+        s_Files.migration[std::string(fr::CopiedFlagKey(s_Small))] = "true";
+        s_Files.migration["notice"] = "copied_small";
+
+        // Uninstalled: every line of its copies goes, nothing else.
+        for (const std::string& s_Line : fr::SmallCopyLines(s_Small))
+            s_Files.migration.erase(s_Line);
+
+        CHECK(s_Files.migration.size() == 1);
+        CHECK(s_Files.migration.contains("notice"));
+
+        // Reinstalled with a fresh settings file: all defaults, so nothing is copied over the Randomizer's settings.
+        std::string s_Fresh = "[settings]\n";
+
+        for (const fr::SettingInfo* s_Row : fr::SettingsTableFor(s_Small))
+            s_Fresh += std::string(s_Row->key) + " = " + std::string(s_Row->def) + "\n";
+
+        CHECK(SmallStart(s_Small, s_Fresh, s_Files).write.empty());
+        CHECK(s_Files.settings.at(s_Key) == s_Info->def);
+    }
+}
+
+TEST_CASE("migration: the other small mod's lines stay at an uninstall") {
+    for (const std::string& s_Line : fr::SmallCopyLines(fr::Edition::Backup)) {
+        CAPTURE(s_Line);
+        const std::vector<std::string> s_Other = fr::SmallCopyLines(fr::Edition::Footsteps);
+        CHECK(std::find(s_Other.begin(), s_Other.end(), s_Line) == s_Other.end());
+    }
+}
+
+TEST_CASE("migration: an old copied flag stays while a present row has no line that loads") {
+    const std::string s_Ini = "[settings]\nfootsteps_run = false\nfootsteps_walk_range = far\n";
+
+    // The range doesn't load and has no line: the flag stays, and nothing is copied.
+    const fr::SmallCopyPlan s_Kept = fr::PlanSmallCopy(fr::Edition::Footsteps, s_Ini, kNoSnapshot, true);
+    CHECK(s_Kept.write.empty());
+    CHECK_FALSE(s_Kept.dropFlag);
+    CHECK(s_Kept.invalid == std::vector<std::string> {"footsteps_walk_range"});
+
+    // Later the range loads: seeded, not copied, and the flag goes.
+    RandomizerFiles s_Files;
+    s_Files.migration[std::string(fr::CopiedFlagKey(fr::Edition::Footsteps))] = "true";
+    SmallStart(fr::Edition::Footsteps, s_Ini, s_Files);
+    CHECK(s_Files.migration.contains(std::string(fr::CopiedFlagKey(fr::Edition::Footsteps))));
+    const fr::SmallCopyPlan s_Later =
+        SmallStart(fr::Edition::Footsteps, "[settings]\nfootsteps_run = false\nfootsteps_walk_range = 25\n", s_Files);
+    CHECK(s_Later.write.empty());
+    CHECK(s_Later.dropFlag);
+    CHECK_FALSE(s_Files.migration.contains(std::string(fr::CopiedFlagKey(fr::Edition::Footsteps))));
+
+    // A value that doesn't load but has a line already: the flag goes.
+    CHECK(fr::PlanSmallCopy(fr::Edition::Footsteps, s_Ini, {{"footsteps_walk_range", "12"}}, true).dropFlag);
+}
+
+TEST_CASE("migration: Essentials' update switches are copied at the first copy only") {
+    const std::string s_Ini = "[settings]\n"
+                              "check_for_updates = false\n"
+                              "update_channel = beta\n"
+                              "auto_update = true\n"
+                              "pickup_notice = false\n";
+    MigrationSection s_Migration;
+
+    // The first copy (no snapshot yet): the player moving to the Randomizer takes their update settings along.
+    const fr::SettingsCopyPlan s_First = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+    CHECK(Written(s_First, "check_for_updates") == "false");
+    CHECK(Written(s_First, "update_channel") == "beta");
+    CHECK(Written(s_First, "auto_update") == "true");
+    WriteSnapshot(s_Migration, s_First);
+
+    // Later changes to them in Essentials stay Essentials' own; another change is still copied.
+    const fr::SettingsCopyPlan s_Later = fr::PlanSettingsCopy("[settings]\n"
+                                                              "check_for_updates = true\n"
+                                                              "update_channel = stable\n"
+                                                              "auto_update = false\n"
+                                                              "pickup_notice = true\n",
+                                                              ReadSnapshot(s_Migration));
+    CHECK_FALSE(Written(s_Later, "check_for_updates"));
+    CHECK_FALSE(Written(s_Later, "update_channel"));
+    CHECK_FALSE(Written(s_Later, "auto_update"));
+    CHECK(Written(s_Later, "pickup_notice") == "true");
+
+    // Any snapshot line at all means a copy came before.
+    CHECK_FALSE(Written(fr::PlanSettingsCopy(s_Ini, {{"fishing_script", "true"}}), "auto_update"));
+}
+
+TEST_CASE("migration: a small mod's update switches are never copied") {
+    const std::string s_Ini = "[settings]\n"
+                              "check_for_updates = false\n"
+                              "update_channel = beta\n"
+                              "auto_update = true\n"
+                              "footsteps_run = false\n";
+
+    for (const bool s_CopiedBefore : {false, true}) {
+        const fr::SmallCopyPlan s_First = fr::PlanSmallCopy(fr::Edition::Footsteps, s_Ini, kNoSnapshot, s_CopiedBefore);
+
+        for (const auto& [s_Key, s_Value] : s_First.write) {
+            CAPTURE(s_Key);
+            CHECK(s_Key == "footsteps_run");
+        }
+
+        for (const auto& [s_Key, s_Value] : s_First.snapshotWrite) {
+            CAPTURE(s_Key);
+            CHECK(s_Key == fr::SmallSnapshotKey(fr::Edition::Footsteps, "footsteps_run"));
+        }
+    }
+}
+
 TEST_CASE("migration: each small mod has a copied flag of its own") {
     std::set<std::string_view> s_Keys;
 
@@ -1043,7 +1162,7 @@ TEST_CASE("migration: the copied notice names the small mods and the Randomizer 
     const std::string s_BothBody =
         "Freelancer Randomizer copied the settings you changed in Backup Investigations and Loud Footsteps. In "
         "Freelancer, its own settings are used: change them in its Settings tab. It copies a setting again when you "
-        "change it in Backup Investigations and Loud Footsteps. Outside Freelancer, Backup Investigations and Loud "
+        "change it in Backup Investigations or Loud Footsteps. Outside Freelancer, Backup Investigations and Loud "
         "Footsteps still work in the places you checked.";
 
     // The notice a start posts, stored and loaded again, as after a restart.

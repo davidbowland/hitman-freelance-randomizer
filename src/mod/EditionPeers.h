@@ -19,3 +19,7 @@ struct PeerModule {
 // (case-insensitive, also under Proton), then its file path, spelled as on disk
 // (fr::OnDiskName). For the Randomizer, also GetProcAddress(module, "FrRandomizerActive").
 PeerModule FindPeer(fr::Edition p_Other);
+// The loaded Randomizer's FrRandomizerCardsDone answer (whether its notice cards of this session are over,
+// fr::SessionCardsDone); empty when it isn't loaded or has no such export (a release from before it). Without
+// FindPeer's file lookup: a paused Essentials asks every frame while its card waits.
+std::optional<bool> PeerRandomizerCardsDone();

@@ -49,12 +49,12 @@ bool ModEnabled(const std::map<std::string, std::string, std::less<>>& p_Setting
     return s_It == p_Settings.end() || ParseSettingBool(s_It->second).value_or(true);
 }
 
-// "Backup Investigations and Loud Footsteps"
-std::string ModNames(std::span<const Edition> p_Mods) {
+// "Backup Investigations and Loud Footsteps" (p_Last: " or " for "... or Loud Footsteps")
+std::string ModNames(std::span<const Edition> p_Mods, std::string_view p_Last = " and ") {
     std::string s_Names;
 
     for (size_t i = 0; i < p_Mods.size(); ++i) {
-        s_Names += i == 0 ? "" : (i + 1 == p_Mods.size() ? " and " : ", ");
+        s_Names += i == 0 ? "" : (i + 1 == p_Mods.size() ? p_Last : ", ");
         s_Names += EditionOf(p_Mods[i]).displayName;
     }
 
@@ -236,7 +236,14 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Settin
     SettingsCopyPlan s_Plan;
 
     s_Plan.essentialsOn = ModEnabled(s_Settings);
-    PlanRows(CopyableSettings(), s_Settings, p_Snapshot, s_Plan.essentialsOn, false, SnapshotKey, s_Plan.write,
+    std::vector<const SettingInfo*> s_Rows = CopyableSettings();
+
+    // The update switches only at the first copy (no snapshot yet: the player moving to the Randomizer); after it,
+    // each mod keeps its own.
+    if (!p_Snapshot.empty())
+        std::erase_if(s_Rows, [](const SettingInfo* p_Info) { return p_Info->applies == SettingApplies::Now; });
+
+    PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.essentialsOn, false, SnapshotKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
@@ -304,12 +311,42 @@ SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const Setti
     SmallCopyPlan s_Plan;
 
     s_Plan.modOn = ModEnabled(s_Settings);
-    s_Plan.dropFlag = s_Plan.modOn && p_CopiedBefore;
-    PlanRows(
-        SmallCopyableSettings(p_Small), s_Settings, p_Snapshot, s_Plan.modOn, p_CopiedBefore,
-        [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); }, s_Plan.write,
-        s_Plan.snapshotWrite, s_Plan.invalid);
+    const std::vector<const SettingInfo*> s_Rows = SmallCopyableSettings(p_Small);
+    const auto s_LineKey = [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); };
+    PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.modOn, p_CopiedBefore, s_LineKey, s_Plan.write,
+             s_Plan.snapshotWrite, s_Plan.invalid);
+
+    if (!s_Plan.modOn || !p_CopiedBefore)
+        return s_Plan;
+
+    // The flag goes once every present row has a line (one that loads, or one this plan writes): a row whose value
+    // doesn't load yet keeps it, so that row is seeded, not copied, once it loads.
+    s_Plan.dropFlag = std::all_of(s_Rows.begin(), s_Rows.end(), [&](const SettingInfo* p_Info) {
+        if (!s_Settings.contains(p_Info->key))
+            return true;
+
+        const auto s_Line = p_Snapshot.find(p_Info->key);
+
+        if (s_Line != p_Snapshot.end() && SettingValueLoads(*p_Info, s_Line->second))
+            return true;
+
+        const std::string s_Key = s_LineKey(p_Info->key);
+        return std::any_of(s_Plan.snapshotWrite.begin(), s_Plan.snapshotWrite.end(),
+                           [&](const auto& p_Write) { return p_Write.first == s_Key; });
+    });
     return s_Plan;
+}
+
+std::vector<std::string> SmallCopyLines(Edition p_Small) {
+    std::vector<std::string> s_Lines;
+
+    for (const SettingInfo* s_Info : SmallCopyableSettings(p_Small))
+        s_Lines.push_back(SmallSnapshotKey(p_Small, s_Info->key));
+
+    if (const std::string_view s_Flag = CopiedFlagKey(p_Small); !s_Flag.empty())
+        s_Lines.emplace_back(s_Flag);
+
+    return s_Lines;
 }
 
 std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write) {
@@ -438,7 +475,7 @@ MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State) {
             std::string s_Body = "Freelancer Randomizer copied the settings you changed in " + s_Names +
                                  ". In Freelancer, its own settings are used: change them in its Settings tab. It "
                                  "copies a setting again when you change it in " +
-                                 s_Names + ". Outside Freelancer, " + s_Names +
+                                 ModNames(p_State.mods, " or ") + ". Outside Freelancer, " + s_Names +
                                  (s_One ? " still works" : " still work") + " in the places you checked.";
 
             for (const Edition s_Mod : p_State.switchedOff)

@@ -62,7 +62,7 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 Freelancer Essentials checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
 
-Three settings in the Settings tab (**General**) control this:
+Three settings in the Settings tab (**General**) control this. While Freelancer Essentials is paused, they're under **Updates** in its window:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.

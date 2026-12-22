@@ -156,6 +156,9 @@ public:
     // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
     // switch.
     void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
+    // Render thread, after this frame's CheckUpdateNotice: the update card's part of p_Cards (picked, waiting, on
+    // screen), for the Randomizer's FrRandomizerCardsDone.
+    void UpdateCardState(fr::SessionCards& p_Cards);
     // Any thread (the Randomizer's migration worker): writes p_Text to p_Key under [settings] from outside the
     // Settings tab, handled as the tab's own change would be. The tab shows it at once (SettingsMenu::Written),
     // marked as waiting for the next scene load, which reads the ini again, adds any detours and republishes the tab.
@@ -453,9 +456,8 @@ private:
     // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
-    // A picked card that waits for another mod's to go (fr::UpdateCardDelaySeconds): the ImGui times it was picked at
-    // and is posted at (once a card scene plays).
-    std::optional<std::pair<double, double>> m_UpdateNoticeWait;
+    // A picked card that waits for another mod's to go (fr::UpdateCardDelaySeconds, fr::UpdateCardWait).
+    std::optional<fr::UpdateCardWait> m_UpdateNoticeWait;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};

@@ -209,7 +209,8 @@ private:
     // notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and written
     // only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
-    // As long as the update card: a paused Essentials' card waits for both (fr::UpdateCardDelaySeconds).
+    // As long as the update card, as the fixed delay a paused Essentials falls back on assumes
+    // (fr::UpdateCardDelaySeconds).
     static constexpr double kMigrationCardSeconds = fr::kNoticeCardSeconds;
 
     // What the session's one job on m_MigrationThread does, as the game thread found the other mods.
@@ -220,9 +221,10 @@ private:
         };
 
         bool essentialsLoaded = false;
-        std::filesystem::path essentialsDll; // empty while loaded: its settings aren't copied this start
-        std::vector<Peer> smallMods;         // the small mods loaded
-        bool starting = false;               // m_GameStart.Starting(): only then are the small mods' settings copied
+        std::filesystem::path essentialsDll;  // empty while loaded: its settings aren't copied this start
+        std::vector<Peer> smallMods;          // the small mods loaded
+        std::vector<fr::Edition> smallAbsent; // the small mods not loaded: checked for an uninstall
+        bool starting = false;                // m_GameStart.Starting(): only then are the small mods' settings copied
     };
     // The job's results so far, and the notice they last posted.
     struct StartRun {
@@ -233,8 +235,8 @@ private:
     // is found): looks for the other mods and starts the job, once a session. A disabled Randomizer, which sees no
     // LoadScene, comes here at OnEngineInitialized and only notes that Essentials can run.
     void CheckOtherMods();
-    // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), then each small mod's. Each
-    // is contained, so one that fails doesn't stop the next.
+    // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), each absent small mod's
+    // uninstall check, then each loaded small mod's copy. Each is contained, so one that fails doesn't stop the next.
     void RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop);
     // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
     // off for a player whose Random AI difficulty (dials) is off (fr::ShouldTurnFootstepsOff).
@@ -250,6 +252,10 @@ private:
     // On m_MigrationThread: every Essentials snapshot line is removed from [migration], and the notice when it is
     // Essentials'.
     void ForgetEssentials(StartRun& p_Run);
+    // On m_MigrationThread: a small mod that isn't loaded and whose DLL is gone from the mods folder (uninstalled) has
+    // its [migration] lines removed (fr::SmallCopyLines), so a reinstall at its defaults copies nothing over the
+    // Randomizer's settings. Turned off in the SDK's mod list (the DLL still there): they stay.
+    void ForgetUninstalledSmallMod(fr::Edition p_Small, const std::stop_token& p_Stop);
     // On m_MigrationThread: copies the small mod's feature settings that changed since the last copy (the copied keys,
     // then the notice, then the snapshot, then an earlier release's flag removed). Nothing while the mod is off or its
     // file can't be read: the next start tries again.
@@ -530,5 +536,8 @@ namespace fr {
 // Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
 // its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
 void SetRandomizerActive(bool p_Active);
+// Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerParts::DrawNotices
+// sets it each frame.
+void SetRandomizerCardsDone(bool p_Done);
 
 } // namespace fr
