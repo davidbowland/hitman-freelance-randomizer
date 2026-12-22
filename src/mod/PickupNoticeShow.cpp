@@ -121,6 +121,8 @@ void PickupNoticeShow::Draw() {
     ImGui::SetNextWindowBgAlpha(fr::kPickupNoticeBgAlpha);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    // The SDK dims the global alpha to 0.3 while its menu isn't focused, which is all of play.
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
@@ -151,6 +153,6 @@ void PickupNoticeShow::Draw() {
     }
 
     ImGui::End();
-    ImGui::PopStyleVar(4);
+    ImGui::PopStyleVar(5);
     ImGui::PopStyleColor(2);
 }
