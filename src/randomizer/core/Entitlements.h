@@ -158,7 +158,7 @@ private:
 // (no pack string), a landed one, a known-owned pack or a wall item: never (the stall is only reported).
 bool StallMeansUnentitled(std::string_view entitlement, bool landed, bool onWall, const EntitlementBook& book);
 
-// "7 handed out, 6 landed, no OnDone (stalled on 7638f4e3-...)" and similar, for the log.
+// "7 handed out, 6 landed (ItemPickedUp), NO OnDone: stalled on 7638f4e3-..." and similar, for the log.
 std::string DescribeHandout(const HandoutWatch& watch);
 
 } // namespace fr

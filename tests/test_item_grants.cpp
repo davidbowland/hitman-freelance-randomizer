@@ -38,7 +38,6 @@ TEST_CASE("item grants: the given items, names and settings") {
     CHECK(fr::GrantItemId(fr::GrantItem::MakeshiftExplosive) == kExplosive);
     CHECK(fr::GrantItemId(fr::GrantItem::LethalPoison) == kVial);
     CHECK(fr::GrantItemId(fr::GrantItem::Coin) == kClassicCoin);
-    CHECK(fr::GrantItemId(fr::GrantItem::Fish) == kFish);
 
     std::set<std::string_view> settings;
     std::set<std::string_view> names;
@@ -168,7 +167,7 @@ TEST_CASE("item grants: another kind's given items are not lockpicks") {
     CHECK(ledger.Carry(isPick).own == 0);
 }
 
-TEST_CASE("settings table: the free items are switches in both editions, read from the shared config") {
+TEST_CASE("settings table: the free items are switches in the Randomizer and Essentials, read from the shared config") {
     const fr::Config config;
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {

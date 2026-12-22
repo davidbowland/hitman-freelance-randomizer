@@ -5,6 +5,7 @@
 #include "CrateItems.h"
 #include "Dials.h"
 #include "Footsteps.h"
+#include "Investigations.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
 #include "Variants.h"
@@ -140,22 +141,8 @@ struct RandomizerConfig {
     std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
-    // Investigations (Investigations.h): footsteps a guard hears draw a real
-    // investigation (the game's investigate-here helper at 47) with
-    // footstepsInvestigateChance percent per hearing (kDefaultFootstepInvestigateChance).
-    bool footstepsInvestigate = true;
-    int footstepsInvestigateChance = 70;
-    // Backup guard (Investigations.h): a guard taken down while he checks a
-    // noise distraction he radioed in is followed by another guard, with
-    // backupGuardChance percent (kDefaultBackupChance), sent
-    // backupGuardDelayMin..Max s after his call ended (both rolled per backup);
-    // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
-    // answers.
-    bool backupGuard = true;
-    int backupGuardChance = 85;
-    int backupGuardDelayMin = 20;
-    int backupGuardDelayMax = 45;
-    bool backupGuardNotice = false;
+    // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
+    InvestigationConfig investigations;
     // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,
     // probeNpcItemLabelsAll, is in fr::Config.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
@@ -180,9 +167,9 @@ struct RandomizerConfig {
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
     std::set<int32_t> showdownPrestigeExclude {126};
-    // Footstep hearing (Footsteps.h): with dials, turns the professional
+    // Footstep hearing (Footsteps.h), whatever dials says: turns the
     // footstep entries on (Toggle) at a configured range per gait, rolled
-    // like a dial. ini footsteps, footsteps_<gait>, footsteps_<gait>_range.
+    // like a dial (never those in off). ini footsteps, footsteps_<gait>, footsteps_<gait>_range.
     FootstepConfig footsteps = DefaultFootstepConfig();
     // Sensor dials (SensorDials.h): with dials, roll the professional shared
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
@@ -201,7 +188,7 @@ enum class Mode {
     Dials,      // roll AI dials
 };
 
-// Writes happen only in Freelancer missions, and only with dials.
+// The dials' own writes happen only in Freelancer missions, and only with dials. The footsteps have their own switch.
 Mode ChooseMode(const RandomizerConfig& cfg, bool isMission);
 
 const char* ModeName(Mode mode);
@@ -217,10 +204,16 @@ std::array<int32_t, 3> CheckedParams(Mode mode);
 
 // The multiplier the mode applies to one value of param loaded as base, or
 // empty when the mode leaves it alone: dials as DecideDial decides (not in the
-// table, off, or base 0: empty), nothing in the modes that change nothing. The
+// table, off, or base 0: empty), nothing in the modes that change nothing and
+// for the footstep gaits, which have their own switch and roll (DecideFootstep). The
 // same for every value of a parameter (base only decides a dial's zero skip).
 std::optional<double> ModeFactor(Mode mode, const RandomizerConfig& cfg, int32_t seed, std::string_view scene,
                                  int32_t param, double base);
+
+// Footsteps' own switch once needed Random AI difficulty (dials) too. True when this start must turn footsteps off, so
+// a player who had dials off still hears none: an install from before this start whose ini has dials (empty: missing)
+// off. The caller runs it only until [migration] footsteps_own_switch is set.
+bool ShouldTurnFootstepsOff(bool existingInstall, std::optional<bool> dials);
 
 // Parses a comma-separated list of EDifficultyParameter names. Entries are
 // whitespace-trimmed; empty entries are ignored; unknown names are appended to

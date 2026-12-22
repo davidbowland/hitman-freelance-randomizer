@@ -74,7 +74,6 @@ TEST_CASE("client req variants: the camera-free variants rule out the two camera
         CHECK(fr::FindVariantOption(gap->option) != nullptr);
         // 35 Do not Get Caught on Camera passes with no camera: never ruled out.
         CHECK(gap->ids == std::vector<int32_t> {33, 34});
-        CHECK(gap->why == "no cameras/recorder");
     }
     CHECK(fr::ClientReqName(33) == "Destroy Cameras");
     CHECK(fr::ClientReqName(34) == "Destroy Surveillance Recorder");

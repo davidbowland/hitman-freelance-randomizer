@@ -95,7 +95,8 @@ struct PartitionBuild {
 // SourceMissing when it is not among p_Sources, NoSourceHash when the tables
 // have no source for it) and builds the package of the buildable ones'
 // resources. Every read is bounds-checked; a source no recipe copies from (a
-// fingerprint only) is freed once checked, the others on return.
+// fingerprint only) is freed once checked, the others once every resource is
+// rebuilt, before the package is built.
 PartitionBuild BuildPartition(const RecipeTables& p_Tables, int p_Partition,
                               std::span<const fr::RecipeVariant> p_Variants, std::span<const uint16_t> p_Sources,
                               std::span<const fr::SourceSpot> p_Spots, const std::filesystem::path& p_Runtime);

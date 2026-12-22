@@ -1,7 +1,8 @@
 #pragma once
 
-// Guarded engine reads and calls shared by many features: entity-reference
-// properties, positions, spawning an entity, property writes and listings. Each returns 0 or the structured-exception code of a fault.
+// Guarded engine reads and calls shared by many features: entity-reference properties, positions, spawning an entity,
+// property writes and listings. The spawn and the writes return 0 or the structured-exception code of a fault; the
+// reads report a fault in what they return.
 
 #include "Guid.h"
 

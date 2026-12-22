@@ -10,8 +10,19 @@
 
 namespace {
 
-// The Randomizer's export (src/editions/Randomizer.cpp).
-using RandomizerActiveExport = bool (*)();
+// The Randomizer's exports (src/editions/Randomizer.cpp): FrRandomizerActive and FrRandomizerCardsDone.
+using RandomizerBoolExport = bool (*)();
+
+// p_Module's export p_Name, called; empty when it has none.
+std::optional<bool> CallBoolExport(HMODULE p_Module, const char* p_Name) {
+    const FARPROC s_Proc = GetProcAddress(p_Module, p_Name);
+
+    if (!s_Proc)
+        return std::nullopt;
+
+    // Through void (*)(): the cast between unrelated function types that compilers accept without a warning.
+    return reinterpret_cast<RandomizerBoolExport>(reinterpret_cast<void (*)()>(s_Proc))();
+}
 
 // p_Module's file; empty when unreadable.
 std::filesystem::path ModulePath(HMODULE p_Module) {
@@ -51,14 +62,24 @@ PeerModule FindPeer(fr::Edition p_Other) {
         // The peer is still loaded; an empty path skips the migration, which reads the settings file beside it.
     }
 
-    if (p_Other == fr::Edition::Randomizer) {
-        if (const FARPROC s_Proc = GetProcAddress(s_Module, "FrRandomizerActive")) {
-            // Through void (*)(): the cast between unrelated function types that compilers accept without a warning.
-            const auto s_Export = reinterpret_cast<RandomizerActiveExport>(reinterpret_cast<void (*)()>(s_Proc));
-            s_Peer.randomizerActive = s_Export();
-        }
-    }
+    if (p_Other == fr::Edition::Randomizer)
+        s_Peer.randomizerActive = CallBoolExport(s_Module, "FrRandomizerActive");
 
     FreeLibrary(s_Module);
     return s_Peer;
+}
+
+std::optional<bool> PeerRandomizerCardsDone() {
+    const std::string_view s_Name = fr::EditionOf(fr::Edition::Randomizer).modName; // ASCII
+    std::wstring s_Dll(s_Name.begin(), s_Name.end());
+    s_Dll += L".dll";
+    HMODULE s_Module = nullptr;
+
+    // With a reference of its own, as FindPeer's.
+    if (!GetModuleHandleExW(0, s_Dll.c_str(), &s_Module) || !s_Module)
+        return std::nullopt;
+
+    const std::optional<bool> s_Done = CallBoolExport(s_Module, "FrRandomizerCardsDone");
+    FreeLibrary(s_Module);
+    return s_Done;
 }

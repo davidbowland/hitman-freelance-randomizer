@@ -66,10 +66,13 @@ const std::string& SettingsFile() {
     return s_Path;
 }
 
-// The icon before the mod's name: a die for the Randomizer, a wrench for Freelancer Essentials.
+// The icon before the mod's name: a die for the Randomizer, a wrench for Freelancer Essentials, a person being added
+// for Backup Investigations, a walker for Loud Footsteps.
 const char* EditionIcon(fr::Edition p_Edition) {
     switch (p_Edition) {
         case fr::Edition::Essentials: return ICON_MD_BUILD;
+        case fr::Edition::Backup: return ICON_MD_GROUP_ADD;
+        case fr::Edition::Footsteps: return ICON_MD_DIRECTIONS_WALK;
         case fr::Edition::Randomizer: break;
     }
 
@@ -80,6 +83,15 @@ const char* EditionIcon(fr::Edition p_Edition) {
 const char* WindowTitle() {
     static const std::string s_Title = fmt::format("{} {}", EditionIcon(fr::BuiltEdition()), Built().displayName);
     return s_Title.c_str();
+}
+
+// What the log's scene lines call a scene: whether it is a Freelancer mission or, in an edition that runs in other
+// missions too, its mission kind.
+std::string SceneKindText(std::string_view p_Type, std::string_view p_Scene) {
+    if (fr::IsSmallEdition(fr::BuiltEdition()))
+        return fmt::format("mission kind {}", fr::MissionKindText(fr::MissionKindOf(p_Type, p_Scene)));
+
+    return fr::IsFreelancerMission(p_Type, p_Scene) ? "Freelancer mission" : "not a Freelancer mission";
 }
 
 } // namespace
@@ -101,13 +113,16 @@ FreelancerMod::~FreelancerMod() {
 
     // Unloaded at runtime (from the SDK's mod list): put back every value
     // still patched (the holsters', then the weapon rarity shuffle's).
-    RestoreHolsters("mod unload");
+    if (m_Qol)
+        RestoreHolsters("mod unload");
 
     if (m_Edition)
         m_Edition->RestoreRarities("mod unload");
 
-    m_LegalSniper.Restore("mod unload");
-    m_MeleeBriefcase.Restore("mod unload");
+    if (m_Qol) {
+        m_LegalSniper.Restore("mod unload");
+        m_MeleeBriefcase.Restore("mod unload");
+    }
 
     // The edition's other values still patched.
     if (m_Edition)
@@ -115,16 +130,18 @@ FreelancerMod::~FreelancerMod() {
 
     // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload.
     // Off the game thread, maybe: nothing refreshed through the engine.
-    m_SupplierSites.RestoreZones("mod unload", false);
-    m_Coin.Disarm("mod unload");
-    m_Fishing.RestoreNow("mod unload");
+    if (m_Qol) {
+        m_SupplierSites.RestoreZones("mod unload", false);
+        m_Coin.Disarm("mod unload");
+        m_Fishing.RestoreNow("mod unload");
+    }
 }
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
-    // Freelancer Essentials waits for its first check (CheckPeer at the first LoadScene or OnEngineInitialized,
-    // whichever comes first); the Randomizer has no paused state.
-    m_Active.store(fr::BuiltEdition() == fr::Edition::Randomizer);
+    // Freelancer Essentials' features wait for its first check (CheckPeer at the first LoadScene or
+    // OnEngineInitialized, whichever comes first); no other edition has a paused state.
+    m_Active.store(fr::BuiltEdition() != fr::Edition::Essentials);
 
     m_SettingsMenu.SetExtension(m_Edition ? m_Edition->MenuExtension() : nullptr);
     m_SettingsMenu.SetWriter(
@@ -132,8 +149,9 @@ void FreelancerMod::Init() {
 
     try {
         // Before any setting is read (reading one writes its default): whether this ini comes from an earlier
-        // install, for the updater's "updated to" notice. Every released build wrote enabled at its first start.
-        const bool s_ExistingInstall = HasSetting(kSettings, "enabled");
+        // install, for the updater's "updated to" notice and the edition. Every released build wrote enabled at its
+        // first start.
+        m_ExistingInstall = HasSetting(kSettings, "enabled");
         m_Config.enabled = LoadBool("enabled", true);
 
         if (!m_Config.enabled) {
@@ -148,20 +166,11 @@ void FreelancerMod::Init() {
             Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
                 "and restart the game)",
                 Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
-            // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded. The
-            // Randomizer's checks begin here: marked first, so an InitUpdates that throws still leaves turning
-            // check_for_updates on in the menu to start one.
-            const bool s_BeginNow = fr::BuiltEdition() == fr::Edition::Randomizer;
-
-            if (s_BeginNow)
-                m_UpdateChecksBegun.store(true);
-
-            // Contained: an updater failure must not skip the Settings tab below.
+            // Contained: an updater failure must not skip the Settings tab below. Turning check_for_updates on in the
+            // menu still starts a check after one.
             Contained("updates", "the start-up", [&] {
-                InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-
-                if (s_BeginNow)
-                    BeginUpdateChecks();
+                InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+                BeginUpdateChecks();
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -170,21 +179,17 @@ void FreelancerMod::Init() {
         }
 
         Log("{} {} loaded (SDK {})", Built().modName, kVersion, ZHMMODSDK_VER);
+
+        if (m_Edition)
+            m_Edition->Init(InitStep::BeforeConfig);
+
         LoadConfig();
-        // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer). The
-        // Randomizer's checks begin here: marked first, so an InitUpdates that throws still leaves turning
-        // check_for_updates on in the menu to start one.
-        const bool s_BeginNow = fr::BuiltEdition() == fr::Edition::Randomizer;
-
-        if (s_BeginNow)
-            m_UpdateChecksBegun.store(true);
-
-        // Contained: an updater failure must not skip the detours below.
+        // Every edition's checks begin here, Freelancer Essentials' too, whether or not a Randomizer pauses it.
+        // Contained: an updater failure must not skip the detours below. Turning check_for_updates on in the menu
+        // still starts a check after one.
         Contained("updates", "the start-up", [&] {
-            InitUpdates(s_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-
-            if (s_BeginNow)
-                BeginUpdateChecks();
+            InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
+            BeginUpdateChecks();
         });
 
         PublishSettings();
@@ -199,25 +204,29 @@ void FreelancerMod::Init() {
         Hooks::ZEntitySceneContext_ClearScene->AddDetour(this, &FreelancerMod::ZEntitySceneContext_ClearScene);
         Hooks::SignalOutputPin->AddDetour(this, &FreelancerMod::SignalOutputPin);
 
-        m_Ownership.LoadState();
+        if (m_Qol)
+            m_Ownership.LoadState();
 
         if (m_Edition)
             m_Edition->Init(InitStep::Wired);
 
-        // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
-        m_Ownership.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
-            m_PickupNotice.Post(p_Id, std::move(p_Lines), std::move(p_What));
-        });
-        // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
-        m_Ownership.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
-        // The Arrange Meeting fix acts while the live prestige objective is 135.
-        m_Meeting.SetObjectiveSource([this] { return m_Ownership.LiveOptinObjective(); });
+        if (m_Qol) {
+            // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
+            m_Ownership.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
+                m_PickupNotice.Post(p_Id, std::move(p_Lines), std::move(p_What));
+            });
+            // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
+            m_Ownership.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
+            // The Arrange Meeting fix acts while the live prestige objective is 135.
+            m_Meeting.SetObjectiveSource([this] { return m_Ownership.LiveOptinObjective(); });
+        }
+
         Hooks::ZAchievementManagerSimple_OnEventSent->AddDetour(this,
                                                                 &FreelancerMod::ZAchievementManagerSimple_OnEventSent);
 
         EnsureDetours();
 
-        if (m_Edition) {
+        if (HasStatusTab()) {
             Log("detours added: ZEvergreenCampaignManager_OnGenerate, ZEntitySceneContext_LoadScene, "
                 "ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext_ClearScene, SignalOutputPin, "
                 "ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory (map variants: Diana's briefing), "
@@ -243,7 +252,7 @@ void FreelancerMod::Init() {
 }
 
 void FreelancerMod::OnEngineInitialized() {
-    // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
+    // Before the mod-off return: a disabled Essentials decides its window here (paused or not), and the
     // Randomizer looks for Essentials (its settings copy, the uninstall check and its notices). At a normal start the
     // first LoadScene can come first; its check already set the state, so this one is planned as a later check.
     if (fr::BuiltEdition() == fr::Edition::Essentials && m_SawLoadScene)
@@ -270,12 +279,35 @@ void FreelancerMod::LoadConfig() {
     m_Config.autoUpdate = LoadBool("auto_update", false);
     m_Config.updateChannel = LoadUpdateChannel();
     // Before the edition's reads: some of its config lines print these values.
-    LoadQolConfig();
+    if (m_Qol)
+        LoadQolConfig();
 
     if (m_Edition)
         m_Edition->LoadConfig();
     else
         LoadLogSwitches();
+}
+
+fr::PlaceChoices FreelancerMod::LoadPlaces() {
+    const fr::PlaceChoices s_Defaults;
+    m_Config.whereCampaign = LoadBool("where_campaign", s_Defaults.campaign);
+    m_Config.whereEscalations = LoadBool("where_escalations", s_Defaults.escalations);
+    m_Config.whereFreelancer = LoadBool("where_freelancer", s_Defaults.freelancer);
+    Log("config: where_campaign {}, where_escalations {}, where_freelancer {}", m_Config.whereCampaign,
+        m_Config.whereEscalations, m_Config.whereFreelancer);
+    return {m_Config.whereCampaign, m_Config.whereEscalations, m_Config.whereFreelancer};
+}
+
+fr::PlaceChoices FreelancerMod::MenuPlaces() {
+    const std::map<std::string, std::string> s_Values = m_SettingsMenu.Values();
+    const auto s_Read = [&](std::string_view p_Key, bool p_Default) {
+        const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
+        const auto s_Value = s_Values.find(std::string(p_Key));
+        return s_Info && s_Value != s_Values.end() ? fr::SettingBoolOr(*s_Info, s_Value->second) : p_Default;
+    };
+    const fr::PlaceChoices s_Defaults;
+    return {s_Read("where_campaign", s_Defaults.campaign), s_Read("where_escalations", s_Defaults.escalations),
+            s_Read("where_freelancer", s_Defaults.freelancer)};
 }
 
 bool FreelancerMod::LoadLogSafeSpots() {
@@ -397,7 +429,7 @@ void FreelancerMod::LoadQolConfig() {
     }
 }
 
-// lockpick_grant and lockpick_nails, the same in both editions: nails are given here.
+// lockpick_grant and lockpick_nails, the same in the Randomizer and Essentials: nails are given here.
 void FreelancerMod::LoadLockpickGrantConfig() {
     if (!HasSetting(kSettings, "lockpick_grant"))
         SetSetting(kSettings, "lockpick_grant", std::string("nails"));
@@ -463,11 +495,12 @@ void FreelancerMod::EnsureDetours() {
     // meeting chain's input pins; arrange_meeting_fix sees the used phone's Started .SetTrue. The edition's features
     // add theirs (EditionHooks::WantsInputPin).
     // The free items keep their given items out of the mission's saved inventory list.
-    const bool s_InputPin = m_Fishing.Wanted() || m_Config.logPrestigeCards || m_Config.arrangeMeetingFix ||
-                            m_FreeItems.WantsInputPin() || (m_Edition && m_Edition->WantsInputPin());
+    const bool s_QolInputPin = m_Qol && (m_Fishing.Wanted() || m_Config.logPrestigeCards ||
+                                         m_Config.arrangeMeetingFix || m_FreeItems.WantsInputPin());
+    const bool s_InputPin = s_QolInputPin || (m_Edition && m_Edition->WantsInputPin());
 
     if (s_InputPin) {
-        if (m_Edition)
+        if (HasStatusTab())
             EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
                            "arrange_meeting_fix / grant_* / variants");
         else
@@ -731,17 +764,31 @@ void FreelancerMod::SetScene(std::string p_Scene, std::string p_Type) {
     m_IsMission = fr::IsFreelancerMission(m_Type, m_Scene);
 }
 
+bool FreelancerMod::HasStatusTab() const {
+    return m_Edition && m_Edition->HasStatusTab();
+}
+
+bool FreelancerMod::MarksMission() const {
+    return fr::IsSmallEdition(fr::BuiltEdition()) ? fr::MissionKindOf(m_Type, m_Scene) != fr::MissionKind::None
+                                                  : m_IsMission;
+}
+
 DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntitySceneContext* th,
                      SSceneInitParameters& parameters) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
     // Freelancer Essentials: an active Randomizer pauses it (and one gone resumes it), before any of this load's work.
     CheckPeer(m_SawLoadScene ? fr::PeerCheck::LoadScene : fr::PeerCheck::FirstLoadScene);
     m_SawLoadScene = true;
+    m_CardScenePlaying.store(false);
 
-    if (!m_Active)
+    if (!m_Active) {
+        // A paused Essentials changes nothing, but its update card still waits for the safehouse (CheckUpdateNotice).
+        const std::string_view s_Type = parameters.m_Type.ToStringView();
+        m_PausedCardScene = m_Paused.load() && fr::IsFreelancerScene(s_Type) &&
+                            !fr::IsFreelancerMission(s_Type, parameters.m_SceneResource.ToStringView());
         return HookResult<bool>(HookAction::Continue());
+    }
 
-    m_SafehousePlaying.store(false);
     // A setting changed in the overlay: this scene gets the new values.
     ReloadConfigIfChanged("LoadScene");
 
@@ -760,14 +807,13 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         m_ClearedWithoutLoad = false;
         SetScene(std::string(parameters.m_SceneResource.ToStringView()), std::string(parameters.m_Type.ToStringView()));
 
-        // The Randomizer logs the scene with its bricks.
-        if (m_Edition) {
+        if (m_Edition)
             m_Edition->OnLoadScene(th, parameters, LoadStep::Recorded);
-        }
-        else {
+
+        // The Randomizer logged the scene with its bricks.
+        if (!HasStatusTab())
             LogTo(fr::LogTopic::Missions, "load scene {} (type \"{}\"): {}", m_Scene, m_Type,
-                  m_IsMission ? "Freelancer mission" : "not a Freelancer mission");
-        }
+                  SceneKindText(m_Type, m_Scene));
 
         if (!m_SawLoadingStage && ++m_LoadScenesWithoutStage >= 2 && !m_WarnedStageNotReached) {
             m_WarnedStageNotReached = true;
@@ -783,14 +829,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         });
 
         // The bug report's mission markers (always written, whatever log_missions says): a new load ends the
-        // mission before it, and a Freelancer mission starts one.
+        // mission before it, and a mission starts one.
         if (m_MissionMarkerOpen) {
             m_MissionMarkerOpen = false;
             Log("{}", fr::MissionEndLine());
             m_MissionMarkers.fetch_add(1);
         }
 
-        if (m_IsMission) {
+        if (MarksMission()) {
             m_MissionMarkerOpen = true;
             Log("{}", fr::MissionStartLine(m_Scene));
             m_MissionMarkers.fetch_add(1);
@@ -801,27 +847,31 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 
         // Before the loadout: its scene state and the item ledger cleared, the departure snapshot frozen (or kept).
         // The ledger fills as "Inventory items" hands out the packed items.
-        m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
+        if (m_Qol) {
+            m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
 
-        // The holsters first, then the edition's rarities (ApplyHolsters).
-        if (fr::IsFreelancerScene(m_Type)) {
-            ApplyHolsters("LoadScene");
-        }
-        else {
-            RestoreHolsters("LoadScene (not a Freelancer scene)");
+            // The holsters first, then the edition's rarities (ApplyHolsters).
+            if (fr::IsFreelancerScene(m_Type)) {
+                ApplyHolsters("LoadScene");
+            }
+            else {
+                RestoreHolsters("LoadScene (not a Freelancer scene)");
 
-            if (m_Edition)
-                m_Edition->RestoreRarities("LoadScene (not a Freelancer scene)");
+                if (m_Edition)
+                    m_Edition->RestoreRarities("LoadScene (not a Freelancer scene)");
+            }
         }
 
         if (m_Edition)
             m_Edition->OnLoadScene(th, parameters, LoadStep::AfterWeapons);
 
-        m_FreeItems.OnSceneLoad(m_Scene, m_Type, "LoadScene");
+        if (m_Qol) {
+            m_FreeItems.OnSceneLoad(m_Scene, m_Type, "LoadScene");
 
-        // After the loadout's scene setup and the free items': the packed items, the given items and the wall loans
-        // are excluded from the judge.
-        m_Ownership.BuildPickupJudge("LoadScene");
+            // After the loadout's scene setup and the free items': the packed items, the given items and the wall
+            // loans are excluded from the judge.
+            m_Ownership.BuildPickupJudge("LoadScene");
+        }
     }
     catch (const std::exception& e) {
         LogError("LoadScene hook failed: {}", e.what());
@@ -840,8 +890,12 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
                      ESceneLoadingStage stage) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
-    if (!m_Active)
+    if (!m_Active) {
+        if (stage == ESceneLoadingStage::eLoading_ScenePlaying && m_PausedCardScene && m_Paused.load())
+            m_CardScenePlaying.store(true);
+
         return HookResult<void>(HookAction::Continue());
+    }
 
     try {
         m_SawLoadingStage = true;
@@ -866,10 +920,9 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             const std::string_view s_Loaded = th->m_SceneInitParameters.m_SceneResource.ToStringView();
             std::string s_Scene = SceneOf(th);
             std::string s_Type(th->m_SceneInitParameters.m_Type.ToStringView());
-            const bool s_IsMission = fr::IsFreelancerMission(s_Type, s_Scene);
 
             LogTo(fr::LogTopic::Missions, "load without LoadScene (a restart, so far): {} (type \"{}\"): {}",
-                  SceneLabelOf(s_Loaded), s_Type, s_IsMission ? "Freelancer mission" : "not a Freelancer mission");
+                  SceneLabelOf(s_Loaded), s_Type, SceneKindText(s_Type, s_Scene));
 
             // The edition compares the restart's scene with the last one first.
             if (m_Edition)
@@ -883,7 +936,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
                 p_Snapshot.isMission = m_IsMission;
             });
 
-            if (m_IsMission) {
+            if (MarksMission()) {
                 // A restart is a new run of the mission: the bug report's This mission starts here (the scene's
                 // clear ended the run before it).
                 if (!m_MissionMarkerOpen) {
@@ -899,23 +952,27 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
                 m_Edition->OnRestart(th, LoadStep::BeforeWeapons);
 
             // As at LoadScene: before the loadout.
-            m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
+            if (m_Qol) {
+                m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
 
-            if (fr::IsFreelancerScene(m_Type)) {
-                ApplyHolsters("restart (eLoading_AssetsLoaded)");
-            }
-            else {
-                RestoreHolsters("restart (not a Freelancer scene)");
+                if (fr::IsFreelancerScene(m_Type)) {
+                    ApplyHolsters("restart (eLoading_AssetsLoaded)");
+                }
+                else {
+                    RestoreHolsters("restart (not a Freelancer scene)");
 
-                if (m_Edition)
-                    m_Edition->RestoreRarities("restart (not a Freelancer scene)");
+                    if (m_Edition)
+                        m_Edition->RestoreRarities("restart (not a Freelancer scene)");
+                }
             }
 
             if (m_Edition)
                 m_Edition->OnRestart(th, LoadStep::AfterWeapons);
 
-            m_FreeItems.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
-            m_Ownership.BuildPickupJudge("restart (eLoading_AssetsLoaded)");
+            if (m_Qol) {
+                m_FreeItems.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
+                m_Ownership.BuildPickupJudge("restart (eLoading_AssetsLoaded)");
+            }
         }
         else if (stage == ESceneLoadingStage::eLoading_SceneStarted && th) {
             m_LoadPending = false;
@@ -924,9 +981,14 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
                 m_Edition->OnLoadingStage(th, stage, StageStep::Branch);
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
-            // The updater's notice waits for the safehouse (CheckUpdateNotice).
-            if (fr::IsFreelancerScene(m_Type) && !m_IsMission)
-                m_SafehousePlaying.store(true);
+            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice): the safehouse for the
+            // Randomizer and Essentials; for a small mod, whose player may never visit it, the main menu or a mission
+            // it runs in.
+            const bool s_Safehouse = fr::IsFreelancerScene(m_Type) && !m_IsMission;
+            const bool s_RunsHere = m_Edition && m_Edition->RunsHere();
+
+            if (fr::IsUpdateCardScene(fr::BuiltEdition(), s_Safehouse, fr::IsMainMenuScene(m_Scene), s_RunsHere))
+                m_CardScenePlaying.store(true);
 
             if (m_Edition)
                 m_Edition->OnLoadingStage(th, stage, StageStep::Branch);
@@ -945,36 +1007,45 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterBlock);
 
-    m_LegalSniper.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
-    m_MeleeBriefcase.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
+    if (m_Qol) {
+        m_LegalSniper.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
+        m_MeleeBriefcase.OnLoadingStage(stage, fr::IsFreelancerScene(m_Type));
+    }
 
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterBriefcase);
 
-    // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
-    // scene.
-    m_SickSpots.OnLoadingStage(stage, th);
-    m_SupplierSites.LoadingStage(th, stage);
-    m_Ownership.OnLoadingStage(th, stage);
+    if (m_Qol) {
+        // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
+        // scene.
+        m_SickSpots.OnLoadingStage(stage, th);
+        m_SupplierSites.LoadingStage(th, stage);
+        m_Ownership.OnLoadingStage(th, stage);
+    }
 
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterOwnership);
 
-    // After the Randomizer's loadout armed its delivery (it waits for its CreateItems).
-    m_FreeItems.OnLoadingStage(stage);
-    m_Coin.OnLoadingStage(stage, th);
-    m_Fishing.OnLoadingStage(stage, th);
+    if (m_Qol) {
+        // After the Randomizer's loadout armed its delivery (it waits for its CreateItems).
+        m_FreeItems.OnLoadingStage(stage);
+        m_Coin.OnLoadingStage(stage, th);
+        m_Fishing.OnLoadingStage(stage, th);
+    }
 
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterFishing);
 
-    m_Meeting.OnLoadingStage(stage, th);
-    m_DeathPenalty.OnLoadingStage(stage, th);
+    if (m_Qol) {
+        m_Meeting.OnLoadingStage(stage, th);
+        m_DeathPenalty.OnLoadingStage(stage, th);
+    }
 
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::AfterDeathPenalty);
 
-    m_SuspectMarks.OnLoadingStage(stage, th);
+    if (m_Qol)
+        m_SuspectMarks.OnLoadingStage(stage, th);
 
     if (m_Edition)
         m_Edition->OnLoadingStage(th, stage, StageStep::End);
@@ -985,10 +1056,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    m_CardScenePlaying.store(false);
+
     if (!m_Active)
         return HookResult<void>(HookAction::Continue());
-
-    m_SafehousePlaying.store(false);
 
     if (m_Edition)
         m_Edition->OnClearScene(th, ClearStep::Start);
@@ -1009,36 +1080,44 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterMarkers);
 
-        m_SickSpots.OnSceneClear();
-        m_LegalSniper.Restore("scene clear");
-        m_MeleeBriefcase.Restore("scene clear");
-        m_SupplierSites.SceneClear();
+        if (m_Qol) {
+            m_SickSpots.OnSceneClear();
+            m_LegalSniper.Restore("scene clear");
+            m_MeleeBriefcase.Restore("scene clear");
+            m_SupplierSites.SceneClear();
+        }
 
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterSites);
 
-        m_Ownership.OnSceneClear();
+        if (m_Qol)
+            m_Ownership.OnSceneClear();
 
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterOwnership);
 
-        m_FreeItems.OnSceneClear(m_LoadPending);
-        m_PickupNotice.OnSceneClear();
-        m_BackAttach.OnSceneClear();
-        m_NpcLabels.OnSceneClear();
-        m_Coin.OnSceneClear();
-        m_Fishing.OnSceneClear();
+        if (m_Qol) {
+            m_FreeItems.OnSceneClear(m_LoadPending);
+            m_PickupNotice.OnSceneClear();
+            m_BackAttach.OnSceneClear();
+            m_NpcLabels.OnSceneClear();
+            m_Coin.OnSceneClear();
+            m_Fishing.OnSceneClear();
+        }
 
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterFishing);
 
-        m_Meeting.OnSceneClear();
-        m_DeathPenalty.OnSceneClear();
+        if (m_Qol) {
+            m_Meeting.OnSceneClear();
+            m_DeathPenalty.OnSceneClear();
+        }
 
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterDeathPenalty);
 
-        m_SuspectMarks.OnSceneClear();
+        if (m_Qol)
+            m_SuspectMarks.OnSceneClear();
 
         // The edition's own clear: a clear during a pending load (the engine normally clears the old scene first)
         // keeps the load's state.
@@ -1076,20 +1155,23 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent,
 
     // The event's JSON is serialized once, the first time a listener reads it, and shared (none reading it: never).
     const EventText s_Event(event);
-    // Each catches everything itself.
-    if (m_SupplierSites.On())
-        m_SupplierSites.OnEventSent(eventIndex, s_Event);
 
-    // Before the Randomizer's loadout: the CpdSet is merged and the item ledger has the item event when the loadout
-    // reads them.
-    m_Ownership.OnEventSent(eventIndex, s_Event);
+    if (m_Qol) {
+        // Each catches everything itself.
+        if (m_SupplierSites.On())
+            m_SupplierSites.OnEventSent(eventIndex, s_Event);
 
-    // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
-    if (m_Meeting.EventsOn())
-        m_Meeting.OnEventSent(s_Event);
+        // Before the Randomizer's loadout: the CpdSet is merged and the item ledger has the item event when the
+        // loadout reads them.
+        m_Ownership.OnEventSent(eventIndex, s_Event);
 
-    // The free items' save checks (a mission CpdSet).
-    m_FreeItems.OnEventSent(eventIndex, s_Event);
+        // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
+        if (m_Meeting.EventsOn())
+            m_Meeting.OnEventSent(s_Event);
+
+        // The free items' save checks (a mission CpdSet).
+        m_FreeItems.OnEventSent(eventIndex, s_Event);
+    }
 
     // The edition's watchers (none reads what the meeting fix writes).
     if (m_Edition)
@@ -1108,56 +1190,58 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::Start);
 
-        m_LegalSniper.Tick(s_Dt);
-        m_MeleeBriefcase.Tick(s_Dt);
+        if (m_Qol) {
+            m_LegalSniper.Tick(s_Dt);
+            m_MeleeBriefcase.Tick(s_Dt);
+        }
 
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::AfterBriefcase);
 
-        m_SupplierSites.FrameTick(s_Dt);
+        if (m_Qol)
+            m_SupplierSites.FrameTick(s_Dt);
 
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::AfterSites);
 
-        // Right after the Randomizer's loadout tick (both editions run them here).
-        m_FreeItems.Tick(s_Dt);
-        m_Ownership.Tick();
-        m_Coin.Tick(s_Dt);
-        m_Fishing.Tick(s_Dt);
+        // Right after the Randomizer's loadout tick.
+        if (m_Qol) {
+            m_FreeItems.Tick(s_Dt);
+            m_Ownership.Tick();
+            m_Coin.Tick(s_Dt);
+            m_Fishing.Tick(s_Dt);
+        }
 
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::AfterFishing);
 
-        m_Meeting.Tick(s_Dt);
+        if (m_Qol)
+            m_Meeting.Tick(s_Dt);
 
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::AfterMeeting);
 
-        m_PickupNotice.Tick(s_Dt);
-        m_BackAttach.Tick();
-        m_NpcLabels.Tick(s_Dt);
-        m_SuspectMarks.Tick();
+        if (m_Qol) {
+            m_PickupNotice.Tick(s_Dt);
+            m_BackAttach.Tick();
+            m_NpcLabels.Tick(s_Dt);
+            m_SuspectMarks.Tick();
+        }
 
         if (m_Edition)
             m_Edition->OnFrame(s_Dt, FrameStep::End);
     }
     catch (const std::exception& e) {
-        if (m_Edition) {
+        if (m_Edition)
             m_Edition->OnFrameFailed();
-            LogError("frame update failed: {}; read-back stopped", e.what());
-        }
-        else {
-            LogError("frame update failed: {}", e.what());
-        }
+
+        LogError("frame update failed: {}{}", e.what(), HasStatusTab() ? "; read-back stopped" : "");
     }
     catch (...) {
-        if (m_Edition) {
+        if (m_Edition)
             m_Edition->OnFrameFailed();
-            LogError("frame update failed: unknown exception; read-back stopped");
-        }
-        else {
-            LogError("frame update failed: unknown exception");
-        }
+
+        LogError("frame update failed: unknown exception{}", HasStatusTab() ? "; read-back stopped" : "");
     }
 }
 
@@ -1221,9 +1305,6 @@ void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
                 Log("essentials: Freelancer Randomizer is loaded and active; Freelancer Essentials is paused and "
                     "changes nothing (Freelancer Randomizer has all of its features)");
         }
-
-        if (s_Plan.startUpdates)
-            BeginUpdateChecksOnce();
     }
     catch (const std::exception& e) {
         LogPeerCheckFailed(e.what());
@@ -1251,7 +1332,7 @@ void FreelancerMod::PauseQol(const char* p_Why) {
     m_Fishing.RestoreNow(p_Why);
     // The paused detours skip every scene clear and load from here on: nothing is left armed.
     ForgetQolScene();
-    m_SafehousePlaying.store(false);
+    m_CardScenePlaying.store(false);
 
     // The bug report's mission ends here (the paused LoadScene writes no marker).
     if (m_MissionMarkerOpen) {
@@ -1280,14 +1361,6 @@ void FreelancerMod::ForgetQolScene() {
     m_Meeting.OnSceneClear();
     m_DeathPenalty.OnSceneClear();
     m_SuspectMarks.OnSceneClear();
-}
-
-void FreelancerMod::BeginUpdateChecksOnce() {
-    if (m_UpdateChecksBegun.exchange(true))
-        return;
-
-    // Contained: an updater failure must not stop the scene load.
-    Contained("updates", "the deferred start", [&] { BeginUpdateChecks(); });
 }
 
 void FreelancerMod::OnDrawMenu() {
@@ -1320,7 +1393,11 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
     });
     ImGui::PopID();
 
-    // No tabs: the bug report, right under the callout, is all that's left to do here.
+    // No tabs: the updater still runs, so its switches (not Mod enabled, which changes nothing while paused), then the
+    // bug report.
+    ImGui::Spacing();
+    ImGui::SeparatorText(ICON_MD_SETTINGS " Updates");
+    m_SettingsMenu.DrawUpdateRows(p_Snapshot.enabled);
     ImGui::Spacing();
     ImGui::SeparatorText(ICON_MD_BUG_REPORT " Report a bug");
     DrawReportTab(p_Snapshot);
@@ -1330,19 +1407,16 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
     ApplyQueuedUpdateKeys();
 
-    // A paused Freelancer Essentials draws no notice card; its window keeps the update box.
+    // The update card, a paused Freelancer Essentials' too (in the safehouse, after Freelancer Randomizer's cards).
+    CheckUpdateNotice();
+    DrawUpdateNotice();
     const bool s_Paused = m_Paused.load();
-
-    if (!s_Paused) {
-        CheckUpdateNotice();
-        DrawUpdateNotice();
-    }
 
     if (m_Edition)
         m_Edition->DrawNotices();
 
     // What the features left on screen stays hidden while they pass through (Essentials paused).
-    if (m_Active) {
+    if (m_Qol && m_Active) {
         m_NpcLabels.Draw();
         m_SuspectMarks.Draw();
         m_PickupNotice.Draw();
@@ -1370,17 +1444,19 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
         DrawUpdateSection();
 
         if (s_Paused) {
-            // Paused: the callout, and the bug report under it (no tabs: the Settings tab's changes would do
+            // Paused: the callout, the update switches and the bug report (no tabs: the other settings would do
             // nothing).
             DrawPausedPane(s_Snapshot);
         }
         else {
-            // No Status tab without an edition: the Settings tab instead (should m_Pane ever hold Status).
-            if (!m_Edition && m_Pane == OverlayPane::Status)
+            // No Status tab: the Settings tab instead (should m_Pane ever hold Status).
+            const bool s_StatusTab = HasStatusTab();
+
+            if (!s_StatusTab && m_Pane == OverlayPane::Status)
                 m_Pane = OverlayPane::Settings;
 
             // Touch-safe tabs (see OverlayTab).
-            if (m_Edition) {
+            if (s_StatusTab) {
                 if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
                     m_Pane = OverlayPane::Status;
 
@@ -1400,7 +1476,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             if (m_Pane == OverlayPane::Report) {
                 DrawReportTab(s_Snapshot);
             }
-            else if (m_Pane == OverlayPane::Status && m_Edition) {
+            else if (m_Pane == OverlayPane::Status && s_StatusTab) {
                 DrawDisclaimer();
 
                 if (!s_Snapshot.enabled) {
@@ -1418,12 +1494,9 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                 }
             }
             else {
-                // The edition's notes; without a Status tab, the disclaimer (and the mod-off note, or the late-start
-                // problem the Status tab would show) head this one.
-                if (m_Edition) {
-                    m_Edition->DrawSettingsNotes();
-                }
-                else {
+                // Without a Status tab, the disclaimer (and the mod-off note, or the late-start problem the Status tab
+                // would show) head this one. The edition's notes follow.
+                if (!s_StatusTab) {
                     DrawDisclaimer();
 
                     if (!s_Snapshot.enabled) {
@@ -1435,6 +1508,9 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                         ImGui::Separator();
                     }
                 }
+
+                if (m_Edition)
+                    m_Edition->DrawSettingsNotes();
 
                 // Every [settings] key, saved at once; used from the next scene load.
                 m_SettingsMenu.Draw(s_Snapshot.enabled);

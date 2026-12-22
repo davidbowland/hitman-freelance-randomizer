@@ -96,7 +96,8 @@ struct CrateGunsConfig {
 // [0, 1000] (NaN or negative: the default).
 CrateGunsConfig SanitizeCrateGunsConfig(CrateGunsConfig cfg);
 
-// "gun chance 0.05, gun share 0.9, rarity x1/x2/x5/x25 (common 70, rare 40, epic 45, legendary 25)".
+// "gun chance 0.05 per opened crate, gun share 0.8 of the weapon pool on a hit (vanilla 0), rarity x1/x2/x5/x25
+// (value common 70, rare 40, epic 45, legendary 25)".
 std::string DescribeCrateGunsConfig(const CrateGunsConfig& cfg);
 
 // DialHash feature of the branch draw.
@@ -124,7 +125,7 @@ CrateBranchWeights CrateBranchWeightsFor(bool weaponPool);
 // not own (the supplier's rule). When the player owns all 13 firearms of the
 // crates' weapon pool (the owned flags read false on each), a forced weapon
 // pool offers the merces option even with the firearm weights held as written
-// (90% of the pool). A hit then only swaps the crate's three items for one
+// (gunShare of the pool). A hit then only swaps the crate's three items for one
 // merces pickup, so it is not steered.
 enum class CrateHitVerdict {
     Miss,         // the roll missed: vanilla

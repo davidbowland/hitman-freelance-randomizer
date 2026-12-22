@@ -16,8 +16,6 @@
 
 namespace {
 
-constexpr std::array<std::string_view, 3> kCpdParts {"Payout", "Money", "Merces"};
-
 using fr::test::PinnedPlan;
 
 } // namespace
@@ -58,52 +56,6 @@ TEST_CASE("merces_event_name") {
     CHECK(fr::JsonEventName(R"({"Name":3})").empty());
     CHECK(fr::JsonEventName(R"({"Name":"unterminated)").empty());
     CHECK(fr::JsonEventName("").empty());
-}
-
-TEST_CASE("merces_cpd_scalars") {
-    constexpr std::string_view cpd =
-        R"({"Name":"CpdSet","Value":{"MyMoney":4112.000000,"MyPayout":6750.000000,"Sapo_BasePayout":250.000000,)"
-        R"("CPD_TotalMercesEarned":37844622,"PayoutTable":{"MyPayout":1},"Sapo_Name":"Payout","Other":1}})";
-    const auto found = fr::JsonScalarsWithKeyContaining(cpd, kCpdParts);
-
-    REQUIRE(found.size() == 5);
-    CHECK(found[0].key == "MyMoney");
-    CHECK(found[0].value == "4112.000000");
-    CHECK(found[1].key == "MyPayout");
-    CHECK(found[1].value == "6750.000000");
-    CHECK(found[2].key == "Sapo_BasePayout");
-    CHECK(found[2].value == "250.000000");
-    CHECK(found[3].key == "CPD_TotalMercesEarned");
-    CHECK(found[3].value == "37844622");
-    // Nested scalars are found; the object-valued "PayoutTable" and the string
-    // value "Payout" are not keys with scalars.
-    CHECK(found[4].key == "MyPayout");
-    CHECK(found[4].value == "1");
-}
-
-TEST_CASE("merces_cpd_scalars_once_per_key") {
-    // A key containing two parts, and a part twice in one key.
-    constexpr std::string_view json = R"({"MercesPayout":5,"PayoutPayout":"x","Plain":2})";
-    const auto found = fr::JsonScalarsWithKeyContaining(json, kCpdParts);
-
-    REQUIRE(found.size() == 2);
-    CHECK(found[0].key == "MercesPayout");
-    CHECK(found[0].value == "5");
-    CHECK(found[1].key == "PayoutPayout");
-    CHECK(found[1].value == "\"x\"");
-
-    CHECK(fr::JsonScalarsWithKeyContaining("", kCpdParts).empty());
-    CHECK(fr::JsonScalarsWithKeyContaining(json, {}).empty());
-}
-
-TEST_CASE("merces_one_line") {
-    CHECK(fr::OneLine("a\nb\tc\r", 100) == "a b c ");
-    CHECK(fr::OneLine("abcdef", 3) == "abc... (6 chars)");
-    CHECK(fr::OneLine("abc", 3) == "abc");
-    CHECK(fr::OneLine("", 3).empty());
-    CHECK(fr::OneLine("a\x01"
-                      "b\x7f",
-                      100) == "a b ");
 }
 
 TEST_CASE("merces_classify_payout") {
@@ -404,7 +356,7 @@ TEST_CASE("merces_id_list") {
 }
 
 TEST_CASE("merces_prestige_display_ids") {
-    // 36 helpers, objectives 101-136 each once, ids distinct.
+    // One helper per prestige objective, each objective once, ids distinct.
     std::set<int32_t> objectives;
     std::set<uint64_t> ids;
 
@@ -414,11 +366,12 @@ TEST_CASE("merces_prestige_display_ids") {
         CHECK(fr::PrestigeHelperObjective(helper.id) == helper.objective);
     }
 
-    CHECK(objectives.size() == 36);
-    CHECK(*objectives.begin() == 101);
-    CHECK(*objectives.rbegin() == 136);
-    CHECK(ids.size() == 36);
-    CHECK(fr::PrestigeHelperObjective(0x283ab5e07d1b5593ull) == 134); // Help_Prestige_BlowOpenSafe
+    REQUIRE_FALSE(objectives.empty());
+    CHECK(objectives.size() == fr::kPrestigeHelpers.size());
+    CHECK(objectives.size() == static_cast<size_t>(fr::kPrestigeObjectiveLast - fr::kPrestigeObjectiveFirst + 1));
+    CHECK(*objectives.begin() == fr::kPrestigeObjectiveFirst);
+    CHECK(*objectives.rbegin() == fr::kPrestigeObjectiveLast);
+    CHECK(ids.size() == fr::kPrestigeHelpers.size());
     CHECK(fr::PrestigeHelperObjective(fr::kPayoutTableId) == std::nullopt);
     CHECK(std::string(fr::PrestigeObjectiveName(134)) == "Open Safe - Explosive");
     CHECK(std::string(fr::PrestigeObjectiveName(109)) == "Headshot Kill - Legendary");

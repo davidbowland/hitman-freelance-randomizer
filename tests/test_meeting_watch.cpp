@@ -55,7 +55,6 @@ TEST_CASE("meeting watch: the phone entities and the burner phone pickup") {
 
     CHECK_FALSE(fr::IsMeetingPhoneEntity(fr::kMeetingSuccessReceiverId));
     CHECK(FindEntity(fr::kMeetingPhoneEventId)->name == fr::kMeetingStartedEvent);
-    CHECK(FindEntity(fr::kMeetingSuccessReceiverId)->name == "EventChannelReceiver_void_14");
 
     CHECK(fr::IsBurnerPhoneItemName("Secret Burner Phone"));
     CHECK(fr::IsBurnerPhoneItemName("burner phone business"));

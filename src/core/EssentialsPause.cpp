@@ -11,11 +11,9 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
     PeerCheckPlan s_Plan;
 
     if (p_Check == PeerCheck::EngineInitialized) {
-        // The session's first check (EngineInitializedCheck): nothing has run yet, so nothing to put back. Not
-        // enabled: no LoadScene check follows, so a disabled Essentials starts its update check here, or not at all.
+        // The session's first check (EngineInitializedCheck): nothing has run yet, so nothing to put back.
         s_Plan.active = p_Enabled && !p_RandomizerActive;
         s_Plan.paused = p_RandomizerActive;
-        s_Plan.startUpdates = !p_Enabled && !p_RandomizerActive;
         return s_Plan;
     }
 
@@ -36,17 +34,7 @@ PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive,
     // No active Randomizer: Essentials runs (the Randomizer was unloaded, or was never there).
     s_Plan.active = true;
     s_Plan.action = p_WasActive ? PeerAction::None : (p_WasPaused ? PeerAction::Resume : PeerAction::Start);
-    s_Plan.startUpdates = true;
     return s_Plan;
-}
-
-std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused) {
-    if (p_Paused)
-        return p_Enabled ? "the check starts when Freelancer Essentials is active"
-                         : "no check this session: Freelancer Essentials is paused while Freelancer Randomizer is "
-                           "active";
-
-    return p_Enabled ? "the check starts at the first scene load" : "the check starts as the game finishes starting";
 }
 
 PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer) {

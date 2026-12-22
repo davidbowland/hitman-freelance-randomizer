@@ -414,7 +414,7 @@ TEST_CASE("full variants: the never-targets are well formed, a layer's starting 
 // --- The full map variants ---
 
 TEST_CASE("full variants: the registry") {
-    REQUIRE(fr::FullVariants().size() == 19); // VariantPackage keeps flags for up to 24
+    REQUIRE(fr::FullVariants().size() >= 19); // the order below; VariantPackage keeps flags for up to 24
     const fr::FullVariant& s_Landslide = fr::LandslideFull();
     const fr::FullVariant& s_Author = fr::test::Full("author");
     const fr::FullVariant& s_Icon = fr::test::Full("icon");
@@ -439,7 +439,7 @@ TEST_CASE("full variants: the registry") {
     CHECK(fr::FullVariants()[15] == &fr::test::Full("undyingreturns"));
     CHECK(fr::FullVariants()[16] == &fr::test::Full("banker"));
     CHECK(fr::FullVariants()[17] == &fr::test::Full("bitterpill"));
-    CHECK(fr::FullVariants()[18] == &fr::test::Full("mutiny")); // last: the others' sentinel indexes stay
+    CHECK(fr::FullVariants()[18] == &fr::test::Full("mutiny")); // likewise
 
     // Sapienza's three share partition 26's package; the Marrakesh night has partition 25's.
     for (const fr::FullVariant* s_Sapienza : {&s_Landslide, &s_Author, &s_Icon}) {
@@ -975,8 +975,8 @@ TEST_CASE("full variants: Patient Zero's contract rule") {
               .verdict.block == fr::FullBlock::Contract);
 
     // The other variants keep their reason (the default).
-    CHECK(fr::test::Full("marrakesh").droppedWhy == "it belongs to the day level");
-    CHECK(fr::LandslideFull().droppedWhy == "it belongs to the day level");
+    CHECK(fr::DroppedBrickNote(s_Hard, fr::test::Full("marrakesh").droppedWhy) == fr::DroppedBrickNote(s_Hard));
+    CHECK(fr::DroppedBrickNote(s_Hard, fr::LandslideFull().droppedWhy) == fr::DroppedBrickNote(s_Hard));
 }
 
 // --- The full Mutiny (Ambrose Island's pirate-era flashback, partition 28) ---

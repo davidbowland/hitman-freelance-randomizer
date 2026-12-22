@@ -361,7 +361,8 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
                     const CrateGunsConfig& guns, const CrateHeldItems& held = {});
 
 // "tools: slot 1 Lockpick (Freelancer tools, not loaded), slot 2 Coin (Freelancer tools, map), slot 3 Apple
-// (regular, vanilla crate) (roll 0.0812 in tools [0.05, 0.15) ...)"; "merces: the crate's own merces option (...)".
+// (regular, vanilla crate) (roll 0.0812 in tools [0.05, 0.15) ...)"; "merces: the crate's own merces option, alone
+// (...)".
 std::string DescribeCratePlan(const CratePlan& plan, std::span<const CrateCandidate> candidates);
 
 // --- items around the level ---------------------------------------------------------------------------------------
@@ -764,7 +765,7 @@ std::optional<std::array<double, 3>> CrateItemBoxSize(const Guid& item);
 CrateRest CrateRestFor(const Guid& item, std::span<const CrateRestSample> samples,
                        std::span<const CrateRestSample> twinSamples = {}, std::string twinName = {});
 
-// "+X up (learned from the crate's own option: 1 of 1 agree; pose and yaw of
+// "+X up (learned from the crate's own option for it: 1 of 1 agree; pose and yaw of
 // slot 1 option ..., spawner ...; 0.04 m above the floor)".
 std::string DescribeCrateRest(const CrateRest& rest);
 

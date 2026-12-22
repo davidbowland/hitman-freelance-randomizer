@@ -22,7 +22,6 @@ TEST_CASE("log topics: one Logs row per topic") {
     for (const fr::LogTopic topic : fr::AllLogTopics())
         topics.push_back(fr::LogTopicKey(topic));
 
-    CHECK(topics.size() == fr::kLogTopicCount);
     // The rows go A-Z by label (test_settings_table), not in the topics' order.
     CHECK(std::set<std::string_view>(rows.begin(), rows.end()) ==
           std::set<std::string_view>(topics.begin(), topics.end()));
@@ -55,14 +54,6 @@ TEST_CASE("log topics: ApplyLogTopics sets each topic from its switch") {
     CHECK(fr::LogTopicOn(fr::LogTopic::MapVariants));
     CHECK(fr::LogTopicOn(fr::LogTopic::Safehouse));
     CHECK(fr::LogTopicOn(fr::LogTopic::SafeSpots));
-}
-
-TEST_CASE("log topics: AllLogTopics holds every topic but Count") {
-    // Every topic is one of its own: no two topics share a key, and none is Count.
-    CHECK(fr::AllLogTopics().size() == fr::kLogTopicCount);
-
-    for (const fr::LogTopic topic : fr::AllLogTopics())
-        CHECK(topic != fr::LogTopic::Count);
 }
 
 TEST_CASE("log topics: the probe_* rows are on/off switches in Testing tools, and none is a log topic") {

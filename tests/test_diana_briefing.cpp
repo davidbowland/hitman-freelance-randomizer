@@ -270,10 +270,10 @@ TEST_CASE("diana_briefing_names") {
     CHECK(fr::GameEventName(fr::kGameEventUnread) == "event unread");
     CHECK(fr::GameEventName(5) == "event 5");
 
-    CHECK(fr::IsDianaSpeakResource(0x00604782EE75F282ull));
-    CHECK(fr::IsDianaSpeakResource(0x00C25939D55B4D55ull));
-    CHECK(fr::IsDianaSpeakResource(0x0046BF1A5B9385D4ull));
-    CHECK(fr::IsDianaSpeakResource(0x003626A7D93B0D5Dull));
+    CHECK(fr::IsDianaSpeakResource(fr::kDianaSpeakTblu));
+    CHECK(fr::IsDianaSpeakResource(fr::kDianaSpeakTemp));
+    CHECK(fr::IsDianaSpeakResource(fr::kDianaSpeakInterruptibleTblu));
+    CHECK(fr::IsDianaSpeakResource(fr::kDianaSpeakInterruptibleTemp));
     CHECK_FALSE(fr::IsDianaSpeakResource(0));
 }
 

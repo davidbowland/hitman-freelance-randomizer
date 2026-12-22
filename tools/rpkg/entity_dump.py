@@ -3,7 +3,7 @@
 values, then the blueprint's pin connections and input/output pin forwardings (the pins the template answers to and
 fires). Used to find a spawnable template's input pin names (what to signal) and output pins (what it reports).
 
-    python3 -I tools/rpkg/entity_dump.py --deck build-variants/deckcopy --chunks 0 \
+    python3 -I tools/rpkg/entity_dump.py --deck build-variants/deckcopy --chunks 0 \\
         --cache build-variants/cache --names third_party/zhmtools/hash_list.txt 00A824E80BF70DFE
 
 The packages are read from <deck>/chunk<N> for each chunk plus <deck>/chunk0sparse (the Deck copy's rebuilt base

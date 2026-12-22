@@ -43,7 +43,7 @@ std::optional<ImageInfo> ParseImage(const MemReader& read, uint64_t base);
 // The section holding address, or nullptr.
 const ImageSection* SectionOf(const ImageInfo& image, uint64_t address);
 
-// "<section>+0x<offset>" or "outside the image".
+// "<section>+0x<offset>", "image+0x<offset>" (in the image, in no section) or "outside the image".
 std::string DescribeAddress(const ImageInfo& image, uint64_t address);
 
 // Addresses in [start, start + size) where pattern matches ('x' in mask: the

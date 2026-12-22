@@ -104,6 +104,21 @@ std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
     return s_Rows;
 }
 
+// Whether the built edition has a group under a folding header (DrawSection; General's never fold).
+bool AnyGroupFolds() {
+    for (const fr::SettingSection s_Section : fr::SettingSectionsFor(fr::BuiltEdition())) {
+        if (s_Section == fr::SettingSection::General)
+            continue;
+
+        for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), s_Section)) {
+            if (!fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group))
+                return true;
+        }
+    }
+
+    return false;
+}
+
 // A row's text in p_Values, or its default.
 std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr::SettingInfo& p_Info) {
     const auto s_It = p_Values.find(std::string(p_Info.key));
@@ -112,7 +127,7 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
 
 // Why a row is disabled while its switch is off; empty for no switch.
 std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
-    const std::string_view s_Key = p_Info.parent;
+    const std::string_view s_Key = fr::SettingParent(fr::BuiltEdition(), p_Info);
     const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
     return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltEdition(), *s_Parent))
                     : std::string();
@@ -229,7 +244,7 @@ std::map<std::string, std::string> SettingsMenu::Values() {
     return m_Values;
 }
 
-void SettingsMenu::Draw(bool p_Live) {
+void SettingsMenu::BeginFrame(bool p_Live) {
     {
         std::lock_guard s_Lock(m_Mutex);
         m_FrameValues = m_Values;
@@ -237,8 +252,6 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 
     m_FrameLive = p_Live;
-    const std::map<std::string, std::string>& s_Values = m_FrameValues;
-    const std::set<std::string>& s_Pending = m_FramePending;
 
     // A drop-down open in the last frame and closed now (by a choice, or by a tap outside it, which
     // ImGui handles at the end of that frame): guard the rows before any is drawn, so the rest of
@@ -247,17 +260,46 @@ void SettingsMenu::Draw(bool p_Live) {
         ArmGuard();
 
     m_ComboOpen = false;
+}
+
+void SettingsMenu::DrawUpdateRows(bool p_Live) {
+    BeginFrame(p_Live);
+
+    if (m_FrameValues.empty()) {
+        WrappedTextAvail("Settings are still loading.");
+        return;
+    }
+
+    std::vector<const fr::SettingInfo*> s_Rows;
+
+    for (const fr::SettingInfo* s_Info : GroupRows(fr::SettingGroup::General)) {
+        if (s_Info->applies == fr::SettingApplies::Now)
+            s_Rows.push_back(s_Info);
+    }
+
+    ImGui::PushID("settings-updates");
+    WrappedTextAvail("Changes save and apply at once.");
+    DrawRows(fr::SettingGroup::General, s_Rows);
+    ImGui::PopID();
+}
+
+void SettingsMenu::Draw(bool p_Live) {
+    BeginFrame(p_Live);
+    const std::map<std::string, std::string>& s_Values = m_FrameValues;
+    const std::set<std::string>& s_Pending = m_FramePending;
 
     if (s_Values.empty()) {
         WrappedTextAvail("Settings are still loading.");
         return;
     }
 
-    WrappedTextAvail(p_Live ? "Changes save at once and take effect at the next mission start, restart or "
-                              "safehouse visit, except the update switches, which apply at once. Tap a setting's "
-                              "name or " ICON_MD_HELP_OUTLINE " for what it does."
-                            : "The mod is off: changes save now and take effect after you restart the game, except "
-                              "the update switches, which apply at once.");
+    if (p_Live)
+        WrappedTextAvail(fmt::format("Changes save at once and take effect {}, except the update switches, which apply "
+                                     "at once. Tap a setting's name or " ICON_MD_HELP_OUTLINE " for what it does.",
+                                     fr::SettingAppliesText(fr::SettingApplies::NextLoad)));
+    else
+        WrappedTextAvail("The mod is off: changes save now and take effect after you restart the game, except the "
+                         "update switches, which apply at once.");
     WrappedTextAvail(fmt::format("You're running {} {}.", fr::EditionOf(fr::BuiltEdition()).displayName, FR_VERSION),
                      &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
 
@@ -278,7 +320,9 @@ void SettingsMenu::Draw(bool p_Live) {
     };
 
     if (s_Pending.size() > s_ForRestart)
-        s_Waiting(s_Pending.size() - s_ForRestart, "the next mission or safehouse visit");
+        s_Waiting(s_Pending.size() - s_ForRestart, fr::IsSmallEdition(fr::BuiltEdition())
+                                                       ? "the next mission start or restart"
+                                                       : "the next mission or safehouse visit");
 
     if (s_ForRestart > 0)
         s_Waiting(s_ForRestart, "a game restart");
@@ -287,10 +331,10 @@ void SettingsMenu::Draw(bool p_Live) {
     for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), fr::SettingSection::General))
         DrawGroup(s_Group, false);
 
-    // Every group starts closed, so each section is a short index of group headers.
+    // Every group starts closed, so each section is a short index of group headers. No buttons where no group folds.
     ImGui::Spacing();
 
-    {
+    if (AnyGroupFolds()) {
         const InputBlock s_Block(Guarded());
 
         if (ImGui::Button(ICON_MD_UNFOLD_MORE " Expand all") && Accept()) {
@@ -314,27 +358,38 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 }
 
+std::optional<std::string_view> SettingsMenu::RowLock(const fr::SettingInfo& p_Info) const {
+    return m_Extension ? m_Extension->RowLock(p_Info) : std::nullopt;
+}
+
 void SettingsMenu::OpenAll(bool p_Open) {
     m_Open.fill(p_Open);
 }
 
 void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
     const std::vector<fr::SettingGroup> s_Groups = fr::SettingSectionGroups(fr::BuiltEdition(), p_Section);
-    // The section's rows, and whether any differs from its default.
+    // The section's rows a reset may write (not a locked one's), and whether any differs from its default.
     std::vector<const fr::SettingInfo*> s_Rows;
+    bool s_AnyRow = false;
     bool s_AnyChanged = false;
 
     for (const fr::SettingGroup s_Group : s_Groups) {
         for (const fr::SettingInfo* s_Info : GroupRows(s_Group)) {
+            s_AnyRow = true;
+
+            if (RowLock(*s_Info))
+                continue;
+
             s_Rows.push_back(s_Info);
             s_AnyChanged = s_AnyChanged || !fr::IsDefaultSetting(*s_Info, FrameValue(*s_Info));
         }
     }
 
-    if (s_Rows.empty())
+    if (!s_AnyRow)
         return;
 
-    // Never folded: a heading with a divider, with room above it (the groups below fold).
+    // Never folded: a heading with a divider, with room above it (the groups below fold, but for one that stands for
+    // the section: fr::SettingGroupIsSection).
     const int s_Index = static_cast<int>(p_Section);
     const std::string s_Name(fr::SettingSectionName(fr::BuiltEdition(), p_Section));
     ImGui::Spacing();
@@ -383,8 +438,8 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
         ImGui::Spacing();
     }
 
-    // Each group under its own folding header, but for a section's only group in Essentials, or one named as its
-    // section in the Randomizer (fr::SettingGroupIsSection): its rows go right under the section's heading.
+    // Each group under its own folding header, but for one named as its section in the Randomizer, or a section's only
+    // group in the other editions (fr::SettingGroupIsSection): its rows go right under the section's heading.
     for (const fr::SettingGroup s_Group : s_Groups)
         DrawGroup(s_Group, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
 
@@ -401,7 +456,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
     const size_t s_Index = static_cast<size_t>(p_Group);
 
     if (p_Heading) {
-        // The only fold-outs: a framed, full-width tap target.
+        // A group's fold-out: a framed, full-width tap target.
         const std::string s_Label = fmt::format("{}###settings-group-{}", fr::SettingGroupName(p_Group), s_Index);
         bool s_Now = false;
         {
@@ -435,7 +490,7 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
 void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
     for (const fr::SettingInfo* s_Info : p_Rows) {
         bool s_ParentOn = true;
-        const std::string_view s_ParentKey = s_Info->parent;
+        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltEdition(), *s_Info);
         const fr::SettingInfo* s_Parent = s_ParentKey.empty() ? nullptr : fr::FindSetting(s_ParentKey);
 
         if (s_Parent)
@@ -500,8 +555,9 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const bool s_Unusable = m_Extension && m_Extension->ChoiceDisabled(p_Info, {});
     const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltEdition(), p_Info) : p_Shown;
     const std::string s_Label = fmt::format("{}{}", s_Shown, s_Mark);
-    // Its switch off, unavailable, or set by another switch (p_Locked): disabled as one.
-    const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked;
+    const std::optional<std::string_view> s_RowLock = RowLock(p_Info);
+    // Its switch off, unavailable, set by another switch (p_Locked) or decided outside the settings: disabled as one.
+    const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked || s_RowLock;
     ImGui::PushID(s_Key.c_str());
 
     if (p_Indent)
@@ -531,7 +587,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     switch (s_Checkbox ? fr::SettingType::Bool : p_Info.type) {
         case fr::SettingType::Bool: {
-            bool s_On = fr::SettingChecked(p_Info, p_Value);
+            bool s_On = !s_RowLock && fr::SettingChecked(p_Info, p_Value);
             s_LabelDrawn = ImGui::GetFrameHeight() + s_Style.ItemInnerSpacing.x +
                                ImGui::CalcTextSize(s_Label.c_str()).x + s_Marks <=
                            ImGui::GetContentRegionAvail().x;
@@ -740,6 +796,11 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     // and the graying alone is easy to miss.
     if (p_Locked && !p_Info.lockedNote.empty())
         WrappedTextDisabled(p_Info.lockedNote, ImGui::GetContentRegionAvail().x);
+
+    if (s_RowLock)
+        WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
+    else if (!p_ParentOn && fr::IsSmallEdition(fr::BuiltEdition()))
+        WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])
         DrawChecklist(p_Info, p_Value, s_Blocked, s_Disabled);

@@ -5,18 +5,16 @@
 #include "EventText.h"
 
 #include "ActorReads.h"
-#include "BlueprintRead.h"
+#include "BlueprintLinks.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
 #include "ObjectValue.h"
 #include "Guard.h"
 #include "ItemKeys.h" // SafeAcquire, SafeRelease, SafeResourceState, ResourceText
-#include "JsonScan.h" // fr::RedactJson
-#include "Merces.h"   // fr::JsonEventName, fr::OneLine
+#include "JsonScan.h" // fr::JsonEventName, fr::OneLine, fr::RedactJson
 #include "ModLog.h"
 #include "EntityReads.h"
 #include "SceneKinds.h" // fr::BehaviorName
-#include "Scene.h"
 #include "SceneOf.h"
 
 #include <Functions.h>
@@ -225,14 +223,13 @@ void InvestigationFeatures::Line(bool p_Helper, fmt::format_string<A...> p_Forma
     LogIf(s_On && TakeLine(), p_Format, std::forward<A>(p_Args)...);
 }
 
-void InvestigationFeatures::Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard,
-                                      int p_BackupChance, fr::BackupDelays p_BackupDelays, bool p_BackupNotice) {
-    m_StepOn = p_FootstepInvestigate;
-    m_StepChance = fr::ClampFootstepInvestigateChance(p_FootstepChance);
-    m_BackupOn = p_BackupGuard;
-    m_BackupChance = fr::ClampBackupChance(p_BackupChance);
-    m_BackupDelays = fr::ClampBackupDelays(p_BackupDelays.min, p_BackupDelays.max);
-    m_NoticeOn = p_BackupNotice;
+void InvestigationFeatures::Configure(const fr::InvestigationConfig& p_Config) {
+    m_StepOn = p_Config.footstepsInvestigate;
+    m_StepChance = fr::ClampFootstepInvestigateChance(p_Config.footstepsInvestigateChance);
+    m_BackupOn = p_Config.backupGuard;
+    m_BackupChance = fr::ClampBackupChance(p_Config.backupGuardChance);
+    m_BackupDelays = fr::ClampBackupDelays(p_Config.backupGuardDelayMin, p_Config.backupGuardDelayMax);
+    m_NoticeOn = p_Config.backupGuardNotice;
 }
 
 std::string InvestigationFeatures::SeedText() const {
@@ -254,13 +251,13 @@ bool InvestigationFeatures::HelperWindow() const {
     return HelperOut() && m_Now - m_Helper.windowStart <= m_Helper.watch;
 }
 
-void InvestigationFeatures::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+void InvestigationFeatures::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                                            const std::optional<fr::SeedResolution>& p_Seed) noexcept {
     if (Wanted() || m_Mission)
-        Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed); });
+        Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Allowed, p_Seed); });
 }
 
-void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                                          const std::optional<fr::SeedResolution>& p_Seed) {
     if (!p_Context)
         return;
@@ -277,20 +274,14 @@ void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntityScen
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
         return;
 
-    if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying || m_Playing || !Wanted())
-        return;
-
-    const std::string s_Logical = SceneOf(p_Context);
-    const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
-
-    if (!fr::IsFreelancerMission(s_Type, s_Logical))
+    if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying || m_Playing || !p_Allowed || !Wanted())
         return;
 
     Forget();
     m_Mission = true;
     m_Playing = true;
     m_Scene = SceneLabelOf(p_Context->m_SceneInitParameters.m_SceneResource.ToStringView());
-    m_RollScene = s_Logical;
+    m_RollScene = SceneOf(p_Context);
     m_Lines.store(0, std::memory_order_relaxed);
     m_PlaySeconds.store(0.0, std::memory_order_relaxed);
 
@@ -1547,7 +1538,10 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
     // A joiner of a backup's helper: who answered it, and with which type (logged whatever it is).
     if (p_Window && m_Helper.backup) {
         const bool s_Guard = p_Npc && IsGuard(p_Npc->actor);
-        const bool s_Answer = p_Event.investigationType && fr::AnswersBackupNoise(s_Type);
+        // Out of the sound's reach he can't have heard it, whatever he joined (as in ScanBackupAnswer). An unread
+        // position doesn't rule him out.
+        const bool s_TooFar = p_Pos && fr::Distance(*p_Pos, m_Helper.at) > m_Helper.reach;
+        const bool s_Answer = p_Event.investigationType && fr::AnswersBackupNoise(s_Type) && !s_TooFar;
         const std::string s_TypeText =
             p_Event.investigationType ? fr::InvestigationTypeName(s_Type) : std::string("(no investigation type)");
         const fr::BackupNotice s_Notice = s_Answer ? m_Helper.answer.Join(s_Guard) : fr::BackupNotice::None;
@@ -1562,8 +1556,12 @@ void InvestigationFeatures::BackupJoin(const fr::SituationEvent& p_Event, const 
               (m_Helper.joins > 1 ? fmt::format("; joiner {} of this helper", m_Helper.joins) : std::string()) +
                   (s_Answer ? fmt::format("; {} counts as an answer to the {} sound", s_TypeText,
                                           fr::SoundEventName(m_Helper.sound))
-                            : fmt::format("; joined {} near the backup spot; not counted as an answer (no notice)",
-                                          s_TypeText)));
+                   : s_TooFar
+                       ? fmt::format("; joined {} outside the sound's {:.1f} m reach; not counted as an answer (no "
+                                     "notice)",
+                                     s_TypeText, m_Helper.reach)
+                       : fmt::format("; joined {} near the backup spot; not counted as an answer (no notice)",
+                                     s_TypeText)));
 
         ShowBackupNotice(s_Notice, s_Who, s_Guard, p_Pos);
 

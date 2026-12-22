@@ -43,10 +43,8 @@ TEST_CASE("log cap: always-written lines alone also stop topic lines at the hard
     CHECK(cap.CountTopic(1) == LogCap::Verdict::Drop);
 }
 
-TEST_CASE("log cap: 7 MiB of topic lines, 8 MiB in all per session") {
+TEST_CASE("log cap: the default caps stop topic lines at the topic cap and every line at the hard cap") {
     LogCap cap;
-    CHECK(cap.TopicBytes() == 7ull * 1024 * 1024);
-    CHECK(cap.MaxBytes() == 8ull * 1024 * 1024);
     const uint64_t fit = LogCap::kTopicBytes / 100;
 
     for (uint64_t i = 0; i < fit; ++i)
@@ -54,7 +52,7 @@ TEST_CASE("log cap: 7 MiB of topic lines, 8 MiB in all per session") {
 
     CHECK(cap.CountTopic(LineOf(100)) == LogCap::Verdict::Truncate);
 
-    // The always-written lines fill the rest, up to 8 MiB.
+    // The always-written lines fill the rest, up to the hard cap.
     uint64_t written = fit * 100 + 100;
 
     while (written + 100 <= LogCap::kMaxBytes) {

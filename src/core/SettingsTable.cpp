@@ -55,8 +55,8 @@ constexpr std::string_view kVariantForces =
     "|landslide|tod_ebola_night|the_bad_boy|the_congressman|the_deceivers|the_enforcer|the_guru|lighting_copperhead"
     "|the_prince|the_twin|the_wildcard|a_bitter_pill|serial_killer";
 
-// The rows leave out the trailing fields they don't use (lockedBy, lockedNote, essentialsLabel, essentialsHelp,
-// checkbox): their defaults are meant.
+// The rows leave out the trailing fields they don't use (lockedBy, lockedNote, soloLabel, soloHelp, smallLabel,
+// smallHelp, smallParent, checkbox): their defaults are meant.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 // clang-format off
@@ -68,7 +68,10 @@ const std::array kTable = {
     SettingInfo {"check_for_updates", G::General, "Check for updates",
         "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you in the "
         "safehouse and in this window. Nothing is downloaded unless you choose to update.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, kNow, {}, FR_GET(c.checkForUpdates)},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, kNow, {}, FR_GET(c.checkForUpdates), {}, {}, {}, {}, {},
+        // The small editions' players may never visit the safehouse.
+        "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main "
+        "menu, in the safehouse and in this window. Nothing is downloaded unless you choose to update."},
     SettingInfo {"update_channel", G::General, "Update channel",
         "Stable: only stable releases. Beta: every change as soon as it's released, for fixes and features sooner, "
         "with a little more risk. Switching back to Stable keeps your version until a newer stable release is out.",
@@ -167,7 +170,7 @@ const std::array kTable = {
         // Essentials has no Lockpick first.
         "If 47 starts a mission with no lockpick of his own, he gets a few Rusty Old Nails for that mission only, "
         "one lock each. Off: he gets none.",
-        true},
+        {}, {}, {}, true},
     SettingInfo {"lockpick_nails", G::FreeItems, "Rusty nails given",
         "How many Rusty Old Nails 47 gets.",
         T::Int, "5", 1, 20, 1, false, {}, "lockpick_grant", {}, {}, FR_GET(c.lockpickNails)},
@@ -735,25 +738,27 @@ const std::array kTable = {
 
     // --- Guards & AI: Footsteps -----------------------------------------------------------------------------------
     SettingInfo {"footsteps", G::Footsteps, "Guards hear footsteps",
-        "With Random AI difficulty on: guards hear 47's footsteps for the movements checked below, at a random "
-        "range each mission. Off: as in the normal game, guards never hear footsteps in Freelancer.",
+        "Guards hear 47's footsteps for the movements checked below, at a random range each mission, but only "
+        "where 47 isn't allowed to be: trespassing or in a hostile area. Off: guards hear only what the normal "
+        "game lets them hear.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
-    SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
-        "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
-    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
-        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
-        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
 
-    // --- Footsteps: a heard footstep is investigated (Investigations.h) ---
+    // --- Footsteps: a heard footstep is investigated (Investigations.h); listed before the movements ---
     SettingInfo {"footsteps_investigate", G::Footsteps, "Guards investigate footsteps",
         "When a guard hears 47's footsteps, the mod can make a noise where 47 stands, the kind the game uses for "
-        "noisy objects, so the guard comes over to check. At most once every 8 seconds, and once every 20 seconds "
+        "noisy objects, so the guard comes over to check. Only where 47 isn't allowed to be: trespassing or in a "
+        "hostile area. At most once every 8 seconds, and once every 20 seconds "
         "per guard. What it does is written to the log file, for troubleshooting; the detail lines stop after "
         "2,000 per scene.",
         T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
     SettingInfo {"footsteps_investigate_chance", G::Footsteps, "Investigate chance",
         "How often a guard who hears 47's footsteps comes over to check, instead of only turning to look.",
         T::Int, "70", 0, 100, 5, false, {}, "footsteps_investigate", {}, "%", nullptr},
+    SettingInfo {"footsteps_crouch_run", G::Footsteps, "Crouch running heard",
+        "Guards hear 47 crouch running.", T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
+    SettingInfo {"footsteps_crouch_walk", G::Footsteps, "Crouch walking heard",
+        "Guards hear 47 crouch walking. Off by default: crouching is how you sneak.",
+        T::Bool, "false", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
     SettingInfo {"footsteps_run", G::Footsteps, "Running heard",
         "Guards hear 47 running.", T::Bool, "true", 0, 0, 0, false, {}, "footsteps", {}, {}, nullptr},
     SettingInfo {"footsteps_crouch_walk_slow", G::Footsteps, "Slow crouch walking heard",
@@ -766,22 +771,28 @@ const std::array kTable = {
     // Footstep ranges.
     SettingInfo {"footsteps_walk_range", G::Footsteps, "Walk range",
         "How far away guards hear 47 walking, before each mission's random change.", T::Number, "10", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking.",
+        {}, {}, "footsteps_walk"},
     SettingInfo {"footsteps_walk_slow_range", G::Footsteps, "Slow walk range",
         "How far away guards hear 47 walking slowly, before each mission's random change.", T::Number, "6", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 walking slowly.",
+        {}, {}, "footsteps_walk_slow"},
     SettingInfo {"footsteps_run_range", G::Footsteps, "Run range",
         "How far away guards hear 47 running, before each mission's random change.", T::Number, "18", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 running.",
+        {}, {}, "footsteps_run"},
     SettingInfo {"footsteps_crouch_walk_range", G::Footsteps, "Crouch walk range",
         "How far away guards hear 47 crouch walking, before each mission's random change.", T::Number, "4", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking.",
+        {}, {}, "footsteps_crouch_walk"},
     SettingInfo {"footsteps_crouch_walk_slow_range", G::Footsteps, "Slow crouch walk range",
         "How far away guards hear 47 crouch walking slowly, before each mission's random change.", T::Number, "2",
-        0.5, 30, 0.5, false, {}, "footsteps", {}, "m", nullptr},
+        0.5, 30, 0.5, false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch walking slowly.",
+        {}, {}, "footsteps_crouch_walk_slow"},
     SettingInfo {"footsteps_crouch_run_range", G::Footsteps, "Crouch run range",
         "How far away guards hear 47 crouch running, before each mission's random change.", T::Number, "8", 0.5, 30, 0.5,
-        false, {}, "footsteps", {}, "m", nullptr},
+        false, {}, "footsteps", {}, "m", nullptr, {}, {}, {}, "How far away guards hear 47 crouch running.",
+        {}, {}, "footsteps_crouch_run"},
     SettingInfo {"footsteps_sigma", G::Footsteps, "Footstep spread",
         "How far each mission's footstep ranges can stray from the ranges above. Separate from the AI difficulty "
         "spread.",
@@ -820,7 +831,7 @@ const std::array kTable = {
         "Short messages on screen: \"Backup has been called\" when the backup sets off, then \"Backup is on the way\" "
         "when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
         "first). No second message when nobody comes.",
-        T::Bool, "false", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
     SettingInfo {"client_reqs", G::ClientReqs, "Shuffle common objectives",
@@ -974,7 +985,10 @@ const std::array kTable = {
         "where poisoned NPCs go to throw up, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logAiDifficulty), {}, {},
         "Log: emetic poison spots",
-        "Writes to the log file where NPCs made sick by emetic poison go to throw up, for troubleshooting."},
+        "Writes to the log file where NPCs made sick by emetic poison go to throw up, for troubleshooting.",
+        "Log: footsteps",
+        "Writes how far away guards hear each of 47's movements, and any the mod couldn't set, to the log file, for "
+        "troubleshooting."},
     SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
         "Writes each campaign's common objectives, the game's and the mod's, to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
@@ -1079,6 +1093,15 @@ const std::array kTable = {
         "writes them to the log beside what the mod set (\"effective value at\" lines). Guard senses are not "
         "covered.",
         T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+
+    // --- Where it works (Places.h) --------------------------------------------------------------------------------
+    // Backup Investigations and Loud Footsteps only.
+    SettingInfo {"where_campaign", G::Places, "Campaign",
+        "Main story missions and special assignments.", T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereCampaign)},
+    SettingInfo {"where_escalations", G::Places, "Escalations",
+        "Escalation contracts.", T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereEscalations)},
+    SettingInfo {"where_freelancer", G::Places, "Freelancer",
+        "Freelancer missions.", T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.whereFreelancer)},
 };
 // clang-format on
 #pragma GCC diagnostic pop
@@ -1134,18 +1157,22 @@ std::span<const SettingInfo> AllSettings() {
 
 namespace {
 
-// The edition's rows, section by section in its order, each section's groups in enum order. The Randomizer's is
-// the table as it stands. In Essentials, General keeps table order (Mod enabled, then the updater rows); every
-// other group goes A-Z by label, each row followed by its refinements (rows whose switch is in the same group).
+// The edition's rows, section by section in its order, each section's groups in enum order. The Randomizer's keep the
+// table's order. In the others, General keeps table order (Mod enabled, then the updater rows); every other group goes
+// A-Z by label (in the small editions only its checkboxes do), each row followed by its refinements (rows whose switch
+// is in the same group).
 std::vector<const SettingInfo*> BuildTable(Edition edition) {
-    std::vector<const SettingInfo*> out;
+    std::vector<const SettingInfo*> held;
 
-    if (edition == Edition::Randomizer) {
-        for (const SettingInfo& info : kTable)
-            out.push_back(&info);
-
-        return out;
+    for (const SettingInfo& info : kTable) {
+        if (EditionHas(edition, FeatureOfSetting(info)))
+            held.push_back(&info);
     }
+
+    if (edition == Edition::Randomizer)
+        return held;
+
+    std::vector<const SettingInfo*> out;
 
     for (const SettingSection section : SettingSectionsFor(edition)) {
         for (size_t g = 0; g < static_cast<size_t>(SettingGroup::Count); ++g) {
@@ -1156,9 +1183,9 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
 
             std::vector<const SettingInfo*> rows;
 
-            for (const SettingInfo& info : kTable) {
-                if (EditionHas(edition, FeatureOfSetting(info)) && DisplayGroup(edition, info) == group)
-                    rows.push_back(&info);
+            for (const SettingInfo* info : held) {
+                if (DisplayGroup(edition, *info) == group)
+                    rows.push_back(info);
             }
 
             if (group == SettingGroup::General) {
@@ -1172,22 +1199,43 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
             std::vector<const SettingInfo*> tops;
 
             for (const SettingInfo* row : rows) {
-                const std::string_view parent = row->parent;
+                const std::string_view parent = SettingParent(edition, *row);
 
                 if (parent.empty() || !inGroup(parent))
                     tops.push_back(row);
             }
 
-            std::stable_sort(tops.begin(), tops.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
+            // In the small editions the rows that are no checkbox keep their places, and the checkboxes are sorted
+            // among theirs, except Guards investigate footsteps, which stays ahead of the movement checkboxes.
+            std::vector<size_t> places;
+            std::vector<const SettingInfo*> sorted;
+
+            for (size_t i = 0; i < tops.size(); ++i) {
+                if (!IsSmallEdition(edition) || SettingIsCheckbox(*tops[i])) {
+                    places.push_back(i);
+                    sorted.push_back(tops[i]);
+                }
+            }
+
+            std::stable_sort(sorted.begin(), sorted.end(), [edition](const SettingInfo* a, const SettingInfo* b) {
+                const bool aFirst = a->key == "footsteps_investigate";
+                const bool bFirst = b->key == "footsteps_investigate";
+
+                if (aFirst || bFirst)
+                    return aFirst && !bFirst;
+
                 return LessNoCase(SettingLabel(edition, *a), SettingLabel(edition, *b));
             });
+
+            for (size_t i = 0; i < places.size(); ++i)
+                tops[places[i]] = sorted[i];
 
             // A row, then its refinements in table order (each followed by its own).
             const auto append = [&](const auto& self, const SettingInfo* row) -> void {
                 out.push_back(row);
 
                 for (const SettingInfo* child : rows) {
-                    if (child->parent == row->key)
+                    if (SettingParent(edition, *child) == row->key)
                         self(self, child);
                 }
             };
@@ -1200,13 +1248,33 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
     return out;
 }
 
-// Essentials has no loadouts or campaigns, so its log holds less.
+// One value per edition, by its place in the enum.
+template <typename Make>
+auto PerEdition(Make make) {
+    std::array<decltype(make(Edition::Randomizer)), kEditionCount> out;
+
+    for (size_t i = 0; i < kEditionCount; ++i)
+        out[i] = make(static_cast<Edition>(i));
+
+    return out;
+}
+
 std::string LogsIntro(Edition edition) {
+    const std::string file = std::string(EditionOf(edition).modName) + ".log";
+
+    // A small edition may have a single switch, and its log names no items.
+    if (IsSmallEdition(edition))
+        return "What the mod did, and why it did nothing when it didn't, goes into the log file, " + file +
+               ", next to the mod. Turn a log setting off to leave its lines out; nothing in the game changes. Some "
+               "lines are always written: the mod loading, the settings it read, the guards it sends to check, and "
+               "errors. The log holds file paths on your PC: check it before you share it.";
+
+    // Essentials has no loadouts or campaigns, so its log holds less.
     const std::string_view holds = edition == Edition::Essentials
                                        ? "items and file paths on your PC"
                                        : "items, loadouts, objectives and campaign seeds and file paths on your PC";
-    return "These switches decide what goes into the log file, " + std::string(EditionOf(edition).modName) +
-           ".log, next to the mod; they change nothing in the game. A few essential lines are always written: the "
+    return "These switches decide what goes into the log file, " + file +
+           ", next to the mod; they change nothing in the game. A few essential lines are always written: the "
            "mod loading, the settings it read, and errors. The switches are on by default and write what each "
            "feature did and why it did nothing when it didn't, enough to look into a problem. The log holds your " +
            std::string(holds) + ": check it before you share it.";
@@ -1215,9 +1283,8 @@ std::string LogsIntro(Edition edition) {
 } // namespace
 
 std::span<const SettingInfo* const> SettingsTableFor(Edition edition) {
-    static const std::vector<const SettingInfo*> s_Randomizer = BuildTable(Edition::Randomizer);
-    static const std::vector<const SettingInfo*> s_Essentials = BuildTable(Edition::Essentials);
-    return edition == Edition::Essentials ? s_Essentials : s_Randomizer;
+    static const auto s_Tables = PerEdition(BuildTable);
+    return s_Tables[static_cast<size_t>(edition)];
 }
 
 std::span<const SettingInfo* const> SettingsTable() {
@@ -1238,19 +1305,35 @@ const SettingInfo* FindSettingIn(Edition edition, std::string_view key) {
 }
 
 SettingGroup DisplayGroup(Edition edition, const SettingInfo& info) {
-    if (edition == Edition::Randomizer || info.group == SettingGroup::General || info.group == SettingGroup::Logs ||
-        info.group == SettingGroup::Testing)
+    switch (edition) {
+        case Edition::Randomizer:
+        case Edition::Backup:
+        case Edition::Footsteps: return info.group;
+        case Edition::Essentials: break;
+    }
+
+    if (info.group == SettingGroup::General || info.group == SettingGroup::Logs || info.group == SettingGroup::Testing)
         return info.group;
 
     return FeatureGroupOf(FeatureOfSetting(info)).essentialsGroup;
 }
 
+std::string_view SettingParent(Edition edition, const SettingInfo& info) {
+    return IsSmallEdition(edition) && !info.smallParent.empty() ? info.smallParent : info.parent;
+}
+
 std::string_view SettingLabel(Edition edition, const SettingInfo& info) {
-    return edition == Edition::Essentials && !info.essentialsLabel.empty() ? info.essentialsLabel : info.label;
+    if (IsSmallEdition(edition) && !info.smallLabel.empty())
+        return info.smallLabel;
+
+    return edition != Edition::Randomizer && !info.soloLabel.empty() ? info.soloLabel : info.label;
 }
 
 std::string_view SettingHelp(Edition edition, const SettingInfo& info) {
-    return edition == Edition::Essentials && !info.essentialsHelp.empty() ? info.essentialsHelp : info.help;
+    if (IsSmallEdition(edition) && !info.smallHelp.empty())
+        return info.smallHelp;
+
+    return edition != Edition::Randomizer && !info.soloHelp.empty() ? info.soloHelp : info.help;
 }
 
 bool SettingIsCheckbox(const SettingInfo& info) {
@@ -1286,8 +1369,15 @@ std::span<const SettingSection> SettingSectionsFor(Edition edition) {
     static constexpr std::array s_Essentials {
         S::General, S::FreeItems, S::UnownedItems, S::Weapons, S::MissionsObjectives, S::Safehouse, S::Advanced};
 
-    if (edition == Edition::Essentials)
-        return s_Essentials;
+    static constexpr std::array s_Backup {S::General, S::Places, S::Backup, S::Advanced};
+    static constexpr std::array s_Footsteps {S::General, S::Places, S::Footsteps, S::Advanced};
+
+    switch (edition) {
+        case Edition::Randomizer: break;
+        case Edition::Essentials: return s_Essentials;
+        case Edition::Backup: return s_Backup;
+        case Edition::Footsteps: return s_Footsteps;
+    }
 
     return s_Randomizer;
 }
@@ -1322,6 +1412,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::EssentialsUnowned: return "Items you don't own";
         case SettingGroup::EssentialsWeapons: return "Weapons";
         case SettingGroup::EssentialsMissions: return "Missions & Objectives";
+        case SettingGroup::Places: return "Where it works";
         case SettingGroup::Count: break;
     }
 
@@ -1339,9 +1430,8 @@ std::string_view SettingGroupIntro(Edition edition, SettingGroup group) {
 
     // It names the edition's log file.
     if (group == SettingGroup::Logs) {
-        static const std::string s_Randomizer = LogsIntro(Edition::Randomizer);
-        static const std::string s_Essentials = LogsIntro(Edition::Essentials);
-        return edition == Edition::Essentials ? s_Essentials : s_Randomizer;
+        static const auto s_Intros = PerEdition(LogsIntro);
+        return s_Intros[static_cast<size_t>(edition)];
     }
 
     if (group == SettingGroup::Testing)
@@ -1351,19 +1441,42 @@ std::string_view SettingGroupIntro(Edition edition, SettingGroup group) {
     return {};
 }
 
+namespace {
+
+SettingSection EssentialsSectionOf(SettingGroup group) {
+    switch (group) {
+        case SettingGroup::General: return SettingSection::General;
+        case SettingGroup::FreeItems: return SettingSection::FreeItems;
+        case SettingGroup::EssentialsUnowned: return SettingSection::UnownedItems;
+        case SettingGroup::EssentialsWeapons: return SettingSection::Weapons;
+        case SettingGroup::EssentialsMissions: return SettingSection::MissionsObjectives;
+        case SettingGroup::Safehouse: return SettingSection::Safehouse;
+        case SettingGroup::Logs:
+        case SettingGroup::Testing: return SettingSection::Advanced;
+        default: return SettingSection::Count;
+    }
+}
+
+SettingSection SmallSectionOf(Edition edition, SettingGroup group) {
+    switch (group) {
+        case SettingGroup::General: return SettingSection::General;
+        case SettingGroup::Places: return SettingSection::Places;
+        case SettingGroup::Backup: return edition == Edition::Backup ? SettingSection::Backup : SettingSection::Count;
+        case SettingGroup::Footsteps:
+            return edition == Edition::Footsteps ? SettingSection::Footsteps : SettingSection::Count;
+        case SettingGroup::Logs: return SettingSection::Advanced;
+        default: return SettingSection::Count;
+    }
+}
+
+} // namespace
+
 SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
-    if (edition == Edition::Essentials) {
-        switch (group) {
-            case SettingGroup::General: return SettingSection::General;
-            case SettingGroup::FreeItems: return SettingSection::FreeItems;
-            case SettingGroup::EssentialsUnowned: return SettingSection::UnownedItems;
-            case SettingGroup::EssentialsWeapons: return SettingSection::Weapons;
-            case SettingGroup::EssentialsMissions: return SettingSection::MissionsObjectives;
-            case SettingGroup::Safehouse: return SettingSection::Safehouse;
-            case SettingGroup::Logs:
-            case SettingGroup::Testing: return SettingSection::Advanced;
-            default: return SettingSection::Count;
-        }
+    switch (edition) {
+        case Edition::Randomizer: break;
+        case Edition::Essentials: return EssentialsSectionOf(group);
+        case Edition::Backup:
+        case Edition::Footsteps: return SmallSectionOf(edition, group);
     }
 
     switch (group) {
@@ -1395,6 +1508,7 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
         case SettingGroup::EssentialsUnowned:
         case SettingGroup::EssentialsWeapons:
         case SettingGroup::EssentialsMissions:
+        case SettingGroup::Places:
         case SettingGroup::Count: break;
     }
 
@@ -1414,6 +1528,9 @@ std::string_view SettingSectionName(Edition, SettingSection section) {
         case SettingSection::UnownedItems: return "Items you don't own";
         case SettingSection::Weapons: return "Weapons";
         case SettingSection::MissionsObjectives: return "Missions & Objectives";
+        case SettingSection::Places: return "Where it works";
+        case SettingSection::Backup: return "Backup";
+        case SettingSection::Footsteps: return "Footsteps";
         case SettingSection::Count: break;
     }
 
@@ -1430,6 +1547,17 @@ std::string_view SettingSectionIntro(Edition, SettingSection section) {
 
     if (section == SettingSection::MissionsObjectives)
         return "Fixes and small helps for missions, prestige objectives and showdowns.";
+
+    if (section == SettingSection::Places)
+        return "Never runs in elusive targets, sniper missions or player-made contracts.";
+
+    // What the mod does: the Randomizer says it in the feature's switch, which the small editions don't have.
+    if (section == SettingSection::Backup)
+        return "When a guard radios in a noise and 47 takes him down before he's done checking, another guard may "
+               "come.";
+
+    if (section == SettingSection::Footsteps)
+        return "Guards hear 47's footsteps and come to check.";
 
     if (section == SettingSection::Advanced)
         return "For troubleshooting and testing: most players never need to change these.";
@@ -1461,19 +1589,24 @@ bool SettingGroupIsSection(Edition edition, SettingGroup group) {
     if (SettingSectionGroups(edition, section).size() != 1)
         return false;
 
-    // Essentials is flat: a section's only group never folds. The Randomizer folds one whose name differs from its
-    // section's (Safehouse's "Coin and fishing").
-    return edition == Edition::Essentials || SettingGroupName(group) == SettingSectionName(edition, section);
+    // The other editions are flat: a section's only group never folds. The Randomizer folds one whose name differs from
+    // its section's (Safehouse's "Coin and fishing").
+    return edition != Edition::Randomizer || SettingGroupName(group) == SettingSectionName(edition, section);
 }
 
 std::string_view SettingAppliesText(SettingApplies applies) {
+    return SettingAppliesTextIn(BuiltEdition(), applies);
+}
+
+std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies) {
     switch (applies) {
         case SettingApplies::Restart: return "after restarting the game";
         case SettingApplies::Now: return "at once";
         case SettingApplies::NextLoad: break;
     }
 
-    return "at the next mission start, restart or safehouse visit";
+    return IsSmallEdition(edition) ? "at the next mission start or restart"
+                                   : "at the next mission start, restart or safehouse visit";
 }
 
 SettingApplies SettingAppliesWhile(SettingApplies applies, bool live) {

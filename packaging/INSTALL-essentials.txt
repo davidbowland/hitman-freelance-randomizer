@@ -5,7 +5,7 @@ mode. It needs ZHMModSDK, the mod loader, installed first.
 
 If you also use Freelancer Randomizer, you don't need this mod. Freelancer
 Randomizer has every Freelancer Essentials feature. While Freelancer
-Randomizer is on, Freelancer Essentials pauses.
+Randomizer is on, Freelancer Essentials pauses but still updates itself.
 
 1. Install ZHMModSDK, if you haven't already. Follow the instructions at
    https://github.com/OrfeasZ/ZHMModSDK
@@ -36,3 +36,8 @@ starts and tells you on your first safehouse visit. Press ~, click Freelancer
 Essentials, and click "Update to <version>" at the top of its window, then
 restart the game. To update by hand instead, repeat steps 2 to 4. To stop the
 mod from checking, turn off "Check for updates" in the Settings tab (General).
+
+To uninstall: close the game and delete Retail\mods\FreelancerEssentials.dll.
+To remove its settings, logs and other files too, delete every file in
+Retail\mods whose name starts with FreelancerEssentials, in upper or lower
+case.

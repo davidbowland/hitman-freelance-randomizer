@@ -38,7 +38,8 @@ namespace {
 
 constexpr std::string_view kTag = "item ownership";
 
-// "<modName lowercased>-loadout.txt": each edition keeps its own (freelancerrandomizer-loadout.txt in the Randomizer).
+// "<modName lowercased>-loadout.txt": each edition that runs this keeps its own
+// (freelancerrandomizer-loadout.txt in the Randomizer).
 const std::string& StateFileName() {
     static const std::string s_Name = fr::ToLower(fr::EditionOf(fr::BuiltEdition()).modName) + "-loadout.txt";
     return s_Name;

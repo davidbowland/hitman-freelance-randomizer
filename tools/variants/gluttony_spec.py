@@ -44,7 +44,7 @@ WET = "assembly:/_pro/scenes/missions/wet/"
 NAME = "gluttony"
 DISPLAY = "Gluttony"
 
-# A fix brick appended to the contract's own scene (FIX_OF: no scene swap), after the vanilla APPEND_BRICKS.
+# A fix brick appended to the contract's own scene (FIX_PATH: no scene swap), after the vanilla APPEND_BRICKS.
 FIX_PATH = WET + "fr_gluttony.brick"
 # Its resource ids (gen_package_inc.rid of "[path].pc_entitytype" / ".pc_entityblueprint"; in no IOI package and not in
 # the hash list).

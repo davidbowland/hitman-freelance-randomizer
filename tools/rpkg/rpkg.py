@@ -452,10 +452,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
 
-    def common(p, chunks=True):
+    def common(p):
         p.add_argument("--dir", action="append", help="folder of the rpkg files (repeatable)")
-        if chunks:
-            p.add_argument("--chunks", required=True, help="chunk numbers, comma separated (first wins)")
+        p.add_argument("--chunks", required=True, help="chunk numbers, comma separated (first wins)")
         p.add_argument("--cache", help="metadata cache folder (<package>.rpkg.<size>.meta)")
         p.add_argument("--vanilla", action="store_true", help="IOI's patches only (numbered below 100)")
         p.add_argument("--patch-level", type=int, help="only patches up to this number")

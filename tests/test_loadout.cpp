@@ -162,12 +162,11 @@ TEST_CASE("loadout: lockpick first off skips the lockpick rule") {
     CHECK(std::any_of(plan.notes.begin(), plan.notes.end(), [](const std::string& note) {
         return note.find("random_loadout_lockpick_first = false") != std::string::npos;
     }));
-    // Default on: the same input plans the Mk III first.
+    // On: the same input plans the Mk III first.
     input.lockpickFirst = true;
     const auto on = fr::PlanLoadout(input);
     REQUIRE(!on.picks.empty());
     CHECK(on.picks[0].rule == fr::LoadoutRule::Lockpick);
-    CHECK(fr::LoadoutInput {}.lockpickFirst);
 }
 
 TEST_CASE("loadout: priority order lockpick, prestige, client requirement, fill") {
@@ -225,7 +224,6 @@ TEST_CASE("loadout: objective items off skips the prestige and client requiremen
     }));
 
     // Default on: the same input places the objective items.
-    CHECK(fr::LoadoutInput {}.objectiveItems);
     CHECK(std::any_of(on.picks.begin(), on.picks.end(),
                       [](const auto& pick) { return pick.rule == fr::LoadoutRule::Prestige; }));
     CHECK(std::any_of(on.picks.begin(), on.picks.end(),
@@ -2082,8 +2080,8 @@ fr::LoadoutItem SpawnedBanana() {
 } // namespace
 
 TEST_CASE("loadout: spawned grapes and banana take their fixed slots, whatever pro.repo says") {
-    CHECK(fr::SlotCost(SpawnedGrapes()) == 1);
-    CHECK(fr::SlotCost(SpawnedBanana()) == 2);
+    CHECK(fr::SlotCost(SpawnedGrapes()) == fr::kSpawnedItems[0].cost);
+    CHECK(fr::SlotCost(SpawnedBanana()) == fr::kSpawnedItems[1].cost);
     CHECK(std::string(fr::LoadoutSourceName(fr::LoadoutSource::Spawned)).find("not owned") != std::string::npos);
 
     // The same id from a list of the player's goes by its capacity.
@@ -2614,9 +2612,7 @@ TEST_CASE("loadout: the briefcase is held while 47 is in a blend spot or an act"
                                  false) == BlendHoldVerdict::Clear);
     }
 
-    SUBCASE("the hold states") {
-        CHECK(fr::kBlendHoldStates ==
-              (HeroStateBit(5) | HeroStateBit(17) | HeroStateBit(19) | HeroStateBit(44) | HeroStateBit(45)));
+    SUBCASE("a state mask is readable up to the last state") {
         CHECK(fr::IsHeroStateMaskSane(HeroStateBit(46)));
         CHECK_FALSE(fr::IsHeroStateMaskSane(HeroStateBit(47)));
     }

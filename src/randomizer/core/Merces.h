@@ -1,7 +1,6 @@
 #pragma once
 
-// Pure logic of the merces payouts: the known Freelancer payout amounts, line caps, which sent events are payout
-// events (with the JSON helpers to read them), the payout table's ids,
+// Pure logic of the merces payouts: the known Freelancer payout amounts, the payout table's ids,
 // scaling an entry (prestige entries get a bonus added after the write),
 // classifying entries, planning a write that never doubles twice, learning
 // the prestige bonus from what changed, and the payout chain's pin entities.
@@ -49,22 +48,6 @@ NumericKind NumericKindOf(std::string_view typeName);
 
 // Bytes the kind occupies (0 for Other).
 size_t NumericKindSize(NumericKind kind);
-
-// A key and its value's text in single-line JSON.
-struct JsonScalar {
-    std::string_view key;
-    std::string_view value;
-};
-
-// The keys containing any of parts whose value is a scalar (true, false,
-// null, a number, or a string with its quotes), each once, in text order, in
-// compact single-line JSON such as a CpdSet's. Keys whose value is an object
-// or array are skipped.
-std::vector<JsonScalar> JsonScalarsWithKeyContaining(std::string_view json, std::span<const std::string_view> parts);
-
-// The text with control characters (line breaks, tabs) replaced by spaces,
-// cut after maxChars characters with a "... (<total> chars)" note.
-std::string OneLine(std::string_view text, size_t maxChars);
 
 // The payout table: its instance entity has this sub-entity id; its ZValueInt children hold one
 // objective amount each in m_nValue.

@@ -45,6 +45,7 @@ TODAY = [
     append("revolutionary", SANTA_FORTUNA), append("serpent", SANTA_FORTUNA), append("reflection", HOKKAIDO_MILD),
     append("gardenshow", DARTMOOR), append("sloth", DARTMOOR), append("illusions", M + "mumbai/scene_mongoose_mild_ludo.entity"),
     append("undying", MIAMI), append("undyingreturns", MIAMI), append("banker", M + "paris/scene_peacock_mild_craps.entity"),
+    append("bitterpill", M + "skunk/scene_skunk_mild_solitaire.entity"), swap("mutiny", M + "rocky/scene_grog.entity"),
 ]
 
 

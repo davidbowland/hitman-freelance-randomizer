@@ -1,12 +1,18 @@
 #pragma once
 
-// The pure part of the Randomizer's settings copy from Freelancer Essentials: reading Essentials' settings file,
-// deciding which of its values changed since the last copy (against the snapshot the Randomizer keeps in its own
-// [migration] section), and the notice that section stores. The Randomizer (RandomizerParts) reads the files and
-// writes the copied values, the notice and the snapshot. Neither mod writes, renames or deletes the other's files.
+// The pure part of the Randomizer's settings copies from the other mods, and the notice about them. The Randomizer keeps
+// what it needs to know in its own [migration] section.
+// At each game start, the values that changed since the last copy, against a snapshot per mod: from Freelancer
+// Essentials, and from Backup Investigations or Loud Footsteps (the small editions) while that one is off.
+// The Randomizer (RandomizerParts) reads the files and writes the copied values, the notice and the snapshots. No mod
+// writes, renames or deletes another's files.
+
+#include "Edition.h"
 
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,14 +29,14 @@ struct SettingInfo;
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
-// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled` and the QolLogs rows, in that
-// table's order. A QolLogs key covers fewer features in Essentials than in the Randomizer, so copying it could turn
-// off Randomizer logging the player never chose to drop.
+// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled` and the log rows (QolLogs,
+// MissionLogs, AiLogs), in that table's order. A log key covers fewer features in Essentials than in the Randomizer,
+// so copying it could turn off Randomizer logging the player never chose to drop.
 std::vector<const SettingInfo*> CopyableSettings();
-// The [migration] key holding a setting's snapshot line: "essentials_" + key.
+// The [migration] key holding an Essentials setting's snapshot line: "essentials_" + key.
 std::string SnapshotKey(std::string_view p_SettingKey);
-// The snapshot as the Randomizer read it: setting key (not SnapshotKey) -> value, for the rows that have a line.
-using EssentialsSnapshot = std::map<std::string, std::string, std::less<>>;
+// A snapshot as the Randomizer read it: setting key (not the [migration] key) -> value, for the rows that have a line.
+using SettingsSnapshot = std::map<std::string, std::string, std::less<>>;
 
 struct SettingsCopyPlan {
     bool essentialsOn = true;                                       // Essentials' own [settings] enabled
@@ -50,9 +56,50 @@ struct SettingsCopyPlan {
 //   has a line after a plan's lines are written (a row with none compares with the default, and a later release's
 //   new default would make the old default Essentials' ini still holds look like the player's change);
 // - else: nothing (a plan against the snapshot its own lines made writes nothing).
+// The update switches (SettingApplies::Now) only while p_Snapshot is empty (the first copy: the player moving from
+// Essentials to the Randomizer); after it they are left out, so each mod keeps its own.
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
 // (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
-SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot);
+SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
+
+// The [migration] flag an earlier release set once it had copied a small edition's settings, its only copy:
+// "backup_copied" or "footsteps_copied". Empty for the other editions. PlanSmallCopy reads it, then the Randomizer
+// removes it.
+std::string_view CopiedFlagKey(Edition p_Small);
+
+// The Randomizer's own switch for a small edition's feature, which the copy never writes: "backup_guard" or "footsteps".
+// Empty for the other editions.
+std::string_view RandomizerSwitchOf(Edition p_Small);
+
+// The small edition's rows the copy considers: its feature rows (FeatureKind::Guards), in its table's order. Never
+// `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf) are in
+// no small edition's table.
+std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);
+// The [migration] key holding a small edition's snapshot line: "backup_" or "footsteps_" + key. Empty for the other
+// editions.
+std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey);
+
+struct SmallCopyPlan {
+    bool modOn = true;                                              // its own [settings] enabled
+    bool copies = false;                                            // the mod is off: its settings move over
+    std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod had it
+    std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
+    std::vector<std::string> invalid;                               // values the row can't parse (key names only)
+    bool dropFlag = false;                                          // remove CopiedFlagKey's line (see below)
+};
+// The copy from a small edition, p_Small, given its settings file's text and its snapshot. Settings live in one place
+// at a time: while the mod runs (p_Loaded and its own enabled on, modOn as PlanSettingsCopy's essentialsOn) it keeps
+// them and nothing is copied (copies false). Once it is off (not loaded, or enabled off), copies is true and the plan
+// is PlanSettingsCopy's, for SmallCopyableSettings' rows alone (no `unknown`).
+// p_CopiedBefore (CopiedFlagKey is true: an earlier release copied once, with no snapshot), on or off: a row with no
+// loadable snapshot line is seeded, a snapshotWrite of the small mod's value and no write, so what that copy took (or
+// the player changed in the Randomizer since) isn't copied again. dropFlag: p_CopiedBefore, and every row its
+// [settings] has holds a loadable line or gets one from this plan (a value that doesn't load keeps the flag).
+SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
+                            bool p_CopiedBefore, bool p_Loaded);
+// Every [migration] line the small mod's copies keep: its snapshot lines and CopiedFlagKey. The Randomizer removes
+// them all once the small mod's settings file is gone, so a reinstall starts afresh.
+std::vector<std::string> SmallCopyLines(Edition p_Small);
 
 // Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
 // Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a
@@ -63,38 +110,68 @@ bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 // other key at the next scene load's re-read.
 std::string_view CopiedSettingsTiming(const std::vector<std::pair<std::string, std::string>>& p_Write);
 
-// The notice, as [migration] stores it.
-enum class MigrationNotice : uint8_t { None, Copied, CouldNotRead };
-std::string_view MigrationNoticeKey(MigrationNotice p_Notice); // "", "copied", "could_not_read"
+// The notice, as [migration] stores it: Essentials' kinds, then the small mods', which name the mods in notice_mods.
+enum class MigrationNotice : uint8_t { None, Copied, CouldNotRead, CopiedSmall, CouldNotReadSmall };
+// "", "copied", "could_not_read", "copied_small", "could_not_read_small"
+std::string_view MigrationNoticeKey(MigrationNotice p_Notice);
 MigrationNotice ParseMigrationNotice(std::string_view p_Text); // unknown text: None
+// Copied and CouldNotRead: gone with Essentials.
+bool IsEssentialsNotice(MigrationNotice p_Notice);
 
 struct MigrationNoticeState {
     MigrationNotice notice = MigrationNotice::None;
     bool seen = false;
+    // The small mods a small notice is about, in enum order; empty for any other notice.
+    std::vector<Edition> mods = {};
+    // CopiedSmall: those of mods whose Randomizer switch (RandomizerSwitchOf) was off when the notice was made.
+    std::vector<Edition> switchedOff = {};
+
+    bool operator==(const MigrationNoticeState&) const = default;
 };
-// What a start-up check found.
+// notice_mods and notice_off (switchedOff): the mods' modNames, "BackupInvestigations, LoudFootsteps".
+std::string NoticeModsText(std::span<const Edition> p_Mods);
+// The notice from [migration]'s notice, notice_seen, notice_mods and notice_off. Names that aren't
+// a small edition's are skipped; a small notice left with no mod is None.
+MigrationNoticeState LoadedMigrationNotice(std::string_view p_Notice, bool p_Seen, std::string_view p_Mods,
+                                           std::string_view p_Off);
+
+// What a start-up check of Freelancer Essentials found.
 enum class CopyOutcome : uint8_t {
-    EssentialsGone, // FreelancerEssentials.dll isn't on disk (uninstalled): the snapshot and notice state go
+    EssentialsGone, // FreelancerEssentials.dll isn't on disk (uninstalled): the snapshot and its notice go
     CouldNotRead,   // its settings file exists but couldn't be read
     NothingToCopy,  // no file, Essentials' own Mod enabled off, or no value changed since the last copy
     Copied,         // at least one value was copied
 };
-// The notice after a start-up check: EssentialsGone -> none (not seen); CouldNotRead -> CouldNotRead, not seen;
-// NothingToCopy -> a CouldNotRead notice cleared, any other kept as it was; Copied -> Copied, not seen.
-MigrationNoticeState NextMigrationNotice(MigrationNoticeState p_Current, CopyOutcome p_Outcome);
+// What one start's checks found so far.
+struct StartResults {
+    std::optional<CopyOutcome> essentials; // empty: not checked, or no answer (its notice stays)
+    std::vector<Edition> smallCopied;      // at least one value was copied
+    std::vector<Edition> smallOff;         // those copied whose Randomizer switch is off
+    std::vector<Edition> smallUnread;      // its settings file couldn't be read
+    bool smallDone = false;                // every small mod was checked
+};
+// The one notice a start posts (not seen), the first of: Essentials could not be read, Essentials copied, the small mods
+// that could not be read, the small mods copied. None: nothing copied and nothing failed.
+MigrationNoticeState StartNotice(const StartResults& p_Results);
+// The stored notice after a start's results: StartNotice's when it has one. Otherwise p_Current, cleared when it no
+// longer holds: an Essentials notice when Essentials is gone, CouldNotRead when Essentials was read, CouldNotReadSmall
+// when smallDone. Any other stays until seen.
+MigrationNoticeState NextMigrationNotice(const MigrationNoticeState& p_Current, const StartResults& p_Results);
 
 // The notice's words, as the Randomizer's window callout and safehouse card show them (the Randomizer adds the icon
 // and color by tone).
 enum class MigrationTone : uint8_t {
-    Done,      // Copied
-    Attention, // CouldNotRead
+    Done,      // Copied, CopiedSmall
+    Attention, // CouldNotRead, CouldNotReadSmall
 };
 struct MigrationNoticeCopy {
     MigrationTone tone = MigrationTone::Done;
-    std::string_view title;
-    std::string_view body;
+    std::string title;
+    std::string body;
 };
-MigrationNoticeCopy MigrationNoticeText(MigrationNotice p_Notice); // None: empty title and body
+// CopiedSmall adds a sentence for each switched-off mod, naming the switch by its label in the Settings tab. None: empty
+// title and body.
+MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State);
 
 // Whether the game is starting, so the settings copy may run (assumption A5). At a normal start the game's first
 // LoadScene (the main menu) can come before OnEngineInitialized; a mod loaded from the SDK's mod list mid-session
@@ -107,6 +184,8 @@ public:
     // At OnEngineInitialized. p_SceneLoaded: the scene context has a scene.
     void OnEngineInitialized(bool p_SceneLoaded);
 
+    // Both came: every start-up mod has loaded, so the other mods can be looked for.
+    bool BothSeen() const { return m_EngineInitialized && m_LoadSceneSeen; }
     // The game is starting: decided by the first of the two calls, then fixed for the session. False before either.
     bool Starting() const { return m_Starting; }
     // A LoadScene came before OnEngineInitialized (for the log).
@@ -114,6 +193,7 @@ public:
 
 private:
     bool m_EngineInitialized = false;
+    bool m_LoadSceneSeen = false;
     bool m_LoadSceneFirst = false;
     bool m_Starting = false;
 };

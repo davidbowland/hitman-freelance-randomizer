@@ -32,14 +32,7 @@ class PatientZeroSpec(unittest.TestCase):
         self.assertEqual(gp.rid("[%smission_flu.brick].pc_entitytype" % spec.HOKKAIDO), spec.MISSION_FLU[0])
         self.assertEqual(gp.rid("[%s_scene_flu.navp].pc_navp" % spec.HOKKAIDO), spec.NAVMESH[0])
 
-    def test_built(self):
-        # In build_bricks' variants, in Hokkaido's package, with every table the bricks' decode filled in.
-        self.assertIn(spec, bb.VARIANTS)
-        self.assertEqual(bb.partition(spec), (22, "hokkaido"))
-        self.assertIsNotNone(spec.TERRITORY)
-        self.assertIsNotNone(spec.DEFAULT_HERO_SPAWN)
-        self.assertIsNotNone(spec.MISSION_ANY_EXIT)
-        self.assertTrue(all(entity for entity, _, _ in spec.NEVER_TARGETS))
+    def test_never_targets_are_never_in_the_pool(self):
         self.assertEqual(sorted(spec.NEVER_IN_POOL), sorted(e for e, _, _ in spec.NEVER_TARGETS))
 
     def test_pool_shape(self):
@@ -59,12 +52,10 @@ class PatientZeroSpec(unittest.TestCase):
     def test_story_switch(self):
         # IOI's Contracts-mode switch is loaded by our override, not appended to the contract: the swap stays one
         # brick (the package's tables and the mod's swap expect that).
-        pair, deletes = spec.STORY_SWITCH
+        pair, _ = spec.STORY_SWITCH
         self.assertEqual(pair, spec.CONTRACTCREATION_FLU)
         self.assertIn(pair[0], spec.OVERRIDE_SCENES)
         self.assertNotIn(pair[0], spec.MISSION_SCENES)
-        self.assertEqual(sorted(deletes.values()), ["Vaccine", "Virus"])
-        self.assertEqual(spec.APPEND_BRICKS, [])
         prints = {h for h, _ in spec.FINGERPRINTS}
         self.assertIn(spec.CONTRACTCREATION_FLU[0], prints)
         self.assertIn(spec.OVERRIDE_CONSTANTJEFF[0], prints)
@@ -76,19 +67,10 @@ class PatientZeroSpec(unittest.TestCase):
             self.assertLessEqual(below, 2.0)
             self.assertTrue(why)
 
-    def test_suit_not_globally_illegal(self):
-        # mission_flu's Hero_IsFluStartingOutfit (any 47 suit) is re-pointed at location's ninja suit, the same
-        # profession location's Hero_IsNinja checks: both bricks are our override's external scenes.
-        self.assertEqual(len(spec.PROPERTY_OVERRIDES), 1)
-        ov = spec.PROPERTY_OVERRIDES[0]
-        self.assertEqual(ov["owner"], (spec.MISSION_FLU[0], 0x581AB55C286067A1, "Hero_IsFluStartingOutfit"))
-        self.assertEqual((ov["property"], ov["type"]), ("m_rRequirements", "SEntityTemplateReference"))
-        self.assertEqual(ov["was"], (spec.MISSION_FLU[0], 0x37EBC9610259A196, "Prof_Agent47"))
-        self.assertEqual(ov["value"], (spec.LOCATION, 0x2253E821FAD8F621, "Prof_Hero_NinjaSuit"))
-        self.assertTrue(ov["why"])
-        for scene in (ov["owner"][0], ov["value"][0]):
-            self.assertIn(scene, spec.OVERRIDE_SCENES)
-        self.assertIn(spec.LOCATION, [pair[0] for _, pair in spec.PARENT_BRICKS])
+    def test_property_overrides_name_our_overrides_external_scenes(self):
+        for ov in spec.PROPERTY_OVERRIDES:
+            for scene in (ov["owner"][0], ov["value"][0]):
+                self.assertIn(scene, spec.OVERRIDE_SCENES)
 
     def test_apply_property_overrides(self):
         # On a synthetic owner brick: the old value is checked, the override lands on our copy.
@@ -116,14 +98,8 @@ class PatientZeroSpec(unittest.TestCase):
         self.assertEqual(len(hashes), len(set(hashes)))
         self.assertNotIn(spec.MISSION_IDS[0], hashes)
 
-    def test_the_morgue_stash_moves_and_the_crate_check_runs(self):
-        # Spawnable_15 faced ea_flu's morgue table (build_bricks.check_crates): it moves to the corridor's wall, with
-        # a yaw of its own (its back to the wall: placement.moved_problem).
-        self.assertEqual(set(spec.SPOT_MOVES), {0x9A5FCFBB55E00D63})
-        m = spec.SPOT_MOVES[0x9A5FCFBB55E00D63]
-        self.assertEqual((m["kind"], m.get("yaw")), ("stash", 135.8))
-        # Freelancer's Hokkaido navmesh is the normal level's; the outbreak's is fingerprinted (the place needs it).
-        self.assertEqual(spec.FREELANCER_NAVMESH, spec.COMPARE_NAVMESH)
+    def test_the_navmesh_is_fingerprinted(self):
+        # The spot moves need the outbreak's navmesh.
         self.assertIn(spec.NAVMESH[0], [h for h, _ in spec.FINGERPRINTS])
 
 

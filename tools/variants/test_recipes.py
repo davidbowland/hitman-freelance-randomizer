@@ -155,7 +155,6 @@ class Recipes(unittest.TestCase):
             gp.make_recipes([(b"x" * 100, [["a", "nowhere"], []], 1)], self.sources)
 
 
-
 def fingerprinted(partition, *prints):
     return {"partition": partition, "fingerprints": [(h, 100, "chunk%dpatch4.rpkg" % partition, n) for h, n in prints]}
 

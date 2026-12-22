@@ -219,6 +219,7 @@ FreelancerMod::ReportInputs FreelancerMod::SnapshotReportInputs(const OverlaySna
     s_Inputs.now = ReportNow();
     s_Inputs.scene = p_Snapshot.scene;
     s_Inputs.freelancerMission = p_Snapshot.isMission;
+    s_Inputs.missionKind = fr::MissionKindOf(p_Snapshot.type, p_Snapshot.scene);
     const std::map<std::string, std::string> s_Settings = SettingsValues();
     s_Inputs.settings.insert(s_Settings.begin(), s_Settings.end());
     s_Inputs.usernameLeaf = UsernameLeaf();
@@ -295,8 +296,10 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();
-    s_Context.map = fr::WhereText(p_Inputs.scene, p_Inputs.freelancerMission);
+    s_Context.map = fr::WhereText(p_Inputs.scene, p_Inputs.freelancerMission, p_Inputs.missionKind);
+    s_Context.scene = p_Inputs.scene;
     s_Context.freelancerMission = p_Inputs.freelancerMission;
+    s_Context.missionKind = p_Inputs.missionKind;
     s_Context.localTime = p_Inputs.now.time;
     s_Context.utcOffsetMinutes = p_Inputs.now.utcOffsetMinutes;
     s_Context.settings = p_Inputs.settings;

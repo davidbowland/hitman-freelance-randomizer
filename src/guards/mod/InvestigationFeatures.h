@@ -1,7 +1,7 @@
 #pragma once
 
-// Two features built on AI investigations, Freelancer missions only (the pure
-// parts and the plan are in randomizer/core/Investigations.h):
+// Two features built on AI investigations, in the missions the edition allows
+// (OnLoadingStage; the pure parts and the plan are in guards/core/Investigations.h):
 //
 // footsteps_investigate (on by default; its lines are written while it is on): an
 // Investigate_Curious join with InvestigationType 2 (a guard heard 47's
@@ -100,8 +100,7 @@ class ZObjectRef;
 
 class InvestigationFeatures {
 public:
-    void Configure(bool p_FootstepInvestigate, int p_FootstepChance, bool p_BackupGuard, int p_BackupChance,
-                   fr::BackupDelays p_BackupDelays, bool p_BackupNotice);
+    void Configure(const fr::InvestigationConfig& p_Config);
 
     // Whether the SignalInputPin hook is needed.
     bool Wanted() const { return m_StepOn || m_BackupOn; }
@@ -118,8 +117,9 @@ public:
     bool EventsWanted() const { return m_SceneOn.load(std::memory_order_relaxed); }
     bool PinsOn() const { return m_PinsOn.load(std::memory_order_relaxed); }
 
-    // Game thread, from the SetLoadingStage detour; p_Seed: the mission's seed when resolved (the backup rolls').
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+    // Game thread, from the SetLoadingStage detour. p_Allowed: the features may run in the scene the context loads
+    // (read at eLoading_ScenePlaying); p_Seed: the mission's seed when resolved (the backup rolls').
+    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                         const std::optional<fr::SeedResolution>& p_Seed) noexcept;
     // Game thread, at a scene clear: a summary, then the scene is forgotten (the helper goes with the scene).
     void OnSceneClear() noexcept;
@@ -227,7 +227,7 @@ private:
         size_t live = 0;   // of them enabled and alive
     };
 
-    void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
+    void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                       const std::optional<fr::SeedResolution>& p_Seed);
     std::string SeedText() const;
     void FrameTick(double p_Dt);

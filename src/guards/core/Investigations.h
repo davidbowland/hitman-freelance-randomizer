@@ -1,6 +1,6 @@
 #pragma once
 
-// The pure parts of two features built on AI investigations (src/randomizer/mod/InvestigationFeatures.h):
+// The pure parts of two features built on AI investigations (src/guards/mod/InvestigationFeatures.h):
 //
 // - footsteps_investigate (on by default; also the switch of its log lines): when
 //   a guard hears 47's footsteps (an Investigate_Curious event,
@@ -452,6 +452,25 @@ struct BackupDelays {
     int max = kDefaultBackupDelayMax;
 };
 BackupDelays ClampBackupDelays(int p_Min, int p_Max);
+
+// Both features' settings (InvestigationFeatures::Configure).
+struct InvestigationConfig {
+    // Footsteps a guard hears draw a real investigation (the game's investigate-here helper at 47) with
+    // footstepsInvestigateChance percent per hearing.
+    bool footstepsInvestigate = true;
+    int footstepsInvestigateChance = kDefaultFootstepInvestigateChance;
+    // A guard taken down while he checks a noise distraction he radioed in is followed by another guard, with
+    // backupGuardChance percent, sent backupGuardDelayMin..Max s after his call ended (both rolled per backup);
+    // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
+    // answers.
+    bool backupGuard = true;
+    int backupGuardChance = kDefaultBackupChance;
+    int backupGuardDelayMin = kDefaultBackupDelayMin;
+    int backupGuardDelayMax = kDefaultBackupDelayMax;
+    bool backupGuardNotice = true;
+};
+// p_Config as it runs with the footsteps switch at p_FootstepsOn: off, no footstep is investigated.
+InvestigationConfig WithFootstepsSwitch(InvestigationConfig p_Config, bool p_FootstepsOn);
 
 // One backup's delay: u from DialHash(seed, scene, kBackupGuardFeature, index); seconds = min + u * (max - min).
 struct BackupDelayRoll {

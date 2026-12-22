@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Cross-builds one DLL and PDB per edition in the fl-randomizer-build Docker image:
-# build/FreelancerRandomizer.{dll,pdb} and build/FreelancerEssentials.{dll,pdb}. FR_EDITIONS picks the
-# editions: randomizer and/or essentials, separated by ";", "," or spaces, or "both". It defaults to
-# both, so FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
+# Cross-builds one DLL and PDB per mod in the fl-randomizer-build Docker image, in build/:
+# FreelancerRandomizer, FreelancerEssentials, BackupInvestigations and LoudFootsteps (.dll and .pdb).
+# FR_EDITIONS picks the mods: any of randomizer, essentials, backup and footsteps, separated by ";",
+# "," or spaces; "all" (the default); or "both" for randomizer and essentials. So
+# FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
 # FR_DWARF=OFF leaves the DWARF debug info (for GDB under Proton) out of the DLLs, as CI does for
 # releases; it defaults to ON.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# shellcheck source=scripts/lib/mods.sh
+. scripts/lib/mods.sh
+
 # CMake takes a ;-separated list.
-editions="${FR_EDITIONS:-randomizer;essentials}"
+editions="${FR_EDITIONS:-all}"
 editions="$(tr ', ' ';;' <<< "${editions}" | tr -s ';')"
 editions="${editions#;}"
 editions="${editions%;}"
-if [ "${editions}" = both ]; then
-    editions="randomizer;essentials"
-fi
+case "${editions}" in
+    all) editions="$(IFS=';'; echo "${mod_editions[*]}")" ;;
+    both) editions="randomizer;essentials" ;;
+esac
 
 # shellcheck source=scripts/lib/docker.sh
 . scripts/lib/docker.sh
@@ -38,14 +43,11 @@ docker_run bash -c 'cmake -S /src -B /src/build -G Ninja \
 
 IFS=';' read -r -a edition_list <<< "${editions}"
 for edition in "${edition_list[@]}"; do
-    case "${edition}" in
-        randomizer) stem=FreelancerRandomizer ;;
-        essentials) stem=FreelancerEssentials ;;
-        *)
-            echo "Unknown edition '${edition}' in FR_EDITIONS; use randomizer, essentials or both" >&2
-            exit 1
-            ;;
-    esac
+    if ! pick_mod "--${edition}"; then
+        echo "Unknown edition '${edition}' in FR_EDITIONS; use ${mod_editions[*]}, both or all" >&2
+        exit 1
+    fi
+    stem="${mod_stems[$mod_index]}"
     for file in "build/${stem}.dll" "build/${stem}.pdb"; do
         if [ ! -f "${file}" ]; then
             echo "Build finished but ${file} is missing" >&2

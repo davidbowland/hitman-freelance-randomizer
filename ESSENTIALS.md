@@ -1,5 +1,7 @@
 # Freelancer Essentials
 
+![Freelancer Essentials](banner/FreelancerEssentials-banner.jpg)
+
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
 Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
@@ -48,10 +50,10 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 
 ## Installation
 
-Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses.
+Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses but still updates itself.
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Download `FreelancerEssentials-<version>.zip` from the [latest release](https://github.com/davidbowland/hitman-freelance-randomizer/releases/latest).
+2. Download the newest `FreelancerEssentials-<version>.zip` from the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases).
 3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerEssentials** in the mod list, then restart the game.
 5. Press `~` and click **Freelancer Essentials** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
@@ -62,13 +64,13 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 Freelancer Essentials checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
 
-Three settings in the Settings tab (**General**) control this:
+Three settings in the Settings tab (**General**) control this. While Freelancer Essentials is paused, they're under **Updates** in its window:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
-To update by hand, download the latest release and repeat installation steps 2 and 3.
+To update by hand, repeat installation steps 2 and 3.
 
 ### Uninstalling
 

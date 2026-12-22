@@ -37,6 +37,10 @@ std::set<int32_t> ParseOffList(std::string_view csv, std::vector<std::string>& u
     return result;
 }
 
+bool ShouldTurnFootstepsOff(bool existingInstall, std::optional<bool> dials) {
+    return existingInstall && dials == false;
+}
+
 Mode ChooseMode(const RandomizerConfig& cfg, bool isMission) {
     if (!isMission)
         return Mode::NotMission;
@@ -64,12 +68,10 @@ bool ModeWrites(Mode mode) {
 
 std::optional<double> ModeFactor(Mode mode, const RandomizerConfig& cfg, int32_t seed, std::string_view scene,
                                  int32_t param, double base) {
-    if (mode != Mode::Dials)
+    if (mode != Mode::Dials || FootstepGaitIndex(param) >= 0)
         return std::nullopt;
 
-    // Footstep gaits roll with footsteps' own narrow roll (Footsteps.h).
-    const RollConfig& roll = FootstepGaitIndex(param) >= 0 ? SanitizeFootstepConfig(cfg.footsteps).roll : cfg.roll;
-    const DialDecision decision = DecideDial(seed, scene, param, static_cast<float>(base), roll, cfg.off);
+    const DialDecision decision = DecideDial(seed, scene, param, static_cast<float>(base), cfg.roll, cfg.off);
     return decision.apply ? std::optional<double>(decision.multiplier) : std::nullopt;
 }
 

@@ -76,8 +76,6 @@ inline constexpr uint32_t kPinNoValue = Hash::Crc32("NoValue");
 static_assert(kPinNoValue == 0x6A6EECF8);
 inline constexpr uint32_t kPinSetTrue = Hash::Crc32("SetTrue");
 static_assert(kPinSetTrue == 0xA7B0C81D);
-inline constexpr uint32_t kPinSetFalse = Hash::Crc32("SetFalse");
-static_assert(kPinSetFalse == 0xDB98B7F0);
 inline constexpr uint32_t kPinOnTrue = Hash::Crc32("OnTrue");
 static_assert(kPinOnTrue == 0x1544EC99);
 inline constexpr uint32_t kPinOnFalse = Hash::Crc32("OnFalse");

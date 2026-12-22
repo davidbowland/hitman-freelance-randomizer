@@ -428,7 +428,7 @@ std::vector<size_t> EligibleBlendSpots(std::string_view sceneKey, std::span<cons
         const bool isFound = candidate < found.size() && found[candidate];
         ++candidate;
 
-        // A probe-only spot (an NPC within 3 m) is never the feature's.
+        // A probe-only spot (an NPC within 3 m, or not yet swept in game) is never the feature's.
         if (!isFound || BlendGradeProbeOnly(spots[i].grade))
             continue;
 

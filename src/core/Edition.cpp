@@ -14,20 +14,22 @@ using SG = SettingGroup;
 
 constexpr size_t kGroupCount = static_cast<size_t>(FG::Count);
 
-// The [settings] keys of the Core, QolLogs and QOL groups. Every other row belongs to a Randomizer group through
-// its SettingGroup, so a new QOL row left out of these stays hidden from Essentials.
+// The [settings] keys of the groups that list theirs. Every other row belongs to a Randomizer group through its
+// SettingGroup, so a new row left out of these stays hidden from the other editions.
 constexpr std::array<std::string_view, 4> kCoreKeys {"enabled", "check_for_updates", "update_channel", "auto_update"};
-// The log switches whose topics the QOL features write to.
-constexpr std::array<std::string_view, 8> kQolLogKeys {
-    "log_ai_difficulty",   // emetic poison spots
+// The log switches whose topics the QOL features write to, and no small edition does.
+constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant
     "log_weapons",         // holsterable long melee weapons and mace, long melee briefcases, legal sniper rifles
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
     "log_money",           // death penalty waiver
     "log_safehouse",       // bird's nest coin, fishing script
-    "log_missions",        // level loads, which features run
 };
+constexpr std::array<std::string_view, 1> kMissionLogKeys {"log_missions"}; // level loads, which features run
+// AI difficulty rolls, footsteps, emetic poison spots.
+constexpr std::array<std::string_view, 1> kAiLogKeys {"log_ai_difficulty"};
+constexpr std::array<std::string_view, 3> kPlacesKeys {"where_campaign", "where_escalations", "where_freelancer"};
 constexpr std::array<std::string_view, 1> kPickupNoticeKeys {"pickup_notice"};
 constexpr std::array<std::string_view, 4> kNpcItemLabelsKeys {"npc_item_labels", "npc_item_labels_range",
                                                               "npc_item_labels_keys", "probe_npc_item_labels_all"};
@@ -45,12 +47,36 @@ constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "si
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
+// What Loud Footsteps shows: not the feature's switch (its Mod enabled is that) or the per-mission variation.
+constexpr std::array<std::string_view, 14> kFootstepsKeys {"footsteps_walk",
+                                                           "footsteps_walk_slow",
+                                                           "footsteps_run",
+                                                           "footsteps_crouch_walk",
+                                                           "footsteps_crouch_walk_slow",
+                                                           "footsteps_crouch_run",
+                                                           "footsteps_walk_range",
+                                                           "footsteps_walk_slow_range",
+                                                           "footsteps_run_range",
+                                                           "footsteps_crouch_walk_range",
+                                                           "footsteps_crouch_walk_slow_range",
+                                                           "footsteps_crouch_run_range",
+                                                           "footsteps_investigate",
+                                                           "footsteps_investigate_chance"};
+// What Backup Investigations shows: not the feature's switch.
+constexpr std::array<std::string_view, 4> kBackupKeys {"backup_guard_chance", "backup_guard_delay_min",
+                                                       "backup_guard_delay_max", "backup_guard_notice"};
+constexpr std::array<std::string_view, 5> kFootstepVariationKeys {"footsteps", "footsteps_sigma", "footsteps_lean",
+                                                                  "footsteps_min", "footsteps_max"};
+constexpr std::array<std::string_view, 1> kBackupSwitchKeys {"backup_guard"};
 
-// In enum order (checked below), so FeatureGroupOf indexes it. Core, QolLogs and the Randomizer groups have no
-// Essentials group of their own (SettingGroup::Count, unused).
+// In enum order (checked below), so FeatureGroupOf indexes it. Only the QOL groups have an Essentials group
+// (SettingGroup::Count, unused, in the others).
 constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::Core, "Core", K::Core, kCoreKeys, SG::Count},
     {FG::QolLogs, "QOL logs", K::Core, kQolLogKeys, SG::Count},
+    {FG::MissionLogs, "Mission logs", K::Core, kMissionLogKeys, SG::Count},
+    {FG::AiLogs, "AI logs", K::Core, kAiLogKeys, SG::Count},
+    {FG::Places, "Where it works", K::Place, kPlacesKeys, SG::Count},
     {FG::PickupNotice, "Pickup notice", K::QualityOfLife, kPickupNoticeKeys, SG::EssentialsUnowned},
     {FG::NpcItemLabels, "NPC item labels", K::QualityOfLife, kNpcItemLabelsKeys, SG::EssentialsUnowned},
     {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, SG::EssentialsMissions},
@@ -66,6 +92,8 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
     {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::FreeItems},
     {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::FreeItems},
+    {FG::Footsteps, "Footsteps", K::Guards, kFootstepsKeys, SG::Count},
+    {FG::Backup, "Backup guards", K::Guards, kBackupKeys, SG::Count},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
     {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
     {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
@@ -79,8 +107,8 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::Enforcers, "Enforcers", K::Randomizer, {}, SG::Count},
     {FG::Dials, "AI difficulty", K::Randomizer, {}, SG::Count},
     {FG::Senses, "Guard senses", K::Randomizer, {}, SG::Count},
-    {FG::Footsteps, "Footsteps", K::Randomizer, {}, SG::Count},
-    {FG::Backup, "Backup guards", K::Randomizer, {}, SG::Count},
+    {FG::FootstepVariation, "Footstep variation", K::Randomizer, kFootstepVariationKeys, SG::Count},
+    {FG::BackupSwitch, "Backup guards switch", K::Randomizer, kBackupSwitchKeys, SG::Count},
     {FG::ClientReqs, "Common objectives", K::Randomizer, {}, SG::Count},
     {FG::Prestige, "Prestige cards", K::Randomizer, {}, SG::Count},
     {FG::Money, "Payouts", K::Randomizer, {}, SG::Count},
@@ -99,19 +127,31 @@ static_assert([] {
     return true;
 }());
 
-// The Randomizer has every group.
-constexpr std::array<FG, kGroupCount> kRandomizerGroups = [] {
-    std::array<FG, kGroupCount> out {};
+constexpr bool RandomizerHas(const FeatureGroupInfo& info) {
+    return info.kind != K::Place;
+}
 
-    for (size_t i = 0; i < kGroupCount; ++i)
-        out[i] = static_cast<FG>(i);
+constexpr size_t kRandomizerGroupCount =
+    static_cast<size_t>(std::count_if(kGroups.begin(), kGroups.end(), RandomizerHas));
+
+// The Randomizer has every group but the small editions' places: it runs in Freelancer only.
+constexpr std::array<FG, kRandomizerGroupCount> kRandomizerGroups = [] {
+    std::array<FG, kRandomizerGroupCount> out {};
+    size_t at = 0;
+
+    for (const FeatureGroupInfo& info : kGroups) {
+        if (RandomizerHas(info))
+            out[at++] = info.group;
+    }
 
     return out;
 }();
 
-// Essentials: the mod itself, the QOL log switches and every QOL feature.
+// Essentials: the mod itself, the log switches the QOL features write to and every QOL feature.
 constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::QolLogs,
+                                        FG::MissionLogs,
+                                        FG::AiLogs,
                                         FG::PickupNotice,
                                         FG::NpcItemLabels,
                                         FG::SuspectLooks,
@@ -128,11 +168,26 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::ItemGrants,
                                         FG::LockpickGrant};
 
-constexpr std::array<EditionInfo, 2> kEditions {{
+constexpr std::array kBackupGroups {FG::Core, FG::Places, FG::Backup, FG::MissionLogs};
+constexpr std::array kFootstepsGroups {FG::Core, FG::Places, FG::Footsteps, FG::MissionLogs, FG::AiLogs};
+
+// In enum order (checked below), so EditionOf indexes it.
+constexpr std::array<EditionInfo, kEditionCount> kEditions {{
     {Edition::Randomizer, "Freelancer Randomizer", "FreelancerRandomizer", "manifest.json", kRandomizerGroups},
     {Edition::Essentials, "Freelancer Essentials", "FreelancerEssentials", "essentials-manifest.json",
      kEssentialsGroups},
+    {Edition::Backup, "Backup Investigations", "BackupInvestigations", "backup-manifest.json", kBackupGroups},
+    {Edition::Footsteps, "Loud Footsteps", "LoudFootsteps", "footsteps-manifest.json", kFootstepsGroups},
 }};
+
+static_assert([] {
+    for (size_t i = 0; i < kEditionCount; ++i) {
+        if (kEditions[i].edition != static_cast<Edition>(i))
+            return false;
+    }
+
+    return true;
+}());
 
 } // namespace
 
@@ -146,12 +201,21 @@ const FeatureGroupInfo& FeatureGroupOf(FeatureGroup group) {
 }
 
 const EditionInfo& EditionOf(Edition edition) {
-    return edition == Edition::Essentials ? kEditions[1] : kEditions[0];
+    const size_t index = static_cast<size_t>(edition);
+    return kEditions[index < kEditionCount ? index : 0];
 }
 
 bool EditionHas(Edition edition, FeatureGroup group) {
     const std::span<const FeatureGroup> groups = EditionOf(edition).groups;
     return std::find(groups.begin(), groups.end(), group) != groups.end();
+}
+
+bool EditionRunsQol(Edition edition) {
+    return edition == Edition::Randomizer || edition == Edition::Essentials;
+}
+
+bool IsSmallEdition(Edition edition) {
+    return edition == Edition::Backup || edition == Edition::Footsteps;
 }
 
 FeatureGroup FeatureOfSetting(const SettingInfo& info) {
@@ -174,14 +238,15 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::Enforcers: return FG::Enforcers;
         case SG::Dials: return FG::Dials;
         case SG::Senses: return FG::Senses;
-        case SG::Footsteps: return FG::Footsteps;
-        case SG::Backup: return FG::Backup;
+        case SG::Footsteps: return FG::FootstepVariation;
+        case SG::Backup: return FG::BackupSwitch;
         case SG::ClientReqs: return FG::ClientReqs;
         case SG::Prestige: return FG::Prestige;
         case SG::Money: return FG::Money;
         case SG::Loot: return FG::Loot;
         case SG::Logs: return FG::RandomizerLogs;
         case SG::Testing: return FG::RandomizerProbes;
+        case SG::Places: return FG::Places;
         case SG::General:
         case SG::FreeItems:
         case SG::Showdowns:
@@ -201,6 +266,55 @@ std::string SettingsFilePath(Edition edition) {
 
 bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export) {
     return p_Loaded && p_Export.value_or(true);
+}
+
+bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_RunsHere) {
+    if (!IsSmallEdition(built))
+        return p_Safehouse;
+
+    return !p_Safehouse && (p_MainMenu || p_RunsHere);
+}
+
+double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds,
+                              bool p_RandomizerActive) {
+    if (built == Edition::Essentials && p_RandomizerActive)
+        return 2.0 * (p_CardSeconds + kUpdateCardGapSeconds);
+
+    if (!IsSmallEdition(built))
+        return 0.0;
+
+    const auto s_Before = std::count_if(loadedPeers.begin(), loadedPeers.end(),
+                                        [built](Edition peer) { return IsSmallEdition(peer) && peer < built; });
+    return static_cast<double>(s_Before) * (p_CardSeconds + kUpdateCardGapSeconds);
+}
+
+bool SessionCardsDone(const SessionCards& p_Cards) {
+    if (!p_Cards.shown)
+        return true;
+
+    return p_Cards.editionCardPicked && !p_Cards.editionCardVisible && p_Cards.updatePicked && !p_Cards.updateWaiting &&
+           !p_Cards.updateVisible;
+}
+
+bool UpdateCardWait::Due(double p_Now, std::optional<bool> p_PeerDone, bool p_CardScene) {
+    if (p_Now < m_PickedAt)
+        return true;
+
+    bool s_Turn = false;
+
+    if (p_PeerDone) {
+        if (!*p_PeerDone)
+            m_PeerDoneAt.reset();
+        else if (!m_PeerDoneAt)
+            m_PeerDoneAt = p_Now;
+
+        s_Turn = m_PeerDoneAt && p_Now >= *m_PeerDoneAt + kUpdateCardGapSeconds;
+    }
+    else {
+        s_Turn = p_Now >= m_PickedAt + m_Delay;
+    }
+
+    return s_Turn && p_CardScene;
 }
 
 } // namespace fr

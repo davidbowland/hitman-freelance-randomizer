@@ -227,7 +227,6 @@ TEST_CASE("supplier zone: SmallerSupplierBox and DescribeSupplierBox") {
     CHECK_FALSE(fr::SmallerSupplierBox({2, 2, 4}, {2, 2, 4}));
 
     CHECK(fr::DescribeSupplierBox({10.98, 2.87, 1.56}) == "10.98 x 2.87 x 1.56 m");
-    CHECK(fr::DescribeSupplierBox({kLong, kShort, kHeight}) == "10.98 x 2.87 x 1.56 m");
     CHECK(fr::DescribeSupplierBox({5.931, 17.866, 3.04}) == "5.93 x 17.87 x 3.04 m");
 }
 

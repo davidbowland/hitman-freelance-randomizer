@@ -3,11 +3,12 @@
 // The updater's parts that need no Windows: version numbers, the release manifest, what to tell the player, and
 // swapping the DLL file. src/mod/UpdateGlue.cpp downloads and runs them.
 //
-// Each release publishes a manifest per edition beside its DLL (manifest.json beside FreelancerRandomizer.dll,
-// essentials-manifest.json beside FreelancerEssentials.dll; scripts/package.sh). The mod reads its edition's
-// manifest on its update channel: Stable's is the newest stable release's, Beta's (the beta-channel release) the
-// newest release's of any kind. When its version is newer, the player is told, and when they choose to update (or
-// auto_update is on) the DLL is downloaded, checked against the manifest's size and SHA-256, and swapped in.
+// Each release publishes every edition's manifest (scripts/package.sh writes them), but only the DLLs of the
+// editions that changed (scripts/release.sh). An unchanged edition's manifest is the previous release's, which names
+// the older version whose release has the DLL. The mod reads its edition's manifest on its update channel: Stable's is
+// the newest stable release's, Beta's (the beta-channel release) the newest release's of any kind. When its version is
+// newer than this build, the player is told, and when they choose to update (or auto_update is on) the DLL is
+// downloaded from that version's release, checked against the manifest's size and SHA-256, and swapped in.
 // Windows keeps a loaded DLL's file from being overwritten but not from being renamed, so the running DLL is
 // renamed to <DLL>.old and the new one takes its name; the next start loads it and deletes the .old file.
 
@@ -45,8 +46,8 @@ std::string_view UpdateChannelName(UpdateChannel p_Channel);
 // update_channel's value (ASCII case-insensitive, surrounding whitespace ignored), or empty when it's neither.
 std::optional<UpdateChannel> ParseUpdateChannel(std::string_view p_Text);
 
-// The path under .../releases of the manifest p_ManifestName (the edition's: "manifest.json" or
-// "essentials-manifest.json") the channel checks: Stable "/latest/download/<name>" (GitHub's latest skips
+// The path under .../releases of the manifest p_ManifestName (the edition's, such as "manifest.json"
+// or "essentials-manifest.json") the channel checks: Stable "/latest/download/<name>" (GitHub's latest skips
 // pre-releases), Beta "/download/beta-channel/<name>".
 std::string ManifestPath(UpdateChannel p_Channel, std::string_view p_ManifestName);
 
@@ -100,7 +101,8 @@ enum class UpdateStatus : uint8_t {
     InstallFailed,
 };
 
-// The one notice shown at the first safehouse visit of a game session.
+// The one notice of a game session, shown at the first safehouse visit or, in a small edition instead, the first main
+// menu or mission it runs in (fr::IsUpdateCardScene, FreelancerMod::CardScenePlaying).
 enum class UpdateNotice : uint8_t {
     None,
     Available, // a newer version is out
@@ -109,7 +111,7 @@ enum class UpdateNotice : uint8_t {
     Attention, // a newer ZHMModSDK is needed, or auto-update couldn't install: the mod's window says why
 };
 
-// The notice for the first safehouse visit, or empty while the updater is still checking or downloading (asked
+// The session's notice, or empty while the updater is still checking or downloading (asked
 // again later). p_JustUpdated: this session runs a newer version than the player last saw a notice for.
 std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_AutoUpdate, bool p_JustUpdated);
 

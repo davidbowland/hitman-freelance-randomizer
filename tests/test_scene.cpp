@@ -2,6 +2,8 @@
 
 #include "Scene.h"
 
+#include <string_view>
+
 TEST_CASE("freelancer_detection") {
     constexpr const char* mission = "assembly:/_PRO/Scenes/Missions/Ancestral/scene_ancestral_mild_bridge.entity";
     CHECK(fr::IsFreelancerMission("evergreen", mission));
@@ -48,4 +50,46 @@ TEST_CASE("main_menu_detection") {
     CHECK_FALSE(fr::IsMainMenuScene("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
     CHECK_FALSE(fr::IsMainMenuScene("assembly:/_PRO/Scenes/Missions/Ancestral/scene_ancestral_mild_bridge.entity"));
     CHECK_FALSE(fr::IsMainMenuScene(""));
+}
+
+TEST_CASE("mission_kind_by_type") {
+    using K = fr::MissionKind;
+    constexpr std::string_view mission = "assembly:/_PRO/Scenes/Missions/Ancestral/scene_ancestral_mild_bridge.entity";
+
+    CHECK(fr::MissionKindOf("evergreen", mission) == K::Freelancer);
+    CHECK(fr::MissionKindOf("mission", mission) == K::Campaign);
+    CHECK(fr::MissionKindOf("flashback", mission) == K::Campaign); // special assignments
+    CHECK(fr::MissionKindOf("escalation", mission) == K::Escalation);
+
+    // Every other type, known or not, is none of them.
+    for (const std::string_view type :
+         {"elusive", "arcade", "sniper", "usercreated", "creation", "tutorial", "", " "}) {
+        CAPTURE(type);
+        CHECK(fr::MissionKindOf(type, mission) == K::None);
+    }
+}
+
+TEST_CASE("mission_kind_safehouse_and_main_menu_are_none") {
+    for (const std::string_view scene : {"assembly:/_pro/scenes/missions/snug/scene_vanilla.entity",
+                                         "assembly:/_PRO/Scenes/Missions/SNUG/scene_vanilla.entity",
+                                         "assembly:/_PRO/Scenes/Frontend/MainMenu.entity"}) {
+        CAPTURE(scene);
+
+        for (const std::string_view type : {"evergreen", "mission", "escalation", ""}) {
+            CAPTURE(type);
+            CHECK(fr::MissionKindOf(type, scene) == fr::MissionKind::None);
+        }
+    }
+}
+
+TEST_CASE("mission_kind_reads_the_type_as_freelancer_detection_does") {
+    constexpr std::string_view mission = "assembly:/_PRO/Scenes/Missions/Ancestral/scene_ancestral_mild_bridge.entity";
+
+    for (const std::string_view type : {"evergreen", "Evergreen", "EVERGREEN", "evergreen "}) {
+        CAPTURE(type);
+        CHECK((fr::MissionKindOf(type, mission) == fr::MissionKind::Freelancer) == fr::IsFreelancerScene(type));
+    }
+
+    CHECK(fr::MissionKindOf("Mission", mission) == fr::MissionKind::None);
+    CHECK(fr::MissionKindOf("ESCALATION", mission) == fr::MissionKind::None);
 }

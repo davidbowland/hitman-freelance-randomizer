@@ -267,8 +267,9 @@ const VariantBrick* FindVariantBrick(uint64_t rid);
 // The option only changes the lighting or time of day (its bricks are ToD and
 // lighting ones: no NPCs, no story brick, no set dressing), so its crowd is
 // the normal map's: the mover table uses the normal map's rows for it. Every
-// option that is not check: tod_ebola_night, lighting_copperhead. Their
-// censuses list the same actors in the same bricks as the other Sapienza ones.
+// option that is not check: tod_ebola_night, lighting_copperhead, the_bad_boy,
+// the_entertainer. The Sapienza ones' censuses list the same actors in the
+// same bricks as the other Sapienza ones.
 bool IsLightingOnly(const VariantOption& option);
 
 // IsLightingOnly of the option named name (FindVariantOption); false for an
@@ -359,8 +360,8 @@ const VariantOption* WalkVariant(const VariantWalk& walk, uint32_t roll);
 // An option's share of the walk in percent ("30", "16.67").
 std::string WalkShareText(const VariantWalk& walk, size_t i);
 
-// "the_source 30%, the_warlord 0%, none 70%" (with the scaled shares
-// when scaled).
+// "the_source 30%, the_warlord 0%, none 70%" (when scaled, the scaled shares,
+// each followed by its setting: "the_source 60% (set 90%)").
 std::string DescribeWalk(const VariantWalk& walk);
 
 // True when bricks lists path (ASCII case-insensitive).

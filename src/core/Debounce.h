@@ -27,7 +27,7 @@ private:
     double m_LastAccepted = 0.0;
 };
 
-// The window both mods use for a tap.
+// The window every mod uses for a tap.
 inline constexpr double kTapDebounceSeconds = 0.25;
 
 // Ignores every control of a panel for a while after a drop-down list closes

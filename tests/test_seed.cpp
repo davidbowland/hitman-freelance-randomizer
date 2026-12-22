@@ -91,6 +91,8 @@ TEST_CASE("should_persist_resolution") {
     // Never persist the fallback (seed 0).
     CHECK_FALSE(fr::ShouldPersist(fr::ResolveSeed(0, 0, 0)));
     CHECK_FALSE(fr::ShouldPersist({SeedSource::Live, 0}));
+    // A seed drawn for one mission is no campaign's.
+    CHECK_FALSE(fr::ShouldPersist({SeedSource::Drawn, 5}));
 }
 
 TEST_CASE("late_seed") {
@@ -212,18 +214,4 @@ TEST_CASE("seed_alias_maps_only_the_generated_seed") {
     CHECK(fr::ApplySeedAlias(42, alias) == 42);
     CHECK(fr::ApplySeedAlias(0, alias) == 0);
     CHECK(fr::ApplySeedAlias(-1676486928, std::nullopt) == -1676486928);
-}
-
-// The first mission after the pick resolves the adopted seed (the generated
-// one is dropped), the same seed a later session resolves from the ini.
-TEST_CASE("adopted_seed_resolves_the_same_in_the_first_mission_and_later") {
-    using fr::SeedSource;
-
-    const auto firstMission = fr::ResolveSeed(std::nullopt, std::nullopt, 1769965632);
-    const auto laterSession = fr::ResolveSeed(std::nullopt, std::nullopt, 1769965632);
-    CHECK(firstMission.source == SeedSource::Persisted);
-    CHECK(firstMission.seed == laterSession.seed);
-
-    // Its live read at scene playing then finds nothing new.
-    CHECK(fr::DecideLateSeed(firstMission, 1769965632) == fr::LateSeed::None);
 }

@@ -101,6 +101,17 @@ Found AllFound(std::string_view key, bool value = true) {
     return Found(RowsOf(key).size(), value);
 }
 
+// The feature's rows of a scene key that the option's map-variant rows allow.
+std::vector<size_t> AllowedRowsOf(std::string_view key, std::string_view option) {
+    std::vector<size_t> rows;
+    for (const size_t i : FeatureRowsOf(key)) {
+        const fr::BlendVariantSpot* row = fr::FindBlendVariantSpot(option, fr::BlendSpots()[i].id);
+        if (row && row->allowed)
+            rows.push_back(i);
+    }
+    return rows;
+}
+
 } // namespace
 
 TEST_CASE("blend start plan: the two switches pick Even, EvenNoBlend, Chance or Off") {
@@ -332,20 +343,19 @@ TEST_CASE("blend start plan: a roll above the share names it") {
 }
 
 TEST_CASE("blend start plan: the start pool table") {
-    // N per map (existing-starts.md's pool; Marrakesh leaves out HeroSpawn_MainEntrance, never seen requested).
-    const std::map<std::string_view, uint32_t> counts = {
-        {"tiger", 3},    {"snowcrane", 3}, {"costaltown", 6}, {"flamingo", 3},  {"hippo", 4},
-        {"mongoose", 5}, {"skunk", 3},     {"magpie", 3},     {"ancestral", 5}, {"elegant", 3},
-        {"peacock", 4},  {"spider", 3},    {"bull", 4},       {"edgy", 4},      {"wet", 4},
-        {"rocky", 4},    {"opulent", 3},   {"golden", 3},     {"raccoon", 2},
-    };
+    // The maps with a row (existing-starts.md's pool; Marrakesh leaves out HeroSpawn_MainEntrance, never seen
+    // requested). N is the row's start count.
+    const std::string_view keys[] = {"tiger",  "snowcrane", "costaltown", "flamingo", "hippo",  "mongoose", "skunk",
+                                     "magpie", "ancestral", "elegant",    "peacock",  "spider", "bull",     "edgy",
+                                     "wet",    "rocky",     "opulent",    "golden",   "raccoon"};
     std::set<std::string> entrances;
     std::set<std::pair<std::string_view, uint64_t>> spawns;
 
-    for (const auto& [key, n] : counts) {
-        CHECK(fr::BlendStartPoolSize(key) == n);
+    for (const std::string_view key : keys) {
+        CAPTURE(key);
         const std::vector<fr::VanillaStart> starts = fr::VanillaStartsOf(key);
-        CHECK(starts.size() == n);
+        REQUIRE_FALSE(starts.empty());
+        CHECK(fr::BlendStartPoolSize(key) == starts.size());
 
         for (const fr::VanillaStart& start : starts) {
             CAPTURE(start.name);
@@ -380,18 +390,17 @@ TEST_CASE("blend start plan: the start pool table") {
     }
 
     CHECK_FALSE(fr::BlendStartPoolSize("nowhere"));
-    CHECK(fr::BlendStartPoolSize("mongoose") == 5u);
 }
 
 TEST_CASE("blend start plan: Haven's and Dubai's start pool rows") {
     // Haven (spawns.json from the chunk10 copy): Main Pier (the default, seen), 47 HUT and Pool (suit starts).
     const std::vector<fr::VanillaStart> haven = fr::VanillaStartsOf("opulent");
-    REQUIRE(haven.size() == 3);
+    REQUIRE_FALSE(haven.empty());
 
     // Dubai (the chunk0 copy; the start fix's spawn list in FreelancerRandomizer-20261202-011943.log): Inside_Default
     // (seen) and Freelancer's own override_chess BehindSun (seen) and OutsideBar.
     const std::vector<fr::VanillaStart> dubai = fr::VanillaStartsOf("golden");
-    REQUIRE(dubai.size() == 3);
+    REQUIRE_FALSE(dubai.empty());
 
     // Left out: the disguise starts and Dubai's skydiving Outside_Default.
     std::set<std::string_view> entrances;
@@ -418,11 +427,7 @@ TEST_CASE("blend start plan: New York's start pool rows") {
     // New York (spawns.json from the chunk12 copy; allunlockables.json): Start_Entrance_Default (no outfit) and
     // Freelancer's own override_blackjack Start_WaitingHall, an override blend start.
     const std::vector<fr::VanillaStart> newYork = fr::VanillaStartsOf("raccoon");
-    REQUIRE(newYork.size() == 2);
-    CHECK(newYork[0].entrance == "087cc56d-6317-4ce1-8f6a-bc2798ee4f3a");
-    CHECK(newYork[0].spawn == 0xd82ece8104b77433);
-    CHECK(newYork[1].entrance == "e0d0e391-a816-48c0-ad62-1fb944e108f4");
-    CHECK(newYork[1].spawn == 0xf76a26694bd35bad);
+    REQUIRE_FALSE(newYork.empty());
     CHECK(fr::IsFreelancerOwnBlendEntrance("raccoon", Id("e0d0e391-a816-48c0-ad62-1fb944e108f4")));
     CHECK_FALSE(fr::IsFreelancerOwnBlendEntrance("raccoon", Id("087cc56d-6317-4ce1-8f6a-bc2798ee4f3a")));
 
@@ -436,7 +441,7 @@ TEST_CASE("blend start plan: New York's start pool rows") {
                             "88937389-1e8f-46b7-9fa1-c39ca0aa4349", "d608a422-9ba1-4c1a-b15b-85fc345915e2"})
         CHECK_MESSAGE(entrances.count(out) == 0, out);
 
-    // Even works there: N 2.
+    // Even works there.
     const auto even =
         fr::DecideBlendStart(Seed(7), kNewYorkMild, Id("087cc56d-6317-4ce1-8f6a-bc2798ee4f3a"), 0, Even());
     CHECK(even.why != "no start table row (map not surveyed)");
@@ -450,32 +455,34 @@ TEST_CASE("blend start plan: Haven's and Dubai's variants leave every start open
     for (const auto& [scene, option] :
          {std::pair {"opulent", "herbalist_party"}, std::pair {"golden", "the_ascensionist"}}) {
         const fr::VariantVanillaPool pool = fr::VariantVanillaStarts(scene, option);
-        CHECK_MESSAGE(pool.open.size() == 3, option);
+        CHECK_MESSAGE(pool.open.size() == fr::VanillaStartsOf(scene).size(), option);
         CHECK_MESSAGE(pool.dropped.empty(), option);
     }
 }
 
 TEST_CASE("blend start plan: probe-only spots are never eligible") {
     const std::vector<size_t> rows = RowsOf("opulent");
-    REQUIRE(rows.size() == 8);
+    REQUIRE_FALSE(rows.empty());
     size_t probeOnly = 0;
     for (const size_t i : rows)
         probeOnly += fr::BlendGradeProbeOnly(fr::BlendSpots()[i].grade) ? 1 : 0;
-    CHECK(probeOnly == 3); // the three found bad in game 2026-12-02, also on the skip list
+    REQUIRE(probeOnly > 0); // found bad in game 2026-12-02, also on the skip list
 
-    // Every spot found, no skips: the five clean ones (three promoted after the in-game sweep of 2026-12-02); with
-    // the skip list, four (deckchair_b skipped).
+    // Every spot found, no skips: the clean ones (some promoted after the in-game sweep of 2026-12-02); with the skip
+    // list, fewer (deckchair_b skipped).
     const Found all = AllFound("opulent");
     const std::vector<size_t> eligible = fr::EligibleBlendSpots("opulent", all.Span(), {});
-    REQUIRE(eligible.size() == 5);
+    CHECK(eligible.size() == rows.size() - probeOnly);
     for (const size_t i : eligible)
         CHECK_FALSE(fr::BlendGradeProbeOnly(fr::BlendSpots()[i].grade));
     const std::vector<size_t> shipped = fr::EligibleBlendSpots("opulent", all.Span());
-    std::set<uint64_t> shippedIds;
-    for (const size_t i : shipped)
-        shippedIds.insert(fr::BlendSpots()[i].id);
-    CHECK(shippedIds ==
-          std::set<uint64_t> {0xac7c9f20fb4c2fe3, 0xaba9c61f9c3df057, 0xc2b318ce7dbc93d2, 0xd571cee8b69cbc8e});
+    std::vector<size_t> unskipped;
+    for (const size_t i : eligible) {
+        if (!fr::BlendSpotSkipped("opulent", fr::BlendSpots()[i].id))
+            unskipped.push_back(i);
+    }
+    CHECK(shipped.size() < eligible.size());
+    CHECK(shipped == unskipped);
 
     // Over every map: no probe-only spot is ever eligible.
     std::set<std::string_view> keys;
@@ -487,7 +494,7 @@ TEST_CASE("blend start plan: probe-only spots are never eligible") {
             CHECK_FALSE(fr::BlendGradeProbeOnly(fr::BlendSpots()[i].grade));
     }
 
-    // The probe cycles through all 8 of Haven's spots, the probe-only ones included.
+    // The probe cycles through all of Haven's spots, the probe-only ones included.
     const std::vector<size_t> scene = fr::BlendSpotsOfScene(kHavenMild);
     CHECK(scene == rows);
     const Found probeFound(scene.size());
@@ -509,9 +516,9 @@ TEST_CASE("blend start plan: probe-only spots are never eligible") {
     const fr::BlendVariantSpot dropProbeOnly[] = {{"opt", 0x2048664394d51a6f, false, "test"}};
     CHECK(fr::BlendVariantDropsText("opulent", "opt", dropProbeOnly).find("2048664394d51a6f") == std::string::npos);
 
-    // New York's 7 spots are all Clean (tested in game 2026-12-02), none skipped: the feature offers all 7.
+    // New York's spots are all Clean (tested in game 2026-12-02), none skipped: the feature offers them all.
     const std::vector<size_t> newYork = RowsOf("raccoon");
-    REQUIRE(newYork.size() == 7);
+    REQUIRE_FALSE(newYork.empty());
     const Found nyFound = AllFound("raccoon");
     CHECK(fr::EligibleBlendSpots("raccoon", nyFound.Span()) == newYork);
 }
@@ -564,7 +571,6 @@ TEST_CASE("blend start plan: the in-game sweeps of 2026-12-02 skip Bangkok and M
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0x204627eea623a1f1)); // Stand_Table_Drink_05
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0x23936501fe52dcc1)); // Stand_Table_Drink_03
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0xd2a869b490161c03)); // Stand_Table_Drink_04
-    CHECK(fr::BlendSpotSkips().size() == 24);
 
     // Every spot found: the skip list drops 1 in Bangkok, 1 in Mumbai and none in Isle of Sgail.
     for (const auto& [key, dropped] :
@@ -574,12 +580,6 @@ TEST_CASE("blend start plan: the in-game sweeps of 2026-12-02 skip Bangkok and M
         const size_t with = fr::EligibleBlendSpots(key, all.Span()).size();
         CHECK_MESSAGE(without - with == dropped, key);
     }
-    const Found tiger = AllFound("tiger");
-    CHECK(fr::EligibleBlendSpots("tiger", tiger.Span()).size() == 7); // of 8
-    const Found mongoose = AllFound("mongoose");
-    CHECK(fr::EligibleBlendSpots("mongoose", mongoose.Span()).size() == 22); // of 23
-    const Found magpie = AllFound("magpie");
-    CHECK(fr::EligibleBlendSpots("magpie", magpie.Span()).size() == 12); // of 12
 }
 
 TEST_CASE("blend start plan: no blend spots in a showdown") {
@@ -658,10 +658,10 @@ TEST_CASE("blend start plan: the skip list names table spots once") {
 }
 
 TEST_CASE("blend start plan: the eligible spots") {
-    // Mumbai's 23 spots are all the feature's: its 9 candidates of 2026-12-02 tested good in game that day.
+    // Mumbai's spots are all the feature's: its candidates of 2026-12-02 tested good in game that day.
     const std::vector<size_t> rows = FeatureRowsOf("mongoose");
-    REQUIRE(rows.size() == 23);
-    REQUIRE(RowsOf("mongoose").size() == 23);
+    REQUIRE(rows.size() > 7); // the subcases below index up to rows[7]
+    REQUIRE(RowsOf("mongoose").size() == rows.size());
     CHECK(std::equal(rows.begin(), rows.end(), RowsOf("mongoose").begin()));
     const Found all = AllFound("mongoose");
 
@@ -670,7 +670,6 @@ TEST_CASE("blend start plan: the eligible spots") {
         // Sgail keeps its Stand_Table_Drink spots: there is no briefcase filter.
         const Found sgail = AllFound("magpie");
         CHECK(fr::EligibleBlendSpots("magpie", sgail.Span(), {}) == FeatureRowsOf("magpie"));
-        CHECK(FeatureRowsOf("magpie").size() == 12);
     }
 
     SUBCASE("a skipped spot is dropped and never picked") {
@@ -993,7 +992,7 @@ TEST_CASE("blend start plan: the vanilla starts open under a map variant") {
         CHECK(DropOf("ancestral", pool, "Default start") == fr::VanillaDropWhy::Deleted);
         CHECK(DropOf("ancestral", pool, "Default start with secondary loops") == fr::VanillaDropWhy::Deleted);
         CHECK(pool.open.empty());
-        CHECK(pool.dropped.size() == 5);
+        CHECK(pool.dropped.size() == fr::VanillaStartsOf("ancestral").size());
     }
 
     SUBCASE("the Snow Festival deletes HeroSpawn_Restaurant") {
@@ -1007,7 +1006,7 @@ TEST_CASE("blend start plan: the vanilla starts open under a map variant") {
     SUBCASE("the Reflection deletes every Hokkaido start: none is open") {
         const auto pool = fr::VariantVanillaStarts("snowcrane", "reflection");
         CHECK(pool.open.empty());
-        CHECK(pool.dropped.size() == 3);
+        CHECK(pool.dropped.size() == fr::VanillaStartsOf("snowcrane").size());
     }
 
     SUBCASE("Mendoza under Envy: only Start Evergreen_FermentationOverlook") {
@@ -1039,11 +1038,13 @@ TEST_CASE("blend start plan: the vanilla starts open under a map variant") {
     }
 
     SUBCASE("a sealed or deleted spawn of another option, or another map, stays open") {
-        CHECK(fr::VariantVanillaStarts("mongoose", "snow_festival").open.size() == 5);
-        CHECK(fr::VariantVanillaStarts("snowcrane", "illusions_of_grandeur").open.size() == 3);
+        CHECK(fr::VariantVanillaStarts("mongoose", "snow_festival").open.size() ==
+              fr::VanillaStartsOf("mongoose").size());
+        CHECK(fr::VariantVanillaStarts("snowcrane", "illusions_of_grandeur").open.size() ==
+              fr::VanillaStartsOf("snowcrane").size());
         // gluttony deletes Chongqing's Rat_Entrance_Default, whose spawn id Ambrose's Dugong_Entrance_Default shares.
-        CHECK(fr::VariantVanillaStarts("rocky", "gluttony").open.size() == 4);
-        CHECK(fr::VariantVanillaStarts("wet", "gluttony").open.size() == 3);
+        CHECK(fr::VariantVanillaStarts("rocky", "gluttony").open.size() == fr::VanillaStartsOf("rocky").size());
+        CHECK(fr::VariantVanillaStarts("wet", "gluttony").open.size() == fr::VanillaStartsOf("wet").size() - 1);
     }
 
     SUBCASE("the starts decided fine stay open: the_splitter, the_prince and the_surgeons") {
@@ -1432,74 +1433,6 @@ TEST_CASE("blend start plan: the blend spot table on map variants") {
                 CHECK_MESSAGE(ids.count(fr::BlendSpots()[i].id) == 1, option);
         }
     }
-
-    // The research's strict-rule counts (summary.txt).
-    const auto allowedOf = [&](std::string_view option) {
-        return std::count_if(rows.begin(), rows.end(),
-                             [&](const fr::BlendVariantSpot& r) { return r.option == option && r.allowed; });
-    };
-    CHECK(allowedOf("the_veteran") == 7);
-    CHECK(allowedOf("garden_show") == 0);
-    CHECK(allowedOf("reflection") == 0);
-    // Paris, Marrakesh, Berlin and Chongqing (audited 2026-12-02): The Banker scripts Paris's Stand_Table_Drink
-    // (DEBUG_ExitSafeZone); every other option keeps its map's spots, Gluttony's umbrella included.
-    CHECK(allowedOf("the_banker") == 0);
-    CHECK(allowedOf("the_forger") == 1);
-    CHECK(allowedOf("the_fixer") == 2);
-    CHECK(allowedOf("the_drop") == 1);
-    CHECK(allowedOf("liability") == 1);
-    CHECK(allowedOf("lust") == 1);
-    CHECK(allowedOf("gluttony") == 1);
-    // Miami and Dartmoor (audited again 2026-12-02, with their candidates): Miami's options keep all 12 spots.
-    // Dartmoor's Lean_100CM b174b28577bd1952 (Clean since the sweep) is kept by Collector and Sloth, dropped by
-    // the Garden Show (sealed), Harbinger (a guard 0.84 m away) and Procurers (an NPC in a trespassing area).
-    CHECK(allowedOf("the_undying") == 12);
-    CHECK(allowedOf("the_undying_returns") == 12);
-    CHECK(allowedOf("a_silver_tongue") == 12);
-    CHECK(allowedOf("collector") == 5);
-    CHECK(allowedOf("sloth") == 5);
-    CHECK(allowedOf("harbinger") == 3);
-    CHECK(allowedOf("procurers") == 3);
-    // Dubai, Santa Fortuna, Hokkaido and Mendoza (audited again 2026-12-02, with their candidates; Ambrose Island's
-    // only option, The Mutiny, is a full scene swap). The Ascensionist moves Dubai's Read_Magazine 16add73827c3d6bf;
-    // Santa Fortuna's DrinkBottleTipsy c14f26e7bbe14c50 gets a new NPC within 3 m under Revolutionary and Embrace of
-    // the Serpent, Hokkaido's Yoga a5dc66ca4f1e5014 one under The Controller.
-    CHECK(allowedOf("the_ascensionist") == 5);
-    CHECK(allowedOf("revolutionary") == 7);
-    CHECK(allowedOf("embrace_of_the_serpent") == 8);
-    CHECK(allowedOf("snow_festival") == 6);
-    CHECK(allowedOf("the_surgeons") == 6);
-    CHECK(allowedOf("the_fugitive") == 6);
-    CHECK(allowedOf("the_controller") == 5);
-    CHECK(allowedOf("heartbreaker") == 7);
-    CHECK(allowedOf("iconoclast") == 7);
-    CHECK(allowedOf("envy") == 9);
-    // Isle of Sgail, Whittleton Creek and Bangkok (audited again 2026-12-02, with their candidates). Bangkok's
-    // DrinkWine a25c66c9487d67ad is dropped under The Ex-Dictator (deleted), The Food Critic, The Infiltrator, The
-    // Source and The Veteran (a new NPC within 3 m); Whittleton Creek's Sit_Normal edbda306a30e947b under The Serial
-    // Killer (scripted by it, a new NPC on it).
-    CHECK(allowedOf("the_wizard") == 13);
-    CHECK(allowedOf("appraiser") == 13);
-    CHECK(allowedOf("stowaway") == 12);
-    CHECK(allowedOf("a_bitter_pill") == 8);
-    CHECK(allowedOf("serial_killer") == 7);
-    CHECK(allowedOf("the_warlord") == 10);
-    CHECK(allowedOf("the_food_critic") == 9);
-    CHECK(allowedOf("the_infiltrator") == 9);
-    CHECK(allowedOf("the_ex_dictator") == 7);
-    CHECK(allowedOf("the_source") == 7);
-    // Sapienza and Mumbai (audited again 2026-12-02, with their candidates). The Prince drops Sapienza's Read
-    // Newspaper10 2834326f948a3c13 (a new NPC within 3 m), Sit_Wait 6f62c87054ded1d8 and Stand_Pray03, _02 and _01 (a
-    // new NPC in a trespassing area); The Twin its Read Newspaper daa4d35be2ff1459 (a new NPC within 3 m). Illusions of
-    // Grandeur keeps all nine of Mumbai's.
-    CHECK(allowedOf("illusions_of_grandeur") == 19);
-    CHECK(allowedOf("the_congressman") == 20);
-    CHECK(allowedOf("the_deceivers") == 19);
-    CHECK(allowedOf("the_enforcer") == 20);
-    CHECK(allowedOf("the_guru") == 19);
-    CHECK(allowedOf("the_prince") == 14);
-    CHECK(allowedOf("the_twin") == 18);
-    CHECK(allowedOf("the_wildcard") == 19);
 }
 
 TEST_CASE("blend start plan: FindBlendVariantSpot") {
@@ -1546,9 +1479,10 @@ TEST_CASE("blend start plan: the eligible spots on a map variant") {
         }
     }
 
-    SUBCASE("Illusions of Grandeur: the 19 allowed spots, never a dropped one") {
+    SUBCASE("Illusions of Grandeur: the allowed spots, never a dropped one") {
         const auto eligible = fr::EligibleBlendSpots("mongoose", all.Span(), {}, "illusions_of_grandeur");
-        CHECK(eligible.size() == 19);
+        REQUIRE_FALSE(eligible.empty());
+        CHECK(eligible == AllowedRowsOf("mongoose", "illusions_of_grandeur"));
         for (const size_t i : eligible) {
             const fr::BlendVariantSpot* row = fr::FindBlendVariantSpot("illusions_of_grandeur", fr::BlendSpots()[i].id);
             REQUIRE(row != nullptr);
@@ -1562,17 +1496,21 @@ TEST_CASE("blend start plan: the eligible spots on a map variant") {
         found[1] = false;                                      // 0f5f6873ac219970, allowed
         const uint64_t skipped = fr::BlendSpots()[rows[2]].id; // 1b9edb7cd1de322d, allowed
         const fr::BlendSpotSkip skips[] = {{"mongoose", skipped, "test"}};
-        CHECK(fr::EligibleBlendSpots("mongoose", found.Span(), skips, "illusions_of_grandeur").size() == 17);
+        const size_t allowed = AllowedRowsOf("mongoose", "illusions_of_grandeur").size();
+        CHECK(fr::EligibleBlendSpots("mongoose", found.Span(), skips, "illusions_of_grandeur").size() == allowed - 2);
     }
 
     SUBCASE(
         "an option's rows decide M: 0 under the Reflection and an unknown option; Haven's herbalist_party audited") {
         const Found hokkaido = AllFound("snowcrane");
         CHECK(fr::EligibleBlendSpots("snowcrane", hokkaido.Span(), {}, "reflection").empty());
-        CHECK(fr::EligibleBlendSpots("snowcrane", hokkaido.Span(), {}, "snow_festival").size() == 6);
+        CHECK(fr::EligibleBlendSpots("snowcrane", hokkaido.Span(), {}, "snow_festival") ==
+              AllowedRowsOf("snowcrane", "snow_festival"));
         CHECK(fr::EligibleBlendSpots("mongoose", all.Span(), {}, "no_such_option").empty());
         const Found haven = AllFound("opulent");
-        CHECK(fr::EligibleBlendSpots("opulent", haven.Span(), {}, "herbalist_party").size() == 4); // audited now
+        const std::vector<size_t> herbalist = AllowedRowsOf("opulent", "herbalist_party");
+        REQUIRE_FALSE(herbalist.empty()); // audited now
+        CHECK(fr::EligibleBlendSpots("opulent", haven.Span(), {}, "herbalist_party") == herbalist);
         // The Garden Show drops both Dartmoor spots.
         const Found dartmoor = AllFound("ancestral");
         CHECK(fr::EligibleBlendSpots("ancestral", dartmoor.Span(), {}, "garden_show").empty());

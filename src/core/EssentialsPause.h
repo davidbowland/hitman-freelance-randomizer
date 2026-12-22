@@ -13,8 +13,7 @@ namespace fr {
 // start the game's first LoadScene (the main menu) can come before OnEngineInitialized; a mod loaded from the SDK's
 // mod list mid-session gets OnEngineInitialized right after Init, before any LoadScene.
 enum class PeerCheck : uint8_t {
-    EngineInitialized, // the session's first check: whether Essentials runs (enabled) or starts its update check
-                       // (disabled)
+    EngineInitialized, // the session's first check: whether Essentials runs (enabled) or is paused
     FirstLoadScene,    // the session's first LoadScene: every start-up mod has loaded by now
     LoadScene,         // a later check: a mod loaded or unloaded from the SDK's mod list
 };
@@ -37,20 +36,12 @@ struct PeerCheckPlan {
     bool active = false; // m_Active: the shared detours and frame update act
     bool paused = false; // m_Paused: the window shows the paused callout
     PeerAction action = PeerAction::None;
-    bool startUpdates = false; // the deferred update check (once per session; FreelancerMod keeps the once)
 };
 
 // p_Enabled: Essentials' "Mod enabled" (a disabled Essentials has no LoadScene check: such a check changes nothing).
 // p_WasActive, p_WasPaused: the state before this check. p_RandomizerActive: fr::PeerRandomizerActive's answer.
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,
                             bool p_RandomizerActive);
-
-// check_for_updates turned on before this session's deferred update check began: when that check starts, for the
-// log line, by Essentials' state (p_Enabled: its "Mod enabled"; p_Paused: m_Paused). Paused and enabled: once it is
-// active (a scene load that finds no active Randomizer). Paused and disabled: not this session (a disabled Essentials
-// has no LoadScene check). Enabled and not paused: the first scene load. Disabled and not paused: as the game
-// finishes starting (the OnEngineInitialized check).
-std::string_view UpdateCheckWaitText(bool p_Enabled, bool p_Paused);
 
 // The paused window's callout (FreelancerMod::DrawPausedPane): a heading, then two paragraphs.
 struct PausedCalloutCopy {

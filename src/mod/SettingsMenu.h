@@ -1,9 +1,11 @@
 #pragma once
 
 // The overlay's Settings tab: every row of fr::SettingsTable(), under section
-// headings (fr::SettingSection, never folded) in folding groups (the only
-// fold-outs), with the ini's current value, a tooltip, a reset per section
-// (two taps), and a mark on values changed since the mod last read the ini.
+// headings (fr::SettingSection, never folded) in folding groups (a group that
+// stands for its section, fr::SettingGroupIsSection, sits right under the
+// heading; a checklist row folds too), with the ini's current value, a tooltip,
+// a reset per section (two taps), and a mark on values changed since the mod
+// last read the ini.
 // An edition's own parts (the Randomizer's map variant chances under a heading
 // per map) come from its SettingsMenuExtension. Edits are written at once
 // through the writer (the SDK's settings API, which saves the ini); the mod
@@ -17,6 +19,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -38,6 +41,9 @@ public:
     virtual std::string_view Mark(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
     virtual void Tooltip(const fr::SettingInfo&) const = 0;
     virtual bool ChoiceDisabled(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
+    // The note under a checkbox something outside the settings decides now, saying why: the checkbox is drawn disabled
+    // and unchecked, and its saved value stays as it is, also through a section reset. nullopt: not locked.
+    virtual std::optional<std::string_view> RowLock(const fr::SettingInfo&) const { return std::nullopt; }
 };
 
 class SettingsMenu {
@@ -65,6 +71,9 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
+    // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
+    // Essentials' window. p_Live as Draw's.
+    void DrawUpdateRows(bool p_Live);
 
     // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
     // ini has none), whether a change to it waits, and Draw's p_Live.
@@ -88,9 +97,13 @@ public:
     void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
 
 private:
+    // Each Draw's start: this frame's copy of the values, Draw's p_Live, and the guard after a drop-down closed.
+    void BeginFrame(bool p_Live);
     void DrawSection(fr::SettingSection p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(fr::SettingGroup p_Group, bool p_Heading);
+    // The extension's note for a locked row, if it is locked.
+    std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.
     void OpenAll(bool p_Open);
     // p_Choice: a choice shortened to fit its box, shown whole (empty: none).

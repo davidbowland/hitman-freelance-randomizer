@@ -4,8 +4,8 @@
 #include "HeroStart.h"
 #include "EventText.h"
 
-#include "../core/Merces.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
-#include "Scene.h"          // fr::ToLower
+#include "JsonScan.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
+#include "Scene.h"    // fr::ToLower
 #include "TemplateBlueprint.h"
 #include "EngineText.h"
 #include "EntityReads.h"

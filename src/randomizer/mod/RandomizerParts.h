@@ -4,9 +4,11 @@
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
 // with this as their context. It reaches the shared plugin's members through FreelancerMod's accessors, and is the
-// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies Freelancer
-// Essentials' settings changed since the last copy (against a snapshot in [migration]) and shows the notice.
+// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
+// other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
+// shows the notice.
 
+#include "BackupNoticeCard.h"
 #include "BlendStart.h"
 #include "BrickMemory.h"
 #include "ClientReqShuffle.h"
@@ -20,6 +22,7 @@
 #include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
 #include "EntityWalk.h"
+#include "FootstepRepo.h"
 #include "FreelancerMod.h"
 #include "GuardWeapons.h"
 #include "HeldCampaign.h"
@@ -32,6 +35,7 @@
 #include "RandomizerConfig.h"
 #include "RandomLoadout.h"
 #include "Repository.h"
+#include "RepoWrite.h"
 #include "RolesProbe.h"
 #include "SafeSpotLog.h"
 #include "ScreenNotice.h"
@@ -52,7 +56,6 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -114,18 +117,6 @@ private:
         std::string status;             // "written", "write failed", then the read-back result
         bool readBackStopped = false;   // a read-back faulted; this entity is not read again
         std::optional<fr::Guid> repoId; // m_RepositoryId, for the overlay's difficulty tier
-    };
-
-    // One pro.repo entry written because its "Parameter" names a parameter the
-    // mode changes (every such entry, before the scene loads).
-    struct RepoWrite {
-        fr::Guid guid;
-        int32_t param;
-        RepoValueKind kind;
-        double base;
-        double multiplier;
-        double written;
-        std::string status; // "written", then the read-back result
     };
 
     // Play-time checks after playing starts: read back written values and/or
@@ -212,35 +203,71 @@ private:
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
 
-    // The settings copy from Freelancer Essentials (core/Migration.h). [migration] holds the snapshot (one
-    // fr::SnapshotKey line per Essentials setting, its value at the last copy) and the notice: notice
-    // (fr::MigrationNoticeKey) and notice_seen. Read and written only while the Randomizer is on this session.
+    // The settings copies from the other mods (core/Migration.h). [migration] holds the snapshots (one line per
+    // copied setting, its value at the last copy: fr::SnapshotKey for Essentials', fr::SmallSnapshotKey for a small
+    // mod's), an earlier release's copied flag until a snapshot replaces it (fr::CopiedFlagKey), and the notice:
+    // notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and written
+    // only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
-    static constexpr double kMigrationCardSeconds = 12.0;
+    // As long as the update card, as the fixed delay a paused Essentials falls back on assumes
+    // (fr::UpdateCardDelaySeconds).
+    static constexpr double kMigrationCardSeconds = fr::kNoticeCardSeconds;
 
-    // Game thread, at a start-up check (OnEngineInitialized, or the session's first LoadScene when enabled; at a
-    // normal start the first LoadScene can come first): looks for Freelancer Essentials. A disabled Randomizer only
-    // notes that Essentials can run. An enabled one: not loaded and its DLL gone from the mods folder
-    // (OnEngineInitialized only), the snapshot and notice state deleted (EssentialsGone); loaded while the game is
-    // starting (m_GameStart), the copy starts on m_MigrationThread, once a session. Every other case is logged and
-    // leaves [migration] untouched.
-    void CheckEssentials(const char* p_When, bool p_EngineInitialized);
+    // What the session's one job on m_MigrationThread does, as the game thread found the other mods.
+    struct StartWork {
+        struct Peer {
+            fr::Edition edition;
+            bool loaded = false;
+            std::filesystem::path ini; // its settings file; empty: its DLL's file couldn't be found
+        };
+
+        bool essentialsLoaded = false;
+        std::filesystem::path essentialsDll; // empty while loaded: its settings aren't copied this start
+        std::vector<Peer> smallMods;         // both small mods, loaded or not
+        bool starting = false;               // m_GameStart.Starting(): only then are the small mods checked
+    };
+    // The job's results so far, and the notice they last posted.
+    struct StartRun {
+        fr::StartResults results;
+        fr::MigrationNoticeState posted;
+    };
+    // Game thread, at the later of OnEngineInitialized and the session's first LoadScene (a mod that loads between the two
+    // is found): looks for the other mods and starts the job, once a session. A disabled Randomizer, which sees no
+    // LoadScene, comes here at OnEngineInitialized and only notes that Essentials can run.
+    void CheckOtherMods();
+    // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), then each small mod's.
+    // Each is contained, so one that fails doesn't stop the next.
+    void RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop);
+    // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
+    // off for a player whose Random AI difficulty (dials) is off (fr::ShouldTurnFootstepsOff).
+    void KeepFootstepsOff();
     // Game thread: [migration]'s notice into m_Notice.
     void LoadMigrationNotice();
     // On m_MigrationThread: reads Essentials' settings file beside p_Dll and copies the values that changed since the
     // last copy (the copied keys, then the notice, then the snapshot). File I/O stays on this thread;
     // m_SettingsMutex is held only by each setting call.
-    void RunMigration(const std::filesystem::path& p_Dll, const std::stop_token& p_Stop);
-    // On m_MigrationThread (the enabled Randomizer's OnEngineInitialized uninstall check): Essentials' DLL is gone from
-    // the mods folder, so every snapshot line and the notice state are removed from [migration].
-    void ForgetEssentials();
-    // Any thread: the notice after a check's outcome (fr::NextMigrationNotice), into m_Notice under m_NoticeMutex and
-    // then to [migration] only when it changes. Copied is always written (notice_seen = false), as a new copy is news.
-    void SettleNotice(fr::CopyOutcome p_Outcome);
-    // Any thread: p_State written to [migration] (notice, notice_seen); SettleNotice has updated m_Notice.
-    void WriteMigrationNotice(fr::MigrationNoticeState p_State);
-    // Game thread: p_Work on m_MigrationThread (any earlier work there stopped first), m_MigrationBusy while it runs.
-    void StartMigrationWork(const char* p_What, std::function<void(const std::stop_token&)> p_Work);
+    void CopyEssentials(const std::filesystem::path& p_Dll, StartRun& p_Run, const std::stop_token& p_Stop);
+    // On m_MigrationThread: Essentials isn't loaded. Only when its DLL is gone from the mods folder, ForgetEssentials.
+    void CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_token& p_Stop);
+    // On m_MigrationThread: every Essentials snapshot line is removed from [migration], and the notice when it is
+    // Essentials'.
+    void ForgetEssentials(StartRun& p_Run);
+    // On m_MigrationThread: settings live in one place at a time. While the small mod is off (not loaded, or its Mod
+    // enabled off), copies its feature settings that changed since the last copy (the copied keys, then the notice,
+    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Its settings
+    // file gone: its [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
+    void CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop);
+    // On m_MigrationThread: writes a copy's values, as the Settings tab's changes would be. False: stopped (the mod is
+    // unloading) before the last one.
+    bool WriteCopied(const std::vector<std::pair<std::string, std::string>>& p_Write, std::string_view p_From,
+                     const std::stop_token& p_Stop);
+    // On m_MigrationThread, after each step: the notice after the results so far (fr::NextMigrationNotice), into m_Notice
+    // and [migration]. A notice this run already posted isn't posted again, so a "Got it" between two steps holds.
+    void SettleNotice(StartRun& p_Run);
+    // m_NoticeWriteMutex held: p_State written to [migration] (notice_mods, notice_off, notice, notice_seen).
+    void WriteMigrationNotice(const fr::MigrationNoticeState& p_State);
+    // Game thread: p_Work on m_MigrationThread, m_MigrationBusy while it runs.
+    void StartMigrationWork(StartWork p_Work);
     // Stops the migration and waits for it (Unload and the destructor, first).
     void StopMigration();
     fr::MigrationNoticeState ReadMigrationNotice();
@@ -270,7 +297,6 @@ private:
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
-    void LoadInvestigationsConfig(); // footsteps_investigate(_chance), backup_guard(_chance)
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
@@ -344,10 +370,12 @@ private:
     // entities at scene start and restoring (RepoPatch.cpp).
     void EarlyApply(const char* p_When);
     bool ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When);
-    void ApplyFootstepEntry(const RepoParamEntry& p_Entry, int32_t p_Param, int32_t p_Seed,
-                            std::map<int32_t, std::string>& p_Report);
-    void ApplyAlwaysEmitEntry(const RepoParamEntry& p_Entry, std::string& p_Report);
-    void LogFootsteps(int32_t p_Seed, const std::map<int32_t, std::string>& p_Report, const std::string& p_AlwaysEmit);
+    // The footsteps' pro.repo writes (FootstepRepo), whatever dials says: in a Freelancer mission, once per load, with
+    // the mission's resolved seed. At eLoading_AssetsLoaded, after every restore of the load; when that failed, once
+    // more at scene start.
+    void ApplyFootsteps(const char* p_When);
+    // The Status tab's count of this mission's pro.repo entries, the dials' and the footsteps'.
+    void PublishRepoSummary();
     void CheckEntities(const std::vector<FoundParam>& p_Found);
     void RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When);
     void RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks);
@@ -357,13 +385,12 @@ private:
     // What this mission wrote to a difficulty parameter, for the effective-value lines.
     std::string WrittenText(int32_t p_Param) const;
     std::vector<fr::DialEntry> DialEntries() const; // this mission's writes: pro.repo entries, then entities
+    std::vector<const RepoWrite*>
+    RepoWrites() const; // this mission's pro.repo entries: the dials', then the footsteps'
     void PublishRows();
     void PublishSensors(); // the sensor dials' summary and rows
     // Render thread: the Status tab's Random values section (the AI values table).
     void DrawStatusDials(const OverlaySnapshot& p_Snapshot);
-    // Render thread: the latest backup notice for a few seconds, when a backup sets off and when someone answers
-    // it (backup_guard_notice); a newer one replaces it.
-    void DrawBackupNotice();
 
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
@@ -391,9 +418,11 @@ private:
     std::optional<int32_t> m_SceneRaritySeed; // the rarity seed this scene loaded with; its restarts keep it
     bool m_SceneStartedHandled = false;
     std::vector<Applied> m_Applied;                // entity writes: the scene-start fallback
-    std::vector<RepoWrite> m_RepoWrites;           // pro.repo entries written for this mission
+    std::vector<RepoWrite> m_RepoWrites;           // the dials' pro.repo entries written for this mission
     std::set<std::string> m_HiddenRows;            // PublishRows' log lines for rows left out of the table
-    bool m_RepoApplied = false;                    // pro.repo was written for this load (before the scene loaded)
+    bool m_RepoApplied = false;                    // the dials' part of pro.repo was written for this load (before
+                                                   // the scene loaded), or dials are off
+    bool m_FootstepsApplied = false;               // m_Footsteps wrote this load's footsteps (or they are off)
     std::string m_AppliedAt;                       // when: "LoadScene", "restart (eLoading_AssetsLoaded)", ...
     fr::Mode m_Mode = fr::Mode::NotMission;        // what this map gets
     std::map<int32_t, std::string> m_EntityValues; // per parameter, the entity values seen at scene start
@@ -413,17 +442,17 @@ private:
     // before its LoadScene).
     fr::SceneSeedMemory m_FirstSeeds;
 
-    // Values this mod changed and has not restored: entities keyed by
+    // Values the dials changed and have not restored: entities keyed by
     // (pointer, 0), pro.repo entries by (GUID high, GUID low). Restored on
     // ClearScene of the patched mission, before a new scene is patched, at a
     // non-mission scene start and on mod unload; a
     // value still holding what was written is rolled from its original (no stacking).
     fr::PatchBook m_EntityPatches;
     fr::PatchBook m_RepoPatches;
-    // Footsteps: pro.repo Toggles turned on (1) from their original (0 or 1),
-    // keyed like m_RepoPatches; restored with them.
-    fr::PatchBook m_RepoToggles;
     std::string m_PatchedScene;
+    // The footsteps' pro.repo values, with their own originals: restored at every scene clear, first in LoadScene, at a
+    // non-mission scene start and on mod unload.
+    FootstepRepo m_Footsteps {m_Repo};
 
     GuardWeapons m_GuardWeapons {m_Repo};        // guard weapon swap (guard_weapons)
     VariantPackage m_VariantPackage;             // the full variants' packages and checks
@@ -443,12 +472,9 @@ private:
     RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
-    uint32_t m_BackupNoticeSeen =
-        0; // render thread: the last backup notice shown (InvestigationFeatures::NoticeSerial)
-    double m_BackupNoticeUntil = 0.0;    // render thread: ImGui time the notice goes away
-    std::string_view m_BackupNoticeText; // render thread: its text (a static string of fr::BackupNoticeText)
-    PrestigeShuffle m_Prestige;          // prestige card shuffle (prestige_shuffle)
-    RolesProbe m_RolesProbe;             // NPC movement recorder for the mover table (probe_roles; logging only)
+    BackupNoticeCard m_BackupNotice; // render thread: backup_guard_notice's card
+    PrestigeShuffle m_Prestige;      // prestige card shuffle (prestige_shuffle)
+    RolesProbe m_RolesProbe;         // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Ownership).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
@@ -483,13 +509,14 @@ private:
     // Any thread.
     std::atomic<bool> m_SessionOn = false;
     // The migration (game thread): whether the game is starting (a LoadScene before OnEngineInitialized, or no scene
-    // loaded at OnEngineInitialized), the session's first LoadScene went by, and the settings copy started this
-    // session.
+    // loaded at OnEngineInitialized), and the session's job was started.
     fr::GameStartWatch m_GameStart;
-    bool m_SawLoadScene = false;
     bool m_MigrationStarted = false;
     std::atomic<bool> m_MigrationBusy = false; // m_MigrationThread is running
     // The notice: written at start-up and by m_MigrationThread, read by the overlay, "Got it" on the render thread.
+    // m_NoticeMutex guards m_Notice and is never held over a file write (the overlay takes it each frame).
+    // m_NoticeWriteMutex, taken first, spans a change to m_Notice and its write to [migration], so both agree.
+    std::mutex m_NoticeWriteMutex;
     std::mutex m_NoticeMutex;
     fr::MigrationNoticeState m_Notice;
     // Render thread only: the first safehouse visit's card, once picked, and the "Got it" button.
@@ -506,5 +533,8 @@ namespace fr {
 // Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
 // its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
 void SetRandomizerActive(bool p_Active);
+// Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerParts::DrawNotices
+// sets it each frame.
+void SetRandomizerCardsDone(bool p_Done);
 
 } // namespace fr

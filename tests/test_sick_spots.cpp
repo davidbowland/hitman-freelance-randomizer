@@ -214,7 +214,7 @@ TEST_CASE("sick spots: the settings") {
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max)) == boost->max);
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max) + 1) == boost->max);
 
-    // A quality-of-life feature: the same rows in both editions.
+    // A quality-of-life feature: the same rows in the Randomizer and Essentials.
     for (const fr::SettingInfo* info : {on, boost})
         CHECK(fr::FindSettingIn(fr::Edition::Essentials, info->key) == info);
 

@@ -33,7 +33,6 @@
 
 #include "Guid.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>

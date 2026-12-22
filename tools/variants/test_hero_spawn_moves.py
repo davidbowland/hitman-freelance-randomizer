@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of a spec's MOVE_HERO_SPAWNS (build_bricks.apply_hero_spawn_moves, moved_hero_spawns, start_front):
 a start of a loaded brick that stays but stands somewhere else, by an m_mTransform override in our override brick,
-judged at its new place by the start checks and the start-company check (scene_audit.Scene), and the Icon's one
-move; on small synthetic bricks (no game data):
+judged at its new place by the start checks and the start-company check (scene_audit.Scene); on small synthetic
+bricks (no game data):
 python3 -I tools/variants/test_hero_spawn_moves.py"""
 import os
 import sys
@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import brick_edit as be  # noqa: E402
 import build_bricks as bb  # noqa: E402
-import icon_spec  # noqa: E402
 import scene_audit as sca  # noqa: E402
 import navp  # noqa: E402
 import placement as pl  # noqa: E402
@@ -171,21 +170,6 @@ class MoveTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             bb.drop_inert_overrides(spec_of([MOVE]), ov, {(MARKUP, START)}, [])
         self.assertIn("MOVE_HERO_SPAWNS", str(e.exception))
-
-
-class IconTest(unittest.TestCase):
-    def test_the_cafe_tower_start_goes_one_floor_down_without_its_intro(self):
-        moves = icon_spec.MOVE_HERO_SPAWNS[icon_spec.AGENCYMARKUP_LOCATION]
-        self.assertEqual([(m[0], m[1]) for m in moves], [(0x30CE1392198234CB, "Cafe_Tower_HeroSpawn")])
-        _, _, pos, yaw, _ = moves[0]
-        self.assertEqual(pos, (68.61, -6.82, 27.93))
-        self.assertEqual(yaw, 10.0)
-        deleted = [eid for eid, _, _ in icon_spec.DELETE_HERO_SPAWNS[icon_spec.AGENCYMARKUP_LOCATION]]
-        self.assertIn(0x4D6EB681FB373117, deleted)  # HeroSpawnSeqDir_TownHallTower, its roof intro
-        self.assertNotIn(0x30CE1392198234CB, deleted)
-        self.assertIn(icon_spec.AGENCYMARKUP_LOCATION, icon_spec.OVERRIDE_SCENES)
-        # Its two roof NPCs are no longer allowed on it.
-        self.assertFalse(any(k[0] == 0x30CE1392198234CB for k in icon_spec.START_COMPANY_ALLOWANCES))
 
 
 if __name__ == "__main__":

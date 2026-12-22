@@ -164,7 +164,8 @@ void FreelancerMod::DrawReportBody(const OverlaySnapshot& p_Snapshot) {
     DrawReportRanges(s_Busy);
 
     ReportHeading("What goes in the file");
-    const std::string s_Where = fr::WhereText(p_Snapshot.scene, p_Snapshot.isMission);
+    const std::string s_Where =
+        fr::WhereText(p_Snapshot.scene, p_Snapshot.isMission, fr::MissionKindOf(p_Snapshot.type, p_Snapshot.scene));
     WrappedTextAvail(fr::ContentsText(fr::BuiltEdition(), m_ReportRange, FR_VERSION,
                                       m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string(), s_Where));
     WrappedTextAvail(kPrivacy, &kSecondaryColor);

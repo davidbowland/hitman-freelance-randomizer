@@ -604,7 +604,6 @@ OBJECTS = {
                  lines=(-0.53, -0.23, 0.07), front_lines=(-0.43, -0.23, -0.03), front=1.5),
 }
 BACKED_KINDS = tuple(OBJECTS)
-BACK_TARGET = {"stash": 0.15, "safe": 1.10}  # m: where a search puts the navmesh's end behind it (spec searches)
 WALL_PROBE_M = 2.0
 STEP_DZ = 0.15
 WALL_DZ = 1.0

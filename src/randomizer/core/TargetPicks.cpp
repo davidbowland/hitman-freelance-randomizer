@@ -1,7 +1,6 @@
 #include "TargetPicks.h"
 
-#include "JsonScan.h"   // JsonEventName, JsonStringField
-#include "Merces.h"     // JsonScalarsWithKeyContaining
+#include "JsonScan.h"   // JsonEventName, JsonScalarsWithKeyContaining, JsonStringField
 #include "RolesProbe.h" // GuidValues
 
 #include <algorithm>

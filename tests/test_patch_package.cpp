@@ -1,6 +1,5 @@
 #include "doctest.h"
 
-#include "FullVariant.h"
 #include "PatchPackage.h"
 #include "support/PatchPackageTestUtil.h"
 

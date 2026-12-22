@@ -217,6 +217,50 @@ size_t ValueStart(std::string_view json, std::string_view key) {
     return std::string_view::npos;
 }
 
+// JsonScalarsWithKeyContaining for one part; appends to found.
+void ScalarsForPart(std::string_view json, std::string_view part, std::vector<JsonScalar>& found) {
+    if (part.empty())
+        return;
+
+    for (size_t at = json.find(part); at != std::string_view::npos; at = json.find(part, at + 1)) {
+        // The match lies in a key: its opening quote follows '{' or ',' and its
+        // closing quote is followed by ':' (a string value is preceded by ':').
+        const size_t open = at == 0 ? std::string_view::npos : json.rfind('"', at - 1);
+        const size_t close = json.find('"', at + part.size());
+
+        if (open == std::string_view::npos || open == 0 || close == std::string_view::npos || close + 2 >= json.size())
+            continue;
+
+        if ((json[open - 1] != '{' && json[open - 1] != ',') || json[close + 1] != ':')
+            continue;
+
+        const size_t valueAt = close + 2;
+        size_t valueEnd = 0;
+
+        if (json[valueAt] == '{' || json[valueAt] == '[')
+            continue;
+
+        if (json[valueAt] == '"') {
+            valueEnd = json.find('"', valueAt + 1);
+
+            if (valueEnd == std::string_view::npos)
+                continue;
+
+            ++valueEnd;
+        }
+        else {
+            valueEnd = std::min(json.find_first_of(",}]", valueAt), json.size());
+
+            if (valueEnd == valueAt)
+                continue;
+        }
+
+        found.push_back({json.substr(open + 1, close - open - 1), json.substr(valueAt, valueEnd - valueAt)});
+        // A key containing the part twice is reported once.
+        at = close;
+    }
+}
+
 } // namespace
 
 bool HasSensitiveWord(std::string_view text) {
@@ -341,6 +385,37 @@ std::optional<double> JsonNumberField(std::string_view json, std::string_view ke
         return std::nullopt;
 
     return value;
+}
+
+std::vector<JsonScalar> JsonScalarsWithKeyContaining(std::string_view json, std::span<const std::string_view> parts) {
+    std::vector<JsonScalar> found;
+
+    for (const std::string_view part : parts)
+        ScalarsForPart(json, part, found);
+
+    // Text order; a key matched by more than one part once.
+    std::sort(found.begin(), found.end(),
+              [](const JsonScalar& a, const JsonScalar& b) { return a.key.data() < b.key.data(); });
+    found.erase(std::unique(found.begin(), found.end(),
+                            [](const JsonScalar& a, const JsonScalar& b) { return a.key.data() == b.key.data(); }),
+                found.end());
+    return found;
+}
+
+std::string OneLine(std::string_view text, size_t maxChars) {
+    std::string line(text.substr(0, maxChars));
+
+    for (char& c : line) {
+        const auto u = static_cast<unsigned char>(c);
+
+        if (u < 0x20 || u == 0x7F)
+            c = ' ';
+    }
+
+    if (text.size() > maxChars)
+        line += "... (" + std::to_string(text.size()) + " chars)";
+
+    return line;
 }
 
 } // namespace fr

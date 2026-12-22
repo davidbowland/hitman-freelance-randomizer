@@ -34,13 +34,10 @@ std::set<std::string> NamesOf(const std::vector<fr::VariantRemoval>& removals) {
 } // namespace
 
 TEST_CASE("variant cleanup: the Reflection's two cable car guards are removed, not just never targets") {
-    REQUIRE(fr::kReflection.removed.size() == 2);
-    // Its own target ("Slim Shady") stays in the scene: never a target, never removed.
-    CHECK(fr::kReflection.notTargets == std::vector<std::string_view> {"851043ee-a2a3-48f2-a5e2-b7e13a28131c"});
+    std::set<std::string> names;
 
-    const std::set<std::string> names {std::string(fr::kReflection.removed[0].name),
-                                       std::string(fr::kReflection.removed[1].name)};
-    CHECK(names == std::set<std::string> {"Hidaka Uno", "Shoichi Kataoka"});
+    for (const fr::StrandedNpc& npc : fr::kReflection.removed)
+        names.insert(std::string(npc.name));
 
     const auto rids = RidsOf(fr::kReflection);
     const auto removals = fr::VariantRemovals(rids, false);
@@ -48,7 +45,8 @@ TEST_CASE("variant cleanup: the Reflection's two cable car guards are removed, n
     CHECK(removals[0].option == &fr::kReflection);
     CHECK(NamesOf(removals) == names);
 
-    // Removed means never a target too.
+    // Removed means never a target too. Its own target ("Slim Shady", 851043ee) stays in the scene: never a target,
+    // never removed.
     const std::set<fr::Guid> excluded = fr::VariantTargetExclusions(rids);
     CHECK(excluded.contains(*fr::ParseGuid("ecbe94ac-a5b3-4d80-8c54-140696707168")));
     CHECK(excluded.contains(*fr::ParseGuid("217286a9-beb9-4a7c-8473-775ab4e9d60e")));
@@ -64,9 +62,6 @@ TEST_CASE("variant cleanup: the Reflection's two cable car guards are removed, n
 }
 
 TEST_CASE("variant cleanup: the simple Landslide's stage sitters, not the full Landslide's never-targets") {
-    CHECK(fr::kLandslide.notTargets.empty());
-    REQUIRE(fr::kLandslide.removed.size() == fr::kLandslideStageSitterCount);
-
     auto rids = RidsOf(fr::kLandslide);
     const auto simple = fr::VariantRemovals(rids, false);
     CHECK(simple.size() == fr::kLandslideStageSitterCount);

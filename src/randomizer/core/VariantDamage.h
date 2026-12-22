@@ -30,7 +30,6 @@
 // is. Freelancer's own bricks are never searched.
 
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>

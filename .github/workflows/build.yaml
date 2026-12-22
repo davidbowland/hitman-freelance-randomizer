@@ -1,9 +1,10 @@
 name: Build
 
-# Tests, builds and packages a commit for both editions, Freelancer Randomizer and Freelancer
-# Essentials, and uploads each edition's DLL, PDB, player package and update manifest (manifest.json
-# and essentials-manifest.json, which each edition's updater reads) as artifacts. The push pipeline
-# and "Release minor" both call it. The Randomizer's DLL carries only the full map variants' recipes
+# Tests, builds and packages a commit for every mod (Freelancer Randomizer, Freelancer Essentials,
+# Backup Investigations and Loud Footsteps), and uploads each mod's DLL, PDB, player package and update
+# manifest (which the mod's updater reads) as artifacts, whether or not the mod changed. The push
+# pipeline and "Release minor" both call it, and download the artifacts by name: a new mod's artifacts
+# must match their pattern too. The Randomizer's DLL carries only the full map variants' recipes
 # (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the player's game files at
 # game start. The unit tests (plain and under each sanitizer) and the build run as parallel jobs;
 # every job loads the build image from the GitHub Actions layer cache, which only the build job
@@ -112,15 +113,15 @@ jobs:
           cache-from: type=gha,scope=fl-randomizer-build
           cache-to: type=gha,mode=max,scope=fl-randomizer-build
 
-      # Both editions. No DWARF in the release DLLs; their debug info is in FreelancerRandomizer.pdb
-      # and FreelancerEssentials.pdb. The scripts fetch the DevPkg themselves.
+      # Every mod. No DWARF in the release DLLs; their debug info is in the PDBs. The scripts fetch the
+      # DevPkg themselves.
       - name: Build the DLLs
         run: scripts/build.sh
         env:
           FR_DWARF: "OFF"
 
-      # Each edition's download for players (Retail/mods/<DLL> and install steps) and its updater's
-      # manifest (manifest.json, essentials-manifest.json).
+      # Each mod's download for players (Retail/mods/<DLL> and install steps) and its updater's
+      # manifest.
       - name: Package for players
         run: scripts/package.sh
 
@@ -182,4 +183,60 @@ jobs:
         with:
           name: FreelancerEssentials-pdb
           path: build/FreelancerEssentials.pdb
+          if-no-files-found: error
+
+      - name: Upload BackupInvestigations.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: BackupInvestigations
+          path: build/BackupInvestigations.dll
+          if-no-files-found: error
+
+      - name: Upload the Backup Investigations player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: BackupInvestigations-package
+          path: build/BackupInvestigations-*.zip
+          if-no-files-found: error
+
+      - name: Upload the Backup Investigations update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: BackupInvestigations-manifest
+          path: build/backup-manifest.json
+          if-no-files-found: error
+
+      - name: Upload BackupInvestigations.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: BackupInvestigations-pdb
+          path: build/BackupInvestigations.pdb
+          if-no-files-found: error
+
+      - name: Upload LoudFootsteps.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: LoudFootsteps
+          path: build/LoudFootsteps.dll
+          if-no-files-found: error
+
+      - name: Upload the Loud Footsteps player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: LoudFootsteps-package
+          path: build/LoudFootsteps-*.zip
+          if-no-files-found: error
+
+      - name: Upload the Loud Footsteps update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: LoudFootsteps-manifest
+          path: build/footsteps-manifest.json
+          if-no-files-found: error
+
+      - name: Upload LoudFootsteps.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: LoudFootsteps-pdb
+          path: build/LoudFootsteps.pdb
           if-no-files-found: error

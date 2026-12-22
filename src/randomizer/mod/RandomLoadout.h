@@ -177,8 +177,8 @@ public:
     // 47's hands at the start (a packed briefcase item only: the mod's own is held by the blend hold;
     // fr::JudgeBriefcaseExpected)? Stable across restarts: it reads the departure snapshot, which SceneLoad builds
     // before eLoading_SceneAllocated on the first load (LoadScene) and on a restart (eLoading_AssetsLoaded) and
-    // refreezes only after a safehouse CpdSet (m_SafehouseCpdSinceFreeze is set in the safehouse only), and the same
-    // pro.repo entries; so a restart gets the same answer unless the settings changed in between.
+    // refreezes only after a safehouse CpdSet (OwnershipState::safehouseCpdSinceFreeze is set in the safehouse
+    // only), and the same pro.repo entries; so a restart gets the same answer unless the settings changed in between.
     fr::BriefcaseExpectation BlendBriefcaseExpected() noexcept;
     // At init: is the blend start's entry under way (BlendStart::EntryInProgress)? While it is, the blend hold
     // keeps the briefcase item back whatever 47's state bits say (fr::JudgeBlendHold's blendEntry): the entry signal

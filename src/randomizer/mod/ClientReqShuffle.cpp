@@ -8,7 +8,8 @@
 #include "EntityWalk.h"
 #include "Guard.h"
 #include "LoadoutState.h"
-#include "Merces.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining, fr::kValueIntValueId
+#include "JsonScan.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
+#include "Merces.h"   // fr::kValueIntValueId
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"

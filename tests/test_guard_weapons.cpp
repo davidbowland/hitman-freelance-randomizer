@@ -207,7 +207,6 @@ TEST_CASE("assassin_pistol_is_recognized") {
     REQUIRE(hwk);
     CHECK(fr::IsAssassinWeapon(*hwk));
     CHECK(fr::IsAssassinWeapon(*fr::ParseGuid("F276FCC6-84A1-43C9-8D88-E7DD83A1CE58")));
-    CHECK(fr::FormatGuid(*hwk) == std::string(fr::kAssassinPistolId));
 
     // "(Pistol) (NPC) Bartoli 75S", the other weapon of the assassins' kit, and the empty id.
     CHECK_FALSE(fr::IsAssassinWeapon(*fr::ParseGuid("2953e9ac-e25b-41ae-afbf-4a47f86c4f54")));

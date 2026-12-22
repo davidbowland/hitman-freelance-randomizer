@@ -1,12 +1,13 @@
 #pragma once
 
-// The [settings] keys of the edition's ini (freelancerrandomizer.ini, freelanceressentials.ini) as one table: what the
-// overlay's Settings tab draws (section and group, label, help, widget, range) and what
+// The [settings] keys of the edition's ini (freelancerrandomizer.ini, freelanceressentials.ini, ...) as one table: what
+// the overlay's Settings tab draws (section and group, label, help, widget, range) and what
 // the host tests check the mod against (every key the mod loads is here, and
 // each row's default is what fr::Config{} or fr::RandomizerConfig{} holds). To add a setting: load it in
 // FreelancerMod::LoadConfig (a quality-of-life key: FreelancerMod::LoadQolConfig; a randomizer key:
-// RandomizerParts::LoadConfig), add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a
-// fr::RandomizerConfig field one in RandomizerSettings.cpp); the tests fail until both agree.
+// RandomizerParts::LoadConfig; a footsteps or backup key: GuardConfig.cpp; a where_* key: FreelancerMod::LoadPlaces),
+// add a row in SettingsTable.cpp (with an accessor for its fr::Config field, or for a fr::RandomizerConfig field one in
+// RandomizerSettings.cpp); the tests fail until both agree.
 
 #include <cstdint>
 #include <optional>
@@ -48,6 +49,10 @@ enum class SettingSection : uint8_t {
     UnownedItems,       // NPC item labels, pickup notice
     Weapons,            // long melee weapons, mace, briefcases, sniper rifles
     MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
+    // Small editions only (Backup Investigations, Loud Footsteps).
+    Places,    // "Where it works"
+    Backup,    // Backup Investigations' own settings
+    Footsteps, // Loud Footsteps' own settings
     Count,
 };
 
@@ -91,6 +96,8 @@ enum class SettingGroup : uint8_t {
     EssentialsUnowned,
     EssentialsWeapons,
     EssentialsMissions,
+    // Small editions only: the mission types the mod runs in (where_*).
+    Places,
     Count,
 };
 
@@ -117,7 +124,7 @@ struct SettingInfo {
     double step = 0.0;        // Number: values snap to multiples of this (0: none)
     bool logScale = false;    // Number: logarithmic slider
     std::string_view choices; // Choice: values separated by '|'
-    std::string_view parent;  // the switch this setting refines (drawn under it), or empty
+    std::string_view parent;  // the switch this setting refines (drawn under it), or empty (SettingParent)
     SettingApplies applies = SettingApplies::NextLoad;
     std::string_view unit; // shown after a number ("m", "s"), or empty
     // The value fr::Config holds for this key, as ini text (the defaults test
@@ -128,10 +135,15 @@ struct SettingInfo {
     // lockedNote under it ("Set by Even starting locations"). Empty: never locked.
     std::string_view lockedBy;
     std::string_view lockedNote;
-    // Essentials' label and help, for a row whose own label names randomizer features (a log switch); empty: label
-    // and help in both editions (SettingLabel, SettingHelp).
-    std::string_view essentialsLabel;
-    std::string_view essentialsHelp;
+    // The label and help in every edition but the Randomizer, for a row whose own words name randomizer features (a
+    // log switch, a footstep range); empty: label and help everywhere (SettingLabel, SettingHelp).
+    std::string_view soloLabel;
+    std::string_view soloHelp;
+    // The small editions' own, where the solo words (or the row's own) don't fit them; empty: as Essentials.
+    std::string_view smallLabel;
+    std::string_view smallHelp;
+    // The switch the row refines in the small editions, where that isn't parent; empty: parent.
+    std::string_view smallParent;
     // Choice: the menu draws the row as a checkbox (SettingIsCheckbox): its choices are "off" and one other value,
     // written when checked.
     bool checkbox = false;
@@ -139,17 +151,22 @@ struct SettingInfo {
 
 // Every row, in the Randomizer's order.
 std::span<const SettingInfo> AllSettings();
-// The edition's rows, in its display order: the Randomizer's every row in table order; Essentials' rows section by
-// section, each group's rows A-Z by label (General's in table order), a row's refinements right under it.
+// The edition's rows (EditionHas of each row's feature group), in its display order: the Randomizer's in table order;
+// the others' section by section, each group's rows A-Z by label (General's in table order; in the small editions only
+// the checkboxes go A-Z and the other rows keep their places), a row's refinements right under it. A row whose switch
+// (SettingParent) the edition doesn't have stands on its own.
 std::span<const SettingInfo* const> SettingsTableFor(Edition edition);
 // SettingsTableFor(BuiltEdition()).
 std::span<const SettingInfo* const> SettingsTable();
 // The row in the built edition; null when it isn't in it.
 const SettingInfo* FindSetting(std::string_view key);
 const SettingInfo* FindSettingIn(Edition edition, std::string_view key);
-// The group the edition's Settings tab shows the row under: its own group in the Randomizer; in Essentials its
-// feature group's essentialsGroup, but for General, Logs and Testing rows, which keep theirs.
+// The group the edition's Settings tab shows the row under: its own group; in Essentials its feature group's
+// essentialsGroup, but for General, Logs and Testing rows, which keep theirs.
 SettingGroup DisplayGroup(Edition edition, const SettingInfo& info);
+// The key of the switch the row refines in the edition, or empty. The edition may not have that switch
+// (FindSettingIn is null): the row then stands on its own, never disabled for it.
+std::string_view SettingParent(Edition edition, const SettingInfo& info);
 // The row's label and help as the edition shows them.
 std::string_view SettingLabel(Edition edition, const SettingInfo& info);
 std::string_view SettingHelp(Edition edition, const SettingInfo& info);
@@ -174,11 +191,14 @@ std::string_view SettingSectionName(Edition edition, SettingSection section);
 std::string_view SettingSectionIntro(Edition edition, SettingSection section);
 // The section's groups that hold at least one of the edition's rows, in enum order.
 std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
-// The tab shows no sub-heading for the group, only the section's. Essentials: the group is its section's only one
-// (every feature section; Advanced has two). Randomizer: the section's only group, named as the section (General);
-// Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with several always fold.
+// The tab shows no sub-heading for the group, only the section's. Every edition but the Randomizer: the group is its
+// section's only one (every feature section; Essentials' Advanced has two). Randomizer: the section's only group, named
+// as the section (General); Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with
+// several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
-// "at the next mission start, ..." / "after restarting the game" / "at once".
+// "at the next mission start, ..." / "after restarting the game" / "at once". The small editions' names no safehouse.
+std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies);
+// SettingAppliesTextIn(BuiltEdition()).
 std::string_view SettingAppliesText(SettingApplies applies);
 // When a change to a row with this timing is used while the mod is live or
 // off: with the mod off, everything but Now waits for a game restart.
@@ -202,7 +222,7 @@ std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice)
 
 // The ini's boolean words (true, 1, yes, on, y / false, 0, no, off, n; any case).
 std::optional<bool> ParseSettingBool(std::string_view text);
-// A whole finite number (whitespace trimmed); empty otherwise.
+// The whole text as a finite number (whitespace trimmed, a leading '+' allowed); empty otherwise.
 std::optional<double> ParseSettingNumber(std::string_view text);
 // ParseSettingNumber rounded to the nearest whole number, as the settings
 // window rounds it ("+5", "25.0" and "24.6" are 5, 25 and 25); empty outside
@@ -258,8 +278,8 @@ struct SettingsExtension {
     std::string (*listToggle)(const SettingInfo&, std::string_view p_Text, int32_t p_Id, bool p_On);
     bool (*listLeavesEnough)(const SettingInfo&, const std::set<int32_t>&, const std::set<int32_t>* p_Prestige);
 };
-// Defined once per DLL (src/editions/*.cpp): the Randomizer's, or null in Essentials. The host tests define the
-// Randomizer's.
+// Defined once per DLL (src/editions/*.cpp): the Randomizer's, or null in the other editions. The host tests
+// define the Randomizer's.
 const SettingsExtension* BuiltSettingsExtension();
 
 // In the order the menu shows them: by name ignoring case (SortSettingListOptions). Only the menu's view:

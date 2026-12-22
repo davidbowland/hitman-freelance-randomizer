@@ -90,6 +90,10 @@ FootstepDecision DecideFootstep(int32_t seed, std::string_view scene, int32_t pa
 
     const FootstepConfig safe = SanitizeFootstepConfig(cfg);
     const double base = safe.range[index];
+
+    if (!safe.vary)
+        return {FootstepSkip::None, base, 1.0, base, false, 0, false};
+
     // The AI dial roll on the configured base (never 0, so never the zero-base skip), with footsteps' own roll.
     const DialDecision dial = DecideDial(seed, scene, param, static_cast<float>(base), safe.roll, off);
 

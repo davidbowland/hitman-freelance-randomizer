@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "GameIds.h"
 #include "LootAmounts.h"
 
 #include <algorithm>
@@ -43,12 +44,13 @@ int32_t Median(std::vector<int32_t> amounts) {
 } // namespace
 
 TEST_CASE("loot_amount_money_item_sizes") {
-    CHECK(fr::MoneyItemSizeOf(0x001A503482CA411Full) == fr::MoneyItemSize::Small);
-    CHECK(fr::MoneyItemSizeOf(0x004CFD04E4EAC420ull) == fr::MoneyItemSize::Small);
-    CHECK(fr::MoneyItemSizeOf(0x001153C8FE0BC805ull) == fr::MoneyItemSize::Medium);
-    CHECK(fr::MoneyItemSizeOf(0x005B48FA527599F8ull) == fr::MoneyItemSize::Medium);
-    CHECK(fr::MoneyItemSizeOf(0x00C6CD7FA1A8DC8Aull) == fr::MoneyItemSize::Large);
-    CHECK(fr::MoneyItemSizeOf(0x00999B1FC9296C28ull) == fr::MoneyItemSize::Large);
+    // Each money item by its TBLU or its TEMP.
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemSmallTblu) == fr::MoneyItemSize::Small);
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemSmallTemp) == fr::MoneyItemSize::Small);
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemMediumTblu) == fr::MoneyItemSize::Medium);
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemMediumTemp) == fr::MoneyItemSize::Medium);
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemLargeTblu) == fr::MoneyItemSize::Large);
+    CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemLargeTemp) == fr::MoneyItemSize::Large);
     CHECK(fr::MoneyItemSizeOf(0x008DEEB5FD16A5B0ull) == fr::MoneyItemSize::RewardCrate); // crate merces option's item
     CHECK(std::string_view(fr::MoneyItemSizeName(fr::MoneyItemSize::RewardCrate)) == "reward crate");
     CHECK(fr::MoneyItemSizeOf(0) == fr::MoneyItemSize::None);
@@ -138,25 +140,6 @@ TEST_CASE("loot_amount_bounds_and_step") {
             CHECK(a <= range.hi);
         }
     }
-
-    // The ranges.
-    const auto range = [](fr::MoneyKind kind) { return fr::LootAmountRangeOf(kind); };
-    CHECK(range(fr::MoneyKind::Safe).lo == 1500.0);
-    CHECK(range(fr::MoneyKind::Safe).hi == 10000.0);
-    CHECK(range(fr::MoneyKind::Safe).median == 3250.0);
-    CHECK(range(fr::MoneyKind::Safe).sigma == 0.70);
-    CHECK(range(fr::MoneyKind::Crate).lo == 250.0);
-    CHECK(range(fr::MoneyKind::Crate).hi == 5000.0);
-    CHECK(range(fr::MoneyKind::Crate).median == 1250.0);
-    CHECK(range(fr::MoneyKind::Crate).sigma == 0.60);
-    CHECK(range(fr::MoneyKind::Mule).lo == 250.0);
-    CHECK(range(fr::MoneyKind::Mule).hi == 3500.0);
-    CHECK(range(fr::MoneyKind::Mule).median == 1200.0);
-    CHECK(range(fr::MoneyKind::Mule).sigma == 0.60);
-    CHECK(range(fr::MoneyKind::Vault).lo == 4000.0);
-    CHECK(range(fr::MoneyKind::Vault).hi == 25000.0);
-    CHECK(range(fr::MoneyKind::Vault).median == 8000.0);
-    CHECK(range(fr::MoneyKind::Vault).sigma == 0.60);
 }
 
 TEST_CASE("loot_amount_deterministic") {

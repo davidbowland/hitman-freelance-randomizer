@@ -52,8 +52,8 @@ enum class BlendGrade : uint8_t {
     Clean,        // no requirement or the suit's, public, no NPC on it
     TrespassOk,   // the same, in a trespassing area
     NpcProbeOnly, // no requirement, but an NPC within 3 m (and >= 0.7 m): only the probe cycles through it
-    // clean or trespass-ok by the research, on a map not yet swept in game: only the probe cycles through it until a
-    // sweep moves it to Clean or TrespassOk (or the skip list). No row has it now (New York's were swept 2026-12-02).
+    // clean or trespass-ok by the research (or "npc" with no NPC within 3 m), not yet swept in game: only the probe
+    // cycles through it until a sweep moves it to Clean or TrespassOk (or the skip list).
     UntestedProbeOnly,
 };
 
@@ -123,8 +123,8 @@ bool BlendConditionTakesSetTrue(std::string_view className);
 // enters it: Chongqing's Rat_Entrance_Sign, Sgail's Default Effigy, Miami's
 // Start_Main Expo Entrance, Sapienza's MainSquare_HeroSpawn, Haven's 47 HUT and
 // Pool) and Freelancer's
-// override NoAnim blend starts (Bangkok, Berlin, Dartmoor, Mendoza; the
-// entrances in BlendStartPlan.h's IsFreelancerOwnBlendEntrance).
+// override NoAnim blend starts (Bangkok, Berlin, Dartmoor, Mendoza, New York;
+// the entrances in BlendStartPlan.h's IsFreelancerOwnBlendEntrance).
 std::span<const uint64_t> KnownBlendStartSpawns();
 
 // One hero spawn of the loaded scene, as the blend start reads it.

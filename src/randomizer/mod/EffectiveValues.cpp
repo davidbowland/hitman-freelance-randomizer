@@ -34,8 +34,8 @@ constexpr double kReportDelaySeconds = 2.0;      // s of play after GetFloat bef
 
 // The parameters read: attention gain (no longer a dial: Freelancer reads a
 // built-in 0.5, so it is a control the mod never writes), two footstep ranges
-// (the footsteps feature and the dials both write these), and a gunshot's
-// hearing range (the round 1.3 set, with the walk added).
+// (only the footsteps feature writes these), and a gunshot's hearing range
+// (the round 1.3 set, with the walk added).
 constexpr std::array<int32_t, 4> kParams {
     static_cast<int32_t>(EDifficultyParameter::EDP_AIAttentionGainMultiplier),
     static_cast<int32_t>(EDifficultyParameter::EDP_HearRangeFootstepRun),

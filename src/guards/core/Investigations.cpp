@@ -1,6 +1,6 @@
 #include "Investigations.h"
 
-#include "Merces.h" // JsonScalarsWithKeyContaining
+#include "JsonScan.h" // JsonScalarsWithKeyContaining
 #include "Rng.h"
 #include "TextNoCase.h"
 
@@ -314,6 +314,11 @@ void FootstepGate::Reset() {
     m_LastAny.reset();
     m_Spawned = 0;
     m_Hearings = 0;
+}
+
+InvestigationConfig WithFootstepsSwitch(InvestigationConfig p_Config, bool p_FootstepsOn) {
+    p_Config.footstepsInvestigate = p_Config.footstepsInvestigate && p_FootstepsOn;
+    return p_Config;
 }
 
 int ClampFootstepInvestigateChance(int p_Percent) {

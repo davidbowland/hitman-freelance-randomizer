@@ -21,8 +21,6 @@ int32_t P(std::string_view name) {
 
 TEST_CASE("footstep_gaits: the default config, the indexes and the dials agree") {
     const auto gaits = fr::FootstepGaits();
-    REQUIRE(gaits.size() == fr::kFootstepGaits);
-
     const fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
 
     for (size_t i = 0; i < gaits.size(); ++i) {
@@ -46,12 +44,12 @@ TEST_CASE("footstep_sanitize_ranges") {
     cfg.range[3] = std::numeric_limits<double>::infinity();
     cfg.range[4] = 7.5;
     const fr::FootstepConfig out = fr::SanitizeFootstepConfig(cfg);
-    CHECK(out.range[0] == 10.0);
-    CHECK(out.range[1] == 6.0);
-    CHECK(out.range[2] == 18.0);
-    CHECK(out.range[3] == 4.0);
+    const auto gaits = fr::FootstepGaits();
+    // Not finite or not positive: the gait's default range.
+    for (size_t i = 0; i < 4; ++i)
+        CHECK(out.range[i] == gaits[i].defaultRange);
     CHECK(out.range[4] == 7.5);
-    CHECK(out.range[5] == 8.0);
+    CHECK(out.range[5] == cfg.range[5]);
 }
 
 TEST_CASE("footstep_decisions") {
@@ -117,6 +115,59 @@ TEST_CASE("footstep_decisions") {
     }
 }
 
+TEST_CASE("footstep_vary") {
+    fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
+    cfg.enabled.fill(true);
+    cfg.range = {11.0, 5.5, 21.0, 3.25, 1.5, 9.0};
+    const std::set<int32_t> none;
+    const auto gaits = fr::FootstepGaits();
+
+    SUBCASE("off: every seed gets exactly the configured ranges") {
+        cfg.vary = false;
+
+        for (const int32_t seed : {1, 7, -5}) {
+            for (size_t i = 0; i < gaits.size(); ++i) {
+                CAPTURE(seed);
+                CAPTURE(gaits[i].key);
+                const fr::FootstepDecision d = fr::DecideFootstep(seed, kScene, gaits[i].param, cfg, none);
+                CHECK(d.skip == fr::FootstepSkip::None);
+                CHECK(d.value == cfg.range[i]);
+                CHECK(d.multiplier == 1.0);
+                CHECK_FALSE(d.rolled);
+            }
+        }
+
+        // A gait that is off stays off, and an invalid range still falls back.
+        cfg.enabled[2] = false;
+        cfg.range[0] = -1.0;
+        CHECK(fr::DecideFootstep(1, kScene, gaits[2].param, cfg, none).skip == fr::FootstepSkip::GaitOff);
+        CHECK(fr::DecideFootstep(1, kScene, gaits[0].param, cfg, none).value == gaits[0].defaultRange);
+    }
+
+    SUBCASE("on: the golden rolls") {
+        struct Golden {
+            int32_t seed;
+            double multiplier[fr::kFootstepGaits];
+        };
+        constexpr Golden kGolden[] = {
+            {1, {1.05517569028, 0.980785582086, 0.875084020887, 1.03824386169, 0.933788630009, 1.04961179341}},
+            {7, {0.861447177667, 0.839847200686, 0.896259028562, 1.07079297053, 1.05761218385, 1.17231793782}},
+            {-5, {1.09603824614, 1.03512205976, 0.917585981451, 0.854690846146, 0.909900600977, 1.00320922884}},
+        };
+
+        for (const Golden& golden : kGolden) {
+            for (size_t i = 0; i < gaits.size(); ++i) {
+                CAPTURE(golden.seed);
+                CAPTURE(gaits[i].key);
+                const fr::FootstepDecision d = fr::DecideFootstep(golden.seed, kScene, gaits[i].param, cfg, none);
+                CHECK(d.rolled);
+                CHECK(d.multiplier == doctest::Approx(golden.multiplier[i]).epsilon(1e-9));
+                CHECK(d.value == doctest::Approx(cfg.range[i] * golden.multiplier[i]).epsilon(1e-9));
+            }
+        }
+    }
+}
+
 TEST_CASE("footstep_skip_names") {
     CHECK(std::string_view(fr::FootstepSkipName(fr::FootstepSkip::None)) == "written");
     CHECK(std::string_view(fr::FootstepSkipName(fr::FootstepSkip::GaitOff)) == "gait off");
@@ -152,11 +203,12 @@ TEST_CASE("footstep_own_roll") {
 TEST_CASE("footstep_roll_sanitize") {
     fr::FootstepConfig cfg = fr::DefaultFootstepConfig();
     cfg.roll = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), 2.0, 1.0};
+    const fr::RollConfig def = fr::kDefaultFootstepRoll;
     const fr::RollConfig out = fr::SanitizeFootstepConfig(cfg).roll;
-    CHECK(out.sigma == 0.15);
-    CHECK(out.lean == 0.0);
-    CHECK(out.clampMin == 0.7);
-    CHECK(out.clampMax == 1.4);
+    CHECK(out.sigma == def.sigma);
+    CHECK(out.lean == def.lean);
+    CHECK(out.clampMin == def.clampMin);
+    CHECK(out.clampMax == def.clampMax);
 
     cfg.roll = {0.3, 0.5, 0.5, 2.0};
     const fr::RollConfig kept = fr::SanitizeFootstepConfig(cfg).roll;
@@ -167,9 +219,9 @@ TEST_CASE("footstep_roll_sanitize") {
 
     cfg.roll = {-1.0, 0.0, 0.0, 1.4};
     const fr::RollConfig reset = fr::SanitizeFootstepConfig(cfg).roll;
-    CHECK(reset.sigma == 0.15);
-    CHECK(reset.clampMin == 0.7);
-    CHECK(reset.clampMax == 1.4);
+    CHECK(reset.sigma == def.sigma);
+    CHECK(reset.clampMin == def.clampMin);
+    CHECK(reset.clampMax == def.clampMax);
 }
 
 TEST_CASE("footstep_always_emit") {

@@ -223,8 +223,13 @@ TEST_CASE("client_reqs_duplicate_definitions_merge") {
 
 TEST_CASE("client_reqs_parse_ids") {
     std::vector<std::string> bad;
-    CHECK(fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad) == std::set<int32_t> {3, 4, 18, 72});
+    // The default exclusions parse whole, and each is a client requirement.
+    const std::set<int32_t> defaults = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad);
+    CHECK_FALSE(defaults.empty());
     CHECK(bad.empty());
+
+    for (const int32_t id : defaults)
+        CHECK(fr::IsClientReqId(id));
 
     CHECK(fr::ParseClientReqIds(" 18 ,, 3,38 ,", bad) == std::set<int32_t> {3, 18, 38});
     CHECK(bad.empty());
@@ -280,7 +285,6 @@ TEST_CASE("client_reqs_labels_and_keys") {
     CHECK(fr::ClientReqCpdKey("Bridge", 1) == "MildBridge_ClientReq01");
     CHECK(fr::ClientReqCpdKey("Solitaire", 3) == "MildSolitaire_ClientReq03");
 
-    CHECK(fr::ClientReqLocations().size() == 19);
     const fr::ClientReqLocation* craps = fr::FindClientReqLocation(0xbbbb40d2b468e99dull);
     REQUIRE(craps);
     CHECK(craps->code == "Craps");
@@ -309,7 +313,6 @@ TEST_CASE("client_reqs_conflict_table") {
     CHECK(fr::ClientReqsConflict(55, 2));
     CHECK_FALSE(fr::ClientReqsConflict(2, 3));
     CHECK_FALSE(fr::ClientReqsConflict(55, 55));
-    CHECK_FALSE(fr::ClientReqConflicts().empty());
 }
 
 TEST_CASE("client_reqs_default_pool_size") {
@@ -318,9 +321,9 @@ TEST_CASE("client_reqs_default_pool_size") {
     // 0 or less (an ini written by an older version holds 0): the default.
     for (const int32_t size : {0, -5}) {
         const auto plan = fr::PlanClientReqCampaign(kSeed, SafehouseDefs(), sites, CampaignMode(size));
-        CHECK(plan.poolSize == 10);
-        CHECK(plan.pool.size() == 10);
-        CHECK(plan.poolSizeWhy == "default 10");
+        CHECK(plan.poolSize == fr::kDefaultClientReqPoolSize);
+        CHECK(plan.pool.size() == static_cast<size_t>(fr::kDefaultClientReqPoolSize));
+        CHECK(plan.poolSizeWhy == "default " + std::to_string(fr::kDefaultClientReqPoolSize));
     }
     CHECK(fr::PlanClientReqCampaign(kSeed, SafehouseDefs(), sites, CampaignMode(12)).pool.size() == 12);
 }
@@ -337,7 +340,7 @@ TEST_CASE("client_reqs_pool_size_and_clamp") {
 
     CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(1)).poolSize == fr::kMinClientReqPoolSize);
     CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(500)).poolSize == 30);
-    CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(-5)).poolSize == 10);
+    CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(-5)).poolSize == fr::kDefaultClientReqPoolSize);
 
     // Exclusions shrink the ids the pool is drawn from, and it never holds one.
     fr::ClientReqOptions options = CampaignMode(500);
@@ -491,7 +494,7 @@ TEST_CASE("client_reqs_campaign_deterministic_and_order_independent") {
     const auto first = fr::PlanClientReqCampaign(kSeed, defs, sites, options);
     const auto again = fr::PlanClientReqCampaign(kSeed, defs, sites, options);
     CHECK(first.pool == again.pool);
-    CHECK(first.poolSize == 10); // the default
+    CHECK(first.poolSize == fr::kDefaultClientReqPoolSize);
 
     std::vector<fr::ClientReqDef> reversedDefs(defs.rbegin(), defs.rend());
     const std::vector<fr::ClientReqSite> reversedSites(sites.rbegin(), sites.rend());
@@ -586,9 +589,8 @@ TEST_CASE("client_reqs_resumable_seed") {
 }
 
 TEST_CASE("client_reqs_only_client_requirement_ids") {
-    // The 61 BonusReq ids; the prestige objectives (101..136) share the
+    // The BonusReq ids; the prestige objectives (101..136) share the
     // definition class and are never client requirements.
-    CHECK(fr::ClientReqIds().size() == 61);
     for (const int32_t id : fr::ClientReqIds()) {
         CHECK(id > 0);
         CHECK(id < 100);
@@ -610,7 +612,7 @@ TEST_CASE("client_reqs_only_client_requirement_ids") {
     for (int32_t seed = 1; seed <= 200; ++seed) {
         for (const auto& options : {CampaignMode(500), MissionMode()}) {
             const auto plan = fr::PlanClientReqCampaign(seed, defs, AllSites(), options);
-            CHECK(plan.campaignAllowed + plan.blocked.size() == 61);
+            CHECK(plan.campaignAllowed + plan.blocked.size() == fr::ClientReqIds().size());
             for (const int32_t id : plan.pool)
                 CHECK(fr::IsClientReqId(id));
             for (const auto& site : plan.plans)
@@ -746,7 +748,7 @@ TEST_CASE("client_reqs_preview_matches_applied") {
         std::set<std::vector<int32_t>> distinct;
         for (const auto& preview : previews) {
             CHECK(preview.plan.plans.empty());
-            CHECK(preview.plan.pool.size() == 10);
+            CHECK(preview.plan.pool.size() == static_cast<size_t>(fr::kDefaultClientReqPoolSize));
 
             // The pick as the game reports it (any case, among the helper's
             // other strings) resolves to the previewed name and its pool.

@@ -6,7 +6,12 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Every mission plays a little differently. Weapon rarity, guard AI, and payouts all vary, and maps can turn up in layouts Freelancer never uses, like Sapienza: Landslide. Settings has dozens more options, including shuffled locked doors, swapped enforcers, and notifications helping you find and identify guns you don't own. One-click updater included, so you're always current.
 
-**Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes. It ships in the same release.
+**Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes.
+
+**Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too.
+
+- [Backup Investigations](BACKUP.md): when a guard radios in a noise and never reports back, another guard may come to check.
+- [Loud Footsteps](FOOTSTEPS.md): guards hear 47's footsteps and come to check.
 
 ## Features
 
@@ -49,7 +54,8 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 - Random AI difficulty, leaning harder
   - Random guard senses
-  - Guards hear and investigate footsteps
+- Guards hear and investigate footsteps
+  - Only where you aren't allowed to be: when you're trespassing or in a hostile area
 - Take down an investigating guard, and backup may come
 
 ### Objectives & payouts
@@ -103,7 +109,7 @@ Freelancer Essentials has these too.
 ## Installation
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
-2. Download `FreelancerRandomizer-<version>.zip` from the [latest release](../../releases/latest).
+2. Download the newest `FreelancerRandomizer-<version>.zip` from the [releases page](../../releases).
 3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode). Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerRandomizer** in the mod list, then restart the game.
 5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
@@ -120,7 +126,7 @@ Three settings in the Settings tab (**General**) control this:
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
-To update by hand, download the latest release and repeat installation steps 2 and 3.
+To update by hand, repeat installation steps 2 and 3.
 
 ### Uninstalling
 
@@ -131,15 +137,17 @@ To update by hand, download the latest release and repeat installation steps 2 a
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
-### Installing both
+### With the other mods
 
-You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
+**Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
-While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something.
+While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Its window tells you when it copied something.
 
 You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
+
+**Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. Turn one of them off, and at the next game start Freelancer Randomizer copies the settings you changed in it.
 
 ## Troubleshooting
 
@@ -157,15 +165,19 @@ This part is for developers. Everything builds in Docker, so you don't need Wind
 
 ```sh
 scripts/test.sh       # build and run the unit tests
-scripts/build.sh      # build both editions' DLLs and PDBs in build/
+scripts/build.sh      # build every mod's DLL and PDB in build/
 scripts/format.sh     # format src/ and tests/ (--check: fail on a diff instead)
-scripts/package.sh    # make both player zips, manifest.json, and essentials-manifest.json in build/
+scripts/package.sh    # make every mod's player zip and update manifest in build/
 ```
 
-The repository builds two mods, or editions, from the same sources:
+The repository builds four mods, or editions, from the same sources:
 
 - **Freelancer Randomizer**: `build/FreelancerRandomizer.dll`, with every feature.
-- **Freelancer Essentials**: `build/FreelancerEssentials.dll`, with only the quality-of-life features. `src/core/Edition.cpp` lists which feature groups each edition has.
+- **Freelancer Essentials**: `build/FreelancerEssentials.dll`, with only the quality-of-life features.
+- **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
+- **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
+
+`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL.
 
 Good to know about the scripts:
 
@@ -180,7 +192,7 @@ Good to know about the scripts:
 - `scripts/test.sh -tc="stock steer*"`: extra arguments go to doctest.
 - `FR_SANITIZE=address,undefined scripts/test.sh`: run the tests under ASan and UBSan.
 - `FR_SANITIZE=thread scripts/test.sh`: run the tests under TSan.
-- `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. Without it, both build.
+- `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. The names are `randomizer`, `essentials`, `backup`, and `footsteps`; separate several with commas. `both` means `randomizer` and `essentials`. Without it, all four build.
 - `FR_DWARF=OFF scripts/build.sh`: leave out DWARF debug info. It's on by default, for GDB under Proton. Release builds leave it out.
 - `DOCKER_CPUS=<n>`: CPUs for the container. The default is two-thirds of Docker's.
 - `FR_IMAGE_PREBUILT=1`: skip building the `fl-randomizer-build` image and use the one already loaded (the scripts stop if there is none). CI sets it after building the image with Buildx.
@@ -232,7 +244,7 @@ Environment variables override `local.env`.
 - `scripts/fetch-log.sh`: copy both logs into `logs/`, with a timestamp in their names.
 - `scripts/ini-set.sh <ini name> <section> key=value ...`: change settings in an ini file in the mods folder. For example, `scripts/ini-set.sh freelancerrandomizer.ini settings footsteps=false`.
 
-Add `--essentials` to `deploy.sh` or `fetch-log.sh` to work on `FreelancerEssentials.dll` and its logs instead.
+Add `--essentials`, `--backup`, or `--footsteps` to `deploy.sh` or `fetch-log.sh` to work on that mod's DLL and logs instead.
 
 `deploy.sh` and `ini-set.sh` refuse to run while the game is running.
 
@@ -251,17 +263,17 @@ GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build
 - **Unit tests**, one job each for the plain run and the two sanitizer runs (address and undefined behavior; thread).
 - **Build and package**, which:
   1. runs the Python tool tests;
-  2. builds and packages both editions;
+  2. builds and packages all four mods;
   3. checks the formatting;
-  4. uploads each edition's DLL, PDB, zip, and manifest (`manifest.json` or `essentials-manifest.json`) as build artifacts.
+  4. uploads each mod's DLL, PDB, zip, and manifest as build artifacts.
 
 Each job builds the Docker image with Buildx from layers kept in the GitHub Actions cache, so the Windows SDK is downloaded only when the cache is cold or `docker/` changes. Only the build job writes the cache. The jobs set `FR_IMAGE_PREBUILT=1`, so the scripts use that image instead of building their own.
 
 A newer push cancels an older run, except on `main`, where runs wait their turn.
 
-Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each edition's updater reads its own manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It installs that release's DLL only if it matches.
+Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, and `footsteps-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
 
-A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), with all eight files (both editions'), and points the `beta-channel` release at the newest release's `manifest.json` and `essentials-manifest.json`. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's four manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 

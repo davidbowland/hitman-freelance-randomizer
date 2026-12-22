@@ -47,7 +47,8 @@ bool IsStrandedNpc(const StrandedNpc& npc, const Guid& repo, uint64_t brickRid);
 
 // The loaded bricks to walk for removals (indices into loadedBrickRids): the
 // ones a removal names, in load order, then, when a removal names no brick,
-// every other one. Empty when no removal's brick is loaded.
+// every other one. Empty when every removal names a brick and none of those
+// is loaded.
 std::vector<size_t> CleanupBrickOrder(std::span<const uint64_t> loadedBrickRids,
                                       std::span<const VariantRemoval> removals);
 
