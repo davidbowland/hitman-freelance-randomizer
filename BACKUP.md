@@ -6,7 +6,7 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 When a guard radios in a noise and never reports back, another guard may come to check on him. One-click updater included, so you're always current.
 
-Backup Investigations does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does, but Freelancer Randomizer does it only in Freelancer. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
+Backup Investigations does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
 
 ## Features
 

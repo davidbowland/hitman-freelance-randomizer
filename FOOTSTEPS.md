@@ -6,7 +6,7 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Guards hear 47's footsteps and come to check. Guards only react to footsteps where you aren't allowed to be: when you're trespassing or in a hostile area. One-click updater included, so you're always current.
 
-Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does, but Freelancer Randomizer does it only in Freelancer. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
+Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
 
 ## Features
 
