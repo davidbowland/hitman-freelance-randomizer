@@ -42,7 +42,7 @@
             { "file": "dartmoor-garden-show-1.jpg", "crop": [385, 40, 785, 773], "caption": "Map variants" },
             { "file": "isle-of-sgail-locked-door.jpg", "crop": [452, 200, 779, 800], "caption": "Locked doors", "brightness": 1.15 },
             { "file": "santa-fortuna-blend-in-start.jpg", "crop": [515, 300, 788, 800], "caption": "Blend-in starts" },
-            { "file": "holstered-long-melee.jpg", "crop": [402, 275, 689, 800], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "mendoza-bouquet.jpg", "crop": [377, 232, 759, 932], "caption": "Random briefcases", "brightness": 1 },
             { "file": "isle-of-sgail-guard-weapon.jpg", "crop": [625, 310, 913, 770], "caption": "Guard weapons", "brightness": 1.15 }
           ]
         }

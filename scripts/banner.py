@@ -25,6 +25,8 @@ and the subjects and captions sit above that line.
 
 shots is a list in reading order. Each shot has file, a name in banner/shots/, and crop,
 [left, top, right, bottom] in screenshot pixels, which should be close to the tile's shape.
+A crop may run past the bottom of the screenshot, which then fades to black; use this to
+lift a low subject clear of the text Nexus Mods puts over the bottom of a wide banner.
 Optional: caption; caption_at ("top left", "top right", "bottom left" or "bottom right";
 by default left, at the top in the upper half of the grid and in a single row, else at the
 bottom); and brightness (default 0.82, which makes the title stand out; 1 is unchanged).
@@ -40,6 +42,8 @@ except ImportError:
     sys.exit("Pillow is required: python3 -m pip install Pillow")
 
 DARK = (14, 14, 16)
+BACKGROUND = (12, 12, 14)
+FADE = 110  # screenshot pixels over which a crop past the bottom fades out
 RED = (250, 0, 12)  # the title bar of the mod windows in the screenshots
 FONTS = [
     ("/System/Library/Fonts/Avenir Next Condensed.ttc", 8, 2),  # Heavy, Demi Bold
@@ -62,6 +66,19 @@ def cover(image, size):
                          Image.LANCZOS)
     left, top = (image.width - tw) // 2, (image.height - th) // 2
     return image.crop((left, top, left + tw, top + th))
+
+
+def crop_shot(image, crop):
+    """Crops image. A crop that runs past the bottom fades into the background color."""
+    tile = image.crop(crop)
+    end = image.height - crop[1]  # where the screenshot stops, in the tile
+    if end >= tile.height:
+        return tile
+    mask = Image.new("L", tile.size, 0)
+    draw = ImageDraw.Draw(mask)
+    for y in range(end):
+        draw.line((0, y, tile.width, y), fill=min(255, 255 * (end - y) // FADE))
+    return Image.composite(tile, Image.new("RGB", tile.size, BACKGROUND), mask)
 
 
 def fit_text(draw, text, max_width, size, weight):
@@ -99,7 +116,7 @@ def compose(mod, layout, shots_dir):
     if len(layout["shots"]) != cols * rows:
         sys.exit(f"{output_name(mod, layout)} needs exactly {cols * rows} shots")
 
-    canvas = Image.new("RGB", (width, height), (12, 12, 14))
+    canvas = Image.new("RGB", (width, height), BACKGROUND)
     tile_w = (width - 2 * inset - (cols - 1) * gap) // cols
     grid_h = height - band - gap if band else height
     tile_h = (grid_h - (rows - 1) * gap) // rows
@@ -114,7 +131,7 @@ def compose(mod, layout, shots_dir):
         w = right - x
         h = grid_h - y if row == rows - 1 else tile_h
         image = Image.open(os.path.join(shots_dir, shot["file"])).convert("RGB")
-        tile = cover(image.crop(tuple(shot["crop"])), (w, h))
+        tile = cover(crop_shot(image, tuple(shot["crop"])), (w, h))
         brightness = shot.get("brightness", 0.82)
         tile = Image.eval(tile, lambda v: min(255, int(v * brightness)))
         canvas.paste(tile, (x, y))
