@@ -1,53 +1,172 @@
 {
-  "title": "Freelancer Randomizer",
-  "tagline": "No two Freelancer missions alike",
-  "banners": [
+  "mods": [
     {
-      "name": "banner",
-      "size": [1920, 1080],
-      "grid": [4, 4],
-      "box": [700, 250],
-      "title_size": 128,
-      "tagline_size": 44,
-      "shots": [
-        { "file": "dartmoor-garden-show-1.jpg", "crop": [300, 150, 1260, 687] },
-        { "file": "settings-rarities-and-variants.jpg", "crop": [0, 25, 1240, 718] },
-        { "file": "haven-island-herbalist-1.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "ambrose-island-mutiny-1.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "sapienza-landslide-1.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "paris-banker.jpg", "crop": [360, 150, 1280, 664] },
-        { "file": "updater-installed-message.jpg", "crop": [200, 100, 1190, 653] },
-        { "file": "paris-holiday-hoarders.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 759] },
-        { "file": "dartmoor-garden-show-2.jpg", "crop": [200, 190, 1160, 727] },
-        { "file": "isle-of-sgail-wizard-1.jpg", "crop": [320, 150, 1280, 687] },
-        { "file": "haven-island-herbalist-2.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "ambrose-island-mutiny-2.jpg", "crop": [300, 190, 1260, 727] },
-        { "file": "settings-ai-values.jpg", "crop": [0, 25, 1205, 698] },
-        { "file": "supply-crate-new-items-2.jpg", "crop": [30, 190, 1110, 793] },
-        { "file": "sapienza-landslide-2.jpg", "crop": [300, 190, 1260, 727] }
+      "title": "Freelancer Randomizer",
+      "tagline": "No two Freelancer missions alike",
+      "banners": [
+        {
+          "name": "banner",
+          "size": [1920, 1080],
+          "grid": [4, 4],
+          "box": [700, 250],
+          "title_size": 128,
+          "tagline_size": 44,
+          "shots": [
+            { "file": "dartmoor-garden-show-1.jpg", "crop": [300, 150, 1260, 687], "caption": "Map variants", "caption_at": "bottom left" },
+            { "file": "isle-of-sgail-locked-door.jpg", "crop": [330, 250, 930, 585], "caption": "Locked doors", "brightness": 1.15 },
+            { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 638], "caption": "Suspect looks" },
+            { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 759], "caption": "Map variants" },
+            { "file": "isle-of-sgail-guard-weapon.jpg", "crop": [420, 320, 960, 622], "caption": "Guard weapons", "brightness": 1.15 },
+            { "file": "ambrose-island-mutiny-1.jpg", "crop": [300, 190, 1260, 727], "caption": "Map variants" },
+            { "file": "supply-crate-new-items-1.jpg", "crop": [30, 190, 1110, 793], "caption": "Crate items" },
+            { "file": "mendoza-bouquet.jpg", "crop": [250, 215, 1090, 684], "caption": "Random briefcases" },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 480], "caption": "Item labels", "brightness": 1 },
+            { "file": "settings-rarities-and-variants.jpg", "crop": [0, 25, 1240, 718], "caption": "Weapon rarities" },
+            { "file": "sapienza-landslide-1.jpg", "crop": [345, 95, 1275, 615], "caption": "Map variants" },
+            { "file": "isle-of-sgail-enforcer.jpg", "crop": [560, 225, 960, 448], "caption": "New enforcers", "brightness": 1 },
+            { "file": "paris-holiday-hoarders.jpg", "crop": [300, 190, 1260, 727], "caption": "Map variants" },
+            { "file": "santa-fortuna-blend-in-start.jpg", "crop": [300, 290, 1060, 715], "caption": "Blend-in starts" },
+            { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 645], "caption": "Holstered melee" },
+            { "file": "supply-crate-new-items-2.jpg", "crop": [30, 190, 1110, 793], "caption": "Crate items" }
+          ]
+        },
+        {
+          "name": "banner-1300x372",
+          "size": [1300, 372],
+          "gap": 4,
+          "bar": 6,
+          "grid": [4, 2],
+          "pad": 28,
+          "line_gap": 12,
+          "box": [540, 150],
+          "title_size": 64,
+          "tagline_size": 26,
+          "caption_size": 18,
+          "shots": [
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 487], "caption": "Item labels", "caption_at": "bottom left", "brightness": 1 },
+            { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 771], "caption": "Map variants" },
+            { "file": "supply-crate-new-items-1.jpg", "crop": [200, 320, 1020, 789], "caption": "Crate items" },
+            { "file": "dartmoor-garden-show-2.jpg", "crop": [280, 190, 1160, 693], "caption": "Map variants" },
+            { "file": "mendoza-bouquet.jpg", "crop": [250, 215, 1070, 684], "caption": "Random briefcases", "caption_at": "bottom right" },
+            { "file": "paris-holiday-hoarders.jpg", "crop": [300, 90, 1160, 581], "caption": "Map variants" },
+            { "file": "isle-of-sgail-locked-door.jpg", "crop": [330, 250, 930, 593], "caption": "Locked doors", "brightness": 1.15 },
+            { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 647], "caption": "Suspect looks", "caption_at": "bottom right" }
+          ]
+        }
       ]
     },
     {
-      "name": "banner-1300x372",
-      "size": [1300, 372],
-      "grid": [4, 2],
-      "gap": 4,
-      "bar": 6,
-      "pad": 28,
-      "line_gap": 12,
-      "box": [540, 150],
-      "title_size": 64,
-      "tagline_size": 26,
-      "shots": [
-        { "file": "dartmoor-garden-show-2.jpg", "crop": [280, 190, 1160, 693] },
-        { "file": "haven-island-herbalist-1.jpg", "crop": [300, 170, 1130, 644] },
-        { "file": "sapienza-landslide-1.jpg", "crop": [300, 110, 1190, 619] },
-        { "file": "paris-holiday-hoarders.jpg", "crop": [300, 90, 1160, 581] },
-        { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 771] },
-        { "file": "ambrose-island-mutiny-2.jpg", "crop": [290, 120, 1150, 611] },
-        { "file": "sapienza-landslide-2.jpg", "crop": [250, 150, 1150, 664] },
-        { "file": "isle-of-sgail-wizard-1.jpg", "crop": [330, 110, 1280, 653] }
+      "title": "Freelancer Essentials",
+      "tagline": "Fixes and conveniences for Freelancer",
+      "banners": [
+        {
+          "name": "banner",
+          "size": [1920, 1080],
+          "grid": [2, 2],
+          "box": [700, 250],
+          "title_size": 128,
+          "tagline_size": 44,
+          "caption_size": 40,
+          "shots": [
+            { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 639], "caption": "Suspect looks" },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 481], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
+            { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 647], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "item-labels-multiple-items.jpg", "crop": [440, 200, 1080, 559], "caption": "Item labels" }
+          ]
+        },
+        {
+          "name": "banner-1300x372",
+          "size": [1300, 372],
+          "gap": 4,
+          "bar": 6,
+          "grid": [4, 1],
+          "band": 108,
+          "pad": 28,
+          "line_gap": 12,
+          "title_size": 52,
+          "tagline_size": 24,
+          "caption_size": 20,
+          "shots": [
+            { "file": "suspect-look-helper.jpg", "crop": [500, 230, 1115, 727], "caption": "Suspect looks", "caption_at": "bottom right" },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 560, 499], "caption": "Item labels", "caption_at": "bottom left", "brightness": 1 },
+            { "file": "holstered-long-melee.jpg", "crop": [380, 310, 780, 633], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "item-labels-multiple-items.jpg", "crop": [450, 200, 850, 523], "caption": "Item labels" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Backup Investigations",
+      "tagline": "Silence a guard and another may come looking",
+      "banners": [
+        {
+          "name": "banner",
+          "size": [1920, 1080],
+          "grid": [3, 1],
+          "band": 230,
+          "title_size": 110,
+          "tagline_size": 44,
+          "caption_size": 40,
+          "shots": [
+            { "file": "backup-radio-call-instinct.jpg", "crop": [440, 230, 854, 790], "caption": "He calls it in", "brightness": 1.8 },
+            { "file": "backup-takedown-6.jpg", "crop": [380, 160, 839, 780], "caption": "You take him out", "caption_at": "bottom left", "brightness": 1 },
+            { "file": "backup-arrives-4.jpg", "crop": [520, 170, 871, 645], "caption": "Backup arrives", "brightness": 1.1 }
+          ]
+        },
+        {
+          "name": "banner-1300x372",
+          "size": [1300, 372],
+          "gap": 4,
+          "bar": 6,
+          "grid": [3, 1],
+          "band": 108,
+          "pad": 28,
+          "line_gap": 12,
+          "title_size": 52,
+          "tagline_size": 24,
+          "caption_size": 22,
+          "shots": [
+            { "file": "backup-radio-call-instinct.jpg", "crop": [330, 240, 994, 650], "caption": "He calls it in", "brightness": 1.8 },
+            { "file": "backup-takedown-6.jpg", "crop": [360, 180, 960, 550], "caption": "You take him out", "caption_at": "bottom left", "brightness": 1 },
+            { "file": "backup-arrives-4.jpg", "crop": [400, 240, 1032, 630], "caption": "Backup arrives", "brightness": 1.1 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Loud Footsteps",
+      "tagline": "Guards hear you coming",
+      "banners": [
+        {
+          "name": "banner",
+          "size": [1920, 1080],
+          "grid": [2, 1],
+          "band": 230,
+          "title_size": 110,
+          "tagline_size": 44,
+          "caption_size": 40,
+          "shots": [
+            { "file": "footsteps-heard-1.jpg", "crop": [400, 70, 1060, 657], "caption": "They hear you", "brightness": 1.6 },
+            { "file": "footsteps-investigate-2.jpg", "crop": [340, 190, 1000, 777], "caption": "They come looking", "brightness": 1.5 }
+          ]
+        },
+        {
+          "name": "banner-1300x372",
+          "size": [1300, 372],
+          "gap": 4,
+          "bar": 6,
+          "grid": [2, 1],
+          "band": 108,
+          "pad": 28,
+          "line_gap": 12,
+          "title_size": 52,
+          "tagline_size": 24,
+          "caption_size": 22,
+          "shots": [
+            { "file": "footsteps-heard-1.jpg", "crop": [340, 140, 1100, 444], "caption": "They hear you", "brightness": 1.6 },
+            { "file": "footsteps-investigate-2.jpg", "crop": [175, 235, 1120, 613], "caption": "They come looking", "brightness": 1.5 }
+          ]
+        }
       ]
     }
   ]

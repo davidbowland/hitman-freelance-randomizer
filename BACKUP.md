@@ -1,5 +1,7 @@
 # Backup Investigations
 
+![Backup Investigations](banner/BackupInvestigations-banner.jpg)
+
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's campaign, escalations, and Freelancer mode.
 
 When a guard radios in a noise and never reports back, another guard may come to check on him. One-click updater included, so you're always current.

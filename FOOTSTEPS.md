@@ -1,5 +1,7 @@
 # Loud Footsteps
 
+![Loud Footsteps](banner/LoudFootsteps-banner.jpg)
+
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's campaign, escalations, and Freelancer mode.
 
 Guards hear 47's footsteps and come to check. Guards only react to footsteps where you aren't allowed to be: when you're trespassing or in a hostile area. One-click updater included, so you're always current.
