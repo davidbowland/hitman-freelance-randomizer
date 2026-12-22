@@ -2,8 +2,8 @@
 
 // The pure part of the Randomizer's settings copies from the other mods, and the notice about them. The Randomizer keeps
 // what it needs to know in its own [migration] section.
-// At each game start, from Freelancer Essentials and from Backup Investigations and Loud Footsteps (the small
-// editions), the values that changed since the last copy, against a snapshot per mod.
+// At each game start, the values that changed since the last copy, against a snapshot per mod: from Freelancer
+// Essentials, and from Backup Investigations or Loud Footsteps (the small editions) while that one is off.
 // The Randomizer (RandomizerParts) reads the files and writes the copied values, the notice and the snapshots. No mod
 // writes, renames or deletes another's files.
 
@@ -81,22 +81,24 @@ std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey);
 
 struct SmallCopyPlan {
     bool modOn = true;                                              // its own [settings] enabled
+    bool copies = false;                                            // the mod is off: its settings move over
     std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod had it
     std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
     std::vector<std::string> invalid;                               // values the row can't parse (key names only)
     bool dropFlag = false;                                          // remove CopiedFlagKey's line (see below)
 };
-// The copy from a small edition, p_Small, given its settings file's text (empty when it has none) and its snapshot.
-// As PlanSettingsCopy, for SmallCopyableSettings' rows alone (no `unknown`): modOn as essentialsOn; while it is off,
-// no write, no snapshotWrite and the flag stays. p_CopiedBefore (CopiedFlagKey is true: an earlier release copied
-// once, with no snapshot): a row with no loadable snapshot line is seeded, a snapshotWrite of the small mod's value
-// and no write, so what that copy took (or the player changed in the Randomizer since) isn't copied again. dropFlag:
-// the mod is on, p_CopiedBefore, and every row its [settings] has holds a loadable line or gets one from this plan
-// (a value that doesn't load keeps the flag).
+// The copy from a small edition, p_Small, given its settings file's text and its snapshot. Settings live in one place
+// at a time: while the mod runs (p_Loaded and its own enabled on, modOn as PlanSettingsCopy's essentialsOn) it keeps
+// them and nothing is copied (copies false). Once it is off (not loaded, or enabled off), copies is true and the plan
+// is PlanSettingsCopy's, for SmallCopyableSettings' rows alone (no `unknown`).
+// p_CopiedBefore (CopiedFlagKey is true: an earlier release copied once, with no snapshot), on or off: a row with no
+// loadable snapshot line is seeded, a snapshotWrite of the small mod's value and no write, so what that copy took (or
+// the player changed in the Randomizer since) isn't copied again. dropFlag: p_CopiedBefore, and every row its
+// [settings] has holds a loadable line or gets one from this plan (a value that doesn't load keeps the flag).
 SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
-                            bool p_CopiedBefore);
+                            bool p_CopiedBefore, bool p_Loaded);
 // Every [migration] line the small mod's copies keep: its snapshot lines and CopiedFlagKey. The Randomizer removes
-// them all once the small mod is uninstalled (its DLL gone from the mods folder), so a reinstall starts afresh.
+// them all once the small mod's settings file is gone, so a reinstall starts afresh.
 std::vector<std::string> SmallCopyLines(Edition p_Small);
 
 // Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
@@ -146,7 +148,7 @@ struct StartResults {
     std::vector<Edition> smallCopied;      // at least one value was copied
     std::vector<Edition> smallOff;         // those copied whose Randomizer switch is off
     std::vector<Edition> smallUnread;      // its settings file couldn't be read
-    bool smallDone = false;                // every loaded small mod was checked
+    bool smallDone = false;                // every small mod was checked
 };
 // The one notice a start posts (not seen), the first of: Essentials could not be read, Essentials copied, the small mods
 // that could not be read, the small mods copied. None: nothing copied and nothing failed.

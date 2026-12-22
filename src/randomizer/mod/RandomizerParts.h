@@ -217,14 +217,14 @@ private:
     struct StartWork {
         struct Peer {
             fr::Edition edition;
-            std::filesystem::path dll; // empty: the module's file couldn't be found
+            bool loaded = false;
+            std::filesystem::path ini; // its settings file; empty: its DLL's file couldn't be found
         };
 
         bool essentialsLoaded = false;
-        std::filesystem::path essentialsDll;  // empty while loaded: its settings aren't copied this start
-        std::vector<Peer> smallMods;          // the small mods loaded
-        std::vector<fr::Edition> smallAbsent; // the small mods not loaded: checked for an uninstall
-        bool starting = false;                // m_GameStart.Starting(): only then are the small mods' settings copied
+        std::filesystem::path essentialsDll; // empty while loaded: its settings aren't copied this start
+        std::vector<Peer> smallMods;         // both small mods, loaded or not
+        bool starting = false;               // m_GameStart.Starting(): only then are the small mods checked
     };
     // The job's results so far, and the notice they last posted.
     struct StartRun {
@@ -235,8 +235,8 @@ private:
     // is found): looks for the other mods and starts the job, once a session. A disabled Randomizer, which sees no
     // LoadScene, comes here at OnEngineInitialized and only notes that Essentials can run.
     void CheckOtherMods();
-    // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), each absent small mod's
-    // uninstall check, then each loaded small mod's copy. Each is contained, so one that fails doesn't stop the next.
+    // On m_MigrationThread, in order: Essentials' copy (or, not loaded, its uninstall check), then each small mod's.
+    // Each is contained, so one that fails doesn't stop the next.
     void RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop);
     // At start-up, before the config is read, once per install ([migration] footsteps_own_switch): footsteps are turned
     // off for a player whose Random AI difficulty (dials) is off (fr::ShouldTurnFootstepsOff).
@@ -252,13 +252,10 @@ private:
     // On m_MigrationThread: every Essentials snapshot line is removed from [migration], and the notice when it is
     // Essentials'.
     void ForgetEssentials(StartRun& p_Run);
-    // On m_MigrationThread: a small mod that isn't loaded and whose DLL is gone from the mods folder (uninstalled) has
-    // its [migration] lines removed (fr::SmallCopyLines), so a reinstall at its defaults copies nothing over the
-    // Randomizer's settings. Turned off in the SDK's mod list (the DLL still there): they stay.
-    void ForgetUninstalledSmallMod(fr::Edition p_Small, const std::stop_token& p_Stop);
-    // On m_MigrationThread: copies the small mod's feature settings that changed since the last copy (the copied keys,
-    // then the notice, then the snapshot, then an earlier release's flag removed). Nothing while the mod is off or its
-    // file can't be read: the next start tries again.
+    // On m_MigrationThread: settings live in one place at a time. While the small mod is off (not loaded, or its Mod
+    // enabled off), copies its feature settings that changed since the last copy (the copied keys, then the notice,
+    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Its settings
+    // file gone: its [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
     void CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop);
     // On m_MigrationThread: writes a copy's values, as the Settings tab's changes would be. False: stopped (the mod is
     // unloading) before the last one.

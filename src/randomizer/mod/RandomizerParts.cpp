@@ -445,8 +445,8 @@ std::filesystem::path SettingsFileBeside(const std::filesystem::path& p_Dll, fr:
     return p_Dll.parent_path() / std::filesystem::path(fr::SettingsFilePath(p_Edition)).filename();
 }
 
-// A settings file for a copy that never runs again: its mod may be writing it (the SDK rewrites the file in place), and
-// a read then sees only part of it. So it is read until two reads in a row agree; not ok when they never do.
+// A small mod's settings file: its mod may be writing it (the SDK rewrites the file in place), and a read then sees
+// only part of it. So it is read until two reads in a row agree; not ok when they never do.
 fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
     constexpr int kReads = 6;
     constexpr std::chrono::milliseconds kPause {100};
@@ -1595,16 +1595,19 @@ void RandomizerParts::CheckOtherMods() {
     }
 
     for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
-        PeerModule s_Small = FindPeer(s_Edition);
+        const PeerModule s_Small = FindPeer(s_Edition);
+        StartWork::Peer s_Peer {s_Edition, s_Small.loaded, {}};
 
-        if (!s_Small.loaded) {
-            s_Work.smallAbsent.push_back(s_Edition);
-            continue;
-        }
+        // Loaded: the settings file beside its DLL. Not loaded: the one in the mods folder, if any.
+        if (s_Small.loaded && !s_Small.path.empty())
+            s_Peer.ini = SettingsFileBeside(s_Small.path, s_Edition);
+        else if (!s_Small.loaded)
+            s_Peer.ini = ModDirectory() / std::filesystem::path(fr::SettingsFilePath(s_Edition)).filename();
 
-        Log("migration: {} is loaded ({}){}", fr::EditionOf(s_Edition).displayName, fr::LogPathText(s_Small.path),
-            s_Work.starting ? "" : "; the mod was loaded after the game started, so its settings are not copied now");
-        s_Work.smallMods.push_back({s_Edition, std::move(s_Small.path)});
+        Log("migration: {} is {}{}", fr::EditionOf(s_Edition).displayName,
+            s_Small.loaded ? fmt::format("loaded ({})", fr::LogPathText(s_Small.path)) : std::string("not loaded"),
+            s_Work.starting ? "" : "; the mod was loaded after the game started, so its settings are not checked now");
+        s_Work.smallMods.push_back(std::move(s_Peer));
     }
 
     StartMigrationWork(std::move(s_Work));
@@ -1619,13 +1622,6 @@ void RandomizerParts::RunStartWork(const StartWork& p_Work, const std::stop_toke
         else if (!p_Work.essentialsDll.empty())
             CopyEssentials(p_Work.essentialsDll, s_Run, p_Stop);
     });
-
-    for (const fr::Edition s_Small : p_Work.smallAbsent) {
-        if (p_Stop.stop_requested())
-            return;
-
-        Contained("migration", fr::EditionOf(s_Small).displayName, [&] { ForgetUninstalledSmallMod(s_Small, p_Stop); });
-    }
 
     if (!p_Work.starting)
         return;
@@ -1670,28 +1666,6 @@ void RandomizerParts::CheckEssentialsUninstalled(StartRun& p_Run, const std::sto
 
     if (!p_Stop.stop_requested())
         ForgetEssentials(p_Run);
-}
-
-void RandomizerParts::ForgetUninstalledSmallMod(fr::Edition p_Small, const std::stop_token& p_Stop) {
-    const std::string s_Name = std::string(fr::EditionOf(p_Small).modName) + ".dll";
-
-    // Only an uninstall: the DLL gone from disk, not merely not loaded.
-    if (fr::DllOnDisk(ModDirectory(), s_Name) || p_Stop.stop_requested())
-        return;
-
-    int s_Removed = 0;
-
-    for (const std::string& s_Key : fr::SmallCopyLines(p_Small)) {
-        if (m_Mod.HasSetting(kMigration, s_Key)) {
-            m_Mod.RemoveSetting(kMigration, s_Key);
-            ++s_Removed;
-        }
-    }
-
-    if (s_Removed > 0)
-        Log("migration: {} is uninstalled (not in the mods folder); removed {} line(s) from [{}] (the snapshot of its "
-            "settings)",
-            fr::EditionOf(p_Small).displayName, s_Removed, kMigration);
 }
 
 void RandomizerParts::ForgetEssentials(StartRun& p_Run) {
@@ -1827,20 +1801,36 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
     const std::string_view s_Flag = fr::CopiedFlagKey(p_Peer.edition);
 
     // 1. Read.
-    const std::filesystem::path s_Ini =
-        p_Peer.dll.empty() ? std::filesystem::path() : SettingsFileBeside(p_Peer.dll, p_Peer.edition);
-    const fr::SharedFileRead s_Read = s_Ini.empty() ? fr::SharedFileRead {} : ReadSettledFile(s_Ini);
+    const fr::SharedFileRead s_Read = p_Peer.ini.empty() ? fr::SharedFileRead {} : ReadSettledFile(p_Peer.ini);
 
     if (!s_Read.ok && !s_Read.missing) {
         Log("migration: couldn't read {}'s settings ({}); nothing is copied, and the next game start tries again",
-            s_Name, s_Ini.empty() ? std::string("its DLL's file couldn't be found") : fr::LogPathText(s_Ini));
+            s_Name, p_Peer.ini.empty() ? std::string("its DLL's file couldn't be found") : fr::LogPathText(p_Peer.ini));
         p_Run.results.smallUnread.push_back(p_Peer.edition);
         SettleNotice(p_Run);
         return;
     }
 
-    // 2. Plan: against the values seen at the last copy (a row with no line counts as its default). With no file yet,
-    // every setting is its default. An earlier release's flag (its one copy) seeds the rows with no line instead.
+    // No settings file: nothing to copy, ever, so its snapshot and an earlier release's flag go. A reinstall starts
+    // afresh.
+    if (s_Read.missing) {
+        int s_Removed = 0;
+
+        for (const std::string& s_Key : fr::SmallCopyLines(p_Peer.edition)) {
+            if (m_Mod.HasSetting(kMigration, s_Key)) {
+                m_Mod.RemoveSetting(kMigration, s_Key);
+                ++s_Removed;
+            }
+        }
+
+        Log("migration: {}: no settings file ({}); {}", s_Name, fr::LogPathText(p_Peer.ini),
+            s_Removed > 0 ? fmt::format("forgot its snapshot ({} line(s) removed from [{}])", s_Removed, kMigration)
+                          : std::string("nothing to copy"));
+        return;
+    }
+
+    // 2. Plan: against the values seen at the last copy (a row with no line counts as its default). An earlier
+    // release's flag (its one copy) seeds the rows with no line instead.
     fr::SettingsSnapshot s_Snapshot;
 
     for (const fr::SettingInfo* s_Info : fr::SmallCopyableSettings(p_Peer.edition)) {
@@ -1851,27 +1841,26 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
     }
 
     const bool s_CopiedBefore = m_Mod.GetSettingBool(kMigration, s_Flag, false);
-    const fr::SmallCopyPlan s_Plan = fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore);
+    const fr::SmallCopyPlan s_Plan =
+        fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded);
 
     if (!s_Plan.invalid.empty())
         Log("migration: {}: not copied, values this version can't read (it keeps its own): {}", s_Name,
             JoinKeys(s_Plan.invalid));
 
-    if (!s_Plan.modOn) {
-        Log("migration: {}'s Mod enabled is off; not copying (the next game start checks again)", s_Name);
-        return;
+    const char* const s_State = !p_Peer.loaded ? "not loaded" : (s_Plan.modOn ? "on" : "off (Mod enabled)");
+
+    if (!s_Plan.copies) {
+        Log("migration: {} is on: it keeps its own settings; not copied", s_Name);
     }
-
-    if (s_CopiedBefore)
-        Log("migration: {}: copied once by an earlier version ([{}] {}); its settings without a snapshot line "
-            "are taken as copied, not copied again",
-            s_Name, kMigration, s_Flag);
-
-    if (s_Plan.write.empty()) {
-        Log("migration: {}: no setting changed since the last copy", s_Name);
+    else if (s_Plan.write.empty()) {
+        Log("migration: {} is {}: no setting changed since the last copy", s_Name, s_State);
     }
     else {
         // 3. Copy.
+        Log("migration: {} is {}: copying {} setting(s) into Freelancer Randomizer", s_Name, s_State,
+            s_Plan.write.size());
+
         if (!WriteCopied(s_Plan.write, s_Name, p_Stop))
             return;
 
@@ -1894,7 +1883,8 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
         for (const auto& [s_Key, s_Value] : s_Plan.snapshotWrite)
             m_Mod.SetSetting(kMigration, s_Key, s_Value);
 
-        Log("migration: [{}] {} snapshot updated ({} line(s))", kMigration, s_Name, s_Plan.snapshotWrite.size());
+        Log("migration: [{}] {} snapshot updated ({} line(s){})", kMigration, s_Name, s_Plan.snapshotWrite.size(),
+            s_CopiedBefore ? ", seeded: an earlier version copied these once" : "");
     }
 
     // 6. The earlier release's flag, once its snapshot lines are written.

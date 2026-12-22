@@ -49,12 +49,12 @@ bool ModEnabled(const std::map<std::string, std::string, std::less<>>& p_Setting
     return s_It == p_Settings.end() || ParseSettingBool(s_It->second).value_or(true);
 }
 
-// "Backup Investigations and Loud Footsteps" (p_Last: " or " for "... or Loud Footsteps")
-std::string ModNames(std::span<const Edition> p_Mods, std::string_view p_Last = " and ") {
+// "Backup Investigations and Loud Footsteps"
+std::string ModNames(std::span<const Edition> p_Mods) {
     std::string s_Names;
 
     for (size_t i = 0; i < p_Mods.size(); ++i) {
-        s_Names += i == 0 ? "" : (i + 1 == p_Mods.size() ? p_Last : ", ");
+        s_Names += i == 0 ? "" : (i + 1 == p_Mods.size() ? " and " : ", ");
         s_Names += EditionOf(p_Mods[i]).displayName;
     }
 
@@ -106,12 +106,12 @@ bool IsSmallNotice(MigrationNotice p_Notice) {
 using Pairs = std::vector<std::pair<std::string, std::string>>;
 
 // The copy's rule for each of p_Rows that p_Settings has (PlanSettingsCopy's comment): p_LineKey(key) names its
-// snapshot line. p_On: the mod's own enabled (off: only `invalid`). p_Seed: a row with no line takes the mod's value as
-// the last copy's (a line, no write).
+// snapshot line. p_On: plan anything (false: only `invalid`). p_Seed: a row with no line takes the mod's value as the
+// last copy's (a line, no write). p_Copy false: nothing is copied, and only p_Seed's lines are written.
 template <class LineKey>
 void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
               const std::map<std::string, std::string, std::less<>>& p_Settings, const SettingsSnapshot& p_Snapshot,
-              bool p_On, bool p_Seed, const LineKey& p_LineKey, Pairs& p_Write, Pairs& p_SnapshotWrite,
+              bool p_On, bool p_Seed, bool p_Copy, const LineKey& p_LineKey, Pairs& p_Write, Pairs& p_SnapshotWrite,
               std::vector<std::string>& p_Invalid) {
     for (const SettingInfo* s_Info : p_Rows) {
         const auto s_It = p_Settings.find(s_Info->key);
@@ -136,6 +136,13 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
 
         if (!p_On)
             continue;
+
+        if (!p_Copy) {
+            if (p_Seed && !s_HasLine)
+                p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_It->second);
+
+            continue;
+        }
 
         const bool s_Same = (p_Seed && !s_HasLine) || SameSettingValue(*s_Info, s_It->second, s_Last);
 
@@ -243,7 +250,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Settin
     if (!p_Snapshot.empty())
         std::erase_if(s_Rows, [](const SettingInfo* p_Info) { return p_Info->applies == SettingApplies::Now; });
 
-    PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.essentialsOn, false, SnapshotKey, s_Plan.write,
+    PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.essentialsOn, false, true, SnapshotKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
@@ -306,17 +313,19 @@ std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey) {
 }
 
 SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
-                            bool p_CopiedBefore) {
+                            bool p_CopiedBefore, bool p_Loaded) {
     const auto s_Settings = IniSection(p_Ini, kSettingsSection);
     SmallCopyPlan s_Plan;
 
+    // Settings live in one place at a time: the small mod's own while it runs, the Randomizer's once it is off.
     s_Plan.modOn = ModEnabled(s_Settings);
+    s_Plan.copies = !p_Loaded || !s_Plan.modOn;
     const std::vector<const SettingInfo*> s_Rows = SmallCopyableSettings(p_Small);
     const auto s_LineKey = [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); };
-    PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.modOn, p_CopiedBefore, s_LineKey, s_Plan.write,
+    PlanRows(s_Rows, s_Settings, p_Snapshot, true, p_CopiedBefore, s_Plan.copies, s_LineKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
 
-    if (!s_Plan.modOn || !p_CopiedBefore)
+    if (!p_CopiedBefore)
         return s_Plan;
 
     // The flag goes once every present row has a line (one that loads, or one this plan writes): a row whose value
@@ -472,11 +481,9 @@ MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State) {
                     "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "
                     "at the next game start. Freelancer Essentials pauses while Freelancer Randomizer is on."};
         case MigrationNotice::CopiedSmall: {
-            std::string s_Body = "Freelancer Randomizer copied the settings you changed in " + s_Names +
-                                 ". In Freelancer, its own settings are used: change them in its Settings tab. It "
-                                 "copies a setting again when you change it in " +
-                                 ModNames(p_State.mods, " or ") + ". Outside Freelancer, " + s_Names +
-                                 (s_One ? " still works" : " still work") + " in the places you checked.";
+            std::string s_Body = s_Names + (s_One ? " is" : " are") +
+                                 " off, so Freelancer Randomizer copied the settings you changed in " +
+                                 (s_One ? "it" : "them") + ". Freelancer Randomizer's Settings tab has them now.";
 
             for (const Edition s_Mod : p_State.switchedOff)
                 s_Body += SwitchedOffText(s_Mod);
