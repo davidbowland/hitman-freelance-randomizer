@@ -38,7 +38,7 @@
           "grid": [6, 1],
           "caption_size": 20,
           "shots": [
-            { "file": "supply-crate-new-items-2.jpg", "crop": [68, 275, 394, 795], "caption": "Crate items" },
+            { "file": "supply-crate-new-items-2.jpg", "crop": [538, 357, 738, 676], "caption": "Crate items" },
             { "file": "dartmoor-garden-show-1.jpg", "crop": [385, 40, 785, 773], "caption": "Map variants" },
             { "file": "isle-of-sgail-locked-door.jpg", "crop": [452, 200, 779, 800], "caption": "Locked doors", "brightness": 1.15 },
             { "file": "santa-fortuna-blend-in-start.jpg", "crop": [515, 300, 788, 800], "caption": "Blend-in starts" },
