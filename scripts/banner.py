@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the banner images in banner/: screenshots from banner/shots/ in a grid, with the
-mod's title and tagline in a box. banner/shots/ is gitignored; copy the screenshots there
+"""Builds the banner images in banner/: screenshots from banner/shots/ in a grid, usually
+with the mod's title and tagline in a box. banner/shots/ is gitignored; copy the screenshots there
 yourself. The banners are committed.
 
 Usage: scripts/banner.py [name ...]   (run from anywhere; paths are relative to the
@@ -9,12 +9,19 @@ banner, such as LoudFootsteps-banner; with no names, builds every banner)
 
 packaging/banner.json holds mods, a list. Each mod has title, tagline, and banners, a list
 of layouts. Each layout has name (saved as banner/<title without spaces>-<name>.jpg), size
-[width, height], grid [columns, rows], title_size and tagline_size (the largest point
-sizes tried; text shrinks to fit), shots, and either box [width, height], a title box over
-the center of the grid, or band, the height of a title strip below the grid. A box covers
-the corners of the tiles nearest the center, so crop so that nothing important sits there.
+[width, height], grid [columns, rows], and shots. To show the title and tagline, add
+title_size and tagline_size (the largest point sizes tried; text shrinks to fit) and either
+box [width, height], a title box over the center of the grid, or band, the height of a title
+strip below the grid. A box covers the corners of the tiles nearest the center, so crop so
+that nothing important sits there. With neither, the banner has no title or tagline.
 Optional: gap between tiles, bar (width of the red bar), pad (space beside the text),
-line_gap (space between the title and the tagline), and caption_size.
+line_gap (space between the title and the tagline), caption_size, and inset (pixels that the
+site trims from each side: the tiles look equally wide after the trim, and captions stay
+clear of it).
+
+The 1300x372 banners are Nexus Mods page headers. Nexus trims about 30 pixels from each side
+and puts the mod's name and stats over everything below about y 215, so they have no title,
+and the subjects and captions sit above that line.
 
 shots is a list in reading order. Each shot has file, a name in banner/shots/, and crop,
 [left, top, right, bottom] in screenshot pixels, which should be close to the tile's shape.
@@ -88,19 +95,23 @@ def compose(mod, layout, shots_dir):
     pad = layout.get("pad", 60)
     line_gap = layout.get("line_gap", 26)
     band = layout.get("band", 0)
+    inset = layout.get("inset", 0)
     if len(layout["shots"]) != cols * rows:
         sys.exit(f"{output_name(mod, layout)} needs exactly {cols * rows} shots")
 
     canvas = Image.new("RGB", (width, height), (12, 12, 14))
-    tile_w = (width - (cols - 1) * gap) // cols
+    tile_w = (width - 2 * inset - (cols - 1) * gap) // cols
     grid_h = height - band - gap if band else height
     tile_h = (grid_h - (rows - 1) * gap) // rows
     captions = []
     for i, shot in enumerate(layout["shots"]):
         col, row = i % cols, i // cols
-        x, y = col * (tile_w + gap), row * (tile_h + gap)
-        # The last column and row take any pixels the division left over.
-        w = width - x if col == cols - 1 else tile_w
+        # The outer columns extend under the inset. The last column and row take any pixels
+        # the division left over.
+        x = inset + col * (tile_w + gap) if col else 0
+        y = row * (tile_h + gap)
+        right = width if col == cols - 1 else inset + col * (tile_w + gap) + tile_w
+        w = right - x
         h = grid_h - y if row == rows - 1 else tile_h
         image = Image.open(os.path.join(shots_dir, shot["file"])).convert("RGB")
         tile = cover(image.crop(tuple(shot["crop"])), (w, h))
@@ -109,12 +120,16 @@ def compose(mod, layout, shots_dir):
         canvas.paste(tile, (x, y))
         if "caption" in shot:
             default = "bottom left" if row >= rows / 2 else "top left"
-            captions.append((shot["caption"], (x, y, w, h), shot.get("caption_at", default)))
+            left = max(x, inset)
+            visible = (left, y, min(right, width - inset) - left, h)
+            captions.append((shot["caption"], visible, shot.get("caption_at", default)))
 
     draw = ImageDraw.Draw(canvas)
     for text, tile, at in captions:
         draw_caption(draw, text, tile, at, layout.get("caption_size", 26))
 
+    if not band and "box" not in layout:
+        return canvas
     if band:
         box_w = width
         box = (0, height - band, width, height)
