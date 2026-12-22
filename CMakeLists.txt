@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.24)
 # live in tests/ as a separate project.
 # The version is set here only (scripts/version.sh reads this line); every DLL gets it
 # as FR_VERSION.
-project(FreelancerRandomizer VERSION 1.4.9 LANGUAGES C CXX)
+project(FreelancerRandomizer VERSION 1.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
