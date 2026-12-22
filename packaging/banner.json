@@ -33,24 +33,17 @@
         {
           "name": "banner-1300x372",
           "size": [1300, 372],
+          "inset": 30,
           "gap": 4,
-          "bar": 6,
-          "grid": [4, 2],
-          "pad": 28,
-          "line_gap": 12,
-          "box": [540, 150],
-          "title_size": 64,
-          "tagline_size": 26,
-          "caption_size": 18,
+          "grid": [6, 1],
+          "caption_size": 20,
           "shots": [
-            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 487], "caption": "Item labels", "caption_at": "bottom left", "brightness": 1 },
-            { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 771], "caption": "Map variants" },
-            { "file": "dartmoor-garden-show-1.jpg", "crop": [300, 150, 1260, 699], "caption": "Map variants", "caption_at": "top right" },
-            { "file": "supply-crate-new-items-2.jpg", "crop": [30, 190, 1110, 807], "caption": "Crate items" },
-            { "file": "mendoza-bouquet.jpg", "crop": [250, 215, 1070, 684], "caption": "Random briefcases", "caption_at": "bottom right" },
-            { "file": "paris-holiday-hoarders.jpg", "crop": [300, 90, 1160, 581], "caption": "Map variants" },
-            { "file": "isle-of-sgail-locked-door.jpg", "crop": [330, 250, 930, 593], "caption": "Locked doors", "brightness": 1.15 },
-            { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 647], "caption": "Suspect looks", "caption_at": "bottom right" }
+            { "file": "supply-crate-new-items-2.jpg", "crop": [538, 357, 738, 676], "caption": "Crate items" },
+            { "file": "dartmoor-garden-show-1.jpg", "crop": [385, 40, 785, 773], "caption": "Map variants" },
+            { "file": "isle-of-sgail-locked-door.jpg", "crop": [452, 200, 779, 800], "caption": "Locked doors", "brightness": 1.15 },
+            { "file": "santa-fortuna-blend-in-start.jpg", "crop": [515, 300, 788, 800], "caption": "Blend-in starts" },
+            { "file": "mendoza-bouquet.jpg", "crop": [377, 232, 759, 932], "caption": "Random briefcases", "brightness": 1 },
+            { "file": "isle-of-sgail-guard-weapon.jpg", "crop": [625, 310, 913, 770], "caption": "Guard weapons", "brightness": 1.15 }
           ]
         }
       ]
@@ -77,20 +70,15 @@
         {
           "name": "banner-1300x372",
           "size": [1300, 372],
+          "inset": 30,
           "gap": 4,
-          "bar": 6,
           "grid": [4, 1],
-          "band": 108,
-          "pad": 28,
-          "line_gap": 12,
-          "title_size": 52,
-          "tagline_size": 24,
-          "caption_size": 20,
+          "caption_size": 24,
           "shots": [
-            { "file": "suspect-look-helper.jpg", "crop": [500, 230, 1115, 727], "caption": "Suspect looks", "caption_at": "bottom right" },
-            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 560, 499], "caption": "Item labels", "caption_at": "bottom left", "brightness": 1 },
-            { "file": "holstered-long-melee.jpg", "crop": [380, 310, 780, 633], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [12, 230, 462, 593], "caption": "Unowned items", "brightness": 1.7 }
+            { "file": "suspect-look-helper.jpg", "crop": [528, 149, 1118, 800], "caption": "Suspect looks" },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [180, 140, 570, 613], "caption": "Item labels", "brightness": 1 },
+            { "file": "holstered-long-melee.jpg", "crop": [310, 285, 735, 800], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [12, 284, 325, 629], "caption": "Unowned items", "brightness": 1.7 }
           ]
         }
       ]
@@ -116,19 +104,14 @@
         {
           "name": "banner-1300x372",
           "size": [1300, 372],
+          "inset": 30,
           "gap": 4,
-          "bar": 6,
           "grid": [3, 1],
-          "band": 108,
-          "pad": 28,
-          "line_gap": 12,
-          "title_size": 52,
-          "tagline_size": 24,
           "caption_size": 22,
           "shots": [
-            { "file": "backup-radio-call-instinct.jpg", "crop": [330, 240, 994, 650], "caption": "He calls it in", "brightness": 1.8 },
-            { "file": "backup-takedown-6.jpg", "crop": [360, 180, 960, 550], "caption": "You take him out", "caption_at": "bottom left", "brightness": 1 },
-            { "file": "backup-arrives-4.jpg", "crop": [400, 240, 1032, 630], "caption": "Backup arrives", "brightness": 1.1 }
+            { "file": "backup-radio-call-instinct.jpg", "crop": [340, 220, 877, 674], "caption": "He calls it in", "brightness": 1.8 },
+            { "file": "backup-takedown-6.jpg", "crop": [350, 150, 862, 615], "caption": "You take him out", "brightness": 1 },
+            { "file": "backup-arrives-4.jpg", "crop": [452, 240, 943, 653], "caption": "Backup arrives", "brightness": 1.1 }
           ]
         }
       ]
@@ -153,18 +136,13 @@
         {
           "name": "banner-1300x372",
           "size": [1300, 372],
+          "inset": 30,
           "gap": 4,
-          "bar": 6,
           "grid": [2, 1],
-          "band": 108,
-          "pad": 28,
-          "line_gap": 12,
-          "title_size": 52,
-          "tagline_size": 24,
           "caption_size": 22,
           "shots": [
-            { "file": "footsteps-heard-1.jpg", "crop": [340, 140, 1100, 444], "caption": "They hear you", "brightness": 1.6 },
-            { "file": "footsteps-investigate-2.jpg", "crop": [175, 235, 1120, 613], "caption": "They come looking", "brightness": 1.5 }
+            { "file": "footsteps-heard-1.jpg", "crop": [304, 112, 1271, 667], "caption": "They hear you", "brightness": 1.6 },
+            { "file": "footsteps-investigate-2.jpg", "crop": [430, 210, 1078, 582], "caption": "They come looking", "brightness": 1.5 }
           ]
         }
       ]
