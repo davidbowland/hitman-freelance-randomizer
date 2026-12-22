@@ -98,10 +98,24 @@ void SmallParts::OnLoadScene(ZEntitySceneContext*, SSceneInitParameters&, LoadSt
 }
 
 void SmallParts::OnClearScene(ZEntitySceneContext*, ClearStep p_Step) {
-    if (p_Step == ClearStep::Start)
-        LeaveScene("scene clear");
-    else if (p_Step == ClearStep::AfterFishing)
+    if (p_Step == ClearStep::AfterFishing) {
         m_Investigations.OnSceneClear();
+        return;
+    }
+
+    if (p_Step != ClearStep::Start)
+        return;
+
+    // A clear during a pending load (the engine normally clears the old scene first) keeps the load's verdict, seed
+    // and footsteps, as the Randomizer keeps its own: LoadScene restored the old scene's footsteps already.
+    if (m_Mod.LoadPending()) {
+        if (Runs())
+            Log("places: a scene clear during the load of {}: it still runs there", m_Mod.Scene());
+
+        return;
+    }
+
+    LeaveScene("scene clear");
 }
 
 void SmallParts::LeaveScene(const char* p_When) {

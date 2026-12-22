@@ -6,11 +6,11 @@
 //
 // Each load and restart is judged at eLoading_AssetsLoaded (StageStep::AfterBlock), before the scene's entities are
 // built: whether the recorded scene is a place the mod runs in, with Freelancer left to an active Randomizer. The
-// answer, always logged as "places: ...", holds until the scene clears. Anywhere but in a Run place nothing is written,
-// spawned or walked.
+// answer, always logged as "places: ...", holds until the scene clears, but for a clear during the pending load
+// (FreelancerMod::LoadPending), which keeps it. Anywhere but in a Run place nothing is written, spawned or walked.
 //
 // Loud Footsteps' ranges are written to pro.repo then (tried once more at the scene start) and restored at every scene
-// clear, at LoadScene and at the unload (FootstepRepo.h). Backup rolls use a random seed drawn per load: no campaign
+// clear but one during the pending load, at LoadScene and at the unload (FootstepRepo.h). Backup rolls use a random seed drawn per load: no campaign
 // seed exists outside Freelancer.
 //
 // Game thread, but for the drawing, the events and the pins (EditionHooks.h).
@@ -90,7 +90,7 @@ private:
     // (log_ai_difficulty). It walks every loaded brick, at most once a session, then only the bricks that walk found
     // the entities in.
     void CheckFootsteps(const ZEntitySceneContext* p_Context);
-    // The scene is over: footsteps restored, no verdict.
+    // The scene is over: footsteps restored, no verdict (OnClearScene skips it during the pending load).
     void LeaveScene(const char* p_When);
     bool Runs() const { return m_Verdict == fr::PlaceVerdict::Run; }
 
