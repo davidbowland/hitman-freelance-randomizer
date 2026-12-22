@@ -2,11 +2,10 @@
 
 // The pure part of the Randomizer's settings copies from the other mods, and the notice about them. The Randomizer keeps
 // what it needs to know in its own [migration] section.
-// - Freelancer Essentials: at each game start, the values that changed since the last copy (against a snapshot).
-// - Backup Investigations and Loud Footsteps (the small editions): once per mod, the values that aren't the default;
-//   then a flag stops any later copy.
-// The Randomizer (RandomizerParts) reads the files and writes the copied values, the notice, the snapshot and the
-// flags. No mod writes, renames or deletes another's files.
+// At each game start, from Freelancer Essentials and from Backup Investigations and Loud Footsteps (the small
+// editions), the values that changed since the last copy, against a snapshot per mod.
+// The Randomizer (RandomizerParts) reads the files and writes the copied values, the notice and the snapshots. No mod
+// writes, renames or deletes another's files.
 
 #include "Edition.h"
 
@@ -34,10 +33,10 @@ std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Te
 // MissionLogs, AiLogs), in that table's order. A log key covers fewer features in Essentials than in the Randomizer,
 // so copying it could turn off Randomizer logging the player never chose to drop.
 std::vector<const SettingInfo*> CopyableSettings();
-// The [migration] key holding a setting's snapshot line: "essentials_" + key.
+// The [migration] key holding an Essentials setting's snapshot line: "essentials_" + key.
 std::string SnapshotKey(std::string_view p_SettingKey);
-// The snapshot as the Randomizer read it: setting key (not SnapshotKey) -> value, for the rows that have a line.
-using EssentialsSnapshot = std::map<std::string, std::string, std::less<>>;
+// A snapshot as the Randomizer read it: setting key (not the [migration] key) -> value, for the rows that have a line.
+using SettingsSnapshot = std::map<std::string, std::string, std::less<>>;
 
 struct SettingsCopyPlan {
     bool essentialsOn = true;                                       // Essentials' own [settings] enabled
@@ -59,26 +58,40 @@ struct SettingsCopyPlan {
 // - else: nothing (a plan against the snapshot its own lines made writes nothing).
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
 // (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
-SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot);
+SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
 
-// The [migration] flag that a small edition's settings were copied: "backup_copied" or "footsteps_copied". Empty for the
-// other editions.
-std::string_view FirstCopyKey(Edition p_Small);
+// The [migration] flag an earlier release set once it had copied a small edition's settings, its only copy:
+// "backup_copied" or "footsteps_copied". Empty for the other editions. PlanSmallCopy reads it, then the Randomizer
+// removes it.
+std::string_view CopiedFlagKey(Edition p_Small);
 
 // The Randomizer's own switch for a small edition's feature, which the copy never writes: "backup_guard" or "footsteps".
 // Empty for the other editions.
 std::string_view RandomizerSwitchOf(Edition p_Small);
 
-// The one copy from a small edition, p_Small, given its settings file's text.
-struct FirstCopyPlan {
-    bool modOn = true;                                      // its own [settings] enabled (absent or unparseable: on)
-    std::vector<std::pair<std::string, std::string>> write; // [settings] key, value as the small mod had it
-    std::vector<std::string> invalid;                       // values the row can't parse (key names only)
+// The small edition's rows the copy considers: its feature rows (FeatureKind::Guards), in its table's order. Never
+// `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf) are in
+// no small edition's table.
+std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);
+// The [migration] key holding a small edition's snapshot line: "backup_" or "footsteps_" + key. Empty for the other
+// editions.
+std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey);
+
+struct SmallCopyPlan {
+    bool modOn = true;                                              // its own [settings] enabled
+    std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod had it
+    std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
+    std::vector<std::string> invalid;                               // values the row can't parse (key names only)
+    bool dropFlag = false;                                          // remove CopiedFlagKey's line
 };
-// Only its feature rows (FeatureKind::Guards): never where it works, the logs, the updater's keys or `enabled`, nor the
-// Randomizer's own switches `footsteps` and `backup_guard`, whatever the file holds. `write` has each one whose value
-// loads and isn't SameSettingValue as the row's default; it is empty while the mod is off.
-FirstCopyPlan PlanFirstCopy(Edition p_Small, std::string_view p_Ini);
+// The copy from a small edition, p_Small, given its settings file's text (empty when it has none) and its snapshot.
+// As PlanSettingsCopy, for SmallCopyableSettings' rows alone (no `unknown`): modOn as essentialsOn; while it is off,
+// no write, no snapshotWrite and the flag stays. p_CopiedBefore (CopiedFlagKey is true: an earlier release copied
+// once, with no snapshot): a row with no loadable snapshot line is seeded, a snapshotWrite of the small mod's value
+// and no write, so what that copy took (or the player changed in the Randomizer since) isn't copied again; dropFlag is
+// set.
+SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
+                            bool p_CopiedBefore);
 
 // Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
 // Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a

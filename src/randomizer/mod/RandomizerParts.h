@@ -203,10 +203,11 @@ private:
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
 
-    // The settings copies from the other mods (core/Migration.h). [migration] holds the snapshot (one fr::SnapshotKey
-    // line per Essentials setting, its value at the last copy), each small mod's copied flag (fr::FirstCopyKey) and the
-    // notice: notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and
-    // written only while the Randomizer is on this session.
+    // The settings copies from the other mods (core/Migration.h). [migration] holds the snapshots (one line per
+    // copied setting, its value at the last copy: fr::SnapshotKey for Essentials', fr::SmallSnapshotKey for a small
+    // mod's), an earlier release's copied flag until a snapshot replaces it (fr::CopiedFlagKey), and the notice:
+    // notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and written
+    // only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
     // As long as the update card: a paused Essentials' card waits for both (fr::UpdateCardDelaySeconds).
     static constexpr double kMigrationCardSeconds = fr::kNoticeCardSeconds;
@@ -246,11 +247,12 @@ private:
     void CopyEssentials(const std::filesystem::path& p_Dll, StartRun& p_Run, const std::stop_token& p_Stop);
     // On m_MigrationThread: Essentials isn't loaded. Only when its DLL is gone from the mods folder, ForgetEssentials.
     void CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_token& p_Stop);
-    // On m_MigrationThread: every snapshot line is removed from [migration], and the notice when it is Essentials'.
+    // On m_MigrationThread: every Essentials snapshot line is removed from [migration], and the notice when it is
+    // Essentials'.
     void ForgetEssentials(StartRun& p_Run);
-    // On m_MigrationThread: copies a small mod's changed feature settings, unless its flag says they were (the copied
-    // keys, then the notice, then the flag). No flag while the mod is off or its file can't be read: the next start
-    // tries again.
+    // On m_MigrationThread: copies the small mod's feature settings that changed since the last copy (the copied keys,
+    // then the notice, then the snapshot, then an earlier release's flag removed). Nothing while the mod is off or its
+    // file can't be read: the next start tries again.
     void CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop);
     // On m_MigrationThread: writes a copy's values, as the Settings tab's changes would be. False: stopped (the mod is
     // unloading) before the last one.

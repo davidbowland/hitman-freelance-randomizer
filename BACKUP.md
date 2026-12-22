@@ -37,7 +37,7 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 You can run both. While Freelancer Randomizer is on, it handles Freelancer with its own settings, whatever **Freelancer** says under **Where it works**. Backup Investigations keeps running in the other places you chose.
 
-The first time you start the game with both on, Freelancer Randomizer copies the Backup Investigations settings you changed. It does this once. After that, change each mod's settings in its own window.
+At each game start with both on, Freelancer Randomizer copies the Backup Investigations settings you changed since its last copy. The first time, that's every setting you changed from its default. A change you make in Freelancer Randomizer stays until you change that setting in Backup Investigations.
 
 ### Updating
 

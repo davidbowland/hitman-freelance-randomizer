@@ -32,8 +32,8 @@ Retail\mods. To keep using Freelancer Essentials instead, turn off "Mod
 enabled" in Freelancer Randomizer's settings and restart the game.
 
 Already using Backup Investigations or Loud Footsteps? While Freelancer
-Randomizer is on, it handles Freelancer and they handle the rest. The first
-time you start the game with both, it copies the settings you changed.
+Randomizer is on, it handles Freelancer and they handle the rest. At each
+game start with both, it copies the settings you changed since its last copy.
 
 Notes:
 - Some map variants need map files the mod builds from your game's own files

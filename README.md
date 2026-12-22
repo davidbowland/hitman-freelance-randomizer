@@ -147,7 +147,7 @@ You don't need Freelancer Essentials anymore, so uninstalling it is optional but
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 
-**Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. The first time you start the game with both on, Freelancer Randomizer copies the settings you changed.
+**Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. At each game start with both on, Freelancer Randomizer copies the settings you changed in them since its last copy.
 
 ## Troubleshooting
 

@@ -103,6 +103,52 @@ bool IsSmallNotice(MigrationNotice p_Notice) {
     return p_Notice == MigrationNotice::CopiedSmall || p_Notice == MigrationNotice::CouldNotReadSmall;
 }
 
+using Pairs = std::vector<std::pair<std::string, std::string>>;
+
+// The copy's rule for each of p_Rows that p_Settings has (PlanSettingsCopy's comment): p_LineKey(key) names its
+// snapshot line. p_On: the mod's own enabled (off: only `invalid`). p_Seed: a row with no line takes the mod's value as
+// the last copy's (a line, no write).
+template <class LineKey>
+void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
+              const std::map<std::string, std::string, std::less<>>& p_Settings, const SettingsSnapshot& p_Snapshot,
+              bool p_On, bool p_Seed, const LineKey& p_LineKey, Pairs& p_Write, Pairs& p_SnapshotWrite,
+              std::vector<std::string>& p_Invalid) {
+    for (const SettingInfo* s_Info : p_Rows) {
+        const auto s_It = p_Settings.find(s_Info->key);
+
+        if (s_It == p_Settings.end())
+            continue;
+
+        if (!SettingValueLoads(*s_Info, s_It->second)) {
+            p_Invalid.push_back(s_It->first);
+            continue;
+        }
+
+        // The value at the last copy: the snapshot's line when it loads, else the default.
+        std::string_view s_Last = s_Info->def;
+        bool s_HasLine = false;
+
+        if (const auto s_Line = p_Snapshot.find(s_Info->key);
+            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
+            s_Last = s_Line->second;
+            s_HasLine = true;
+        }
+
+        if (!p_On)
+            continue;
+
+        const bool s_Same = (p_Seed && !s_HasLine) || SameSettingValue(*s_Info, s_It->second, s_Last);
+
+        if (!s_Same)
+            p_Write.emplace_back(s_It->first, s_It->second);
+
+        // Every present row gets a line, copied or not: a row with none would compare with the default, and a later
+        // release's new default would make the old one the mod's ini still holds look like the player's change.
+        if (!s_Same || !s_HasLine)
+            p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_It->second);
+    }
+}
+
 } // namespace
 
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section) {
@@ -185,46 +231,13 @@ std::string SnapshotKey(std::string_view p_SettingKey) {
     return s_Key;
 }
 
-SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const EssentialsSnapshot& p_Snapshot) {
+SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot) {
     const auto s_Settings = IniSection(p_EssentialsIni, kSettingsSection);
     SettingsCopyPlan s_Plan;
 
     s_Plan.essentialsOn = ModEnabled(s_Settings);
-
-    for (const SettingInfo* s_Info : CopyableSettings()) {
-        const auto s_It = s_Settings.find(s_Info->key);
-
-        if (s_It == s_Settings.end())
-            continue;
-
-        if (!SettingValueLoads(*s_Info, s_It->second)) {
-            s_Plan.invalid.push_back(s_It->first);
-            continue;
-        }
-
-        // The value at the last copy: the snapshot's line when it loads, else the default.
-        std::string_view s_Last = s_Info->def;
-        bool s_HasLine = false;
-
-        if (const auto s_Line = p_Snapshot.find(s_Info->key);
-            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
-            s_Last = s_Line->second;
-            s_HasLine = true;
-        }
-
-        if (!s_Plan.essentialsOn)
-            continue;
-
-        const bool s_Same = SameSettingValue(*s_Info, s_It->second, s_Last);
-
-        if (!s_Same)
-            s_Plan.write.emplace_back(s_It->first, s_It->second);
-
-        // Every present row gets a line, copied or not: a row with none would compare with the default, and a later
-        // release's new default would make the old one Essentials' ini still holds look like the player's change.
-        if (!s_Same || !s_HasLine)
-            s_Plan.snapshotWrite.emplace_back(SnapshotKey(s_It->first), s_It->second);
-    }
+    PlanRows(CopyableSettings(), s_Settings, p_Snapshot, s_Plan.essentialsOn, false, SnapshotKey, s_Plan.write,
+             s_Plan.snapshotWrite, s_Plan.invalid);
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
         if (!KnownSetting(s_Key))
@@ -234,7 +247,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Essent
     return s_Plan;
 }
 
-std::string_view FirstCopyKey(Edition p_Small) {
+std::string_view CopiedFlagKey(Edition p_Small) {
     switch (p_Small) {
         case Edition::Backup: return "backup_copied";
         case Edition::Footsteps: return "footsteps_copied";
@@ -256,26 +269,46 @@ std::string_view RandomizerSwitchOf(Edition p_Small) {
     return {};
 }
 
-FirstCopyPlan PlanFirstCopy(Edition p_Small, std::string_view p_Ini) {
-    const auto s_Settings = IniSection(p_Ini, kSettingsSection);
-    FirstCopyPlan s_Plan;
-    s_Plan.modOn = ModEnabled(s_Settings);
+std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small) {
+    std::vector<const SettingInfo*> s_Rows;
+
+    if (!IsSmallEdition(p_Small))
+        return s_Rows;
 
     for (const SettingInfo* s_Info : SettingsTableFor(p_Small)) {
-        if (FeatureGroupOf(FeatureOfSetting(*s_Info)).kind != FeatureKind::Guards)
-            continue;
-
-        const auto s_It = s_Settings.find(s_Info->key);
-
-        if (s_It == s_Settings.end())
-            continue;
-
-        if (!SettingValueLoads(*s_Info, s_It->second))
-            s_Plan.invalid.push_back(s_It->first);
-        else if (s_Plan.modOn && !SameSettingValue(*s_Info, s_It->second, s_Info->def))
-            s_Plan.write.emplace_back(s_It->first, s_It->second);
+        if (FeatureGroupOf(FeatureOfSetting(*s_Info)).kind == FeatureKind::Guards)
+            s_Rows.push_back(s_Info);
     }
 
+    return s_Rows;
+}
+
+std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey) {
+    std::string_view s_Prefix;
+
+    switch (p_Small) {
+        case Edition::Backup: s_Prefix = "backup_"; break;
+        case Edition::Footsteps: s_Prefix = "footsteps_"; break;
+        case Edition::Randomizer:
+        case Edition::Essentials: return {};
+    }
+
+    std::string s_Key(s_Prefix);
+    s_Key += p_SettingKey;
+    return s_Key;
+}
+
+SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
+                            bool p_CopiedBefore) {
+    const auto s_Settings = IniSection(p_Ini, kSettingsSection);
+    SmallCopyPlan s_Plan;
+
+    s_Plan.modOn = ModEnabled(s_Settings);
+    s_Plan.dropFlag = s_Plan.modOn && p_CopiedBefore;
+    PlanRows(
+        SmallCopyableSettings(p_Small), s_Settings, p_Snapshot, s_Plan.modOn, p_CopiedBefore,
+        [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); }, s_Plan.write,
+        s_Plan.snapshotWrite, s_Plan.invalid);
     return s_Plan;
 }
 
@@ -403,9 +436,10 @@ MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State) {
                     "at the next game start. Freelancer Essentials pauses while Freelancer Randomizer is on."};
         case MigrationNotice::CopiedSmall: {
             std::string s_Body = "Freelancer Randomizer copied the settings you changed in " + s_Names +
-                                 ". In Freelancer, its own settings are used from now on: change them in its Settings "
-                                 "tab. Outside Freelancer, " +
-                                 s_Names + (s_One ? " still works" : " still work") + " in the places you checked.";
+                                 ". In Freelancer, its own settings are used: change them in its Settings tab. It "
+                                 "copies a setting again when you change it in " +
+                                 s_Names + ". Outside Freelancer, " + s_Names +
+                                 (s_One ? " still works" : " still work") + " in the places you checked.";
 
             for (const Edition s_Mod : p_State.switchedOff)
                 s_Body += SwitchedOffText(s_Mod);

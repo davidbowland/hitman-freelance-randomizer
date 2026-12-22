@@ -1734,7 +1734,7 @@ void RandomizerParts::CopyEssentials(const std::filesystem::path& p_Dll, StartRu
     }
 
     // 2. Plan: against the Essentials values seen at the last copy (a row with no line counts as its default).
-    fr::EssentialsSnapshot s_Snapshot;
+    fr::SettingsSnapshot s_Snapshot;
 
     for (const fr::SettingInfo* s_Info : fr::CopyableSettings()) {
         const std::string s_Key = fr::SnapshotKey(s_Info->key);
@@ -1784,12 +1784,7 @@ void RandomizerParts::CopyEssentials(const std::filesystem::path& p_Dll, StartRu
 
 void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop) {
     const std::string_view s_Name = fr::EditionOf(p_Peer.edition).displayName;
-    const std::string_view s_Flag = fr::FirstCopyKey(p_Peer.edition);
-
-    if (m_Mod.GetSettingBool(kMigration, s_Flag, false)) {
-        Log("migration: {}: its settings were already copied once ([{}] {}); not copying", s_Name, kMigration, s_Flag);
-        return;
-    }
+    const std::string_view s_Flag = fr::CopiedFlagKey(p_Peer.edition);
 
     // 1. Read.
     const std::filesystem::path s_Ini =
@@ -1804,8 +1799,19 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
         return;
     }
 
-    // 2. Plan. With no file yet, every setting is its default.
-    const fr::FirstCopyPlan s_Plan = fr::PlanFirstCopy(p_Peer.edition, s_Read.bytes);
+    // 2. Plan: against the values seen at the last copy (a row with no line counts as its default). With no file yet,
+    // every setting is its default. An earlier release's flag (its one copy) seeds the rows with no line instead.
+    fr::SettingsSnapshot s_Snapshot;
+
+    for (const fr::SettingInfo* s_Info : fr::SmallCopyableSettings(p_Peer.edition)) {
+        const std::string s_Key = fr::SmallSnapshotKey(p_Peer.edition, s_Info->key);
+
+        if (m_Mod.HasSetting(kMigration, s_Key))
+            s_Snapshot[std::string(s_Info->key)] = std::string(m_Mod.GetSetting(kMigration, s_Key, "").ToStringView());
+    }
+
+    const bool s_CopiedBefore = m_Mod.GetSettingBool(kMigration, s_Flag, false);
+    const fr::SmallCopyPlan s_Plan = fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore);
 
     if (!s_Plan.invalid.empty())
         Log("migration: {}: not copied, values this version can't read (it keeps its own): {}", s_Name,
@@ -1816,8 +1822,14 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
         return;
     }
 
+    if (s_CopiedBefore)
+        Log("migration: {}: copied once by an earlier version ([{}] {}); its settings without a snapshot line are "
+            "taken "
+            "as copied, not copied again",
+            s_Name, kMigration, s_Flag);
+
     if (s_Plan.write.empty()) {
-        Log("migration: {}: no setting differs from its default; nothing to copy", s_Name);
+        Log("migration: {}: no setting changed since the last copy", s_Name);
     }
     else {
         // 3. Copy.
@@ -1837,9 +1849,20 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
         SettleNotice(p_Run);
     }
 
-    // 5. The flag, last: a copy cut short before it runs again at the next start.
-    m_Mod.SetSettingBool(kMigration, s_Flag, true);
-    Log("migration: [{}] {} = true: {}'s settings are not copied again", kMigration, s_Flag, s_Name);
+    // 5. Snapshot, last: a copy cut short before it copies the same values again at the next start. Every present row
+    // gets a line, copied or not, and only lines that change are written.
+    if (!s_Plan.snapshotWrite.empty()) {
+        for (const auto& [s_Key, s_Value] : s_Plan.snapshotWrite)
+            m_Mod.SetSetting(kMigration, s_Key, s_Value);
+
+        Log("migration: [{}] {} snapshot updated ({} line(s))", kMigration, s_Name, s_Plan.snapshotWrite.size());
+    }
+
+    // 6. The earlier release's flag, once its snapshot lines are written.
+    if (s_Plan.dropFlag && m_Mod.HasSetting(kMigration, s_Flag)) {
+        m_Mod.RemoveSetting(kMigration, s_Flag);
+        Log("migration: [{}] {} removed: the snapshot replaces it", kMigration, s_Flag);
+    }
 }
 
 void RandomizerParts::KeepFootstepsOff() {
