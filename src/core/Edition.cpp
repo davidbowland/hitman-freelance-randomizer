@@ -275,7 +275,11 @@ bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_
     return !p_Safehouse && (p_MainMenu || p_RunsHere);
 }
 
-double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds) {
+double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds,
+                              bool p_RandomizerActive) {
+    if (built == Edition::Essentials && p_RandomizerActive)
+        return 2.0 * (p_CardSeconds + kUpdateCardGapSeconds);
+
     if (!IsSmallEdition(built))
         return 0.0;
 

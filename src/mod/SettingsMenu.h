@@ -71,6 +71,9 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
+    // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
+    // Essentials' window. p_Live as Draw's.
+    void DrawUpdateRows(bool p_Live);
 
     // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
     // ini has none), whether a change to it waits, and Draw's p_Live.
@@ -94,6 +97,8 @@ public:
     void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
 
 private:
+    // Each Draw's start: this frame's copy of the values, Draw's p_Live, and the guard after a drop-down closed.
+    void BeginFrame(bool p_Live);
     void DrawSection(fr::SettingSection p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(fr::SettingGroup p_Group, bool p_Heading);

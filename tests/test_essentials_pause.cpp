@@ -15,7 +15,6 @@ struct Row {
     // The plan.
     bool active, paused;
     PeerAction action;
-    bool startUpdates;
 };
 
 constexpr PeerCheck kInit = PeerCheck::EngineInitialized;
@@ -24,36 +23,36 @@ constexpr PeerCheck kLater = PeerCheck::LoadScene;
 
 // clang-format off
 constexpr Row kRows[] = {
-    // check  enabled wasActive wasPaused randomizer | active paused action               updates
+    // check  enabled wasActive wasPaused randomizer | active paused action
     // OnEngineInitialized: nothing ran yet, so nothing is put back.
-    {kInit,  true,   false,    false,    false,       true,  false, PeerAction::None,    false},
-    {kInit,  true,   false,    false,    true,        false, true,  PeerAction::None,    false},
-    // Disabled: never active; its update check starts here unless the Randomizer is active.
-    {kInit,  false,  false,    false,    false,       false, false, PeerAction::None,    true},
-    {kInit,  false,  false,    false,    true,        false, true,  PeerAction::None,    false},
+    {kInit,  true,   false,    false,    false,       true,  false, PeerAction::None},
+    {kInit,  true,   false,    false,    true,        false, true,  PeerAction::None},
+    // Disabled: never active.
+    {kInit,  false,  false,    false,    false,       false, false, PeerAction::None},
+    {kInit,  false,  false,    false,    true,        false, true,  PeerAction::None},
     // A LoadScene, Randomizer active: a running Essentials pauses (puts back its changes), a paused one stays so.
-    {kFirst, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false},
-    {kLater, true,   true,     false,    true,        false, true,  PeerAction::Pause,   false},
-    {kFirst, true,   false,    true,     true,        false, true,  PeerAction::None,    false},
-    {kLater, true,   false,    true,     true,        false, true,  PeerAction::None,    false},
+    {kFirst, true,   true,     false,    true,        false, true,  PeerAction::Pause},
+    {kLater, true,   true,     false,    true,        false, true,  PeerAction::Pause},
+    {kFirst, true,   false,    true,     true,        false, true,  PeerAction::None},
+    {kLater, true,   false,    true,     true,        false, true,  PeerAction::None},
     // ... after a failed first check (neither running nor paused): paused, nothing to put back.
-    {kFirst, true,   false,    false,    true,        false, true,  PeerAction::None,    false},
-    // A LoadScene, no active Randomizer: Essentials runs and starts its update check.
-    {kFirst, true,   true,     false,    false,       true,  false, PeerAction::None,    true},
-    {kLater, true,   true,     false,    false,       true,  false, PeerAction::None,    true},
-    {kFirst, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true},
-    {kLater, true,   false,    true,     false,       true,  false, PeerAction::Resume,  true},
+    {kFirst, true,   false,    false,    true,        false, true,  PeerAction::None},
+    // A LoadScene, no active Randomizer: Essentials runs.
+    {kFirst, true,   true,     false,    false,       true,  false, PeerAction::None},
+    {kLater, true,   true,     false,    false,       true,  false, PeerAction::None},
+    {kFirst, true,   false,    true,     false,       true,  false, PeerAction::Resume},
+    {kLater, true,   false,    true,     false,       true,  false, PeerAction::Resume},
     // ... after a failed first check: it starts (not "running again": nothing was paused).
-    {kFirst, true,   false,    false,    false,       true,  false, PeerAction::Start,   true},
+    {kFirst, true,   false,    false,    false,       true,  false, PeerAction::Start},
     // A LoadScene check while disabled (no detour calls it): the state stays, nothing happens.
-    {kLater, false,  false,    true,     false,       false, true,  PeerAction::None,    false},
-    {kLater, false,  false,    false,    true,        false, false, PeerAction::None,    false},
+    {kLater, false,  false,    true,     false,       false, true,  PeerAction::None},
+    {kLater, false,  false,    false,    true,        false, false, PeerAction::None},
 };
 // clang-format on
 
 } // namespace
 
-TEST_CASE("essentials pause: PlanPeerCheck gives each check's state, action and update start") {
+TEST_CASE("essentials pause: PlanPeerCheck gives each check's state and action") {
     for (const Row& r : kRows) {
         CAPTURE(static_cast<int>(r.check));
         CAPTURE(r.enabled);
@@ -65,7 +64,6 @@ TEST_CASE("essentials pause: PlanPeerCheck gives each check's state, action and 
         CHECK(s_Plan.active == r.active);
         CHECK(s_Plan.paused == r.paused);
         CHECK(s_Plan.action == r.action);
-        CHECK(s_Plan.startUpdates == r.startUpdates);
     }
 }
 
@@ -83,7 +81,7 @@ TEST_CASE("essentials pause: a pause, then the Randomizer gone, resumes") {
 }
 
 TEST_CASE("essentials pause: at a normal start the first LoadScene check comes before OnEngineInitialized's") {
-    // The main menu's LoadScene checks first: Essentials runs and starts its update check.
+    // The main menu's LoadScene checks first: Essentials runs.
     const fr::PeerCheckPlan s_First = fr::PlanPeerCheck(PeerCheck::FirstLoadScene, true, false, false, false);
     REQUIRE(s_First.active);
     REQUIRE(s_First.action == PeerAction::Start);
@@ -109,32 +107,6 @@ TEST_CASE("essentials pause: at a normal start the first LoadScene check comes b
         fr::PlanPeerCheck(fr::EngineInitializedCheck(false), true, false, false, true);
     CHECK(s_MidSession.paused);
     CHECK(s_MidSession.action == PeerAction::None);
-    CHECK(fr::PlanPeerCheck(fr::EngineInitializedCheck(false), false, false, false, false).startUpdates);
-}
-
-TEST_CASE("essentials pause: UpdateCheckWaitText follows when the plan starts the update check") {
-    // Paused and disabled: no later check of the session starts the updates, and the text says so.
-    for (const bool s_RandomizerActive : {true, false})
-        CHECK_FALSE(fr::PlanPeerCheck(PeerCheck::LoadScene, false, false, true, s_RandomizerActive).startUpdates);
-    const std::string_view s_Never = fr::UpdateCheckWaitText(false, true);
-    CHECK(s_Never.starts_with("no check this session"));
-
-    // Paused and enabled: a scene load without an active Randomizer runs Essentials and starts the check.
-    const fr::PeerCheckPlan s_Resumed = fr::PlanPeerCheck(PeerCheck::LoadScene, true, false, true, false);
-    CHECK(s_Resumed.active);
-    CHECK(s_Resumed.startUpdates);
-
-    // Not paused: enabled waits for the first scene load; disabled starts at OnEngineInitialized.
-    CHECK(fr::PlanPeerCheck(PeerCheck::FirstLoadScene, true, false, false, false).startUpdates);
-    CHECK(fr::PlanPeerCheck(PeerCheck::EngineInitialized, false, false, false, false).startUpdates);
-    CHECK(fr::UpdateCheckWaitText(true, false).find("first scene load") != std::string_view::npos);
-    CHECK(fr::UpdateCheckWaitText(false, false).find("game finishes starting") != std::string_view::npos);
-
-    // Only the paused, disabled state promises nothing.
-    for (const bool s_Enabled : {true, false})
-        for (const bool s_Paused : {true, false})
-            CHECK((fr::UpdateCheckWaitText(s_Enabled, s_Paused).find("starts") != std::string_view::npos) ==
-                  (s_Enabled || !s_Paused));
 }
 
 TEST_CASE("essentials pause: PausedCalloutText differs only in the older Randomizer's way back") {

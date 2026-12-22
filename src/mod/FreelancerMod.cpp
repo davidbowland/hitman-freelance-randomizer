@@ -139,10 +139,9 @@ FreelancerMod::~FreelancerMod() {
 
 void FreelancerMod::Init() {
     InitModLog(Built().modName);
-    // Freelancer Essentials waits for its first check (CheckPeer at the first LoadScene or OnEngineInitialized,
-    // whichever comes first); no other edition has a paused state.
-    const bool s_ActsFromInit = fr::BuiltEdition() != fr::Edition::Essentials;
-    m_Active.store(s_ActsFromInit);
+    // Freelancer Essentials' features wait for its first check (CheckPeer at the first LoadScene or
+    // OnEngineInitialized, whichever comes first); no other edition has a paused state.
+    m_Active.store(fr::BuiltEdition() != fr::Edition::Essentials);
 
     m_SettingsMenu.SetExtension(m_Edition ? m_Edition->MenuExtension() : nullptr);
     m_SettingsMenu.SetWriter(
@@ -167,18 +166,11 @@ void FreelancerMod::Init() {
             Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
                 "and restart the game)",
                 Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
-            // Freelancer Essentials checks at OnEngineInitialized, when no active Randomizer is loaded. Every other
-            // edition's checks begin here: marked first, so an InitUpdates that throws still leaves turning
-            // check_for_updates on in the menu to start one.
-            if (s_ActsFromInit)
-                m_UpdateChecksBegun.store(true);
-
-            // Contained: an updater failure must not skip the Settings tab below.
+            // Contained: an updater failure must not skip the Settings tab below. Turning check_for_updates on in the
+            // menu still starts a check after one.
             Contained("updates", "the start-up", [&] {
                 InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-
-                if (s_ActsFromInit)
-                    BeginUpdateChecks();
+                BeginUpdateChecks();
             });
             // The Settings tab still shows (and saves) every setting, for the next game start.
             PublishSettings();
@@ -192,18 +184,12 @@ void FreelancerMod::Init() {
             m_Edition->Init(InitStep::BeforeConfig);
 
         LoadConfig();
-        // Freelancer Essentials checks at its first scene load that finds no active Randomizer (CheckPeer). Every
-        // other edition's checks begin here: marked first, so an InitUpdates that throws still leaves turning
-        // check_for_updates on in the menu to start one.
-        if (s_ActsFromInit)
-            m_UpdateChecksBegun.store(true);
-
-        // Contained: an updater failure must not skip the detours below.
+        // Every edition's checks begin here, Freelancer Essentials' too, whether or not a Randomizer pauses it.
+        // Contained: an updater failure must not skip the detours below. Turning check_for_updates on in the menu
+        // still starts a check after one.
         Contained("updates", "the start-up", [&] {
             InitUpdates(m_ExistingInstall, m_Config.checkForUpdates, m_Config.autoUpdate, m_Config.updateChannel);
-
-            if (s_ActsFromInit)
-                BeginUpdateChecks();
+            BeginUpdateChecks();
         });
 
         PublishSettings();
@@ -266,7 +252,7 @@ void FreelancerMod::Init() {
 }
 
 void FreelancerMod::OnEngineInitialized() {
-    // Before the mod-off return: a disabled Essentials decides its update check and its window here, and the
+    // Before the mod-off return: a disabled Essentials decides its window here (paused or not), and the
     // Randomizer looks for Essentials (its settings copy, the uninstall check and its notices). At a normal start the
     // first LoadScene can come first; its check already set the state, so this one is planned as a later check.
     if (fr::BuiltEdition() == fr::Edition::Essentials && m_SawLoadScene)
@@ -793,11 +779,16 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     // Freelancer Essentials: an active Randomizer pauses it (and one gone resumes it), before any of this load's work.
     CheckPeer(m_SawLoadScene ? fr::PeerCheck::LoadScene : fr::PeerCheck::FirstLoadScene);
     m_SawLoadScene = true;
-
-    if (!m_Active)
-        return HookResult<bool>(HookAction::Continue());
-
     m_CardScenePlaying.store(false);
+
+    if (!m_Active) {
+        // A paused Essentials changes nothing, but its update card still waits for the safehouse (CheckUpdateNotice).
+        const std::string_view s_Type = parameters.m_Type.ToStringView();
+        m_PausedCardScene = m_Paused.load() && fr::IsFreelancerScene(s_Type) &&
+                            !fr::IsFreelancerMission(s_Type, parameters.m_SceneResource.ToStringView());
+        return HookResult<bool>(HookAction::Continue());
+    }
+
     // A setting changed in the overlay: this scene gets the new values.
     ReloadConfigIfChanged("LoadScene");
 
@@ -899,8 +890,12 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext* th,
                      ESceneLoadingStage stage) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
-    if (!m_Active)
+    if (!m_Active) {
+        if (stage == ESceneLoadingStage::eLoading_ScenePlaying && m_PausedCardScene && m_Paused.load())
+            m_CardScenePlaying.store(true);
+
         return HookResult<void>(HookAction::Continue());
+    }
 
     try {
         m_SawLoadingStage = true;
@@ -1061,10 +1056,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
 DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntitySceneContext* th,
                      bool bFullyUnloadScene) {
     (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    m_CardScenePlaying.store(false);
+
     if (!m_Active)
         return HookResult<void>(HookAction::Continue());
-
-    m_CardScenePlaying.store(false);
 
     if (m_Edition)
         m_Edition->OnClearScene(th, ClearStep::Start);
@@ -1310,9 +1305,6 @@ void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
                 Log("essentials: Freelancer Randomizer is loaded and active; Freelancer Essentials is paused and "
                     "changes nothing (Freelancer Randomizer has all of its features)");
         }
-
-        if (s_Plan.startUpdates)
-            BeginUpdateChecksOnce();
     }
     catch (const std::exception& e) {
         LogPeerCheckFailed(e.what());
@@ -1371,14 +1363,6 @@ void FreelancerMod::ForgetQolScene() {
     m_SuspectMarks.OnSceneClear();
 }
 
-void FreelancerMod::BeginUpdateChecksOnce() {
-    if (m_UpdateChecksBegun.exchange(true))
-        return;
-
-    // Contained: an updater failure must not stop the scene load.
-    Contained("updates", "the deferred start", [&] { BeginUpdateChecks(); });
-}
-
 void FreelancerMod::OnDrawMenu() {
     if (ImGui::Button(WindowTitle()) && m_MenuButtonDebounce.Accept(ImGui::GetTime()))
         m_ShowWindow = !m_ShowWindow;
@@ -1409,7 +1393,11 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
     });
     ImGui::PopID();
 
-    // No tabs: the bug report, right under the callout, is all that's left to do here.
+    // No tabs: the updater still runs, so its switches (not Mod enabled, which changes nothing while paused), then the
+    // bug report.
+    ImGui::Spacing();
+    ImGui::SeparatorText(ICON_MD_SETTINGS " Updates");
+    m_SettingsMenu.DrawUpdateRows(p_Snapshot.enabled);
     ImGui::Spacing();
     ImGui::SeparatorText(ICON_MD_BUG_REPORT " Report a bug");
     DrawReportTab(p_Snapshot);
@@ -1419,13 +1407,10 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
     ApplyQueuedUpdateKeys();
 
-    // A paused Freelancer Essentials draws no notice card; its window keeps the update box.
+    // The update card, a paused Freelancer Essentials' too (in the safehouse, after Freelancer Randomizer's cards).
+    CheckUpdateNotice();
+    DrawUpdateNotice();
     const bool s_Paused = m_Paused.load();
-
-    if (!s_Paused) {
-        CheckUpdateNotice();
-        DrawUpdateNotice();
-    }
 
     if (m_Edition)
         m_Edition->DrawNotices();
@@ -1459,7 +1444,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
         DrawUpdateSection();
 
         if (s_Paused) {
-            // Paused: the callout, and the bug report under it (no tabs: the Settings tab's changes would do
+            // Paused: the callout, the update switches and the bug report (no tabs: the other settings would do
             // nothing).
             DrawPausedPane(s_Snapshot);
         }

@@ -118,15 +118,21 @@ bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export);
 // Run). So the safehouse never shows a small edition's card, nor a mission the other two's.
 bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_RunsHere);
 
-// The gap between one small edition's update card going away and the next one's showing.
+// How long each edition's update card, and the Randomizer's settings-copy notice card, show.
+inline constexpr double kNoticeCardSeconds = 12.0;
+// The gap between one edition's card going away and the next one's showing.
 inline constexpr double kUpdateCardGapSeconds = 2.0;
 
 // How long the built edition waits, from picking its update notice, before showing its card, beside these loaded
-// editions: every edition's card is in the same place, and the small editions show theirs in the same scenes. Each
-// loaded small edition earlier in the enum goes first, for p_CardSeconds (the card's display time) plus
-// kUpdateCardGapSeconds. Zero for the Randomizer and Essentials, whose cards show only where a small edition's never
-// does.
-double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds);
+// editions: every edition's card is in the same place. p_CardSeconds: every card's display time.
+// - A small edition: the small editions show theirs in the same scenes, so each loaded one earlier in the enum goes
+//   first, for p_CardSeconds plus kUpdateCardGapSeconds.
+// - Essentials beside an active Randomizer (p_RandomizerActive; Essentials is paused): both show theirs in the
+//   safehouse, and the Randomizer's settings-copy notice card, then its update card, go first:
+//   2 × (p_CardSeconds + kUpdateCardGapSeconds).
+// - Otherwise zero: the Randomizer's and Essentials' cards show only where a small edition's never does.
+double UpdateCardDelaySeconds(Edition built, std::span<const Edition> loadedPeers, double p_CardSeconds,
+                              bool p_RandomizerActive);
 
 // Defined once per DLL (src/editions/*.cpp); the host tests define it as Randomizer.
 Edition BuiltEdition();

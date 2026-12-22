@@ -281,8 +281,12 @@ TEST_CASE("edition: loaded small editions' update cards follow one another, and 
                     peers.push_back(kEditions[j]);
             }
 
-            const double delay = fr::UpdateCardDelaySeconds(kEditions[i], peers, card);
+            // No active Randomizer: Essentials runs, or the Randomizer is off and shows no card.
+            const double delay = fr::UpdateCardDelaySeconds(kEditions[i], peers, card, false);
             CHECK(delay >= 0.0);
+            // An active Randomizer changes only a paused Essentials' wait.
+            if (kEditions[i] != fr::Edition::Essentials)
+                CHECK(fr::UpdateCardDelaySeconds(kEditions[i], peers, card, true) == delay);
 
             if (fr::IsSmallEdition(kEditions[i])) {
                 smallCards.emplace_back(delay, delay + card);
@@ -302,4 +306,19 @@ TEST_CASE("edition: loaded small editions' update cards follow one another, and 
         for (size_t k = 1; k < smallCards.size(); ++k)
             CHECK(smallCards[k].first >= smallCards[k - 1].second + fr::kUpdateCardGapSeconds);
     }
+}
+
+TEST_CASE("edition: a paused Essentials' update card follows both of the Randomizer's safehouse cards") {
+    constexpr double card = fr::kNoticeCardSeconds;
+    const std::vector<fr::Edition> peers {fr::Edition::Randomizer};
+
+    // The Randomizer posts its settings-copy notice card as the safehouse plays, and its update card the moment that
+    // one is gone; Essentials picks its notice as the same scene plays.
+    const double copyGone = card;
+    const double updateGone = copyGone + card;
+    const double delay = fr::UpdateCardDelaySeconds(fr::Edition::Essentials, peers, card, true);
+    CHECK(delay >= updateGone + fr::kUpdateCardGapSeconds);
+
+    // Running beside a Randomizer that is off (it shows no card): no wait.
+    CHECK(fr::UpdateCardDelaySeconds(fr::Edition::Essentials, peers, card, false) == 0.0);
 }

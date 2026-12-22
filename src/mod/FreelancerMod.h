@@ -238,8 +238,8 @@ private:
     void LogPeerCheckFailed(const char* p_What);
     // Every shared feature's scene clear (the ClearScene detour's handlers, without its restores).
     void ForgetQolScene();
-    void BeginUpdateChecksOnce();
-    // Render thread: the paused window below the update box: the callout, then the bug report (no tabs).
+    // Render thread: the paused window below the update box: the callout, the update switches, then the bug report
+    // (no tabs).
     void DrawPausedPane(const OverlaySnapshot& p_Snapshot);
 
     // The updater (UpdateGlue.cpp and UpdateUi.cpp; Update.h has the rest). The [updates] key holding the
@@ -248,7 +248,7 @@ private:
     // For testing the updater, an undocumented [updates] key the mod never writes: the version the update check
     // compares the channel's release against, in place of this build's ("1.0.0" is offered 1.1.0).
     static constexpr std::string_view kTestVersionKey = "test_current_version";
-    static constexpr double kUpdateNoticeSeconds = 12.0;
+    static constexpr double kUpdateNoticeSeconds = fr::kNoticeCardSeconds;
     struct UpdateShared {
         fr::UpdateStatus status = fr::UpdateStatus::Off;
         std::optional<fr::UpdateManifest> release;                    // the channel's release, once checked
@@ -355,9 +355,6 @@ private:
     std::atomic<bool> m_Active = false;
     // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
     std::atomic<bool> m_Paused = false;
-    // The update checks have started (at Init; Essentials' deferred one, at most once): until then
-    // turning check_for_updates on starts nothing. Any thread.
-    std::atomic<bool> m_UpdateChecksBegun = false;
     bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by (OnEngineInitialized's check then
                                  // plans as a later one: fr::EngineInitializedCheck)
     bool m_PeerChecked = false;  // game thread: a CheckPeer succeeded (until then a failure leaves Essentials off)
@@ -437,6 +434,9 @@ private:
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;
+    // Game thread: a paused Essentials' last LoadScene was the Freelancer safehouse's, so its eLoading_ScenePlaying
+    // sets m_CardScenePlaying (the paused detours do nothing else).
+    bool m_PausedCardScene = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
     // is the first session on a newer version than the player last saw a notice for.
     fr::Version m_Version;
@@ -453,8 +453,8 @@ private:
     // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
-    // A picked card that waits for another small mod's to go (fr::UpdateCardDelaySeconds): the ImGui times it was
-    // picked at and is posted at.
+    // A picked card that waits for another mod's to go (fr::UpdateCardDelaySeconds): the ImGui times it was picked at
+    // and is posted at (once a card scene plays).
     std::optional<std::pair<double, double>> m_UpdateNoticeWait;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;

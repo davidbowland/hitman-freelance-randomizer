@@ -244,7 +244,7 @@ std::map<std::string, std::string> SettingsMenu::Values() {
     return m_Values;
 }
 
-void SettingsMenu::Draw(bool p_Live) {
+void SettingsMenu::BeginFrame(bool p_Live) {
     {
         std::lock_guard s_Lock(m_Mutex);
         m_FrameValues = m_Values;
@@ -252,8 +252,6 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 
     m_FrameLive = p_Live;
-    const std::map<std::string, std::string>& s_Values = m_FrameValues;
-    const std::set<std::string>& s_Pending = m_FramePending;
 
     // A drop-down open in the last frame and closed now (by a choice, or by a tap outside it, which
     // ImGui handles at the end of that frame): guard the rows before any is drawn, so the rest of
@@ -262,6 +260,33 @@ void SettingsMenu::Draw(bool p_Live) {
         ArmGuard();
 
     m_ComboOpen = false;
+}
+
+void SettingsMenu::DrawUpdateRows(bool p_Live) {
+    BeginFrame(p_Live);
+
+    if (m_FrameValues.empty()) {
+        WrappedTextAvail("Settings are still loading.");
+        return;
+    }
+
+    std::vector<const fr::SettingInfo*> s_Rows;
+
+    for (const fr::SettingInfo* s_Info : GroupRows(fr::SettingGroup::General)) {
+        if (s_Info->applies == fr::SettingApplies::Now)
+            s_Rows.push_back(s_Info);
+    }
+
+    ImGui::PushID("settings-updates");
+    WrappedTextAvail("Changes save and apply at once.");
+    DrawRows(fr::SettingGroup::General, s_Rows);
+    ImGui::PopID();
+}
+
+void SettingsMenu::Draw(bool p_Live) {
+    BeginFrame(p_Live);
+    const std::map<std::string, std::string>& s_Values = m_FrameValues;
+    const std::set<std::string>& s_Pending = m_FramePending;
 
     if (s_Values.empty()) {
         WrappedTextAvail("Settings are still loading.");

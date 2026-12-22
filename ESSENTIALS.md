@@ -48,7 +48,7 @@ Every feature is on from the start. Turn any of them off or tune them in the in-
 
 ## Installation
 
-Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses.
+Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses but still updates itself.
 
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
 2. Download the newest `FreelancerEssentials-<version>.zip` from the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases).

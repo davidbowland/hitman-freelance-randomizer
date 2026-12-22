@@ -141,7 +141,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 **Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
-While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something.
+While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default. Its window tells you when it copied something.
 
 You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 

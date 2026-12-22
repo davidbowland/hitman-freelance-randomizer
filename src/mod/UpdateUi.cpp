@@ -47,15 +47,17 @@ std::vector<fr::Edition> LoadedPeers() {
 // The session's notice, picked once the updater has settled in the first scene the cards show in (CardScenePlaying). A
 // check still running when the player leaves that scene waits for the next one. The edition's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
-// Essentials draws none, so the two editions never show a card at once. A small mod's card never shows in the
-// safehouse, theirs only there (fr::IsUpdateCardScene). Loud Footsteps beside Backup Investigations posts its card once
-// Backup Investigations' is gone (fr::UpdateCardDelaySeconds), as both pick theirs as the same scene starts.
+// Essentials draws none. A paused Essentials posts its card once the active Randomizer's two are gone, and Loud
+// Footsteps beside Backup Investigations once Backup Investigations' is gone (fr::UpdateCardDelaySeconds), as each
+// pair picks theirs as the same scene starts. A small mod's card never shows in the safehouse, the other two's only
+// there (fr::IsUpdateCardScene).
 void FreelancerMod::CheckUpdateNotice() {
     if (m_UpdateNoticeWait) {
         const double s_Now = ImGui::GetTime();
 
-        // A clock that went back (a new ImGui context) posts it at once.
-        if (s_Now >= m_UpdateNoticeWait->second || s_Now < m_UpdateNoticeWait->first) {
+        // A clock that went back (a new ImGui context) posts it at once; a wait that ended outside a card scene (the
+        // player left) waits for the next one.
+        if ((s_Now >= m_UpdateNoticeWait->second && m_CardScenePlaying.load()) || s_Now < m_UpdateNoticeWait->first) {
             m_UpdateNoticeWait.reset();
             m_UpdateNotice.Post();
         }
@@ -86,7 +88,8 @@ void FreelancerMod::CheckUpdateNotice() {
 
     const bool s_Small = fr::IsSmallEdition(fr::BuiltEdition());
     // Looked up only now, once a session: every start-up mod has loaded.
-    const double s_Delay = fr::UpdateCardDelaySeconds(fr::BuiltEdition(), LoadedPeers(), kUpdateNoticeSeconds);
+    const double s_Delay =
+        fr::UpdateCardDelaySeconds(fr::BuiltEdition(), LoadedPeers(), kUpdateNoticeSeconds, m_Paused.load());
 
     if (s_Delay > 0.0) {
         const double s_Now = ImGui::GetTime();

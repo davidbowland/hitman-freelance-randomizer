@@ -208,7 +208,8 @@ private:
     // notice: notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and
     // written only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
-    static constexpr double kMigrationCardSeconds = 12.0;
+    // As long as the update card: a paused Essentials' card waits for both (fr::UpdateCardDelaySeconds).
+    static constexpr double kMigrationCardSeconds = fr::kNoticeCardSeconds;
 
     // What the session's one job on m_MigrationThread does, as the game thread found the other mods.
     struct StartWork {
