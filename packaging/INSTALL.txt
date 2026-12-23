@@ -28,8 +28,9 @@ Already using Freelancer Essentials? While Freelancer Randomizer is on,
 Freelancer Essentials pauses, and Freelancer Randomizer copies your Essentials
 settings, except your gear slot number and the log switches. You don't need
 Freelancer Essentials anymore. To uninstall it, close the game and delete
-FreelancerEssentials.dll and freelanceressentials.ini from Retail\mods. To keep using Freelancer Essentials instead, turn off "Mod
-enabled" in Freelancer Randomizer's settings and restart the game.
+FreelancerEssentials.dll and freelanceressentials.ini from Retail\mods. To keep
+using Freelancer Essentials instead, turn off "Mod enabled" in Freelancer
+Randomizer's settings and restart the game.
 
 Already using Backup Investigations or Loud Footsteps? While Freelancer
 Randomizer is on, it handles Freelancer and they handle the rest. Turn one
