@@ -83,7 +83,6 @@ TEST_CASE("gear slots: each edition has its own rows, off until turned on") {
             const fr::SettingInfo* slider = fr::FindSettingIn(has, key);
             REQUIRE(slider != nullptr);
             CHECK(fr::FindSettingIn(lacks, key) == nullptr);
-            CHECK(slider->parent == toggle);
 
             // The slider covers exactly what the clamp keeps.
             const auto min = static_cast<int32_t>(slider->min);

@@ -159,6 +159,9 @@ TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and 
     for (const fr::SettingInfo* s_Info : s_Rows) {
         CAPTURE(s_Info->key);
         CHECK(std::find(s_Table.begin(), s_Table.end(), s_Info) != s_Table.end());
+        // Copied under its own key, so the Randomizer has the row too; the gear slot number is converted instead.
+        const bool s_Converted = fr::FeatureOfSetting(*s_Info) == fr::FeatureGroup::GearSlots;
+        CHECK((fr::FindSettingIn(fr::Edition::Randomizer, s_Info->key) != nullptr) == !s_Converted);
     }
 }
 

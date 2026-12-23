@@ -117,7 +117,7 @@ TEST_CASE("sick spots: the boost is clamped and only ever raises") {
     CHECK(fr::ClampSickBoost(-5) == 0);
     CHECK(fr::ClampSickBoost(1000) == 1000);
     CHECK(fr::ClampSickBoost(999'999) == fr::kSickBoostMax);
-    // A value an ini may still hold from a longer slider.
+    // An ini can hold a value past the slider's end.
     CHECK(fr::ClampSickBoost(5000) == 1500);
 
     CHECK(fr::BoostedSickPriority(2000, 1000) == 3000);

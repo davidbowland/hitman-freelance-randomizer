@@ -341,7 +341,7 @@ void FreelancerMod::LoadLogSwitches() {
     fr::ApplyLogTopics(m_Config);
 }
 
-// The quality-of-life settings: each one into m_Config and its feature configured.
+// The quality-of-life settings, and Freelancer Essentials' own: each one into m_Config and its feature configured.
 void FreelancerMod::LoadQolConfig() {
     m_Config.pickupNotice = LoadBool("pickup_notice", true);
     m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);

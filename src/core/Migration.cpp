@@ -296,9 +296,7 @@ std::vector<const SettingInfo*> CopyableSettings() {
         const bool s_Log =
             s_Group == FeatureGroup::QolLogs || s_Group == FeatureGroup::MissionLogs || s_Group == FeatureGroup::AiLogs;
 
-        const bool s_Copied = EditionHas(Edition::Randomizer, s_Group) || s_Group == FeatureGroup::GearSlots;
-
-        if (s_Info->key != kEnabledKey && !s_Log && s_Copied)
+        if (s_Info->key != kEnabledKey && !s_Log)
             s_Rows.push_back(s_Info);
     }
 

@@ -9,8 +9,8 @@
 namespace fr {
 
 // The settings shared code reads: the mod switch, the updater, the quality-of-life features (Randomizer and
-// Essentials), where the small editions run, and the log switches. The randomizer's own settings are in
-// fr::RandomizerConfig (RandomizerConfig.h).
+// Essentials), Essentials' own gear slots, where the small editions run, and the log switches. The randomizer's own
+// settings are in fr::RandomizerConfig (RandomizerConfig.h).
 struct Config {
     bool enabled = true;
     // The updater (check_for_updates, update_channel, auto_update). The plugin
