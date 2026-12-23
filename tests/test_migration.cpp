@@ -79,6 +79,15 @@ fr::SettingsSnapshot ReadSnapshot(const MigrationSection& p_Migration) {
     return s_Snapshot;
 }
 
+// The plan turns the Randomizer's gear slots on with both ends at p_Slots, and never writes Essentials' own keys.
+void CheckGearSlotsWritten(const fr::SettingsCopyPlan& p_Plan, const std::string& p_Slots) {
+    CHECK(Written(p_Plan, "random_gear_slots") == "true");
+    CHECK(Written(p_Plan, "random_gear_slots_min") == p_Slots);
+    CHECK(Written(p_Plan, "random_gear_slots_max") == p_Slots);
+    CHECK_FALSE(Written(p_Plan, "gear_slots").has_value());
+    CHECK_FALSE(Written(p_Plan, "gear_slots_count").has_value());
+}
+
 } // namespace
 
 TEST_CASE("migration: IniSection reads one section as mINI does") {
@@ -137,14 +146,13 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: CopyableSettings is Essentials' table without enabled, the logs and rows only it has") {
+TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the logs") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
     const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
 
     for (const fr::SettingInfo* s_Info : s_Table) {
         CAPTURE(s_Info->key);
-        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs ||
-                            fr::FindSettingIn(fr::Edition::Randomizer, s_Info->key) == nullptr;
+        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs;
         CHECK((std::find(s_Rows.begin(), s_Rows.end(), s_Info) == s_Rows.end()) == s_Left);
     }
 
@@ -219,20 +227,102 @@ TEST_CASE("migration: PlanSettingsCopy leaves the QOL log rows out") {
     CHECK(Written(s_Plan, "pickup_notice") == "false");
 }
 
-TEST_CASE("migration: PlanSettingsCopy leaves Essentials' gear slot number out") {
-    // The Randomizer has a range instead of one number, and the copy converts nothing.
-    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
-                                                             "gear_slots = true\n"
-                                                             "gear_slots_count = 8\n"
-                                                             "pickup_notice = false\n",
-                                                             kNoSnapshot);
+TEST_CASE("migration: turning Essentials' gear slot number on copies it as both ends of the Randomizer's range") {
+    const fr::SettingsCopyPlan s_Plan =
+        fr::PlanSettingsCopy("[settings]\ngear_slots = True\ngear_slots_count = 8\n", kNoSnapshot);
 
-    CHECK(s_Plan.write.size() == 1);
-    CHECK(Written(s_Plan, "pickup_notice") == "false");
-    CHECK(s_Plan.snapshotWrite.size() == 1);
-    // The keys are known, so the log doesn't report them.
+    CheckGearSlotsWritten(s_Plan, "8");
+    CHECK(s_Plan.write.size() == 3);
+    CHECK(Snapshotted(s_Plan, "gear_slots") == "True");
+    CHECK(Snapshotted(s_Plan, "gear_slots_count") == "8");
     CHECK(s_Plan.unknown.empty());
     CHECK(s_Plan.invalid.empty());
+
+    // With no count in the file, Essentials uses its default, so that is what is copied.
+    const fr::SettingsCopyPlan s_NoCount = fr::PlanSettingsCopy("[settings]\ngear_slots = true\n", kNoSnapshot);
+    CheckGearSlotsWritten(s_NoCount, "20");
+    CHECK(Snapshotted(s_NoCount, "gear_slots_count") == "20");
+
+    // A count at its default has no change of its own, but the checkbox's change takes it along.
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 20\n",
+                                               {{"gear_slots", "false"}, {"gear_slots_count", "20"}}),
+                          "20");
+}
+
+TEST_CASE("migration: a gear slot number outside the slider's range is copied as the nearest end") {
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 99\n", kNoSnapshot),
+                          "30");
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 1\n", kNoSnapshot),
+                          "5");
+}
+
+TEST_CASE("migration: a gear slot number changed while on is copied with the checkbox") {
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 12\n",
+                                                             {{"gear_slots", "true"}, {"gear_slots_count", "8"}});
+
+    CheckGearSlotsWritten(s_Plan, "12");
+    CHECK(Snapshotted(s_Plan, "gear_slots") == "true");
+    CHECK(Snapshotted(s_Plan, "gear_slots_count") == "12");
+}
+
+TEST_CASE("migration: turning Essentials' gear slot number off copies only the checkbox") {
+    const fr::SettingsSnapshot s_Snapshot {{"gear_slots", "true"}, {"gear_slots_count", "8"}};
+
+    // The count changed along with it or not: the Randomizer's range stays as the player has it.
+    for (const char* s_Count : {"8", "12"}) {
+        CAPTURE(s_Count);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(
+            "[settings]\ngear_slots = false\ngear_slots_count = " + std::string(s_Count) + "\n", s_Snapshot);
+        CHECK(s_Plan.write.size() == 1);
+        CHECK(Written(s_Plan, "random_gear_slots") == "false");
+        CHECK(Snapshotted(s_Plan, "gear_slots") == "false");
+        CHECK(Snapshotted(s_Plan, "gear_slots_count") == s_Count);
+    }
+}
+
+TEST_CASE("migration: a gear slot number changed while off is copied once it is turned on") {
+    MigrationSection s_Migration;
+    const fr::SettingsCopyPlan s_Off =
+        fr::PlanSettingsCopy("[settings]\ngear_slots = false\ngear_slots_count = 9\n", ReadSnapshot(s_Migration));
+    CHECK(s_Off.write.empty());
+    WriteSnapshot(s_Migration, s_Off);
+
+    const fr::SettingsCopyPlan s_On =
+        fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 9\n", ReadSnapshot(s_Migration));
+    CheckGearSlotsWritten(s_On, "9");
+}
+
+TEST_CASE("migration: a copied gear slot number isn't copied again until it changes") {
+    for (const char* s_Ini :
+         {"[settings]\ngear_slots = true\ngear_slots_count = 8\n",
+          "[settings]\ngear_slots = true\ngear_slots_count = 99\n", "[settings]\ngear_slots = true\n",
+          "[settings]\ngear_slots_count = 9\n", "[settings]\ngear_slots = false\ngear_slots_count = 20\n"}) {
+        CAPTURE(s_Ini);
+        MigrationSection s_Migration;
+        const fr::SettingsCopyPlan s_First = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+        CHECK_FALSE(s_First.snapshotWrite.empty());
+        WriteSnapshot(s_Migration, s_First);
+
+        const fr::SettingsCopyPlan s_Second = fr::PlanSettingsCopy(s_Ini, ReadSnapshot(s_Migration));
+        CHECK(s_Second.write.empty());
+        CHECK(s_Second.snapshotWrite.empty());
+    }
+}
+
+TEST_CASE("migration: a gear slot value that doesn't load keeps both from being copied") {
+    for (const auto& [s_Lines, s_Bad] : std::initializer_list<std::pair<const char*, const char*>> {
+             {"gear_slots = true\ngear_slots_count = many\n", "gear_slots_count"},
+             {"gear_slots = maybe\ngear_slots_count = 8\n", "gear_slots"}}) {
+        CAPTURE(s_Bad);
+        const fr::SettingsCopyPlan s_Plan =
+            fr::PlanSettingsCopy("[settings]\npickup_notice = false\n" + std::string(s_Lines), kNoSnapshot);
+        CHECK(s_Plan.invalid == std::vector<std::string> {s_Bad});
+        // The other settings are still copied.
+        CHECK(s_Plan.write.size() == 1);
+        CHECK(Written(s_Plan, "pickup_notice") == "false");
+        CHECK_FALSE(Snapshotted(s_Plan, "gear_slots").has_value());
+        CHECK_FALSE(Snapshotted(s_Plan, "gear_slots_count").has_value());
+    }
 }
 
 TEST_CASE("migration: PlanSettingsCopy copies each changed QOL key once") {
@@ -443,6 +533,8 @@ TEST_CASE("migration: switching back and forth copies only Essentials' changes s
 
 TEST_CASE("migration: PlanSettingsCopy copies nothing while Essentials' own Mod enabled is off") {
     const std::string s_Changes = "pickup_notice = false\n"
+                                  "gear_slots = true\n"
+                                  "gear_slots_count = 8\n"
                                   "future_feature = true\n"
                                   "update_channel = nightly\n";
 

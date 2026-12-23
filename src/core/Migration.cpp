@@ -1,5 +1,6 @@
 #include "Migration.h"
 
+#include "GearSlots.h"
 #include "SettingsTable.h"
 
 #include <algorithm>
@@ -13,6 +14,9 @@ namespace {
 constexpr std::string_view kSettingsSection = "settings";
 constexpr std::string_view kEnabledKey = "enabled";
 constexpr std::string_view kSnapshotPrefix = "essentials_";
+// Essentials' gear slot number: its checkbox and its count.
+constexpr std::string_view kGearSlotsKey = "gear_slots";
+constexpr std::string_view kGearSlotsCountKey = "gear_slots_count";
 
 // mINI's whitespace.
 bool IsIniSpace(char p_Char) {
@@ -105,6 +109,16 @@ bool IsSmallNotice(MigrationNotice p_Notice) {
 
 using Pairs = std::vector<std::pair<std::string, std::string>>;
 
+// The row's snapshot line, or empty when it has none or one that doesn't load.
+std::optional<std::string_view> SnapshotLine(const SettingInfo& p_Info, const SettingsSnapshot& p_Snapshot) {
+    const auto s_Line = p_Snapshot.find(p_Info.key);
+
+    if (s_Line == p_Snapshot.end() || !SettingValueLoads(p_Info, s_Line->second))
+        return std::nullopt;
+
+    return s_Line->second;
+}
+
 // The copy's rule for each of p_Rows that p_Settings has (PlanSettingsCopy's comment): p_LineKey(key) names its
 // snapshot line. p_On: plan anything (false: only `invalid`). p_Seed: a row with no line takes the mod's value as the
 // last copy's (a line, no write). p_Copy false: nothing is copied, and only p_Seed's lines are written.
@@ -125,14 +139,9 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
         }
 
         // The value at the last copy: the snapshot's line when it loads, else the default.
-        std::string_view s_Last = s_Info->def;
-        bool s_HasLine = false;
-
-        if (const auto s_Line = p_Snapshot.find(s_Info->key);
-            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
-            s_Last = s_Line->second;
-            s_HasLine = true;
-        }
+        const std::optional<std::string_view> s_Line = SnapshotLine(*s_Info, p_Snapshot);
+        const std::string_view s_Last = s_Line.value_or(s_Info->def);
+        const bool s_HasLine = s_Line.has_value();
 
         if (!p_On)
             continue;
@@ -153,6 +162,64 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
         // release's new default would make the old one the mod's ini still holds look like the player's change.
         if (!s_Same || !s_HasLine)
             p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_It->second);
+    }
+}
+
+// Essentials' flat gear slot number as the Randomizer's range (PlanSettingsCopy's comment). Call with
+// p_Plan.essentialsOn set.
+void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Settings,
+                   const SettingsSnapshot& p_Snapshot, SettingsCopyPlan& p_Plan) {
+    struct Row {
+        std::string_view key;
+        bool present = false;
+        std::string value = {}; // the default when not present
+        bool hasLine = false;
+        bool changed = false;
+    };
+    Row s_Switch {kGearSlotsKey};
+    Row s_Count {kGearSlotsCountKey};
+    bool s_Loads = true;
+
+    for (Row* s_Row : {&s_Switch, &s_Count}) {
+        const SettingInfo* s_Info = FindSettingIn(Edition::Essentials, s_Row->key);
+
+        if (!s_Info)
+            return;
+
+        const auto s_It = p_Settings.find(s_Row->key);
+        s_Row->present = s_It != p_Settings.end();
+        s_Row->value = s_Row->present ? s_It->second : std::string(s_Info->def);
+
+        if (!SettingValueLoads(*s_Info, s_Row->value)) {
+            p_Plan.invalid.emplace_back(s_Row->key);
+            s_Loads = false;
+            continue;
+        }
+
+        const std::optional<std::string_view> s_Line = SnapshotLine(*s_Info, p_Snapshot);
+        s_Row->hasLine = s_Line.has_value();
+        s_Row->changed = !SameSettingValue(*s_Info, s_Row->value, s_Line.value_or(s_Info->def));
+    }
+
+    if (!s_Loads || !p_Plan.essentialsOn)
+        return;
+
+    const bool s_Changed = s_Switch.changed || s_Count.changed;
+
+    // Both lines on any change; otherwise a line for a present row that has none, as in PlanRows.
+    for (const Row* s_Row : {&s_Switch, &s_Count}) {
+        if (s_Changed || (s_Row->present && !s_Row->hasLine))
+            p_Plan.snapshotWrite.emplace_back(SnapshotKey(s_Row->key), s_Row->value);
+    }
+
+    if (s_Changed && *ParseSettingBool(s_Switch.value)) {
+        const std::string s_Slots = std::to_string(ClampGearSlots(*ParseSettingInt(s_Count.value)));
+        p_Plan.write.emplace_back("random_gear_slots", "true");
+        p_Plan.write.emplace_back("random_gear_slots_min", s_Slots);
+        p_Plan.write.emplace_back("random_gear_slots_max", s_Slots);
+    }
+    else if (s_Switch.changed) {
+        p_Plan.write.emplace_back("random_gear_slots", "false");
     }
 }
 
@@ -225,7 +292,9 @@ std::vector<const SettingInfo*> CopyableSettings() {
         const bool s_Log =
             s_Group == FeatureGroup::QolLogs || s_Group == FeatureGroup::MissionLogs || s_Group == FeatureGroup::AiLogs;
 
-        if (s_Info->key != kEnabledKey && !s_Log && EditionHas(Edition::Randomizer, s_Group))
+        const bool s_Copied = EditionHas(Edition::Randomizer, s_Group) || s_Group == FeatureGroup::GearSlots;
+
+        if (s_Info->key != kEnabledKey && !s_Log && s_Copied)
             s_Rows.push_back(s_Info);
     }
 
@@ -250,8 +319,11 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Settin
     if (!p_Snapshot.empty())
         std::erase_if(s_Rows, [](const SettingInfo* p_Info) { return p_Info->applies == SettingApplies::Now; });
 
+    std::erase_if(s_Rows,
+                  [](const SettingInfo* p_Info) { return FeatureOfSetting(*p_Info) == FeatureGroup::GearSlots; });
     PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.essentialsOn, false, true, SnapshotKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
+    PlanGearSlots(s_Settings, p_Snapshot, s_Plan);
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
         if (!KnownSetting(s_Key))
