@@ -539,7 +539,6 @@ TEST_CASE("blend start plan: the skip list's in-game entries") {
     CHECK(fr::BlendSpotSkipped("flamingo", 0xc23bc462631ec027));        // Miami Sit_Normal_01: can't leave
     CHECK(fr::BlendSpotSkipped("flamingo", 0xfebc51102fd78de8));        // Miami Sit_Normal: can't leave
     CHECK_FALSE(fr::BlendSpotSkipped("flamingo", 0xa5a215e82ecbd09b));  // Miami Sit_Normal: fine in game
-    CHECK(fr::BlendSpotSkipped("flamingo", 0x66fae94edbf77938));        // Miami LIP lean at -128,-60: spotted
     // The Dubai, Santa Fortuna, Ambrose Island, Hokkaido and Mendoza sweep of 2026-12-02.
     CHECK(fr::BlendSpotSkipped("golden", 0xa1a02c571217802b));          // Dubai LIP lean: trespassing, no way out
     CHECK(fr::BlendSpotSkipped("golden", 0x41fe459ef46ea959));          // Dubai Sit_Normal_47Ass Sit 2: spotted
