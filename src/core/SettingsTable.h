@@ -153,9 +153,9 @@ struct SettingInfo {
 // Every row, in the Randomizer's order.
 std::span<const SettingInfo> AllSettings();
 // The edition's rows (EditionHas of each row's feature group), in its display order: the Randomizer's in table order;
-// the others' section by section, each group's rows A-Z by label (General's in table order; in the small editions only
-// the checkboxes go A-Z and the other rows keep their places), a row's refinements right under it. A row whose switch
-// (SettingParent) the edition doesn't have stands on its own.
+// the others' section by section, each group's checkboxes A-Z by label (Guards investigate footsteps first) and its
+// other rows in their places, a row's refinements right under it in table order. General's rows are all in table order.
+// A row whose switch (SettingParent) the edition doesn't have stands on its own.
 std::span<const SettingInfo* const> SettingsTableFor(Edition edition);
 // SettingsTableFor(BuiltEdition()).
 std::span<const SettingInfo* const> SettingsTable();

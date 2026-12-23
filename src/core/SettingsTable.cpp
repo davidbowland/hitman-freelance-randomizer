@@ -994,8 +994,8 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
     // Essentials only: the Randomizer has Random gear slots.
     SettingInfo {"gear_slots", G::Safehouse, "Gear slots",
-        "How many gear slots the safehouse gives you. At 15, the mod leaves the game's own number alone. If you're "
-        "over the number, the safehouse makes you drop gear before you leave.",
+        "How many gear slots the safehouse gives you. At 15, the mod changes nothing: you keep the number you've "
+        "earned, even if it isn't 15. If you're over the number, the safehouse makes you drop gear before you leave.",
         T::Int, "15", kGearSlotsMin, kGearSlotsMax, 1, false, {}, {}, {}, {}, FR_GET(c.gearSlots)},
 
     // --- Advanced: Logs -------------------------------------------------------------------------------------------
