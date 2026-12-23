@@ -6,7 +6,8 @@
 //
 // Lengths tied to the HUD are in HUD units, pixels of the game's 1920 x 1080 layout (HudScale turns them into
 // pixels); lengths tied to text are in the notice's font size. The HUD's places were measured on the Deck (1280 x 800),
-// where the outline's top is at y 638 and the second alert tag's at y 574.
+// where the outline's top is at y 638 and the second alert tag's at y 574, or 562 when
+// its text takes three lines.
 
 #include "Utf8Cut.h"
 #include "WordWrap.h"
@@ -21,7 +22,7 @@
 namespace fr {
 
 inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side, both notices (30 px on the Deck)
-inline constexpr float kBackupNoticeRiseUnits = 354.0f; // its bottom edge above the viewport's (236 px on the Deck)
+inline constexpr float kBackupNoticeRiseUnits = 377.0f; // its bottom edge above the viewport's (251 px on the Deck)
 inline constexpr float kPickupNoticeRiseUnits = 261.0f; // the same (174 px on the Deck)
 inline constexpr float kHudNoticeMaxWidthFonts = 24.0f; // in the notice's font sizes
 

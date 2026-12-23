@@ -46,7 +46,7 @@ TEST_CASE("hud notice: on the Deck, clear of the game's HUD at a fixed corner, w
         CAPTURE(s_Size.width);
         const fr::HudBox s_Backup = fr::BackupNoticeBox(0.0f, 0.0f, 1280.0f, 800.0f, s_Size.width, s_Size.height);
         CHECK(s_Backup.x == 30.0f);
-        CHECK(Bottom(s_Backup) == 564.0f);
+        CHECK(Bottom(s_Backup) == 549.0f);
 
         const fr::HudBox s_Pickup = fr::PickupNoticeBox(0.0f, 0.0f, 1280.0f, 800.0f, s_Size.width, s_Size.height);
         CHECK(Right(s_Pickup) == 1250.0f);
@@ -65,7 +65,7 @@ TEST_CASE("hud notice: on the Deck, clear of the game's HUD at a fixed corner, w
 TEST_CASE("hud notice: the corners keep their distances in the game's 1080p layout on larger screens") {
     const fr::HudBox s_Backup = fr::BackupNoticeBox(0.0f, 0.0f, 1920.0f, 1080.0f, 300.0f, 50.0f);
     CHECK(s_Backup.x == 45.0f);
-    CHECK(Bottom(s_Backup) == 1080.0f - 354.0f);
+    CHECK(Bottom(s_Backup) == 1080.0f - 377.0f);
 
     const fr::HudBox s_Pickup = fr::PickupNoticeBox(0.0f, 0.0f, 1920.0f, 1080.0f, 300.0f, 50.0f);
     CHECK(Right(s_Pickup) == 1920.0f - 45.0f);
@@ -73,7 +73,7 @@ TEST_CASE("hud notice: the corners keep their distances in the game's 1080p layo
 
     const fr::HudBox s_Backup4K = fr::BackupNoticeBox(0.0f, 0.0f, 3840.0f, 2160.0f, 300.0f, 50.0f);
     CHECK(s_Backup4K.x == 90.0f);
-    CHECK(Bottom(s_Backup4K) == 2160.0f - 708.0f);
+    CHECK(Bottom(s_Backup4K) == 2160.0f - 754.0f);
 
     const fr::HudBox s_Pickup4K = fr::PickupNoticeBox(0.0f, 0.0f, 3840.0f, 2160.0f, 300.0f, 50.0f);
     CHECK(Right(s_Pickup4K) == 3840.0f - 90.0f);
@@ -95,7 +95,7 @@ TEST_CASE("hud notice: a box that would leave the viewport is moved inside") {
     // 1270 of 1280 wide: from either corner it would cross the far side.
     const fr::HudBox s_WideBackup = fr::BackupNoticeBox(100.0f, 50.0f, 1280.0f, 800.0f, 1270.0f, 40.0f);
     CHECK(Right(s_WideBackup) == 1380.0f);
-    CHECK(Bottom(s_WideBackup) == 614.0f);
+    CHECK(Bottom(s_WideBackup) == 599.0f);
 
     const fr::HudBox s_WidePickup = fr::PickupNoticeBox(100.0f, 50.0f, 1280.0f, 800.0f, 1270.0f, 40.0f);
     CHECK(s_WidePickup.x == 100.0f);
