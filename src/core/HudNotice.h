@@ -23,7 +23,7 @@ namespace fr {
 inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side, both notices (30 px on the Deck)
 inline constexpr float kBackupNoticeRiseUnits = 354.0f; // its bottom edge above the viewport's (236 px on the Deck)
 inline constexpr float kPickupNoticeRiseUnits = 261.0f; // the same (174 px on the Deck)
-inline constexpr float kHudNoticeMaxWidthFonts = 20.0f; // in the notice's font sizes
+inline constexpr float kHudNoticeMaxWidthFonts = 24.0f; // in the notice's font sizes
 
 inline constexpr double kHudNoticeFadeInSeconds = 0.15;
 inline constexpr double kHudNoticeFadeOutSeconds = 0.35;
@@ -41,7 +41,7 @@ struct HudBox {
 HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
 HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
 
-// The widest either notice may be with a font of size p_Font: 20 font sizes, or the viewport between its side margins
+// The widest either notice may be with a font of size p_Font: 24 font sizes, or the viewport between its side margins
 // when that is less. At least 1.
 float HudNoticeMaxWidth(float p_W, float p_H, float p_Font);
 

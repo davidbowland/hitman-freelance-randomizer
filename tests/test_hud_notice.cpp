@@ -113,9 +113,9 @@ TEST_CASE("hud notice: a box that would leave the viewport is moved inside") {
     }
 }
 
-TEST_CASE("hud notice: 20 font sizes wide at most, less in a narrow window, never below 1") {
-    CHECK(fr::HudNoticeMaxWidth(1280.0f, 800.0f, 12.0f) == doctest::Approx(240.0));
-    CHECK(fr::HudNoticeMaxWidth(1920.0f, 1080.0f, 18.0f) == doctest::Approx(360.0));
+TEST_CASE("hud notice: 24 font sizes wide at most, less in a narrow window, never below 1") {
+    CHECK(fr::HudNoticeMaxWidth(1280.0f, 800.0f, 12.0f) == doctest::Approx(288.0));
+    CHECK(fr::HudNoticeMaxWidth(1920.0f, 1080.0f, 18.0f) == doctest::Approx(432.0));
     // 192 / 1920 is a tenth: margins of 4.5 each side.
     CHECK(fr::HudNoticeMaxWidth(192.0f, 800.0f, 12.0f) == doctest::Approx(183.0));
     CHECK(fr::HudNoticeMaxWidth(1.0f, 1.0f, 12.0f) == 1.0f);
