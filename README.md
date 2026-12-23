@@ -25,6 +25,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
+- Gear slots: a random number each campaign, within your range (off by default)
 
 ### Suppliers
 
@@ -141,7 +142,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 **Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
-While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Its window tells you when it copied something.
+While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. The one exception is your gear slot number, which isn't copied: to keep it, turn on **Random gear slots** and set **Fewest gear slots** and **Most gear slots** to it. Its window tells you when it copied something.
 
 You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
@@ -183,7 +184,7 @@ Good to know about the scripts:
 
 - The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
 - `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.
-- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than its own sources, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match.
+- `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than its own sources, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match, except for the gear slots: this README lists its own version under Loadout.
 - Adding or changing a quality-of-life feature? Update its line in both `README.md` and `ESSENTIALS.md`.
 - `test.sh` doesn't run the Python tool tests. CI runs `python3 -I -m unittest discover -s <dir> -p 'test_*.py'` in each folder that has them.
 

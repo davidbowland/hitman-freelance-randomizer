@@ -46,23 +46,33 @@ TEST_CASE("edition: every quality-of-life group is in the Randomizer and Essenti
     CHECK(qol > 0);
 }
 
-TEST_CASE("edition: the Randomizer has every group but the places, which only the small editions have") {
+TEST_CASE("edition: the Randomizer has every group but the small editions' places and Essentials' own") {
     size_t places = 0;
+    size_t essentialsOnly = 0;
 
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
         INFO(info.name);
         const bool place = info.kind == fr::FeatureKind::Place;
+        const bool essentials = info.kind == fr::FeatureKind::Essentials;
         places += place;
-        CHECK(Lists(fr::Edition::Randomizer, info.group) == !place);
+        essentialsOnly += essentials;
+        CHECK(Lists(fr::Edition::Randomizer, info.group) == !(place || essentials));
 
         if (place) {
             CHECK_FALSE(fr::EditionHas(fr::Edition::Essentials, info.group));
             CHECK(fr::EditionHas(fr::Edition::Backup, info.group));
             CHECK(fr::EditionHas(fr::Edition::Footsteps, info.group));
         }
+
+        if (essentials) {
+            CHECK(fr::EditionHas(fr::Edition::Essentials, info.group));
+            CHECK_FALSE(fr::EditionHas(fr::Edition::Backup, info.group));
+            CHECK_FALSE(fr::EditionHas(fr::Edition::Footsteps, info.group));
+        }
     }
 
     CHECK(places > 0);
+    CHECK(essentialsOnly > 0);
 }
 
 TEST_CASE("edition: a guard feature is in the Randomizer and one small edition") {
@@ -146,9 +156,9 @@ TEST_CASE("edition: every key a group lists is a row, and no key is listed twice
     }
 }
 
-TEST_CASE("edition: every QOL group lists a key and has an Essentials group") {
+TEST_CASE("edition: every QOL and Essentials-only group lists a key and has an Essentials group") {
     for (const fr::FeatureGroupInfo& info : fr::FeatureGroups()) {
-        if (info.kind != fr::FeatureKind::QualityOfLife)
+        if (info.kind != fr::FeatureKind::QualityOfLife && info.kind != fr::FeatureKind::Essentials)
             continue;
 
         INFO(info.name);

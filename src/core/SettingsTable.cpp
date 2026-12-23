@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "Edition.h"
+#include "GearSlots.h"
 #include "TextNoCase.h"
 
 #include <algorithm>
@@ -143,6 +144,21 @@ const std::array kTable = {
         "47 can put long melee weapons in a briefcase, such as the croquet mallet, katana, baseball bat, shovel and "
         "golf club. Other cases, remote detonators, cameras and radios still don't fit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.longMeleeBriefcase)},
+
+    // --- Weapons & gear: Gear slots -------------------------------------------------------------------------------
+    SettingInfo {"random_gear_slots", G::GearSlots, "Random gear slots",
+        "Each campaign gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
+        "number you've earned. If you're over the number, the safehouse makes you drop gear before you leave. Off: "
+        "the game's own number.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+    SettingInfo {"random_gear_slots_min", G::GearSlots, "Fewest gear slots",
+        "The fewest gear slots a campaign can give you. Changing it can change the number for the campaign you're "
+        "playing. Set both to the same number to get it every time.",
+        T::Int, "12", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
+    SettingInfo {"random_gear_slots_max", G::GearSlots, "Most gear slots",
+        "The most gear slots a campaign can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
+        "Changing it can change the number for the campaign you're playing.",
+        T::Int, "20", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"grant_coin", G::FreeItems, "Free coin (bird's nest)",
@@ -291,7 +307,7 @@ const std::array kTable = {
     SettingInfo {"sick_spot_kill_boost", G::WeaponsMisc, "How strongly they prefer those places",
         "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
         "to reach one. 0: no preference.",
-        T::Int, "1000", 0, 5000, 100, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
+        T::Int, "1000", 0, 1500, 50, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
     SettingInfo {"legal_sniper_rifles", G::WeaponsMisc, "Sniper rifles legal where guns are",
         "In a disguise that lets 47 carry a gun openly, such as most guards', a sniper rifle in his hands is legal "
         "too, not only in the few disguises that already allow one.",
@@ -976,6 +992,14 @@ const std::array kTable = {
         "In the safehouse, your first catch is a fish, the second the fishing line, the third the pirate saber; "
         "later catches are random. The order starts over on every safehouse visit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
+    // Essentials only: the Randomizer has Random gear slots.
+    SettingInfo {"gear_slots", G::Safehouse, "Set gear slots",
+        "You get the number of gear slots you choose, instead of the number you've earned. If you're over the "
+        "number, the safehouse makes you drop gear before you leave. Off: the game's own number.",
+        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.gearSlots)},
+    SettingInfo {"gear_slots_count", G::Safehouse, "Gear slots",
+        "How many gear slots you get.",
+        T::Int, "20", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "gear_slots", {}, {}, FR_GET(c.gearSlotsCount)},
 
     // --- Advanced: Logs -------------------------------------------------------------------------------------------
     // One switch per topic (LogTopics.h), each a "Log: " row, A-Z by label as every checkbox list in the menu is
@@ -1025,9 +1049,9 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards), {}, {},
         "Log: Arrange Meeting fix",
         "Writes what the Arrange Meeting fix sees and does to the log file, for troubleshooting."},
-    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin and fishing",
-        "Writes where the bird's nest coin appears, each fishing catch and why either was left as the game made "
-        "it to the log file, for troubleshooting.",
+    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin, fishing and gear slots",
+        "Writes where the bird's nest coin appears, each fishing catch, the gear slots the mod sets and why any of "
+        "them was left as the game made it to the log file, for troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafehouse)},
     SettingInfo {"log_supplier_crates", G::Logs, "Log: supplier and supply crates",
         "Writes how the mod changes the supplier's odds and picks, what each supply crate offers (its items and "
@@ -1387,6 +1411,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::General: return "General";
         case SettingGroup::Loadout: return "Loadout";
         case SettingGroup::Briefcases: return "Briefcases";
+        case SettingGroup::GearSlots: return "Gear slots";
         case SettingGroup::FreeItems: return "Free items";
         case SettingGroup::Supplier: return "Supplier";
         case SettingGroup::Crates: return "Supply crates";
@@ -1483,6 +1508,7 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
         case SettingGroup::General: return SettingSection::General;
         case SettingGroup::Loadout:
         case SettingGroup::Briefcases:
+        case SettingGroup::GearSlots:
         case SettingGroup::FreeItems:
         case SettingGroup::Supplier:
         case SettingGroup::Crates:

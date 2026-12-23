@@ -65,7 +65,7 @@ constexpr uint64_t kSickHighActId = 0xbd79debbc4b76089ull;       // Act_MR_Stand
 constexpr uint64_t kSickHighRoleId = 0x3bdc657ea6ce91daull;      // Role_SickSpot
 
 constexpr int32_t kSickBoostDefault = 1000; // sick_spot_kill_boost
-constexpr int32_t kSickBoostMax = 5000;
+constexpr int32_t kSickBoostMax = 1500;
 constexpr double kSickKillGuideRadius = 2.0; // m, 3D, from the act to a ZContextKillGuide
 
 constexpr size_t kSickMaxSpots = 256;    // spots handled per load

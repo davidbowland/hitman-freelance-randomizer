@@ -29,8 +29,8 @@ struct SettingInfo;
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
-// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled` and the log rows (QolLogs,
-// MissionLogs, AiLogs), in that table's order. A log key covers fewer features in Essentials than in the Randomizer,
+// The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled`, the log rows (QolLogs,
+// MissionLogs, AiLogs) and the rows the Randomizer doesn't have (gear slots), in that table's order. A log key covers fewer features in Essentials than in the Randomizer,
 // so copying it could turn off Randomizer logging the player never chose to drop.
 std::vector<const SettingInfo*> CopyableSettings();
 // The [migration] key holding an Essentials setting's snapshot line: "essentials_" + key.
@@ -59,7 +59,7 @@ struct SettingsCopyPlan {
 // The update switches (SettingApplies::Now) only while p_Snapshot is empty (the first copy: the player moving from
 // Essentials to the Randomizer); after it they are left out, so each mod keeps its own.
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
-// (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
+// (AllSettings) are `unknown`; keys of rows the copy leaves out are ignored. Other sections are ignored.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
 
 // The [migration] flag an earlier release set once it had copied a small edition's settings, its only copy:

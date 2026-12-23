@@ -137,13 +137,14 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the log rows") {
+TEST_CASE("migration: CopyableSettings is Essentials' table without enabled, the logs and rows only it has") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
     const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
 
     for (const fr::SettingInfo* s_Info : s_Table) {
         CAPTURE(s_Info->key);
-        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs;
+        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs ||
+                            fr::FindSettingIn(fr::Edition::Randomizer, s_Info->key) == nullptr;
         CHECK((std::find(s_Rows.begin(), s_Rows.end(), s_Info) == s_Rows.end()) == s_Left);
     }
 
@@ -216,6 +217,22 @@ TEST_CASE("migration: PlanSettingsCopy leaves the QOL log rows out") {
 
     CHECK(s_Plan.write.size() == 1);
     CHECK(Written(s_Plan, "pickup_notice") == "false");
+}
+
+TEST_CASE("migration: PlanSettingsCopy leaves Essentials' gear slot number out") {
+    // The Randomizer has a range instead of one number, and the copy converts nothing.
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                             "gear_slots = true\n"
+                                                             "gear_slots_count = 8\n"
+                                                             "pickup_notice = false\n",
+                                                             kNoSnapshot);
+
+    CHECK(s_Plan.write.size() == 1);
+    CHECK(Written(s_Plan, "pickup_notice") == "false");
+    CHECK(s_Plan.snapshotWrite.size() == 1);
+    // The keys are known, so the log doesn't report them.
+    CHECK(s_Plan.unknown.empty());
+    CHECK(s_Plan.invalid.empty());
 }
 
 TEST_CASE("migration: PlanSettingsCopy copies each changed QOL key once") {
