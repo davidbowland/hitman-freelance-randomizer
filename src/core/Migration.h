@@ -30,8 +30,9 @@ struct SettingInfo;
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
 // The Essentials rows the copy considers: SettingsTableFor(Essentials) without `enabled` and the log rows (QolLogs,
-// MissionLogs, AiLogs), in that table's order. A log key covers fewer features in Essentials than in the Randomizer,
-// so copying it could turn off Randomizer logging the player never chose to drop.
+// MissionLogs, AiLogs), in that table's order. A log key covers fewer features in Essentials than in the Randomizer, so
+// copying it could turn off Randomizer logging the player never chose to drop. The Randomizer has each row under the
+// same key, except the gear slot number (gear_slots), which PlanSettingsCopy converts.
 std::vector<const SettingInfo*> CopyableSettings();
 // The [migration] key holding an Essentials setting's snapshot line: "essentials_" + key.
 std::string SnapshotKey(std::string_view p_SettingKey);
@@ -58,8 +59,13 @@ struct SettingsCopyPlan {
 // - else: nothing (a plan against the snapshot its own lines made writes nothing).
 // The update switches (SettingApplies::Now) only while p_Snapshot is empty (the first copy: the player moving from
 // Essentials to the Randomizer); after it they are left out, so each mod keeps its own.
+// The gear slot number (gear_slots) is compared and snapshotted as any other row, but its `write` is the Randomizer's
+// settings instead of its own key:
+// - kGearSlotsGameOwn: random_gear_slots false alone (the player's range stays);
+// - any other number: random_gear_slots_min and random_gear_slots_max both the number (ClampGearSlots), then
+//   random_gear_slots true, so the Randomizer never gives a random number in place of the flat one.
 // A row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's table has
-// (AllSettings) are `unknown`; keys of Randomizer-only rows are ignored. Other sections are ignored.
+// (AllSettings) are `unknown`; keys of rows the copy leaves out are ignored. Other sections are ignored.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
 
 // The [migration] flag an earlier release set once it had copied a small edition's settings, its only copy:

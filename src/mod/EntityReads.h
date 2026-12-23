@@ -47,6 +47,9 @@ uint32_t SpawnEntity(IEntityFactory* p_Factory, const ZEntityRef& p_Parent, ZEnt
 // Writes a float32 property through the engine property setter (change handlers run).
 uint32_t WriteFloatProperty(ZEntityType** p_Entity, std::string_view p_Name, float p_Value, bool* p_Ok);
 
+// Writes an int32 property through the engine property setter (change handlers run).
+uint32_t WriteInt32Property(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
+
 // Writes an EAIEventType property (a ZAISoundEventDescriptor's m_eType) through the engine property setter.
 uint32_t WriteAIEventTypeProperty(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
 

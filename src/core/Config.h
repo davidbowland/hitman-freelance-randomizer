@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GearSlots.h"
 #include "Update.h"
 
 #include <cstdint>
@@ -8,8 +9,8 @@
 namespace fr {
 
 // The settings shared code reads: the mod switch, the updater, the quality-of-life features (Randomizer and
-// Essentials), where the small editions run, and the log switches. The randomizer's own settings are in
-// fr::RandomizerConfig (RandomizerConfig.h).
+// Essentials), Essentials' own gear slots, where the small editions run, and the log switches. The randomizer's own
+// settings are in fr::RandomizerConfig (RandomizerConfig.h).
 struct Config {
     bool enabled = true;
     // The updater (check_for_updates, update_channel, auto_update). The plugin
@@ -60,6 +61,9 @@ struct Config {
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.
     bool fishingScript = true;
+    // Gear slots (GearSlots.h), Essentials only: the safehouse gives the player this many instead of the number
+    // they've earned. kGearSlotsGameOwn, the default, leaves the game's own number alone.
+    int32_t gearSlots = kGearSlotsGameOwn; // gear_slots (fr::ClampGearSlots)
     // Sick spot steer (SickSpots.h): emetic-poisoned NPCs prefer the vomit
     // spots where 47 can kill them (toilets, push and snap-and-toss spots).
     bool sickSpotKills = true;        // sick_spot_kills

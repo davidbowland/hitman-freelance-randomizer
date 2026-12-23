@@ -23,6 +23,7 @@ enum class FeatureKind : uint8_t {
     Core,          // the mod itself: Mod enabled, the updater, the log switches more than one edition has
     Place,         // where a small edition runs: both small editions, never the Randomizer or Essentials
     QualityOfLife, // Randomizer and Essentials
+    Essentials,    // Essentials only
     Guards,        // Randomizer and one small edition
     Randomizer,    // Randomizer only
 };
@@ -30,7 +31,8 @@ enum class FeatureKind : uint8_t {
 enum class FeatureGroup : uint8_t {
     // Core kind
     Core,        // enabled, check_for_updates, update_channel, auto_update; every edition
-    QolLogs,     // the log switches only the QOL features and the Randomizer write to; Randomizer and Essentials
+    QolLogs,     // the log switches only the QOL features, Essentials' gear slots and the Randomizer write to;
+                 // Randomizer and Essentials
     MissionLogs, // log_missions; every edition
     AiLogs,      // log_ai_difficulty; every edition but Backup
     // Place kind
@@ -51,6 +53,8 @@ enum class FeatureGroup : uint8_t {
     SickSpots,          // sick_spot_kills, sick_spot_kill_boost
     ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
     LockpickGrant,      // lockpick_grant, lockpick_nails
+    // Essentials kind
+    GearSlots, // gear_slots (the Randomizer has a number per campaign instead)
     // Guards kind
     Footsteps, // the gait switches and ranges, footsteps_investigate, footsteps_investigate_chance
     Backup,    // backup_guard_chance, backup_guard_delay_min, backup_guard_delay_max, backup_guard_notice
@@ -86,7 +90,7 @@ struct FeatureGroupInfo {
     FeatureKind kind;
     std::span<const std::string_view> keys; // the [settings] keys it owns (empty: a Randomizer group's come from
                                             // its SettingGroup, FeatureOfSetting)
-    SettingGroup essentialsGroup;           // QOL groups: the group Essentials shows them in
+    SettingGroup essentialsGroup;           // QOL and Essentials groups: the group Essentials shows them in
 };
 
 struct EditionInfo {

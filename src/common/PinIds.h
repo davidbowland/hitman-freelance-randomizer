@@ -81,6 +81,10 @@ static_assert(kPinOnTrue == 0x1544EC99);
 inline constexpr uint32_t kPinOnFalse = Hash::Crc32("OnFalse");
 static_assert(kPinOnFalse == 0x31FF04ED);
 
+// The safehouse's "HUD": sends GearSlotsTotal and GearSlotsUsed (mod/GearSlotTotal.h).
+inline constexpr uint32_t kPinUpdateBoth = Hash::Crc32("UpdateBoth");
+static_assert(kPinUpdateBoth == 0x8EB9F166);
+
 // Objectives.
 inline constexpr uint32_t kPinObjectiveId = Hash::Crc32("ObjectiveId");
 static_assert(kPinObjectiveId == 0x7F808678);
@@ -208,8 +212,6 @@ inline constexpr uint32_t kPropDamage = Hash::Crc32("m_fDamage");
 static_assert(kPropDamage == 0x88E31A11);
 inline constexpr uint32_t kPropInterval = Hash::Crc32("m_fInterval");
 static_assert(kPropInterval == 0x12331DCC);
-inline constexpr uint32_t kPropPriority = Hash::Crc32("m_nPriority");
-static_assert(kPropPriority == 0xD28B8C38);
 inline constexpr uint32_t kPropVisibilitySetting = Hash::Crc32("m_VisibilitySetting");
 static_assert(kPropVisibilitySetting == 0xA7D017C9);
 

@@ -5,6 +5,7 @@
 #include "CrateItems.h"
 #include "Dials.h"
 #include "Footsteps.h"
+#include "GearSlots.h"
 #include "Investigations.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
@@ -141,6 +142,11 @@ struct RandomizerConfig {
     std::set<int32_t> randomLoadoutBriefcaseExclude;
     bool randomLoadoutLockpickFirst = true; // random_loadout_lockpick_first: a lockpick is planned before anything else
     bool randomLoadoutObjectiveItems = true; // random_loadout_objective_items: plan what the objectives need
+    // Gear slots (GearSlots.h): each campaign's number of gear slots, drawn from its seed between the two, instead of the
+    // number the player has earned. On by default.
+    bool randomGearSlots = true;                          // random_gear_slots
+    int32_t randomGearSlotsMin = kDefaultGearSlotsFewest; // random_gear_slots_min
+    int32_t randomGearSlotsMax = kDefaultGearSlotsMost;   // random_gear_slots_max (fr::ClampGearSlotRange)
     // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
     InvestigationConfig investigations;
     // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,

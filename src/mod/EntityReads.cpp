@@ -104,6 +104,30 @@ __declspec(noinline) DWORD SafeSetFloat(SetFloatArgs* p_Args) {
     return s_Code;
 }
 
+struct SetInt32Args {
+    ZEntityType** entity;
+    uint32_t propertyId;
+    int32_t value;
+    bool ok;
+};
+
+__declspec(noinline) void SetInt32Of(SetInt32Args* p_Args) {
+    ZEntityRef s_Entity(p_Args->entity);
+    p_Args->ok = s_Entity.SetProperty(p_Args->propertyId, ZObjectRef::From<int32_t>(p_Args->value), true);
+}
+
+__declspec(noinline) DWORD SafeSetInt32(SetInt32Args* p_Args) {
+    DWORD s_Code = 0;
+
+    __try {
+        SetInt32Of(p_Args);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 // A transform from rows X, Y, Z and the position (12 floats).
 SMatrix43 MatrixOf(const std::array<float, 12>& p_Rows) {
     SMatrix43 s_M;
@@ -492,6 +516,18 @@ uint32_t WriteFloatProperty(ZEntityType** p_Entity, std::string_view p_Name, flo
 
     SetFloatArgs s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
     const DWORD s_Code = SafeSetFloat(&s_Args);
+    *p_Ok = !s_Code && s_Args.ok;
+    return static_cast<uint32_t>(s_Code);
+}
+
+uint32_t WriteInt32Property(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok) {
+    *p_Ok = false;
+
+    if (!p_Entity)
+        return 0xC0000005; // as the write would fault
+
+    SetInt32Args s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
+    const DWORD s_Code = SafeSetInt32(&s_Args);
     *p_Ok = !s_Code && s_Args.ok;
     return static_cast<uint32_t>(s_Code);
 }

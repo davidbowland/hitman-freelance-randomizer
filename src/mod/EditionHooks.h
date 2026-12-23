@@ -48,7 +48,7 @@ enum class StageStep : uint8_t {
     AfterBlock,        // after the first guarded block
     AfterBriefcase,    // after the legal sniper rifles and the long melee briefcases
     AfterOwnership,    // after the sick spots, the supplier sites and the item ownership
-    AfterFishing,      // after the free items, the coin and the fishing script
+    AfterFishing,      // after the free items, the gear slots, the coin and the fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks, last
 };
@@ -60,8 +60,8 @@ enum class ClearStep : uint8_t {
     AfterSites,        // after the sick spots, the legal sniper rifles, the long melee briefcases and the supplier
                        // sites
     AfterOwnership,    // after the item ownership
-    AfterFishing,      // after the free items, the pickup notice, the back attach points, the NPC labels, the coin
-                       // and the fishing script
+    AfterFishing,      // after the free items, the pickup notice, the back attach points, the NPC labels, the gear
+                       // slots, the coin and the fishing script
     AfterDeathPenalty, // after the Arrange Meeting fix and the death penalty waiver
     End,               // after the suspect marks; the clear ends after it while a load is pending
 };
@@ -71,7 +71,7 @@ enum class FrameStep : uint8_t {
     Start,          // first
     AfterBriefcase, // after the legal sniper rifles and the long melee briefcases
     AfterSites,     // after the supplier sites
-    AfterFishing,   // after the free items, the item ownership, the coin and the fishing script
+    AfterFishing,   // after the free items, the item ownership, the gear slots, the coin and the fishing script
     AfterMeeting,   // after the Arrange Meeting fix
     End,            // after the pickup notice, the back attach points, the NPC labels and the suspect marks, last
 };

@@ -24,7 +24,7 @@ constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
     "log_money",           // death penalty waiver
-    "log_safehouse",       // bird's nest coin, fishing script
+    "log_safehouse",       // bird's nest coin, fishing script, gear slots
 };
 constexpr std::array<std::string_view, 1> kMissionLogKeys {"log_missions"}; // level loads, which features run
 // AI difficulty rolls, footsteps, emetic poison spots.
@@ -47,6 +47,7 @@ constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "si
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
+constexpr std::array<std::string_view, 1> kGearSlotsKeys {"gear_slots"};
 // What Loud Footsteps shows: not the feature's switch (its Mod enabled is that) or the per-mission variation.
 constexpr std::array<std::string_view, 14> kFootstepsKeys {"footsteps_walk",
                                                            "footsteps_walk_slow",
@@ -69,8 +70,8 @@ constexpr std::array<std::string_view, 5> kFootstepVariationKeys {"footsteps", "
                                                                   "footsteps_min", "footsteps_max"};
 constexpr std::array<std::string_view, 1> kBackupSwitchKeys {"backup_guard"};
 
-// In enum order (checked below), so FeatureGroupOf indexes it. Only the QOL groups have an Essentials group
-// (SettingGroup::Count, unused, in the others).
+// In enum order (checked below), so FeatureGroupOf indexes it. Only the QOL and Essentials groups have an
+// Essentials group (SettingGroup::Count, unused, in the others).
 constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::Core, "Core", K::Core, kCoreKeys, SG::Count},
     {FG::QolLogs, "QOL logs", K::Core, kQolLogKeys, SG::Count},
@@ -92,6 +93,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
     {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::FreeItems},
     {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::FreeItems},
+    {FG::GearSlots, "Gear slots", K::Essentials, kGearSlotsKeys, SG::Safehouse},
     {FG::Footsteps, "Footsteps", K::Guards, kFootstepsKeys, SG::Count},
     {FG::Backup, "Backup guards", K::Guards, kBackupKeys, SG::Count},
     {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
@@ -128,13 +130,14 @@ static_assert([] {
 }());
 
 constexpr bool RandomizerHas(const FeatureGroupInfo& info) {
-    return info.kind != K::Place;
+    return info.kind != K::Place && info.kind != K::Essentials;
 }
 
 constexpr size_t kRandomizerGroupCount =
     static_cast<size_t>(std::count_if(kGroups.begin(), kGroups.end(), RandomizerHas));
 
-// The Randomizer has every group but the small editions' places: it runs in Freelancer only.
+// The Randomizer has every group but the small editions' places (it runs in Freelancer only) and Essentials' own (it
+// has a random version of them).
 constexpr std::array<FG, kRandomizerGroupCount> kRandomizerGroups = [] {
     std::array<FG, kRandomizerGroupCount> out {};
     size_t at = 0;
@@ -147,7 +150,7 @@ constexpr std::array<FG, kRandomizerGroupCount> kRandomizerGroups = [] {
     return out;
 }();
 
-// Essentials: the mod itself, the log switches the QOL features write to and every QOL feature.
+// Essentials: the mod itself, every QOL feature, its own gear slots and the log switches they write to.
 constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::QolLogs,
                                         FG::MissionLogs,
@@ -166,7 +169,8 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::FishingScript,
                                         FG::SickSpots,
                                         FG::ItemGrants,
-                                        FG::LockpickGrant};
+                                        FG::LockpickGrant,
+                                        FG::GearSlots};
 
 constexpr std::array kBackupGroups {FG::Core, FG::Places, FG::Backup, FG::MissionLogs};
 constexpr std::array kFootstepsGroups {FG::Core, FG::Places, FG::Footsteps, FG::MissionLogs, FG::AiLogs};
@@ -225,7 +229,8 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
     }
 
     switch (info.group) {
-        case SG::Loadout: return FG::Loadout;
+        case SG::Loadout:
+        case SG::GearSlots: return FG::Loadout;
         case SG::Briefcases: return FG::Briefcases;
         case SG::Supplier: return FG::Supplier;
         case SG::Crates: return FG::Crates;

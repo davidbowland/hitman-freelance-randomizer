@@ -297,12 +297,22 @@ private:
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
+    void LoadGearSlotsConfig();
     void LoadPrestigeShuffleConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
     // generated > persisted (the safehouse's newest, maybe unpicked,
     // campaign, or the held one once it continues); empty when unknown. The prestige shuffle draws from it.
     std::optional<int32_t> SafehouseSeed();
+    // The seed of the campaign the safehouse shows, from its generation on: the payout seed paired with
+    // generated > persisted (the live seed entity reads 0 at scene start). The payouts there and the gear slots draw
+    // from it. p_Persisted: ReadPersistedSeed's.
+    fr::SeedResolution SafehousePayoutSeed(std::optional<int32_t> p_Persisted);
+    // Game thread: the campaign's number of gear slots (random_gear_slots) to the shared feature that holds it, or
+    // none while no seed is known. Does nothing while random_gear_slots is off. At the safehouse's scene start and
+    // whenever the campaign followed changes; never from LoadConfig, which runs before the campaign's state is loaded.
+    // p_Why, for the log: a string literal.
+    void UpdateGearSlots(const char* p_Why);
     // The weapon rarity shuffle's campaign ([campaign] rarity_seed and
     // rarity_live): loaded at init, changed only by OnCampaignPicked,
     // OnRarityMission (fr::RarityOnPick, fr::RarityOnMission) and

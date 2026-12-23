@@ -123,6 +123,7 @@ print_section() {
     ' "${file}"
 }
 
-# The two lists should name the same quality-of-life features; compare them by eye.
+# The two lists should name the same features, except the gear slots, which README.md lists under Loadout;
+# compare them by eye.
 print_section README.md "### Quality-of-life features"
 print_section ESSENTIALS.md "## Features"

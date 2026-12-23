@@ -12,6 +12,7 @@
 #include "EssentialsPause.h"
 #include "FishingSpot.h"
 #include "FreeItems.h"
+#include "GearSlotTotal.h"
 #include "ItemOwnership.h"
 #include "LegalSniperKits.h"
 #include "MaceConceal.h"
@@ -76,6 +77,7 @@ public:
     ItemOwnership& Ownership() { return m_Ownership; }
     FreeItems& Grants() { return m_FreeItems; }
     SupplierSites& Sites() { return m_SupplierSites; }
+    GearSlotTotal& GearSlots() { return m_GearSlots; }
     const fr::Config& Config() const { return m_Config; }
 
     // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons
@@ -193,7 +195,8 @@ private:
 
     void LoadConfig();
     // Every quality-of-life key (the FeatureKind::QualityOfLife groups, Edition.cpp) into m_Config, each feature configured.
-    // LoadConfig calls it before the edition's reads.
+    // Freelancer Essentials' own keys (FeatureKind::Essentials) too, read only in Essentials: reading one writes its
+    // default. LoadConfig calls it before the edition's reads.
     void LoadQolConfig();
     void LoadLockpickGrantConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
@@ -232,8 +235,8 @@ private:
     // state.
     void CheckPeer(fr::PeerCheck p_Check);
     // Game thread, after CheckPeer has cleared m_Active: puts back everything Essentials patched (the holsters, the
-    // long melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights) and
-    // forgets the scene.
+    // long melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights),
+    // stops holding the gear slots and forgets the scene.
     void PauseQol(const char* p_Why);
     // Game thread, before CheckPeer sets m_Active: forgets what the skipped detours left (this scene load on).
     void ResumeQol();
@@ -386,6 +389,7 @@ private:
     // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
     // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.
     FreeItems m_FreeItems {m_Repo, m_Ownership};
+    GearSlotTotal m_GearSlots;       // the safehouse's gear slots (gear_slots, or the Randomizer's random_gear_slots)
     CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
     FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
     PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)

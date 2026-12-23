@@ -1,5 +1,6 @@
 #include "Migration.h"
 
+#include "GearSlots.h"
 #include "SettingsTable.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@ namespace {
 constexpr std::string_view kSettingsSection = "settings";
 constexpr std::string_view kEnabledKey = "enabled";
 constexpr std::string_view kSnapshotPrefix = "essentials_";
+constexpr std::string_view kGearSlotsKey = "gear_slots"; // Essentials' gear slot number
 
 // mINI's whitespace.
 bool IsIniSpace(char p_Char) {
@@ -156,6 +158,30 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
     }
 }
 
+// Essentials' flat gear slot number, when p_Write copies it, as the Randomizer's settings (PlanSettingsCopy's comment).
+void ConvertGearSlots(Pairs& p_Write) {
+    const auto s_It = std::find_if(p_Write.begin(), p_Write.end(),
+                                   [](const auto& p_Entry) { return p_Entry.first == kGearSlotsKey; });
+
+    if (s_It == p_Write.end())
+        return;
+
+    // PlanRows copies only values that load.
+    const int32_t s_Slots = ClampGearSlots(*ParseSettingInt(s_It->second));
+    p_Write.erase(s_It);
+
+    if (s_Slots == kGearSlotsGameOwn) {
+        p_Write.emplace_back("random_gear_slots", "false");
+        return;
+    }
+
+    // The checkbox last: the keys are written one at a time, so while the feature is off, a config reload in between
+    // can't turn it on with the wrong range.
+    p_Write.emplace_back("random_gear_slots_min", std::to_string(s_Slots));
+    p_Write.emplace_back("random_gear_slots_max", std::to_string(s_Slots));
+    p_Write.emplace_back("random_gear_slots", "true");
+}
+
 } // namespace
 
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section) {
@@ -252,6 +278,7 @@ SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const Settin
 
     PlanRows(s_Rows, s_Settings, p_Snapshot, s_Plan.essentialsOn, false, true, SnapshotKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
+    ConvertGearSlots(s_Plan.write);
 
     for (const auto& [s_Key, s_Value] : s_Settings) {
         if (!KnownSetting(s_Key))
