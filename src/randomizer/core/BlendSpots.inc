@@ -39,6 +39,7 @@
 // Newspaper 4 and 3, LIP_Roleplay_Lean 66fae94edbf77938 and HoleInBoard, and Dartmoor's Lean_100CM b174b28577bd1952
 // (NPCs spot 47 after about two minutes; judged okay). It found four bad, kept probe-only on the skip list
 // (BlendStartPlan.cpp): Dartmoor's Kneel_Leaves_05 and Lean_100CM_01, Miami's two Sit_Normal at -68,120 and -80,115.
+// Miami's LIP_Roleplay_Lean 66fae94edbf77938 joined the skip list on 2026-12-23: a guard spotted 47 at once.
 // The in-game sweep of 2026-12-02 (Dubai, Santa Fortuna, Ambrose Island, Hokkaido, Mendoza;
 // logs/FreelancerRandomizer-20261202-164642.log and .prev.log) moved twenty to Clean: Dubai's Read_Magazine
 // 16add73827c3d6bf and LIP_Roleplay_Sit_Normal, _02 and _03, Santa Fortuna's six, Ambrose Island's two, Hokkaido's four
@@ -163,7 +164,7 @@
     {"Miami", "flamingo", "location.brick", 0xfebc51102fd78de8, "Setpiece_Hips_Sit_Normal", BlendGrade::NpcProbeOnly, {-80.21f, 115.90f, 0.00f}},
     {"Miami", "flamingo", "location.brick", 0x82d4fa9b5bf6ddf6, "Setpiece_Hips_Sit_Read Newspaper 4", BlendGrade::Clean, {-213.10f, 74.98f, 0.08f}}, // tested in game 2026-12-02
     {"Miami", "flamingo", "location.brick", 0x8c881e65db97c5e4, "Setpiece_Hips_Sit_Read Newspaper 3", BlendGrade::Clean, {-94.76f, 35.28f, 4.09f}}, // tested in game 2026-12-02
-    {"Miami", "flamingo", "location.brick", 0x66fae94edbf77938, "Setpiece_LIP_Roleplay_Lean", BlendGrade::Clean, {-128.03f, -59.77f, 11.04f}}, // tested in game 2026-12-02
+    {"Miami", "flamingo", "location.brick", 0x66fae94edbf77938, "Setpiece_LIP_Roleplay_Lean", BlendGrade::Clean, {-128.03f, -59.77f, 11.04f}}, // on the skip list since 2026-12-23
     {"Miami", "flamingo", "location.brick", 0x8d5495b11ee0d6e2, "Setpiece_Miami_HIPS_Stand_HoleInBoard", BlendGrade::Clean, {-192.54f, 56.82f, 0.00f}}, // tested in game 2026-12-02
     {"Santa Fortuna", "hippo", "scenario_hippo.brick", 0xa9a6ac8a0ae639f2, "Setpiece_Hips_Sit_Read Newspaper 2", BlendGrade::Clean, {-73.09f, 267.83f, 32.01f}}, // tested in game 2026-12-02
     {"Santa Fortuna", "hippo", "scenario_hippo.brick", 0xe1815b6d7b53aec1, "Setpiece_Hips_Sit_Read Newspaper", BlendGrade::Clean, {-105.87f, 290.70f, 27.60f}}, // tested in game 2026-12-02
