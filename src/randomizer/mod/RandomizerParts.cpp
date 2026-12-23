@@ -14,6 +14,7 @@
 #include "EditionPeers.h"
 #include "EngineText.h"
 #include "EntitlementStore.h"
+#include "GearSlots.h"
 #include "Guard.h"
 #include "GuardConfig.h"
 #include "OverlayCallout.h"
@@ -793,6 +794,9 @@ void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadi
             if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && p_Context) {
                 m_DialsWalkMs.reset();
                 OnSceneStarted(p_Context);
+
+                if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission())
+                    UpdateGearSlots("safehouse loaded");
             }
             else if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying) {
                 ScenePlaying(p_Context);
@@ -2103,6 +2107,7 @@ void RandomizerParts::LoadConfig() {
     LoadClientReqsConfig();
     LoadWeaponRarityConfig();
     LoadRandomLoadoutConfig();
+    LoadGearSlotsConfig();
     LoadInvestigationConfig(m_Mod, m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
     LoadPayoutConfig();
@@ -2496,6 +2501,41 @@ std::optional<int32_t> RandomizerParts::SafehouseSeed() {
     return s_Seed.seed;
 }
 
+fr::SeedResolution RandomizerParts::SafehousePayoutSeed() {
+    return fr::ResolvePayoutSeed(m_PayoutCampaign, fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed()));
+}
+
+// random_gear_slots (each campaign's own number of gear slots) and its settings.
+void RandomizerParts::LoadGearSlotsConfig() {
+    m_RandomizerConfig.randomGearSlots = m_Mod.LoadBool("random_gear_slots", false);
+    const int32_t s_Min = m_Mod.LoadInt("random_gear_slots_min", fr::kDefaultGearSlotsFewest);
+    const int32_t s_Max = m_Mod.LoadInt("random_gear_slots_max", fr::kDefaultGearSlotsMost);
+    const fr::GearSlotRange s_Range = fr::ClampGearSlotRange(s_Min, s_Max);
+
+    if (s_Range.min != s_Min || s_Range.max != s_Max)
+        Log("settings: random_gear_slots_min {} / random_gear_slots_max {} adjusted to {} / {} (each {} to {}, "
+            "min <= max)",
+            s_Min, s_Max, s_Range.min, s_Range.max, fr::kGearSlotsMin, fr::kGearSlotsMax);
+
+    m_RandomizerConfig.randomGearSlotsMin = s_Range.min;
+    m_RandomizerConfig.randomGearSlotsMax = s_Range.max;
+    m_Mod.GearSlots().Configure(m_RandomizerConfig.randomGearSlots);
+    Log("config: random_gear_slots {}, random_gear_slots_min {}, random_gear_slots_max {}",
+        m_RandomizerConfig.randomGearSlots, s_Range.min, s_Range.max);
+}
+
+void RandomizerParts::UpdateGearSlots(const char* p_Why) {
+    const fr::SeedResolution s_Seed = SafehousePayoutSeed();
+
+    if (s_Seed.source == fr::SeedSource::Fallback) {
+        m_Mod.GearSlots().SetWanted(std::nullopt, "no campaign seed known");
+        return;
+    }
+
+    const fr::GearSlotRange s_Range {m_RandomizerConfig.randomGearSlotsMin, m_RandomizerConfig.randomGearSlotsMax};
+    m_Mod.GearSlots().SetWanted(fr::GearSlotsForSeed(s_Seed.seed, s_Range), p_Why);
+}
+
 // payouts (random per-objective scale) and its settings.
 void RandomizerParts::LoadPayoutConfig() {
     m_RandomizerConfig.payouts = m_Mod.LoadBool("payouts", true);
@@ -2547,12 +2587,10 @@ void RandomizerParts::LoadPayoutConfig() {
                     return fr::ResolvePayoutSeed(m_PayoutCampaign, *m_SceneSeed);
                 }
 
-                const auto s_Persisted = ReadPersistedSeed();
                 LogTo(fr::LogTopic::Money,
                       "merces scale: seed sources: live not read (0 at scene start), generated {}, persisted {}",
-                      OptionalText(m_GeneratedSeed), OptionalText(s_Persisted));
-                return fr::ResolvePayoutSeed(m_PayoutCampaign,
-                                             fr::ResolveSeed(std::nullopt, m_GeneratedSeed, s_Persisted));
+                      OptionalText(m_GeneratedSeed), OptionalText(ReadPersistedSeed()));
+                return SafehousePayoutSeed();
             },
             // As the next late-seed check pairs it (CheckLateSeed).
             [this](int32_t p_Live) -> std::optional<int32_t> {
@@ -2827,6 +2865,7 @@ bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const 
     // at the next live read. Nothing above reads the persisted seed.
     PersistSeed(s_Seed);
     OnCampaignStarted(s_Seed);
+    UpdateGearSlots("campaign continued");
 
     // The safehouse shows both at once, before the player packs.
     if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
@@ -2946,7 +2985,15 @@ void RandomizerParts::ResumeClientReqs() {
     LoadRaritySeed();
     LoadPayoutCampaign();
     LoadHeldCampaign();
-    m_ClientReqs.SetOnPicked([this](int32_t p_Seed) { return OnCampaignPicked(p_Seed, "the campaign pick was seen"); });
+    m_ClientReqs.SetOnPicked([this](int32_t p_Seed) {
+        const bool s_Picked = OnCampaignPicked(p_Seed, "the campaign pick was seen");
+
+        // No pick: the held campaign continues, and ContinueHeldCampaign did it.
+        if (s_Picked)
+            UpdateGearSlots("campaign picked");
+
+        return s_Picked;
+    });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
         m_Mod.SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
     });
@@ -3095,6 +3142,7 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
             PersistSeed(*s_Seed);
             LogTo(fr::LogTopic::Missions, "persisted generated seed {}", *s_Seed);
             SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
+            UpdateGearSlots("campaign generated");
             // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
             m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission(),
                                          "campaign generated");

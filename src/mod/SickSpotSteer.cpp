@@ -141,31 +141,6 @@ std::optional<float> ReadFloat(ZEntityType** p_Entity, std::string_view p_Name) 
     return s_Value;
 }
 
-// m_nPriority through the engine's property setter (change handlers run).
-struct IntSetArgs {
-    ZEntityType** entity;
-    uint32_t propertyId;
-    int32_t value;
-    bool ok;
-};
-
-__declspec(noinline) void IntSetOf(IntSetArgs* p_Args) {
-    ZEntityRef s_Entity(p_Args->entity);
-    p_Args->ok = s_Entity.SetProperty(p_Args->propertyId, ZObjectRef::From<int32_t>(p_Args->value), true);
-}
-
-__declspec(noinline) DWORD SafeIntSet(IntSetArgs* p_Args) {
-    DWORD s_Code = 0;
-
-    __try {
-        IntSetOf(p_Args);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
 // A pin payload's type name, size and first 8 bytes (an entity reference's entity pointer).
 struct PayloadOut {
     char typeName[64];
@@ -514,8 +489,8 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
             // Raised at an earlier load of this scene, the boost off now: written back.
             if (s_Earlier != m_Raised.end()) {
                 if (const std::optional<int32_t> s_Original = fr::SickPriorityToRestore(*s_Before, s_Earlier->second)) {
-                    IntSetArgs s_Args {s_Target, fr::kPropPriority, *s_Original, false};
-                    const DWORD s_Code = SafeIntSet(&s_Args);
+                    bool s_Ok = false;
+                    const uint32_t s_Code = WriteInt32Property(s_Target, kPriorityProperty, *s_Original, &s_Ok);
                     std::string s_BackWhy;
                     const std::optional<int32_t> s_Back = ReadInt(s_Target, kPriorityProperty, &s_BackWhy);
                     const bool s_Took = !s_Code && s_Back && *s_Back == *s_Original;
@@ -536,8 +511,8 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
             const auto s_Earlier = m_Raised.find(s_Target);
             const int32_t s_Target32 = fr::SickPriorityToWrite(
                 *s_Before, s_Earlier != m_Raised.end() ? std::optional(s_Earlier->second) : std::nullopt, m_Boost);
-            IntSetArgs s_Args {s_Target, fr::kPropPriority, s_Target32, false};
-            const DWORD s_Code = SafeIntSet(&s_Args);
+            bool s_Ok = false;
+            const uint32_t s_Code = WriteInt32Property(s_Target, kPriorityProperty, s_Target32, &s_Ok);
             std::string s_BackWhy;
             const std::optional<int32_t> s_Back = ReadInt(s_Target, kPriorityProperty, &s_BackWhy);
             const bool s_Took = !s_Code && s_Back && *s_Back == s_Target32;
@@ -556,7 +531,7 @@ void SickSpotSteer::Raise(Spot& p_Spot, fr::SickTally& p_Tally) {
 
             if (s_Code)
                 s_One += fmt::format(" (SetProperty {})", FaultText(s_Code));
-            else if (!s_Args.ok)
+            else if (!s_Ok)
                 s_One += " (SetProperty returned false)";
             else if (!s_Took)
                 s_One += fmt::format(" (wanted {})", s_Target32);

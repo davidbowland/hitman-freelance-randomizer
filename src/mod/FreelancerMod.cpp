@@ -128,10 +128,12 @@ FreelancerMod::~FreelancerMod() {
     if (m_Edition)
         m_Edition->Restore("mod unload");
 
-    // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload.
+    // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload. The gear
+    // slots are only forgotten.
     // Off the game thread, maybe: nothing refreshed through the engine.
     if (m_Qol) {
         m_SupplierSites.RestoreZones("mod unload", false);
+        m_GearSlots.Disarm("mod unload");
         m_Coin.Disarm("mod unload");
         m_Fishing.RestoreNow("mod unload");
     }
@@ -394,6 +396,22 @@ void FreelancerMod::LoadQolConfig() {
     m_Config.fishingScript = LoadBool("fishing_script", true);
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
+
+    // gear_slots, gear_slots_count (a flat number of gear slots). The Randomizer has random_gear_slots instead
+    // (RandomizerParts::LoadGearSlotsConfig).
+    if (fr::EditionHas(fr::BuiltEdition(), fr::FeatureGroup::GearSlots)) {
+        m_Config.gearSlots = LoadBool("gear_slots", false);
+        const int32_t s_GearSlots = LoadInt("gear_slots_count", fr::kDefaultGearSlots);
+        m_Config.gearSlotsCount = fr::ClampGearSlots(s_GearSlots);
+
+        if (m_Config.gearSlotsCount != s_GearSlots)
+            Log("settings: gear_slots_count = {} is outside {}..{}; using {}", s_GearSlots, fr::kGearSlotsMin,
+                fr::kGearSlotsMax, m_Config.gearSlotsCount);
+
+        m_GearSlots.Configure(m_Config.gearSlots);
+        m_GearSlots.SetWanted(m_Config.gearSlotsCount, "gear_slots_count");
+        Log("config: gear_slots {}, gear_slots_count {}", m_Config.gearSlots, m_Config.gearSlotsCount);
+    }
 
     // sick_spot_kills, sick_spot_kill_boost (emetic-poisoned NPCs prefer vomit spots where 47 can kill them).
     m_Config.sickSpotKills = LoadBool("sick_spot_kills", true);
@@ -1029,6 +1047,8 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
     if (m_Qol) {
         // After the Randomizer's loadout armed its delivery (it waits for its CreateItems).
         m_FreeItems.OnLoadingStage(stage);
+        // After the Randomizer set the visit's number (StageStep::Branch).
+        m_GearSlots.OnLoadingStage(stage, th);
         m_Coin.OnLoadingStage(stage, th);
         m_Fishing.OnLoadingStage(stage, th);
     }
@@ -1101,6 +1121,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
             m_PickupNotice.OnSceneClear();
             m_BackAttach.OnSceneClear();
             m_NpcLabels.OnSceneClear();
+            m_GearSlots.OnSceneClear();
             m_Coin.OnSceneClear();
             m_Fishing.OnSceneClear();
         }
@@ -1208,6 +1229,12 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         if (m_Qol) {
             m_FreeItems.Tick(s_Dt);
             m_Ownership.Tick();
+
+            // Not while the next scene loads: LoadScene has read the settings again, and the visit it ends keeps its
+            // number.
+            if (!m_LoadPending)
+                m_GearSlots.Tick();
+
             m_Coin.Tick(s_Dt);
             m_Fishing.Tick(s_Dt);
         }
@@ -1328,6 +1355,7 @@ void FreelancerMod::PauseQol(const char* p_Why) {
     m_MeleeBriefcase.Restore(p_Why);
     m_LegalSniper.Restore(p_Why);
     m_SupplierSites.RestoreZones(p_Why, true);
+    m_GearSlots.Disarm(p_Why);
     m_Coin.Disarm(p_Why);
     m_Fishing.RestoreNow(p_Why);
     // The paused detours skip every scene clear and load from here on: nothing is left armed.
@@ -1356,6 +1384,7 @@ void FreelancerMod::ForgetQolScene() {
     m_PickupNotice.OnSceneClear();
     m_BackAttach.OnSceneClear();
     m_NpcLabels.OnSceneClear();
+    m_GearSlots.OnSceneClear();
     m_Coin.OnSceneClear();
     m_Fishing.OnSceneClear();
     m_Meeting.OnSceneClear();
