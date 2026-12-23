@@ -68,7 +68,7 @@ TEST_CASE("notice card: clear of the no-penalty mod's showdown card at a 26 px f
 
     const float s_TheirTop = std::round(kH * 0.31f);
     const float s_TheirBottom =
-        s_TheirTop + fr::NoticeCardHeight(s_Metrics, s_Metrics.titleSize, s_Lines * s_Metrics.bodySize, true);
+        s_TheirTop + fr::NoticeCardHeight(s_Metrics, s_Metrics.titleSize, s_Lines * s_Metrics.bodySize);
     CHECK(s_TheirBottom == 453.0f); // about 57% of the height
     CHECK(s_TheirBottom <= s_Ours.y);
 }
@@ -122,7 +122,7 @@ TEST_CASE("notice card: measurements at a 32 px UI font, in whole pixels") {
     CHECK(s_Metrics.rounding == 6.0f);
 }
 
-TEST_CASE("notice card: with a body, as tall as the update card was before the card was shared") {
+TEST_CASE("notice card: as tall as the update card was before the card was shared") {
     // The update card's formula from before NoticeCardHeight: padding, title, the space before the body, and body.
     struct Case {
         float font, titleHeight, bodyHeight;
@@ -132,19 +132,13 @@ TEST_CASE("notice card: with a body, as tall as the update card was before the c
         const fr::CardMetrics s_Metrics = fr::NoticeCardMetrics(s_Case.font);
         const float s_Old = std::round(2.0f * s_Metrics.padY + s_Case.titleHeight +
                                        std::round(s_Metrics.bodySize * 0.3f) + s_Case.bodyHeight);
-        CHECK(fr::NoticeCardHeight(s_Metrics, s_Case.titleHeight, s_Case.bodyHeight, true) == s_Old);
+        CHECK(fr::NoticeCardHeight(s_Metrics, s_Case.titleHeight, s_Case.bodyHeight) == s_Old);
     }
 }
 
-TEST_CASE("notice card: a title-only card is the padding and the title, a card with a body adds the body") {
+TEST_CASE("notice card: the padding, the title, the space before the body and the body") {
     const fr::CardMetrics s_Metrics = fr::NoticeCardMetrics(18.0f);
 
-    // Padding above and below (13 each) and one title line (25).
-    CHECK(fr::NoticeCardHeight(s_Metrics, 25.0f, 0.0f, false) == 51.0f);
-    // The same plus the space before the body (7) and one body line (22).
-    CHECK(fr::NoticeCardHeight(s_Metrics, 25.0f, 22.0f, true) == 80.0f);
-    // No body: a body height passed anyway is ignored, and no space is left for it.
-    CHECK(fr::NoticeCardHeight(s_Metrics, 25.0f, 22.0f, false) == 51.0f);
-    // A wrapped title grows the card; fractional heights round to whole pixels.
-    CHECK(fr::NoticeCardHeight(s_Metrics, 50.4f, 0.0f, false) == 76.0f);
+    // Padding above and below (13 each), one title line (25), the space (7) and one body line (22).
+    CHECK(fr::NoticeCardHeight(s_Metrics, 25.0f, 22.0f) == 80.0f);
 }

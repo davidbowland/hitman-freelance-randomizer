@@ -1,7 +1,7 @@
 #pragma once
 
-// Where the notice card goes on screen and how it is measured (src/mod/NoticeCardDraw.cpp draws it, for the
-// updater's notice and the backup notice). Another mod with the same updater (hitman-no-penalty) draws the
+// Where the notice card goes on screen and how it is measured (src/mod/NoticeCardDraw.cpp draws it, for the updater's
+// notice and the Randomizer's settings-copied notice). Another mod with the same updater (hitman-no-penalty) draws the
 // same card on the right edge with its top at 31% of the screen height; this one goes below it, at 58%, so both can be
 // read when the two mods announce at once. Its longest card, the 6-second showdown reminder, reaches about 57% of the
 // height at a 26 px UI font on the Deck (1280 x 800): this card is clear of it up to about that font size, and a
@@ -32,8 +32,7 @@ struct CardMetrics {
 
 CardMetrics NoticeCardMetrics(float p_Font);
 
-// The card's height for a wrapped title and body of those heights, in whole pixels. With no body (a title-only
-// card) it is the padding and the title alone, without the space before the body.
-float NoticeCardHeight(const CardMetrics& p_Metrics, float p_TitleHeight, float p_BodyHeight, bool p_HasBody);
+// The card's height for a wrapped title and body of those heights, in whole pixels.
+float NoticeCardHeight(const CardMetrics& p_Metrics, float p_TitleHeight, float p_BodyHeight);
 
 } // namespace fr

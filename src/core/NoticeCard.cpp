@@ -30,9 +30,8 @@ CardMetrics NoticeCardMetrics(float p_Font) {
     return s_Metrics;
 }
 
-float NoticeCardHeight(const CardMetrics& p_Metrics, float p_TitleHeight, float p_BodyHeight, bool p_HasBody) {
-    const float s_Content = p_HasBody ? p_TitleHeight + p_Metrics.between + p_BodyHeight : p_TitleHeight;
-    return std::round(2.0f * p_Metrics.padY + s_Content);
+float NoticeCardHeight(const CardMetrics& p_Metrics, float p_TitleHeight, float p_BodyHeight) {
+    return std::round(2.0f * p_Metrics.padY + (p_TitleHeight + p_Metrics.between + p_BodyHeight));
 }
 
 } // namespace fr

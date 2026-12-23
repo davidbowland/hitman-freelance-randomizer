@@ -28,16 +28,13 @@ void DrawNoticeCard(ImU32 p_Tone, const char* p_Icon, std::string_view p_Title, 
     const float s_IconWidth = s_Font->CalcTextSizeA(s_Metrics.titleSize, FLT_MAX, 0.0f, p_Icon).x;
     const float s_TextWidth = std::max(s_Box.width - s_Metrics.bar - 2.0f * s_Metrics.padX, 1.0f);
     const float s_TitleWidth = std::max(s_TextWidth - s_IconWidth - s_Metrics.gap, 1.0f);
-    const bool s_HasBody = !p_Body.empty();
     const std::vector<std::string_view> s_TitleLines = WrapForFont(s_Font, s_Metrics.titleSize, p_Title, s_TitleWidth);
-    const std::vector<std::string_view> s_BodyLines =
-        s_HasBody ? WrapForFont(s_Font, s_Metrics.bodySize, p_Body, s_TextWidth) : std::vector<std::string_view> {};
+    const std::vector<std::string_view> s_BodyLines = WrapForFont(s_Font, s_Metrics.bodySize, p_Body, s_TextWidth);
     const float s_TitleHeight = WrappedLinesHeight(s_TitleLines, s_Metrics.titleSize);
     const float s_BodyHeight = WrappedLinesHeight(s_BodyLines, s_Metrics.bodySize);
 
     const ImVec2 s_Min(s_Box.x, s_Box.y);
-    const ImVec2 s_Max(s_Min.x + s_Box.width,
-                       s_Min.y + fr::NoticeCardHeight(s_Metrics, s_TitleHeight, s_BodyHeight, s_HasBody));
+    const ImVec2 s_Max(s_Min.x + s_Box.width, s_Min.y + fr::NoticeCardHeight(s_Metrics, s_TitleHeight, s_BodyHeight));
     ImDrawList* s_DrawList = ImGui::GetForegroundDrawList();
 
     s_DrawList->AddRectFilled(s_Min, s_Max, kCardBackground, s_Metrics.rounding);
@@ -49,8 +46,6 @@ void DrawNoticeCard(ImU32 p_Tone, const char* p_Icon, std::string_view p_Title, 
     s_DrawList->AddText(s_Font, s_Metrics.titleSize, ImVec2(s_TextX, s_TitleY), p_Tone, p_Icon);
     AddWrappedLines(s_DrawList, s_Font, s_Metrics.titleSize, ImVec2(s_TextX + s_IconWidth + s_Metrics.gap, s_TitleY),
                     p_Tone, s_TitleLines);
-
-    if (s_HasBody)
-        AddWrappedLines(s_DrawList, s_Font, s_Metrics.bodySize,
-                        ImVec2(s_TextX, s_TitleY + s_TitleHeight + s_Metrics.between), kCardText, s_BodyLines);
+    AddWrappedLines(s_DrawList, s_Font, s_Metrics.bodySize,
+                    ImVec2(s_TextX, s_TitleY + s_TitleHeight + s_Metrics.between), kCardText, s_BodyLines);
 }
