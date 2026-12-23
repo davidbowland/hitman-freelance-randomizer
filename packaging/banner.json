@@ -18,7 +18,7 @@
             { "file": "berlin-lust.jpg", "crop": [170, 200, 1170, 759], "caption": "Map variants" },
             { "file": "isle-of-sgail-guard-weapon.jpg", "crop": [420, 320, 960, 622], "caption": "Guard weapons", "brightness": 1.15 },
             { "file": "ambrose-island-mutiny-1.jpg", "crop": [300, 190, 1260, 727], "caption": "Map variants" },
-            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [10, 296, 630, 642], "caption": "Unowned items", "brightness": 1.7 },
+            { "file": "unowned-tool-notice-1.jpg", "crop": [870, 550, 1270, 774], "caption": "Unowned items", "brightness": 1 },
             { "file": "mendoza-bouquet.jpg", "crop": [250, 215, 1090, 684], "caption": "Random briefcases" },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 480], "caption": "Item labels", "brightness": 1 },
             { "file": "settings-rarities-and-variants.jpg", "crop": [0, 25, 1240, 718], "caption": "Weapon rarities" },
@@ -64,7 +64,7 @@
             { "file": "suspect-look-helper.jpg", "crop": [420, 230, 1150, 639], "caption": "Suspect looks" },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 481], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 647], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [10, 250, 630, 598], "caption": "Unowned items", "brightness": 1.7 }
+            { "file": "unowned-tool-notice-1.jpg", "crop": [740, 475, 1270, 772], "caption": "Unowned items", "brightness": 1 }
           ]
         },
         {
@@ -78,7 +78,7 @@
             { "file": "suspect-look-helper.jpg", "crop": [528, 149, 1118, 800], "caption": "Suspect looks" },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [180, 140, 570, 613], "caption": "Item labels", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [310, 285, 735, 800], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "unowned-weapon-notice-bright-1.jpg", "crop": [12, 284, 325, 629], "caption": "Unowned items", "brightness": 1.7 }
+            { "file": "unowned-tool-notice-1.jpg", "crop": [907, 397, 1270, 797], "caption": "Unowned items", "brightness": 1 }
           ]
         }
       ]
@@ -96,9 +96,9 @@
           "tagline_size": 44,
           "caption_size": 40,
           "shots": [
-            { "file": "backup-radio-call-instinct.jpg", "crop": [440, 230, 854, 790], "caption": "He calls it in", "brightness": 1.8 },
-            { "file": "backup-takedown-6.jpg", "crop": [380, 160, 839, 780], "caption": "You take him out", "caption_at": "bottom left", "brightness": 1 },
-            { "file": "backup-arrives-4.jpg", "crop": [520, 170, 871, 645], "caption": "Backup arrives", "brightness": 1.1 }
+            { "file": "backup-radio-call.jpg", "crop": [310, 280, 687, 780], "caption": "He calls it in", "brightness": 1.3 },
+            { "file": "backup-takedown.jpg", "crop": [290, 190, 727, 770], "caption": "You take him out", "caption_at": "bottom left", "brightness": 1.5 },
+            { "file": "backup-arrives-notice-1.jpg", "crop": [18, 215, 455, 795], "caption": "Backup arrives", "brightness": 1.1 }
           ]
         },
         {
@@ -109,9 +109,9 @@
           "grid": [3, 1],
           "caption_size": 22,
           "shots": [
-            { "file": "backup-radio-call-instinct.jpg", "crop": [340, 220, 877, 674], "caption": "He calls it in", "brightness": 1.8 },
-            { "file": "backup-takedown-6.jpg", "crop": [350, 150, 862, 615], "caption": "You take him out", "brightness": 1 },
-            { "file": "backup-arrives-4.jpg", "crop": [452, 240, 943, 653], "caption": "Backup arrives", "brightness": 1.1 }
+            { "file": "backup-radio-call.jpg", "crop": [250, 255, 726, 655], "caption": "He calls it in", "brightness": 1.3 },
+            { "file": "backup-takedown.jpg", "crop": [270, 190, 736, 610], "caption": "You take him out", "brightness": 1.5 },
+            { "file": "backup-arrives-notice-1.jpg", "crop": [20, 303, 568, 763], "caption": "Backup arrives", "brightness": 1.1 }
           ]
         }
       ]
