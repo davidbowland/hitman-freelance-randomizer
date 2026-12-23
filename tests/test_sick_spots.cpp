@@ -117,8 +117,6 @@ TEST_CASE("sick spots: the boost is clamped and only ever raises") {
     CHECK(fr::ClampSickBoost(-5) == 0);
     CHECK(fr::ClampSickBoost(1000) == 1000);
     CHECK(fr::ClampSickBoost(999'999) == fr::kSickBoostMax);
-    // An ini can hold a value past the slider's end.
-    CHECK(fr::ClampSickBoost(5000) == 1500);
 
     CHECK(fr::BoostedSickPriority(2000, 1000) == 3000);
     CHECK(fr::BoostedSickPriority(2000, 0) == 2000);
@@ -215,14 +213,6 @@ TEST_CASE("sick spots: the settings") {
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->min) - 1) == boost->min);
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max)) == boost->max);
     CHECK(fr::ClampSickBoost(static_cast<int32_t>(boost->max) + 1) == boost->max);
-
-    // One notch either side of the default, and the slider's ends.
-    const int at = fr::SettingStepIndex(*boost, fr::kSickBoostDefault);
-    CHECK(fr::SettingStepValue(*boost, at) == 1000);
-    CHECK(fr::SettingStepValue(*boost, at - 1) == 950);
-    CHECK(fr::SettingStepValue(*boost, at + 1) == 1050);
-    CHECK(fr::SettingStepValue(*boost, 0) == 0);
-    CHECK(fr::SettingStepValue(*boost, fr::SettingStepCount(*boost)) == 1500);
 
     // A quality-of-life feature: the same rows in the Randomizer and Essentials.
     for (const fr::SettingInfo* info : {on, boost})

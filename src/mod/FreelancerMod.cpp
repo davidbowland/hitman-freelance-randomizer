@@ -128,9 +128,8 @@ FreelancerMod::~FreelancerMod() {
     if (m_Edition)
         m_Edition->Restore("mod unload");
 
-    // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload. The gear
-    // slots are only forgotten.
-    // Off the game thread, maybe: nothing refreshed through the engine.
+    // The supplier zone, the coin route and the fishing weights, which have no other restore at an unload. Off the
+    // game thread, maybe: nothing refreshed through the engine. The gear slots are only forgotten.
     if (m_Qol) {
         m_SupplierSites.RestoreZones("mod unload", false);
         m_GearSlots.Disarm("mod unload");

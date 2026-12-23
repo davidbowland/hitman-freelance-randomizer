@@ -31,7 +31,8 @@ enum class FeatureKind : uint8_t {
 enum class FeatureGroup : uint8_t {
     // Core kind
     Core,        // enabled, check_for_updates, update_channel, auto_update; every edition
-    QolLogs,     // the log switches only the QOL features and the Randomizer write to; Randomizer and Essentials
+    QolLogs,     // the log switches only the QOL features, Essentials' gear slots and the Randomizer write to;
+                 // Randomizer and Essentials
     MissionLogs, // log_missions; every edition
     AiLogs,      // log_ai_difficulty; every edition but Backup
     // Place kind

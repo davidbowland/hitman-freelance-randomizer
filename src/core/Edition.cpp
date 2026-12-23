@@ -150,7 +150,7 @@ constexpr std::array<FG, kRandomizerGroupCount> kRandomizerGroups = [] {
     return out;
 }();
 
-// Essentials: the mod itself, the log switches the QOL features write to, every QOL feature and its own gear slots.
+// Essentials: the mod itself, every QOL feature, its own gear slots and the log switches they write to.
 constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::QolLogs,
                                         FG::MissionLogs,
