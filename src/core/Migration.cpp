@@ -165,14 +165,14 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
     }
 }
 
-// Essentials' flat gear slot number as the Randomizer's range (PlanSettingsCopy's comment). Call with
-// p_Plan.essentialsOn set.
+// Essentials' flat gear slot number as the Randomizer's range (PlanSettingsCopy's comment). Reads
+// p_Plan.essentialsOn: when that is off, only `invalid` is filled.
 void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Settings,
                    const SettingsSnapshot& p_Snapshot, SettingsCopyPlan& p_Plan) {
     struct Row {
         std::string_view key;
         bool present = false;
-        std::string value = {}; // the default when not present
+        std::string value = {}; // the value at the last copy when not present
         bool hasLine = false;
         bool changed = false;
     };
@@ -188,7 +188,11 @@ void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Sett
 
         const auto s_It = p_Settings.find(s_Row->key);
         s_Row->present = s_It != p_Settings.end();
-        s_Row->value = s_Row->present ? s_It->second : std::string(s_Info->def);
+        // The value at the last copy: the snapshot's line when it loads, else the default.
+        const std::optional<std::string_view> s_Line = SnapshotLine(*s_Info, p_Snapshot);
+        const std::string_view s_Last = s_Line.value_or(s_Info->def);
+        s_Row->hasLine = s_Line.has_value();
+        s_Row->value = s_Row->present ? s_It->second : std::string(s_Last);
 
         if (!SettingValueLoads(*s_Info, s_Row->value)) {
             p_Plan.invalid.emplace_back(s_Row->key);
@@ -196,9 +200,7 @@ void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Sett
             continue;
         }
 
-        const std::optional<std::string_view> s_Line = SnapshotLine(*s_Info, p_Snapshot);
-        s_Row->hasLine = s_Line.has_value();
-        s_Row->changed = !SameSettingValue(*s_Info, s_Row->value, s_Line.value_or(s_Info->def));
+        s_Row->changed = s_Row->present && !SameSettingValue(*s_Info, s_Row->value, s_Last);
     }
 
     if (!s_Loads || !p_Plan.essentialsOn)
@@ -214,9 +216,11 @@ void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Sett
 
     if (s_Changed && *ParseSettingBool(s_Switch.value)) {
         const std::string s_Slots = std::to_string(ClampGearSlots(*ParseSettingInt(s_Count.value)));
-        p_Plan.write.emplace_back("random_gear_slots", "true");
+        // The checkbox last: the keys are written one at a time, and a config reload in between must not turn on a
+        // random number.
         p_Plan.write.emplace_back("random_gear_slots_min", s_Slots);
         p_Plan.write.emplace_back("random_gear_slots_max", s_Slots);
+        p_Plan.write.emplace_back("random_gear_slots", "true");
     }
     else if (s_Switch.changed) {
         p_Plan.write.emplace_back("random_gear_slots", "false");

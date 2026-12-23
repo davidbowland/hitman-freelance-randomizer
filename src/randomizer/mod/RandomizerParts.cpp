@@ -2501,8 +2501,8 @@ std::optional<int32_t> RandomizerParts::SafehouseSeed() {
     return s_Seed.seed;
 }
 
-fr::SeedResolution RandomizerParts::SafehousePayoutSeed() {
-    return fr::ResolvePayoutSeed(m_PayoutCampaign, fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed()));
+fr::SeedResolution RandomizerParts::SafehousePayoutSeed(std::optional<int32_t> p_Persisted) {
+    return fr::ResolvePayoutSeed(m_PayoutCampaign, fr::ResolveSeed(std::nullopt, m_GeneratedSeed, p_Persisted));
 }
 
 // random_gear_slots (each campaign's own number of gear slots) and its settings.
@@ -2525,7 +2525,11 @@ void RandomizerParts::LoadGearSlotsConfig() {
 }
 
 void RandomizerParts::UpdateGearSlots(const char* p_Why) {
-    const fr::SeedResolution s_Seed = SafehousePayoutSeed();
+    // Off, no visit starts a hold (GearSlotTotal::Configure). Turned on, the next safehouse load comes here first.
+    if (!m_RandomizerConfig.randomGearSlots)
+        return;
+
+    const fr::SeedResolution s_Seed = SafehousePayoutSeed(ReadPersistedSeed());
 
     if (s_Seed.source == fr::SeedSource::Fallback) {
         m_Mod.GearSlots().SetWanted(std::nullopt, "no campaign seed known");
@@ -2587,10 +2591,11 @@ void RandomizerParts::LoadPayoutConfig() {
                     return fr::ResolvePayoutSeed(m_PayoutCampaign, *m_SceneSeed);
                 }
 
+                const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
                 LogTo(fr::LogTopic::Money,
                       "merces scale: seed sources: live not read (0 at scene start), generated {}, persisted {}",
-                      OptionalText(m_GeneratedSeed), OptionalText(ReadPersistedSeed()));
-                return SafehousePayoutSeed();
+                      OptionalText(m_GeneratedSeed), OptionalText(s_Persisted));
+                return SafehousePayoutSeed(s_Persisted);
             },
             // As the next late-seed check pairs it (CheckLateSeed).
             [this](int32_t p_Live) -> std::optional<int32_t> {

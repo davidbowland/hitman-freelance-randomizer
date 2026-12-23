@@ -309,6 +309,38 @@ TEST_CASE("migration: a copied gear slot number isn't copied again until it chan
     }
 }
 
+TEST_CASE("migration: gear slot lines gone from Essentials' settings change nothing") {
+    MigrationSection s_Migration;
+    WriteSnapshot(s_Migration, fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 8\n",
+                                                    ReadSnapshot(s_Migration)));
+
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n", ReadSnapshot(s_Migration));
+    CHECK(s_Plan.write.empty());
+    CHECK(s_Plan.snapshotWrite.empty());
+}
+
+TEST_CASE("migration: a changed gear slot number is copied without the checkbox's line when it was on") {
+    MigrationSection s_Migration;
+    WriteSnapshot(s_Migration, fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 8\n",
+                                                    ReadSnapshot(s_Migration)));
+
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots_count = 12\n", ReadSnapshot(s_Migration)), "12");
+}
+
+TEST_CASE("migration: turning the gear slot number off and on without its line copies the last count") {
+    MigrationSection s_Migration;
+    WriteSnapshot(s_Migration, fr::PlanSettingsCopy("[settings]\ngear_slots = true\ngear_slots_count = 8\n",
+                                                    ReadSnapshot(s_Migration)));
+
+    const fr::SettingsCopyPlan s_Off =
+        fr::PlanSettingsCopy("[settings]\ngear_slots = false\n", ReadSnapshot(s_Migration));
+    CHECK(s_Off.write.size() == 1);
+    CHECK(Written(s_Off, "random_gear_slots") == "false");
+    WriteSnapshot(s_Migration, s_Off);
+
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = true\n", ReadSnapshot(s_Migration)), "8");
+}
+
 TEST_CASE("migration: a gear slot value that doesn't load keeps both from being copied") {
     for (const auto& [s_Lines, s_Bad] : std::initializer_list<std::pair<const char*, const char*>> {
              {"gear_slots = true\ngear_slots_count = many\n", "gear_slots_count"},

@@ -150,6 +150,11 @@ void GearSlotTotal::Hold(int32_t p_Wanted) {
             LogTo(fr::LogTopic::Safehouse,
                   "gear slots: the total is {} again after {} writes; no more writes this visit", s_Total,
                   m_Hold.Writes());
+
+            // The last write's refresh showed the wanted number; this shows the real one.
+            if (m_Playing)
+                Refresh();
+
             return;
     }
 }
@@ -173,7 +178,7 @@ void GearSlotTotal::Write(int32_t p_From, int32_t p_Wanted) {
               m_Hold.Writes() == kMaxLoggedWrites ? "; later writes this visit aren't logged" : "");
     }
 
-    if (m_Playing)
+    if (m_Playing && !s_Code)
         Refresh();
 }
 

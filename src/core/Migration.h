@@ -65,8 +65,8 @@ struct SettingsCopyPlan {
 //   Randomizer never gives a random number in place of the flat one;
 // - off, and the checkbox changed: random_gear_slots false alone (the player's range stays);
 // - off, and only the count changed: nothing (turning it on later copies the count then).
-// One the [settings] lacks counts as its default. When either doesn't load, it is `invalid` and neither is copied or
-// snapshotted.
+// One the [settings] lacks is unchanged: it counts as its value at the last copy (its snapshot line when that loads,
+// else its default). When either doesn't load, it is `invalid` and neither is copied or snapshotted.
 // Any other row Essentials' [settings] lacks is skipped (no change known). [settings] keys no edition's
 // table has (AllSettings) are `unknown`; keys of rows the copy leaves out are ignored. Other sections are ignored.
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);

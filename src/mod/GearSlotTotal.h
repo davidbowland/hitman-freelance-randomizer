@@ -7,9 +7,10 @@
 // In the Freelancer safehouse, at eLoading_SceneStarted, two entities are looked up by sub-entity id in the safehouse
 // brick: "Gear capacity total" (its m_nValue is the limit) and "HUD". The game sets the total to its own number between
 // eLoading_SceneActivated and eLoading_ScenePlaying, and may again when an upgrade is earned, so every frame reads it
-// and writes the wanted number whenever it differs. A write once the scene is playing is followed by "HUD" UpdateBoth,
-// which shows it and sends GearSlotsTotal; the game sends that itself after loading. Nothing is found or written in
-// missions. Every engine read and write is guarded; the entry points catch everything.
+// and writes the wanted number whenever it differs. Once the scene is playing, a write that didn't fault, or giving up
+// on the hold, is followed by "HUD" UpdateBoth, which shows the total and sends GearSlotsTotal; the game sends that
+// itself after loading. Nothing is found or written in missions. Every engine read and write is guarded; the entry
+// points catch everything.
 
 #include "GearSlotHold.h"
 
