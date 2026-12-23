@@ -67,7 +67,7 @@ bool HasOwnStarts(std::string_view option) {
 
 // A spot found bad in game: one line each, {scene key, setpiece id, why (date, what was seen)}. Adding an
 // entry means bumping N, the array's size (a std::array, so the list can be empty).
-constexpr std::array<BlendSpotSkip, 24> kBlendSpotSkips {{
+constexpr std::array<BlendSpotSkip, 25> kBlendSpotSkips {{
     // {"mongoose", 0x0123456789abcdef, "2026-12-xx: 47 clips through the bench"},
     {"golden", 0x333ef7b58bd92737, "trespassing area for the suit: guards see 47 (in game 2026-12-02)"},
     {"opulent", 0x9f2bd2d70c2557d2,
@@ -88,6 +88,8 @@ constexpr std::array<BlendSpotSkip, 24> kBlendSpotSkips {{
     // keeps 47 in the blend (BlendSpots.inc).
     {"flamingo", 0xc23bc462631ec027, "47 is spotted, and can't leave the blend (in game 2026-12-02)"},
     {"flamingo", 0xfebc51102fd78de8, "47 blends but can't leave the blend (in game 2026-12-02)"},
+    // Miami Setpiece_LIP_Roleplay_Lean at -128,-60.
+    {"flamingo", 0x66fae94edbf77938, "a guard spots 47 at once (in game 2026-12-23)"},
     // Dubai Setpiece_LIP_Roleplay_Lean and Setpiece_LIP_Roleplay_Sit_Normal_47Ass Sit 2.
     {"golden", 0xa1a02c571217802b, "in a trespassing area with no way out unspotted (in game 2026-12-02)"},
     {"golden", 0x41fe459ef46ea959, "47 is spotted at once (in game 2026-12-02)"},
