@@ -8,7 +8,7 @@
 // other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
 // shows the notice.
 
-#include "BackupNoticeCard.h"
+#include "BackupNoticeShow.h"
 #include "BlendStart.h"
 #include "BrickMemory.h"
 #include "ClientReqShuffle.h"
@@ -482,7 +482,7 @@ private:
     RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
-    BackupNoticeCard m_BackupNotice; // render thread: backup_guard_notice's card
+    BackupNoticeShow m_BackupNotice; // render thread: backup_guard_notice's messages
     PrestigeShuffle m_Prestige;      // prestige card shuffle (prestige_shuffle)
     RolesProbe m_RolesProbe;         // NPC movement recorder for the mover table (probe_roles; logging only)
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items

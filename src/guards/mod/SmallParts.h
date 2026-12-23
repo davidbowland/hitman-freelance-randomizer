@@ -15,7 +15,7 @@
 //
 // Game thread, but for the drawing, the events and the pins (EditionHooks.h).
 
-#include "BackupNoticeCard.h"
+#include "BackupNoticeShow.h"
 #include "EditionHooks.h"
 #include "FootstepRepo.h"
 #include "Footsteps.h"
@@ -99,7 +99,7 @@ private:
     fr::FootstepConfig m_FootstepConfig; // on in Loud Footsteps only
     InvestigationFeatures m_Investigations;
     FootstepRepo m_Footsteps;
-    BackupNoticeCard m_NoticeCard; // render thread
+    BackupNoticeShow m_BackupNotice; // render thread
 
     // This scene.
     fr::PlaceVerdict m_Verdict = fr::PlaceVerdict::NotAPlace;

@@ -4,8 +4,8 @@
 # FR_EDITIONS picks the mods: any of randomizer, essentials, backup and footsteps, separated by ";",
 # "," or spaces; "all" (the default); or "both" for randomizer and essentials. So
 # FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
-# FR_DWARF=OFF leaves the DWARF debug info (for GDB under Proton) out of the DLLs, as CI does for
-# releases; it defaults to ON.
+# FR_DWARF=ON also puts DWARF debug info (for GDB under Proton) in the DLLs, which makes them several
+# times larger; it defaults to OFF, as in releases. The PDBs are built either way.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,7 +39,7 @@ docker_run bash -c 'cmake -S /src -B /src/build -G Ninja \
                          -DCMAKE_BUILD_TYPE=RelWithDebInfo \
                          -DFR_DWARF="$1" \
                          -DFR_EDITIONS="$2" \
-                     && cmake --build /src/build' build "${FR_DWARF:-ON}" "${editions}"
+                     && cmake --build /src/build' build "${FR_DWARF:-OFF}" "${editions}"
 
 IFS=';' read -r -a edition_list <<< "${editions}"
 for edition in "${edition_list[@]}"; do

@@ -119,11 +119,11 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "npc_item_labels", {}, {}, FR_GET(c.npcItemLabelsKeys)},
     SettingInfo {"pickup_notice", G::Loadout, "Show notification when picking up an unowned weapon or tool",
         "When 47 picks up a weapon or tool in a Freelancer mission that could go on your gear wall or into your "
-        "Freelancer tools but you don't own yet, a small box at the left edge of the screen, halfway down, says "
-        "\"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows it the "
-        "first time you pick it up in a mission. Picking up the same item again shows it again only after 5 minutes "
-        "of play since its last message. A large item bought from a supplier shows it when the supplier hands you "
-        "its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
+        "Freelancer tools but you don't own yet, a small label above the item you're holding, at the bottom right of "
+        "the screen, says \"UNOWNED WEAPON\" or \"UNOWNED TOOL\" over the item's name for 3 seconds. Each item shows "
+        "it the first time you pick it up in a mission. Picking up the same item again shows it again only after 5 "
+        "minutes of play since its last message. A large item bought from a supplier shows it when the supplier hands "
+        "you its briefcase, not again when you take it out. A new message replaces the one on screen. Items you can't "
         "keep show nothing.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.pickupNotice)},
 
@@ -844,8 +844,8 @@ const std::array kTable = {
         "between the two.",
         T::Int, "45", 0, 120, 5, false, {}, "backup_guard", {}, "s", nullptr},
     SettingInfo {"backup_guard_notice", G::Backup, "Show backup notices",
-        "Short messages on screen: \"Backup has been called\" when the backup sets off, then \"Backup is on the way\" "
-        "when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
+        "Short messages above the minimap: \"Backup has been called\" when the backup sets off, then \"Backup is on the "
+        "way\" when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
         "first). No second message when nobody comes.",
         T::Bool, "true", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
 

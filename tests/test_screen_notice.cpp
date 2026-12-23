@@ -87,6 +87,50 @@ TEST_CASE("screen notice: a post is shown at a time that rounds against its dura
     CHECK(s_Notice.Visible(0.001));
 }
 
+TEST_CASE("screen notice: Elapsed counts from the frame that saw the post, and again from a newer one") {
+    fr::ScreenNotice s_Notice(6.0);
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(10.0));
+    CHECK(s_Notice.Elapsed(10.0) == 0.0);
+    REQUIRE(s_Notice.Visible(12.5));
+    CHECK(s_Notice.Elapsed(12.5) == 2.5);
+
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(13.0));
+    CHECK(s_Notice.Elapsed(13.0) == 0.0);
+    REQUIRE(s_Notice.Visible(14.0));
+    CHECK(s_Notice.Elapsed(14.0) == 1.0);
+}
+
+TEST_CASE("screen notice: Replaced only when the one before was still showing") {
+    fr::ScreenNotice s_Notice(6.0);
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(10.0));
+    CHECK_FALSE(s_Notice.Replaced());
+
+    // While the first shows; it stays so for as long as the second does.
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(14.0));
+    CHECK(s_Notice.Replaced());
+    REQUIRE(s_Notice.Visible(19.0));
+    CHECK(s_Notice.Replaced());
+
+    // The second ended at 20, though no frame saw it end.
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(20.0));
+    CHECK_FALSE(s_Notice.Replaced());
+
+    s_Notice.Hide();
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(21.0));
+    CHECK_FALSE(s_Notice.Replaced());
+
+    // The clock went back with the post: a new screen, with nothing on it.
+    s_Notice.Post();
+    REQUIRE(s_Notice.Visible(1.0));
+    CHECK_FALSE(s_Notice.Replaced());
+}
+
 // The render thread polls at a fixed frame time while the post lands, so the post is never seen at one time and
 // checked at a later one; once the poster's flag is visible, the post is too. The checks run once each, however
 // the threads interleave.

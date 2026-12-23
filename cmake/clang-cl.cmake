@@ -23,9 +23,9 @@ set(CMAKE_MT llvm-mt)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # CodeView in the objects (/Z7), which lld-link's /DEBUG writes to each edition's PDB
-# (FreelancerRandomizer.pdb, LoudFootsteps.pdb, ...). With FR_DWARF on (scripts/build.sh's
-# default), also DWARF in the DLL, so GDB can read symbols straight out of it when debugging the
-# game under Proton. CI turns it off for releases.
+# (FreelancerRandomizer.pdb, LoudFootsteps.pdb, ...). With FR_DWARF on (off by default),
+# also DWARF in the DLL, so GDB can read symbols straight out of it when debugging the game under
+# Proton.
 set(CMAKE_POLICY_DEFAULT_CMP0141 NEW)
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
 set(CMAKE_C_FLAGS_RELWITHDEBINFO_INIT "-O2")

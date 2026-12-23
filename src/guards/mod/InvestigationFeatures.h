@@ -54,7 +54,7 @@
 // event, so a guard in reach who goes into an
 // investigation behavior in the window (ScanNpcs) answers it too; it is switched off and deleted as the
 // footstep helper is. backup_guard_notice: the overlay shows a notice
-// (NoticeSerial, NoticeText) when the helper is out, "Backup has been called", and
+// (NoticeSerial, NoticeKind; BackupNoticeShow.h) when the helper is out, "Backup has been called", and
 // another when the first NPC answers in the helper's window, replacing the
 // first if still up (fr::AnswersBackupNoise; fr::BackupAnswer), one per
 // backup: "Backup is on the way" for a guard, "Someone is coming to
@@ -106,11 +106,11 @@ public:
     bool Wanted() const { return m_StepOn || m_BackupOn; }
 
     // Any thread: counts the backup notices (the overlay shows the latest when it changes, replacing the one up);
-    // NoticeText is the latest one's text ("Backup has been called" at the dispatch, then "Backup is on the way" or
-    // "Someone is coming to investigate" at the first answer).
+    // NoticeKind is the latest one's (fr::BackupNoticeText has its text): Called at the dispatch, then Guard or
+    // Civilian at the first answer.
     uint32_t NoticeSerial() const { return m_NoticeSerial.load(std::memory_order_acquire); }
-    std::string_view NoticeText() const {
-        return fr::BackupNoticeText(static_cast<fr::BackupNotice>(m_NoticeKind.load(std::memory_order_relaxed)));
+    fr::BackupNotice NoticeKind() const {
+        return static_cast<fr::BackupNotice>(m_NoticeKind.load(std::memory_order_relaxed));
     }
 
     // One relaxed load each (hot paths).

@@ -19,7 +19,8 @@
 // Render thread (Draw): each label is projected with WorldToScreen (skipped off screen) and drawn on ImGui's
 // background draw list, its bottom edge at the projected point. Its lines are fr::JudgeNpcItems' (not-yet-owned items,
 // then keys, each sorted by name; at most kNpcLabelMaxLines, the last "+N more" when more remain), one per line, each
-// centered, white at kNpcLabelTextScale of the pickup notice's text size, on a black box at kNpcLabelBgAlpha opacity.
+// centered, white at kNpcLabelTextScale of the font size the HUD notices scale theirs from (PickupNoticeFontScale), on
+// a black box at kNpcLabelBgAlpha opacity.
 // Nothing is drawn when Tick has not run for kNpcLabelStaleSeconds (pause, menus).
 //
 // The log ("npc labels:", log_loadout): the first ready walk, each actor once a mission (alive, items, label), item,

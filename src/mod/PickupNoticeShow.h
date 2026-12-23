@@ -6,16 +6,17 @@
 // The game thread's Tick offers each posted pickup to fr::PickupNoticeGate (each item's first pickup in a mission,
 // and the same item again only once five minutes of play, timed by Tick's game seconds, have passed since its own
 // last notice; other items are not held back). A pickup it lets through replaces any notice on screen (no queue) and
-// is drawn as an ImGui overlay for fr::kPickupNoticeSeconds: a snug black box at the screen's left edge, vertically
-// centered, with a white bar down its left side, a small letter-spaced heading ("UNOWNED WEAPON" or "UNOWNED TOOL")
-// and the item's name in larger text below (the layout constants are in PickupNotice.h).
+// is drawn for fr::kPickupNoticeSeconds, fading in and out, above the game's outline of the held item (bottom right;
+// fr::PickupNoticeBox): the heading ("UNOWNED WEAPON" or "UNOWNED TOOL") in near-black on a white tag, and below it the
+// item's name in larger white text on a dark panel, on two lines at most, both right-aligned. It goes straight onto the
+// background, as the NPC labels do: under the mod's window, with nothing to click.
 // Each decision is logged ("pickup notice:", log_loadout).
 
 #include "Guid.h"
 #include "PickupNotice.h"
+#include "ScreenNotice.h"
 
 #include <atomic>
-#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -56,11 +57,9 @@ private:
     // Game thread.
     fr::PickupNoticeGate m_Gate;
 
-    // The lines to show (m_BannerMutex; empty: none), and the render thread's copy.
+    // The lines to show (empty: none) and their time on screen. m_BannerMutex keeps the two together: the lines Draw
+    // reads are those of the post it times.
     std::mutex m_BannerMutex;
     fr::PickupNoticeLines m_BannerLines;
-    uint32_t m_BannerSerial = 0;
-    uint32_t m_BannerSeen = 0;           // render thread
-    fr::PickupNoticeLines m_BannerShown; // render thread
-    double m_BannerUntil = 0.0;          // render thread: ImGui time
+    fr::ScreenNotice m_Banner {fr::kPickupNoticeSeconds};
 };

@@ -1,7 +1,8 @@
 #pragma once
 
 // Pure part of the pickup notice (pickup_notice; glue in mod/ItemOwnership.cpp, which judges each ItemPickedUp of
-// a Freelancer mission, and mod/PickupNoticeShow.cpp, which shows the text).
+// a Freelancer mission, and mod/PickupNoticeShow.cpp, which shows the text above the held item; the layout is in
+// HudNotice.h).
 //
 // When 47 picks up an item that could go on the gear wall or into the Freelancer tools but the player does not own
 // it yet, the screen shows a notice for a few seconds (PickupNoticeLines: "UNOWNED WEAPON" or "UNOWNED TOOL" over the
@@ -147,31 +148,9 @@ inline constexpr double kPickupNoticeSeconds = 3.0;
 // After an item's notice shows, the same item (or its level/wall twin) shows none for this long (seconds of play: the
 // mod's Tick game time). Other items are not held back.
 inline constexpr double kPickupNoticeCooldownSeconds = 5.0 * 60.0;
-// Where and how the notice is drawn. Lengths are pixels at PickupNoticeFontScale 1 (the Deck's 1280 x 800, and
-// 1080p), multiplied by that scale on larger screens.
-//
-// Placement: at the screen's left edge, kPickupNoticeLeftPixels in, its middle at kPickupNoticeMiddleFraction of the
-// screen's height (the box's pivot is its left edge's middle), clear of the minimap (bottom left) and of the notice
-// cards on the right edge.
-inline constexpr float kPickupNoticeLeftPixels = 24.0f;
-inline constexpr float kPickupNoticeMiddleFraction = 0.5f;
-// The box: snug around the text (padding at the sides, and above and below), black at kPickupNoticeBgAlpha, square,
-// no border; a white bar down its left edge.
-inline constexpr float kPickupNoticePadX = 14.0f;
-inline constexpr float kPickupNoticePadY = 10.0f;
-inline constexpr float kPickupNoticeBgAlpha = 0.90f; // 1: opaque black
-inline constexpr float kPickupNoticeBarPixels = 3.0f;
-inline constexpr float kPickupNoticeBarAlpha = 0.90f;
-// The heading: white at kPickupNoticeHeadingAlpha, letter-spaced, at ImGui's font size times kPickupNoticeHeadingScale.
-// The name below it: opaque white, kPickupNoticeNameScale times the heading's size (ImGui has no bold), after a gap.
-inline constexpr float kPickupNoticeHeadingAlpha = 0.70f;
-inline constexpr float kPickupNoticeHeadingScale = 1.0f;
-inline constexpr float kPickupNoticeHeadingSpacing = 1.2f; // between the heading's letters
-inline constexpr float kPickupNoticeNameScale = 1.3f;
-inline constexpr float kPickupNoticeLineGap = 4.0f; // between the heading and the name
 
-// The notice's font scale: the game's UI scale from its 1920 x 1080 layout (the smaller of width / 1920 and
-// height / 1080), never below 1 (so ImGui's normal font size at most grows with the screen). 1 with no viewport.
+// The font scale of the notice, the backup notice, the NPC labels and the suspect marks: the game's UI scale
+// (HudScale), never below 1 (so ImGui's normal font size at most grows with the screen). 1 with no viewport.
 float PickupNoticeFontScale(float viewWidth, float viewHeight);
 
 enum class PickupGateVerdict : uint8_t {
