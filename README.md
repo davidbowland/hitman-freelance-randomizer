@@ -194,7 +194,7 @@ Good to know about the scripts:
 - `FR_SANITIZE=address,undefined scripts/test.sh`: run the tests under ASan and UBSan.
 - `FR_SANITIZE=thread scripts/test.sh`: run the tests under TSan.
 - `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. The names are `randomizer`, `essentials`, `backup`, and `footsteps`; separate several with commas. `both` means `randomizer` and `essentials`. Without it, all four build.
-- `FR_DWARF=OFF scripts/build.sh`: leave out DWARF debug info. It's on by default, for GDB under Proton. Release builds leave it out.
+- `FR_DWARF=ON scripts/build.sh`: put DWARF debug info in the DLLs, for GDB under Proton. It makes them several times larger, so it's off by default and in release builds.
 - `DOCKER_CPUS=<n>`: CPUs for the container. The default is two-thirds of Docker's.
 - `FR_IMAGE_PREBUILT=1`: skip building the `fl-randomizer-build` image and use the one already loaded (the scripts stop if there is none). CI sets it after building the image with Buildx.
 
