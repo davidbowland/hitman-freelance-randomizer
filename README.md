@@ -6,7 +6,7 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Every mission plays a little differently. Weapon rarity, guard AI, and payouts all vary, and maps can turn up in layouts Freelancer never uses, like Sapienza: Landslide. Settings has dozens more options, including shuffled locked doors, swapped enforcers, and notifications helping you find and identify guns you don't own. One-click updater included, so you're always current.
 
-**Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness and no difficulty changes.
+**Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness.
 
 **Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too.
 
@@ -142,7 +142,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 **Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
-While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. The one exception is your gear slot number, which isn't copied: to keep it, turn on **Random gear slots** and set **Fewest gear slots** and **Most gear slots** to it. Its window tells you when it copied something.
+While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Freelancer Randomizer's window tells you when it copied something. The log switches and your gear slot number aren't copied. To keep your gear slot number, turn on **Random gear slots** and set both **Fewest gear slots** and **Most gear slots** to it.
 
 You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
