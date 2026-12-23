@@ -53,7 +53,7 @@ enum class FeatureGroup : uint8_t {
     ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
     LockpickGrant,      // lockpick_grant, lockpick_nails
     // Essentials kind
-    GearSlots, // gear_slots, gear_slots_count (the Randomizer has a number per campaign instead)
+    GearSlots, // gear_slots (the Randomizer has a number per campaign instead)
     // Guards kind
     Footsteps, // the gait switches and ranges, footsteps_investigate, footsteps_investigate_chance
     Backup,    // backup_guard_chance, backup_guard_delay_min, backup_guard_delay_max, backup_guard_notice

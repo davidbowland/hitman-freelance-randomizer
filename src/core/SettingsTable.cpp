@@ -993,13 +993,10 @@ const std::array kTable = {
         "later catches are random. The order starts over on every safehouse visit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
     // Essentials only: the Randomizer has Random gear slots.
-    SettingInfo {"gear_slots", G::Safehouse, "Set gear slots",
-        "You get the number of gear slots you choose, instead of the number you've earned. If you're over the "
-        "number, the safehouse makes you drop gear before you leave. Off: the game's own number.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.gearSlots)},
-    SettingInfo {"gear_slots_count", G::Safehouse, "Gear slots",
-        "How many gear slots you get.",
-        T::Int, "20", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "gear_slots", {}, {}, FR_GET(c.gearSlotsCount)},
+    SettingInfo {"gear_slots", G::Safehouse, "Gear slots",
+        "How many gear slots the safehouse gives you. At 15, the mod leaves the game's own number alone. If you're "
+        "over the number, the safehouse makes you drop gear before you leave.",
+        T::Int, "15", kGearSlotsMin, kGearSlotsMax, 1, false, {}, {}, {}, {}, FR_GET(c.gearSlots)},
 
     // --- Advanced: Logs -------------------------------------------------------------------------------------------
     // One switch per topic (LogTopics.h), each a "Log: " row, A-Z by label as every checkbox list in the menu is
@@ -1183,7 +1180,7 @@ namespace {
 
 // The edition's rows, section by section in its order, each section's groups in enum order. The Randomizer's keep the
 // table's order. In the others, General keeps table order (Mod enabled, then the updater rows); every other group goes
-// A-Z by label (in the small editions only its checkboxes do), each row followed by its refinements (rows whose switch
+// A-Z by label (its checkboxes; any other row keeps its place), each row followed by its refinements (rows whose switch
 // is in the same group).
 std::vector<const SettingInfo*> BuildTable(Edition edition) {
     std::vector<const SettingInfo*> held;
@@ -1229,13 +1226,13 @@ std::vector<const SettingInfo*> BuildTable(Edition edition) {
                     tops.push_back(row);
             }
 
-            // In the small editions the rows that are no checkbox keep their places, and the checkboxes are sorted
-            // among theirs, except Guards investigate footsteps, which stays ahead of the movement checkboxes.
+            // The rows that are no checkbox keep their places, and the checkboxes are sorted among theirs, except
+            // Guards investigate footsteps, which stays ahead of the movement checkboxes.
             std::vector<size_t> places;
             std::vector<const SettingInfo*> sorted;
 
             for (size_t i = 0; i < tops.size(); ++i) {
-                if (!IsSmallEdition(edition) || SettingIsCheckbox(*tops[i])) {
+                if (SettingIsCheckbox(*tops[i])) {
                     places.push_back(i);
                     sorted.push_back(tops[i]);
                 }

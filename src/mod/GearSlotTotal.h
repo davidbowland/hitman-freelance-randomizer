@@ -1,8 +1,8 @@
 #pragma once
 
 // Gear slots: how many the safehouse gives the player (gear_slots in Freelancer Essentials, random_gear_slots in the
-// Randomizer; both off by default). The numbers are in core/GearSlots.h, when to write in core/GearSlotHold.h. Lines:
-// "gear slots:" under log_safehouse.
+// Randomizer; by default neither holds a number). The numbers are in core/GearSlots.h, when to write in
+// core/GearSlotHold.h. Lines: "gear slots:" under log_safehouse.
 //
 // In the Freelancer safehouse, at eLoading_SceneStarted, two entities are looked up by sub-entity id in the safehouse
 // brick: "Gear capacity total" (its m_nValue is the limit) and "HUD". The game sets the total to its own number between

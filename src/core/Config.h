@@ -61,10 +61,9 @@ struct Config {
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.
     bool fishingScript = true;
-    // Gear slots (GearSlots.h), Essentials only: the safehouse gives the player gear_slots_count gear slots instead of
-    // the number they've earned. Off by default.
-    bool gearSlots = false;                     // gear_slots
-    int32_t gearSlotsCount = kDefaultGearSlots; // gear_slots_count (fr::ClampGearSlots)
+    // Gear slots (GearSlots.h), Essentials only: the safehouse gives the player this many instead of the number
+    // they've earned. kGearSlotsGameOwn, the default, leaves the game's own number alone.
+    int32_t gearSlots = kGearSlotsGameOwn; // gear_slots (fr::ClampGearSlots)
     // Sick spot steer (SickSpots.h): emetic-poisoned NPCs prefer the vomit
     // spots where 47 can kill them (toilets, push and snap-and-toss spots).
     bool sickSpotKills = true;        // sick_spot_kills

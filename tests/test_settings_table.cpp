@@ -1004,8 +1004,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
 TEST_CASE("settings table: the Randomizer's table is every row but the places and Essentials' own, in table order") {
     const auto table = fr::SettingsTableFor(fr::Edition::Randomizer);
-    const std::set<std::string_view> leftOut {"where_campaign", "where_escalations", "where_freelancer", "gear_slots",
-                                              "gear_slots_count"};
+    const std::set<std::string_view> leftOut {"where_campaign", "where_escalations", "where_freelancer", "gear_slots"};
     std::vector<const fr::SettingInfo*> expected;
 
     for (const fr::SettingInfo& info : fr::AllSettings()) {
@@ -1126,7 +1125,6 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "safehouse_coin",
                                                                             "fishing_script",
                                                                             "gear_slots",
-                                                                            "gear_slots_count",
                                                                             "log_prestige_cards",
                                                                             "log_money",
                                                                             "log_ai_difficulty",

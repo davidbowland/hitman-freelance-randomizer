@@ -47,7 +47,7 @@ constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "si
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
-constexpr std::array<std::string_view, 2> kGearSlotsKeys {"gear_slots", "gear_slots_count"};
+constexpr std::array<std::string_view, 1> kGearSlotsKeys {"gear_slots"};
 // What Loud Footsteps shows: not the feature's switch (its Mod enabled is that) or the per-mission variation.
 constexpr std::array<std::string_view, 14> kFootstepsKeys {"footsteps_walk",
                                                            "footsteps_walk_slow",

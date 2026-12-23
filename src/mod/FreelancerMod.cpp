@@ -397,20 +397,19 @@ void FreelancerMod::LoadQolConfig() {
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
 
-    // gear_slots, gear_slots_count (a flat number of gear slots). The Randomizer has random_gear_slots instead
-    // (RandomizerParts::LoadGearSlotsConfig).
+    // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
+    // instead (RandomizerParts::LoadGearSlotsConfig).
     if (fr::EditionHas(fr::BuiltEdition(), fr::FeatureGroup::GearSlots)) {
-        m_Config.gearSlots = LoadBool("gear_slots", false);
-        const int32_t s_GearSlots = LoadInt("gear_slots_count", fr::kDefaultGearSlots);
-        m_Config.gearSlotsCount = fr::ClampGearSlots(s_GearSlots);
+        const int32_t s_GearSlots = LoadInt("gear_slots", fr::kGearSlotsGameOwn);
+        m_Config.gearSlots = fr::ClampGearSlots(s_GearSlots);
 
-        if (m_Config.gearSlotsCount != s_GearSlots)
-            Log("settings: gear_slots_count = {} is outside {}..{}; using {}", s_GearSlots, fr::kGearSlotsMin,
-                fr::kGearSlotsMax, m_Config.gearSlotsCount);
+        if (m_Config.gearSlots != s_GearSlots)
+            Log("settings: gear_slots = {} is outside {}..{}; using {}", s_GearSlots, fr::kGearSlotsMin,
+                fr::kGearSlotsMax, m_Config.gearSlots);
 
-        m_GearSlots.Configure(m_Config.gearSlots);
-        m_GearSlots.SetWanted(m_Config.gearSlotsCount, "gear_slots_count");
-        Log("config: gear_slots {}, gear_slots_count {}", m_Config.gearSlots, m_Config.gearSlotsCount);
+        m_GearSlots.Configure(m_Config.gearSlots != fr::kGearSlotsGameOwn);
+        m_GearSlots.SetWanted(m_Config.gearSlots, "gear_slots");
+        Log("config: gear_slots {}", m_Config.gearSlots);
     }
 
     // sick_spot_kills, sick_spot_kill_boost (emetic-poisoned NPCs prefer vomit spots where 47 can kill them).

@@ -68,23 +68,14 @@ TEST_CASE("gear slots: a range's ends are clamped, and a Most below Fewest count
     check(20, 0, 20, 20);
 }
 
-TEST_CASE("gear slots: each edition has its own rows, off until turned on") {
-    const auto check = [](fr::Edition has, fr::Edition lacks, std::string_view toggle,
-                          std::initializer_list<std::string_view> sliders) {
-        const fr::SettingInfo* on = fr::FindSettingIn(has, toggle);
-        CAPTURE(toggle);
-        REQUIRE(on != nullptr);
-        CHECK(fr::FindSettingIn(lacks, toggle) == nullptr);
-        // An ini without the key.
-        CHECK_FALSE(fr::SettingChecked(*on, ""));
-
+TEST_CASE("gear slots: each edition has its own rows, and its sliders cover what the clamp keeps") {
+    const auto check = [](fr::Edition has, fr::Edition lacks, std::initializer_list<std::string_view> sliders) {
         for (const std::string_view key : sliders) {
             CAPTURE(key);
             const fr::SettingInfo* slider = fr::FindSettingIn(has, key);
             REQUIRE(slider != nullptr);
             CHECK(fr::FindSettingIn(lacks, key) == nullptr);
 
-            // The slider covers exactly what the clamp keeps.
             const auto min = static_cast<int32_t>(slider->min);
             const auto max = static_cast<int32_t>(slider->max);
             CHECK(fr::ClampGearSlots(min) == min);
@@ -96,7 +87,23 @@ TEST_CASE("gear slots: each edition has its own rows, off until turned on") {
         }
     };
 
-    check(fr::Edition::Randomizer, fr::Edition::Essentials, "random_gear_slots",
-          {"random_gear_slots_min", "random_gear_slots_max"});
-    check(fr::Edition::Essentials, fr::Edition::Randomizer, "gear_slots", {"gear_slots_count"});
+    check(fr::Edition::Randomizer, fr::Edition::Essentials, {"random_gear_slots_min", "random_gear_slots_max"});
+    check(fr::Edition::Essentials, fr::Edition::Randomizer, {"gear_slots"});
+}
+
+TEST_CASE("gear slots: neither edition sets a number until the player changes something") {
+    const fr::SettingInfo* random = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots");
+    REQUIRE(random != nullptr);
+    CHECK(fr::FindSettingIn(fr::Edition::Essentials, "random_gear_slots") == nullptr);
+    // An ini without the key.
+    CHECK_FALSE(fr::SettingChecked(*random, ""));
+
+    // Essentials' slider: without the key, or with a value that isn't a number, it stands where nothing is held.
+    const fr::SettingInfo* flat = fr::FindSettingIn(fr::Edition::Essentials, "gear_slots");
+    REQUIRE(flat != nullptr);
+
+    for (const std::string_view text : {"", "false", "many"}) {
+        CAPTURE(text);
+        CHECK(fr::SettingNumberOr(*flat, text) == fr::kGearSlotsGameOwn);
+    }
 }

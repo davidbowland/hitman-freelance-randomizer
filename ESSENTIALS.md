@@ -10,7 +10,7 @@ Freelancer Essentials provides a subset of the features of [Freelancer Randomize
 
 ## Features
 
-Every feature but the gear slot number is on from the start. Turn any of them off or tune them in the in-game **Settings** tab.
+Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn any of them off or tune them in the in-game **Settings** tab.
 
 ### Free items
 
@@ -47,7 +47,7 @@ Every feature but the gear slot number is on from the start. Turn any of them of
 
 - Bird's nest coin always spawns
 - Scripted fishing catches
-- Choose how many gear slots you have (off by default)
+- Choose how many gear slots you have, from 5 to 30 (at 15, the default, the game's own number stays)
 
 ## Installation
 
