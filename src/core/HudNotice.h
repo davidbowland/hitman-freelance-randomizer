@@ -6,8 +6,10 @@
 //
 // Lengths tied to the HUD are in HUD units, pixels of the game's 1920 x 1080 layout (HudScale turns them into
 // pixels); lengths tied to text are in the notice's font size. The HUD's places were measured on the Deck (1280 x 800),
-// where the outline's top is at y 638 and the second alert tag's at y 574, or 562 when
-// its text takes three lines.
+// where the outline's top is at y 638 and the second alert tag's at y 574, or 562 when its text takes three lines.
+//
+// A notice card (NoticeCard.h) reaches down over the pickup notice's place and is drawn on top of it. They meet only
+// when a small mod's update card shows in a mission beside Freelancer Essentials.
 
 #include "Utf8Cut.h"
 #include "WordWrap.h"

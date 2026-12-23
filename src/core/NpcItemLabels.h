@@ -28,7 +28,7 @@ namespace fr {
 inline constexpr double kNpcLabelRefreshSeconds = 0.25; // game seconds between walks of the actors
 inline constexpr double kNpcLabelStaleSeconds = 0.2;    // real seconds without a Tick: labels hidden
 inline constexpr float kNpcLabelHeadHeight = 2.1f;      // m above the actor's origin (Z is up)
-inline constexpr float kNpcLabelTextScale = 0.85f;      // of the pickup notice's text size
+inline constexpr float kNpcLabelTextScale = 0.85f;      // of ImGui's font size times PickupNoticeFontScale
 inline constexpr float kNpcLabelBgAlpha = 0.85f;        // the label box's background opacity (1: opaque black)
 inline constexpr size_t kNpcLabelMaxLines = 3;          // then "+N more"
 inline constexpr double kNpcLabelRangeDefault = 20.0;

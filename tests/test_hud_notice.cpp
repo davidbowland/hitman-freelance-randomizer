@@ -47,10 +47,12 @@ TEST_CASE("hud notice: on the Deck, clear of the game's HUD at a fixed corner, w
         const fr::HudBox s_Backup = fr::BackupNoticeBox(0.0f, 0.0f, 1280.0f, 800.0f, s_Size.width, s_Size.height);
         CHECK(s_Backup.x == 30.0f);
         CHECK(Bottom(s_Backup) == 549.0f);
+        CHECK(Bottom(s_Backup) < 562.0f); // the top of a three-line alert tag
 
         const fr::HudBox s_Pickup = fr::PickupNoticeBox(0.0f, 0.0f, 1280.0f, 800.0f, s_Size.width, s_Size.height);
         CHECK(Right(s_Pickup) == 1250.0f);
         CHECK(Bottom(s_Pickup) == 626.0f);
+        CHECK(Bottom(s_Pickup) < 638.0f); // the top of the held item's outline
 
         // Whole pixels, and never too small for what was asked.
         for (const fr::HudBox& s_Box : {s_Backup, s_Pickup}) {

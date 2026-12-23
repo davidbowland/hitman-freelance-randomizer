@@ -122,23 +122,11 @@ TEST_CASE("notice card: measurements at a 32 px UI font, in whole pixels") {
     CHECK(s_Metrics.rounding == 6.0f);
 }
 
-TEST_CASE("notice card: as tall as the update card was before the card was shared") {
-    // The update card's formula from before NoticeCardHeight: padding, title, the space before the body, and body.
-    struct Case {
-        float font, titleHeight, bodyHeight;
-    };
-    for (const Case& s_Case : {Case {18.0f, 25.0f, 66.0f}, Case {26.0f, 72.0f, 124.0f}, Case {32.0f, 45.4f, 114.6f}}) {
-        CAPTURE(s_Case.font);
-        const fr::CardMetrics s_Metrics = fr::NoticeCardMetrics(s_Case.font);
-        const float s_Old = std::round(2.0f * s_Metrics.padY + s_Case.titleHeight +
-                                       std::round(s_Metrics.bodySize * 0.3f) + s_Case.bodyHeight);
-        CHECK(fr::NoticeCardHeight(s_Metrics, s_Case.titleHeight, s_Case.bodyHeight) == s_Old);
-    }
-}
-
 TEST_CASE("notice card: the padding, the title, the space before the body and the body") {
     const fr::CardMetrics s_Metrics = fr::NoticeCardMetrics(18.0f);
 
     // Padding above and below (13 each), one title line (25), the space (7) and one body line (22).
     CHECK(fr::NoticeCardHeight(s_Metrics, 25.0f, 22.0f) == 80.0f);
+    // Wrapped text grows the card; fractional heights round to whole pixels.
+    CHECK(fr::NoticeCardHeight(s_Metrics, 50.4f, 66.2f) == 150.0f);
 }

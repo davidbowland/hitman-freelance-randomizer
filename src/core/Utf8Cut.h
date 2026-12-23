@@ -1,7 +1,7 @@
 #pragma once
 
 // Cutting UTF-8 text to a byte budget without splitting a character (mod/UiText.cpp cuts the game's UI text to its
-// 159-byte buffer with it).
+// 159-byte buffer with it, and HudNotice.h shortens notice lines).
 
 #include <cstddef>
 #include <string_view>
