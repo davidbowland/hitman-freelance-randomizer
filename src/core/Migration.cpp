@@ -216,8 +216,8 @@ void PlanGearSlots(const std::map<std::string, std::string, std::less<>>& p_Sett
 
     if (s_Changed && *ParseSettingBool(s_Switch.value)) {
         const std::string s_Slots = std::to_string(ClampGearSlots(*ParseSettingInt(s_Count.value)));
-        // The checkbox last: the keys are written one at a time, and a config reload in between must not turn on a
-        // random number.
+        // The checkbox last: the keys are written one at a time, so a config reload in between can't turn the feature
+        // on with the wrong range.
         p_Plan.write.emplace_back("random_gear_slots_min", s_Slots);
         p_Plan.write.emplace_back("random_gear_slots_max", s_Slots);
         p_Plan.write.emplace_back("random_gear_slots", "true");

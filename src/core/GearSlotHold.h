@@ -1,8 +1,8 @@
 #pragma once
 
 // Gear slots: the pure part of holding the number for one safehouse visit (mod/GearSlotTotal.h does the engine's part).
-// The game writes its own number while the scene loads, and again when a capacity upgrade is earned, so the total is
-// read every frame and written whenever it isn't the wanted number.
+// The game writes its own number while the scene loads, and may again when a capacity upgrade is earned, so the total
+// is read every frame and written whenever it isn't the wanted number.
 
 #include <cstdint>
 #include <optional>
