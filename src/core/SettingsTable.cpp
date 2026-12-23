@@ -150,7 +150,7 @@ const std::array kTable = {
         "Each campaign gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
         "number you've earned. If you're over the number, the safehouse makes you drop gear before you leave. Off: "
         "the game's own number.",
-        T::Bool, "false", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"random_gear_slots_min", G::GearSlots, "Fewest gear slots",
         "The fewest gear slots a campaign can give you. Changing it can change the number for the campaign you're "
         "playing. Set both to the same number to get it every time.",
@@ -158,7 +158,7 @@ const std::array kTable = {
     SettingInfo {"random_gear_slots_max", G::GearSlots, "Most gear slots",
         "The most gear slots a campaign can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
         "Changing it can change the number for the campaign you're playing.",
-        T::Int, "20", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
+        T::Int, "18", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
     SettingInfo {"grant_coin", G::FreeItems, "Free coin (bird's nest)",

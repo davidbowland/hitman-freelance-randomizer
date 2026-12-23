@@ -2507,7 +2507,7 @@ fr::SeedResolution RandomizerParts::SafehousePayoutSeed(std::optional<int32_t> p
 
 // random_gear_slots (each campaign's own number of gear slots) and its settings.
 void RandomizerParts::LoadGearSlotsConfig() {
-    m_RandomizerConfig.randomGearSlots = m_Mod.LoadBool("random_gear_slots", false);
+    m_RandomizerConfig.randomGearSlots = m_Mod.LoadBool("random_gear_slots", true);
     const int32_t s_Min = m_Mod.LoadInt("random_gear_slots_min", fr::kDefaultGearSlotsFewest);
     const int32_t s_Max = m_Mod.LoadInt("random_gear_slots_max", fr::kDefaultGearSlotsMost);
     const fr::GearSlotRange s_Range = fr::ClampGearSlotRange(s_Min, s_Max);

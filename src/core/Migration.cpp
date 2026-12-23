@@ -175,8 +175,8 @@ void ConvertGearSlots(Pairs& p_Write) {
         return;
     }
 
-    // The checkbox last: the keys are written one at a time, so a config reload in between can't turn the feature on
-    // with the wrong range.
+    // The checkbox last: the keys are written one at a time, so while the feature is off, a config reload in between
+    // can't turn it on with the wrong range.
     p_Write.emplace_back("random_gear_slots_min", std::to_string(s_Slots));
     p_Write.emplace_back("random_gear_slots_max", std::to_string(s_Slots));
     p_Write.emplace_back("random_gear_slots", "true");

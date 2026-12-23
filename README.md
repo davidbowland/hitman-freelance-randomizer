@@ -25,7 +25,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
-- Gear slots: a random number each campaign, within your range (off by default)
+- Gear slots: a random number each campaign, within your range (12 to 18 by default)
 
 ### Suppliers
 
@@ -285,3 +285,5 @@ Freelancer Randomizer is free software under the GNU General Public License, ver
 Freelancer Randomizer is fan-made and not affiliated with or endorsed by IO Interactive A/S; HITMAN is IO Interactive's trademark. You install and use it of your own free will and at your own risk, with no warranty of any kind.
 
 Freelancer Randomizer includes code from other projects: `cmake/clang-cl.cmake` comes from [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) (GPL-3.0), and `tests/doctest.h` is [doctest](https://github.com/doctest/doctest) (MIT; see [tests/doctest.LICENSE.txt](tests/doctest.LICENSE.txt)).
+
+Thanks to yuyuyuyuyu4 for suggesting gear slots.

@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <limits>
 #include <map>
+#include <set>
 #include <string_view>
 
 TEST_CASE("gear slots: a campaign's number is in range, every number about equally often") {
@@ -91,14 +92,33 @@ TEST_CASE("gear slots: each edition has its own rows, and its sliders cover what
     check(fr::Edition::Essentials, fr::Edition::Randomizer, {"gear_slots"});
 }
 
-TEST_CASE("gear slots: neither edition sets a number until the player changes something") {
+TEST_CASE("gear slots: with default settings, campaigns get different numbers within the Randomizer's range") {
     const fr::SettingInfo* random = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots");
+    const fr::SettingInfo* fewest = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots_min");
+    const fr::SettingInfo* most = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots_max");
     REQUIRE(random != nullptr);
-    CHECK(fr::FindSettingIn(fr::Edition::Essentials, "random_gear_slots") == nullptr);
-    // An ini without the key.
-    CHECK_FALSE(fr::SettingChecked(*random, ""));
+    REQUIRE(fewest != nullptr);
+    REQUIRE(most != nullptr);
 
-    // Essentials' slider: without the key, or with a value that isn't a number, it stands where nothing is held.
+    // An ini without the keys.
+    REQUIRE(fr::SettingChecked(*random, ""));
+    const auto min = static_cast<int32_t>(fr::SettingNumberOr(*fewest, ""));
+    const auto max = static_cast<int32_t>(fr::SettingNumberOr(*most, ""));
+    std::set<int32_t> given;
+
+    for (int32_t seed = 0; seed < 1000; ++seed) {
+        CAPTURE(seed);
+        const int32_t slots = fr::GearSlotsForSeed(seed, fr::ClampGearSlotRange(min, max));
+        CHECK(slots >= min);
+        CHECK(slots <= max);
+        given.insert(slots);
+    }
+
+    CHECK(given.size() > 1);
+}
+
+TEST_CASE("gear slots: with default settings, Essentials leaves the game's number alone") {
+    // Without the key, or with a value that isn't a number, the slider stands where nothing is held.
     const fr::SettingInfo* flat = fr::FindSettingIn(fr::Edition::Essentials, "gear_slots");
     REQUIRE(flat != nullptr);
 
