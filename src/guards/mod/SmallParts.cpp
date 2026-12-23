@@ -294,7 +294,7 @@ void SmallParts::DrawSettingsNotes() {
 }
 
 void SmallParts::DrawNotices() {
-    m_NoticeCard.Draw(m_Investigations);
+    m_BackupNotice.Draw(m_Investigations);
 }
 
 void SmallParts::Restore(const char* p_When) {

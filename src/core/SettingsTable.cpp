@@ -844,8 +844,8 @@ const std::array kTable = {
         "between the two.",
         T::Int, "45", 0, 120, 5, false, {}, "backup_guard", {}, "s", nullptr},
     SettingInfo {"backup_guard_notice", G::Backup, "Show backup notices",
-        "Short messages on screen: \"Backup has been called\" when the backup sets off, then \"Backup is on the way\" "
-        "when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
+        "Short messages above the minimap: \"Backup has been called\" when the backup sets off, then \"Backup is on the "
+        "way\" when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
         "first). No second message when nobody comes.",
         T::Bool, "true", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
 
