@@ -1,6 +1,7 @@
 #pragma once
 
-// A timed on-screen notice: the updater's card and the migration card (header-only).
+// A timed on-screen notice's clock: the updater's card, the migration card, the backup notice and the pickup notice
+// (header-only).
 
 #include <atomic>
 #include <cstdint>
@@ -22,6 +23,7 @@ public:
 
         if (s_Serial != m_Seen) {
             m_Seen = s_Serial;
+            m_Replaced = p_NowSeconds >= m_From && p_NowSeconds < m_Until;
             m_From = p_NowSeconds;
             m_Until = p_NowSeconds + m_Seconds;
         }
@@ -32,6 +34,12 @@ public:
         return p_NowSeconds < m_Until;
     }
 
+    // Render thread, after Visible: seconds since the shown post was first seen.
+    double Elapsed(double p_NowSeconds) const { return p_NowSeconds - m_From; }
+
+    // Render thread, after Visible: the shown post came while the one before it was still showing.
+    bool Replaced() const { return m_Replaced; }
+
     // Render thread: end the one showing now, and drop a post not yet seen.
     void Hide() {
         m_Seen = m_Serial.load(std::memory_order_acquire);
@@ -41,9 +49,10 @@ public:
 private:
     double m_Seconds;
     std::atomic<uint32_t> m_Serial = 0;
-    uint32_t m_Seen = 0;  // render thread
-    double m_From = 0.0;  // render thread: when the last Post was seen
-    double m_Until = 0.0; // render thread
+    uint32_t m_Seen = 0;     // render thread
+    double m_From = 0.0;     // render thread: when the last Post was seen
+    double m_Until = 0.0;    // render thread
+    bool m_Replaced = false; // render thread
 };
 
 } // namespace fr
