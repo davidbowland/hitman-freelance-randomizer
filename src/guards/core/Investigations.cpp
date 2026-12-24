@@ -496,7 +496,6 @@ std::optional<TakedownFacts> InvestigationBook::Takedown(const Guid& p_Actor, do
 
     TakedownFacts facts;
     facts.type = entry.type;
-    facts.joinedAt = entry.last;
     facts.since = p_Now - entry.last;
     facts.kind = InvestigationKind(entry.type);
     facts.joins = entry.joins;

@@ -208,7 +208,6 @@ TEST_CASE("investigation book: a takedown within the watch gives his last join a
     REQUIRE(t);
     CHECK(t->type == 7);
     CHECK(t->kind == fr::NoiseKind::Heard);
-    CHECK(t->joinedAt == doctest::Approx(101.0));
     CHECK(t->since == doctest::Approx(4.0));
     CHECK(t->joins == 2);
     CHECK_FALSE(book.Takedown(G(kA), 106.0)); // forgotten

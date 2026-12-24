@@ -881,25 +881,6 @@ TEST_CASE("migration: removed from the SDK's mod list, a small mod's changed set
     CHECK(s_Files.settings.at("backup_guard_chance") == "40");
 }
 
-TEST_CASE("migration: an earlier release's default backup delays in the small mod's file aren't the player's change") {
-    // The ini an earlier release wrote, never touched; the player set the delays in the Randomizer.
-    const std::string s_Ini = "[settings]\nbackup_guard_delay_min = 20\nbackup_guard_delay_max = 45\n";
-    RandomizerFiles s_Files;
-    s_Files.settings["backup_guard_delay_min"] = "60";
-    s_Files.settings["backup_guard_delay_max"] = "90";
-    CHECK(SmallStart(fr::Edition::Backup, s_Ini, kRemoved, s_Files).write.empty());
-    CHECK(s_Files.settings.at("backup_guard_delay_min") == "60");
-    CHECK(s_Files.settings.at("backup_guard_delay_max") == "90");
-
-    // A delay changed in the small mod later is copied, and so is one set back to the earlier default.
-    SmallStart(fr::Edition::Backup, "[settings]\nbackup_guard_delay_min = 5\nbackup_guard_delay_max = 45\n", kRemoved,
-               s_Files);
-    CHECK(s_Files.settings.at("backup_guard_delay_min") == "5");
-    CHECK(s_Files.settings.at("backup_guard_delay_max") == "90");
-    SmallStart(fr::Edition::Backup, s_Ini, kRemoved, s_Files);
-    CHECK(s_Files.settings.at("backup_guard_delay_min") == "20");
-}
-
 TEST_CASE("migration: a change made only in the Randomizer stays until that setting changes in the small mod") {
     RandomizerFiles s_Files;
     const std::string s_Ini = "[settings]\nbackup_guard_chance = 40\nbackup_guard_delay_max = 60\n";

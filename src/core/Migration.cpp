@@ -107,23 +107,6 @@ bool IsSmallNotice(MigrationNotice p_Notice) {
 
 using Pairs = std::vector<std::pair<std::string, std::string>>;
 
-// Defaults of earlier releases. The mod writes each default to its ini on the first run, so an ini from before the
-// change holds these without the player choosing them.
-struct FormerDefault {
-    std::string_view key;
-    std::string_view value;
-};
-constexpr std::array kFormerDefaults {FormerDefault {"backup_guard_delay_min", "20"},
-                                      FormerDefault {"backup_guard_delay_max", "45"}};
-
-// p_Value is the row's default, or was in an earlier release.
-bool IsDefaultOrFormer(const SettingInfo& p_Info, std::string_view p_Value) {
-    return SameSettingValue(p_Info, p_Value, p_Info.def) ||
-           std::any_of(kFormerDefaults.begin(), kFormerDefaults.end(), [&](const FormerDefault& p_Former) {
-               return p_Former.key == p_Info.key && SameSettingValue(p_Info, p_Value, p_Former.value);
-           });
-}
-
 // The copy's rule for each of p_Rows that p_Settings has (PlanSettingsCopy's comment): p_LineKey(key) names its
 // snapshot line. p_On: plan anything (false: only `invalid`). p_Seed: a row with no line takes the mod's value as the
 // last copy's (a line, no write). p_Copy false: nothing is copied, and only p_Seed's lines are written.
@@ -143,9 +126,15 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
             continue;
         }
 
-        // The value at the last copy, when it loads.
-        const auto s_Line = p_Snapshot.find(s_Info->key);
-        const bool s_HasLine = s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second);
+        // The value at the last copy: the snapshot's line when it loads, else the default.
+        std::string_view s_Last = s_Info->def;
+        bool s_HasLine = false;
+
+        if (const auto s_Line = p_Snapshot.find(s_Info->key);
+            s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
+            s_Last = s_Line->second;
+            s_HasLine = true;
+        }
 
         if (!p_On)
             continue;
@@ -157,8 +146,7 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
             continue;
         }
 
-        const bool s_Same = s_HasLine ? SameSettingValue(*s_Info, s_It->second, s_Line->second)
-                                      : p_Seed || IsDefaultOrFormer(*s_Info, s_It->second);
+        const bool s_Same = (p_Seed && !s_HasLine) || SameSettingValue(*s_Info, s_It->second, s_Last);
 
         if (!s_Same)
             p_Write.emplace_back(s_It->first, s_It->second);

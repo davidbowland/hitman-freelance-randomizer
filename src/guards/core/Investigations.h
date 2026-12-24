@@ -325,9 +325,8 @@ private:
 
 // Who is in an investigation, for the takedown lines.
 struct TakedownFacts {
-    int type = 0;          // the InvestigationType he joined with
-    double joinedAt = 0.0; // s of play
-    double since = 0.0;    // s from the join to the takedown
+    int type = 0;       // the InvestigationType he joined with
+    double since = 0.0; // s from the join to the takedown
     NoiseKind kind = NoiseKind::Other;
     int joins = 0; // joins of his within the watch
 };
