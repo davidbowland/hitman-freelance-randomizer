@@ -46,7 +46,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 ### Safehouse
 
 - Bird's nest coin always spawns
-- Fix Outstanding Service coin: supply crate tool, not reward
+- Fix supply crate's Outstanding Service coin: tool, not reward
 - Scripted fishing catches
 - Choose how many gear slots you have, from 5 to 30 (at 15, the default, the game's own number stays)
 

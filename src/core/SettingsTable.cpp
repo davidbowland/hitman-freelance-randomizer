@@ -988,10 +988,11 @@ const std::array kTable = {
     SettingInfo {"safehouse_coin", G::Safehouse, "Bird's nest coin always spawns",
         "The bird's nest coin in the safehouse always appears, in one of its two nests.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.safehouseCoin)},
-    SettingInfo {"supply_crate_coin", G::Safehouse, "Fix Outstanding Service coin: supply crate tool, not reward",
-        "The game files the Outstanding Service coin under reward crates, not with the other items in the safehouse's "
-        "supply crate. So the crate can open empty when the coin is the only one of its items you don't own. On: the "
-        "coin counts only as a supply crate item, drawn by the same rules as the rest. Off: the game's own rules.",
+    SettingInfo {"supply_crate_coin", G::Safehouse, "Fix supply crate's Outstanding Service coin: tool, not reward",
+        "The game treats the Outstanding Service coin as a reward crate item, unlike the other items in the "
+        "safehouse's supply crate. So the crate can open empty when the coin is the only one of its items you don't "
+        "own. On: the coin is drawn by the same rules as the crate's other items, which makes it likelier with most "
+        "syndicates and less likely with one. Off: the game's own rules.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.supplyCrateCoin)},
     SettingInfo {"fishing_script", G::Safehouse, "Scripted fishing catches",
         "In the safehouse, your first catch is a fish, the second the fishing line, the third the pirate saber; "

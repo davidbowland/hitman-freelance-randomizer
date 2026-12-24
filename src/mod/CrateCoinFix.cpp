@@ -57,7 +57,7 @@ std::string_view ResultText(fr::CrateCoinResult p_Result) {
         case fr::CrateCoinResult::AlreadyRight: return "the coin is a stash item only already; nothing written";
         case fr::CrateCoinResult::Unreadable: return "a flag of the coin can't be read; nothing written";
         case fr::CrateCoinResult::PutBack: return "a write didn't take; the coin has the game's values again";
-        case fr::CrateCoinResult::Stuck: return "a write didn't take, and the game's values couldn't be put back";
+        case fr::CrateCoinResult::Stuck: return "a write didn't take, and the flags don't both read as the game's";
     }
 
     return "?";
@@ -196,9 +196,10 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
     };
     std::string s_Failed; // the writes the engine refused or that faulted
 
-    const fr::CrateCoinOutcome s_Outcome = fr::FixCrateCoin(
-        [&](fr::CrateCoinFlag p_Flag) { return ReadBoolProperty(s_Entity(p_Flag), kValueProperty); },
-        [&](fr::CrateCoinFlag p_Flag, bool p_Value) {
+    const auto s_Read = [&](fr::CrateCoinFlag p_Flag) { return ReadBoolProperty(s_Entity(p_Flag), kValueProperty); };
+
+    const fr::CrateCoinOutcome s_Outcome =
+        fr::FixCrateCoin(s_Read, [&](fr::CrateCoinFlag p_Flag, bool p_Value) {
             bool s_Ok = false;
             const uint32_t s_Code = WriteBoolProperty(s_Entity(p_Flag), kValueProperty, p_Value, &s_Ok);
 
@@ -207,6 +208,7 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
                                         s_Code ? FaultText(s_Code) : std::string("refused"));
         });
 
-    LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {} (read before: Stash {}, Reward crate {}){}", s_Stage,
-          ResultText(s_Outcome.result), BoolText(s_Outcome.gameStash), BoolText(s_Outcome.gameRewardCrate), s_Failed);
+    LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {} (Stash {}, now {}; Reward crate {}, now {}){}", s_Stage,
+          ResultText(s_Outcome.result), BoolText(s_Outcome.gameStash), BoolText(s_Read(fr::CrateCoinFlag::Stash)),
+          BoolText(s_Outcome.gameRewardCrate), BoolText(s_Read(fr::CrateCoinFlag::RewardCrate)), s_Failed);
 }
