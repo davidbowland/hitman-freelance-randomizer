@@ -6,7 +6,7 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
 
-Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, this mod will disable itself and any settings you changed, except the log switches and, after the first copy, the update settings, will be copied to Freelancer Randomizer.
+Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, Freelancer Essentials pauses while Freelancer Randomizer is on, but still updates itself. Freelancer Randomizer copies the settings you changed in Essentials, except the log switches. It copies the update settings only the first time.
 
 ## Features
 

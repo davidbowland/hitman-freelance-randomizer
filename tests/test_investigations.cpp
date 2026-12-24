@@ -200,7 +200,7 @@ TEST_CASE("footsteps switch: off, footsteps are not investigated, and backup gua
     }
 }
 
-TEST_CASE("investigation book: a takedown within the watch gives the backup window") {
+TEST_CASE("investigation book: a takedown within the watch gives his last join and the join count") {
     fr::InvestigationBook book;
     CHECK(book.Join(G(kA), 7, 100.0));
     CHECK_FALSE(book.Join(G(kA), 7, 101.0)); // the same follow
@@ -208,21 +208,15 @@ TEST_CASE("investigation book: a takedown within the watch gives the backup wind
     REQUIRE(t);
     CHECK(t->type == 7);
     CHECK(t->kind == fr::NoiseKind::Heard);
-    CHECK(t->joinedAt == doctest::Approx(101.0));
     CHECK(t->since == doctest::Approx(4.0));
-    CHECK(t->backupFrom == doctest::Approx(111.0));
-    CHECK(t->backupTo == doctest::Approx(131.0));
     CHECK(t->joins == 2);
     CHECK_FALSE(book.Takedown(G(kA), 106.0)); // forgotten
 }
 
-TEST_CASE("investigation book: a late takedown starts the backup no earlier than now") {
+TEST_CASE("investigation book: a takedown counts within the watch, not after it") {
     fr::InvestigationBook book;
     book.Join(G(kA), 2, 0.0);
-    const auto t = book.Takedown(G(kA), 25.0);
-    REQUIRE(t);
-    CHECK(t->backupFrom == doctest::Approx(25.0));
-    CHECK(t->backupTo == doctest::Approx(30.0));
+    CHECK(book.Takedown(G(kA), 25.0));
 
     book.Join(G(kB), 2, 0.0);
     CHECK_FALSE(book.Takedown(G(kB), fr::kInvestigatorWatchSeconds + 1.0));
@@ -553,7 +547,7 @@ TEST_CASE("backup: back to routine before the call disarms") {
     CHECK(book.Armed(G(kA)) == nullptr);
 }
 
-TEST_CASE("backup: taken down on his way over: a backup within the delay settings after the call (Hans Graub)") {
+TEST_CASE("backup: taken down on his way over: a backup within the delay settings after the takedown (Hans Graub)") {
     fr::BackupBook book = HansUpToTheWalk();
     const fr::BackupTakedown t =
         book.Takedown(G(kA), 164.3, 12345, kScene, kDefaultDelays, std::array<float, 3> {115.0f, -81.6f, 44.7f});
@@ -568,8 +562,7 @@ TEST_CASE("backup: taken down on his way over: a backup within the delay setting
     CHECK_FALSE(p.cutOff);
     CHECK(p.roll.seconds >= fr::kDefaultBackupDelayMin);
     CHECK(p.roll.seconds <= fr::kDefaultBackupDelayMax);
-    CHECK(p.dueAt == doctest::Approx(std::max(164.3, 155.0 + p.roll.seconds)));
-    CHECK(p.immediate == (155.0 + p.roll.seconds <= 164.3));
+    CHECK(p.dueAt == doctest::Approx(164.3 + p.roll.seconds));
     // He never reached the noise: the backup goes where he went down.
     REQUIRE(p.spot);
     CHECK((*p.spot)[0] == doctest::Approx(115.0));
@@ -587,21 +580,17 @@ TEST_CASE("backup: taken down on his way over: a backup within the delay setting
     CHECK(book.Pending() == 0);
 }
 
-TEST_CASE("backup: the delay counts from the end of the call, not the takedown") {
+TEST_CASE("backup: a takedown long after the call still gets the full delay") {
     fr::BackupBook book = HansUpToTheWalk();
-    const fr::BackupTakedown t = book.Takedown(G(kA), 155.5, 7, kScene, {20, 20}, std::nullopt);
-    REQUIRE(t.plan);
-    CHECK(t.plan->roll.seconds == doctest::Approx(20.0));
-    CHECK(t.plan->dueAt == doctest::Approx(175.0));
-    CHECK_FALSE(t.plan->immediate);
+    REQUIRE(book.Takedown(G(kA), 200.0, 7, kScene, {10, 30}, std::nullopt).plan);
+    CHECK(book.Due(200.0).empty());
+    CHECK(book.Due(209.9).empty());
+    CHECK(book.Due(230.0).size() == 1);
 }
 
-TEST_CASE("backup: a takedown after the delay ran out dispatches at once") {
+TEST_CASE("backup: with no delay it is due at the takedown") {
     fr::BackupBook book = HansUpToTheWalk();
-    const fr::BackupTakedown t = book.Takedown(G(kA), 200.0, 7, kScene, {10, 30}, std::nullopt);
-    REQUIRE(t.plan);
-    CHECK(t.plan->immediate);
-    CHECK(t.plan->dueAt == doctest::Approx(200.0));
+    REQUIRE(book.Takedown(G(kA), 200.0, 7, kScene, {0, 0}, std::nullopt).plan);
     CHECK(book.Due(200.0).size() == 1);
 }
 
@@ -676,17 +665,17 @@ TEST_CASE("backup: Drop forgets an armed guard") {
     CHECK(book.Takedown(G(kA), 11.0, 7, kScene, kDefaultDelays, std::nullopt).verdict == fr::BackupVerdict::NotArmed);
 }
 
-TEST_CASE("backup: plans come due oldest first") {
+TEST_CASE("backup: plans come due in order of due time, not of takedown") {
     fr::BackupBook book;
 
     for (const char* repo : {kA, kB}) {
         REQUIRE(book.Join(G(repo), fr::kInvestigationHearItemToss, 0.0));
         book.Behavior(G(repo), kSpeakWait, 1.0);
-        book.Behavior(G(repo), kMoveToLocation, repo == kA ? 9.0 : 3.0);
+        book.Behavior(G(repo), kMoveToLocation, 9.0);
     }
 
-    REQUIRE(book.Takedown(G(kA), 10.0, 7, kScene, {10, 10}, std::nullopt).plan); // due 19
-    REQUIRE(book.Takedown(G(kB), 11.0, 7, kScene, {10, 10}, std::nullopt).plan); // due 13
+    REQUIRE(book.Takedown(G(kA), 10.0, 7, kScene, {20, 20}, std::nullopt).plan); // due 30
+    REQUIRE(book.Takedown(G(kB), 11.0, 7, kScene, {10, 10}, std::nullopt).plan); // due 21
     const std::vector<fr::BackupPlan> due = book.Due(30.0);
     REQUIRE(due.size() == 2);
     CHECK(due[0].actor == G(kB));

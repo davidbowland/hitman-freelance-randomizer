@@ -496,12 +496,8 @@ std::optional<TakedownFacts> InvestigationBook::Takedown(const Guid& p_Actor, do
 
     TakedownFacts facts;
     facts.type = entry.type;
-    facts.joinedAt = entry.last;
     facts.since = p_Now - entry.last;
     facts.kind = InvestigationKind(entry.type);
-    // The original call-in is the join; the backup goes 10 to 30 s after it, never before the takedown.
-    facts.backupFrom = std::max(entry.last + kBackupDelayMin, p_Now);
-    facts.backupTo = std::max(entry.last + kBackupDelayMax, facts.backupFrom);
     facts.joins = entry.joins;
     return facts;
 }
@@ -918,9 +914,7 @@ BackupTakedown BackupBook::Takedown(const Guid& p_Actor, double p_Now, int32_t p
     plan.cutOff = !c.callDoneAt;
     plan.callDoneAt = c.callDoneAt.value_or(p_Now);
     plan.roll = RollBackupDelay(p_Seed, p_Scene, index, p_Delays);
-    const double planned = plan.callDoneAt + plan.roll.seconds;
-    plan.immediate = planned <= p_Now;
-    plan.dueAt = std::max(p_Now, planned);
+    plan.dueAt = p_Now + plan.roll.seconds;
     if (c.spot) {
         plan.spot = c.spot;
         plan.spotSource = BackupSpotSource::Arrival;

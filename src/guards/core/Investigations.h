@@ -34,8 +34,8 @@
 //   (BT_WaitForDialog, BT_PlayReaction) is not waited for. Taken down (Pacify,
 //   Kill) while still investigating after a call that counts (or 2 s or more
 //   into one), backup_guard_chance is rolled for that backup (RollBackupChance,
-//   seeded, a stream of its own); a hit schedules it at max(takedown, call end
-//   + delay), delay rolled per backup between backup_guard_delay_min and _max s
+//   seeded, a stream of its own); a hit schedules it at the takedown + delay,
+//   delay rolled per backup between backup_guard_delay_min and _max s
 //   (RollBackupDelay, seeded); a miss, or no call that counts, none. When it is due
 //   the mod spawns the investigate-curious helper at the spot (where he
 //   reached the noise, else where he went down) with both its sound events
@@ -119,8 +119,6 @@ constexpr float kFootstepReachMax = 30.0f;            // ... at most
 constexpr double kInvestigatorWatchSeconds = 60.0; // an NPC is followed this long after he joins an investigation
 constexpr double kInvestigatorSampleEvery = 0.25;  // s of play between behavior reads of a followed NPC
 constexpr double kSituationScanEvery = 1.0;        // s between scans of every NPC while a helper is out
-constexpr double kBackupDelayMin = 10.0;           // the takedown line's backup window: this long after the join ...
-constexpr double kBackupDelayMax = 30.0;           // ... at most (log only; backup_guard has its own, below)
 constexpr size_t kMaxFollowedInvestigators = 32;
 constexpr uint32_t kInvestigationMaxLines = 2'000; // detail lines per scene, both features together
 constexpr size_t kInvestigationMaxChars = 500;     // event JSON in one line
@@ -327,12 +325,9 @@ private:
 
 // Who is in an investigation, for the takedown lines.
 struct TakedownFacts {
-    int type = 0;          // the InvestigationType he joined with
-    double joinedAt = 0.0; // s of play
-    double since = 0.0;    // s from the join to the takedown
+    int type = 0;       // the InvestigationType he joined with
+    double since = 0.0; // s from the join to the takedown
     NoiseKind kind = NoiseKind::Other;
-    double backupFrom = 0.0; // s of play: the planned backup window (log only)
-    double backupTo = 0.0;
     int joins = 0; // joins of his within the watch
 };
 
@@ -401,8 +396,8 @@ std::span<const std::string_view> AttractorPinGuesses();
 
 constexpr int kInvestigationHearRadio = 6;    // OEIT_HearRadio
 constexpr int kInvestigationHearItemToss = 7; // OEIT_HearItemToss (a thrown item, a coin)
-constexpr int kDefaultBackupDelayMin = 20;    // backup_guard_delay_min, s after the first guard's call ended
-constexpr int kDefaultBackupDelayMax = 45;    // backup_guard_delay_max
+constexpr int kDefaultBackupDelayMin = 15;    // backup_guard_delay_min, s after the takedown
+constexpr int kDefaultBackupDelayMax = 35;    // backup_guard_delay_max
 constexpr int kDefaultBackupChance = 85;      // backup_guard_chance, percent per takedown that would bring a backup
 constexpr int kBackupDelayLimit = 120;        // both clamped to 0..this
 constexpr int kBackupMaxPerScene = 10;        // backups scheduled per scene at most
@@ -460,7 +455,7 @@ struct InvestigationConfig {
     bool footstepsInvestigate = true;
     int footstepsInvestigateChance = kDefaultFootstepInvestigateChance;
     // A guard taken down while he checks a noise distraction he radioed in is followed by another guard, with
-    // backupGuardChance percent, sent backupGuardDelayMin..Max s after his call ended (both rolled per backup);
+    // backupGuardChance percent, sent backupGuardDelayMin..Max s after the takedown (both rolled per backup);
     // backupGuardNotice shows "Backup has been called" when it sets off and "Backup is on the way" when a guard
     // answers.
     bool backupGuard = true;
@@ -585,11 +580,10 @@ struct BackupPlan {
     Guid actor;          // the guard taken down
     int type = 0;
     double takedownAt = 0.0;
-    double callDoneAt = 0.0; // the call's end (the takedown when he was cut off mid-call)
-    bool cutOff = false;     // taken down during his call
+    double callDoneAt = 0.0; // the call's end (the takedown when he was cut off mid-call); log only
+    bool cutOff = false;     // taken down during his call; log only
     BackupDelayRoll roll;
-    double dueAt = 0.0;                       // max(takedown, call end + delay)
-    bool immediate = false;                   // the delay had already run out at the takedown
+    double dueAt = 0.0;                       // the takedown + the delay
     std::optional<std::array<float, 3>> spot; // where the backup goes
     BackupSpotSource spotSource = BackupSpotSource::None;
     std::optional<std::array<float, 3>> radioSpot; // where he radioed: the fallback spot (PlanBackupFallback)
@@ -619,7 +613,8 @@ public:
     // He was taken down at p_Now (p_DownedAt: where, when read): a backup is
     // scheduled when he was armed and made a radio call that counts (cut off
     // kBackupCallMinSeconds or more into it: the call ends at the takedown),
-    // the per-scene limit is not reached and p_ChancePercent rolls a hit. Each
+    // the per-scene limit is not reached and p_ChancePercent rolls a hit. It
+    // is due at p_Now + its delay, however long ago the call ended. Each
     // chance roll takes the next backup number (1, 2, ...; a miss's number is
     // not reused) and its delay roll uses the same index (number - 1): at 100%
     // the numbers and delays are those of a book with no chance.
@@ -628,7 +623,7 @@ public:
                             int p_ChancePercent = 100);
     // He is no longer followed (the follow window ran out): disarmed, his case returned.
     std::optional<BackupCase> Drop(const Guid& p_Actor);
-    // The plans due at p_Now, oldest first, taken out.
+    // The plans due at p_Now, earliest due first, taken out.
     std::vector<BackupPlan> Due(double p_Now);
     const BackupCase* Armed(const Guid& p_Actor) const;
     size_t Pending() const { return m_Plans.size(); }
