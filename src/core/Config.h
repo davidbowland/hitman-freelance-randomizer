@@ -57,6 +57,9 @@ struct Config {
     // Safehouse coin: the bird's nest coin always spawns (SafehouseCoin.h). On by
     // default.
     bool safehouseCoin = true;
+    // Supply crate coin: in the safehouse's supply crate, the Outstanding Service coin is a stash item like the rest,
+    // not a reward crate item (SupplyCrateCoin.h). On by default.
+    bool supplyCrateCoin = true;
     // Fishing script: the safehouse's first three catches are a fish, the
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.

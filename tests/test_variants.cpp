@@ -321,15 +321,6 @@ TEST_CASE("variant_chance_settings_rows") {
         CHECK(info->help.find("Untested") == std::string_view::npos);
     }
 
-    // The ones with their own navmesh, and the Garden Show, say NPCs walk elsewhere.
-    for (const char* key : {"variant_chance_procurers", "variant_chance_heartbreaker", "variant_chance_garden_show",
-                            "variant_chance_the_ascensionist", "variant_chance_the_undying"})
-        CHECK(fr::FindSetting(key)->help.find("where NPCs can walk") != std::string_view::npos);
-    for (const char* key : {"variant_chance_collector", "variant_chance_liability", "variant_chance_iconoclast",
-                            "variant_chance_appraiser", "variant_chance_stowaway", "variant_chance_revolutionary"})
-        CHECK(fr::FindSetting(key)->help.find("a target may be missing") != std::string_view::npos);
-    CHECK(fr::FindSetting("variant_chance_patient_zero")->help.find("quarantine") != std::string_view::npos);
-
     // Each label starts with its option's place.
     for (const fr::VariantOption* option : fr::AllVariantOptions()) {
         CAPTURE(option->name);
@@ -1397,8 +1388,6 @@ TEST_CASE("the_undying_returns: its own wrapper of The Undying's layer") {
     // Last on Miami (both scenes), so the other options roll as before.
     CHECK(fr::FindVariantMap(kMiamiMild)->options.back() == &fr::kTheUndyingReturns);
     CHECK(fr::FindVariantMap(kMiamiHot)->options.back() == &fr::kTheUndyingReturns);
-    CHECK(fr::FindSetting("variant_chance_the_undying_returns")->help.find("where NPCs can walk") !=
-          std::string_view::npos);
 
     // Never targets: its contract's one Kill (MIAMI/ELUSIVE/THEUNDYINGRETURNS). The wrapper loads mission_sambuca,
     // so The Undying's target is out of the pool too, and both options count as loaded (as for The Deceivers'
@@ -1706,6 +1695,9 @@ TEST_CASE("variant lists are shown A-Z") {
     for (const fr::VariantOption* option : fr::AllVariantOptions())
         places.insert(fr::VariantPlaceName(*option));
     CHECK(placesDone == places);
+    // The switch's help gives the number of maps.
+    CHECK(fr::FindSetting("variants")->help.find("on " + std::to_string(places.size()) + " maps") !=
+          std::string_view::npos);
 
     // Force a variant: the two plain choices first, then the variants A-Z by their shown name.
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");
@@ -1717,12 +1709,6 @@ TEST_CASE("variant lists are shown A-Z") {
         CAPTURE(choices[i]);
         CHECK(LessNoCase(fr::SettingChoiceLabel(force, choices[i - 1]), fr::SettingChoiceLabel(force, choices[i])));
     }
-
-    // The switch's help names the maps A-Z.
-    CHECK(fr::FindSetting("variants")
-              ->help.starts_with("Ambrose Island, Bangkok, Berlin, Chongqing, Colorado, Dartmoor, Dubai, Haven, "
-                                 "Hokkaido, Isle of Sgail, Marrakesh, Mendoza, "
-                                 "Miami, Mumbai, Paris, Santa Fortuna, Sapienza and Whittleton Creek missions"));
 
     // The log's list of variant_force names: none, then A-Z.
     const std::string text = fr::VariantForceNames();

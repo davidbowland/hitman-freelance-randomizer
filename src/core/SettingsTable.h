@@ -194,8 +194,8 @@ std::string_view SettingSectionIntro(Edition edition, SettingSection section);
 std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
 // The tab shows no sub-heading for the group, only the section's. Every edition but the Randomizer: the group is its
 // section's only one (every feature section; Essentials' Advanced has two). Randomizer: the section's only group, named
-// as the section (General); Safehouse's one group, "Coin and fishing", keeps its fold-out. Groups of a section with
-// several always fold.
+// as the section (General); Safehouse's one group, "Coin, crate and fishing", keeps its fold-out. Groups of a section
+// with several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
 // "at the next mission start, ..." / "after restarting the game" / "at once". The small editions' names no safehouse.
 std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies);

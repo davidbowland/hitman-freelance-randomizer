@@ -1,7 +1,7 @@
 #pragma once
 
-// Game ids that more than one feature uses: runtime resource ids of templates
-// (TEMP) and blueprints (TBLU), sub-entity ids (m_nEntityID) inside them, and
+// Game ids that more than one feature uses: runtime resource ids of bricks,
+// templates (TEMP) and blueprints (TBLU), sub-entity ids (m_nEntityID) inside them, and
 // event names.
 
 #include <cstdint>
@@ -12,6 +12,9 @@ namespace fr {
 // The evergreen_setup brick ([assembly:/_pro/scenes/bricks/evergreen_setup.brick].pc_entitytype),
 // Freelancer's own systems, loaded in every Freelancer scene.
 inline constexpr uint64_t kEvergreenSetupBrick = 0x006864DBF5FD7CD4ull;
+
+// The safehouse brick ([assembly:/_pro/scenes/missions/snug/mission_vanilla.brick]).
+inline constexpr uint64_t kSafehouseBrickRid = 0x00A9B93A825F5BDCull;
 
 // The campaign seed's entity (ZValueInt, m_nValue) in evergreen_setup: the
 // supplier's five gun selectors take their m_Seed from it.

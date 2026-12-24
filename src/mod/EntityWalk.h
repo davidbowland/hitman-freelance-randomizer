@@ -115,7 +115,10 @@ WalkStats VisitAllEntities(const TArray<SBrickAllocationInfo>& p_Bricks, const E
 // The same guarded walk over the entity tree under p_Root (its blueprint
 // factory's sub-entities, recursively; p_Root itself is not visited), e.g. a
 // runtime-spawned template instance. p_Label stands in for the brick id.
-WalkStats VisitEntityTree(ZEntityType** p_Root, uint64_t p_Label, const EntityVisitor& p_Visitor, size_t p_Cap);
+// p_RootFactory: the factory p_Root's sub-entities come from, for a nested
+// template instance, which has none of its own (SubEntityLookup::factory).
+WalkStats VisitEntityTree(ZEntityType** p_Root, uint64_t p_Label, const EntityVisitor& p_Visitor, size_t p_Cap,
+                          ZEntityBlueprintFactoryBase* p_RootFactory = nullptr);
 
 // One sub-entity looked up by its sub-entity id, as the walk reaches it: in
 // p_ParentFactory (the factory p_Parent's sub-entities come from) or, when

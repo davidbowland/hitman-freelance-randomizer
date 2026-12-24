@@ -5,6 +5,7 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
+#include "GameIds.h" // fr::kSafehouseBrickRid
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
@@ -197,13 +198,13 @@ bool FishingSpot::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
     ZEntityType** s_Root = nullptr;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kFishingBrickRid)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Root = s_Bricks[i].m_EntityRef.m_pObj;
     }
 
     if (!s_Root) {
         LogTo(fr::LogTopic::Safehouse, "fishing: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene, p_Stage,
-              fr::kFishingBrickRid,
+              fr::kSafehouseBrickRid,
               s_LastChance ? "; nothing watched or changed" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
     }

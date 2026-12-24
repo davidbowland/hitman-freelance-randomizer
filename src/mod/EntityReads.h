@@ -50,6 +50,12 @@ uint32_t WriteFloatProperty(ZEntityType** p_Entity, std::string_view p_Name, flo
 // Writes an int32 property through the engine property setter (change handlers run).
 uint32_t WriteInt32Property(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
 
+// A bool property read raw; empty when it is missing, has a getter, isn't one byte, or reading it faults.
+std::optional<bool> ReadBoolProperty(ZEntityType** p_Entity, std::string_view p_Name);
+
+// Writes a bool property through the engine property setter (change handlers run).
+uint32_t WriteBoolProperty(ZEntityType** p_Entity, std::string_view p_Name, bool p_Value, bool* p_Ok);
+
 // Writes an EAIEventType property (a ZAISoundEventDescriptor's m_eType) through the engine property setter.
 uint32_t WriteAIEventTypeProperty(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
 

@@ -5,6 +5,7 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
+#include "GameIds.h" // fr::kSafehouseBrickRid
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
@@ -231,7 +232,7 @@ bool CoinSpawn::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
     std::vector<size_t> s_Order;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kCoinBrickRid)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Order.push_back(i);
     }
 
@@ -239,7 +240,7 @@ bool CoinSpawn::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
 
     if (s_Order.empty()) {
         LogTo(fr::LogTopic::Safehouse, "safehouse coin: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene,
-              p_Stage, fr::kCoinBrickRid,
+              p_Stage, fr::kSafehouseBrickRid,
               s_LastChance ? "; nothing found or changed" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
     }

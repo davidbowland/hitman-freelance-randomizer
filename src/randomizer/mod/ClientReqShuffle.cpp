@@ -6,6 +6,7 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
+#include "GameIds.h" // fr::kSafehouseBrickRid
 #include "Guard.h"
 #include "LoadoutState.h"
 #include "JsonScan.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
@@ -36,7 +37,6 @@
 
 namespace {
 
-constexpr uint64_t kSafehouseBrick = 0x00A9B93A825F5BDC; // [assembly:/_pro/scenes/missions/snug/mission_vanilla.brick]
 constexpr auto kFirstDelay = std::chrono::milliseconds(1'000);   // after a generation or a visit's first frame
 constexpr auto kRetryDelay = std::chrono::milliseconds(2'000);   // before another walk
 constexpr auto kPollInterval = std::chrono::milliseconds(1'000); // re-reads of the cached values
@@ -965,13 +965,13 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     std::vector<size_t> s_Order;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == kSafehouseBrick)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Order.push_back(i);
     }
 
     if (s_Order.empty()) {
         LogTo(fr::LogTopic::CommonObjectives, "client reqs: safehouse brick {:016X} not loaded; nothing read",
-              kSafehouseBrick);
+              fr::kSafehouseBrickRid);
         return false;
     }
 
