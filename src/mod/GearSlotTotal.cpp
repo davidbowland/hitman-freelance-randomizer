@@ -6,11 +6,11 @@
 #include "EngineText.h"
 #include "EntityReads.h"
 #include "EntityWalk.h"
+#include "GameIds.h" // fr::kSafehouseBrickRid
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
-#include "SafehouseCoin.h" // fr::kCoinBrickRid
 #include "Scene.h"
 #include "SceneOf.h"
 
@@ -21,7 +21,7 @@ namespace {
 
 constexpr std::string_view kTag = "gear slots";
 
-// In the safehouse brick (fr::kCoinBrickRid).
+// In the safehouse brick (fr::kSafehouseBrickRid).
 constexpr uint64_t kTotalId = 0x5964'e999'5d1b'a101ull; // "Gear capacity total", a ZValueInt_Basic
 constexpr uint64_t kHudId = 0x453b'c76a'4a32'c98eull;   // "HUD"
 
@@ -78,13 +78,13 @@ void GearSlotTotal::Find(ZEntitySceneContext* p_Context) {
     ZEntityType** s_Root = nullptr;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kCoinBrickRid)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Root = s_Bricks[i].m_EntityRef.m_pObj;
     }
 
     if (!s_Root) {
         LogTo(fr::LogTopic::Safehouse, "gear slots: safehouse brick {:016X} not loaded; the game's number stays",
-              fr::kCoinBrickRid);
+              fr::kSafehouseBrickRid);
         return;
     }
 

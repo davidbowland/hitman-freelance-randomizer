@@ -50,9 +50,6 @@
 
 namespace fr {
 
-// The safehouse brick (the same one as the coin's).
-inline constexpr uint64_t kFishingBrickRid = 0x00A9'B93A'825F'5BDCull;
-
 inline constexpr uint64_t kFishingSpotId = 0x0947'b9e4'3792'16d7ull;     // Setpiece_S03_HM_LIP_Stand_Fishing
 inline constexpr uint64_t kFishingTimerId = 0x1c89'038c'59c5'4980ull;    // TimerSimple 2: Out -> selector Pick
 inline constexpr uint64_t kFishingSelectorId = 0x01a1'a1a3'f750'e504ull; // RandomSelector

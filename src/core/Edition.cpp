@@ -24,7 +24,7 @@ constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
     "log_money",           // death penalty waiver
-    "log_safehouse",       // bird's nest coin, fishing script, gear slots
+    "log_safehouse",       // bird's nest coin, supply crate coin, fishing script, gear slots
 };
 constexpr std::array<std::string_view, 1> kMissionLogKeys {"log_missions"}; // level loads, which features run
 // AI difficulty rolls, footsteps, emetic poison spots.
@@ -36,6 +36,7 @@ constexpr std::array<std::string_view, 4> kNpcItemLabelsKeys {"npc_item_labels",
 constexpr std::array<std::string_view, 1> kSuspectLooksKeys {"suspect_look_marks"};
 constexpr std::array<std::string_view, 1> kArrangeMeetingFixKeys {"arrange_meeting_fix"};
 constexpr std::array<std::string_view, 1> kSafehouseCoinKeys {"safehouse_coin"};
+constexpr std::array<std::string_view, 1> kSupplyCrateCoinKeys {"supply_crate_coin"};
 constexpr std::array<std::string_view, 1> kDeathPenaltyWaiverKeys {"waive_death_penalty"};
 constexpr std::array<std::string_view, 1> kHolsterLongMeleeKeys {"holster_long_melee"};
 constexpr std::array<std::string_view, 1> kConcealableMaceKeys {"concealable_mace"};
@@ -83,6 +84,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, SG::EssentialsMissions},
     {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys, SG::EssentialsMissions},
     {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, SG::Safehouse},
+    {FG::SupplyCrateCoin, "Supply crate coin", K::QualityOfLife, kSupplyCrateCoinKeys, SG::Safehouse},
     {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys, SG::EssentialsMissions},
     {FG::HolsterLongMelee, "Holster long melee", K::QualityOfLife, kHolsterLongMeleeKeys, SG::EssentialsWeapons},
     {FG::ConcealableMace, "Holsterable mace", K::QualityOfLife, kConcealableMaceKeys, SG::EssentialsWeapons},
@@ -160,6 +162,7 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::SuspectLooks,
                                         FG::ArrangeMeetingFix,
                                         FG::SafehouseCoin,
+                                        FG::SupplyCrateCoin,
                                         FG::DeathPenaltyWaiver,
                                         FG::HolsterLongMelee,
                                         FG::ConcealableMace,

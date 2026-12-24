@@ -11,7 +11,7 @@
 #include "KeywordReads.h"
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "EntityReads.h" // ReadStringProperties, ListEntityProperties
+#include "EntityReads.h" // ReadBoolProperty, ReadStringProperties, ListEntityProperties
 #include "Repository.h"
 
 #include <Globals.h>
@@ -124,20 +124,6 @@ RefArray ReadRefArray(ZEntityType** p_Kit, std::string_view p_Name) {
     }
 
     return s_Out;
-}
-
-std::optional<bool> ReadBool(ZEntityType** p_Entity, std::string_view p_Name) {
-    const PropertyLocation s_Location = LocateProperty(p_Entity, p_Name);
-
-    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != 1)
-        return std::nullopt;
-
-    uint8_t s_Value = 0;
-
-    if (ReadEngineBytes(s_Location.address, &s_Value, 1))
-        return std::nullopt;
-
-    return s_Value != 0;
 }
 
 // An item key's m_RepositoryId, read only when the entity has that property
@@ -538,7 +524,7 @@ void LegalSniperKits::Pass(const char* p_When) {
 
         for (ZEntityType** s_Kit : s_NewKits) {
             const std::string s_Name = KitName(s_Kit);
-            const std::optional<bool> s_WeaponsAllowed = ReadBool(s_Kit, "m_bWeaponsAllowed");
+            const std::optional<bool> s_WeaponsAllowed = ReadBoolProperty(s_Kit, "m_bWeaponsAllowed");
 
             if (!s_WeaponsAllowed) {
                 LogTo(fr::LogTopic::Weapons, "legal sniper rifles: kit {}: m_bWeaponsAllowed unreadable; left alone",

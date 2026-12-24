@@ -204,8 +204,6 @@ inline constexpr uint32_t kPropVisibilityConditions = Hash::Crc32("VisibilityCon
 static_assert(kPropVisibilityConditions == 0x85CB105B);
 
 // Properties.
-inline constexpr uint32_t kPropValue = Hash::Crc32("m_bValue");
-static_assert(kPropValue == 0xA4F9DD21);
 inline constexpr uint32_t kPropStartEnabled = Hash::Crc32("m_bStartEnabled");
 static_assert(kPropStartEnabled == 0xB98FCBEA);
 inline constexpr uint32_t kPropDamage = Hash::Crc32("m_fDamage");

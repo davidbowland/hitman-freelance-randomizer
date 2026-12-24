@@ -5,6 +5,7 @@
 #include "BugReport.h"
 #include "CoinSpawn.h"
 #include "Config.h"
+#include "CrateCoinFix.h"
 #include "DeathPenalty.h"
 #include "Debounce.h"
 #include "Edition.h"
@@ -391,6 +392,7 @@ private:
     FreeItems m_FreeItems {m_Repo, m_Ownership};
     GearSlotTotal m_GearSlots;       // the safehouse's gear slots (gear_slots, or the Randomizer's random_gear_slots)
     CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
+    CrateCoinFix m_CrateCoin;        // the supply crate's Outstanding Service coin (supply_crate_coin)
     FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
     PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
     // Labels over nearby NPCs naming the items they carry that the player could keep but does not own

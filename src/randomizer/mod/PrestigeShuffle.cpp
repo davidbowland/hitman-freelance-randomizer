@@ -8,6 +8,7 @@
 #include "Collections.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
+#include "GameIds.h" // fr::kSafehouseBrickRid
 #include "ObjectValue.h"
 #include "Guard.h"
 #include "EntityReads.h"
@@ -622,13 +623,13 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
     ZEntityType** s_Root = nullptr;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kPrestigeBrickRid)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Root = s_Bricks[i].m_EntityRef.m_pObj;
     }
 
     if (!s_Root) {
         LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene,
-              p_Stage, fr::kPrestigeBrickRid,
+              p_Stage, fr::kSafehouseBrickRid,
               s_LastChance ? "; the game picks the cards (vanilla)" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
     }
@@ -759,7 +760,7 @@ void PrestigeShuffle::FindSelectorsByWalk(ZEntityType** p_BrickRoot) {
     const double s_Start = NowMs();
 
     const WalkStats s_Stats = VisitEntityTree(
-        p_BrickRoot, fr::kPrestigeBrickRid,
+        p_BrickRoot, fr::kSafehouseBrickRid,
         [&](const VisitedEntity& p_Visited) {
             uint64_t s_Id = 0;
 

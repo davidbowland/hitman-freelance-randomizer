@@ -89,9 +89,8 @@ std::set<int32_t> ShowdownPickExclude(const std::set<int32_t>& p_Regular, const 
 // showdown_prestige_exclude's default: 126 (Timed - Pacify Suspects - Silent).
 inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "126";
 
-// The safehouse brick and the ids of the chain around the card pickers
-// (g_snug.txt connections 1378-1433).
-inline constexpr uint64_t kPrestigeBrickRid = 0x00A9'B93A'825F'5BDCull;
+// The ids of the chain around the card pickers in the safehouse brick
+// (kSafehouseBrickRid; g_snug.txt connections 1378-1433).
 inline constexpr std::array<uint64_t, kPrestigeCards> kPrestigePickerIds {
     0xd7ebe074ac4b64a3ull, // Helper_Evergreen_OptInObj_Picker1
     0x8b754413bc7f64e2ull, // Helper_Evergreen_OptInObj_Picker2

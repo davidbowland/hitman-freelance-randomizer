@@ -264,7 +264,7 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
         CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::General));
 
-        // Safehouse's one group, "Coin and fishing": a fold-out in the Randomizer, right under the section in
+        // Safehouse's one group, "Coin, crate and fishing": a fold-out in the Randomizer, right under the section in
         // Essentials.
         if (fr::EditionRunsQol(e)) {
             CHECK(fr::SettingSectionGroups(e, fr::SettingSection::Safehouse) ==
@@ -1123,6 +1123,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
                                                                             "safehouse_coin",
+                                                                            "supply_crate_coin",
                                                                             "fishing_script",
                                                                             "gear_slots",
                                                                             "log_prestige_cards",

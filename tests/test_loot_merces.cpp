@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "GameIds.h"
 #include "LootMerces.h"
 
 #include <string_view>
@@ -12,7 +13,7 @@ TEST_CASE("loot_templates_by_temp_or_tblu") {
 
     CHECK_FALSE(fr::FindLootTemplate(0));
     CHECK_FALSE(fr::FindLootTemplate(0x0000000000000001ull));
-    CHECK_FALSE(fr::FindLootTemplate(0x00A9B93A825F5BDCull)); // the safehouse brick
+    CHECK_FALSE(fr::FindLootTemplate(fr::kSafehouseBrickRid));
 }
 
 TEST_CASE("loot_json_fields") {
