@@ -50,9 +50,9 @@ struct SettingsCopyPlan {
 // off, the plan has no write and no snapshotWrite (unknown and invalid are still filled, for the log).
 // For each CopyableSettings row whose key p_EssentialsIni's [settings] has:
 // - its value doesn't load (SettingValueLoads): `invalid`; not copied, its snapshot line stays as it is;
-// - else, when it isn't SameSettingValue as the snapshot's value (the row's default when the snapshot has no line or
-//   a line that doesn't load): `write` (key, value as Essentials had it) and `snapshotWrite` (SnapshotKey(key), same
-//   value);
+// - else, when it isn't SameSettingValue as the snapshot's value (when the snapshot has no line or a line that doesn't
+//   load: as the row's default or one an earlier release had): `write` (key, value as Essentials had it) and
+//   `snapshotWrite` (SnapshotKey(key), same value);
 // - else, when the snapshot has no line for it or one that doesn't load: `snapshotWrite` only, so every present row
 //   has a line after a plan's lines are written (a row with none compares with the default, and a later release's
 //   new default would make the old default Essentials' ini still holds look like the player's change);

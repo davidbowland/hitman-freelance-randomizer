@@ -1634,7 +1634,7 @@ void InvestigationFeatures::BackupBehavior(const fr::Guid& p_Repo, const Followe
             LogIf(true,
                   "backup: {} radio call finished at {:.2f} s of play (the call took {:.1f} s; {:.1f} s after his "
                   "join) at {} (his radio spot, {} from where he joined): {}; a backup for him would set off {}-{} s "
-                  "from now",
+                  "after a takedown",
                   s_Who, m_Now, m_Now - s_Case.callStartAt.value_or(m_Now), m_Now - s_Case.joinedAt, PosText(s_Pos),
                   DistText(s_Pos, p_Follow.joinedPos), fr::BehaviorName(p_Type), m_BackupDelays.min,
                   m_BackupDelays.max);
