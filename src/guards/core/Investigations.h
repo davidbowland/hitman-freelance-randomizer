@@ -624,7 +624,7 @@ public:
                             int p_ChancePercent = 100);
     // He is no longer followed (the follow window ran out): disarmed, his case returned.
     std::optional<BackupCase> Drop(const Guid& p_Actor);
-    // The plans due at p_Now, oldest first, taken out.
+    // The plans due at p_Now, earliest due first, taken out.
     std::vector<BackupPlan> Due(double p_Now);
     const BackupCase* Armed(const Guid& p_Actor) const;
     size_t Pending() const { return m_Plans.size(); }
