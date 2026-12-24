@@ -39,7 +39,7 @@
 // finishes (disarmed: back to his routine, or out of the search animation at
 // the spot). A Pacify or Kill of an armed guard after a radio call that counts
 // (fr::kBackupCallMinSeconds; a shorter line is a bark) schedules a backup
-// (fr::RollBackupDelay after the call's end, at once when that has passed).
+// (fr::RollBackupDelay after the takedown).
 // When it is due, the living NPCs are read (those taken down this scene left
 // out) and fr::PlanBackupReach sets the sound range (the nearest guard not on
 // a post, plus a margin: posted are checkpoint sentries (m_bActiveSentry) and

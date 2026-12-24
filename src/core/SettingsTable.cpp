@@ -836,11 +836,10 @@ const std::array kTable = {
         "when 47 takes the guard down.",
         T::Int, "85", 0, 100, 5, false, {}, "backup_guard", {}, "%", nullptr},
     SettingInfo {"backup_guard_delay_min", G::Backup, "Backup arrives after at least",
-        "The shortest time after the first guard's radio call before the backup sets off. If 47 takes the guard "
-        "down later than that, the backup sets off right away.",
+        "The shortest time after 47 takes the guard down before the backup sets off.",
         T::Int, "20", 0, 120, 5, false, {}, "backup_guard", {}, "s", nullptr},
     SettingInfo {"backup_guard_delay_max", G::Backup, "Backup arrives after at most",
-        "The longest time after the first guard's radio call before the backup sets off. Each backup picks a time "
+        "The longest time after 47 takes the guard down before the backup sets off. Each backup picks a time "
         "between the two.",
         T::Int, "45", 0, 120, 5, false, {}, "backup_guard", {}, "s", nullptr},
     SettingInfo {"backup_guard_notice", G::Backup, "Show backup notices",

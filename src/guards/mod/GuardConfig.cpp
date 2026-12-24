@@ -72,8 +72,8 @@ void LoadInvestigationConfig(FreelancerMod& p_Mod, fr::InvestigationConfig& p_Co
             s_DelayMin, s_DelayMax, fr::kBackupDelayLimit, s_Delays.min, s_Delays.max);
 
     ReadBool(p_Mod, "backup_guard_notice", s_Defaults.backupGuardNotice, p_Config.backupGuardNotice);
-    Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the call, "
-        "chance {}%, notice {})",
+    Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the "
+        "takedown, chance {}%, notice {})",
         p_Config.footstepsInvestigate, p_Config.footstepsInvestigateChance, p_Config.backupGuard, s_Delays.min,
         s_Delays.max, p_Config.backupGuardChance, p_Config.backupGuardNotice);
 }

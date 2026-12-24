@@ -12,7 +12,7 @@ Backup Investigations does one thing [Freelancer Randomizer](https://github.com/
 
 - Take down a guard after he radios in a noise, and backup may come
   - Set how often it comes (85% by default)
-  - Set how soon it comes (20 to 45 seconds by default)
+  - Set how long after the takedown it sets off (20 to 45 seconds by default)
 - On-screen messages when backup is called and on the way
 
 ### Where it works

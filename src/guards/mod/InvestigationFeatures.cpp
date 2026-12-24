@@ -305,9 +305,9 @@ void InvestigationFeatures::LoadingStage(ESceneLoadingStage p_Stage, ZEntityScen
 
     LogIf(m_BackupOn,
           "backup: {}: armed: a guard who joins for a noise ({} or {}) and is taken down after a radio "
-          "call of {:.1f} s or more, before he finished, brings a backup with a {}% chance, {}-{} s after his call "
-          "ended (both rolled per backup; {}, scene {}), at once when that has passed; at most {} per scene; its "
-          "sound {}; notice {}; {} {:016X}: {}",
+          "call of {:.1f} s or more, before he finished, brings a backup with a {}% chance, {}-{} s after the "
+          "takedown (both rolled per backup; {}, scene {}); at most {} per scene; its sound {}; notice {}; {} "
+          "{:016X}: {}",
           m_Scene, fr::InvestigationTypeName(fr::kInvestigationHearItemToss),
           fr::InvestigationTypeName(fr::kInvestigationHearRadio), fr::kBackupCallMinSeconds, m_BackupChance,
           m_BackupDelays.min, m_BackupDelays.max, SeedText(), m_RollScene, fr::kBackupMaxPerScene,
@@ -1732,15 +1732,12 @@ void InvestigationFeatures::BackupTakedown(const fr::Guid& p_Repo, const std::st
     ++m_BackupCounts["takedown: scheduled"];
     LogIf(true,
           "backup: takedown {} at {:.1f} s of play while investigating {} (last behavior {}); his call {} at "
-          "{:.1f} s; backup #{} chance roll {:.3f} < {}%, rolled {:.3f} -> {:.1f} s after the call ({}-{} s; {}): {}; "
-          "spot {} ({}); radio spot {} ({})",
+          "{:.1f} s; backup #{} chance roll {:.3f} < {}%, rolled {:.3f} -> {:.1f} s after the takedown ({}-{} s; {}): "
+          "scheduled at {:.1f} s of play; spot {} ({}); radio spot {} ({})",
           p_Who, m_Now, fr::InvestigationTypeName(p.type), s_Last, p.cutOff ? "was cut off" : "finished", p.callDoneAt,
           p.number, s_Result.chance ? s_Result.chance->u : 0.0, s_Result.chance ? s_Result.chance->percent : 100,
-          p.roll.u, p.roll.seconds, m_BackupDelays.min, m_BackupDelays.max, SeedText(),
-          p.immediate ? fmt::format("already past, dispatched now ({:.1f} s)", p.dueAt)
-                      : fmt::format("scheduled at {:.1f} s of play ({:.1f} s from now)", p.dueAt, p.dueAt - m_Now),
-          PosText(p.spot), fr::BackupSpotSourceName(p.spotSource), PosText(p.radioSpot),
-          fr::RadioSpotSourceName(p.radioSource));
+          p.roll.u, p.roll.seconds, m_BackupDelays.min, m_BackupDelays.max, SeedText(), p.dueAt, PosText(p.spot),
+          fr::BackupSpotSourceName(p.spotSource), PosText(p.radioSpot), fr::RadioSpotSourceName(p.radioSource));
 }
 
 void InvestigationFeatures::BackupTick() {
