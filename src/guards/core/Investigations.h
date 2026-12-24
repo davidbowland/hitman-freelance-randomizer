@@ -397,8 +397,8 @@ std::span<const std::string_view> AttractorPinGuesses();
 
 constexpr int kInvestigationHearRadio = 6;    // OEIT_HearRadio
 constexpr int kInvestigationHearItemToss = 7; // OEIT_HearItemToss (a thrown item, a coin)
-constexpr int kDefaultBackupDelayMin = 20;    // backup_guard_delay_min, s after the takedown
-constexpr int kDefaultBackupDelayMax = 45;    // backup_guard_delay_max
+constexpr int kDefaultBackupDelayMin = 15;    // backup_guard_delay_min, s after the takedown
+constexpr int kDefaultBackupDelayMax = 35;    // backup_guard_delay_max
 constexpr int kDefaultBackupChance = 85;      // backup_guard_chance, percent per takedown that would bring a backup
 constexpr int kBackupDelayLimit = 120;        // both clamped to 0..this
 constexpr int kBackupMaxPerScene = 10;        // backups scheduled per scene at most
