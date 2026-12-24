@@ -208,6 +208,6 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
     });
 
     LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {} (Stash {}, now {}; Reward crate {}, now {}){}", s_Stage,
-          ResultText(s_Outcome.result), BoolText(s_Outcome.gameStash), BoolText(s_Read(fr::CrateCoinFlag::Stash)),
-          BoolText(s_Outcome.gameRewardCrate), BoolText(s_Read(fr::CrateCoinFlag::RewardCrate)), s_Failed);
+          ResultText(s_Outcome.result), BoolText(s_Outcome.stashBefore), BoolText(s_Read(fr::CrateCoinFlag::Stash)),
+          BoolText(s_Outcome.rewardCrateBefore), BoolText(s_Read(fr::CrateCoinFlag::RewardCrate)), s_Failed);
 }

@@ -1695,6 +1695,9 @@ TEST_CASE("variant lists are shown A-Z") {
     for (const fr::VariantOption* option : fr::AllVariantOptions())
         places.insert(fr::VariantPlaceName(*option));
     CHECK(placesDone == places);
+    // The switch's help gives the number of maps.
+    CHECK(fr::FindSetting("variants")->help.find("on " + std::to_string(places.size()) + " maps") !=
+          std::string_view::npos);
 
     // Force a variant: the two plain choices first, then the variants A-Z by their shown name.
     const fr::SettingInfo& force = *fr::FindSetting("variant_force");

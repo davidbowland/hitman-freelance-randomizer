@@ -286,7 +286,8 @@ const std::array kTable = {
     // --- Maps: Map variants ---------------------------------------------------------------------------------------
     SettingInfo {"variants", G::Variants, "Map variants",
         "Missions on 18 maps, from Paris to Ambrose Island, can take on the look of a bonus mission, special "
-        "assignment, escalation or elusive target. Set the odds below; the normal map gets the rest.",
+        "assignment, escalation or elusive target. Set the odds below; the normal map gets the rest. "
+        "Raising one chance lowers the others for that map once they would pass 100%.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"variant_force", G::Variants, "Force a variant",
         "Every mission on the chosen variant's map gets that variant, whatever the chances say (a variant marked * "
@@ -355,7 +356,7 @@ const std::array kTable = {
         T::Int, "35", 0, 100, 5, false, {}, "variants", {}, "%", nullptr},
     SettingInfo {"variant_chance_garden_show", G::Variants, "Dartmoor: Garden Show",
         "Percent of Dartmoor missions during the Dartmoor Garden Show: themed gardens, a crowd of visitors and four "
-        "garden contestants, under the show's own sky. A garden may also cover a safe, a stash or the supplier. Not "
+        "garden contestants, under the show's own sky. A garden may cover a safe, a stash or the supplier. Not "
         "in showdowns: the show closes the mansion where the suspects stand.",
         T::Int, "30", 0, 100, 5, false, {}, "variants", {}, "%", nullptr},
     SettingInfo {"variant_chance_sloth", G::Variants, "Dartmoor: Sloth",

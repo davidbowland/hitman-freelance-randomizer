@@ -6,21 +6,21 @@ CrateCoinOutcome FixCrateCoin(const ReadCrateCoinFlag& read, const WriteCrateCoi
     using enum CrateCoinFlag;
     CrateCoinOutcome out {CrateCoinResult::Unreadable, read(Stash), read(RewardCrate)};
 
-    if (!out.gameStash || !out.gameRewardCrate)
+    if (!out.stashBefore || !out.rewardCrateBefore)
         return out;
 
-    const bool gameStash = *out.gameStash;
-    const bool gameReward = *out.gameRewardCrate;
+    const bool stashBefore = *out.stashBefore;
+    const bool rewardBefore = *out.rewardCrateBefore;
 
-    if (gameStash && !gameReward) {
+    if (stashBefore && !rewardBefore) {
         out.result = CrateCoinResult::AlreadyRight;
         return out;
     }
 
-    if (gameReward)
+    if (rewardBefore)
         write(RewardCrate, false);
 
-    const bool writeStash = !gameStash && read(RewardCrate) == false;
+    const bool writeStash = !stashBefore && read(RewardCrate) == false;
 
     if (writeStash)
         write(Stash, true);
@@ -30,14 +30,14 @@ CrateCoinOutcome FixCrateCoin(const ReadCrateCoinFlag& read, const WriteCrateCoi
         return out;
     }
 
-    // Back to the game's values, Stash first.
-    if (writeStash && read(Stash) != gameStash)
-        write(Stash, gameStash);
+    // Back to the values from before, Stash first.
+    if (writeStash && read(Stash) != stashBefore)
+        write(Stash, stashBefore);
 
-    if (gameReward && read(Stash) == gameStash && read(RewardCrate) != gameReward)
-        write(RewardCrate, gameReward);
+    if (rewardBefore && read(Stash) == stashBefore && read(RewardCrate) != rewardBefore)
+        write(RewardCrate, rewardBefore);
 
-    const bool back = read(Stash) == gameStash && read(RewardCrate) == gameReward;
+    const bool back = read(Stash) == stashBefore && read(RewardCrate) == rewardBefore;
     out.result = back ? CrateCoinResult::PutBack : CrateCoinResult::Stuck;
     return out;
 }

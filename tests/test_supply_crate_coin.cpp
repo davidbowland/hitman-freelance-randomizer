@@ -87,8 +87,8 @@ TEST_CASE("supply crate coin: the game's reward crate item becomes a stash item"
     const fr::CrateCoinOutcome outcome = flags.Fix();
 
     CHECK(outcome.result == Result::Fixed);
-    CHECK(outcome.gameStash == false);
-    CHECK(outcome.gameRewardCrate == true);
+    CHECK(outcome.stashBefore == false);
+    CHECK(outcome.rewardCrateBefore == true);
     CHECK(flags.Now() == kWanted);
     CHECK_FALSE(flags.EverBoth());
 
@@ -108,8 +108,8 @@ TEST_CASE("supply crate coin: a flag that can't be read leaves both alone") {
         const fr::CrateCoinOutcome outcome = flags.Fix();
 
         CHECK(outcome.result == Result::Unreadable);
-        CHECK(outcome.gameStash.has_value() == stash);
-        CHECK(outcome.gameRewardCrate.has_value() == reward);
+        CHECK(outcome.stashBefore.has_value() == stash);
+        CHECK(outcome.rewardCrateBefore.has_value() == reward);
         CHECK(flags.Writes().empty());
     }
 }
@@ -196,8 +196,8 @@ TEST_CASE("supply crate coin: whatever writes fail, never both flags, and the re
                     const fr::CrateCoinOutcome outcome = flags.Fix();
 
                     CHECK_FALSE(flags.EverBoth());
-                    CHECK(outcome.gameStash == kGame.first);
-                    CHECK(outcome.gameRewardCrate == kGame.second);
+                    CHECK(outcome.stashBefore == kGame.first);
+                    CHECK(outcome.rewardCrateBefore == kGame.second);
 
                     const bool readable = flags.Read(Flag::Stash) && flags.Read(Flag::RewardCrate);
                     Result expected = Result::Stuck;

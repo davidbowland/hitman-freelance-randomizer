@@ -36,8 +36,8 @@ enum class CrateCoinResult {
 
 struct CrateCoinOutcome {
     CrateCoinResult result;
-    std::optional<bool> gameStash; // as read before any write
-    std::optional<bool> gameRewardCrate;
+    std::optional<bool> stashBefore; // as read before any write
+    std::optional<bool> rewardCrateBefore;
 };
 
 using ReadCrateCoinFlag = std::function<std::optional<bool>(CrateCoinFlag)>;
