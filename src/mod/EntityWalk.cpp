@@ -464,19 +464,23 @@ __declspec(noinline) DWORD SafeClassName(ZEntityType** p_Entity, ClassNameOut* p
     return s_Code;
 }
 
-// Walks one brick. Returns false if the walk's entity cap (p_Cap) was reached.
-bool WalkTree(ZEntityType** p_Root, const WalkTarget& p_Target, std::unordered_set<const void*>& p_Visited,
-              size_t& p_SceneVisited, size_t p_Cap, BrickWalkStats& p_Stats) {
+// Walks one brick, or the tree under p_Root (from p_RootFactory, or when that is null from p_Root's own factory).
+// Returns false if the walk's entity cap (p_Cap) was reached.
+bool WalkTree(ZEntityType** p_Root, ZEntityBlueprintFactoryBase* p_RootFactory, const WalkTarget& p_Target,
+              std::unordered_set<const void*>& p_Visited, size_t& p_SceneVisited, size_t p_Cap,
+              BrickWalkStats& p_Stats) {
     ZEntityType** const s_Root = p_Root;
-    ZEntityBlueprintFactoryBase* s_RootFactory = nullptr;
+    ZEntityBlueprintFactoryBase* s_RootFactory = p_RootFactory;
 
     if (!s_Root)
         return true;
 
-    if (const DWORD s_Code = SafeGetBlueprintFactory(s_Root, &s_RootFactory)) {
-        p_Stats.faultStep = "GetBlueprintFactory";
-        LogFault(p_Stats.faultStep, s_Code, p_Stats.brickRid);
-        return true;
+    if (!s_RootFactory) {
+        if (const DWORD s_Code = SafeGetBlueprintFactory(s_Root, &s_RootFactory)) {
+            p_Stats.faultStep = "GetBlueprintFactory";
+            LogFault(p_Stats.faultStep, s_Code, p_Stats.brickRid);
+            return true;
+        }
     }
 
     if (!s_RootFactory)
@@ -609,18 +613,19 @@ bool WalkTree(ZEntityType** p_Root, const WalkTarget& p_Target, std::unordered_s
 bool WalkBrick(const SBrickAllocationInfo& p_Brick, const WalkTarget& p_Target,
                std::unordered_set<const void*>& p_Visited, size_t& p_SceneVisited, size_t p_Cap,
                BrickWalkStats& p_Stats) {
-    return WalkTree(p_Brick.m_EntityRef.m_pObj, p_Target, p_Visited, p_SceneVisited, p_Cap, p_Stats);
+    return WalkTree(p_Brick.m_EntityRef.m_pObj, nullptr, p_Target, p_Visited, p_SceneVisited, p_Cap, p_Stats);
 }
 
 } // namespace
 
-WalkStats VisitEntityTree(ZEntityType** p_Root, uint64_t p_Label, const EntityVisitor& p_Visitor, size_t p_Cap) {
+WalkStats VisitEntityTree(ZEntityType** p_Root, uint64_t p_Label, const EntityVisitor& p_Visitor, size_t p_Cap,
+                          ZEntityBlueprintFactoryBase* p_RootFactory) {
     WalkStats s_Stats {0, 0, false, 0, {}};
     std::unordered_set<const void*> s_Visited;
     size_t s_Visits = 0;
     BrickWalkStats s_TreeStats {p_Label, 0, 0, nullptr};
     const WalkTarget s_Target {nullptr, nullptr, nullptr, nullptr, &p_Visitor};
-    s_Stats.capped = !WalkTree(p_Root, s_Target, s_Visited, s_Visits, p_Cap, s_TreeStats);
+    s_Stats.capped = !WalkTree(p_Root, p_RootFactory, s_Target, s_Visited, s_Visits, p_Cap, s_TreeStats);
     s_Stats.visited = s_TreeStats.visited;
     s_Stats.matched = s_TreeStats.matched;
     s_Stats.faults = s_TreeStats.faultStep ? 1 : 0;

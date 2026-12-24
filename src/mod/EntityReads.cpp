@@ -128,6 +128,30 @@ __declspec(noinline) DWORD SafeSetInt32(SetInt32Args* p_Args) {
     return s_Code;
 }
 
+struct SetBoolArgs {
+    ZEntityType** entity;
+    uint32_t propertyId;
+    bool value;
+    bool ok;
+};
+
+__declspec(noinline) void SetBoolOf(SetBoolArgs* p_Args) {
+    ZEntityRef s_Entity(p_Args->entity);
+    p_Args->ok = s_Entity.SetProperty(p_Args->propertyId, ZObjectRef::From<bool>(p_Args->value), true);
+}
+
+__declspec(noinline) DWORD SafeSetBool(SetBoolArgs* p_Args) {
+    DWORD s_Code = 0;
+
+    __try {
+        SetBoolOf(p_Args);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 // A transform from rows X, Y, Z and the position (12 floats).
 SMatrix43 MatrixOf(const std::array<float, 12>& p_Rows) {
     SMatrix43 s_M;
@@ -528,6 +552,32 @@ uint32_t WriteInt32Property(ZEntityType** p_Entity, std::string_view p_Name, int
 
     SetInt32Args s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
     const DWORD s_Code = SafeSetInt32(&s_Args);
+    *p_Ok = !s_Code && s_Args.ok;
+    return static_cast<uint32_t>(s_Code);
+}
+
+std::optional<bool> ReadBoolProperty(ZEntityType** p_Entity, std::string_view p_Name) {
+    const PropertyLocation s_Location = LocateProperty(p_Entity, p_Name);
+
+    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != 1)
+        return std::nullopt;
+
+    uint8_t s_Byte = 0;
+
+    if (ReadEngineBytes(s_Location.address, &s_Byte, 1))
+        return std::nullopt;
+
+    return s_Byte != 0;
+}
+
+uint32_t WriteBoolProperty(ZEntityType** p_Entity, std::string_view p_Name, bool p_Value, bool* p_Ok) {
+    *p_Ok = false;
+
+    if (!p_Entity)
+        return 0xC0000005; // as the write would fault
+
+    SetBoolArgs s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
+    const DWORD s_Code = SafeSetBool(&s_Args);
     *p_Ok = !s_Code && s_Args.ok;
     return static_cast<uint32_t>(s_Code);
 }

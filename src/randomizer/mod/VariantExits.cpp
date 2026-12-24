@@ -43,43 +43,7 @@ uint32_t PinId(std::string_view p_Name) {
     return Hash::Crc32(p_Name.data(), p_Name.size());
 }
 
-// A ValueBool's m_bValue set through the engine, with its change handlers (the conditions that read it are told).
-struct BoolSetArgs {
-    ZEntityType** entity;
-    bool value;
-    bool ok;
-};
-
-__declspec(noinline) void SetBoolOf(BoolSetArgs* p_Args) {
-    p_Args->ok = ZEntityRef(p_Args->entity).SetProperty(fr::kPropValue, ZObjectRef::From<bool>(p_Args->value), true);
-}
-
-__declspec(noinline) DWORD SafeSetBool(BoolSetArgs* p_Args) {
-    DWORD s_Code = 0;
-
-    __try {
-        SetBoolOf(p_Args);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
-// A ValueBool's m_bValue read raw, or nothing.
-std::optional<bool> ReadBool(ZEntityType** p_Entity) {
-    const PropertyLocation s_Location = LocateProperty(p_Entity, "m_bValue");
-
-    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != 1)
-        return std::nullopt;
-
-    uint8_t s_Byte = 0;
-
-    if (ReadEngineBytes(s_Location.address, &s_Byte, 1))
-        return std::nullopt;
-
-    return s_Byte != 0;
-}
+constexpr std::string_view kValueProperty = "m_bValue"; // a ValueBool's
 
 std::string BoolText(const std::optional<bool>& p_Value) {
     return p_Value ? (*p_Value ? "true" : "false") : "unreadable";
@@ -743,17 +707,17 @@ void VariantExits::SwitchOff() {
 
         for (const auto& [s_Entity, s_Pin] : s_Offs) {
             const uint32_t s_Code = SendInputPin(s_Entity, PinId(s_Pin.pin));
-            std::optional<bool> s_Back = ReadBool(s_Entity);
+            std::optional<bool> s_Back = ReadBoolProperty(s_Entity, kValueProperty);
             std::string s_How = fmt::format("{:016x} {} {}", s_Pin.sub, s_Pin.pin, s_Code ? FaultText(s_Code) : "sent");
 
             if (s_Back != std::optional<bool>(false)) {
-                BoolSetArgs s_Args {s_Entity, false, false};
-                const DWORD s_SetCode = SafeSetBool(&s_Args);
+                bool s_Set = false;
+                const uint32_t s_SetCode = WriteBoolProperty(s_Entity, kValueProperty, false, &s_Set);
                 s_How += fmt::format(" (reads {}; SetProperty m_bValue {})", BoolText(s_Back),
-                                     s_SetCode   ? FaultText(s_SetCode)
-                                     : s_Args.ok ? "set"
-                                                 : "refused");
-                s_Back = ReadBool(s_Entity);
+                                     s_SetCode ? FaultText(s_SetCode)
+                                     : s_Set   ? "set"
+                                               : "refused");
+                s_Back = ReadBoolProperty(s_Entity, kValueProperty);
             }
 
             s_Off += s_Back == std::optional<bool>(false) ? 1 : 0;
