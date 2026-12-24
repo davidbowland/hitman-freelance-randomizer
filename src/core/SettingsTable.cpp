@@ -988,6 +988,11 @@ const std::array kTable = {
     SettingInfo {"safehouse_coin", G::Safehouse, "Bird's nest coin always spawns",
         "The bird's nest coin in the safehouse always appears, in one of its two nests.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.safehouseCoin)},
+    SettingInfo {"supply_crate_coin", G::Safehouse, "Fix Outstanding Service coin: supply crate tool, not reward",
+        "The game files the Outstanding Service coin under reward crates, not with the other items in the safehouse's "
+        "supply crate. So the crate can open empty when the coin is the only one of its items you don't own. On: the "
+        "coin counts only as a supply crate item, drawn by the same rules as the rest. Off: the game's own rules.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.supplyCrateCoin)},
     SettingInfo {"fishing_script", G::Safehouse, "Scripted fishing catches",
         "In the safehouse, your first catch is a fish, the second the fishing line, the third the pirate saber; "
         "later catches are random. The order starts over on every safehouse visit.",
@@ -1046,9 +1051,10 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logPrestigeCards), {}, {},
         "Log: Arrange Meeting fix",
         "Writes what the Arrange Meeting fix sees and does to the log file, for troubleshooting."},
-    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin, fishing and gear slots",
-        "Writes where the bird's nest coin appears, each fishing catch, the gear slots the mod sets and why any of "
-        "them was left as the game made it to the log file, for troubleshooting.",
+    SettingInfo {"log_safehouse", G::Logs, "Log: safehouse coin, crate, fishing and gear slots",
+        "Writes where the bird's nest coin appears, whether the supply crate's coin was fixed, each fishing catch, the "
+        "gear slots the mod sets and why any of them was left as the game made it to the log file, for "
+        "troubleshooting.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logSafehouse)},
     SettingInfo {"log_supplier_crates", G::Logs, "Log: supplier and supply crates",
         "Writes how the mod changes the supplier's odds and picks, what each supply crate offers (its items and "
@@ -1428,7 +1434,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Showdowns: return "Showdowns";
         case SettingGroup::Money: return "Payouts";
         case SettingGroup::Loot: return "Loot money";
-        case SettingGroup::Safehouse: return "Coin and fishing";
+        case SettingGroup::Safehouse: return "Coin, crate and fishing";
         case SettingGroup::Logs: return "Logs";
         case SettingGroup::Testing: return "Testing tools";
         case SettingGroup::EssentialsUnowned: return "Items you don't own";
@@ -1613,7 +1619,7 @@ bool SettingGroupIsSection(Edition edition, SettingGroup group) {
         return false;
 
     // The other editions are flat: a section's only group never folds. The Randomizer folds one whose name differs from
-    // its section's (Safehouse's "Coin and fishing").
+    // its section's (Safehouse's "Coin, crate and fishing").
     return edition != Edition::Randomizer || SettingGroupName(group) == SettingSectionName(edition, section);
 }
 

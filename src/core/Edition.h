@@ -43,6 +43,7 @@ enum class FeatureGroup : uint8_t {
     SuspectLooks,       // suspect_look_marks
     ArrangeMeetingFix,  // arrange_meeting_fix
     SafehouseCoin,      // safehouse_coin
+    SupplyCrateCoin,    // supply_crate_coin
     DeathPenaltyWaiver, // waive_death_penalty
     HolsterLongMelee,   // holster_long_melee
     ConcealableMace,    // concealable_mace

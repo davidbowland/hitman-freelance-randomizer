@@ -391,6 +391,11 @@ void FreelancerMod::LoadQolConfig() {
     m_Coin.Configure(m_Config.safehouseCoin);
     Log("config: safehouse_coin {}", m_Config.safehouseCoin);
 
+    // supply_crate_coin (the Outstanding Service coin is a stash item in the safehouse's supply crate).
+    m_Config.supplyCrateCoin = LoadBool("supply_crate_coin", true);
+    m_CrateCoin.Configure(m_Config.supplyCrateCoin);
+    Log("config: supply_crate_coin {}", m_Config.supplyCrateCoin);
+
     // fishing_script (each safehouse visit's first three catches: fish, fishing line, pirate saber).
     m_Config.fishingScript = LoadBool("fishing_script", true);
     m_Fishing.Configure(m_Config.fishingScript);
@@ -1048,6 +1053,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         // After the Randomizer set the visit's number (StageStep::Branch).
         m_GearSlots.OnLoadingStage(stage, th);
         m_Coin.OnLoadingStage(stage, th);
+        m_CrateCoin.OnLoadingStage(stage, th);
         m_Fishing.OnLoadingStage(stage, th);
     }
 

@@ -93,6 +93,7 @@ Freelancer Essentials has these too.
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 - Bird's nest coin always spawns
+- Fix Outstanding Service coin: supply crate tool, not reward (safehouse)
 - Scripted fishing catches
 
 ### Good to know
