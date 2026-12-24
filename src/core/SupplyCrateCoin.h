@@ -14,7 +14,7 @@
 
 namespace fr {
 
-// "Setpiece_Evergreen_SupplyCrate" in the safehouse brick (kCoinBrickRid).
+// "Setpiece_Evergreen_SupplyCrate" in the safehouse brick (kSafehouseBrickRid).
 inline constexpr uint64_t kSupplyCrateId = 0x89af'8ee7'ca12'7745ull;
 
 // The option of the Outstanding Service coin (b9b0c5f2-41d1-4087-a57b-48a67731b699), somewhere under the crate.

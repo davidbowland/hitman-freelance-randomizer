@@ -6,10 +6,9 @@
 #include "EngineText.h"
 #include "EntityReads.h"
 #include "EntityWalk.h"
-#include "GameIds.h" // fr::kCrateOptionTblu
+#include "GameIds.h" // fr::kCrateOptionTblu, fr::kSafehouseBrickRid
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "SafehouseCoin.h" // fr::kCoinBrickRid
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SupplyCrateCoin.h"
@@ -100,12 +99,12 @@ CoinFlags FindFlags(ZEntitySceneContext* p_Context) {
     ZEntityType** s_Root = nullptr;
 
     for (size_t i = 0; i < s_Bricks.size(); ++i) {
-        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kCoinBrickRid)
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
             s_Root = s_Bricks[i].m_EntityRef.m_pObj;
     }
 
     if (!s_Root) {
-        s_Out.why = fmt::format("safehouse brick {:016X} not loaded", fr::kCoinBrickRid);
+        s_Out.why = fmt::format("safehouse brick {:016X} not loaded", fr::kSafehouseBrickRid);
         return s_Out;
     }
 
@@ -118,7 +117,7 @@ CoinFlags FindFlags(ZEntitySceneContext* p_Context) {
 
     Node s_Option;
     const WalkStats s_Walk = VisitEntityTree(
-        s_Crate.entity, fr::kCoinBrickRid,
+        s_Crate.entity, fr::kSafehouseBrickRid,
         [&](const VisitedEntity& p_Visit) {
             EntityClassCheck s_Check {};
 

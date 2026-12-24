@@ -39,9 +39,6 @@
 
 namespace fr {
 
-// The safehouse brick ([assembly:/_pro/scenes/missions/snug/mission_vanilla.brick]).
-inline constexpr uint64_t kCoinBrickRid = 0x00A9'B93A'825F'5BDCull;
-
 inline constexpr uint64_t kCoinListenerId = 0x189d'ed76'e343'ed09ull; // GameEventListener -> route In
 inline constexpr uint64_t kCoinRouteId = 0x49ce'cc4d'19f8'75d3ull;    // SignalRandomRoute_Void
 
