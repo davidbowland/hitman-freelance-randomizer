@@ -89,8 +89,8 @@ Node FindHelper(const Node& p_Option, std::string* p_Why) {
             return s_Sub;
     }
 
-    *p_Why = fmt::format("no option helper {:016X} among the coin option's {} sub-entities", fr::kCrateOptionTblu,
-                         s_Count);
+    *p_Why =
+        fmt::format("no option helper {:016X} among the coin option's {} sub-entities", fr::kCrateOptionTblu, s_Count);
     return {};
 }
 
@@ -133,10 +133,10 @@ CoinFlags FindFlags(ZEntitySceneContext* p_Context) {
         kWalkEntityCap, s_Crate.factory);
 
     if (s_Walk.faults || s_Walk.matched != 1) {
-        s_Out.why = fmt::format("the coin's option {}: {} found among {} entities under the crate{}{}",
-                                IdText(fr::kCrateCoinOptionId), s_Walk.matched, s_Walk.visited,
-                                s_Walk.faults ? ", the walk faulted" : "",
-                                s_Walk.capped ? ", the walk was capped" : "");
+        s_Out.why =
+            fmt::format("the coin's option {}: {} found among {} entities under the crate{}{}",
+                        IdText(fr::kCrateCoinOptionId), s_Walk.matched, s_Walk.visited,
+                        s_Walk.faults ? ", the walk faulted" : "", s_Walk.capped ? ", the walk was capped" : "");
         return s_Out;
     }
 
@@ -198,15 +198,14 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
 
     const auto s_Read = [&](fr::CrateCoinFlag p_Flag) { return ReadBoolProperty(s_Entity(p_Flag), kValueProperty); };
 
-    const fr::CrateCoinOutcome s_Outcome =
-        fr::FixCrateCoin(s_Read, [&](fr::CrateCoinFlag p_Flag, bool p_Value) {
-            bool s_Ok = false;
-            const uint32_t s_Code = WriteBoolProperty(s_Entity(p_Flag), kValueProperty, p_Value, &s_Ok);
+    const fr::CrateCoinOutcome s_Outcome = fr::FixCrateCoin(s_Read, [&](fr::CrateCoinFlag p_Flag, bool p_Value) {
+        bool s_Ok = false;
+        const uint32_t s_Code = WriteBoolProperty(s_Entity(p_Flag), kValueProperty, p_Value, &s_Ok);
 
-            if (s_Code || !s_Ok)
-                s_Failed += fmt::format("; writing {} {}: {}", FlagName(p_Flag), p_Value,
-                                        s_Code ? FaultText(s_Code) : std::string("refused"));
-        });
+        if (s_Code || !s_Ok)
+            s_Failed += fmt::format("; writing {} {}: {}", FlagName(p_Flag), p_Value,
+                                    s_Code ? FaultText(s_Code) : std::string("refused"));
+    });
 
     LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {} (Stash {}, now {}; Reward crate {}, now {}){}", s_Stage,
           ResultText(s_Outcome.result), BoolText(s_Outcome.gameStash), BoolText(s_Read(fr::CrateCoinFlag::Stash)),
