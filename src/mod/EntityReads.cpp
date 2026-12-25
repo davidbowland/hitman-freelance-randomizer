@@ -80,6 +80,32 @@ __declspec(noinline) DWORD SafeSetEventType(SetEventTypeArgs* p_Args) {
     return s_Code;
 }
 
+struct SetBoolOperationTypeArgs {
+    ZEntityType** entity;
+    uint32_t propertyId;
+    int32_t value;
+    bool ok;
+};
+
+__declspec(noinline) void SetBoolOperationTypeOf(SetBoolOperationTypeArgs* p_Args) {
+    using Type = ZValueBool_Operation_Signal_EEvaluationType;
+    ZEntityRef s_Entity(p_Args->entity);
+    p_Args->ok =
+        s_Entity.SetProperty(p_Args->propertyId, ZObjectRef::From<Type>(static_cast<Type>(p_Args->value)), true);
+}
+
+__declspec(noinline) DWORD SafeSetBoolOperationType(SetBoolOperationTypeArgs* p_Args) {
+    DWORD s_Code = 0;
+
+    __try {
+        SetBoolOperationTypeOf(p_Args);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 struct SetFloatArgs {
     ZEntityType** entity;
     uint32_t propertyId;
@@ -590,6 +616,18 @@ uint32_t WriteAIEventTypeProperty(ZEntityType** p_Entity, std::string_view p_Nam
 
     SetEventTypeArgs s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
     const DWORD s_Code = SafeSetEventType(&s_Args);
+    *p_Ok = !s_Code && s_Args.ok;
+    return static_cast<uint32_t>(s_Code);
+}
+
+uint32_t WriteBoolOperationType(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok) {
+    *p_Ok = false;
+
+    if (!p_Entity)
+        return 0xC0000005; // as the write would fault
+
+    SetBoolOperationTypeArgs s_Args {p_Entity, Hash::Crc32(p_Name.data(), p_Name.size()), p_Value, false};
+    const DWORD s_Code = SafeSetBoolOperationType(&s_Args);
     *p_Ok = !s_Code && s_Args.ok;
     return static_cast<uint32_t>(s_Code);
 }

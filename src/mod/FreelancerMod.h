@@ -30,6 +30,7 @@
 #include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
+#include "ToiletSwitchFix.h"
 #include "TouchScroll.h"
 #include "Update.h"
 
@@ -404,10 +405,11 @@ private:
     // In showdowns, a check or an X beside each of the camera's clue rows for the suspect in view
     // (suspect_look_marks).
     SuspectLookMarks m_SuspectMarks;
-    MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
-    DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
-    SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
-    SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    MeetingWatch m_Meeting;         // Arrange Meeting fix (arrange_meeting_fix)
+    DeathPenalty m_DeathPenalty;    // no Merces taken for deaths 47 did not cause (waive_death_penalty)
+    SupplierSites m_SupplierSites;  // the supplier walk and scene life, and the zone (supplier_small_zone)
+    SickSpotSteer m_SickSpots;      // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    ToiletSwitchFix m_ToiletSwitch; // New York's waiting room toilet for poisoned NPCs (new_york_toilet_fix)
 
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any

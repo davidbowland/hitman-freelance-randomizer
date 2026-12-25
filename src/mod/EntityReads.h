@@ -59,6 +59,10 @@ uint32_t WriteBoolProperty(ZEntityType** p_Entity, std::string_view p_Name, bool
 // Writes an EAIEventType property (a ZAISoundEventDescriptor's m_eType) through the engine property setter.
 uint32_t WriteAIEventTypeProperty(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
 
+// Writes a ZValueBool_Operation_Signal's m_eEvaluation (an EEvaluationType) through the engine property setter (change
+// handlers run: the engine works the operation's value out again).
+uint32_t WriteBoolOperationType(ZEntityType** p_Entity, std::string_view p_Name, int32_t p_Value, bool* p_Ok);
+
 // A spatial entity's transform under its parent (m_eidParent): the
 // m_mTransform property (SMatrix43: rows X, Y, Z, then the position) through
 // the engine property setter (change handlers run); *p_Ok is SetProperty's

@@ -428,6 +428,11 @@ void FreelancerMod::LoadQolConfig() {
     m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
     Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
 
+    // new_york_toilet_fix (New York's waiting room toilet is open to poisoned NPCs while the job applicant is out).
+    m_Config.newYorkToiletFix = LoadBool("new_york_toilet_fix", true);
+    m_ToiletSwitch.Configure(m_Config.newYorkToiletFix);
+    Log("config: new_york_toilet_fix {}", m_Config.newYorkToiletFix);
+
     // The free items (grant_*).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
     m_Config.grantLethalPoison = LoadBool("grant_lethal_poison", true);
@@ -1040,6 +1045,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
         // scene.
         m_SickSpots.OnLoadingStage(stage, th);
+        m_ToiletSwitch.OnLoadingStage(stage, th);
         m_SupplierSites.LoadingStage(th, stage);
         m_Ownership.OnLoadingStage(th, stage);
     }
@@ -1106,6 +1112,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
 
         if (m_Qol) {
             m_SickSpots.OnSceneClear();
+            m_ToiletSwitch.OnSceneClear();
             m_LegalSniper.Restore("scene clear");
             m_MeleeBriefcase.Restore("scene clear");
             m_SupplierSites.SceneClear();
@@ -1382,6 +1389,7 @@ void FreelancerMod::ResumeQol() {
 void FreelancerMod::ForgetQolScene() {
     // In the ClearScene detour's order; each catches everything itself.
     m_SickSpots.OnSceneClear();
+    m_ToiletSwitch.OnSceneClear();
     m_SupplierSites.SceneClear();
     m_Ownership.OnSceneClear();
     m_FreeItems.OnSceneClear(false);
