@@ -600,10 +600,10 @@ void RandomizerParts::OnEngineInitialized() {
     });
 }
 
-// loot_amounts writes each money item's amount at its input pins and as it activates; the prestige shuffle draws at
-// Picker1's Pick input and counts its selectors' picks. The map variants mute Diana's lines of their own story at
-// each line's Trigger input. (The free items keep their given items out of the mission's saved inventory list:
-// FreeItems::WantsInputPin.)
+// loot_amounts checks each amount it wrote (a money item's, or the bank vault's server rack's) at its input pins, and
+// writes it again if it changed; the prestige shuffle draws at Picker1's Pick input and counts its selectors' picks.
+// The map variants mute Diana's lines of their own story at each line's Trigger input. (The free items keep their given
+// items out of the mission's saved inventory list: FreeItems::WantsInputPin.)
 bool RandomizerParts::WantsInputPin() const {
     return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants;
 }
@@ -941,6 +941,7 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
     }
 
     m_MoneyItems.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+    m_CashGains.OnLoadingStage(p_Stage, p_Context);
     m_CrateGuns.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
 }
 
@@ -961,6 +962,7 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             m_SafeSpots.OnSceneClear();
             m_CrateLamps.OnSceneClear();
             m_MoneyItems.OnSceneClear();
+            m_CashGains.OnSceneClear();
             m_CrateGuns.OnSceneClear();
             return;
         case ClearStep::AfterSites:
@@ -1092,6 +1094,10 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
             if (m_Effective.PinsOn())
                 m_Effective.OnOutputPin(p_Entity, p_PinId, p_Data);
 
+            // Logging only (log_money): what a money item or the vault's server rack pays.
+            if (m_MoneyItems.Armed())
+                m_MoneyItems.OnOutputPin(p_Entity, p_PinId, p_Data);
+
             return false;
         case PinStep::InAfterMeeting:
         case PinStep::InAfterFishing: return false; // input pins' steps
@@ -1173,6 +1179,7 @@ void RandomizerParts::OnFrame(double p_Dt, FrameStep p_Step) {
             m_SafeSpots.Tick(p_Dt);
             m_CrateLamps.Tick(p_Dt);
             m_MoneyItems.Tick();
+            m_CashGains.Tick();
             m_CrateGuns.Tick();
             return;
         case FrameStep::AfterBriefcase:

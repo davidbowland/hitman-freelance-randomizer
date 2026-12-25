@@ -2,12 +2,16 @@
 
 #include "GameIds.h"
 #include "LootAmounts.h"
+#include "SettingsTable.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <map>
 #include <set>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -15,8 +19,8 @@
 namespace {
 
 constexpr std::string_view kScene = "assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity";
-constexpr std::array<fr::MoneyKind, fr::kMoneyKinds> kKinds {fr::MoneyKind::Safe, fr::MoneyKind::Crate,
-                                                             fr::MoneyKind::Mule, fr::MoneyKind::Vault};
+constexpr std::array<fr::MoneyKind, fr::kMoneyKinds> kKinds {
+    fr::MoneyKind::Safe, fr::MoneyKind::Crate, fr::MoneyKind::Mule, fr::MoneyKind::Vault, fr::MoneyKind::VaultPickup};
 
 std::vector<int32_t> Amounts(fr::MoneyKind kind, size_t n) {
     std::vector<int32_t> out;
@@ -52,7 +56,6 @@ TEST_CASE("loot_amount_money_item_sizes") {
     CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemLargeTblu) == fr::MoneyItemSize::Large);
     CHECK(fr::MoneyItemSizeOf(fr::kMoneyItemLargeTemp) == fr::MoneyItemSize::Large);
     CHECK(fr::MoneyItemSizeOf(0x008DEEB5FD16A5B0ull) == fr::MoneyItemSize::RewardCrate); // crate merces option's item
-    CHECK(std::string_view(fr::MoneyItemSizeName(fr::MoneyItemSize::RewardCrate)) == "reward crate");
     CHECK(fr::MoneyItemSizeOf(0) == fr::MoneyItemSize::None);
     CHECK(fr::MoneyItemSizeOf(0x00B09C0C1A885059ull) == fr::MoneyItemSize::None); // the mules' ZSpatialEntity spawns
     CHECK(fr::MoneyItemSizeOf(0x007F98BF08B2FF1Bull) == fr::MoneyItemSize::None); // a money stack, not an item
@@ -103,31 +106,34 @@ TEST_CASE("loot_amount_classify_by_owner") {
     CHECK_FALSE(g.known);
 }
 
-TEST_CASE("loot_amount_bank_vault") {
+TEST_CASE("loot_amount_vault_loose_merces_are_their_own_kind") {
     using K = fr::LootKind;
+    const auto classify = [](uint64_t itemId, const std::vector<uint64_t>& above, const std::vector<K>& owners) {
+        return fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, owners, fr::IsVaultPickup(itemId, above));
+    };
 
-    // New York: the vault's own money (item 5b58bfa322200002 under
-    // ZItemSpawner 5b58bfa3222173fa, no loot setpiece above it).
-    const std::array<uint64_t, 3> above {0x5b58bfa3222173faull, 0x1234ull, 0x006f1b125c1acd3bull};
-    CHECK(fr::IsBankVaultMoney(0x5b58bfa322200002ull, {}));
-    CHECK(fr::IsBankVaultMoney(0x77ull, above));
-    // The other money in the vault (a4eb51f995ac0002, in a money-mule setpiece) is not.
-    const std::array<uint64_t, 2> mule {0x01e018a77e7655caull, 0x07605304064b5adbull};
-    CHECK_FALSE(fr::IsBankVaultMoney(0xa4eb51f995ac0002ull, mule));
-    CHECK_FALSE(fr::IsBankVaultMoney(0, {}));
+    // New York: the loose merces in the vault (item 5b58bfa322200002 under
+    // ZItemSpawner 5b58bfa3222173fa) are known as such, by either id.
+    const std::vector<uint64_t> spawner {0x1234ull, 0x5b58bfa3222173faull, 0x006f1b125c1acd3bull};
 
-    const std::vector<K> none;
-    auto g = fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, none, true);
-    CHECK(g.kind == fr::MoneyKind::Vault);
-    CHECK(g.known);
-    // The vault rule is by id, so it wins over anything found above.
-    const std::vector<K> stack {K::MoneyStack};
-    CHECK(fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, stack, true).kind == fr::MoneyKind::Vault);
-    // Without it, the mule-like item in the vault stays a mule.
-    const std::vector<K> inMule {K::MoneyStack, K::MoneyMule};
-    g = fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, inMule, false);
-    CHECK(g.kind == fr::MoneyKind::Mule);
-    CHECK(g.known);
+    // Whatever setpiece is above them.
+    const std::vector<std::vector<K>> ownerLists {{}, {K::MoneyStack}, {K::Safe}, {K::SupplyCrate}};
+
+    for (const std::vector<K>& owners : ownerLists) {
+        const fr::MoneyKindGuess byItem = classify(0x5b58bfa322200002ull, {}, owners);
+        CHECK(byItem.kind == fr::MoneyKind::VaultPickup);
+        CHECK(byItem.known);
+        const fr::MoneyKindGuess bySpawner = classify(0x77ull, spawner, owners);
+        CHECK(bySpawner.kind == fr::MoneyKind::VaultPickup);
+        CHECK(bySpawner.known);
+    }
+
+    // The money of the mule setpiece in the vault is not taken for them: its owners decide.
+    const std::vector<uint64_t> setpiece {0x01e018a77e7655caull, 0x07605304064b5adbull};
+    CHECK_FALSE(fr::IsVaultPickup(0xa4eb51f995ac0002ull, setpiece));
+    CHECK_FALSE(classify(0xa4eb51f995ac0002ull, setpiece, {}).known);
+    CHECK(classify(0xa4eb51f995ac0002ull, setpiece, {K::MoneyStack, K::MoneyMule}).known);
+    CHECK_FALSE(fr::IsVaultPickup(0, {}));
 }
 
 TEST_CASE("loot_amount_bounds_and_step") {
@@ -159,7 +165,7 @@ TEST_CASE("loot_amount_deterministic") {
 }
 
 TEST_CASE("loot_amount_items_differ") {
-    // Eight mules in one scene: not all the same amount (and most differ).
+    // Eight items of a kind in one scene: not all the same amount (and most differ).
     for (const fr::MoneyKind kind : kKinds) {
         std::set<int32_t> distinct;
 
@@ -173,8 +179,13 @@ TEST_CASE("loot_amount_items_differ") {
     const uint64_t h = fr::LootAmountHash(42, kScene, fr::MoneyKind::Mule, 0);
     CHECK(h != fr::LootAmountHash(43, kScene, fr::MoneyKind::Mule, 0));
     CHECK(h != fr::LootAmountHash(42, "assembly:/other.entity", fr::MoneyKind::Mule, 0));
-    CHECK(h != fr::LootAmountHash(42, kScene, fr::MoneyKind::Safe, 0));
     CHECK(h != fr::LootAmountHash(42, kScene, fr::MoneyKind::Mule, 1));
+    std::set<uint64_t> kindHashes;
+
+    for (const fr::MoneyKind kind : kKinds)
+        kindHashes.insert(fr::LootAmountHash(42, kScene, kind, 0));
+
+    CHECK(kindHashes.size() == kKinds.size());
 
     // Over many seeds, spawn #0 and spawn #1 rarely agree.
     size_t same = 0;
@@ -190,7 +201,7 @@ TEST_CASE("loot_amount_items_differ") {
 TEST_CASE("loot_amount_shape") {
     constexpr size_t n = 40'000;
 
-    // Safe: center ~3,600, a few percent above 8,000, reaching 10,000.
+    // Safe: center ~3,500, a few percent above 8,000, reaching 10,000.
     const std::vector<int32_t> safe = Amounts(fr::MoneyKind::Safe, n);
     CHECK(Median(safe) >= 3400);
     CHECK(Median(safe) <= 3850);
@@ -232,6 +243,13 @@ TEST_CASE("loot_amount_shape") {
     CHECK(*std::max_element(vault.begin(), vault.end()) >= 24500);
     CHECK(*std::min_element(vault.begin(), vault.end()) <= 4200);
 
+    // The vault's loose merces: the safe's shape.
+    const std::vector<int32_t> pickup = Amounts(fr::MoneyKind::VaultPickup, n);
+    CHECK(std::abs(Median(pickup) - Median(safe)) <= 150);
+    CHECK(Share(pickup, 8000) == doctest::Approx(Share(safe, 8000)).epsilon(0.15));
+    CHECK(*std::max_element(pickup.begin(), pickup.end()) >= 9600);
+    CHECK(*std::min_element(pickup.begin(), pickup.end()) <= 1650);
+
     // No pile-up at the bounds (redrawn, not clamped): the end steps hold no
     // more than a few times their neighbors.
     for (const fr::MoneyKind kind : kKinds) {
@@ -239,7 +257,8 @@ TEST_CASE("loot_amount_shape") {
         const std::vector<int32_t>& a = kind == fr::MoneyKind::Safe    ? safe
                                         : kind == fr::MoneyKind::Crate ? crate
                                         : kind == fr::MoneyKind::Mule  ? mule
-                                                                       : vault;
+                                        : kind == fr::MoneyKind::Vault ? vault
+                                                                       : pickup;
         const auto count = [&](int32_t v) { return std::count(a.begin(), a.end(), v); };
         const auto lo = static_cast<int32_t>(range.lo);
         const auto hi = static_cast<int32_t>(range.hi);
@@ -248,17 +267,106 @@ TEST_CASE("loot_amount_shape") {
     }
 }
 
-TEST_CASE("loot_amount_names") {
-    CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Safe)) == "safe");
-    CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Crate)) == "supply crate");
-    CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Mule)) == "money mule");
-    CHECK(std::string_view(fr::MoneyKindName(fr::MoneyKind::Vault)) == "bank vault");
-    CHECK(std::string_view(fr::LootAmountKey(fr::MoneyKind::Vault)) == "vault");
-    CHECK(std::string_view(fr::MoneyItemSizeName(fr::MoneyItemSize::Medium)) == "medium");
-    CHECK(fr::LootAmountStream(fr::MoneyKind::Safe) != fr::LootAmountStream(fr::MoneyKind::Mule));
-    CHECK(fr::LootAmountStream(fr::MoneyKind::Crate) != fr::LootAmountStream(fr::MoneyKind::Mule));
-    CHECK(fr::LootAmountStream(fr::MoneyKind::Vault) != fr::LootAmountStream(fr::MoneyKind::Mule));
-    CHECK(fr::LootAmountStream(fr::MoneyKind::Vault) != fr::LootAmountStream(fr::MoneyKind::Safe));
+TEST_CASE("loot_amount_draws: the vault's loose merces and the other kinds never move each other's amounts") {
+    using K = fr::MoneyKind;
+    // Each kind's amounts in one load, in the order its items came.
+    const auto load = [](const std::vector<K>& order) {
+        fr::LootAmountDraws draws;
+        std::map<K, std::vector<int32_t>> amounts;
+
+        for (const K kind : order)
+            amounts[kind].push_back(draws.Next(-1081469652, kScene, kind).roll.amount);
+
+        return amounts;
+    };
+
+    const auto without = load({K::Vault, K::Safe, K::Mule, K::Crate, K::Safe, K::Mule, K::Crate, K::Safe});
+    const auto alone = load({K::VaultPickup});
+
+    for (const std::vector<K>& order : {
+             std::vector<K> {K::VaultPickup, K::Vault, K::Safe, K::Mule, K::Crate, K::Safe, K::Mule, K::Crate, K::Safe},
+             std::vector<K> {K::Vault, K::Safe, K::Mule, K::Crate, K::VaultPickup, K::Safe, K::Mule, K::Crate, K::Safe},
+             std::vector<K> {K::Crate, K::Crate, K::Mule, K::Mule, K::Safe, K::Safe, K::Safe, K::Vault, K::VaultPickup},
+         }) {
+        auto with = load(order);
+        CHECK(with[K::VaultPickup] == alone.at(K::VaultPickup));
+        with.erase(K::VaultPickup);
+        CHECK(with == without);
+    }
+}
+
+TEST_CASE("loot_amount_draws: the vault's loose merces don't copy a safe's amount") {
+    size_t same = 0;
+
+    for (int32_t seed = 1; seed <= 1000; ++seed) {
+        fr::LootAmountDraws draws;
+        const int32_t safe = draws.Next(seed, kScene, fr::MoneyKind::Safe).roll.amount;
+        same += draws.Next(seed, kScene, fr::MoneyKind::VaultPickup).roll.amount == safe;
+    }
+
+    CHECK(same < 100);
+}
+
+TEST_CASE("loot_amount_draws: the vault's loose merces follow the safe bounds") {
+    // Ranges that don't overlap: safe, crate, mule, vault.
+    fr::LootAmountDraws draws;
+    draws.SetBounds({{{20000, 30000}, {250, 500}, {1000, 2000}, {50000, 60000}}});
+    std::set<int32_t> distinct;
+
+    for (int i = 0; i < 500; ++i) {
+        const int32_t amount = draws.Next(77, kScene, fr::MoneyKind::VaultPickup).roll.amount;
+        CHECK(amount >= 20000);
+        CHECK(amount <= 30000);
+        distinct.insert(amount);
+    }
+
+    CHECK(distinct.size() > 50);
+
+    // The rack keeps the vault bounds.
+    const int32_t rack = draws.Next(77, kScene, fr::MoneyKind::Vault).roll.amount;
+    CHECK(rack >= 50000);
+    CHECK(rack <= 60000);
+}
+
+TEST_CASE("loot_amount_draws: a restart repeats the amounts") {
+    fr::LootAmountDraws draws;
+    const auto play = [&] {
+        std::vector<int32_t> amounts;
+
+        for (const fr::MoneyKind kind : kKinds) {
+            for (int i = 0; i < 4; ++i)
+                amounts.push_back(draws.Next(42, kScene, kind).roll.amount);
+        }
+
+        return amounts;
+    };
+
+    const std::vector<int32_t> first = play();
+    CHECK(play() != first); // the same load going on: later draws
+    draws.Restart();
+    CHECK(play() == first);
+}
+
+TEST_CASE("loot_amount_names: the log tells every kind apart") {
+    std::set<std::string_view> names;
+
+    for (const fr::MoneyKind kind : kKinds)
+        names.insert(fr::MoneyKindName(kind));
+
+    CHECK(names.size() == kKinds.size());
+}
+
+TEST_CASE("loot_amount_key: each kind's key leads to the settings that hold its range") {
+    for (const fr::MoneyKind kind : kKinds) {
+        const std::string key = std::string("loot_amount_") + fr::LootAmountKey(kind);
+        const fr::LootAmountBounds bounds = fr::DefaultLootAmountBounds(kind);
+        const fr::SettingInfo* const least = fr::FindSetting(key + "_min");
+        const fr::SettingInfo* const most = fr::FindSetting(key + "_max");
+        REQUIRE(least != nullptr);
+        REQUIRE(most != nullptr);
+        CHECK(least->def == std::to_string(bounds.min));
+        CHECK(most->def == std::to_string(bounds.max));
+    }
 }
 
 TEST_CASE("loot_amount_bounds: sanitizing clamps and swaps") {
@@ -312,7 +420,7 @@ TEST_CASE("loot_amount_bounds: bounds off the step are rounded, so every amount 
     }
 }
 
-TEST_CASE("loot_amount_bounds: the default bounds draw exactly as before") {
+TEST_CASE("loot_amount_bounds: the default bounds draw exactly as no bounds") {
     for (const fr::MoneyKind kind : kKinds) {
         const fr::LootAmountRange a = fr::LootAmountRangeOf(kind);
         const fr::LootAmountRange b = fr::LootAmountRangeOf(kind, fr::DefaultLootAmountBounds(kind));

@@ -9,12 +9,17 @@
 
 namespace fr {
 
+MoneyKind LootRangeKind(MoneyKind kind) {
+    return kind == MoneyKind::VaultPickup ? MoneyKind::Safe : kind;
+}
+
 const char* MoneyKindName(MoneyKind kind) {
     switch (kind) {
         case MoneyKind::Safe: return "safe";
         case MoneyKind::Crate: return "supply crate";
         case MoneyKind::Mule: return "money mule";
         case MoneyKind::Vault: return "bank vault";
+        case MoneyKind::VaultPickup: return "vault loose merces";
     }
 
     return "?";
@@ -53,6 +58,7 @@ LootAmountRange LootAmountRangeOf(MoneyKind kind) {
         case MoneyKind::Crate: return {1250.0, 0.60, 250.0, 5000.0};
         case MoneyKind::Mule: return {1200.0, 0.60, 250.0, 3500.0};
         case MoneyKind::Vault: return {8000.0, 0.60, 4000.0, 25000.0};
+        case MoneyKind::VaultPickup: return LootAmountRangeOf(LootRangeKind(kind));
     }
 
     return {1200.0, 0.60, 250.0, 3500.0};
@@ -69,6 +75,7 @@ const char* LootAmountKey(MoneyKind kind) {
         case MoneyKind::Crate: return "crate";
         case MoneyKind::Mule: return "mule";
         case MoneyKind::Vault: return "vault";
+        case MoneyKind::VaultPickup: return LootAmountKey(LootRangeKind(kind));
     }
 
     return "?";
@@ -124,26 +131,27 @@ std::string_view LootAmountStream(MoneyKind kind) {
         case MoneyKind::Crate: return "loot_amount_crate";
         case MoneyKind::Mule: return "loot_amount_mule";
         case MoneyKind::Vault: return "loot_amount_vault";
+        case MoneyKind::VaultPickup: return "loot_amount_vault_pickup";
     }
 
     return "loot_amount";
 }
 
-bool IsBankVaultMoney(uint64_t itemId, std::span<const uint64_t> aboveIds) {
-    if (itemId == kBankVaultItemId)
+bool IsVaultPickup(uint64_t itemId, std::span<const uint64_t> aboveIds) {
+    if (itemId == kVaultPickupItemId)
         return true;
 
     for (const uint64_t id : aboveIds) {
-        if (id == kBankVaultSpawnerId)
+        if (id == kVaultPickupSpawnerId)
             return true;
     }
 
     return false;
 }
 
-MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool bankVault) {
-    if (bankVault)
-        return {MoneyKind::Vault, true};
+MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool vaultPickup) {
+    if (vaultPickup)
+        return {MoneyKind::VaultPickup, true};
 
     for (const LootKind owner : owners) {
         switch (owner) {
@@ -189,6 +197,20 @@ LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind ki
     const int64_t amount = TruncatedAmount(draw, 1.0, range.lo, range.hi, kLootAmountStep)
                                .value_or(RoundToStep(range.median, kLootAmountStep));
     return {draw, static_cast<int32_t>(amount)};
+}
+
+void LootAmountDraws::SetBounds(const std::array<LootAmountBounds, kLootRanges>& bounds) {
+    for (size_t i = 0; i < kLootRanges; ++i)
+        m_Ranges[i] = LootAmountRangeOf(static_cast<MoneyKind>(i), bounds[i]);
+}
+
+const LootAmountRange& LootAmountDraws::RangeOf(MoneyKind kind) const {
+    return m_Ranges[static_cast<size_t>(LootRangeKind(kind))];
+}
+
+LootAmountDraws::Draw LootAmountDraws::Next(int32_t seed, std::string_view scene, MoneyKind kind) {
+    const uint32_t spawnIndex = m_Spawns[static_cast<size_t>(kind)]++;
+    return {spawnIndex, RollLootAmount(seed, scene, kind, spawnIndex, RangeOf(kind))};
 }
 
 } // namespace fr

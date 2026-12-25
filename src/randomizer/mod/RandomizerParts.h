@@ -11,6 +11,7 @@
 #include "BackupNoticeShow.h"
 #include "BlendStart.h"
 #include "BrickMemory.h"
+#include "CashGainLog.h"
 #include "ClientReqShuffle.h"
 #include "CrateGuns.h"
 #include "CrateLamps.h"
@@ -471,7 +472,8 @@ private:
     SafeSpotLog m_SafeSpots;                     // where each safe can appear and which one did (log_safe_spots)
     CrateGuns m_CrateGuns {m_Repo};              // crate guns: seeded gun crates (crate_guns)
     CrateLamps m_CrateLamps;                     // supply crate lamps dimmed on night map variants
-    MoneyItems m_MoneyItems;                     // loot amounts: each money item's own seeded amount (loot_amounts)
+    MoneyItems m_MoneyItems;                     // each money item's and the vault rack's seeded amount (loot_amounts)
+    CashGainLog m_CashGains;                     // each rise of 47's merces in a mission (logging only)
     TargetPoolSwap m_TargetPool;                 // target pool shuffle (target_pool)
     EnforcerShuffle m_Enforcers;                 // enforcer shuffle (enforcers)
     DoorLockShuffle m_DoorLocks;                 // door lock shuffle (door_locks)

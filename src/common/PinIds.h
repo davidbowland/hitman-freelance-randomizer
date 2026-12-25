@@ -63,6 +63,8 @@ inline constexpr uint32_t kPinOnReached = Hash::Crc32("OnReached");
 static_assert(kPinOnReached == 0x5760AAAD);
 
 // Value entities.
+inline constexpr uint32_t kPinValue = Hash::Crc32("Value");
+static_assert(kPinValue == 0xDCB67730);
 inline constexpr uint32_t kPinSetValue = Hash::Crc32("SetValue");
 static_assert(kPinSetValue == 0xED2287F4);
 inline constexpr uint32_t kPinGetValue = Hash::Crc32("GetValue");
