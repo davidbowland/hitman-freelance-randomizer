@@ -66,7 +66,7 @@ std::string_view LeftText(ToiletSwitchAction action) {
     switch (action) {
         case ToiletSwitchAction::KeepFix: return "the switch is still fixed";
         case ToiletSwitchAction::AlreadyFixed: return "something else fixed the switch already; nothing changed";
-        case ToiletSwitchAction::LeaveOther: return "setting off, but something else changed the switch; nothing changed";
+        case ToiletSwitchAction::LeaveOther: return "setting off, but something else set the switch; nothing changed";
         case ToiletSwitchAction::LeaveGame: return "setting off; the game's switch left as it is";
         case ToiletSwitchAction::LeaveUnknown: return "the switch has a type the mod doesn't know; nothing changed";
         case ToiletSwitchAction::Fix:

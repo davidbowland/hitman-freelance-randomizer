@@ -8,8 +8,8 @@
 // - The toilet's m_aValues, which reaches its sick spot's "Enabled", holds one entity: the switch, a
 //   ZValueBool_Operation_Signal.
 // - The switch's m_aValues holds one entity: a trigger box over the bathroom, whose m_TriggerEntities holds only the
-//   applicant. The switch has no m_eEvaluation of its own, so it is ALL: with one input, that input's value. NONE is the
-//   opposite.
+//   applicant. The switch has no m_eEvaluation of its own, so it is ALL: with one input, that input's value. NONE is
+//   the opposite.
 // - Setting m_eEvaluation makes the engine work the switch's value out again at once and tell its listeners.
 
 #include <cstdint>

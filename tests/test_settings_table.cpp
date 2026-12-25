@@ -1138,7 +1138,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "probe_npc_item_labels_all"});
 }
 
-TEST_CASE("settings table: the New York toilet fix is a switch of its own, on from the start, in the two Freelancer mods") {
+TEST_CASE("settings table: the New York toilet fix is a switch of its own, on by default, in two mods") {
     constexpr std::string_view key = "new_york_toilet_fix";
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {

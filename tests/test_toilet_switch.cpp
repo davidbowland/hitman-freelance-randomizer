@@ -2,6 +2,7 @@
 
 #include "ToiletSwitch.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -107,8 +108,14 @@ TEST_CASE("toilet switch: a missing entity or another class is named") {
         std::string_view name;
     };
 
-    for (const Case& c : {Case {&fr::ToiletWiring::operation, "switch"}, Case {&fr::ToiletWiring::trigger, "trigger"},
-                          Case {&fr::ToiletWiring::applicant, "applicant"}, Case {&fr::ToiletWiring::toilet, "toilet"}}) {
+    constexpr std::array cases {
+        Case {&fr::ToiletWiring::operation, "switch"},
+        Case {&fr::ToiletWiring::trigger, "trigger"},
+        Case {&fr::ToiletWiring::applicant, "applicant"},
+        Case {&fr::ToiletWiring::toilet, "toilet"},
+    };
+
+    for (const Case& c : cases) {
         CAPTURE(c.name);
         fr::ToiletWiring wiring = GameWiring();
         wiring.*c.entity = 0;
