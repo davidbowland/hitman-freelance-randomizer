@@ -208,10 +208,10 @@ void ToiletSwitchFix::ScenePlaying(ZEntitySceneContext* p_Context) {
     const bool s_CanWatch = s_Entities.enabled && s_Entities.reachable && s_Entities.open;
 
     if (!s_CanWatch)
-        s_Report.unwatched = fmt::format("its sick spot's values: Enabled {}, Reachable {}, Enabled and reachable {}{}",
-                                         s_Entities.enabled ? "found" : "missing",
-                                         s_Entities.reachable ? "found" : "missing",
-                                         s_Entities.open ? "found" : "missing", s_SpotFaults);
+        s_Report.unwatched =
+            fmt::format("its sick spot's values: Enabled {}, Reachable {}, Enabled and reachable {}{}",
+                        s_Entities.enabled ? "found" : "missing", s_Entities.reachable ? "found" : "missing",
+                        s_Entities.open ? "found" : "missing", s_SpotFaults);
 
     LogTo(fr::LogTopic::AiDifficulty, "New York toilet: {}: {}", s_Scene, fr::ToiletLoadText(s_Report));
 
