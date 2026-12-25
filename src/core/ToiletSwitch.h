@@ -1,7 +1,7 @@
 #pragma once
 
 // New York toilet fix (new_york_toilet_fix, on by default): the pure part. The toilet by the second-floor waiting
-// lounge has a switch, "Disable sickspot if toilet is occupied by interview applicant", that works the wrong way round:
+// lounge has a switch, "Disable sickspot if toilet is occupied by interview applicant", that works backward:
 // poisoned NPCs can use the toilet only while the applicant is in the bathroom. mod/ToiletSwitchFix.h turns it around.
 //
 // What the game files say (scenario_raccoon.brick):
