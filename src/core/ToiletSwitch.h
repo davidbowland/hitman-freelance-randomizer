@@ -15,9 +15,9 @@
 
 namespace fr {
 
-inline constexpr uint64_t kWaitingRoomBrickRid = 0x009F'DC60'393C'0DA2ull; // scenario_raccoon.brick
-inline constexpr uint64_t kWaitingRoomSwitchId = 0xc78e'78f3'400b'91faull;
-inline constexpr uint64_t kWaitingRoomTriggerId = 0xc299'9b20'0ff0'b1cbull;
+inline constexpr uint64_t kNewYorkScenarioBrickRid = 0x009F'DC60'393C'0DA2ull; // scenario_raccoon.brick
+inline constexpr uint64_t kToiletSwitchId = 0xc78e'78f3'400b'91faull;
+inline constexpr uint64_t kApplicantInBathroomTriggerId = 0xc299'9b20'0ff0'b1cbull;
 
 // ZValueBool_Operation_Signal.EEvaluationType.
 inline constexpr int32_t kOperationAll = 0;
@@ -31,7 +31,7 @@ inline bool ToiletSwitchAsExpected(std::string_view className, const std::vector
 
 // The type to write: NONE with the setting on, the game's ALL with it off. Empty when the switch has it already, or has
 // a type that is neither.
-inline std::optional<int32_t> ToiletTypeToWrite(bool on, int32_t type) {
+inline std::optional<int32_t> ToiletSwitchTypeToWrite(bool on, int32_t type) {
     if (type != kOperationAll && type != kOperationNone)
         return std::nullopt;
 

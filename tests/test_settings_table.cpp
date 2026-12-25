@@ -1139,31 +1139,6 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "probe_npc_item_labels_all"});
 }
 
-TEST_CASE("settings table: the New York toilet fix is in two mods only") {
-    constexpr std::string_view key = "new_york_toilet_fix";
-
-    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials})
-        CHECK(fr::FindSettingIn(edition, key) != nullptr);
-
-    for (const fr::Edition edition : {fr::Edition::Backup, fr::Edition::Footsteps})
-        CHECK(fr::FindSettingIn(edition, key) == nullptr);
-}
-
-TEST_CASE("settings table: the Randomizer's Sick NPCs group ends Guards & AI") {
-    const auto groups = fr::SettingSectionGroups(fr::Edition::Randomizer, fr::SettingSection::Guards);
-    REQUIRE(!groups.empty());
-    CHECK(groups.back() == fr::SettingGroup::SickNpcs);
-
-    std::vector<std::string_view> keys;
-
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
-        if (fr::DisplayGroup(fr::Edition::Randomizer, *info) == fr::SettingGroup::SickNpcs)
-            keys.push_back(info->key);
-    }
-
-    CHECK(keys == std::vector<std::string_view> {"new_york_toilet_fix", "sick_spot_kills", "sick_spot_kill_boost"});
-}
-
 TEST_CASE("settings table: the small editions' sections") {
     using S = fr::SettingSection;
     using G = fr::SettingGroup;

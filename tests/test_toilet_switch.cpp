@@ -12,7 +12,7 @@ constexpr int32_t kNone = fr::kOperationNone;
 
 // A level start on a switch of this type: the type it has afterwards.
 int32_t AfterLevelStart(bool on, int32_t type) {
-    return fr::ToiletTypeToWrite(on, type).value_or(type);
+    return fr::ToiletSwitchTypeToWrite(on, type).value_or(type);
 }
 
 } // namespace
@@ -30,14 +30,14 @@ TEST_CASE("toilet switch: a restart that keeps the switch writes nothing more") 
         CAPTURE(on);
 
         for (const int32_t type : {kAll, kNone})
-            CHECK_FALSE(fr::ToiletTypeToWrite(on, AfterLevelStart(on, type)).has_value());
+            CHECK_FALSE(fr::ToiletSwitchTypeToWrite(on, AfterLevelStart(on, type)).has_value());
     }
 }
 
 TEST_CASE("toilet switch: another type is left alone") {
     for (const bool on : {true, false}) {
         for (const int32_t type : {-1, 2, 5})
-            CHECK_FALSE(fr::ToiletTypeToWrite(on, type).has_value());
+            CHECK_FALSE(fr::ToiletSwitchTypeToWrite(on, type).has_value());
     }
 }
 

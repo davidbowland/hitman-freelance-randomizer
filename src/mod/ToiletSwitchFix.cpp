@@ -45,8 +45,8 @@ std::string StateText(ZEntityType** p_Switch) {
 
 void SetSwitch(ZEntitySceneContext* p_Context, ZEntityType** p_Brick, bool p_On) {
     const std::string s_Scene = SceneLabelOf(p_Context->m_SceneInitParameters.m_SceneResource.ToStringView());
-    ZEntityType** const s_Switch = LookUpSubEntity(p_Brick, nullptr, fr::kWaitingRoomSwitchId).entity;
-    ZEntityType** const s_Trigger = LookUpSubEntity(p_Brick, nullptr, fr::kWaitingRoomTriggerId).entity;
+    ZEntityType** const s_Switch = LookUpSubEntity(p_Brick, nullptr, fr::kToiletSwitchId).entity;
+    ZEntityType** const s_Trigger = LookUpSubEntity(p_Brick, nullptr, fr::kApplicantInBathroomTriggerId).entity;
 
     std::string s_Class;
     uint64_t s_Id = 0; // not used: the lookup was by id
@@ -68,7 +68,7 @@ void SetSwitch(ZEntitySceneContext* p_Context, ZEntityType** p_Brick, bool p_On)
 
     const std::string s_Before = StateText(s_Switch);
     const std::optional<int32_t> s_Type = ReadType(s_Switch);
-    const std::optional<int32_t> s_Write = s_Type ? fr::ToiletTypeToWrite(p_On, *s_Type) : std::nullopt;
+    const std::optional<int32_t> s_Write = s_Type ? fr::ToiletSwitchTypeToWrite(p_On, *s_Type) : std::nullopt;
 
     if (!s_Write) {
         LogTo(fr::LogTopic::AiDifficulty, "New York toilet: {}: setting {}, nothing changed: {}", s_Scene,
@@ -96,7 +96,7 @@ void FixToiletSwitch(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
         const auto& s_Bricks = p_Context->m_aLoadedBricks;
 
         for (size_t i = 0; i < s_Bricks.size(); ++i) {
-            if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kWaitingRoomBrickRid)
+            if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kNewYorkScenarioBrickRid)
                 return SetSwitch(p_Context, s_Bricks[i].m_EntityRef.m_pObj, p_On);
         }
     });

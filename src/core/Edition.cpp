@@ -27,7 +27,7 @@ constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_safehouse",       // bird's nest coin, supply crate coin, fishing script, gear slots
 };
 constexpr std::array<std::string_view, 1> kMissionLogKeys {"log_missions"}; // level loads, which features run
-// AI difficulty rolls, footsteps, emetic poison spots.
+// AI difficulty rolls, footsteps, emetic poison spots, New York toilet fix.
 constexpr std::array<std::string_view, 1> kAiLogKeys {"log_ai_difficulty"};
 constexpr std::array<std::string_view, 3> kPlacesKeys {"where_campaign", "where_escalations", "where_freelancer"};
 constexpr std::array<std::string_view, 1> kPickupNoticeKeys {"pickup_notice"};
