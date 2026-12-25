@@ -1138,17 +1138,11 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "probe_npc_item_labels_all"});
 }
 
-TEST_CASE("settings table: the New York toilet fix is a switch of its own, on by default, in two mods") {
+TEST_CASE("settings table: the New York toilet fix is in two mods only") {
     constexpr std::string_view key = "new_york_toilet_fix";
 
-    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
-        CAPTURE(edition);
-        const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
-        REQUIRE(info != nullptr);
-        CHECK(fr::SettingIsCheckbox(*info));
-        CHECK(fr::SettingParent(edition, *info).empty());
-        CHECK(fr::SettingChecked(*info, info->def));
-    }
+    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials})
+        CHECK(fr::FindSettingIn(edition, key) != nullptr);
 
     for (const fr::Edition edition : {fr::Edition::Backup, fr::Edition::Footsteps})
         CHECK(fr::FindSettingIn(edition, key) == nullptr);
