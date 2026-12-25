@@ -87,7 +87,7 @@ void CashGainLog::Read() {
         return;
     }
 
-    const std::optional<fr::CashGain> s_Gain = m_Gains.Read(s_Cash);
+    const std::optional<fr::CashGain> s_Gain = m_Gains.Update(s_Cash);
 
     if (!m_Watching) {
         m_Watching = true;

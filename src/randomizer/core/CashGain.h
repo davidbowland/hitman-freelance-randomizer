@@ -18,9 +18,9 @@ public:
     // Reports at most maxGains rises.
     explicit CashGainTracker(int maxGains) : m_Left(maxGains) {}
 
-    // The merces as read now: the gain when they rose since the last read. The first read is the baseline; a drop is
-    // not reported, and later rises count from it.
-    std::optional<CashGain> Read(int32_t cash) {
+    // Takes the merces as read now, and gives the gain when they rose since the last read. The first read is the
+    // baseline; a drop is not reported, and later rises count from it.
+    std::optional<CashGain> Update(int32_t cash) {
         const std::optional<int32_t> s_Before = m_Cash;
         m_Cash = cash;
 
