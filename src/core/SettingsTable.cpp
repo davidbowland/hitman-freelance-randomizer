@@ -824,14 +824,16 @@ const std::array kTable = {
 
     // --- Objectives & money: Loot money ---------------------------------------------------------------------------
     SettingInfo {"loot_amounts", G::Loot, "Random loot money",
-        "Every safe, money mule and supply crate payout, and New York's bank vault, holds a random amount of merces "
-        "from the ranges below, usually toward the low end.",
+        "Every safe, money mule and supply crate, and the server rack in New York's bank vault, pays a random amount of "
+        "merces from the ranges below, usually toward the low end.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"loot_amount_vault_min", G::Loot, "Bank vault: least",
-        "The least merces New York's bank vault can hold. If you set it above Bank vault: most, the two swap.",
+        "The least merces you get for pulling the server rack in New York's bank vault. If you set it above Bank vault: "
+        "most, the two swap.",
         T::Int, "4000", 500, 100000, 500, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_vault_max", G::Loot, "Bank vault: most",
-        "The most merces New York's bank vault can hold.",
+        "The most merces you get for pulling the server rack in New York's bank vault. The loose merces in the vault use "
+        "the Money mule range.",
         T::Int, "25000", 500, 100000, 500, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_safe_min", G::Loot, "Safe: least",
         "The least merces a safe can hold. If you set it above Safe: most, the two swap.",
@@ -846,10 +848,11 @@ const std::array kTable = {
         "The most merces a supply crate can offer.",
         T::Int, "5000", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_mule_min", G::Loot, "Money mule: least",
-        "The least merces a money mule can carry. If you set it above Money mule: most, the two swap.",
+        "The least merces a money mule can carry, or the loose merces in New York's bank vault can hold. If you set it "
+        "above Money mule: most, the two swap.",
         T::Int, "250", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_mule_max", G::Loot, "Money mule: most",
-        "The most merces a money mule can carry.",
+        "The most merces a money mule can carry, or the loose merces in New York's bank vault can hold.",
         T::Int, "3500", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
 
     // --- Safehouse ------------------------------------------------------------------------------------------------
@@ -904,8 +907,8 @@ const std::array kTable = {
         "stories, closed areas).",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMapVariants)},
     SettingInfo {"log_money", G::Logs, "Log: payouts and loot amounts",
-        "Logs the payout the mod sets for each objective and the merces it puts in each safe, crate, money mule and "
-        "vault, and whether each bystander's death costs merces.",
+        "Logs the payout the mod sets for each objective, the merces it puts in each safe, crate, money mule and bank "
+        "vault, what each one pays, every gain of merces in a mission, and whether each bystander's death costs merces.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMoney), {}, {},
         "Log: death penalty",
         "Logs each death penalty the mod skips, and why."},
