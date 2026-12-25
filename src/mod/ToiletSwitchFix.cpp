@@ -58,11 +58,11 @@ void SetSwitch(ZEntitySceneContext* p_Context, ZEntityType** p_Brick, bool p_On)
         s_Inputs.push_back(reinterpret_cast<uintptr_t>(s_Input));
 
     if (!s_Read.why.empty() || !fr::ToiletSwitchAsExpected(s_Class, s_Inputs, reinterpret_cast<uintptr_t>(s_Trigger))) {
-        LogTo(
-            fr::LogTopic::AiDifficulty,
-            "New York toilet: {}: not as expected, nothing changed: switch {}, class \"{}\", trigger {}, {} inputs {}",
-            s_Scene, s_Switch ? "found" : "missing", s_Class, s_Trigger ? "found" : "missing", s_Inputs.size(),
-            s_Read.why);
+        LogTo(fr::LogTopic::AiDifficulty,
+              "New York toilet: {}: not as expected, nothing changed: switch {}, class \"{}\", trigger {}, {} inputs, "
+              "first {} {}",
+              s_Scene, s_Switch ? "found" : "missing", s_Class, s_Trigger ? "found" : "missing", s_Inputs.size(),
+              s_Inputs.empty() ? "none" : EntityText(s_Read.entities.front()), s_Read.why);
         return;
     }
 
