@@ -51,7 +51,7 @@ enum class FeatureGroup : uint8_t {
     LegalSniper,        // legal_sniper_rifles
     SupplierSmallZone,  // supplier_small_zone
     FishingScript,      // fishing_script
-    SickSpots,          // sick_spot_kills, sick_spot_kill_boost
+    SickSpots,          // sick_spot_kills, sick_spot_kill_boost, new_york_toilet_fix
     ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
     LockpickGrant,      // lockpick_grant, lockpick_nails
     // Essentials kind
@@ -81,7 +81,7 @@ enum class FeatureGroup : uint8_t {
     Loot,
     RandomizerLogs,   // SettingGroup::Logs rows no Core group lists
     RandomizerProbes, // SettingGroup::Testing rows NpcItemLabels doesn't list
-    RandomizerOther,  // a General, Free items, Showdowns or Safehouse row no other group lists (none today)
+    RandomizerOther,  // a General, Free items, Showdowns, Safehouse or Sick NPCs row no other group lists (none today)
     Count,
 };
 

@@ -71,6 +71,9 @@ struct Config {
     // spots where 47 can kill them (toilets, push and snap-and-toss spots).
     bool sickSpotKills = true;        // sick_spot_kills
     int32_t sickSpotKillBoost = 1000; // sick_spot_kill_boost: added to those spots' priority (fr::kSickBoostDefault)
+    // New York toilet fix (ToiletSwitch.h): poisoned NPCs can use the toilet by the second-floor waiting lounge except
+    // while the job applicant is in that bathroom; the game has it the other way around. On by default.
+    bool newYorkToiletFix = true; // new_york_toilet_fix
     // Free items (ItemGrants.h): once a Freelancer mission plays, 47 gets each one he carries none of (by kind).
     bool grantMakeshiftExplosive = true; // grant_makeshift_explosive
     bool grantLethalPoison = true;       // grant_lethal_poison

@@ -36,6 +36,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 
 ### Missions & Objectives
 
+- Fix applicant not occupying toilet in New York
 - Fix Arrange Meeting so it works in all scenarios
 - Mark suspects' looks in the camera
 - Sick NPCs prefer going where you can kill them

@@ -27,7 +27,7 @@ constexpr std::array<std::string_view, 6> kQolLogKeys {
     "log_safehouse",       // bird's nest coin, supply crate coin, fishing script, gear slots
 };
 constexpr std::array<std::string_view, 1> kMissionLogKeys {"log_missions"}; // level loads, which features run
-// AI difficulty rolls, footsteps, emetic poison spots.
+// AI difficulty rolls, footsteps, emetic poison spots, New York toilet fix.
 constexpr std::array<std::string_view, 1> kAiLogKeys {"log_ai_difficulty"};
 constexpr std::array<std::string_view, 3> kPlacesKeys {"where_campaign", "where_escalations", "where_freelancer"};
 constexpr std::array<std::string_view, 1> kPickupNoticeKeys {"pickup_notice"};
@@ -44,7 +44,8 @@ constexpr std::array<std::string_view, 1> kBriefcaseMeleeKeys {"long_melee_brief
 constexpr std::array<std::string_view, 1> kLegalSniperKeys {"legal_sniper_rifles"};
 constexpr std::array<std::string_view, 1> kSupplierSmallZoneKeys {"supplier_small_zone"};
 constexpr std::array<std::string_view, 1> kFishingScriptKeys {"fishing_script"};
-constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost"};
+constexpr std::array<std::string_view, 3> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost",
+                                                          "new_york_toilet_fix"};
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
@@ -259,6 +260,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::FreeItems:
         case SG::Showdowns:
         case SG::Safehouse:
+        case SG::SickNpcs:
         case SG::EssentialsUnowned:
         case SG::EssentialsWeapons:
         case SG::EssentialsMissions:

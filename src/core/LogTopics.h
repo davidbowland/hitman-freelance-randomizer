@@ -41,7 +41,7 @@ enum class LogTopic : uint8_t {
     SafeSpots,        // log_safe_spots: where safes can appear
     DoorLocks,        // log_door_locks: the door lock swap (its plan, why nothing moves)
     Targets,          // log_targets: target pool, enforcer and guard weapon swaps
-    AiDifficulty,     // log_ai_difficulty: the rolled AI difficulty values, guard senses, footsteps, sick spots
+    AiDifficulty,     // log_ai_difficulty: AI difficulty, guard senses, footsteps, sick spots, New York toilet fix
     CommonObjectives, // log_common_objectives: the common objective shuffle
     PrestigeCards,    // log_prestige_cards: the prestige card shuffle
     Money,            // log_money: payouts and loot amounts as the mod sets them, read faults, death penalties

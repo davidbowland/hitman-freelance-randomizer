@@ -12,6 +12,7 @@
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SettingsTable.h"
+#include "ToiletSwitchFix.h"
 #include "WrappedText.h"
 
 #include <Globals.h>
@@ -427,6 +428,10 @@ void FreelancerMod::LoadQolConfig() {
 
     m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
     Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+
+    // new_york_toilet_fix (New York's waiting room toilet is open to poisoned NPCs while the job applicant is out).
+    m_Config.newYorkToiletFix = LoadBool("new_york_toilet_fix", true);
+    Log("config: new_york_toilet_fix {}", m_Config.newYorkToiletFix);
 
     // The free items (grant_*).
     m_Config.grantMakeshiftExplosive = LoadBool("grant_makeshift_explosive", true);
@@ -1040,6 +1045,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
         // scene.
         m_SickSpots.OnLoadingStage(stage, th);
+        FixToiletSwitch(stage, th, m_Config.newYorkToiletFix);
         m_SupplierSites.LoadingStage(th, stage);
         m_Ownership.OnLoadingStage(th, stage);
     }

@@ -40,15 +40,16 @@ enum class SettingSection : uint8_t {
     General,
     WeaponsGear,     // loadout, briefcases, gear slots, free items, supplier, crates, weapon rarity
     Maps,            // map variants, starting locations, doors & locks, possible targets, enforcers
-    Guards,          // AI difficulty, guard senses, footsteps
+    Guards,          // AI difficulty, guard senses, footsteps, backup guards, sick NPCs
     ObjectivesMoney, // common objectives, prestige cards, showdowns, payouts, loot money
     Safehouse,
     Advanced, // logs, testing tools
     // Essentials only (SettingSectionsFor): the QOL rows by what they touch.
-    FreeItems,          // item grants, lockpick grant
-    UnownedItems,       // NPC item labels, pickup notice
-    Weapons,            // long melee weapons, mace, briefcases, sniper rifles
-    MissionsObjectives, // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots
+    FreeItems,    // item grants, lockpick grant
+    UnownedItems, // NPC item labels, pickup notice
+    Weapons,      // long melee weapons, mace, briefcases, sniper rifles
+    // Arrange Meeting fix, suspect marks, death penalty, supplier zone, emetic poison spots, New York toilet fix
+    MissionsObjectives,
     // Small editions only (Backup Investigations, Loud Footsteps).
     Places,    // "Where it works"
     Backup,    // Backup Investigations' own settings
@@ -70,7 +71,7 @@ enum class SettingGroup : uint8_t {
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
-    WeaponsMisc, // long melee weapons, sniper rifles, mace, guard weapons, emetic poison's sick spots
+    WeaponsMisc, // long melee weapons, sniper rifles, mace, guard weapons
     // Maps
     Variants, // map variants (the chances drawn map by map)
     Starts,   // starting locations (blend starts)
@@ -82,6 +83,7 @@ enum class SettingGroup : uint8_t {
     Senses,
     Footsteps, // heard footsteps, their investigation and ranges
     Backup,    // backup guards
+    SickNpcs,  // where NPCs sick from emetic poison throw up
     // Objectives & money
     ClientReqs, // common objectives
     Prestige,   // prestige cards (regular, then showdown)
