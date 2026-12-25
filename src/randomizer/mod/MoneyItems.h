@@ -9,7 +9,8 @@
 // - When such an item is activated (ZEntityManager_ActivateEntity detour,
 //   before the engine's activation runs), it is classified by the setpieces
 //   above it (its logical parents and their owning entities: safe, money
-//   mule, crate setpieces; New York's bank vault by its spawner;
+//   mule, crate setpieces; the loose merces in New York's bank vault, by
+//   their spawner, count as a mule;
 //   fr::ClassifyMoneyItem), gets its own amount (scene seed, kind,
 //   the kind's spawn number in this load) and every ZRandEntity_int32 in it
 //   gets m_nMin = m_nMax = that amount. Amounts follow activation order per
@@ -21,6 +22,10 @@
 // - Right before a roll could happen at pickup: any input pin of a written
 //   ZRandEntity_int32 (SignalInputPin detour) checks the values and writes
 //   them again if they changed.
+// - The server rack in New York's bank vault pays from a ZRandEntity_int32 of
+//   its own, with no money item: found by its id in the vault's brick at scene
+//   start, then handled as an item of kind Vault.
+// - A roll's result (output pin Value) is logged next to the amount the mod set.
 // Every engine read and write is guarded; the entry points catch everything.
 
 #include "LootAmounts.h"
@@ -69,6 +74,10 @@ public:
     // lookup unless the entity is a watched one.
     void OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
+    // Any thread, from the SignalOutputPin detour. Hot: a pin id compare, then
+    // a lock-free pointer lookup. Logs only; the signal always passes.
+    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+
 private:
     // One ZRandEntity_int32 of an item.
     struct Rand {
@@ -78,13 +87,15 @@ private:
         uintptr_t maxAddress;
         int32_t vanillaMin;
         int32_t vanillaMax;
-        bool written;
+        bool written; // both addresses resolved and the amount read back
     };
 
+    // A money item, or the vault's server rack (entity: its ZRandEntity_int32; blueprint: the brick's id).
     struct Item {
         ZEntityType** entity;
         uint64_t id;
         uint64_t blueprint;
+        bool rack;
         fr::MoneyItemSize size;
         fr::MoneyKind kind;
         bool known;
@@ -107,6 +118,7 @@ private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                       const std::optional<fr::SeedResolution>& p_Seed);
     void Activate(ZEntityType** p_Entity, uint64_t p_Rid);
+    void AddRack(ZEntitySceneContext* p_Context); // nothing on a map without the vault's brick
     // The kind from the setpieces above the entity (*p_Path: the deciding ones, or why it is a guess;
     // *p_Above: every entity above it, for the log).
     fr::MoneyKindGuess Classify(ZEntityType** p_Entity, fr::MoneyItemSize p_Size, std::string* p_Path,
@@ -117,17 +129,18 @@ private:
     // Hit path only: the watched ZRandEntity_int32 is still one, at the same property addresses.
     bool StillRand(const Rand& p_Rand, std::string* p_Why) const;
     void TakeSeed(const fr::SeedResolution& p_Seed, const char* p_When);
-    void Start(size_t p_Item); // classify (done at activation), roll, walk and write
-    bool Walk(size_t p_Item);  // false when no ZRandEntity_int32 was found
+    void Start(size_t p_Item, const char* p_When); // roll, walk and write
+    bool Walk(size_t p_Item);                      // false when no ZRandEntity_int32 was found
     void Write(size_t p_Item, const char* p_When);
     void Watch(const void* p_Entity, size_t p_Item, uint32_t p_Role);
     void Pin(const ZEntityRef& p_Entity, uint32_t p_PinId);
+    void Paid(const ZEntityRef& p_Entity, const ZObjectRef& p_Data);
     void Forget();
     std::string SeedText() const;
 
     bool m_On = false;
     std::atomic<bool> m_Armed {false};
-    fr::PinWatchTable<1024> m_Watch; // the ZRandEntity_int32 written, for the pin hook
+    fr::PinWatchTable<1024> m_Watch; // the items' ZRandEntity_int32, written or not, for the pin hooks
 
     // Under m_Mutex.
     mutable std::mutex m_Mutex;

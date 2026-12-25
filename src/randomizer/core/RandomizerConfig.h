@@ -55,8 +55,8 @@ struct RandomizerConfig {
     // back to.
     PayoutScaleConfig payoutScale {0.5, 0.5, 2.5, -0.1};
     // Loot amounts: in Freelancer missions, each money item (safe, supply
-    // crate merces, money mule, New York's bank vault) gets its own seeded
-    // amount (LootAmounts.h). Independent of Mode.
+    // crate merces, money mule) and the server rack in New York's bank vault
+    // (kind vault) gets its own seeded amount (LootAmounts.h). Independent of Mode.
     bool lootAmounts = true;
     // Each kind's least and most amount (loot_amount_<kind>_min / _max), by
     // MoneyKind: safe, crate, mule, vault (fr::DefaultLootAmountBounds).

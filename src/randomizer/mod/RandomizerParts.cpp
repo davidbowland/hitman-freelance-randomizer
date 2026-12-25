@@ -1092,6 +1092,10 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
             if (m_Effective.PinsOn())
                 m_Effective.OnOutputPin(p_Entity, p_PinId, p_Data);
 
+            // Logging only (log_money): what a money item or the vault's server rack pays.
+            if (m_MoneyItems.Armed())
+                m_MoneyItems.OnOutputPin(p_Entity, p_PinId, p_Data);
+
             return false;
         case PinStep::InAfterMeeting:
         case PinStep::InAfterFishing: return false; // input pins' steps

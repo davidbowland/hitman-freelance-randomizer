@@ -2,9 +2,9 @@
 
 // Loot amounts (setting loot_amounts):
 // the merces in a Freelancer mission's money item (safe, supply crate, money
-// mule, New York's bank vault) is rolled by the item's ZRandEntity_int32 in
-// [m_nMin, m_nMax] (vanilla [1000, 1500] in the small item). The mod writes
-// m_nMin = m_nMax =
+// mule), or from the server rack in New York's bank vault, is rolled by a
+// ZRandEntity_int32 in [m_nMin, m_nMax] (vanilla [1000, 1500] in the small
+// item, [2500, 7500] for the rack). The mod writes m_nMin = m_nMax =
 // its own amount, drawn per item from the scene seed, the item's kind and
 // its spawn number in the scene (so items differ and a restart repeats them):
 // a truncated log-normal (Sampling.h: out-of-range draws are redrawn, never
@@ -27,7 +27,7 @@ enum class MoneyKind {
     Safe,
     Crate, // a supply crate's merces option
     Mule,  // a money mule's money (also when the mule drops it)
-    Vault, // the New York bank vault's own money (IsBankVaultMoney)
+    Vault, // the server rack in New York's bank vault (kVaultRackRandId)
 };
 
 inline constexpr size_t kMoneyKinds = 4;
@@ -71,7 +71,7 @@ struct LootAmountRange {
 //   ~8% above 2,500); p10 550, p90 2,350;
 // - bank vault: median 8,000, sigma 0.60, [4,000, 25,000]: twice the floor, so
 //   4,000 is -1.16 sigma (12.4% redrawn, kept median about 8,600) and 25,000
-//   is +1.90 sigma (2.9% redrawn): reachable, but only ~4% of vaults hold
+//   is +1.90 sigma (2.9% redrawn): reachable, but only ~4% of racks pay
 //   more than 20,000 and ~14% more than 15,000; p10 4,900, p90 16,500.
 LootAmountRange LootAmountRangeOf(MoneyKind kind);
 
@@ -122,32 +122,37 @@ inline constexpr int64_t kLootAmountStep = 50;
 // DialHash's feature tag, per kind (so the kinds' draws never correlate).
 std::string_view LootAmountStream(MoneyKind kind);
 
-// New York's bank vault (scene_raccoon_*): its own money is
-// a small item (001A503482CA411F, repository da746498 "money mule", vanilla
-// 1,000-1,500) spawned by ZItemSpawner 5b58bfa3222173fa, outside every loot
-// setpiece (the spawned item's entity id is 5b58bfa322200002).
-// The other money in the vault sits in a money-mule setpiece and stays Mule.
-inline constexpr uint64_t kBankVaultSpawnerId = 0x5b58bfa3222173faull;
-inline constexpr uint64_t kBankVaultItemId = 0x5b58bfa322200002ull;
+// New York's bank vault (scene_raccoon_*), in override_blackjack.brick (this
+// is its TEMP). The server rack 47 pulls out is no money item: its own
+// ZRandEntity_int32 rolls the merces when it is pulled.
+inline constexpr uint64_t kVaultBrickRid = 0x006F1B125C1ACD3Bull;
+inline constexpr uint64_t kVaultRackRandId = 0x748fbfb02d787641ull;
 
-// The vault's money: the item's own id, or the spawner's among the ids of
-// the entities above it (logical parents and owning entities).
-bool IsBankVaultMoney(uint64_t itemId, std::span<const uint64_t> aboveIds);
+// The loose merces in the vault: a small item (001A503482CA411F, repository
+// da746498 "money mule", vanilla 1,000-1,500) spawned by ZItemSpawner
+// 5b58bfa3222173fa, outside every loot setpiece (the spawned item's entity id
+// is 5b58bfa322200002).
+inline constexpr uint64_t kVaultPickupSpawnerId = 0x5b58bfa3222173faull;
+inline constexpr uint64_t kVaultPickupItemId = 0x5b58bfa322200002ull;
 
-// The kind of a money item. bankVault (IsBankVaultMoney) gives Vault first;
-// otherwise the loot setpieces it sits in decide (innermost first, as
-// climbing its logical parents and their owning entities finds them): the
-// first safe gives Safe, money mule Mule, stash / stash items / supply
-// crate / selectable merces / selectable item Crate; money stacks, money
-// items, wallet helpers and money-earn tokens are skipped. With none of
-// those, a guess by size (known = false): small -> Mule, medium or large ->
-// Safe, reward crate -> Crate, none -> Mule.
+// The vault's loose merces: the item's own id, or the spawner's among the ids
+// of the entities above it (logical parents and owning entities).
+bool IsVaultPickup(uint64_t itemId, std::span<const uint64_t> aboveIds);
+
+// The kind of a money item (never Vault: the rack is no money item).
+// vaultPickup (IsVaultPickup) gives Mule first; otherwise the loot setpieces
+// it sits in decide (innermost first, as climbing its logical parents and
+// their owning entities finds them): the first safe gives Safe, money mule
+// Mule, stash / stash items / supply crate / selectable merces / selectable
+// item Crate; money stacks, money items, wallet helpers and money-earn tokens
+// are skipped. With none of those, a guess by size (known = false): small ->
+// Mule, medium or large -> Safe, reward crate -> Crate, none -> Mule.
 struct MoneyKindGuess {
     MoneyKind kind;
     bool known;
 };
 
-MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool bankVault = false);
+MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool vaultPickup = false);
 
 // The draw's hash: DialHash(seed, scene, LootAmountStream(kind), spawnIndex),
 // spawnIndex counting the kind's items in the scene from 0.

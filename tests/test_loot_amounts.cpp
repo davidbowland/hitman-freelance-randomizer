@@ -105,29 +105,32 @@ TEST_CASE("loot_amount_classify_by_owner") {
 
 TEST_CASE("loot_amount_bank_vault") {
     using K = fr::LootKind;
+    const auto classify = [](uint64_t itemId, const std::vector<uint64_t>& above, const std::vector<K>& owners) {
+        return fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, owners, fr::IsVaultPickup(itemId, above));
+    };
 
-    // New York: the vault's own money (item 5b58bfa322200002 under
-    // ZItemSpawner 5b58bfa3222173fa, no loot setpiece above it).
-    const std::array<uint64_t, 3> above {0x5b58bfa3222173faull, 0x1234ull, 0x006f1b125c1acd3bull};
-    CHECK(fr::IsBankVaultMoney(0x5b58bfa322200002ull, {}));
-    CHECK(fr::IsBankVaultMoney(0x77ull, above));
-    // The other money in the vault (a4eb51f995ac0002, in a money-mule setpiece) is not.
-    const std::array<uint64_t, 2> mule {0x01e018a77e7655caull, 0x07605304064b5adbull};
-    CHECK_FALSE(fr::IsBankVaultMoney(0xa4eb51f995ac0002ull, mule));
-    CHECK_FALSE(fr::IsBankVaultMoney(0, {}));
+    // New York: the loose merces in the vault (item 5b58bfa322200002 under
+    // ZItemSpawner 5b58bfa3222173fa) are a known mule, by either id.
+    const std::vector<uint64_t> spawner {0x1234ull, 0x5b58bfa3222173faull, 0x006f1b125c1acd3bull};
 
-    const std::vector<K> none;
-    auto g = fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, none, true);
-    CHECK(g.kind == fr::MoneyKind::Vault);
-    CHECK(g.known);
-    // The vault rule is by id, so it wins over anything found above.
-    const std::vector<K> stack {K::MoneyStack};
-    CHECK(fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, stack, true).kind == fr::MoneyKind::Vault);
-    // Without it, the mule-like item in the vault stays a mule.
-    const std::vector<K> inMule {K::MoneyStack, K::MoneyMule};
-    g = fr::ClassifyMoneyItem(fr::MoneyItemSize::Small, inMule, false);
-    CHECK(g.kind == fr::MoneyKind::Mule);
-    CHECK(g.known);
+    // Whatever setpiece is above them.
+    const std::vector<std::vector<K>> ownerLists {{}, {K::MoneyStack}, {K::Safe}, {K::SupplyCrate}};
+
+    for (const std::vector<K>& owners : ownerLists) {
+        const fr::MoneyKindGuess byItem = classify(0x5b58bfa322200002ull, {}, owners);
+        CHECK(byItem.kind == fr::MoneyKind::Mule);
+        CHECK(byItem.known);
+        const fr::MoneyKindGuess bySpawner = classify(0x77ull, spawner, owners);
+        CHECK(bySpawner.kind == fr::MoneyKind::Mule);
+        CHECK(bySpawner.known);
+    }
+
+    // The money of the mule setpiece in the vault is not taken for them: its owners decide.
+    const std::vector<uint64_t> setpiece {0x01e018a77e7655caull, 0x07605304064b5adbull};
+    CHECK_FALSE(fr::IsVaultPickup(0xa4eb51f995ac0002ull, setpiece));
+    CHECK_FALSE(classify(0xa4eb51f995ac0002ull, setpiece, {}).known);
+    CHECK(classify(0xa4eb51f995ac0002ull, setpiece, {K::MoneyStack, K::MoneyMule}).known);
+    CHECK_FALSE(fr::IsVaultPickup(0, {}));
 }
 
 TEST_CASE("loot_amount_bounds_and_step") {

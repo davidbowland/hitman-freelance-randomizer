@@ -129,21 +129,21 @@ std::string_view LootAmountStream(MoneyKind kind) {
     return "loot_amount";
 }
 
-bool IsBankVaultMoney(uint64_t itemId, std::span<const uint64_t> aboveIds) {
-    if (itemId == kBankVaultItemId)
+bool IsVaultPickup(uint64_t itemId, std::span<const uint64_t> aboveIds) {
+    if (itemId == kVaultPickupItemId)
         return true;
 
     for (const uint64_t id : aboveIds) {
-        if (id == kBankVaultSpawnerId)
+        if (id == kVaultPickupSpawnerId)
             return true;
     }
 
     return false;
 }
 
-MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool bankVault) {
-    if (bankVault)
-        return {MoneyKind::Vault, true};
+MoneyKindGuess ClassifyMoneyItem(MoneyItemSize size, std::span<const LootKind> owners, bool vaultPickup) {
+    if (vaultPickup)
+        return {MoneyKind::Mule, true};
 
     for (const LootKind owner : owners) {
         switch (owner) {
