@@ -187,7 +187,7 @@ constexpr std::string_view kTag = "loot amounts";
 
 } // namespace
 
-void MoneyItems::Configure(bool p_On, const std::array<fr::LootAmountBounds, fr::kMoneyKinds>& p_Bounds) {
+void MoneyItems::Configure(bool p_On, const std::array<fr::LootAmountBounds, fr::kLootRanges>& p_Bounds) {
     m_On = p_On;
     std::lock_guard s_Lock(m_Mutex);
 
