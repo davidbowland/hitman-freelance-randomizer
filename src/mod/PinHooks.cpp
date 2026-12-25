@@ -60,10 +60,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, ui
     if (m_Qol && m_SickSpots.PinsOn())
         m_SickSpots.OnOutputPin(entity, pinId, data);
 
-    // new_york_toilet_fix: the waiting room toilet opening or closing, log only.
-    if (m_Qol && m_ToiletSwitch.PinsOn())
-        m_ToiletSwitch.OnOutputPin(entity, pinId);
-
     return HookResult<bool>(HookAction::Continue());
 }
 

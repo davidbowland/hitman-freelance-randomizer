@@ -12,6 +12,7 @@
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SettingsTable.h"
+#include "ToiletSwitchFix.h"
 #include "WrappedText.h"
 
 #include <Globals.h>
@@ -430,7 +431,6 @@ void FreelancerMod::LoadQolConfig() {
 
     // new_york_toilet_fix (New York's waiting room toilet is open to poisoned NPCs while the job applicant is out).
     m_Config.newYorkToiletFix = LoadBool("new_york_toilet_fix", true);
-    m_ToiletSwitch.Configure(m_Config.newYorkToiletFix);
     Log("config: new_york_toilet_fix {}", m_Config.newYorkToiletFix);
 
     // The free items (grant_*).
@@ -1045,7 +1045,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         // After the edition's variants, blend start, safe spots and crate lamps: the spots are found as they left the
         // scene.
         m_SickSpots.OnLoadingStage(stage, th);
-        m_ToiletSwitch.OnLoadingStage(stage, th);
+        FixToiletSwitch(stage, th, m_Config.newYorkToiletFix);
         m_SupplierSites.LoadingStage(th, stage);
         m_Ownership.OnLoadingStage(th, stage);
     }
@@ -1112,7 +1112,6 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
 
         if (m_Qol) {
             m_SickSpots.OnSceneClear();
-            m_ToiletSwitch.OnSceneClear();
             m_LegalSniper.Restore("scene clear");
             m_MeleeBriefcase.Restore("scene clear");
             m_SupplierSites.SceneClear();
@@ -1389,7 +1388,6 @@ void FreelancerMod::ResumeQol() {
 void FreelancerMod::ForgetQolScene() {
     // In the ClearScene detour's order; each catches everything itself.
     m_SickSpots.OnSceneClear();
-    m_ToiletSwitch.OnSceneClear();
     m_SupplierSites.SceneClear();
     m_Ownership.OnSceneClear();
     m_FreeItems.OnSceneClear(false);
