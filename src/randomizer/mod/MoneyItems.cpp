@@ -207,7 +207,8 @@ void MoneyItems::Configure(bool p_On, const std::array<fr::LootAmountBounds, fr:
                                 fr::MoneyKindName(s_Kind), s_Range.lo, s_Range.hi, s_Range.median, s_Range.sigma);
     }
 
-    Log("loot amounts: on: money items in Freelancer missions get their own amount (multiples of {}): {}",
+    Log("loot amounts: on: money items in Freelancer missions, and New York's vault server rack, get their own amount "
+        "(multiples of {}): {}",
         fr::kLootAmountStep, s_Ranges);
 }
 
