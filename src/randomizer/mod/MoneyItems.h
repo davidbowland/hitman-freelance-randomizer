@@ -9,8 +9,8 @@
 // - When such an item is activated (ZEntityManager_ActivateEntity detour,
 //   before the engine's activation runs), it is classified by the setpieces
 //   above it (its logical parents and their owning entities: safe, money
-//   mule, crate setpieces; the loose merces in New York's bank vault, by
-//   their spawner, count as a mule;
+//   mule, crate setpieces) or, for the loose merces in New York's bank vault,
+//   by its own id or its spawner's (a kind of their own, in the safe range;
 //   fr::ClassifyMoneyItem), gets its own amount (scene seed, kind,
 //   the kind's spawn number in this load) and every ZRandEntity_int32 in it
 //   gets m_nMin = m_nMax = that amount. Amounts follow activation order per
@@ -48,9 +48,9 @@ class ZObjectRef;
 
 class MoneyItems {
 public:
-    // At config load, with each kind's bounds (fr::RandomizerConfig::lootBounds, by
-    // MoneyKind; sanitized). Nothing runs when off.
-    void Configure(bool p_On, const std::array<fr::LootAmountBounds, fr::kMoneyKinds>& p_Bounds);
+    // At config load, with each range's bounds (fr::RandomizerConfig::lootBounds, by
+    // fr::LootRangeKind; sanitized). Nothing runs when off.
+    void Configure(bool p_On, const std::array<fr::LootAmountBounds, fr::kLootRanges>& p_Bounds);
 
     bool On() const { return m_On; }
 
@@ -88,6 +88,7 @@ private:
         int32_t vanillaMin;
         int32_t vanillaMax;
         bool written; // both addresses resolved and the amount read back
+        bool holds;   // the range was the amount when last written or checked (a later write can fail)
     };
 
     // A money item, or the vault's server rack (entity: its ZRandEntity_int32; blueprint: the brick's id).
@@ -99,7 +100,8 @@ private:
         fr::MoneyItemSize size;
         fr::MoneyKind kind;
         bool known;
-        std::string owner; // the deciding setpiece, or why the kind is a guess
+        std::string owner; // what decided the kind (the setpieces, the vault pickup's ids, a fixed text for the
+                           // rack), or why it is a guess
         std::string above; // the entities above it (logged with the first write)
         uint32_t spawnIndex;
         fr::LootAmountRoll roll;
@@ -119,8 +121,8 @@ private:
                       const std::optional<fr::SeedResolution>& p_Seed);
     void Activate(ZEntityType** p_Entity, uint64_t p_Rid);
     void AddRack(ZEntitySceneContext* p_Context); // nothing on a map without the vault's brick
-    // The kind from the setpieces above the entity (*p_Path: the deciding ones, or why it is a guess;
-    // *p_Above: every entity above it, for the log).
+    // The kind from the setpieces above the entity, or the vault pickup's ids (*p_Path: the setpieces, the
+    // pickup's ids, or why it is a guess; *p_Above: every entity above it, for the log).
     fr::MoneyKindGuess Classify(ZEntityType** p_Entity, fr::MoneyItemSize p_Size, std::string* p_Path,
                                 std::string* p_Above);
     void Reactivate(size_t p_Item);
@@ -134,7 +136,7 @@ private:
     void Write(size_t p_Item, const char* p_When);
     void Watch(const void* p_Entity, size_t p_Item, uint32_t p_Role);
     void Pin(const ZEntityRef& p_Entity, uint32_t p_PinId);
-    void Paid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data);
+    void LogPaid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data);
     void Forget();
     std::string SeedText() const;
 
@@ -144,13 +146,9 @@ private:
 
     // Under m_Mutex.
     mutable std::mutex m_Mutex;
-    // Each kind's draw range (fr::LootAmountRangeOf with the configured bounds), by MoneyKind.
-    std::array<fr::LootAmountRange, fr::kMoneyKinds> m_Ranges {
-        fr::LootAmountRangeOf(fr::MoneyKind::Safe), fr::LootAmountRangeOf(fr::MoneyKind::Crate),
-        fr::LootAmountRangeOf(fr::MoneyKind::Mule), fr::LootAmountRangeOf(fr::MoneyKind::Vault)};
+    fr::LootAmountDraws m_Draws; // each kind's range (the configured bounds) and spawn count
     std::string m_Scene;
     std::optional<fr::SeedResolution> m_Seed;
-    std::array<uint32_t, fr::kMoneyKinds> m_Spawns {}; // per fr::MoneyKind
     std::vector<Item> m_Items;
     std::unordered_map<const void*, size_t> m_ByEntity;
     std::vector<size_t> m_Waiting; // activated before the seed was known

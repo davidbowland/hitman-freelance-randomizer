@@ -15,6 +15,7 @@
 #include "LootMerces.h"
 #include "Sampling.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -22,16 +23,24 @@
 
 namespace fr {
 
-// What the money came from; picks the amount range.
+// What the money came from. Each kind has draws of its own (LootAmountStream,
+// LootAmountDraws); LootRangeKind says whose amount range it uses.
 enum class MoneyKind {
     Safe,
-    Crate, // a supply crate's merces option
-    Mule,  // a money mule's money (also when the mule drops it), or the loose merces in New York's bank vault
-    Vault, // the server rack in New York's bank vault (kVaultRackRandId)
+    Crate,       // a supply crate's merces option
+    Mule,        // a money mule's money (also when the mule drops it)
+    Vault,       // the server rack in New York's bank vault (kVaultRackRandId)
+    VaultPickup, // the loose merces in New York's bank vault (IsVaultPickup); in the safe range
 };
 
-inline constexpr size_t kMoneyKinds = 4;
+inline constexpr size_t kMoneyKinds = 5;
+// The kinds with a range (and settings) of their own: those before VaultPickup.
+inline constexpr size_t kLootRanges = 4;
 
+// The kind whose range this one draws from: Safe for VaultPickup, otherwise itself.
+MoneyKind LootRangeKind(MoneyKind kind);
+
+// For the log.
 const char* MoneyKindName(MoneyKind kind);
 
 // The size class of a prop_questitem_evergreen_moneyitem_*_amount_runtime
@@ -72,7 +81,8 @@ struct LootAmountRange {
 // - bank vault: median 8,000, sigma 0.60, [4,000, 25,000]: twice the floor, so
 //   4,000 is -1.16 sigma (12.4% redrawn, kept median about 8,600) and 25,000
 //   is +1.90 sigma (2.9% redrawn): reachable, but only ~4% of racks pay
-//   more than 20,000 and ~14% more than 15,000; p10 4,900, p90 16,500.
+//   more than 20,000 and ~14% more than 15,000; p10 4,900, p90 16,500;
+// - the vault's loose merces: the safe's.
 LootAmountRange LootAmountRangeOf(MoneyKind kind);
 
 // The bounds a player sets per kind (loot_amount_<kind>_min / _max; the
@@ -90,10 +100,10 @@ inline constexpr int32_t kMinLootAmount = 50;
 inline constexpr int32_t kMaxLootAmount = 100'000;
 
 // The default bounds of a kind: 1,500-10,000, 250-5,000, 250-3,500,
-// 4,000-25,000.
+// 4,000-25,000 (the vault's loose merces: the safe's).
 LootAmountBounds DefaultLootAmountBounds(MoneyKind kind);
 
-// "safe", "crate", "mule", "vault": the kind in the setting keys.
+// "safe", "crate", "mule", "vault": the kind in the keys of the settings that hold its range.
 const char* LootAmountKey(MoneyKind kind);
 
 // The bounds as the draw takes them: each rounded to the nearest multiple of
@@ -135,12 +145,12 @@ inline constexpr uint64_t kVaultRackRandId = 0x748fbfb02d787641ull;
 inline constexpr uint64_t kVaultPickupSpawnerId = 0x5b58bfa3222173faull;
 inline constexpr uint64_t kVaultPickupItemId = 0x5b58bfa322200002ull;
 
-// The vault's loose merces: the item's own id, or the spawner's among the ids
+// Whether an item is the vault's loose merces: the item's own id, or the spawner's among the ids
 // of the entities above it (logical parents and owning entities).
 bool IsVaultPickup(uint64_t itemId, std::span<const uint64_t> aboveIds);
 
 // The kind of a money item (never Vault: the rack is no money item).
-// vaultPickup (IsVaultPickup) gives Mule first; otherwise the loot setpieces
+// vaultPickup (IsVaultPickup) gives VaultPickup first; otherwise the loot setpieces
 // it sits in decide (innermost first, as climbing its logical parents and
 // their owning entities finds them): the first safe gives Safe, money mule
 // Mule, stash / stash items / supply crate / selectable merces / selectable
@@ -169,5 +179,33 @@ LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind ki
 // The same over a given range (LootAmountRangeOf(kind, bounds)).
 LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind kind, uint32_t spawnIndex,
                               const LootAmountRange& range);
+
+// One load's amounts: each kind's range and the number of its next draw. A
+// kind's draws never move another's, whatever order the items come in.
+class LootAmountDraws {
+public:
+    // The bounds by LootRangeKind, sanitized (SanitizeLootAmountBounds); the
+    // default ones until then. The counts go on.
+    void SetBounds(const std::array<LootAmountBounds, kLootRanges>& bounds);
+
+    const LootAmountRange& RangeOf(MoneyKind kind) const;
+
+    struct Draw {
+        uint32_t spawnIndex; // the kind's items drawn before this one
+        LootAmountRoll roll;
+    };
+
+    // The amount of the kind's next item.
+    Draw Next(int32_t seed, std::string_view scene, MoneyKind kind);
+
+    // A new load: every kind counts from 0 again.
+    void Restart() { m_Spawns = {}; }
+
+private:
+    std::array<LootAmountRange, kLootRanges> m_Ranges {
+        LootAmountRangeOf(MoneyKind::Safe), LootAmountRangeOf(MoneyKind::Crate), LootAmountRangeOf(MoneyKind::Mule),
+        LootAmountRangeOf(MoneyKind::Vault)};
+    std::array<uint32_t, kMoneyKinds> m_Spawns {};
+};
 
 } // namespace fr

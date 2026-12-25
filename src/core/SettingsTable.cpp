@@ -828,12 +828,12 @@ const std::array kTable = {
         "merces from the ranges below, usually toward the low end.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"loot_amount_vault_min", G::Loot, "Bank vault: least",
-        "The least merces you get for pulling the server rack in New York's bank vault. If you set it above Bank vault: "
-        "most, the two swap.",
+        "The least merces you get for pulling the server rack in New York's bank vault. The loose merces in the vault "
+        "use the Safe range. If you set it above Bank vault: most, the two swap.",
         T::Int, "4000", 500, 100000, 500, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_vault_max", G::Loot, "Bank vault: most",
         "The most merces you get for pulling the server rack in New York's bank vault. The loose merces in the vault use "
-        "the Money mule range.",
+        "the Safe range.",
         T::Int, "25000", 500, 100000, 500, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_safe_min", G::Loot, "Safe: least",
         "The least merces a safe can hold. If you set it above Safe: most, the two swap.",
@@ -848,11 +848,10 @@ const std::array kTable = {
         "The most merces a supply crate can offer.",
         T::Int, "5000", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_mule_min", G::Loot, "Money mule: least",
-        "The least merces a money mule can carry, or the loose merces in New York's bank vault can hold. If you set it "
-        "above Money mule: most, the two swap.",
+        "The least merces a money mule can carry. If you set it above Money mule: most, the two swap.",
         T::Int, "250", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
     SettingInfo {"loot_amount_mule_max", G::Loot, "Money mule: most",
-        "The most merces a money mule can carry, or the loose merces in New York's bank vault can hold.",
+        "The most merces a money mule can carry.",
         T::Int, "3500", 50, 10000, 50, true, {}, "loot_amounts", {}, {}, nullptr},
 
     // --- Safehouse ------------------------------------------------------------------------------------------------

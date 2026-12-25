@@ -55,12 +55,12 @@ struct RandomizerConfig {
     // back to.
     PayoutScaleConfig payoutScale {0.5, 0.5, 2.5, -0.1};
     // Loot amounts: in Freelancer missions, each money item (safe, supply
-    // crate merces, money mule) and the server rack in New York's bank vault
-    // (kind vault) gets its own seeded amount (LootAmounts.h). Independent of Mode.
+    // crate merces, money mule, the loose merces in New York's bank vault) and
+    // that vault's server rack (kind vault) gets its own seeded amount (LootAmounts.h). Independent of Mode.
     bool lootAmounts = true;
-    // Each kind's least and most amount (loot_amount_<kind>_min / _max), by
-    // MoneyKind: safe, crate, mule, vault (fr::DefaultLootAmountBounds).
-    std::array<LootAmountBounds, kMoneyKinds> lootBounds {{{1500, 10000}, {250, 5000}, {250, 3500}, {4000, 25000}}};
+    // Each range's least and most amount (loot_amount_<kind>_min / _max), by
+    // fr::LootRangeKind: safe, crate, mule, vault (fr::DefaultLootAmountBounds).
+    std::array<LootAmountBounds, kLootRanges> lootBounds {{{1500, 10000}, {250, 5000}, {250, 3500}, {4000, 25000}}};
     // Crate items (crate_items, crate_all_tools_chance, crate_merces_chance, crate_items_unloaded,
     // crate_even_boxes, crate_level_items): each supply crate's contents planned by the mod: a gun
     // crate, a tool crate, a merces crate or a regular crate of the map's

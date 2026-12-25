@@ -191,9 +191,7 @@ void MoneyItems::Configure(bool p_On, const std::array<fr::LootAmountBounds, fr:
     m_On = p_On;
     std::lock_guard s_Lock(m_Mutex);
 
-    for (const fr::MoneyKind s_Kind :
-         {fr::MoneyKind::Safe, fr::MoneyKind::Crate, fr::MoneyKind::Mule, fr::MoneyKind::Vault})
-        m_Ranges[static_cast<size_t>(s_Kind)] = fr::LootAmountRangeOf(s_Kind, p_Bounds[static_cast<size_t>(s_Kind)]);
+    m_Draws.SetBounds(p_Bounds);
 
     if (!m_On)
         return;
@@ -202,14 +200,15 @@ void MoneyItems::Configure(bool p_On, const std::array<fr::LootAmountBounds, fr:
 
     for (const fr::MoneyKind s_Kind :
          {fr::MoneyKind::Safe, fr::MoneyKind::Crate, fr::MoneyKind::Mule, fr::MoneyKind::Vault}) {
-        const fr::LootAmountRange& s_Range = m_Ranges[static_cast<size_t>(s_Kind)];
+        const fr::LootAmountRange& s_Range = m_Draws.RangeOf(s_Kind);
         s_Ranges += fmt::format("{}{} [{}, {}] log-normal median {} sigma {}", s_Ranges.empty() ? "" : "; ",
                                 fr::MoneyKindName(s_Kind), s_Range.lo, s_Range.hi, s_Range.median, s_Range.sigma);
     }
 
     Log("loot amounts: on: money items in Freelancer missions, and New York's vault server rack, get their own amount "
-        "(multiples of {}): {}",
-        fr::kLootAmountStep, s_Ranges);
+        "(multiples of {}): {}; {}: the {} range",
+        fr::kLootAmountStep, s_Ranges, fr::MoneyKindName(fr::MoneyKind::VaultPickup),
+        fr::MoneyKindName(fr::LootRangeKind(fr::MoneyKind::VaultPickup)));
 }
 
 std::string MoneyItems::SeedText() const {
@@ -378,7 +377,7 @@ void MoneyItems::OnSceneClear() noexcept {
 
             LogTo(
                 fr::LogTopic::Money,
-                "loot amounts summary {} ({}): {} money items, {} written, {} of unknown kind, {} re-activations, {} "
+                "loot amounts summary {} ({}): {} amounts, {} written, {} of unknown kind, {} re-activations, {} "
                 "values re-applied before a roll, {} watch slots full; amounts: {}",
                 ShortSceneName(m_Scene), SeedText(), m_Items.size(), s_Written, s_Unknown, m_Reactivations,
                 [&] {
@@ -400,7 +399,7 @@ void MoneyItems::Forget() {
     m_Watch.Clear();
     m_Scene.clear();
     m_Seed.reset();
-    m_Spawns = {};
+    m_Draws.Restart();
     m_Items.clear();
     m_ByEntity.clear();
     m_Waiting.clear();
@@ -424,8 +423,8 @@ void MoneyItems::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
 }
 
 // The kind from the loot setpieces above the entity, innermost first (its
-// logical parents and their owning entities), or Mule for the loose merces in
-// the bank vault. *p_Above names every entity above it (id, class, template),
+// logical parents and their owning entities), or VaultPickup for the loose
+// merces in the bank vault. *p_Above names every entity above it (id, class, template),
 // for the log: what tells two items apart when the kind is wrong.
 fr::MoneyKindGuess MoneyItems::Classify(ZEntityType** p_Entity, fr::MoneyItemSize p_Size, std::string* p_Path,
                                         std::string* p_Above) {
@@ -514,7 +513,7 @@ void MoneyItems::Activate(ZEntityType** p_Entity, uint64_t p_Rid) {
 
     if (m_Items.size() >= kMaxItems) {
         if (m_Items.size() == kMaxItems)
-            LogTo(fr::LogTopic::Money, "loot amounts: {} money items this load (cap); further ones are left vanilla",
+            LogTo(fr::LogTopic::Money, "loot amounts: {} amounts this load (cap); further ones are left vanilla",
                   kMaxItems);
 
         return;
@@ -596,9 +595,9 @@ void MoneyItems::Start(size_t p_Item, const char* p_When) {
     if (s_Item.retired)
         return;
 
-    s_Item.spawnIndex = m_Spawns[static_cast<size_t>(s_Item.kind)]++;
-    s_Item.roll = fr::RollLootAmount(m_Seed ? m_Seed->seed : 0, m_Scene, s_Item.kind, s_Item.spawnIndex,
-                                     m_Ranges[static_cast<size_t>(s_Item.kind)]);
+    const fr::LootAmountDraws::Draw s_Draw = m_Draws.Next(m_Seed ? m_Seed->seed : 0, m_Scene, s_Item.kind);
+    s_Item.spawnIndex = s_Draw.spawnIndex;
+    s_Item.roll = s_Draw.roll;
 
     if (Walk(p_Item)) {
         Write(p_Item, p_When);
@@ -620,7 +619,7 @@ bool MoneyItems::Walk(size_t p_Item) {
     s_Item.rands.clear();
 
     if (s_Item.rack) {
-        s_Item.rands.push_back({s_Item.entity, s_Item.id, 0, 0, 0, 0, false});
+        s_Item.rands.push_back({s_Item.entity, s_Item.id, 0, 0, 0, 0, false, false});
         return true;
     }
 
@@ -634,7 +633,7 @@ bool MoneyItems::Walk(size_t p_Item) {
                 return false;
 
             if (s_Class == "ZRandEntity_int32") {
-                Rand s_Rand {p_Visited.entity, s_Id, 0, 0, 0, 0, false};
+                Rand s_Rand {p_Visited.entity, s_Id, 0, 0, 0, 0, false, false};
                 s_Item.rands.push_back(s_Rand);
                 return true;
             }
@@ -700,6 +699,7 @@ void MoneyItems::Write(size_t p_Item, const char* p_When) {
         }
 
         s_Rand.written = true;
+        s_Rand.holds = true;
     }
 
     if (!s_First) {
@@ -712,7 +712,7 @@ void MoneyItems::Write(size_t p_Item, const char* p_When) {
 
     s_Item.done = true;
 
-    const fr::LootAmountRange& s_Range = m_Ranges[static_cast<size_t>(s_Item.kind)];
+    const fr::LootAmountRange& s_Range = m_Draws.RangeOf(s_Item.kind);
     LogTo(fr::LogTopic::Money,
           "loot amount: {}{} {:016x} {:016X} ({}) vanilla range {} -> {} ({}, spawn #{} of the kind; range [{}, {}] "
           "median {}{}); at {}{}; owner: {}; {} ZRandEntity_int32; above: {}",
@@ -855,12 +855,15 @@ void MoneyItems::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId) {
             ReadEngineBytes(s_Rand.maxAddress, &s_Now[1], sizeof(int32_t)))
             return;
 
-        if (s_Now[0] == s_Item.roll.amount && s_Now[1] == s_Item.roll.amount)
+        s_Rand.holds = s_Now[0] == s_Item.roll.amount && s_Now[1] == s_Item.roll.amount;
+
+        if (s_Rand.holds)
             return;
 
         const int32_t s_Amount = s_Item.roll.amount;
         const bool s_Ok = !WriteEngineBytes(s_Rand.minAddress, &s_Amount, sizeof(s_Amount)) &&
                           !WriteEngineBytes(s_Rand.maxAddress, &s_Amount, sizeof(s_Amount));
+        s_Rand.holds = s_Ok;
         ++s_Item.reapplied;
         LogTo(fr::LogTopic::Money,
               "loot amount: {} item {:016x} ZRandEntity_int32 {:016x} input pin {:08x}: range was [{},{}], {} {}",
@@ -879,11 +882,11 @@ void MoneyItems::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const
     if (!s_Value || (*s_Value & 3) != kRoleRand || !fr::LogTopicOn(fr::LogTopic::Money))
         return;
 
-    Contained(kTag, "output pin", [&] { Paid(p_Entity, *s_Value >> 2, p_Data); });
+    Contained(kTag, "output pin", [&] { LogPaid(p_Entity, *s_Value >> 2, p_Data); });
 }
 
 // The Value of a watched ZRandEntity_int32: what the game rolled, and pays.
-void MoneyItems::Paid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data) {
+void MoneyItems::LogPaid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data) {
     ObjectValue s_Paid {};
     const DWORD s_Code = SafeReadObjectValue(&p_Data, &s_Paid);
     std::string s_PaidText;
@@ -914,7 +917,7 @@ void MoneyItems::Paid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRe
             return;
 
         LogTo(fr::LogTopic::Money, "loot amount paid: {} {:016x}: {}; the mod {} {}", fr::MoneyKindName(s_Item.kind),
-              s_Item.id, s_PaidText, s_Rand.written ? "set" : "could not set", s_Item.roll.amount);
+              s_Item.id, s_PaidText, s_Rand.holds ? "set" : "could not set", s_Item.roll.amount);
         return;
     }
 }
