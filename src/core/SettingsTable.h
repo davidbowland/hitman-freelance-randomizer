@@ -70,7 +70,7 @@ enum class SettingGroup : uint8_t {
     Supplier,
     Crates,      // supply crate items and guns
     Rarity,      // weapon rarity
-    WeaponsMisc, // long melee weapons, sniper rifles, mace, guard weapons, emetic poison's sick spots
+    WeaponsMisc, // long melee weapons, sniper rifles, mace, guard weapons
     // Maps
     Variants, // map variants (the chances drawn map by map)
     Starts,   // starting locations (blend starts)
@@ -82,6 +82,7 @@ enum class SettingGroup : uint8_t {
     Senses,
     Footsteps, // heard footsteps, their investigation and ranges
     Backup,    // backup guards
+    SickNpcs,  // where NPCs sick from emetic poison throw up
     // Objectives & money
     ClientReqs, // common objectives
     Prestige,   // prestige cards (regular, then showdown)

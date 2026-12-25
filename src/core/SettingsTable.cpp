@@ -259,11 +259,6 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, nullptr},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
-    SettingInfo {"new_york_toilet_fix", G::WeaponsMisc, "Fix New York toilet for sick NPCs",
-        "In New York, an NPC made sick by emetic poison can use the toilet by the second-floor waiting lounge, except "
-        "while the job applicant is in that bathroom. Off: as in the normal game, they can use it only while he's in "
-        "there.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.newYorkToiletFix)},
     SettingInfo {"holster_long_melee", G::WeaponsMisc, "Holster long melee weapons",
         "47 can carry long melee weapons on his back, such as the croquet mallet, a baseball bat, an axe, a shovel or "
         "a cane. Ones that are legal to carry may start there instead of in a briefcase.",
@@ -275,14 +270,6 @@ const std::array kTable = {
         "In Freelancer missions, guards carrying a pistol, SMG, assault rifle or shotgun get a random weapon from "
         "the ones their outfit allows. Assassins keep their own gun.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
-    SettingInfo {"sick_spot_kills", G::WeaponsMisc, "Sick NPCs prefer going where you can kill them",
-        "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
-        "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.sickSpotKills)},
-    SettingInfo {"sick_spot_kill_boost", G::WeaponsMisc, "How strongly they prefer those places",
-        "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
-        "to reach one. 0: no preference.",
-        T::Int, "1000", 0, 1500, 50, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
     SettingInfo {"legal_sniper_rifles", G::WeaponsMisc, "Sniper rifles legal where guns are",
         "In a disguise that lets 47 carry a gun openly, such as most guards', a sniper rifle in his hands is legal "
         "too, not only in the few disguises that already allow one.",
@@ -732,6 +719,21 @@ const std::array kTable = {
         "way\" when a guard answers and comes to check (\"Someone is coming to investigate\" when a civilian gets there "
         "first). No second message when nobody comes.",
         T::Bool, "true", 0, 0, 0, false, {}, "backup_guard", {}, {}, nullptr},
+
+    // --- Guards & AI: Sick NPCs -----------------------------------------------------------------------------------
+    SettingInfo {"new_york_toilet_fix", G::SickNpcs, "Fix applicant not occupying toilet in New York",
+        "In New York, an NPC made sick by emetic poison can use the toilet by the second-floor waiting lounge, except "
+        "while the job applicant is in that bathroom. Off: as in the normal game, they can use it only while he's in "
+        "there.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.newYorkToiletFix)},
+    SettingInfo {"sick_spot_kills", G::SickNpcs, "Sick NPCs prefer going where you can kill them",
+        "An NPC made sick by emetic poison prefers to throw up where 47 can kill them: a toilet or other water to "
+        "drown them in, or a ledge or railing to push them off. Off: they pick a place as in the normal game.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.sickSpotKills)},
+    SettingInfo {"sick_spot_kill_boost", G::SickNpcs, "How strongly they prefer those places",
+        "How much more those places attract a sick NPC than a bin, a bush or a corner. Higher: they walk farther "
+        "to reach one. 0: no preference.",
+        T::Int, "1000", 0, 1500, 50, false, {}, "sick_spot_kills", {}, {}, FR_GET(c.sickSpotKillBoost)},
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
     SettingInfo {"client_reqs", G::ClientReqs, "Shuffle common objectives",
@@ -1286,6 +1288,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Senses: return "Guard senses";
         case SettingGroup::Footsteps: return "Footsteps";
         case SettingGroup::Backup: return "Backup guards";
+        case SettingGroup::SickNpcs: return "Sick NPCs";
         case SettingGroup::ClientReqs: return "Common objectives";
         case SettingGroup::Prestige: return "Prestige objectives";
         case SettingGroup::Showdowns: return "Showdowns";
@@ -1382,7 +1385,8 @@ SettingSection SettingSectionOf(Edition edition, SettingGroup group) {
         case SettingGroup::Dials:
         case SettingGroup::Senses:
         case SettingGroup::Footsteps:
-        case SettingGroup::Backup: return SettingSection::Guards;
+        case SettingGroup::Backup:
+        case SettingGroup::SickNpcs: return SettingSection::Guards;
         case SettingGroup::ClientReqs:
         case SettingGroup::Prestige:
         case SettingGroup::Showdowns:

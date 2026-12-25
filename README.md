@@ -86,8 +86,8 @@ Freelancer Essentials has these too.
   - Rusty nails given
 - Show notification when picking up an unowned weapon or tool
 - Sniper rifles legal where guns are
+- Fix applicant not occupying toilet in New York
 - Fix Arrange Meeting
-- Fix New York toilet for sick NPCs
 - Mark suspects' looks in the camera
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places

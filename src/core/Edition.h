@@ -81,7 +81,7 @@ enum class FeatureGroup : uint8_t {
     Loot,
     RandomizerLogs,   // SettingGroup::Logs rows no Core group lists
     RandomizerProbes, // SettingGroup::Testing rows NpcItemLabels doesn't list
-    RandomizerOther,  // a General, Free items, Showdowns or Safehouse row no other group lists (none today)
+    RandomizerOther,  // a General, Free items, Showdowns, Safehouse or Sick NPCs row no other group lists (none today)
     Count,
 };
 

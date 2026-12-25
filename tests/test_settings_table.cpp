@@ -160,7 +160,7 @@ TEST_CASE("settings table: groups are contiguous, in the tab's order, testing to
     for (const fr::SettingGroup group : seen)
         CHECK(names.insert(fr::SettingGroupName(group)).second);
 
-    // A capital first, then lower case but for "AI".
+    // A capital first, then lower case but for "AI" and "NPCs".
     const auto sentenceCase = [](std::string_view name) {
         CAPTURE(name);
         REQUIRE(!name.empty());
@@ -169,7 +169,8 @@ TEST_CASE("settings table: groups are contiguous, in the tab's order, testing to
 
         for (size_t at = name.find(' '); at != std::string_view::npos; at = name.find(' ', at + 1)) {
             const std::string_view word = name.substr(at + 1, name.find(' ', at + 1) - at - 1);
-            CHECK((word == "AI" || word.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos));
+            CHECK((word == "AI" || word == "NPCs" ||
+                   word.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos));
         }
     };
 
@@ -1116,8 +1117,8 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "concealable_mace",
                                                                             "long_melee_briefcase",
                                                                             "legal_sniper_rifles",
-                                                                            "arrange_meeting_fix",
                                                                             "new_york_toilet_fix",
+                                                                            "arrange_meeting_fix",
                                                                             "suspect_look_marks",
                                                                             "sick_spot_kills",
                                                                             "sick_spot_kill_boost",
@@ -1146,6 +1147,21 @@ TEST_CASE("settings table: the New York toilet fix is in two mods only") {
 
     for (const fr::Edition edition : {fr::Edition::Backup, fr::Edition::Footsteps})
         CHECK(fr::FindSettingIn(edition, key) == nullptr);
+}
+
+TEST_CASE("settings table: the Randomizer's Sick NPCs group ends Guards & AI") {
+    const auto groups = fr::SettingSectionGroups(fr::Edition::Randomizer, fr::SettingSection::Guards);
+    REQUIRE(!groups.empty());
+    CHECK(groups.back() == fr::SettingGroup::SickNpcs);
+
+    std::vector<std::string_view> keys;
+
+    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
+        if (fr::DisplayGroup(fr::Edition::Randomizer, *info) == fr::SettingGroup::SickNpcs)
+            keys.push_back(info->key);
+    }
+
+    CHECK(keys == std::vector<std::string_view> {"new_york_toilet_fix", "sick_spot_kills", "sick_spot_kill_boost"});
 }
 
 TEST_CASE("settings table: the small editions' sections") {

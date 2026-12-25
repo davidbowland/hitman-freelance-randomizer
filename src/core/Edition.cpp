@@ -260,6 +260,7 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
         case SG::FreeItems:
         case SG::Showdowns:
         case SG::Safehouse:
+        case SG::SickNpcs:
         case SG::EssentialsUnowned:
         case SG::EssentialsWeapons:
         case SG::EssentialsMissions:
