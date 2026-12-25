@@ -941,6 +941,7 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
     }
 
     m_MoneyItems.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+    m_CashGains.OnLoadingStage(p_Stage, p_Context);
     m_CrateGuns.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
 }
 
@@ -961,6 +962,7 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             m_SafeSpots.OnSceneClear();
             m_CrateLamps.OnSceneClear();
             m_MoneyItems.OnSceneClear();
+            m_CashGains.OnSceneClear();
             m_CrateGuns.OnSceneClear();
             return;
         case ClearStep::AfterSites:
@@ -1177,6 +1179,7 @@ void RandomizerParts::OnFrame(double p_Dt, FrameStep p_Step) {
             m_SafeSpots.Tick(p_Dt);
             m_CrateLamps.Tick(p_Dt);
             m_MoneyItems.Tick();
+            m_CashGains.Tick();
             m_CrateGuns.Tick();
             return;
         case FrameStep::AfterBriefcase:

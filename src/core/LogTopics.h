@@ -44,7 +44,7 @@ enum class LogTopic : uint8_t {
     AiDifficulty,     // log_ai_difficulty: AI difficulty, guard senses, footsteps, sick spots, New York toilet fix
     CommonObjectives, // log_common_objectives: the common objective shuffle
     PrestigeCards,    // log_prestige_cards: the prestige card shuffle
-    Money,            // log_money: payouts and loot amounts as the mod sets them, read faults, death penalties
+    Money,            // log_money: payouts and loot amounts set, loot paid, merces gains, read faults, death penalties
     Safehouse,        // log_safehouse: the bird's nest coin, the supply crate's coin, the fishing script and gear slots
     Count,
 };
