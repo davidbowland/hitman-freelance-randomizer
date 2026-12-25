@@ -1117,6 +1117,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "long_melee_briefcase",
                                                                             "legal_sniper_rifles",
                                                                             "arrange_meeting_fix",
+                                                                            "new_york_toilet_fix",
                                                                             "suspect_look_marks",
                                                                             "sick_spot_kills",
                                                                             "sick_spot_kill_boost",
@@ -1135,6 +1136,22 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "log_safehouse",
                                                                             "log_supplier_crates",
                                                                             "probe_npc_item_labels_all"});
+}
+
+TEST_CASE("settings table: the New York toilet fix is a switch of its own, on from the start, in the two Freelancer mods") {
+    constexpr std::string_view key = "new_york_toilet_fix";
+
+    for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+        CAPTURE(edition);
+        const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
+        REQUIRE(info != nullptr);
+        CHECK(fr::SettingIsCheckbox(*info));
+        CHECK(fr::SettingParent(edition, *info).empty());
+        CHECK(fr::SettingChecked(*info, info->def));
+    }
+
+    for (const fr::Edition edition : {fr::Edition::Backup, fr::Edition::Footsteps})
+        CHECK(fr::FindSettingIn(edition, key) == nullptr);
 }
 
 TEST_CASE("settings table: the small editions' sections") {

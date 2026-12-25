@@ -259,6 +259,11 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, "weapon_rarity", {}, {}, nullptr},
 
     // --- Weapons & gear: Miscellaneous ----------------------------------------------------------------------------
+    SettingInfo {"new_york_toilet_fix", G::WeaponsMisc, "Fix New York toilet for sick NPCs",
+        "In New York, an NPC made sick by emetic poison can use the toilet by the second-floor waiting lounge, except "
+        "while the job applicant is in that bathroom. Off: as in the normal game, they can use it only while he's in "
+        "there.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.newYorkToiletFix)},
     SettingInfo {"holster_long_melee", G::WeaponsMisc, "Holster long melee weapons",
         "47 can carry long melee weapons on his back, such as the croquet mallet, a baseball bat, an axe, a shovel or "
         "a cane. Ones that are legal to carry may start there instead of in a briefcase.",

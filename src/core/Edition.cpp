@@ -44,7 +44,8 @@ constexpr std::array<std::string_view, 1> kBriefcaseMeleeKeys {"long_melee_brief
 constexpr std::array<std::string_view, 1> kLegalSniperKeys {"legal_sniper_rifles"};
 constexpr std::array<std::string_view, 1> kSupplierSmallZoneKeys {"supplier_small_zone"};
 constexpr std::array<std::string_view, 1> kFishingScriptKeys {"fishing_script"};
-constexpr std::array<std::string_view, 2> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost"};
+constexpr std::array<std::string_view, 3> kSickSpotsKeys {"sick_spot_kills", "sick_spot_kill_boost",
+                                                          "new_york_toilet_fix"};
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
