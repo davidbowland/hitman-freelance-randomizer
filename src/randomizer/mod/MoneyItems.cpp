@@ -284,8 +284,9 @@ void MoneyItems::AddRack(ZEntitySceneContext* p_Context) {
     std::string s_Why;
 
     if (!s_Lookup.entity)
-        s_Why = s_Lookup.faultStep ? fmt::format("{} {}", s_Lookup.faultStep, FaultText(s_Lookup.faultCode))
-                                   : std::string("not in the vault's brick");
+        s_Why = s_Lookup.faultStep       ? fmt::format("{} {}", s_Lookup.faultStep, FaultText(s_Lookup.faultCode))
+                : s_Lookup.parentFactory ? std::string("not in the vault's brick")
+                                         : std::string("the vault's brick has no root entity or blueprint factory");
     else if (const uint32_t s_Code = ReadEntityClassName(s_Lookup.entity, s_Class, &s_Id))
         s_Why = fmt::format("class {}", FaultText(s_Code));
     else if (s_Class != "ZRandEntity_int32")
@@ -869,20 +870,19 @@ void MoneyItems::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId) {
 }
 
 void MoneyItems::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
-    if (p_PinId != fr::kPinValue || !p_Entity.m_pObj || !m_Watch.Lookup(p_Entity.m_pObj))
+    if (p_PinId != fr::kPinValue || !p_Entity.m_pObj)
         return;
 
-    Contained(kTag, "output pin", [&] { Paid(p_Entity, p_Data); });
+    const std::optional<uint32_t> s_Value = m_Watch.Lookup(p_Entity.m_pObj);
+
+    if (!s_Value || (*s_Value & 3) != kRoleRand || !fr::LogTopicOn(fr::LogTopic::Money))
+        return;
+
+    Contained(kTag, "output pin", [&] { Paid(p_Entity, *s_Value >> 2, p_Data); });
 }
 
 // The Value of a watched ZRandEntity_int32: what the game rolled, and pays.
-void MoneyItems::Paid(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) {
-    const std::optional<uint32_t> s_Value = m_Watch.Lookup(p_Entity.m_pObj);
-
-    if (!s_Value || (*s_Value & 3) != kRoleRand)
-        return;
-
-    const size_t s_Index = *s_Value >> 2;
+void MoneyItems::Paid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data) {
     ObjectValue s_Paid {};
     const DWORD s_Code = SafeReadObjectValue(&p_Data, &s_Paid);
     std::string s_PaidText;
@@ -896,10 +896,10 @@ void MoneyItems::Paid(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) {
 
     std::lock_guard s_Lock(m_Mutex);
 
-    if (s_Index >= m_Items.size() || m_Items[s_Index].retired)
+    if (p_Item >= m_Items.size() || m_Items[p_Item].retired)
         return;
 
-    const Item& s_Item = m_Items[s_Index];
+    const Item& s_Item = m_Items[p_Item];
 
     for (const Rand& s_Rand : s_Item.rands) {
         if (s_Rand.entity != p_Entity.m_pObj)
@@ -912,8 +912,8 @@ void MoneyItems::Paid(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) {
             s_Check.id != s_Rand.id)
             return;
 
-        LogTo(fr::LogTopic::Money, "loot amount paid: {} {:016x}: {}; the mod set {}", fr::MoneyKindName(s_Item.kind),
-              s_Item.id, s_PaidText, s_Rand.written ? std::to_string(s_Item.roll.amount) : std::string("nothing"));
+        LogTo(fr::LogTopic::Money, "loot amount paid: {} {:016x}: {}; the mod {} {}", fr::MoneyKindName(s_Item.kind),
+              s_Item.id, s_PaidText, s_Rand.written ? "set" : "could not set", s_Item.roll.amount);
         return;
     }
 }

@@ -134,7 +134,7 @@ private:
     void Write(size_t p_Item, const char* p_When);
     void Watch(const void* p_Entity, size_t p_Item, uint32_t p_Role);
     void Pin(const ZEntityRef& p_Entity, uint32_t p_PinId);
-    void Paid(const ZEntityRef& p_Entity, const ZObjectRef& p_Data);
+    void Paid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjectRef& p_Data);
     void Forget();
     std::string SeedText() const;
 

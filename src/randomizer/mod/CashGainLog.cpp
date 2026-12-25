@@ -49,12 +49,16 @@ void CashGainLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 }
 
 void CashGainLog::Find(ZEntitySceneContext* p_Context) {
-    if (!fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), SceneOf(p_Context)))
+    if (!fr::LogTopicOn(fr::LogTopic::Money) ||
+        !fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), SceneOf(p_Context)))
         return;
 
     constexpr std::array<uint64_t, 1> s_Ids {kCashInHandId};
     std::vector<ZEntityType**> s_Found;
     std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
+
+    if (s_Why.empty() && !s_Found.front())
+        s_Why = "not found in the evergreen_setup brick";
 
     if (s_Why.empty())
         m_Address = Raw4Address(s_Found.front(), "m_nValue", "int32", &s_Why);
