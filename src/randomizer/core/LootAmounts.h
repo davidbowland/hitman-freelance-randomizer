@@ -26,7 +26,7 @@ namespace fr {
 enum class MoneyKind {
     Safe,
     Crate, // a supply crate's merces option
-    Mule,  // a money mule's money (also when the mule drops it)
+    Mule,  // a money mule's money (also when the mule drops it), or the loose merces in New York's bank vault
     Vault, // the server rack in New York's bank vault (kVaultRackRandId)
 };
 

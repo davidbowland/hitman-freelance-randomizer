@@ -600,10 +600,10 @@ void RandomizerParts::OnEngineInitialized() {
     });
 }
 
-// loot_amounts writes each money item's amount at its input pins and as it activates; the prestige shuffle draws at
-// Picker1's Pick input and counts its selectors' picks. The map variants mute Diana's lines of their own story at
-// each line's Trigger input. (The free items keep their given items out of the mission's saved inventory list:
-// FreeItems::WantsInputPin.)
+// loot_amounts checks each amount it wrote (a money item's, or the bank vault's server rack's) at its input pins, and
+// writes it again if it changed; the prestige shuffle draws at Picker1's Pick input and counts its selectors' picks.
+// The map variants mute Diana's lines of their own story at each line's Trigger input. (The free items keep their given
+// items out of the mission's saved inventory list: FreeItems::WantsInputPin.)
 bool RandomizerParts::WantsInputPin() const {
     return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants;
 }
