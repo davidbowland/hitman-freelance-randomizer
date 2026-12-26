@@ -952,6 +952,8 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             // after this, or at its scene start.
             m_Footsteps.Restore("scene clear");
             m_FootstepsApplied = false;
+            // Here too: an exception in another feature's clear could skip OnSceneClear below.
+            m_ClientReqs.RestoreBooks("scene clear");
             m_GeneratedThisVisit = false;
             m_HeldCheck = {};
             return;

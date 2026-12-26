@@ -326,7 +326,7 @@ void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedTex
     RestoreBooks("earlier campaign continued");
     Finish("the game continues an earlier campaign", true);
     m_CampaignSeed = p_Seed;
-    m_KeepGameBooks = false;
+    m_NoListsForCampaign = false;
     m_CheckedText = std::move(p_CheckedText);
     PublishOverlay({}); // it previews the discarded campaign
 
@@ -398,7 +398,7 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
 void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexcept {
     Contained(kTag, "campaign generated", [&] {
         if (!p_Seed || *p_Seed == 0) {
-            m_KeepGameBooks = true; // m_CampaignSeed is an older campaign's
+            m_NoListsForCampaign = true; // m_CampaignSeed is an older campaign's
             LogTo(fr::LogTopic::CommonObjectives,
                   "client reqs: campaign generated with an unknown seed; client requirements left as the game picks "
                   "them");
@@ -408,12 +408,13 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
         m_CampaignSeed = p_Seed;
 
         if (m_DoneSeeds.contains(*p_Seed)) {
+            m_NoListsForCampaign = true; // offered again: the game's picks stay
             LogTo(fr::LogTopic::CommonObjectives,
                   "client reqs: campaign seed {} was already handled this session; not again", *p_Seed);
             return;
         }
 
-        m_KeepGameBooks = false;
+        m_NoListsForCampaign = false;
 
         if (m_Pending && m_Pending->seed != *p_Seed)
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {} was never picked; replaced by seed {}",
@@ -481,7 +482,6 @@ void ClientReqShuffle::RestoreBooks(const char* p_When) noexcept {
 
 void ClientReqShuffle::ForgetBooks() noexcept {
     m_BooksQueued.reset();
-    m_KeepGameBooks = false;
     m_BookLists.Forget();
 }
 
@@ -510,7 +510,7 @@ void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::tim
 
 void ClientReqShuffle::QueueCurrentBooks() noexcept {
     Contained(kTag, "queueing the books", [&] {
-        if (m_Pending || m_KeepGameBooks || !m_CampaignSeed)
+        if (m_Pending || m_NoListsForCampaign || !m_CampaignSeed)
             return;
 
         QueueBooks(m_PlanSeed ? m_PlanSeed(*m_CampaignSeed) : *m_CampaignSeed,
@@ -778,7 +778,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
         case fr::ClientReqWatchStep::AlreadyThere: {
             // Both before OnPicked, which may queue an earlier campaign's lists.
             RestoreBooks("the picks are the game's");
-            m_KeepGameBooks = true;
+            m_NoListsForCampaign = true;
             std::string s_Where;
 
             for (size_t l = 0; l < s_Watch.locations.size(); ++l) {
@@ -845,6 +845,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: picks held for {} ms; planning",
                   s_Seed, fr::kClientReqSettleMs);
             m_CampaignSeed = s_Seed;
+            m_NoListsForCampaign = false; // also after a later generation with an unknown seed
 
             // First: the pick adopts the campaign's own seed, which its missions roll their map variants with
             // (the plan predicts them).
