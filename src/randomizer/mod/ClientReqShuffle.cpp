@@ -386,7 +386,7 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
 
         m_Pending = Pending {p_Seed, false};
         SetOverlayStage(Overlay::Stage::Reading, p_Seed,
-                        {"A campaign offered in an earlier session hasn't been chosen yet.",
+                        {"A syndicate offered in an earlier session hasn't been chosen yet.",
                          "Its objectives appear here once the safehouse has been read."});
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: campaign seed {} was generated in an earlier session and no campaign pick was seen; "
@@ -704,7 +704,7 @@ void ClientReqShuffle::Tick() noexcept {
 
                     if (m_Pending)
                         SetOverlayStage(Overlay::Stage::Reading, s_Seed,
-                                        {"The campaigns on offer could not be read this visit (details in the "
+                                        {"The syndicates on offer could not be read this visit (details in the "
                                          "log file).",
                                          "No preview this time."});
                 }
@@ -805,7 +805,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                   "ids the rules never allow: see the check below)",
                   s_Seed, s_Where);
             SetOverlayStage(Overlay::Stage::Left, s_Seed,
-                            {"The campaign was chosen before the mod could read it.",
+                            {"The syndicate was chosen before the mod could read it.",
                              "Its objectives stay as the game picked them (any that are never allowed are replaced)."});
             m_CampaignSeed = s_Seed;
             Finish("picks were there before the watch", true);
@@ -1857,10 +1857,10 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     s_Overlay.pool = s_Campaign.mode == fr::ClientReqMode::Campaign ? s_Campaign.pool : std::vector<int32_t> {};
 
     if (!s_Watch.type.name)
-        s_Overlay.notes.push_back("The campaign's type could not be read, so its list wasn't shown in "
+        s_Overlay.notes.push_back("The syndicate's type could not be read, so its list wasn't shown in "
                                   "advance.");
     else if (!s_Previewed)
-        s_Overlay.notes.push_back("This campaign type's list wasn't shown in advance (the mod doesn't know its "
+        s_Overlay.notes.push_back("This syndicate type's list wasn't shown in advance (the mod doesn't know its "
                                   "name).");
 
     if (p_Kind == ApplyKind::Repair)
@@ -2063,7 +2063,7 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
 
     if (m_Mode != fr::ClientReqMode::Campaign) {
         s_Overlay.notes = {"\"Pick from\" is set to \"Every allowed objective\": each location picks from all the "
-                           "objectives you allow, so there is no list per campaign type."};
+                           "objectives you allow, so there is no list per syndicate type."};
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: preview: campaign seed {}: client_reqs_mode mission, no pools", p_Seed);
         PublishOverlay(std::move(s_Overlay));
@@ -2082,10 +2082,10 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
         m_Watch->previewed.insert(s_Preview.name);
     }
 
-    s_Overlay.notes = {"The campaign you choose takes its objectives from the list for its type (the "
+    s_Overlay.notes = {"The syndicate you choose takes its objectives from the list for its type (the "
                        "name on the book, e.g. Big Pharma).",
-                       s_Order.byBooks ? "The books on offer, in the game's campaign order."
-                                       : "All eight campaign types (the mod couldn't tell which books are on "
+                       s_Order.byBooks ? "The books on offer, in the game's order."
+                                       : "All eight syndicate types (the mod couldn't tell which books are on "
                                          "offer): find the name on your book.",
                        "A destination can rule some out; that location then takes others.",
                        "If you leave without choosing, these lists change."};
@@ -2148,8 +2148,8 @@ void ClientReqShuffle::DrawOverlay() {
         s_Overlay = m_Overlay;
     }
 
-    const char* s_Title = s_Overlay.stage == Overlay::Stage::Applied ? "Common objectives of this campaign"
-                                                                     : "Common objectives of the next campaign";
+    const char* s_Title = s_Overlay.stage == Overlay::Stage::Applied ? "Common objectives of this syndicate"
+                                                                     : "Common objectives of the next syndicate";
     // A fold-out group of the Status tab's Payouts & objectives section.
     ImGui::SetNextItemOpen(m_HeaderOpen);
     const bool s_HeaderOpen = ImGui::CollapsingHeader(fmt::format("{}###clientreqs", s_Title).c_str());
@@ -2199,13 +2199,13 @@ void ClientReqShuffle::DrawOverlay() {
             return;
 
         case Overlay::Stage::Applied:
-            WrappedTextAvail(fmt::format("Campaign type: {}", s_Overlay.type));
+            WrappedTextAvail(fmt::format("Syndicate type: {}", s_Overlay.type));
 
             for (const std::string& s_Note : s_Overlay.notes)
                 WrappedDisabled(s_Note);
 
             if (!s_Overlay.pool.empty() &&
-                Fold(fmt::format("The campaign's list ({})", s_Overlay.pool.size()), "applied-list", false))
+                Fold(fmt::format("The syndicate's list ({})", s_Overlay.pool.size()), "applied-list", false))
                 s_Bullets(s_Overlay.pool);
 
             for (const OverlayLocation& s_Location : s_Overlay.locations) {

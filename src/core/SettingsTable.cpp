@@ -737,18 +737,18 @@ const std::array kTable = {
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
     SettingInfo {"client_reqs", G::ClientReqs, "Shuffle common objectives",
-        "When you choose a campaign, its missions get random common objectives in place of the game's. As in the "
-        "game, the showdown gets the objectives of the campaign's mission on the same map. The Status tab shows "
-        "each campaign's objectives before you choose.",
+        "When you choose a syndicate, its missions get random common objectives in place of the game's. As in the "
+        "game, the showdown gets the objectives of the syndicate's mission on the same map. The Status tab shows "
+        "each syndicate's objectives before you choose.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"client_reqs_mode", G::ClientReqs, "Pick from",
-        "A list per campaign: each campaign draws its own list of 8 common objectives, and its missions pick from "
+        "A list per syndicate: each syndicate draws its own list of 8 common objectives, and its missions pick from "
         "it. Its book in the safehouse shows the list. Sick Games' book doesn't, but the Status tab does. Every "
         "allowed objective: each mission picks from all the common objectives you allow.",
         T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", {}, {}, nullptr},
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
         "Check the common objectives the shuffle must never pick. At least eight must stay unchecked; Kill Only "
-        "Targets and Do Not Pacify count as one, since a campaign never gets both.",
+        "Targets and Do Not Pacify count as one, since a syndicate never gets both.",
         T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", {}, {}, nullptr},
 
     // --- Objectives & money: Prestige objectives ------------------------------------------------------------------
@@ -882,7 +882,7 @@ const std::array kTable = {
         "Log: footsteps",
         "Logs how far away guards hear each of 47's movements, and any the mod couldn't set."},
     SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
-        "Logs each campaign's common objectives, the game's and the mod's.",
+        "Logs each syndicate's common objectives, the game's and the mod's.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
     SettingInfo {"log_door_locks", G::Logs, "Log: door lock swaps",
         "Logs which doors the mod locks and unlocks, and why it left the doors alone when it did.",
@@ -1561,7 +1561,7 @@ std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice)
         std::string_view key, choice, label;
     };
     static constexpr std::array kNamed = {
-        Named {"client_reqs_mode", "campaign", "A list per campaign"},
+        Named {"client_reqs_mode", "campaign", "A list per syndicate"},
         Named {"client_reqs_mode", "mission", "Every allowed objective"},
         Named {"update_channel", "stable", "Stable"},
         Named {"update_channel", "beta", "Beta"},

@@ -61,7 +61,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ### Objectives & payouts
 
-- Common and prestige objectives shuffled each campaign
+- Common and prestige objectives shuffled each syndicate
   - Objectives can be taken out of rotation
   - See them in the Status tab
 - Random objective payouts
@@ -103,7 +103,7 @@ Freelancer Essentials has these too.
 
 **Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each campaign's common objectives. With **Shuffle common objectives** on and **Pick from** set to **A list per campaign** (both are the defaults), the campaign books in the safehouse show each campaign's list too, except Sick Games'.
+**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each one's common objectives. With **Shuffle common objectives** on and **Pick from** set to **A list per syndicate** (both are the defaults), the books in the safehouse show each syndicate's list too, except Sick Games'.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
