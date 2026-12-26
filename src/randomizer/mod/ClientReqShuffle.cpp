@@ -550,7 +550,7 @@ void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::tim
     s_Queued.due = p_Due;
 
     if (Current().mode != fr::ClientReqMode::Campaign) {
-        s_Queued.text = true;
+        s_Queued.showText = true;
         m_BooksQueued = std::move(s_Queued);
         return;
     }
@@ -584,7 +584,7 @@ void ClientReqShuffle::ShowDueBooks() noexcept {
         // Lists and text both, whichever is shown next: the mode may have changed. Clears the queue too.
         RestoreBooks("before the books change");
 
-        if (s_Queued.text)
+        if (s_Queued.showText)
             m_BookText.Show(m_BookLists.Books());
         else
             m_BookLists.Show(s_Queued.lists);
@@ -822,7 +822,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             s_Values += s_Slot.cpd ? 1 : 0;
 
     switch (s_Step) {
-        case fr::ClientReqWatchStep::Waiting:
+        case fr::ClientReqWatchStep::Waiting: {
             if (s_ReadsBefore == 0)
                 LogTo(fr::LogTopic::CommonObjectives,
                       "client reqs: campaign seed {}: waiting for the campaign pick ({} locations, {} CPD values "
@@ -834,9 +834,19 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                       "client reqs: campaign seed {}: the picks went back to none; waiting again", s_Seed);
 
             m_LoggedPicksAppeared = false;
+
+            // Settings changed while the picks were there: the books and the preview still show the ones from then.
+            const bool s_Changed = m_ChosenWith && *m_ChosenWith != m_Settings;
             m_ChosenWith.reset();
+
+            if (s_Changed) {
+                RestoreBooks("the picks went back to none");
+                Preview(s_Seed);
+            }
+
             s_Watch.nextRead = std::chrono::steady_clock::now() + kPollInterval;
             return;
+        }
 
         case fr::ClientReqWatchStep::AlreadyThere: {
             // Both before OnPicked, which may queue an earlier campaign's lists.

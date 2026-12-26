@@ -1141,8 +1141,7 @@ bool RandomizerParts::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
 // reads what those write, except the loadout, which reads the item ownership's state after it. Each catches
 // everything itself.
 void RandomizerParts::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) {
-    if (m_ClientReqs.On())
-        m_ClientReqs.OnEventSent(p_EventIndex, p_Event);
+    m_ClientReqs.OnEventSent(p_EventIndex, p_Event);
 
     // After the item ownership: the CpdSet is merged and the item ledger has the item event.
     m_Loadout.OnEventSent(p_EventIndex, p_Event);

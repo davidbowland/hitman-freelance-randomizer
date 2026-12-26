@@ -169,9 +169,11 @@ public:
     // Render thread, after this frame's CheckUpdateNotice: the update card's part of p_Cards (picked, waiting, on
     // screen), for the Randomizer's FrRandomizerCardsDone.
     void UpdateCardState(fr::SessionCards& p_Cards);
-    // Any thread (the Randomizer's migration worker): writes p_Text to p_Key under [settings] from outside the
-    // Settings tab, handled as the tab's own change would be. The tab shows it at once (SettingsMenu::Written),
-    // marked as waiting for the next scene load, which reads the ini again, adds any detours and republishes the tab.
+    // Any thread (the Randomizer's migration worker, and its reload of the common objectives settings): writes p_Text
+    // to p_Key under [settings] from outside the Settings tab, handled as the tab's own change would be. The tab
+    // shows it at once (SettingsMenu::Written),
+    // marked as waiting for what its applies says (mostly the next scene load, which reads the ini again, adds any
+    // detours and republishes the tab).
     // An updater key (check_for_updates, auto_update, update_channel) isn't marked: the render thread acts on it at
     // its next frame (ApplyQueuedUpdateKeys). Held under m_SettingsMutex throughout, so a reload either reads the
     // new text or comes before the mark that makes the next scene load read it.

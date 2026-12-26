@@ -1,4 +1,4 @@
-// The campaign books' text (see CampaignBookText.h: not confirmed in the game).
+// The campaign books' text (see CampaignBookText.h).
 // Every engine read and write is guarded (Guard.h, EntityWalk.h).
 
 #include "CampaignBookText.h"

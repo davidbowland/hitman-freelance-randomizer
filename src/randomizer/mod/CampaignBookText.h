@@ -1,18 +1,16 @@
 #pragma once
 
-// client_reqs_mode mission has no list per campaign, so this tries to make
-// every campaign book show the text Sick Games' book has in place of a list
+// client_reqs_mode mission has no list per campaign, so this makes every
+// campaign book show the text Sick Games' book has in place of a list
 // (its objectives are "completely unpredictable"), by setting
 // ZEvergreenCrimeSectorDefinition .m_HasAllBonusRequirements.
 //
-// NOT CONFIRMED IN THE GAME: neither that this bool selects the text, nor that
-// a page already built picks up the change. It is believed because Sick Games'
-// is the only crime sector with it true, and because the page's data provider
-// has a bool of the same name that its update compares with the sector's.
+// Seen in the game: the bool selects the text. Sick Games' is the only crime
+// sector the game sets it for.
 //
 // To remove it: delete CampaignBookText.{h,cpp}, and in ClientReqShuffle.{h,cpp}
 // the include, m_BookText with its calls in RestoreBooks, ForgetBooks and
-// ShowDueBooks, and BooksQueued::text with its uses in ShowDueBooks and
+// ShowDueBooks, and BooksQueued::showText with its uses in ShowDueBooks and
 // QueueBooks (which then returns early in mission mode).
 //
 // Game thread, except Restore at the mod's unload, which only does raw guarded
