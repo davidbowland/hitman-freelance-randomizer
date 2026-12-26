@@ -76,8 +76,8 @@ const std::array kTable = {
         "menu, in the safehouse and in this window. Nothing is downloaded unless you choose to update."},
     SettingInfo {"update_channel", G::General, "Update channel",
         "Stable: only stable releases. Beta: every change as soon as it's released, for fixes and features sooner, "
-        "with a little more risk. Switching from Beta to Stable installs the newest stable release, even if it's older "
-        "than what you have; it runs from the next game start.",
+        "with a little more risk. Switching from Beta to Stable goes back to the newest stable release if your version is "
+        "newer, and it runs from the next game start.",
         T::Choice, "stable", 0, 0, 0, false, "stable|beta", "check_for_updates", kNow, {},
         +[](const Config& c) { return std::string(UpdateChannelName(c.updateChannel)); }},
     SettingInfo {"auto_update", G::General, "Install updates automatically",

@@ -121,12 +121,12 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 ### Updating
 
-Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates. Under **Update channel**, choose **Stable** for stable releases only, or **Beta** for every change as soon as it's released. Switching from Beta to Stable installs the newest stable release, even if it's older, and it runs from the next game start.
+Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates. Under **Update channel**, choose **Stable** for stable releases only, or **Beta** for every change as soon as it's released. Switching from Beta to Stable goes back to the newest stable release if your version is newer, and it runs from the next game start.
 
 Three settings in the Settings tab (**General**) control this:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
-- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching from Beta to Stable installs the newest stable release, even if it's older, and it runs from the next game start. Changing it checks again at once. Needs **Check for updates**.
+- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching from Beta to Stable goes back to the newest stable release if your version is newer, and it runs from the next game start. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
 To update by hand, repeat installation steps 2 and 3.
