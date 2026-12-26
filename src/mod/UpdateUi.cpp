@@ -44,6 +44,10 @@ std::vector<fr::Edition> LoadedPeers() {
 
 } // namespace
 
+bool FreelancerMod::GoingBack(const UpdateShared& p_Update) const {
+    return p_Update.release && p_Update.release->version < m_CheckVersion;
+}
+
 // The session's notice, picked once the updater has settled in the first scene the cards show in (CardScenePlaying). A
 // check still running when the player leaves that scene waits for the next one. The edition's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
@@ -75,7 +79,7 @@ void FreelancerMod::CheckUpdateNotice() {
 
     const UpdateShared s_Update = ReadUpdate();
     const std::optional<fr::UpdateNotice> s_Notice =
-        fr::PickUpdateNotice(s_Update.status, m_AutoUpdate.load(), m_JustUpdated);
+        fr::PickUpdateNotice(s_Update.status, m_AutoUpdate.load() || GoingBack(s_Update), m_JustUpdated);
 
     if (!s_Notice)
         return;
@@ -150,17 +154,20 @@ void FreelancerMod::DrawUpdateNotice() {
     }
 }
 
-// The box at the top of the window, above the tabs, while there is an update to offer, under way, done or failed,
-// or this is the first session on a new version. Nothing otherwise.
+// The box at the top of the window, above the tabs, while there is an update to offer, under way, done or failed, a
+// failed check holds up going back to Stable, or this is the first session on a new version. Nothing otherwise.
 void FreelancerMod::DrawUpdateSection() {
     const UpdateShared s_Update = ReadUpdate();
-    const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated, false);
+    // Only with update checks on: GoBackWaiting's button contacts GitHub.
+    const fr::UpdateSection s_Section =
+        fr::PickUpdateSection(s_Update.status, m_JustUpdated, m_GoBackToStable.load() && m_CheckForUpdates.load());
 
     if (s_Section == fr::UpdateSection::Hidden)
         return;
 
     const std::string s_Newest = s_Update.release ? fr::VersionText(s_Update.release->version) : std::string();
     const std::string s_Current = fr::VersionText(m_Version);
+    const bool s_GoingBack = GoingBack(s_Update);
     const ImVec4 s_Disabled = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled];
     const bool s_Good = s_Section == fr::UpdateSection::Installed || s_Section == fr::UpdateSection::JustUpdated;
     const ImVec4& s_Color = s_Good ? kGoodColor : kNotableColor;
@@ -195,7 +202,8 @@ void FreelancerMod::DrawUpdateSection() {
             case fr::UpdateSection::Downloading: {
                 const uint64_t s_Received = m_UpdateReceived.load();
                 const uint64_t s_Total = std::max<uint64_t>(m_UpdateTotal.load(), 1);
-                CalloutHeading(s_Color, ICON_MD_SYSTEM_UPDATE, "Updating", p_Width);
+                CalloutHeading(s_Color, ICON_MD_SYSTEM_UPDATE, s_GoingBack ? "Going back to Stable" : "Updating",
+                               p_Width);
                 WrappedText(fmt::format("Downloading {} {}...", s_Name, s_Newest), p_Width);
                 ImGui::ProgressBar(static_cast<float>(std::min(s_Received, s_Total)) / static_cast<float>(s_Total),
                                    ImVec2(p_Width, 0.0f),
@@ -204,7 +212,8 @@ void FreelancerMod::DrawUpdateSection() {
             }
 
             case fr::UpdateSection::Installed:
-                CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE, "Update installed", p_Width);
+                CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE,
+                               s_GoingBack ? "Stable version installed" : "Update installed", p_Width);
                 WrappedText(
                     fmt::format("{} {} has been installed. Restart the game to start using it.", s_Name, s_Newest),
                     p_Width);
@@ -227,7 +236,8 @@ void FreelancerMod::DrawUpdateSection() {
                 break;
 
             case fr::UpdateSection::Failed:
-                CalloutHeading(s_Color, ICON_MD_ERROR_OUTLINE, "Update failed", p_Width);
+                CalloutHeading(s_Color, ICON_MD_ERROR_OUTLINE,
+                               s_GoingBack ? "Couldn't go back to Stable" : "Update failed", p_Width);
                 WrappedText(s_Update.error, p_Width);
 
                 // Not after a failure that left the DLL renamed: the text says how to put it back.
@@ -249,6 +259,19 @@ void FreelancerMod::DrawUpdateSection() {
                 break;
 
             case fr::UpdateSection::GoBackWaiting:
+                CalloutHeading(s_Color, ICON_MD_ERROR_OUTLINE, "Couldn't check for the Stable version", p_Width);
+                WrappedText(fmt::format("You still have {} {}. Check your connection and try again, or the mod tries "
+                                        "again at the next game start.",
+                                        s_Name, fr::VersionText(m_CheckVersion)),
+                            p_Width);
+
+                if (ImGui::Button(ICON_MD_REFRESH " Try again") && m_UpdateDebounce.Accept(ImGui::GetTime())) {
+                    Log("updates: the check of the stable channel retried in the overlay");
+                    StartUpdateWork(false);
+                }
+
+                break;
+
             case fr::UpdateSection::Hidden: break;
         }
     });
