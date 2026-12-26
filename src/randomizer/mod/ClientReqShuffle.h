@@ -68,11 +68,11 @@
 // fr::ClientReqCampaignKey), so each book gets its own. Right after the walk
 // it previews the pools for the current seed (logged, and in the overlay:
 // DrawOverlay): the books on offer in their campaign order when the walk read
-// every book's crime sector (ReadBooks), else all eight crime sectors by
-// index, so the chosen book's pool is always among them. After the pick it
-// reads the chosen type from the CPD_CrimeSectorName string the game sets, or
-// CPDCrimeSectorIndex (fr::ResolveClientReqCampaignType), and shows what each
-// location got.
+// every book's crime sector (ReadBooks), else all eight crime sectors (those
+// read first, the others alphabetically), so the chosen book's pool is always
+// among them. After the pick it reads the chosen type from the
+// CPD_CrimeSectorName string the game sets, or CPDCrimeSectorIndex
+// (fr::ResolveClientReqCampaignType), and shows what each location got.
 //
 // The safehouse's campaign books show the same lists (CampaignBookLists.h),
 // before the pick and on later visits while the campaign is under way. The

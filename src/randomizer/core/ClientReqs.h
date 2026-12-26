@@ -302,7 +302,7 @@ struct ClientReqPreviewEntry {
 };
 struct ClientReqPreviewOrder {
     std::vector<ClientReqPreviewEntry> entries;
-    bool byBooks = false; // the books' own order and types (else every type, by index)
+    bool byBooks = false; // the books' own order and types (else every type, see below)
     std::string why;      // for the log
 };
 
