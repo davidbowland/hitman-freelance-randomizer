@@ -2550,16 +2550,10 @@ void RandomizerParts::LoadPayoutConfig() {
     m_RandomizerConfig.payoutScale = fr::SanitizePayoutScaleConfig(s_Loaded, s_Defaults);
     const fr::PayoutScaleConfig& s_Safe = m_RandomizerConfig.payoutScale;
 
-    // LoadDouble already replaced NaN, so plain comparison detects every reset.
-    if (s_Loaded.sigma != s_Safe.sigma || s_Loaded.min != s_Safe.min || s_Loaded.max != s_Safe.max ||
-        s_Loaded.lean != s_Safe.lean || s_Loaded.jackpotChance != s_Safe.jackpotChance ||
-        s_Loaded.jackpotBonus != s_Safe.jackpotBonus) {
-        Log("settings: invalid payout values reset to defaults (loaded payout_sigma {} payout_min {} payout_max {} "
-            "payout_lean {} payout_jackpot_chance {} payout_jackpot_bonus {}; using {} {} {} {} {} {})",
-            s_Loaded.sigma, s_Loaded.min, s_Loaded.max, s_Loaded.lean, fr::PercentText(s_Loaded.jackpotChance),
-            s_Loaded.jackpotBonus, s_Safe.sigma, s_Safe.min, s_Safe.max, s_Safe.lean,
-            fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus);
-    }
+    // The only value in its row's range that changes.
+    if (s_Loaded.jackpotBonus != s_Safe.jackpotBonus)
+        Log("settings: payout_jackpot_bonus = {} is off its step of {}; using {}", s_Loaded.jackpotBonus,
+            fr::kPayoutStep, s_Safe.jackpotBonus);
 
     const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_RandomizerConfig.payouts);
 
