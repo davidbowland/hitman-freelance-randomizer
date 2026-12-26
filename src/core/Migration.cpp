@@ -105,6 +105,16 @@ bool IsSmallNotice(MigrationNotice p_Notice) {
     return p_Notice == MigrationNotice::CopiedSmall || p_Notice == MigrationNotice::CouldNotReadSmall;
 }
 
+// A value that loads (SettingValueLoads), as the mod would hold it: a number outside its row's range is the nearest end
+// (LoadSettingNumber), anything else the text itself.
+std::string LoadedText(const SettingInfo& p_Info, const std::string& p_Text) {
+    if (p_Info.type != SettingType::Int && p_Info.type != SettingType::Number)
+        return p_Text;
+
+    const LoadedSettingNumber s_Number = LoadSettingNumber(p_Info, p_Text);
+    return s_Number.fix == SettingNumberFix::None ? p_Text : FormatSettingNumber(s_Number.value);
+}
+
 using Pairs = std::vector<std::pair<std::string, std::string>>;
 
 // The copy's rule for each of p_Rows that p_Settings has (PlanSettingsCopy's comment): p_LineKey(key) names its
@@ -126,13 +136,15 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
             continue;
         }
 
-        // The value at the last copy: the snapshot's line when it loads, else the default.
-        std::string_view s_Last = s_Info->def;
+        const std::string s_Value = LoadedText(*s_Info, s_It->second);
+        // The value at the last copy: the snapshot's line when it loads, else the default. The line is read as the mod
+        // would load it too: a mod bringing its own number into range is no change the player made.
+        std::string s_Last(s_Info->def);
         bool s_HasLine = false;
 
         if (const auto s_Line = p_Snapshot.find(s_Info->key);
             s_Line != p_Snapshot.end() && SettingValueLoads(*s_Info, s_Line->second)) {
-            s_Last = s_Line->second;
+            s_Last = LoadedText(*s_Info, s_Line->second);
             s_HasLine = true;
         }
 
@@ -141,20 +153,20 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
 
         if (!p_Copy) {
             if (p_Seed && !s_HasLine)
-                p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_It->second);
+                p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_Value);
 
             continue;
         }
 
-        const bool s_Same = (p_Seed && !s_HasLine) || SameSettingValue(*s_Info, s_It->second, s_Last);
+        const bool s_Same = (p_Seed && !s_HasLine) || SameSettingValue(*s_Info, s_Value, s_Last);
 
         if (!s_Same)
-            p_Write.emplace_back(s_It->first, s_It->second);
+            p_Write.emplace_back(s_It->first, s_Value);
 
         // Every present row gets a line, copied or not: a row with none would compare with the default, and a later
         // release's new default would make the old one the mod's ini still holds look like the player's change.
         if (!s_Same || !s_HasLine)
-            p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_It->second);
+            p_SnapshotWrite.emplace_back(p_LineKey(s_It->first), s_Value);
     }
 }
 
@@ -166,7 +178,7 @@ void ConvertGearSlots(Pairs& p_Write) {
     if (s_It == p_Write.end())
         return;
 
-    // PlanRows copies only values that load.
+    // PlanRows plans only numbers within the row's range, so it fits an int.
     const int32_t s_Slots = ClampGearSlots(*ParseSettingInt(s_It->second));
     p_Write.erase(s_It);
 
@@ -234,7 +246,7 @@ std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Te
 bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value) {
     switch (p_Info.type) {
         case SettingType::Bool: return ParseSettingBool(p_Value).has_value();
-        case SettingType::Int: return ParseSettingInt(p_Value).has_value();
+        case SettingType::Int:
         case SettingType::Number: return ParseSettingNumber(p_Value).has_value();
         case SettingType::Choice: return SettingChoiceIndex(p_Info, p_Value) >= 0;
         case SettingType::List: return false;
