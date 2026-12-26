@@ -1749,6 +1749,12 @@ bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& i
     return s_Extension ? s_Extension->listLeavesEnough(info, ids, p_PrestigeExclude) : true;
 }
 
+bool SettingListMustClear(const SettingInfo& info, const std::set<int32_t>& ids,
+                          const std::set<int32_t>* p_PrestigeExclude) {
+    return !SettingListLeavesEnough(info, ids, p_PrestigeExclude) &&
+           SettingListLeavesEnough(info, {}, p_PrestigeExclude);
+}
+
 std::string_view SettingListLockedTip(const SettingInfo& info) {
     if (info.key == "random_loadout_briefcase_exclude")
         return "Uncheck another first: at least one stays unchecked.";

@@ -294,6 +294,10 @@ private:
     void SavePrestigeMemory(const fr::PrestigeMemory& p_Memory);
     void LoadPayoutConfig();
     void LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max);
+    // Clears a never-pick list that leaves too few to pick from (fr::SettingListMustClear), p_Ids and the ini both,
+    // so the player excludes again from a full list. For the config load: the Settings tab is republished after it.
+    void ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
+                             const std::set<int32_t>* p_PrestigeExclude = nullptr);
     void LoadClientReqsConfig();
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();

@@ -2251,6 +2251,19 @@ void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_
         fr::LootAmountKey(p_Kind), p_Min, p_Max, s_Fix.bounds.min, s_Fix.bounds.max, s_Why);
 }
 
+void RandomizerParts::ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
+                                          const std::set<int32_t>* p_PrestigeExclude) {
+    const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
+
+    if (!s_Info || !fr::SettingListMustClear(*s_Info, p_Ids, p_PrestigeExclude))
+        return;
+
+    Log("settings: {} \"{}\" leaves too few to pick from; list cleared and saved, so everything is allowed", p_Key,
+        p_Saved);
+    p_Ids.clear();
+    m_Mod.SetSetting(kSettings, p_Key, "");
+}
+
 // client_reqs (the client requirements shuffle) and its settings.
 void RandomizerParts::LoadClientReqsConfig() {
     m_RandomizerConfig.clientReqs = m_Mod.LoadBool("client_reqs", true);
@@ -2265,13 +2278,7 @@ void RandomizerParts::LoadClientReqsConfig() {
     for (const auto& s_Entry : s_Bad)
         Log("settings: client_reqs_exclude entry \"{}\" is not a requirement id; ignored", s_Entry);
 
-    if (!fr::ClientReqExcludeLeavesEnough(m_RandomizerConfig.clientReqsExclude)) {
-        Log("settings: client_reqs_exclude \"{}\" leaves fewer than {} common objectives to pick from; using the "
-            "default \"{}\"",
-            s_Exclude.ToStringView(), fr::kClientReqPoolSize, fr::kDefaultClientReqExclude);
-        std::vector<std::string> s_None;
-        m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, s_None);
-    }
+    ClearTooLongExclude("client_reqs_exclude", s_Exclude.ToStringView(), m_RandomizerConfig.clientReqsExclude);
 
     if (!m_Mod.HasSetting(kSettings, "client_reqs_mode"))
         m_Mod.SetSetting(kSettings, "client_reqs_mode", std::string(fr::ClientReqModeName(fr::kDefaultClientReqMode)));
@@ -2342,13 +2349,9 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
         Log("settings: random_loadout_briefcase_exclude entry \"{}\" names no briefcase, bouquet or bag; ignored",
             s_Entry);
 
+    ClearTooLongExclude("random_loadout_briefcase_exclude", s_BriefcaseExclude.ToStringView(),
+                        m_RandomizerConfig.randomLoadoutBriefcaseExclude);
     const std::set<int32_t> s_BriefcasesOn = fr::CaseModelIdsOn(m_RandomizerConfig.randomLoadoutBriefcaseExclude);
-
-    if (s_BriefcasesOn.empty())
-        Log("settings: random_loadout_briefcase_exclude \"{}\": every briefcase excluded; Random briefcase chance "
-            "does nothing",
-            s_BriefcaseExclude.ToStringView());
-
     m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, s_BriefcasesOn);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_briefcase_chance {}%, "
@@ -2392,13 +2395,8 @@ void RandomizerParts::LoadPrestigeShuffleConfig() {
         s_It = s_Ids.erase(s_It);
     }
 
-    // Kept as is: the draw fills a card the list can't with the fewest objectives from outside it.
-    if (!fr::PrestigeExcludeLeavesEnough(s_Ids))
-        Log("settings: prestige_exclude \"{}\" leaves too few objectives for three cards (card A takes only a "
-            "Silent Assassin or Timed one; at most one per category); kept: a card it can't fill gets one from "
-            "outside the list",
-            s_Exclude.ToStringView());
-
+    // Before the showdown list, which counts what this one leaves for card A.
+    ClearTooLongExclude("prestige_exclude", s_Exclude.ToStringView(), s_Ids);
     m_RandomizerConfig.prestigeExclude = s_Ids;
     m_RandomizerConfig.showdownPrestigeShuffle = m_Mod.LoadBool("showdown_prestige_shuffle", true);
 
@@ -2425,13 +2423,8 @@ void RandomizerParts::LoadPrestigeShuffleConfig() {
         s_It = s_ShowdownIds.erase(s_It);
     }
 
-    // Kept as is: a card the list can't fill gets one from the list.
-    if (!fr::ShowdownPrestigeExcludeLeavesEnough(s_ShowdownIds, m_RandomizerConfig.prestigeExclude))
-        Log("settings: showdown_prestige_exclude \"{}\" leaves too few objectives for three showdown cards (card A "
-            "takes 126 or a Silent Assassin or Timed objective prestige_exclude leaves; two others needed); kept: a "
-            "card it can't fill gets one from the lists",
-            s_ShowdownExclude.ToStringView());
-
+    ClearTooLongExclude("showdown_prestige_exclude", s_ShowdownExclude.ToStringView(), s_ShowdownIds,
+                        &m_RandomizerConfig.prestigeExclude);
     m_RandomizerConfig.showdownPrestigeExclude = s_ShowdownIds;
     std::optional<fr::PrestigePickState> s_State;
 

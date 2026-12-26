@@ -764,6 +764,8 @@ TEST_CASE("settings values: never-pick checklists") {
     CHECK(fr::SettingListLeavesEnough(showdown, {126}, &allButOne));
     CHECK_FALSE(fr::SettingListLeavesEnough(showdown, {126}, &allCardA));
     CHECK(fr::SettingListLeavesEnough(showdown, {}, &allCardA));
+    CHECK(fr::SettingListMustClear(showdown, {126}, &allCardA));
+    CHECK_FALSE(fr::SettingListMustClear(showdown, {126}, &allButOne));
 
     CHECK(fr::SettingListOptions(*fr::FindSetting("dials")).empty());
 
@@ -1452,4 +1454,30 @@ TEST_CASE("settings table: a switch's checkbox state and written text") {
             CHECK(fr::SettingChecked(*info, "garbage") == fr::SettingBoolOr(*info, info->def));
         }
     }
+}
+
+TEST_CASE("settings: a never-pick list that leaves too few is cleared, once") {
+    for (const std::string_view key :
+         {"client_reqs_exclude", "prestige_exclude", "random_loadout_briefcase_exclude", "showdown_prestige_exclude"}) {
+        CAPTURE(key);
+        const fr::SettingInfo* info = fr::FindSetting(key);
+        REQUIRE(info != nullptr);
+        std::set<int32_t> everything;
+
+        for (const fr::SettingListOption& option : fr::SettingListOptions(*info))
+            everything.insert(option.id);
+
+        CHECK(fr::SettingListMustClear(*info, everything));
+        CHECK_FALSE(fr::SettingListMustClear(*info, {}));
+        CHECK_FALSE(fr::SettingListMustClear(*info, fr::SettingListIds(*info, info->def)));
+    }
+
+    // A never-changed list can hold everything.
+    const fr::SettingInfo& dials = *fr::FindSetting("dials_off");
+    std::set<int32_t> allDials;
+
+    for (const fr::SettingListOption& option : fr::SettingListOptions(dials))
+        allDials.insert(option.id);
+
+    CHECK_FALSE(fr::SettingListMustClear(dials, allDials));
 }
