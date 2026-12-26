@@ -134,17 +134,17 @@ const std::array kTable = {
 
     // --- Weapons & gear: Gear slots -------------------------------------------------------------------------------
     SettingInfo {"random_gear_slots", G::GearSlots, "Random gear slots",
-        "Each campaign gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
+        "Each syndicate gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
         "number you've earned. If you're over the number, the safehouse makes you drop gear before you leave. Off: "
         "the game's own number.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"random_gear_slots_min", G::GearSlots, "Fewest gear slots",
-        "The fewest gear slots a campaign can give you. Changing it can change the number for the campaign you're "
+        "The fewest gear slots a syndicate can give you. Changing it can change the number for the syndicate you're "
         "playing. Set both to the same number to get it every time.",
         T::Int, "12", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
     SettingInfo {"random_gear_slots_max", G::GearSlots, "Most gear slots",
-        "The most gear slots a campaign can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
-        "Changing it can change the number for the campaign you're playing.",
+        "The most gear slots a syndicate can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
+        "Changing it can change the number for the syndicate you're playing.",
         T::Int, "18", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
@@ -244,12 +244,12 @@ const std::array kTable = {
 
     // --- Weapons & gear: Weapon rarity ----------------------------------------------------------------------------
     SettingInfo {"weapon_rarity", G::Rarity, "Shuffle weapon rarities",
-        "Each campaign shuffles the firearms' rarities. Each rarity keeps its number of guns, except that one more "
+        "Each syndicate shuffles the firearms' rarities. Each rarity keeps its number of guns, except that one more "
         "gun can become epic so that at least one unsilenced pistol is epic. The safehouse gear wall shows the new "
         "rarities.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"weapon_rarity_keep_min", G::Rarity, "Smallest share unchanged",
-        "The smallest percent of firearms that keep their rarity. Each campaign draws a percent between this and "
+        "The smallest percent of firearms that keep their rarity. Each syndicate draws a percent between this and "
         "Largest share unchanged.",
         T::Int, "5", 0, 100, 5, false, {}, "weapon_rarity", {}, "%", nullptr},
     SettingInfo {"weapon_rarity_keep_max", G::Rarity, "Largest share unchanged",
@@ -888,8 +888,8 @@ const std::array kTable = {
     SettingInfo {"log_door_locks", G::Logs, "Log: door lock swaps",
         "Logs which doors the mod locks and unlocks, and why it left the doors alone when it did.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logDoorLocks)},
-    SettingInfo {"log_missions", G::Logs, "Log: level loads and campaign seeds",
-        "Logs each level load (with the bricks the game loads for it), the campaign seed and which of the mod's "
+    SettingInfo {"log_missions", G::Logs, "Log: level loads and syndicate seeds",
+        "Logs each level load (with the bricks the game loads for it), the syndicate seed and which of the mod's "
         "features run in it.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMissions), {}, {},
         "Log: level loads",
@@ -1156,10 +1156,10 @@ std::string LogsIntro(Edition edition) {
                "lines are always written: the mod loading, the settings it read, the guards it sends to check, and "
                "errors. The log holds file paths on your PC: check it before you share it.";
 
-    // Essentials has no loadouts or campaigns, so its log holds less.
+    // Essentials has no loadouts or syndicate seeds, so its log holds less.
     const std::string_view holds = edition == Edition::Essentials
                                        ? "items and file paths on your PC"
-                                       : "items, loadouts, objectives and campaign seeds and file paths on your PC";
+                                       : "items, loadouts, objectives and syndicate seeds and file paths on your PC";
     return "These switches decide what goes into the log file, " + file +
            ", next to the mod; they change nothing in the game. A few essential lines are always written: the "
            "mod loading, the settings it read, and errors. The switches are on by default and write what each "

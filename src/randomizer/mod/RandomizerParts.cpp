@@ -1299,10 +1299,10 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
         m_Variants.DrawOverlay();
 
         if (s_Snapshot.seed)
-            WrappedTextAvail(fmt::format("Campaign seed: {}", s_Snapshot.seed->seed));
+            WrappedTextAvail(fmt::format("Syndicate seed: {}", s_Snapshot.seed->seed));
 
         if (s_Snapshot.lateSeed)
-            WrappedTextAvail(fmt::format("New campaign seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
+            WrappedTextAvail(fmt::format("New syndicate seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
     }
 
     DrawStatusDials(s_Snapshot);

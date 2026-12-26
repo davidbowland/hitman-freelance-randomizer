@@ -1404,7 +1404,7 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
         const std::optional<fr::SeedResolution> s_Resolution = ScaleSeed(p_Scene);
 
         if (!s_Resolution) {
-            PublishVanilla(p_Scene, "the campaign seed was not found");
+            PublishVanilla(p_Scene, "the syndicate seed was not found");
             return;
         }
 
@@ -1681,9 +1681,9 @@ void MercesPayouts::WriteTable(const std::string& p_Scene) {
         const std::string s_Count =
             s_ShownChanged == 0 ? fmt::format("none of {} payouts changed", s_Rows)
             : s_ShownEarlier == s_ShownChanged
-                ? fmt::format("{} payouts changed (kept from earlier in the campaign)", s_Of)
+                ? fmt::format("{} payouts changed (kept from earlier in the syndicate)", s_Of)
             : s_ShownEarlier
-                ? fmt::format("{} payouts changed ({} kept from earlier in the campaign)", s_Of, s_ShownEarlier)
+                ? fmt::format("{} payouts changed ({} kept from earlier in the syndicate)", s_Of, s_ShownEarlier)
                 : fmt::format("{} payouts changed", s_Of);
         std::string s_Status = fmt::format(
             "Random payouts: {}{}{}", s_Count, s_Jackpots ? fmt::format(", {} jackpots", s_Jackpots) : std::string(),
