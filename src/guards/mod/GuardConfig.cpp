@@ -60,9 +60,8 @@ void LoadInvestigationConfig(FreelancerMod& p_Mod, fr::InvestigationConfig& p_Co
     p_Config.backupGuardDelayMax = s_Delays.max;
 
     if (s_Delays.min != s_DelayMin || s_Delays.max != s_DelayMax)
-        Log("settings: backup_guard_delay_min {} / backup_guard_delay_max {} are outside 0-{} or max is below min; "
-            "using {} / {}",
-            s_DelayMin, s_DelayMax, fr::kBackupDelayLimit, s_Delays.min, s_Delays.max);
+        Log("settings: backup_guard_delay_max {} is below backup_guard_delay_min {}; using {} / {}", s_DelayMax,
+            s_DelayMin, s_Delays.min, s_Delays.max);
 
     ReadBool(p_Mod, "backup_guard_notice", s_Defaults.backupGuardNotice, p_Config.backupGuardNotice);
     Log("config: footsteps_investigate {}, footsteps_investigate_chance {}%, backup_guard {} ({}-{} s after the "
@@ -88,15 +87,6 @@ void LoadFootstepConfig(FreelancerMod& p_Mod, fr::FootstepConfig& p_Config) {
     ReadDouble(p_Mod, "footsteps_max", s_Defaults.roll.clampMax, s_Steps.roll.clampMax);
     p_Config = fr::SanitizeFootstepConfig(s_Steps);
     const fr::RollConfig& s_Roll = p_Config.roll;
-
-    if (s_Roll.sigma != s_Steps.roll.sigma || s_Roll.lean != s_Steps.roll.lean ||
-        s_Roll.clampMin != s_Steps.roll.clampMin || s_Roll.clampMax != s_Steps.roll.clampMax) {
-        Log("settings: invalid footstep roll values reset to defaults (loaded footsteps_sigma {} footsteps_lean {} "
-            "footsteps_min {} footsteps_max {}; using {} {} {} {})",
-            s_Steps.roll.sigma, s_Steps.roll.lean, s_Steps.roll.clampMin, s_Steps.roll.clampMax, s_Roll.sigma,
-            s_Roll.lean, s_Roll.clampMin, s_Roll.clampMax);
-    }
-
     std::string s_Gaits;
 
     for (size_t i = 0; i < fr::kFootstepGaits; ++i) {

@@ -267,7 +267,8 @@ struct LoadedSettingNumber {
     double value = 0.0;
     SettingNumberFix fix = SettingNumberFix::None;
 };
-// The value the mod uses for an Int or Number row's ini text: within [min, max], never snapped to the step.
+// The number the config load reads from an Int or Number row's ini text: within [min, max], not snapped to the step (a
+// feature may still round it).
 LoadedSettingNumber LoadSettingNumber(const SettingInfo& info, std::string_view text);
 
 // Two ini texts mean the same value for this setting: booleans and numbers

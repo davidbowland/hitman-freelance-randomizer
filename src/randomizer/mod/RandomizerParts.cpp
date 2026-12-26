@@ -2132,15 +2132,6 @@ void RandomizerParts::LoadConfig() {
     };
     m_RandomizerConfig.roll = fr::SanitizeRollConfig(s_Loaded, s_Defaults);
 
-    // LoadDouble already replaced NaN, so plain comparison detects every reset.
-    if (s_Loaded.sigma != m_RandomizerConfig.roll.sigma || s_Loaded.lean != m_RandomizerConfig.roll.lean ||
-        s_Loaded.clampMin != m_RandomizerConfig.roll.clampMin ||
-        s_Loaded.clampMax != m_RandomizerConfig.roll.clampMax) {
-        Log("settings: invalid AI difficulty roll values reset to defaults (loaded dials_sigma {} dials_lean {} "
-            "dials_min {} dials_max {})",
-            s_Loaded.sigma, s_Loaded.lean, s_Loaded.clampMin, s_Loaded.clampMax);
-    }
-
     if (!m_Mod.HasSetting(kSettings, "dials_off"))
         m_Mod.SetSetting(kSettings, "dials_off", "");
 
@@ -2214,13 +2205,13 @@ void RandomizerParts::LoadConfig() {
 }
 
 // One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
-// to the amount step, clamped to the settable range and swapped when
-// min > max (logged).
+// to the amount step and swapped when min > max (logged). Both are in the
+// settable range already, as their rows are.
 void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
     const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
     m_RandomizerConfig.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
-    if (!s_Fix.rounded && !s_Fix.clamped && !s_Fix.swapped)
+    if (!s_Fix.rounded && !s_Fix.swapped)
         return;
 
     std::string s_Why;
@@ -2228,9 +2219,6 @@ void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_
 
     if (s_Fix.rounded)
         s_Add(fmt::format("each a multiple of {}", fr::kLootAmountStep));
-
-    if (s_Fix.clamped)
-        s_Add(fmt::format("each in [{}, {}]", fr::kMinLootAmount, fr::kMaxLootAmount));
 
     if (s_Fix.swapped)
         s_Add("the least was above the most: swapped");
@@ -2315,8 +2303,8 @@ void RandomizerParts::LoadWeaponRarityConfig() {
     const fr::KeepRange s_Keep = fr::SanitizeKeepRange(s_Min, s_Max);
 
     if (s_Keep.min != s_Min || s_Keep.max != s_Max)
-        Log("settings: weapon_rarity_keep_min {} / weapon_rarity_keep_max {} adjusted to {} / {} (each 0% to 100%, "
-            "min <= max)",
+        Log("settings: weapon_rarity_keep_min {} / weapon_rarity_keep_max {} used as {} / {} (the smallest "
+            "was above the largest: swapped)",
             fr::PercentText(s_Min), fr::PercentText(s_Max), fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max));
 
     m_RandomizerConfig.weaponRarityKeepMin = s_Keep.min;
@@ -2519,9 +2507,9 @@ void RandomizerParts::LoadGearSlotsConfig() {
     const fr::GearSlotRange s_Range = fr::ClampGearSlotRange(s_Min, s_Max);
 
     if (s_Range.min != s_Min || s_Range.max != s_Max)
-        Log("settings: random_gear_slots_min {} / random_gear_slots_max {} adjusted to {} / {} (each {} to {}, "
-            "min <= max)",
-            s_Min, s_Max, s_Range.min, s_Range.max, fr::kGearSlotsMin, fr::kGearSlotsMax);
+        Log("settings: random_gear_slots_min {} / random_gear_slots_max {} used as {} / {} (the most was below "
+            "the fewest: raised to it)",
+            s_Min, s_Max, s_Range.min, s_Range.max);
 
     m_RandomizerConfig.randomGearSlotsMin = s_Range.min;
     m_RandomizerConfig.randomGearSlotsMax = s_Range.max;
