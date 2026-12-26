@@ -413,13 +413,17 @@ UpdateSection PickUpdateSection(UpdateStatus p_Status, bool p_JustUpdated, bool 
         case UpdateStatus::Downloading: return UpdateSection::Downloading;
         case UpdateStatus::Installed: return UpdateSection::Installed;
         case UpdateStatus::InstallFailed: return UpdateSection::Failed;
+        case UpdateStatus::Checking:
+            if (p_GoBack)
+                return UpdateSection::GoBackChecking;
+
+            break;
         case UpdateStatus::CheckFailed:
             if (p_GoBack)
                 return UpdateSection::GoBackWaiting;
 
             break;
         case UpdateStatus::Off:
-        case UpdateStatus::Checking:
         case UpdateStatus::UpToDate: break;
     }
 

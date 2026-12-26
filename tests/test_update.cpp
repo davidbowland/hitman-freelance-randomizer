@@ -274,14 +274,15 @@ TEST_CASE("update: PickUpdateSection") {
     }
 }
 
-TEST_CASE("update: PickUpdateSection says a failed check holds up going back, and changes nothing else") {
+TEST_CASE("update: PickUpdateSection shows the check that going back waits for, and changes nothing else") {
     for (const bool s_Just : {false, true}) {
         CAPTURE(s_Just);
+        CHECK(fr::PickUpdateSection(UpdateStatus::Checking, s_Just, true) == UpdateSection::GoBackChecking);
         CHECK(fr::PickUpdateSection(UpdateStatus::CheckFailed, s_Just, true) == UpdateSection::GoBackWaiting);
 
-        for (const UpdateStatus s_Status : {UpdateStatus::Off, UpdateStatus::Checking, UpdateStatus::UpToDate,
-                                            UpdateStatus::Available, UpdateStatus::NeedsSdk, UpdateStatus::Downloading,
-                                            UpdateStatus::Installed, UpdateStatus::InstallFailed}) {
+        for (const UpdateStatus s_Status :
+             {UpdateStatus::Off, UpdateStatus::UpToDate, UpdateStatus::Available, UpdateStatus::NeedsSdk,
+              UpdateStatus::Downloading, UpdateStatus::Installed, UpdateStatus::InstallFailed}) {
             CAPTURE(static_cast<int>(s_Status));
             CHECK(fr::PickUpdateSection(s_Status, s_Just, true) == fr::PickUpdateSection(s_Status, s_Just, false));
         }

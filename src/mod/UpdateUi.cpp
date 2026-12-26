@@ -23,6 +23,9 @@
 namespace {
 
 constexpr const char* kSdkReleases = "https://github.com/OrfeasZ/ZHMModSDK/releases";
+// Under a beta being installed after the player picked Stable.
+constexpr const char* kStableNext =
+    "You picked Stable. The next game start installs the stable version, and it runs from the start after that.";
 
 std::string Megabytes(uint64_t p_Bytes) {
     return fmt::format("{:.1f} MB", static_cast<double>(p_Bytes) / (1024.0 * 1024.0));
@@ -155,12 +158,13 @@ void FreelancerMod::DrawUpdateNotice() {
 }
 
 // The box at the top of the window, above the tabs, while there is an update to offer, under way, done or failed, a
-// failed check holds up going back to Stable, or this is the first session on a new version. Nothing otherwise.
+// check for going back to Stable is running or failed, or this is the first session on a new version. Nothing
+// otherwise.
 void FreelancerMod::DrawUpdateSection() {
     const UpdateShared s_Update = ReadUpdate();
     // Only with update checks on: GoBackWaiting's button contacts GitHub.
-    const fr::UpdateSection s_Section =
-        fr::PickUpdateSection(s_Update.status, m_JustUpdated, m_GoBackToStable.load() && m_CheckForUpdates.load());
+    const bool s_GoBack = m_GoBackToStable.load() && m_CheckForUpdates.load();
+    const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated, s_GoBack);
 
     if (s_Section == fr::UpdateSection::Hidden)
         return;
@@ -168,6 +172,8 @@ void FreelancerMod::DrawUpdateSection() {
     const std::string s_Newest = s_Update.release ? fr::VersionText(s_Update.release->version) : std::string();
     const std::string s_Current = fr::VersionText(m_Version);
     const bool s_GoingBack = GoingBack(s_Update);
+    // Stable was picked too late to stop a beta's install.
+    const bool s_StableNext = s_GoBack && s_Update.releaseChannel == fr::UpdateChannel::Beta;
     const ImVec4 s_Disabled = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled];
     const bool s_Good = s_Section == fr::UpdateSection::Installed || s_Section == fr::UpdateSection::JustUpdated;
     const ImVec4& s_Color = s_Good ? kGoodColor : kNotableColor;
@@ -208,6 +214,10 @@ void FreelancerMod::DrawUpdateSection() {
                 ImGui::ProgressBar(static_cast<float>(std::min(s_Received, s_Total)) / static_cast<float>(s_Total),
                                    ImVec2(p_Width, 0.0f),
                                    fmt::format("{} of {}", Megabytes(s_Received), Megabytes(s_Total)).c_str());
+
+                if (s_StableNext)
+                    WrappedText(kStableNext, p_Width);
+
                 break;
             }
 
@@ -217,6 +227,10 @@ void FreelancerMod::DrawUpdateSection() {
                 WrappedText(
                     fmt::format("{} {} has been installed. Restart the game to start using it.", s_Name, s_Newest),
                     p_Width);
+
+                if (s_StableNext)
+                    WrappedText(kStableNext, p_Width);
+
                 break;
 
             case fr::UpdateSection::NeedsSdk:
@@ -256,6 +270,11 @@ void FreelancerMod::DrawUpdateSection() {
                     m_UpdateDebounce.Accept(ImGui::GetTime()))
                     OpenUrl("updates", fmt::format("the release notes of {}", s_Current), ReleaseUrl(m_Version));
 
+                break;
+
+            case fr::UpdateSection::GoBackChecking:
+                CalloutHeading(s_Color, ICON_MD_SYSTEM_UPDATE, "Going back to Stable", p_Width);
+                WrappedText("Checking for the newest stable release...", p_Width);
                 break;
 
             case fr::UpdateSection::GoBackWaiting:

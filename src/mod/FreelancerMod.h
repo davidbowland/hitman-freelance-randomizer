@@ -262,7 +262,7 @@ private:
     // For testing the updater, an undocumented [updates] key the mod never writes: the version the update check
     // compares the channel's release against, in place of this build's ("1.0.0" is offered 1.1.0).
     static constexpr std::string_view kTestVersionKey = "test_current_version";
-    // The [updates] key holding m_GoBackToStable, written only when it changes.
+    // The [updates] key holding m_GoBackToStable, written only when it changes (SaveGoBack).
     static constexpr std::string_view kGoBackKey = "go_back_to_stable";
     static constexpr double kUpdateNoticeSeconds = fr::kNoticeCardSeconds;
     struct UpdateShared {
@@ -280,6 +280,8 @@ private:
     // The destructor, first: stops the check or download and waits for it.
     void StopUpdates();
     // Runs the check (p_Install false) or the install on m_UpdateThread, unless one is running; false when one is.
+    // Nothing on that thread may read or write a setting: the SDK holds its loader mutex while it unloads the mod,
+    // whose destructor waits for the thread, and the SDK's setting calls take the same mutex.
     bool StartUpdateWork(bool p_Install);
     // Returns the channel it checked. Installs the release itself when auto_update is on or the player asked to go back
     // to it.
@@ -292,12 +294,11 @@ private:
     void ApplyUpdateSetting(std::string_view p_Key, bool p_On);
     // update_channel changed (render thread): with check_for_updates on, the channel's release is checked again at once
     // unless a download, a restart prompt or a "rename the DLL back" error is showing. Stable picked by the player
-    // (p_Picked, with m_SettingsMutex held) while on Beta asks to go back to the stable release; Beta always cancels
-    // that.
+    // (p_Picked) while on Beta asks to go back to the stable release; Beta always cancels that.
     void ApplyUpdateChannel(fr::UpdateChannel p_Channel, bool p_Picked);
-    // Any thread, never with m_UpdateMutex held (the lock order is m_SettingsMutex, then m_UpdateMutex): sets
-    // m_GoBackToStable and saves it to the ini; nothing when unchanged. A failed write is logged, not thrown.
-    void SetGoBack(bool p_On);
+    // Render thread, each frame: writes m_GoBackToStable to the ini when it differs from the value last read or saved.
+    // A failed write is logged, and not tried again until the value changes.
+    void SaveGoBack();
     // The checked release is older than the version the check compares with: only a player who asked to go back to
     // Stable is shown one.
     bool GoingBack(const UpdateShared& p_Update) const;
@@ -457,8 +458,9 @@ private:
     std::atomic<bool> m_AutoUpdate = false;
     std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;
     // The player picked Stable while on Beta, and that isn't settled yet: the next check of the Stable channel installs
-    // its release even when it's older. Changed by SetGoBack, which saves it.
+    // its release even when it's older. Any thread changes it; the render thread saves it (SaveGoBack).
     std::atomic<bool> m_GoBackToStable = false;
+    bool m_SavedGoBack = false; // render thread, after InitUpdates: go_back_to_stable as last read or saved
     // Init: [settings] had enabled, which every released build writes at its first start.
     bool m_ExistingInstall = false;
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game

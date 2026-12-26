@@ -1449,6 +1449,7 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
     ApplyQueuedUpdateKeys();
+    SaveGoBack();
 
     // The update card, a paused Freelancer Essentials' too (in the safehouse, after Freelancer Randomizer's cards).
     CheckUpdateNotice();

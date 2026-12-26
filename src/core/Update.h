@@ -132,7 +132,8 @@ enum class UpdateSection : uint8_t {
     NeedsSdk,
     Failed,
     JustUpdated,
-    GoBackWaiting, // the check failed, so going back to Stable waits for the next one
+    GoBackChecking, // going back to Stable, and still checking for its release
+    GoBackWaiting,  // the check failed, so going back to Stable waits for the next one
 };
 
 // p_GoBack: the player asked to go back to Stable, and that isn't settled yet.
