@@ -323,8 +323,10 @@ void ClientReqShuffle::SetCampaign(std::optional<int32_t> p_Seed, std::string p_
 }
 
 void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedText) {
+    RestoreBooks("earlier campaign continued");
     Finish("the game continues an earlier campaign", true);
     m_CampaignSeed = p_Seed;
+    m_SeedUnknown = false;
     m_CheckedText = std::move(p_CheckedText);
     PublishOverlay({}); // it previews the discarded campaign
 
@@ -336,6 +338,8 @@ void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedTex
         m_Watch->nextRead = s_Now;
         m_Watch->watchedSince = s_Now;
     }
+
+    QueueCurrentBooks();
 }
 
 bool ClientReqShuffle::CheckDue() const {
@@ -393,7 +397,9 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
 
 void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexcept {
     Contained(kTag, "campaign generated", [&] {
-        if (!p_Seed || *p_Seed == 0) {
+        m_SeedUnknown = !p_Seed || *p_Seed == 0;
+
+        if (m_SeedUnknown) {
             LogTo(fr::LogTopic::CommonObjectives,
                   "client reqs: campaign generated with an unknown seed; client requirements left as the game picks "
                   "them");
@@ -430,6 +436,7 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
     // walk is of the scene being replaced.
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded) {
         m_Walked.reset();
+        ForgetBooks();
         return;
     }
 
@@ -462,9 +469,72 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
 
     m_ScenePlaying = true;
     m_NextWalk = std::chrono::steady_clock::now() + kFirstDelay;
+    // With a pick awaited, the preview queues them.
+    QueueCurrentBooks();
+}
+
+void ClientReqShuffle::RestoreBooks(const char* p_When) noexcept {
+    m_BooksQueued.reset();
+    m_BookLists.Restore(p_When);
+}
+
+void ClientReqShuffle::ForgetBooks() noexcept {
+    m_BooksQueued.reset();
+    m_BookLists.Forget();
+}
+
+void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due) {
+    m_BooksQueued.reset();
+
+    // The last two as in Apply: the picks stay the game's then, and so do the books.
+    if (!m_On || !m_Walked || m_Walked->watch.defs.empty() || !m_Walked->watch.unreadable.empty())
+        return;
+
+    if (m_Mode != fr::ClientReqMode::Campaign)
+        return;
+
+    BooksQueued s_Queued;
+    s_Queued.due = p_Due;
+
+    // Without the shelf's books: all eight types, whichever are on offer.
+    for (fr::ClientReqTypePreview& s_Preview :
+         fr::PreviewClientReqCampaignTypes(p_Seed, m_Walked->watch.defs, BaseOptions())) {
+        if (const std::optional<int32_t> s_Type = fr::CampaignTypeIndex(s_Preview.name))
+            s_Queued.lists[*s_Type] = std::move(s_Preview.plan.pool);
+    }
+
+    m_BooksQueued = std::move(s_Queued);
+}
+
+void ClientReqShuffle::QueueCurrentBooks() noexcept {
+    Contained(kTag, "queueing the books", [&] {
+        if (m_Pending || m_SeedUnknown || !m_CampaignSeed)
+            return;
+
+        QueueBooks(m_PlanSeed ? m_PlanSeed(*m_CampaignSeed) : *m_CampaignSeed,
+                   std::chrono::steady_clock::now() + kFirstDelay);
+    });
+}
+
+void ClientReqShuffle::ShowDueBooks() noexcept {
+    if (!m_BooksQueued || std::chrono::steady_clock::now() < m_BooksQueued->due)
+        return;
+
+    Contained(kTag, "showing the books", [&] {
+        // Out of the queue first: a throw must not run again every frame.
+        const BooksQueued s_Queued = std::move(*m_BooksQueued);
+        m_BooksQueued.reset();
+        m_BookLists.Show(s_Queued.lists);
+    });
+    m_BooksQueued.reset(); // the move itself may have thrown
 }
 
 void ClientReqShuffle::OnSceneClear() noexcept {
+    // First, while its entities are still there.
+    RestoreBooks("scene clear");
+    ForgetBooks();
+    m_SeedUnknown = false;
+
     Contained(kTag, "scene clear", [&] {
         const bool s_Watched = m_Watch.has_value();
         DropWatch();
@@ -558,6 +628,8 @@ void ClientReqShuffle::NotAPick() {
 void ClientReqShuffle::Tick() noexcept {
     if (!m_ScenePlaying)
         return;
+
+    ShowDueBooks();
 
     const bool s_Guarding = m_Watch && m_Watch->guard.has_value();
 
@@ -703,6 +775,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             return;
 
         case fr::ClientReqWatchStep::AlreadyThere: {
+            RestoreBooks("the picks are the game's"); // before OnPicked, which may queue an earlier campaign's lists
             std::string s_Where;
 
             for (size_t l = 0; l < s_Watch.locations.size(); ++l) {
@@ -956,6 +1029,8 @@ void ClientReqShuffle::StartWatch() {
 }
 
 bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_view p_When) {
+    // First: the walk reads the game's own lists. A preview after it queues the mod's again.
+    RestoreBooks("before a walk");
     m_Walked.reset();
     const auto s_Start = std::chrono::steady_clock::now();
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
@@ -980,6 +1055,8 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     ZEntityType** s_IndexSet = nullptr;
     std::vector<std::pair<ZEntityType**, bool>> s_All;             // entity, is a ZValueInt_Changed
     std::vector<std::pair<ZEntityType**, std::string>> s_Campaign; // the books' entities (ReadBooks)
+    std::vector<ZEntityType**> s_Collections;                      // the books' lists (CampaignBookLists)
+    std::vector<ZEntityType**> s_Sectors;
     std::string s_Class;
 
     const WalkStats s_Stats = VisitEntitiesInOrder(
@@ -1004,6 +1081,12 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
                  s_Class == kManagerClass || s_Class == kReceiverClass) &&
                 s_Campaign.size() < kMaxCampaignEntities)
                 s_Campaign.emplace_back(p_Visited.entity, s_Class);
+
+            // Their own vectors: s_Campaign is capped.
+            if (s_Class == kBookCollectionClass)
+                s_Collections.push_back(p_Visited.entity);
+            else if (s_Class == kSectorClass)
+                s_Sectors.push_back(p_Visited.entity);
 
             if (s_Class == kDefClass)
                 s_Defs.push_back(p_Visited.entity);
@@ -1037,6 +1120,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     // impossible there).
     std::unordered_map<ZEntityType**, std::optional<int32_t>> s_DestinationOf;
     std::set<int32_t> s_Ignored;
+    std::vector<std::pair<ZEntityType**, int32_t>> s_DefIds; // every definition's m_id, for the books
 
     for (ZEntityType** s_Entity : s_Defs) {
         fr::ClientReqDef s_Def;
@@ -1048,6 +1132,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         }
 
         s_Def.id = std::bit_cast<int32_t>(s_Id.bits);
+        s_DefIds.emplace_back(s_Entity, s_Def.id);
 
         if (!fr::IsClientReqId(s_Def.id)) {
             s_Ignored.insert(s_Def.id);
@@ -1113,6 +1198,9 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
               s_Missing.empty() ? "" : fmt::format(" (none for {})", fr::FormatClientReqIds(s_Missing)),
               s_Ignored.size(), fr::FormatClientReqIds(s_Ignored));
     }
+
+    // Its own guard: the books must not cost the walk.
+    Contained(kTag, "reading the books' lists", [&] { m_BookLists.OnWalk(s_Collections, s_Sectors, s_DefIds); });
 
     // The locations and their slots' mirrors, each told by its entity id (the
     // array is not in slot order).
@@ -1949,6 +2037,8 @@ std::vector<std::string> ClientReqShuffle::ReadSectorNameStrings() const {
 void ClientReqShuffle::Preview(int32_t p_Seed) {
     if (!m_Watch)
         return;
+
+    QueueBooks(p_Seed, std::chrono::steady_clock::now());
 
     const Watch& s_Watch = *m_Watch;
     Overlay s_Overlay;

@@ -73,7 +73,16 @@
 // reads the chosen type from the CPD_CrimeSectorName string the game sets, or
 // CPDCrimeSectorIndex (fr::ResolveClientReqCampaignType), and shows what each
 // location got.
+//
+// The safehouse's campaign books show the same lists (CampaignBookLists.h),
+// before the pick and on later visits while the campaign is under way. The
+// game draws a campaign's own objectives from the arrays swapped for that, so
+// its lists are put back (RestoreBooks) before anything else at a campaign
+// generation, before a walk (which reads the arrays) and at a scene clear. A
+// preview can run inside the generation, before the game's draw, so lists are
+// only queued there (QueueBooks) and written by the next Tick.
 
+#include "CampaignBookLists.h"
 #include "ClientReqVariants.h"
 #include "ClientReqs.h"
 #include "Debounce.h"
@@ -145,6 +154,11 @@ public:
     void Resume(int32_t p_Seed) noexcept;
     bool Waiting() const { return m_Pending.has_value(); }
 
+    // Puts the game's own lists back into the campaign books and drops the
+    // lists still to show. Game thread, first thing in the OnGenerate detour
+    // (the game's draw reads them); also at the mod's unload.
+    void RestoreBooks(const char* p_When) noexcept;
+
     // Game thread, from the OnGenerate detour: a campaign was generated with
     // this seed (empty or 0: unknown, nothing is planned).
     void OnCampaignGenerated(std::optional<int32_t> p_Seed) noexcept;
@@ -157,8 +171,9 @@ public:
     // Game thread, every frame update.
     void Tick() noexcept;
 
-    // Game thread, at a scene clear: the cached entities are dropped; a
-    // generation not yet picked is watched again at the next safehouse visit.
+    // Game thread, at a scene clear: the books are restored, then the cached
+    // entities are dropped; a generation not yet picked is watched again at the
+    // next safehouse visit.
     void OnSceneClear() noexcept;
 
     // SignalOutputPin hook (hot): one relaxed load when nothing is watched;
@@ -236,6 +251,12 @@ private:
         bool thisVisit; // generated during the current safehouse visit
     };
 
+    // What the campaign books are to show, by CrimeType, and from when.
+    struct BooksQueued {
+        std::map<int32_t, std::vector<int32_t>> lists;
+        std::chrono::steady_clock::time_point due;
+    };
+
     // Why Apply runs: the pick, a rewrite after the game changed the written
     // slots, or a repair of a campaign's invalid ids.
     enum class ApplyKind { Pick, Rewrite, Repair };
@@ -282,6 +303,17 @@ private:
     fr::ClientReqOptions BaseOptions() const;
     // Previews each campaign type's pool for this seed (logged, overlay).
     void Preview(int32_t p_Seed);
+    // Queues every campaign type's list for this seed (the previewed ones) for
+    // the books. Nothing with client_reqs off, without a walk, or when no pick
+    // will be written.
+    void QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due);
+    // QueueBooks for the campaign under way, when no pick is awaited: the seed
+    // it was generated with, as a repair's.
+    void QueueCurrentBooks() noexcept;
+    // Shows the queued lists once they are due (Tick only).
+    void ShowDueBooks() noexcept;
+    // The books' entities are gone: nothing is written.
+    void ForgetBooks() noexcept;
     // The strings of the CPD_CrimeSectorName helper and its sub-entities.
     std::vector<std::string> ReadSectorNameStrings() const;
 
@@ -326,6 +358,9 @@ private:
     std::optional<Watch> m_Watch;
     std::optional<Walked> m_Walked; // this safehouse scene's walk
     std::set<int32_t> m_DoneSeeds;  // generations handled this session
+    CampaignBookLists m_BookLists;
+    std::optional<BooksQueued> m_BooksQueued;
+    bool m_SeedUnknown = false; // the last generation's seed: m_CampaignSeed is an older campaign's
     std::chrono::steady_clock::time_point m_NextWalk {};
     bool m_ScenePlaying = false; // eLoading_ScenePlaying seen since the last scene clear
     int m_WalksThisVisit = 0;    // walks (and failed reads) since the last scene clear

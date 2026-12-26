@@ -1253,6 +1253,7 @@ void RandomizerParts::Restore(const char* p_When) {
     m_Sensors.Restore(p_When);
     // The supplier's steered weights.
     m_StockSteer.Restore(p_When);
+    m_ClientReqs.RestoreBooks(p_When);
     m_Footsteps.Restore(p_When);
 
     // Every other value still patched. Restoring pro.repo needs no bricks; entity restores need
@@ -3114,6 +3115,9 @@ void RandomizerParts::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
 DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                            ZEvergreenCampaignManager* th) {
     (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
+    // First: the original, after this, draws the campaigns' objectives from the lists the books show.
+    m_ClientReqs.RestoreBooks("campaign generated");
+
     try {
         // The live seed may be the aborted campaign's from here until the pick.
         m_GeneratedThisVisit = true;
