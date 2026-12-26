@@ -518,7 +518,8 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
 
     const std::string s_Newest = fr::VersionText(s_Release->version);
 
-    switch (fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion)) {
+    switch (fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion, false)) {
+        case fr::UpdateOffer::GoBack:
         case fr::UpdateOffer::UpToDate:
             Log("updates: up to date on the {} channel (the newest release is {})", s_ChannelName, s_Newest);
             SetUpdateStatus(fr::UpdateStatus::UpToDate);

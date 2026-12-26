@@ -127,18 +127,49 @@ TEST_CASE("update: ParseUpdateManifest refuses control characters in a string") 
     CHECK(fr::ParseUpdateManifest(Manifest()).has_value());
 }
 
-TEST_CASE("update: DecideUpdate offers only a newer release the SDK can run") {
+TEST_CASE("update: DecideUpdate offers only a newer release the SDK can run unless going back") {
     const Version s_Current {1, 5, 0};
 
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 4, 0}), Version {4, 2, 1}) == fr::UpdateOffer::UpToDate);
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 5, 0}), Version {4, 2, 1}) == fr::UpdateOffer::UpToDate);
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}), Version {4, 2, 1}) == fr::UpdateOffer::Available);
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), Version {4, 2, 1}) == fr::UpdateOffer::NeedsSdk);
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), Version {4, 3, 0}) == fr::UpdateOffer::Available);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 4, 0}), Version {4, 2, 1}, false) == fr::UpdateOffer::UpToDate);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 5, 0}), Version {4, 2, 1}, false) == fr::UpdateOffer::UpToDate);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}), Version {4, 2, 1}, false) == fr::UpdateOffer::Available);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), Version {4, 2, 1}, false) ==
+          fr::UpdateOffer::NeedsSdk);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), Version {4, 3, 0}, false) ==
+          fr::UpdateOffer::Available);
     // An SDK version that couldn't be read isn't held against the release.
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), std::nullopt) == fr::UpdateOffer::Available);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), std::nullopt, false) ==
+          fr::UpdateOffer::Available);
     // An older release that needs a newer SDK is still just older.
-    CHECK(fr::DecideUpdate(s_Current, Release({1, 4, 0}, {9, 0, 0}), Version {4, 2, 1}) == fr::UpdateOffer::UpToDate);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 4, 0}, {9, 0, 0}), Version {4, 2, 1}, false) ==
+          fr::UpdateOffer::UpToDate);
+}
+
+TEST_CASE("update: DecideUpdate goes back to an older release when the player asked to") {
+    const Version s_Current {1, 6, 4};
+
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}), Version {4, 2, 1}, true) == fr::UpdateOffer::GoBack);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 4}), Version {4, 2, 1}, true) == fr::UpdateOffer::UpToDate);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 7, 0}), Version {4, 2, 1}, true) == fr::UpdateOffer::Available);
+    // The SDK is checked for an older release too, when its version is known.
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), Version {4, 2, 1}, true) ==
+          fr::UpdateOffer::NeedsSdk);
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 0}, {4, 3, 0}), std::nullopt, true) == fr::UpdateOffer::GoBack);
+    // The same version needs nothing installed, whatever SDK it names.
+    CHECK(fr::DecideUpdate(s_Current, Release({1, 6, 4}, {4, 3, 0}), Version {4, 2, 1}, true) ==
+          fr::UpdateOffer::UpToDate);
+}
+
+TEST_CASE("update: only picking Stable while on Beta asks to go back, and picking Beta cancels it") {
+    using enum fr::UpdateChannel;
+
+    for (const bool s_Requested : {false, true}) {
+        CAPTURE(s_Requested);
+        CHECK(fr::GoBackAfterChannelPick(s_Requested, Beta, Stable));
+        CHECK_FALSE(fr::GoBackAfterChannelPick(s_Requested, Stable, Beta));
+        CHECK_FALSE(fr::GoBackAfterChannelPick(s_Requested, Beta, Beta));
+        CHECK(fr::GoBackAfterChannelPick(s_Requested, Stable, Stable) == s_Requested);
+    }
 }
 
 TEST_CASE("update: each channel checks its own release's manifest") {
@@ -227,19 +258,33 @@ TEST_CASE("update: PickUpdateNotice") {
 }
 
 TEST_CASE("update: PickUpdateSection") {
-    CHECK(fr::PickUpdateSection(UpdateStatus::Available, true) == UpdateSection::Available);
-    CHECK(fr::PickUpdateSection(UpdateStatus::NeedsSdk, false) == UpdateSection::NeedsSdk);
-    CHECK(fr::PickUpdateSection(UpdateStatus::Downloading, false) == UpdateSection::Downloading);
-    CHECK(fr::PickUpdateSection(UpdateStatus::Installed, true) == UpdateSection::Installed);
-    CHECK(fr::PickUpdateSection(UpdateStatus::InstallFailed, false) == UpdateSection::Failed);
+    CHECK(fr::PickUpdateSection(UpdateStatus::Available, true, false) == UpdateSection::Available);
+    CHECK(fr::PickUpdateSection(UpdateStatus::NeedsSdk, false, false) == UpdateSection::NeedsSdk);
+    CHECK(fr::PickUpdateSection(UpdateStatus::Downloading, false, false) == UpdateSection::Downloading);
+    CHECK(fr::PickUpdateSection(UpdateStatus::Installed, true, false) == UpdateSection::Installed);
+    CHECK(fr::PickUpdateSection(UpdateStatus::InstallFailed, false, false) == UpdateSection::Failed);
     // An old release without a manifest (a 404) fails the check: nothing is shown.
-    CHECK(fr::PickUpdateSection(UpdateStatus::CheckFailed, false) == UpdateSection::Hidden);
+    CHECK(fr::PickUpdateSection(UpdateStatus::CheckFailed, false, false) == UpdateSection::Hidden);
 
     for (const UpdateStatus s_Status :
          {UpdateStatus::Off, UpdateStatus::Checking, UpdateStatus::CheckFailed, UpdateStatus::UpToDate}) {
         CAPTURE(static_cast<int>(s_Status));
-        CHECK(fr::PickUpdateSection(s_Status, true) == UpdateSection::JustUpdated);
-        CHECK(fr::PickUpdateSection(s_Status, false) == UpdateSection::Hidden);
+        CHECK(fr::PickUpdateSection(s_Status, true, false) == UpdateSection::JustUpdated);
+        CHECK(fr::PickUpdateSection(s_Status, false, false) == UpdateSection::Hidden);
+    }
+}
+
+TEST_CASE("update: PickUpdateSection says a failed check holds up going back, and changes nothing else") {
+    for (const bool s_Just : {false, true}) {
+        CAPTURE(s_Just);
+        CHECK(fr::PickUpdateSection(UpdateStatus::CheckFailed, s_Just, true) == UpdateSection::GoBackWaiting);
+
+        for (const UpdateStatus s_Status : {UpdateStatus::Off, UpdateStatus::Checking, UpdateStatus::UpToDate,
+                                            UpdateStatus::Available, UpdateStatus::NeedsSdk, UpdateStatus::Downloading,
+                                            UpdateStatus::Installed, UpdateStatus::InstallFailed}) {
+            CAPTURE(static_cast<int>(s_Status));
+            CHECK(fr::PickUpdateSection(s_Status, s_Just, true) == fr::PickUpdateSection(s_Status, s_Just, false));
+        }
     }
 }
 

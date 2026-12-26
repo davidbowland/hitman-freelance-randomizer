@@ -154,7 +154,7 @@ void FreelancerMod::DrawUpdateNotice() {
 // or this is the first session on a new version. Nothing otherwise.
 void FreelancerMod::DrawUpdateSection() {
     const UpdateShared s_Update = ReadUpdate();
-    const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated);
+    const fr::UpdateSection s_Section = fr::PickUpdateSection(s_Update.status, m_JustUpdated, false);
 
     if (s_Section == fr::UpdateSection::Hidden)
         return;
@@ -248,6 +248,7 @@ void FreelancerMod::DrawUpdateSection() {
 
                 break;
 
+            case fr::UpdateSection::GoBackWaiting:
             case fr::UpdateSection::Hidden: break;
         }
     });
