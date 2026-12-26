@@ -743,8 +743,8 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"client_reqs_mode", G::ClientReqs, "Pick from",
         "A list per campaign: each campaign draws its own list of 8 common objectives, and its missions pick from "
-        "it. Its book in the safehouse shows the list, except Sick Games', which never does. Every allowed "
-        "objective: each mission picks from all the common objectives you allow.",
+        "it. Its book in the safehouse shows the list. Sick Games' book doesn't, but the Status tab does. Every "
+        "allowed objective: each mission picks from all the common objectives you allow.",
         T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", {}, {}, nullptr},
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
         "Check the common objectives the shuffle must never pick. At least eight must stay unchecked; Kill Only "
