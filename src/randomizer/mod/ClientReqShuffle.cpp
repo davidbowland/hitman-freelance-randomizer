@@ -822,7 +822,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             s_Values += s_Slot.cpd ? 1 : 0;
 
     switch (s_Step) {
-        case fr::ClientReqWatchStep::Waiting:
+        case fr::ClientReqWatchStep::Waiting: {
             if (s_ReadsBefore == 0)
                 LogTo(fr::LogTopic::CommonObjectives,
                       "client reqs: campaign seed {}: waiting for the campaign pick ({} locations, {} CPD values "
@@ -846,6 +846,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
 
             s_Watch.nextRead = std::chrono::steady_clock::now() + kPollInterval;
             return;
+        }
 
         case fr::ClientReqWatchStep::AlreadyThere: {
             // Both before OnPicked, which may queue an earlier campaign's lists.
