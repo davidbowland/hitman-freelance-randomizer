@@ -122,9 +122,6 @@ public:
     // they are now.
     bool UsesLatestSettings() const { return Current() == m_Settings; }
 
-    // The CpdSet check needs the sent-events hook.
-    bool On() const { return Current().on; }
-
     // At init: the settings the last campaigns were picked with ([campaign]
     // client_reqs_settings), and how to store them.
     void SetKept(std::string_view p_Text, std::function<void(const std::string&)> p_Persist);
@@ -164,7 +161,9 @@ public:
     }
 
     // At init: the seed a campaign was generated with, given its campaign
-    // seed (that seed itself when no other is known), read at each repair.
+    // seed (that seed itself when no other is known): it keys the campaign's
+    // kept settings, and its books' lists and repairs are planned from it. Set
+    // before KeepUnknownSettings.
     void SetPlanSeed(std::function<int32_t(int32_t)> p_PlanSeed) { m_PlanSeed = std::move(p_PlanSeed); }
 
     // At init: a generation of an earlier session whose picks were never seen
@@ -200,12 +199,13 @@ public:
     bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
     void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
 
-    // From the sent-events hook: checks the first CpdSets after a write.
+    // From the sent-events hook, on any thread: checks the first CpdSets after
+    // a write. Reads only what m_VerifyMutex guards.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
-    // Render thread, inside the overlay window: the "Next campaign
-    // objectives" section (each campaign type's list before the pick, each
-    // location's objectives after it). Draws nothing before a generation.
+    // Render thread, inside the overlay window: the common objectives section
+    // of the next syndicate (each campaign type's list before the pick) or of
+    // this one (each location's objectives after it). Draws nothing before a generation.
     void DrawOverlay();
     // Render thread: DrawOverlay draws something.
     bool HasOverlay();
@@ -273,7 +273,7 @@ private:
     // What the campaign books are to show, by CrimeType, and from when.
     struct BooksQueued {
         std::map<int32_t, std::vector<int32_t>> lists;
-        bool text = false; // CampaignBookText instead of lists (mission mode)
+        bool showText = false; // CampaignBookText instead of lists (mission mode)
         std::chrono::steady_clock::time_point due;
     };
 

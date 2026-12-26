@@ -115,7 +115,7 @@ struct RandomizerConfig {
     bool doorLocks = true;
     double doorLocksShareMin = 0.5; // fr::kDefaultDoorLockShareMin: the share is drawn in [min, max]
     double doorLocksShareMax = 1.0; // fr::kDefaultDoorLockShareMax
-    // Client requirements shuffle: when a campaign is generated, each mild
+    // Client requirements shuffle: when a campaign is picked, each mild
     // location's optional client requirements are replaced by seeded picks
     // (ClientReqs.h). On by default; the game's picks and the planned ones are
     // logged either way.

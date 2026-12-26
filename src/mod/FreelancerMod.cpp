@@ -617,7 +617,8 @@ void FreelancerMod::WriteSettingOutsideTab(std::string_view p_Key, std::string_v
 
     m_SettingsMenu.Written(*s_Info, std::string(p_Text));
 
-    // Only the updater's keys are used at once; the rest wait for the next scene load's re-read.
+    // Only the updater's keys are acted on here; the rest wait for the next scene load's re-read or, for
+    // NextSyndicate, the next syndicate.
     if (s_Info->applies != fr::SettingApplies::Now)
         return;
 
