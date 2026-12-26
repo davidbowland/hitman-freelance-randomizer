@@ -161,6 +161,10 @@ bool IsKnownCampaignTypeName(std::string_view text);
 // The table's name for a CPDCrimeSectorIndex, or empty.
 std::string_view CampaignTypeNameForIndex(int32_t index);
 
+// The index of a table type's name (case, spaces and punctuation ignored), or
+// empty.
+std::optional<int32_t> CampaignTypeIndex(std::string_view name);
+
 // The DialHash scene name of a campaign's ranking: "campaign:Big Pharma" for
 // a campaign type (CanonicalCampaignTypeName), kClientReqCampaignKey
 // ("campaign") when it is unknown.

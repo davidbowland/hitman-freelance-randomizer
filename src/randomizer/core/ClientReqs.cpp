@@ -526,6 +526,11 @@ std::string_view CampaignTypeNameForIndex(int32_t index) {
     return {};
 }
 
+std::optional<int32_t> CampaignTypeIndex(std::string_view name) {
+    const ClientReqCampaignType* type = FindTypeByName(name);
+    return type ? std::optional(type->index) : std::nullopt;
+}
+
 std::string ClientReqCampaignKey(const std::optional<std::string>& typeName) {
     const std::string name = typeName ? CanonicalCampaignTypeName(*typeName) : std::string();
     if (name.empty())
