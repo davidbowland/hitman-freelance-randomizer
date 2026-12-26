@@ -312,7 +312,7 @@ private:
     void QueueCurrentBooks() noexcept;
     // Shows the queued lists once they are due (Tick only).
     void ShowDueBooks() noexcept;
-    // The books' entities are gone: nothing is written.
+    // The books' entities are gone, and the visit with them: nothing is written.
     void ForgetBooks() noexcept;
     // The strings of the CPD_CrimeSectorName helper and its sub-entities.
     std::vector<std::string> ReadSectorNameStrings() const;
@@ -360,7 +360,9 @@ private:
     std::set<int32_t> m_DoneSeeds;  // generations handled this session
     CampaignBookLists m_BookLists;
     std::optional<BooksQueued> m_BooksQueued;
-    bool m_SeedUnknown = false; // the last generation's seed: m_CampaignSeed is an older campaign's
+    // The campaign under way is not the mod's to show, for the rest of the
+    // visit: its seed is unknown, or it was picked before the mod watched.
+    bool m_KeepGameBooks = false;
     std::chrono::steady_clock::time_point m_NextWalk {};
     bool m_ScenePlaying = false; // eLoading_ScenePlaying seen since the last scene clear
     int m_WalksThisVisit = 0;    // walks (and failed reads) since the last scene clear
