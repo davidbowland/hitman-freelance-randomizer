@@ -1688,6 +1688,16 @@ double SettingNumberOr(const SettingInfo& info, std::string_view text) {
     return ParseSettingNumber(info.def).value_or(0.0);
 }
 
+LoadedSettingNumber LoadSettingNumber(const SettingInfo& info, std::string_view text) {
+    const auto parsed = ParseSettingNumber(text);
+
+    if (!parsed)
+        return {SettingNumberOr(info, info.def), SettingNumberFix::NotANumber};
+
+    const double value = std::clamp(*parsed, info.min, info.max);
+    return {value, value == *parsed ? SettingNumberFix::None : SettingNumberFix::Clamped};
+}
+
 bool SettingBoolOr(const SettingInfo& info, std::string_view text) {
     if (const auto value = ParseSettingBool(text))
         return *value;

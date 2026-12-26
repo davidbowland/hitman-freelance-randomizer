@@ -24,9 +24,10 @@ PayoutScaleConfig SanitizePayoutScaleConfig(PayoutScaleConfig cfg, const PayoutS
     if (!std::isfinite(cfg.jackpotChance) || cfg.jackpotChance < 0.0 || cfg.jackpotChance > 1.0)
         cfg.jackpotChance = def.jackpotChance;
 
-    if (!std::isfinite(cfg.jackpotBonus) || cfg.jackpotBonus < 0.0 || cfg.jackpotBonus > kPayoutJackpotMax ||
-        std::fmod(cfg.jackpotBonus, kPayoutStep) != 0.0)
+    if (!std::isfinite(cfg.jackpotBonus) || cfg.jackpotBonus < 0.0 || cfg.jackpotBonus > kPayoutJackpotMax)
         cfg.jackpotBonus = def.jackpotBonus;
+
+    cfg.jackpotBonus = std::round(cfg.jackpotBonus / kPayoutStep) * kPayoutStep;
 
     return cfg;
 }

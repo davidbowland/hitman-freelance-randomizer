@@ -125,7 +125,7 @@ struct SettingInfo {
     std::string_view help;  // what it does, for the Settings tab's help mark
     SettingType type;
     std::string_view def; // the default as the ini holds it
-    double min = 0.0;     // Int / Number: the slider's range (the mod's own clamps where it has them)
+    double min = 0.0;     // Int / Number: the slider's range, and the ini value's at load (LoadSettingNumber)
     double max = 0.0;
     double step = 0.0;        // Number: values snap to multiples of this (0: none)
     bool logScale = false;    // Number: logarithmic slider
@@ -256,6 +256,20 @@ double SettingStepValue(const SettingInfo& info, int index);
 // The number a row's text holds, or its default when it holds none.
 double SettingNumberOr(const SettingInfo& info, std::string_view text);
 bool SettingBoolOr(const SettingInfo& info, std::string_view text);
+
+// What the config load does with a number row's ini text.
+enum class SettingNumberFix : uint8_t {
+    None,       // in range: the ini text kept (LoadInt may still round the value)
+    Clamped,    // outside [min, max]: the nearest end
+    NotANumber, // ParseSettingNumber reads no number: the row's default
+};
+struct LoadedSettingNumber {
+    double value = 0.0;
+    SettingNumberFix fix = SettingNumberFix::None;
+};
+// The number the config load reads from an Int or Number row's ini text: within [min, max], not snapped to the step (a
+// feature may still round it).
+LoadedSettingNumber LoadSettingNumber(const SettingInfo& info, std::string_view text);
 
 // Two ini texts mean the same value for this setting: booleans and numbers
 // by value, choices ignoring case, lists as sets of their entries (numbers
