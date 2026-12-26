@@ -478,11 +478,13 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
 void ClientReqShuffle::RestoreBooks(const char* p_When) noexcept {
     m_BooksQueued.reset();
     m_BookLists.Restore(p_When);
+    m_BookText.Restore(p_When);
 }
 
 void ClientReqShuffle::ForgetBooks() noexcept {
     m_BooksQueued.reset();
     m_BookLists.Forget();
+    m_BookText.Forget();
 }
 
 void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due) {
@@ -492,11 +494,14 @@ void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::tim
     if (!m_On || !m_Walked || m_Walked->watch.defs.empty() || !m_Walked->watch.unreadable.empty())
         return;
 
-    if (m_Mode != fr::ClientReqMode::Campaign)
-        return;
-
     BooksQueued s_Queued;
     s_Queued.due = p_Due;
+
+    if (m_Mode != fr::ClientReqMode::Campaign) {
+        s_Queued.text = true;
+        m_BooksQueued = std::move(s_Queued);
+        return;
+    }
 
     // Without the shelf's books: all eight types, whichever are on offer.
     for (fr::ClientReqTypePreview& s_Preview :
@@ -525,8 +530,13 @@ void ClientReqShuffle::ShowDueBooks() noexcept {
     Contained(kTag, "showing the books", [&] {
         // Out of the queue first: a throw must not run again every frame.
         const BooksQueued s_Queued = std::move(*m_BooksQueued);
-        m_BooksQueued.reset();
-        m_BookLists.Show(s_Queued.lists);
+        // Lists and text both, whichever is shown next: the mode may have changed. Clears the queue too.
+        RestoreBooks("before the books change");
+
+        if (s_Queued.text)
+            m_BookText.Show(m_BookLists.Books());
+        else
+            m_BookLists.Show(s_Queued.lists);
     });
     m_BooksQueued.reset(); // the move itself may have thrown
 }

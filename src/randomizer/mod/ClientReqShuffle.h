@@ -83,6 +83,7 @@
 // only queued there (QueueBooks) and written by the next Tick.
 
 #include "CampaignBookLists.h"
+#include "CampaignBookText.h"
 #include "ClientReqVariants.h"
 #include "ClientReqs.h"
 #include "Debounce.h"
@@ -154,10 +155,10 @@ public:
     void Resume(int32_t p_Seed) noexcept;
     bool Waiting() const { return m_Pending.has_value(); }
 
-    // Puts the game's own lists back into the campaign books and drops the
-    // lists still to show. Game thread, first thing in the OnGenerate detour
-    // (the game's draw reads them); also at the start of a scene clear and at
-    // the mod's unload.
+    // Puts the game's own lists (and text) back into the campaign books and
+    // drops the ones still to show. Game thread, first thing in the
+    // OnGenerate detour (the game's draw reads them); also at the start of a
+    // scene clear and at the mod's unload.
     void RestoreBooks(const char* p_When) noexcept;
 
     // Game thread, from the OnGenerate detour: a campaign was generated with
@@ -255,6 +256,7 @@ private:
     // What the campaign books are to show, by CrimeType, and from when.
     struct BooksQueued {
         std::map<int32_t, std::vector<int32_t>> lists;
+        bool text = false; // CampaignBookText instead of lists (mission mode)
         std::chrono::steady_clock::time_point due;
     };
 
@@ -305,13 +307,13 @@ private:
     // Previews each campaign type's pool for this seed (logged, overlay).
     void Preview(int32_t p_Seed);
     // Queues every campaign type's list for this seed (the previewed ones) for
-    // the books. Nothing with client_reqs off, without a walk, or when no pick
-    // will be written.
+    // the books; in mission mode, their text (CampaignBookText.h). Nothing
+    // with client_reqs off, without a walk, or when no pick will be written.
     void QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due);
     // QueueBooks for the campaign under way, when no pick is awaited: the seed
     // it was generated with, as a repair's.
     void QueueCurrentBooks() noexcept;
-    // Shows the queued lists once they are due (Tick only).
+    // Shows the queued lists or text once due (Tick only).
     void ShowDueBooks() noexcept;
     // The books' entities are gone: nothing is written.
     void ForgetBooks() noexcept;
@@ -360,6 +362,7 @@ private:
     std::optional<Walked> m_Walked; // this safehouse scene's walk
     std::set<int32_t> m_DoneSeeds;  // generations handled this session
     CampaignBookLists m_BookLists;
+    CampaignBookText m_BookText;
     std::optional<BooksQueued> m_BooksQueued;
     // The current campaign's objectives are the game's, so the books keep its
     // lists: the last generation's seed is unknown (m_CampaignSeed is an older
