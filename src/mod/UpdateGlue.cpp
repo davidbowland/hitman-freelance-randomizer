@@ -260,6 +260,12 @@ void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, 
         }
     }
 
+    if (HasSetting(kUpdates, kGoBackKey))
+        m_SavedGoBack = GetSettingBool(kUpdates, kGoBackKey, false);
+
+    // Dropped on Beta: the ini was edited since the request was saved.
+    m_GoBackToStable.store(m_SavedGoBack && p_Channel == fr::UpdateChannel::Stable);
+
     std::optional<std::string> s_Stored;
 
     if (HasSetting(kUpdates, kLastVersionKey))
@@ -277,11 +283,12 @@ void FreelancerMod::InitUpdates(bool p_ExistingInstall, bool p_CheckForUpdates, 
     const std::filesystem::path s_Dll = ModFile();
     const int s_Removed = s_Dll.empty() ? 0 : fr::RemoveUpdateLeftovers(s_Dll);
 
-    Log("updates: {} {}, ZHMModSDK {}, last version seen {}, channel {}{}{}",
+    Log("updates: {} {}, ZHMModSDK {}, last version seen {}, channel {}{}{}{}",
         fr::EditionOf(fr::BuiltEdition()).displayName, fr::VersionText(m_Version),
         m_SdkVersion ? fr::VersionText(*m_SdkVersion) : "unknown",
         s_Stored ? *s_Stored : (p_ExistingInstall ? "none (an older install)" : "none (a new install)"),
-        fr::UpdateChannelName(p_Channel), m_JustUpdated ? "; announcing the update" : "",
+        fr::UpdateChannelName(p_Channel), m_GoBackToStable.load() ? "; going back to Stable" : "",
+        m_JustUpdated ? "; announcing the update" : "",
         s_Removed ? fmt::format("; deleted {} file(s) left by the last update", s_Removed) : "");
 }
 
@@ -321,6 +328,7 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
 
             fr::UpdateChannel s_Now;
             bool s_AfterFailedInstall = false;
+            bool s_GoBackPending = false;
             {
                 std::lock_guard s_Lock(m_UpdateMutex);
 
@@ -339,11 +347,14 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
                 // starts its own check, or this sees the new channel here and checks again:
                 // - a finished check (up to date, available, needs-SDK or failed) on another channel than s_Now;
                 // - a failed install (one that left the DLL in place) of another channel's release, whether the
-                //   install was asked for or the check started it (auto_update).
-                // An Installed or "rename the DLL back" status stays. Each re-check needs the channel to differ
-                // from the last result's, and a check's result is on the channel it returns (a failed install
-                // after it is of the release it stored, with that channel), so it ends unless the channel changes
-                // again.
+                //   install was asked for or the check started it (auto_update, or going back);
+                // - a check on Stable while a request to go back stands and check_for_updates is on: one that ended up
+                //   to date may have missed a request made as it finished (Beta, then Stable picked again), and one
+                //   that ended off had checks turned back on while this worker was busy.
+                // An Installed or "rename the DLL back" status stays. The first two need the channel to differ from
+                // the last result's, and a check's result is on the channel it returns (a failed install after it is
+                // of the release it stored, with that channel). The third's re-check sees the request, and settles
+                // it, installs, or ends in another status. So this ends unless the player changes a setting again.
                 s_Now = m_UpdateChannel.load();
                 const fr::UpdateStatus s_Status = m_Update.status;
                 const bool s_Finished =
@@ -352,14 +363,24 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
                 const bool s_CheckStale = !s_Install && s_Finished && s_Checked != s_Now;
                 s_AfterFailedInstall = s_Status == fr::UpdateStatus::InstallFailed && !m_Update.dllMissing &&
                                        m_Update.release && m_Update.releaseChannel != s_Now;
+                s_GoBackPending = !s_Install && !s_CheckStale &&
+                                  (s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Off) &&
+                                  s_Now == fr::UpdateChannel::Stable && m_CheckForUpdates.load() &&
+                                  m_GoBackToStable.load();
 
-                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall)) {
+                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall && !s_GoBackPending)) {
                     m_UpdateBusy.store(false);
                     return;
                 }
             }
 
             s_Install = false;
+
+            if (s_GoBackPending) {
+                Log("updates: going back to Stable is still pending after the check; checking again");
+                continue;
+            }
+
             Log("updates: the channel changed as the {} finished; checking the {} channel",
                 s_AfterFailedInstall ? "failed install" : "check", fr::UpdateChannelName(s_Now));
         }
@@ -380,11 +401,19 @@ FreelancerMod::UpdateShared FreelancerMod::ReadUpdate() {
 }
 
 void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
-    const fr::UpdateStatus s_Status = ReadUpdate().status;
+    const bool s_Check = p_Key == "check_for_updates";
+    // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
+    fr::UpdateStatus s_Status;
+    {
+        std::lock_guard s_Lock(m_UpdateMutex);
 
-    if (p_Key == "check_for_updates") {
-        m_CheckForUpdates.store(p_On);
+        if (s_Check)
+            m_CheckForUpdates.store(p_On);
 
+        s_Status = m_Update.status;
+    }
+
+    if (s_Check) {
         if (p_On && s_Status == fr::UpdateStatus::Off && StartUpdateWork(false))
             Log("updates: check_for_updates turned on; checking now");
     }
@@ -396,10 +425,32 @@ void FreelancerMod::ApplyUpdateSetting(std::string_view p_Key, bool p_On) {
     }
 }
 
+void FreelancerMod::SaveGoBack() {
+    const bool s_GoBack = m_GoBackToStable.load();
+
+    if (s_GoBack == m_SavedGoBack)
+        return;
+
+    // First, so a write that fails isn't tried again every frame.
+    m_SavedGoBack = s_GoBack;
+    Contained("updates", "saving whether to go back to Stable",
+              [&] { SetSettingBool(kUpdates, kGoBackKey, s_GoBack); });
+}
+
 // Render thread. A finished check (up to date, available, needs-SDK or failed) or a failed install that left the
 // DLL in place is followed by a check on the new channel; a running check switches to it after its download
 // (RunUpdateCheck) or as it finishes (StartUpdateWork).
-void FreelancerMod::ApplyUpdateChannel(fr::UpdateChannel p_Channel) {
+void FreelancerMod::ApplyUpdateChannel(fr::UpdateChannel p_Channel, bool p_Picked) {
+    // Before the channel, so a check that sees the new channel sees the request too.
+    if (p_Picked || p_Channel == fr::UpdateChannel::Beta) {
+        const bool s_Before = m_GoBackToStable.load();
+        const bool s_After = fr::GoBackAfterChannelPick(s_Before, m_UpdateChannel.load(), p_Channel);
+
+        // Not stored when unchanged: the updater thread may have settled the request since.
+        if (s_After != s_Before)
+            m_GoBackToStable.store(s_After);
+    }
+
     // Stored and read under the lock StartUpdateWork's worker decides under, so the change can't slip between them.
     fr::UpdateStatus s_Status;
     bool s_DllMissing;
@@ -485,7 +536,8 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
 
         if (!s_Response.ok) {
             // Offline, GitHub down, a release from before the updater (no manifest: HTTP 404), or beta-channel's
-            // manifest mid-replacement. The player sees nothing.
+            // manifest mid-replacement. The player sees nothing, unless they asked to go back to Stable
+            // (fr::UpdateSection::GoBackWaiting).
             Log("updates: couldn't check for updates on the {} channel: {}", fr::UpdateChannelName(s_Channel),
                 s_Response.error);
             SetUpdateStatus(fr::UpdateStatus::CheckFailed);
@@ -517,8 +569,14 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
     }
 
     const std::string s_Newest = fr::VersionText(s_Release->version);
+    const bool s_GoBack = s_Channel == fr::UpdateChannel::Stable && m_GoBackToStable.load();
+    const fr::UpdateOffer s_Offer = fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion, s_GoBack);
 
-    switch (fr::DecideUpdate(m_CheckVersion, *s_Release, m_SdkVersion)) {
+    // Nothing older to go back to: the request is settled, and a newer release follows the ordinary update rules.
+    if (s_GoBack && s_Release->version >= m_CheckVersion)
+        m_GoBackToStable.store(false);
+
+    switch (s_Offer) {
         case fr::UpdateOffer::UpToDate:
             Log("updates: up to date on the {} channel (the newest release is {})", s_ChannelName, s_Newest);
             SetUpdateStatus(fr::UpdateStatus::UpToDate);
@@ -528,6 +586,19 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
             Log("updates: {} is out on the {} channel but needs ZHMModSDK {} or newer", s_Newest, s_ChannelName,
                 fr::VersionText(s_Release->minSdk));
             SetUpdateStatus(fr::UpdateStatus::NeedsSdk);
+            return s_Channel;
+
+        case fr::UpdateOffer::GoBack:
+            // The request stays, so turning check_for_updates on again starts a check that goes back.
+            if (!m_CheckForUpdates.load()) {
+                Log("updates: not going back to {}: check_for_updates was turned off", s_Newest);
+                SetUpdateStatus(fr::UpdateStatus::Off);
+                return s_Channel;
+            }
+
+            // Whatever auto_update says: picking Stable asked for it.
+            Log("updates: going back to {} on the {} channel; installing it", s_Newest, s_ChannelName);
+            RunUpdateInstall(p_Stop);
             return s_Channel;
 
         case fr::UpdateOffer::Available: break;
@@ -547,9 +618,11 @@ fr::UpdateChannel FreelancerMod::RunUpdateCheck(const std::stop_token& p_Stop) {
 
 void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
     std::optional<fr::UpdateManifest> s_Release;
+    fr::UpdateChannel s_ReleaseChannel;
     {
         std::lock_guard s_Lock(m_UpdateMutex);
         s_Release = m_Update.release;
+        s_ReleaseChannel = m_Update.releaseChannel;
     }
 
     if (!s_Release)
@@ -616,5 +689,10 @@ void FreelancerMod::RunUpdateInstall(const std::stop_token& p_Stop) {
 
     // Before the log line: the swap is done whatever the log does.
     SetUpdateStatus(fr::UpdateStatus::Installed);
+
+    // A beta that finishes installing after the player picked Stable leaves the request for the next game start.
+    if (s_ReleaseChannel == fr::UpdateChannel::Stable)
+        m_GoBackToStable.store(false);
+
     Log("updates: installed {} as {}; it runs from the next game start", s_Version, fr::PathUtf8(s_Dll.filename()));
 }

@@ -570,7 +570,7 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
         Log("settings: {} = \"{}\" (set in the overlay; used {})", p_Info.key, p_Text,
             fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
 
-        ApplyUpdateKey(p_Info, p_Text);
+        ApplyUpdateKey(p_Info, p_Text, true);
 
         if (m_Edition)
             m_Edition->OnMenuSetting(p_Info);
@@ -583,11 +583,11 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
     }
 }
 
-void FreelancerMod::ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_view p_Text) {
+void FreelancerMod::ApplyUpdateKey(const fr::SettingInfo& p_Info, std::string_view p_Text, bool p_Picked) {
     if (p_Info.key == "check_for_updates" || p_Info.key == "auto_update")
         ApplyUpdateSetting(p_Info.key, fr::SettingBoolOr(p_Info, p_Text));
     else if (p_Info.key == "update_channel")
-        ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable));
+        ApplyUpdateChannel(fr::ParseUpdateChannel(p_Text).value_or(fr::UpdateChannel::Stable), p_Picked);
 }
 
 void FreelancerMod::WriteSettingOutsideTab(std::string_view p_Key, std::string_view p_Text) {
@@ -623,7 +623,7 @@ void FreelancerMod::ApplyQueuedUpdateKeys() {
         Contained("updates", "a copied update setting", [&] {
             if (const fr::SettingInfo* s_Info = fr::FindSetting(s_Key)) {
                 Log("updates: {} = \"{}\" was written outside the Settings tab; acting on it", s_Key, s_Text);
-                ApplyUpdateKey(*s_Info, s_Text);
+                ApplyUpdateKey(*s_Info, s_Text, false);
             }
         });
     }
@@ -1452,8 +1452,10 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
 }
 
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
-    // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
+    // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would, but never asks
+    // to go back to Stable.
     ApplyQueuedUpdateKeys();
+    SaveGoBack();
 
     // The update card, a paused Freelancer Essentials' too (in the safehouse, after Freelancer Randomizer's cards).
     CheckUpdateNotice();

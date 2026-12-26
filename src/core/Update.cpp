@@ -349,15 +349,24 @@ std::optional<UpdateManifest> ParseUpdateManifest(std::string_view p_Json, std::
     return s_Manifest;
 }
 
-UpdateOffer DecideUpdate(const Version& p_Current, const UpdateManifest& p_Release,
-                         const std::optional<Version>& p_Sdk) {
-    if (p_Release.version <= p_Current)
+UpdateOffer DecideUpdate(const Version& p_Current, const UpdateManifest& p_Release, const std::optional<Version>& p_Sdk,
+                         bool p_GoBack) {
+    const bool s_Older = p_Release.version < p_Current;
+
+    if (p_Release.version == p_Current || (s_Older && !p_GoBack))
         return UpdateOffer::UpToDate;
 
     if (p_Sdk && *p_Sdk < p_Release.minSdk)
         return UpdateOffer::NeedsSdk;
 
-    return UpdateOffer::Available;
+    return s_Older ? UpdateOffer::GoBack : UpdateOffer::Available;
+}
+
+bool GoBackAfterChannelPick(bool p_Requested, UpdateChannel p_From, UpdateChannel p_To) {
+    if (p_To == UpdateChannel::Beta)
+        return false;
+
+    return p_From == UpdateChannel::Beta || p_Requested;
 }
 
 std::string HexDigest(std::span<const uint8_t> p_Digest) {
@@ -381,13 +390,13 @@ Version PreviousVersion(const std::optional<std::string_view>& p_Stored, bool p_
     return ParseVersion(*p_Stored).value_or(p_Current);
 }
 
-std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_AutoUpdate, bool p_JustUpdated) {
+std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_StartsItself, bool p_JustUpdated) {
     switch (p_Status) {
         case UpdateStatus::Checking:
         case UpdateStatus::Downloading: return std::nullopt;
         case UpdateStatus::Installed: return UpdateNotice::Installed;
         case UpdateStatus::NeedsSdk: return UpdateNotice::Attention;
-        case UpdateStatus::InstallFailed: return p_AutoUpdate ? UpdateNotice::Attention : UpdateNotice::Available;
+        case UpdateStatus::InstallFailed: return p_StartsItself ? UpdateNotice::Attention : UpdateNotice::Available;
         case UpdateStatus::Available: return UpdateNotice::Available;
         case UpdateStatus::Off:
         case UpdateStatus::CheckFailed:
@@ -397,16 +406,24 @@ std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_AutoU
     return p_JustUpdated ? UpdateNotice::Updated : UpdateNotice::None;
 }
 
-UpdateSection PickUpdateSection(UpdateStatus p_Status, bool p_JustUpdated) {
+UpdateSection PickUpdateSection(UpdateStatus p_Status, bool p_JustUpdated, bool p_GoBack) {
     switch (p_Status) {
         case UpdateStatus::Available: return UpdateSection::Available;
         case UpdateStatus::NeedsSdk: return UpdateSection::NeedsSdk;
         case UpdateStatus::Downloading: return UpdateSection::Downloading;
         case UpdateStatus::Installed: return UpdateSection::Installed;
         case UpdateStatus::InstallFailed: return UpdateSection::Failed;
-        case UpdateStatus::Off:
         case UpdateStatus::Checking:
+            if (p_GoBack)
+                return UpdateSection::GoBackChecking;
+
+            break;
         case UpdateStatus::CheckFailed:
+            if (p_GoBack)
+                return UpdateSection::GoBackWaiting;
+
+            break;
+        case UpdateStatus::Off:
         case UpdateStatus::UpToDate: break;
     }
 

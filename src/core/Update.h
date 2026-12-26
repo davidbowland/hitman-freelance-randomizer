@@ -8,7 +8,8 @@
 // the older version whose release has the DLL. The mod reads its edition's manifest on its update channel: Stable's is
 // the newest stable release's, Beta's (the beta-channel release) the newest release's of any kind. When its version is
 // newer than this build, the player is told, and when they choose to update (or auto_update is on) the DLL is
-// downloaded from that version's release, checked against the manifest's size and SHA-256, and swapped in.
+// downloaded from that version's release, checked against the manifest's size and SHA-256, and swapped in. An older
+// version is installed the same way only when the player asked for it by picking Stable while on Beta (going back).
 // Windows keeps a loaded DLL's file from being overwritten but not from being renamed, so the running DLL is
 // renamed to <DLL>.old and the new one takes its name; the next start loads it and deletes the .old file.
 
@@ -70,13 +71,19 @@ std::optional<UpdateManifest> ParseUpdateManifest(std::string_view p_Json, std::
 // What the channel's release means for this install. p_Sdk is the running ZHMModSDK's version, empty when unknown
 // (then not checked).
 enum class UpdateOffer : uint8_t {
-    UpToDate, // the release is not newer
+    UpToDate, // the same version, or an older one the player didn't ask to go back to
     Available,
-    NeedsSdk, // newer, but it needs a newer ZHMModSDK
+    NeedsSdk, // newer, or older and asked for, but it needs a newer ZHMModSDK
+    GoBack,   // older, and the player asked to go back to it
 };
 
-UpdateOffer DecideUpdate(const Version& p_Current, const UpdateManifest& p_Release,
-                         const std::optional<Version>& p_Sdk);
+// p_GoBack: the player asked to go back to the channel's release, even when it's older than p_Current.
+UpdateOffer DecideUpdate(const Version& p_Current, const UpdateManifest& p_Release, const std::optional<Version>& p_Sdk,
+                         bool p_GoBack);
+
+// Whether the request to go back to Stable stands after the player picks p_To with p_From in use. p_Requested: it
+// stood before. Beta cancels it, Stable while on Beta makes it, and picking Stable again leaves it as it was.
+bool GoBackAfterChannelPick(bool p_Requested, UpdateChannel p_From, UpdateChannel p_To);
 
 // The digest as 64 lower-case hex digits.
 std::string HexDigest(std::span<const uint8_t> p_Digest);
@@ -108,12 +115,14 @@ enum class UpdateNotice : uint8_t {
     Available, // a newer version is out
     Installed, // installed this session: restart to use it
     Updated,   // this is the first session on a newer version
-    Attention, // a newer ZHMModSDK is needed, or auto-update couldn't install: the mod's window says why
+    Attention, // a newer ZHMModSDK is needed, or an install started without the Update button failed: the mod's window
+               // says why
 };
 
 // The session's notice, or empty while the updater is still checking or downloading (asked
-// again later). p_JustUpdated: this session runs a newer version than the player last saw a notice for.
-std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_AutoUpdate, bool p_JustUpdated);
+// again later). p_StartsItself: the install is started without the Update button (auto_update, or going back to
+// Stable). p_JustUpdated: this session runs a newer version than the player last saw a notice for.
+std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_StartsItself, bool p_JustUpdated);
 
 // What the mod window's update box shows; Hidden: nothing.
 enum class UpdateSection : uint8_t {
@@ -124,9 +133,12 @@ enum class UpdateSection : uint8_t {
     NeedsSdk,
     Failed,
     JustUpdated,
+    GoBackChecking, // going back to Stable, and still checking for its release
+    GoBackWaiting,  // the check failed, so going back to Stable waits for the next one
 };
 
-UpdateSection PickUpdateSection(UpdateStatus p_Status, bool p_JustUpdated);
+// p_GoBack: the player asked to go back to Stable, and that isn't settled yet.
+UpdateSection PickUpdateSection(UpdateStatus p_Status, bool p_JustUpdated, bool p_GoBack);
 
 // p_Dll with ".old" or ".new" added ("FreelancerRandomizer.dll.old").
 std::filesystem::path UpdateOldPath(const std::filesystem::path& p_Dll);
