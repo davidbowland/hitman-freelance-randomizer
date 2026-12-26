@@ -55,11 +55,16 @@ public:
     void SetWriter(Writer p_Writer) { m_Writer = std::move(p_Writer); }
 
     // Game thread, after the mod read the ini: the ini's text per key (a
-    // missing key: its default). Clears the "changed" marks.
+    // missing key: its default). Clears the "changed" marks of settings used from
+    // a scene load on.
     void Loaded(std::map<std::string, std::string> p_Values);
 
     // At Init, before the first Draw: the edition's parts of the tab (null: none). Not owned.
     void SetExtension(SettingsMenuExtension* p_Extension) { m_Extension = p_Extension; }
+
+    // Game thread: a syndicate was chosen with the changed settings (SettingApplies::NextSyndicate): they wait no
+    // longer.
+    void SyndicateChosen();
 
     // Game thread: true once after any edit since the last call.
     bool TakeChanged() { return m_Changed.exchange(false); }

@@ -1192,6 +1192,9 @@ void RandomizerParts::OnFrame(double p_Dt, FrameStep p_Step) {
 
             return;
         case FrameStep::AfterSites:
+            if (ReloadClientReqs())
+                m_ClientReqs.OnSettingsChanged();
+
             m_ClientReqs.Tick();
             m_Loadout.Tick(p_Dt);
             return;
@@ -1296,10 +1299,10 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
         m_Variants.DrawOverlay();
 
         if (s_Snapshot.seed)
-            WrappedTextAvail(fmt::format("Campaign seed: {}", s_Snapshot.seed->seed));
+            WrappedTextAvail(fmt::format("Syndicate seed: {}", s_Snapshot.seed->seed));
 
         if (s_Snapshot.lateSeed)
-            WrappedTextAvail(fmt::format("New campaign seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
+            WrappedTextAvail(fmt::format("New syndicate seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
     }
 
     DrawStatusDials(s_Snapshot);
@@ -2277,8 +2280,32 @@ void RandomizerParts::LoadClientReqsConfig() {
         Log("settings: client_reqs_mode = \"{}\" is not campaign or mission; using {}", s_Mode.ToStringView(),
             fr::ClientReqModeName(fr::kDefaultClientReqMode));
 
-    m_ClientReqs.Configure(m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsExclude,
-                           m_RandomizerConfig.clientReqsMode);
+    m_ClientReqs.Configure(
+        {m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsExclude});
+}
+
+void RandomizerParts::OnMenuSetting(const fr::SettingInfo& p_Info) {
+    if (p_Info.applies == fr::SettingApplies::NextSyndicate)
+        m_ClientReqsChanged.store(true);
+}
+
+bool RandomizerParts::ReloadClientReqs() noexcept {
+    // Taken before the read: a change written after it is read next time.
+    if (!m_ClientReqsChanged.exchange(false))
+        return false;
+
+    return Contained("client reqs", "reading the changed settings", [&] {
+        const auto s_Lock = m_Mod.LockSettings();
+        const auto s_Exclude = [&] {
+            return std::string(m_Mod.GetSetting(kSettings, "client_reqs_exclude", "").ToStringView());
+        };
+        const std::string s_Before = s_Exclude();
+        LoadClientReqsConfig();
+
+        // Cleared by ClearTooLongExclude: a full reload republishes the Settings tab, this one shows it itself.
+        if (const std::string s_After = s_Exclude(); s_After != s_Before)
+            m_Mod.WriteSettingOutsideTab("client_reqs_exclude", s_After);
+    });
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
@@ -2974,14 +3001,27 @@ void RandomizerParts::ResumeClientReqs() {
         const bool s_Picked = OnCampaignPicked(p_Seed, "the campaign pick was seen");
 
         // No pick: the held campaign continues, and ContinueHeldCampaign did it.
-        if (s_Picked)
+        if (s_Picked) {
             UpdateGearSlots("campaign picked");
+
+            // Not one changed since the pick: it still waits for the next syndicate.
+            if (!m_ClientReqsChanged.load() && m_ClientReqs.UsesLatestSettings())
+                m_Mod.OnSyndicateChosen();
+        }
 
         return s_Picked;
     });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
         m_Mod.SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
     });
+    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
+    // missions' seed whether or not the payouts are on.
+    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
+        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
+    });
+    m_ClientReqs.SetKept(
+        m_Mod.GetSetting(kCampaign, "client_reqs_settings", "").ToStringView(),
+        [this](const std::string& p_Text) { m_Mod.SetSetting(kCampaign, "client_reqs_settings", p_Text); });
     m_ClientReqs.SetCampaign(ReadPersistedSeed(),
                              m_Mod.HasSetting(kCampaign, "client_reqs_checked")
                                  ? std::string(m_Mod.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView())
@@ -3011,12 +3051,11 @@ void RandomizerParts::ResumeClientReqs() {
         s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
         return s_Context;
     });
-    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
-    // missions' seed whether or not the payouts are on.
-    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
-        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
-    });
+    ResumeClientReqsPick();
+    m_ClientReqs.KeepUnknownSettings();
+}
 
+void RandomizerParts::ResumeClientReqsPick() {
     if (!m_Mod.HasSetting(kCampaign, "client_reqs_pending"))
         return;
 
@@ -3097,6 +3136,8 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
     (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
     // First: the original, after this, draws the campaigns' objectives from the lists the books show.
     m_ClientReqs.RestoreBooks("campaign generated");
+    // A setting changed since the last frame counts for this campaign; its preview follows below.
+    ReloadClientReqs();
 
     try {
         // The live seed may be the aborted campaign's from here until the pick.

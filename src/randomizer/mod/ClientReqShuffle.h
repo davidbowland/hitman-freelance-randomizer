@@ -88,6 +88,7 @@
 #include "ClientReqs.h"
 #include "Debounce.h"
 #include "PinWatchTable.h"
+#include "SyndicateSettings.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -109,11 +110,27 @@ class EventText;
 
 class ClientReqShuffle {
 public:
-    // At config load. p_On writes the picks; off, they are only logged.
-    void Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode);
+    // At config load, and when one of these settings changed in the menu
+    // (OnSettingsChanged follows). On writes the picks; off, they are only
+    // logged. They count for the next campaign picked: one under way keeps the
+    // settings it was picked with (Current).
+    void Configure(fr::ClientReqSettings p_Settings);
+    // Game thread, after a Configure between scene loads: while a pick is
+    // awaited, the preview and the books follow the new settings at once.
+    void OnSettingsChanged() noexcept;
+    // Whether the campaign being picked, or under way, uses the settings as
+    // they are now.
+    bool UsesLatestSettings() const { return Current() == m_Settings; }
 
     // The CpdSet check needs the sent-events hook.
-    bool On() const { return m_On; }
+    bool On() const { return Current().on; }
+
+    // At init: the settings the last campaigns were picked with ([campaign]
+    // client_reqs_settings), and how to store them.
+    void SetKept(std::string_view p_Text, std::function<void(const std::string&)> p_Persist);
+    // At init, last: a campaign under way with none kept (picked with an
+    // earlier build, or unseen) keeps the settings as they are now.
+    void KeepUnknownSettings();
 
     // At init: stores a generation whose picks are still awaited (0: none)
     // in [campaign] client_reqs_pending.
@@ -302,7 +319,14 @@ private:
     // OnPicked said no: the watch ends, and nothing is checked this visit.
     void NotAPick();
     void SetPending(int32_t p_Seed, bool p_ThisVisit);
-    // The options every plan starts from (the config).
+    // The settings that count now: with a pick awaited the latest (once the
+    // picks appeared, the ones from then), else the ones the campaign under way
+    // was picked with. Every plan, write and check goes by these.
+    const fr::ClientReqSettings& Current() const;
+    // The seed a campaign was generated with (m_PlanSeed), which keys its settings.
+    int32_t GeneratedSeed(int32_t p_Seed) const;
+    void KeepSettings(int32_t p_Seed, const fr::ClientReqSettings& p_Settings);
+    // The options every plan starts from (Current).
     fr::ClientReqOptions BaseOptions() const;
     // Previews each campaign type's pool for this seed (logged, overlay).
     void Preview(int32_t p_Seed);
@@ -345,9 +369,10 @@ private:
     // with the tap debounce; true when open.
     bool Fold(const std::string& p_Label, const std::string& p_Id, bool p_DefaultOpen);
 
-    bool m_On = false;
-    std::set<int32_t> m_Exclude;
-    fr::ClientReqMode m_Mode = fr::kDefaultClientReqMode;
+    fr::ClientReqSettings m_Settings;                  // the ini's, as last read
+    std::optional<fr::ClientReqSettings> m_ChosenWith; // the awaited picks appeared: m_Settings then
+    fr::SyndicateSettings m_Kept;                      // by generated seed
+    std::function<void(const std::string&)> m_PersistKept;
 
     std::function<void(int32_t)> m_Persist;
     std::function<void(int32_t)> m_PersistChecked;

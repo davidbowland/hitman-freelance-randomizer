@@ -125,6 +125,11 @@ public:
     bool HasSetting(const ZString& p_Section, const ZString& p_Name);
     void RemoveSetting(const ZString& p_Section, const ZString& p_Name);
 
+    // Holds off the Settings tab's writes while several keys are read together.
+    [[nodiscard]] std::unique_lock<std::recursive_mutex> LockSettings() { return std::unique_lock(m_SettingsMutex); }
+    // Game thread: a syndicate was chosen with the settings that wait for one (SettingApplies::NextSyndicate).
+    void OnSyndicateChosen() { m_SettingsMenu.SyndicateChosen(); }
+
     // Game thread (EnsureDetours): adds SignalInputPin once, logged as "detour added for <p_For>".
     void EnsureInputPin(std::string_view p_For);
 

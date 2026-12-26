@@ -571,6 +571,9 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
             fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
 
         ApplyUpdateKey(p_Info, p_Text);
+
+        if (m_Edition)
+            m_Edition->OnMenuSetting(p_Info);
     }
     catch (const std::exception& e) {
         LogError("settings: writing {} failed: {}", p_Info.key, e.what());

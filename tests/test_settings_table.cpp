@@ -526,10 +526,11 @@ TEST_CASE("settings table: only enabled and full_map_variants need a restart") {
 TEST_CASE("settings table: with the mod off, everything but Now waits for a game restart") {
     using A = fr::SettingApplies;
 
-    for (const A applies : {A::NextLoad, A::Restart, A::Now})
+    for (const A applies : {A::NextLoad, A::Restart, A::NextSyndicate, A::Now})
         CHECK(fr::SettingAppliesWhile(applies, true) == applies);
 
     CHECK(fr::SettingAppliesWhile(A::NextLoad, false) == A::Restart);
+    CHECK(fr::SettingAppliesWhile(A::NextSyndicate, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Restart, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }
@@ -1232,7 +1233,7 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
         for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
             CAPTURE(info->key);
 
-            for (const std::string_view word : {"random", "AI difficulty", "emetic", "poison", "campaign seed",
+            for (const std::string_view word : {"random", "AI difficulty", "emetic", "poison", "syndicate seed",
                                                 "loadout", "prestige", "Randomizer"}) {
                 CAPTURE(word);
                 CHECK(fr::SettingLabel(e, *info).find(word) == std::string_view::npos);
@@ -1426,13 +1427,13 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         }
     }
 
-    // Essentials has no loadouts or campaigns, so its Logs intro doesn't warn about them.
+    // Essentials has no loadouts or syndicate seeds, so its Logs intro doesn't warn about them.
     const std::string_view essentialsIntro = fr::SettingGroupIntro(fr::Edition::Essentials, fr::SettingGroup::Logs);
     const std::string_view randomizerIntro = fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Logs);
     CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
-    CHECK(essentialsIntro.find("campaign") == std::string_view::npos);
+    CHECK(essentialsIntro.find("syndicate") == std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
-    CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
+    CHECK(randomizerIntro.find("syndicate seeds") != std::string_view::npos);
 }
 
 TEST_CASE("settings table: a choice resolves to the table's spelling, or falls back to the default") {

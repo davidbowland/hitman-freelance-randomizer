@@ -87,6 +87,7 @@ public:
     void LoadConfig() override;
     bool WantsInputPin() const override;
     void EnsureDetours() override;
+    void OnMenuSetting(const fr::SettingInfo& p_Info) override;
     void OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitParameters& p_Parameters, LoadStep p_Step) override;
     void OnRestart(ZEntitySceneContext* p_Context, LoadStep p_Step) override;
     void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage, StageStep p_Step) override;
@@ -289,6 +290,8 @@ private:
 
     std::optional<int32_t> ReadPersistedSeed();
     void ResumeClientReqs();
+    // Its last part: a campaign offered in an earlier session whose pick is still awaited.
+    void ResumeClientReqsPick();
     void PersistSeed(int32_t p_Seed);
     fr::PrestigeMemory ReadPrestigeMemory();
     void SavePrestigeMemory(const fr::PrestigeMemory& p_Memory);
@@ -299,6 +302,8 @@ private:
     void ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
                              const std::set<int32_t>* p_PrestigeExclude = nullptr);
     void LoadClientReqsConfig();
+    // Game thread: reads the common objectives settings again if one changed in the menu since the last time (true).
+    bool ReloadClientReqs() noexcept;
     void LoadWeaponRarityConfig();
     void LoadDoorLocksConfig();
     void LoadRandomLoadoutConfig();
@@ -469,20 +474,21 @@ private:
     // non-mission scene start and on mod unload.
     FootstepRepo m_Footsteps {m_Repo};
 
-    GuardWeapons m_GuardWeapons {m_Repo};        // guard weapon swap (guard_weapons)
-    VariantPackage m_VariantPackage;             // the full variants' packages and checks
-    Variants m_Variants;                         // official map variants (variants)
-    MercesPayouts m_Merces;                      // payout table: random scale (payouts)
-    SafeSpotLog m_SafeSpots;                     // where each safe can appear and which one did (log_safe_spots)
-    CrateGuns m_CrateGuns {m_Repo};              // crate guns: seeded gun crates (crate_guns)
-    CrateLamps m_CrateLamps;                     // supply crate lamps dimmed on night map variants
-    MoneyItems m_MoneyItems;                     // each money item's and the vault rack's seeded amount (loot_amounts)
-    CashGainLog m_CashGains;                     // each rise of 47's merces in a mission (logging only)
-    TargetPoolSwap m_TargetPool;                 // target pool shuffle (target_pool)
-    EnforcerShuffle m_Enforcers;                 // enforcer shuffle (enforcers)
-    DoorLockShuffle m_DoorLocks;                 // door lock shuffle (door_locks)
-    ClientReqShuffle m_ClientReqs;               // client requirements shuffle (client_reqs)
-    WeaponRarityShuffle m_WeaponRarity {m_Repo}; // firearm rarity shuffle (weapon_rarity)
+    GuardWeapons m_GuardWeapons {m_Repo}; // guard weapon swap (guard_weapons)
+    VariantPackage m_VariantPackage;      // the full variants' packages and checks
+    Variants m_Variants;                  // official map variants (variants)
+    MercesPayouts m_Merces;               // payout table: random scale (payouts)
+    SafeSpotLog m_SafeSpots;              // where each safe can appear and which one did (log_safe_spots)
+    CrateGuns m_CrateGuns {m_Repo};       // crate guns: seeded gun crates (crate_guns)
+    CrateLamps m_CrateLamps;              // supply crate lamps dimmed on night map variants
+    MoneyItems m_MoneyItems;              // each money item's and the vault rack's seeded amount (loot_amounts)
+    CashGainLog m_CashGains;              // each rise of 47's merces in a mission (logging only)
+    TargetPoolSwap m_TargetPool;          // target pool shuffle (target_pool)
+    EnforcerShuffle m_Enforcers;          // enforcer shuffle (enforcers)
+    DoorLockShuffle m_DoorLocks;          // door lock shuffle (door_locks)
+    ClientReqShuffle m_ClientReqs;        // client requirements shuffle (client_reqs)
+    std::atomic<bool> m_ClientReqsChanged {false}; // one of its settings was written in the menu (render thread)
+    WeaponRarityShuffle m_WeaponRarity {m_Repo};   // firearm rarity shuffle (weapon_rarity)
     // After FreelancerMod's m_Ownership, whose callbacks it registers.
     // random loadout (random_loadout) and its deliveries
     RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};

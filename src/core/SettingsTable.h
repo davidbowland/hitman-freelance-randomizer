@@ -110,6 +110,9 @@ enum class SettingGroup : uint8_t {
 enum class SettingApplies : uint8_t {
     NextLoad,
     Restart,
+    // With the next syndicate chosen, without a scene load in between; the one
+    // under way keeps what it was chosen with (the common objectives).
+    NextSyndicate,
     // The plugin acts on the change as it is written (the updater's switches),
     // even while the mod is off; never marked as waiting.
     Now,
