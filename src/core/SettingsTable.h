@@ -252,6 +252,7 @@ int SettingStepIndex(const SettingInfo& info, double value);
 double SettingStepValue(const SettingInfo& info, int index);
 // The number a row's text holds, or its default when it holds none.
 double SettingNumberOr(const SettingInfo& info, std::string_view text);
+bool SettingBoolOr(const SettingInfo& info, std::string_view text);
 
 // What the config load does with a number row's ini text.
 enum class SettingNumberFix : uint8_t {
@@ -265,8 +266,6 @@ struct LoadedSettingNumber {
 };
 // The value the mod uses for an Int or Number row's ini text: within [min, max], never snapped to the step.
 LoadedSettingNumber LoadSettingNumber(const SettingInfo& info, std::string_view text);
-
-bool SettingBoolOr(const SettingInfo& info, std::string_view text);
 
 // Two ini texts mean the same value for this setting: booleans and numbers
 // by value, choices ignoring case, lists as sets of their entries (numbers

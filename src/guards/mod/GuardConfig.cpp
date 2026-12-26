@@ -50,6 +50,7 @@ void LoadInvestigationConfig(FreelancerMod& p_Mod, fr::InvestigationConfig& p_Co
     int32_t s_BackupChance = p_Config.backupGuardChance;
     ReadChance(p_Mod, "backup_guard_chance", s_Defaults.backupGuardChance, s_BackupChance);
     p_Config.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
+
     int32_t s_DelayMin = p_Config.backupGuardDelayMin;
     int32_t s_DelayMax = p_Config.backupGuardDelayMax;
     ReadInt(p_Mod, "backup_guard_delay_min", s_Defaults.backupGuardDelayMin, s_DelayMin);
