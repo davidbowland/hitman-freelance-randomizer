@@ -12,8 +12,8 @@
 //
 // To remove it: delete CampaignBookText.{h,cpp}, and in ClientReqShuffle.{h,cpp}
 // the include, m_BookText with its calls in RestoreBooks, ForgetBooks and
-// ShowDueBooks, and BooksQueued::text with its use in QueueBooks (which then
-// queues nothing in mission mode).
+// ShowDueBooks, and BooksQueued::text with its uses in ShowDueBooks and
+// QueueBooks (which then returns early in mission mode).
 //
 // Game thread, except Restore at the mod's unload, which only does raw guarded
 // reads and writes.
