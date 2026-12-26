@@ -23,7 +23,7 @@
 namespace {
 
 constexpr const char* kSdkReleases = "https://github.com/OrfeasZ/ZHMModSDK/releases";
-// Under a beta being installed after the player picked Stable.
+// Under a beta that is downloading, or installed and waiting for a restart, when the player has picked Stable.
 constexpr const char* kStableNext =
     "You picked Stable. The next game start installs the stable version, and it runs from the start after that.";
 

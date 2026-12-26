@@ -227,10 +227,10 @@ TEST_CASE("update: PreviousVersion") {
 }
 
 TEST_CASE("update: PickUpdateNotice waits while checking or downloading") {
-    for (const bool s_Auto : {false, true}) {
+    for (const bool s_Unasked : {false, true}) {
         for (const bool s_Just : {false, true}) {
-            CHECK_FALSE(fr::PickUpdateNotice(UpdateStatus::Checking, s_Auto, s_Just).has_value());
-            CHECK_FALSE(fr::PickUpdateNotice(UpdateStatus::Downloading, s_Auto, s_Just).has_value());
+            CHECK_FALSE(fr::PickUpdateNotice(UpdateStatus::Checking, s_Unasked, s_Just).has_value());
+            CHECK_FALSE(fr::PickUpdateNotice(UpdateStatus::Downloading, s_Unasked, s_Just).has_value());
         }
     }
 }
@@ -242,8 +242,8 @@ TEST_CASE("update: PickUpdateNotice") {
     CHECK(fr::PickUpdateNotice(UpdateStatus::Installed, true, false) == UpdateNotice::Installed);
     CHECK(fr::PickUpdateNotice(UpdateStatus::Installed, false, true) == UpdateNotice::Installed);
 
-    // A newer SDK is needed, or auto-update couldn't install: the mod's window says why. Without auto-update,
-    // an install that failed is still just an update that's available.
+    // A newer SDK is needed, or an unasked install (auto_update, or going back to Stable) failed: the mod's window
+    // says why. When the player chose Update, an install that failed is still just an update that's available.
     CHECK(fr::PickUpdateNotice(UpdateStatus::NeedsSdk, true, false) == UpdateNotice::Attention);
     CHECK(fr::PickUpdateNotice(UpdateStatus::NeedsSdk, false, false) == UpdateNotice::Attention);
     CHECK(fr::PickUpdateNotice(UpdateStatus::InstallFailed, true, false) == UpdateNotice::Attention);

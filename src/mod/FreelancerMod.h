@@ -170,8 +170,8 @@ public:
     // screen), for the Randomizer's FrRandomizerCardsDone.
     void UpdateCardState(fr::SessionCards& p_Cards);
     // Any thread (the Randomizer's migration worker, and its reload of the common objectives settings): writes p_Text
-    // to p_Key under [settings] from outside the Settings tab, handled as the tab's own change would be. The tab
-    // shows it at once (SettingsMenu::Written),
+    // to p_Key under [settings] from outside the Settings tab, handled as the tab's own change would be, except that
+    // update_channel = stable never asks to go back to Stable. The tab shows it at once (SettingsMenu::Written),
     // marked as waiting for what its applies says (mostly the next scene load, which reads the ini again, adds any
     // detours and republishes the tab).
     // An updater key (check_for_updates, auto_update, update_channel) isn't marked: the render thread acts on it at
@@ -261,7 +261,7 @@ private:
     // The updater (UpdateGlue.cpp and UpdateUi.cpp; Update.h has the rest). The [updates] key holding the
     // version the player last saw a notice for.
     static constexpr std::string_view kLastVersionKey = "last_version";
-    // For testing the updater, an undocumented [updates] key the mod never writes: the version the update check
+    // For testing the updater (README.md), an [updates] key the mod never writes: the version the update check
     // compares the channel's release against, in place of this build's ("1.0.0" is offered 1.1.0).
     static constexpr std::string_view kTestVersionKey = "test_current_version";
     // The [updates] key holding m_GoBackToStable, written only when it changes (SaveGoBack).
@@ -292,7 +292,7 @@ private:
     void SetUpdateStatus(fr::UpdateStatus p_Status, std::string p_Error = {}, bool p_DllMissing = false);
     // A copy of m_Update (any thread).
     UpdateShared ReadUpdate();
-    // check_for_updates or auto_update changed in the Settings tab (render thread): turning one on acts at once.
+    // check_for_updates or auto_update changed (render thread): turning one on acts at once.
     void ApplyUpdateSetting(std::string_view p_Key, bool p_On);
     // update_channel changed (render thread): with check_for_updates on, the channel's release is checked again at once
     // unless a download, a restart prompt or a "rename the DLL back" error is showing. Stable picked by the player
@@ -458,7 +458,8 @@ private:
     SettingsMenu m_SettingsMenu;
     bool m_HookedInputPin = false; // EnsureDetours (game thread)
 
-    // The updater. check_for_updates, auto_update and update_channel: read at start, changed by the Settings tab.
+    // The updater. check_for_updates, auto_update and update_channel: read at start, changed by the Settings tab or
+    // WriteSettingOutsideTab.
     std::atomic<bool> m_CheckForUpdates = true;
     std::atomic<bool> m_AutoUpdate = false;
     std::atomic<fr::UpdateChannel> m_UpdateChannel = fr::UpdateChannel::Stable;

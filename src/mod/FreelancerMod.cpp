@@ -1452,7 +1452,8 @@ void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
 }
 
 void FreelancerMod::OnDrawUI(bool p_HasFocus) {
-    // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would.
+    // First: an updater key the Randomizer's migration copied acts as the Settings tab's change would, but never asks
+    // to go back to Stable.
     ApplyQueuedUpdateKeys();
     SaveGoBack();
 
