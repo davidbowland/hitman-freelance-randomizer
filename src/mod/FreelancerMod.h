@@ -303,7 +303,7 @@ private:
     void SaveGoBack();
     // The checked release is older than the version the check compares with: only a player who asked to go back to
     // Stable is shown one.
-    bool GoingBack(const UpdateShared& p_Update) const;
+    bool ReleaseIsOlder(const UpdateShared& p_Update) const;
     static std::string ReleaseUrl(const fr::Version& p_Version);
     // Opens p_Url (ASCII) in the browser; a failure is logged as "<p_Tag>: couldn't open <p_What> (error N)", never
     // with p_Url itself (the bug form's link carries the player's description).

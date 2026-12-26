@@ -390,13 +390,13 @@ Version PreviousVersion(const std::optional<std::string_view>& p_Stored, bool p_
     return ParseVersion(*p_Stored).value_or(p_Current);
 }
 
-std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_Unasked, bool p_JustUpdated) {
+std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_StartsItself, bool p_JustUpdated) {
     switch (p_Status) {
         case UpdateStatus::Checking:
         case UpdateStatus::Downloading: return std::nullopt;
         case UpdateStatus::Installed: return UpdateNotice::Installed;
         case UpdateStatus::NeedsSdk: return UpdateNotice::Attention;
-        case UpdateStatus::InstallFailed: return p_Unasked ? UpdateNotice::Attention : UpdateNotice::Available;
+        case UpdateStatus::InstallFailed: return p_StartsItself ? UpdateNotice::Attention : UpdateNotice::Available;
         case UpdateStatus::Available: return UpdateNotice::Available;
         case UpdateStatus::Off:
         case UpdateStatus::CheckFailed:

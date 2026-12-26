@@ -115,13 +115,14 @@ enum class UpdateNotice : uint8_t {
     Available, // a newer version is out
     Installed, // installed this session: restart to use it
     Updated,   // this is the first session on a newer version
-    Attention, // a newer ZHMModSDK is needed, or an unasked install failed: the mod's window says why
+    Attention, // a newer ZHMModSDK is needed, or an install started without the Update button failed: the mod's window
+               // says why
 };
 
 // The session's notice, or empty while the updater is still checking or downloading (asked
-// again later). p_Unasked: the install starts without the Update button (auto_update, or going back to Stable).
-// p_JustUpdated: this session runs a newer version than the player last saw a notice for.
-std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_Unasked, bool p_JustUpdated);
+// again later). p_StartsItself: the install is started without the Update button (auto_update, or going back to
+// Stable). p_JustUpdated: this session runs a newer version than the player last saw a notice for.
+std::optional<UpdateNotice> PickUpdateNotice(UpdateStatus p_Status, bool p_StartsItself, bool p_JustUpdated);
 
 // What the mod window's update box shows; Hidden: nothing.
 enum class UpdateSection : uint8_t {

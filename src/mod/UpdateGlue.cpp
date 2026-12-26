@@ -328,7 +328,7 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
 
             fr::UpdateChannel s_Now;
             bool s_AfterFailedInstall = false;
-            bool s_PickedAgain = false;
+            bool s_GoBackPending = false;
             {
                 std::lock_guard s_Lock(m_UpdateMutex);
 
@@ -348,9 +348,9 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
                 // - a finished check (up to date, available, needs-SDK or failed) on another channel than s_Now;
                 // - a failed install (one that left the DLL in place) of another channel's release, whether the
                 //   install was asked for or the check started it (auto_update, or going back);
-                // - a check on Stable that ended up to date, or off (check_for_updates was off for a moment), while a
-                //   request to go back stands: the player picked Beta and Stable again as it finished, so it may not
-                //   have seen the request.
+                // - a check on Stable while a request to go back stands and check_for_updates is on: one that ended up
+                //   to date may have missed a request made as it finished (Beta, then Stable picked again), and one
+                //   that ended off had checks turned back on while this worker was busy.
                 // An Installed or "rename the DLL back" status stays. The first two need the channel to differ from
                 // the last result's, and a check's result is on the channel it returns (a failed install after it is
                 // of the release it stored, with that channel). The third's re-check sees the request, and settles
@@ -363,12 +363,12 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
                 const bool s_CheckStale = !s_Install && s_Finished && s_Checked != s_Now;
                 s_AfterFailedInstall = s_Status == fr::UpdateStatus::InstallFailed && !m_Update.dllMissing &&
                                        m_Update.release && m_Update.releaseChannel != s_Now;
-                s_PickedAgain = !s_Install && !s_CheckStale &&
-                                (s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Off) &&
-                                s_Now == fr::UpdateChannel::Stable && m_CheckForUpdates.load() &&
-                                m_GoBackToStable.load();
+                s_GoBackPending = !s_Install && !s_CheckStale &&
+                                  (s_Status == fr::UpdateStatus::UpToDate || s_Status == fr::UpdateStatus::Off) &&
+                                  s_Now == fr::UpdateChannel::Stable && m_CheckForUpdates.load() &&
+                                  m_GoBackToStable.load();
 
-                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall && !s_PickedAgain)) {
+                if (p_Stop.stop_requested() || (!s_CheckStale && !s_AfterFailedInstall && !s_GoBackPending)) {
                     m_UpdateBusy.store(false);
                     return;
                 }
@@ -376,8 +376,8 @@ bool FreelancerMod::StartUpdateWork(bool p_Install) {
 
             s_Install = false;
 
-            if (s_PickedAgain) {
-                Log("updates: going back to Stable was asked for as the check finished; checking again");
+            if (s_GoBackPending) {
+                Log("updates: going back to Stable is still pending after the check; checking again");
                 continue;
             }
 
