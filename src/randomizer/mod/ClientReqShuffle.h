@@ -68,16 +68,27 @@
 // fr::ClientReqCampaignKey), so each book gets its own. Right after the walk
 // it previews the pools for the current seed (logged, and in the overlay:
 // DrawOverlay): the books on offer in their campaign order when the walk read
-// every book's crime sector (ReadBooks), else all eight crime sectors by
-// index, so the chosen book's pool is always among them. After the pick it
-// reads the chosen type from the CPD_CrimeSectorName string the game sets, or
-// CPDCrimeSectorIndex (fr::ResolveClientReqCampaignType), and shows what each
-// location got.
+// every book's crime sector (ReadBooks), else all eight crime sectors (those
+// read first, the others alphabetically), so the chosen book's pool is always
+// among them. After the pick it reads the chosen type from the
+// CPD_CrimeSectorName string the game sets, or CPDCrimeSectorIndex
+// (fr::ResolveClientReqCampaignType), and shows what each location got.
+//
+// The safehouse's campaign books show the same lists (CampaignBookLists.h),
+// before the pick and on later visits while the campaign is under way. The
+// game draws a campaign's own objectives from the arrays swapped for that, so
+// its lists are put back (RestoreBooks) before anything else at a campaign
+// generation, before a walk (which reads the arrays) and at a scene clear. A
+// preview can run inside the generation, before the game's draw, so lists are
+// only queued there (QueueBooks) and written by the next Tick.
 
+#include "CampaignBookLists.h"
+#include "CampaignBookText.h"
 #include "ClientReqVariants.h"
 #include "ClientReqs.h"
 #include "Debounce.h"
 #include "PinWatchTable.h"
+#include "SyndicateSettings.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -99,11 +110,24 @@ class EventText;
 
 class ClientReqShuffle {
 public:
-    // At config load. p_On writes the picks; off, they are only logged.
-    void Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode, int32_t p_PoolSize);
+    // At config load, and when one of these settings changed in the menu
+    // (OnSettingsChanged follows). On writes the picks; off, they are only
+    // logged. They count for the next campaign picked: one under way keeps the
+    // settings it was picked with (Current).
+    void Configure(fr::ClientReqSettings p_Settings);
+    // Game thread, after a Configure between scene loads: while a pick is
+    // awaited, the preview and the books follow the new settings at once.
+    void OnSettingsChanged() noexcept;
+    // Whether the campaign being picked, or under way, uses the settings as
+    // they are now.
+    bool UsesLatestSettings() const { return Current() == m_Settings; }
 
-    // The CpdSet check needs the sent-events hook.
-    bool On() const { return m_On; }
+    // At init: the settings the last campaigns were picked with ([campaign]
+    // client_reqs_settings), and how to store them.
+    void SetKept(std::string_view p_Text, std::function<void(const std::string&)> p_Persist);
+    // At init, last: a campaign under way with none kept (picked with an
+    // earlier build, or unseen) keeps the settings as they are now.
+    void KeepUnknownSettings();
 
     // At init: stores a generation whose picks are still awaited (0: none)
     // in [campaign] client_reqs_pending.
@@ -137,13 +161,21 @@ public:
     }
 
     // At init: the seed a campaign was generated with, given its campaign
-    // seed (that seed itself when no other is known), read at each repair.
+    // seed (that seed itself when no other is known): it keys the campaign's
+    // kept settings, and its books' lists and repairs are planned from it. Set
+    // before KeepUnknownSettings.
     void SetPlanSeed(std::function<int32_t(int32_t)> p_PlanSeed) { m_PlanSeed = std::move(p_PlanSeed); }
 
     // At init: a generation of an earlier session whose picks were never seen
     // (fr::ResumableClientReqSeed); watched at the next safehouse visit.
     void Resume(int32_t p_Seed) noexcept;
     bool Waiting() const { return m_Pending.has_value(); }
+
+    // Puts the game's own lists (and text) back into the campaign books and
+    // drops the ones still to show. Game thread, first thing in the
+    // OnGenerate detour (the game's draw reads them); also at the start of a
+    // scene clear and at the mod's unload.
+    void RestoreBooks(const char* p_When) noexcept;
 
     // Game thread, from the OnGenerate detour: a campaign was generated with
     // this seed (empty or 0: unknown, nothing is planned).
@@ -157,8 +189,9 @@ public:
     // Game thread, every frame update.
     void Tick() noexcept;
 
-    // Game thread, at a scene clear: the cached entities are dropped; a
-    // generation not yet picked is watched again at the next safehouse visit.
+    // Game thread, at a scene clear: the books are restored, then the cached
+    // entities are dropped; a generation not yet picked is watched again at the
+    // next safehouse visit.
     void OnSceneClear() noexcept;
 
     // SignalOutputPin hook (hot): one relaxed load when nothing is watched;
@@ -166,12 +199,13 @@ public:
     bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
     void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
 
-    // From the sent-events hook: checks the first CpdSets after a write.
+    // From the sent-events hook, on any thread: checks the first CpdSets after
+    // a write. Reads only what m_VerifyMutex guards.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
-    // Render thread, inside the overlay window: the "Next campaign
-    // objectives" section (each campaign type's list before the pick, each
-    // location's objectives after it). Draws nothing before a generation.
+    // Render thread, inside the overlay window: the common objectives section
+    // of the next syndicate (each campaign type's list before the pick) or of
+    // this one (each location's objectives after it). Draws nothing before a generation.
     void DrawOverlay();
     // Render thread: DrawOverlay draws something.
     bool HasOverlay();
@@ -236,6 +270,13 @@ private:
         bool thisVisit; // generated during the current safehouse visit
     };
 
+    // What the campaign books are to show, by CrimeType, and from when.
+    struct BooksQueued {
+        std::map<int32_t, std::vector<int32_t>> lists;
+        bool showText = false; // CampaignBookText instead of lists (mission mode)
+        std::chrono::steady_clock::time_point due;
+    };
+
     // Why Apply runs: the pick, a rewrite after the game changed the written
     // slots, or a repair of a campaign's invalid ids.
     enum class ApplyKind { Pick, Rewrite, Repair };
@@ -278,10 +319,28 @@ private:
     // OnPicked said no: the watch ends, and nothing is checked this visit.
     void NotAPick();
     void SetPending(int32_t p_Seed, bool p_ThisVisit);
-    // The options every plan starts from (the config).
+    // The settings that count now: with a pick awaited the latest (once the
+    // picks appeared, the ones from then), else the ones the campaign under way
+    // was picked with. Every plan, write and check goes by these.
+    const fr::ClientReqSettings& Current() const;
+    // The seed a campaign was generated with (m_PlanSeed), which keys its settings.
+    int32_t GeneratedSeed(int32_t p_Seed) const;
+    void KeepSettings(int32_t p_Seed, const fr::ClientReqSettings& p_Settings);
+    // The options every plan starts from (Current).
     fr::ClientReqOptions BaseOptions() const;
     // Previews each campaign type's pool for this seed (logged, overlay).
     void Preview(int32_t p_Seed);
+    // Queues every campaign type's list for this seed (the previewed ones) for
+    // the books; in mission mode, their text (CampaignBookText.h). Nothing
+    // with client_reqs off, without a walk, or when no pick will be written.
+    void QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due);
+    // QueueBooks for the campaign under way, when no pick is awaited: the seed
+    // it was generated with, as a repair's.
+    void QueueCurrentBooks() noexcept;
+    // Shows the queued lists or text once due (Tick only).
+    void ShowDueBooks() noexcept;
+    // The books' entities are gone: nothing is written.
+    void ForgetBooks() noexcept;
     // The strings of the CPD_CrimeSectorName helper and its sub-entities.
     std::vector<std::string> ReadSectorNameStrings() const;
 
@@ -310,10 +369,10 @@ private:
     // with the tap debounce; true when open.
     bool Fold(const std::string& p_Label, const std::string& p_Id, bool p_DefaultOpen);
 
-    bool m_On = false;
-    std::set<int32_t> m_Exclude;
-    fr::ClientReqMode m_Mode = fr::kDefaultClientReqMode;
-    int32_t m_PoolSize = fr::kDefaultClientReqPoolSize;
+    fr::ClientReqSettings m_Settings;                  // the ini's, as last read
+    std::optional<fr::ClientReqSettings> m_ChosenWith; // the awaited picks appeared: m_Settings then
+    fr::SyndicateSettings m_Kept;                      // by generated seed
+    std::function<void(const std::string&)> m_PersistKept;
 
     std::function<void(int32_t)> m_Persist;
     std::function<void(int32_t)> m_PersistChecked;
@@ -327,6 +386,14 @@ private:
     std::optional<Watch> m_Watch;
     std::optional<Walked> m_Walked; // this safehouse scene's walk
     std::set<int32_t> m_DoneSeeds;  // generations handled this session
+    CampaignBookLists m_BookLists;
+    CampaignBookText m_BookText;
+    std::optional<BooksQueued> m_BooksQueued;
+    // The current campaign's objectives are the game's, so the books keep its
+    // lists: the last generation's seed is unknown (m_CampaignSeed is an older
+    // campaign's) or already handled, or the pick was made before the mod
+    // watched. Kept over a scene clear: the campaign stays the same.
+    bool m_NoListsForCampaign = false;
     std::chrono::steady_clock::time_point m_NextWalk {};
     bool m_ScenePlaying = false; // eLoading_ScenePlaying seen since the last scene clear
     int m_WalksThisVisit = 0;    // walks (and failed reads) since the last scene clear

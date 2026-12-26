@@ -201,10 +201,18 @@ void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
     std::lock_guard s_Lock(m_Mutex);
     m_Values = std::move(p_Values);
 
-    // A setting that needs a game restart stays marked until then.
+    // A setting that needs a game restart, or the next syndicate, stays marked until then.
     std::erase_if(m_Pending, [](const std::string& p_Key) {
         const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
         return !s_Info || s_Info->applies == fr::SettingApplies::NextLoad;
+    });
+}
+
+void SettingsMenu::SyndicateChosen() {
+    std::lock_guard s_Lock(m_Mutex);
+    std::erase_if(m_Pending, [](const std::string& p_Key) {
+        const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
+        return s_Info && s_Info->applies == fr::SettingApplies::NextSyndicate;
     });
 }
 
@@ -294,24 +302,34 @@ void SettingsMenu::Draw(bool p_Live) {
     }
 
     if (p_Live)
-        WrappedTextAvail(fmt::format("Changes save at once and take effect {}, except the update switches, which apply "
-                                     "at once. Tap a setting's name or " ICON_MD_HELP_OUTLINE " for what it does.",
-                                     fr::SettingAppliesText(fr::SettingApplies::NextLoad)));
+        WrappedTextAvail(
+            fmt::format("Changes save at once and take effect {}, except {}the update switches, which apply "
+                        "at once. Tap a setting's name or " ICON_MD_HELP_OUTLINE " for what it does.",
+                        fr::SettingAppliesText(fr::SettingApplies::NextLoad),
+                        fr::BuiltEdition() == fr::Edition::Randomizer
+                            ? "the common objectives, which change with the next syndicate you choose, and "
+                            : ""));
     else
         WrappedTextAvail("The mod is off: changes save now and take effect after you restart the game, except the "
                          "update switches, which apply at once.");
     WrappedTextAvail(fmt::format("You're running {} {}.", fr::EditionOf(fr::BuiltEdition()).displayName, FR_VERSION),
                      &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
 
-    // Changes waiting for a game restart, then those waiting for the next load (only while the mod is live).
+    // Changes waiting for a game restart, and (only while the mod is live) for the next syndicate; the rest wait for
+    // the next load.
     size_t s_ForRestart = 0;
+    size_t s_ForSyndicate = 0;
 
     for (const std::string& s_Key : s_Pending) {
         const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
 
         if (s_Info ? fr::SettingAppliesWhile(s_Info->applies, p_Live) == fr::SettingApplies::Restart : !p_Live)
             ++s_ForRestart;
+        else if (s_Info && s_Info->applies == fr::SettingApplies::NextSyndicate)
+            ++s_ForSyndicate;
     }
+
+    const size_t s_ForLoad = s_Pending.size() - s_ForRestart - s_ForSyndicate;
 
     const auto s_Waiting = [](size_t p_Count, const char* p_For) {
         WrappedTextAvail(fmt::format(ICON_MD_SCHEDULE " {} change{} wait{} for {}.", p_Count, p_Count == 1 ? "" : "s",
@@ -319,10 +337,12 @@ void SettingsMenu::Draw(bool p_Live) {
                          &kPendingColor);
     };
 
-    if (s_Pending.size() > s_ForRestart)
-        s_Waiting(s_Pending.size() - s_ForRestart, fr::IsSmallEdition(fr::BuiltEdition())
-                                                       ? "the next mission start or restart"
-                                                       : "the next mission or safehouse visit");
+    if (s_ForLoad > 0)
+        s_Waiting(s_ForLoad, fr::IsSmallEdition(fr::BuiltEdition()) ? "the next mission start or restart"
+                                                                    : "the next mission or safehouse visit");
+
+    if (s_ForSyndicate > 0)
+        s_Waiting(s_ForSyndicate, "the next syndicate you choose");
 
     if (s_ForRestart > 0)
         s_Waiting(s_ForRestart, "a game restart");
@@ -569,8 +589,9 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     // A Now row is never pending, so it never shows a mark.
     const fr::SettingApplies s_Applies = fr::SettingAppliesWhile(p_Info.applies, p_Live);
-    const char* s_PendingText = s_Applies == fr::SettingApplies::Restart ? ICON_MD_RESTART_ALT " game restart"
-                                                                         : ICON_MD_SCHEDULE " next mission";
+    const char* s_PendingText = s_Applies == fr::SettingApplies::Restart         ? ICON_MD_RESTART_ALT " game restart"
+                                : s_Applies == fr::SettingApplies::NextSyndicate ? ICON_MD_SCHEDULE " next syndicate"
+                                                                                 : ICON_MD_SCHEDULE " next mission";
     // The marks after the label on its line: the help mark and, for a saved change, its mark.
     const float s_Marks = s_Style.ItemSpacing.x + ImGui::CalcTextSize(ICON_MD_HELP_OUTLINE).x +
                           (p_Pending ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(s_PendingText).x : 0.0f);

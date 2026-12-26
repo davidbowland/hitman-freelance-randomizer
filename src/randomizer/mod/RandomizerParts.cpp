@@ -952,6 +952,8 @@ void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_S
             // after this, or at its scene start.
             m_Footsteps.Restore("scene clear");
             m_FootstepsApplied = false;
+            // Here too: an exception in another feature's clear could skip OnSceneClear below.
+            m_ClientReqs.RestoreBooks("scene clear");
             m_GeneratedThisVisit = false;
             m_HeldCheck = {};
             return;
@@ -1139,8 +1141,7 @@ bool RandomizerParts::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
 // reads what those write, except the loadout, which reads the item ownership's state after it. Each catches
 // everything itself.
 void RandomizerParts::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) {
-    if (m_ClientReqs.On())
-        m_ClientReqs.OnEventSent(p_EventIndex, p_Event);
+    m_ClientReqs.OnEventSent(p_EventIndex, p_Event);
 
     // After the item ownership: the CpdSet is merged and the item ledger has the item event.
     m_Loadout.OnEventSent(p_EventIndex, p_Event);
@@ -1190,6 +1191,9 @@ void RandomizerParts::OnFrame(double p_Dt, FrameStep p_Step) {
 
             return;
         case FrameStep::AfterSites:
+            if (ReloadClientReqs())
+                m_ClientReqs.OnSettingsChanged();
+
             m_ClientReqs.Tick();
             m_Loadout.Tick(p_Dt);
             return;
@@ -1253,6 +1257,7 @@ void RandomizerParts::Restore(const char* p_When) {
     m_Sensors.Restore(p_When);
     // The supplier's steered weights.
     m_StockSteer.Restore(p_When);
+    m_ClientReqs.RestoreBooks(p_When);
     m_Footsteps.Restore(p_When);
 
     // Every other value still patched. Restoring pro.repo needs no bricks; entity restores need
@@ -1293,10 +1298,10 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
         m_Variants.DrawOverlay();
 
         if (s_Snapshot.seed)
-            WrappedTextAvail(fmt::format("Campaign seed: {}", s_Snapshot.seed->seed));
+            WrappedTextAvail(fmt::format("Syndicate seed: {}", s_Snapshot.seed->seed));
 
         if (s_Snapshot.lateSeed)
-            WrappedTextAvail(fmt::format("New campaign seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
+            WrappedTextAvail(fmt::format("New syndicate seed: {} (used from the next mission)", *s_Snapshot.lateSeed));
     }
 
     DrawStatusDials(s_Snapshot);
@@ -2248,6 +2253,19 @@ void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_
         fr::LootAmountKey(p_Kind), p_Min, p_Max, s_Fix.bounds.min, s_Fix.bounds.max, s_Why);
 }
 
+void RandomizerParts::ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
+                                          const std::set<int32_t>* p_PrestigeExclude) {
+    const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
+
+    if (!s_Info || !fr::SettingListMustClear(*s_Info, p_Ids, p_PrestigeExclude))
+        return;
+
+    Log("settings: {} \"{}\" leaves too few to pick from; list cleared and saved, so everything is allowed", p_Key,
+        p_Saved);
+    p_Ids.clear();
+    m_Mod.SetSetting(kSettings, p_Key, "");
+}
+
 // client_reqs (the client requirements shuffle) and its settings.
 void RandomizerParts::LoadClientReqsConfig() {
     m_RandomizerConfig.clientReqs = m_Mod.LoadBool("client_reqs", true);
@@ -2262,13 +2280,7 @@ void RandomizerParts::LoadClientReqsConfig() {
     for (const auto& s_Entry : s_Bad)
         Log("settings: client_reqs_exclude entry \"{}\" is not a requirement id; ignored", s_Entry);
 
-    if (!fr::ClientReqExcludeLeavesEnough(m_RandomizerConfig.clientReqsExclude)) {
-        Log("settings: client_reqs_exclude \"{}\" leaves fewer than {} common objectives to pick from; using the "
-            "default \"{}\"",
-            s_Exclude.ToStringView(), fr::kMinClientReqPoolSize, fr::kDefaultClientReqExclude);
-        std::vector<std::string> s_None;
-        m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, s_None);
-    }
+    ClearTooLongExclude("client_reqs_exclude", s_Exclude.ToStringView(), m_RandomizerConfig.clientReqsExclude);
 
     if (!m_Mod.HasSetting(kSettings, "client_reqs_mode"))
         m_Mod.SetSetting(kSettings, "client_reqs_mode", std::string(fr::ClientReqModeName(fr::kDefaultClientReqMode)));
@@ -2281,16 +2293,32 @@ void RandomizerParts::LoadClientReqsConfig() {
         Log("settings: client_reqs_mode = \"{}\" is not campaign or mission; using {}", s_Mode.ToStringView(),
             fr::ClientReqModeName(fr::kDefaultClientReqMode));
 
-    m_RandomizerConfig.clientReqsPoolSize = m_Mod.LoadInt("client_reqs_pool_size", fr::kDefaultClientReqPoolSize);
+    m_ClientReqs.Configure(
+        {m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsExclude});
+}
 
-    if (m_RandomizerConfig.clientReqsPoolSize <= 0) {
-        Log("settings: client_reqs_pool_size = {}: using the default {}", m_RandomizerConfig.clientReqsPoolSize,
-            fr::kDefaultClientReqPoolSize);
-        m_RandomizerConfig.clientReqsPoolSize = fr::kDefaultClientReqPoolSize;
-    }
+void RandomizerParts::OnMenuSetting(const fr::SettingInfo& p_Info) {
+    if (p_Info.applies == fr::SettingApplies::NextSyndicate)
+        m_ClientReqsChanged.store(true);
+}
 
-    m_ClientReqs.Configure(m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsExclude,
-                           m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsPoolSize);
+bool RandomizerParts::ReloadClientReqs() noexcept {
+    // Taken before the read: a change written after it is read next time.
+    if (!m_ClientReqsChanged.exchange(false))
+        return false;
+
+    return Contained("client reqs", "reading the changed settings", [&] {
+        const auto s_Lock = m_Mod.LockSettings();
+        const auto s_Exclude = [&] {
+            return std::string(m_Mod.GetSetting(kSettings, "client_reqs_exclude", "").ToStringView());
+        };
+        const std::string s_Before = s_Exclude();
+        LoadClientReqsConfig();
+
+        // Cleared by ClearTooLongExclude: a full reload republishes the Settings tab, this one shows it itself.
+        if (const std::string s_After = s_Exclude(); s_After != s_Before)
+            m_Mod.WriteSettingOutsideTab("client_reqs_exclude", s_After);
+    });
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
@@ -2347,13 +2375,9 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
         Log("settings: random_loadout_briefcase_exclude entry \"{}\" names no briefcase, bouquet or bag; ignored",
             s_Entry);
 
+    ClearTooLongExclude("random_loadout_briefcase_exclude", s_BriefcaseExclude.ToStringView(),
+                        m_RandomizerConfig.randomLoadoutBriefcaseExclude);
     const std::set<int32_t> s_BriefcasesOn = fr::CaseModelIdsOn(m_RandomizerConfig.randomLoadoutBriefcaseExclude);
-
-    if (s_BriefcasesOn.empty())
-        Log("settings: random_loadout_briefcase_exclude \"{}\": every briefcase excluded; Random briefcase chance "
-            "does nothing",
-            s_BriefcaseExclude.ToStringView());
-
     m_Loadout.ConfigureBriefcaseModels(s_BriefcaseChance, s_BriefcasesOn);
     Log("config: random_loadout {}, random_loadout_delay {}, random_loadout_holsterable_only {}, "
         "random_loadout_briefcase_chance {}%, "
@@ -2397,13 +2421,8 @@ void RandomizerParts::LoadPrestigeShuffleConfig() {
         s_It = s_Ids.erase(s_It);
     }
 
-    // Kept as is: the draw fills a card the list can't with the fewest objectives from outside it.
-    if (!fr::PrestigeExcludeLeavesEnough(s_Ids))
-        Log("settings: prestige_exclude \"{}\" leaves too few objectives for three cards (card A takes only a "
-            "Silent Assassin or Timed one; at most one per category); kept: a card it can't fill gets one from "
-            "outside the list",
-            s_Exclude.ToStringView());
-
+    // Before the showdown list, which counts what this one leaves for card A.
+    ClearTooLongExclude("prestige_exclude", s_Exclude.ToStringView(), s_Ids);
     m_RandomizerConfig.prestigeExclude = s_Ids;
     m_RandomizerConfig.showdownPrestigeShuffle = m_Mod.LoadBool("showdown_prestige_shuffle", true);
 
@@ -2430,13 +2449,8 @@ void RandomizerParts::LoadPrestigeShuffleConfig() {
         s_It = s_ShowdownIds.erase(s_It);
     }
 
-    // Kept as is: a card the list can't fill gets one from the list.
-    if (!fr::ShowdownPrestigeExcludeLeavesEnough(s_ShowdownIds, m_RandomizerConfig.prestigeExclude))
-        Log("settings: showdown_prestige_exclude \"{}\" leaves too few objectives for three showdown cards (card A "
-            "takes 126 or a Silent Assassin or Timed objective prestige_exclude leaves; two others needed); kept: a "
-            "card it can't fill gets one from the lists",
-            s_ShowdownExclude.ToStringView());
-
+    ClearTooLongExclude("showdown_prestige_exclude", s_ShowdownExclude.ToStringView(), s_ShowdownIds,
+                        &m_RandomizerConfig.prestigeExclude);
     m_RandomizerConfig.showdownPrestigeExclude = s_ShowdownIds;
     std::optional<fr::PrestigePickState> s_State;
 
@@ -3001,14 +3015,27 @@ void RandomizerParts::ResumeClientReqs() {
         const bool s_Picked = OnCampaignPicked(p_Seed, "the campaign pick was seen");
 
         // No pick: the held campaign continues, and ContinueHeldCampaign did it.
-        if (s_Picked)
+        if (s_Picked) {
             UpdateGearSlots("campaign picked");
+
+            // Not one changed since the pick: it still waits for the next syndicate.
+            if (!m_ClientReqsChanged.load() && m_ClientReqs.UsesLatestSettings())
+                m_Mod.OnSyndicateChosen();
+        }
 
         return s_Picked;
     });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
         m_Mod.SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
     });
+    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
+    // missions' seed whether or not the payouts are on.
+    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
+        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
+    });
+    m_ClientReqs.SetKept(
+        m_Mod.GetSetting(kCampaign, "client_reqs_settings", "").ToStringView(),
+        [this](const std::string& p_Text) { m_Mod.SetSetting(kCampaign, "client_reqs_settings", p_Text); });
     m_ClientReqs.SetCampaign(ReadPersistedSeed(),
                              m_Mod.HasSetting(kCampaign, "client_reqs_checked")
                                  ? std::string(m_Mod.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView())
@@ -3038,12 +3065,11 @@ void RandomizerParts::ResumeClientReqs() {
         s_Context.available = [this](const fr::FullVariant& p_Full) { return m_VariantPackage.Available(p_Full); };
         return s_Context;
     });
-    // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
-    // missions' seed whether or not the payouts are on.
-    m_ClientReqs.SetPlanSeed([this](int32_t p_Seed) {
-        return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
-    });
+    ResumeClientReqsPick();
+    m_ClientReqs.KeepUnknownSettings();
+}
 
+void RandomizerParts::ResumeClientReqsPick() {
     if (!m_Mod.HasSetting(kCampaign, "client_reqs_pending"))
         return;
 
@@ -3122,6 +3148,11 @@ void RandomizerParts::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
 DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                            ZEvergreenCampaignManager* th) {
     (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
+    // First: the original, after this, draws the campaigns' objectives from the lists the books show.
+    m_ClientReqs.RestoreBooks("campaign generated");
+    // A setting changed since the last frame counts for this campaign; its preview follows below.
+    ReloadClientReqs();
+
     try {
         // The live seed may be the aborted campaign's from here until the pick.
         m_GeneratedThisVisit = true;

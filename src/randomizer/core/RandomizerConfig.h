@@ -115,15 +115,14 @@ struct RandomizerConfig {
     bool doorLocks = true;
     double doorLocksShareMin = 0.5; // fr::kDefaultDoorLockShareMin: the share is drawn in [min, max]
     double doorLocksShareMax = 1.0; // fr::kDefaultDoorLockShareMax
-    // Client requirements shuffle: when a campaign is generated, each mild
+    // Client requirements shuffle: when a campaign is picked, each mild
     // location's optional client requirements are replaced by seeded picks
     // (ClientReqs.h). On by default; the game's picks and the planned ones are
     // logged either way.
     bool clientReqs = true;
     std::set<int32_t> clientReqsExclude {3, 4, 18,
                                          72}; // never picked (client_reqs_exclude, fr::kDefaultClientReqExclude)
-    ClientReqMode clientReqsMode = kDefaultClientReqMode;   // client_reqs_mode: campaign pool or per mission
-    int32_t clientReqsPoolSize = kDefaultClientReqPoolSize; // client_reqs_pool_size: 0 or less is the default
+    ClientReqMode clientReqsMode = kDefaultClientReqMode; // client_reqs_mode: campaign pool or per mission
     // Weapon rarity shuffle: firearms' Evergreen_Rarity permuted per campaign
     // (WeaponRarity.h). On by default.
     bool weaponRarity = true;

@@ -34,6 +34,7 @@ std::string Text(const std::string& value) {
 using G = SettingGroup;
 using T = SettingType;
 constexpr SettingApplies kRestart = SettingApplies::Restart;
+constexpr SettingApplies kNextSyndicate = SettingApplies::NextSyndicate;
 constexpr SettingApplies kNow = SettingApplies::Now;
 
 // The accessor of a Config field as ini text. A row whose field is in RandomizerConfig has none (nullptr): its
@@ -133,17 +134,17 @@ const std::array kTable = {
 
     // --- Weapons & gear: Gear slots -------------------------------------------------------------------------------
     SettingInfo {"random_gear_slots", G::GearSlots, "Random gear slots",
-        "Each campaign gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
+        "Each syndicate gives you a random number of gear slots, between Fewest and Most gear slots, instead of the "
         "number you've earned. If you're over the number, the safehouse makes you drop gear before you leave. Off: "
         "the game's own number.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"random_gear_slots_min", G::GearSlots, "Fewest gear slots",
-        "The fewest gear slots a campaign can give you. Changing it can change the number for the campaign you're "
+        "The fewest gear slots a syndicate can give you. Changing it can change the number for the syndicate you're "
         "playing. Set both to the same number to get it every time.",
         T::Int, "12", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
     SettingInfo {"random_gear_slots_max", G::GearSlots, "Most gear slots",
-        "The most gear slots a campaign can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
-        "Changing it can change the number for the campaign you're playing.",
+        "The most gear slots a syndicate can give you. Below Fewest gear slots, it counts as Fewest gear slots. "
+        "Changing it can change the number for the syndicate you're playing.",
         T::Int, "18", kGearSlotsMin, kGearSlotsMax, 1, false, {}, "random_gear_slots", {}, {}, nullptr},
 
     // --- Weapons & gear: Free items -------------------------------------------------------------------------------
@@ -243,12 +244,12 @@ const std::array kTable = {
 
     // --- Weapons & gear: Weapon rarity ----------------------------------------------------------------------------
     SettingInfo {"weapon_rarity", G::Rarity, "Shuffle weapon rarities",
-        "Each campaign shuffles the firearms' rarities. Each rarity keeps its number of guns, except that one more "
+        "Each syndicate shuffles the firearms' rarities. Each rarity keeps its number of guns, except that one more "
         "gun can become epic so that at least one unsilenced pistol is epic. The safehouse gear wall shows the new "
         "rarities.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"weapon_rarity_keep_min", G::Rarity, "Smallest share unchanged",
-        "The smallest percent of firearms that keep their rarity. Each campaign draws a percent between this and "
+        "The smallest percent of firearms that keep their rarity. Each syndicate draws a percent between this and "
         "Largest share unchanged.",
         T::Int, "5", 0, 100, 5, false, {}, "weapon_rarity", {}, "%", nullptr},
     SettingInfo {"weapon_rarity_keep_max", G::Rarity, "Largest share unchanged",
@@ -737,21 +738,19 @@ const std::array kTable = {
 
     // --- Objectives & money: Common objectives --------------------------------------------------------------------
     SettingInfo {"client_reqs", G::ClientReqs, "Shuffle common objectives",
-        "When you choose a campaign, its missions get random common objectives in place of the game's. As in the "
-        "game, the showdown gets the objectives of the campaign's mission on the same map. The Status tab shows "
-        "each campaign's objectives before you choose.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        "When you choose a syndicate, its missions get random common objectives in place of the game's. As in the "
+        "game, the showdown gets the objectives of the syndicate's mission on the same map. The Status tab shows "
+        "each syndicate's objectives before you choose.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, kNextSyndicate, {}, nullptr},
     SettingInfo {"client_reqs_mode", G::ClientReqs, "Pick from",
-        "A list per campaign: each campaign draws its own list of common objectives, and its missions pick from "
-        "it. Every allowed objective: each mission picks from all the common objectives you allow.",
-        T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", {}, {}, nullptr},
-    SettingInfo {"client_reqs_pool_size", G::ClientReqs, "List size",
-        "With A list per campaign: how many common objectives each campaign's list holds.",
-        T::Int, "10", 3, 30, 1, false, {}, "client_reqs", {}, {}, nullptr},
+        "A list per syndicate: each syndicate draws its own list of 8 common objectives, and its missions pick from "
+        "it. Its book in the safehouse shows the list. Sick Games' book doesn't, but the Status tab does. Every "
+        "allowed objective: each mission picks from all the common objectives you allow.",
+        T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", kNextSyndicate, {}, nullptr},
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
-        "Check the common objectives the shuffle must never pick. At least three must stay unchecked; Kill Only "
-        "Targets and Do Not Pacify count as one, since a campaign never gets both.",
-        T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", {}, {}, nullptr},
+        "Check the common objectives the shuffle must never pick. At least eight must stay unchecked; Kill Only "
+        "Targets and Do Not Pacify count as one, since a syndicate never gets both.",
+        T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", kNextSyndicate, {}, nullptr},
 
     // --- Objectives & money: Prestige objectives ------------------------------------------------------------------
     SettingInfo {"prestige_shuffle", G::Prestige, "Shuffle prestige cards",
@@ -884,13 +883,13 @@ const std::array kTable = {
         "Log: footsteps",
         "Logs how far away guards hear each of 47's movements, and any the mod couldn't set."},
     SettingInfo {"log_common_objectives", G::Logs, "Log: common objective picks",
-        "Logs each campaign's common objectives, the game's and the mod's.",
+        "Logs each syndicate's common objectives, the game's and the mod's.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logCommonObjectives)},
     SettingInfo {"log_door_locks", G::Logs, "Log: door lock swaps",
         "Logs which doors the mod locks and unlocks, and why it left the doors alone when it did.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logDoorLocks)},
-    SettingInfo {"log_missions", G::Logs, "Log: level loads and campaign seeds",
-        "Logs each level load (with the bricks the game loads for it), the campaign seed and which of the mod's "
+    SettingInfo {"log_missions", G::Logs, "Log: level loads and syndicate seeds",
+        "Logs each level load (with the bricks the game loads for it), the syndicate seed and which of the mod's "
         "features run in it.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.logMissions), {}, {},
         "Log: level loads",
@@ -1157,10 +1156,10 @@ std::string LogsIntro(Edition edition) {
                "lines are always written: the mod loading, the settings it read, the guards it sends to check, and "
                "errors. The log holds file paths on your PC: check it before you share it.";
 
-    // Essentials has no loadouts or campaigns, so its log holds less.
+    // Essentials has no loadouts or syndicate seeds, so its log holds less.
     const std::string_view holds = edition == Edition::Essentials
                                        ? "items and file paths on your PC"
-                                       : "items, loadouts, objectives and campaign seeds and file paths on your PC";
+                                       : "items, loadouts, objectives and syndicate seeds and file paths on your PC";
     return "These switches decide what goes into the log file, " + file +
            ", next to the mod; they change nothing in the game. A few essential lines are always written: the "
            "mod loading, the settings it read, and errors. The switches are on by default and write what each "
@@ -1493,6 +1492,7 @@ std::string_view SettingAppliesText(SettingApplies applies) {
 std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies) {
     switch (applies) {
         case SettingApplies::Restart: return "after restarting the game";
+        case SettingApplies::NextSyndicate: return "with the next syndicate you choose";
         case SettingApplies::Now: return "at once";
         case SettingApplies::NextLoad: break;
     }
@@ -1563,7 +1563,7 @@ std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice)
         std::string_view key, choice, label;
     };
     static constexpr std::array kNamed = {
-        Named {"client_reqs_mode", "campaign", "A list per campaign"},
+        Named {"client_reqs_mode", "campaign", "A list per syndicate"},
         Named {"client_reqs_mode", "mission", "Every allowed objective"},
         Named {"update_channel", "stable", "Stable"},
         Named {"update_channel", "beta", "Beta"},
@@ -1749,6 +1749,12 @@ bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& i
                              const std::set<int32_t>* p_PrestigeExclude) {
     const SettingsExtension* s_Extension = BuiltSettingsExtension();
     return s_Extension ? s_Extension->listLeavesEnough(info, ids, p_PrestigeExclude) : true;
+}
+
+bool SettingListMustClear(const SettingInfo& info, const std::set<int32_t>& ids,
+                          const std::set<int32_t>* p_PrestigeExclude) {
+    return !SettingListLeavesEnough(info, ids, p_PrestigeExclude) &&
+           SettingListLeavesEnough(info, {}, p_PrestigeExclude);
 }
 
 std::string_view SettingListLockedTip(const SettingInfo& info) {

@@ -110,6 +110,9 @@ enum class SettingGroup : uint8_t {
 enum class SettingApplies : uint8_t {
     NextLoad,
     Restart,
+    // With the next syndicate chosen, without a scene load in between; the one
+    // under way keeps what it was chosen with (the common objectives).
+    NextSyndicate,
     // The plugin acts on the change as it is written (the updater's switches),
     // even while the mod is off; never marked as waiting.
     Now,
@@ -304,6 +307,10 @@ std::string SettingListToggle(const SettingInfo& info, std::string_view text, in
 // among them); true for any other setting.
 bool SettingListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
                              const std::set<int32_t>* p_PrestigeExclude = nullptr);
+// Whether a saved never-pick list is to be cleared, so that everything is allowed: these ids leave too few to pick
+// from (a hand-edited ini, or a minimum raised by an update) and an empty list leaves enough.
+bool SettingListMustClear(const SettingInfo& info, const std::set<int32_t>& ids,
+                          const std::set<int32_t>* p_PrestigeExclude = nullptr);
 // The menu's words for a locked box (an unchecked one that checking would leave too few): its tooltip, and the
 // line under the list. random_loadout_briefcase_exclude has its own.
 std::string_view SettingListLockedTip(const SettingInfo& info);

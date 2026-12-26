@@ -290,22 +290,69 @@ std::optional<int32_t> NumberValue(const TableProperty& p_Entry) {
 
 } // namespace
 
-void ClientReqShuffle::Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode, int32_t p_PoolSize) {
-    m_On = p_On;
-    m_Exclude = std::move(p_Exclude);
-    m_Mode = p_Mode;
-    m_PoolSize = p_PoolSize;
+void ClientReqShuffle::Configure(fr::ClientReqSettings p_Settings) {
+    m_Settings = std::move(p_Settings);
 
     std::string s_Excluded;
 
-    for (const int32_t s_Id : m_Exclude)
+    for (const int32_t s_Id : m_Settings.excluded)
         s_Excluded += fmt::format("{}{}", s_Excluded.empty() ? "" : ", ", fr::ClientReqLabel(s_Id));
 
-    Log("config: client_reqs {}, client_reqs_exclude [{}], client_reqs_mode {}, "
-        "client_reqs_pool_size {}{}{}",
-        m_On, s_Excluded, fr::ClientReqModeName(m_Mode), m_PoolSize,
-        m_PoolSize <= 0 ? fmt::format(" (default {})", fr::kDefaultClientReqPoolSize) : std::string(),
-        m_On ? "" : " (the game's picks and the planned ones are still logged when a campaign is chosen)");
+    Log("config: client_reqs {}, client_reqs_exclude [{}], client_reqs_mode {}{}", m_Settings.on, s_Excluded,
+        fr::ClientReqModeName(m_Settings.mode),
+        m_Settings.on ? "" : " (the game's picks and the planned ones are still logged when a campaign is chosen)");
+}
+
+const fr::ClientReqSettings& ClientReqShuffle::Current() const {
+    if (m_Pending)
+        return m_ChosenWith ? *m_ChosenWith : m_Settings;
+
+    const fr::ClientReqSettings* const s_Kept = m_CampaignSeed ? m_Kept.Find(GeneratedSeed(*m_CampaignSeed)) : nullptr;
+    return s_Kept ? *s_Kept : m_Settings;
+}
+
+int32_t ClientReqShuffle::GeneratedSeed(int32_t p_Seed) const {
+    return m_PlanSeed ? m_PlanSeed(p_Seed) : p_Seed;
+}
+
+void ClientReqShuffle::SetKept(std::string_view p_Text, std::function<void(const std::string&)> p_Persist) {
+    m_Kept = fr::SyndicateSettings::Parse(p_Text);
+    m_PersistKept = std::move(p_Persist);
+}
+
+void ClientReqShuffle::KeepSettings(int32_t p_Seed, const fr::ClientReqSettings& p_Settings) {
+    m_Kept.Keep(p_Seed, p_Settings);
+
+    if (m_PersistKept)
+        m_PersistKept(m_Kept.Text());
+}
+
+void ClientReqShuffle::KeepUnknownSettings() {
+    if (m_Pending || !m_CampaignSeed)
+        return;
+
+    if (const int32_t s_Seed = GeneratedSeed(*m_CampaignSeed); !m_Kept.Find(s_Seed))
+        KeepSettings(s_Seed, m_Settings);
+}
+
+void ClientReqShuffle::OnSettingsChanged() noexcept {
+    Contained(kTag, "settings changed", [&] {
+        if (!m_Pending || m_ChosenWith) {
+            LogTo(fr::LogTopic::CommonObjectives,
+                  "client reqs: settings changed: used from the next campaign on; the current one keeps its own");
+            return;
+        }
+
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: settings changed before the pick of campaign seed {}",
+              m_Pending->seed);
+
+        // Without a watch the walk that starts it previews.
+        if (!m_Watch)
+            return;
+
+        RestoreBooks("settings changed"); // with client_reqs off, nothing is queued after it
+        Preview(m_Pending->seed);
+    });
 }
 
 void ClientReqShuffle::SetPersist(std::function<void(int32_t)> p_Persist) {
@@ -326,9 +373,12 @@ void ClientReqShuffle::SetCampaign(std::optional<int32_t> p_Seed, std::string p_
 }
 
 void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedText) {
+    RestoreBooks("earlier campaign continued");
     Finish("the game continues an earlier campaign", true);
     m_CampaignSeed = p_Seed;
+    m_NoListsForCampaign = false;
     m_CheckedText = std::move(p_CheckedText);
+    KeepUnknownSettings();
     PublishOverlay({}); // it previews the discarded campaign
 
     // The walk is this scene's, whatever the campaign: a check that is due uses it.
@@ -339,10 +389,12 @@ void ClientReqShuffle::ContinueCampaign(int32_t p_Seed, std::string p_CheckedTex
         m_Watch->nextRead = s_Now;
         m_Watch->watchedSince = s_Now;
     }
+
+    QueueCurrentBooks();
 }
 
 bool ClientReqShuffle::CheckDue() const {
-    return fr::ClientReqCheckDue(m_On, m_CampaignSeed, m_Pending.has_value(), m_CheckedText);
+    return fr::ClientReqCheckDue(Current().on, m_CampaignSeed, m_Pending.has_value(), m_CheckedText);
 }
 
 void ClientReqShuffle::MarkChecked(int32_t p_Seed) {
@@ -355,6 +407,7 @@ void ClientReqShuffle::MarkChecked(int32_t p_Seed) {
 void ClientReqShuffle::SetPending(int32_t p_Seed, bool p_ThisVisit) {
     const auto s_Now = std::chrono::steady_clock::now();
     m_Pending = Pending {p_Seed, p_ThisVisit};
+    m_ChosenWith.reset();
     m_LoggedPicksAppeared = false;
     m_LoggedNotSafehouse = false;
 
@@ -385,7 +438,7 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
 
         m_Pending = Pending {p_Seed, false};
         SetOverlayStage(Overlay::Stage::Reading, p_Seed,
-                        {"A campaign offered in an earlier session hasn't been chosen yet.",
+                        {"A syndicate offered in an earlier session hasn't been chosen yet.",
                          "Its objectives appear here once the safehouse has been read."});
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: campaign seed {} was generated in an earlier session and no campaign pick was seen; "
@@ -397,6 +450,7 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
 void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexcept {
     Contained(kTag, "campaign generated", [&] {
         if (!p_Seed || *p_Seed == 0) {
+            m_NoListsForCampaign = true; // m_CampaignSeed is an older campaign's
             LogTo(fr::LogTopic::CommonObjectives,
                   "client reqs: campaign generated with an unknown seed; client requirements left as the game picks "
                   "them");
@@ -406,10 +460,13 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
         m_CampaignSeed = p_Seed;
 
         if (m_DoneSeeds.contains(*p_Seed)) {
+            m_NoListsForCampaign = true; // offered again: the game's picks stay
             LogTo(fr::LogTopic::CommonObjectives,
                   "client reqs: campaign seed {} was already handled this session; not again", *p_Seed);
             return;
         }
+
+        m_NoListsForCampaign = false;
 
         if (m_Pending && m_Pending->seed != *p_Seed)
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {} was never picked; replaced by seed {}",
@@ -424,7 +481,7 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
               s_Cached ? fmt::format("this scene's safehouse brick walk ({}) is reused, not walked again",
                                      m_Walked ? m_Walked->when : std::string("the watch under way"))
                        : std::string("the safehouse brick is walked once"),
-              m_On ? ", then replaced" : " (client_reqs off: logged only)");
+              Current().on ? ", then replaced" : " (client_reqs off: logged only)");
     });
 }
 
@@ -433,6 +490,7 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
     // walk is of the scene being replaced.
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded) {
         m_Walked.reset();
+        ForgetBooks();
         return;
     }
 
@@ -465,9 +523,80 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
 
     m_ScenePlaying = true;
     m_NextWalk = std::chrono::steady_clock::now() + kFirstDelay;
+    // With a pick awaited, the preview queues them.
+    QueueCurrentBooks();
+}
+
+void ClientReqShuffle::RestoreBooks(const char* p_When) noexcept {
+    m_BooksQueued.reset();
+    m_BookLists.Restore(p_When);
+    m_BookText.Restore(p_When);
+}
+
+void ClientReqShuffle::ForgetBooks() noexcept {
+    m_BooksQueued.reset();
+    m_BookLists.Forget();
+    m_BookText.Forget();
+}
+
+void ClientReqShuffle::QueueBooks(int32_t p_Seed, std::chrono::steady_clock::time_point p_Due) {
+    m_BooksQueued.reset();
+
+    // The last two as in Apply: the picks stay the game's then, and so do the books.
+    if (!Current().on || !m_Walked || m_Walked->watch.defs.empty() || !m_Walked->watch.unreadable.empty())
+        return;
+
+    BooksQueued s_Queued;
+    s_Queued.due = p_Due;
+
+    if (Current().mode != fr::ClientReqMode::Campaign) {
+        s_Queued.showText = true;
+        m_BooksQueued = std::move(s_Queued);
+        return;
+    }
+
+    // Without the shelf's books: all eight types, whichever are on offer.
+    for (fr::ClientReqTypePreview& s_Preview :
+         fr::PreviewClientReqCampaignTypes(p_Seed, m_Walked->watch.defs, BaseOptions())) {
+        if (const std::optional<int32_t> s_Type = fr::CampaignTypeIndex(s_Preview.name))
+            s_Queued.lists[*s_Type] = std::move(s_Preview.plan.pool);
+    }
+
+    m_BooksQueued = std::move(s_Queued);
+}
+
+void ClientReqShuffle::QueueCurrentBooks() noexcept {
+    Contained(kTag, "queueing the books", [&] {
+        if (m_Pending || m_NoListsForCampaign || !m_CampaignSeed)
+            return;
+
+        QueueBooks(GeneratedSeed(*m_CampaignSeed), std::chrono::steady_clock::now() + kFirstDelay);
+    });
+}
+
+void ClientReqShuffle::ShowDueBooks() noexcept {
+    if (!m_BooksQueued || std::chrono::steady_clock::now() < m_BooksQueued->due)
+        return;
+
+    Contained(kTag, "showing the books", [&] {
+        // Out of the queue first: a throw must not run again every frame.
+        const BooksQueued s_Queued = std::move(*m_BooksQueued);
+        // Lists and text both, whichever is shown next: the mode may have changed. Clears the queue too.
+        RestoreBooks("before the books change");
+
+        if (s_Queued.showText)
+            m_BookText.Show(m_BookLists.Books());
+        else
+            m_BookLists.Show(s_Queued.lists);
+    });
+    m_BooksQueued.reset(); // the move itself may have thrown
 }
 
 void ClientReqShuffle::OnSceneClear() noexcept {
+    // First, while its entities are still there.
+    RestoreBooks("scene clear");
+    ForgetBooks();
+
     Contained(kTag, "scene clear", [&] {
         const bool s_Watched = m_Watch.has_value();
         DropWatch();
@@ -544,6 +673,7 @@ void ClientReqShuffle::Finish(const char* p_Why, bool p_KeepWatch) {
     LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: done ({}); no longer waiting for a pick",
           m_Pending->seed, p_Why);
     m_Pending.reset();
+    m_ChosenWith.reset();
 
     if (!p_KeepWatch)
         DropWatch();
@@ -561,6 +691,8 @@ void ClientReqShuffle::NotAPick() {
 void ClientReqShuffle::Tick() noexcept {
     if (!m_ScenePlaying)
         return;
+
+    ShowDueBooks();
 
     const bool s_Guarding = m_Watch && m_Watch->guard.has_value();
 
@@ -624,7 +756,7 @@ void ClientReqShuffle::Tick() noexcept {
 
                     if (m_Pending)
                         SetOverlayStage(Overlay::Stage::Reading, s_Seed,
-                                        {"The campaigns on offer could not be read this visit (details in the "
+                                        {"The syndicates on offer could not be read this visit (details in the "
                                          "log file).",
                                          "No preview this time."});
                 }
@@ -690,7 +822,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             s_Values += s_Slot.cpd ? 1 : 0;
 
     switch (s_Step) {
-        case fr::ClientReqWatchStep::Waiting:
+        case fr::ClientReqWatchStep::Waiting: {
             if (s_ReadsBefore == 0)
                 LogTo(fr::LogTopic::CommonObjectives,
                       "client reqs: campaign seed {}: waiting for the campaign pick ({} locations, {} CPD values "
@@ -702,10 +834,24 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                       "client reqs: campaign seed {}: the picks went back to none; waiting again", s_Seed);
 
             m_LoggedPicksAppeared = false;
+
+            // Settings changed while the picks were there: the books and the preview still show the ones from then.
+            const bool s_Changed = m_ChosenWith && *m_ChosenWith != m_Settings;
+            m_ChosenWith.reset();
+
+            if (s_Changed) {
+                RestoreBooks("the picks went back to none");
+                Preview(s_Seed);
+            }
+
             s_Watch.nextRead = std::chrono::steady_clock::now() + kPollInterval;
             return;
+        }
 
         case fr::ClientReqWatchStep::AlreadyThere: {
+            // Both before OnPicked, which may queue an earlier campaign's lists.
+            RestoreBooks("the picks are the game's");
+            m_NoListsForCampaign = true;
             std::string s_Where;
 
             for (size_t l = 0; l < s_Watch.locations.size(); ++l) {
@@ -722,7 +868,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                   "ids the rules never allow: see the check below)",
                   s_Seed, s_Where);
             SetOverlayStage(Overlay::Stage::Left, s_Seed,
-                            {"The campaign was chosen before the mod could read it.",
+                            {"The syndicate was chosen before the mod could read it.",
                              "Its objectives stay as the game picked them (any that are never allowed are replaced)."});
             m_CampaignSeed = s_Seed;
             Finish("picks were there before the watch", true);
@@ -731,6 +877,9 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                 NotAPick();
                 return;
             }
+
+            // What they were chosen with is unknown; from here on they stay.
+            KeepUnknownSettings();
 
             // The check (if due) runs at the next read with this walk.
             if (CheckDue() && !m_CheckedThisVisit)
@@ -758,6 +907,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                       p_ByPin ? fmt::format("seen at a pin signal, pin {:08x}", p_Pin) : "seen at a periodic read",
                       fr::kClientReqSettleMs);
                 m_LoggedPicksAppeared = true;
+                m_ChosenWith = m_Settings; // the ones its book was shown with
             }
 
             const auto s_Due = std::chrono::steady_clock::now() +
@@ -772,6 +922,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: picks held for {} ms; planning",
                   s_Seed, fr::kClientReqSettleMs);
             m_CampaignSeed = s_Seed;
+            m_NoListsForCampaign = false; // also after a later generation with an unknown seed
 
             // First: the pick adopts the campaign's own seed, which its missions roll their map variants with
             // (the plan predicts them).
@@ -780,10 +931,12 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                 return;
             }
 
+            const bool s_On = Current().on;
+            KeepSettings(s_Seed, Current());
             const ApplyOutcome s_Outcome = Apply(s_Seed, ApplyKind::Pick);
-            Finish(m_On ? "picks replaced or kept, see above" : "picks logged", m_On);
+            Finish(s_On ? "picks replaced or kept, see above" : "picks logged", s_On);
 
-            if (!m_On)
+            if (!s_On)
                 return;
 
             if (s_Outcome.complete)
@@ -939,7 +1092,9 @@ bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: reused this scene's safehouse brick walk ({}): {} locations cached; not walked again",
               m_Walked->when, m_Walked->watch.locations.size());
-    else if (!WalkBrick(p_Context, "in play"))
+    else if (WalkBrick(p_Context, "in play"))
+        QueueCurrentBooks(); // the walk put the game's lists back (with a pick awaited, the preview queues them)
+    else
         return false;
 
     StartWatch();
@@ -959,6 +1114,8 @@ void ClientReqShuffle::StartWatch() {
 }
 
 bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_view p_When) {
+    // First: the walk reads the game's own lists. The callers see to it that the mod's are queued again.
+    RestoreBooks("before a walk");
     m_Walked.reset();
     const auto s_Start = std::chrono::steady_clock::now();
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
@@ -983,6 +1140,8 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     ZEntityType** s_IndexSet = nullptr;
     std::vector<std::pair<ZEntityType**, bool>> s_All;             // entity, is a ZValueInt_Changed
     std::vector<std::pair<ZEntityType**, std::string>> s_Campaign; // the books' entities (ReadBooks)
+    std::vector<ZEntityType**> s_Collections;                      // the books' lists (CampaignBookLists)
+    std::vector<ZEntityType**> s_Sectors;
     std::string s_Class;
 
     const WalkStats s_Stats = VisitEntitiesInOrder(
@@ -1007,6 +1166,12 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
                  s_Class == kManagerClass || s_Class == kReceiverClass) &&
                 s_Campaign.size() < kMaxCampaignEntities)
                 s_Campaign.emplace_back(p_Visited.entity, s_Class);
+
+            // Their own vectors: s_Campaign is capped.
+            if (s_Class == kBookCollectionClass)
+                s_Collections.push_back(p_Visited.entity);
+            else if (s_Class == kSectorClass)
+                s_Sectors.push_back(p_Visited.entity);
 
             if (s_Class == kDefClass)
                 s_Defs.push_back(p_Visited.entity);
@@ -1040,6 +1205,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     // impossible there).
     std::unordered_map<ZEntityType**, std::optional<int32_t>> s_DestinationOf;
     std::set<int32_t> s_Ignored;
+    std::vector<std::pair<ZEntityType**, int32_t>> s_DefIds; // every definition's m_id, for the books
 
     for (ZEntityType** s_Entity : s_Defs) {
         fr::ClientReqDef s_Def;
@@ -1051,6 +1217,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         }
 
         s_Def.id = std::bit_cast<int32_t>(s_Id.bits);
+        s_DefIds.emplace_back(s_Entity, s_Def.id);
 
         if (!fr::IsClientReqId(s_Def.id)) {
             s_Ignored.insert(s_Def.id);
@@ -1116,6 +1283,9 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
               s_Missing.empty() ? "" : fmt::format(" (none for {})", fr::FormatClientReqIds(s_Missing)),
               s_Ignored.size(), fr::FormatClientReqIds(s_Ignored));
     }
+
+    // Its own guard: the books must not cost the walk.
+    Contained(kTag, "reading the books' lists", [&] { m_BookLists.OnWalk(s_Collections, s_Sectors, s_DefIds); });
 
     // The locations and their slots' mirrors, each told by its entity id (the
     // array is not in slot order).
@@ -1562,7 +1732,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     std::vector<size_t> s_PlanLocation; // index into s_Sites
 
     if (p_Kind == ApplyKind::Repair) {
-        for (const size_t s_Index : fr::ClientReqSitesToRepair(s_Sites, m_Exclude, s_Defs)) {
+        for (const size_t s_Index : fr::ClientReqSitesToRepair(s_Sites, Current().excluded, s_Defs)) {
             s_PlanSites.push_back(s_Sites[s_Index]);
             s_PlanLocation.push_back(s_Index);
         }
@@ -1580,7 +1750,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
 
     // The pick and its rewrites run with the generated seed, which the preview used. A repair may run with the
     // missions' seed (after a restart of the game): it plans from the generated one too.
-    const int32_t s_PlanSeed = p_Kind == ApplyKind::Repair && m_PlanSeed ? m_PlanSeed(p_Seed) : p_Seed;
+    const int32_t s_PlanSeed = p_Kind == ApplyKind::Repair ? GeneratedSeed(p_Seed) : p_Seed;
     const std::string s_PlanSeedText =
         s_PlanSeed == p_Seed ? std::string() : fmt::format(", planned from its generated seed {}", s_PlanSeed);
 
@@ -1594,8 +1764,8 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
               fr::ClientReqLabel(s_Id));
 
     if (s_Campaign.mode == fr::ClientReqMode::Campaign)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids; size {}): {}",
-              s_Campaign.pool.size(), s_Campaign.campaignAllowed, s_Campaign.poolSizeWhy, PicksText(s_Campaign.pool));
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids): {}",
+              s_Campaign.pool.size(), s_Campaign.campaignAllowed, PicksText(s_Campaign.pool));
     else
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: client_reqs_mode mission: each location draws from the {} campaign ids",
@@ -1632,7 +1802,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     // Writes (with client_reqs on and everything readable).
     std::string s_NotWritten;
 
-    if (!m_On)
+    if (!Current().on)
         s_NotWritten = "\"Shuffle common objectives\" is off.";
     else if (s_Watch.defs.empty() || !s_Watch.unreadable.empty()) {
         for (const std::string& s_Line : s_Watch.unreadable)
@@ -1739,10 +1909,10 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         s_After.push_back(std::move(s_Site));
     }
 
-    const std::vector<size_t> s_Invalid = fr::ClientReqSitesToRepair(s_After, m_Exclude, s_Defs);
+    const std::vector<size_t> s_Invalid = fr::ClientReqSitesToRepair(s_After, Current().excluded, s_Defs);
     // Nothing read (every slot 0) proves nothing; a map variant prediction
     // that may still change is made again at a later visit.
-    s_Outcome.complete = m_On && s_SlotsComplete && s_Invalid.empty() && !s_Sites.empty() && !s_Unsettled;
+    s_Outcome.complete = Current().on && s_SlotsComplete && s_Invalid.empty() && !s_Sites.empty() && !s_Unsettled;
 
     for (const size_t s_Index : s_Invalid)
         LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} still holds an id the rules never allow: {}",
@@ -1756,10 +1926,10 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     s_Overlay.pool = s_Campaign.mode == fr::ClientReqMode::Campaign ? s_Campaign.pool : std::vector<int32_t> {};
 
     if (!s_Watch.type.name)
-        s_Overlay.notes.push_back("The campaign's type could not be read, so its list wasn't shown in "
+        s_Overlay.notes.push_back("The syndicate's type could not be read, so its list wasn't shown in "
                                   "advance.");
     else if (!s_Previewed)
-        s_Overlay.notes.push_back("This campaign type's list wasn't shown in advance (the mod doesn't know its "
+        s_Overlay.notes.push_back("This syndicate type's list wasn't shown in advance (the mod doesn't know its "
                                   "name).");
 
     if (p_Kind == ApplyKind::Repair)
@@ -1925,9 +2095,8 @@ void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Eve
 
 fr::ClientReqOptions ClientReqShuffle::BaseOptions() const {
     fr::ClientReqOptions s_Options;
-    s_Options.excluded = m_Exclude;
-    s_Options.mode = m_Mode;
-    s_Options.poolSize = m_PoolSize;
+    s_Options.excluded = Current().excluded;
+    s_Options.mode = Current().mode;
     return s_Options;
 }
 
@@ -1954,14 +2123,16 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
     if (!m_Watch)
         return;
 
+    QueueBooks(p_Seed, std::chrono::steady_clock::now());
+
     const Watch& s_Watch = *m_Watch;
     Overlay s_Overlay;
     s_Overlay.stage = Overlay::Stage::Preview;
     s_Overlay.seed = p_Seed;
 
-    if (m_Mode != fr::ClientReqMode::Campaign) {
+    if (Current().mode != fr::ClientReqMode::Campaign) {
         s_Overlay.notes = {"\"Pick from\" is set to \"Every allowed objective\": each location picks from all the "
-                           "objectives you allow, so there is no list per campaign type."};
+                           "objectives you allow, so there is no list per syndicate type."};
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: preview: campaign seed {}: client_reqs_mode mission, no pools", p_Seed);
         PublishOverlay(std::move(s_Overlay));
@@ -1973,23 +2144,22 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
 
     for (const fr::ClientReqTypePreview& s_Preview :
          fr::PreviewClientReqCampaignTypes(p_Seed, s_Watch.defs, BaseOptions(), s_Watch.books)) {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {}; size {})",
-              s_Preview.label, s_Preview.slot ? fmt::format(" (book slot {})", *s_Preview.slot) : std::string(),
-              PicksText(s_Preview.plan.pool), s_Preview.plan.pool.size(), s_Preview.plan.campaignAllowed,
-              s_Preview.plan.poolSizeWhy);
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {})", s_Preview.label,
+              s_Preview.slot ? fmt::format(" (book slot {})", *s_Preview.slot) : std::string(),
+              PicksText(s_Preview.plan.pool), s_Preview.plan.pool.size(), s_Preview.plan.campaignAllowed);
         s_Overlay.types.push_back({s_Preview.label, s_Preview.plan.pool});
         m_Watch->previewed.insert(s_Preview.name);
     }
 
-    s_Overlay.notes = {"The campaign you choose takes its objectives from the list for its type (the "
+    s_Overlay.notes = {"The syndicate you choose takes its objectives from the list for its type (the "
                        "name on the book, e.g. Big Pharma).",
-                       s_Order.byBooks ? "The books on offer, in the game's campaign order."
-                                       : "All eight campaign types (the mod couldn't tell which books are on "
+                       s_Order.byBooks ? "The books on offer, in the game's order."
+                                       : "All eight syndicate types (the mod couldn't tell which books are on "
                                          "offer): find the name on your book.",
                        "A destination can rule some out; that location then takes others.",
                        "If you leave without choosing, these lists change."};
 
-    if (!m_On)
+    if (!Current().on)
         s_Overlay.notes.push_back("\"Shuffle common objectives\" is off: the game's objectives stay.");
     else if (s_Watch.defs.empty() || !s_Watch.unreadable.empty())
         s_Overlay.notes.push_back("Some objectives could not be read, so nothing will change (details in the log "
@@ -2047,8 +2217,8 @@ void ClientReqShuffle::DrawOverlay() {
         s_Overlay = m_Overlay;
     }
 
-    const char* s_Title = s_Overlay.stage == Overlay::Stage::Applied ? "Common objectives of this campaign"
-                                                                     : "Common objectives of the next campaign";
+    const char* s_Title = s_Overlay.stage == Overlay::Stage::Applied ? "Common objectives of this syndicate"
+                                                                     : "Common objectives of the next syndicate";
     // A fold-out group of the Status tab's Payouts & objectives section.
     ImGui::SetNextItemOpen(m_HeaderOpen);
     const bool s_HeaderOpen = ImGui::CollapsingHeader(fmt::format("{}###clientreqs", s_Title).c_str());
@@ -2098,13 +2268,13 @@ void ClientReqShuffle::DrawOverlay() {
             return;
 
         case Overlay::Stage::Applied:
-            WrappedTextAvail(fmt::format("Campaign type: {}", s_Overlay.type));
+            WrappedTextAvail(fmt::format("Syndicate type: {}", s_Overlay.type));
 
             for (const std::string& s_Note : s_Overlay.notes)
                 WrappedDisabled(s_Note);
 
             if (!s_Overlay.pool.empty() &&
-                Fold(fmt::format("The campaign's list ({})", s_Overlay.pool.size()), "applied-list", false))
+                Fold(fmt::format("The syndicate's list ({})", s_Overlay.pool.size()), "applied-list", false))
                 s_Bullets(s_Overlay.pool);
 
             for (const OverlayLocation& s_Location : s_Overlay.locations) {

@@ -526,10 +526,11 @@ TEST_CASE("settings table: only enabled and full_map_variants need a restart") {
 TEST_CASE("settings table: with the mod off, everything but Now waits for a game restart") {
     using A = fr::SettingApplies;
 
-    for (const A applies : {A::NextLoad, A::Restart, A::Now})
+    for (const A applies : {A::NextLoad, A::Restart, A::NextSyndicate, A::Now})
         CHECK(fr::SettingAppliesWhile(applies, true) == applies);
 
     CHECK(fr::SettingAppliesWhile(A::NextLoad, false) == A::Restart);
+    CHECK(fr::SettingAppliesWhile(A::NextSyndicate, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Restart, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }
@@ -696,8 +697,7 @@ TEST_CASE("settings values: numbers") {
     CHECK(fr::NormalizeSettingNumber(sigma, 0.3549) == "0.35");
     CHECK(fr::NormalizeSettingNumber(sigma, 9.0) == "1.5");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("payout_jackpot_bonus"), 5023.0) == "5000");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 7.6) == "8");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 0.0) == "3");
+    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 7.6) == "8");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 0.0) == "1");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 99.0) == "20");
     CHECK(fr::FindSetting("lockpick_free_time_factor") == nullptr);
@@ -765,6 +765,8 @@ TEST_CASE("settings values: never-pick checklists") {
     CHECK(fr::SettingListLeavesEnough(showdown, {126}, &allButOne));
     CHECK_FALSE(fr::SettingListLeavesEnough(showdown, {126}, &allCardA));
     CHECK(fr::SettingListLeavesEnough(showdown, {}, &allCardA));
+    CHECK(fr::SettingListMustClear(showdown, {126}, &allCardA));
+    CHECK_FALSE(fr::SettingListMustClear(showdown, {126}, &allButOne));
 
     CHECK(fr::SettingListOptions(*fr::FindSetting("dials")).empty());
 
@@ -1175,7 +1177,7 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
         for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
             CAPTURE(info->key);
 
-            for (const std::string_view word : {"random", "AI difficulty", "emetic", "poison", "campaign seed",
+            for (const std::string_view word : {"random", "AI difficulty", "emetic", "poison", "syndicate seed",
                                                 "loadout", "prestige", "Randomizer"}) {
                 CAPTURE(word);
                 CHECK(fr::SettingLabel(e, *info).find(word) == std::string_view::npos);
@@ -1369,13 +1371,13 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         }
     }
 
-    // Essentials has no loadouts or campaigns, so its Logs intro doesn't warn about them.
+    // Essentials has no loadouts or syndicate seeds, so its Logs intro doesn't warn about them.
     const std::string_view essentialsIntro = fr::SettingGroupIntro(fr::Edition::Essentials, fr::SettingGroup::Logs);
     const std::string_view randomizerIntro = fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Logs);
     CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
-    CHECK(essentialsIntro.find("campaign") == std::string_view::npos);
+    CHECK(essentialsIntro.find("syndicate") == std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
-    CHECK(randomizerIntro.find("campaign seeds") != std::string_view::npos);
+    CHECK(randomizerIntro.find("syndicate seeds") != std::string_view::npos);
 }
 
 TEST_CASE("settings table: a choice resolves to the table's spelling, or falls back to the default") {
@@ -1453,4 +1455,30 @@ TEST_CASE("settings table: a switch's checkbox state and written text") {
             CHECK(fr::SettingChecked(*info, "garbage") == fr::SettingBoolOr(*info, info->def));
         }
     }
+}
+
+TEST_CASE("settings: a never-pick list that leaves too few is cleared, once") {
+    for (const std::string_view key :
+         {"client_reqs_exclude", "prestige_exclude", "random_loadout_briefcase_exclude", "showdown_prestige_exclude"}) {
+        CAPTURE(key);
+        const fr::SettingInfo* info = fr::FindSetting(key);
+        REQUIRE(info != nullptr);
+        std::set<int32_t> everything;
+
+        for (const fr::SettingListOption& option : fr::SettingListOptions(*info))
+            everything.insert(option.id);
+
+        CHECK(fr::SettingListMustClear(*info, everything));
+        CHECK_FALSE(fr::SettingListMustClear(*info, {}));
+        CHECK_FALSE(fr::SettingListMustClear(*info, fr::SettingListIds(*info, info->def)));
+    }
+
+    // A never-changed list can hold everything.
+    const fr::SettingInfo& dials = *fr::FindSetting("dials_off");
+    std::set<int32_t> allDials;
+
+    for (const fr::SettingListOption& option : fr::SettingListOptions(dials))
+        allDials.insert(option.id);
+
+    CHECK_FALSE(fr::SettingListMustClear(dials, allDials));
 }

@@ -401,7 +401,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
 
         if (!p_Seed) {
             LogTo(fr::LogTopic::MapVariants, "variant: {}: seed not resolved; unchanged", s_Map->name);
-            Publish("normal map (the campaign seed was not found)");
+            Publish("normal map (the syndicate seed was not found)");
             return;
         }
 

@@ -9,7 +9,7 @@ With no logs given, reads every logs/FreelancerRandomizer-*.log of the repo
 drops an earlier recording that is still in logs/.
 
 The recordings are the roles censuses of the setting "Record NPC movement
-(for mapping new variants)" (probe_roles, src/randomizer/mod/RolesProbe.h), which needs "Log: level loads and campaign
+(for mapping new variants)" (probe_roles, src/randomizer/mod/RolesProbe.h), which needs "Log: level loads and syndicate
 seeds" (log_missions) and "Log: map variant picks and loading"
 (log_map_variants) on as well (their default): the load and variant lines say
 which map variant a census is of. The recorder samples for the whole mission

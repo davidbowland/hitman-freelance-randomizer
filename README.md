@@ -25,7 +25,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
-- Gear slots: a random number each campaign, within your range (12 to 18 by default)
+- Gear slots: a random number each syndicate, within your range (12 to 18 by default)
 
 ### Suppliers
 
@@ -34,7 +34,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ### Weapons
 
-- Weapon rarities shuffled each campaign
+- Weapon rarities shuffled each syndicate
   - Slot cost follows rarity
 - Guards carry random weapons their outfit allows
 
@@ -61,7 +61,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ### Objectives & payouts
 
-- Common and prestige objectives shuffled each campaign
+- Common and prestige objectives shuffled each syndicate
   - Objectives can be taken out of rotation
   - See them in the Status tab
 - Random objective payouts
@@ -101,9 +101,9 @@ Freelancer Essentials has these too.
 
 **Scope.** The mod changes Freelancer missions and the safehouse only.
 
-**Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
+**Syndicates.** Most picks last the whole syndicate, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each campaign's common objectives.
+**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each one's common objectives. With **Shuffle common objectives** on and **Pick from** set to **A list per syndicate** (both are the defaults), the books in the safehouse show each syndicate's list too, except Sick Games'.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
@@ -115,7 +115,7 @@ Freelancer Essentials has these too.
 2. Download the newest `FreelancerRandomizer-<version>.zip` from the [releases page](../../releases).
 3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode). Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerRandomizer** in the mod list, then restart the game.
-5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
+5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the common objectives, which change with the next syndicate you choose, and the update switches, which apply at once.
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
 
@@ -144,7 +144,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 **Freelancer Essentials.** You don't need both. Freelancer Randomizer has every Freelancer Essentials feature.
 
-While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Freelancer Randomizer's window tells you when it copied something. If you set **Gear slots** in Essentials to a number other than 15, **Random gear slots** is turned on with **Fewest gear slots** and **Most gear slots** both set to that number, so you get the same number every campaign. If you set it back to 15, **Random gear slots** is turned off. The log switches aren't copied.
+While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Freelancer Randomizer's window tells you when it copied something. If you set **Gear slots** in Essentials to a number other than 15, **Random gear slots** is turned on with **Fewest gear slots** and **Most gear slots** both set to that number, so you get the same number every syndicate. If you set it back to 15, **Random gear slots** is turned off. The log switches aren't copied.
 
 You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
@@ -156,7 +156,7 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 
 - **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `FreelancerRandomizer.new.log`.
 - **Reporting a bug**: press `~`, click **Freelancer Randomizer**, and open the **Report a bug** tab. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again: after two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
-  - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, campaign seeds, and file paths, so check them before you share them.
+  - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, syndicate seeds, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.

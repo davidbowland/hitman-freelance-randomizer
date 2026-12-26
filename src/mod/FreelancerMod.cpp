@@ -586,6 +586,9 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
             fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
 
         ApplyUpdateKey(p_Info, p_Text);
+
+        if (m_Edition)
+            m_Edition->OnMenuSetting(p_Info);
     }
     catch (const std::exception& e) {
         LogError("settings: writing {} failed: {}", p_Info.key, e.what());
@@ -614,7 +617,8 @@ void FreelancerMod::WriteSettingOutsideTab(std::string_view p_Key, std::string_v
 
     m_SettingsMenu.Written(*s_Info, std::string(p_Text));
 
-    // Only the updater's keys are used at once; the rest wait for the next scene load's re-read.
+    // Only the updater's keys are acted on here; the rest wait for the next scene load's re-read or, for
+    // NextSyndicate, the next syndicate.
     if (s_Info->applies != fr::SettingApplies::Now)
         return;
 

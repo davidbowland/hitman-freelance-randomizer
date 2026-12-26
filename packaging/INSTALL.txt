@@ -41,7 +41,7 @@ Notes:
   when the game starts: the first time, and again after a game or mod update,
   this takes a few seconds. If a game update changed the files a variant needs, the
   settings mark it (unavailable) until a mod update brings it back.
-- If you report a bug: the mod's logs hold your items, campaign seeds and file
+- If you report a bug: the mod's logs hold your items, syndicate seeds and file
   paths on your PC, so check them before you share them.
 
 To update: Freelancer Randomizer checks GitHub for new versions when the game

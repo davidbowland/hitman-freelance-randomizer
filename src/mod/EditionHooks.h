@@ -20,6 +20,9 @@ class EventText;
 class FreelancerMod;
 class SettingsMenuExtension;
 struct ModOverlaySnapshot;
+namespace fr {
+struct SettingInfo;
+}
 
 // Init's points (FreelancerMod::Init).
 enum class InitStep : uint8_t {
@@ -101,6 +104,9 @@ public:
     // LoadConfig, after the updater's and the quality-of-life keys are read. It reads the log switches itself
     // (FreelancerMod::LoadLogSwitches) where its config lines want them.
     virtual void LoadConfig() = 0;
+    // Render thread, after the Settings tab wrote p_Info to the ini: settings the edition uses before the next scene
+    // load (SettingApplies::NextSyndicate).
+    virtual void OnMenuSetting(const fr::SettingInfo& p_Info) { (void)p_Info; }
     // EnsureDetours: whether the edition needs SignalInputPin (FreelancerMod adds it).
     virtual bool WantsInputPin() const = 0;
     // EnsureDetours, after the input pin check: the edition's own detours that the settings need.
