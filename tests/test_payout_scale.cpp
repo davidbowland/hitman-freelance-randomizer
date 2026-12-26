@@ -569,7 +569,11 @@ TEST_CASE("payout_scale_sanitize_lean_and_jackpot") {
     CHECK(with([](auto& c) { c.jackpotBonus = 2500; }).jackpotBonus == 2500);
     CHECK(with([](auto& c) { c.jackpotBonus = 10'000; }).jackpotBonus == 10'000);
 
-    for (const double bad : {-50.0, 75.0, 2500.5, 10'050.0, 200'000.0, inf, nan})
+    // Off its step: the nearest multiple of 50, halves up.
+    for (const auto& [loaded, rounded] : {std::pair {1024.0, 1000.0}, {1025.0, 1050.0}, {2500.5, 2500.0}, {10.0, 0.0}})
+        CHECK(with([&](auto& c) { c.jackpotBonus = loaded; }).jackpotBonus == rounded);
+
+    for (const double bad : {-50.0, 10'050.0, 200'000.0, inf, nan})
         CHECK(with([&](auto& c) { c.jackpotBonus = bad; }).jackpotBonus == def.jackpotBonus);
 
     // One bad field leaves the others alone.

@@ -47,8 +47,8 @@ struct PayoutScaleConfig {
 // cfg with invalid fields replaced by def's: sigma (non-finite or negative)
 // alone; min and max as a pair if either is non-finite or <= 0, or min > max;
 // lean if not finite; jackpotChance if not finite or outside [0, 1];
-// jackpotBonus if not finite, outside [0, kPayoutJackpotMax] or not a
-// multiple of kPayoutStep.
+// jackpotBonus if not finite or outside [0, kPayoutJackpotMax]. jackpotBonus is
+// then rounded to the nearest multiple of kPayoutStep.
 // The mod passes the settings' defaults (fr::RandomizerConfig) as def.
 PayoutScaleConfig SanitizePayoutScaleConfig(PayoutScaleConfig cfg, const PayoutScaleConfig& def = {});
 

@@ -2020,13 +2020,8 @@ void RandomizerParts::LoadConfig() {
     std::string s_ChanceText;
 
     for (const auto& [s_Option, s_Percent] : s_Chances) {
-        const int32_t s_Clamped = std::clamp(s_Percent, int32_t {0}, int32_t {100});
-
-        if (s_Clamped != s_Percent)
-            Log("settings: {} = {} is outside 0..100; using {}", fr::VariantChanceKey(*s_Option), s_Percent, s_Clamped);
-
-        fr::SetChance(m_RandomizerConfig.variantChances, *s_Option, s_Clamped);
-        s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Clamped);
+        fr::SetChance(m_RandomizerConfig.variantChances, *s_Option, s_Percent);
+        s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Percent);
     }
 
     const bool s_LogSafeSpots = m_Mod.LoadLogSafeSpots();
@@ -2137,15 +2132,6 @@ void RandomizerParts::LoadConfig() {
     };
     m_RandomizerConfig.roll = fr::SanitizeRollConfig(s_Loaded, s_Defaults);
 
-    // LoadDouble already replaced NaN, so plain comparison detects every reset.
-    if (s_Loaded.sigma != m_RandomizerConfig.roll.sigma || s_Loaded.lean != m_RandomizerConfig.roll.lean ||
-        s_Loaded.clampMin != m_RandomizerConfig.roll.clampMin ||
-        s_Loaded.clampMax != m_RandomizerConfig.roll.clampMax) {
-        Log("settings: invalid AI difficulty roll values reset to defaults (loaded dials_sigma {} dials_lean {} "
-            "dials_min {} dials_max {})",
-            s_Loaded.sigma, s_Loaded.lean, s_Loaded.clampMin, s_Loaded.clampMax);
-    }
-
     if (!m_Mod.HasSetting(kSettings, "dials_off"))
         m_Mod.SetSetting(kSettings, "dials_off", "");
 
@@ -2195,19 +2181,10 @@ void RandomizerParts::LoadConfig() {
     m_RandomizerConfig.probeBlendStart = m_Mod.LoadBool("probe_blend_start", false);
     // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
     m_RandomizerConfig.probeHeroSpawn = m_Mod.LoadBool("probe_hero_spawn", false);
-    // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h). LoadPercent does not clamp.
+    // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h).
     m_RandomizerConfig.evenStartingLocations = m_Mod.LoadBool("even_starting_locations", true);
     m_RandomizerConfig.blendStarts = m_Mod.LoadBool("blend_starts", true);
-    const double s_BlendChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
-    m_RandomizerConfig.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, 1.0) : 0.35;
-
-    if (std::isnan(s_BlendChance))
-        Log("settings: blend_start_chance is not a number; using {}",
-            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
-    else if (m_RandomizerConfig.blendStartChance != s_BlendChance)
-        Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
-            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
-
+    m_RandomizerConfig.blendStartChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
     m_BlendStart.Configure(m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn,
                            fr::BlendStartSettingsOf(m_RandomizerConfig));
     LogTo(fr::LogTopic::Missions,
@@ -2228,13 +2205,13 @@ void RandomizerParts::LoadConfig() {
 }
 
 // One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
-// to the amount step, clamped to the settable range and swapped when
-// min > max (logged).
+// to the amount step and swapped when min > max (logged). Both are in the
+// settable range already, as their rows are.
 void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
     const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
     m_RandomizerConfig.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
-    if (!s_Fix.rounded && !s_Fix.clamped && !s_Fix.swapped)
+    if (!s_Fix.rounded && !s_Fix.swapped)
         return;
 
     std::string s_Why;
@@ -2242,9 +2219,6 @@ void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_
 
     if (s_Fix.rounded)
         s_Add(fmt::format("each a multiple of {}", fr::kLootAmountStep));
-
-    if (s_Fix.clamped)
-        s_Add(fmt::format("each in [{}, {}]", fr::kMinLootAmount, fr::kMaxLootAmount));
 
     if (s_Fix.swapped)
         s_Add("the least was above the most: swapped");
@@ -2329,8 +2303,8 @@ void RandomizerParts::LoadWeaponRarityConfig() {
     const fr::KeepRange s_Keep = fr::SanitizeKeepRange(s_Min, s_Max);
 
     if (s_Keep.min != s_Min || s_Keep.max != s_Max)
-        Log("settings: weapon_rarity_keep_min {} / weapon_rarity_keep_max {} adjusted to {} / {} (each 0% to 100%, "
-            "min <= max)",
+        Log("settings: weapon_rarity_keep_min {} / weapon_rarity_keep_max {} used as {} / {} (the smallest "
+            "was above the largest: swapped)",
             fr::PercentText(s_Min), fr::PercentText(s_Max), fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max));
 
     m_RandomizerConfig.weaponRarityKeepMin = s_Keep.min;
@@ -2361,9 +2335,8 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
     m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
-    const double s_BriefcaseChance = std::clamp(
-        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance), 0.0,
-        1.0);
+    const double s_BriefcaseChance =
+        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
     m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
     const ZString s_BriefcaseExclude = m_Mod.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
@@ -2534,9 +2507,9 @@ void RandomizerParts::LoadGearSlotsConfig() {
     const fr::GearSlotRange s_Range = fr::ClampGearSlotRange(s_Min, s_Max);
 
     if (s_Range.min != s_Min || s_Range.max != s_Max)
-        Log("settings: random_gear_slots_min {} / random_gear_slots_max {} adjusted to {} / {} (each {} to {}, "
-            "min <= max)",
-            s_Min, s_Max, s_Range.min, s_Range.max, fr::kGearSlotsMin, fr::kGearSlotsMax);
+        Log("settings: random_gear_slots_min {} / random_gear_slots_max {} used as {} / {} (the most was below "
+            "the fewest: raised to it)",
+            s_Min, s_Max, s_Range.min, s_Range.max);
 
     m_RandomizerConfig.randomGearSlotsMin = s_Range.min;
     m_RandomizerConfig.randomGearSlotsMax = s_Range.max;
@@ -2577,16 +2550,10 @@ void RandomizerParts::LoadPayoutConfig() {
     m_RandomizerConfig.payoutScale = fr::SanitizePayoutScaleConfig(s_Loaded, s_Defaults);
     const fr::PayoutScaleConfig& s_Safe = m_RandomizerConfig.payoutScale;
 
-    // LoadDouble already replaced NaN, so plain comparison detects every reset.
-    if (s_Loaded.sigma != s_Safe.sigma || s_Loaded.min != s_Safe.min || s_Loaded.max != s_Safe.max ||
-        s_Loaded.lean != s_Safe.lean || s_Loaded.jackpotChance != s_Safe.jackpotChance ||
-        s_Loaded.jackpotBonus != s_Safe.jackpotBonus) {
-        Log("settings: invalid payout values reset to defaults (loaded payout_sigma {} payout_min {} payout_max {} "
-            "payout_lean {} payout_jackpot_chance {} payout_jackpot_bonus {}; using {} {} {} {} {} {})",
-            s_Loaded.sigma, s_Loaded.min, s_Loaded.max, s_Loaded.lean, fr::PercentText(s_Loaded.jackpotChance),
-            s_Loaded.jackpotBonus, s_Safe.sigma, s_Safe.min, s_Safe.max, s_Safe.lean,
-            fr::PercentText(s_Safe.jackpotChance), s_Safe.jackpotBonus);
-    }
+    // The only value in its row's range that changes.
+    if (s_Loaded.jackpotBonus != s_Safe.jackpotBonus)
+        Log("settings: payout_jackpot_bonus = {} is off its step of {}; using {}", s_Loaded.jackpotBonus,
+            fr::kPayoutStep, s_Safe.jackpotBonus);
 
     const fr::PayoutMode s_Mode = fr::ChoosePayoutMode(m_RandomizerConfig.payouts);
 

@@ -87,11 +87,13 @@ public:
     // (RestoreHolsters, then EditionHooks::RestoreRarities).
     void ApplyHolsters(const char* p_When);
 
-    // A Settings tab key's value; a missing key gets its default written.
+    // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
+    // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.
     bool LoadBool(std::string_view p_Key, bool p_Default);
     double LoadDouble(std::string_view p_Key, double p_Default);
     // A share or chance: the ini holds a percent (33), the result is the fraction (0.33).
     double LoadPercent(std::string_view p_Key, double p_DefaultFraction);
+    // Rounded to the nearest whole number; the rounding isn't saved.
     int32_t LoadInt(std::string_view p_Key, int32_t p_Default);
     // A key that is not in the Settings tab (set by hand in the ini): its value,
     // or p_Default when the ini has none. Never written.
@@ -332,6 +334,9 @@ private:
         std::string span;
     };
     static ReportClock ReportNow();
+    // LoadInt's and LoadDouble's number for a key the ini has. p_Default: only for a key with no row, whose number has
+    // no range and is never written.
+    double LoadNumber(std::string_view p_Key, double p_Default);
     // The ini's text per fr::SettingsTable() key (a missing key: its default), under m_SettingsMutex.
     std::map<std::string, std::string> SettingsValues();
     // Render thread: the inputs as they are now.

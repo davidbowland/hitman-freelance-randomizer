@@ -48,11 +48,12 @@ struct SettingsCopyPlan {
 };
 // essentialsOn: [settings] enabled as ParseSettingBool reads it; absent or unparseable is the default, on. When it is
 // off, the plan has no write and no snapshotWrite (unknown and invalid are still filled, for the log).
-// For each CopyableSettings row whose key p_EssentialsIni's [settings] has:
+// For each CopyableSettings row whose key p_EssentialsIni's [settings] has, a number outside its row's range, in the
+// settings or in the snapshot, standing for the nearest end (LoadSettingNumber):
 // - its value doesn't load (SettingValueLoads): `invalid`; not copied, its snapshot line stays as it is;
 // - else, when it isn't SameSettingValue as the snapshot's value (the row's default when the snapshot has no line or
-//   a line that doesn't load): `write` (key, value as Essentials had it) and `snapshotWrite` (SnapshotKey(key), same
-//   value);
+//   a line that doesn't load): `write` (key, value as Essentials would load it: its own text, or the end it stands for)
+//   and `snapshotWrite` (SnapshotKey(key), same value);
 // - else, when the snapshot has no line for it or one that doesn't load: `snapshotWrite` only, so every present row
 //   has a line after a plan's lines are written (a row with none compares with the default, and a later release's
 //   new default would make the old default Essentials' ini still holds look like the player's change);
@@ -88,7 +89,7 @@ std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey);
 struct SmallCopyPlan {
     bool modOn = true;                                              // its own [settings] enabled
     bool copies = false;                                            // the mod is off: its settings move over
-    std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod had it
+    std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod loads it
     std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
     std::vector<std::string> invalid;                               // values the row can't parse (key names only)
     bool dropFlag = false;                                          // remove CopiedFlagKey's line (see below)
@@ -107,9 +108,9 @@ SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const Setti
 // them all once the small mod's settings file is gone, so a reinstall starts afresh.
 std::vector<std::string> SmallCopyLines(Edition p_Small);
 
-// Whether the mod would load p_Value for the row: ParseSettingBool, ParseSettingInt (32-bit, as the mod loads an
-// Int row), ParseSettingNumber or SettingChoiceIndex by its type. A List row: false, since no Essentials row is a
-// List and the copy never needs one.
+// Whether the mod would load p_Value for the row, not its default: ParseSettingBool, ParseSettingNumber (any number;
+// one outside the row's range loads as the nearest end) or SettingChoiceIndex by its type. A List row: false, since no
+// Essentials row is a List and the copy never needs one.
 bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value);
 
 // When the copied values are used, for the copy's log line: the updater's keys (SettingApplies::Now) at once, every

@@ -264,6 +264,66 @@ TEST_CASE("migration: the gear slot slider back at 15 copies only the Randomizer
 TEST_CASE("migration: a gear slot number outside the slider's range is copied as the nearest end") {
     CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = 99\n", kNoSnapshot), "30");
     CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = 1\n", kNoSnapshot), "5");
+    // More than an int holds.
+    CheckGearSlotsWritten(fr::PlanSettingsCopy("[settings]\ngear_slots = 1e12\n", kNoSnapshot), "30");
+}
+
+TEST_CASE("migration: a number outside its slider's range is copied and snapshotted as the nearest end") {
+    using Write = std::vector<std::pair<std::string, std::string>>;
+
+    for (const auto& [s_Text, s_Copied] : {std::pair {"99", "50"}, std::pair {"-3", "5"}, std::pair {"1e12", "50"}}) {
+        CAPTURE(s_Text);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(
+            "[settings]\nnpc_item_labels_range = " + std::string(s_Text) + "\n", {{"npc_item_labels_range", "20"}});
+        CHECK(s_Plan.write == Write {{"npc_item_labels_range", s_Copied}});
+        CHECK(s_Plan.snapshotWrite == Write {{fr::SnapshotKey("npc_item_labels_range"), s_Copied}});
+        CHECK(s_Plan.invalid.empty());
+    }
+
+    const std::string s_Chance = "[settings]\nbackup_guard_chance = -20\n";
+    const std::string s_ChanceLine = fr::SmallSnapshotKey(fr::Edition::Backup, "backup_guard_chance");
+    const fr::SmallCopyPlan s_Small = fr::PlanSmallCopy(fr::Edition::Backup, s_Chance, kNoSnapshot, false, kRemoved);
+    CHECK(s_Small.write == Write {{"backup_guard_chance", "0"}});
+    CHECK(s_Small.snapshotWrite == Write {{s_ChanceLine, "0"}});
+
+    // An earlier release's copy, seeded with the mod still on: the line alone.
+    const fr::SmallCopyPlan s_Seeded = fr::PlanSmallCopy(fr::Edition::Backup, s_Chance, kNoSnapshot, true, kLoaded);
+    CHECK(s_Seeded.write.empty());
+    CHECK(s_Seeded.snapshotWrite == Write {{s_ChanceLine, "0"}});
+}
+
+TEST_CASE("migration: another mod bringing its own number into range is no change to copy") {
+    // The last copy's line, from a release that kept the text as written; the mod's ini as it was, then corrected.
+    for (const char* s_Text : {"99", "50"}) {
+        CAPTURE(s_Text);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(
+            "[settings]\nnpc_item_labels_range = " + std::string(s_Text) + "\n", {{"npc_item_labels_range", "99"}});
+        CHECK(s_Plan.write.empty());
+        CHECK(s_Plan.snapshotWrite.empty());
+    }
+
+    for (const char* s_Text : {"1e12", "100"}) {
+        CAPTURE(s_Text);
+        const fr::SmallCopyPlan s_Plan =
+            fr::PlanSmallCopy(fr::Edition::Backup, "[settings]\nbackup_guard_chance = " + std::string(s_Text) + "\n",
+                              {{"backup_guard_chance", "1e12"}}, false, kRemoved);
+        CHECK(s_Plan.write.empty());
+        CHECK(s_Plan.snapshotWrite.empty());
+    }
+
+    // A change the player made after it is still copied.
+    CHECK(Written(fr::PlanSettingsCopy("[settings]\nnpc_item_labels_range = 30\n", {{"npc_item_labels_range", "99"}}),
+                  "npc_item_labels_range") == "30");
+}
+
+TEST_CASE("migration: a number in range is copied as written, off its step or oddly spelled") {
+    for (const char* s_Text : {"33", "+30", "25.0"}) {
+        CAPTURE(s_Text);
+        const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(
+            "[settings]\nnpc_item_labels_range = " + std::string(s_Text) + "\n", {{"npc_item_labels_range", "20"}});
+        CHECK(Written(s_Plan, "npc_item_labels_range") == s_Text);
+        CHECK(Snapshotted(s_Plan, "npc_item_labels_range") == s_Text);
+    }
 }
 
 TEST_CASE("migration: a copied gear slot number isn't copied again until it changes") {
@@ -552,11 +612,10 @@ TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
     REQUIRE(s_Int->type == fr::SettingType::Int);
     REQUIRE(s_Number->type == fr::SettingType::Number);
 
-    // An Int row loads with ParseSettingInt: a whole number outside 32 bits doesn't load, though a Number row takes
-    // it.
+    // Any number loads, for an Int row as for a Number row: one outside the row's range as the nearest end.
     CHECK(fr::SettingValueLoads(*s_Int, "7"));
     CHECK(fr::SettingValueLoads(*s_Int, "7.0"));
-    CHECK_FALSE(fr::SettingValueLoads(*s_Int, "1e10"));
+    CHECK(fr::SettingValueLoads(*s_Int, "1e10"));
     CHECK_FALSE(fr::SettingValueLoads(*s_Int, "many"));
     CHECK(fr::SettingValueLoads(*s_Number, "1e10"));
     CHECK_FALSE(fr::SettingValueLoads(*s_Number, "far"));
@@ -668,7 +727,8 @@ TEST_CASE("migration: PlanSettingsCopy of an empty [settings] plans nothing") {
 }
 
 TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed feature rows and nothing else") {
-    // Every row of each small mod's table, off its default, beside the two Randomizer switches it doesn't have.
+    // Every row of each small mod's table, off its default and in its range, beside the two Randomizer switches it
+    // doesn't have.
     for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         std::string s_Ini = "[settings]\nfootsteps = false\nbackup_guard = false\nfuture_key = 1\n";
         std::map<std::string, std::string> s_Changed;
@@ -682,7 +742,13 @@ TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed fea
             switch (s_Info->type) {
                 case fr::SettingType::Bool: s_Value = s_Info->def == "true" ? "false" : "true"; break;
                 case fr::SettingType::Int:
-                case fr::SettingType::Number: s_Value = "11"; break;
+                case fr::SettingType::Number:
+                    s_Value = fr::FormatSettingNumber(s_Info->max);
+
+                    if (fr::IsDefaultSetting(*s_Info, s_Value))
+                        s_Value = fr::FormatSettingNumber(s_Info->min);
+
+                    break;
                 case fr::SettingType::Choice: s_Value = "beta"; break;
                 case fr::SettingType::List: break;
             }
