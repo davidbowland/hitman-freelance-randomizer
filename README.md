@@ -121,12 +121,12 @@ Works on Windows, and on Linux and the Steam Deck through Proton.
 
 ### Updating
 
-Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates. Under **Update channel**, choose **Stable** for stable releases only, or **Beta** for every change as soon as it's released. Switching back to Stable keeps your version until a newer stable release is out.
+Freelancer Randomizer checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates. Under **Update channel**, choose **Stable** for stable releases only, or **Beta** for every change as soon as it's released. Switching from Beta to Stable installs the newest stable release, even if it's older, and it runs from the next game start.
 
 Three settings in the Settings tab (**General**) control this:
 
 - **Check for updates** (on by default): asks GitHub at each game start. Nothing downloads unless you update. Turn it off, and the mod stops contacting GitHub.
-- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching back to Stable keeps your version until a newer stable release is out. Changing it checks again at once. Needs **Check for updates**.
+- **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching from Beta to Stable installs the newest stable release, even if it's older, and it runs from the next game start. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
 To update by hand, repeat installation steps 2 and 3.
@@ -253,9 +253,10 @@ Add `--essentials`, `--backup`, or `--footsteps` to `deploy.sh` or `fetch-log.sh
 
 ### Testing the updater
 
-The updater only offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
+The updater offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
 
 - **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, the newest release of either kind. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
+- To test going back to Stable, set `test_current_version=99.0.0`, start the game on **Beta**, then pick **Stable** in the Settings tab. The newest stable release installs at once, whatever `auto_update` says. The `[updates]` key `go_back_to_stable` is `true` from the pick until the install succeeds, then `false`.
 - The log's `updates:` lines (`scripts/fetch-log.sh`) name the channel and the result.
 - Clear the override afterward, or the next start offers or installs that release again: `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=`. Reset `update_channel` and `auto_update` too if you changed them.
 
