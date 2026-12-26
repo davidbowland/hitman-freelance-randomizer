@@ -34,6 +34,7 @@ std::string Text(const std::string& value) {
 using G = SettingGroup;
 using T = SettingType;
 constexpr SettingApplies kRestart = SettingApplies::Restart;
+constexpr SettingApplies kNextSyndicate = SettingApplies::NextSyndicate;
 constexpr SettingApplies kNow = SettingApplies::Now;
 
 // The accessor of a Config field as ini text. A row whose field is in RandomizerConfig has none (nullptr): its
@@ -740,16 +741,16 @@ const std::array kTable = {
         "When you choose a syndicate, its missions get random common objectives in place of the game's. As in the "
         "game, the showdown gets the objectives of the syndicate's mission on the same map. The Status tab shows "
         "each syndicate's objectives before you choose.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
+        T::Bool, "true", 0, 0, 0, false, {}, {}, kNextSyndicate, {}, nullptr},
     SettingInfo {"client_reqs_mode", G::ClientReqs, "Pick from",
         "A list per syndicate: each syndicate draws its own list of 8 common objectives, and its missions pick from "
         "it. Its book in the safehouse shows the list. Sick Games' book doesn't, but the Status tab does. Every "
         "allowed objective: each mission picks from all the common objectives you allow.",
-        T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", {}, {}, nullptr},
+        T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", kNextSyndicate, {}, nullptr},
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
         "Check the common objectives the shuffle must never pick. At least eight must stay unchecked; Kill Only "
         "Targets and Do Not Pacify count as one, since a syndicate never gets both.",
-        T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", {}, {}, nullptr},
+        T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", kNextSyndicate, {}, nullptr},
 
     // --- Objectives & money: Prestige objectives ------------------------------------------------------------------
     SettingInfo {"prestige_shuffle", G::Prestige, "Shuffle prestige cards",
@@ -1491,6 +1492,7 @@ std::string_view SettingAppliesText(SettingApplies applies) {
 std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies) {
     switch (applies) {
         case SettingApplies::Restart: return "after restarting the game";
+        case SettingApplies::NextSyndicate: return "with the next syndicate you choose";
         case SettingApplies::Now: return "at once";
         case SettingApplies::NextLoad: break;
     }

@@ -526,10 +526,11 @@ TEST_CASE("settings table: only enabled and full_map_variants need a restart") {
 TEST_CASE("settings table: with the mod off, everything but Now waits for a game restart") {
     using A = fr::SettingApplies;
 
-    for (const A applies : {A::NextLoad, A::Restart, A::Now})
+    for (const A applies : {A::NextLoad, A::Restart, A::NextSyndicate, A::Now})
         CHECK(fr::SettingAppliesWhile(applies, true) == applies);
 
     CHECK(fr::SettingAppliesWhile(A::NextLoad, false) == A::Restart);
+    CHECK(fr::SettingAppliesWhile(A::NextSyndicate, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Restart, false) == A::Restart);
     CHECK(fr::SettingAppliesWhile(A::Now, false) == A::Now);
 }

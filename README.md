@@ -115,7 +115,7 @@ Freelancer Essentials has these too.
 2. Download the newest `FreelancerRandomizer-<version>.zip` from the [releases page](../../releases).
 3. Close the game. Open the game's folder (in Steam: right-click the game, then **Manage** > **Browse local files**; on a Steam Deck, in Desktop Mode). Copy the zip's `Retail` folder into it. If asked, choose **Replace**.
 4. Start the game and press `~` (the key under Esc). Turn on **FreelancerRandomizer** in the mod list, then restart the game.
-5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the update switches, which apply at once.
+5. Press `~` and click **Freelancer Randomizer** for the settings. Changes apply from the next mission start, restart, or safehouse visit, except the common objectives, which change with the next syndicate you choose, and the update switches, which apply at once.
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
 
