@@ -551,7 +551,7 @@ const std::array kTable = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"door_locks_share_min", G::Doors, "Fewest swapped",
         "Each mission swaps a random share of its locked doors, between this percent and Most swapped.",
-        T::Int, "35", 0, 100, 5, false, {}, "door_locks", {}, "%", nullptr},
+        T::Int, "50", 0, 100, 5, false, {}, "door_locks", {}, "%", nullptr},
     SettingInfo {"door_locks_share_max", G::Doors, "Most swapped",
         "The most a mission swaps, in percent of its locked doors. Below Fewest swapped, it counts as Fewest "
         "swapped. 100: up to all of them.",
