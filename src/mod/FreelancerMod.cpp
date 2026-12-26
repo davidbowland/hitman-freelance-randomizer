@@ -22,6 +22,9 @@
 
 #include <Glacier/ZGameLoopManager.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <string>
@@ -352,7 +355,7 @@ void FreelancerMod::LoadQolConfig() {
     m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
 
     if (m_Config.npcItemLabelsRange != s_LabelRange)
-        Log("settings: npc_item_labels_range = {} is outside 5..50 m or off its 5 m step; using {}", s_LabelRange,
+        Log("settings: npc_item_labels_range = {} is off its 5 m step; using {}", s_LabelRange,
             m_Config.npcItemLabelsRange);
 
     // Testing tools: "Label every item NPCs carry" labels owned and carried items and every key too, and shows the
@@ -405,13 +408,7 @@ void FreelancerMod::LoadQolConfig() {
     // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
     // instead (RandomizerParts::LoadGearSlotsConfig).
     if (fr::EditionHas(fr::BuiltEdition(), fr::FeatureGroup::GearSlots)) {
-        const int32_t s_GearSlots = LoadInt("gear_slots", fr::kGearSlotsGameOwn);
-        m_Config.gearSlots = fr::ClampGearSlots(s_GearSlots);
-
-        if (m_Config.gearSlots != s_GearSlots)
-            Log("settings: gear_slots = {} is outside {}..{}; using {}", s_GearSlots, fr::kGearSlotsMin,
-                fr::kGearSlotsMax, m_Config.gearSlots);
-
+        m_Config.gearSlots = fr::ClampGearSlots(LoadInt("gear_slots", fr::kGearSlotsGameOwn));
         m_GearSlots.Configure(m_Config.gearSlots != fr::kGearSlotsGameOwn);
         m_GearSlots.SetWanted(m_Config.gearSlots, "gear_slots");
         Log("config: gear_slots {}", m_Config.gearSlots);
@@ -419,13 +416,7 @@ void FreelancerMod::LoadQolConfig() {
 
     // sick_spot_kills, sick_spot_kill_boost (emetic-poisoned NPCs prefer vomit spots where 47 can kill them).
     m_Config.sickSpotKills = LoadBool("sick_spot_kills", true);
-    const int32_t s_SickBoost = LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault);
-    m_Config.sickSpotKillBoost = fr::ClampSickBoost(s_SickBoost);
-
-    if (m_Config.sickSpotKillBoost != s_SickBoost)
-        Log("settings: sick_spot_kill_boost = {} is outside 0..{}; using {}", s_SickBoost, fr::kSickBoostMax,
-            m_Config.sickSpotKillBoost);
-
+    m_Config.sickSpotKillBoost = fr::ClampSickBoost(LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault));
     m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
     Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
 
@@ -483,13 +474,7 @@ void FreelancerMod::LoadLockpickGrantConfig() {
     }
 
     m_Config.lockpickGrant = s_Choice.value;
-    const int32_t s_Nails = LoadInt("lockpick_nails", fr::kDefaultLockpickNails);
-    m_Config.lockpickNails = fr::ClampLockpickNails(s_Nails);
-
-    if (m_Config.lockpickNails != s_Nails)
-        Log("settings: lockpick_nails {} is outside {}-{}; using {}", s_Nails, fr::kMinLockpickNails,
-            fr::kMaxLockpickNails, m_Config.lockpickNails);
-
+    m_Config.lockpickNails = fr::ClampLockpickNails(LoadInt("lockpick_nails", fr::kDefaultLockpickNails));
     m_FreeItems.SetLockpickGive(m_Config.lockpickGrant == "nails" ? std::optional(fr::NailsGive(m_Config.lockpickNails))
                                                                   : std::nullopt);
     Log("config: lockpick_grant {}, lockpick_nails {}", m_Config.lockpickGrant, m_Config.lockpickNails);
@@ -740,7 +725,34 @@ double FreelancerMod::LoadDouble(std::string_view p_Key, double p_Default) {
         return p_Default;
     }
 
-    return SettingDouble(p_Key, p_Default);
+    return LoadNumber(p_Key, p_Default);
+}
+
+double FreelancerMod::LoadNumber(std::string_view p_Key, double p_Default) {
+    const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
+
+    if (!s_Info)
+        return SettingDouble(p_Key, p_Default);
+
+    // Held from the read to the save, so a change made in the Settings tab in between isn't overwritten.
+    std::lock_guard s_Lock(m_SettingsMutex);
+    const ZString s_Raw = GetSetting(kSettings, p_Key, "");
+    const fr::LoadedSettingNumber s_Number = fr::LoadSettingNumber(*s_Info, s_Raw.ToStringView());
+
+    if (s_Number.fix == fr::SettingNumberFix::None)
+        return s_Number.value;
+
+    const std::string s_Text = fr::FormatSettingNumber(s_Number.value);
+
+    if (s_Number.fix == fr::SettingNumberFix::Clamped)
+        Log("settings: {} = \"{}\" is outside {}..{}; using and saving {}", p_Key, s_Raw.ToStringView(),
+            fr::FormatSettingNumber(s_Info->min), fr::FormatSettingNumber(s_Info->max), s_Text);
+    else
+        Log("settings: {} = \"{}\" is not a number; using and saving the default, {}", p_Key, s_Raw.ToStringView(),
+            s_Text);
+
+    SetSetting(kSettings, p_Key, s_Text);
+    return s_Number.value;
 }
 
 double FreelancerMod::ReadIniOnlyDouble(std::string_view p_Key, double p_Default) {
@@ -772,16 +784,9 @@ int32_t FreelancerMod::LoadInt(std::string_view p_Key, int32_t p_Default) {
         return p_Default;
     }
 
-    // Read as the settings window reads it ("+5" is 5, "25.0" is 25).
-    const ZString s_Raw = GetSetting(kSettings, p_Key, "");
-    const std::optional<int32_t> s_Value = fr::ParseSettingInt(s_Raw.ToStringView());
-
-    if (!s_Value) {
-        Log("settings: {} = \"{}\" is not a 32-bit integer; using {}", p_Key, s_Raw.ToStringView(), p_Default);
-        return p_Default;
-    }
-
-    return *s_Value;
+    // A row's range is within 32 bits; a key with no row can hold any number.
+    return static_cast<int32_t>(std::clamp(std::round(LoadNumber(p_Key, p_Default)), static_cast<double>(INT32_MIN),
+                                           static_cast<double>(INT32_MAX)));
 }
 
 void FreelancerMod::SetScene(std::string p_Scene, std::string p_Type) {

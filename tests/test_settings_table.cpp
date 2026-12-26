@@ -703,6 +703,62 @@ TEST_CASE("settings values: numbers") {
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("dials_lean"), -0.30000000000000004) == "-0.3");
 }
 
+TEST_CASE("settings values: a loaded number is within its row's range") {
+    using Fix = fr::SettingNumberFix;
+
+    for (const fr::SettingInfo& info : fr::AllSettings()) {
+        if (info.type != fr::SettingType::Int && info.type != fr::SettingType::Number)
+            continue;
+
+        CAPTURE(info.key);
+
+        // Beyond either end, by a little and by more than an int holds: that end, whose saved text loads as it is.
+        for (const double beyond : {0.25, 1e12}) {
+            const fr::LoadedSettingNumber low = fr::LoadSettingNumber(info, fr::FormatSettingNumber(info.min - beyond));
+            CHECK(low.value == info.min);
+            CHECK(low.fix == Fix::Clamped);
+            CHECK(fr::LoadSettingNumber(info, fr::FormatSettingNumber(low.value)).fix == Fix::None);
+
+            const fr::LoadedSettingNumber high =
+                fr::LoadSettingNumber(info, fr::FormatSettingNumber(info.max + beyond));
+            CHECK(high.value == info.max);
+            CHECK(high.fix == Fix::Clamped);
+            CHECK(fr::LoadSettingNumber(info, fr::FormatSettingNumber(high.value)).fix == Fix::None);
+        }
+
+        CHECK(fr::LoadSettingNumber(info, fr::FormatSettingNumber(info.min)).fix == Fix::None);
+        CHECK(fr::LoadSettingNumber(info, fr::FormatSettingNumber(info.max)).fix == Fix::None);
+        CHECK(fr::LoadSettingNumber(info, info.def).fix == Fix::None);
+
+        for (const char* text : {"", "lots", "nan", "inf", "1,5", "5 ; nails", "1e999"}) {
+            CAPTURE(text);
+            const fr::LoadedSettingNumber loaded = fr::LoadSettingNumber(info, text);
+            CHECK(fr::SameSettingValue(info, fr::FormatSettingNumber(loaded.value), info.def));
+            CHECK(loaded.fix == Fix::NotANumber);
+        }
+    }
+}
+
+TEST_CASE("settings values: a number in range loads as written, off its step or oddly spelled") {
+    using Fix = fr::SettingNumberFix;
+    const fr::SettingInfo& share = *fr::FindSetting("door_locks_share_min"); // 5% steps
+    CHECK(fr::LoadSettingNumber(share, "33").value == 33.0);
+    CHECK(fr::LoadSettingNumber(share, "33").fix == Fix::None);
+
+    const fr::SettingInfo& nails = *fr::FindSetting("lockpick_nails"); // whole numbers, 1 to 20
+    CHECK(fr::LoadSettingNumber(nails, "+5").value == 5.0);
+    CHECK(fr::LoadSettingNumber(nails, "+5").fix == Fix::None);
+    CHECK(fr::LoadSettingNumber(nails, "7.6").value == 7.6);
+    CHECK(fr::LoadSettingNumber(nails, "7.6").fix == Fix::None);
+    // Outside the range, though it would round to its end.
+    CHECK(fr::LoadSettingNumber(nails, "20.4").value == 20.0);
+    CHECK(fr::LoadSettingNumber(nails, "20.4").fix == Fix::Clamped);
+
+    const fr::SettingInfo& range = *fr::FindSetting("npc_item_labels_range");
+    CHECK(fr::LoadSettingNumber(range, "25.0").value == 25.0);
+    CHECK(fr::LoadSettingNumber(range, "25.0").fix == Fix::None);
+}
+
 TEST_CASE("settings values: choices and lists") {
     const fr::SettingInfo& grant = *fr::FindSetting("lockpick_grant");
     CHECK(fr::SettingChoiceIndex(grant, " NAILS ") == 1);

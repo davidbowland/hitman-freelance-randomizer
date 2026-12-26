@@ -2018,13 +2018,8 @@ void RandomizerParts::LoadConfig() {
     std::string s_ChanceText;
 
     for (const auto& [s_Option, s_Percent] : s_Chances) {
-        const int32_t s_Clamped = std::clamp(s_Percent, int32_t {0}, int32_t {100});
-
-        if (s_Clamped != s_Percent)
-            Log("settings: {} = {} is outside 0..100; using {}", fr::VariantChanceKey(*s_Option), s_Percent, s_Clamped);
-
-        fr::SetChance(m_RandomizerConfig.variantChances, *s_Option, s_Clamped);
-        s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Clamped);
+        fr::SetChance(m_RandomizerConfig.variantChances, *s_Option, s_Percent);
+        s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Percent);
     }
 
     const bool s_LogSafeSpots = m_Mod.LoadLogSafeSpots();
@@ -2193,19 +2188,10 @@ void RandomizerParts::LoadConfig() {
     m_RandomizerConfig.probeBlendStart = m_Mod.LoadBool("probe_blend_start", false);
     // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
     m_RandomizerConfig.probeHeroSpawn = m_Mod.LoadBool("probe_hero_spawn", false);
-    // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h). LoadPercent does not clamp.
+    // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h).
     m_RandomizerConfig.evenStartingLocations = m_Mod.LoadBool("even_starting_locations", true);
     m_RandomizerConfig.blendStarts = m_Mod.LoadBool("blend_starts", true);
-    const double s_BlendChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
-    m_RandomizerConfig.blendStartChance = std::isfinite(s_BlendChance) ? std::clamp(s_BlendChance, 0.0, 1.0) : 0.35;
-
-    if (std::isnan(s_BlendChance))
-        Log("settings: blend_start_chance is not a number; using {}",
-            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
-    else if (m_RandomizerConfig.blendStartChance != s_BlendChance)
-        Log("settings: blend_start_chance = {} is outside 0..100; using {}", fr::FractionToPercent(s_BlendChance),
-            fr::FractionToPercent(m_RandomizerConfig.blendStartChance));
-
+    m_RandomizerConfig.blendStartChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
     m_BlendStart.Configure(m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn,
                            fr::BlendStartSettingsOf(m_RandomizerConfig));
     LogTo(fr::LogTopic::Missions,
@@ -2335,9 +2321,8 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
     m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
-    const double s_BriefcaseChance = std::clamp(
-        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance), 0.0,
-        1.0);
+    const double s_BriefcaseChance =
+        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
     m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
     const ZString s_BriefcaseExclude = m_Mod.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");

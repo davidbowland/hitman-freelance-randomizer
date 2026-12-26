@@ -44,20 +44,12 @@ void LoadInvestigationConfig(FreelancerMod& p_Mod, fr::InvestigationConfig& p_Co
     ReadChance(p_Mod, "footsteps_investigate_chance", s_Defaults.footstepsInvestigateChance, s_Chance);
     p_Config.footstepsInvestigateChance = fr::ClampFootstepInvestigateChance(s_Chance);
 
-    if (p_Config.footstepsInvestigateChance != s_Chance)
-        Log("settings: footsteps_investigate_chance {} is outside 0-100; using {}", s_Chance,
-            p_Config.footstepsInvestigateChance);
-
     // backup_guard: a guard taken down mid-investigation of a noise brings another (Investigations.h), with
     // backup_guard_chance per backup.
     ReadBool(p_Mod, "backup_guard", s_Defaults.backupGuard, p_Config.backupGuard);
     int32_t s_BackupChance = p_Config.backupGuardChance;
     ReadChance(p_Mod, "backup_guard_chance", s_Defaults.backupGuardChance, s_BackupChance);
     p_Config.backupGuardChance = fr::ClampBackupChance(s_BackupChance);
-
-    if (p_Config.backupGuardChance != s_BackupChance)
-        Log("settings: backup_guard_chance {} is outside 0-100; using {}", s_BackupChance, p_Config.backupGuardChance);
-
     int32_t s_DelayMin = p_Config.backupGuardDelayMin;
     int32_t s_DelayMax = p_Config.backupGuardDelayMax;
     ReadInt(p_Mod, "backup_guard_delay_min", s_Defaults.backupGuardDelayMin, s_DelayMin);
@@ -108,12 +100,6 @@ void LoadFootstepConfig(FreelancerMod& p_Mod, fr::FootstepConfig& p_Config) {
 
     for (size_t i = 0; i < fr::kFootstepGaits; ++i) {
         const std::string_view s_Key = fr::FootstepGaits()[i].key;
-
-        if (p_Config.range[i] != s_Steps.range[i]) {
-            Log("settings: footsteps_{}_range = {} is not a range above 0; using {}", s_Key, s_Steps.range[i],
-                p_Config.range[i]);
-        }
-
         s_Gaits += fmt::format("{}{} {} ({} m)", s_Gaits.empty() ? "" : ", ", s_Key, p_Config.enabled[i] ? "on" : "off",
                                p_Config.range[i]);
     }
