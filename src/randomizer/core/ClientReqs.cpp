@@ -436,7 +436,7 @@ bool ClientReqExcludeLeavesEnough(const std::set<int32_t>& excluded) {
             --allowed;
     }
 
-    return allowed >= kMinClientReqPoolSize;
+    return allowed >= kClientReqPoolSize;
 }
 
 std::string_view DestinationName(int32_t destination) {
@@ -606,20 +606,8 @@ ClientReqCampaignPlan PlanClientReqCampaign(int32_t seed, std::span<const Client
 
     std::set<int32_t> pool;
     if (options.mode == ClientReqMode::Campaign) {
-        size_t size = 0;
-        if (options.poolSize > 0) {
-            size = static_cast<size_t>(options.poolSize);
-            campaign.poolSizeWhy = "client_reqs_pool_size " + std::to_string(options.poolSize);
-        }
-        else {
-            size = static_cast<size_t>(kDefaultClientReqPoolSize);
-            campaign.poolSizeWhy = "default " + std::to_string(size);
-        }
-        const size_t clamped = std::min(std::max(size, kMinClientReqPoolSize), order.size());
-        if (clamped != size)
-            campaign.poolSizeWhy += ", clamped to " + std::to_string(clamped);
-        campaign.poolSize = clamped;
-        campaign.pool.assign(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(clamped));
+        const size_t size = std::min(kClientReqPoolSize, order.size());
+        campaign.pool.assign(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(size));
         pool.insert(campaign.pool.begin(), campaign.pool.end());
     }
 

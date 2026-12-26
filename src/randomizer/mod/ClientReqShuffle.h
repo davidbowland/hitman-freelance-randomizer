@@ -100,7 +100,7 @@ class EventText;
 class ClientReqShuffle {
 public:
     // At config load. p_On writes the picks; off, they are only logged.
-    void Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode, int32_t p_PoolSize);
+    void Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode);
 
     // The CpdSet check needs the sent-events hook.
     bool On() const { return m_On; }
@@ -313,7 +313,6 @@ private:
     bool m_On = false;
     std::set<int32_t> m_Exclude;
     fr::ClientReqMode m_Mode = fr::kDefaultClientReqMode;
-    int32_t m_PoolSize = fr::kDefaultClientReqPoolSize;
 
     std::function<void(int32_t)> m_Persist;
     std::function<void(int32_t)> m_PersistChecked;

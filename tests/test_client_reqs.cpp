@@ -54,10 +54,9 @@ fr::ClientReqOptions MissionMode() {
     return options;
 }
 
-fr::ClientReqOptions CampaignMode(int32_t poolSize) {
+fr::ClientReqOptions CampaignMode() {
     fr::ClientReqOptions options;
     options.mode = fr::ClientReqMode::Campaign;
-    options.poolSize = poolSize;
     return options;
 }
 
@@ -315,49 +314,34 @@ TEST_CASE("client_reqs_conflict_table") {
     CHECK_FALSE(fr::ClientReqsConflict(55, 55));
 }
 
-TEST_CASE("client_reqs_default_pool_size") {
+TEST_CASE("client_reqs_pool_of_eight") {
     const std::vector<fr::ClientReqSite> sites {Site("MildBridge", kParis)};
+    const auto poolOf = [&](const std::vector<fr::ClientReqDef>& defs, const fr::ClientReqOptions& options) {
+        const std::vector<int32_t> pool = fr::PlanClientReqCampaign(kSeed, defs, sites, options).pool;
+        const std::set<int32_t> distinct(pool.begin(), pool.end());
+        CHECK(distinct.size() == pool.size());
+        return distinct;
+    };
 
-    // 0 or less (an ini written by an older version holds 0): the default.
-    for (const int32_t size : {0, -5}) {
-        const auto plan = fr::PlanClientReqCampaign(kSeed, SafehouseDefs(), sites, CampaignMode(size));
-        CHECK(plan.poolSize == fr::kDefaultClientReqPoolSize);
-        CHECK(plan.pool.size() == static_cast<size_t>(fr::kDefaultClientReqPoolSize));
-        CHECK(plan.poolSizeWhy == "default " + std::to_string(fr::kDefaultClientReqPoolSize));
+    // Eight of the allowed ids, however many there are.
+    for (const int32_t count : {8, 9, 30, 1000}) {
+        CAPTURE(count);
+        CHECK(poolOf(PlainDefs(count), CampaignMode()).size() == 8);
     }
-    CHECK(fr::PlanClientReqCampaign(kSeed, SafehouseDefs(), sites, CampaignMode(12)).pool.size() == 12);
-}
 
-TEST_CASE("client_reqs_pool_size_and_clamp") {
-    const auto defs = PlainDefs(30);
-    const std::vector<fr::ClientReqSite> sites {Site("MildBridge", kParis)};
-
-    auto plan = fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(7));
-    CHECK(plan.mode == fr::ClientReqMode::Campaign);
-    CHECK(plan.poolSize == 7);
-    CHECK(plan.pool.size() == 7);
-    CHECK(std::set<int32_t>(plan.pool.begin(), plan.pool.end()).size() == 7);
-
-    CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(1)).poolSize == fr::kMinClientReqPoolSize);
-    CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(500)).poolSize == 30);
-    CHECK(fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(-5)).poolSize == fr::kDefaultClientReqPoolSize);
+    // Fewer (definitions missing from the scene): all of them.
+    CHECK(poolOf(PlainDefs(7), CampaignMode()) == std::set<int32_t> {1, 2, 3, 4, 5, 6, 7});
+    CHECK(poolOf(PlainDefs(2), CampaignMode()) == std::set<int32_t> {1, 2});
+    CHECK(poolOf({}, CampaignMode()).empty());
 
     // Exclusions shrink the ids the pool is drawn from, and it never holds one.
-    fr::ClientReqOptions options = CampaignMode(500);
+    fr::ClientReqOptions options = CampaignMode();
     options.excluded = {1, 2, 3, 4, 5};
-    plan = fr::PlanClientReqCampaign(kSeed, defs, sites, options);
-    CHECK(plan.poolSize == 25);
-    for (const int32_t id : plan.pool)
-        CHECK_FALSE(options.excluded.contains(id));
-
-    // Fewer allowed ids than the minimum: the pool is what there is.
-    options.excluded.clear();
-    CHECK(fr::PlanClientReqCampaign(kSeed, PlainDefs(2), sites, options).poolSize == 2);
+    CHECK(poolOf(PlainDefs(13), options) == std::set<int32_t> {6, 7, 8, 9, 10, 11, 12, 13});
+    CHECK(poolOf(PlainDefs(11), options) == std::set<int32_t> {6, 7, 8, 9, 10, 11});
 
     // Mission mode draws no pool.
-    plan = fr::PlanClientReqCampaign(kSeed, defs, sites, MissionMode());
-    CHECK(plan.pool.empty());
-    CHECK(plan.poolSize == 0);
+    CHECK(poolOf(PlainDefs(30), MissionMode()).empty());
 }
 
 TEST_CASE("client_reqs_missions_pick_from_pool") {
@@ -365,7 +349,7 @@ TEST_CASE("client_reqs_missions_pick_from_pool") {
     const auto sites = AllSites();
     std::set<int32_t> usedAll;
     for (int32_t seed = 1; seed <= 100; ++seed) {
-        const auto plan = fr::PlanClientReqCampaign(seed, defs, sites, CampaignMode(8));
+        const auto plan = fr::PlanClientReqCampaign(seed, defs, sites, CampaignMode());
         REQUIRE(plan.pool.size() == 8);
         const std::set<int32_t> pool(plan.pool.begin(), plan.pool.end());
         std::set<int32_t> used;
@@ -388,53 +372,56 @@ TEST_CASE("client_reqs_missions_pick_from_pool") {
 }
 
 TEST_CASE("client_reqs_pool_ignores_destination_then_tops_up") {
-    // Pool of 3 from ids 1..10; Paris blacklists two of whatever the pool
-    // holds, so a Paris site must top up one slot from outside the pool.
-    const auto plain = PlainDefs(10);
+    // A pool of 8 from ids 1..12; Paris blacklists all but the last of whatever
+    // the pool holds, so a Paris site must top up two slots from outside it.
+    const auto plain = PlainDefs(12);
     const std::vector<fr::ClientReqSite> probe {Site("MildBridge", kMiami)};
-    const auto first = fr::PlanClientReqCampaign(kSeed, plain, probe, CampaignMode(3));
-    REQUIRE(first.pool.size() == 3);
+    const auto first = fr::PlanClientReqCampaign(kSeed, plain, probe, CampaignMode());
+    REQUIRE(first.pool.size() == 8);
 
     std::vector<fr::ClientReqDef> defs = plain;
-    defs[static_cast<size_t>(first.pool[0] - 1)].destinationBlacklist = {kParis};
-    defs[static_cast<size_t>(first.pool[1] - 1)].destinationBlacklist = {kParis};
+    for (size_t i = 0; i < 7; ++i)
+        defs[static_cast<size_t>(first.pool[i] - 1)].destinationBlacklist = {kParis};
     const std::vector<fr::ClientReqSite> sites {Site("MildBridge", kParis), Site("MildWhist", kMiami)};
-    const auto plan = fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(3));
+    const auto plan = fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode());
     CHECK(plan.pool == first.pool); // destinations do not change the pool
 
     const auto& paris = plan.plans[0];
     CHECK_FALSE(paris.fallback);
     CHECK(paris.fromPool == 1);
     CHECK(paris.toppedUp == 2);
-    CHECK(paris.allowed == 8);
-    CHECK(Has(paris.picks, first.pool[2]));
-    CHECK_FALSE(Has(paris.picks, first.pool[0]));
-    CHECK_FALSE(Has(paris.picks, first.pool[1]));
+    CHECK(paris.allowed == 5);
+    CHECK(Has(paris.picks, first.pool[7]));
+    for (size_t i = 0; i < 7; ++i)
+        CHECK_FALSE(Has(paris.picks, first.pool[i]));
     CHECK(std::set<int32_t>(paris.picks.begin(), paris.picks.end()).size() == 3);
 
     const auto& miami = plan.plans[1];
     CHECK(miami.toppedUp == 0);
-    CHECK(std::set<int32_t>(miami.picks.begin(), miami.picks.end()) ==
-          std::set<int32_t>(first.pool.begin(), first.pool.end()));
+    CHECK(miami.fromPool == 8);
+    for (const int32_t id : miami.picks)
+        CHECK(Has(first.pool, id));
 
-    // Not enough even with the top-up: the game's picks stay.
-    std::vector<fr::ClientReqDef> few = PlainDefs(3);
-    few[0].destinationBlacklist = {kParis};
+    // Not enough even with the top-up (two ids outside the pool): the game's picks stay.
+    std::vector<fr::ClientReqDef> few = PlainDefs(10);
     const std::vector<fr::ClientReqSite> parisOnly {Site("MildBridge", kParis)};
-    const auto none = fr::PlanClientReqCampaign(kSeed, few, parisOnly, CampaignMode(3)).plans.at(0);
+    for (const int32_t id : fr::PlanClientReqCampaign(kSeed, few, parisOnly, CampaignMode()).pool)
+        few[static_cast<size_t>(id - 1)].destinationBlacklist = {kParis};
+    const auto none = fr::PlanClientReqCampaign(kSeed, few, parisOnly, CampaignMode()).plans.at(0);
+    CHECK(none.allowed == 2);
     CHECK(none.fallback);
     CHECK(none.picks == none.gamePicks);
 }
 
 TEST_CASE("client_reqs_conflict_campaign_mode") {
-    // Every id in the pool: 02 and 55 cannot both be in it.
+    // Few enough ids that all fit the pool: 02 and 55 cannot both be in it.
     std::vector<fr::ClientReqDef> defs;
     for (const int32_t id : {1, 2, 4, 5, 55})
         defs.push_back({id, {}});
     bool sawTwo = false;
     bool sawFiftyFive = false;
     for (int32_t seed = 1; seed <= 300; ++seed) {
-        const auto plan = fr::PlanClientReqCampaign(seed, defs, AllSites(), CampaignMode(500));
+        const auto plan = fr::PlanClientReqCampaign(seed, defs, AllSites(), CampaignMode());
         CHECK(plan.pool.size() == 4);
         CHECK(plan.blocked.size() == 1);
         CHECK_FALSE((Has(plan.pool, 2) && Has(plan.pool, 55)));
@@ -451,7 +438,7 @@ TEST_CASE("client_reqs_conflict_campaign_mode") {
     CHECK(sawFiftyFive);
 
     // Excluding one leaves the other free.
-    fr::ClientReqOptions options = CampaignMode(500);
+    fr::ClientReqOptions options = CampaignMode();
     options.excluded = {2};
     const auto plan = fr::PlanClientReqCampaign(kSeed, defs, AllSites(), options);
     CHECK(plan.blocked.empty());
@@ -478,7 +465,7 @@ TEST_CASE("client_reqs_conflict_mission_mode") {
         sawFiftyFive |= used.contains(55);
 
         // The same campaign ranking decides the winner in both modes.
-        CHECK(plan.blocked == fr::PlanClientReqCampaign(seed, defs, AllSites(), CampaignMode(0)).blocked);
+        CHECK(plan.blocked == fr::PlanClientReqCampaign(seed, defs, AllSites(), CampaignMode()).blocked);
     }
     CHECK(sawTwo);
     CHECK(sawFiftyFive);
@@ -488,13 +475,12 @@ TEST_CASE("client_reqs_campaign_deterministic_and_order_independent") {
     std::vector<fr::ClientReqDef> defs = PlainDefs(30);
     defs.push_back({55, {}});
     defs[5].destinationBlacklist = {kMiami};
-    fr::ClientReqOptions options = CampaignMode(0);
+    fr::ClientReqOptions options = CampaignMode();
     const std::vector<fr::ClientReqSite> sites {Site("MildBridge", kParis), Site("MildWhist", kMiami),
                                                 Site("MildTrompo", kParis, {59, 41, 0})};
     const auto first = fr::PlanClientReqCampaign(kSeed, defs, sites, options);
     const auto again = fr::PlanClientReqCampaign(kSeed, defs, sites, options);
     CHECK(first.pool == again.pool);
-    CHECK(first.poolSize == fr::kDefaultClientReqPoolSize);
 
     std::vector<fr::ClientReqDef> reversedDefs(defs.rbegin(), defs.rend());
     const std::vector<fr::ClientReqSite> reversedSites(sites.rbegin(), sites.rend());
@@ -511,15 +497,14 @@ TEST_CASE("client_reqs_campaign_deterministic_and_order_independent") {
     CHECK(fr::PlanClientReqCampaign(kSeed, defs, alone, options).plans.at(0).picks == first.plans[1].picks);
 
     // The pool's stream is not a location's: the pool's order is not Bridge's ranking.
-    const auto big = fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(500));
     const auto bridgeMission = fr::PlanClientReqCampaign(kSeed, defs, sites, MissionMode()).plans.at(0);
-    CHECK(std::vector<int32_t>(big.pool.begin(), big.pool.begin() + 3) != NonZero(bridgeMission.picks));
+    CHECK(std::vector<int32_t>(first.pool.begin(), first.pool.begin() + 3) != NonZero(bridgeMission.picks));
 
     // Another seed changes the pool.
     bool differs = false;
     for (int32_t seed = 1; seed <= 20 && !differs; ++seed)
-        differs = fr::PlanClientReqCampaign(seed, defs, sites, CampaignMode(8)).pool !=
-                  fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode(8)).pool;
+        differs = fr::PlanClientReqCampaign(seed, defs, sites, CampaignMode()).pool !=
+                  fr::PlanClientReqCampaign(kSeed, defs, sites, CampaignMode()).pool;
     CHECK(differs);
 }
 
@@ -610,7 +595,7 @@ TEST_CASE("client_reqs_only_client_requirement_ids") {
     // pooled or picked, in either mode, and they do not count as allowed.
     const auto defs = SafehouseDefs();
     for (int32_t seed = 1; seed <= 200; ++seed) {
-        for (const auto& options : {CampaignMode(500), MissionMode()}) {
+        for (const auto& options : {CampaignMode(), MissionMode()}) {
             const auto plan = fr::PlanClientReqCampaign(seed, defs, AllSites(), options);
             CHECK(plan.campaignAllowed + plan.blocked.size() == fr::ClientReqIds().size());
             for (const int32_t id : plan.pool)
@@ -620,6 +605,13 @@ TEST_CASE("client_reqs_only_client_requirement_ids") {
                     CHECK(fr::IsClientReqId(id));
         }
     }
+
+    // Not even to fill a pool short of eight.
+    std::vector<fr::ClientReqDef> few = PlainDefs(5);
+    for (int32_t id = 101; id <= 136; ++id)
+        few.push_back({id, {}});
+    const auto plan = fr::PlanClientReqCampaign(kSeed, few, AllSites(), CampaignMode());
+    CHECK(std::set<int32_t>(plan.pool.begin(), plan.pool.end()) == std::set<int32_t> {1, 2, 3, 4, 5});
 }
 
 TEST_CASE("client_reqs_default_exclusions") {
@@ -627,7 +619,7 @@ TEST_CASE("client_reqs_default_exclusions") {
     const std::set<int32_t> excluded = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, bad);
 
     // With the default exclusions nothing excluded is ever planned.
-    fr::ClientReqOptions options = CampaignMode(8);
+    fr::ClientReqOptions options = CampaignMode();
     options.excluded = excluded;
     for (int32_t seed = 1; seed <= 200; ++seed) {
         const auto plan = fr::PlanClientReqCampaign(seed, SafehouseDefs(), AllSites(), options);
@@ -730,7 +722,7 @@ TEST_CASE("client_reqs_resolve_campaign_type") {
 
 TEST_CASE("client_reqs_preview_matches_applied") {
     const auto defs = SafehouseDefs();
-    fr::ClientReqOptions options = CampaignMode(0);
+    fr::ClientReqOptions options = CampaignMode();
     options.excluded = {3, 4, 18};
     const auto sites = AllSites();
     const std::vector<std::string> before {"CPD_CrimeSectorName", "Assassination"};
@@ -748,7 +740,7 @@ TEST_CASE("client_reqs_preview_matches_applied") {
         std::set<std::vector<int32_t>> distinct;
         for (const auto& preview : previews) {
             CHECK(preview.plan.plans.empty());
-            CHECK(preview.plan.pool.size() == static_cast<size_t>(fr::kDefaultClientReqPoolSize));
+            CHECK(preview.plan.pool.size() == fr::kClientReqPoolSize);
 
             // The pick as the game reports it (any case, among the helper's
             // other strings) resolves to the previewed name and its pool.
@@ -873,7 +865,7 @@ TEST_CASE("client_reqs_preview_order") {
 TEST_CASE("client_reqs_book_preview_matches_applied") {
     const auto defs = SafehouseDefs();
     const auto sites = AllSites();
-    const fr::ClientReqOptions options = CampaignMode(0);
+    const fr::ClientReqOptions options = CampaignMode();
     const std::vector<fr::ClientReqBook> books {{4, "Psy Ops", {}},
                                                 {0, "Eco Crime", {}},
                                                 {1, "Arms Trafficking", {}},
@@ -917,7 +909,7 @@ TEST_CASE("client_reqs_book_preview_matches_applied") {
 TEST_CASE("client_reqs_unknown_type_uses_seed_only_pool") {
     const auto defs = PlainDefs(40);
     const auto sites = AllSites();
-    const auto options = CampaignMode(10);
+    const auto options = CampaignMode();
     for (int32_t seed = 1; seed <= 20; ++seed) {
         const auto unknown = fr::PlanClientReqTypeCampaign(seed, defs, sites, options, std::nullopt);
         CHECK(unknown.pool == fr::PlanClientReqCampaign(seed, defs, sites, options).pool);
@@ -943,7 +935,7 @@ TEST_CASE("client_reqs_repair_detection") {
     // The repair's plan for a site is the one the pick would have made for
     // it: a site's picks do not depend on the other sites.
     const auto defs = SafehouseDefs();
-    fr::ClientReqOptions options = CampaignMode(0);
+    fr::ClientReqOptions options = CampaignMode();
     options.excluded = excluded;
     const std::optional<std::string> type("Organ Trafficking");
     const std::vector<fr::ClientReqSite> repair {sites[2]};
@@ -1054,27 +1046,26 @@ TEST_CASE("client_reqs_write_guard") {
     CHECK(guard.OnRead(more, 90'000) == Step::GaveUp);
 }
 
-TEST_CASE("client reqs: the never-pick guard keeps three to pick from") {
+TEST_CASE("client reqs: the never-pick guard keeps eight to pick from") {
     CHECK(fr::ClientReqExcludeLeavesEnough({3, 4, 18}));
     CHECK(fr::ClientReqExcludeLeavesEnough({}));
 
-    const auto ids = fr::ClientReqIds();
-    std::set<int32_t> all(ids.begin(), ids.end());
-    CHECK_FALSE(fr::ClientReqExcludeLeavesEnough(all));
+    // Everything excluded but these.
+    const auto allBut = [](const std::set<int32_t>& left) {
+        std::set<int32_t> excluded;
+        for (const int32_t id : fr::ClientReqIds())
+            if (!left.contains(id))
+                excluded.insert(id);
+        return excluded;
+    };
+    CHECK_FALSE(fr::ClientReqExcludeLeavesEnough(allBut({})));
+    CHECK_FALSE(fr::ClientReqExcludeLeavesEnough(allBut({3, 4, 5, 6, 7, 8, 9})));
+    CHECK(fr::ClientReqExcludeLeavesEnough(allBut({3, 4, 5, 6, 7, 8, 9, 10})));
 
-    // Three left: enough.
-    std::set<int32_t> three(all);
-    three.erase(3);
-    three.erase(4);
-    three.erase(18);
-    CHECK(fr::ClientReqExcludeLeavesEnough(three));
-
-    // 02 Targets Only and 55 No Pacify never share a campaign: with a third, two count.
-    std::set<int32_t> conflict(all);
-    conflict.erase(2);
-    conflict.erase(55);
-    conflict.erase(3);
-    CHECK_FALSE(fr::ClientReqExcludeLeavesEnough(conflict));
-    conflict.erase(4);
-    CHECK(fr::ClientReqExcludeLeavesEnough(conflict));
+    // 02 Kill Only Targets and 55 Do Not Pacify never share a campaign: the two count as one.
+    CHECK_FALSE(fr::ClientReqExcludeLeavesEnough(allBut({2, 55, 3, 4, 5, 6, 7, 8})));
+    CHECK(fr::ClientReqExcludeLeavesEnough(allBut({2, 55, 3, 4, 5, 6, 7, 8, 9})));
+    // Either alone counts in full.
+    CHECK(fr::ClientReqExcludeLeavesEnough(allBut({2, 3, 4, 5, 6, 7, 8, 9})));
+    CHECK(fr::ClientReqExcludeLeavesEnough(allBut({55, 3, 4, 5, 6, 7, 8, 9})));
 }

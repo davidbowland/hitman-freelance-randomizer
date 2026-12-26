@@ -122,8 +122,7 @@ struct RandomizerConfig {
     bool clientReqs = true;
     std::set<int32_t> clientReqsExclude {3, 4, 18,
                                          72}; // never picked (client_reqs_exclude, fr::kDefaultClientReqExclude)
-    ClientReqMode clientReqsMode = kDefaultClientReqMode;   // client_reqs_mode: campaign pool or per mission
-    int32_t clientReqsPoolSize = kDefaultClientReqPoolSize; // client_reqs_pool_size: 0 or less is the default
+    ClientReqMode clientReqsMode = kDefaultClientReqMode; // client_reqs_mode: campaign pool or per mission
     // Weapon rarity shuffle: firearms' Evergreen_Rarity permuted per campaign
     // (WeaponRarity.h). On by default.
     bool weaponRarity = true;

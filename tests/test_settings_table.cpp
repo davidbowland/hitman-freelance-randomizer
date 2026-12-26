@@ -696,8 +696,7 @@ TEST_CASE("settings values: numbers") {
     CHECK(fr::NormalizeSettingNumber(sigma, 0.3549) == "0.35");
     CHECK(fr::NormalizeSettingNumber(sigma, 9.0) == "1.5");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("payout_jackpot_bonus"), 5023.0) == "5000");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 7.6) == "8");
-    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("client_reqs_pool_size"), 0.0) == "3");
+    CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 7.6) == "8");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 0.0) == "1");
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 99.0) == "20");
     CHECK(fr::FindSetting("lockpick_free_time_factor") == nullptr);

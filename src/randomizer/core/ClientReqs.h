@@ -51,12 +51,11 @@ std::string_view ClientReqModeName(ClientReqMode mode);
 // is neither.
 std::optional<ClientReqMode> ParseClientReqMode(std::string_view text);
 
-// client_reqs_pool_size's default, also used for 0 or less: 10. The game's own
-// campaigns use 6 to 12 distinct requirements over 3 to 6 locations, 7.5 at
-// the median.
-inline constexpr int32_t kDefaultClientReqPoolSize = 10;
-// The smallest pool (one location's three slots).
-inline constexpr size_t kMinClientReqPoolSize = 3;
+// A campaign pool's size, and the fewest client requirements
+// client_reqs_exclude may leave. A campaign book's page shows eight lines, and
+// the game's own campaigns use 6 to 12 distinct requirements over 3 to 6
+// locations, 7.5 at the median.
+inline constexpr size_t kClientReqPoolSize = 8;
 
 // Two ids that never appear in one campaign: 02 Targets Only (kill targets
 // only) and 55 No Pacify. Add pairs here.
@@ -107,7 +106,7 @@ bool PayoutRowBefore(std::optional<int32_t> a, std::optional<int32_t> b);
 bool InvalidClientReq(int32_t id, const std::set<int32_t>& excluded);
 
 // Whether client_reqs_exclude leaves the shuffle enough to pick from: at
-// least kMinClientReqPoolSize client requirements not excluded, the two of a
+// least kClientReqPoolSize client requirements not excluded, the two of a
 // conflicting pair counting as one (a campaign never gets both). A
 // destination's blacklist can still leave one location too few; that
 // location keeps the game's picks, as before.
@@ -204,8 +203,6 @@ struct ClientReqOptions {
     ClientReqMode mode = kDefaultClientReqMode;
     // The DialHash scene name of the campaign ranking (ClientReqCampaignKey).
     std::string campaignKey = std::string(kClientReqCampaignKey);
-    // Campaign mode: the pool's size; 0 (or less) is kDefaultClientReqPoolSize.
-    int32_t poolSize = kDefaultClientReqPoolSize;
     std::set<int32_t> excluded;
 };
 
@@ -224,13 +221,9 @@ struct ClientReqPlan {
 // A whole campaign's plan.
 struct ClientReqCampaignPlan {
     ClientReqMode mode = kDefaultClientReqMode;
-    size_t campaignAllowed = 0; // ids allowed in the campaign (client reqs, not excluded, conflict losers out)
-    std::set<int32_t> blocked;  // conflict losers: never picked in this campaign
-    // Campaign mode: the pool in draw order, the size asked for (after the
-    // default and the clamp) and how it was decided.
-    std::vector<int32_t> pool;
-    size_t poolSize = 0;
-    std::string poolSizeWhy;
+    size_t campaignAllowed = 0;       // ids allowed in the campaign (client reqs, not excluded, conflict losers out)
+    std::set<int32_t> blocked;        // conflict losers: never picked in this campaign
+    std::vector<int32_t> pool;        // campaign mode: the pool in draw order
     std::vector<ClientReqPlan> plans; // one per site, in the sites' order
 };
 
@@ -241,12 +234,12 @@ struct ClientReqCampaignPlan {
 // conflicts with one already taken is blocked (never picked in this
 // campaign, either mode).
 //
-// Campaign mode: the pool is the first poolSize ids of the ranking (blocked
-// ones skipped); poolSize is options.poolSize (kDefaultClientReqPoolSize when
-// <= 0), clamped to [kMinClientReqPoolSize, campaign's ids]. Each site then
-// ranks the pool ids its destination allows by DialHash(seed, key,
-// kClientReqFeature, id); when they cannot fill its slots, the rest come from
-// the other allowed ids (not blocked) in the same ranking (toppedUp).
+// Campaign mode: the pool is the first kClientReqPoolSize ids of the ranking
+// (blocked ones skipped), or all of them when there are fewer (definitions
+// missing from the scene). Each site then ranks the pool ids its destination
+// allows by DialHash(seed, key, kClientReqFeature, id); when they cannot fill
+// its slots, the rest come from the other allowed ids (not blocked) in the same
+// ranking (toppedUp).
 //
 // Mission mode: each site ranks every allowed id (not blocked, destination
 // allowed) by DialHash(seed, key, kClientReqFeature, id).

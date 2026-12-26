@@ -225,7 +225,6 @@ const std::array kRows = {
     RandomizerRow {"client_reqs", FR_GET(c.clientReqs)},
     RandomizerRow {"client_reqs_mode",
         +[](const RandomizerConfig& c) { return std::string(ClientReqModeName(c.clientReqsMode)); }},
-    RandomizerRow {"client_reqs_pool_size", FR_GET(c.clientReqsPoolSize)},
     RandomizerRow {"client_reqs_exclude",
         +[](const RandomizerConfig& c) { return FormatClientReqIds(c.clientReqsExclude); }},
     RandomizerRow {"prestige_shuffle", FR_GET(c.prestigeShuffle)},

@@ -742,14 +742,12 @@ const std::array kTable = {
         "each campaign's objectives before you choose.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, nullptr},
     SettingInfo {"client_reqs_mode", G::ClientReqs, "Pick from",
-        "A list per campaign: each campaign draws its own list of common objectives, and its missions pick from "
-        "it. Every allowed objective: each mission picks from all the common objectives you allow.",
+        "A list per campaign: each campaign draws its own list of 8 common objectives, and its missions pick from "
+        "it. Its book in the safehouse shows the list, except Sick Games', which never does. Every allowed "
+        "objective: each mission picks from all the common objectives you allow.",
         T::Choice, "campaign", 0, 0, 0, false, "campaign|mission", "client_reqs", {}, {}, nullptr},
-    SettingInfo {"client_reqs_pool_size", G::ClientReqs, "List size",
-        "With A list per campaign: how many common objectives each campaign's list holds.",
-        T::Int, "10", 3, 30, 1, false, {}, "client_reqs", {}, {}, nullptr},
     SettingInfo {"client_reqs_exclude", G::ClientReqs, "Never pick",
-        "Check the common objectives the shuffle must never pick. At least three must stay unchecked; Kill Only "
+        "Check the common objectives the shuffle must never pick. At least eight must stay unchecked; Kill Only "
         "Targets and Do Not Pacify count as one, since a campaign never gets both.",
         T::List, "3,4,18,72", 0, 0, 0, false, {}, "client_reqs", {}, {}, nullptr},
 

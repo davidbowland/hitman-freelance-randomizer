@@ -2265,7 +2265,7 @@ void RandomizerParts::LoadClientReqsConfig() {
     if (!fr::ClientReqExcludeLeavesEnough(m_RandomizerConfig.clientReqsExclude)) {
         Log("settings: client_reqs_exclude \"{}\" leaves fewer than {} common objectives to pick from; using the "
             "default \"{}\"",
-            s_Exclude.ToStringView(), fr::kMinClientReqPoolSize, fr::kDefaultClientReqExclude);
+            s_Exclude.ToStringView(), fr::kClientReqPoolSize, fr::kDefaultClientReqExclude);
         std::vector<std::string> s_None;
         m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(fr::kDefaultClientReqExclude, s_None);
     }
@@ -2281,16 +2281,8 @@ void RandomizerParts::LoadClientReqsConfig() {
         Log("settings: client_reqs_mode = \"{}\" is not campaign or mission; using {}", s_Mode.ToStringView(),
             fr::ClientReqModeName(fr::kDefaultClientReqMode));
 
-    m_RandomizerConfig.clientReqsPoolSize = m_Mod.LoadInt("client_reqs_pool_size", fr::kDefaultClientReqPoolSize);
-
-    if (m_RandomizerConfig.clientReqsPoolSize <= 0) {
-        Log("settings: client_reqs_pool_size = {}: using the default {}", m_RandomizerConfig.clientReqsPoolSize,
-            fr::kDefaultClientReqPoolSize);
-        m_RandomizerConfig.clientReqsPoolSize = fr::kDefaultClientReqPoolSize;
-    }
-
     m_ClientReqs.Configure(m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsExclude,
-                           m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsPoolSize);
+                           m_RandomizerConfig.clientReqsMode);
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.

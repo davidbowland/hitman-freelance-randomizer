@@ -103,7 +103,7 @@ Freelancer Essentials has these too.
 
 **Campaigns.** Most picks last the whole campaign, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each campaign's common objectives.
+**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each campaign's common objectives. With **A list per campaign**, the campaign books in the safehouse show each campaign's list too, except Sick Games'.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 

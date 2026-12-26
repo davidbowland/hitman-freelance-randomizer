@@ -290,21 +290,18 @@ std::optional<int32_t> NumberValue(const TableProperty& p_Entry) {
 
 } // namespace
 
-void ClientReqShuffle::Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode, int32_t p_PoolSize) {
+void ClientReqShuffle::Configure(bool p_On, std::set<int32_t> p_Exclude, fr::ClientReqMode p_Mode) {
     m_On = p_On;
     m_Exclude = std::move(p_Exclude);
     m_Mode = p_Mode;
-    m_PoolSize = p_PoolSize;
 
     std::string s_Excluded;
 
     for (const int32_t s_Id : m_Exclude)
         s_Excluded += fmt::format("{}{}", s_Excluded.empty() ? "" : ", ", fr::ClientReqLabel(s_Id));
 
-    Log("config: client_reqs {}, client_reqs_exclude [{}], client_reqs_mode {}, "
-        "client_reqs_pool_size {}{}{}",
-        m_On, s_Excluded, fr::ClientReqModeName(m_Mode), m_PoolSize,
-        m_PoolSize <= 0 ? fmt::format(" (default {})", fr::kDefaultClientReqPoolSize) : std::string(),
+    Log("config: client_reqs {}, client_reqs_exclude [{}], client_reqs_mode {}{}", m_On, s_Excluded,
+        fr::ClientReqModeName(m_Mode),
         m_On ? "" : " (the game's picks and the planned ones are still logged when a campaign is chosen)");
 }
 
@@ -1594,8 +1591,8 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
               fr::ClientReqLabel(s_Id));
 
     if (s_Campaign.mode == fr::ClientReqMode::Campaign)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids; size {}): {}",
-              s_Campaign.pool.size(), s_Campaign.campaignAllowed, s_Campaign.poolSizeWhy, PicksText(s_Campaign.pool));
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids): {}",
+              s_Campaign.pool.size(), s_Campaign.campaignAllowed, PicksText(s_Campaign.pool));
     else
         LogTo(fr::LogTopic::CommonObjectives,
               "client reqs: client_reqs_mode mission: each location draws from the {} campaign ids",
@@ -1927,7 +1924,6 @@ fr::ClientReqOptions ClientReqShuffle::BaseOptions() const {
     fr::ClientReqOptions s_Options;
     s_Options.excluded = m_Exclude;
     s_Options.mode = m_Mode;
-    s_Options.poolSize = m_PoolSize;
     return s_Options;
 }
 
@@ -1973,10 +1969,9 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
 
     for (const fr::ClientReqTypePreview& s_Preview :
          fr::PreviewClientReqCampaignTypes(p_Seed, s_Watch.defs, BaseOptions(), s_Watch.books)) {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {}; size {})",
-              s_Preview.label, s_Preview.slot ? fmt::format(" (book slot {})", *s_Preview.slot) : std::string(),
-              PicksText(s_Preview.plan.pool), s_Preview.plan.pool.size(), s_Preview.plan.campaignAllowed,
-              s_Preview.plan.poolSizeWhy);
+        LogTo(fr::LogTopic::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {})", s_Preview.label,
+              s_Preview.slot ? fmt::format(" (book slot {})", *s_Preview.slot) : std::string(),
+              PicksText(s_Preview.plan.pool), s_Preview.plan.pool.size(), s_Preview.plan.campaignAllowed);
         s_Overlay.types.push_back({s_Preview.label, s_Preview.plan.pool});
         m_Watch->previewed.insert(s_Preview.name);
     }
