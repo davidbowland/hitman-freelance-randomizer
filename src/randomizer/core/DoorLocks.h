@@ -33,7 +33,7 @@ namespace fr {
 
 // The least and most share of a mission's eligible locked doors that move; the
 // share is drawn uniformly between them (settings door_locks_share_min, _max).
-constexpr double kDefaultDoorLockShareMin = 0.5;
+constexpr double kDefaultDoorLockShareMin = 0.35;
 constexpr double kDefaultDoorLockShareMax = 1.0;
 
 // Sub-entity ids inside access_helper_doorlogic.entitytemplate (the template
