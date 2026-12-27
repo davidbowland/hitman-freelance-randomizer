@@ -98,10 +98,6 @@ const char* CrateItemOrigin(const CrateCandidate& item) {
     return item.loaded ? "loaded" : "not loaded";
 }
 
-bool IsFreelancerTool(bool loseOnWounded, std::string_view icon, std::string_view name) {
-    return loseOnWounded && !IsFirearmIcon(icon) && !IsMercesItem(name, icon);
-}
-
 bool IsLargeCrateItem(std::string_view itemSize, bool vanillaCrateItem) {
     return !vanillaCrateItem && ContainsLower(itemSize, "large");
 }

@@ -11,7 +11,7 @@
 //
 // - Could be kept (PickupItemKeepable): pro.repo gives it an Evergreen_Rarity (the game drops every item without one
 //   before the safehouse; ItemGrants.h) and it is not merces (IsMercesItem: merces is paid out, never kept). Gear
-//   wall items and Freelancer tools (CrateItems.h IsFreelancerTool) both have one.
+//   wall items and Freelancer tools (ItemKinds.h IsFreelancerTool) both have one.
 // - Owned: the CPD's lists as crate_items reads them (CrateOwnedItems: PersistentItems, TransientItems,
 //   InventoryItems, AwardedItems), by id or by pro.repo name (CrateItemListed), or through the item's level/wall
 //   twin (PickupTwinOf): a level copy and the wall's copy of one item have two ids.
