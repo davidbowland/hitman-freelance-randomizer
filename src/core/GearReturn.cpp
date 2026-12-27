@@ -146,7 +146,7 @@ std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const Loado
         s_Facts.home = GearHomeOf(s_InCase, s_OnWall, s_Item.storable, s_Item.tool);
         s_Facts.packed = CountOf(s_Loadout, s_Item.id);
         s_Facts.wall = s_OnWall;
-        s_Facts.inCase = s_InCase - (s_Item.lentCase && !s_Item.lentUnconfirmed && s_InCase > 0 ? 1 : 0);
+        s_Facts.inCase = s_InCase - (s_Item.lentCase && s_InCase > 0 ? 1 : 0);
         s_Facts.carried = s_Item.carried;
         s_Facts.touched = s_Item.touched;
         s_Facts.lentWall = s_Item.lentWall;
@@ -158,7 +158,7 @@ std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const Loado
             s_Facts.home = GearHome::None;
 
         s_Facts.unsure =
-            s_Facts.home == GearHome::Case && (s_Item.latePickup || s_Item.lentUnconfirmed || departure.caseStale);
+            s_Facts.home == GearHome::Case && (s_Item.latePickup || s_Item.lentBriefcase || departure.caseStale);
 
         if (s_Facts.home != GearHome::None) {
             const std::vector<Guid>& s_HomeList = s_Facts.home == GearHome::Case ? *s_Case : *s_Wall;

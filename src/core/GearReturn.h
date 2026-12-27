@@ -85,9 +85,9 @@ struct GearItem {
     bool touched = false;
     bool lentWall = false;
     bool lentCase = false; // the Randomizer took it from the case for this mission
-    // lentCase in a briefcase, but the delivery isn't confirmed: it may never have left the case, so it is unsure and
-    // counts as still there.
-    bool lentUnconfirmed = false;
+    // lentCase, delivered in a briefcase: it may never have left the case, and the item events don't see it until 47
+    // takes it out, so it is unsure.
+    bool lentBriefcase = false;
     bool latePickup = false; // HeroItemLedger::LatePickup: carried may be short, so a case item is unsure
     bool excluded = false;
 };

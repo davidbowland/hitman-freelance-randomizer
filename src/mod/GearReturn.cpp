@@ -50,8 +50,8 @@ std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
 
     if (p_Item.latePickup)
         s_Text += "; a pickup came too late to be surely its delivery's own";
-    if (p_Item.lentUnconfirmed)
-        s_Text += "; lent in a briefcase, but the delivery isn't confirmed";
+    if (p_Item.lentBriefcase)
+        s_Text += "; lent in a briefcase, where the item events don't see it";
     if (p_CaseStale)
         s_Text += "; the stored case may be out of date (the save changed while the mod was away)";
 
@@ -62,7 +62,7 @@ std::string FactsText(const fr::GearFacts& p_Facts, const fr::GearItem& p_Item, 
     return fmt::format("home {}; at departure {} packed, {} on the wall, {} in the case{}; 47 has {} by the item "
                        "events, which {} it reach him{}{}{}{}",
                        HomeName(p_Facts.home), p_Facts.packed, p_Facts.wall, p_Facts.inCase,
-                       p_Item.lentCase && !p_Item.lentUnconfirmed ? " besides the lent one" : "", p_Facts.carried,
+                       p_Item.lentCase ? " besides the lent one" : "", p_Facts.carried,
                        p_Facts.touched ? "saw" : "didn't see", p_Facts.lentWall ? "; lent from the wall" : "",
                        p_Facts.twinOwned ? "; its twin is home" : "", p_Facts.excluded ? "; kept out of the save" : "",
                        p_Facts.unsure ? UnsureText(p_Item, p_CaseStale) : std::string());
@@ -280,7 +280,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     for (const GearLoadoutFacts::Lent& s_Lent : s_Loadout.inCase) {
         if (const auto s_It = s_ById.find(s_Lent.id); s_It != s_ById.end()) {
             s_It->second.lentCase = true;
-            s_It->second.lentUnconfirmed = s_Lent.unconfirmed;
+            s_It->second.lentBriefcase = s_Lent.briefcase;
             s_RepoFacts.try_emplace(s_Lent.id, ItemOwnership::GearItemFacts {s_Lent.name});
         }
     }

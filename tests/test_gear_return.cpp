@@ -424,16 +424,31 @@ TEST_CASE("gear items: a tool lent from the case goes back, one it already had s
     CHECK((*unread)[0].plan.list == GearHome::Case);
 }
 
-TEST_CASE("gear items: a tool whose briefcase delivery isn't confirmed is left alone") {
-    const fr::LoadoutState departure = Departure({kPistol}, Ids {kFish}, {});
-    fr::GearItem lent = Got(kFish, true);
+TEST_CASE("gear items: a second copy of a tool lent in a briefcase is never deleted") {
+    // The lent one is still in its closed briefcase, so the item events only saw the copy picked up since.
+    fr::HeroItemLedger ledger;
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 300.0);
+    fr::GearItem lent = Got(kFish, true, ledger.Own(kFish));
     lent.lentCase = true;
-    lent.lentUnconfirmed = true;
-    const auto plans = fr::PlanGearItems(PutAway::Owned, departure, std::vector {lent, Got(kCrowbarTool, true)});
+    lent.lentBriefcase = true;
+    lent.latePickup = ledger.LatePickup(kFish);
+    const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kFish}, {}),
+                                         std::vector {lent, Got(kCrowbarTool, true)});
     REQUIRE(plans);
-    CHECK_FALSE((*plans)[0].plan.act);
-    CHECK((*plans)[0].facts.inCase == 1); // it may never have left
-    CHECK((*plans)[1].plan.act);          // the other tool isn't in doubt
+    CHECK((*plans)[1].plan.act); // the other tool isn't in doubt
+
+    for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
+        CAPTURE(takes);
+        // The game saves both with 47.
+        Lists lists {0, 0};
+        SendRound(lists, (*plans)[0].plan, true, takes);
+        Fill(lists, {2, false, false});
+
+        for (size_t round = 0; round < 4; ++round)
+            SendRound(lists, (*plans)[0].plan, false, takes);
+
+        CHECK(lists.home + lists.loadout == 2);
+    }
 }
 
 TEST_CASE("gear items: after a heal, tools are left alone and weapons put away, until a CpdSet carries the case") {

@@ -1613,7 +1613,7 @@ GearLoadoutFacts RandomLoadout::GearFacts() {
         if (s_Planned.source == fr::LoadoutSource::Persistent)
             s_Out.wall.push_back({s_Planned.id, s_Planned.name});
         else if (s_Planned.source == fr::LoadoutSource::Transient)
-            s_Out.inCase.push_back({s_Planned.id, s_Planned.name, s_Planned.briefcase && !s_Planned.confirmed});
+            s_Out.inCase.push_back({s_Planned.id, s_Planned.name, s_Planned.briefcase});
     }
 
     for (const auto& [s_Id, s_What] : ExitUnentitled())
