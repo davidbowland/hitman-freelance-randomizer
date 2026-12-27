@@ -154,12 +154,13 @@ void ItemOwnership::LoadState() noexcept {
 
         LogTo(fr::LogTopic::Loadout,
               "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
-              "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}",
+              "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}; "
+              "case out of date: live {}, departure {}",
               s_Path.string(), s_Live.updatedUnix, s_Count(s_Live, "InventoryItems"),
               s_Count(s_Live, "PersistentItems"), s_Count(s_Live, "TransientItems"),
               s_Live.slotsTotal ? fmt::format("{}", *s_Live.slotsTotal) : "-",
               m_State.departure ? fmt::format("(updated {})", m_State.departure->updatedUnix) : std::string("none"),
-              m_State.safehouseCpdSinceFreeze);
+              m_State.safehouseCpdSinceFreeze, s_Live.caseStale, m_State.departure && m_State.departure->caseStale);
     });
 }
 
@@ -231,6 +232,11 @@ size_t ItemOwnership::LedgerGiven(const fr::Guid& p_Id) const {
 size_t ItemOwnership::LedgerGivenPending(const fr::Guid& p_Id) const {
     std::lock_guard s_Lock(m_Mutex);
     return m_Ledger.GivenPending(p_Id);
+}
+
+bool ItemOwnership::LedgerLatePickup(const fr::Guid& p_Id) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.LatePickup(p_Id);
 }
 
 fr::OwnSources ItemOwnership::LedgerSources(const fr::Guid& p_Id) const {
@@ -468,13 +474,14 @@ void ItemOwnership::OnSceneClear() noexcept {
     });
 }
 
-void ItemOwnership::Tick() noexcept {
+void ItemOwnership::Tick(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         const char* s_SaveWhy = nullptr;
         bool s_Mission = false;
         {
             std::lock_guard s_Lock(m_Mutex);
             s_Mission = m_Mission;
+            m_Ledger.Tick(p_GameSeconds);
             std::swap(s_SaveWhy, m_SavePending);
         }
 
@@ -613,7 +620,8 @@ void ItemOwnership::HandoutEnded() {
 
     LogTo(fr::LogTopic::Loadout,
           "{}: hand-out: {}; the stored InventoryItems is HEALED to match ({}): dropped [{}] (not handed out), added "
-          "[{}]{}",
+          "[{}]{}; the stored tool case may be out of date too, so its tools are left alone at the exit until a CpdSet "
+          "carries it",
           kTag, s_Given,
           s_Heal.departure ? (s_Heal.live ? "the departure snapshot and the live list" : "the departure snapshot")
                            : "the live list",

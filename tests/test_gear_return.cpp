@@ -2,7 +2,9 @@
 
 #include "GearReturn.h"
 #include "Guid.h"
+#include "HeroItemLedger.h"
 #include "LoadoutState.h"
+#include "OwnershipState.h"
 #include "PickupNotice.h"
 
 #include <algorithm>
@@ -361,6 +363,23 @@ TEST_CASE("gear plan: tools, the same in both active modes") {
     }
 }
 
+TEST_CASE("gear plan: an unsure case item is left alone, an unsure mark on a wall item changes nothing") {
+    for (const PutAway mode : kModes) {
+        for (fr::GearFacts facts : {CaseItem(1, 1), CaseItem(0, 1), CaseItem(0, 3), CaseItem(0, 2, 1)}) {
+            facts.unsure = true;
+            CheckLeftAlone(mode, facts);
+        }
+
+        fr::GearFacts lent = LentGun();
+        lent.unsure = true;
+        CheckPutAway(mode, lent, GearHome::Wall, 0);
+    }
+
+    fr::GearFacts gun = WallItem(1);
+    gun.unsure = true;
+    CheckPutAway(PutAway::Owned, gun, GearHome::Wall, 0);
+}
+
 TEST_CASE("gear items: each item's facts come from the departure's lists") {
     // One on the wall; a tool in the case and in the loadout; another tool nowhere.
     const fr::LoadoutState departure = Departure({kPistol, kOther}, Ids {kFish}, {kFish});
@@ -403,6 +422,118 @@ TEST_CASE("gear items: a tool lent from the case goes back, one it already had s
     const auto unread = fr::PlanGearItems(PutAway::Owned, departure, std::vector {lent});
     REQUIRE(unread);
     CHECK((*unread)[0].plan.list == GearHome::Case);
+}
+
+TEST_CASE("gear items: a tool whose briefcase delivery isn't confirmed is left alone") {
+    const fr::LoadoutState departure = Departure({kPistol}, Ids {kFish}, {});
+    fr::GearItem lent = Got(kFish, true);
+    lent.lentCase = true;
+    lent.lentUnconfirmed = true;
+    const auto plans = fr::PlanGearItems(PutAway::Owned, departure, std::vector {lent, Got(kCrowbarTool, true)});
+    REQUIRE(plans);
+    CHECK_FALSE((*plans)[0].plan.act);
+    CHECK((*plans)[0].facts.inCase == 1); // it may never have left
+    CHECK((*plans)[1].plan.act);          // the other tool isn't in doubt
+}
+
+TEST_CASE("gear items: after a heal, tools are left alone and weapons put away, until a CpdSet carries the case") {
+    const std::vector items {Got(kPistol, false), Got(kFish, true), Got(kCrowbarTool, true)};
+
+    // The save changed while the mod was away; found in the safehouse, or only once the mission hands out.
+    for (const bool inMission : {false, true}) {
+        CAPTURE(inMission);
+        fr::OwnershipState state;
+        state.live = Departure({kPistol}, Ids {kFish}, {kOther});
+        state.safehouseCpdSinceFreeze = true;
+
+        if (!inMission)
+            state.HealInventoryItems({}, {}, false, 20);
+
+        REQUIRE(state.FreezeForMission());
+
+        if (inMission)
+            state.HealInventoryItems({}, {}, true, 20);
+
+        const std::string file = state.FileText(); // the game is restarted before the exit
+        fr::OwnershipState reloaded;
+        reloaded.LoadFileText(file);
+        REQUIRE(reloaded.departure);
+        const auto plans = fr::PlanGearItems(PutAway::Owned, *reloaded.departure, items);
+        REQUIRE(plans);
+        CHECK((*plans)[0].plan.act);
+        CHECK_FALSE((*plans)[1].plan.act);
+        CHECK_FALSE((*plans)[2].plan.act);
+
+        reloaded.ApplyCpdSet(R"({"Name":"CpdSet","Value":{"TransientItems":[")" + fr::FormatGuid(kFish) + R"("]}})",
+                             true, 30);
+        REQUIRE(reloaded.FreezeForMission());
+        const auto next = fr::PlanGearItems(PutAway::Owned, *reloaded.departure, items);
+        REQUIRE(next);
+
+        for (const fr::GearItemPlan& item : *next)
+            CHECK(item.plan.act);
+    }
+}
+
+TEST_CASE("gear items: a second copy of a delivered tool is never deleted, whatever the item events said") {
+    // A tool lent from the case or packed, its own ItemPickedUp sent or not, and one more picked up minutes later.
+    for (const bool packed : {false, true}) {
+        for (const bool ownPickup : {false, true}) {
+            CAPTURE(packed);
+            CAPTURE(ownPickup);
+            fr::HeroItemLedger ledger;
+
+            if (packed)
+                ledger.HandedOut(kFish);
+            else
+                ledger.Expect(kFish);
+
+            ledger.Tick(1.0);
+
+            if (ownPickup)
+                ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+
+            ledger.Tick(300.0);
+            ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 301.0);
+
+            fr::GearItem item = Got(kFish, true, ledger.Own(kFish));
+            item.lentCase = !packed;
+            item.latePickup = ledger.LatePickup(kFish);
+            const fr::LoadoutState departure =
+                packed ? Departure({kPistol}, Ids {}, {kFish}) : Departure({kPistol}, Ids {kFish}, {});
+            const auto plans = fr::PlanGearItems(PutAway::Owned, departure, std::vector {item});
+            REQUIRE(plans);
+            const fr::GearPlan& plan = (*plans)[0].plan;
+            CHECK(plan.act == ownPickup); // the count is certain only then
+
+            for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
+                CAPTURE(takes);
+                // The lent one was taken off the case; the game fills the loadout with both, then the rounds run.
+                Lists lists {0, 0};
+                SendRound(lists, plan, true, takes);
+                Fill(lists, {2, false, false});
+
+                for (size_t round = 0; round < 4; ++round)
+                    SendRound(lists, plan, false, takes);
+
+                CHECK(lists.home + lists.loadout == 2);
+                CHECK(lists.home == (ownPickup ? 1 : 0));
+            }
+        }
+    }
+}
+
+TEST_CASE("gear items: a lent tool with no pickup at all still goes back") {
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kFish);
+    ledger.Tick(300.0);
+    fr::GearItem item = Got(kFish, true, ledger.Own(kFish));
+    item.lentCase = true;
+    item.latePickup = ledger.LatePickup(kFish);
+    const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kFish}, {}), std::vector {item});
+    REQUIRE(plans);
+    CHECK((*plans)[0].plan.act);
+    CHECK((*plans)[0].plan.keep == 0);
 }
 
 TEST_CASE("gear items: a lent weapon the item events never saw goes back with the setting off") {

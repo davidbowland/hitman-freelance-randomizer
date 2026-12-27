@@ -1277,7 +1277,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         // Right after the Randomizer's loadout tick.
         if (m_Qol) {
             m_FreeItems.Tick(s_Dt);
-            m_Ownership.Tick();
+            m_Ownership.Tick(s_Dt);
             m_GearReturn.Tick(s_Dt);
 
             // Not while the next scene loads: LoadScene has read the settings again, and the visit it ends keeps its

@@ -44,13 +44,28 @@ const char* HomeName(fr::GearHome p_Home) {
     return "?";
 }
 
-std::string FactsText(const fr::GearFacts& p_Facts, bool p_LentCase) {
+// Why a case item is unsure, each cause.
+std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
+    std::string s_Text;
+
+    if (p_Item.latePickup)
+        s_Text += "; a pickup came too late to be surely its delivery's own";
+    if (p_Item.lentUnconfirmed)
+        s_Text += "; lent in a briefcase, but the delivery isn't confirmed";
+    if (p_CaseStale)
+        s_Text += "; the stored case may be out of date (the save changed while the mod was away)";
+
+    return s_Text;
+}
+
+std::string FactsText(const fr::GearFacts& p_Facts, const fr::GearItem& p_Item, bool p_CaseStale) {
     return fmt::format("home {}; at departure {} packed, {} on the wall, {} in the case{}; 47 has {} by the item "
-                       "events, which {} it reach him{}{}{}",
+                       "events, which {} it reach him{}{}{}{}",
                        HomeName(p_Facts.home), p_Facts.packed, p_Facts.wall, p_Facts.inCase,
-                       p_LentCase ? " besides the lent one" : "", p_Facts.carried,
+                       p_Item.lentCase && !p_Item.lentUnconfirmed ? " besides the lent one" : "", p_Facts.carried,
                        p_Facts.touched ? "saw" : "didn't see", p_Facts.lentWall ? "; lent from the wall" : "",
-                       p_Facts.twinOwned ? "; its twin is home" : "", p_Facts.excluded ? "; kept out of the save" : "");
+                       p_Facts.twinOwned ? "; its twin is home" : "", p_Facts.excluded ? "; kept out of the save" : "",
+                       p_Facts.unsure ? UnsureText(p_Item, p_CaseStale) : std::string());
 }
 
 std::string PlanText(const fr::GearPlan& p_Plan) {
@@ -265,6 +280,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     for (const GearLoadoutFacts::Lent& s_Lent : s_Loadout.inCase) {
         if (const auto s_It = s_ById.find(s_Lent.id); s_It != s_ById.end()) {
             s_It->second.lentCase = true;
+            s_It->second.lentUnconfirmed = s_Lent.unconfirmed;
             s_RepoFacts.try_emplace(s_Lent.id, ItemOwnership::GearItemFacts {s_Lent.name});
         }
     }
@@ -280,6 +296,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     for (auto& [s_Id, s_Item] : s_ById) {
         s_Item.id = s_Id;
         s_Item.carried = m_Ownership.LedgerOwn(s_Id);
+        s_Item.latePickup = m_Ownership.LedgerLatePickup(s_Id);
 
         if (const auto s_It = s_RepoFacts.find(s_Id); s_It != s_RepoFacts.end()) {
             s_Item.storable = s_It->second.storable;
@@ -319,7 +336,8 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         const std::string s_Name = s_Facts == s_RepoFacts.end() ? std::string("?") : s_Facts->second.name;
 
         LogTo(fr::LogTopic::Loadout, "{} (#{} EvergreenExitTriggered): \"{}\" ({}): {}: {}", kTag, p_EventIndex, s_Name,
-              fr::FormatGuid(s_Planned.id), FactsText(s_Planned.facts, s_Asked[i].lentCase), PlanText(s_Planned.plan));
+              fr::FormatGuid(s_Planned.id), FactsText(s_Planned.facts, s_Asked[i], s_Departure->caseStale),
+              PlanText(s_Planned.plan));
 
         if (s_Planned.plan.act)
             s_Items.push_back({s_Planned.id, s_Name, s_Planned.plan});

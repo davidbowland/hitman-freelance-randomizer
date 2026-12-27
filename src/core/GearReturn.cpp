@@ -62,6 +62,9 @@ GearPlan PlanWallItem(PutAway mode, const GearFacts& facts) {
 }
 
 GearPlan PlanCaseItem(const GearFacts& facts) {
+    // A count that is one short would delete a copy.
+    if (facts.unsure)
+        return LeaveAlone("how many copies there are is not certain");
     if (facts.inCase > 1)
         return LeaveAlone("the case had more than one");
     // As on the wall: touched, not carried.
@@ -143,7 +146,7 @@ std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const Loado
         s_Facts.home = GearHomeOf(s_InCase, s_OnWall, s_Item.storable, s_Item.tool);
         s_Facts.packed = CountOf(s_Loadout, s_Item.id);
         s_Facts.wall = s_OnWall;
-        s_Facts.inCase = s_InCase - (s_Item.lentCase && s_InCase > 0 ? 1 : 0);
+        s_Facts.inCase = s_InCase - (s_Item.lentCase && !s_Item.lentUnconfirmed && s_InCase > 0 ? 1 : 0);
         s_Facts.carried = s_Item.carried;
         s_Facts.touched = s_Item.touched;
         s_Facts.lentWall = s_Item.lentWall;
@@ -153,6 +156,9 @@ std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const Loado
         // What the case held isn't known, so its spot may not be empty.
         if (s_Facts.home == GearHome::Case && !s_Case)
             s_Facts.home = GearHome::None;
+
+        s_Facts.unsure =
+            s_Facts.home == GearHome::Case && (s_Item.latePickup || s_Item.lentUnconfirmed || departure.caseStale);
 
         if (s_Facts.home != GearHome::None) {
             const std::vector<Guid>& s_HomeList = s_Facts.home == GearHome::Case ? *s_Case : *s_Wall;

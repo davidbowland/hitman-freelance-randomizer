@@ -96,6 +96,8 @@ public:
     size_t LedgerGiven(const fr::Guid& p_Id) const;
     // Given items whose ItemPickedUp has not come (yet).
     size_t LedgerGivenPending(const fr::Guid& p_Id) const;
+    // 47's own copies of p_Id may be more than LedgerOwn says (fr::HeroItemLedger::LatePickup).
+    bool LedgerLatePickup(const fr::Guid& p_Id) const;
     // Where 47's own copies of p_Id came from (the grants' log).
     fr::OwnSources LedgerSources(const fr::Guid& p_Id) const;
     // Every id 47 carries now (fr::HeroItemLedger::Carried).
@@ -176,8 +178,9 @@ public:
     void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
     // Game thread, at a scene clear.
     void OnSceneClear() noexcept;
-    // Frame update (game thread): a healed state saved; the supplier's briefcase items placed since the last, judged.
-    void Tick() noexcept;
+    // Frame update (game thread): the ledger's clock; a healed state saved; the supplier's briefcase items placed since
+    // the last, judged.
+    void Tick(double p_GameSeconds) noexcept;
 
     // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;

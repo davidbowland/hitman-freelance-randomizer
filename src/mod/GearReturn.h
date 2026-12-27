@@ -43,6 +43,8 @@ struct GearLoadoutFacts {
     struct Lent {
         fr::Guid id;
         std::string name;
+        // Delivered in a briefcase that isn't known to have got it: it may never have left its list.
+        bool unconfirmed = false;
     };
     std::vector<Lent> wall;         // taken from the gear wall for this mission, and the game was asked to create it
     std::vector<Lent> inCase;       // the same, from the tool case

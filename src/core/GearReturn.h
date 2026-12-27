@@ -60,6 +60,7 @@ struct GearFacts {
     bool lentWall = false;  // the Randomizer lent it from the wall and asked the game to create it
     bool twinOwned = false; // GearTwinOwned, or its twin goes to the same home at this exit (PlanGearItems)
     bool wallWiped = false; // the departure's wall is empty
+    bool unsure = false;    // a case item whose copies can't be counted for certain (GearItem, or a stale case)
     bool excluded = false;  // the hand-out guard keeps it out of the save
 };
 
@@ -84,6 +85,10 @@ struct GearItem {
     bool touched = false;
     bool lentWall = false;
     bool lentCase = false; // the Randomizer took it from the case for this mission
+    // lentCase in a briefcase, but the delivery isn't confirmed: it may never have left the case, so it is unsure and
+    // counts as still there.
+    bool lentUnconfirmed = false;
+    bool latePickup = false; // HeroItemLedger::LatePickup: carried may be short, so a case item is unsure
     bool excluded = false;
 };
 
@@ -94,8 +99,9 @@ struct GearItemPlan {
 };
 
 // Every item's plan, in the order given, against the departure's lists. Empty when the departure lacks the wall or the
-// loadout. When it lacks the case, an item that belongs there has no home. Of two twins that would both be new to the
-// same home, the first one planned goes there and the other counts as twinOwned.
+// loadout. When it lacks the case, an item that belongs there has no home; when its case is stale (caseStale), such an
+// item is unsure. Of two twins that would both be new to the same home, the first one planned goes there and the other
+// counts as twinOwned.
 std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const LoadoutState& departure,
                                                        std::span<const GearItem> items);
 
