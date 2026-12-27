@@ -797,23 +797,23 @@ def place(q):
 
 # --- The mod's own tables --------------------------------------------------------------------------------------------
 
-ROW = re.compile(r'\s*\{"([^"]+)", "([0-9a-fA-F-]{36})", "([^"]*)"(?:, TargetDecision::(Prefer|Decline))?\}')
+ROW = re.compile(r'\s*\{"([^"]+)", "([0-9a-fA-F-]{36})", "((?:[^"\\]|\\.)*)"'
+                 r'(?:, TargetDecision::(Prefer|Decline))?\}')
 GUID = re.compile(r'"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"')
 
 
 def read_people_rows(path, decided=False):
     """{lower-case scene: {repository id: (name, decision or None)}} of TargetDecisions.inc or StoryTargets.inc.
-    decided: every row must have a decision, and one that can't be read is a ValueError (its person would be proposed
-    again)."""
+    A row that can't be read is a ValueError: its person would be proposed. decided: every row must have a decision."""
     out = collections.defaultdict(dict)
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             m = ROW.match(line)
             if m and (m[4] or not decided):
                 out[m[1].lower()][m[2].lower()] = (m[3], m[4])
-            elif decided and line.lstrip().startswith("{"):
-                raise ValueError("%s line %d is no row {scene, id, name, TargetDecision::Prefer or Decline}: %s" % (
-                    path, n, line.strip()))
+            elif line.lstrip().startswith("{"):
+                raise ValueError("%s line %d is no row {scene, id, name%s}: %s" % (
+                    path, n, ", TargetDecision::Prefer or Decline" if decided else "", line.strip()))
     return out
 
 
