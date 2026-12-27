@@ -2,6 +2,7 @@
 
 #include "GearReturn.h"
 #include "Guid.h"
+#include "LoadoutState.h"
 #include "PickupNotice.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Putting gear away after a mission (GearReturn.h): what each item's plan is, what the rounds of signals leave in the
@@ -30,6 +32,8 @@ fr::Guid G(std::string_view text) {
 const fr::Guid kCrowbarTool = G("736132de-78f3-4366-b927-ed9a401dbe26"); // the ICA Titanium Crowbar, a tool
 const fr::Guid kCrowbarWall = G("4404fc8d-ffc0-472d-a63a-6480be973e74"); // its twin, a wall item
 const fr::Guid kFish = G("4d0d6b2a-dd81-474c-a412-3bf19af8233d");        // no twin
+const fr::Guid kPistol = G("11111111-0000-0000-0000-000000000001");
+const fr::Guid kOther = G("22222222-0000-0000-0000-000000000002");
 
 // A weapon 47 picked up and still has.
 fr::GearFacts WallItem(size_t wall, size_t carried = 1) {
@@ -57,6 +61,30 @@ fr::GearFacts LentGun() {
     fr::GearFacts facts = WallItem(1);
     facts.lentWall = true;
     return facts;
+}
+
+// An item 47 got hold of, before the departure's lists are read.
+fr::GearItem Got(const fr::Guid& id, bool tool, size_t carried = 1) {
+    fr::GearItem item;
+    item.id = id;
+    item.storable = true;
+    item.tool = tool;
+    item.carried = carried;
+    item.touched = true;
+    return item;
+}
+
+using Ids = std::vector<fr::Guid>;
+
+fr::LoadoutState Departure(Ids wall, std::optional<Ids> inCase, Ids loadout) {
+    fr::LoadoutState state;
+    state.lists["PersistentItems"] = std::move(wall);
+    state.lists["InventoryItems"] = std::move(loadout);
+
+    if (inCase)
+        state.lists["TransientItems"] = std::move(*inCase);
+
+    return state;
 }
 
 void CheckLeftAlone(PutAway mode, const fr::GearFacts& facts) {
@@ -97,19 +125,27 @@ struct Lists {
     size_t loadout = 0;
 };
 
-void SendRound(Lists& lists, const fr::GearPlan& plan, bool exitRound, RemoveTakes takes) {
+// One round on those lists. failAt: the signal, counted from 1, that faults and changes nothing (0: none).
+bool SendRound(Lists& lists, const fr::GearPlan& plan, bool exitRound, RemoveTakes takes, size_t failAt = 0) {
     const fr::GearList home = plan.list == GearHome::Case ? fr::GearList::Case : fr::GearList::Wall;
+    size_t sent = 0;
 
-    for (const fr::GearListEdit& edit : fr::GearRoundSignals(plan, exitRound)) {
+    return fr::SendGearRound(plan, exitRound, [&](fr::GearList list, bool push) {
         // Never the other home list.
-        REQUIRE((edit.list == home || edit.list == fr::GearList::Loadout));
-        size_t& count = edit.list == home ? lists.home : lists.loadout;
+        REQUIRE((list == home || list == fr::GearList::Loadout));
 
-        for (size_t i = 0; i < edit.removes; ++i)
+        if (++sent == failAt)
+            return false;
+
+        size_t& count = list == home ? lists.home : lists.loadout;
+
+        if (push)
+            ++count;
+        else
             count = takes == RemoveTakes::All || count == 0 ? 0 : count - 1;
 
-        count += edit.pushes;
-    }
+        return true;
+    });
 }
 
 // How the game takes the item over at the exit.
@@ -325,6 +361,126 @@ TEST_CASE("gear plan: tools, the same in both active modes") {
     }
 }
 
+TEST_CASE("gear items: each item's facts come from the departure's lists") {
+    // One on the wall; a tool in the case and in the loadout; another tool nowhere.
+    const fr::LoadoutState departure = Departure({kPistol, kOther}, Ids {kFish}, {kFish});
+    const auto plans = fr::PlanGearItems(
+        PutAway::Owned, departure, std::vector {Got(kPistol, false), Got(kFish, true, 3), Got(kCrowbarTool, true)});
+    REQUIRE(plans);
+    REQUIRE(plans->size() == 3);
+
+    const fr::GearItemPlan& pistol = (*plans)[0];
+    CHECK(pistol.id == kPistol);
+    CHECK(pistol.plan.act);
+    CHECK(pistol.plan.list == GearHome::Wall);
+    CHECK(pistol.plan.trim);
+
+    // Its spot in the case is taken: 47 keeps his three.
+    const fr::GearItemPlan& fish = (*plans)[1];
+    CHECK(fish.facts.packed == 1);
+    CHECK(fish.plan.act);
+    CHECK(fish.plan.list == GearHome::Case);
+    CHECK_FALSE(fish.plan.trim);
+
+    const fr::GearItemPlan& crowbar = (*plans)[2];
+    CHECK(crowbar.plan.act);
+    CHECK(crowbar.plan.list == GearHome::Case);
+    CHECK(crowbar.plan.newToHome);
+}
+
+TEST_CASE("gear items: a tool lent from the case goes back, one it already had stays with 47") {
+    const fr::LoadoutState departure = Departure({kPistol}, Ids {kFish}, {});
+    fr::GearItem lent = Got(kFish, true);
+    lent.lentCase = true;
+    const auto returned = fr::PlanGearItems(PutAway::Owned, departure, std::vector {lent});
+    REQUIRE(returned);
+    CHECK((*returned)[0].plan.act);
+    CHECK((*returned)[0].plan.trim);
+    CHECK((*returned)[0].plan.keep == 0);
+
+    // pro.repo unread: the case lists it, so it still has a home.
+    lent.storable = lent.tool = false;
+    const auto unread = fr::PlanGearItems(PutAway::Owned, departure, std::vector {lent});
+    REQUIRE(unread);
+    CHECK((*unread)[0].plan.list == GearHome::Case);
+}
+
+TEST_CASE("gear items: a lent weapon the item events never saw goes back with the setting off") {
+    fr::GearItem lent;
+    lent.id = kPistol;
+    lent.lentWall = true;
+    const auto plans = fr::PlanGearItems(PutAway::Off, Departure({kPistol}, Ids {}, {}), std::vector {lent});
+    REQUIRE(plans);
+    CHECK((*plans)[0].plan.act);
+    CHECK((*plans)[0].plan.list == GearHome::Wall);
+    CHECK((*plans)[0].plan.trim);
+}
+
+TEST_CASE("gear items: a departure without the wall or the loadout plans nothing") {
+    const std::vector items {Got(kPistol, false), Got(kFish, true)};
+    fr::LoadoutState noWall = Departure({kPistol}, Ids {}, {});
+    noWall.lists.erase("PersistentItems");
+    CHECK_FALSE(fr::PlanGearItems(PutAway::All, noWall, items));
+    fr::LoadoutState noLoadout = Departure({kPistol}, Ids {}, {});
+    noLoadout.lists.erase("InventoryItems");
+    CHECK_FALSE(fr::PlanGearItems(PutAway::All, noLoadout, items));
+}
+
+TEST_CASE("gear items: a departure without the case leaves tools alone, not weapons") {
+    const auto plans = fr::PlanGearItems(PutAway::All, Departure({kPistol}, std::nullopt, {}),
+                                         std::vector {Got(kFish, true), Got(kPistol, false), Got(kOther, false)});
+    REQUIRE(plans);
+    CHECK_FALSE((*plans)[0].plan.act);
+    CHECK((*plans)[1].plan.act);
+    CHECK((*plans)[2].plan.act);
+}
+
+TEST_CASE("gear items: an empty wall stays empty") {
+    const auto plans =
+        fr::PlanGearItems(PutAway::All, Departure({}, Ids {}, {}), std::vector {Got(kPistol, false), Got(kFish, true)});
+    REQUIRE(plans);
+    CHECK_FALSE((*plans)[0].plan.act);
+    CHECK((*plans)[1].plan.act);
+}
+
+TEST_CASE("gear items: of two twins new to one home, only the first goes there") {
+    const std::vector both {Got(kCrowbarTool, true), Got(kCrowbarWall, true)};
+    const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {}, {}), both);
+    REQUIRE(plans);
+    CHECK((*plans)[0].plan.act);
+    CHECK_FALSE((*plans)[1].plan.act);
+
+    // The first is used up: the second goes in.
+    const std::vector usedUp {Got(kCrowbarTool, true, 0), Got(kCrowbarWall, true)};
+    const auto second = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {}, {}), usedUp);
+    REQUIRE(second);
+    CHECK_FALSE((*second)[0].plan.act);
+    CHECK((*second)[1].plan.act);
+
+    // The second was in the case already: it stays there, and the first with 47.
+    const auto owned = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kCrowbarWall}, {}), both);
+    REQUIRE(owned);
+    CHECK_FALSE((*owned)[0].plan.act);
+    CHECK((*owned)[1].plan.act);
+
+    // Both were: both stay.
+    const auto bothOwned =
+        fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kCrowbarTool, kCrowbarWall}, {}), both);
+    REQUIRE(bothOwned);
+    CHECK((*bothOwned)[0].plan.act);
+    CHECK((*bothOwned)[1].plan.act);
+}
+
+TEST_CASE("gear items: twins with different homes both go home") {
+    const auto plans = fr::PlanGearItems(PutAway::All, Departure({kPistol}, Ids {}, {}),
+                                         std::vector {Got(kCrowbarTool, true), Got(kCrowbarWall, false)});
+    REQUIRE(plans);
+    CHECK((*plans)[0].plan.act);
+    CHECK((*plans)[0].plan.list == GearHome::Case);
+    CHECK((*plans)[1].plan.act);
+    CHECK((*plans)[1].plan.list == GearHome::Wall);
+}
+
 TEST_CASE("gear rounds: a weapon ends on the wall and not in the loadout") {
     // The wall's own, with one or two carried copies; a new one under All; a lent one with the setting off.
     CheckEveryOrder(WallItem(1), PutAway::Owned, {1, 0}, 1, 0);
@@ -372,22 +528,26 @@ TEST_CASE("gear rounds: the case's own tool stays, and the loadout is what the g
     }
 }
 
-TEST_CASE("gear rounds: the exit round leaves out an item 47 keeps copies of") {
+TEST_CASE("gear rounds: the exit round leaves out copies 47 keeps and items new to their home") {
+    // 47 keeps copies.
     CHECK(fr::GearRoundSignals(fr::PlanGear(PutAway::Owned, CaseItem(0, 2)), true).empty());
     CHECK(fr::GearRoundSignals(fr::PlanGear(PutAway::Owned, CaseItem(0, 2, 1)), true).empty());
+    // The home had none.
+    CHECK(fr::GearRoundSignals(fr::PlanGear(PutAway::Owned, CaseItem(0, 1)), true).empty());
+    CHECK(fr::GearRoundSignals(fr::PlanGear(PutAway::All, WallItem(0)), true).empty());
 
     // Every other plan's exit round is a frame round.
-    for (const fr::GearFacts& facts : {WallItem(1), CaseItem(0, 1), CaseItem(1, 2)}) {
+    for (const fr::GearFacts& facts : {WallItem(1), LentGun(), CaseItem(1, 2)}) {
         const fr::GearPlan plan = fr::PlanGear(PutAway::Owned, facts);
         CHECK_FALSE(fr::GearRoundSignals(plan, true).empty());
         CHECK(fr::GearRoundSignals(plan, true) == fr::GearRoundSignals(plan, false));
     }
 }
 
-TEST_CASE("gear rounds: a save right after the exit round never holds a double") {
-    // The save came before any frame, so the exit round is all there was. The game moves the item, so its home loses
-    // the copy: filled before the round, all is put away; filled after it, the result is the game's own.
-    for (const fr::GearFacts& facts : {WallItem(1), LentGun(), CaseItem(0, 1)}) {
+TEST_CASE("gear rounds: a save right after the exit round never holds a double of a weapon the wall had") {
+    // The save came before any frame, so the exit round is all there was. The game moves the item, so the wall loses
+    // its copy: filled before the round, all is put away; filled after it, the result is the game's own.
+    for (const fr::GearFacts& facts : {WallItem(1), LentGun()}) {
         const fr::GearPlan plan = fr::PlanGear(PutAway::Owned, facts);
 
         for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
@@ -402,6 +562,76 @@ TEST_CASE("gear rounds: a save right after the exit round never holds a double")
             Fill(after, {1, true, false});
             CHECK(after.home + after.loadout == 1);
             CHECK(fr::JudgeGearSave(plan, after.home, after.loadout) == GearVerdict::NotPutAway);
+        }
+    }
+}
+
+TEST_CASE("gear rounds: a save right after the exit round never holds a double of an item new to its home") {
+    // The game may leave a home copy that was not there at departure, so none may be added before it fills the loadout.
+    const std::vector<std::pair<PutAway, fr::GearFacts>> cases {
+        {PutAway::All, WallItem(0)},
+        {PutAway::Owned, CaseItem(0, 1)},
+        {PutAway::Owned, CaseItem(0, 3)},
+    };
+
+    for (const auto& [mode, facts] : cases) {
+        const fr::GearPlan plan = fr::PlanGear(mode, facts);
+
+        for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
+            for (const bool strips : {false, true}) {
+                for (const bool filledFirst : {false, true}) {
+                    CAPTURE(facts.carried);
+                    CAPTURE(takes);
+                    CAPTURE(strips);
+                    CAPTURE(filledFirst);
+                    const GameFill fill {facts.carried, strips, false};
+                    Lists lists {0, 0};
+
+                    if (filledFirst)
+                        Fill(lists, fill);
+
+                    SendRound(lists, plan, true, takes);
+
+                    if (!filledFirst)
+                        Fill(lists, fill);
+
+                    CHECK(lists.home + lists.loadout == facts.carried);
+                    CHECK(fr::JudgeGearSave(plan, lists.home, lists.loadout) == GearVerdict::NotPutAway);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("gear rounds: a signal that faults never costs the only copy, and the next round puts it right") {
+    const std::vector<std::pair<PutAway, fr::GearFacts>> cases {
+        {PutAway::Owned, WallItem(1)},
+        {PutAway::All, WallItem(0)},
+        {PutAway::Owned, CaseItem(0, 1)},
+        {PutAway::Owned, CaseItem(0, 3)},
+    };
+
+    for (const auto& [mode, facts] : cases) {
+        const fr::GearPlan plan = fr::PlanGear(mode, facts);
+        const size_t signals = 2 + plan.removes + plan.keep;
+
+        for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
+            for (size_t failAt = 1; failAt <= signals; ++failAt) {
+                CAPTURE(facts.carried);
+                CAPTURE(takes);
+                CAPTURE(failAt);
+                // The game has moved 47's copies to the loadout.
+                Lists lists {0, facts.carried};
+                CHECK_FALSE(SendRound(lists, plan, false, takes, failAt));
+                CHECK(lists.home + lists.loadout >= 1);
+
+                // The home list's edit failed: the loadout still has every copy.
+                if (failAt <= 2)
+                    CHECK(lists.loadout == facts.carried);
+
+                CHECK(SendRound(lists, plan, false, takes));
+                CHECK(fr::JudgeGearSave(plan, lists.home, lists.loadout) == GearVerdict::Ok);
+            }
         }
     }
 }

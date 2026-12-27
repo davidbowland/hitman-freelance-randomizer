@@ -405,6 +405,8 @@ void FreelancerMod::LoadQolConfig() {
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
 
+    LoadPutGearAwayConfig();
+
     // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
     // instead (RandomizerParts::LoadGearSlotsConfig).
     if (fr::EditionHas(fr::BuiltEdition(), fr::FeatureGroup::GearSlots)) {
@@ -478,6 +480,25 @@ void FreelancerMod::LoadLockpickGrantConfig() {
     m_FreeItems.SetLockpickGive(m_Config.lockpickGrant == "nails" ? std::optional(fr::NailsGive(m_Config.lockpickNails))
                                                                   : std::nullopt);
     Log("config: lockpick_grant {}, lockpick_nails {}", m_Config.lockpickGrant, m_Config.lockpickNails);
+}
+
+// put_gear_away: what goes back on the wall or in the tool case at a mission's exit.
+void FreelancerMod::LoadPutGearAwayConfig() {
+    if (!HasSetting(kSettings, "put_gear_away"))
+        SetSetting(kSettings, "put_gear_away", fr::Config {}.putGearAway);
+
+    const ZString s_Text = GetSetting(kSettings, "put_gear_away", "");
+    const fr::SettingInfo* const s_Info = fr::FindSetting("put_gear_away");
+    const fr::ResolvedChoice s_Choice = s_Info ? fr::ResolveChoice(*s_Info, s_Text.ToStringView())
+                                               : fr::ResolvedChoice {fr::Config {}.putGearAway, true};
+
+    if (s_Choice.fellBack)
+        Log("settings: put_gear_away = \"{}\" is not all, owned or off; using {}", s_Text.ToStringView(),
+            s_Choice.value);
+
+    m_Config.putGearAway = s_Choice.value;
+    m_GearReturn.Configure(fr::ParsePutAway(m_Config.putGearAway).value_or(fr::PutAway::Owned));
+    Log("config: put_gear_away {}", m_Config.putGearAway);
 }
 
 void FreelancerMod::ReloadConfigIfChanged(const char* p_When) {
@@ -884,6 +905,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
         // The ledger fills as "Inventory items" hands out the packed items.
         if (m_Qol) {
             m_Ownership.OnSceneLoad(m_Scene, m_Type, "LoadScene");
+            m_GearReturn.OnSceneLoad(m_Scene, m_Type);
 
             // The holsters first, then the edition's rarities (ApplyHolsters).
             if (fr::IsFreelancerScene(m_Type)) {
@@ -989,6 +1011,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             // As at LoadScene: before the loadout.
             if (m_Qol) {
                 m_Ownership.OnSceneLoad(m_Scene, m_Type, "restart (eLoading_AssetsLoaded)");
+                m_GearReturn.OnSceneLoad(m_Scene, m_Type);
 
                 if (fr::IsFreelancerScene(m_Type)) {
                     ApplyHolsters("restart (eLoading_AssetsLoaded)");
@@ -1057,6 +1080,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         FixToiletSwitch(stage, th, m_Config.newYorkToiletFix);
         m_SupplierSites.LoadingStage(th, stage);
         m_Ownership.OnLoadingStage(th, stage);
+        m_GearReturn.OnLoadingStage(th, stage);
     }
 
     if (m_Edition)
@@ -1129,8 +1153,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterSites);
 
-        if (m_Qol)
+        if (m_Qol) {
             m_Ownership.OnSceneClear();
+            m_GearReturn.OnSceneClear();
+        }
 
         if (m_Edition)
             m_Edition->OnClearScene(th, ClearStep::AfterOwnership);
@@ -1205,6 +1231,10 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent,
         // loadout reads them.
         m_Ownership.OnEventSent(eventIndex, s_Event);
 
+        // After the item ownership (it reads the ledger and the merged CpdSet), before the edition: the Randomizer's
+        // loadout leaves the items planned here out of its own save check.
+        m_GearReturn.OnEventSent(eventIndex, s_Event);
+
         // The Arrange Meeting fix (135): the meeting, the leader's escape and burner phone pickups.
         if (m_Meeting.EventsOn())
             m_Meeting.OnEventSent(s_Event);
@@ -1248,6 +1278,7 @@ void FreelancerMod::OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent) {
         if (m_Qol) {
             m_FreeItems.Tick(s_Dt);
             m_Ownership.Tick();
+            m_GearReturn.Tick(s_Dt);
 
             // Not while the next scene loads: LoadScene has read the settings again, and the visit it ends keeps its
             // number.
@@ -1399,6 +1430,7 @@ void FreelancerMod::ForgetQolScene() {
     m_SickSpots.OnSceneClear();
     m_SupplierSites.SceneClear();
     m_Ownership.OnSceneClear();
+    m_GearReturn.OnSceneClear();
     m_FreeItems.OnSceneClear(false);
     m_PickupNotice.OnSceneClear();
     m_BackAttach.OnSceneClear();

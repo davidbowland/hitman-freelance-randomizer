@@ -109,6 +109,10 @@ std::vector<std::string> JsonStringArray(std::string_view json) {
     return out;
 }
 
+size_t CountOf(const std::vector<Guid>* list, const Guid& id) {
+    return list ? static_cast<size_t>(std::count(list->begin(), list->end(), id)) : 0;
+}
+
 CpdMerge MergeCpdSet(LoadoutState& state, std::string_view eventJson) {
     static constexpr std::array<std::string_view, 4> kParts {"Items", "OptinPayoutObjective", "CPD_CampaignStep",
                                                              "_ClientReq"};

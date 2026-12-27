@@ -2,6 +2,7 @@
 // signals go through guarded steps (Guard.h).
 
 #include "RandomLoadout.h"
+#include "../../mod/GearReturn.h"
 #include "EventText.h"
 
 #include "ClientReqs.h"
@@ -52,20 +53,13 @@
 
 namespace {
 
-constexpr uint64_t kPersistentItemsId = 0xd651a1ce428435be; // "Persistent items" (the gear wall)
-constexpr uint64_t kTransientItemsId = 0x5c76b8b6f24f80ba;  // "Transient items" (the Freelancer tools)
-
 constexpr uint32_t kMaxPinLines = 200;    // per scene
 constexpr uint32_t kMaxCreateLines = 100; // per scene
 constexpr double kListWaitSeconds = 20.0; // game time after eLoading_ScenePlaying without the list's OnDone
 constexpr double kHeroWaitSeconds = 10.0; // game time to wait for 47 and his inventory
 constexpr double kConfirmSeconds = 15.0;  // game time to watch for the created items
 constexpr double kScanEverySeconds = 0.5;
-constexpr double kHandsWatchSeconds = 20.0; // game time after the delivery to report a delivered item in 47's hands
-// The exit rounds (the hand-out guard's RemoveRepositoryId and the wall return): one this often,
-constexpr double kExitRemoveEverySeconds = 0.5;
-constexpr uint32_t kExitRemoveEveryTicks = 30;  // ... or this many frames (game time may stand still at the exit)
-constexpr size_t kExitRemoveMax = 120;          // ... at most this many
+constexpr double kHandsWatchSeconds = 20.0;     // game time after the delivery to report a delivered item in 47's hands
 constexpr double kHandoutSummarySeconds = 10.0; // game time after OnDone before the landing summary
 constexpr size_t kMaxRouteLines = 40;           // the hand-out route: per-poll lines per scene (each kind)
 constexpr size_t kIdsPerLine = 8;
@@ -753,8 +747,8 @@ void RandomLoadout::Configure(bool p_On, double p_DelaySeconds, bool p_Briefcase
     m_ObjectiveItems = p_ObjectiveItems;
 }
 
-RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, FreeItems& p_Grants)
-    : m_Repo(p_Repo), m_Ownership(p_Ownership), m_Grants(p_Grants) {
+RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, FreeItems& p_Grants, GearReturn& p_Gear)
+    : m_Repo(p_Repo), m_Ownership(p_Ownership), m_Grants(p_Grants), m_Gear(p_Gear) {
     // The state file's wall loans, after ItemOwnership's live and departure lines.
     m_Ownership.SetStateSections(
         [this] {
@@ -781,6 +775,7 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, 
             return std::nullopt;
         return m_PackedTypeValue.load(std::memory_order_relaxed);
     });
+    m_Gear.SetLoadoutSource([this] { return GearFacts(); });
 }
 
 RandomLoadout::~RandomLoadout() {
@@ -792,6 +787,7 @@ RandomLoadout::~RandomLoadout() {
     m_Grants.SetLoadoutPending(nullptr);
     m_Grants.SetPackedCreateType(nullptr);
     m_Ownership.SetOwnEntity(nullptr);
+    m_Gear.SetLoadoutSource(nullptr);
 }
 
 fr::LoadoutState RandomLoadout::LiveCopy() const {
@@ -883,7 +879,6 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_Exit = ExitRemoval {};
     m_LoanRepairs.clear();
     m_LoanRepairDone = false;
-    m_Return = WallReturn {};
     m_ScenePlaying = false;
     m_PlayingSeconds = 0;
     m_Handout.Reset();
@@ -1430,13 +1425,6 @@ void RandomLoadout::OnSceneClear() noexcept {
 
         m_Exit = ExitRemoval {};
 
-        if (m_Mission && !m_Return.items.empty() && !m_Return.checked)
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout wall return: the mission ended without a save after {} rounds; the {} lent "
-                  "item(s) are wherever the last save left them (checked at the next load)",
-                  m_Return.sends, m_Return.items.size());
-        m_Return = WallReturn {};
-
         if (m_Mission && !m_Plan.empty()) {
             for (const Planned& s_Planned : m_Plan)
                 LogTo(
@@ -1609,6 +1597,31 @@ bool RandomLoadout::IsOwnEntity(ZEntityType** p_Entity) {
     return p_Entity == m_Job.item || p_Entity == m_Job.briefcase || (s_Pocket && p_Entity == s_Pocket->item);
 }
 
+// Called at the exit event, before this class sees it. Complete by then: the requests are made at frame updates, and
+// ExitUnentitled reads the packed items and the pickups of earlier events.
+GearLoadoutFacts RandomLoadout::GearFacts() {
+    std::lock_guard s_Lock(m_Mutex);
+    GearLoadoutFacts s_Out;
+
+    if (!m_Mission)
+        return s_Out;
+
+    for (const Planned& s_Planned : m_Plan) {
+        if (!s_Planned.requested)
+            continue;
+
+        if (s_Planned.source == fr::LoadoutSource::Persistent)
+            s_Out.wall.push_back({s_Planned.id, s_Planned.name});
+        else if (s_Planned.source == fr::LoadoutSource::Transient)
+            s_Out.inCase.push_back({s_Planned.id, s_Planned.name});
+    }
+
+    for (const auto& [s_Id, s_What] : ExitUnentitled())
+        s_Out.excluded.push_back(s_Id);
+
+    return s_Out;
+}
+
 // --- the pro.repo scan and the hand-out guard's exit rounds -------------------------------
 
 // The pro.repo items (the hand-out guard's pack strings and names); false,
@@ -1673,11 +1686,11 @@ void RandomLoadout::ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_Ev
 
     m_Exit.on = true;
     m_Exit.timer = 0;
-    m_Exit.sendTimer = kExitRemoveEverySeconds; // the first round at the next frame
+    m_Exit.sendTimer = kExitRoundEverySeconds; // the first round at the next frame
     LogTo(fr::LogTopic::Loadout,
           "loadout hand-out exit (#{} {}): \"Inventory items\" gets a RemoveRepositoryId of each of [{}] every {:.1f} "
           "s (or {} frames) until the mission's CpdSet, at most {} rounds (they must not be saved)",
-          p_EventIndex, p_EventName, s_Sent, kExitRemoveEverySeconds, kExitRemoveEveryTicks, kExitRemoveMax);
+          p_EventIndex, p_EventName, s_Sent, kExitRoundEverySeconds, kExitRoundEveryTicks, kExitRoundMax);
 }
 
 // From the exit until the mission's CpdSet: "Inventory items" gets a
@@ -1692,14 +1705,14 @@ void RandomLoadout::ExitRemoveTick(double p_Seconds) {
     m_Exit.sendTimer += p_Seconds;
     ++m_Exit.ticks;
 
-    if (m_Exit.sendTimer < kExitRemoveEverySeconds && m_Exit.ticks < kExitRemoveEveryTicks)
+    if (m_Exit.sendTimer < kExitRoundEverySeconds && m_Exit.ticks < kExitRoundEveryTicks)
         return;
 
     m_Exit.sendTimer = 0;
     m_Exit.ticks = 0;
     ZEntityType** const s_List = m_InventoryList.load(std::memory_order_relaxed);
 
-    if (!s_List || m_Exit.sends >= kExitRemoveMax) {
+    if (!s_List || m_Exit.sends >= kExitRoundMax) {
         m_Exit.on = false;
         m_Exit.done = true;
         LogTo(fr::LogTopic::Loadout,
@@ -2914,10 +2927,6 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
         std::lock_guard s_Lock(m_Mutex);
         // The hand-out guard: the exit may now fill "Inventory items" with what 47 carries out.
         ExitRemoveStart(p_EventIndex, s_EventName);
-        // The lent gear wall items: back to the wall, not into the loadout (not on "...OrWounded" alone: a
-        // wounded exit is not a carry-out).
-        if (s_EventName == "EvergreenExitTriggered")
-            WallReturnStart(p_EventIndex);
         return;
     }
 
@@ -2954,9 +2963,6 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
     // CpdSet.
     if (m_Mission && !m_Plan.empty())
         SaveCheck(p_EventIndex, s_Json);
-
-    if (m_Mission && !m_Return.items.empty() && !m_Return.checked)
-        WallReturnCheck(p_EventIndex, s_Json);
 
     if (m_Mission && m_Exit.on) {
         m_Exit.on = false;
@@ -3052,7 +3058,9 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
 }
 
 // A mission's CpdSet (the end of the mission saves InventoryItems, rebuilt
-// from what 47 carries, and the gear wall): where is each planned item?
+// from what 47 carries, and the gear wall): where is each planned item? Those
+// GearReturn put away are judged by its own check, just before this: the
+// verdicts here take the game's own moves for granted.
 void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
     fr::LoadoutState s_Own; // only this CpdSet's lists
     fr::MergeCpdSet(s_Own, p_Json);
@@ -3060,6 +3068,9 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
     std::optional<WorldScan> s_Scan;
 
     for (const Planned& s_Planned : m_Plan) {
+        if (m_Gear.Planned(s_Planned.id))
+            continue;
+
         // A spawned safehouse pickup has no source list: judged by InventoryItems alone.
         const bool s_Spawned = s_Planned.source == fr::LoadoutSource::Spawned;
         const char* s_ListKey = s_Planned.source == fr::LoadoutSource::Transient ? "TransientItems" : "PersistentItems";
@@ -3125,7 +3136,6 @@ void RandomLoadout::Tick(double p_GameSeconds) noexcept {
         PocketTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         ExitRemoveTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         PackedCaseTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
-        WallReturnTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         LoanRepairTick(p_GameSeconds > 0 ? p_GameSeconds : 0);
         Removals();
     });
@@ -3219,148 +3229,6 @@ void RandomLoadout::LoanRepairTick(double p_Seconds) {
             "loadout: \"{}\" ({}) put back on your gear wall: PushRepositoryId on \"Persistent items\" {} (saved with "
             "this mission; checked at the next load)",
             s_Loan.name, fr::FormatGuid(s_Loan.id), s_Code ? FaultText(s_Code) : "sent");
-    }
-}
-
-// EvergreenExitTriggered: which lent gear wall items get the return rounds
-// (fr::PlanWallReturn), each logged with its reason.
-void RandomLoadout::WallReturnStart(uint32_t p_EventIndex) {
-    if (!m_Mission || m_Return.on || m_Return.checked || !m_Return.items.empty())
-        return;
-
-    const std::optional<fr::LoadoutState> s_Departure = DepartureCopy();
-
-    if (!s_Departure)
-        return;
-
-    const auto* s_DepartureWall = s_Departure->List("PersistentItems");
-    const auto* s_DeparturePacked = s_Departure->List("InventoryItems");
-    const bool s_ListsFound = m_PersistentList && m_InventoryList.load(std::memory_order_relaxed);
-
-    for (const Planned& s_Planned : m_Plan) {
-        if (s_Planned.source != fr::LoadoutSource::Persistent)
-            continue; // a Freelancer tool follows the vanilla rule
-
-        fr::WallReturnInput s_Input;
-        s_Input.delivered = s_Planned.requested && m_Loans.Find(s_Planned.id) != nullptr;
-        s_Input.packed = fr::CountOf(s_DeparturePacked, s_Planned.id);
-        s_Input.wall = fr::CountOf(s_DepartureWall, s_Planned.id);
-        s_Input.heroCopies = m_Ownership.LedgerOwn(s_Planned.id);
-        fr::WallReturnPlan s_Plan = fr::PlanWallReturn(s_Input);
-
-        if (s_Plan == fr::WallReturnPlan::Return && !s_ListsFound) {
-            LogTo(fr::LogTopic::Loadout,
-                  "loadout wall return (#{} EvergreenExitTriggered): \"{}\" ({}): NOT returned: the mission's "
-                  "\"Inventory "
-                  "items\" or \"Persistent items\" list was not found; if 47 carries it out it comes back in your "
-                  "loadout",
-                  p_EventIndex, s_Planned.name, fr::FormatGuid(s_Planned.id));
-            continue;
-        }
-
-        LogTo(fr::LogTopic::Loadout,
-              "loadout wall return (#{} EvergreenExitTriggered): \"{}\" ({}): {} (departure: {} on the wall, {} "
-              "packed; 47 has {} by the item events)",
-              p_EventIndex, s_Planned.name, fr::FormatGuid(s_Planned.id), fr::WallReturnPlanText(s_Plan), s_Input.wall,
-              s_Input.packed, s_Input.heroCopies);
-
-        if (s_Plan == fr::WallReturnPlan::Return)
-            m_Return.items.push_back({s_Planned.id, s_Planned.name, s_Input.wall, s_Input.packed});
-    }
-
-    if (m_Return.items.empty())
-        return;
-
-    m_Return.on = true;
-    m_Return.timer = 0;
-    m_Return.sendTimer = kExitRemoveEverySeconds; // the first round at the next frame
-    LogTo(fr::LogTopic::Loadout,
-          "loadout wall return: {} lent item(s): each gets RemoveRepositoryId on \"Inventory items\" and "
-          "RemoveRepositoryId + PushRepositoryId on \"Persistent items\" every {:.1f} s (or {} frames) until the "
-          "mission's "
-          "CpdSet, at most {} rounds",
-          m_Return.items.size(), kExitRemoveEverySeconds, kExitRemoveEveryTicks, kExitRemoveMax);
-}
-
-// One round per kExitRemoveEverySeconds (or kExitRemoveEveryTicks frames):
-// the loadout loses the id (a remove of an id it does not hold does nothing,
-// as the exit rounds assume), and the wall gets one remove then one push, so
-// it holds exactly one whether or not the game took it off before this round.
-void RandomLoadout::WallReturnTick(double p_Seconds) {
-    if (!m_Return.on)
-        return;
-
-    m_Return.timer += p_Seconds;
-    m_Return.sendTimer += p_Seconds;
-    ++m_Return.ticks;
-
-    if (m_Return.sendTimer < kExitRemoveEverySeconds && m_Return.ticks < kExitRemoveEveryTicks)
-        return;
-
-    m_Return.sendTimer = 0;
-    m_Return.ticks = 0;
-    ZEntityType** const s_Inventory = m_InventoryList.load(std::memory_order_relaxed);
-
-    if (!s_Inventory || !m_PersistentList || m_Return.sends >= kExitRemoveMax) {
-        m_Return.on = false;
-        LogTo(fr::LogTopic::Loadout, "loadout wall return: stopped after {} rounds and {:.1f} s ({})", m_Return.sends,
-              m_Return.timer, s_Inventory && m_PersistentList ? "the most sent" : "a list entity is gone");
-        return;
-    }
-
-    ++m_Return.sends;
-
-    for (const WallReturn::Item& s_Item : m_Return.items) {
-        const RepoIdSignal s_Signals[] {
-            {s_Inventory, fr::kPinRemoveRepositoryId, s_Item.id},
-            {m_PersistentList, fr::kPinRemoveRepositoryId, s_Item.id},
-            {m_PersistentList, fr::kPinPushRepositoryId, s_Item.id},
-        };
-        const char* const s_What[] {"\"Inventory items\" RemoveRepositoryId", "\"Persistent items\" RemoveRepositoryId",
-                                    "\"Persistent items\" PushRepositoryId"};
-
-        for (size_t i = 0; i < std::size(s_Signals); ++i) {
-            // Only the "Inventory items" remove is the list's own signal (the guards watch that list alone).
-            const std::optional<OwnListSignal> s_Own =
-                i == 0 ? std::optional<OwnListSignal>(std::in_place) : std::nullopt;
-            const uint32_t s_Code = SafeSignalRepoId(&s_Signals[i]);
-
-            if (m_Return.sends <= 2 || s_Code)
-                LogTo(fr::LogTopic::Loadout, "loadout wall return: round {} at {:.1f} s: {} {}: {}", m_Return.sends,
-                      m_Return.timer, s_What[i], fr::FormatGuid(s_Item.id), s_Code ? FaultText(s_Code) : "sent");
-
-            if (s_Code && i == 1)
-                break; // the wall's remove faulted: no push (it could double the item)
-        }
-    }
-}
-
-// The mission's CpdSet: where each returned item was saved.
-void RandomLoadout::WallReturnCheck(uint32_t p_EventIndex, const std::string& p_Json) {
-    m_Return.on = false;
-    m_Return.checked = true;
-    fr::LoadoutState s_Own; // only this CpdSet's lists
-    fr::MergeCpdSet(s_Own, p_Json);
-    const auto* s_Wall = s_Own.List("PersistentItems");
-    const auto* s_Inventory = s_Own.List("InventoryItems");
-
-    for (const WallReturn::Item& s_Item : m_Return.items) {
-        const std::optional<size_t> s_SavedWall =
-            s_Wall ? std::optional<size_t>(fr::CountOf(s_Wall, s_Item.id)) : std::nullopt;
-        const std::optional<size_t> s_SavedInventory =
-            s_Inventory ? std::optional<size_t>(fr::CountOf(s_Inventory, s_Item.id)) : std::nullopt;
-        const fr::WallReturnVerdict s_Verdict =
-            fr::JudgeWallReturn(s_Item.wall, s_Item.packed, s_SavedWall, s_SavedInventory);
-        const auto s_Count = [](const std::optional<size_t>& p_Count) {
-            return p_Count ? fmt::format("x{}", *p_Count) : std::string("(not in this CpdSet)");
-        };
-
-        LogTo(fr::LogTopic::Loadout,
-              "loadout wall return check (CpdSet #{}, after {} rounds in {:.1f} s): \"{}\" ({}): PersistentItems {} "
-              "(x{} at departure), InventoryItems {} (x{} packed): {}",
-              p_EventIndex, m_Return.sends, m_Return.timer, s_Item.name, fr::FormatGuid(s_Item.id),
-              s_Count(s_SavedWall), s_Item.wall, s_Count(s_SavedInventory), s_Item.packed,
-              fr::WallReturnVerdictText(s_Verdict));
     }
 }
 

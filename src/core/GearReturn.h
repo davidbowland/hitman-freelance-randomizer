@@ -13,9 +13,11 @@
 // An id is never merged with its twin (PickupTwinOf): the two can have different homes.
 
 #include "Guid.h"
+#include "LoadoutState.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -56,7 +58,7 @@ struct GearFacts {
     size_t carried = 0;     // 47's own copies by the item events (HeroItemLedger::Own)
     bool touched = false;   // a copy of his own reached him this mission (HeroItemLedger::Touched)
     bool lentWall = false;  // the Randomizer lent it from the wall and asked the game to create it
-    bool twinOwned = false; // GearTwinOwned
+    bool twinOwned = false; // GearTwinOwned, or its twin goes to the same home at this exit (PlanGearItems)
     bool wallWiped = false; // the departure's wall is empty
     bool excluded = false;  // the hand-out guard keeps it out of the save
 };
@@ -67,10 +69,35 @@ struct GearPlan {
     size_t keep = 0;                // copies the loadout ends with, when trim
     size_t removes = 0;             // RemoveRepositoryId sent to the loadout each round, when trim
     bool trim = false;              // the loadout is edited
+    bool newToHome = false;         // the home list had no copy of the player's at departure
     const char* why = "";           // for the log
 };
 
 GearPlan PlanGear(PutAway mode, const GearFacts& facts);
+
+// One item at the exit, before the departure's lists are read.
+struct GearItem {
+    Guid id;
+    bool storable = false; // PickupItemKeepable
+    bool tool = false;     // IsFreelancerTool
+    size_t carried = 0;    // as in GearFacts, down to excluded
+    bool touched = false;
+    bool lentWall = false;
+    bool lentCase = false; // the Randomizer took it from the case for this mission
+    bool excluded = false;
+};
+
+struct GearItemPlan {
+    Guid id;
+    GearFacts facts;
+    GearPlan plan;
+};
+
+// Every item's plan, in the order given, against the departure's lists. Empty when the departure lacks the wall or the
+// loadout. When it lacks the case, an item that belongs there has no home. Of two twins that would both be new to the
+// same home, the first one planned goes there and the other counts as twinOwned.
+std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const LoadoutState& departure,
+                                                       std::span<const GearItem> items);
 
 // The game's saved lists, as a mission holds them.
 enum class GearList : uint8_t {
@@ -90,15 +117,21 @@ struct GearListEdit {
 };
 
 // What one round sends for a plan, in order: the home list's edit, then the loadout's. exitRound: the round sent from
-// the exit event itself, which may come before the game fills the loadout. It is empty for a plan that keeps copies in
-// the loadout: with no round after the game's fill, the copies it pushed would be counted twice.
+// the exit event itself, which may come before the game fills the loadout, with no round after it. It is empty for two
+// kinds of plan, whose copies would then be saved twice: one that keeps copies in the loadout (the game would add its
+// own to those pushed), and one that is newToHome (the game may leave a home copy it didn't have at departure).
 std::vector<GearListEdit> GearRoundSignals(const GearPlan& plan, bool exitRound);
+
+// Sends those signals one by one: send(list, push) sends a PushRepositoryId (push) or a RemoveRepositoryId, and
+// returns false when it failed. The first failure ends the item's round, so the loadout is never emptied of an item its
+// home didn't get, and nothing is pushed where a remove failed. False when one failed.
+bool SendGearRound(const GearPlan& plan, bool exitRound, const std::function<bool(GearList list, bool push)>& send);
 
 // The mission's save, against a plan that acts.
 enum class GearVerdict : uint8_t {
     Unknown,    // a count is not known
     Ok,         // as planned
-    NotPutAway, // not in its home, still in the loadout (the save came before a round)
+    NotPutAway, // not in its home, still in the loadout
     Missing,    // fewer copies than planned
     Doubled,    // more copies than planned
 };

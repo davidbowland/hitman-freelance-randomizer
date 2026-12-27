@@ -36,6 +36,9 @@ struct LoadoutState {
     std::optional<int32_t> Int(std::string_view key) const;
 };
 
+// Copies of id in list (0 for none or no list).
+size_t CountOf(const std::vector<Guid>* list, const Guid& id);
+
 // What a CpdSet changed (for the log).
 struct CpdMerge {
     std::vector<std::string> lists; // "PersistentItems (152)"

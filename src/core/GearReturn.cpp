@@ -35,6 +35,13 @@ GearPlan PutOneKeep(GearHome list, size_t carried, size_t keep, const char* why)
     return s_Plan;
 }
 
+// PutOneKeep for an item the home list didn't have at departure.
+GearPlan PutNew(GearHome list, size_t carried, size_t keep, const char* why) {
+    GearPlan s_Plan = PutOneKeep(list, carried, keep, why);
+    s_Plan.newToHome = true;
+    return s_Plan;
+}
+
 GearPlan PlanWallItem(PutAway mode, const GearFacts& facts) {
     if (facts.packed > 0)
         return LeaveAlone("the player brought it");
@@ -51,7 +58,7 @@ GearPlan PlanWallItem(PutAway mode, const GearFacts& facts) {
         return LeaveAlone("the player doesn't own it, so 47 keeps it");
     if (facts.carried == 0)
         return LeaveAlone("47 no longer has it");
-    return PutOneKeep(GearHome::Wall, facts.carried, 0, "new for the wall");
+    return PutNew(GearHome::Wall, facts.carried, 0, "new for the wall");
 }
 
 GearPlan PlanCaseItem(const GearFacts& facts) {
@@ -66,7 +73,7 @@ GearPlan PlanCaseItem(const GearFacts& facts) {
         return LeaveAlone("the case had the same item under its other id");
     if (facts.carried <= facts.packed)
         return LeaveAlone("47 has no more than the player brought");
-    return PutOneKeep(GearHome::Case, facts.carried, facts.carried - 1, "its spot in the case was empty");
+    return PutNew(GearHome::Case, facts.carried, facts.carried - 1, "its spot in the case was empty");
 }
 
 } // namespace
@@ -116,8 +123,56 @@ GearPlan PlanGear(PutAway mode, const GearFacts& facts) {
     return facts.home == GearHome::Wall ? PlanWallItem(mode, facts) : PlanCaseItem(facts);
 }
 
+std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const LoadoutState& departure,
+                                                       std::span<const GearItem> items) {
+    const std::vector<Guid>* const s_Wall = departure.List("PersistentItems");
+    const std::vector<Guid>* const s_Case = departure.List("TransientItems");
+    const std::vector<Guid>* const s_Loadout = departure.List("InventoryItems");
+
+    if (!s_Wall || !s_Loadout)
+        return std::nullopt;
+
+    std::vector<GearItemPlan> s_Plans;
+    s_Plans.reserve(items.size());
+
+    for (const GearItem& s_Item : items) {
+        const size_t s_OnWall = CountOf(s_Wall, s_Item.id);
+        const size_t s_InCase = CountOf(s_Case, s_Item.id);
+
+        GearFacts s_Facts;
+        s_Facts.home = GearHomeOf(s_InCase, s_OnWall, s_Item.storable, s_Item.tool);
+        s_Facts.packed = CountOf(s_Loadout, s_Item.id);
+        s_Facts.wall = s_OnWall;
+        s_Facts.inCase = s_InCase - (s_Item.lentCase && s_InCase > 0 ? 1 : 0);
+        s_Facts.carried = s_Item.carried;
+        s_Facts.touched = s_Item.touched;
+        s_Facts.lentWall = s_Item.lentWall;
+        s_Facts.wallWiped = s_Wall->empty();
+        s_Facts.excluded = s_Item.excluded;
+
+        // What the case held isn't known, so its spot may not be empty.
+        if (s_Facts.home == GearHome::Case && !s_Case)
+            s_Facts.home = GearHome::None;
+
+        if (s_Facts.home != GearHome::None) {
+            const std::vector<Guid>& s_HomeList = s_Facts.home == GearHome::Case ? *s_Case : *s_Wall;
+            const std::optional<Guid> s_Twin = PickupTwinOf(s_Item.id);
+            const bool s_TwinPlanned =
+                s_Twin && CountOf(&s_HomeList, s_Item.id) == 0 &&
+                std::any_of(s_Plans.begin(), s_Plans.end(), [&](const GearItemPlan& planned) {
+                    return planned.id == *s_Twin && planned.plan.act && planned.plan.list == s_Facts.home;
+                });
+            s_Facts.twinOwned = s_TwinPlanned || GearTwinOwned(s_HomeList, s_Item.id);
+        }
+
+        s_Plans.push_back({s_Item.id, s_Facts, PlanGear(mode, s_Facts)});
+    }
+
+    return s_Plans;
+}
+
 std::vector<GearListEdit> GearRoundSignals(const GearPlan& plan, bool exitRound) {
-    if (!plan.act || (exitRound && plan.keep > 0))
+    if (!plan.act || (exitRound && (plan.keep > 0 || plan.newToHome)))
         return {};
 
     // One remove then one push: one copy, whether the list held it or the game had taken it off.
@@ -128,6 +183,17 @@ std::vector<GearListEdit> GearRoundSignals(const GearPlan& plan, bool exitRound)
         s_Edits.push_back({GearList::Loadout, plan.removes, plan.keep});
 
     return s_Edits;
+}
+
+bool SendGearRound(const GearPlan& plan, bool exitRound, const std::function<bool(GearList list, bool push)>& send) {
+    for (const GearListEdit& s_Edit : GearRoundSignals(plan, exitRound)) {
+        for (size_t i = 0; i < s_Edit.removes + s_Edit.pushes; ++i) {
+            if (!send(s_Edit.list, i >= s_Edit.removes))
+                return false;
+        }
+    }
+
+    return true;
 }
 
 GearVerdict JudgeGearSave(const GearPlan& plan, std::optional<size_t> savedHome, std::optional<size_t> savedLoadout) {
@@ -147,8 +213,7 @@ const char* GearVerdictText(GearVerdict verdict) {
     switch (verdict) {
         case GearVerdict::Unknown: return "UNKNOWN: this save lacks the loadout, or the item's home couldn't be read";
         case GearVerdict::Ok: return "OK";
-        case GearVerdict::NotPutAway:
-            return "NOT PUT AWAY: saved in the loadout only (the game saved before the mod's rounds)";
+        case GearVerdict::NotPutAway: return "NOT PUT AWAY: saved in the loadout only";
         case GearVerdict::Missing: return "MISSING: fewer copies than planned; please send this log";
         case GearVerdict::Doubled: return "DOUBLED: more copies than planned; please send this log";
     }

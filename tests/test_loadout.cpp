@@ -2632,3 +2632,13 @@ TEST_CASE("loadout: the briefcase is held while 47 is in a blend spot or an act"
               "the blend start is putting 47 into a blend spot");
     }
 }
+
+TEST_CASE("loadout state: copies counted in a list") {
+    const fr::Guid coin = *fr::ParseGuid("11111111-0000-0000-0000-000000000001");
+    const fr::Guid fish = *fr::ParseGuid("22222222-0000-0000-0000-000000000002");
+    const fr::Guid absent = *fr::ParseGuid("33333333-0000-0000-0000-000000000003");
+    const std::vector<fr::Guid> list {coin, fish, coin};
+    CHECK(fr::CountOf(&list, coin) == 2);
+    CHECK(fr::CountOf(&list, absent) == 0);
+    CHECK(fr::CountOf(nullptr, coin) == 0);
+}
