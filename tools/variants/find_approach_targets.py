@@ -91,8 +91,6 @@ gm = load_mover_tool()
 # others: what else is needed, in words; triggers: the entities that tell 47 is near; dramas: those that play on the
 # way.
 Need = collections.namedtuple("Need", "others triggers dramas")
-MUST_PASS = "%.0f s must pass"
-PASSED = re.compile(r"(\d+) s must pass")
 NOTHING = Need(frozenset(), frozenset(), frozenset())
 
 
@@ -112,12 +110,6 @@ def cost(need):
 
 def cheapest(needs):
     return min((n for n in needs if n is not None), key=cost, default=None)
-
-
-def seconds_alone(need):
-    """How long until need is met with nothing but time, or None when it takes anything else."""
-    waits = [PASSED.match(o) for o in need.others] if need is not None and not need.triggers else [None]
-    return max((float(m[1]) for m in waits), default=0.0) if all(waits) else None
 
 
 def within(need, given):
@@ -334,46 +326,45 @@ def unique(items):
 
 class Needs:
     """The least that must happen for a goal, as a least fixpoint over the scene's nodes and pins. Goals:
-    ("is", node, True or False), ("fires", entity, pin), ("starts", drama), ("ends", drama).
-    opening None: only what holds as the level loads (nothing has fired, 47 is nowhere near).
-    alone: 47 never comes near anything."""
+    ("holds", node, True or False), ("fires", entity, pin), ("starts", drama), ("ends", drama).
+    opening None: only what holds as the level loads (nothing has fired, 47 is nowhere near)."""
 
-    def __init__(self, script, where, opening=None, alone=False):
-        self.s, self.where, self.opening, self.alone = script, where, opening, alone
-        self.best, self.users, self.queue, self.goal = {}, collections.defaultdict(set), collections.deque(), None
+    def __init__(self, script, where, opening=None):
+        self.s, self.where, self.opening = script, where, opening
+        self.least, self.users, self.queue, self.goal = {}, collections.defaultdict(set), collections.deque(), None
 
     def need(self, *goal):
         self.goal = None
         self.get(*goal)
         while self.queue:
             self.goal = g = self.queue.popleft()
-            new, old = getattr(self, g[0])(*g[1:]), self.best[g]
+            new, old = getattr(self, g[0])(*g[1:]), self.least[g]
             if new is not None and (old is None or cost(new) < cost(old)):
-                self.best[g] = new
+                self.least[g] = new
                 self.queue.extend(self.users[g])
-        return self.best[goal]
+        return self.least[goal]
 
     def get(self, *goal):
         if self.goal is not None:
             self.users[goal].add(self.goal)
-        if goal not in self.best:
-            self.best[goal] = None
+        if goal not in self.least:
+            self.least[goal] = None
             self.queue.append(goal)
-        return self.best[goal]
+        return self.least[goal]
 
     def other(self, text):
         return Need(frozenset([text]), frozenset(), frozenset()) if self.opening is not None else None
 
     def near(self, k):
-        return Need(frozenset(), frozenset([k]), frozenset()) if self.opening is not None and not self.alone else None
+        return Need(frozenset(), frozenset([k]), frozenset()) if self.opening is not None else None
 
     # --- boolean nodes ---
 
-    def _is(self, k, v):
+    def holds(self, k, v):
         s, t = self.s, self.s.type(k)
         source = s.refs(k, "m_rValueEntity") or s.refs(k, "m_rState")
         if t == "zinvertedcondition":
-            return cheapest(self.get("is", c, not v) for c in s.refs(k, "m_rCondition"))
+            return cheapest(self.get("holds", c, not v) for c in s.refs(k, "m_rCondition"))
         if t.startswith(("volumetrigger", "distancetrigger")):
             return self.trigger(k, v)
         if "cansee" in t:
@@ -383,13 +374,13 @@ class Needs:
         if t == "zherokeywordcondition":
             return self.dressed(k, v)
         if t in ("state_get", "stateproxy") or (t.startswith("valuebool") and source):
-            return cheapest(self.get("is", c, v) for c in source)
+            return cheapest(self.get("holds", c, v) for c in source)
         if t == "state":
             return self.state(k, v)
         if t.startswith(("valuebool_operation", "enableconditions")) or t == "subjectivecondition":
             return self.combined(k, v)
         if t == "timerconditional":  # its condition, held for a while
-            return cheapest(self.get("is", c, v) for c in s.refs(k, "m_pCondition"))
+            return cheapest(self.get("holds", c, v) for c in s.refs(k, "m_pCondition"))
         if t == "zheroitemcondition":
             return NOTHING if not v else self.other("47 must carry %s" % (
                 " or ".join(map(s.title, s.refs(k, HERO_ITEM))) or '"%s"' % s.title(k)))
@@ -416,8 +407,8 @@ class Needs:
     def combined(self, k, v):
         parts = self.s.refs(k, "m_aValues")
         op = self.s.value(k, OPERATION) or ALL
-        yes = [self.get("is", p, True) for p in parts]
-        no = [self.get("is", p, False) for p in parts]
+        yes = [self.get("holds", p, True) for p in parts]
+        no = [self.get("holds", p, False) for p in parts]
         if op in (NONE, NOT_ALL):
             op, v = (ANY if op == NONE else ALL), not v
         if op == ALL:
@@ -439,7 +430,7 @@ class Needs:
         for e in [k] + self.s.setters[k]:
             ways += [self.get("fires", e, pin), self.get("fires", e, "Toggle")]
             # Set to another value as it changes: that value is v by then.
-            ways += [self.get("is", src, v) for src, out in self.s.pins.get((e, "SetValue"), ()) if out == "OnValue"]
+            ways += [self.get("holds", src, v) for src, out in self.s.pins.get((e, "SetValue"), ()) if out == "OnValue"]
         return cheapest(ways)
 
     def state(self, k, v):
@@ -447,9 +438,9 @@ class Needs:
         first = first or bool(self.s.value(k, "m_bIsCurrent"))
         owner = self.s.owner.get(control)
         # A state inside another is current only while that one is.
-        ways = [self.get("is", owner, True) if v and owner else NOTHING] if first == v else []
+        ways = [self.get("holds", owner, True) if v and owner else NOTHING] if first == v else []
         if owner and not v:
-            ways.append(self.get("is", owner, False))
+            ways.append(self.get("holds", owner, False))
         if v:
             ways += [self.get("fires", e, "SetTrue") for e in [k] + self.s.setters[k]]
         elif control:
@@ -535,19 +526,19 @@ class Needs:
         ways = [self.get("fires", src, out) for src, out in s.pins.get((k, pin), ())]
         if pin in ("OnTrue", "OnFalse", "OnValue"):
             # A change: it had the other value before.
-            ways.append(every([self.get("is", k, True), self.get("is", k, False)]))
+            ways.append(every([self.get("holds", k, True), self.get("holds", k, False)]))
         elif pin in ("PollTrue", "PollFalse"):
-            ways += [every([self.get("fires", k, "Poll"), self.get("is", c, pin == "PollTrue")])
+            ways += [every([self.get("fires", k, "Poll"), self.get("holds", c, pin == "PollTrue")])
                      for c in s.refs(k, "m_rValueEntity")]
         elif t.startswith(SIGNALS) and pin in ("Out", "TimeOut"):
-            gate = [self.get("is", c, True) for c in s.refs(k, "m_pCondition") + s.refs(k, SIGNAL_CONDITION)]
+            gate = [self.get("holds", c, True) for c in s.refs(k, "m_pCondition") + s.refs(k, SIGNAL_CONDITION)]
             inputs = [self.get("fires", k, p) for p in ("In", "Start", "Signal", "Reset") if s.pins.get((k, p))]
             wait = (s.value(k, TIMER_MS) or 0) / 1000
             if inputs:
                 ways.append(every(gate + [cheapest(inputs)]))
             elif t.startswith("timer"):  # it runs from the start, unless it is switched off
                 if s.value(k, "m_bEnabled") is not False:
-                    ways.append(every(gate + ([self.other(MUST_PASS % wait)] if wait >= LONG_WAIT_S else [])))
+                    ways.append(every(gate + ([self.other("%.0f s must pass" % wait)] if wait >= LONG_WAIT_S else [])))
             else:
                 ways.append(self.other('"%s" (%s) must send %s' % (s.title(k), t, pin)))
         elif t == "zactordeathentity" and pin == "OnDead":
@@ -566,7 +557,7 @@ class Needs:
             if wait == FOREVER:
                 return None
             if wait and wait >= LONG_WAIT_S and any(d in self.opening.values() for d in over):
-                return self.other(MUST_PASS % wait)
+                return self.other("%.0f s must pass" % wait)
             ways += [self.get("starts", d) for d in over] if over else [
                 self.other('"%s" (%s) must send %s' % (s.title(k), t, pin))]
         return cheapest(ways)
@@ -575,7 +566,7 @@ class Needs:
 
     def starts(self, d):
         s = self.s
-        needs = [self.get("is", c, True) for c in s.starts_when(d) + s.runs_while(d)]
+        needs = [self.get("holds", c, True) for c in s.starts_when(d) + s.runs_while(d)]
         for role in s.roles_of(d):
             # Whoever plays an act: that act's own drama has to be running first.
             playing = [self.get("starts", o) for a in s.acts_played(role) for o in s.dramas_over(a) if o != d]
@@ -594,13 +585,10 @@ class Needs:
     def ends(self, d):
         """Its enable conditions no longer hold, or it is told it's done."""
         s = self.s
-        ways = [self.get("is", c, False) for c in s.runs_while(d)]
+        ways = [self.get("holds", c, False) for c in s.runs_while(d)]
         for k in [d] + s.refs(d, "m_rDrama"):
             ways += [self.get("fires", k, p) for p in ("Done", "Stop") if s.pins.get((k, p))]
         return cheapest(ways)
-
-
-setattr(Needs, "is", Needs._is)  # goals name their rule, and "is" is a keyword
 
 
 def gap_to(script, trigger, p):
@@ -646,7 +634,6 @@ class Finder:
             spots = [script.spot(a) for a in (script.acts_of(self.opening[p], p) if able else ())]
             self.waits[p] = next((q for q in spots if q), None) or placed(p)
         self.needs = Needs(script, lambda k: self.waits.get(k) or placed(k), self.opening)
-        self.alone = Needs(script, self.needs.where, self.opening, alone=True)
         self.heights = None
 
     def walk(self, p):
@@ -672,7 +659,7 @@ class Finder:
                    d not in getattr(self.needs.need("starts", o), "dramas", ())):  # that one comes after this walk
                 why = "a drama that wins over the walk keeps them"
                 continue
-            # Of a chain of walks the first is told: it takes the fewest dramas.
+            # Of walks that need as much, the one after the fewest other dramas is told.
             found.append(((cost(need), not far, len(need.dramas)), d, need, far))
         if not found:
             return None, why
@@ -702,19 +689,17 @@ class Finder:
             warnings.append("switched off when the level loads, so the mod can never pick them")
         if far and ends_at_one and distance < SHORT_WALK_M:
             warnings.append("walks once, %.0f m, and then just stands" % distance)
-        triggers = []
-        for t in sorted(need.triggers, key=lambda t: self.trigger_gap(t, p) or 0):
-            text, gap = self.trigger_text(t, p)
-            triggers.append(text)
+        triggers = sorted((self.trigger(t, p) + (t,) for t in need.triggers), key=lambda x: x[1] or 0)
+        for _, gap, t in triggers:
             if s.type(t).startswith("volumetrigger") and gap is None:
                 warnings.append('the area 47 must enter, "%s", could not be read (it has no shape)' % s.title(t))
             if gap is not None and gap >= FAR_TRIGGER_M:
-                notes.append("47 has to go %.0f m from them to set them off: %s" % (gap, text))
-        wait = seconds_alone(self.alone.need("starts", d))
-        if wait is not None:
-            notes.append("leaves without 47 too, once about %.0f s have passed" % wait)
+                notes.append("47 has to go %.0f m from them" % gap)
+        earlier = len(need.dramas - {d} - set(self.opening.values()))
+        if earlier:
+            notes.append("after %d earlier scene%s" % (earlier, "" if earlier == 1 else "s"))
         partners = {s.ident(q): s.name(q) for o in need.dramas for q in s.cast[o] if q != p}
-        return Walk(waits, "; and ".join(triggers), far, distance, after, warnings, notes, partners)
+        return Walk(waits, "; and ".join(x[0] for x in triggers), far, distance, after, warnings, notes, partners)
 
     def afterwards(self, p, d, need):
         """(what the person does after the walk, whether it ends for good at one new spot)."""
@@ -773,34 +758,20 @@ class Finder:
             return False
         return bool(rest) and all(q[2] - me[2] > (BELOW_M if near else 0.0) for q in near or rest)
 
-    def trigger_gap(self, t, p):
-        s = self.s
-        if "cansee" in s.type(t):
-            who = s.refs(t, "m_rActor")
-            q = self.needs.where(who[0]) if who else None
-            return math.dist(q, self.waits[p]) if q else None
-        if s.type(t) == "zspatialrangecondition":
-            q = self.range_end(t)
-            return math.dist(q, self.waits[p]) if q else None
-        return gap_to(s, t, self.waits[p])
-
-    def range_end(self, t):
-        ends = [e for e in self.s.refs(t, "m_rSpatial1") + self.s.refs(t, "m_rSpatial2") if not self.s.is_hero(e)]
-        return self.needs.where(ends[0]) if ends else None
-
-    def trigger_text(self, t, p):
-        """(what 47 does, in words, how far that is from the person)."""
-        s, gap = self.s, self.trigger_gap(t, p)
-        kind = s.type(t)
+    def trigger(self, t, p):
+        """(what 47 does, in words, how far that is from the person or None when it can't be told)."""
+        s, waits, kind = self.s, self.waits[p], self.s.type(t)
         if "cansee" in kind:
-            who = s.refs(t, "m_rActor")
-            text = "%s sees 47" % (s.name(who[0]) if who else "somebody")
-            at = self.needs.where(who[0]) if who else None
+            who = next(iter(s.refs(t, "m_rActor")), None)
+            at = self.needs.where(who) if who else None
+            gap, text = math.dist(at, waits) if at else None, "%s sees 47" % (s.name(who) if who else "somebody")
         elif kind == "zspatialrangecondition":
-            at = self.range_end(t)
+            other = [e for e in s.refs(t, "m_rSpatial1") + s.refs(t, "m_rSpatial2") if not s.is_hero(e)]
+            at = self.needs.where(other[0]) if other else None
+            gap = math.dist(at, waits) if at else None
             text = "47 comes within %.0f m" % (s.value(t, "m_fDistance") or RANGE_DEFAULT_M)
         else:
-            shapes = s.refs(t, "m_Boxes") + s.refs(t, "m_Spheres")
+            gap, shapes = gap_to(s, t, waits), s.refs(t, "m_Boxes") + s.refs(t, "m_Spheres")
             if gap is None and kind.startswith("volumetrigger"):
                 return '47 enters an area that could not be read ("%s")' % s.title(t), None
             at = s.scene.pos(*(shapes[0] if shapes else t))
@@ -824,16 +795,23 @@ def place(q):
 
 # --- The mod's own tables --------------------------------------------------------------------------------------------
 
-ROW = re.compile(r'^\{"([^"]+)", "([0-9a-fA-F-]{36})", "([^"]*)"(?:, TargetDecision::(\w+))?\}')
+ROW = re.compile(r'\s*\{"([^"]+)", "([0-9a-fA-F-]{36})", "([^"]*)"(?:, TargetDecision::(Prefer|Decline))?\}')
 GUID = re.compile(r'"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"')
 
 
-def read_people_rows(path):
-    """{lower-case scene: {repository id: (name, decision or None)}} of TargetDecisions.inc or StoryTargets.inc."""
+def read_people_rows(path, decided=False):
+    """{lower-case scene: {repository id: (name, decision or None)}} of TargetDecisions.inc or StoryTargets.inc.
+    decided: every row must have a decision. A row that can't be read is a
+    ValueError: its person would be proposed again."""
     out = collections.defaultdict(dict)
     with open(path, encoding="utf-8") as f:
-        for m in filter(None, map(ROW.match, f)):
-            out[m[1].lower()][m[2].lower()] = (m[3], m[4])
+        for n, line in enumerate(f, 1):
+            m = ROW.match(line)
+            if m and (m[4] or not decided):
+                out[m[1].lower()][m[2].lower()] = (m[3], m[4])
+            elif decided and line.lstrip().startswith("{"):
+                raise ValueError("%s line %d is no row {scene, id, name, TargetDecision::Prefer or Decline}: %s" % (
+                    path, n, line.strip()))
     return out
 
 
@@ -941,7 +919,7 @@ class Tables:
     """What the mod already knows, and what the recordings saw."""
 
     def __init__(self, src, recordings):
-        self.decisions = read_people_rows(os.path.join(src, "TargetDecisions.inc"))
+        self.decisions = read_people_rows(os.path.join(src, "TargetDecisions.inc"), decided=True)
         self.story = read_people_rows(os.path.join(src, "StoryTargets.inc"))
         self.tiers = read_tiers(os.path.join(src, "MoverTable.inc"))
         self.recordings = recordings
@@ -1014,14 +992,17 @@ def entry(scene, repo, person, tables, labels, present):
              "    walks to %s" % ("%s, %.0f m away; %s" % (place(walk.spot), walk.distance, walk.after) if walk.spot
                                   else "a spot that was never set"),
              "    recordings: %s" % seen,
-             "    found on: %s" % ", ".join(map(label_text, kept))]
-    lines += ["    WARNING: %s" % w for w in warnings] + ["    note: %s" % n for n in walk.notes]
-    lines.append("    id %s" % repo)
+             "    found on: %s" % ("all %d loads" % len(kept) if len(kept) == len(labels) > 1 else
+                                   ", ".join(map(label_text, kept)))]
+    notes, unfound = list(walk.notes), [x for x in person.loads if x not in person.walks]
+    if unfound:  # a decision covers these too
+        notes.append("there but not found on: %s" % ", ".join(map(label_text, unfound)))
+    lines += ["    WARNING: %s" % w for w in warnings] + ["    note: %s" % n for n in notes]
     return bool(warnings), lines
 
 
 def paste_row(scene, repo, name):
-    return '    {"%s", "%s", "%s", TargetDecision::?},' % (scene, repo, name.replace('"', "'"))
+    return '{"%s", "%s", "%s", TargetDecision::?},' % (scene, repo, name.replace('"', "'"))
 
 
 def report_scene(scene, people, tables, labels, present):
@@ -1037,16 +1018,16 @@ def report_scene(scene, people, tables, labels, present):
             counts[re.sub(r" in \d+ of .*", "", next(iter(person.dropped.values())))] += 1
         else:
             doubtful, lines = entry(scene, repo, person, tables, labels, present)
-            groups[doubtful].append(lines + [paste_row(scene, repo, person.name)])
+            groups[doubtful].append("\n  ".join(lines) + "\n" + paste_row(scene, repo, person.name))
     print("\n=== %s" % scene)
     if not any(s == scene for s, _ in tables.tiers):
         print("No recorded table: record this scene before a decision can count.")
     print("Loads read: %s" % ", ".join(map(label_text, labels)))
     print("Found but left out: %s" % (", ".join("%d %s" % (n, w) for w, n in counts.most_common()) or "nobody"))
-    for doubtful, title in ((True, "DOUBTFUL"), (False, "PROPOSED")):
+    for doubtful, title in ((False, "PROPOSED"), (True, "DOUBTFUL")):
         print("\n%s: %d" % (title, len(groups[doubtful])))
-        for lines in groups[doubtful]:
-            print("\n  " + "\n  ".join(lines))
+        for text in groups[doubtful]:
+            print("\n  " + text)
     return len(groups[True]), len(groups[False])
 
 
@@ -1066,12 +1047,12 @@ def report_decided(scene, people, tables, labels, present):
         dropped = all(x in person.dropped for x in person.walks)
         verdict = "MISSED by a filter: %s" % "; ".join(unique(person.dropped.values())) if dropped else \
             "found, %s" % ("DOUBTFUL" if doubtful else "PROPOSED")
-        print("\n  %s\n    %s\n  %s" % (title, verdict, "\n  ".join(lines[1:])))
+        print("\n  %s\n    %s\n  %s\n    id %s" % (title, verdict, "\n  ".join(lines[1:]), repo))
         counts[decision, "missed" if dropped else "found"] += 1
     return counts
 
 
-def run_map(args, map_name, scenes, names, tables, sources, options, sealed, totals):
+def run_map(args, map_name, scenes, names, tables, sources, options, sealed, totals, unread):
     chunk = va.CHUNKS[map_name]
     folders = [os.path.join(args.packages, f) for f in ("chunk%d" % chunk, "chunk0sparse", "chunk0")]
     if not glob.glob(os.path.join(folders[0], "chunk%d*.rpkg" % chunk)):
@@ -1083,13 +1064,16 @@ def run_map(args, map_name, scenes, names, tables, sources, options, sealed, tot
         reader = va.Reader(argparse.Namespace(json=[], bin=[tmp], deck=unique(folders), cache=args.cache,
                                               patch_level=args.patch_level), chunk, newest)
         loads, notes = loads_of(args, map_name, path, option_names, newest, reader, sources, options, sealed)
-        found, present, unread = collections.defaultdict(dict), collections.defaultdict(dict), {}
+        found, present = collections.defaultdict(dict), collections.defaultdict(dict)
         for load in loads:
             scene, missing, mission = read_load(load, newest, names, reader)
             present[load.scene][load.label] = search(load, Script(scene, names), tables, mission, found[load.scene])
-            unread.update((h, reader.failed.get(h, "not read")) for h in missing)
+            for h in missing:
+                maps = unread.setdefault("%s (%s)" % (bb.gp_name(h), reader.failed.get(h, "not read")), [])
+                if map_name not in maps:
+                    maps.append(map_name)
     print("\n##### %s" % map_name)
-    for line in notes + ["not read: %s (%s)" % (bb.gp_name(h), why) for h, why in unread.items()]:
+    for line in notes:
         print(line)
     for scene, people in found.items():
         report = report_decided if args.decided else report_scene
@@ -1133,15 +1117,22 @@ def main(argv=None):
     recordings = read_recordings(sorted(glob.glob(os.path.join(args.logs, "FreelancerRandomizer-*.log"))), sources)
     if not recordings:
         ap.error("no usable recording in %s" % args.logs)
-    tables = Tables(args.src, recordings)
+    try:
+        tables = Tables(args.src, recordings)
+    except ValueError as e:
+        ap.error(str(e))
     names = bb.load_names(args.names)
     bb.NAMES.update(names)
     sealed = sa.read_rows(os.path.join(args.src, "SealedActors.inc"))
-    totals = collections.Counter()
+    totals, unread = collections.Counter(), {}  # unread: {brick and why: its maps}
     print("Our own bricks are not read, apart from the people a fix brick deletes.")
     for map_name, scenes in chosen.items():
-        run_map(args, map_name, scenes, names, tables, sources, options, sealed, totals)
+        run_map(args, map_name, scenes, names, tables, sources, options, sealed, totals, unread)
         sys.stdout.flush()
+    if unread:
+        print("\n##### Bricks that could not be read")
+        for brick, where in unread.items():
+            print("%s: %s" % (brick, ", ".join(where)))
     print("\n##### Total: %s" % ", ".join("%s %d" % (" ".join(k) if isinstance(k, tuple) else k, n)
                                           for k, n in sorted(totals.items())))
     return 0

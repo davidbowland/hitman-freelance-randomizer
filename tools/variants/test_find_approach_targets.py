@@ -177,7 +177,16 @@ class FoundTest(unittest.TestCase):
         w.drama("Last", p, [(200, 10, 0)], priority=30, start=[flag], timeout=fat.FOREVER)
         first = w.drama("First", p, [(60, 10, 0)], priority=20, start=[w.area("Near", (10, 10, 0))])
         w.pin(first, "OnDone", flag, "SetTrue")
-        self.assertEqual(w.walk(p)[0].spot, (60, 10, 0))
+        walk = w.walk(p)[0]
+        self.assertEqual((walk.spot, walk.notes), ((60, 10, 0), []))
+
+    def test_scenes_before_the_walk_are_counted(self):
+        w, p = town()
+        flag = w.flag("Done")
+        talk = w.drama("Talk", p, [], priority=20, start=[w.area("Near", (10, 10, 0))])
+        w.pin(talk, "OnDone", flag, "SetTrue")
+        w.drama("Walk", p, [(60, 10, 0)], priority=30, start=[flag])
+        self.assertEqual(w.walk(p)[0].notes, ["after 1 earlier scene"])
 
 
 class NeedTest(unittest.TestCase):
@@ -369,7 +378,7 @@ class WarningTest(unittest.TestCase):
     def test_a_far_trigger_is_a_note(self):
         walk = self.one([(60, 10, 0)], near=(10, 60, 0))
         self.assertEqual(walk.warnings, [])
-        self.assertIn("45 m", walk.notes[0])
+        self.assertEqual(walk.notes, ["47 has to go 45 m from them"])
 
     def test_an_area_with_no_shape(self):
         w, p = town()
@@ -377,18 +386,6 @@ class WarningTest(unittest.TestCase):
         walk, _ = w.walk(p)
         self.assertIn('"Lost", could not be read', walk.warnings[0])
         self.assertNotIn("(0, 0, 0)", walk.trigger)
-
-    def test_a_backup_timer_is_a_note(self):
-        w, p = town()
-        late = w.flag("Waited")
-        w.pin(w.add("timer", "Backup", interval=190000), "TimeOut", late, "SetTrue")
-        near = w.area("Near", (10, 10, 0))
-        w.drama("Call", p, [(60, 10, 0)], priority=10,
-                start=[w.add("valuebool_operation", "Either", op=ANY, m_aValues=w.refs(late, near))])
-        walk, _ = w.walk(p)
-        self.assertEqual(walk.warnings, [])
-        self.assertIn("190 s", walk.notes[0])
-        self.assertEqual(self.one([(60, 10, 0)]).notes, [])  # nothing but 47 sets this one off
 
     def test_missing_on_a_variant(self):
         person = fat.Person("Ann")
@@ -450,6 +447,33 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(result, (0, 1))
         self.assertIn("not recorded", text)
         self.assertIn('{"%s", "%s", "Ann", TargetDecision::?},' % (SCENE, guid(1)), text)
+
+    def test_a_pasted_row_counts(self):
+        """The printed row, with the decision filled in, keeps the person from being proposed, indented or not."""
+        text = self.report(self.tables())[1]
+        row = next(x for x in text.split("\n") if x.startswith("{"))
+        for pasted in (row, "    " + row):
+            self.write("TargetDecisions.inc", pasted.replace("?", "Decline"))
+            self.assertEqual(self.report(fat.Tables(self.dir, {}))[0], (0, 0))
+
+    def test_a_row_that_does_not_parse_is_an_error(self):
+        good = '{"%s", "%s", "Ann", TargetDecision::Prefer},' % (SCENE, guid(1))
+        for bad in (good.replace("Prefer", "?"), good.replace("Prefer", "Perfer"), '  {"%s", "Ann"},' % SCENE):
+            self.write("TargetDecisions.inc", "// rows", good, bad)
+            with self.assertRaisesRegex(ValueError, "TargetDecisions.inc line 3 "):
+                fat.Tables(self.dir, {})
+
+    def test_loads_where_the_person_is_there_but_not_found(self):
+        tables, person = self.tables(), fat.Person("Ann")
+        walk = fat.Walk((0, 0, 0), "", (9, 9, 0), 40.0, "", [], [], {})
+        person.loads, person.walks = ["", "fair"], {"": walk}
+        present = {"": set(), "fair": set()}
+        lines = fat.entry(SCENE, guid(1), person, tables, ["", "fair"], present)[1]
+        self.assertIn("    note: there but not found on: fair", lines)
+        person.walks["fair"] = walk
+        lines = fat.entry(SCENE, guid(1), person, tables, ["", "fair"], present)[1]
+        self.assertIn("    found on: all 2 loads", lines)
+        self.assertFalse([x for x in lines if "note" in x])
 
     def test_who_is_left_out(self):
         moving = self.write("FreelancerRandomizer-1.log", *census("2", "complete", actor(guid(1), 40.0)))
