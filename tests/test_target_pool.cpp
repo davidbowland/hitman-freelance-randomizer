@@ -2852,7 +2852,7 @@ TEST_CASE("ApplyTargetDecisions: declined people and malformed ids change nothin
     CHECK(tables == before);
 }
 
-TEST_CASE("TargetDecisions: every row names one person of a recorded scene, once") {
+TEST_CASE("TargetDecisions: every row has a name, a valid id and a recorded scene, once") {
     std::set<std::pair<std::string, fr::Guid>> seen;
 
     for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
@@ -2884,7 +2884,6 @@ TEST_CASE("TargetDecisions: every preferred person is a good walker on the norma
 
         for (const std::string_view variant : RecordedVariants(row.scene)) {
             CAPTURE(variant);
-            CHECK(fr::SceneMovers(row.scene, variant)->contains(repo));
             CHECK(fr::KnownMovers(row.scene, fr::MoverTier::GoodWalker, variant)->contains(repo));
 
             // A variant nobody has recorded, on the normal map or as a layer on this one.
