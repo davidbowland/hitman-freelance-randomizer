@@ -2401,8 +2401,7 @@ void RandomLoadout::LendRequested() {
             LogTo(fr::LogTopic::Loadout,
                   "loadout: \"{}\" ({}) is lent from your gear wall: it stays on the wall and is there again after the "
                   "mission, whatever happens to it (if 47 carries it out, it is returned to the wall at the exit "
-                  "instead of "
-                  "your loadout)",
+                  "instead of your loadout)",
                   s_Planned.name, fr::FormatGuid(s_Planned.id));
         }
     }
@@ -3059,7 +3058,7 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
 
 // A mission's CpdSet (the end of the mission saves InventoryItems, rebuilt
 // from what 47 carries, and the gear wall): where is each planned item? Those
-// GearReturn put away are judged by its own check, just before this: the
+// GearReturn planned are judged by its own check, just before this: the
 // verdicts here take the game's own moves for granted.
 void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
     fr::LoadoutState s_Own; // only this CpdSet's lists

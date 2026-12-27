@@ -826,7 +826,8 @@ void ItemOwnership::PickupLateBuild() {
     BuildJudge("switched on mid-mission", s_SceneGen);
 }
 
-// The pro.repo items for the judge and for putting gear away; false, with p_Why, when pro.repo isn't ready or the scan faults.
+// The pro.repo items for the judge and for putting gear away; false, with p_Why, when pro.repo isn't ready or the scan
+// faults.
 bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 

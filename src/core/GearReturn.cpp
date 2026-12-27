@@ -35,7 +35,7 @@ GearPlan PutOneKeep(GearHome list, size_t carried, size_t keep, const char* why)
     return s_Plan;
 }
 
-// PutOneKeep for an item the home list didn't have at departure.
+// PutOneKeep for an item the home list didn't have at departure (GearPlan::newToHome).
 GearPlan PutNew(GearHome list, size_t carried, size_t keep, const char* why) {
     GearPlan s_Plan = PutOneKeep(list, carried, keep, why);
     s_Plan.newToHome = true;

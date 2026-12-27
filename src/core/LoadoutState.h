@@ -2,7 +2,7 @@
 
 // What the mod keeps from the CPD (CpdSet events): the item lists, the integers the loadout plan reads and the gear
 // slots, merged from the game's events and kept in a small file in the mods folder. Shared by the random loadout
-// (Loadout.h) and the item ownership the pickup notice and NPC labels read.
+// (Loadout.h), putting gear away (GearReturn.h) and the item ownership the pickup notice and NPC labels read.
 
 #include "Guid.h"
 

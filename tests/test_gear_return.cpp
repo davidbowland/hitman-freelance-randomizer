@@ -5,9 +5,7 @@
 #include "HeroItemLedger.h"
 #include "LoadoutState.h"
 #include "OwnershipState.h"
-#include "PickupNotice.h"
 
-#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>

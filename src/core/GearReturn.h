@@ -70,7 +70,7 @@ struct GearPlan {
     size_t keep = 0;                // copies the loadout ends with, when trim
     size_t removes = 0;             // RemoveRepositoryId sent to the loadout each round, when trim
     bool trim = false;              // the loadout is edited
-    bool newToHome = false;         // the home list had no copy of the player's at departure
+    bool newToHome = false;         // the home list had no copy at departure, a lent one aside
     const char* why = "";           // for the log
 };
 
@@ -81,15 +81,16 @@ struct GearItem {
     Guid id;
     bool storable = false; // PickupItemKeepable
     bool tool = false;     // IsFreelancerTool
-    size_t carried = 0;    // as in GearFacts, down to excluded
+    // As in GearFacts: carried, touched, lentWall and excluded.
+    size_t carried = 0;
     bool touched = false;
     bool lentWall = false;
+    bool excluded = false;
     bool lentCase = false; // the Randomizer took it from the case for this mission
     // lentCase, delivered in a briefcase: it may never have left the case, and the item events don't see it until 47
     // takes it out, so it is unsure.
     bool lentBriefcase = false;
     bool latePickup = false; // HeroItemLedger::LatePickup: carried may be short, so a case item is unsure
-    bool excluded = false;
 };
 
 struct GearItemPlan {
@@ -125,7 +126,7 @@ struct GearListEdit {
 // What one round sends for a plan, in order: the home list's edit, then the loadout's. exitRound: the round sent from
 // the exit event itself, which may come before the game fills the loadout, with no round after it. It is empty for two
 // kinds of plan, whose copies would then be saved twice: one that keeps copies in the loadout (the game would add its
-// own to those pushed), and one that is newToHome (the game may leave a home copy it didn't have at departure).
+// own to those pushed), and one that is newToHome (the game may leave a copy the home didn't have at departure).
 std::vector<GearListEdit> GearRoundSignals(const GearPlan& plan, bool exitRound);
 
 // Sends those signals one by one: send(list, push) sends a PushRepositoryId (push) or a RemoveRepositoryId, and

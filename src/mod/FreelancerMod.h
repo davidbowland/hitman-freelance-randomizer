@@ -412,7 +412,8 @@ private:
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
-    // labels and the Arrange Meeting fix read it, and so does the Randomizer's loadout (m_Edition, made after it).
+    // labels, the Arrange Meeting fix and putting gear away read it, and so does the Randomizer's loadout (m_Edition,
+    // made after it).
     ItemOwnership m_Ownership {m_Repo};
     // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
     // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.

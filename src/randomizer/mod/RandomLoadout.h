@@ -24,8 +24,9 @@
 // is a second source; it reads no items in the current game). A Freelancer
 // tool is then removed from the tools list; a gear wall item is lent
 // (fr::WallLoans) and stays on the wall. At the exit GearReturn
-// (src/mod/GearReturn.h) asks this class what it lent (GearFacts) and puts it
-// back; SaveCheck leaves the items planned there to its check.
+// (src/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
+// item goes back, a tool where put_gear_away says. SaveCheck leaves the items
+// planned there to GearReturn's own check.
 // - A large holsterable item (fr::IsPocketDeliveryItem) is spawned with
 //   ZWorldInventory::RequestNewItem and handed to "HeroItemAction".SetItem, the
 //   game's own pocket call; if the game will not pocket it, it is destroyed

@@ -2,7 +2,7 @@
 
 // 47's items by the game's own item events (HeroItemLedger), and his lockpick-like items at one moment
 // (LockpickCarry): shared by the free items and the lockpick grant (ItemGrants.h, LockpickGrant.h) and the item
-// ownership the pickup notice and NPC labels read.
+// ownership the pickup notice, the NPC labels and putting gear away (GearReturn.h) read.
 
 #include "Guid.h"
 

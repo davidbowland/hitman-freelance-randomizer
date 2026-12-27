@@ -1,7 +1,7 @@
 #pragma once
 
 // What the player owns and what 47 carries, for the pickup notice (pickup_notice), the NPC labels (npc_item_labels),
-// the Arrange Meeting fix and the randomizer's own features.
+// the Arrange Meeting fix, putting gear away (put_gear_away) and the randomizer's own features.
 //
 // State: every CpdSet and gear slot event of a Freelancer scene is merged into fr::LoadoutState (PersistentItems: the
 // gear wall; TransientItems: the Freelancer tools; InventoryItems: what 47 packs; OptinPayoutObjective), kept in
