@@ -45,6 +45,17 @@ const std::string& StateFileName() {
     return s_Name;
 }
 
+fr::PickupItemFacts PickupFactsOf(const RepoLoadoutEntry& p_Entry) {
+    fr::PickupItemFacts s_Facts;
+    s_Facts.name = p_Entry.title;
+    s_Facts.nameLoc = p_Entry.nameLoc;
+    s_Facts.rarity = p_Entry.hasRarity && p_Entry.rarity > 0.0 ? static_cast<int32_t>(p_Entry.rarity) : 0;
+    s_Facts.merces = fr::IsMercesItem(p_Entry.title, p_Entry.icon) || fr::IsMercesItem(p_Entry.commonName, {});
+    s_Facts.key = fr::PickupItemIsKey(p_Entry.icon, p_Entry.itemType, s_Facts.merces);
+    s_Facts.weapon = fr::PickupItemIsWeapon(p_Entry.icon);
+    return s_Facts;
+}
+
 int64_t UnixNow() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
@@ -230,6 +241,11 @@ fr::OwnSources ItemOwnership::LedgerSources(const fr::Guid& p_Id) const {
 std::vector<fr::Guid> ItemOwnership::LedgerCarried() const {
     std::lock_guard s_Lock(m_Mutex);
     return m_Ledger.Carried();
+}
+
+std::vector<fr::Guid> ItemOwnership::LedgerTouched() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Touched();
 }
 
 fr::LockpickCarry ItemOwnership::LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const {
@@ -802,7 +818,7 @@ void ItemOwnership::PickupLateBuild() {
     BuildJudge("switched on mid-mission", s_SceneGen);
 }
 
-// The pro.repo items for the judge; false, with p_Why, when pro.repo isn't ready or the scan faults.
+// The pro.repo items for the judge and for putting gear away; false, with p_Why, when pro.repo isn't ready or the scan faults.
 bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 
@@ -817,6 +833,29 @@ bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::stri
     if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(p_Entries, &s_Overflow, &s_Scanned)) {
         p_Why = fmt::format("the pro.repo item scan faulted ({})", FaultText(s_Code));
         return false;
+    }
+
+    return true;
+}
+
+bool ItemOwnership::GearFactsOf(std::span<const fr::Guid> p_Ids, std::map<fr::Guid, GearItemFacts>& p_Out,
+                                std::string& p_Why) {
+    std::vector<RepoLoadoutEntry> s_Entries;
+
+    if (!RepoScan(s_Entries, p_Why))
+        return false;
+
+    const std::set<fr::Guid> s_Asked(p_Ids.begin(), p_Ids.end());
+
+    for (const RepoLoadoutEntry& s_Entry : s_Entries) {
+        if (!s_Asked.contains(s_Entry.guid))
+            continue;
+
+        GearItemFacts s_Facts;
+        s_Facts.name = s_Entry.title;
+        s_Facts.storable = fr::PickupItemKeepable(PickupFactsOf(s_Entry));
+        s_Facts.tool = fr::IsFreelancerTool(s_Entry.loseOnWounded == 1, s_Entry.icon, s_Entry.title);
+        p_Out.insert_or_assign(s_Entry.guid, std::move(s_Facts));
     }
 
     return true;
@@ -864,13 +903,7 @@ void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     size_t s_Keepable = 0;
 
     for (const RepoLoadoutEntry& s_Entry : s_Entries) {
-        fr::PickupItemFacts s_Facts;
-        s_Facts.name = s_Entry.title;
-        s_Facts.nameLoc = s_Entry.nameLoc;
-        s_Facts.rarity = s_Entry.hasRarity && s_Entry.rarity > 0.0 ? static_cast<int32_t>(s_Entry.rarity) : 0;
-        s_Facts.merces = fr::IsMercesItem(s_Entry.title, s_Entry.icon) || fr::IsMercesItem(s_Entry.commonName, {});
-        s_Facts.key = fr::PickupItemIsKey(s_Entry.icon, s_Entry.itemType, s_Facts.merces);
-        s_Facts.weapon = fr::PickupItemIsWeapon(s_Entry.icon);
+        fr::PickupItemFacts s_Facts = PickupFactsOf(s_Entry);
         s_Keepable += fr::PickupItemKeepable(s_Facts) ? 1 : 0;
         s_Items.emplace_back(s_Entry.guid, std::move(s_Facts));
     }

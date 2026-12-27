@@ -100,6 +100,8 @@ public:
     fr::OwnSources LedgerSources(const fr::Guid& p_Id) const;
     // Every id 47 carries now (fr::HeroItemLedger::Carried).
     std::vector<fr::Guid> LedgerCarried() const;
+    // Every id of his own that reached 47 this mission, whether or not he still has it (fr::HeroItemLedger::Touched).
+    std::vector<fr::Guid> LedgerTouched() const;
     // 47's items with an id p_IsKind accepts (run under m_Mutex: it must take no lock).
     fr::LockpickCarry LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const;
     // Around a CreateItem of the mod's in 47's inventory (Retract: it faulted). p_Push: whether the game may push the
@@ -112,6 +114,18 @@ public:
     using LedgerHook = std::function<void(fr::HeroItemEvent, uint32_t p_EventIndex, const fr::Guid&, double p_At,
                                           std::string_view p_Json, const std::function<void()>& p_Apply)>;
     void SetLedgerHook(LedgerHook p_Hook);
+
+    // --- pro.repo ---
+
+    // What putting gear away (GearReturn.h) asks of pro.repo about one item.
+    struct GearItemFacts {
+        std::string name;      // Title, else CommonName
+        bool storable = false; // fr::PickupItemKeepable
+        bool tool = false;     // fr::IsFreelancerTool
+    };
+    // The facts of each of p_Ids that pro.repo knows, from one scan (the pickup judge isn't needed: it is only built
+    // for the notice and the labels). False, with p_Why, when pro.repo isn't ready or the scan faults. Takes no lock.
+    bool GearFactsOf(std::span<const fr::Guid> p_Ids, std::map<fr::Guid, GearItemFacts>& p_Out, std::string& p_Why);
 
     // --- the pickup judge and the NPC labels ---
 
