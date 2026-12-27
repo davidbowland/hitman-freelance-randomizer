@@ -30,6 +30,9 @@ struct LoadoutState {
     std::optional<int32_t> slotsTotal;              // GearSlotsTotal event
     std::optional<int32_t> slotsUsed;               // GearSlotsUsed event
     int64_t updatedUnix = 0;
+    // The TransientItems list may be out of date: the save changed while the mod was away (OwnershipState's heal found
+    // it), and no CpdSet has carried the list since.
+    bool caseStale = false;
 
     bool Empty() const;
     const std::vector<Guid>* List(std::string_view key) const;
@@ -48,7 +51,7 @@ struct CpdMerge {
 
 // Merges a CpdSet event's JSON: its "Value" members whose key ends in
 // "Items" and holds an array of GUID strings, and the integer members
-// OptinPayoutObjective, CPD_CampaignStep and every *_ClientReq0N.
+// OptinPayoutObjective, CPD_CampaignStep and every *_ClientReq0N. A TransientItems list ends caseStale.
 CpdMerge MergeCpdSet(LoadoutState& state, std::string_view eventJson);
 
 // A GearSlotsTotal / GearSlotsUsed event's integer Value ("15"), or empty.

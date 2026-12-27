@@ -15,6 +15,17 @@ std::string CpdSet(const std::string& p_Packed) {
            R"("],"OptinPayoutObjective":7}})";
 }
 
+std::string CaseSet() {
+    return R"({"Name":"CpdSet","Value":{"TransientItems":[")" + kPacked + R"("]}})";
+}
+
+// The state after a game restart: saved and read back.
+fr::OwnershipState Reloaded(const fr::OwnershipState& p_State) {
+    fr::OwnershipState s_Back;
+    s_Back.LoadFileText(p_State.FileText());
+    return s_Back;
+}
+
 size_t PackedCount(const fr::LoadoutState& p_State) {
     const auto* s_List = p_State.List("InventoryItems");
     return s_List ? s_List->size() : 0;
@@ -166,6 +177,81 @@ TEST_CASE("ownership state: a file without a live section keeps the live state")
     s_State.LoadFileText("garbage");
     CHECK(PackedCount(s_State.live) == 1);
     CHECK(s_State.live.updatedUnix == 100);
+}
+
+TEST_CASE("ownership state: a heal in the safehouse marks the case stale, through the freeze and the file") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CaseSet(), true, 10);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    CHECK_FALSE(s_State.live.caseStale);
+
+    // A hand-out that matches the record says nothing against the case.
+    s_State.HealInventoryItems({*fr::ParseGuid(kPacked)}, {}, false, 20);
+    CHECK_FALSE(s_State.live.caseStale);
+
+    s_State.HealInventoryItems({}, {}, false, 20);
+    s_State = Reloaded(s_State);
+    CHECK(s_State.live.caseStale);
+
+    // A CpdSet without the case doesn't settle it.
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 30);
+    REQUIRE(s_State.FreezeForMission());
+    s_State = Reloaded(s_State);
+    CHECK(s_State.departure->caseStale);
+
+    // The mission's save carries the case: the next departure has it right, this one (a restart) doesn't.
+    s_State.ApplyCpdSet(CaseSet(), false, 40);
+    s_State = Reloaded(s_State);
+    CHECK_FALSE(s_State.live.caseStale);
+    CHECK(s_State.departure->caseStale);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 50);
+    REQUIRE(s_State.FreezeForMission());
+    CHECK_FALSE(s_State.departure->caseStale);
+}
+
+TEST_CASE("ownership state: a case list merged before the departure settles a heal") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    s_State.HealInventoryItems({}, {}, false, 20);
+    REQUIRE(s_State.live.caseStale);
+    s_State.ApplyCpdSet(CaseSet(), true, 30);
+    REQUIRE(s_State.FreezeForMission());
+    s_State = Reloaded(s_State);
+    CHECK_FALSE(s_State.departure->caseStale);
+}
+
+TEST_CASE("ownership state: a heal in the mission marks the departure it comes after") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CaseSet(), true, 10);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    REQUIRE(s_State.FreezeForMission());
+    fr::OwnershipState s_Newer = s_State;
+
+    s_State.HealInventoryItems({}, {}, true, 20);
+    s_State = Reloaded(s_State);
+    CHECK(s_State.departure->caseStale);
+    CHECK(s_State.live.caseStale);
+    CHECK_FALSE(s_State.FreezeForMission()); // a restart
+    CHECK(s_State.departure->caseStale);
+
+    // The live case is newer than the departure's: only the departure's is stale.
+    s_Newer.ApplyCpdSet(R"({"Name":"CpdSet","Value":{"TransientItems":[]}})", false, 15);
+    s_Newer.HealInventoryItems({}, {}, true, 20);
+    CHECK(s_Newer.departure->caseStale);
+    CHECK_FALSE(s_Newer.live.caseStale);
+}
+
+TEST_CASE("ownership state: a file from before the stale case mark reads as not stale") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    s_State.HealInventoryItems({}, {}, false, 20);
+    REQUIRE(s_State.live.caseStale);
+
+    s_State.LoadFileText(std::string(fr::LoadoutStateHeader()) + "\nlive.list.TransientItems=" + kPacked +
+                         "\nlive.updated=5\ndeparture.list.TransientItems=" + kPacked + "\ndeparture.updated=5\n");
+    REQUIRE(s_State.departure);
+    CHECK_FALSE(s_State.live.caseStale);
+    CHECK_FALSE(s_State.departure->caseStale);
 }
 
 TEST_CASE("apply once around: the hook calls apply once") {

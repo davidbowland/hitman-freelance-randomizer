@@ -185,6 +185,61 @@ TEST_CASE("ledger: Touched lists every id whose own copy reached 47, still his o
     CHECK(none.Touched().empty());
 }
 
+TEST_CASE("ledger: a pickup long after a delivery that sent none may be a second copy") {
+    // Created or handed out, then the same item picked up: soon, it is the delivery's own; minutes later, unknown.
+    for (const bool packed : {false, true}) {
+        CAPTURE(packed);
+        const auto deliver = [&](fr::HeroItemLedger& ledger) {
+            if (packed)
+                ledger.HandedOut(kFish);
+            else
+                ledger.Expect(kFish);
+        };
+
+        fr::HeroItemLedger soon;
+        soon.Tick(100.0);
+        deliver(soon);
+        soon.Tick(1.0);
+        soon.Event(fr::HeroItemEvent::PickedUp, kFish, 101.0);
+        CHECK_FALSE(soon.LatePickup(kFish));
+        // One more, however late, is counted.
+        soon.Tick(300.0);
+        soon.Event(fr::HeroItemEvent::PickedUp, kFish, 401.0);
+        CHECK(soon.Own(kFish) == 2);
+        CHECK_FALSE(soon.LatePickup(kFish));
+
+        fr::HeroItemLedger late;
+        deliver(late);
+        late.Tick(300.0);
+        CHECK_FALSE(late.LatePickup(kFish)); // no pickup, no doubt
+        late.Event(fr::HeroItemEvent::PickedUp, kFish, 300.0);
+        CHECK(late.Own(kFish) == 1); // the count the grants read is the same
+        CHECK(late.LatePickup(kFish));
+        CHECK_FALSE(late.LatePickup(kMk3));
+
+        // Still so once it is gone; not in the next mission.
+        late.Event(fr::HeroItemEvent::Dropped, kFish, 310.0);
+        CHECK(late.LatePickup(kFish));
+        late.Clear();
+        CHECK_FALSE(late.LatePickup(kFish));
+    }
+}
+
+TEST_CASE("ledger: a pickup is a recent delivery's before an old one's") {
+    fr::HeroItemLedger ledger;
+    ledger.HandedOut(kFish);
+    ledger.Tick(300.0);
+    ledger.Expect(kFish);
+    ledger.Tick(1.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 301.0);
+    CHECK_FALSE(ledger.LatePickup(kFish));
+
+    // The old one's never came: the next may be a third copy.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 302.0);
+    CHECK(ledger.Own(kFish) == 2);
+    CHECK(ledger.LatePickup(kFish));
+}
+
 TEST_CASE("ledger: a handed-out lockpick is his own with no ItemPickedUp; each copy counts") {
     fr::HeroItemLedger ledger;
     ledger.HandedOut(kMk3);

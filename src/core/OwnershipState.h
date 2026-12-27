@@ -53,7 +53,10 @@ struct OwnershipState {
     // a restart plans from it), and the live list only while it still equals the departure's (a mission CpdSet since
     // the freeze is the game's own newer value). modRemoved: ids the mod itself took off the list (the Randomizer's
     // hand-out guard). Their stored copies stay: the game's save may still hold them, and the guard finds what to
-    // remove at the next load in this record. p_Now stamps a rewritten live state.
+    // remove at the next load in this record. A list that had to change means the save changed while the mod was away,
+    // so the stored TransientItems is marked stale with it (LoadoutState::caseStale): in the safehouse the live one
+    // (the next freeze takes the mark along), in a mission the departure's, and the live one unless a CpdSet has
+    // replaced it since the freeze. p_Now stamps a rewritten live state.
     InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, const std::vector<Guid>& modRemoved,
                                      bool mission, int64_t p_Now);
 

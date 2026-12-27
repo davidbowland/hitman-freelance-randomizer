@@ -34,6 +34,10 @@ std::optional<HeroItemEvent> ParseHeroItemEvent(std::string_view name);
 // and ItemThrown together.
 inline constexpr double kHeroItemSameRemovalSeconds = 1.0;
 
+// Game time after a delivery (a hand-out or a CreateItem) in which its own ItemPickedUp comes, when it sends one. The
+// random loadout watches for its created items as long.
+inline constexpr double kDeliveryPickupSeconds = 15.0;
+
 // Where 47's own copies of one id came from (for the log): what the game's hand-out gave him, what the mod created
 // for him (the random loadout), what he picked up, and how many of his own left him since.
 struct OwnSources {
@@ -57,9 +61,18 @@ std::string DescribeOwnSources(const OwnSources& sources);
 // removal) one less, given items first (then a later pickup of the id is a
 // given one coming back), never below 0. Unknown counts err toward "his
 // own": a lockpick never seen to leave stays counted.
+//
+// A pickup that comes long after a delivery that sent none is taken for that delivery's own too, but it can be a second
+// copy, and then the count is one short. LatePickup tells which ids that happened to.
 class HeroItemLedger {
 public:
-    void Clear() { m_Items.clear(); }
+    void Clear() {
+        m_Items.clear();
+        m_Clock = 0;
+    }
+
+    // Game time passed (each frame): what tells a delivery's own pickup from a late one.
+    void Tick(double seconds);
 
     // An item the mod is about to create in 47's inventory; `given`: one the grant gives.
     void Expect(const Guid& id, bool given = false);
@@ -77,6 +90,10 @@ public:
     // Where his own copies of id came from.
     OwnSources Sources(const Guid& id) const;
 
+    // An ItemPickedUp of id was taken for a delivery's own more than kDeliveryPickupSeconds after it: Own may be one
+    // short for each.
+    bool LatePickup(const Guid& id) const;
+
     // 47's items with an id isLockpick accepts (his lockpicks, or another
     // kind's items for the item grants): own = not given; given = given ones.
     LockpickCarry Carry(const std::function<bool(const Guid&)>& isLockpick) const;
@@ -91,7 +108,9 @@ public:
 private:
     struct Entry {
         size_t own = 0;
-        size_t ownPending = 0; // own items counted whose ItemPickedUp has not come
+        // Own items counted whose ItemPickedUp has not come: when each was delivered (m_Clock), oldest first.
+        std::vector<double> ownPending;
+        bool latePickup = false;
         size_t given = 0;
         size_t givenPending = 0;
         size_t givenOut = 0; // given items that left him (a pickup of the id brings one back)
@@ -101,6 +120,7 @@ private:
     };
 
     std::map<Guid, Entry> m_Items;
+    double m_Clock = 0; // game time since Clear
 };
 
 } // namespace fr

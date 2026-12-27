@@ -8,9 +8,10 @@ namespace fr {
 namespace {
 
 constexpr std::string_view kInventoryKey = "InventoryItems";
+constexpr std::string_view kCaseKey = "TransientItems";
 
-std::vector<Guid> ListOf(const LoadoutState& state) {
-    const std::vector<Guid>* list = state.List(kInventoryKey);
+std::vector<Guid> ListOf(const LoadoutState& state, std::string_view key) {
+    const std::vector<Guid>* list = state.List(key);
     return list ? *list : std::vector<Guid> {};
 }
 
@@ -89,7 +90,7 @@ InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handed
         return out;
 
     const std::string key(kInventoryKey);
-    const std::vector<Guid> stored = ListOf(mission ? *departure : live);
+    const std::vector<Guid> stored = ListOf(mission ? *departure : live, kInventoryKey);
     std::vector<Guid> healed = handedOut;
 
     for (const Guid& id : Minus(stored, handedOut)) {
@@ -105,13 +106,19 @@ InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handed
     if (out.dropped.empty() && out.added.empty())
         return out;
 
-    out.live = !mission || SameCopies(ListOf(live), stored);
+    out.live = !mission || SameCopies(ListOf(live, kInventoryKey), stored);
 
     if (mission) {
         departure->lists[key] = healed;
+        departure->caseStale = true;
         out.departure = true;
+
+        // The same list still: no CpdSet since the freeze is known to have replaced it.
+        if (SameCopies(ListOf(live, kCaseKey), ListOf(*departure, kCaseKey)))
+            live.caseStale = true;
     }
     else {
+        live.caseStale = true;
         safehouseCpdSinceFreeze = true;
     }
 

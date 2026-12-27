@@ -18,6 +18,11 @@ std::optional<HeroItemEvent> ParseHeroItemEvent(std::string_view name) {
     return std::nullopt;
 }
 
+void HeroItemLedger::Tick(double seconds) {
+    if (seconds > 0)
+        m_Clock += seconds;
+}
+
 void HeroItemLedger::Expect(const Guid& id, bool given) {
     Entry& e = m_Items[id];
 
@@ -27,7 +32,7 @@ void HeroItemLedger::Expect(const Guid& id, bool given) {
     }
     else {
         ++e.own;
-        ++e.ownPending;
+        e.ownPending.push_back(m_Clock);
         ++e.sources.created;
     }
 }
@@ -35,7 +40,7 @@ void HeroItemLedger::Expect(const Guid& id, bool given) {
 void HeroItemLedger::HandedOut(const Guid& id) {
     Entry& e = m_Items[id];
     ++e.own;
-    ++e.ownPending;
+    e.ownPending.push_back(m_Clock);
     ++e.sources.handedOut;
 }
 
@@ -46,14 +51,18 @@ void HeroItemLedger::Retract(const Guid& id, bool given) {
         return;
 
     Entry& e = it->second;
-    size_t& count = given ? e.given : e.own;
-    size_t& pending = given ? e.givenPending : e.ownPending;
 
-    if (pending > 0 && count > 0) {
-        --pending;
-        --count;
+    if (given) {
+        if (e.givenPending > 0 && e.given > 0) {
+            --e.givenPending;
+            --e.given;
+        }
+    }
+    else if (!e.ownPending.empty() && e.own > 0) {
+        e.ownPending.pop_back();
+        --e.own;
 
-        if (!given && e.sources.created > 0)
+        if (e.sources.created > 0)
             --e.sources.created;
     }
 }
@@ -64,8 +73,16 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
     if (event == HeroItemEvent::PickedUp) {
         if (e.givenPending > 0)
             --e.givenPending; // a given item arriving: counted at its Expect
-        else if (e.ownPending > 0)
-            --e.ownPending;
+        else if (!e.ownPending.empty()) {
+            // The newest delivery's, when it is recent enough; else nothing says which copy this is.
+            if (m_Clock - e.ownPending.back() <= kDeliveryPickupSeconds) {
+                e.ownPending.pop_back();
+            }
+            else {
+                e.ownPending.erase(e.ownPending.begin());
+                e.latePickup = true;
+            }
+        }
         else if (e.givenOut > 0) {
             --e.givenOut; // a given item he dropped, picked up again
             ++e.given;
@@ -93,7 +110,11 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
     }
     else if (e.own > 0) {
         --e.own;
-        e.ownPending = std::min(e.ownPending, e.own);
+
+        // Which copy left isn't known: the oldest delivery stays, so a pickup to come is sooner a late one.
+        if (e.ownPending.size() > e.own)
+            e.ownPending.resize(e.own);
+
         ++e.sources.removed;
     }
 }
@@ -111,6 +132,11 @@ size_t HeroItemLedger::Given(const Guid& id) const {
 size_t HeroItemLedger::GivenPending(const Guid& id) const {
     const auto it = m_Items.find(id);
     return it == m_Items.end() ? 0 : it->second.givenPending;
+}
+
+bool HeroItemLedger::LatePickup(const Guid& id) const {
+    const auto it = m_Items.find(id);
+    return it != m_Items.end() && it->second.latePickup;
 }
 
 OwnSources HeroItemLedger::Sources(const Guid& id) const {

@@ -132,6 +132,10 @@ CpdMerge MergeCpdSet(LoadoutState& state, std::string_view eventJson) {
             }
             merge.lists.push_back(key + " (" + std::to_string(ids.size()) + ")");
             state.lists[key] = std::move(ids);
+
+            if (key == "TransientItems")
+                state.caseStale = false;
+
             continue;
         }
 
@@ -169,6 +173,8 @@ std::string FormatLoadoutState(const LoadoutState& state, std::string_view secti
         text += prefix + "slots_total=" + std::to_string(*state.slotsTotal) + "\n";
     if (state.slotsUsed)
         text += prefix + "slots_used=" + std::to_string(*state.slotsUsed) + "\n";
+    if (state.caseStale)
+        text += prefix + "case_stale=1\n";
     text += prefix + "updated=" + std::to_string(state.updatedUnix) + "\n";
     return text;
 }
@@ -223,6 +229,9 @@ std::optional<LoadoutState> ParseLoadoutState(std::string_view text, std::string
                 (key == "slots_total" ? state.slotsTotal : state.slotsUsed) = *number;
                 any = true;
             }
+        }
+        else if (key == "case_stale") {
+            state.caseStale = value == "1";
         }
         else if (key == "updated") {
             int64_t unix = 0;
