@@ -867,7 +867,8 @@ const std::array kTable = {
         "later catches are random. The order starts over on every safehouse visit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
     SettingInfo {"put_gear_away", G::Safehouse, "Put gear away after missions",
-        "Weapons go back on the wall and tools go in the case. If the case already has that tool, you keep the extra.",
+        "Weapons go back on the wall and tools go in the case, new tools too. With \"Only gear you already own\", 47 "
+        "keeps weapons that aren't on your wall. If the case already has that tool, you keep the extra.",
         T::Choice, "owned", 0, 0, 0, false, "all|owned|off", {}, {}, {}, FR_GET(c.putGearAway)},
     // Essentials only: the Randomizer has Random gear slots.
     SettingInfo {"gear_slots", G::Safehouse, "Gear slots",
