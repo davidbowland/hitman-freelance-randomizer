@@ -48,10 +48,11 @@ FAR_TRIGGER_M = 20.0  # 47 must go this far from the person to set them off: a n
 SHORT_WALK_M = 30.0  # a single walk under this that ends at one spot is doubtful
 BELOW_M = 3.0        # an act this far below everything within BELOW_NEAR_M lies under the floor
 BELOW_NEAR_M = 5.0
-SAME_SPOT_M = 3.0    # acts this close are one spot
 OWN_LEVEL_M = 20.0   # ... unless something else is on its level this near
+SAME_SPOT_M = 3.0    # acts this close are one spot
+RANGE_DEFAULT_M = 5.0  # m_fDistance of a range condition that leaves it out
 FOREVER = -1.0       # m_fActTimeout
-LONG_WAIT_S = 60.0   # an opening act this long that ends by itself is a wait 47 need not sit out
+LONG_WAIT_S = 60.0   # an opening act or a timer this long that runs by itself is a wait 47 need not sit out
 
 # Properties with no readable name, by crc.
 START_CONDITIONS_OLD = 0x44B90171
@@ -59,6 +60,15 @@ ACTORS_OLD = 0xEE82ACDC
 ROLES_MIAMI = 0x8924D97C  # Miami's dramas and roles keep their own lists
 ROLE_PERSON_MIAMI = 0x06FA3024
 ROLE_FROM_ACTS = 0xFDB1DBCD
+OPERATION = 0x9633CD76
+HERO_KEYWORD = 0xD18E3E91
+HERO_ITEM = 0x792BC7B7
+LINE_OF_CONDITION = 0x4CD5D95C
+SIGNAL_CONDITION = 0xE3072BFB
+DRAMA_OF_PROXY = 0xEF6E4626
+TIMER_MS = 0xA9EBBFD4
+CONTROL_OF_PROXY = 0xD5AB91FF
+OWNER_OF_CONTROL = 0xBA30AA46  # the state a state control lives in
 # ZValueBool_Operation_Signal.EEvaluationType
 ALL, NONE, ANY, NOT_ALL, ALL_EQUAL, ONE_TRUE = range(6)
 
@@ -76,7 +86,8 @@ gm = load_mover_tool()
 
 # --- What must happen ------------------------------------------------------------------------------------------------
 
-# others: what else is needed, in words; triggers: the entities that tell 47 is near; dramas: those that play on the way.
+# others: what else is needed, in words; triggers: the entities that tell 47 is near; dramas: those that play on the
+# way.
 Need = collections.namedtuple("Need", "others triggers dramas")
 NOTHING = Need(frozenset(), frozenset(), frozenset())
 
@@ -115,6 +126,7 @@ class Script:
         self.pins = collections.defaultdict(list)     # (entity, input pin) -> [(entity, output pin)]
         self.setters = collections.defaultdict(list)  # value or state -> the entities that set it
         self.control = {}                             # state -> (its state control, whether it is the first state)
+        self.owner = {}                               # state control -> the state it lives in
         self.uses = collections.defaultdict(list)     # screenplay -> its dramas
         self.drama_acts = collections.defaultdict(list)
         for h, b in scene.B.items():
@@ -153,6 +165,7 @@ class Script:
                 self.setters[c].append(k)
         elif t == "statecontrol":
             first = self.value(k, "m_nInitialStateIndex") or 0
+            self.owner[k] = next(iter(self.refs(k, OWNER_OF_CONTROL)), None)
             for n, s in enumerate(self.refs(k, "m_States")):
                 self.control[s] = (k, n == first)
 
@@ -197,6 +210,12 @@ class Script:
         v, ctx = self._read(k, name)
         found = [self.scene.resolve(ctx, r) for r in (v if isinstance(v, list) else [v]) if be.is_ref(r)]
         return [t for t in found if t is not None and not self.scene.gone(*t)]
+
+    def gone_refs(self, k, name):
+        """The entities a single reference names that the scene removes."""
+        v, ctx = self._read(k, name)
+        t = self.scene.resolve(ctx, v) if be.is_ref(v) else None
+        return [t] if t is not None and self.scene.gone(*t) else []
 
     def is_person(self, k):
         return sca.is_npc(self.path(k))
@@ -267,10 +286,15 @@ class Script:
             return (-1 if x is None else x) > (-1 if y is None else y)
         return a in self.ranks[b] and b not in self.ranks[a]
 
-    def best(self, dramas):
-        """The drama that no other of them outranks (of several, one with conditions first)."""
+    def best(self, dramas, person=None, at=None):
+        """The drama that no other of them outranks. Of several: first one that has the person act at the place they
+        load in at (when given), then one with conditions."""
         top = [d for d in dramas if not any(self.outranks(o, d) for o in dramas)] or list(dramas)
-        return min(top, key=lambda d: not (self.starts_when(d) or self.runs_while(d)), default=None)
+
+        def here(d):
+            return at is not None and any(math.dist(q, at) <= SAME_SPOT_M for q in
+                                          map(self.spot, self.acts_of(d, person)) if q)
+        return min(top, key=lambda d: (not here(d), not (self.starts_when(d) or self.runs_while(d))), default=None)
 
     def spot(self, a):
         """An act's place, or None when it was never set or is the map's origin; a seat's when only that is set."""
@@ -286,6 +310,8 @@ def is_drama(t):
 
 
 TALKS = ("dramahelper_talkto", "talktosituation")
+PROMPTS = ("setpiece_activator", "setpiecehelpers_activator")
+SIGNALS = ("timer", "voidsignal", "signal", "zvoidsignal", "zsignalpipe")
 
 
 def unique(items):
@@ -347,6 +373,17 @@ class Needs:
             return self.state(k, v)
         if t.startswith(("valuebool_operation", "enableconditions")) or t == "subjectivecondition":
             return self.combined(k, v)
+        if t == "timerconditional":  # its condition, held for a while
+            return cheapest(self.get("is", c, v) for c in s.refs(k, "m_pCondition"))
+        if t == "zheroitemcondition":
+            return NOTHING if not v else self.other("47 must carry %s" % (
+                " or ".join(map(s.title, s.refs(k, HERO_ITEM))) or '"%s"' % s.title(k)))
+        if t == "zactoralivecondition" and s.refs(k, "m_rActor"):
+            return NOTHING if v else self.other("%s must be dead" % s.name(s.refs(k, "m_rActor")[0]))
+        if t == "dialoglinecondition" and s.refs(k, LINE_OF_CONDITION):
+            lines = [self.get("starts", d) for a in s.refs(k, LINE_OF_CONDITION) for d in s.dramas_over(a)]
+            if not v or lines:
+                return cheapest(lines) if v else NOTHING
         if t in ("valuebool", "valuebool_basic"):
             return self.stored(k, v)
         if t.startswith(("actstatecondition", "zactbehaviorstate", "actapproach", "zactbehaviorapproach")):
@@ -356,7 +393,10 @@ class Needs:
         over = s.dramas_over(k) if t.startswith(("act_", "aol_", "dr")) else []
         if over:  # an act, a line or a conversation being played
             return cheapest(self.get("starts", d) for d in over) if v else NOTHING
-        return self.other('"%s" (%s) must be %s' % (s.title(k), t, "true" if v else "false"))
+        if t.startswith(PROMPTS) and v:
+            return self.other('47 must use the prompt "%s"' % s.title(k))
+        return self.other('"%s" (%s, which the tool can\'t read) must be %s' % (
+            s.title(k), t, "true" if v else "false"))
 
     def combined(self, k, v):
         parts = self.s.refs(k, "m_aValues")
@@ -389,7 +429,11 @@ class Needs:
 
     def state(self, k, v):
         control, first = self.s.control.get(k, (None, bool(self.s.value(k, "m_bIsCurrent"))))
-        ways = [NOTHING] if first == v else []
+        owner = self.s.owner.get(control)
+        # A state inside another is current only while that one is.
+        ways = [self.get("is", owner, True) if v and owner else NOTHING] if first == v else []
+        if owner and not v:
+            ways.append(self.get("is", owner, False))
         if v:
             ways += [self.get("fires", e, "SetTrue") for e in [k] + self.s.setters[k]]
         elif control:
@@ -427,6 +471,10 @@ class Needs:
         ends = s.refs(k, "m_rSpatial1") + s.refs(k, "m_rSpatial2")
         if any(s.is_hero(e) for e in ends):
             return self.near(k) if v else NOTHING
+        gone = s.gone_refs(k, "m_rSpatial1") + s.gone_refs(k, "m_rSpatial2")
+        if len(ends) == 1 and gone:
+            return NOTHING if not v else self.other("%s must be within %.0f m of %s, but this scene removes %s" % (
+                s.name(gone[0]), s.value(k, "m_fDistance") or RANGE_DEFAULT_M, s.name(ends[0]), s.name(gone[0])))
         if len(ends) < 2:
             return self.other('"%s" must be %s' % (s.title(k), "true" if v else "false"))
         places = [self.where(e) for e in ends]
@@ -470,10 +518,21 @@ class Needs:
         elif pin in ("PollTrue", "PollFalse"):
             ways += [every([self.get("fires", k, "Poll"), self.get("is", c, pin == "PollTrue")])
                      for c in s.refs(k, "m_rValueEntity")]
-        elif t.startswith(("timer", "voidsignal", "signal")) and pin in ("Out", "TimeOut"):
+        elif t.startswith(SIGNALS) and pin in ("Out", "TimeOut"):
             gate = [self.get("is", c, True) for c in s.refs(k, "m_pCondition") + s.refs(k, SIGNAL_CONDITION)]
             inputs = [self.get("fires", k, p) for p in ("In", "Start", "Signal", "Reset") if s.pins.get((k, p))]
-            ways.append(every(gate + ([cheapest(inputs)] if inputs else [])))
+            wait = (s.value(k, TIMER_MS) or 0) / 1000
+            if inputs:
+                ways.append(every(gate + [cheapest(inputs)]))
+            elif t.startswith("timer"):  # it runs from the start, unless it is switched off
+                if s.value(k, "m_bEnabled") is not False:
+                    ways.append(every(gate + ([self.other("%.0f s must pass" % wait)] if wait >= LONG_WAIT_S else [])))
+            else:
+                ways.append(self.other('"%s" (%s) must send %s' % (s.title(k), t, pin)))
+        elif t == "zactordeathentity" and pin == "OnDead":
+            ways.append(self.other("%s must die" % (", ".join(map(s.name, s.refs(k, "m_rActor"))) or "somebody")))
+        elif t.startswith(PROMPTS):
+            ways.append(self.other('47 must use the prompt "%s"' % s.title(k)))
         elif t == "dramasituationproxy":
             ways += [self.get("starts", d) for d in s.refs(k, DRAMA_OF_PROXY)]
         elif is_drama(t) and not ways:
@@ -522,13 +581,6 @@ class Needs:
 
 setattr(Needs, "is", Needs._is)  # goals name their rule, and "is" is a keyword
 
-OPERATION = 0x9633CD76
-HERO_KEYWORD = 0xD18E3E91
-SIGNAL_CONDITION = 0xE3072BFB
-DRAMA_OF_PROXY = 0xEF6E4626
-CONTROL_OF_PROXY = 0xD5AB91FF
-RANGE_DEFAULT_M = 5.0
-
 
 def gap_to(script, trigger, p):
     """How far p is from a trigger's area (0 inside), or None when the area or p has no place."""
@@ -569,7 +621,7 @@ class Finder:
         self.opening, self.waits = {}, {}
         for p in script.people:
             able = [d for d in script.dramas_of[p] if at_load.need("starts", d) is not None]
-            self.opening[p] = script.best(able)
+            self.opening[p] = script.best(able, p, placed(p))
             spots = [script.spot(a) for a in (script.acts_of(self.opening[p], p) if able else ())]
             self.waits[p] = next((q for q in spots if q), None) or placed(p)
         self.needs = Needs(script, lambda k: self.waits.get(k) or placed(k), self.opening)
@@ -590,7 +642,7 @@ class Finder:
             if not acts:
                 continue
             if far and math.dist(far, waits) < WALK_M:
-                why = "47 sets them off, but only %.0f m" % max(math.dist(far, waits), 0)
+                why = "47 sets them off, but only %.0f m" % math.dist(far, waits)
                 continue
             if any(o != d and s.outranks(o, d) and within(self.needs.need("starts", o), need) and
                    s.acts_of(o, p) and self.stays(o, p) for o in s.dramas_of[p]
@@ -800,8 +852,9 @@ def mostly_standing(diagonals):
 
 # --- Loads -----------------------------------------------------------------------------------------------------------
 
-# start: the bricks it loads from; ours: Freelancer's own of them (the scene first); tables: the variants whose mover table it may use, best first; story: the contract's
-# mild scene, whose story targets count; never: more people who are never targets; deletes: what the fix brick deletes.
+# start: the bricks it loads from; ours: Freelancer's own of them (the scene first); tables: the variants whose mover
+# table it may use, best first; story: the contract's mild scene, whose story targets count; never: more people who are
+# never targets; deletes: what the fix brick deletes.
 Load = collections.namedtuple("Load", "scene label start ours tables story never deletes scenes_of")
 
 

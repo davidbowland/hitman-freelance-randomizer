@@ -31,7 +31,7 @@ class World:
     """A brick built up entity by entity; every method returns the new entity's index."""
 
     def __init__(self):
-        self.ents, self.types, self.pins, self.forwards = [], [], [], []
+        self.ents, self.types, self.pins, self.forwards, self.deletes = [], [], [], [], set()
         self.add("zentity", "Scene", parent=None)
         self.hero = self.add("agent47_default", "47", at=(500, 500, 0))
 
@@ -40,7 +40,9 @@ class World:
             self.types.append(kind)
         values = [prop("m_mTransform", matrix(*map(float, at)), "SMatrix43")] if at is not None else []
         for key, v in props.items():
-            key = {"op": "0x%08X" % fat.OPERATION, "keyword": "0x%08X" % fat.HERO_KEYWORD}.get(key, key)
+            key = {"op": "0x%08X" % fat.OPERATION, "keyword": "0x%08X" % fat.HERO_KEYWORD,
+                   "item": "0x%08X" % fat.HERO_ITEM, "owner": "0x%08X" % fat.OWNER_OF_CONTROL,
+                   "interval": "0x%08X" % fat.TIMER_MS}.get(key, key)
             values.append(prop(key, v))
         temp, tblu = entity(0x100 + len(self.ents), name, parent, values)
         temp["entityTypeResourceIndex"] = self.types.index(kind)
@@ -85,7 +87,7 @@ class World:
                 "inputPinForwardings": self.forwards, "outputPinForwardings": [], "overrideDeletes": [],
                 "pinConnectionOverrides": [], "pinConnectionOverrideDeletes": []}
         brick = be.Brick("made_up", temp, tblu, [(0x1F, h) for h in paths], [(0x1F, 1)], editable=False)
-        return fat.Script(va.Scene({BRICK: brick}), paths)
+        return fat.Script(va.Scene({BRICK: brick}, self.deletes), paths)
 
     def walk(self, person):
         return fat.Finder(self.script()).walk((BRICK, person))
@@ -229,6 +231,53 @@ class NeedTest(unittest.TestCase):
         self.assertIn("Cat", text)
         self.assertIn("30 m apart", text)
 
+    def test_somebody_the_scene_removes_must_be_close(self):
+        gone = self.w.person("Zed", (12, 10, 0))
+        close = self.w.add("zspatialrangecondition", "Together", m_rSpatial1=be.local_ref(self.p),
+                           m_rSpatial2=be.local_ref(gone), m_fDistance=5.0)
+        self.w.deletes.add((BRICK, self.w.ents[gone][1]["entityId"]))
+        self.assertIn("this scene removes Zed", self.needs(self.near, close))
+
+    def test_what_holds_as_the_level_loads(self):
+        """Everybody is alive and 47 carries nothing special; the opposite is something else."""
+        for flipped, wanted in ((False, None), (True, "Cat must be dead")):
+            self.setUp()
+            cat = self.w.person("Cat", (90, 10, 0))
+            alive = self.w.add("zactoralivecondition", "Cat lives", m_rActor=be.local_ref(cat))
+            dead = self.w.add("zinvertedcondition", "Cat is dead", m_rCondition=be.local_ref(alive))
+            self.check(dead if flipped else alive, wanted)
+        for flipped, wanted in ((False, "carry Fugu fish"), (True, None)):
+            self.setUp()
+            fish = self.w.add("zitem", "Fugu fish")
+            item = self.w.add("zheroitemcondition", "Has it", item=be.local_ref(fish))
+            lacks = self.w.add("zinvertedcondition", "Lacks it", m_rCondition=be.local_ref(item))
+            self.check(lacks if flipped else item, wanted)
+
+    def check(self, condition, wanted):
+        """wanted: part of the warning that condition and 47 near give, or None for no warning."""
+        text = self.needs(self.near, condition)
+        if wanted is None:
+            self.assertEqual(text, [])
+        else:
+            self.assertIn(wanted, text)
+
+    def test_a_state_inside_another(self):
+        """An inner state is current only while the one around it is, even as the first of its control."""
+        outer, inner = self.w.add("state", "Evacuated"), self.w.add("state", "At school")
+        self.w.add("statecontrol", "Where", m_States=self.w.refs(inner), owner=be.local_ref(outer))
+        self.assertIsNone(self.needs(self.near, inner))
+        self.w.pin(self.near, "OnTrue", outer, "SetTrue")
+        self.assertEqual(self.w.walk(self.p)[0].warnings, [])
+
+    def test_timers(self):
+        flag = self.w.flag("Time's up")
+        self.w.pin(self.w.add("timer", "Backup", interval=900000), "TimeOut", flag, "SetTrue")
+        self.assertIn("900 s must pass", self.needs(self.near, flag))
+        after = self.w.add("timersimple", "Delay", interval=900000)  # 47 sets this one off
+        self.w.pin(self.near, "OnTrue", after, "In")
+        self.w.pin(after, "Out", flag, "SetTrue")
+        self.assertEqual(self.w.walk(self.p)[0].warnings, [])
+
     def test_an_area_that_watches_somebody_else(self):
         other = self.w.person("Cat", (90, 10, 0))
         watch = self.w.area("Cat's corner", (10, 10, 0), m_TriggerEntities=self.w.refs(other))
@@ -286,7 +335,8 @@ class WarningTest(unittest.TestCase):
 
 
 def actor(repo, diagonal, samples=37):
-    return ('[1] roles census: "Ann" 35503eb8cb258912 [eAT_Civilian] outfit x brick 00AA11BB22CC33DD mover: %d samples in all, '
+    return ('[1] roles census: "Ann" 35503eb8cb258912 [eAT_Civilian] outfit x brick 00AA11BB22CC33DD mover: '
+            '%d samples in all, '
             'traveled 90.0 m, max displacement 20.0 m, diagonal %.1f m, 12 cells; repo %s' % (samples, diagonal, repo))
 
 
