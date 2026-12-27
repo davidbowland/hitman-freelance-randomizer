@@ -86,6 +86,13 @@ public:
     // Writes the state file: the header, the live and departure lines, then the save section's text. Never call it
     // with m_Mutex held (it calls the save section).
     void SaveState(const char* p_Why);
+    // The mod stops acting from here on (Freelancer Essentials pauses, or starts paused): the stored tool cases are
+    // marked stale (fr::OwnershipState::MarkCaseStale) and the state file is saved, unless they were already or nothing
+    // is stored.
+    void MarkCaseStale(const char* p_Why) noexcept;
+    // The same at a start with the mod off, in place of LoadState: on this edition's state file alone, whose other
+    // lines are kept. No file, or one that can't be read whole, is left as it is.
+    void MarkFileCaseStale() noexcept;
     // At init: the state file's other lines. p_Save gives them (each ending in '\n'); p_Load gets the whole file text
     // at LoadState.
     void SetStateSections(std::function<std::string()> p_Save, std::function<void(std::string_view)> p_Load);
@@ -216,6 +223,10 @@ public:
 
 private:
     std::filesystem::path StatePath() const;
+    // The state file's text; empty (and logged) when it can't be read whole.
+    static std::optional<std::string> ReadStateFile(const std::filesystem::path& p_Path);
+    // m_FileMutex held: the state file replaced by p_Text, through a temporary file.
+    static void WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why);
     bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     // m_Mutex not held: applied only while the scene is still p_SceneGen's (read with the caller's mission check).
@@ -264,6 +275,7 @@ private:
     std::atomic<bool> m_Freelancer {false}; // also read by the event hook without m_Mutex
     bool m_Mission = false;
     bool m_Safehouse = false;
+    bool m_EmptyPlacementLogged = false;              // a supplier placement without an item, logged once per scene
     bool m_PurchasedSearched = false;                 // the evergreen_setup walk for it succeeded this scene
     std::atomic<ZEntityType**> m_Purchased {nullptr}; // "Purchased item actions" (read by the pin hook)
 

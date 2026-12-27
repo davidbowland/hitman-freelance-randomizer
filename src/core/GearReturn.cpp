@@ -209,22 +209,22 @@ bool SendGearRound(const GearPlan& plan, bool exitRound, const std::function<boo
     return true;
 }
 
-GearVerdict JudgeGearSave(const GearPlan& plan, std::optional<size_t> savedHome, std::optional<size_t> savedLoadout) {
-    if (!savedHome || !savedLoadout)
+GearVerdict JudgeGearSave(const GearPlan& plan, std::optional<size_t> savedHome, size_t savedLoadout) {
+    if (!savedHome)
         return GearVerdict::Unknown;
     // An untrimmed loadout is the game's: any count is right.
-    if (*savedHome == 1 && (!plan.trim || *savedLoadout == plan.keep))
+    if (*savedHome == 1 && (!plan.trim || savedLoadout == plan.keep))
         return GearVerdict::Ok;
     if (*savedHome == 0)
-        return *savedLoadout > plan.keep ? GearVerdict::NotPutAway : GearVerdict::Missing;
-    if (plan.trim && *savedLoadout < plan.keep)
+        return savedLoadout > plan.keep ? GearVerdict::NotPutAway : GearVerdict::Missing;
+    if (plan.trim && savedLoadout < plan.keep)
         return GearVerdict::Missing;
     return GearVerdict::Doubled;
 }
 
 const char* GearVerdictText(GearVerdict verdict) {
     switch (verdict) {
-        case GearVerdict::Unknown: return "UNKNOWN: this save lacks the loadout, or the item's home couldn't be read";
+        case GearVerdict::Unknown: return "UNKNOWN: the item's home couldn't be read";
         case GearVerdict::Ok: return "OK";
         case GearVerdict::NotPutAway: return "NOT PUT AWAY: saved in the loadout only";
         case GearVerdict::Missing: return "MISSING: fewer copies than planned; please send this log";

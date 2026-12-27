@@ -30,8 +30,8 @@ struct LoadoutState {
     std::optional<int32_t> slotsTotal;              // GearSlotsTotal event
     std::optional<int32_t> slotsUsed;               // GearSlotsUsed event
     int64_t updatedUnix = 0;
-    // The TransientItems list may be out of date: the save changed while the mod was away (OwnershipState's heal found
-    // it), and no CpdSet has carried the list since.
+    // The TransientItems list may be out of date: the mod was paused or off, or the save changed while it was away
+    // (OwnershipState: MarkCaseStale, HealInventoryItems), and no CpdSet has carried the list since.
     bool caseStale = false;
 
     bool Empty() const;

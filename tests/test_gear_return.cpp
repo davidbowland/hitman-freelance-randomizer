@@ -428,6 +428,62 @@ TEST_CASE("gear items: a tool lent from the case goes back, one it already had s
     CHECK((*unread)[0].plan.list == GearHome::Case);
 }
 
+TEST_CASE("gear items: after the mod was paused or off, tools wait for a new case list though the loadout matches") {
+    // Stored with one tool in the case. While the mod was away, that one left and the other entered.
+    fr::OwnershipState before;
+    before.live = Departure({kPistol}, Ids {kFish}, {kOther});
+    REQUIRE(before.FreezeForMission());
+    const std::vector items {Got(kPistol, false), Got(kFish, true), Got(kCrowbarTool, true)};
+
+    for (const bool paused : {false, true}) {
+        CAPTURE(paused);
+        std::string file = before.FileText();
+
+        if (paused) {
+            fr::OwnershipState running = before;
+            REQUIRE(running.MarkCaseStale());
+            file = running.FileText();
+        }
+        else {
+            const auto marked = fr::MarkFileCaseStale(file);
+            REQUIRE(marked);
+            file = *marked;
+        }
+
+        // The mission is started anew, or the safehouse changed something else first: a new snapshot.
+        for (const bool refrozen : {false, true}) {
+            CAPTURE(refrozen);
+            fr::OwnershipState back;
+            back.LoadFileText(file);
+
+            if (refrozen)
+                back.ApplyCpdSet(R"({"Name":"CpdSet","Value":{"PersistentItems":[")" + fr::FormatGuid(kPistol) +
+                                     R"("]}})",
+                                 true, 30);
+
+            CHECK(back.FreezeForMission() == refrozen);
+            // The hand-out gives what is stored.
+            REQUIRE_FALSE(back.HealInventoryItems({kOther}, {}, true, 40).Changed());
+            const auto plans = fr::PlanGearItems(PutAway::Owned, *back.departure, items);
+            REQUIRE(plans);
+            CHECK((*plans)[0].plan.act); // the wall isn't in doubt
+            CHECK_FALSE((*plans)[1].plan.act);
+            CHECK_FALSE((*plans)[2].plan.act);
+
+            // The true case comes: the next mission plans from it.
+            back.ApplyCpdSet(R"({"Name":"CpdSet","Value":{"TransientItems":[")" + fr::FormatGuid(kCrowbarTool) +
+                                 R"("]}})",
+                             true, 50);
+            REQUIRE(back.FreezeForMission());
+            const auto next = fr::PlanGearItems(PutAway::Owned, *back.departure, items);
+            REQUIRE(next);
+            CHECK((*next)[1].plan.newToHome);
+            CHECK((*next)[2].plan.act);
+            CHECK_FALSE((*next)[2].plan.trim); // the case keeps its own, 47 his
+        }
+    }
+}
+
 TEST_CASE("gear items: no copy of a tool is lost or made up, whatever way the item events miscount") {
     using Event = fr::HeroItemEvent;
 
@@ -940,7 +996,6 @@ TEST_CASE("gear save: the verdict on an item put away whole") {
     CHECK(fr::JudgeGearSave(plan, 2, 0) == GearVerdict::Doubled);
     CHECK(fr::JudgeGearSave(plan, 1, 1) == GearVerdict::Doubled);
     CHECK(fr::JudgeGearSave(plan, std::nullopt, 0) == GearVerdict::Unknown);
-    CHECK(fr::JudgeGearSave(plan, 1, std::nullopt) == GearVerdict::Unknown);
 }
 
 TEST_CASE("gear save: the verdict on a tool 47 keeps copies of") {

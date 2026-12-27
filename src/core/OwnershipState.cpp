@@ -31,6 +31,15 @@ std::vector<Guid> Minus(std::vector<Guid> a, std::vector<Guid> b) {
     return out;
 }
 
+// True when the state's case list was not marked yet.
+bool MarkStale(LoadoutState& state) {
+    if (state.caseStale || !state.List(kCaseKey))
+        return false;
+
+    state.caseStale = true;
+    return true;
+}
+
 bool SameCopies(const std::vector<Guid>& a, const std::vector<Guid>& b) {
     return a.size() == b.size() && Minus(a, b).empty();
 }
@@ -130,6 +139,12 @@ InventoryHeal OwnershipState::HealInventoryItems(const std::vector<Guid>& handed
     return out;
 }
 
+bool OwnershipState::MarkCaseStale() {
+    const bool s_Live = MarkStale(live);
+    const bool s_Departure = departure && MarkStale(*departure);
+    return s_Live || s_Departure;
+}
+
 std::string OwnershipState::FileText() const {
     std::string s_Text = std::string(LoadoutStateHeader()) + "\n";
     s_Text += FormatLoadoutState(live, "live");
@@ -147,6 +162,27 @@ void OwnershipState::LoadFileText(std::string_view p_Text) {
 
     departure = ParseLoadoutState(p_Text, "departure");
     safehouseCpdSinceFreeze = p_Text.find("meta.safehouse_cpd_since_freeze=1") != std::string_view::npos;
+}
+
+std::optional<std::string> MarkFileCaseStale(std::string_view p_Text) {
+    std::string s_Out(p_Text);
+    bool s_Marked = false;
+
+    for (const char* s_Section : {"live", "departure"}) {
+        std::optional<LoadoutState> s_State = ParseLoadoutState(p_Text, s_Section);
+
+        if (!s_State || !MarkStale(*s_State))
+            continue;
+
+        // The lines' order doesn't matter to the parsers.
+        if (!s_Out.ends_with('\n'))
+            s_Out += '\n';
+
+        s_Out += std::string(s_Section) + ".case_stale=1\n";
+        s_Marked = true;
+    }
+
+    return s_Marked ? std::optional(std::move(s_Out)) : std::nullopt;
 }
 
 void ApplyOnceAround(const std::function<void(const std::function<void()>& p_ApplyOnce)>& p_Hook,

@@ -171,6 +171,9 @@ void FreelancerMod::Init() {
             Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
                 "and restart the game)",
                 Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
+            if (m_Qol)
+                m_Ownership.MarkFileCaseStale();
+
             // Contained: an updater failure must not skip the Settings tab below. Turning check_for_updates on in the
             // menu still starts a check after one.
             Contained("updates", "the start-up", [&] {
@@ -1345,6 +1348,10 @@ void FreelancerMod::CheckPeer(fr::PeerCheck p_Check) {
 
         if (s_Plan.action == fr::PeerAction::Pause)
             PauseQol("LoadScene: Freelancer Randomizer is active");
+
+        // At every check that finds it paused: one that starts paused has nothing to put back, so no Pause action.
+        if (s_Plan.paused)
+            m_Ownership.MarkCaseStale("Freelancer Essentials is paused");
 
         const std::string s_Path = fr::LogPathText(s_Peer.path);
         std::string s_Found = "not loaded";

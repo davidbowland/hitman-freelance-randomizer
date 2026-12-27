@@ -105,8 +105,8 @@ struct GearItemPlan {
 
 // Every item's plan, in the order given, against the departure's lists. Empty when the departure lacks the wall or the
 // loadout. When it lacks the case, an item that belongs there has no home; when its case is stale (caseStale), such an
-// item is left alone. Of two twins that would both be new to the same home, the first one planned goes there and the other
-// counts as twinOwned.
+// item is left alone. Of two twins that would both be new to the same home, the first one planned goes there and the
+// other counts as twinOwned.
 std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const LoadoutState& departure,
                                                        std::span<const GearItem> items);
 
@@ -140,7 +140,7 @@ bool SendGearRound(const GearPlan& plan, bool exitRound, const std::function<boo
 
 // The mission's save, against a plan that acts.
 enum class GearVerdict : uint8_t {
-    Unknown,    // a count is not known
+    Unknown,    // the home list's count is not known
     Ok,         // as planned
     NotPutAway, // not in its home, still in the loadout
     Missing,    // fewer copies than planned
@@ -149,7 +149,7 @@ enum class GearVerdict : uint8_t {
 
 // savedHome: the copies saved in plan.list (for a list this save leaves out, the live list's, which the save doesn't
 // change); savedLoadout: the copies saved in the loadout.
-GearVerdict JudgeGearSave(const GearPlan& plan, std::optional<size_t> savedHome, std::optional<size_t> savedLoadout);
+GearVerdict JudgeGearSave(const GearPlan& plan, std::optional<size_t> savedHome, size_t savedLoadout);
 // For the log: "OK", "NOT PUT AWAY: ...".
 const char* GearVerdictText(GearVerdict verdict);
 

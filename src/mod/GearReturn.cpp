@@ -53,8 +53,9 @@ std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
             s_Text += fmt::format("; {}", p_Why);
     };
 
-    s_Add(p_CaseStale, "the stored case may be out of date (the save changed while the mod was away, or this mission's "
-                       "hand-out couldn't be checked)");
+    s_Add(p_CaseStale,
+          "the stored case may be out of date (the mod was off or paused, the save changed while it was away, "
+          "or this mission's hand-out couldn't be checked)");
     s_Add(p_Item.briefcase, "delivered in a briefcase, where the item events don't see it");
     s_Add(s_Doubts.supplierBriefcase, "the supplier put one in a briefcase");
     s_Add(s_Doubts.bareRemoval, "one left the inventory without a drop or throw (in a briefcase, or used up)");
@@ -62,7 +63,7 @@ std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
     s_Add(s_Doubts.pickup, "a pickup may be a second copy, not its delivery's own");
     s_Add(s_Doubts.given, "the mod gave a free one too");
     s_Add(s_Doubts.failedCreate, "a delivery of it failed");
-    s_Add(s_Doubts.unread, "an item event had no readable id");
+    s_Add(s_Doubts.unread, "an item event or a supplier's placement couldn't be read or watched");
     return s_Text;
 }
 

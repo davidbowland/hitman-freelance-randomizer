@@ -116,6 +116,22 @@ void ItemOwnership::SetStateSections(std::function<std::string()> p_Save,
     m_LoadSection = std::move(p_Load);
 }
 
+std::optional<std::string> ItemOwnership::ReadStateFile(const std::filesystem::path& p_Path) {
+    std::ifstream s_In(p_Path, std::ios::binary);
+    std::stringstream s_Buffer;
+    s_Buffer << s_In.rdbuf();
+    std::string s_Text = s_Buffer.str();
+    std::error_code s_Error;
+
+    // Read in part: a save made from it would lose the rest.
+    if (const auto s_Size = std::filesystem::file_size(p_Path, s_Error); s_Error || s_Size != s_Text.size()) {
+        Log("loadout: {} couldn't be read whole; not used", p_Path.string());
+        return std::nullopt;
+    }
+
+    return s_Text;
+}
+
 void ItemOwnership::LoadState() noexcept {
     Contained(kTag, "reading the state file", [&] {
         const std::filesystem::path s_Path = StatePath();
@@ -128,10 +144,12 @@ void ItemOwnership::LoadState() noexcept {
             return;
         }
 
-        std::ifstream s_In(s_Path, std::ios::binary);
-        std::stringstream s_Buffer;
-        s_Buffer << s_In.rdbuf();
-        const std::string s_Text = s_Buffer.str();
+        const std::optional<std::string> s_Read = ReadStateFile(s_Path);
+
+        if (!s_Read)
+            return;
+
+        const std::string& s_Text = *s_Read;
         std::function<void(std::string_view)> s_LoadSection;
 
         {
@@ -193,14 +211,18 @@ void ItemOwnership::SaveState(const char* p_Why) {
         return; // a later save was written already
 
     m_WrittenSeq = s_Seq;
-    std::filesystem::path s_Temp = s_Path;
+    WriteStateFile(s_Path, s_Text, p_Why);
+}
+
+void ItemOwnership::WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why) {
+    std::filesystem::path s_Temp = p_Path;
     s_Temp += ".tmp";
     bool s_Written = false;
     {
         std::ofstream s_Out(s_Temp, std::ios::binary | std::ios::trunc);
 
         if (s_Out) {
-            s_Out.write(s_Text.data(), static_cast<std::streamsize>(s_Text.size()));
+            s_Out.write(p_Text.data(), static_cast<std::streamsize>(p_Text.size()));
             s_Out.close();
             s_Written = static_cast<bool>(s_Out);
         }
@@ -209,12 +231,53 @@ void ItemOwnership::SaveState(const char* p_Why) {
     std::error_code s_Error;
 
     if (s_Written)
-        std::filesystem::rename(s_Temp, s_Path, s_Error);
+        std::filesystem::rename(s_Temp, p_Path, s_Error);
 
     if (!s_Written || s_Error) {
         std::filesystem::remove(s_Temp, s_Error);
-        Log("loadout: could not write {} ({})", s_Path.string(), p_Why);
+        Log("loadout: could not write {} ({})", p_Path.string(), p_Why);
     }
+}
+
+void ItemOwnership::MarkCaseStale(const char* p_Why) noexcept {
+    Contained(kTag, "marking the stored tool case", [&] {
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_State.MarkCaseStale())
+                return;
+        }
+
+        Log("loadout: {}: the stored tool case may go out of date; its tools are left alone at the exit until a CpdSet "
+            "carries it again",
+            p_Why);
+        SaveState(p_Why);
+    });
+}
+
+void ItemOwnership::MarkFileCaseStale() noexcept {
+    Contained(kTag, "marking the state file's tool case", [&] {
+        const std::filesystem::path s_Path = StatePath();
+        std::error_code s_Error;
+
+        if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error))
+            return;
+
+        std::lock_guard s_FileLock(m_FileMutex);
+        const std::optional<std::string> s_Text = ReadStateFile(s_Path);
+
+        if (!s_Text)
+            return;
+
+        const std::optional<std::string> s_Marked = fr::MarkFileCaseStale(*s_Text);
+
+        if (!s_Marked)
+            return;
+
+        Log("loadout: the mod is off: the stored tool case may go out of date; its tools are left alone at the exit "
+            "until a CpdSet carries it again");
+        WriteStateFile(s_Path, *s_Marked, "the mod is off");
+    });
 }
 
 // --- the item ledger -------------------------------------------------------------------
@@ -345,6 +408,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
             m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
             m_FrozenThisLoad = false;
+            m_EmptyPlacementLogged = false;
             m_PurchasedSearched = false;
             m_Purchased.store(nullptr, std::memory_order_release);
             m_Ledger.Clear();
@@ -1096,15 +1160,26 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
     Contained(kTag, "supplier briefcase pin", [&] {
         EntityPayloadOut s_Payload {};
 
-        if (SafeEntityPayload(&p_Data, &s_Payload) || !s_Payload.entity)
-            return;
-
+        const DWORD s_Fault = SafeEntityPayload(&p_Data, &s_Payload);
         OwnEntity s_Own;
         {
             std::lock_guard s_Lock(m_Mutex);
 
             if (!m_Mission)
                 return;
+
+            if (s_Fault) {
+                m_Ledger.Unread();
+                return;
+            }
+
+            // Not a failed read: nothing was placed, as far as it says.
+            if (!s_Payload.entity) {
+                if (!std::exchange(m_EmptyPlacementLogged, true))
+                    LogTo(fr::LogTopic::Loadout,
+                          "{}: \"Purchased item actions\".Item came without an item (logged once per mission)", kTag);
+                return;
+            }
 
             s_Own = m_OwnEntity;
         }
