@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Find people who stand still until 47 comes near and then walk a long way, on every map and map variant, so that the
 user can decide whether the target pool should prefer them (src/randomizer/core/TargetDecisions.inc). It only proposes:
-it writes no decision, and nobody who has a row there is proposed again.
+it writes no decision, and nobody who has a row there is proposed again in that scene.
 
 It reads the game's scripts for people (dramas, their acts, conditions and pins), works out the least that must happen
 for each drama to start (Needs), and lists a person when a drama that needs 47 near takes them WALK_M or more from where
-they wait. Who the mod already knows as a good walker, can never be a target, or was mostly recorded moving is left out.
+they wait, or to a spot that was never set. Left out: who the mod already knows as a good walker, can never be a target,
+shares a repository id with somebody else in the scene, or was mostly recorded moving. PROPOSED people come without a
+warning, DOUBTFUL ones with at least one; each has a row to paste, its decision left as "?".
 
     python3 -I tools/variants/find_approach_targets.py --packages build-variants/deckcopy \\
         --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --logs logs \\
@@ -746,7 +748,7 @@ class Finder:
 
     def below_floor(self, act):
         """Whether the act is BELOW_M under everything near it in plan (with nothing near: under everything), and no
-        lower floor around it holds anybody."""
+        person or other act around it is on its level."""
         s = self.s
         if self.heights is None:
             self.heights = [(k, s.spot(k)) for k in s.acts] + [(k, s.scene.pos(*k)) for k in s.people]
@@ -801,8 +803,8 @@ GUID = re.compile(r'"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"')
 
 def read_people_rows(path, decided=False):
     """{lower-case scene: {repository id: (name, decision or None)}} of TargetDecisions.inc or StoryTargets.inc.
-    decided: every row must have a decision. A row that can't be read is a
-    ValueError: its person would be proposed again."""
+    decided: every row must have a decision, and one that can't be read is a ValueError (its person would be proposed
+    again)."""
     out = collections.defaultdict(dict)
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
@@ -861,13 +863,14 @@ def mostly_standing(diagonals):
 
 # --- Loads -----------------------------------------------------------------------------------------------------------
 
-# start: the bricks it loads from; ours: Freelancer's own of them (the scene first); tables: the variants whose mover
-# table it may use, best first; story: the contract's mild scene, whose story targets count; never: more people who are
-# never targets; deletes: what the fix brick deletes.
+# label: the option's name ("": the normal map); start: the bricks it loads from; ours: Freelancer's own of them (the
+# scene first); tables: the variants whose mover table it may use, best first; story: the contract's mild scene, whose
+# story targets count; never: more people who are never targets; deletes: what the fix brick deletes; scenes_of:
+# reads the scenes a brick names, for a spec that finds its bricks by them, else None.
 Load = collections.namedtuple("Load", "scene label start ours tables story never deletes scenes_of")
 
 
-def loads_of(args, map_name, path, option_names, newest, reader, sources, options, sealed):
+def loads_of(args, path, option_names, newest, reader, sources, options, sealed):
     """(the loads of a map's mild scene and of its variants, notes)."""
     start = va.freelancer_start(newest, args.contracts, path)
     scene, notes = path.lower(), []
@@ -939,7 +942,7 @@ class Tables:
 
 
 def search(load, script, tables, mission, people):
-    """Adds what one load says to people ({repository id: Person})."""
+    """Adds what one load says to people ({repository id: Person}). Returns everybody in the load (Script.ident)."""
     finder = Finder(script)
     by_repo = collections.defaultdict(list)
     for p in script.people:
@@ -1063,7 +1066,7 @@ def run_map(args, map_name, scenes, names, tables, sources, options, sealed, tot
     with tempfile.TemporaryDirectory() as tmp:
         reader = va.Reader(argparse.Namespace(json=[], bin=[tmp], deck=unique(folders), cache=args.cache,
                                               patch_level=args.patch_level), chunk, newest)
-        loads, notes = loads_of(args, map_name, path, option_names, newest, reader, sources, options, sealed)
+        loads, notes = loads_of(args, path, option_names, newest, reader, sources, options, sealed)
         found, present = collections.defaultdict(dict), collections.defaultdict(dict)
         for load in loads:
             scene, missing, mission = read_load(load, newest, names, reader)
@@ -1090,9 +1093,12 @@ def parse_args(argv):
     ap.add_argument("--map", action="append", help="only this map (repeatable)")
     ap.add_argument("--option", action="append", help="only this map variant, with the normal map (repeatable)")
     ap.add_argument("--decided", action="store_true", help="check the tool against the people already decided")
-    ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"))
-    ap.add_argument("--src", default=os.path.join(REPO, "src", "randomizer", "core"))
-    ap.add_argument("--patch-level", type=int, default=4)
+    ap.add_argument("--contracts", default=os.path.expanduser("~/peacock/contractdata"),
+                    help="Peacock's contractdata folder, for the bricks a contract adds to its scene (default: "
+                         "%(default)s; without it, the scene's own mission brick)")
+    ap.add_argument("--src", default=os.path.join(REPO, "src", "randomizer", "core"),
+                    help="the folder of Variants.cpp and the mod's tables (default: this repository's)")
+    ap.add_argument("--patch-level", type=int, default=4, help="the highest package patch read (default: %(default)s)")
     args = ap.parse_args(argv)
     for path in (args.packages, args.cache, args.names, args.logs, args.src):
         if not os.path.exists(path):

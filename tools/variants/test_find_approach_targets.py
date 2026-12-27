@@ -136,7 +136,7 @@ class FoundTest(unittest.TestCase):
         w.pin(wait, "SetFalse", waiting, "SetFalse", forward=True)
         self.assertEqual(w.walk(p)[0].spot, (60, 10, 0))
 
-    def test_not_found(self):
+    def test_a_short_an_outranked_and_an_unconditional_walk_are_not_found(self):
         for spot, priority, why in (((20, 10, 0), 10, "only 10 m"),      # too short
                                     ((60, 10, 0), -5, "47 is near")):    # the waiting wins and never ends
             w, p = town()
@@ -212,11 +212,11 @@ class NeedTest(unittest.TestCase):
     def test_or_takes_the_cheapest(self):
         self.assertEqual(self.needs(self.op(ANY, self.near, self.op(0, self.near, self.guard))), [])
 
-    def test_none_of(self):
+    def test_none_of_holds_when_no_part_does(self):
         self.assertEqual(self.needs(self.near, self.op(NONE, self.guard)), [])
         self.assertIsNone(self.needs(self.op(NONE, self.near)))
 
-    def test_inverted(self):
+    def test_an_inverted_condition_holds_when_its_own_does_not(self):
         no_guard = self.w.add("zinvertedcondition", "Not guard", m_rCondition=be.local_ref(self.guard))
         self.assertEqual(self.needs(self.near, no_guard), [])
 
@@ -292,7 +292,7 @@ class NeedTest(unittest.TestCase):
         else:
             self.assertIn(wanted, text)
 
-    def test_the_first_state(self):
+    def test_only_a_named_first_state_is_current_at_load(self):
         """A control names its first state; when it names none, no state is current until something sets one."""
         for first, wanted in ((0, []), (None, None)):
             self.setUp()
@@ -310,7 +310,7 @@ class NeedTest(unittest.TestCase):
         self.w.pin(self.near, "OnTrue", outer, "SetTrue")
         self.assertEqual(self.w.walk(self.p)[0].warnings, [])
 
-    def test_timers(self):
+    def test_a_long_timer_is_something_else_unless_47_starts_it(self):
         flag = self.w.flag("Time's up")
         self.w.pin(self.w.add("timer", "Backup", interval=900000), "TimeOut", flag, "SetTrue")
         self.assertIn("900 s must pass", self.needs(self.near, flag))
@@ -516,7 +516,7 @@ class TablesTest(unittest.TestCase):
 
 
 class LoadsTest(unittest.TestCase):
-    def test_what_is_loaded(self):
+    def test_an_option_is_skipped_for_a_missing_brick_unless_it_is_an_outfit(self):
         """Made-up options: one with a missing outfit brick, one missing its crowd; paths come out in lower case."""
         with tempfile.TemporaryDirectory() as src:
             with open(os.path.join(src, "Variants.cpp"), "w", encoding="utf-8") as f:
@@ -526,7 +526,7 @@ class LoadsTest(unittest.TestCase):
                        "rain": {"bricks": [("crowd_rain", "", 9)], "check": False},
                        "night": {"bricks": [("tod_night", "", 7)], "check": False}}
             sources = fat.argparse.Namespace(full_only_options=set(), full=[])
-            loads, notes = fat.loads_of(args, "Town", "assembly:/Maps/Scene_Town.entity", ["fair", "rain", "night"],
+            loads, notes = fat.loads_of(args, "assembly:/Maps/Scene_Town.entity", ["fair", "rain", "night"],
                                         {7: {}}, None, sources, options, {"fair": [(guid(2), "")]})
         self.assertEqual([(x.scene, x.label, x.tables) for x in loads],
                          [("assembly:/maps/scene_town.entity", "", []),

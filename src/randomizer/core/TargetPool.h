@@ -253,8 +253,8 @@ struct TargetPoolPlan {
 // only) as a stander (moverBricks, addedByTable, addedWalkers); without
 // anyGuard only walkers join, from any brick:
 // the table vouches for those recorded moving in this scene or preferred
-// there by hand (TargetDecisions.inc), not for the
-// rest of their brick (a story or other mission's brick a variant loads), so
+// there by hand (TargetDecisions.inc), not for the rest of their brick (a
+// story or other mission's brick a variant loads), so
 // an unlisted guard there stays out even with anyGuard, and so does a
 // civilian listed as a stopper (one who stands once it has walked). Every
 // other rule applies alike. Walkers are always listed, whatever listed holds.
