@@ -343,6 +343,18 @@ class EntityTest(unittest.TestCase):
         self.assertEqual(o["propertyValue"]["nPropertyID"], "m_bVisible")
         self.assertEqual(o["propertyValue"]["value"], {"$type": "bool", "$val": False})
 
+    def test_enum_values(self):
+        """An enum nested in a class reads as its number, like any other; also a one-byte one that ends the data."""
+        def value(type_name, payload):
+            w = Bin1Writer()
+            at = w.alloc(16)
+            w.variant(at, type_name, payload)
+            return entity.Bin1(w.bytes()).variant(at)["$val"]
+        self.assertEqual(value("ZValueBool_Operation_Signal.EEvaluationType", struct.pack("<i", 2)), 2)
+        self.assertEqual(value("ZActorStateCondition.EEvaluationType", b"\x01"), 1)
+        self.assertEqual(value("EAISituation", struct.pack("<i", -1)), -1)
+        self.assertEqual(list(value("ZGameTime.SEntry", b"\0" * 4)), ["$raw"])
+
     def test_tblu(self):
         b = entity.read_tblu(write_tblu())
         self.assertEqual([(e["entityId"], e["entityName"]) for e in b["subEntities"]],
