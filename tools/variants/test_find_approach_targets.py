@@ -456,6 +456,12 @@ class TablesTest(unittest.TestCase):
             self.write("TargetDecisions.inc", pasted.replace("?", "Decline"))
             self.assertEqual(self.report(fat.Tables(self.dir, {}))[0], (0, 0))
 
+    def test_decided_shows_the_name_the_game_gives_the_id(self):
+        self.tables()
+        self.write("TargetDecisions.inc", '{"%s", "%s", "Bob, waiter", TargetDecision::Prefer},' % (SCENE, guid(1)))
+        text = self.report(fat.Tables(self.dir, {}), decided=True)[1]
+        self.assertIn("PREFER: Bob, waiter\n    the game calls them: Ann\n", text)
+
     def test_a_row_that_does_not_parse_is_an_error(self):
         good = '{"%s", "%s", "Ann", TargetDecision::Prefer},' % (SCENE, guid(1))
         for bad in (good.replace("Prefer", "?"), good.replace("Prefer", "Perfer"), '  {"%s", "Ann"},' % SCENE):

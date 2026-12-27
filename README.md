@@ -250,7 +250,7 @@ To add or decline someone:
 1. Record the scene first (**Record NPC movement**), and add it to the recorded table with `scripts/gen-mover-table.py`. A decision does nothing in a scene with no recorded rows, and the tests fail on one.
 2. Watch the person in the game, and decide.
 3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows. Paste the finder's row if it has one, rather than typing the id, and replace its `?` with `Prefer` or `Decline`.
-4. Run `scripts/test.sh`. It can't tell a mistyped id from a real person, so also run the finder (below) with `--decided` for that map. A mistyped id shows as `not in the loads read`. The name shown is the one in the row, so it doesn't prove that the id is right.
+4. Run `scripts/test.sh`. It can't tell a mistyped id from a real person, so also run the finder (below) with `--decided` for that map. A mistyped id shows as `not in the loads read`. For anyone else, check that the name the game gives them (`the game calls them`) fits the row.
 
 To change a decision, edit its row. To find people to decide about, for example on a new map or variant, run the finder. It reads the game's map data and the recordings, and prints proposals with the decision left open:
 

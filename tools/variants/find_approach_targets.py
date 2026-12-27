@@ -1041,6 +1041,8 @@ def report_decided(scene, people, tables, labels, present):
     for repo, (name, decision) in tables.decisions.get(scene, {}).items():
         person = people.get(repo)
         title = "%s: %s" % (decision.upper(), name)
+        if person is not None:  # to catch a row that carries another person's id
+            title += "\n    the game calls them: %s" % person.name
         if person is None or not person.walks:
             why = "not in the loads read" if person is None else "; ".join(unique(person.missed.values()))
             print("\n  %s\n    MISSED by the script reading: %s\n    id %s" % (title, why, repo))
