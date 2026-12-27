@@ -262,6 +262,13 @@ python3 -I tools/variants/find_approach_targets.py --packages build-variants/dec
 - The folders are gitignored: extracted game packages, their metadata cache, the hash list, and the logs from `scripts/fetch-log.sh`.
 - `--map` and `--option` limit the run. `--decided` lists the people already decided instead, to check the finder itself.
 - `DOUBTFUL` people come with a warning, such as a disguise they also need. Watch those most closely.
+- `PROPOSED` means that the scripts show no other condition, not that the person is a good target. Known limits:
+  - Several people sent to exactly the same spot usually means a placeholder in the map data, not a real walk.
+  - The walk may come at the end of a long chain of scenes, so it can take a while after 47 has passed.
+  - Some people also leave on their own after several minutes, without 47. The output doesn't say so.
+  - Only the first variant a person was found on is described. The conditions could differ on another.
+  - A condition the tool can't read counts as a warning, so some `DOUBTFUL` people are fine in the game.
+  - It doesn't read the mod's own bricks.
 - The finder can't see who plays a Freelancer role (a supplier, a lookout, and so on), so it may propose one. Those are ruled out when a mission loads, even if they're preferred.
 
 ### Deploying to a test machine
