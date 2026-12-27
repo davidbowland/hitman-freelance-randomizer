@@ -1,0 +1,118 @@
+// Written by hand: people the user looked at as targets, and what was decided. Nothing generates or rewrites this file;
+// scripts/gen-mover-table.py rebuilds MoverTable.inc from recordings and never touches it. Only the user decides: a tool
+// may propose someone (tools/variants/find_approach_targets.py), but never adds a row.
+// Rows: {mild scene, or a full variant's own scene (any case), repository id, who it is, decision}. One row is one person
+// in one scene, on the normal map and on every map variant that keeps the scene.
+// TargetDecision::Prefer: the person counts as a GoodWalker there, whatever the recordings say (ApplyTargetDecisions).
+// They stand until 47 comes near and then walk a long way, so recordings mostly catch them standing.
+// TargetDecision::Decline: changes nothing in the game. The person was considered and turned down, so the finder doesn't
+// propose them again.
+
+// scene_ancestral_mild_bridge.entity
+{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "d2e845c3-6817-485d-801b-449a0eb3d8c9", "Layton Rose, cemetery gardener (Dartmoor)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "dde71472-6e9f-4b6a-9b2f-442513d0282e", "Annie Holland", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "92123bab-7ab0-4823-9d94-f38eb55cb07b", "Neil Mobbs", TargetDecision::Decline}, // only seen in harbinger
+{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "8f70f147-5950-4c06-929f-bcc3c1935522", "Syd Hoskins", TargetDecision::Decline}, // only seen in harbinger
+
+// scene_tiger_mild_sicbo.entity
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "020cf5be-902f-48c0-a63b-19d0408b7845", "Noi Lertkunakorn, hotel staff", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "509bf54c-6099-400e-9cc0-8c996a69f023", "Danit Vanich, groundskeeper", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "a912c13a-4170-46d1-bf69-1e63460530bb", "Francis Fish", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "b3565f1f-fcad-4d90-bf5b-58a8ba81e07e", "Steve Albino", TargetDecision::Decline},
+
+// _scene_copperhead.entity
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_copperhead.entity", "89638819-bba2-45d4-8358-05e797b45b91", "Abramo Endrizzi, effects crew", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_copperhead.entity", "ce81c65b-8b41-48a4-a11e-f18bc96ec203", "Alfredo Napolitano, movie crew", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_copperhead.entity", "e5b8c96d-126f-4ed9-baca-f9ca6acea986", "Adam Nilsson", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_copperhead.entity", "acf7a1df-ef03-4f1c-978a-e7bcedc8db8d", "Chris Cresswell", TargetDecision::Decline},
+
+// _scene_mamba.entity
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "c1fb89eb-19be-46fd-a6c9-eff476203d1d", "Pasqualina Marino, cafe waiter (Landslide)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "f41cf647-15d3-49d5-8ace-5dbabb848a3d", "Marco Bielli", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "75d9a264-635e-4948-acb1-a7a61098f870", "Pietro Lucchese", TargetDecision::Decline},
+
+// scene_costaltown_mild_bingo.entity
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "2b267072-5fd7-4ba9-adfa-dd2222b15065", "Serena Salice, lab technician", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "9ee7b5bc-2a0a-4303-bcaf-4fcce64022cb", "Marcello Ray, mansion chef", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "c8d0d95a-b247-422e-a9d3-5259eda0047c", "Cataldo Pisani, mansion staff", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "ed1705c8-6297-4310-a61e-610d48c3eada", "Cesario Bolognese, gardener", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "7e243aad-5b1e-48e4-b9cf-aad764256784", "Claudio Velotta", TargetDecision::Decline},
+
+// scene_hippo_mild_trompo.entity
+{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "b8f2aebe-25b1-447b-a245-0c6c69c57f1a", "Unnamed mansion guard (Embrace of the Serpent)", TargetDecision::Prefer}, // only seen in embrace_of_the_serpent
+{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "c0003768-c252-4952-8fcb-045246f72ec7", "Badomero Ocampo, elite guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "f0c2e483-89fe-40c5-bb4a-beacf9a07feb", "Juan Carlos Santana, guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "5d0df6d3-e9c9-48a0-bd96-3a1a418d0de1", "Juven Rivera Ramon", TargetDecision::Decline},
+
+// scene_bull_mild_spades.entity
+{"assembly:/_pro/scenes/missions/colorado_2/scene_bull_mild_spades.entity", "2b8cdf82-4e94-4f55-a44d-bfc565cfc878", "Miguel Ellis, militia", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/colorado_2/scene_bull_mild_spades.entity", "b2db9a0d-7a1d-42ba-b9fd-afaf3017e712", "Marcus Nolan, militia", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/colorado_2/scene_bull_mild_spades.entity", "b93a2ccd-8a06-4ecf-a5e6-296a49d274f5", "Larry Bauman, militia", TargetDecision::Prefer},
+
+// scene_elegant_mild_sapo.entity
+{"assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity", "7d0f02e3-5ece-4232-ab01-dbf80d573f7c", "Nesto Sanchez, guard (Mendoza)", TargetDecision::Prefer},
+
+// scene_raccoon_mild_blackjack.entity
+{"assembly:/_pro/scenes/missions/greedy/mission_raccoon/scene_raccoon_mild_blackjack.entity", "1afcaef8-0a92-4b86-bdc7-885fae639e81", "Davis Stamper, bank customer (New York)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/greedy/mission_raccoon/scene_raccoon_mild_blackjack.entity", "07157dab-839b-4a5b-bbe8-1d439c52d3c9", "Chester Nuckols", TargetDecision::Decline},
+
+// _scene_flu.entity
+{"assembly:/_pro/scenes/missions/hokkaido/_scene_flu.entity", "2e1a30c5-b1e0-4984-b3f4-67f01f9ebfef", "Akira Nakamura", TargetDecision::Decline},
+
+// _scene_python.entity
+{"assembly:/_pro/scenes/missions/marrakesh/_scene_python.entity", "b6c5b69d-a773-4596-8092-9b151feb7c94", "Safiy Yasin Sarkis", TargetDecision::Decline}, // only seen in entertainer
+
+// scene_spider_mild_mancala.entity
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "9528ebd3-ab8a-49e2-8d4d-d5b46bbc8f0e", "Mansoor Jamail, elite guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "8bf35f41-a9ec-4758-9513-8074d07b0fb5", "Lars Christiansson", TargetDecision::Decline},
+
+// scene_flamingo_mild_pinochle.entity
+{"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "1c106c55-6bb8-4b39-91e1-e974fda2b90b", "Jay Smart, cameraman", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "4dac36ea-0df5-4eee-b345-f18bde88cad6", "Alex Wiesenhauer, Kronstadt mechanic (Miami)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "85f6ec10-9bb0-4fd8-952c-d19487ca2d48", "Lindsey La Coeur, reporter", TargetDecision::Prefer},
+
+// scene_peacock_mild_craps.entity
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "25c6dda5-b907-4486-9f4e-90da839718ca", "Eugene Marleau, lazy waiter", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "6483f35c-2fdf-45a0-9c7d-c0379383131f", "Leopold Georges, bartender", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "791103da-5886-4bd4-8ffb-696be9dd45b3", "Arnou Camus, stage crew", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "95fdddcb-34db-4fb1-9973-ce014954db06", "Christophe Mothe, guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "97d02236-39ef-4a0c-90c6-cff13fb46766", "Germain Marleau, event crew", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "9f7cd379-8321-440c-b166-7b6746695e91", "Scoville Marier, stylist", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "a245262c-3e66-4477-b334-0f693ed5acb7", "Stephane Lafreniere, waiter", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "b3050a5f-77e7-4deb-8a8a-09f39bfaf4af", "Leopold Beaudoin, guest", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c6b70e77-8b10-48e1-867a-f69a700fd5d2", "Nathalie Bourque, guest", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c72e112c-7073-4e7b-9f9f-93dc17e9c5a0", "Claire Swanson, model", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c9ba330a-9c8d-40e1-9fbc-551fd46bae2d", "Chapin Leroy, stylist", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ffa05f01-d6f4-4578-864d-54c09abe40e0", "Jeremy Huxley, rookie guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "27d8d6d2-245d-4a90-9c97-f5388c82dcea", "Alan Veselovski", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "2eb4515a-68ff-43b8-abc8-1c6b4304bd22", "Dexter Cantin", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ea6513f6-58de-4cde-b004-f4b151d4fa8b", "Lana Caprice", TargetDecision::Decline},
+
+// scene_rocky_mild_poker.entity
+{"assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", "176723fd-85d8-466e-b35f-2f045d69eef9", "Manindra Subramanian, local (Ambrose)", TargetDecision::Prefer},
+
+// scene_skunk_mild_solitaire.entity
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "55d381d5-deff-4423-93bf-9c2e0a2946a0", "Valentine Creech, construction worker", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "56b016aa-c8e6-4301-9c12-aa4a1121225d", "Lon Monroe, garbage man", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "61385660-3dc2-4560-a62a-5212e0560b18", "Penelope Troutt, BBQ guest", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "7271eae1-6bdd-4936-b763-b2390fb07fe7", "Susan Wilson, BBQ host", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "88e277b3-9bf8-4032-9985-113dec131436", "Hollis Mack, undercover garbage man", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "a3e5c2f6-3d0e-468f-b9c6-529c726d6bf8", "Gayle Pooley, gardener", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "b89e5053-5bc1-4b6b-ab76-5c37f2994138", "Joseph Brinson, construction worker", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "ce496422-f567-4a62-b2b0-d803ee249de4", "Sergio Simonds, garbage man", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "f162d97b-fce4-4b4e-a8bd-ee92583f5300", "Alfred Troutt, BBQ guest", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "f8dc2a26-342e-471f-a683-f36b43485f23", "Daren Swart, deputy", TargetDecision::Prefer},
+
+// scene_magpie_mild_whist.entity
+{"assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", "019c9b08-11d6-42ff-a427-f0a9ee4cdda6", "Kyle Mclaughlin, guest (Sgail, The Wizard)", TargetDecision::Prefer}, // only seen in the_wizard
+{"assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", "7e76ec25-d2b1-4c9e-a366-5200bd51e8c1", "Michelle Price, custodian (Sgail)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", "558ee5ef-e82c-4f4f-a0d8-56522b4a6d4f", "Charlie Parsons", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/theark/scene_magpie_mild_whist.entity", "d80d1187-66c7-4154-a00b-cd5c06b70753", "Philip La Verne", TargetDecision::Decline},
+
+// scene_wet_mild_mahjong.entity
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "18324739-f01e-47f4-8c8b-c7f880805491", "Meifeng Zhao, local", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "415319ba-b510-49e4-9bcc-be6d678afe7f", "Donnie Demiraca, dumpling cook", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "81bb6bd5-f4a2-4bb1-a91c-a6a950be16f5", "Huiqing Zhu, local", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "fc776f90-eda8-4aaf-83d9-bb069c3827ab", "Jinhai Zhao, local", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "d8ad6ddd-f089-4111-bbf2-731261d8404b", "Harald Newcombe", TargetDecision::Decline},
