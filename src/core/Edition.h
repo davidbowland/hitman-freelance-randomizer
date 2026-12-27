@@ -54,6 +54,7 @@ enum class FeatureGroup : uint8_t {
     SickSpots,          // sick_spot_kills, sick_spot_kill_boost, new_york_toilet_fix
     ItemGrants,         // grant_coin, grant_fish, grant_lethal_poison, grant_makeshift_explosive
     LockpickGrant,      // lockpick_grant, lockpick_nails
+    GearReturn,         // put_gear_away
     // Essentials kind
     GearSlots, // gear_slots (the Randomizer has a number per campaign instead)
     // Guards kind

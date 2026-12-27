@@ -96,6 +96,7 @@ Freelancer Essentials has these too.
 - Bird's nest coin always spawns
 - Fix supply crate's Outstanding Service coin (safehouse)
 - Scripted fishing catches
+- Put gear away after missions
 
 ### Good to know
 

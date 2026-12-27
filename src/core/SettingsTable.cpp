@@ -866,6 +866,9 @@ const std::array kTable = {
         "In the safehouse, your first catch is a fish, the second the fishing line, the third the pirate saber; "
         "later catches are random. The order starts over on every safehouse visit.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}, FR_GET(c.fishingScript)},
+    SettingInfo {"put_gear_away", G::Safehouse, "Put gear away after missions",
+        "Weapons go back on the wall and tools go in the case. If the case already has that tool, you keep the extra.",
+        T::Choice, "owned", 0, 0, 0, false, "all|owned|off", {}, {}, {}, FR_GET(c.putGearAway)},
     // Essentials only: the Randomizer has Random gear slots.
     SettingInfo {"gear_slots", G::Safehouse, "Gear slots",
         "How many gear slots the safehouse gives you. At 15, the mod changes nothing: you keep the number you've "
@@ -1296,7 +1299,7 @@ std::string_view SettingGroupName(SettingGroup group) {
         case SettingGroup::Showdowns: return "Showdowns";
         case SettingGroup::Money: return "Payouts";
         case SettingGroup::Loot: return "Loot money";
-        case SettingGroup::Safehouse: return "Coin, crate and fishing";
+        case SettingGroup::Safehouse: return "Coin, crate, fishing and gear";
         case SettingGroup::Logs: return "Logs";
         case SettingGroup::Testing: return "Testing tools";
         case SettingGroup::EssentialsUnowned: return "Items you don't own";
@@ -1482,7 +1485,7 @@ bool SettingGroupIsSection(Edition edition, SettingGroup group) {
         return false;
 
     // The other editions are flat: a section's only group never folds. The Randomizer folds one whose name differs from
-    // its section's (Safehouse's "Coin, crate and fishing").
+    // its section's (Safehouse's "Coin, crate, fishing and gear").
     return edition != Edition::Randomizer || SettingGroupName(group) == SettingSectionName(edition, section);
 }
 
@@ -1568,6 +1571,9 @@ std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice)
         Named {"client_reqs_mode", "mission", "Every allowed objective"},
         Named {"update_channel", "stable", "Stable"},
         Named {"update_channel", "beta", "Beta"},
+        Named {"put_gear_away", "all", "Everything you didn't bring"},
+        Named {"put_gear_away", "owned", "Only gear you already own"},
+        Named {"put_gear_away", "off", "Off"},
     };
 
     for (const Named& named : kNamed) {

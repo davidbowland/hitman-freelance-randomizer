@@ -19,7 +19,7 @@ constexpr size_t kGroupCount = static_cast<size_t>(FG::Count);
 constexpr std::array<std::string_view, 4> kCoreKeys {"enabled", "check_for_updates", "update_channel", "auto_update"};
 // The log switches whose topics the QOL features write to, and no small edition does.
 constexpr std::array<std::string_view, 6> kQolLogKeys {
-    "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant
+    "log_loadout",         // pickup notice, NPC item labels, suspect marks, free items, lockpick grant, gear put away
     "log_weapons",         // holsterable long melee weapons and mace, long melee briefcases, legal sniper rifles
     "log_supplier_crates", // small supplier zone
     "log_prestige_cards",  // Arrange Meeting fix
@@ -49,6 +49,7 @@ constexpr std::array<std::string_view, 3> kSickSpotsKeys {"sick_spot_kills", "si
 constexpr std::array<std::string_view, 4> kItemGrantsKeys {"grant_coin", "grant_fish", "grant_lethal_poison",
                                                            "grant_makeshift_explosive"};
 constexpr std::array<std::string_view, 2> kLockpickGrantKeys {"lockpick_grant", "lockpick_nails"};
+constexpr std::array<std::string_view, 1> kGearReturnKeys {"put_gear_away"};
 constexpr std::array<std::string_view, 1> kGearSlotsKeys {"gear_slots"};
 // What Loud Footsteps shows: not the feature's switch (its Mod enabled is that) or the per-mission variation.
 constexpr std::array<std::string_view, 14> kFootstepsKeys {"footsteps_walk",
@@ -96,6 +97,7 @@ constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
     {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
     {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::FreeItems},
     {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::FreeItems},
+    {FG::GearReturn, "Put gear away", K::QualityOfLife, kGearReturnKeys, SG::Safehouse},
     {FG::GearSlots, "Gear slots", K::Essentials, kGearSlotsKeys, SG::Safehouse},
     {FG::Footsteps, "Footsteps", K::Guards, kFootstepsKeys, SG::Count},
     {FG::Backup, "Backup guards", K::Guards, kBackupKeys, SG::Count},
@@ -174,6 +176,7 @@ constexpr std::array kEssentialsGroups {FG::Core,
                                         FG::SickSpots,
                                         FG::ItemGrants,
                                         FG::LockpickGrant,
+                                        FG::GearReturn,
                                         FG::GearSlots};
 
 constexpr std::array kBackupGroups {FG::Core, FG::Places, FG::Backup, FG::MissionLogs};
