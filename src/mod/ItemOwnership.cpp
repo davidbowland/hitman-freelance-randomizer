@@ -234,9 +234,9 @@ size_t ItemOwnership::LedgerGivenPending(const fr::Guid& p_Id) const {
     return m_Ledger.GivenPending(p_Id);
 }
 
-bool ItemOwnership::LedgerLatePickup(const fr::Guid& p_Id) const {
+fr::LedgerDoubts ItemOwnership::LedgerDoubts(const fr::Guid& p_Id) const {
     std::lock_guard s_Lock(m_Mutex);
-    return m_Ledger.LatePickup(p_Id);
+    return m_Ledger.Doubts(p_Id);
 }
 
 fr::OwnSources ItemOwnership::LedgerSources(const fr::Guid& p_Id) const {
@@ -283,8 +283,15 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
     const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
     const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
 
-    if (!s_Id)
+    if (!s_Id) {
+        std::lock_guard s_Lock(m_Mutex);
+
+        // One picked up, or one leaving that would have shown it was there: any id's count may be short.
+        if (m_SceneGen == p_SceneGen)
+            m_Ledger.Unread();
+
         return;
+    }
 
     const double s_At = fr::JsonNumberField(p_Json, "Timestamp").value_or(0.0);
     // m_Mutex held. A scene load or clear since the caller's mission check: the event is the old scene's.
@@ -350,6 +357,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             m_HandoutEntity = nullptr;
             m_Handout.Reset();
             m_HandoutModRemoved.clear();
+            m_HandoutChecked = false;
             m_HandoutFoundLate = false;
             m_InventoryCpdThisScene = false;
 
@@ -444,16 +452,19 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
         m_Purchased.store(s_Found[0], std::memory_order_release);
 
         // Once per scene (the walk succeeds once).
-        if (!s_Found[0])
+        if (!s_Found[0]) {
+            m_Ledger.Unread(); // its sales go unseen
             LogTo(fr::LogTopic::Loadout,
                   "{}: pickup notice: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's "
                   "briefcase sales get no notice this mission",
                   kTag, static_cast<int>(p_Stage));
-        else
+        }
+        else {
             LogTo(fr::LogTopic::Loadout,
                   "{}: pickup notice: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase "
                   "sales are judged as they are placed",
                   kTag, static_cast<int>(p_Stage));
+        }
     });
 }
 
@@ -499,6 +510,11 @@ void ItemOwnership::Tick(double p_GameSeconds) noexcept {
 ItemOwnership::HandoutProgress ItemOwnership::Handout() const {
     std::lock_guard s_Lock(m_Mutex);
     return {m_HandoutEntity != nullptr, m_Handout.done(), m_Handout.handedOut(), m_Handout.saved().size()};
+}
+
+bool ItemOwnership::HandoutChecked() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_HandoutChecked;
 }
 
 void ItemOwnership::HandoutModRemoved(const fr::Guid& p_Id) {
@@ -607,6 +623,7 @@ void ItemOwnership::HandoutEnded() {
         return;
     }
 
+    m_HandoutChecked = true;
     const fr::InventoryHeal s_Heal = m_State.HealInventoryItems(s_Saved, m_HandoutModRemoved, m_Mission, UnixNow());
     const std::string s_Kept =
         s_Heal.kept.empty() ? std::string()
@@ -1086,7 +1103,7 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
         {
             std::lock_guard s_Lock(m_Mutex);
 
-            if (!m_Mission || !m_PickupOn.load(std::memory_order_relaxed))
+            if (!m_Mission)
                 return;
 
             s_Own = m_OwnEntity;
@@ -1098,15 +1115,22 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
 
         ItemOut s_Info {};
 
-        if (SafeItem(s_Payload.entity, &s_Info) || !s_Info.hasId)
+        const bool s_Read = !SafeItem(s_Payload.entity, &s_Info) && s_Info.hasId;
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_Mission)
             return;
+
+        if (!s_Read) {
+            m_Ledger.Unread();
+            return;
+        }
 
         fr::Guid s_Id;
         std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+        m_Ledger.SupplierBriefcase(s_Id);
 
-        std::lock_guard s_Lock(m_Mutex);
-
-        if (m_Mission && m_PickupOn.load(std::memory_order_relaxed))
+        if (m_PickupOn.load(std::memory_order_relaxed))
             PickupBriefcasePin(s_Id, s_Payload.entity);
     });
 }

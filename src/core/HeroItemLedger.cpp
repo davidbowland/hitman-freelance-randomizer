@@ -29,6 +29,7 @@ void HeroItemLedger::Expect(const Guid& id, bool given) {
     if (given) {
         ++e.given;
         ++e.givenPending;
+        e.doubts.given = true;
     }
     else {
         ++e.own;
@@ -58,13 +59,21 @@ void HeroItemLedger::Retract(const Guid& id, bool given) {
             --e.given;
         }
     }
-    else if (!e.ownPending.empty() && e.own > 0) {
-        e.ownPending.pop_back();
-        --e.own;
+    else {
+        e.doubts.failedCreate = true;
 
-        if (e.sources.created > 0)
-            --e.sources.created;
+        if (!e.ownPending.empty() && e.own > 0) {
+            e.ownPending.pop_back();
+            --e.own;
+
+            if (e.sources.created > 0)
+                --e.sources.created;
+        }
     }
+}
+
+void HeroItemLedger::SupplierBriefcase(const Guid& id) {
+    m_Items[id].doubts.supplierBriefcase = true;
 }
 
 void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
@@ -77,10 +86,11 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
             // The newest delivery's, when it is recent enough; else nothing says which copy this is.
             if (m_Clock - e.ownPending.back() <= kDeliveryPickupSeconds) {
                 e.ownPending.pop_back();
+                e.doubts.pickup = e.doubts.pickup || e.sources.removed > 0;
             }
             else {
                 e.ownPending.erase(e.ownPending.begin());
-                e.latePickup = true;
+                e.doubts.pickup = true;
             }
         }
         else if (e.givenOut > 0) {
@@ -100,6 +110,9 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
         return;
     }
 
+    if (e.lastRemoval == HeroItemEvent::Removed)
+        e.doubts.bareRemoval = true; // its pair never came
+
     e.lastRemoval = event;
     e.lastRemovalAt = at;
 
@@ -116,6 +129,9 @@ void HeroItemLedger::Event(HeroItemEvent event, const Guid& id, double at) {
             e.ownPending.resize(e.own);
 
         ++e.sources.removed;
+    }
+    else {
+        e.doubts.extraRemoval = true;
     }
 }
 
@@ -134,9 +150,17 @@ size_t HeroItemLedger::GivenPending(const Guid& id) const {
     return it == m_Items.end() ? 0 : it->second.givenPending;
 }
 
-bool HeroItemLedger::LatePickup(const Guid& id) const {
-    const auto it = m_Items.find(id);
-    return it != m_Items.end() && it->second.latePickup;
+LedgerDoubts HeroItemLedger::Doubts(const Guid& id) const {
+    LedgerDoubts out;
+
+    if (const auto it = m_Items.find(id); it != m_Items.end()) {
+        out = it->second.doubts;
+        // The last removal, its pair not come (yet).
+        out.bareRemoval = out.bareRemoval || it->second.lastRemoval == HeroItemEvent::Removed;
+    }
+
+    out.unread = m_Unread;
+    return out;
 }
 
 OwnSources HeroItemLedger::Sources(const Guid& id) const {

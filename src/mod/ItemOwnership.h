@@ -96,8 +96,8 @@ public:
     size_t LedgerGiven(const fr::Guid& p_Id) const;
     // Given items whose ItemPickedUp has not come (yet).
     size_t LedgerGivenPending(const fr::Guid& p_Id) const;
-    // 47's own copies of p_Id may be more than LedgerOwn says (fr::HeroItemLedger::LatePickup).
-    bool LedgerLatePickup(const fr::Guid& p_Id) const;
+    // Why 47's own copies of p_Id may be more than LedgerOwn says (fr::HeroItemLedger::Doubts).
+    fr::LedgerDoubts LedgerDoubts(const fr::Guid& p_Id) const;
     // Where 47's own copies of p_Id came from (the grants' log).
     fr::OwnSources LedgerSources(const fr::Guid& p_Id) const;
     // Every id 47 carries now (fr::HeroItemLedger::Carried).
@@ -185,12 +185,11 @@ public:
     // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
-    // SignalOutputPin detour (hot: one relaxed load until "Purchased item actions" is found with pickup_notice on).
-    bool BriefcasePinsOn() const {
-        return m_PickupOn.load(std::memory_order_relaxed) && m_Purchased.load(std::memory_order_relaxed) != nullptr;
-    }
+    // SignalOutputPin detour (hot: one relaxed load, null until "Purchased item actions" is found in a mission).
+    bool BriefcasePinsOn() const { return m_Purchased.load(std::memory_order_relaxed) != nullptr; }
     // "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large
     // item, about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out).
+    // Noted in the ledger; judged for the notice with pickup_notice on.
     void OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
     // --- the hand-out ---
@@ -207,6 +206,8 @@ public:
         size_t saved = 0;
     };
     HandoutProgress Handout() const;
+    // This scene's hand-out was seen whole and the stored InventoryItems compared with it (and healed if need be).
+    bool HandoutChecked() const;
     // The edition is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
     // copies, though the list does not hand them out.
     void HandoutModRemoved(const fr::Guid& p_Id);
@@ -275,6 +276,7 @@ private:
     std::atomic<ZEntityType**> m_HandoutWatch {nullptr}; // the same, until its hand-out ends (read by the pin hook)
     std::atomic<const void*> m_RepoIdType {nullptr};     // ZRepositoryID's STypeID
     std::vector<fr::Guid> m_HandoutModRemoved;           // ids the edition took off the list this scene
+    bool m_HandoutChecked = false;                       // HandoutChecked
     bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
     bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene
     const char* m_SavePending = nullptr;                 // a heal to save at the next Tick (why)

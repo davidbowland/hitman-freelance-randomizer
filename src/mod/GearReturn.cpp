@@ -46,15 +46,23 @@ const char* HomeName(fr::GearHome p_Home) {
 
 // Why a case item is unsure, each cause.
 std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
+    const fr::LedgerDoubts& s_Doubts = p_Item.doubts;
     std::string s_Text;
+    const auto s_Add = [&](bool p_On, const char* p_Why) {
+        if (p_On)
+            s_Text += fmt::format("; {}", p_Why);
+    };
 
-    if (p_Item.latePickup)
-        s_Text += "; a pickup came too late to be surely its delivery's own";
-    if (p_Item.lentBriefcase)
-        s_Text += "; lent in a briefcase, where the item events don't see it";
-    if (p_CaseStale)
-        s_Text += "; the stored case may be out of date (the save changed while the mod was away)";
-
+    s_Add(p_CaseStale, "the stored case may be out of date (the save changed while the mod was away, or this mission's "
+                       "hand-out couldn't be checked)");
+    s_Add(p_Item.briefcase, "delivered in a briefcase, where the item events don't see it");
+    s_Add(s_Doubts.supplierBriefcase, "the supplier put one in a briefcase");
+    s_Add(s_Doubts.bareRemoval, "one left the inventory without a drop or throw (in a briefcase, or used up)");
+    s_Add(s_Doubts.extraRemoval, "more left 47 than were seen to reach him");
+    s_Add(s_Doubts.pickup, "a pickup may be a second copy, not its delivery's own");
+    s_Add(s_Doubts.given, "the mod gave a free one too");
+    s_Add(s_Doubts.failedCreate, "a delivery of it failed");
+    s_Add(s_Doubts.unread, "an item event had no readable id");
     return s_Text;
 }
 
@@ -65,7 +73,7 @@ std::string FactsText(const fr::GearFacts& p_Facts, const fr::GearItem& p_Item, 
                        p_Item.lentCase ? " besides the lent one" : "", p_Facts.carried,
                        p_Facts.touched ? "saw" : "didn't see", p_Facts.lentWall ? "; lent from the wall" : "",
                        p_Facts.twinOwned ? "; its twin is home" : "", p_Facts.excluded ? "; kept out of the save" : "",
-                       p_Facts.unsure ? UnsureText(p_Item, p_CaseStale) : std::string());
+                       p_Facts.unsure || p_Facts.caseUnsure ? UnsureText(p_Item, p_CaseStale) : std::string());
 }
 
 std::string PlanText(const fr::GearPlan& p_Plan) {
@@ -248,6 +256,10 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         return;
     }
 
+    // Then neither the stored lists nor what 47 brought are known to be right.
+    if (!m_Ownership.HandoutChecked())
+        s_Departure->caseStale = true;
+
     // By id, so twins are planned in the same order every time.
     std::map<fr::Guid, fr::GearItem> s_ById;
     std::map<fr::Guid, ItemOwnership::GearItemFacts> s_RepoFacts;
@@ -280,9 +292,13 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     for (const GearLoadoutFacts::Lent& s_Lent : s_Loadout.inCase) {
         if (const auto s_It = s_ById.find(s_Lent.id); s_It != s_ById.end()) {
             s_It->second.lentCase = true;
-            s_It->second.lentBriefcase = s_Lent.briefcase;
             s_RepoFacts.try_emplace(s_Lent.id, ItemOwnership::GearItemFacts {s_Lent.name});
         }
+    }
+
+    for (const fr::Guid& s_Id : s_Loadout.briefcase) {
+        if (const auto s_It = s_ById.find(s_Id); s_It != s_ById.end())
+            s_It->second.briefcase = true;
     }
 
     for (const fr::Guid& s_Id : s_Loadout.excluded) {
@@ -296,7 +312,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     for (auto& [s_Id, s_Item] : s_ById) {
         s_Item.id = s_Id;
         s_Item.carried = m_Ownership.LedgerOwn(s_Id);
-        s_Item.latePickup = m_Ownership.LedgerLatePickup(s_Id);
+        s_Item.doubts = m_Ownership.LedgerDoubts(s_Id);
 
         if (const auto s_It = s_RepoFacts.find(s_Id); s_It != s_RepoFacts.end()) {
             s_Item.storable = s_It->second.storable;

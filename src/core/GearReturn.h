@@ -13,6 +13,7 @@
 // An id is never merged with its twin (PickupTwinOf): the two can have different homes.
 
 #include "Guid.h"
+#include "HeroItemLedger.h"
 #include "LoadoutState.h"
 
 #include <cstddef>
@@ -60,8 +61,11 @@ struct GearFacts {
     bool lentWall = false;  // the Randomizer lent it from the wall and asked the game to create it
     bool twinOwned = false; // GearTwinOwned, or its twin goes to the same home at this exit (PlanGearItems)
     bool wallWiped = false; // the departure's wall is empty
-    bool unsure = false;    // a case item whose copies can't be counted for certain (GearItem, or a stale case)
-    bool excluded = false;  // the hand-out guard keeps it out of the save
+    // Case items only. unsure: 47 may have more copies than carried says, so none may be taken off the loadout.
+    // caseUnsure: the case may not have had, or kept, the copies inCase says, so none may be put there either.
+    bool unsure = false;
+    bool caseUnsure = false;
+    bool excluded = false; // the hand-out guard keeps it out of the save
 };
 
 struct GearPlan {
@@ -87,10 +91,10 @@ struct GearItem {
     bool lentWall = false;
     bool excluded = false;
     bool lentCase = false; // the Randomizer took it from the case for this mission
-    // lentCase, delivered in a briefcase: it may never have left the case, and the item events don't see it until 47
-    // takes it out, so it is unsure.
-    bool lentBriefcase = false;
-    bool latePickup = false; // HeroItemLedger::LatePickup: carried may be short, so a case item is unsure
+    // The Randomizer delivered it in a briefcase, from the case or not: the item events don't see it until 47 takes it
+    // out, so it is unsure. One from the case may never have left it (caseUnsure).
+    bool briefcase = false;
+    LedgerDoubts doubts; // HeroItemLedger::Doubts: with any, it is unsure
 };
 
 struct GearItemPlan {
@@ -101,7 +105,7 @@ struct GearItemPlan {
 
 // Every item's plan, in the order given, against the departure's lists. Empty when the departure lacks the wall or the
 // loadout. When it lacks the case, an item that belongs there has no home; when its case is stale (caseStale), such an
-// item is unsure. Of two twins that would both be new to the same home, the first one planned goes there and the other
+// item is left alone. Of two twins that would both be new to the same home, the first one planned goes there and the other
 // counts as twinOwned.
 std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const LoadoutState& departure,
                                                        std::span<const GearItem> items);

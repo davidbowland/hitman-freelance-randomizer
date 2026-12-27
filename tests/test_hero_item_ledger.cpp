@@ -201,27 +201,27 @@ TEST_CASE("ledger: a pickup long after a delivery that sent none may be a second
         deliver(soon);
         soon.Tick(1.0);
         soon.Event(fr::HeroItemEvent::PickedUp, kFish, 101.0);
-        CHECK_FALSE(soon.LatePickup(kFish));
+        CHECK_FALSE(soon.Doubts(kFish).pickup);
         // One more, however late, is counted.
         soon.Tick(300.0);
         soon.Event(fr::HeroItemEvent::PickedUp, kFish, 401.0);
         CHECK(soon.Own(kFish) == 2);
-        CHECK_FALSE(soon.LatePickup(kFish));
+        CHECK_FALSE(soon.Doubts(kFish).pickup);
 
         fr::HeroItemLedger late;
         deliver(late);
         late.Tick(300.0);
-        CHECK_FALSE(late.LatePickup(kFish)); // no pickup, no doubt
+        CHECK_FALSE(late.Doubts(kFish).pickup); // no pickup, no doubt
         late.Event(fr::HeroItemEvent::PickedUp, kFish, 300.0);
         CHECK(late.Own(kFish) == 1); // the count the grants read is the same
-        CHECK(late.LatePickup(kFish));
-        CHECK_FALSE(late.LatePickup(kMk3));
+        CHECK(late.Doubts(kFish).pickup);
+        CHECK_FALSE(late.Doubts(kMk3).pickup);
 
         // Still so once it is gone; not in the next mission.
         late.Event(fr::HeroItemEvent::Dropped, kFish, 310.0);
-        CHECK(late.LatePickup(kFish));
+        CHECK(late.Doubts(kFish).pickup);
         late.Clear();
-        CHECK_FALSE(late.LatePickup(kFish));
+        CHECK_FALSE(late.Doubts(kFish).pickup);
     }
 }
 
@@ -232,12 +232,65 @@ TEST_CASE("ledger: a pickup is a recent delivery's before an old one's") {
     ledger.Expect(kFish);
     ledger.Tick(1.0);
     ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 301.0);
-    CHECK_FALSE(ledger.LatePickup(kFish));
+    CHECK_FALSE(ledger.Doubts(kFish).pickup);
 
     // The old one's never came: the next may be a third copy.
     ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 302.0);
     CHECK(ledger.Own(kFish) == 2);
-    CHECK(ledger.LatePickup(kFish));
+    CHECK(ledger.Doubts(kFish).pickup);
+}
+
+TEST_CASE("ledger: a removal with no drop or throw may be a stowed copy; the count is the same") {
+    using Event = fr::HeroItemEvent;
+
+    // A throw's two events, in either order, and a drop.
+    fr::HeroItemLedger paired;
+    for (const double at : {1.0, 2.0, 3.0})
+        paired.Event(Event::PickedUp, kFish, at);
+    paired.Event(Event::Removed, kFish, 10.0);
+    paired.Event(Event::Thrown, kFish, 10.0);
+    paired.Event(Event::Dropped, kFish, 20.0);
+    paired.Event(Event::Thrown, kFish, 30.0);
+    paired.Event(Event::Removed, kFish, 30.0);
+    CHECK(paired.Own(kFish) == 0);
+    CHECK_FALSE(paired.Doubts(kFish).Any());
+
+    // Nothing after it, a pickup after it, or a later drop of another copy.
+    fr::HeroItemLedger bare;
+    bare.Event(Event::PickedUp, kFish, 1.0);
+    bare.Event(Event::Removed, kFish, 10.0);
+    CHECK(bare.Own(kFish) == 0);
+    CHECK(bare.Doubts(kFish).bareRemoval);
+    CHECK_FALSE(bare.Doubts(kMk3).Any());
+    bare.Event(Event::PickedUp, kFish, 20.0);
+    CHECK(bare.Doubts(kFish).bareRemoval);
+    bare.Event(Event::Dropped, kFish, 30.0);
+    CHECK(bare.Own(kFish) == 0);
+    CHECK(bare.Doubts(kFish).bareRemoval);
+
+    bare.Clear();
+    CHECK_FALSE(bare.Doubts(kFish).Any());
+}
+
+TEST_CASE("ledger: an event with no readable id puts every id in doubt until the next mission") {
+    fr::HeroItemLedger ledger;
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    CHECK_FALSE(ledger.Doubts(kFish).Any());
+    ledger.Unread();
+    CHECK(ledger.Doubts(kFish).unread);
+    CHECK(ledger.Own(kFish) == 1);
+    ledger.Clear();
+    CHECK_FALSE(ledger.Doubts(kFish).Any());
+}
+
+TEST_CASE("ledger: the supplier's copy in a briefcase isn't his until it is picked up") {
+    fr::HeroItemLedger ledger;
+    ledger.SupplierBriefcase(kMk3);
+    CHECK(ledger.Carry(IsPick).own == 0);
+    CHECK(ledger.Touched().empty());
+    CHECK(ledger.Doubts(kMk3).supplierBriefcase);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kMk3, 1.0);
+    CHECK(ledger.Carry(IsPick).own == 1);
 }
 
 TEST_CASE("ledger: a handed-out lockpick is his own with no ItemPickedUp; each copy counts") {

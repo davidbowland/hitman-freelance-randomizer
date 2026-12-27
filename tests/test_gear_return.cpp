@@ -7,6 +7,7 @@
 #include "OwnershipState.h"
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -361,21 +362,26 @@ TEST_CASE("gear plan: tools, the same in both active modes") {
     }
 }
 
-TEST_CASE("gear plan: an unsure case item is left alone, an unsure mark on a wall item changes nothing") {
+TEST_CASE("gear plan: an unsure tool's loadout copies are never touched, and the case gets back only its own") {
     for (const PutAway mode : kModes) {
-        for (fr::GearFacts facts : {CaseItem(1, 1), CaseItem(0, 1), CaseItem(0, 3), CaseItem(0, 2, 1)}) {
+        for (fr::GearFacts facts : {CaseItem(0, 1), CaseItem(0, 3), CaseItem(0, 2, 1)}) {
             facts.unsure = true;
             CheckLeftAlone(mode, facts);
         }
 
-        fr::GearFacts lent = LentGun();
-        lent.unsure = true;
-        CheckPutAway(mode, lent, GearHome::Wall, 0);
+        // The case's own can't be relied on either.
+        for (fr::GearFacts facts : {CaseItem(1, 1), CaseItem(0, 1)}) {
+            facts.unsure = true;
+            facts.caseUnsure = true;
+            CheckLeftAlone(mode, facts);
+        }
     }
 
-    fr::GearFacts gun = WallItem(1);
-    gun.unsure = true;
-    CheckPutAway(PutAway::Owned, gun, GearHome::Wall, 0);
+    for (const PutAway mode : kActiveModes) {
+        fr::GearFacts own = CaseItem(1, 1);
+        own.unsure = true;
+        CheckCaseOnly(mode, own);
+    }
 }
 
 TEST_CASE("gear items: each item's facts come from the departure's lists") {
@@ -422,30 +428,176 @@ TEST_CASE("gear items: a tool lent from the case goes back, one it already had s
     CHECK((*unread)[0].plan.list == GearHome::Case);
 }
 
-TEST_CASE("gear items: a second copy of a tool lent in a briefcase is never deleted") {
-    // The lent one is still in its closed briefcase, so the item events only saw the copy picked up since.
+TEST_CASE("gear items: no copy of a tool is lost or made up, whatever way the item events miscount") {
+    using Event = fr::HeroItemEvent;
+
+    struct Scenario {
+        const char* what;
+        size_t carried; // how many 47 really has at the exit
+        std::function<void(fr::HeroItemLedger&)> events;
+        bool lentCase = false;
+        bool briefcase = false;
+        bool putAway = false; // the count is certain, so an empty spot in the case is filled
+    };
+    const std::vector<Scenario> scenarios {
+        {"one stowed in a briefcase, then another picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Event(Event::PickedUp, kFish, 100.0);
+             ledger.Event(Event::Removed, kFish, 103.0);
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+         }},
+        {"two picked up, one stowed just before the exit", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Event(Event::PickedUp, kFish, 100.0);
+             ledger.Event(Event::PickedUp, kFish, 101.0);
+             ledger.Event(Event::Removed, kFish, 200.0);
+         }},
+        {"one stowed, another picked up and thrown, a third picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Event(Event::PickedUp, kFish, 100.0);
+             ledger.Event(Event::Removed, kFish, 103.0);
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+             ledger.Event(Event::Removed, kFish, 210.0);
+             ledger.Event(Event::Thrown, kFish, 210.0);
+             ledger.Event(Event::PickedUp, kFish, 300.0);
+         }},
+        {"the supplier's still in its briefcase, another picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.SupplierBriefcase(kFish);
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+         }},
+        {"two reached him unseen, one of them dropped, a third picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Event(Event::Dropped, kFish, 100.0);
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+         }},
+        {"one picked up with no readable id, another with one", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Unread();
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+         }},
+        {"a free one dropped, then two others picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Expect(kFish, true);
+             ledger.Event(Event::PickedUp, kFish, 1.0);
+             ledger.Event(Event::Dropped, kFish, 100.0);
+             ledger.Event(Event::PickedUp, kFish, 200.0);
+             ledger.Event(Event::PickedUp, kFish, 201.0);
+         }},
+        {"two packed without pickups, one dropped and picked up again at once", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.HandedOut(kFish);
+             ledger.HandedOut(kFish);
+             ledger.Event(Event::Dropped, kFish, 3.0);
+             ledger.Event(Event::PickedUp, kFish, 4.0);
+         }},
+        {"one lent in a briefcase and still in it, another picked up", 2,
+         [](fr::HeroItemLedger& ledger) { ledger.Event(Event::PickedUp, kFish, 300.0); }, true, true},
+        {"one the randomizer spawned into a briefcase and still in it, another picked up", 2,
+         [](fr::HeroItemLedger& ledger) { ledger.Event(Event::PickedUp, kFish, 300.0); }, false, true},
+        {"a lent one whose creation failed but made it, another picked up", 2,
+         [](fr::HeroItemLedger& ledger) {
+             ledger.Expect(kFish);
+             ledger.Retract(kFish);
+             ledger.Event(Event::PickedUp, kFish, 300.0);
+         }},
+        // These add up: a drop, a throw (its two events in either order) and a pickup each.
+        {"one dropped, one thrown, one kept", 1,
+         [](fr::HeroItemLedger& ledger) {
+             for (const double at : {100.0, 101.0, 102.0})
+                 ledger.Event(Event::PickedUp, kFish, at);
+             ledger.Event(Event::Dropped, kFish, 200.0);
+             ledger.Event(Event::Removed, kFish, 300.0);
+             ledger.Event(Event::Thrown, kFish, 300.0);
+         },
+         false, false, true},
+        {"one thrown, two kept", 2,
+         [](fr::HeroItemLedger& ledger) {
+             for (const double at : {100.0, 101.0, 102.0})
+                 ledger.Event(Event::PickedUp, kFish, at);
+             ledger.Event(Event::Thrown, kFish, 300.0);
+             ledger.Event(Event::Removed, kFish, 300.0);
+         },
+         false, false, true},
+    };
+
+    for (const Scenario& scenario : scenarios) {
+        fr::HeroItemLedger ledger;
+        scenario.events(ledger);
+        fr::GearItem item = Got(kFish, true, ledger.Own(kFish));
+        item.lentCase = scenario.lentCase;
+        item.briefcase = scenario.briefcase;
+        item.doubts = ledger.Doubts(kFish);
+
+        // The departure's case with and without one of its own; a lent one is that one, and left it with 47.
+        for (const bool listed : {false, true}) {
+            if (scenario.lentCase && !listed)
+                continue;
+
+            const size_t home = listed && !scenario.lentCase ? 1 : 0;
+            const auto plans =
+                fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, listed ? Ids {kFish} : Ids {}, {}),
+                                  std::vector {item, Got(kCrowbarTool, true)});
+            REQUIRE(plans);
+            const fr::GearPlan& plan = (*plans)[0].plan;
+            CAPTURE(scenario.what);
+            CAPTURE(listed);
+
+            if (!listed)
+                CHECK(plan.act == scenario.putAway);
+
+            for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
+                CAPTURE(takes);
+                Lists lists {home, 0};
+                SendRound(lists, plan, true, takes);
+                // The game takes the item off the case only when a plan is there to put it back: else what it does
+                // with the case is its own.
+                Fill(lists, {scenario.carried, plan.act, false});
+
+                for (size_t round = 0; round < 4; ++round)
+                    SendRound(lists, plan, false, takes);
+
+                CHECK(lists.home + lists.loadout == home + scenario.carried);
+            }
+        }
+    }
+}
+
+TEST_CASE("gear items: one tool's doubts leave the others' plans alone") {
     fr::HeroItemLedger ledger;
-    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 300.0);
-    fr::GearItem lent = Got(kFish, true, ledger.Own(kFish));
-    lent.lentCase = true;
-    lent.lentBriefcase = true;
-    lent.latePickup = ledger.LatePickup(kFish);
-    const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kFish}, {}),
-                                         std::vector {lent, Got(kCrowbarTool, true)});
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 100.0);
+    ledger.Event(fr::HeroItemEvent::Removed, kFish, 103.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 200.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kCrowbarTool, 201.0);
+    std::vector items {Got(kFish, true, ledger.Own(kFish)), Got(kCrowbarTool, true, ledger.Own(kCrowbarTool))};
+
+    for (fr::GearItem& item : items)
+        item.doubts = ledger.Doubts(item.id);
+
+    const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {}, {}), items);
     REQUIRE(plans);
-    CHECK((*plans)[1].plan.act); // the other tool isn't in doubt
+    CHECK_FALSE((*plans)[0].plan.act);
+    CHECK((*plans)[1].plan.act);
+}
 
-    for (const RemoveTakes takes : {RemoveTakes::One, RemoveTakes::All}) {
-        CAPTURE(takes);
-        // The game saves both with 47.
-        Lists lists {0, 0};
-        SendRound(lists, (*plans)[0].plan, true, takes);
-        Fill(lists, {2, false, false});
+TEST_CASE("gear items: the case isn't filled for a tool it may no longer have") {
+    // Listed once at departure. Lent in a briefcase, or lent by a creation that failed but may have made it: 47 may
+    // have that very copy.
+    const fr::LoadoutState departure = Departure({kPistol}, Ids {kFish}, {});
+    fr::GearItem loan = Got(kFish, true);
+    loan.lentCase = true;
+    loan.briefcase = true;
+    fr::HeroItemLedger ledger;
+    ledger.Expect(kFish);
+    ledger.Retract(kFish);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    fr::GearItem failed = Got(kFish, true, ledger.Own(kFish));
+    failed.doubts = ledger.Doubts(kFish);
 
-        for (size_t round = 0; round < 4; ++round)
-            SendRound(lists, (*plans)[0].plan, false, takes);
-
-        CHECK(lists.home + lists.loadout == 2);
+    for (const fr::GearItem& item : {loan, failed}) {
+        const auto plans = fr::PlanGearItems(PutAway::Owned, departure, std::vector {item});
+        REQUIRE(plans);
+        CHECK_FALSE((*plans)[0].plan.act);
     }
 }
 
@@ -511,7 +663,7 @@ TEST_CASE("gear items: a second copy of a delivered tool is never deleted, whate
 
             fr::GearItem item = Got(kFish, true, ledger.Own(kFish));
             item.lentCase = !packed;
-            item.latePickup = ledger.LatePickup(kFish);
+            item.doubts = ledger.Doubts(kFish);
             const fr::LoadoutState departure =
                 packed ? Departure({kPistol}, Ids {}, {kFish}) : Departure({kPistol}, Ids {kFish}, {});
             const auto plans = fr::PlanGearItems(PutAway::Owned, departure, std::vector {item});
@@ -542,7 +694,7 @@ TEST_CASE("gear items: a lent tool with no pickup at all still goes back") {
     ledger.Tick(300.0);
     fr::GearItem item = Got(kFish, true, ledger.Own(kFish));
     item.lentCase = true;
-    item.latePickup = ledger.LatePickup(kFish);
+    item.doubts = ledger.Doubts(kFish);
     const auto plans = fr::PlanGearItems(PutAway::Owned, Departure({kPistol}, Ids {kFish}, {}), std::vector {item});
     REQUIRE(plans);
     CHECK((*plans)[0].plan.act);

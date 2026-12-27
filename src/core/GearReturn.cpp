@@ -62,16 +62,19 @@ GearPlan PlanWallItem(PutAway mode, const GearFacts& facts) {
 }
 
 GearPlan PlanCaseItem(const GearFacts& facts) {
-    // A count that is one short would delete a copy.
-    if (facts.unsure)
-        return LeaveAlone("how many copies there are is not certain");
+    // A copy put there could be one the player doesn't have.
+    if (facts.caseUnsure)
+        return LeaveAlone("what the case has is not certain");
     if (facts.inCase > 1)
         return LeaveAlone("the case had more than one");
-    // As on the wall: touched, not carried.
+    // As on the wall: touched, not carried. So right for an unsure item too: it only puts back the case's own copy.
     if (facts.inCase == 1) {
         return facts.touched ? PutOne(GearHome::Case, "the case keeps its own, 47 keeps the rest")
                              : LeaveAlone("it never left the case");
     }
+    // A count that is one short would delete a copy.
+    if (facts.unsure)
+        return LeaveAlone("how many copies 47 has is not certain");
     if (facts.twinOwned)
         return LeaveAlone("the case had the same item under its other id");
     if (facts.carried <= facts.packed)
@@ -157,8 +160,12 @@ std::optional<std::vector<GearItemPlan>> PlanGearItems(PutAway mode, const Loado
         if (s_Facts.home == GearHome::Case && !s_Case)
             s_Facts.home = GearHome::None;
 
-        s_Facts.unsure =
-            s_Facts.home == GearHome::Case && (s_Item.latePickup || s_Item.lentBriefcase || departure.caseStale);
+        if (s_Facts.home == GearHome::Case) {
+            s_Facts.unsure = s_Item.briefcase || s_Item.doubts.Any();
+            // A CreateItem that failed may still have made the item, and the case then no longer has it.
+            s_Facts.caseUnsure =
+                departure.caseStale || (s_Item.lentCase && s_Item.briefcase) || s_Item.doubts.failedCreate;
+        }
 
         if (s_Facts.home != GearHome::None) {
             const std::vector<Guid>& s_HomeList = s_Facts.home == GearHome::Case ? *s_Case : *s_Wall;

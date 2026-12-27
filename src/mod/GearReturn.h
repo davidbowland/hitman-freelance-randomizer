@@ -3,10 +3,11 @@
 // Putting gear away after missions (put_gear_away; the rules in core/GearReturn.h), in the Randomizer and Essentials.
 //
 // At a mission's exit (EvergreenExitTriggered) every item that reached 47, and every gear wall item the Randomizer's
-// random loadout lent him, gets a plan (with the setting off, only the lent ones). From then until the mission's save (its first CpdSet with InventoryItems) the
-// planned items get rounds of signals on evergreen_setup's "Persistent items" (the wall), "Transient items" (the case)
-// and "Inventory items" (the loadout), and the save is checked against the plans. The first round goes out from the
-// exit event itself, in case the save comes before a frame; the others from the frame update.
+// random loadout lent him, gets a plan (with the setting off, only the lent ones). From then until the mission's save
+// (its first CpdSet with InventoryItems) the planned items get rounds of signals on evergreen_setup's "Persistent
+// items" (the wall), "Transient items" (the case) and "Inventory items" (the loadout), and the save is checked against
+// the plans. The first round goes out from the exit event itself, in case the save comes before a frame; the others
+// from the frame update.
 //
 // An item's round ends at its first fault (fr::SendGearRound), and the home list comes first: a fault there leaves the
 // loadout's copy alone, as it may be the only one.
@@ -43,11 +44,11 @@ struct GearLoadoutFacts {
     struct Lent {
         fr::Guid id;
         std::string name;
-        bool briefcase = false; // set for inCase only: delivered in a briefcase (or onto 47's back)
     };
-    std::vector<Lent> wall;         // taken from the gear wall for this mission, and the game was asked to create it
-    std::vector<Lent> inCase;       // the same, from the tool case
-    std::vector<fr::Guid> excluded; // the hand-out guard keeps these out of the save
+    std::vector<Lent> wall;          // taken from the gear wall for this mission, and the game was asked to create it
+    std::vector<Lent> inCase;        // the same, from the tool case
+    std::vector<fr::Guid> briefcase; // delivered in a briefcase (or onto 47's back), from either or from neither
+    std::vector<fr::Guid> excluded;  // the hand-out guard keeps these out of the save
 };
 
 class GearReturn {
