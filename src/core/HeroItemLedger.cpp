@@ -160,4 +160,15 @@ std::vector<Guid> HeroItemLedger::Carried() const {
     return out;
 }
 
+std::vector<Guid> HeroItemLedger::Touched() const {
+    std::vector<Guid> out;
+
+    for (const auto& [id, e] : m_Items) {
+        if (e.sources.handedOut + e.sources.created + e.sources.pickedUp > 0)
+            out.push_back(id);
+    }
+
+    return out;
+}
+
 } // namespace fr

@@ -84,6 +84,10 @@ public:
     // Every id 47 carries now (own or given, counted as above), each once, by id.
     std::vector<Guid> Carried() const;
 
+    // Every id with at least one copy of his own that was handed out, created or picked up, whether or not he still
+    // has it; each once, by id.
+    std::vector<Guid> Touched() const;
+
 private:
     struct Entry {
         size_t own = 0;

@@ -4,6 +4,7 @@
 #include "HeroItemLedger.h"
 #include "LockpickGrant.h"
 
+#include <algorithm>
 #include <string_view>
 #include <vector>
 
@@ -144,6 +145,44 @@ TEST_CASE("ledger: Carried lists what 47 carries now") {
     fr::HeroItemLedger given;
     given.Expect(kNail, true);
     CHECK(given.Carried() == std::vector<fr::Guid> {kNail});
+}
+
+TEST_CASE("ledger: Touched lists every id whose own copy reached 47, still his or not") {
+    fr::HeroItemLedger ledger;
+    CHECK(ledger.Touched().empty());
+
+    // Picked up, then gone: still listed.
+    ledger.Event(fr::HeroItemEvent::PickedUp, kFish, 1.0);
+    ledger.Event(fr::HeroItemEvent::Thrown, kFish, 2.0);
+    CHECK(ledger.Carried().empty());
+    CHECK(ledger.Touched() == std::vector<fr::Guid> {kFish});
+
+    // Handed out and created ones count, each id once.
+    ledger.HandedOut(kMk3);
+    ledger.HandedOut(kMk3);
+    ledger.Expect(kCollectors);
+    std::vector<fr::Guid> all {kFish, kMk3, kCollectors};
+    std::sort(all.begin(), all.end());
+    CHECK(ledger.Touched() == all);
+
+    ledger.Clear();
+    CHECK(ledger.Touched().empty());
+
+    // A given item is not his own, even dropped and picked up again; one more of it from the level is.
+    ledger.Expect(kNail, true);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 3.0);
+    ledger.Event(fr::HeroItemEvent::Dropped, kNail, 9.0);
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 12.0);
+    CHECK(ledger.Touched().empty());
+    ledger.Event(fr::HeroItemEvent::PickedUp, kNail, 15.0);
+    CHECK(ledger.Touched() == std::vector<fr::Guid> {kNail});
+
+    // Created but the game's call faulted, or a removal of something never seen to arrive: nothing reached him.
+    fr::HeroItemLedger none;
+    none.Expect(kCollectors);
+    none.Retract(kCollectors);
+    none.Event(fr::HeroItemEvent::Removed, kClassic, 20.0);
+    CHECK(none.Touched().empty());
 }
 
 TEST_CASE("ledger: a handed-out lockpick is his own with no ItemPickedUp; each copy counts") {
