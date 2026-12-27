@@ -572,8 +572,8 @@ void RolesProbe::LogCensus(fr::CensusKind p_Kind) {
               "longest census of a load (whole mission, else complete) to src/randomizer/core/MoverTable.inc",
               s_GoodWalkers.size(), fr::kGoodWalkerMinDiagonal, fr::kGoodWalkerMinTraveled, fr::kGoodWalkerMinWalkRatio,
               fr::kGoodWalkerMinCells, fr::kGoodWalkerMinLateTraveled,
-              s_Table ? fmt::format("the table lists {} good walkers for this scene's normal map, {} of them good "
-                                    "movers here",
+              s_Table ? fmt::format("the table lists {} good walkers for this scene's normal map (with the people "
+                                    "preferred by hand, TargetDecisions.inc), {} of them good movers here",
                                     s_Table->size(), s_Listed)
                       : std::string("no table for this scene's normal map yet"));
     }

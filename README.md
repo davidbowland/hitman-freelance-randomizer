@@ -234,6 +234,36 @@ Later starts skip all this until a source or the mod changes.
 
 The rebuilt packages land in `installed/` inside it. CI doesn't run this test.
 
+### Target decisions
+
+The target pool swap prefers people who walk, and it learns who walks from recordings (`src/randomizer/core/MoverTable.inc`, generated). Some people stand until 47 comes near, then walk a long way. The recordings mostly catch them standing, so `src/randomizer/core/TargetDecisions.inc` lists them by hand. Regenerating the recorded table never touches that file.
+
+**The user, meaning whoever maintains the mod, makes every decision.** A tool or an agent may propose someone, but never decides.
+
+Each row holds a scene, a repository id, who the person is, and the decision:
+
+- `TargetDecision::Prefer`: the person counts as one of the best walkers in that scene, on the normal map and on every map variant that keeps the scene, including later ones. It's a preference, not a guarantee. Anyone who may never be a target still can't be one, and a person who isn't in the level has no effect.
+- `TargetDecision::Decline`: nothing changes in the game. The row records that the person was turned down, so the finder doesn't propose them again.
+
+To add or decline someone:
+
+1. Record the scene first (**Record NPC movement**), and add it to the recorded table with `scripts/gen-mover-table.py`. A decision does nothing in a scene with no recorded rows, and the tests fail on one.
+2. Watch the person in the game, and decide.
+3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows.
+4. Run `scripts/test.sh`.
+
+To change a decision, edit its row. To find people to decide about, for example on a new map or variant, run the finder. It reads the game's map data and the recordings, and prints proposals with the decision left open:
+
+```sh
+python3 -I tools/variants/find_approach_targets.py --packages build-variants/deckcopy --cache build-variants/cache \
+    --names third_party/zhmtools/hash_list.txt --logs logs [--map "<Map>"]... [--option <name>]... [--decided]
+```
+
+- The folders are gitignored: extracted game packages, their metadata cache, the hash list, and the logs from `scripts/fetch-log.sh`.
+- `--map` and `--option` limit the run. `--decided` lists the people already decided instead, to check the finder itself.
+- `DOUBTFUL` people come with a warning, such as a disguise they also need. Watch those most closely.
+- The finder can't see who plays a Freelancer role (a supplier, a lookout, and so on), so it may propose one. Those are ruled out when a mission loads, even if they're preferred.
+
 ### Deploying to a test machine
 
 These scripts copy files over ssh to a Linux machine running the game through Proton, such as a Steam Deck with ssh on. Copy `scripts/local.env.example` to `scripts/local.env` (it's gitignored) and set:

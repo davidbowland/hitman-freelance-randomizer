@@ -333,7 +333,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     };
 
     // The mover table lists the repository ids of the NPCs recorded moving in
-    // the scene as loaded. The full Landslide's crowd is not mild Sapienza's
+    // the scene as loaded, and of those the user preferred there by hand
+    // (TargetDecisions.inc). The full Landslide's crowd is not mild Sapienza's
     // (mission01's day crowd is not loaded there), so it is looked up by
     // Landslide's own scene (its _scene_mamba.entity rows; any case). The full
     // Author keeps mild Sapienza's day crowd bricks: its own scene's rows once

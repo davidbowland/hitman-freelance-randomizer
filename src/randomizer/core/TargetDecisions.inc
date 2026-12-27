@@ -1,12 +1,12 @@
-// Written by hand: people the user looked at as targets, and what was decided. Nothing generates or rewrites this file;
-// scripts/gen-mover-table.py rebuilds MoverTable.inc from recordings and never touches it. Only the user decides: a tool
-// may propose someone (tools/variants/find_approach_targets.py), but never adds a row.
-// Rows: {mild scene, or a full variant's own scene (any case), repository id, who it is, decision}. One row is one person
-// in one scene, on the normal map and on every map variant that keeps the scene.
-// TargetDecision::Prefer: the person counts as a GoodWalker there, whatever the recordings say (ApplyTargetDecisions).
-// They stand until 47 comes near and then walk a long way, so recordings mostly catch them standing.
-// TargetDecision::Decline: changes nothing in the game. The person was considered and turned down, so the finder doesn't
-// propose them again.
+// Written by hand: people looked at as targets, and what the user decided about each. Only the user decides: a tool or
+// an agent may propose someone (tools/variants/find_approach_targets.py), but never makes the decision.
+// scripts/gen-mover-table.py rebuilds MoverTable.inc from recordings and never touches this file.
+// Rows: {scene (the mild scene, or a full variant's own; any case), repository id, who it is, decision}. One row is one
+// person in one scene: the normal map and every map variant that keeps the scene, so never a row per variant. The
+// scene needs recorded rows in MoverTable.inc first.
+// TargetDecision::Prefer: a GoodWalker there, whatever the recordings say (fr::ApplyTargetDecisions). They stand until
+// 47 comes near and then walk a long way, so the recordings mostly catch them standing.
+// TargetDecision::Decline: changes nothing in the game. It keeps the finder from proposing the person again.
 
 // scene_ancestral_mild_bridge.entity
 {"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "d2e845c3-6817-485d-801b-449a0eb3d8c9", "Layton Rose, cemetery gardener (Dartmoor)", TargetDecision::Prefer},

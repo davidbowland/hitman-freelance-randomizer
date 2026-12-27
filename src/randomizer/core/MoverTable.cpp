@@ -22,14 +22,16 @@ constexpr MoverRow kMoverRows[] = {
 #include "MoverTable.inc"
 };
 
-// (lower-case scene, variant) -> its movers.
-using TableKey = std::pair<std::string, std::string>;
+constexpr TargetDecisionRow kTargetDecisions[] = {
+#include "TargetDecisions.inc"
+};
 
-// Built once. Malformed ids are skipped (the generator writes only parsed
-// ones); an id listed twice in one table keeps its higher tier.
-const std::map<TableKey, std::map<Guid, MoverTier>>& Table() {
-    static const std::map<TableKey, std::map<Guid, MoverTier>> table = [] {
-        std::map<TableKey, std::map<Guid, MoverTier>> out;
+// Built once: the recorded rows, then the user's decisions. Malformed ids are
+// skipped (the generator writes only parsed ones); an id listed twice in one
+// table keeps its higher tier.
+const MoverTables& Table() {
+    static const MoverTables table = [] {
+        MoverTables out;
 
         for (const MoverRow& row : kMoverRows) {
             if (const auto guid = ParseGuid(row.repo); guid && !guid->IsEmpty()) {
@@ -40,12 +42,33 @@ const std::map<TableKey, std::map<Guid, MoverTier>>& Table() {
             }
         }
 
+        ApplyTargetDecisions(out, kTargetDecisions);
         return out;
     }();
     return table;
 }
 
 } // namespace
+
+std::span<const TargetDecisionRow> TargetDecisions() {
+    return kTargetDecisions;
+}
+
+void ApplyTargetDecisions(MoverTables& tables, std::span<const TargetDecisionRow> rows) {
+    for (const TargetDecisionRow& row : rows) {
+        const auto guid = ParseGuid(row.repo);
+
+        if (row.decision != TargetDecision::Prefer || !guid || guid->IsEmpty())
+            continue;
+
+        const std::string scene = ToLower(row.scene);
+
+        for (auto& [key, movers] : tables) {
+            if (key.first == scene)
+                movers[*guid] = MoverTier::GoodWalker;
+        }
+    }
+}
 
 const char* TargetPoolTierTag(std::optional<MoverTier> tier) {
     if (!tier)
