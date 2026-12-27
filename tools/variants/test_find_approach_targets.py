@@ -42,7 +42,8 @@ class World:
         for key, v in props.items():
             key = {"op": "0x%08X" % fat.OPERATION, "keyword": "0x%08X" % fat.HERO_KEYWORD,
                    "item": "0x%08X" % fat.HERO_ITEM, "owner": "0x%08X" % fat.OWNER_OF_CONTROL,
-                   "interval": "0x%08X" % fat.TIMER_MS}.get(key, key)
+                   "interval": "0x%08X" % fat.TIMER_MS, "watched": "0x%08X" % fat.SPATIALS_WATCHED,
+                   "enters": "0x%08X" % fat.KEYWORDS_WATCHED[0], "players": "0x%08X" % fat.ROLE_FROM_ACTS}.get(key, key)
             values.append(prop(key, v))
         temp, tblu = entity(0x100 + len(self.ents), name, parent, values)
         temp["entityTypeResourceIndex"] = self.types.index(kind)
@@ -66,9 +67,9 @@ class World:
                      m_fActTimeout=timeout)
         return d
 
-    def area(self, name, at, size=10.0, **props):
+    def area(self, name, at, size=10.0, kind="volumetriggercharacter", **props):
         box = self.add("zboxvolumeentity", "Box", at=at, m_vGlobalSize={"x": size, "y": size, "z": 4.0})
-        return self.add("volumetriggercharacter", name, m_Boxes=self.refs(box), **props)
+        return self.add(kind, name, m_Boxes=self.refs(box), **props)
 
     def flag(self, name, first=False):
         return self.add("valuebool_basic", name, m_bValue=first)
@@ -155,6 +156,27 @@ class FoundTest(unittest.TestCase):
         node = w.add("zprioritynode", "Node", m_aHigherPriority=w.refs(call))
         w.drama("Wait", p, [(10, 10, 0)], priority=None, timeout=fat.FOREVER, m_aHigherPriority=w.refs(node))
         w.ents[node][0]["propertyValues"].append(prop("m_aHigherPriority", w.refs(call, node)))  # a cycle
+        self.assertEqual(w.walk(p)[0].spot, (60, 10, 0))
+
+    def test_a_talk_that_takes_whoever_plays_another_act(self):
+        """Its role is filled from an act of a drama that isn't on yet, so it isn't how the person starts."""
+        w = World()
+        p, q = w.person("Ann", (10, 10, 0)), w.person("Bob", (90, 10, 0))
+        far = w.drama("Far loop", p, [(80, 10, 0)], enable=[w.flag("Later")])
+        talk = w.drama("Talk", q, [], priority=30)
+        played = w.add("zactorproviderapproach", "Provider", players=w.refs(w.script().drama_acts[BRICK, far][0][1]))
+        w.ents[talk][0]["propertyValues"].append(prop("m_aActors", w.refs(
+            w.add("role", "Role", m_rActorProvider=be.local_ref(played)))))
+        w.drama("Wait", p, [(10, 10, 0)], priority=20, timeout=fat.FOREVER)
+        finder = fat.Finder(w.script())
+        self.assertEqual(finder.s.title(finder.opening[BRICK, p]), "Wait")
+
+    def test_the_next_walk_of_a_chain_is_told(self):
+        w, p = town()
+        flag = w.flag("Done")
+        w.drama("Last", p, [(200, 10, 0)], priority=30, start=[flag], timeout=fat.FOREVER)
+        first = w.drama("First", p, [(60, 10, 0)], priority=20, start=[w.area("Near", (10, 10, 0))])
+        w.pin(first, "OnDone", flag, "SetTrue")
         self.assertEqual(w.walk(p)[0].spot, (60, 10, 0))
 
 
@@ -261,10 +283,20 @@ class NeedTest(unittest.TestCase):
         else:
             self.assertIn(wanted, text)
 
+    def test_the_first_state(self):
+        """A control names its first state; when it names none, no state is current until something sets one."""
+        for first, wanted in ((0, []), (None, None)):
+            self.setUp()
+            state = self.w.add("state", "Garage")
+            props = {} if first is None else {"m_nInitialStateIndex": first}
+            self.w.add("statecontrol", "Rooms", m_States=self.w.refs(state), **props)
+            self.assertEqual(self.needs(self.near, state), wanted)
+
     def test_a_state_inside_another(self):
         """An inner state is current only while the one around it is, even as the first of its control."""
         outer, inner = self.w.add("state", "Evacuated"), self.w.add("state", "At school")
-        self.w.add("statecontrol", "Where", m_States=self.w.refs(inner), owner=be.local_ref(outer))
+        self.w.add("statecontrol", "Where", m_States=self.w.refs(inner), owner=be.local_ref(outer),
+                   m_nInitialStateIndex=0)
         self.assertIsNone(self.needs(self.near, inner))
         self.w.pin(self.near, "OnTrue", outer, "SetTrue")
         self.assertEqual(self.w.walk(self.p)[0].warnings, [])
@@ -277,6 +309,20 @@ class NeedTest(unittest.TestCase):
         self.w.pin(self.near, "OnTrue", after, "In")
         self.w.pin(after, "Out", flag, "SetTrue")
         self.assertEqual(self.w.walk(self.p)[0].warnings, [])
+
+    def test_an_area_that_watches_a_thing(self):
+        ball = self.w.add("keyword_item_poolball", "Keyword_ITEM_POOLBALL")
+        goal = self.w.area("Goal", (10, 10, 0), kind="volumetriggerkeyword", enters=self.w.refs(ball))
+        self.assertIn('Keyword_ITEM_POOLBALL must be in the area "Goal"', self.needs(self.near, goal))
+
+    def test_a_spatial_area_watches_its_own_list(self):
+        cat = self.w.person("Cat", (90, 10, 0))
+        corner = self.w.area("Corner", (10, 10, 0), kind="volumetriggerspatial", watched=self.w.refs(cat))
+        self.assertIn('Cat must be in the area "Corner"', self.needs(self.near, corner))
+
+    def test_a_spatial_area_that_watches_47(self):
+        corner = self.w.area("Corner", (10, 10, 0), kind="volumetriggerspatial", watched=self.w.refs(self.w.hero))
+        self.assertEqual(self.needs(corner), [])
 
     def test_an_area_that_watches_somebody_else(self):
         other = self.w.person("Cat", (90, 10, 0))
@@ -324,6 +370,25 @@ class WarningTest(unittest.TestCase):
         walk = self.one([(60, 10, 0)], near=(10, 60, 0))
         self.assertEqual(walk.warnings, [])
         self.assertIn("45 m", walk.notes[0])
+
+    def test_an_area_with_no_shape(self):
+        w, p = town()
+        w.drama("Call", p, [(60, 10, 0)], priority=10, start=[w.add("volumetriggercharacter", "Lost")])
+        walk, _ = w.walk(p)
+        self.assertIn('"Lost", could not be read', walk.warnings[0])
+        self.assertNotIn("(0, 0, 0)", walk.trigger)
+
+    def test_a_backup_timer_is_a_note(self):
+        w, p = town()
+        late = w.flag("Waited")
+        w.pin(w.add("timer", "Backup", interval=190000), "TimeOut", late, "SetTrue")
+        near = w.area("Near", (10, 10, 0))
+        w.drama("Call", p, [(60, 10, 0)], priority=10,
+                start=[w.add("valuebool_operation", "Either", op=ANY, m_aValues=w.refs(late, near))])
+        walk, _ = w.walk(p)
+        self.assertEqual(walk.warnings, [])
+        self.assertIn("190 s", walk.notes[0])
+        self.assertEqual(self.one([(60, 10, 0)]).notes, [])  # nothing but 47 sets this one off
 
     def test_missing_on_a_variant(self):
         person = fat.Person("Ann")

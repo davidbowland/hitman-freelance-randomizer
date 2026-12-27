@@ -68,6 +68,8 @@ SIGNAL_CONDITION = 0xE3072BFB
 DRAMA_OF_PROXY = 0xEF6E4626
 TIMER_MS = 0xA9EBBFD4
 CONTROL_OF_PROXY = 0xD5AB91FF
+SPATIALS_WATCHED = 0x0C34A104  # a volumetriggerspatial's own list
+KEYWORDS_WATCHED = (0x50865424, 0xBF8F8D32)  # a volumetriggerkeyword's, older and newer
 OWNER_OF_CONTROL = 0xBA30AA46  # the state a state control lives in
 # ZValueBool_Operation_Signal.EEvaluationType
 ALL, NONE, ANY, NOT_ALL, ALL_EQUAL, ONE_TRUE = range(6)
@@ -89,6 +91,8 @@ gm = load_mover_tool()
 # others: what else is needed, in words; triggers: the entities that tell 47 is near; dramas: those that play on the
 # way.
 Need = collections.namedtuple("Need", "others triggers dramas")
+MUST_PASS = "%.0f s must pass"
+PASSED = re.compile(r"(\d+) s must pass")
 NOTHING = Need(frozenset(), frozenset(), frozenset())
 
 
@@ -108,6 +112,12 @@ def cost(need):
 
 def cheapest(needs):
     return min((n for n in needs if n is not None), key=cost, default=None)
+
+
+def seconds_alone(need):
+    """How long until need is met with nothing but time, or None when it takes anything else."""
+    waits = [PASSED.match(o) for o in need.others] if need is not None and not need.triggers else [None]
+    return max((float(m[1]) for m in waits), default=0.0) if all(waits) else None
 
 
 def within(need, given):
@@ -164,7 +174,7 @@ class Script:
             for c in self.refs(k, CONTROL_OF_PROXY):
                 self.setters[c].append(k)
         elif t == "statecontrol":
-            first = self.value(k, "m_nInitialStateIndex") or 0
+            first = self.value(k, "m_nInitialStateIndex")  # unset: none of them is current yet
             self.owner[k] = next(iter(self.refs(k, OWNER_OF_CONTROL)), None)
             for n, s in enumerate(self.refs(k, "m_States")):
                 self.control[s] = (k, n == first)
@@ -252,6 +262,10 @@ class Script:
             named += self.refs(k, "m_pActor")
         return unique(p for n in named for p in self.role_people(n, seen))
 
+    def acts_played(self, role):
+        """The acts whose player fills a role, named by the role or by its actor provider."""
+        return [a for k in [role] + self.refs(role, "m_rActorProvider") for a in self.refs(k, ROLE_FROM_ACTS)]
+
     def roles_of(self, d):
         return self.refs(d, "m_aRoles") + self.refs(d, "m_aActors") + self.refs(d, ACTORS_OLD) + \
             self.refs(d, ROLES_MIAMI) + self.refs(d, "m_rActorProvider") + \
@@ -321,10 +335,11 @@ def unique(items):
 class Needs:
     """The least that must happen for a goal, as a least fixpoint over the scene's nodes and pins. Goals:
     ("is", node, True or False), ("fires", entity, pin), ("starts", drama), ("ends", drama).
-    opening None: only what holds as the level loads (nothing has fired, 47 is nowhere near)."""
+    opening None: only what holds as the level loads (nothing has fired, 47 is nowhere near).
+    alone: 47 never comes near anything."""
 
-    def __init__(self, script, where, opening=None):
-        self.s, self.where, self.opening = script, where, opening
+    def __init__(self, script, where, opening=None, alone=False):
+        self.s, self.where, self.opening, self.alone = script, where, opening, alone
         self.best, self.users, self.queue, self.goal = {}, collections.defaultdict(set), collections.deque(), None
 
     def need(self, *goal):
@@ -350,7 +365,7 @@ class Needs:
         return Need(frozenset([text]), frozenset(), frozenset()) if self.opening is not None else None
 
     def near(self, k):
-        return Need(frozenset(), frozenset([k]), frozenset()) if self.opening is not None else None
+        return Need(frozenset(), frozenset([k]), frozenset()) if self.opening is not None and not self.alone else None
 
     # --- boolean nodes ---
 
@@ -428,7 +443,8 @@ class Needs:
         return cheapest(ways)
 
     def state(self, k, v):
-        control, first = self.s.control.get(k, (None, bool(self.s.value(k, "m_bIsCurrent"))))
+        control, first = self.s.control.get(k, (None, False))
+        first = first or bool(self.s.value(k, "m_bIsCurrent"))
         owner = self.s.owner.get(control)
         # A state inside another is current only while that one is.
         ways = [self.get("is", owner, True) if v and owner else NOTHING] if first == v else []
@@ -446,9 +462,14 @@ class Needs:
     def trigger(self, k, v):
         """An area or a distance: 47's, unless it watches named people."""
         s = self.s
-        watched = s.refs(k, "m_TriggerEntities")
+        things = [t for name in KEYWORDS_WATCHED for t in s.refs(k, name)]
+        if "keyword" in s.type(k):  # an item, a coin say, that has to get in there
+            return NOTHING if not v else self.other('%s must be in the area "%s"' % (
+                " or ".join(map(s.title, things)) or "something", s.title(k)))
+        watched = s.refs(k, "m_TriggerEntities") + s.refs(k, SPATIALS_WATCHED)
         on = NOTHING if s.value(k, "m_bEnabled") is not False else self.get("fires", k, "Enable")
-        if any(s.is_hero(w) for w in watched) or (not watched and s.value(k, "m_TriggerOnHitman") is not False):
+        if any(s.is_hero(w) for w in watched) or (
+                not watched and "spatial" not in s.type(k) and s.value(k, "m_TriggerOnHitman") is not False):
             return NOTHING if not v else every([on, self.near(k)])
         inside = [w for w in watched if gap_to(s, k, self.where(w)) == 0]
         if bool(inside) == v:
@@ -526,7 +547,7 @@ class Needs:
                 ways.append(every(gate + [cheapest(inputs)]))
             elif t.startswith("timer"):  # it runs from the start, unless it is switched off
                 if s.value(k, "m_bEnabled") is not False:
-                    ways.append(every(gate + ([self.other("%.0f s must pass" % wait)] if wait >= LONG_WAIT_S else [])))
+                    ways.append(every(gate + ([self.other(MUST_PASS % wait)] if wait >= LONG_WAIT_S else [])))
             else:
                 ways.append(self.other('"%s" (%s) must send %s' % (s.title(k), t, pin)))
         elif t == "zactordeathentity" and pin == "OnDead":
@@ -545,7 +566,7 @@ class Needs:
             if wait == FOREVER:
                 return None
             if wait and wait >= LONG_WAIT_S and any(d in self.opening.values() for d in over):
-                return self.other("%.0f s must pass" % wait)
+                return self.other(MUST_PASS % wait)
             ways += [self.get("starts", d) for d in over] if over else [
                 self.other('"%s" (%s) must send %s' % (s.title(k), t, pin))]
         return cheapest(ways)
@@ -557,7 +578,7 @@ class Needs:
         needs = [self.get("is", c, True) for c in s.starts_when(d) + s.runs_while(d)]
         for role in s.roles_of(d):
             # Whoever plays an act: that act's own drama has to be running first.
-            playing = [self.get("starts", o) for a in s.refs(role, ROLE_FROM_ACTS) for o in s.dramas_over(a) if o != d]
+            playing = [self.get("starts", o) for a in s.acts_played(role) for o in s.dramas_over(a) if o != d]
             if playing:
                 needs.append(cheapest(playing) if self.opening is not None else None)
         if s.type(d) in TALKS:
@@ -625,6 +646,7 @@ class Finder:
             spots = [script.spot(a) for a in (script.acts_of(self.opening[p], p) if able else ())]
             self.waits[p] = next((q for q in spots if q), None) or placed(p)
         self.needs = Needs(script, lambda k: self.waits.get(k) or placed(k), self.opening)
+        self.alone = Needs(script, self.needs.where, self.opening, alone=True)
         self.heights = None
 
     def walk(self, p):
@@ -646,13 +668,15 @@ class Finder:
                 continue
             if any(o != d and s.outranks(o, d) and within(self.needs.need("starts", o), need) and
                    s.acts_of(o, p) and self.stays(o, p) for o in s.dramas_of[p]
-                   if o != self.opening[p] and o not in need.dramas):
+                   if o != self.opening[p] and o not in need.dramas and
+                   d not in getattr(self.needs.need("starts", o), "dramas", ())):  # that one comes after this walk
                 why = "a drama that wins over the walk keeps them"
                 continue
-            found.append((cost(need), not far, d, need, far))
+            # Of a chain of walks the first is told: it takes the fewest dramas.
+            found.append(((cost(need), not far, len(need.dramas)), d, need, far))
         if not found:
             return None, why
-        _, _, d, need, far = min(found, key=lambda f: f[:2])
+        _, d, need, far = min(found, key=lambda f: f[0])
         return self.describe(p, d, need, far), None
 
     def stays(self, d, p):
@@ -682,8 +706,13 @@ class Finder:
         for t in sorted(need.triggers, key=lambda t: self.trigger_gap(t, p) or 0):
             text, gap = self.trigger_text(t, p)
             triggers.append(text)
+            if s.type(t).startswith("volumetrigger") and gap is None:
+                warnings.append('the area 47 must enter, "%s", could not be read (it has no shape)' % s.title(t))
             if gap is not None and gap >= FAR_TRIGGER_M:
                 notes.append("47 has to go %.0f m from them to set them off: %s" % (gap, text))
+        wait = seconds_alone(self.alone.need("starts", d))
+        if wait is not None:
+            notes.append("leaves without 47 too, once about %.0f s have passed" % wait)
         partners = {s.ident(q): s.name(q) for o in need.dramas for q in s.cast[o] if q != p}
         return Walk(waits, "; and ".join(triggers), far, distance, after, warnings, notes, partners)
 
@@ -772,6 +801,8 @@ class Finder:
             text = "47 comes within %.0f m" % (s.value(t, "m_fDistance") or RANGE_DEFAULT_M)
         else:
             shapes = s.refs(t, "m_Boxes") + s.refs(t, "m_Spheres")
+            if gap is None and kind.startswith("volumetrigger"):
+                return '47 enters an area that could not be read ("%s")' % s.title(t), None
             at = s.scene.pos(*(shapes[0] if shapes else t))
             text = "47 enters the area" if shapes else "47 comes within %.0f m" % (s.value(t, "m_fRadius") or 0)
         where = "they wait in it" if gap == 0 and "cansee" not in kind else \
