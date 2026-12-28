@@ -113,6 +113,7 @@
 // scene_wet_mild_mahjong.entity
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "18324739-f01e-47f4-8c8b-c7f880805491", "Meifeng Zhao, local", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "415319ba-b510-49e4-9bcc-be6d678afe7f", "Donnie Demiraca, dumpling cook", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "4569e046-2d9f-4a52-b3fd-6bc0c847a4e5", "Longwei Feng", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "81bb6bd5-f4a2-4bb1-a91c-a6a950be16f5", "Huiqing Zhu, local", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "fc776f90-eda8-4aaf-83d9-bb069c3827ab", "Jinhai Zhao, local", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "d8ad6ddd-f089-4111-bbf2-731261d8404b", "Harald Newcombe", TargetDecision::Decline},
