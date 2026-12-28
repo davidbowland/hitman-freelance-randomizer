@@ -123,13 +123,16 @@
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "9f7cd379-8321-440c-b166-7b6746695e91", "Scoville Marier, stylist", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "a245262c-3e66-4477-b334-0f693ed5acb7", "Stephane Lafreniere, waiter", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "b3050a5f-77e7-4deb-8a8a-09f39bfaf4af", "Leopold Beaudoin, guest", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "b3d3d11c-989d-414c-86a6-700fff65b536", "Faustin D'Aoust", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c6b70e77-8b10-48e1-867a-f69a700fd5d2", "Nathalie Bourque, guest", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c72e112c-7073-4e7b-9f9f-93dc17e9c5a0", "Claire Swanson, model", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c9ba330a-9c8d-40e1-9fbc-551fd46bae2d", "Chapin Leroy, stylist", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "d5220463-43ca-4d48-a5b5-3b4825713bda", "Bertrand Poussard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ffa05f01-d6f4-4578-864d-54c09abe40e0", "Jeremy Huxley, rookie guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "27d8d6d2-245d-4a90-9c97-f5388c82dcea", "Alan Veselovski", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "2eb4515a-68ff-43b8-abc8-1c6b4304bd22", "Dexter Cantin", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "5b7b00b7-3243-4033-b5f4-4616794e64db", "Jean-Luc Salois", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ea6513f6-58de-4cde-b004-f4b151d4fa8b", "Lana Caprice", TargetDecision::Decline},
 
 // scene_rocky_mild_poker.entity
