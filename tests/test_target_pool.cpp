@@ -2855,6 +2855,30 @@ TEST_CASE("ApplyTargetDecisions: declined people and malformed ids change nothin
 
 namespace {
 
+struct RecordedRow {
+    const char* scene;
+    const char* repo;
+    fr::MoverTier tier;
+    const char* variant {""};
+};
+
+using fr::MoverTier;
+constexpr RecordedRow kRecordedRows[] = {
+#include "MoverTable.inc"
+};
+
+// The person's tier in the recordings alone, before any decision.
+std::optional<fr::MoverTier> RecordedTier(std::string_view scene, std::string_view variant, const fr::Guid& repo) {
+    std::optional<fr::MoverTier> tier;
+
+    for (const RecordedRow& row : kRecordedRows) {
+        if (row.variant == variant && fr::ToLower(row.scene) == fr::ToLower(scene) && fr::ParseGuid(row.repo) == repo)
+            tier = tier ? std::max(*tier, row.tier) : row.tier;
+    }
+
+    return tier;
+}
+
 // Three tables of one scene, with Repo(1) a stopper, a walker and not listed, once row is applied to them.
 fr::MoverTables WithLimit(fr::MapVersions versions) {
     using T = fr::MoverTier;
@@ -2899,6 +2923,13 @@ TEST_CASE("ApplyTargetDecisions: a row for all but the named versions leaves tho
     CHECK(LimitedTiers(fr::NotIn("the_drop")) == Tiers {T::GoodWalker, T::Walker, T::GoodWalker});
     CHECK(LimitedTiers(fr::NotIn("the_rage")) == Tiers {T::GoodWalker, T::GoodWalker, std::nullopt});
     CHECK(LimitedTiers(fr::NotIn(fr::kNormalMap)) == Tiers {T::Stopper, T::GoodWalker, T::GoodWalker});
+}
+
+TEST_CASE("MapVersions: a limit can name all but one version of the map with the most") {
+    constexpr auto kLimit = fr::OnlyIn("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l");
+    CHECK(kLimit.Include("l"));
+    CHECK_FALSE(kLimit.Include("m"));
+    CHECK_FALSE(kLimit.Include(""));
 }
 
 TEST_CASE("TargetDecisions: every row has a name, a valid id and a recorded scene, once") {
@@ -2969,19 +3000,34 @@ TEST_CASE("TargetDecisions: every preferred person is a good walker on each vers
     }
 }
 
-TEST_CASE("a person limited to some versions is looked up as recorded on the others") {
-    // Susan Wilson: preferred, but not in serial_killer, where the recordings make them a walker.
-    constexpr const char* kSusan = "7271eae1-6bdd-4936-b763-b2390fb07fe7";
-    const auto tier = [&](std::vector<std::string_view> loaded) {
-        const auto choice = fr::ChooseMoverTable(kScene, loaded);
-        return fr::SceneMovers(kScene, choice.variant)->at(*fr::ParseGuid(kSusan));
-    };
-    CHECK(tier({}) == fr::MoverTier::GoodWalker);
-    CHECK(tier({"a_bitter_pill"}) == fr::MoverTier::GoodWalker);
-    CHECK(tier({"serial_killer"}) == fr::MoverTier::Walker);
-    // A variant with no table uses the rows of what is loaded with it, else the normal map's.
-    CHECK(tier({"unrecorded"}) == fr::MoverTier::GoodWalker);
-    CHECK(tier({"unrecorded", "serial_killer"}) == fr::MoverTier::Walker);
+TEST_CASE("TargetDecisions: a version a limit leaves out keeps what the recordings say about the person") {
+    size_t leftOut = 0;
+
+    for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
+        if (row.decision != fr::TargetDecision::Prefer)
+            continue;
+
+        const auto repo = fr::ParseGuid(row.repo);
+        REQUIRE(repo.has_value());
+
+        for (const std::string_view variant : RecordedVariants(row.scene)) {
+            if (row.versions.Include(variant))
+                continue;
+
+            CAPTURE(row.name);
+            CAPTURE(variant);
+            ++leftOut;
+            // Loaded with a variant nobody has recorded, which falls back to this one's rows.
+            const std::string_view loaded[] = {"unrecorded", variant};
+            const auto movers = fr::SceneMovers(row.scene, fr::ChooseMoverTable(row.scene, loaded).variant);
+            REQUIRE(movers.has_value());
+            const auto it = movers->find(*repo);
+            CHECK((it == movers->end() ? std::nullopt : std::optional(it->second)) ==
+                  RecordedTier(row.scene, variant, *repo));
+        }
+    }
+
+    CHECK(leftOut > 0);
 }
 
 TEST_CASE("a preferred civilian of a pool brick joins as a good walker, ahead of the other walkers") {

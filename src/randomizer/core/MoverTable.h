@@ -72,10 +72,11 @@ constexpr std::string_view kNormalMap = "normal_map";
 
 // The versions of a scene a decision covers: every one, those named, or all but those named. A version is kNormalMap
 // or the variant its rows in MoverTable.inc are tagged with. Name only versions with rows of their own: any other
-// uses another version's (ChooseMoverTable), whatever is said about it here.
+// uses another version's (ChooseMoverTable), whatever is said about it here. The array has room for every version of
+// the map with the most (Paris).
 struct MapVersions {
-    bool onlyNamed = false;                   // the named versions, or all but them
-    std::array<std::string_view, 8> named {}; // empty: not used
+    bool onlyNamed = false;                    // the named versions, or all but them
+    std::array<std::string_view, 16> named {}; // empty: not used
 
     // variant: as the mover tables have it (empty: the normal map).
     constexpr bool Include(std::string_view variant) const {
@@ -90,7 +91,7 @@ constexpr MapVersions OnlyIn(Names... names) {
     return {true, {names...}};
 }
 
-// NotIn("the_banker", kNormalMap): everywhere else, variants added later included.
+// NotIn("the_banker", "normal_map"): everywhere else, variants added later included.
 template <typename... Names>
     requires(sizeof...(Names) > 0)
 constexpr MapVersions NotIn(Names... names) {
