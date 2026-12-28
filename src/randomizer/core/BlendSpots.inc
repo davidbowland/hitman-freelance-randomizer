@@ -53,8 +53,8 @@
 // logs/FreelancerRandomizer-20261202-175346.log) moved eleven to Clean: Isle of Sgail's seven (Sit_Wait
 // 5ea8dce28154fca7, Stand_Table_Drink_07, _01, _06, Stand_Table_Drink, _02 and DrinkWine_100cm), Whittleton Creek's
 // Kneel_Leaves_06 b6ae81582fa2a601 (good enough) and Sit_Normal edbda306a30e947b, and Bangkok's DrinkWine_100cm
-// a25c66c9487d67ad and LIP_Roleplay_Lean 3910d43eeff4929f in the VIP suite (good enough). It found eight bad, every
-// one because 47 is spotted, kept probe-only on the skip list (BlendStartPlan.cpp): Isle of Sgail's LIP_Roleplay_Lean
+// a25c66c9487d67ad and LIP_Roleplay_Lean 3910d43eeff4929f in the VIP suite (good enough; on the skip list since
+// 2026-12-28). It found eight bad, every one because 47 is spotted, kept probe-only on the skip list (BlendStartPlan.cpp): Isle of Sgail's LIP_Roleplay_Lean
 // 3ef75fa640b7f442, Whittleton Creek's Kneel_Leaves_03, _02, _01, _04 and _05, Bangkok's LIP_Roleplay_Lean
 // 156f3f326b3296f6 and LIP_Roleplay_Lean_01 f79123b493252371.
 // The final in-game sweep of 2026-12-02 (Sapienza, Mumbai; logs/FreelancerRandomizer-20261202-185651.log, cut at its
@@ -157,7 +157,7 @@
     {"Sapienza", "costaltown", "mission01.brick", 0xb2eb36ff95609056, "Setpiece_Hips_Stand_Pray", BlendGrade::Clean, {-48.32f, 110.03f, 3.77f}}, // tested in game 2026-12-02
     {"Bangkok", "tiger", "location.brick", 0xa25c66c9487d67ad, "Setpiece_Hips_Stand_Table_DrinkWine_100cm", BlendGrade::Clean, {101.22f, -62.46f, 54.90f}}, // tested in game 2026-12-02
     {"Bangkok", "tiger", "dressing_wing_b_floor1_restaurant_lounge.brick", 0x156f3f326b3296f6, "Setpiece_LIP_Roleplay_Lean", BlendGrade::NpcProbeOnly, {112.31f, -90.55f, 55.03f}},
-    {"Bangkok", "tiger", "dressing_wing_b_vip_suite.brick", 0x3910d43eeff4929f, "Setpiece_LIP_Roleplay_Lean", BlendGrade::Clean, {85.21f, 12.18f, 64.88f}}, // tested in game 2026-12-02 (good enough)
+    {"Bangkok", "tiger", "dressing_wing_b_vip_suite.brick", 0x3910d43eeff4929f, "Setpiece_LIP_Roleplay_Lean", BlendGrade::Clean, {85.21f, 12.18f, 64.88f}}, // tested in game 2026-12-02 (good enough); skipped since 2026-12-28
     {"Bangkok", "tiger", "dressing_room_205_tiger.brick", 0xf79123b493252371, "Setpiece_LIP_Roleplay_Lean_01", BlendGrade::NpcProbeOnly, {85.98f, 12.09f, 60.16f}},
     {"Miami", "flamingo", "location.brick", 0xa5a215e82ecbd09b, "Setpiece_Hips_Sit_Normal", BlendGrade::Clean, {-154.21f, 29.47f, 0.80f}}, // tested in game 2026-12-02
     {"Miami", "flamingo", "location.brick", 0xc23bc462631ec027, "Setpiece_Hips_Sit_Normal_01", BlendGrade::UntestedProbeOnly, {-68.07f, 120.78f, 0.60f}},

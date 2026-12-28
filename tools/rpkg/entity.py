@@ -3,7 +3,7 @@ their binary form (ResourceLib "BIN1"), standard library only, into dicts shaped
 the parts tools/variants reads: sub-entities with their logical parent, type index, properties (by name when known,
 else "0x<crc32>"), the TBLU's ids and names, the external scenes and the overrides. Property values of the common
 types are decoded (SMatrix43, SEntityTemplateReference, bool, numbers, ZString, ZGuid, ZRuntimeResourceID, SVector*,
-TArray of those); any other type is {"$type": name, "$raw": offset} (not decoded).
+TArray of those, an enum's number); any other type is {"$type": name, "$raw": offset} (not decoded).
 
 Read only: tools/variants/build_bricks.py still edits ResourceTool's JSON (converted by scripts/build-variant-pkg.sh),
 since only ResourceTool writes the binary back. This reader is for looking: where a brick's entities are and what they
@@ -21,6 +21,10 @@ import zlib
 NULL = 0xFFFFFFFFFFFFFFFF
 
 TYPE_SEGMENT = 0x3989BF9F
+
+# An enum's type name: "ECompletionState", or one nested in a class ("ZValueBool_Operation_Signal.EEvaluationType",
+# "ZClass::EName"), or one that ends in "_E".
+ENUM_TYPE = re.compile(r"E|.*(_E$|::E|\.E[A-Z])")
 
 # Property names tools/variants and the rpkg tools read (the binary keeps only their crc32).
 PROPERTY_NAMES = [
@@ -209,8 +213,8 @@ class Bin1:
             if stride is None:
                 return {"$raw": p}
             return [self.value(inner, q) for q in self.array(p, stride)]
-        if t.startswith("E") or t.endswith("_E") or "::E" in t:
-            return struct.unpack_from("<i", d, p)[0]  # an enum: its number
+        if ENUM_TYPE.match(t):
+            return int.from_bytes(d[p:p + 4], "little", signed=True)  # its number (a one-byte enum may end the data)
         return {"$raw": p}
 
     def property(self, o):

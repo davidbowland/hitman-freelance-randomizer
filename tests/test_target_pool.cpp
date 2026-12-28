@@ -4,6 +4,7 @@
 
 #include "FullVariant.h"
 #include "MoverTable.h"
+#include "Scene.h"
 #include "SceneAlias.h"
 #include "TargetPool.h"
 #include "Variants.h"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -2763,4 +2765,315 @@ TEST_CASE("another brick: a guard the table does not list is rejected, even with
     CHECK(got.plan.addedByTable == 0);
     REQUIRE(got.plan.swaps.size() == 1);
     CHECK(got.plan.swaps[0].candidate == 1);
+}
+
+// --- Target decisions (TargetDecisions.inc): people the user prefers or declines ---
+
+namespace {
+
+// The variants the scene has a mover table for, the normal map ("") among them.
+std::vector<std::string_view> RecordedVariants(std::string_view scene) {
+    std::vector<std::string_view> names {""};
+
+    for (const fr::VariantOption* option : fr::AllVariantOptions())
+        names.push_back(option->name);
+
+    for (const fr::FullVariant* full : fr::FullVariants())
+        names.push_back(full->key);
+
+    std::erase_if(names, [&](std::string_view name) { return !fr::SceneMovers(scene, name); });
+    return names;
+}
+
+// tiers as kScene's recorded table, with candidate preferred by hand.
+std::map<fr::Guid, fr::MoverTier> WithPreferred(std::map<fr::Guid, fr::MoverTier> tiers, uint64_t candidate) {
+    const std::string repo = fr::FormatGuid(Repo(candidate));
+    const fr::TargetDecisionRow row {kScene, repo, "preferred", fr::TargetDecision::Prefer};
+    const std::pair<std::string, std::string> normalMap {kScene, ""};
+    fr::MoverTables tables {{normalMap, std::move(tiers)}};
+    fr::ApplyTargetDecisions(tables, std::span(&row, 1));
+    return tables.at(normalMap);
+}
+
+fr::TargetPoolPlan PlanWithExclusions(std::span<const fr::PoolEntry> pool,
+                                      std::span<const fr::TargetCandidate> candidates, const TableSets& table,
+                                      double share, const std::set<fr::Guid>& excluded) {
+    return fr::PlanTargetSwaps(1, kScene, pool, candidates, share, kMissionBrick, &table.walkers.all, true, &excluded,
+                               true, &table.listed, &table.walkers.good);
+}
+
+} // namespace
+
+TEST_CASE("ApplyTargetDecisions: a preferred person is a good walker in every table of the scene, and only there") {
+    using T = fr::MoverTier;
+    fr::MoverTables tables {
+        {{"assembly:/a.entity", ""}, {{Repo(1), T::Stopper}, {Repo(2), T::Walker}, {Repo(9), T::Stopper}}},
+        {{"assembly:/a.entity", "the_drop"}, {{Repo(2), T::GoodWalker}, {Repo(9), T::Walker}}},
+        {{"assembly:/b.entity", ""}, {{Repo(1), T::Stopper}}},
+    };
+    const std::string one = fr::FormatGuid(Repo(1));
+    const std::string two = fr::FormatGuid(Repo(2));
+    const std::string three = fr::FormatGuid(Repo(3));
+    const fr::TargetDecisionRow rows[] = {
+        {"assembly:/a.entity", one, "a stopper, or not listed", fr::TargetDecision::Prefer},
+        {"ASSEMBLY:/A.entity", two, "a walker, or good already", fr::TargetDecision::Prefer},
+        {"assembly:/a.entity", three, "listed nowhere", fr::TargetDecision::Prefer},
+        {"assembly:/unrecorded.entity", one, "in a scene without a table", fr::TargetDecision::Prefer},
+    };
+    fr::ApplyTargetDecisions(tables, rows);
+
+    const fr::MoverTables expected {
+        {{"assembly:/a.entity", ""},
+         {{Repo(1), T::GoodWalker}, {Repo(2), T::GoodWalker}, {Repo(3), T::GoodWalker}, {Repo(9), T::Stopper}}},
+        {{"assembly:/a.entity", "the_drop"},
+         {{Repo(1), T::GoodWalker}, {Repo(2), T::GoodWalker}, {Repo(3), T::GoodWalker}, {Repo(9), T::Walker}}},
+        {{"assembly:/b.entity", ""}, {{Repo(1), T::Stopper}}},
+    };
+    CHECK(tables == expected);
+}
+
+TEST_CASE("ApplyTargetDecisions: declined people and malformed ids change nothing") {
+    using T = fr::MoverTier;
+    const fr::MoverTables before {
+        {{"assembly:/a.entity", ""}, {{Repo(1), T::Stopper}, {Repo(2), T::GoodWalker}}},
+    };
+    const std::string one = fr::FormatGuid(Repo(1));
+    const std::string two = fr::FormatGuid(Repo(2));
+    const std::string three = fr::FormatGuid(Repo(3));
+    const std::string empty = fr::FormatGuid(fr::Guid {});
+    const fr::TargetDecisionRow rows[] = {
+        {"assembly:/a.entity", one, "a stopper", fr::TargetDecision::Decline},
+        {"assembly:/a.entity", two, "a good walker", fr::TargetDecision::Decline},
+        {"assembly:/a.entity", three, "not listed", fr::TargetDecision::Decline},
+        {"assembly:/a.entity", "not-an-id", "malformed", fr::TargetDecision::Prefer},
+        {"assembly:/a.entity", empty, "empty", fr::TargetDecision::Prefer},
+    };
+    auto tables = before;
+    fr::ApplyTargetDecisions(tables, rows);
+    CHECK(tables == before);
+}
+
+namespace {
+
+struct RecordedRow {
+    const char* scene;
+    const char* repo;
+    fr::MoverTier tier;
+    const char* variant {""};
+};
+
+using fr::MoverTier;
+constexpr RecordedRow kRecordedRows[] = {
+#include "MoverTable.inc"
+};
+
+// The person's tier in the recordings alone, before any decision.
+std::optional<fr::MoverTier> RecordedTier(std::string_view scene, std::string_view variant, const fr::Guid& repo) {
+    std::optional<fr::MoverTier> tier;
+
+    for (const RecordedRow& row : kRecordedRows) {
+        if (row.variant == variant && fr::ToLower(row.scene) == fr::ToLower(scene) && fr::ParseGuid(row.repo) == repo)
+            tier = tier ? std::max(*tier, row.tier) : row.tier;
+    }
+
+    return tier;
+}
+
+// Three tables of one scene, with Repo(1) a stopper, a walker and not listed, once row is applied to them.
+fr::MoverTables WithLimit(fr::MapVersions versions) {
+    using T = fr::MoverTier;
+    const std::string repo = fr::FormatGuid(Repo(1));
+    const fr::TargetDecisionRow row {"assembly:/a.entity", repo, "limited", fr::TargetDecision::Prefer, versions};
+    fr::MoverTables tables {
+        {{"assembly:/a.entity", ""}, {{Repo(1), T::Stopper}, {Repo(9), T::Stopper}}},
+        {{"assembly:/a.entity", "the_drop"}, {{Repo(1), T::Walker}, {Repo(9), T::Stopper}}},
+        {{"assembly:/a.entity", "the_rage"}, {{Repo(9), T::Stopper}}},
+    };
+    fr::ApplyTargetDecisions(tables, std::span(&row, 1));
+    return tables;
+}
+
+// Repo(1)'s tier on the normal map, on the_drop and on the_rage. Fails when anyone else changed.
+std::vector<std::optional<fr::MoverTier>> LimitedTiers(fr::MapVersions versions) {
+    std::vector<std::optional<fr::MoverTier>> tiers;
+
+    for (const auto& [key, movers] : WithLimit(versions)) {
+        const auto it = movers.find(Repo(1));
+        tiers.push_back(it == movers.end() ? std::nullopt : std::optional(it->second));
+        CHECK(movers.at(Repo(9)) == fr::MoverTier::Stopper);
+        CHECK(movers.size() == (it == movers.end() ? 1 : 2));
+    }
+
+    return tiers;
+}
+
+} // namespace
+
+TEST_CASE("ApplyTargetDecisions: a row for named versions leaves every other table as recorded") {
+    using T = fr::MoverTier;
+    using Tiers = std::vector<std::optional<T>>;
+    CHECK(LimitedTiers(fr::OnlyIn("the_rage")) == Tiers {T::Stopper, T::Walker, T::GoodWalker});
+    CHECK(LimitedTiers(fr::OnlyIn("the_drop", "the_rage")) == Tiers {T::Stopper, T::GoodWalker, T::GoodWalker});
+    CHECK(LimitedTiers(fr::OnlyIn(fr::kNormalMap)) == Tiers {T::GoodWalker, T::Walker, std::nullopt});
+}
+
+TEST_CASE("ApplyTargetDecisions: a row for all but the named versions leaves those as recorded") {
+    using T = fr::MoverTier;
+    using Tiers = std::vector<std::optional<T>>;
+    CHECK(LimitedTiers(fr::NotIn("the_drop")) == Tiers {T::GoodWalker, T::Walker, T::GoodWalker});
+    CHECK(LimitedTiers(fr::NotIn("the_rage")) == Tiers {T::GoodWalker, T::GoodWalker, std::nullopt});
+    CHECK(LimitedTiers(fr::NotIn(fr::kNormalMap)) == Tiers {T::Stopper, T::GoodWalker, T::GoodWalker});
+}
+
+TEST_CASE("MapVersions: a limit can name all but one version of the map with the most") {
+    constexpr auto kLimit = fr::OnlyIn("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l");
+    CHECK(kLimit.Include("l"));
+    CHECK_FALSE(kLimit.Include("m"));
+    CHECK_FALSE(kLimit.Include(""));
+}
+
+TEST_CASE("TargetDecisions: every row has a name, a valid id and a recorded scene, once") {
+    std::set<std::pair<std::string, fr::Guid>> seen;
+
+    for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
+        CAPTURE(row.scene);
+        CAPTURE(row.repo);
+        CAPTURE(row.name);
+        CHECK_FALSE(row.name.empty());
+        // No table: a typo in the scene, or a scene nobody has recorded yet (record it first).
+        CHECK_FALSE(RecordedVariants(row.scene).empty());
+        const auto repo = fr::ParseGuid(row.repo);
+        REQUIRE(repo.has_value());
+        CHECK_FALSE(repo->IsEmpty());
+        CHECK(seen.emplace(fr::ToLower(row.scene), *repo).second);
+    }
+
+    CHECK_FALSE(seen.empty());
+}
+
+TEST_CASE("TargetDecisions: a limit names versions with a table of their own, on preferred people only") {
+    for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
+        CAPTURE(row.scene);
+        CAPTURE(row.name);
+
+        for (const std::string_view version : row.versions.named) {
+            if (version.empty())
+                continue;
+
+            CAPTURE(version);
+            CHECK(row.decision == fr::TargetDecision::Prefer);
+            // No table: a typo, or a variant that uses another version's rows, so the limit would do nothing.
+            CHECK(fr::SceneMovers(row.scene, version == fr::kNormalMap ? std::string_view() : version).has_value());
+        }
+    }
+}
+
+TEST_CASE("TargetDecisions: every preferred person is a good walker on each version their row covers") {
+    for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
+        if (row.decision != fr::TargetDecision::Prefer)
+            continue;
+
+        CAPTURE(row.scene);
+        CAPTURE(row.name);
+        const auto parsed = fr::ParseGuid(row.repo);
+        REQUIRE(parsed.has_value());
+        const fr::Guid repo = *parsed;
+        size_t covered = 0;
+
+        for (const std::string_view variant : RecordedVariants(row.scene)) {
+            if (!row.versions.Include(variant))
+                continue;
+
+            CAPTURE(variant);
+            ++covered;
+            CHECK(fr::KnownMovers(row.scene, fr::MoverTier::GoodWalker, variant)->contains(repo));
+
+            // A variant nobody has recorded, on the normal map or as a layer on this one.
+            const std::string_view loaded[] = {"unrecorded", variant};
+            const auto choice = fr::ChooseMoverTable(row.scene, loaded);
+            const auto good = fr::KnownMovers(row.scene, fr::MoverTier::GoodWalker, choice.variant);
+            REQUIRE(good.has_value());
+            CHECK(good->contains(repo));
+        }
+
+        CHECK(covered > 0);
+    }
+}
+
+TEST_CASE("TargetDecisions: a version a limit leaves out keeps what the recordings say about the person") {
+    size_t leftOut = 0;
+
+    for (const fr::TargetDecisionRow& row : fr::TargetDecisions()) {
+        if (row.decision != fr::TargetDecision::Prefer)
+            continue;
+
+        const auto repo = fr::ParseGuid(row.repo);
+        REQUIRE(repo.has_value());
+
+        for (const std::string_view variant : RecordedVariants(row.scene)) {
+            if (row.versions.Include(variant))
+                continue;
+
+            CAPTURE(row.name);
+            CAPTURE(variant);
+            ++leftOut;
+            // Loaded with a variant nobody has recorded, which falls back to this one's rows.
+            const std::string_view loaded[] = {"unrecorded", variant};
+            const auto movers = fr::SceneMovers(row.scene, fr::ChooseMoverTable(row.scene, loaded).variant);
+            REQUIRE(movers.has_value());
+            const auto it = movers->find(*repo);
+            CHECK((it == movers->end() ? std::nullopt : std::optional(it->second)) ==
+                  RecordedTier(row.scene, variant, *repo));
+        }
+    }
+
+    CHECK(leftOut > 0);
+}
+
+TEST_CASE("a preferred civilian of a pool brick joins as a good walker, ahead of the other walkers") {
+    const auto pool = Pool(4);
+    // 0: stands in the recordings; 1 and 2: other walkers.
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002), Candidate(1003)};
+    const std::map<fr::Guid, fr::MoverTier> recorded {{Repo(1002), fr::MoverTier::Walker},
+                                                      {Repo(1003), fr::MoverTier::Walker}};
+
+    const auto before = PlanWithExclusions(pool, c, TableOf(pool, recorded), 0.25, {});
+    CHECK(before.verdicts[0] == fr::CandidateReject::StandingCivilian);
+
+    const auto after = PlanWithExclusions(pool, c, TableOf(pool, WithPreferred(recorded, 1001)), 0.25, {});
+    CHECK(after.verdicts[0] == fr::CandidateReject::None);
+    CHECK(after.eligibleWalkers == 3);
+    CHECK(after.eligibleGood == 1);
+    REQUIRE(after.swaps.size() == 1);
+    CHECK(after.swaps[0].candidate == 0);
+}
+
+TEST_CASE("a preferred person who may never be a target stays excluded") {
+    const auto pool = Pool(4);
+    const std::vector<fr::TargetCandidate> c {Candidate(1001), Candidate(1002)};
+    const auto table = TableOf(pool, WithPreferred({{Repo(1002), fr::MoverTier::Walker}}, 1001));
+
+    const auto plan = PlanWithExclusions(pool, c, table, 1.0, {Repo(1001)});
+    CHECK(plan.verdicts[0] == fr::CandidateReject::Excluded);
+    CHECK(plan.eligibleGood == 0);
+    REQUIRE(plan.swaps.size() == 1);
+    CHECK(plan.swaps[0].candidate == 1);
+}
+
+TEST_CASE("a preferred person who is not in the level changes nothing in the plan") {
+    const auto pool = Pool(8);
+    const auto c = Candidates(12);
+    const std::map<fr::Guid, fr::MoverTier> recorded {{*c[1].repo, fr::MoverTier::GoodWalker},
+                                                      {*c[2].repo, fr::MoverTier::Walker},
+                                                      {*c[4].repo, fr::MoverTier::Stopper}};
+
+    const auto before = PlanWithExclusions(pool, c, TableOf(pool, recorded), 0.5, {});
+    const auto after = PlanWithExclusions(pool, c, TableOf(pool, WithPreferred(recorded, 5005)), 0.5, {});
+    REQUIRE_FALSE(before.swaps.empty());
+    CHECK(after.swaps == before.swaps);
+    CHECK(after.verdicts == before.verdicts);
+    CHECK(after.eligibleWalkers == before.eligibleWalkers);
+    CHECK(after.eligibleGood == before.eligibleGood);
+    CHECK(after.drops == before.drops);
+    CHECK(after.length == before.length);
 }

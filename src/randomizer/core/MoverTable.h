@@ -13,7 +13,14 @@
 // a stopper stands there, like an actor the table does not list. It swaps in the walkers and, with target_pool_any_guard, any guard of
 // the pool's bricks and the stopper guards the table lists from other bricks
 // (as standers, fr::PlanTargetSwaps); a scene without a table gets guards
-// only. Stationary actors are never listed (party guests standing in groups).
+// only. Stationary actors are never listed (party guests standing in groups),
+// except the people the user prefers by hand.
+//
+// The user's decisions (src/randomizer/core/TargetDecisions.inc, by hand; the
+// generator never touches it) are applied on top of the recorded rows: a
+// preferred person is a GoodWalker in every table of their scene that their
+// row's limit covers (MapVersions; no limit: all of them), whatever the
+// recordings say (ApplyTargetDecisions). Everything below answers with them in.
 //
 // A map variant (VariantOption, Variants.h) brings its own crowd, so its
 // recordings build rows of their own, tagged with the option's name (The Drop:
@@ -33,12 +40,16 @@
 
 #include "Guid.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <set>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace fr {
 
@@ -46,8 +57,67 @@ namespace fr {
 enum class MoverTier : uint8_t {
     Stopper = 0,    // moved in every recording of the scene, then stood
     Walker = 1,     // kept moving all mission in every recording, however small its area
-    GoodWalker = 2, // moved far enough to be worth hunting in every recording (or was taken down in one)
+    GoodWalker = 2, // moved far enough to be worth hunting in every recording (or was taken down in one), or is
+                    // preferred by hand (TargetDecision::Prefer)
 };
+
+// What the user decided about a person as a target.
+enum class TargetDecision : uint8_t {
+    Prefer,  // a GoodWalker in their scene (TargetDecisionRow::versions), whatever the recordings say
+    Decline, // no effect in the game: on record so that nobody proposes them again
+};
+
+// What a MapVersions calls the normal map.
+constexpr std::string_view kNormalMap = "normal_map";
+
+// The versions of a scene a decision covers: every one, those named, or all but those named. A version is kNormalMap
+// or the variant its rows in MoverTable.inc are tagged with. Name only versions with rows of their own: any other
+// uses another version's (ChooseMoverTable), whatever is said about it here. The array has room for every version of
+// the map with the most (Paris).
+struct MapVersions {
+    bool onlyNamed = false;                    // the named versions, or all but them
+    std::array<std::string_view, 16> named {}; // empty: not used
+
+    // variant: as the mover tables have it (empty: the normal map).
+    constexpr bool Include(std::string_view variant) const {
+        return (std::ranges::find(named, variant.empty() ? kNormalMap : variant) != named.end()) == onlyNamed;
+    }
+};
+
+// OnlyIn("the_splitter"): there and nowhere else, so not on a variant added later.
+template <typename... Names>
+    requires(sizeof...(Names) > 0)
+constexpr MapVersions OnlyIn(Names... names) {
+    return {true, {names...}};
+}
+
+// NotIn("the_banker", "normal_map"): everywhere else, variants added later included.
+template <typename... Names>
+    requires(sizeof...(Names) > 0)
+constexpr MapVersions NotIn(Names... names) {
+    return {false, {names...}};
+}
+
+// One person in one scene: the normal map and every variant that keeps the scene, unless versions says otherwise.
+struct TargetDecisionRow {
+    std::string_view scene; // as the mover table is looked up: the mild scene, or a full variant's own (any case)
+    std::string_view repo;  // repository id ("xxxxxxxx-xxxx-...")
+    std::string_view name;  // who it is, for the reader
+    TargetDecision decision;
+    MapVersions versions {}; // Prefer only
+};
+
+// Every row of TargetDecisions.inc.
+std::span<const TargetDecisionRow> TargetDecisions();
+
+// (lower-case scene, variant) -> its movers.
+using MoverTables = std::map<std::pair<std::string, std::string>, std::map<Guid, MoverTier>>;
+
+// Makes each Prefer row's person a GoodWalker in every table of the row's
+// scene (any case) that its versions include, listed there or not. The other
+// tables keep what the recordings say. Never adds a table: a scene without one stays without. Decline rows and
+// malformed ids are skipped.
+void ApplyTargetDecisions(MoverTables& tables, std::span<const TargetDecisionRow> rows);
 
 // How the target pool treats an actor of that tier, for its logs: "table good
 // walker", "table walker", "table stopper: stands", and "stands" for an actor
@@ -67,9 +137,9 @@ std::optional<std::set<Guid>> KnownMovers(std::string_view scene, MoverTier minT
                                           std::string_view variant = {});
 
 // The target pool's walkers among a scene's listed movers (SceneMovers): the
-// good walkers (everyone taken down in a recording among them) and the other
-// walkers, split by tier: the draw takes the good walkers first
-// (fr::PlanTargetSwaps).
+// good walkers (everyone taken down in a recording and everyone preferred by
+// hand among them) and the other walkers, split by tier: the draw takes the
+// good walkers first (fr::PlanTargetSwaps).
 // A MoverTier::Stopper row is not a walker: the pool treats that civilian as
 // standing still (never a candidate; swapped out first when in the pool) and
 // that guard as a stationary guard, eligible only with target_pool_any_guard:
