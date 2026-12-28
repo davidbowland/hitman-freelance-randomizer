@@ -25,6 +25,8 @@
 {"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "020cf5be-902f-48c0-a63b-19d0408b7845", "Noi Lertkunakorn, hotel staff", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "509bf54c-6099-400e-9cc0-8c996a69f023", "Danit Vanich, groundskeeper", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "a912c13a-4170-46d1-bf69-1e63460530bb", "Francis Fish", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "aeabb206-4d1d-4fb6-9be6-934c6b996726", "Millicent McDonald", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "1b267bc0-6e02-4908-941e-5d79b09588a0", "Pakdhi Samsen", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/bangkok/scene_tiger_mild_sicbo.entity", "b3565f1f-fcad-4d90-bf5b-58a8ba81e07e", "Steve Albino", TargetDecision::Decline},
 
 // _scene_copperhead.entity
@@ -98,6 +100,7 @@
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "ca967a22-8b3a-406a-b7d9-788fb9f56d01", "Jeff Baker", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "e324d6f5-add5-42c2-9e6a-265d64875b0c", "Naadim Wahab", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "ea3565ee-575c-4cd1-aee9-7995324b8ab7", "Amaan Zaki", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "d376b9af-677f-40bf-a8bd-4483e90d9e92", "Hektor Berggren", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "8bf35f41-a9ec-4758-9513-8074d07b0fb5", "Lars Christiansson", TargetDecision::Decline},
 
 // scene_flamingo_mild_pinochle.entity
@@ -152,3 +155,5 @@
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "81bb6bd5-f4a2-4bb1-a91c-a6a950be16f5", "Huiqing Zhu, local", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "fc776f90-eda8-4aaf-83d9-bb069c3827ab", "Jinhai Zhao, local", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "d8ad6ddd-f089-4111-bbf2-731261d8404b", "Harald Newcombe", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "217a9e73-a016-4c92-abad-4ecef5c0abd5", "Jefferey Malloy", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/wet/scene_wet_mild_mahjong.entity", "95d06826-8e8e-43c2-9949-8affb95a89f8", "Valentine Bloomer", TargetDecision::Decline},
