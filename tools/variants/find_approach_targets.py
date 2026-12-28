@@ -57,7 +57,7 @@ BELOW_NEAR_M = 5.0
 OWN_LEVEL_M = 20.0   # ... unless something else is on its level this near
 SAME_SPOT_M = 3.0    # acts this close are one spot
 RANGE_DEFAULT_M = 5.0  # m_fDistance of a range condition that leaves it out
-FOREVER = -1.0       # m_fActTimeout
+FOREVER = -1.0       # m_fActTimeout (5 s when an act leaves it out: ZActBehaviorEntity's default, from its CPPT)
 LONG_WAIT_S = 60.0   # an opening act or a timer this long that runs by itself is a wait 47 need not sit out
 
 # Properties with no readable name, by crc.
@@ -426,7 +426,7 @@ class Needs:
         if op == ALL_EQUAL and v:
             return cheapest([every(yes), every(no)])
         if op == ALL_EQUAL:
-            return cheapest(every([y, n]) for y in yes for n in no)
+            return cheapest(every([y, n]) for a, y in enumerate(yes) for b, n in enumerate(no) if a != b)
         return every(no)  # ONE_TRUE false: none is
 
     def stored(self, k, v):
@@ -464,7 +464,10 @@ class Needs:
             return NOTHING if not v else self.other('%s must be in the area "%s"' % (
                 " or ".join(map(s.title, things)) or "something", s.title(k)))
         watched = s.refs(k, "m_TriggerEntities") + s.refs(k, SPATIALS_WATCHED)
-        on = NOTHING if s.value(k, "m_bEnabled") is not False else self.get("fires", k, "Enable")
+        off = s.value(k, "m_bEnabled") is False
+        if off and not v:  # nobody is in an area that is switched off
+            return NOTHING
+        on = self.get("fires", k, "Enable") if off else NOTHING
         if any(s.is_hero(w) for w in watched) or (
                 not watched and "spatial" not in s.type(k) and s.value(k, "m_TriggerOnHitman") is not False):
             return NOTHING if not v else every([on, self.near(k)])
@@ -476,20 +479,22 @@ class Needs:
 
     def sees(self, k, v):
         s = self.s
-        target = s.refs(k, "m_rEntity")
-        if not target or s.is_hero(target[0]):
-            return self.near(k) if v else NOTHING
+        target, who = s.refs(k, "m_rEntity"), s.refs(k, "m_rActor")
+        gone = s.gone_refs(k, "m_rActor") + s.gone_refs(k, "m_rEntity")
         if not v:
             return NOTHING
-        who = s.refs(k, "m_rActor")
+        if gone:
+            return self.other('"%s" must be true, but this scene removes %s' % (s.title(k), s.name(gone[0])))
+        if not target or s.is_hero(target[0]):
+            return self.near(k)
         return self.other("%s must see %s" % (s.name(who[0]) if who else "somebody", s.name(target[0])))
 
     def close(self, k, v):
         s = self.s
         ends = s.refs(k, "m_rSpatial1") + s.refs(k, "m_rSpatial2")
-        if any(s.is_hero(e) for e in ends):
-            return self.near(k) if v else NOTHING
         gone = s.gone_refs(k, "m_rSpatial1") + s.gone_refs(k, "m_rSpatial2")
+        if any(s.is_hero(e) for e in ends) and not gone:
+            return self.near(k) if v else NOTHING
         if len(ends) == 1 and gone:
             return NOTHING if not v else self.other("%s must be within %.0f m of %s, but this scene removes %s" % (
                 s.name(gone[0]), s.value(k, "m_fDistance") or RANGE_DEFAULT_M, s.name(ends[0]), s.name(gone[0])))
@@ -674,8 +679,7 @@ class Finder:
 
     def stays(self, d, p):
         """The drama's last act for the person never ends."""
-        last = self.s.value(self.s.acts_of(d, p)[-1], "m_fActTimeout")
-        return last is None or last == FOREVER
+        return self.s.value(self.s.acts_of(d, p)[-1], "m_fActTimeout") == FOREVER
 
     def describe(self, p, d, need, far):
         s, waits = self.s, self.waits[p]
@@ -861,8 +865,9 @@ def version_for(tiers, scene, variants):
 
 
 def read_recordings(logs, sources):
-    """{lower-case scene: {repository id: [bounding diagonal of each load that sampled the person]}}, from each load's
-    first usable census (a later one may have caught the walk 47 set off); the same load in two logs counts once."""
+    """{(lower-case scene, variant): {repository id: [bounding diagonal of each load that sampled the person]}}, from
+    each load's first usable census (a later one may have caught the walk 47 set off); the same load in two logs counts
+    once."""
     first = {}
     for path in logs:
         with open(os.devnull, "w") as quiet, contextlib.redirect_stderr(quiet):
@@ -871,10 +876,10 @@ def read_recordings(logs, sources):
                         variant not in sources.full_only_options:
                     first.setdefault((scene.lower(), variant, stamp), actors)
     out = collections.defaultdict(lambda: collections.defaultdict(list))
-    for (scene, _, _), actors in first.items():
+    for (scene, variant, _), actors in first.items():
         for a in actors:
             if a["repo"] and int(a["samples"]) >= gm.MIN_SAMPLES:
-                out[scene][a["repo"].lower()].append(float(a["diag"]))
+                out[scene, variant][a["repo"].lower()].append(float(a["diag"]))
     return out
 
 
@@ -968,9 +973,15 @@ class Tables:
     def recorded_good(self, load, repo):
         return self.tiers.get((load.scene, self.version(load)), {}).get(repo) == "GoodWalker"
 
+    def diagonals(self, scene, versions, repo):
+        """How far the recordings of these versions of a scene saw a person move."""
+        return [d for v in sorted(versions) for d in self.recordings.get((scene, v), {}).get(repo, [])]
+
     def why_dropped(self, load, repo, shared, in_mission):
         """Why a person is no proposal under a load, or None."""
-        diagonals = self.recordings.get(load.scene, {}).get(repo, [])
+        # Where nobody recorded them, the map's other versions are the best guess.
+        diagonals = self.diagonals(load.scene, {self.version(load)}, repo) or \
+            self.diagonals(load.scene, {v for s, v in self.recordings if s == load.scene}, repo)
         if self.recorded_good(load, repo):
             return "already a good walker"
         if repo in self.story.get(load.story, {}) or repo in load.never or in_mission:
@@ -1033,7 +1044,7 @@ def entry(scene, repo, person, tables, labels, present):
     kept = [x for x in person.walks if x not in person.dropped] or list(person.walks)
     walk = person.walks[kept[0]]
     warnings = warnings_of(person, walk, labels, present)
-    diagonals = tables.recordings.get(scene, {}).get(repo, [])
+    diagonals = tables.diagonals(scene, set(person.loads.values()), repo)
     seen = "standing in %d of %d recorded loads" % (sum(d < STANDING_M for d in diagonals), len(diagonals)) \
         if diagonals else "not recorded"
     lines = ["%s" % person.name,

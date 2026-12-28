@@ -149,6 +149,15 @@ class FoundTest(unittest.TestCase):
         w.drama("Round", p, [(60, 10, 0)], priority=10)
         self.assertIsNone(w.walk(p)[0])
 
+    def test_a_scene_that_wins_only_hides_the_walk_when_it_never_ends(self):
+        """An act with no timeout ends by the game's own default."""
+        for timeout, hidden in ((fat.FOREVER, True), (None, False), (10.0, False)):
+            w, p = town()
+            near = w.area("Near", (10, 10, 0))
+            w.drama("Greet", p, [(11, 10, 0)], priority=20, start=[near], timeout=timeout)
+            w.drama("Call", p, [(60, 10, 0)], priority=10, start=[near])
+            self.assertEqual(w.walk(p)[0] is None, hidden, timeout)
+
     def test_newer_maps_rank_by_list(self):
         w = World()
         p = w.person("Ann", (10, 10, 0))
@@ -216,6 +225,16 @@ class NeedTest(unittest.TestCase):
         self.assertEqual(self.needs(self.near, self.op(NONE, self.guard)), [])
         self.assertIsNone(self.needs(self.op(NONE, self.near)))
 
+    def test_parts_that_differ_take_two_parts(self):
+        """One part can't be both true and false; two can differ."""
+        same, seen = 4, self.w.flag("Seen")
+        self.w.pin(self.near, "OnTrue", seen, "SetTrue")
+        self.assertIsNone(self.needs(self.near, self.w.add("zinvertedcondition", "Differ", m_rCondition=be.local_ref(
+            self.op(same, seen)))))
+        self.setUp()
+        self.assertEqual(self.needs(self.near, self.w.add("zinvertedcondition", "Differ", m_rCondition=be.local_ref(
+            self.op(same, self.near, self.w.flag("Never"))))), [])
+
     def test_an_inverted_condition_holds_when_its_own_does_not(self):
         no_guard = self.w.add("zinvertedcondition", "Not guard", m_rCondition=be.local_ref(self.guard))
         self.assertEqual(self.needs(self.near, no_guard), [])
@@ -268,6 +287,24 @@ class NeedTest(unittest.TestCase):
                            m_rSpatial2=be.local_ref(gone), m_fDistance=5.0)
         self.w.deletes.add((BRICK, self.w.ents[gone][1]["entityId"]))
         self.assertIn("this scene removes Zed", self.needs(self.near, close))
+
+    def test_47_near_somebody_the_scene_removes(self):
+        """47 can't come close to, or be seen by, a person this version of the map leaves out."""
+        for kind, props in (("zspatialrangecondition", ("m_rSpatial1", "m_rSpatial2")),
+                            ("zactorcanseecondition", ("m_rActor", "m_rEntity"))):
+            self.setUp()
+            gone = self.w.person("Zed", (12, 10, 0))
+            self.check(self.w.add(kind, "Near Zed", **dict(zip(props, map(be.local_ref, (gone, self.w.hero))))), None)
+            self.w.deletes.add((BRICK, self.w.ents[gone][1]["entityId"]))
+            self.assertIn("this scene removes Zed", self.w.walk(self.p)[0].warnings[0])
+
+    def test_nobody_is_in_an_area_that_is_switched_off(self):
+        """It reads as empty although nothing ever switches it on, even with somebody standing there."""
+        for x in (10, 90):  # Cat stands in it, or elsewhere
+            self.setUp()
+            cat = self.w.person("Cat", (x, 10, 0))
+            off = self.w.area("Off", (10, 10, 0), m_bEnabled=False, m_TriggerEntities=self.w.refs(cat))
+            self.check(self.w.add("zinvertedcondition", "Empty", m_rCondition=be.local_ref(off)), None)
 
     def test_what_holds_as_the_level_loads(self):
         """Everybody is alive and 47 carries nothing special; the opposite is something else."""
@@ -605,6 +642,21 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(result, {("Decline", "missed"): 1})
         self.assertIn("already a good walker", text)
 
+    def test_moving_on_one_version_says_nothing_of_another(self):
+        self.tables()
+        lines = []
+        for header, tag in (("", ""), (" (variant fair)", ', "fair"')):
+            lines += ["// scene: %s%s" % (SCENE, header),
+                      '{"%s", "%s", MoverTier::Walker%s}, // "Bob" [x]' % (SCENE, guid(2), tag)]
+        self.write("MoverTable.inc", *lines)
+        fair = {guid(1): [40.0, 45.0], guid(2): [40.0]}
+        tables = fat.Tables(self.dir, {(SCENE, ""): {guid(1): [2.0]}, (SCENE, "fair"): fair})
+        self.assertIsNone(tables.why_dropped(self.load(), guid(1), False, False))
+        self.assertEqual(tables.why_dropped(self.load(tables=["fair"]), guid(1), False, False),
+                         "recorded moving in 2 of 2 loads")
+        # Unless there is no recording of them there.
+        self.assertEqual(tables.why_dropped(self.load(), guid(2), False, False), "recorded moving in 1 of 1 loads")
+
     def test_never_targets_of_a_load(self):
         tables = self.tables()
         self.assertIsNone(tables.why_dropped(self.load(), guid(1), False, False))
@@ -625,7 +677,7 @@ class TablesTest(unittest.TestCase):
         b = self.write("FreelancerRandomizer-1.prev.log", *first)
         c = self.write("FreelancerRandomizer-2.log", *census("7", "complete", actor(guid(1), 30.0)))
         seen = fat.read_recordings([a, b, c], self.sources)
-        self.assertEqual({k: dict(v) for k, v in seen.items()}, {SCENE: {guid(1): [2.0, 30.0]}})
+        self.assertEqual({k: dict(v) for k, v in seen.items()}, {(SCENE, ""): {guid(1): [2.0, 30.0]}})
         self.assertTrue(fat.mostly_standing([2.0, 30.0]))
         self.assertFalse(fat.mostly_standing([2.0, 30.0, 30.0]))
 
