@@ -77,8 +77,13 @@
 
 // scene_spider_mild_mancala.entity
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "124c4ff5-b4e0-4be5-a538-0ea86bb5346c", "Ziyad Boulos Sleiman", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "15ad68eb-989b-4ecf-8953-d1378701b626", "Khalidah Darwish", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "163397ee-b837-43ef-9ef1-cb19f180d4ea", "Bishr Abdul-Shahid Bahar", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "1e142575-830c-4e58-8bdb-8d39b613e406", "Hilda Berg", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "1ef4fcd5-a721-4fc0-8fd0-2892c86ea707", "Sayyed Mohammed", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "2666a829-bd29-44ce-96de-8189eb0ed02b", "Marta Monarka", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "33cdf73d-a29b-4f4b-aeec-b6709835a5d5", "Pernille Hansson", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "3dd40096-05eb-471f-aa9e-225e5106975b", "Umayr Samih Bitar", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "4305b036-2cc2-4afa-9848-99a982d6129d", "Riaasat Yousif", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "62cc634c-e454-4bb5-bd0c-5042c7428493", "Junaid Irani", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "80ebf6f8-7b8d-42e9-84b0-fa68bc27d4cf", "Asad Habeeb", TargetDecision::Prefer},
@@ -88,6 +93,7 @@
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "a35845bf-5004-47c0-a78f-cf0885c95f0b", "Ashraf Raghib Mustafa", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "a3b79fd5-4f6d-435b-92db-5ca2809c5c75", "Shaukat Shahan", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "b914ec7f-041d-4779-b985-2fd79a03237b", "Terry Strong", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "b9c465be-82a6-4bf6-bee7-c44055a7c64b", "Peder Valind", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "c90c8b30-19cd-4c87-a185-f40d235243e0", "M Sofranov", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "ca967a22-8b3a-406a-b7d9-788fb9f56d01", "Jeff Baker", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "e324d6f5-add5-42c2-9e6a-265d64875b0c", "Naadim Wahab", TargetDecision::Prefer},
