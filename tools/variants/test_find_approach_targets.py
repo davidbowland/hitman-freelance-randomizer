@@ -473,7 +473,7 @@ class TablesTest(unittest.TestCase):
                     good.replace("Prefer", 'Decline, NotIn("fair")'), good.replace("Prefer", 'Prefer, In("fair")'),
                     good.replace("Prefer", "Prefer, NotIn()"), good.replace("Prefer", "Prefer, NotIn(fair)")):
             self.write("TargetDecisions.inc", "// rows", good, bad)
-            with self.assertRaisesRegex(ValueError, "TargetDecisions.inc line 3 "):
+            with self.assertRaisesRegex(ValueError, r'TargetDecisions.inc line 3 .*OnlyIn\("a", "b"\)'):
                 fat.Tables(self.dir, {})
 
     def test_loads_where_the_person_is_there_but_not_found(self):
@@ -488,13 +488,15 @@ class TablesTest(unittest.TestCase):
         self.assertIn("    found on: all 2 loads", lines)
         self.assertFalse([x for x in lines if "note" in x])
 
-    def versions(self, walks, decision=None, recorded=("", "fair", "rain"), decided=True):
+    def versions(self, walks, decision=None, recorded=("", "fair", "rain"), decided=True, good=()):
         """What the finder prints about Ann, who is on the normal map, on fair and on rain, and walks on walks.
-        decision: what her row says after her name; recorded: the versions with a mover table."""
+        decision: what her row says after her name; recorded: the versions with a mover table; good: those of them
+        that have her as a good walker."""
         self.tables()
         self.write("MoverTable.inc", *[x for v in recorded for x in (
             "// scene: %s%s" % (SCENE, " (variant %s)" % v if v else ""),
-            '{"%s", "%s", MoverTier::Stopper%s}, // "Bob" [x]' % (SCENE, guid(7), ', "%s"' % v if v else ""))])
+            '{"%s", "%s", MoverTier::%s%s}, // "x" [x]' % (SCENE, guid(1 if v in good else 7), "GoodWalker" if v in good
+                                                           else "Stopper", ', "%s"' % v if v else ""))])
         if decision:
             self.write("TargetDecisions.inc", '{"%s", "%s", "Ann", TargetDecision::%s},' % (SCENE, guid(1), decision))
         tables, people, present = fat.Tables(self.dir, {}), {}, {}
@@ -527,6 +529,19 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(self.proposed(["fair"], recorded=("", "rain")), 'TargetDecision::?, NotIn("rain")},')
         text = self.versions([""], recorded=("", "rain"), decided=False)
         self.assertIn("note: no limit can leave out fair", text)
+
+    def test_a_version_that_recorded_them_as_a_good_walker_is_no_place_they_stand(self):
+        self.assertEqual(self.proposed([""], good=["fair"]), 'TargetDecision::?, NotIn("rain")},')
+        self.assertEqual(self.proposed([""], good=["fair", "rain"]), "TargetDecision::?},")
+        self.assertEqual(self.proposed(["fair"], good=["rain"]), 'TargetDecision::?, OnlyIn("fair", "rain")},')
+        text = self.versions([""], good=["fair"], decided=False)
+        self.assertIn("note: there but not found on: fair (recorded as a good walker there), rain\n", text)
+        text = self.versions([""], "Prefer", good=["fair"])
+        self.assertIn("CHECK: preferred, but no walk was found, on: rain (no drama", text)
+        text = self.versions([""], 'Prefer, NotIn("rain")', good=["fair"])
+        self.assertNotIn("CHECK", text)
+        text = self.versions([""], 'Prefer, OnlyIn("normal_map")', good=["fair"])
+        self.assertIn("CHECK: walks, but the row's limit leaves out: fair (recorded as a good walker there)\n", text)
 
     def test_a_pasted_limit_agrees_with_the_finder(self):
         for walks in (["", "rain"], ["fair"], ["", "fair", "rain"]):

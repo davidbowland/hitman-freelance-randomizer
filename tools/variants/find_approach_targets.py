@@ -16,8 +16,9 @@ warning, DOUBTFUL ones with at least one; each has a row to paste, its decision 
 
 --packages: the folder that holds the chunk<N> folders. --decided: the people already decided, each with what the tool
 would have said, and why it would have missed them. A CHECK line tells where a preferred person's row and the tool
-disagree: preferred on a version where they are there but no walk was found, or a limit that leaves out a walk. The
-tool can miss a walk, so look for the reason in the scripts before changing the row.
+disagree: preferred on a version where they are there but no walk was found, or a limit that leaves out a walk. A
+version that has them as a good walker in the recordings counts as one where they walk. The tool
+can miss a walk, so look for the reason in the scripts before changing the row.
 
 Limits: our own bricks are not read (only the people a fix brick deletes are left out), and only the running game can
 tell which actors are role actors, which the target pool also rejects.
@@ -832,8 +833,8 @@ def read_people_rows(path, decided=False):
                 out[m[1].lower()][m[2].lower()] = (m[3], m[4], Limit(m[5], named) if named else EVERY_VERSION)
             elif line.lstrip().startswith("{"):
                 raise ValueError("%s line %d is no row {scene, id, name%s}: %s" % (
-                    path, n, ", TargetDecision::Prefer or Decline, a limit of Prefer" if decided else "",
-                    line.strip()))
+                    path, n, ', TargetDecision::Prefer or Decline, and after Prefer only: OnlyIn("a", "b") or '
+                    'NotIn("a", "b")' if decided else "", line.strip()))
     return out
 
 
@@ -932,15 +933,21 @@ def read_load(load, newest, names, reader):
 # --- Everybody -------------------------------------------------------------------------------------------------------
 
 class Person:
-    """What the loads of one scene said about one repository id. loads: {label: the version whose table it uses}."""
+    """What the loads of one scene said about one repository id. loads: {label: the version whose table it uses};
+    recorded: the labels whose table has them as a good walker, whether a walk was found there or not."""
 
     def __init__(self, name):
         self.name, self.loads, self.walks, self.missed, self.dropped = name, {}, {}, {}, {}
+        self.recorded = set()
+
+    def standing(self):
+        """The labels they are there on, but neither the scripts nor the recordings have them walk."""
+        return [x for x in self.loads if x not in self.walks and x not in self.recorded]
 
     def limit(self):
         """The limit of a row that prefers them where they walk. A version that several loads use counts as walked on
-        when one of them has a walk."""
-        walks = {self.loads[x] for x in self.walks}
+        when one of them has a walk, in the scripts or in the recordings."""
+        walks = {self.loads[x] for x in self.walks} | {self.loads[x] for x in self.recorded}
         stands = set(self.loads.values()) - walks
         # A variant added later is most like the normal map.
         return Limit("OnlyIn", frozenset(walks)) if "" in stands else Limit("NotIn", frozenset(stands))
@@ -958,10 +965,13 @@ class Tables:
     def version(self, load):
         return version_for(self.tiers, load.scene, load.tables)
 
+    def recorded_good(self, load, repo):
+        return self.tiers.get((load.scene, self.version(load)), {}).get(repo) == "GoodWalker"
+
     def why_dropped(self, load, repo, shared, in_mission):
         """Why a person is no proposal under a load, or None."""
         diagonals = self.recordings.get(load.scene, {}).get(repo, [])
-        if self.tiers.get((load.scene, self.version(load)), {}).get(repo) == "GoodWalker":
+        if self.recorded_good(load, repo):
             return "already a good walker"
         if repo in self.story.get(load.story, {}) or repo in load.never or in_mission:
             return "can never be a target"
@@ -984,6 +994,8 @@ def search(load, script, tables, mission, people):
         p = same[0]
         person = people.setdefault(repo, Person(script.name(p)))
         person.loads[load.label] = tables.version(load)
+        if tables.recorded_good(load, repo):
+            person.recorded.add(load.label)
         walk, why = finder.walk(p)
         if walk is None:
             person.missed[load.label] = why
@@ -997,6 +1009,10 @@ def search(load, script, tables, mission, people):
 
 def label_text(label):
     return label or "the normal map"
+
+
+def label_and_record(person, label):
+    return label_text(label) + (" (recorded as a good walker there)" if label in person.recorded else "")
 
 
 def warnings_of(person, walk, labels, present):
@@ -1033,8 +1049,8 @@ def entry(scene, repo, person, tables, labels, present):
         notes.append("found but left out on: %s" % ", ".join("%s (%s)" % (label_text(x), why)
                                                              for x, why in person.dropped.items()))
     if unfound:
-        notes.append("there but not found on: %s" % ", ".join(map(label_text, unfound)))
-    shared = [x for x in unfound if person.limit().covers(person.loads[x])]
+        notes.append("there but not found on: %s" % ", ".join(label_and_record(person, x) for x in unfound))
+    shared = [x for x in person.standing() if person.limit().covers(person.loads[x])]
     if shared:
         notes.append("no limit can leave out %s: same mover table as a version they walk on" %
                      ", ".join(map(label_text, shared)))
@@ -1050,8 +1066,10 @@ def paste_row(scene, repo, person):
 
 def disagreements(person, limit):
     """Lines about the loads where a preferred person's row and the tool disagree."""
-    standing = ["%s (%s)" % (label_text(x), why) for x, why in person.missed.items() if limit.covers(person.loads[x])]
-    walking = [label_text(x) for x in person.walks if not limit.covers(person.loads[x])]
+    standing = ["%s (%s)" % (label_text(x), person.missed[x]) for x in person.standing()
+                if limit.covers(person.loads[x])]
+    walking = [label_text(x) if x in person.walks else label_and_record(person, x) for x in person.loads
+               if x not in person.standing() and not limit.covers(person.loads[x])]
     return (["    CHECK: preferred, but no walk was found, on: %s" % ", ".join(standing)] if standing else []) + \
         (["    CHECK: walks, but the row's limit leaves out: %s" % ", ".join(walking)] if walking else [])
 

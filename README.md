@@ -267,7 +267,7 @@ python3 -I tools/variants/find_approach_targets.py --packages build-variants/dec
 ```
 
 - The folders are gitignored: extracted game packages, their metadata cache, the hash list, and the logs from `scripts/fetch-log.sh`.
-- `--map` and `--option` limit the run; `--option` still reads the normal map too. `--decided` lists the people already decided instead, to check the finder itself. There, `CHECK` marks a preferred person whose row and the finder disagree: they're preferred on a version where they're present but no walk was found, or their limit leaves out a version where they walk.
+- `--map` and `--option` limit the run; `--option` still reads the normal map too. `--decided` lists the people already decided instead, to check the finder itself. There, `CHECK` marks a preferred person whose row and the finder disagree: they're preferred on a version where they're present but no walk was found, or their limit leaves out a version where they walk. A version where the recordings already make them a good walker counts as one where they walk.
 - For each person, the output accounts for every version it read: found on, found but left out (with the reason), there but not found, or not there. A variant it couldn't read is listed as `NOT SEARCHED` under the map. With `--option`, the limit of a proposed row covers only the versions read.
 - `DOUBTFUL` people come with a warning, such as a disguise 47 also needs, or a variant the person is missing from. Watch those most closely.
 - `PROPOSED` means that the scripts show no other condition, not that the person is a good target. Known limits:
