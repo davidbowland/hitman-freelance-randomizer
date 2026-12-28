@@ -290,4 +290,4 @@ Freelancer Randomizer is fan-made and not affiliated with or endorsed by IO Inte
 
 Freelancer Randomizer includes code from other projects: `cmake/clang-cl.cmake` comes from [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) (GPL-3.0), and `tests/doctest.h` is [doctest](https://github.com/doctest/doctest) (MIT; see [tests/doctest.LICENSE.txt](tests/doctest.LICENSE.txt)).
 
-Thanks to yuyuyuyuyu4 for suggesting gear slots.
+Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions.
