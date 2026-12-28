@@ -64,7 +64,7 @@ void ApplyTargetDecisions(MoverTables& tables, std::span<const TargetDecisionRow
         const std::string scene = ToLower(row.scene);
 
         for (auto& [key, movers] : tables) {
-            if (key.first == scene)
+            if (key.first == scene && row.versions.Include(key.second))
                 movers[*guid] = MoverTier::GoodWalker;
         }
     }

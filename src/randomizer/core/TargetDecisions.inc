@@ -1,15 +1,22 @@
 // Written by hand: people looked at as targets, and what the user decided about each. Only the user decides: a tool or
 // an agent may propose someone (tools/variants/find_approach_targets.py), but never makes the decision.
 // scripts/gen-mover-table.py rebuilds MoverTable.inc from recordings and never touches this file.
-// Rows: {scene (the mild scene, or a full variant's own; any case), repository id, who it is, decision}. One row is one
-// person in one scene: the normal map and every map variant that keeps the scene, so never a row per variant. The
-// scene needs recorded rows in MoverTable.inc first.
+// Rows: {scene (the mild scene, or a full variant's own; any case), repository id, who it is, decision, limit}. One row
+// is one person in one scene, never a row per variant. The scene needs recorded rows in MoverTable.inc first.
+// The limit is optional, for people who don't walk on every version of the map. Without one, the row covers the normal
+// map and every map variant that keeps the scene, later ones included:
+//   OnlyIn("the_splitter")                those versions only, so not a variant added later
+//   NotIn("the_banker", "normal_map")     every version but those, so also a variant added later
+// Versions are variants as MoverTable.inc tags them, and "normal_map". One without rows of its own there can't be named:
+// it uses another version's (fr::ChooseMoverTable). Leave a version out only when the game's scripts show why the
+// person doesn't walk there, and say why; the finder not seeing a walk isn't enough.
 // TargetDecision::Prefer: a GoodWalker there, whatever the recordings say (fr::ApplyTargetDecisions). They stand until
 // 47 comes near and then walk a long way, so the recordings mostly catch them standing.
-// TargetDecision::Decline: changes nothing in the game. It keeps the finder from proposing the person again.
+// TargetDecision::Decline: changes nothing in the game. It keeps the finder from proposing the person again, in the
+// whole scene, so it takes no limit.
 
 // scene_ancestral_mild_bridge.entity
-{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "d2e845c3-6817-485d-801b-449a0eb3d8c9", "Layton Rose, cemetery gardener (Dartmoor)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "d2e845c3-6817-485d-801b-449a0eb3d8c9", "Layton Rose, cemetery gardener (Dartmoor)", TargetDecision::Prefer, NotIn("garden_show")}, // it deletes the phone call that has them walk
 {"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "dde71472-6e9f-4b6a-9b2f-442513d0282e", "Annie Holland", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "92123bab-7ab0-4823-9d94-f38eb55cb07b", "Neil Mobbs", TargetDecision::Decline}, // only seen in harbinger
 {"assembly:/_pro/scenes/missions/ancestral/scene_ancestral_mild_bridge.entity", "8f70f147-5950-4c06-929f-bcc3c1935522", "Syd Hoskins", TargetDecision::Decline}, // only seen in harbinger
@@ -40,7 +47,7 @@
 
 // scene_hippo_mild_trompo.entity
 {"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "b8f2aebe-25b1-447b-a245-0c6c69c57f1a", "Unnamed mansion guard (Embrace of the Serpent)", TargetDecision::Prefer}, // only seen in embrace_of_the_serpent
-{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "c0003768-c252-4952-8fcb-045246f72ec7", "Badomero Ocampo, elite guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "c0003768-c252-4952-8fcb-045246f72ec7", "Badomero Ocampo, elite guard", TargetDecision::Prefer, NotIn("revolutionary")}, // it has them guard the cave from the start
 {"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "f0c2e483-89fe-40c5-bb4a-beacf9a07feb", "Juan Carlos Santana, guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/colombia/scene_hippo_mild_trompo.entity", "5d0df6d3-e9c9-48a0-bd96-3a1a418d0de1", "Juven Rivera Ramon", TargetDecision::Decline},
 
@@ -74,7 +81,7 @@
 // scene_peacock_mild_craps.entity
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "25c6dda5-b907-4486-9f4e-90da839718ca", "Eugene Marleau, lazy waiter", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "6483f35c-2fdf-45a0-9c7d-c0379383131f", "Leopold Georges, bartender", TargetDecision::Prefer},
-{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "791103da-5886-4bd4-8ffb-696be9dd45b3", "Arnou Camus, stage crew", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "791103da-5886-4bd4-8ffb-696be9dd45b3", "Arnou Camus, stage crew", TargetDecision::Prefer, NotIn("the_banker")}, // it deletes the talk 47 sets off; they walk by themselves
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "95fdddcb-34db-4fb1-9973-ce014954db06", "Christophe Mothe, guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "97d02236-39ef-4a0c-90c6-cff13fb46766", "Germain Marleau, event crew", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "9f7cd379-8321-440c-b166-7b6746695e91", "Scoville Marier, stylist", TargetDecision::Prefer},
@@ -83,7 +90,7 @@
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c6b70e77-8b10-48e1-867a-f69a700fd5d2", "Nathalie Bourque, guest", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c72e112c-7073-4e7b-9f9f-93dc17e9c5a0", "Claire Swanson, model", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c9ba330a-9c8d-40e1-9fbc-551fd46bae2d", "Chapin Leroy, stylist", TargetDecision::Prefer},
-{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer, NotIn("the_banker")}, // it deletes the talk 47 sets off; they walk by themselves
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ffa05f01-d6f4-4578-864d-54c09abe40e0", "Jeremy Huxley, rookie guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "27d8d6d2-245d-4a90-9c97-f5388c82dcea", "Alan Veselovski", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "2eb4515a-68ff-43b8-abc8-1c6b4304bd22", "Dexter Cantin", TargetDecision::Decline},
@@ -96,7 +103,7 @@
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "55d381d5-deff-4423-93bf-9c2e0a2946a0", "Valentine Creech, construction worker", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "56b016aa-c8e6-4301-9c12-aa4a1121225d", "Lon Monroe, garbage man", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "61385660-3dc2-4560-a62a-5212e0560b18", "Penelope Troutt, BBQ guest", TargetDecision::Prefer},
-{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "7271eae1-6bdd-4936-b763-b2390fb07fe7", "Susan Wilson, BBQ host", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "7271eae1-6bdd-4936-b763-b2390fb07fe7", "Susan Wilson, BBQ host", TargetDecision::Prefer, NotIn("serial_killer")}, // it deletes the walk to 47
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "88e277b3-9bf8-4032-9985-113dec131436", "Hollis Mack, undercover garbage man", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "a3e5c2f6-3d0e-468f-b9c6-529c726d6bf8", "Gayle Pooley, gardener", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "b89e5053-5bc1-4b6b-ab76-5c37f2994138", "Joseph Brinson, construction worker", TargetDecision::Prefer},

@@ -18,8 +18,9 @@
 //
 // The user's decisions (src/randomizer/core/TargetDecisions.inc, by hand; the
 // generator never touches it) are applied on top of the recorded rows: a
-// preferred person is a GoodWalker in every table of their scene, whatever the
-// recordings say (ApplyTargetDecisions). Everything below answers with them in.
+// preferred person is a GoodWalker in every table of their scene, or in those of
+// the versions their row names (MapVersions), whatever the recordings say
+// (ApplyTargetDecisions). Everything below answers with them in.
 //
 // A map variant (VariantOption, Variants.h) brings its own crowd, so its
 // recordings build rows of their own, tagged with the option's name (The Drop:
@@ -39,6 +40,8 @@
 
 #include "Guid.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -60,16 +63,47 @@ enum class MoverTier : uint8_t {
 
 // What the user decided about a person as a target.
 enum class TargetDecision : uint8_t {
-    Prefer,  // a GoodWalker in their scene, whatever the recordings say
+    Prefer,  // a GoodWalker in their scene (TargetDecisionRow::versions), whatever the recordings say
     Decline, // no effect in the game: on record so that nobody proposes them again
 };
 
-// One person in one scene: the normal map and every variant that keeps the scene.
+// What a MapVersions calls the normal map.
+constexpr std::string_view kNormalMap = "normal_map";
+
+// The versions of a scene a decision covers: every one, those named, or all but those named. A version is kNormalMap
+// or the variant its rows in MoverTable.inc are tagged with. Name only versions with rows of their own: any other
+// uses another version's (ChooseMoverTable), whatever is said about it here.
+struct MapVersions {
+    bool onlyNamed = false;                   // the named versions, or all but them
+    std::array<std::string_view, 8> named {}; // empty: not used
+
+    // variant: as the mover tables have it (empty: the normal map).
+    constexpr bool Include(std::string_view variant) const {
+        return (std::ranges::find(named, variant.empty() ? kNormalMap : variant) != named.end()) == onlyNamed;
+    }
+};
+
+// OnlyIn("the_splitter"): there and nowhere else, so not on a variant added later.
+template <typename... Names>
+    requires(sizeof...(Names) > 0)
+constexpr MapVersions OnlyIn(Names... names) {
+    return {true, {names...}};
+}
+
+// NotIn("the_banker", kNormalMap): everywhere else, variants added later included.
+template <typename... Names>
+    requires(sizeof...(Names) > 0)
+constexpr MapVersions NotIn(Names... names) {
+    return {false, {names...}};
+}
+
+// One person in one scene: the normal map and every variant that keeps the scene, unless versions says otherwise.
 struct TargetDecisionRow {
     std::string_view scene; // as the mover table is looked up: the mild scene, or a full variant's own (any case)
     std::string_view repo;  // repository id ("xxxxxxxx-xxxx-...")
     std::string_view name;  // who it is, for the reader
     TargetDecision decision;
+    MapVersions versions {}; // Prefer only
 };
 
 // Every row of TargetDecisions.inc.
@@ -79,7 +113,8 @@ std::span<const TargetDecisionRow> TargetDecisions();
 using MoverTables = std::map<std::pair<std::string, std::string>, std::map<Guid, MoverTier>>;
 
 // Makes each Prefer row's person a GoodWalker in every table of the row's
-// scene (any case), the normal map's and each variant's, listed there or not.
+// scene (any case) that its versions include, listed there or not. The others
+// keep what the recordings say.
 // Never adds a table: a scene without one stays without. Decline rows and
 // malformed ids are skipped.
 void ApplyTargetDecisions(MoverTables& tables, std::span<const TargetDecisionRow> rows);

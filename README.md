@@ -242,14 +242,21 @@ The target pool swap prefers people who walk, and it learns who walks from recor
 
 Each row holds a scene, a repository id, who the person is, and the decision:
 
-- `TargetDecision::Prefer`: the person counts as one of the best walkers in that scene, on the normal map and on every map variant that keeps the scene, including later ones. It's a preference, not a guarantee. Anyone who may never be a target still can't be one, and a person who isn't in the level has no effect.
+- `TargetDecision::Prefer`: the person counts as one of the best walkers in that scene, on the normal map and on every map variant that keeps the scene, including later ones, unless the row has a limit. It's a preference, not a guarantee. Anyone who may never be a target still can't be one, and a person who isn't in the level has no effect.
 - `TargetDecision::Decline`: nothing changes in the game. The row records that the person was turned down, so the finder doesn't propose them again.
+
+A `Prefer` row can end with a limit, for someone who only walks on some versions of the map:
+
+- `OnlyIn("the_splitter")`: only there. A variant added later isn't covered.
+- `NotIn("the_banker", "normal_map")`: everywhere else, including variants added later.
+
+Where a limit leaves a version out, the recordings alone decide how the person counts. Name a variant as `MoverTable.inc` tags it, and the normal map `"normal_map"`. A version without recorded rows of its own can't be named, because it uses another version's rows: the tests fail on one, and on a mistyped name. Leave a version out only when the game's scripts show why the person doesn't walk there, not only because the finder saw no walk.
 
 To add or decline someone:
 
 1. Record the scene first (**Record NPC movement**), and add it to the recorded table with `scripts/gen-mover-table.py`. A decision does nothing in a scene with no recorded rows, and the tests fail on one.
 2. Watch the person in the game, and decide.
-3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows. Paste the finder's row if it has one, rather than typing the id, and replace its `?` with `Prefer` or `Decline`.
+3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows. Paste the finder's row if it has one, rather than typing the id, and replace its `?` with `Prefer` or `Decline`. The row comes with a limit if the finder saw the person stand on some versions. Check the reason before keeping it, and remove it for a `Decline`.
 4. Run `scripts/test.sh`. It can't tell a mistyped id from a real person, so also run the finder (below) with `--decided` for that map. A mistyped id shows as `not in the loads read`. For anyone else, check that the name the game gives them (`the game calls them`) fits the row.
 
 To change a decision, edit its row. To find people to decide about, for example on a new map or variant, run the finder. It reads the game's map data and the recordings, and prints proposals with the decision left open:
@@ -260,7 +267,8 @@ python3 -I tools/variants/find_approach_targets.py --packages build-variants/dec
 ```
 
 - The folders are gitignored: extracted game packages, their metadata cache, the hash list, and the logs from `scripts/fetch-log.sh`.
-- `--map` and `--option` limit the run; `--option` still reads the normal map too. `--decided` lists the people already decided instead, to check the finder itself.
+- `--map` and `--option` limit the run; `--option` still reads the normal map too. `--decided` lists the people already decided instead, to check the finder itself. There, `CHECK` marks a preferred person whose row and the finder disagree: they're preferred on a version where they're present but no walk was found, or their limit leaves out a version where they walk.
+- For each person, the output accounts for every version it read: found on, found but left out (with the reason), there but not found, or not there. A variant it couldn't read is listed as `NOT SEARCHED` under the map. With `--option`, the limit of a proposed row covers only the versions read.
 - `DOUBTFUL` people come with a warning, such as a disguise 47 also needs, or a variant the person is missing from. Watch those most closely.
 - `PROPOSED` means that the scripts show no other condition, not that the person is a good target. Known limits:
   - Several people sent to exactly the same spot usually means a placeholder in the map data, not a real walk.
