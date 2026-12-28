@@ -67,7 +67,7 @@ bool HasOwnStarts(std::string_view option) {
 
 // A spot found bad in game: one line each, {scene key, setpiece id, why (date, what was seen)}. Adding an
 // entry means bumping N, the array's size (a std::array, so the list can be empty).
-constexpr std::array<BlendSpotSkip, 25> kBlendSpotSkips {{
+constexpr std::array<BlendSpotSkip, 26> kBlendSpotSkips {{
     // {"mongoose", 0x0123456789abcdef, "2026-12-xx: 47 clips through the bench"},
     {"golden", 0x333ef7b58bd92737, "trespassing area for the suit: guards see 47 (in game 2026-12-02)"},
     {"opulent", 0x9f2bd2d70c2557d2,
@@ -107,6 +107,8 @@ constexpr std::array<BlendSpotSkip, 25> kBlendSpotSkips {{
     // Bangkok Setpiece_LIP_Roleplay_Lean in the restaurant lounge and Setpiece_LIP_Roleplay_Lean_01 in room 205.
     {"tiger", 0x156f3f326b3296f6, "47 is spotted (in game 2026-12-02)"},
     {"tiger", 0xf79123b493252371, "47 is spotted at once (in game 2026-12-02)"},
+    // Bangkok Setpiece_LIP_Roleplay_Lean in the VIP suite.
+    {"tiger", 0x3910d43eeff4929f, "a bad place to start: taken out by hand (in game 2026-12-28)"},
 }};
 
 // The entrances whose vanilla Freelancer start is an override NoAnim blend start (docs/research/random-starts/
