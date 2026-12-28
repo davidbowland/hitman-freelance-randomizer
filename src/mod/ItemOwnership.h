@@ -84,7 +84,8 @@ public:
     // Init: reads the state file (the live and departure lines here; the rest goes to the load section).
     void LoadState() noexcept;
     // Writes the state file: the header, the live and departure lines, then the save section's text. Never call it
-    // with m_Mutex held (it calls the save section).
+    // with m_Mutex held (it calls the save section). A file LoadState couldn't load is moved aside first
+    // (fr::MoveUnreadAside); while that fails, nothing is saved.
     void SaveState(const char* p_Why);
     // The mod stops acting from here on (Freelancer Essentials pauses, or starts paused): the stored tool cases are
     // marked stale (fr::OwnershipState::MarkCaseStale) and the state file is saved, unless they were already or nothing
@@ -225,6 +226,9 @@ private:
     std::filesystem::path StatePath() const;
     // The state file's text; empty (and logged) when it can't be read whole.
     static std::optional<std::string> ReadStateFile(const std::filesystem::path& p_Path);
+    // m_FileMutex held, before a save: a file LoadState couldn't load is moved aside. False when it couldn't be: it is
+    // still there and must not be replaced.
+    bool KeepUnreadFile(const std::filesystem::path& p_Path, const char* p_Why);
     // m_FileMutex held: the state file replaced by p_Text, through a temporary file.
     static void WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why);
     bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
@@ -267,8 +271,9 @@ private:
     // The state file's writes: each save's number, taken with its text; a save older than the last written is
     // dropped (the threads' saves may finish out of order once the save section is read without m_Mutex).
     uint64_t m_SaveSeq = 0;
-    std::mutex m_FileMutex; // the file write only (no callback is called under it)
+    std::mutex m_FileMutex; // the file's writes and the two below (no callback is called under it)
     uint64_t m_WrittenSeq = 0;
+    bool m_FileUnread = false; // the state file is there but LoadState couldn't load it: KeepUnreadFile
 
     // This scene.
     uint64_t m_SceneGen = 0;                // bumped at each scene load and clear: a judge built across one is dropped

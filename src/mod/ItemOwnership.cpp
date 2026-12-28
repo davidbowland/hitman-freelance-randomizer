@@ -18,6 +18,7 @@
 #include "PinIds.h"
 #include "Scene.h"
 #include "UiText.h"
+#include "UnreadFile.h" // fr::MoveUnreadAside
 
 #include <Globals.h>
 
@@ -137,11 +138,18 @@ void ItemOwnership::LoadState() noexcept {
         const std::filesystem::path s_Path = StatePath();
         std::error_code s_Error;
 
-        if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error)) {
+        // An error here is a file that may be there: read below, and kept when that fails.
+        if (s_Path.empty() || (!std::filesystem::exists(s_Path, s_Error) && !s_Error)) {
             LogTo(fr::LogTopic::Loadout,
                   "loadout: no state file {} yet (written at the first CpdSet of a Freelancer scene)",
                   s_Path.empty() ? StateFileName() : s_Path.string());
             return;
+        }
+
+        // Until every part of the file is loaded, the next save must not replace it.
+        {
+            std::lock_guard s_FileLock(m_FileMutex);
+            m_FileUnread = true;
         }
 
         const std::optional<std::string> s_Read = ReadStateFile(s_Path);
@@ -162,6 +170,11 @@ void ItemOwnership::LoadState() noexcept {
         // The other sections' lines (the random loadout's wall loans), without m_Mutex.
         if (s_LoadSection)
             s_LoadSection(s_Text);
+
+        {
+            std::lock_guard s_FileLock(m_FileMutex);
+            m_FileUnread = false;
+        }
 
         std::lock_guard s_Lock(m_Mutex);
         const fr::LoadoutState& s_Live = m_State.live;
@@ -210,8 +223,34 @@ void ItemOwnership::SaveState(const char* p_Why) {
     if (s_Seq < m_WrittenSeq)
         return; // a later save was written already
 
+    if (!KeepUnreadFile(s_Path, p_Why))
+        return;
+
     m_WrittenSeq = s_Seq;
     WriteStateFile(s_Path, s_Text, p_Why);
+}
+
+bool ItemOwnership::KeepUnreadFile(const std::filesystem::path& p_Path, const char* p_Why) {
+    if (!m_FileUnread)
+        return true;
+
+    std::error_code s_Error;
+
+    switch (fr::MoveUnreadAside(p_Path, s_Error)) {
+        case fr::UnreadMove::Moved:
+            Log("loadout: {} couldn't be loaded at the start, so it is kept as {} and a new one is written",
+                p_Path.string(), fr::UnreadPath(p_Path).string());
+            break;
+        case fr::UnreadMove::Missing: break;
+        case fr::UnreadMove::Failed:
+            Log("loadout: state not saved ({}): {} couldn't be loaded at the start and couldn't be moved aside ({}), "
+                "so it is left as it is; tried again at the next save",
+                p_Why, p_Path.string(), s_Error.message());
+            return false;
+    }
+
+    m_FileUnread = false;
+    return true;
 }
 
 void ItemOwnership::WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why) {
