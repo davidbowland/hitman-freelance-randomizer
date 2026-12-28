@@ -53,8 +53,8 @@
 // logs/FreelancerRandomizer-20261202-175346.log) moved eleven to Clean: Isle of Sgail's seven (Sit_Wait
 // 5ea8dce28154fca7, Stand_Table_Drink_07, _01, _06, Stand_Table_Drink, _02 and DrinkWine_100cm), Whittleton Creek's
 // Kneel_Leaves_06 b6ae81582fa2a601 (good enough) and Sit_Normal edbda306a30e947b, and Bangkok's DrinkWine_100cm
-// a25c66c9487d67ad and LIP_Roleplay_Lean 3910d43eeff4929f in the VIP suite (good enough). It found eight bad, every
-// one because 47 is spotted, kept probe-only on the skip list (BlendStartPlan.cpp): Isle of Sgail's LIP_Roleplay_Lean
+// a25c66c9487d67ad and LIP_Roleplay_Lean 3910d43eeff4929f in the VIP suite (good enough; on the skip list since
+// 2026-12-28). It found eight bad, every one because 47 is spotted, kept probe-only on the skip list (BlendStartPlan.cpp): Isle of Sgail's LIP_Roleplay_Lean
 // 3ef75fa640b7f442, Whittleton Creek's Kneel_Leaves_03, _02, _01, _04 and _05, Bangkok's LIP_Roleplay_Lean
 // 156f3f326b3296f6 and LIP_Roleplay_Lean_01 f79123b493252371.
 // The final in-game sweep of 2026-12-02 (Sapienza, Mumbai; logs/FreelancerRandomizer-20261202-185651.log, cut at its

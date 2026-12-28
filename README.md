@@ -237,7 +237,7 @@ The rebuilt packages land in `installed/` inside it. CI doesn't run this test.
 
 ### Target decisions
 
-The target pool swap prefers people who walk, and it learns who walks from recordings (`src/randomizer/core/MoverTable.inc`, generated). Some people stand until 47 comes near, then walk a long way. The recordings mostly catch them standing, so `src/randomizer/core/TargetDecisions.inc` lists them by hand. Regenerating the recorded table never touches that file.
+The target pool swap prefers people who walk, and it learns who walks from recordings (`src/randomizer/core/MoverTable.inc`, generated). Some people stand until 47 comes near, then walk a long way. The recordings mostly catch them standing, so `src/randomizer/core/TargetDecisions.inc` lists them by hand, along with a few who hardly walk but make good targets. Regenerating the recorded table never touches that file.
 
 **The user, meaning whoever maintains the mod, makes every decision.** A tool or an agent may propose someone, but never decides.
 

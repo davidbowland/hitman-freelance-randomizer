@@ -566,6 +566,7 @@ TEST_CASE("blend start plan: the skip list's in-game entries") {
 
 TEST_CASE("blend start plan: spots found bad in game are skipped in Bangkok and Mumbai") {
     CHECK(fr::BlendSpotSkipped("tiger", 0x5f0b35515945d735));    // restaurant lounge corner: trespassing
+    CHECK(fr::BlendSpotSkipped("tiger", 0x3910d43eeff4929f));    // VIP suite: a bad place to start
     CHECK(fr::BlendSpotSkipped("mongoose", 0x843fdbc3403d8d22)); // first floor: trespassing
     // Isle of Sgail's stand-and-drink spots enter cleanly with the animated entry (in game 2026-12-02).
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0x204627eea623a1f1)); // Stand_Table_Drink_05

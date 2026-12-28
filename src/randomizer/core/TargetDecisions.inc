@@ -10,8 +10,9 @@
 // Versions are variants as MoverTable.inc tags them, and "normal_map". One without rows of its own there can't be named:
 // it uses another version's (fr::ChooseMoverTable). Leave a version out only when the game's scripts show why the
 // person doesn't walk there, and say why; the finder not seeing a walk isn't enough.
-// TargetDecision::Prefer: a GoodWalker there, whatever the recordings say (fr::ApplyTargetDecisions). They stand until
-// 47 comes near and then walk a long way, so the recordings mostly catch them standing.
+// TargetDecision::Prefer: a GoodWalker there, whatever the recordings say (fr::ApplyTargetDecisions). Most stand until
+// 47 comes near and then walk a long way, so the recordings mostly catch them standing. A few hardly walk, but the user
+// wants them anyway.
 // TargetDecision::Decline: changes nothing in the game. It keeps the finder from proposing the person again, in the
 // whole scene, so it takes no limit.
 

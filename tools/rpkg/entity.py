@@ -22,7 +22,8 @@ NULL = 0xFFFFFFFFFFFFFFFF
 
 TYPE_SEGMENT = 0x3989BF9F
 
-# An enum's type name: "ECompletionState", or one nested in a class ("ZValueBool_Operation_Signal.EEvaluationType").
+# An enum's type name: "ECompletionState", or one nested in a class ("ZValueBool_Operation_Signal.EEvaluationType",
+# "ZClass::EName"), or one that ends in "_E".
 ENUM_TYPE = re.compile(r"E|.*(_E$|::E|\.E[A-Z])")
 
 # Property names tools/variants and the rpkg tools read (the binary keeps only their crc32).
