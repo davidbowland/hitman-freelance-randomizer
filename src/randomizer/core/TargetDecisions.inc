@@ -59,6 +59,12 @@
 // scene_elegant_mild_sapo.entity
 {"assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity", "7d0f02e3-5ece-4232-ab01-dbf80d573f7c", "Nesto Sanchez, guard (Mendoza)", TargetDecision::Prefer},
 
+// scene_golden_mild_chess.entity
+{"assembly:/_pro/scenes/missions/golden/mission_gecko/scene_golden_mild_chess.entity", "16c1020a-98dc-46d6-a992-3212b6e8a5de", "Zaheer Pasha", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/golden/mission_gecko/scene_golden_mild_chess.entity", "7f1b07a9-c640-4c1a-bd1b-a944093c5646", "Mariam Amir", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/golden/mission_gecko/scene_golden_mild_chess.entity", "cd54a9c8-cc38-4548-a9b3-77f73c4f0e11", "Amaan Kassem", TargetDecision::Prefer, NotIn("the_ascensionist")}, // it deletes their wait: they pace the lounge from the start
+{"assembly:/_pro/scenes/missions/golden/mission_gecko/scene_golden_mild_chess.entity", "f8d07a60-2630-4324-9c16-b4665f58b312", "Nimah Jamil", TargetDecision::Prefer, NotIn("the_ascensionist")}, // it deletes the talk that sends them to dust
+
 // scene_raccoon_mild_blackjack.entity
 {"assembly:/_pro/scenes/missions/greedy/mission_raccoon/scene_raccoon_mild_blackjack.entity", "1afcaef8-0a92-4b86-bdc7-885fae639e81", "Davis Stamper, bank customer (New York)", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/greedy/mission_raccoon/scene_raccoon_mild_blackjack.entity", "07157dab-839b-4a5b-bbe8-1d439c52d3c9", "Chester Nuckols", TargetDecision::Decline},
@@ -70,18 +76,34 @@
 {"assembly:/_pro/scenes/missions/marrakesh/_scene_python.entity", "b6c5b69d-a773-4596-8092-9b151feb7c94", "Safiy Yasin Sarkis", TargetDecision::Decline}, // only seen in entertainer
 
 // scene_spider_mild_mancala.entity
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "124c4ff5-b4e0-4be5-a538-0ea86bb5346c", "Ziyad Boulos Sleiman", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "1ef4fcd5-a721-4fc0-8fd0-2892c86ea707", "Sayyed Mohammed", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "2666a829-bd29-44ce-96de-8189eb0ed02b", "Marta Monarka", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "4305b036-2cc2-4afa-9848-99a982d6129d", "Riaasat Yousif", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "62cc634c-e454-4bb5-bd0c-5042c7428493", "Junaid Irani", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "80ebf6f8-7b8d-42e9-84b0-fa68bc27d4cf", "Asad Habeeb", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "8df7debb-1ed9-460b-bebd-7169c8d9d018", "Khalida Ghazi", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "9528ebd3-ab8a-49e2-8d4d-d5b46bbc8f0e", "Mansoor Jamail, elite guard", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "954593b4-40ee-4a90-a8ac-0990948a260d", "Aamir Qadir", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "a35845bf-5004-47c0-a78f-cf0885c95f0b", "Ashraf Raghib Mustafa", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "a3b79fd5-4f6d-435b-92db-5ca2809c5c75", "Shaukat Shahan", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "b914ec7f-041d-4779-b985-2fd79a03237b", "Terry Strong", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "c90c8b30-19cd-4c87-a185-f40d235243e0", "M Sofranov", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "ca967a22-8b3a-406a-b7d9-788fb9f56d01", "Jeff Baker", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "e324d6f5-add5-42c2-9e6a-265d64875b0c", "Naadim Wahab", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "ea3565ee-575c-4cd1-aee9-7995324b8ab7", "Amaan Zaki", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/marrakesh/scene_spider_mild_mancala.entity", "8bf35f41-a9ec-4758-9513-8074d07b0fb5", "Lars Christiansson", TargetDecision::Decline},
 
 // scene_flamingo_mild_pinochle.entity
 {"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "1c106c55-6bb8-4b39-91e1-e974fda2b90b", "Jay Smart, cameraman", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "4dac36ea-0df5-4eee-b345-f18bde88cad6", "Alex Wiesenhauer, Kronstadt mechanic (Miami)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "6a1d5a96-66d5-424e-9a94-cdada18d326a", "Markus Blekinson", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity", "85f6ec10-9bb0-4fd8-952c-d19487ca2d48", "Lindsey La Coeur, reporter", TargetDecision::Prefer},
 
 // scene_peacock_mild_craps.entity
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "25c6dda5-b907-4486-9f4e-90da839718ca", "Eugene Marleau, lazy waiter", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "6483f35c-2fdf-45a0-9c7d-c0379383131f", "Leopold Georges, bartender", TargetDecision::Prefer},
-{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "791103da-5886-4bd4-8ffb-696be9dd45b3", "Arnou Camus, stage crew", TargetDecision::Prefer, NotIn("the_banker")}, // it deletes the talk 47 sets off; they walk by themselves
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "791103da-5886-4bd4-8ffb-696be9dd45b3", "Arnou Camus, stage crew", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "95fdddcb-34db-4fb1-9973-ce014954db06", "Christophe Mothe, guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "97d02236-39ef-4a0c-90c6-cff13fb46766", "Germain Marleau, event crew", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "9f7cd379-8321-440c-b166-7b6746695e91", "Scoville Marier, stylist", TargetDecision::Prefer},
@@ -90,7 +112,7 @@
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c6b70e77-8b10-48e1-867a-f69a700fd5d2", "Nathalie Bourque, guest", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c72e112c-7073-4e7b-9f9f-93dc17e9c5a0", "Claire Swanson, model", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "c9ba330a-9c8d-40e1-9fbc-551fd46bae2d", "Chapin Leroy, stylist", TargetDecision::Prefer},
-{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer, NotIn("the_banker")}, // it deletes the talk 47 sets off; they walk by themselves
+{"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "cd7bd6b0-2d78-43af-a759-9420d921aeca", "Courtland Pelchat, guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ffa05f01-d6f4-4578-864d-54c09abe40e0", "Jeremy Huxley, rookie guard", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "27d8d6d2-245d-4a90-9c97-f5388c82dcea", "Alan Veselovski", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "2eb4515a-68ff-43b8-abc8-1c6b4304bd22", "Dexter Cantin", TargetDecision::Decline},
