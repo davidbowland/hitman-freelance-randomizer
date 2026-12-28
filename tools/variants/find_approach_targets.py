@@ -7,14 +7,17 @@ It reads the game's scripts for people (dramas, their acts, conditions and pins)
 for each drama to start (Needs), and lists a person when a drama that needs 47 near takes them WALK_M or more from where
 they wait, or to a spot that was never set. Left out: who the mod already knows as a good walker, can never be a target,
 shares a repository id with somebody else in the scene, or was mostly recorded moving. PROPOSED people come without a
-warning, DOUBTFUL ones with at least one; each has a row to paste, its decision left as "?".
+warning, DOUBTFUL ones with at least one; each has a row to paste, its decision left as "?". The row is limited
+(OnlyIn, NotIn) when the person is there but was not found to walk on some versions of the map.
 
     python3 -I tools/variants/find_approach_targets.py --packages build-variants/deckcopy \\
         --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --logs logs \\
         [--map Dartmoor] [--option harbinger] [--decided]
 
 --packages: the folder that holds the chunk<N> folders. --decided: the people already decided, each with what the tool
-would have said, and why it would have missed them.
+would have said, and why it would have missed them. A CHECK line tells where a preferred person's row and the tool
+disagree: preferred on a version where they are there but no walk was found, or a limit that leaves out a walk. The
+tool can miss a walk, so look for the reason in the scripts before changing the row.
 
 Limits: our own bricks are not read (only the people a fix brick deletes are left out), and only the running game can
 tell which actors are role actors, which the target pool also rejects.
@@ -798,22 +801,39 @@ def place(q):
 # --- The mod's own tables --------------------------------------------------------------------------------------------
 
 ROW = re.compile(r'\s*\{"([^"]+)", "([0-9a-fA-F-]{36})", "((?:[^"\\]|\\.)*)"'
-                 r'(?:, TargetDecision::(Prefer|Decline))?\}')
+                 r'(?:, TargetDecision::(Prefer|Decline)(?:(?<=Prefer), (OnlyIn|NotIn)\(("\w+"(?:, "\w+")*)\))?)?\}')
+NORMAL_MAP = "normal_map"  # what a limit calls the normal map (kNormalMap, MoverTable.h)
 GUID = re.compile(r'"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"')
 
 
+class Limit(collections.namedtuple("Limit", "rule versions")):
+    """The versions of a scene a decision covers (MapVersions, MoverTable.h), "" being the normal map: "OnlyIn" these,
+    or everywhere but "NotIn" these."""
+
+    def covers(self, version):
+        return (version in self.versions) == (self.rule == "OnlyIn")
+
+    def text(self):
+        return "%s(%s)" % (self.rule, ", ".join('"%s"' % (v or NORMAL_MAP) for v in sorted(self.versions)))
+
+
+EVERY_VERSION = Limit("NotIn", frozenset())
+
+
 def read_people_rows(path, decided=False):
-    """{lower-case scene: {repository id: (name, decision or None)}} of TargetDecisions.inc or StoryTargets.inc.
+    """{lower-case scene: {repository id: (name, decision or None, Limit)}} of TargetDecisions.inc or StoryTargets.inc.
     A row that can't be read is a ValueError: its person would be proposed. decided: every row must have a decision."""
     out = collections.defaultdict(dict)
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             m = ROW.match(line)
             if m and (m[4] or not decided):
-                out[m[1].lower()][m[2].lower()] = (m[3], m[4])
+                named = frozenset("" if v == NORMAL_MAP else v for v in re.findall(r"\w+", m[6] or ""))
+                out[m[1].lower()][m[2].lower()] = (m[3], m[4], Limit(m[5], named) if named else EVERY_VERSION)
             elif line.lstrip().startswith("{"):
                 raise ValueError("%s line %d is no row {scene, id, name%s}: %s" % (
-                    path, n, ", TargetDecision::Prefer or Decline" if decided else "", line.strip()))
+                    path, n, ", TargetDecision::Prefer or Decline, a limit of Prefer" if decided else "",
+                    line.strip()))
     return out
 
 
@@ -834,9 +854,9 @@ def read_tiers(path):
     return out
 
 
-def table_for(tiers, scene, variants):
-    """The mover table a load uses: the first variant's that has one, else the scene's own (ChooseMoverTable)."""
-    return next((tiers[scene, v] for v in list(variants) + [""] if (scene, v) in tiers), {})
+def version_for(tiers, scene, variants):
+    """The version whose mover table a load uses: the first variant with one, else the normal map (ChooseMoverTable)."""
+    return next((v for v in variants if (scene, v) in tiers), "")
 
 
 def read_recordings(logs, sources):
@@ -912,10 +932,18 @@ def read_load(load, newest, names, reader):
 # --- Everybody -------------------------------------------------------------------------------------------------------
 
 class Person:
-    """What the loads of one scene said about one repository id."""
+    """What the loads of one scene said about one repository id. loads: {label: the version whose table it uses}."""
 
     def __init__(self, name):
-        self.name, self.loads, self.walks, self.missed, self.dropped = name, [], {}, {}, {}
+        self.name, self.loads, self.walks, self.missed, self.dropped = name, {}, {}, {}, {}
+
+    def limit(self):
+        """The limit of a row that prefers them where they walk. A version that several loads use counts as walked on
+        when one of them has a walk."""
+        walks = {self.loads[x] for x in self.walks}
+        stands = set(self.loads.values()) - walks
+        # A variant added later is most like the normal map.
+        return Limit("OnlyIn", frozenset(walks)) if "" in stands else Limit("NotIn", frozenset(stands))
 
 
 class Tables:
@@ -927,10 +955,13 @@ class Tables:
         self.tiers = read_tiers(os.path.join(src, "MoverTable.inc"))
         self.recordings = recordings
 
+    def version(self, load):
+        return version_for(self.tiers, load.scene, load.tables)
+
     def why_dropped(self, load, repo, shared, in_mission):
         """Why a person is no proposal under a load, or None."""
         diagonals = self.recordings.get(load.scene, {}).get(repo, [])
-        if table_for(self.tiers, load.scene, load.tables).get(repo) == "GoodWalker":
+        if self.tiers.get((load.scene, self.version(load)), {}).get(repo) == "GoodWalker":
             return "already a good walker"
         if repo in self.story.get(load.story, {}) or repo in load.never or in_mission:
             return "can never be a target"
@@ -952,7 +983,7 @@ def search(load, script, tables, mission, people):
     for repo, same in by_repo.items():
         p = same[0]
         person = people.setdefault(repo, Person(script.name(p)))
-        person.loads.append(load.label)
+        person.loads[load.label] = tables.version(load)
         walk, why = finder.walk(p)
         if walk is None:
             person.missed[load.label] = why
@@ -995,17 +1026,34 @@ def entry(scene, repo, person, tables, labels, present):
              "    walks to %s" % ("%s, %.0f m away; %s" % (place(walk.spot), walk.distance, walk.after) if walk.spot
                                   else "a spot that was never set"),
              "    recordings: %s" % seen,
-             "    found on: %s" % ("all %d loads" % len(kept) if len(kept) == len(labels) > 1 else
-                                   ", ".join(map(label_text, kept)))]
+             "    found on: %s" % ("all %d loads" % len(labels) if len(person.walks) == len(labels) > 1 else
+                                   ", ".join(map(label_text, person.walks)))]
     notes, unfound = list(walk.notes), [x for x in person.loads if x not in person.walks]
-    if unfound:  # a decision covers these too
+    if person.dropped:
+        notes.append("found but left out on: %s" % ", ".join("%s (%s)" % (label_text(x), why)
+                                                             for x, why in person.dropped.items()))
+    if unfound:
         notes.append("there but not found on: %s" % ", ".join(map(label_text, unfound)))
+    shared = [x for x in unfound if person.limit().covers(person.loads[x])]
+    if shared:
+        notes.append("no limit can leave out %s: same mover table as a version they walk on" %
+                     ", ".join(map(label_text, shared)))
     lines += ["    WARNING: %s" % w for w in warnings] + ["    note: %s" % n for n in notes]
     return bool(warnings), lines
 
 
-def paste_row(scene, repo, name):
-    return '{"%s", "%s", "%s", TargetDecision::?},' % (scene, repo, name.replace('"', "'"))
+def paste_row(scene, repo, person):
+    limit = person.limit()
+    return '{"%s", "%s", "%s", TargetDecision::?%s},' % (scene, repo, person.name.replace('"', "'"),
+                                                         ", " + limit.text() if limit.versions else "")
+
+
+def disagreements(person, limit):
+    """Lines about the loads where a preferred person's row and the tool disagree."""
+    standing = ["%s (%s)" % (label_text(x), why) for x, why in person.missed.items() if limit.covers(person.loads[x])]
+    walking = [label_text(x) for x in person.walks if not limit.covers(person.loads[x])]
+    return (["    CHECK: preferred, but no walk was found, on: %s" % ", ".join(standing)] if standing else []) + \
+        (["    CHECK: walks, but the row's limit leaves out: %s" % ", ".join(walking)] if walking else [])
 
 
 def report_scene(scene, people, tables, labels, present):
@@ -1021,7 +1069,7 @@ def report_scene(scene, people, tables, labels, present):
             counts[re.sub(r" in \d+ of .*", "", next(iter(person.dropped.values())))] += 1
         else:
             doubtful, lines = entry(scene, repo, person, tables, labels, present)
-            groups[doubtful].append("\n  ".join(lines) + "\n" + paste_row(scene, repo, person.name))
+            groups[doubtful].append("\n  ".join(lines) + "\n" + paste_row(scene, repo, person))
     print("\n=== %s" % scene)
     if not any(s == scene for s, _ in tables.tiers):
         print("No recorded table: record this scene before a decision can count.")
@@ -1035,17 +1083,25 @@ def report_scene(scene, people, tables, labels, present):
 
 
 def report_decided(scene, people, tables, labels, present):
-    """The scene's decided people: Counter of (decision, found or missed)."""
+    """The scene's decided people: Counter of (decision, found, missed or to check)."""
     counts = collections.Counter()
     print("\n=== %s" % scene)
-    for repo, (name, decision) in tables.decisions.get(scene, {}).items():
+    print("Loads read: %s" % ", ".join(map(label_text, labels)))
+    for repo, (name, decision, limit) in tables.decisions.get(scene, {}).items():
         person = people.get(repo)
         title = "%s: %s" % (decision.upper(), name)
         if person is not None:  # to catch a row that carries another person's id
             title += "\n    the game calls them: %s" % person.name
+        if limit.versions:
+            title += "\n    limited: " + limit.text()
+        checks = disagreements(person, limit) if person is not None and decision == "Prefer" else []
+        if checks:
+            title += "\n" + "\n".join(checks)
+            counts[decision, "to check"] += 1
         if person is None or not person.walks:
             why = "not in the loads read" if person is None else "; ".join(unique(person.missed.values()))
-            print("\n  %s\n    MISSED by the script reading: %s\n    id %s" % (title, why, repo))
+            there = "\n    there on: %s" % ", ".join(map(label_text, person.loads)) if person is not None else ""
+            print("\n  %s\n    MISSED by the script reading: %s%s\n    id %s" % (title, why, there, repo))
             counts[decision, "missed"] += 1
             continue
         doubtful, lines = entry(scene, repo, person, tables, labels, present)
@@ -1064,6 +1120,7 @@ def run_map(args, map_name, scenes, names, tables, sources, options, sealed, tot
         print("\n=== %s: SKIPPED: its packages (chunk%d) are not in %s" % (map_name, chunk, args.packages))
         return
     path, option_names = scenes["mild"]
+    partly = args.option and not set(option_names) <= set(args.option)
     newest, _ = bb.gp.load_newest(args.cache, args.patch_level, (0, chunk))
     with tempfile.TemporaryDirectory() as tmp:
         reader = va.Reader(argparse.Namespace(json=[], bin=[tmp], deck=unique(folders), cache=args.cache,
@@ -1080,6 +1137,8 @@ def run_map(args, map_name, scenes, names, tables, sources, options, sealed, tot
     print("\n##### %s" % map_name)
     for line in notes:
         print(line)
+    if partly:
+        print("Only some versions were read: the limit of a row to paste knows nothing of the others.")
     for scene, people in found.items():
         report = report_decided if args.decided else report_scene
         result = report(scene, people, tables, list(present[scene]), present[scene])

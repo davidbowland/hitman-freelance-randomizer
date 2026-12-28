@@ -389,7 +389,7 @@ class WarningTest(unittest.TestCase):
 
     def test_missing_on_a_variant(self):
         person = fat.Person("Ann")
-        person.loads = ["", "fair"]
+        person.loads = {"": "", "fair": "fair"}
         walk = fat.Walk((0, 0, 0), "", (9, 9, 0), 40.0, "", ["own"], [], {(1, 2): "Bob"})
         present = {"": {(1, 2)}, "fair": set(), "rain": {(1, 2)}}
         out = fat.warnings_of(person, walk, ["", "fair", "rain"], present)
@@ -469,7 +469,9 @@ class TablesTest(unittest.TestCase):
 
     def test_a_row_that_does_not_parse_is_an_error(self):
         good = '{"%s", "%s", "Ann", TargetDecision::Prefer},' % (SCENE, guid(1))
-        for bad in (good.replace("Prefer", "?"), good.replace("Prefer", "Perfer"), '  {"%s", "Ann"},' % SCENE):
+        for bad in (good.replace("Prefer", "?"), good.replace("Prefer", "Perfer"), '  {"%s", "Ann"},' % SCENE,
+                    good.replace("Prefer", 'Decline, NotIn("fair")'), good.replace("Prefer", 'Prefer, In("fair")'),
+                    good.replace("Prefer", "Prefer, NotIn()"), good.replace("Prefer", "Prefer, NotIn(fair)")):
             self.write("TargetDecisions.inc", "// rows", good, bad)
             with self.assertRaisesRegex(ValueError, "TargetDecisions.inc line 3 "):
                 fat.Tables(self.dir, {})
@@ -477,7 +479,7 @@ class TablesTest(unittest.TestCase):
     def test_loads_where_the_person_is_there_but_not_found(self):
         tables, person = self.tables(), fat.Person("Ann")
         walk = fat.Walk((0, 0, 0), "", (9, 9, 0), 40.0, "", [], [], {})
-        person.loads, person.walks = ["", "fair"], {"": walk}
+        person.loads, person.walks = {"": "", "fair": "fair"}, {"": walk}
         present = {"": set(), "fair": set()}
         lines = fat.entry(SCENE, guid(1), person, tables, ["", "fair"], present)[1]
         self.assertIn("    note: there but not found on: fair", lines)
@@ -485,6 +487,93 @@ class TablesTest(unittest.TestCase):
         lines = fat.entry(SCENE, guid(1), person, tables, ["", "fair"], present)[1]
         self.assertIn("    found on: all 2 loads", lines)
         self.assertFalse([x for x in lines if "note" in x])
+
+    def versions(self, walks, decision=None, recorded=("", "fair", "rain"), decided=True):
+        """What the finder prints about Ann, who is on the normal map, on fair and on rain, and walks on walks.
+        decision: what her row says after her name; recorded: the versions with a mover table."""
+        self.tables()
+        self.write("MoverTable.inc", *[x for v in recorded for x in (
+            "// scene: %s%s" % (SCENE, " (variant %s)" % v if v else ""),
+            '{"%s", "%s", MoverTier::Stopper%s}, // "Bob" [x]' % (SCENE, guid(7), ', "%s"' % v if v else ""))])
+        if decision:
+            self.write("TargetDecisions.inc", '{"%s", "%s", "Ann", TargetDecision::%s},' % (SCENE, guid(1), decision))
+        tables, people, present = fat.Tables(self.dir, {}), {}, {}
+        for label in ("", "fair", "rain"):
+            w, p = town(n=1)
+            if label in walks:
+                w.drama("Call", p, [(60, 10, 0)], priority=10, start=[w.area("Near", (10, 10, 0))])
+            load = self.load(label=label, tables=[label] if label else [])
+            present[label] = fat.search(load, w.script(), tables, set(), people)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            (fat.report_decided if decided else fat.report_scene)(SCENE, people, tables, list(present), present)
+        return out.getvalue()
+
+    def proposed(self, walks, **kw):
+        """The end of the row to paste for somebody who walks on walks."""
+        text = self.versions(walks, decided=False, **kw)
+        return next(x for x in text.split("\n") if x.startswith("{")).split('"Ann", ')[1]
+
+    def test_a_proposed_row_is_limited_to_where_they_walk(self):
+        self.assertEqual(self.proposed(["", "fair", "rain"]), "TargetDecision::?},")
+        self.assertEqual(self.proposed(["", "rain"]), 'TargetDecision::?, NotIn("fair")},')
+        self.assertEqual(self.proposed([""]), 'TargetDecision::?, NotIn("fair", "rain")},')
+        # Standing on the normal map, they likely stand on a variant added later too.
+        self.assertEqual(self.proposed(["fair"]), 'TargetDecision::?, OnlyIn("fair")},')
+        self.assertEqual(self.proposed(["fair", "rain"]), 'TargetDecision::?, OnlyIn("fair", "rain")},')
+
+    def test_a_proposed_limit_never_names_a_version_without_a_table(self):
+        self.assertEqual(self.proposed([""], recorded=("", "rain")), 'TargetDecision::?, NotIn("rain")},')
+        self.assertEqual(self.proposed(["fair"], recorded=("", "rain")), 'TargetDecision::?, NotIn("rain")},')
+        text = self.versions([""], recorded=("", "rain"), decided=False)
+        self.assertIn("note: no limit can leave out fair", text)
+
+    def test_a_pasted_limit_agrees_with_the_finder(self):
+        for walks in (["", "rain"], ["fair"], ["", "fair", "rain"]):
+            row = self.proposed(walks)
+            text = self.versions(walks, row[len("TargetDecision::"):-2].replace("?", "Prefer"))
+            self.assertNotIn("CHECK", text)
+            self.assertIn("PREFER", text)
+
+    def test_preferred_where_they_do_not_walk(self):
+        for decision in ("Prefer", 'Prefer, NotIn("fair")', 'Prefer, OnlyIn("normal_map", "rain")'):
+            text = self.versions(["", "fair"], decision)
+            self.assertIn("CHECK: preferred, but no walk was found, on: rain (no drama of theirs starts", text)
+        self.assertIn("on: the normal map (no drama", self.versions(["fair"], 'Prefer, NotIn("rain")'))
+        self.assertIn("on: fair (no drama", self.versions([], 'Prefer, OnlyIn("fair")'))  # no walk anywhere
+        self.assertNotIn("CHECK", self.versions(["", "fair"], "Decline"))
+
+    def test_a_limit_that_leaves_out_a_walk(self):
+        text = self.versions(["", "fair", "rain"], 'Prefer, NotIn("fair")')
+        self.assertIn("CHECK: walks, but the row's limit leaves out: fair\n", text)
+        text = self.versions(["", "fair", "rain"], 'Prefer, OnlyIn("fair")')
+        self.assertIn("CHECK: walks, but the row's limit leaves out: the normal map, rain\n", text)
+
+    def test_a_version_without_a_table_follows_the_normal_map(self):
+        text = self.versions(["", "fair", "rain"], 'Prefer, NotIn("normal_map")', recorded=("", "rain"))
+        self.assertIn("CHECK: walks, but the row's limit leaves out: the normal map, fair\n", text)
+
+    def test_every_version_read_is_accounted_for(self):
+        """Ann walks on the normal map (where the recordings know it already) and on fair, stands on rain, and is not
+        there on snow."""
+        tables = self.tables(good=[guid(1)])
+        tables.tiers[SCENE, "fair"] = tables.tiers[SCENE, "rain"] = {}
+        people, present = {}, {}
+        for label in ("", "fair", "rain", "snow"):
+            w, p = town(n=1 if label != "snow" else 2)
+            if label in ("", "fair"):
+                w.drama("Call", p, [(60, 10, 0)], priority=10, start=[w.area("Near", (10, 10, 0))])
+            present[label] = fat.search(self.load(label=label, tables=[label] if label else []), w.script(), tables,
+                                        set(), people)
+        lines = fat.entry(SCENE, guid(1), people[guid(1)], tables, list(present), present)[1]
+        for line in ("    found on: the normal map, fair",
+                     "    note: found but left out on: the normal map (already a good walker)",
+                     "    note: there but not found on: rain", "    WARNING: not there on: snow"):
+            self.assertIn(line, lines)
+
+    def test_a_decided_person_with_no_walk_is_accounted_for(self):
+        self.assertIn("there on: the normal map, fair, rain\n", self.versions([], "Decline"))
+        self.assertIn("Loads read: the normal map, fair, rain\n", self.versions([], "Decline"))
 
     def test_who_is_left_out(self):
         moving = self.write("FreelancerRandomizer-1.log", *census("2", "complete", actor(guid(1), 40.0)))
@@ -510,9 +599,9 @@ class TablesTest(unittest.TestCase):
 
     def test_the_table_a_load_uses(self):
         tiers = {(SCENE, ""): "normal", (SCENE, "fair"): "fair"}
-        self.assertEqual(fat.table_for(tiers, SCENE, ["fair"]), "fair")
-        self.assertEqual(fat.table_for(tiers, SCENE, ["rain"]), "normal")
-        self.assertEqual(fat.table_for(tiers, "elsewhere", []), {})
+        self.assertEqual(fat.version_for(tiers, SCENE, ["fair"]), "fair")
+        self.assertEqual(fat.version_for(tiers, SCENE, ["rain"]), "")
+        self.assertEqual(fat.version_for(tiers, "elsewhere", ["fair"]), "")
 
     def test_a_load_counts_once_and_by_its_first_census(self):
         first = census("2", "complete", actor(guid(1), 2.0), actor(guid(2), 5.0, samples=1))
