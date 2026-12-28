@@ -64,22 +64,22 @@ GearPlan PlanWallItem(PutAway mode, const GearFacts& facts) {
 GearPlan PlanCaseItem(const GearFacts& facts) {
     // A copy put there could be one the player doesn't have.
     if (facts.caseUnsure)
-        return LeaveAlone("what the case has is not certain");
+        return LeaveAlone("what the tool case has is not certain");
     if (facts.inCase > 1)
-        return LeaveAlone("the case had more than one");
+        return LeaveAlone("the tool case had more than one");
     // As on the wall: touched, not carried. So right for an unsure item too: it only puts back the case's own copy.
     if (facts.inCase == 1) {
-        return facts.touched ? PutOne(GearHome::Case, "the case keeps its own, 47 keeps the rest")
-                             : LeaveAlone("it never left the case");
+        return facts.touched ? PutOne(GearHome::Case, "the tool case keeps its own, 47 keeps the rest")
+                             : LeaveAlone("it never left the tool case");
     }
     // A count that is one short would delete a copy.
     if (facts.unsure)
         return LeaveAlone("how many copies 47 has is not certain");
     if (facts.twinOwned)
-        return LeaveAlone("the case had the same item under its other id");
+        return LeaveAlone("the tool case had the same item under its other id");
     if (facts.carried <= facts.packed)
         return LeaveAlone("47 has no more than the player brought");
-    return PutNew(GearHome::Case, facts.carried, facts.carried - 1, "its spot in the case was empty");
+    return PutNew(GearHome::Case, facts.carried, facts.carried - 1, "its spot in the tool case was empty");
 }
 
 } // namespace
@@ -116,7 +116,7 @@ GearPlan PlanGear(PutAway mode, const GearFacts& facts) {
     if (facts.excluded)
         return LeaveAlone("the player isn't entitled to it, so it stays out of the save");
     if (facts.home == GearHome::None)
-        return LeaveAlone("it has no place on the wall or in the case");
+        return LeaveAlone("it has no place on the wall or in the tool case");
     if (facts.home == GearHome::Wall && facts.wallWiped)
         return LeaveAlone("the wall was empty at departure");
 

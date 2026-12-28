@@ -775,7 +775,7 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, 
             return std::nullopt;
         return m_PackedTypeValue.load(std::memory_order_relaxed);
     });
-    m_Gear.SetLoadoutSource([this] { return GearFacts(); });
+    m_Gear.SetLoadoutFactsSource([this] { return LoadoutFactsForGear(); });
 }
 
 RandomLoadout::~RandomLoadout() {
@@ -787,7 +787,7 @@ RandomLoadout::~RandomLoadout() {
     m_Grants.SetLoadoutPending(nullptr);
     m_Grants.SetPackedCreateType(nullptr);
     m_Ownership.SetOwnEntity(nullptr);
-    m_Gear.SetLoadoutSource(nullptr);
+    m_Gear.SetLoadoutFactsSource(nullptr);
 }
 
 fr::LoadoutState RandomLoadout::LiveCopy() const {
@@ -1599,7 +1599,7 @@ bool RandomLoadout::IsOwnEntity(ZEntityType** p_Entity) {
 
 // Called at the exit event, before this class sees it. Complete by then: the requests are made at frame updates, and
 // ExitUnentitled reads the packed items and the pickups of earlier events.
-GearLoadoutFacts RandomLoadout::GearFacts() {
+GearLoadoutFacts RandomLoadout::LoadoutFactsForGear() {
     std::lock_guard s_Lock(m_Mutex);
     GearLoadoutFacts s_Out;
 
@@ -3070,7 +3070,7 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
     std::optional<WorldScan> s_Scan;
 
     for (const Planned& s_Planned : m_Plan) {
-        if (m_Gear.Planned(s_Planned.id))
+        if (m_Gear.HasPlan(s_Planned.id))
             continue;
 
         // A spawned safehouse pickup has no source list: judged by InventoryItems alone.

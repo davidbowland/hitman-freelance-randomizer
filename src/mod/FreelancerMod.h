@@ -418,7 +418,7 @@ private:
     // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
     // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.
     FreeItems m_FreeItems {m_Repo, m_Ownership};
-    // Weapons back on the wall and tools in the case at a mission's exit (put_gear_away). The Randomizer's loadout
+    // Weapons back on the wall and tools in the tool case at a mission's exit (put_gear_away). The Randomizer's loadout
     // (m_Edition, made after it) registers its lent items with it.
     GearReturn m_GearReturn {m_Ownership};
     GearSlotTotal m_GearSlots;       // the safehouse's gear slots (gear_slots, or the Randomizer's random_gear_slots)

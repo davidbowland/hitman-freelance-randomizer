@@ -405,8 +405,9 @@ private:
     // the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket job's item).
     void PickupExcluded(std::set<fr::Guid>& p_Ids);
     bool IsOwnEntity(ZEntityType** p_Entity);
-    // GearReturn's loadout source, at the exit: the requested items by the list they came from, and ExitUnentitled's.
-    GearLoadoutFacts GearFacts();
+    // GearReturn's loadout facts source, at the exit: the requested items by the list they came from, and
+    // ExitUnentitled's.
+    GearLoadoutFacts LoadoutFactsForGear();
 
     ProRepository& m_Repo;
     ItemOwnership& m_Ownership;

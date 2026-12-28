@@ -5,7 +5,7 @@
 // player packed stays with 47.
 //
 // How the game saves a mission: at the exit it fills "Inventory items" (the loadout) with what 47 carries, takes the
-// carried ids off "Persistent items" (the wall) and "Transient items" (the case), and saves the three lists in the
+// carried ids off "Persistent items" (the wall) and "Transient items" (the tool case), and saves the three lists in the
 // mission's CpdSet a few seconds later. So from the exit until that save, each planned item (PlanGear) gets rounds of
 // signals (GearRoundSignals) that leave the same counts however often they run, and whether the game filled its lists
 // before or after an earlier round.
@@ -90,9 +90,9 @@ struct GearItem {
     bool touched = false;
     bool lentWall = false;
     bool excluded = false;
-    bool lentCase = false; // the Randomizer took it from the case for this mission
-    // The Randomizer delivered it in a briefcase, from the case or not: the item events don't see it until 47 takes it
-    // out, so it is unsure. One from the case may never have left it (caseUnsure).
+    bool lentCase = false; // the Randomizer took it from the tool case for this mission
+    // The Randomizer delivered it in a briefcase, from the tool case or not: the item events don't see it until 47
+    // takes it out, so it is unsure. One from the tool case may never have left it (caseUnsure).
     bool briefcase = false;
     LedgerDoubts doubts; // HeroItemLedger::Doubts: with any, it is unsure
 };

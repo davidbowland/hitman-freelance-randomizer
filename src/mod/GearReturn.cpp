@@ -38,7 +38,7 @@ constexpr fr::GearList HomeList(fr::GearHome p_Home) {
 const char* HomeName(fr::GearHome p_Home) {
     switch (p_Home) {
         case fr::GearHome::Wall: return "wall";
-        case fr::GearHome::Case: return "case";
+        case fr::GearHome::Case: return "tool case";
         case fr::GearHome::None: return "none";
     }
     return "?";
@@ -54,7 +54,7 @@ std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
     };
 
     s_Add(p_CaseStale,
-          "the stored case may be out of date (the mod was off or paused, the save changed while it was away, "
+          "the stored tool case may be out of date (the mod was off or paused, the save changed while it was away, "
           "or this mission's hand-out couldn't be checked)");
     s_Add(p_Item.briefcase, "delivered in a briefcase, where the item events don't see it");
     s_Add(s_Doubts.supplierBriefcase, "the supplier put one in a briefcase");
@@ -68,7 +68,7 @@ std::string UnsureText(const fr::GearItem& p_Item, bool p_CaseStale) {
 }
 
 std::string FactsText(const fr::GearFacts& p_Facts, const fr::GearItem& p_Item, bool p_CaseStale) {
-    return fmt::format("home {}; at departure {} packed, {} on the wall, {} in the case{}; 47 has {} by the item "
+    return fmt::format("home {}; at departure {} packed, {} on the wall, {} in the tool case{}; 47 has {} by the item "
                        "events, which {} it reach him{}{}{}{}",
                        HomeName(p_Facts.home), p_Facts.packed, p_Facts.wall, p_Facts.inCase,
                        p_Item.lentCase ? " besides the lent one" : "", p_Facts.carried,
@@ -81,7 +81,7 @@ std::string PlanText(const fr::GearPlan& p_Plan) {
     if (!p_Plan.act)
         return fmt::format("left alone ({})", p_Plan.why);
 
-    return fmt::format("one {}, {} ({})", p_Plan.list == fr::GearHome::Case ? "in the case" : "on the wall",
+    return fmt::format("one {}, {} ({})", p_Plan.list == fr::GearHome::Case ? "in the tool case" : "on the wall",
                        p_Plan.trim ? fmt::format("{} in the loadout", p_Plan.keep)
                                    : std::string("the loadout as the game saves it"),
                        p_Plan.why);
@@ -96,12 +96,12 @@ void GearReturn::Configure(fr::PutAway p_Mode) {
     m_Mode = p_Mode;
 }
 
-void GearReturn::SetLoadoutSource(LoadoutSource p_Source) {
+void GearReturn::SetLoadoutFactsSource(LoadoutFactsSource p_Source) {
     std::lock_guard s_Lock(m_Mutex);
     m_Source = std::move(p_Source);
 }
 
-bool GearReturn::Planned(const fr::Guid& p_Id) const {
+bool GearReturn::HasPlan(const fr::Guid& p_Id) const {
     std::lock_guard s_Lock(m_Mutex);
     return std::any_of(m_Items.begin(), m_Items.end(), [&](const Item& p_Item) { return p_Item.id == p_Id; });
 }
@@ -185,7 +185,7 @@ void GearReturn::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage
 
     LogTo(fr::LogTopic::Loadout, "{}: loading stage {}: {}", kTag, static_cast<int>(p_Stage),
           s_Missing.empty()
-              ? std::string("the wall, case and loadout lists are found")
+              ? std::string("the wall, tool case and loadout lists are found")
               : fmt::format("the lists are not all found ({}); tried again at the next stage", s_Missing));
 }
 
@@ -227,7 +227,7 @@ void GearReturn::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
 
 void GearReturn::Exit(uint32_t p_EventIndex) {
     fr::PutAway s_Mode = fr::PutAway::Owned;
-    LoadoutSource s_Source;
+    LoadoutFactsSource s_Source;
     uint64_t s_Gen = 0;
     ListEntities s_Lists {};
     {
@@ -243,8 +243,8 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         s_Lists = m_Lists;
     }
 
-    // Everything the plans need is asked for without m_Mutex. The loadout's part is complete although the edition hasn't
-    // seen this event yet: its requests and pickups all came with earlier frames and events.
+    // Everything the plans need is asked for without m_Mutex. The loadout's part is complete although the edition
+    // hasn't seen this event yet: its requests and pickups all came with earlier frames and events.
     const GearLoadoutFacts s_Loadout = s_Source ? s_Source() : GearLoadoutFacts {};
     std::optional<fr::LoadoutState> s_Departure;
     m_Ownership.ReadState([&](const fr::LoadoutState&, const std::optional<fr::LoadoutState>& p_Departure) {
@@ -276,7 +276,8 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
 
         if (!s_Touched.empty() && !m_Ownership.GearFactsOf(s_Touched, s_RepoFacts, s_Why))
             LogTo(fr::LogTopic::Loadout,
-                  "{} (#{} EvergreenExitTriggered): {}; only items the wall or the case had at departure have a home",
+                  "{} (#{} EvergreenExitTriggered): {}; only items the wall or the tool case had at departure have a "
+                  "home",
                   kTag, p_EventIndex, s_Why);
     }
 
@@ -335,7 +336,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
 
     if (!s_Departure->List("TransientItems"))
         LogTo(fr::LogTopic::Loadout,
-              "{} (#{} EvergreenExitTriggered): the departure snapshot lacks the case; tools are left alone", kTag,
+              "{} (#{} EvergreenExitTriggered): the departure snapshot lacks the tool case; tools are left alone", kTag,
               p_EventIndex);
 
     std::vector<Item> s_Items;
@@ -377,7 +378,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
 
         m_Items = std::move(s_Items);
         m_Seconds = 0;
-        m_SinceRound = kExitRoundEverySeconds; // the first frame round at the next frame
+        m_SecondsSinceRound = kExitRoundEverySeconds; // the first frame round at the next frame
         m_TicksSinceRound = 0;
         m_ExitRounds = 0;
         m_FrameRounds = 0;
@@ -415,7 +416,7 @@ void GearReturn::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
 
         m_SaveSeen = true;
         m_RoundsOn.store(false, std::memory_order_relaxed);
-        s_Items = m_Items; // m_Items stays for Planned: the edition checks this event after this
+        s_Items = m_Items; // m_Items stays for HasPlan: the edition checks this event after this
         s_Seconds = m_Seconds;
         s_ExitRounds = m_ExitRounds;
         s_FrameRounds = m_FrameRounds;
@@ -466,13 +467,13 @@ void GearReturn::Tick(double p_GameSeconds) noexcept {
             std::lock_guard s_Lock(m_Mutex);
             const double s_Seconds = p_GameSeconds > 0 ? p_GameSeconds : 0;
             m_Seconds += s_Seconds;
-            m_SinceRound += s_Seconds;
+            m_SecondsSinceRound += s_Seconds;
             ++m_TicksSinceRound;
 
-            if (m_SinceRound < kExitRoundEverySeconds && m_TicksSinceRound < kExitRoundEveryTicks)
+            if (m_SecondsSinceRound < kExitRoundEverySeconds && m_TicksSinceRound < kExitRoundEveryTicks)
                 return;
 
-            m_SinceRound = 0;
+            m_SecondsSinceRound = 0;
             m_TicksSinceRound = 0;
 
             if (m_FrameRounds >= kExitRoundMax) {
@@ -492,9 +493,9 @@ void GearReturn::Tick(double p_GameSeconds) noexcept {
 // A signal runs the game's own code at once, and that may raise events and pins that come back into this mod on this
 // thread, also from inside the exit event's detour (p_ExitRound). That is safe because:
 // - no lock of this mod is taken here but m_Mutex, and it is not held across a signal. The features called before this
-//   one for the exit event have returned, so they hold none for it either. Should the event have been raised from inside
-//   an engine call that FreeItems or RandomLoadout makes under its lock, this thread owns that lock, and theirs and
-//   ItemOwnership's are recursive;
+//   one for the exit event have returned, so they hold none for it either. Should the event have been raised from
+//   inside an engine call that FreeItems or RandomLoadout makes under its lock, this thread owns that lock, and theirs
+//   and ItemOwnership's are recursive;
 // - the exit, the plans and the counts are stored before the first signal: a nested exit event is ignored, and a nested
 //   save is checked against them and ends the round after the item at hand;
 // - the round works on copies, and each signal first checks that the scene, which owns the entities, is still there.

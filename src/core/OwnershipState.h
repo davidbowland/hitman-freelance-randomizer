@@ -60,9 +60,9 @@ struct OwnershipState {
     InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, const std::vector<Guid>& modRemoved,
                                      bool mission, int64_t p_Now);
 
-    // The mod stops seeing the game's events (Freelancer Essentials pauses): the case may change unseen, even when the
-    // loadout ends up the same, so the live and the departure's TransientItems are marked stale. A state without that
-    // list has nothing to mark. True when a mark was added: save the state file.
+    // The mod stops seeing the game's events (Freelancer Essentials pauses): the tool case may change unseen, even when
+    // the loadout ends up the same, so the live and the departure's TransientItems are marked stale. A state without
+    // that list has nothing to mark. True when a mark was added: save the state file.
     bool MarkCaseStale();
 
     // The state file's own lines: the header, the live and departure (when there is one) sections, the meta line.

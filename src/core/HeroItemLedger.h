@@ -60,7 +60,8 @@ struct LedgerDoubts {
     bool supplierBriefcase = false; // the supplier put one in a briefcase, whose ItemPickedUp names only the briefcase
     bool given = false;             // a free item with the same id: which one an event is about isn't known
     bool failedCreate = false;      // a CreateItem was taken back (Retract); it may have made the item all the same
-    bool unread = false;            // an item event or placing without a readable id: it may have been this one
+    // An item event or a supplier's placement couldn't be read or watched, so any id's count may be short.
+    bool unread = false;
     bool Any() const {
         return pickup || bareRemoval || extraRemoval || supplierBriefcase || given || failedCreate || unread;
     }
@@ -104,7 +105,7 @@ public:
 
     // The supplier put a copy of id in a briefcase: not counted until its ItemPickedUp.
     void SupplierBriefcase(const Guid& id);
-    // A copy of an unknown id reached 47, or may have.
+    // An item event or a supplier's placement couldn't be read or watched: any id's count may be short.
     void Unread() { m_Unread = true; }
 
     size_t Own(const Guid& id) const;

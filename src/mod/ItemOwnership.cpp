@@ -11,7 +11,7 @@
 #include "GameIds.h"     // fr::kPurchasedActionsId
 #include "Guard.h"
 #include "InventoryList.h" // kInventoryItemsId, RepoIdPayload
-#include "ItemKinds.h"     // fr::IsMercesItem
+#include "ItemKinds.h"     // fr::IsMercesItem, fr::IsFreelancerTool
 #include "JsonScan.h"      // fr::JsonStringField, fr::JsonNumberField
 #include "LogTopics.h"
 #include "ModLog.h"
@@ -186,7 +186,7 @@ void ItemOwnership::LoadState() noexcept {
         LogTo(fr::LogTopic::Loadout,
               "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
               "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}; "
-              "case out of date: live {}, departure {}",
+              "tool case out of date: live {}, departure {}",
               s_Path.string(), s_Live.updatedUnix, s_Count(s_Live, "InventoryItems"),
               s_Count(s_Live, "PersistentItems"), s_Count(s_Live, "TransientItems"),
               s_Live.slotsTotal ? fmt::format("{}", *s_Live.slotsTotal) : "-",
@@ -558,14 +558,14 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
         if (!s_Found[0]) {
             m_Ledger.Unread(); // its sales go unseen
             LogTo(fr::LogTopic::Loadout,
-                  "{}: pickup notice: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's "
-                  "briefcase sales get no notice this mission",
+                  "{}: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's briefcase sales get no "
+                  "notice this mission, and tools' copies can't be counted for certain",
                   kTag, static_cast<int>(p_Stage));
         }
         else {
             LogTo(fr::LogTopic::Loadout,
-                  "{}: pickup notice: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase "
-                  "sales are judged as they are placed",
+                  "{}: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase sales are "
+                  "watched as they are placed",
                   kTag, static_cast<int>(p_Stage));
         }
     });

@@ -16,7 +16,8 @@
 //
 // The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the saved items the
 // hand-out gives him (never the stored record), the items the mod gives him (LedgerExpect) and the game's
-// ItemPickedUp, ItemRemovedFromInventory, ItemDropped and ItemThrown.
+// ItemPickedUp, ItemRemovedFromInventory, ItemDropped and ItemThrown. A supplier's placement into an ICA Briefcase
+// ("Purchased item actions".Item) is noted, not counted: that item's count may be short (fr::LedgerDoubts).
 //
 // The pickup judge (fr::PickupNoticeJudge): built at a mission's load from pro.repo and the CPD's owned lists, less the
 // items the mod hands 47 itself (SetExcluded, Exclude). Each ItemPickedUp of a mission, and each item the supplier
@@ -27,10 +28,10 @@
 // callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is ever
 // called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken again.
 // Those callbacks take RandomLoadout's m_Mutex or FreeItems' (the ledger hook; and the sinks' own locks), so a caller
-// of SaveState, LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick, OnEventSent or OnOutputPin
-// must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout and FreeItems may hold
-// their mutex while they call the other methods (those locks come first): FreeItems' ledger hook takes FreeItems'
-// lock and then calls the ledger methods here.
+// of SaveState, MarkCaseStale (it saves), LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick,
+// OnEventSent or OnOutputPin must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout
+// and FreeItems may hold their mutex while they call the other methods (those locks come first): FreeItems' ledger
+// hook takes FreeItems' lock and then calls the ledger methods here.
 
 #include "../core/NpcItemLabels.h"
 #include "HandoutList.h"

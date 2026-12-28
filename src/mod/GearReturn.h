@@ -5,9 +5,9 @@
 // At a mission's exit (EvergreenExitTriggered) every item that reached 47, and every gear wall item the Randomizer's
 // random loadout lent him, gets a plan (with the setting off, only the lent ones). From then until the mission's save
 // (its first CpdSet with InventoryItems) the planned items get rounds of signals on evergreen_setup's "Persistent
-// items" (the wall), "Transient items" (the case) and "Inventory items" (the loadout), and the save is checked against
-// the plans. The first round goes out from the exit event itself, in case the save comes before a frame; the others
-// from the frame update.
+// items" (the wall), "Transient items" (the tool case) and "Inventory items" (the loadout), and the save is checked
+// against the plans. The first round goes out from the exit event itself, in case the save comes before a frame; the
+// others from the frame update.
 //
 // An item's round ends at its first fault (fr::SendGearRound), and the home list comes first: a fault there leaves the
 // loadout's copy alone, as it may be the only one.
@@ -16,8 +16,8 @@
 //
 // Threads and locks: the event and game threads call in; m_Mutex guards the state below and comes last: it is only held
 // for this class's own reads and writes (and log lines), never while a signal is sent or while ItemOwnership or the
-// loadout source is called. So any caller may hold any lock when it calls Planned, and a signal may raise events and
-// pins that come back into this class or take any other feature's lock (see SendRound).
+// loadout facts source is called. So any caller may hold any lock when it calls HasPlan, and a signal may raise events
+// and pins that come back into this class or take any other feature's lock (see SendRound).
 //
 // Logged under log_loadout as "gear return..." lines.
 
@@ -62,8 +62,8 @@ public:
 
     // The edition's random loadout, at init (null: none, as in Freelancer Essentials). Called at the exit event, before
     // the edition sees that event, and without m_Mutex.
-    using LoadoutSource = std::function<GearLoadoutFacts()>;
-    void SetLoadoutSource(LoadoutSource p_Source);
+    using LoadoutFactsSource = std::function<GearLoadoutFacts()>;
+    void SetLoadoutFactsSource(LoadoutFactsSource p_Source);
 
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded).
     void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type) noexcept;
@@ -73,13 +73,13 @@ public:
     void OnSceneClear() noexcept;
 
     // From the OnEventSent detour, after ItemOwnership's (the ledger is complete and the CpdSet merged) and before the
-    // edition's (whose save check asks Planned).
+    // edition's (whose save check asks HasPlan).
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
     // Frame update (game thread): the rounds from the exit to the save.
     void Tick(double p_GameSeconds) noexcept;
 
     // This mission's exit gave p_Id a plan that acts (until the next scene load or clear).
-    bool Planned(const fr::Guid& p_Id) const;
+    bool HasPlan(const fr::Guid& p_Id) const;
 
 private:
     struct Item {
@@ -108,7 +108,7 @@ private:
     mutable std::mutex m_Mutex;
 
     fr::PutAway m_Mode = fr::PutAway::Owned;
-    LoadoutSource m_Source;
+    LoadoutFactsSource m_Source;
 
     // This scene.
     uint64_t m_SceneGen = 0; // bumped at each scene load and clear: work begun before one stops
@@ -117,7 +117,7 @@ private:
     bool m_SaveSeen = false;
     std::vector<Item> m_Items; // the plans that act
     double m_Seconds = 0;      // game time since the exit
-    double m_SinceRound = 0;
+    double m_SecondsSinceRound = 0;
     uint32_t m_TicksSinceRound = 0;
     size_t m_ExitRounds = 0;
     size_t m_FrameRounds = 0;
