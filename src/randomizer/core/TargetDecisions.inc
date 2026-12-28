@@ -37,12 +37,17 @@
 
 // _scene_mamba.entity
 {"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "c1fb89eb-19be-46fd-a6c9-eff476203d1d", "Pasqualina Marino, cafe waiter (Landslide)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "3fa5e5c8-bed6-450e-9578-568dde3db8d8", "Bruna Monaldo", TargetDecision::Decline},
+{"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "489af72e-3b22-41f6-966f-70dd90ee1aa0", "Damiano Monaldo", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "f41cf647-15d3-49d5-8ace-5dbabb848a3d", "Marco Bielli", TargetDecision::Decline},
 {"assembly:/_pro/scenes/missions/coastaltown/_scene_mamba.entity", "75d9a264-635e-4948-acb1-a7a61098f870", "Pietro Lucchese", TargetDecision::Decline},
 
 // scene_costaltown_mild_bingo.entity
 {"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "2b267072-5fd7-4ba9-adfa-dd2222b15065", "Serena Salice, lab technician", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "50481272-516e-4cef-a1e8-0843b059b0d2", "Rosario Sapone", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "8de9aa5e-6d61-442f-a4c0-e5bba91cd3cd", "Claudia Di Meo", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "9ee7b5bc-2a0a-4303-bcaf-4fcce64022cb", "Marcello Ray, mansion chef", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "b68a6555-4ecd-4164-9a48-ad2066d23f23", "Paolo Parella", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "c8d0d95a-b247-422e-a9d3-5259eda0047c", "Cataldo Pisani, mansion staff", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "ed1705c8-6297-4310-a61e-610d48c3eada", "Cesario Bolognese, gardener", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/coastaltown/scene_costaltown_mild_bingo.entity", "7e243aad-5b1e-48e4-b9cf-aad764256784", "Claudio Velotta", TargetDecision::Decline},
@@ -133,6 +138,7 @@
 {"assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", "7651787d-c0a1-4582-96b7-cf7c1f26bea5", "Nianzu Chen", TargetDecision::Prefer},
 
 // scene_skunk_mild_solitaire.entity
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "3b58ba90-ed18-4138-86af-b111c9e0b88f", "Petra Vue", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "3d3ab3c8-687b-4e42-8527-14e1bbb9b881", "Sebastian Skinner", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "53c1bee8-289a-498b-8b09-1167a981fd5c", "Jose Alvarez, exterminator", TargetDecision::Prefer}, // paces 7 m: the user's pick
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "55d381d5-deff-4423-93bf-9c2e0a2946a0", "Valentine Creech, construction worker", TargetDecision::Prefer},
