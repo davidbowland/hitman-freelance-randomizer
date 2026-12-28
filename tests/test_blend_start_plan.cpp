@@ -564,7 +564,7 @@ TEST_CASE("blend start plan: the skip list's in-game entries") {
     CHECK_FALSE(fr::BlendSpotSkipped("tiger", 0xa25c66c9487d67ad));  // Bangkok DrinkWine: fine in game
 }
 
-TEST_CASE("blend start plan: the in-game sweeps of 2026-12-02 skip Bangkok and Mumbai spots") {
+TEST_CASE("blend start plan: spots found bad in game are skipped in Bangkok and Mumbai") {
     CHECK(fr::BlendSpotSkipped("tiger", 0x5f0b35515945d735));    // restaurant lounge corner: trespassing
     CHECK(fr::BlendSpotSkipped("mongoose", 0x843fdbc3403d8d22)); // first floor: trespassing
     // Isle of Sgail's stand-and-drink spots enter cleanly with the animated entry (in game 2026-12-02).
@@ -572,9 +572,10 @@ TEST_CASE("blend start plan: the in-game sweeps of 2026-12-02 skip Bangkok and M
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0x23936501fe52dcc1)); // Stand_Table_Drink_03
     CHECK_FALSE(fr::BlendSpotSkipped("magpie", 0xd2a869b490161c03)); // Stand_Table_Drink_04
 
-    // Every spot found: the skip list drops 1 in Bangkok, 1 in Mumbai and none in Isle of Sgail.
+    // Every spot found: the skip list drops 2 in Bangkok (the lounge corner and the VIP suite), 1 in Mumbai and none
+    // in Isle of Sgail.
     for (const auto& [key, dropped] :
-         {std::pair {"tiger", size_t {1}}, std::pair {"mongoose", size_t {1}}, std::pair {"magpie", size_t {0}}}) {
+         {std::pair {"tiger", size_t {2}}, std::pair {"mongoose", size_t {1}}, std::pair {"magpie", size_t {0}}}) {
         const Found all = AllFound(key);
         const size_t without = fr::EligibleBlendSpots(key, all.Span(), {}).size();
         const size_t with = fr::EligibleBlendSpots(key, all.Span()).size();
