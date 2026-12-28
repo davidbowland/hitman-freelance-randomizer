@@ -1,7 +1,7 @@
 #pragma once
 
 // What the player owns and what 47 carries, for the pickup notice (pickup_notice), the NPC labels (npc_item_labels),
-// the Arrange Meeting fix and the randomizer's own features.
+// the Arrange Meeting fix, putting gear away (put_gear_away) and the randomizer's own features.
 //
 // State: every CpdSet and gear slot event of a Freelancer scene is merged into fr::LoadoutState (PersistentItems: the
 // gear wall; TransientItems: the Freelancer tools; InventoryItems: what 47 packs; OptinPayoutObjective), kept in
@@ -16,7 +16,8 @@
 //
 // The item ledger (fr::HeroItemLedger): 47's items by the game's item events in a mission, from the saved items the
 // hand-out gives him (never the stored record), the items the mod gives him (LedgerExpect) and the game's
-// ItemPickedUp, ItemRemovedFromInventory, ItemDropped and ItemThrown.
+// ItemPickedUp, ItemRemovedFromInventory, ItemDropped and ItemThrown. A supplier's placement into an ICA Briefcase
+// ("Purchased item actions".Item) is noted, not counted: that item's count may be short (fr::LedgerDoubts).
 //
 // The pickup judge (fr::PickupNoticeJudge): built at a mission's load from pro.repo and the CPD's owned lists, less the
 // items the mod hands 47 itself (SetExcluded, Exclude). Each ItemPickedUp of a mission, and each item the supplier
@@ -27,10 +28,10 @@
 // callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is ever
 // called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken again.
 // Those callbacks take RandomLoadout's m_Mutex or FreeItems' (the ledger hook; and the sinks' own locks), so a caller
-// of SaveState, LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick, OnEventSent or OnOutputPin
-// must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout and FreeItems may hold
-// their mutex while they call the other methods (those locks come first): FreeItems' ledger hook takes FreeItems'
-// lock and then calls the ledger methods here.
+// of SaveState, MarkCaseStale (it saves), LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick,
+// OnEventSent or OnOutputPin must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout
+// and FreeItems may hold their mutex while they call the other methods (those locks come first): FreeItems' ledger
+// hook takes FreeItems' lock and then calls the ledger methods here.
 
 #include "../core/NpcItemLabels.h"
 #include "HandoutList.h"
@@ -84,8 +85,16 @@ public:
     // Init: reads the state file (the live and departure lines here; the rest goes to the load section).
     void LoadState() noexcept;
     // Writes the state file: the header, the live and departure lines, then the save section's text. Never call it
-    // with m_Mutex held (it calls the save section).
+    // with m_Mutex held (it calls the save section). A file LoadState couldn't load is moved aside first
+    // (fr::MoveUnreadAside); while that fails, nothing is saved.
     void SaveState(const char* p_Why);
+    // The mod stops acting from here on (Freelancer Essentials pauses, or starts paused): the stored tool cases are
+    // marked stale (fr::OwnershipState::MarkCaseStale) and the state file is saved, unless they were already or nothing
+    // is stored.
+    void MarkCaseStale(const char* p_Why) noexcept;
+    // The same at a start with the mod off, in place of LoadState: on this edition's state file alone, whose other
+    // lines are kept. No file, or one that can't be read whole, is left as it is.
+    void MarkFileCaseStale() noexcept;
     // At init: the state file's other lines. p_Save gives them (each ending in '\n'); p_Load gets the whole file text
     // at LoadState.
     void SetStateSections(std::function<std::string()> p_Save, std::function<void(std::string_view)> p_Load);
@@ -96,10 +105,14 @@ public:
     size_t LedgerGiven(const fr::Guid& p_Id) const;
     // Given items whose ItemPickedUp has not come (yet).
     size_t LedgerGivenPending(const fr::Guid& p_Id) const;
+    // Why 47's own copies of p_Id may be more than LedgerOwn says (fr::HeroItemLedger::Doubts).
+    fr::LedgerDoubts LedgerDoubts(const fr::Guid& p_Id) const;
     // Where 47's own copies of p_Id came from (the grants' log).
     fr::OwnSources LedgerSources(const fr::Guid& p_Id) const;
     // Every id 47 carries now (fr::HeroItemLedger::Carried).
     std::vector<fr::Guid> LedgerCarried() const;
+    // Every id of his own that reached 47 this mission, whether or not he still has it (fr::HeroItemLedger::Touched).
+    std::vector<fr::Guid> LedgerTouched() const;
     // 47's items with an id p_IsKind accepts (run under m_Mutex: it must take no lock).
     fr::LockpickCarry LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const;
     // Around a CreateItem of the mod's in 47's inventory (Retract: it faulted). p_Push: whether the game may push the
@@ -112,6 +125,18 @@ public:
     using LedgerHook = std::function<void(fr::HeroItemEvent, uint32_t p_EventIndex, const fr::Guid&, double p_At,
                                           std::string_view p_Json, const std::function<void()>& p_Apply)>;
     void SetLedgerHook(LedgerHook p_Hook);
+
+    // --- pro.repo ---
+
+    // What putting gear away (GearReturn.h) asks of pro.repo about one item.
+    struct GearItemFacts {
+        std::string name;      // Title, else CommonName
+        bool storable = false; // fr::PickupItemKeepable
+        bool tool = false;     // fr::IsFreelancerTool
+    };
+    // The facts of each of p_Ids that pro.repo knows, from one scan (the pickup judge isn't needed: it is only built
+    // for the notice and the labels). False, with p_Why, when pro.repo isn't ready or the scan faults. Takes no lock.
+    bool GearFactsOf(std::span<const fr::Guid> p_Ids, std::map<fr::Guid, GearItemFacts>& p_Out, std::string& p_Why);
 
     // --- the pickup judge and the NPC labels ---
 
@@ -162,18 +187,18 @@ public:
     void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
     // Game thread, at a scene clear.
     void OnSceneClear() noexcept;
-    // Frame update (game thread): a healed state saved; the supplier's briefcase items placed since the last, judged.
-    void Tick() noexcept;
+    // Frame update (game thread): the ledger's clock; a healed state saved; the supplier's briefcase items placed since
+    // the last, judged.
+    void Tick(double p_GameSeconds) noexcept;
 
     // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
     void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
 
-    // SignalOutputPin detour (hot: one relaxed load until "Purchased item actions" is found with pickup_notice on).
-    bool BriefcasePinsOn() const {
-        return m_PickupOn.load(std::memory_order_relaxed) && m_Purchased.load(std::memory_order_relaxed) != nullptr;
-    }
+    // SignalOutputPin detour (hot: one relaxed load, null until "Purchased item actions" is found in a mission).
+    bool BriefcasePinsOn() const { return m_Purchased.load(std::memory_order_relaxed) != nullptr; }
     // "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large
     // item, about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out).
+    // Noted in the ledger; judged for the notice with pickup_notice on.
     void OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
 
     // --- the hand-out ---
@@ -190,6 +215,8 @@ public:
         size_t saved = 0;
     };
     HandoutProgress Handout() const;
+    // This scene's hand-out was seen whole and the stored InventoryItems compared with it (and healed if need be).
+    bool HandoutChecked() const;
     // The edition is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
     // copies, though the list does not hand them out.
     void HandoutModRemoved(const fr::Guid& p_Id);
@@ -198,6 +225,13 @@ public:
 
 private:
     std::filesystem::path StatePath() const;
+    // The state file's text; empty (and logged) when it can't be read whole.
+    static std::optional<std::string> ReadStateFile(const std::filesystem::path& p_Path);
+    // m_FileMutex held, before a save: a file LoadState couldn't load is moved aside. False when it couldn't be: it is
+    // still there and must not be replaced.
+    bool KeepUnreadFile(const std::filesystem::path& p_Path, const char* p_Why);
+    // m_FileMutex held: the state file replaced by p_Text, through a temporary file.
+    static void WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why);
     bool RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     // m_Mutex not held: applied only while the scene is still p_SceneGen's (read with the caller's mission check).
@@ -238,14 +272,16 @@ private:
     // The state file's writes: each save's number, taken with its text; a save older than the last written is
     // dropped (the threads' saves may finish out of order once the save section is read without m_Mutex).
     uint64_t m_SaveSeq = 0;
-    std::mutex m_FileMutex; // the file write only (no callback is called under it)
+    std::mutex m_FileMutex; // the file's writes and the two below (no callback is called under it)
     uint64_t m_WrittenSeq = 0;
+    bool m_FileUnread = false; // the state file is there but LoadState couldn't load it: KeepUnreadFile
 
     // This scene.
     uint64_t m_SceneGen = 0;                // bumped at each scene load and clear: a judge built across one is dropped
     std::atomic<bool> m_Freelancer {false}; // also read by the event hook without m_Mutex
     bool m_Mission = false;
     bool m_Safehouse = false;
+    bool m_EmptyPlacementLogged = false;              // a supplier placement without an item, logged once per scene
     bool m_PurchasedSearched = false;                 // the evergreen_setup walk for it succeeded this scene
     std::atomic<ZEntityType**> m_Purchased {nullptr}; // "Purchased item actions" (read by the pin hook)
 
@@ -258,6 +294,7 @@ private:
     std::atomic<ZEntityType**> m_HandoutWatch {nullptr}; // the same, until its hand-out ends (read by the pin hook)
     std::atomic<const void*> m_RepoIdType {nullptr};     // ZRepositoryID's STypeID
     std::vector<fr::Guid> m_HandoutModRemoved;           // ids the edition took off the list this scene
+    bool m_HandoutChecked = false;                       // HandoutChecked
     bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
     bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene
     const char* m_SavePending = nullptr;                 // a heal to save at the next Tick (why)

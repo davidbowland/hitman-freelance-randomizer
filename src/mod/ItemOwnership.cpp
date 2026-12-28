@@ -11,13 +11,14 @@
 #include "GameIds.h"     // fr::kPurchasedActionsId
 #include "Guard.h"
 #include "InventoryList.h" // kInventoryItemsId, RepoIdPayload
-#include "ItemKinds.h"     // fr::IsMercesItem
+#include "ItemKinds.h"     // fr::IsMercesItem, fr::IsFreelancerTool
 #include "JsonScan.h"      // fr::JsonStringField, fr::JsonNumberField
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
 #include "Scene.h"
 #include "UiText.h"
+#include "UnreadFile.h" // fr::MoveUnreadAside
 
 #include <Globals.h>
 
@@ -43,6 +44,17 @@ constexpr std::string_view kTag = "item ownership";
 const std::string& StateFileName() {
     static const std::string s_Name = fr::ToLower(fr::EditionOf(fr::BuiltEdition()).modName) + "-loadout.txt";
     return s_Name;
+}
+
+fr::PickupItemFacts PickupFactsOf(const RepoLoadoutEntry& p_Entry) {
+    fr::PickupItemFacts s_Facts;
+    s_Facts.name = p_Entry.title;
+    s_Facts.nameLoc = p_Entry.nameLoc;
+    s_Facts.rarity = p_Entry.hasRarity && p_Entry.rarity > 0.0 ? static_cast<int32_t>(p_Entry.rarity) : 0;
+    s_Facts.merces = fr::IsMercesItem(p_Entry.title, p_Entry.icon) || fr::IsMercesItem(p_Entry.commonName, {});
+    s_Facts.key = fr::PickupItemIsKey(p_Entry.icon, p_Entry.itemType, s_Facts.merces);
+    s_Facts.weapon = fr::PickupItemIsWeapon(p_Entry.icon);
+    return s_Facts;
 }
 
 int64_t UnixNow() {
@@ -105,22 +117,47 @@ void ItemOwnership::SetStateSections(std::function<std::string()> p_Save,
     m_LoadSection = std::move(p_Load);
 }
 
+std::optional<std::string> ItemOwnership::ReadStateFile(const std::filesystem::path& p_Path) {
+    std::ifstream s_In(p_Path, std::ios::binary);
+    std::stringstream s_Buffer;
+    s_Buffer << s_In.rdbuf();
+    std::string s_Text = s_Buffer.str();
+    std::error_code s_Error;
+
+    // Read in part: a save made from it would lose the rest.
+    if (const auto s_Size = std::filesystem::file_size(p_Path, s_Error); s_Error || s_Size != s_Text.size()) {
+        Log("loadout: {} couldn't be read whole; not used", p_Path.string());
+        return std::nullopt;
+    }
+
+    return s_Text;
+}
+
 void ItemOwnership::LoadState() noexcept {
     Contained(kTag, "reading the state file", [&] {
         const std::filesystem::path s_Path = StatePath();
         std::error_code s_Error;
 
-        if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error)) {
+        // An error here is a file that may be there: read below, and kept when that fails.
+        if (s_Path.empty() || (!std::filesystem::exists(s_Path, s_Error) && !s_Error)) {
             LogTo(fr::LogTopic::Loadout,
                   "loadout: no state file {} yet (written at the first CpdSet of a Freelancer scene)",
                   s_Path.empty() ? StateFileName() : s_Path.string());
             return;
         }
 
-        std::ifstream s_In(s_Path, std::ios::binary);
-        std::stringstream s_Buffer;
-        s_Buffer << s_In.rdbuf();
-        const std::string s_Text = s_Buffer.str();
+        // Until every part of the file is loaded, the next save must not replace it.
+        {
+            std::lock_guard s_FileLock(m_FileMutex);
+            m_FileUnread = true;
+        }
+
+        const std::optional<std::string> s_Read = ReadStateFile(s_Path);
+
+        if (!s_Read)
+            return;
+
+        const std::string& s_Text = *s_Read;
         std::function<void(std::string_view)> s_LoadSection;
 
         {
@@ -134,6 +171,11 @@ void ItemOwnership::LoadState() noexcept {
         if (s_LoadSection)
             s_LoadSection(s_Text);
 
+        {
+            std::lock_guard s_FileLock(m_FileMutex);
+            m_FileUnread = false;
+        }
+
         std::lock_guard s_Lock(m_Mutex);
         const fr::LoadoutState& s_Live = m_State.live;
         const auto s_Count = [](const fr::LoadoutState& p_State, std::string_view p_Key) {
@@ -143,12 +185,13 @@ void ItemOwnership::LoadState() noexcept {
 
         LogTo(fr::LogTopic::Loadout,
               "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
-              "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}",
+              "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}; "
+              "tool case out of date: live {}, departure {}",
               s_Path.string(), s_Live.updatedUnix, s_Count(s_Live, "InventoryItems"),
               s_Count(s_Live, "PersistentItems"), s_Count(s_Live, "TransientItems"),
               s_Live.slotsTotal ? fmt::format("{}", *s_Live.slotsTotal) : "-",
               m_State.departure ? fmt::format("(updated {})", m_State.departure->updatedUnix) : std::string("none"),
-              m_State.safehouseCpdSinceFreeze);
+              m_State.safehouseCpdSinceFreeze, s_Live.caseStale, m_State.departure && m_State.departure->caseStale);
     });
 }
 
@@ -180,15 +223,45 @@ void ItemOwnership::SaveState(const char* p_Why) {
     if (s_Seq < m_WrittenSeq)
         return; // a later save was written already
 
+    if (!KeepUnreadFile(s_Path, p_Why))
+        return;
+
     m_WrittenSeq = s_Seq;
-    std::filesystem::path s_Temp = s_Path;
+    WriteStateFile(s_Path, s_Text, p_Why);
+}
+
+bool ItemOwnership::KeepUnreadFile(const std::filesystem::path& p_Path, const char* p_Why) {
+    if (!m_FileUnread)
+        return true;
+
+    std::error_code s_Error;
+
+    switch (fr::MoveUnreadAside(p_Path, s_Error)) {
+        case fr::UnreadMove::Moved:
+            Log("loadout: {} couldn't be loaded at the start, so it is kept as {} and a new one is written",
+                p_Path.string(), fr::UnreadPath(p_Path).string());
+            break;
+        case fr::UnreadMove::Missing: break;
+        case fr::UnreadMove::Failed:
+            Log("loadout: state not saved ({}): {} couldn't be loaded at the start and couldn't be moved aside ({}), "
+                "so it is left as it is; tried again at the next save",
+                p_Why, p_Path.string(), s_Error.message());
+            return false;
+    }
+
+    m_FileUnread = false;
+    return true;
+}
+
+void ItemOwnership::WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why) {
+    std::filesystem::path s_Temp = p_Path;
     s_Temp += ".tmp";
     bool s_Written = false;
     {
         std::ofstream s_Out(s_Temp, std::ios::binary | std::ios::trunc);
 
         if (s_Out) {
-            s_Out.write(s_Text.data(), static_cast<std::streamsize>(s_Text.size()));
+            s_Out.write(p_Text.data(), static_cast<std::streamsize>(p_Text.size()));
             s_Out.close();
             s_Written = static_cast<bool>(s_Out);
         }
@@ -197,12 +270,53 @@ void ItemOwnership::SaveState(const char* p_Why) {
     std::error_code s_Error;
 
     if (s_Written)
-        std::filesystem::rename(s_Temp, s_Path, s_Error);
+        std::filesystem::rename(s_Temp, p_Path, s_Error);
 
     if (!s_Written || s_Error) {
         std::filesystem::remove(s_Temp, s_Error);
-        Log("loadout: could not write {} ({})", s_Path.string(), p_Why);
+        Log("loadout: could not write {} ({})", p_Path.string(), p_Why);
     }
+}
+
+void ItemOwnership::MarkCaseStale(const char* p_Why) noexcept {
+    Contained(kTag, "marking the stored tool case", [&] {
+        {
+            std::lock_guard s_Lock(m_Mutex);
+
+            if (!m_State.MarkCaseStale())
+                return;
+        }
+
+        Log("loadout: {}: the stored tool case may go out of date; its tools are left alone at the exit until a CpdSet "
+            "carries it again",
+            p_Why);
+        SaveState(p_Why);
+    });
+}
+
+void ItemOwnership::MarkFileCaseStale() noexcept {
+    Contained(kTag, "marking the state file's tool case", [&] {
+        const std::filesystem::path s_Path = StatePath();
+        std::error_code s_Error;
+
+        if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error))
+            return;
+
+        std::lock_guard s_FileLock(m_FileMutex);
+        const std::optional<std::string> s_Text = ReadStateFile(s_Path);
+
+        if (!s_Text)
+            return;
+
+        const std::optional<std::string> s_Marked = fr::MarkFileCaseStale(*s_Text);
+
+        if (!s_Marked)
+            return;
+
+        Log("loadout: the mod is off: the stored tool case may go out of date; its tools are left alone at the exit "
+            "until a CpdSet carries it again");
+        WriteStateFile(s_Path, *s_Marked, "the mod is off");
+    });
 }
 
 // --- the item ledger -------------------------------------------------------------------
@@ -222,6 +336,11 @@ size_t ItemOwnership::LedgerGivenPending(const fr::Guid& p_Id) const {
     return m_Ledger.GivenPending(p_Id);
 }
 
+fr::LedgerDoubts ItemOwnership::LedgerDoubts(const fr::Guid& p_Id) const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Doubts(p_Id);
+}
+
 fr::OwnSources ItemOwnership::LedgerSources(const fr::Guid& p_Id) const {
     std::lock_guard s_Lock(m_Mutex);
     return m_Ledger.Sources(p_Id);
@@ -230,6 +349,11 @@ fr::OwnSources ItemOwnership::LedgerSources(const fr::Guid& p_Id) const {
 std::vector<fr::Guid> ItemOwnership::LedgerCarried() const {
     std::lock_guard s_Lock(m_Mutex);
     return m_Ledger.Carried();
+}
+
+std::vector<fr::Guid> ItemOwnership::LedgerTouched() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_Ledger.Touched();
 }
 
 fr::LockpickCarry ItemOwnership::LedgerCarry(const std::function<bool(const fr::Guid&)>& p_IsKind) const {
@@ -261,8 +385,15 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
     const auto s_IdText = fr::JsonStringField(p_Json, "RepositoryId");
     const auto s_Id = s_IdText ? fr::ParseGuid(*s_IdText) : std::nullopt;
 
-    if (!s_Id)
+    if (!s_Id) {
+        std::lock_guard s_Lock(m_Mutex);
+
+        // One picked up, or one leaving that would have shown it was there: any id's count may be short.
+        if (m_SceneGen == p_SceneGen)
+            m_Ledger.Unread();
+
         return;
+    }
 
     const double s_At = fr::JsonNumberField(p_Json, "Timestamp").value_or(0.0);
     // m_Mutex held. A scene load or clear since the caller's mission check: the event is the old scene's.
@@ -316,6 +447,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
             m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
             m_FrozenThisLoad = false;
+            m_EmptyPlacementLogged = false;
             m_PurchasedSearched = false;
             m_Purchased.store(nullptr, std::memory_order_release);
             m_Ledger.Clear();
@@ -328,6 +460,7 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             m_HandoutEntity = nullptr;
             m_Handout.Reset();
             m_HandoutModRemoved.clear();
+            m_HandoutChecked = false;
             m_HandoutFoundLate = false;
             m_InventoryCpdThisScene = false;
 
@@ -422,16 +555,19 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
         m_Purchased.store(s_Found[0], std::memory_order_release);
 
         // Once per scene (the walk succeeds once).
-        if (!s_Found[0])
+        if (!s_Found[0]) {
+            m_Ledger.Unread(); // its sales go unseen
             LogTo(fr::LogTopic::Loadout,
-                  "{}: pickup notice: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's "
-                  "briefcase sales get no notice this mission",
+                  "{}: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's briefcase sales get no "
+                  "notice this mission, and tools' copies can't be counted for certain",
                   kTag, static_cast<int>(p_Stage));
-        else
+        }
+        else {
             LogTo(fr::LogTopic::Loadout,
-                  "{}: pickup notice: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase "
-                  "sales are judged as they are placed",
+                  "{}: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase sales are "
+                  "watched as they are placed",
                   kTag, static_cast<int>(p_Stage));
+        }
     });
 }
 
@@ -452,13 +588,14 @@ void ItemOwnership::OnSceneClear() noexcept {
     });
 }
 
-void ItemOwnership::Tick() noexcept {
+void ItemOwnership::Tick(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         const char* s_SaveWhy = nullptr;
         bool s_Mission = false;
         {
             std::lock_guard s_Lock(m_Mutex);
             s_Mission = m_Mission;
+            m_Ledger.Tick(p_GameSeconds);
             std::swap(s_SaveWhy, m_SavePending);
         }
 
@@ -476,6 +613,11 @@ void ItemOwnership::Tick() noexcept {
 ItemOwnership::HandoutProgress ItemOwnership::Handout() const {
     std::lock_guard s_Lock(m_Mutex);
     return {m_HandoutEntity != nullptr, m_Handout.done(), m_Handout.handedOut(), m_Handout.saved().size()};
+}
+
+bool ItemOwnership::HandoutChecked() const {
+    std::lock_guard s_Lock(m_Mutex);
+    return m_HandoutChecked;
 }
 
 void ItemOwnership::HandoutModRemoved(const fr::Guid& p_Id) {
@@ -584,6 +726,7 @@ void ItemOwnership::HandoutEnded() {
         return;
     }
 
+    m_HandoutChecked = true;
     const fr::InventoryHeal s_Heal = m_State.HealInventoryItems(s_Saved, m_HandoutModRemoved, m_Mission, UnixNow());
     const std::string s_Kept =
         s_Heal.kept.empty() ? std::string()
@@ -597,7 +740,8 @@ void ItemOwnership::HandoutEnded() {
 
     LogTo(fr::LogTopic::Loadout,
           "{}: hand-out: {}; the stored InventoryItems is HEALED to match ({}): dropped [{}] (not handed out), added "
-          "[{}]{}",
+          "[{}]{}; the stored tool case may be out of date too, so its tools are left alone at the exit until a CpdSet "
+          "carries it",
           kTag, s_Given,
           s_Heal.departure ? (s_Heal.live ? "the departure snapshot and the live list" : "the departure snapshot")
                            : "the live list",
@@ -802,7 +946,8 @@ void ItemOwnership::PickupLateBuild() {
     BuildJudge("switched on mid-mission", s_SceneGen);
 }
 
-// The pro.repo items for the judge; false, with p_Why, when pro.repo isn't ready or the scan faults.
+// The pro.repo items for the judge and for putting gear away; false, with p_Why, when pro.repo isn't ready or the scan
+// faults.
 bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::string& p_Why) {
     std::string s_Why;
 
@@ -817,6 +962,29 @@ bool ItemOwnership::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::stri
     if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(p_Entries, &s_Overflow, &s_Scanned)) {
         p_Why = fmt::format("the pro.repo item scan faulted ({})", FaultText(s_Code));
         return false;
+    }
+
+    return true;
+}
+
+bool ItemOwnership::GearFactsOf(std::span<const fr::Guid> p_Ids, std::map<fr::Guid, GearItemFacts>& p_Out,
+                                std::string& p_Why) {
+    std::vector<RepoLoadoutEntry> s_Entries;
+
+    if (!RepoScan(s_Entries, p_Why))
+        return false;
+
+    const std::set<fr::Guid> s_Asked(p_Ids.begin(), p_Ids.end());
+
+    for (const RepoLoadoutEntry& s_Entry : s_Entries) {
+        if (!s_Asked.contains(s_Entry.guid))
+            continue;
+
+        GearItemFacts s_Facts;
+        s_Facts.name = s_Entry.title;
+        s_Facts.storable = fr::PickupItemKeepable(PickupFactsOf(s_Entry));
+        s_Facts.tool = fr::IsFreelancerTool(s_Entry.loseOnWounded == 1, s_Entry.icon, s_Entry.title);
+        p_Out.insert_or_assign(s_Entry.guid, std::move(s_Facts));
     }
 
     return true;
@@ -864,13 +1032,7 @@ void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     size_t s_Keepable = 0;
 
     for (const RepoLoadoutEntry& s_Entry : s_Entries) {
-        fr::PickupItemFacts s_Facts;
-        s_Facts.name = s_Entry.title;
-        s_Facts.nameLoc = s_Entry.nameLoc;
-        s_Facts.rarity = s_Entry.hasRarity && s_Entry.rarity > 0.0 ? static_cast<int32_t>(s_Entry.rarity) : 0;
-        s_Facts.merces = fr::IsMercesItem(s_Entry.title, s_Entry.icon) || fr::IsMercesItem(s_Entry.commonName, {});
-        s_Facts.key = fr::PickupItemIsKey(s_Entry.icon, s_Entry.itemType, s_Facts.merces);
-        s_Facts.weapon = fr::PickupItemIsWeapon(s_Entry.icon);
+        fr::PickupItemFacts s_Facts = PickupFactsOf(s_Entry);
         s_Keepable += fr::PickupItemKeepable(s_Facts) ? 1 : 0;
         s_Items.emplace_back(s_Entry.guid, std::move(s_Facts));
     }
@@ -1037,15 +1199,26 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
     Contained(kTag, "supplier briefcase pin", [&] {
         EntityPayloadOut s_Payload {};
 
-        if (SafeEntityPayload(&p_Data, &s_Payload) || !s_Payload.entity)
-            return;
-
+        const DWORD s_Fault = SafeEntityPayload(&p_Data, &s_Payload);
         OwnEntity s_Own;
         {
             std::lock_guard s_Lock(m_Mutex);
 
-            if (!m_Mission || !m_PickupOn.load(std::memory_order_relaxed))
+            if (!m_Mission)
                 return;
+
+            if (s_Fault) {
+                m_Ledger.Unread();
+                return;
+            }
+
+            // Not a failed read: nothing was placed, as far as it says.
+            if (!s_Payload.entity) {
+                if (!std::exchange(m_EmptyPlacementLogged, true))
+                    LogTo(fr::LogTopic::Loadout,
+                          "{}: \"Purchased item actions\".Item came without an item (logged once per mission)", kTag);
+                return;
+            }
 
             s_Own = m_OwnEntity;
         }
@@ -1056,15 +1229,22 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
 
         ItemOut s_Info {};
 
-        if (SafeItem(s_Payload.entity, &s_Info) || !s_Info.hasId)
+        const bool s_Read = !SafeItem(s_Payload.entity, &s_Info) && s_Info.hasId;
+        std::lock_guard s_Lock(m_Mutex);
+
+        if (!m_Mission)
             return;
+
+        if (!s_Read) {
+            m_Ledger.Unread();
+            return;
+        }
 
         fr::Guid s_Id;
         std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
+        m_Ledger.SupplierBriefcase(s_Id);
 
-        std::lock_guard s_Lock(m_Mutex);
-
-        if (m_Mission && m_PickupOn.load(std::memory_order_relaxed))
+        if (m_PickupOn.load(std::memory_order_relaxed))
             PickupBriefcasePin(s_Id, s_Payload.entity);
     });
 }

@@ -58,7 +58,7 @@
 //   the map), and with crate_level_items the items lying around the level
 //   (LevelItems below), each item once, no firearm, no merces. The gun pool
 //   (firearms you don't own) and the tool pool (Freelancer tools you don't
-//   own, IsFreelancerTool) also take items the map has not loaded with
+//   own, ItemKinds.h IsFreelancerTool) also take items the map has not loaded with
 //   CrateItemsConfig::unloaded (setting crate_items_unloaded); the regular
 //   pool never does.
 // - One roll picks the kind (CrateKindChancesOf: the three chances in this
@@ -140,11 +140,6 @@ struct CrateSlotSummary {
 std::vector<size_t> CrateToolSlots(std::span<const CrateSlotSummary> selectors);
 
 // --- crate_items ------------------------------------------------------------------------------------------------
-
-// A Freelancer tool: a pro.repo item with Evergreen_LoseOnWounded true (the
-// supplier's consumables, the CPD TransientItems: lockpicks, poisons, coins,
-// explosives ...), neither a firearm nor merces.
-bool IsFreelancerTool(bool loseOnWounded, std::string_view icon, std::string_view name);
 
 // pro.repo ItemSize containing "large" (any case; 86 of the player's 209
 // items: rifles, shotguns, staffs, bats, swords ...), unless the crate's own

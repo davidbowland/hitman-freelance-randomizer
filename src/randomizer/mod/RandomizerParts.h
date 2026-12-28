@@ -492,7 +492,7 @@ private:
     WeaponRarityShuffle m_WeaponRarity {m_Repo};   // firearm rarity shuffle (weapon_rarity)
     // After FreelancerMod's m_Ownership, whose callbacks it registers.
     // random loadout (random_loadout) and its deliveries
-    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants()};
+    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants(), m_Mod.Gear()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     BackupNoticeShow m_BackupNotice; // render thread: backup_guard_notice's messages

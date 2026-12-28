@@ -49,6 +49,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Bird's nest coin always spawns
 - Fix supply crate's Outstanding Service coin
 - Scripted fishing catches
+- Put gear away after missions
 - Choose how many gear slots you have, from 5 to 30 (at 15, the default, the game's own number stays)
 
 ## Installation

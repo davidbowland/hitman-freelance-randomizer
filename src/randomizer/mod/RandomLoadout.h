@@ -11,6 +11,8 @@
 // ItemOwnership's. The two locks nest in one place only: FreeItems holds its
 // lock across a CreateItem on the game thread, and the CreateItem detour's
 // OnCreateItem takes m_Mutex there. No other thread ever holds both.
+// GearReturn's lock is the last of all: it calls this class without it, and
+// this class may ask it (Planned) under m_Mutex.
 //
 // Plan and delivery: the plan (fr::PlanLoadout) is made at eLoading_SceneStarted,
 // once the payout table is written, so the client requirements go highest
@@ -21,9 +23,10 @@
 // used for a packed item. ItemPickedUp confirms it (the world inventory scan
 // is a second source; it reads no items in the current game). A Freelancer
 // tool is then removed from the tools list; a gear wall item is lent
-// (fr::WallLoans): from EvergreenExitTriggered until the mission's CpdSet it is
-// taken out of "Inventory items" and put back on "Persistent items"
-// (fr::PlanWallReturn), so it never leaves the wall.
+// (fr::WallLoans) and stays on the wall. At the exit GearReturn
+// (src/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
+// item goes back, a tool where put_gear_away says. SaveCheck leaves the items
+// planned there to GearReturn's own check.
 // - A large holsterable item (fr::IsPocketDeliveryItem) is spawned with
 //   ZWorldInventory::RequestNewItem and handed to "HeroItemAction".SetItem, the
 //   game's own pocket call; if the game will not pocket it, it is destroyed
@@ -96,15 +99,18 @@
 
 class EventText;
 class ZWorldInventory;
+// src/mod/GearReturn.h (the .cpp includes it by path: src/core has a GearReturn.h too).
+class GearReturn;
+struct GearLoadoutFacts;
 class IItemBase;
 struct STypeID;
 
 class RandomLoadout {
 public:
     // Registers its callbacks with p_Ownership (the state file's wall loans, the pickup judge's exclusions and the
-    // deliveries' own entities) and p_Grants (whether its CreateItems are still to come, the packed items' create
-    // type); the destructor takes them back.
-    RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, FreeItems& p_Grants);
+    // deliveries' own entities), p_Grants (whether its CreateItems are still to come, the packed items' create
+    // type) and p_Gear (what it lent, at the exit); the destructor takes them back.
+    RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, FreeItems& p_Grants, GearReturn& p_Gear);
     ~RandomLoadout();
     RandomLoadout(const RandomLoadout&) = delete;
     RandomLoadout& operator=(const RandomLoadout&) = delete;
@@ -243,7 +249,7 @@ private:
 
     // The exit (EvergreenExitTriggered): "Inventory items" gets a
     // RemoveRepositoryId of each of the hand-out guard's unentitled ids every
-    // kExitRemoveEverySeconds until the mission's CpdSet.
+    // kExitRoundEverySeconds until the mission's CpdSet.
     struct ExitRemoval {
         bool on = false;
         bool done = false;
@@ -252,23 +258,6 @@ private:
         uint32_t ticks = 0;
         size_t sends = 0; // rounds (one RemoveRepositoryId per id each)
         std::vector<fr::Guid> ids;
-    };
-
-    // The return at the exit (see fr::PlanWallReturn), this scene.
-    struct WallReturn {
-        struct Item {
-            fr::Guid id;
-            std::string name;
-            size_t wall = 0;   // copies on the wall at departure
-            size_t packed = 0; // copies packed at departure
-        };
-        bool on = false;      // rounds running
-        bool checked = false; // the mission's CpdSet was judged
-        double timer = 0;
-        double sendTimer = 0;
-        uint32_t ticks = 0;
-        size_t sends = 0; // rounds
-        std::vector<Item> items;
     };
 
     // evergreen_setup entities on the game's briefcase path (and the packed
@@ -359,12 +348,6 @@ private:
     // state); the mission's pushes back onto "Persistent items".
     void ReviewWallLoans(const char* p_When, const fr::LoadoutState& p_State, const fr::LoadoutState* p_Departure);
     void LoanRepairTick(double p_Seconds);
-    // The return at the exit (fr::PlanWallReturn): from EvergreenExitTriggered
-    // until the mission's CpdSet, the rounds that keep a carried-out lent
-    // item out of the loadout and on the wall; checked at that CpdSet.
-    void WallReturnStart(uint32_t p_EventIndex);
-    void WallReturnTick(double p_Seconds);
-    void WallReturnCheck(uint32_t p_EventIndex, const std::string& p_Json);
     bool EnsureItemRefType();
     // CreateItem of a planned item in 47's inventory ("loadout spawn requested:"); true: requested.
     bool CreatePlanned(Planned& p_Planned, const fr::LoadoutItemTypeChoice& p_Type);
@@ -422,10 +405,14 @@ private:
     // the deliveries' own item entities (the briefcase job's item and briefcase, the watched pocket job's item).
     void PickupExcluded(std::set<fr::Guid>& p_Ids);
     bool IsOwnEntity(ZEntityType** p_Entity);
+    // GearReturn's loadout facts source, at the exit: the requested items by the list they came from, and
+    // ExitUnentitled's.
+    GearLoadoutFacts LoadoutFactsForGear();
 
     ProRepository& m_Repo;
     ItemOwnership& m_Ownership;
     FreeItems& m_Grants;
+    GearReturn& m_Gear;
     bool m_On = false;
     double m_DelaySeconds = 1.0;
     bool m_Briefcase = true;      // !random_loadout_holsterable_only
@@ -440,7 +427,6 @@ private:
     fr::WallLoans m_Loans;
     std::vector<fr::WallLoan> m_LoanRepairs;
     bool m_LoanRepairDone = false;
-    WallReturn m_Return;
     bool m_ScenePlaying = false;
     double m_PlayingSeconds = 0;
 

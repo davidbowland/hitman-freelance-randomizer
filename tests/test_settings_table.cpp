@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "Edition.h"
 #include "Footsteps.h"
+#include "GearReturn.h"
 #include "NpcItemLabels.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
@@ -265,8 +266,8 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
         CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::General));
 
-        // Safehouse's one group, "Coin, crate and fishing": a fold-out in the Randomizer, right under the section in
-        // Essentials.
+        // Safehouse's one group, "Coin, crate, fishing and gear": a fold-out in the Randomizer, right under the section
+        // in Essentials.
         if (fr::EditionRunsQol(e)) {
             CHECK(fr::SettingSectionGroups(e, fr::SettingSection::Safehouse) ==
                   std::vector<fr::SettingGroup> {fr::SettingGroup::Safehouse});
@@ -1185,6 +1186,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",
+                                                                            "put_gear_away",
                                                                             "gear_slots",
                                                                             "log_prestige_cards",
                                                                             "log_money",
@@ -1450,6 +1452,51 @@ TEST_CASE("settings table: a choice resolves to the table's spelling, or falls b
         const fr::ResolvedChoice resolved = fr::ResolveChoice(*grant, text);
         CHECK(resolved.fellBack);
         CHECK(resolved.value == grant->def);
+    }
+}
+
+TEST_CASE("settings table: Put gear away is a drop-down whose every choice the mod can act on") {
+    for (const fr::Edition e : kQolEditions) {
+        CAPTURE(e);
+        const fr::SettingInfo* row = fr::FindSettingIn(e, "put_gear_away");
+        REQUIRE(row != nullptr);
+        CHECK_FALSE(fr::SettingIsCheckbox(*row));
+        CHECK(fr::SettingSectionOf(e, fr::DisplayGroup(e, *row)) == fr::SettingSection::Safehouse);
+    }
+
+    for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps})
+        CHECK(fr::FindSettingIn(e, "put_gear_away") == nullptr);
+
+    const fr::SettingInfo& row = *fr::FindSetting("put_gear_away");
+    std::set<fr::PutAway> modes;
+    std::set<std::string> labels;
+
+    for (const std::string_view choice : fr::SettingChoices(row)) {
+        CAPTURE(choice);
+        const std::optional<fr::PutAway> mode = fr::ParsePutAway(choice);
+        REQUIRE(mode.has_value());
+        CHECK(modes.insert(*mode).second);
+
+        // The menu shows words of its own, a different one for each.
+        const std::string label = fr::SettingChoiceLabel(row, choice);
+        CHECK(label != choice);
+        CHECK(labels.insert(label).second);
+    }
+
+    CHECK(modes == std::set<fr::PutAway> {fr::PutAway::All, fr::PutAway::Owned, fr::PutAway::Off});
+
+    // However the ini spells it, the text resolves to one the mod can act on; no choice at all is the default.
+    const fr::ResolvedChoice typed = fr::ResolveChoice(row, " ALL ");
+    CHECK_FALSE(typed.fellBack);
+    CHECK(fr::ParsePutAway(typed.value) == fr::PutAway::All);
+
+    for (const std::string_view text : {"everything", "true", ""}) {
+        CAPTURE(text);
+        CHECK_FALSE(fr::ParsePutAway(text).has_value());
+        const fr::ResolvedChoice resolved = fr::ResolveChoice(row, text);
+        CHECK(resolved.fellBack);
+        CHECK(fr::ParsePutAway(resolved.value).has_value());
+        CHECK(fr::IsDefaultSetting(row, resolved.value));
     }
 }
 

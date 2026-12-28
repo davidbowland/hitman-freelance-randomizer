@@ -199,8 +199,8 @@ std::string_view SettingSectionIntro(Edition edition, SettingSection section);
 std::vector<SettingGroup> SettingSectionGroups(Edition edition, SettingSection section);
 // The tab shows no sub-heading for the group, only the section's. Every edition but the Randomizer: the group is its
 // section's only one (every feature section; Essentials' Advanced has two). Randomizer: the section's only group, named
-// as the section (General); Safehouse's one group, "Coin, crate and fishing", keeps its fold-out. Groups of a section
-// with several always fold.
+// as the section (General); Safehouse's one group, "Coin, crate, fishing and gear", keeps its fold-out. Groups of a
+// section with several always fold.
 bool SettingGroupIsSection(Edition edition, SettingGroup group);
 // "at the next mission start, ..." / "after restarting the game" / "at once". The small editions' names no safehouse.
 std::string_view SettingAppliesTextIn(Edition edition, SettingApplies applies);
@@ -223,7 +223,8 @@ struct ResolvedChoice {
 ResolvedChoice ResolveChoice(const SettingInfo& info, std::string_view text);
 // What the menu shows for a choice (the ini keeps the choice itself): plain
 // names for variant_force's option ids (the label of their variant_chance_
-// row), "(off)" for an empty choice, else the choice as it is.
+// row) and for a few settings' choices ("Only gear you already own"), "(off)" for an empty choice, else the choice as
+// it is.
 std::string SettingChoiceLabel(const SettingInfo& info, std::string_view choice);
 
 // The ini's boolean words (true, 1, yes, on, y / false, 0, no, off, n; any case).

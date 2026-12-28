@@ -15,6 +15,17 @@ std::string CpdSet(const std::string& p_Packed) {
            R"("],"OptinPayoutObjective":7}})";
 }
 
+std::string CaseSet() {
+    return R"({"Name":"CpdSet","Value":{"TransientItems":[")" + kPacked + R"("]}})";
+}
+
+// The state after a game restart: saved and read back.
+fr::OwnershipState Reloaded(const fr::OwnershipState& p_State) {
+    fr::OwnershipState s_Back;
+    s_Back.LoadFileText(p_State.FileText());
+    return s_Back;
+}
+
 size_t PackedCount(const fr::LoadoutState& p_State) {
     const auto* s_List = p_State.List("InventoryItems");
     return s_List ? s_List->size() : 0;
@@ -166,6 +177,137 @@ TEST_CASE("ownership state: a file without a live section keeps the live state")
     s_State.LoadFileText("garbage");
     CHECK(PackedCount(s_State.live) == 1);
     CHECK(s_State.live.updatedUnix == 100);
+}
+
+TEST_CASE("ownership state: a heal in the safehouse marks the case stale, through the freeze and the file") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CaseSet(), true, 10);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    CHECK_FALSE(s_State.live.caseStale);
+
+    // A hand-out that matches the record says nothing against the case.
+    s_State.HealInventoryItems({*fr::ParseGuid(kPacked)}, {}, false, 20);
+    CHECK_FALSE(s_State.live.caseStale);
+
+    s_State.HealInventoryItems({}, {}, false, 20);
+    s_State = Reloaded(s_State);
+    CHECK(s_State.live.caseStale);
+
+    // A CpdSet without the case doesn't settle it.
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 30);
+    REQUIRE(s_State.FreezeForMission());
+    s_State = Reloaded(s_State);
+    CHECK(s_State.departure->caseStale);
+
+    // The mission's save carries the case: the next departure has it right, this one (a restart) doesn't.
+    s_State.ApplyCpdSet(CaseSet(), false, 40);
+    s_State = Reloaded(s_State);
+    CHECK_FALSE(s_State.live.caseStale);
+    CHECK(s_State.departure->caseStale);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 50);
+    REQUIRE(s_State.FreezeForMission());
+    CHECK_FALSE(s_State.departure->caseStale);
+}
+
+TEST_CASE("ownership state: a case list merged before the departure settles a heal") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    s_State.HealInventoryItems({}, {}, false, 20);
+    REQUIRE(s_State.live.caseStale);
+    s_State.ApplyCpdSet(CaseSet(), true, 30);
+    REQUIRE(s_State.FreezeForMission());
+    s_State = Reloaded(s_State);
+    CHECK_FALSE(s_State.departure->caseStale);
+}
+
+TEST_CASE("ownership state: a heal in the mission marks the departure it comes after") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CaseSet(), true, 10);
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    REQUIRE(s_State.FreezeForMission());
+    fr::OwnershipState s_Newer = s_State;
+
+    s_State.HealInventoryItems({}, {}, true, 20);
+    s_State = Reloaded(s_State);
+    CHECK(s_State.departure->caseStale);
+    CHECK(s_State.live.caseStale);
+    CHECK_FALSE(s_State.FreezeForMission()); // a restart
+    CHECK(s_State.departure->caseStale);
+
+    // The live case is newer than the departure's: only the departure's is stale.
+    s_Newer.ApplyCpdSet(R"({"Name":"CpdSet","Value":{"TransientItems":[]}})", false, 15);
+    s_Newer.HealInventoryItems({}, {}, true, 20);
+    CHECK(s_Newer.departure->caseStale);
+    CHECK_FALSE(s_Newer.live.caseStale);
+}
+
+TEST_CASE("ownership state: a file from before the stale case mark reads as not stale") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    s_State.HealInventoryItems({}, {}, false, 20);
+    REQUIRE(s_State.live.caseStale);
+
+    s_State.LoadFileText(std::string(fr::LoadoutStateHeader()) + "\nlive.list.TransientItems=" + kPacked +
+                         "\nlive.updated=5\ndeparture.list.TransientItems=" + kPacked + "\ndeparture.updated=5\n");
+    REQUIRE(s_State.departure);
+    CHECK_FALSE(s_State.live.caseStale);
+    CHECK_FALSE(s_State.departure->caseStale);
+}
+
+TEST_CASE("ownership state: a pause marks the case once, and only a new case list clears it") {
+    fr::OwnershipState s_State;
+    CHECK_FALSE(s_State.MarkCaseStale()); // nothing stored: no file to write
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    CHECK_FALSE(s_State.MarkCaseStale()); // no case list
+    s_State.ApplyCpdSet(CaseSet(), true, 10);
+    REQUIRE(s_State.FreezeForMission());
+
+    CHECK(s_State.MarkCaseStale());
+    s_State = Reloaded(s_State);
+    CHECK_FALSE(s_State.MarkCaseStale()); // the next paused start writes nothing
+    CHECK(s_State.live.caseStale);
+    CHECK(s_State.departure->caseStale);
+
+    // A new case for the live state only: the next pause marks that one again.
+    s_State.ApplyCpdSet(CaseSet(), false, 20);
+    CHECK_FALSE(s_State.live.caseStale);
+    CHECK(s_State.departure->caseStale);
+    CHECK(s_State.MarkCaseStale());
+    CHECK(s_State.live.caseStale);
+}
+
+TEST_CASE("ownership state: a start with the mod off marks the file's cases and keeps every other line") {
+    fr::OwnershipState s_State;
+    s_State.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    s_State.ApplyCpdSet(CaseSet(), true, 11);
+    REQUIRE(s_State.FreezeForMission());
+    const std::string s_Loans = "loan=" + kWall + ",0,11,Knife\nunknown=1";
+
+    // As written, and with the last line's end missing.
+    for (const std::string& s_End : {std::string("\n"), std::string()}) {
+        const std::string s_File = s_State.FileText() + s_Loans + s_End;
+        const auto s_Marked = fr::MarkFileCaseStale(s_File);
+        REQUIRE(s_Marked);
+        CHECK(s_Marked->starts_with(s_State.FileText() + s_Loans + "\n"));
+
+        fr::OwnershipState s_Back;
+        s_Back.LoadFileText(*s_Marked);
+        CHECK(s_Back.live.caseStale);
+        REQUIRE(s_Back.departure);
+        CHECK(s_Back.departure->caseStale);
+        CHECK(s_Back.live.lists == s_State.live.lists);
+        CHECK(s_Back.departure->lists == s_State.departure->lists);
+        CHECK(s_Back.live.updatedUnix == 11);
+
+        CHECK_FALSE(fr::MarkFileCaseStale(*s_Marked)); // the next start with it off writes nothing
+    }
+
+    // Nothing to mark: no text, not a state file, no case list.
+    CHECK_FALSE(fr::MarkFileCaseStale(""));
+    CHECK_FALSE(fr::MarkFileCaseStale("live.list.TransientItems=" + kPacked + "\n"));
+    fr::OwnershipState s_NoCase;
+    s_NoCase.ApplyCpdSet(CpdSet(kPacked), true, 10);
+    CHECK_FALSE(fr::MarkFileCaseStale(s_NoCase.FileText()));
 }
 
 TEST_CASE("apply once around: the hook calls apply once") {
