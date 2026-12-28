@@ -13,6 +13,7 @@
 #include "EssentialsPause.h"
 #include "FishingSpot.h"
 #include "FreeItems.h"
+#include "GearReturn.h"
 #include "GearSlotTotal.h"
 #include "ItemOwnership.h"
 #include "LegalSniperKits.h"
@@ -77,6 +78,7 @@ public:
     ProRepository& Repo() { return m_Repo; }
     ItemOwnership& Ownership() { return m_Ownership; }
     FreeItems& Grants() { return m_FreeItems; }
+    GearReturn& Gear() { return m_GearReturn; }
     SupplierSites& Sites() { return m_SupplierSites; }
     GearSlotTotal& GearSlots() { return m_GearSlots; }
     const fr::Config& Config() const { return m_Config; }
@@ -209,6 +211,7 @@ private:
     // default. LoadConfig calls it before the edition's reads.
     void LoadQolConfig();
     void LoadLockpickGrantConfig();
+    void LoadPutGearAwayConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.
     fr::UpdateChannel LoadUpdateChannel();
@@ -409,11 +412,15 @@ private:
     LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
-    // labels and the Arrange Meeting fix read it, and so does the Randomizer's loadout (m_Edition, made after it).
+    // labels, the Arrange Meeting fix and putting gear away read it, and so does the Randomizer's loadout (m_Edition,
+    // made after it).
     ItemOwnership m_Ownership {m_Repo};
     // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
     // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.
     FreeItems m_FreeItems {m_Repo, m_Ownership};
+    // Weapons back on the wall and tools in the tool case at a mission's exit (put_gear_away). The Randomizer's loadout
+    // (m_Edition, made after it) registers its lent items with it.
+    GearReturn m_GearReturn {m_Ownership};
     GearSlotTotal m_GearSlots;       // the safehouse's gear slots (gear_slots, or the Randomizer's random_gear_slots)
     CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
     CrateCoinFix m_CrateCoin;        // the supply crate's Outstanding Service coin (supply_crate_coin)

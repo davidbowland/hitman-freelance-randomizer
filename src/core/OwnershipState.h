@@ -53,9 +53,17 @@ struct OwnershipState {
     // a restart plans from it), and the live list only while it still equals the departure's (a mission CpdSet since
     // the freeze is the game's own newer value). modRemoved: ids the mod itself took off the list (the Randomizer's
     // hand-out guard). Their stored copies stay: the game's save may still hold them, and the guard finds what to
-    // remove at the next load in this record. p_Now stamps a rewritten live state.
+    // remove at the next load in this record. A list that had to change means the save changed while the mod was away,
+    // so the stored TransientItems is marked stale with it (LoadoutState::caseStale): in the safehouse the live one
+    // (the next freeze takes the mark along), in a mission the departure's, and the live one unless a CpdSet has
+    // replaced it since the freeze. p_Now stamps a rewritten live state.
     InventoryHeal HealInventoryItems(const std::vector<Guid>& handedOut, const std::vector<Guid>& modRemoved,
                                      bool mission, int64_t p_Now);
+
+    // The mod stops seeing the game's events (Freelancer Essentials pauses): the tool case may change unseen, even when
+    // the loadout ends up the same, so the live and the departure's TransientItems are marked stale. A state without
+    // that list has nothing to mark. True when a mark was added: save the state file.
+    bool MarkCaseStale();
 
     // The state file's own lines: the header, the live and departure (when there is one) sections, the meta line.
     // Other sections' lines follow them in the file.
@@ -64,6 +72,11 @@ struct OwnershipState {
     // missing), the meta line. Other sections' lines are ignored.
     void LoadFileText(std::string_view p_Text);
 };
+
+// OwnershipState::MarkCaseStale on a state file's text, for a start with the mod off, when nobody holds the other
+// sections: every other line is kept as it is. Empty when there is nothing to write: both are marked already, or the
+// text has no TransientItems list (or isn't a state file).
+std::optional<std::string> MarkFileCaseStale(std::string_view p_Text);
 
 // Runs p_Hook with an apply-once wrapper of p_Apply, then makes sure p_Apply ran exactly once: whether the hook
 // called the wrapper, skipped it, called it more than once or threw (the exception is rethrown after p_Apply runs).

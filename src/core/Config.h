@@ -64,6 +64,9 @@ struct Config {
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.
     bool fishingScript = true;
+    // put_gear_away (GearReturn.h): what goes back on the wall or in the tool case when a mission ends, "all", "owned"
+    // or "off" (fr::ParsePutAway).
+    std::string putGearAway = "owned";
     // Gear slots (GearSlots.h), Essentials only: the safehouse gives the player this many instead of the number
     // they've earned. kGearSlotsGameOwn, the default, leaves the game's own number alone.
     int32_t gearSlots = kGearSlotsGameOwn; // gear_slots (fr::ClampGearSlots)

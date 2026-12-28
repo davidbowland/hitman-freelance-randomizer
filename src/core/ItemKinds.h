@@ -1,7 +1,8 @@
 #pragma once
 
 // What kind of item a pro.repo entry is, and whether the player owns it: shared by the randomizer's supply crates
-// (CrateItems.h, WeaponRarity.h) and the pickup notice and NPC labels (PickupNotice.h).
+// (CrateItems.h, WeaponRarity.h), the pickup notice and NPC labels (PickupNotice.h) and putting gear away
+// (GearReturn.h).
 
 #include "Guid.h"
 
@@ -25,6 +26,11 @@ bool IsMercesItem(std::string_view name, std::string_view icon);
 // A firearm by its InventoryCategoryIcon (any case): pistol, smg,
 // assaultrifle, shotgun, sniperrifle (or sniper).
 bool IsFirearmIcon(std::string_view inventoryCategoryIcon);
+
+// A Freelancer tool: a pro.repo item with Evergreen_LoseOnWounded true (the
+// supplier's consumables, the CPD TransientItems: lockpicks, poisons, coins,
+// explosives ...), neither a firearm nor merces.
+bool IsFreelancerTool(bool loseOnWounded, std::string_view icon, std::string_view name);
 
 // What the player has, as crate_items judges it: the ids the CPD lists
 // (PersistentItems, the gear wall; TransientItems, the Freelancer tools kept

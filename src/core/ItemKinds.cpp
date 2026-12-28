@@ -39,6 +39,10 @@ bool IsFirearmIcon(std::string_view inventoryCategoryIcon) {
            s_Icon == "sniperrifle" || s_Icon == "sniper";
 }
 
+bool IsFreelancerTool(bool loseOnWounded, std::string_view icon, std::string_view name) {
+    return loseOnWounded && !IsFirearmIcon(icon) && !IsMercesItem(name, icon);
+}
+
 std::string FoldCrateItemName(std::string_view name) {
     const auto s_Space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
 

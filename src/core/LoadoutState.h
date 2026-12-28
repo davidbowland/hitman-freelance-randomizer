@@ -2,7 +2,7 @@
 
 // What the mod keeps from the CPD (CpdSet events): the item lists, the integers the loadout plan reads and the gear
 // slots, merged from the game's events and kept in a small file in the mods folder. Shared by the random loadout
-// (Loadout.h) and the item ownership the pickup notice and NPC labels read.
+// (Loadout.h), putting gear away (GearReturn.h) and the item ownership the pickup notice and NPC labels read.
 
 #include "Guid.h"
 
@@ -30,11 +30,17 @@ struct LoadoutState {
     std::optional<int32_t> slotsTotal;              // GearSlotsTotal event
     std::optional<int32_t> slotsUsed;               // GearSlotsUsed event
     int64_t updatedUnix = 0;
+    // The TransientItems list may be out of date: the mod was paused or off, or the save changed while it was away
+    // (OwnershipState: MarkCaseStale, HealInventoryItems), and no CpdSet has carried the list since.
+    bool caseStale = false;
 
     bool Empty() const;
     const std::vector<Guid>* List(std::string_view key) const;
     std::optional<int32_t> Int(std::string_view key) const;
 };
+
+// Copies of id in list (0 for none or no list).
+size_t CountOf(const std::vector<Guid>* list, const Guid& id);
 
 // What a CpdSet changed (for the log).
 struct CpdMerge {
@@ -45,7 +51,7 @@ struct CpdMerge {
 
 // Merges a CpdSet event's JSON: its "Value" members whose key ends in
 // "Items" and holds an array of GUID strings, and the integer members
-// OptinPayoutObjective, CPD_CampaignStep and every *_ClientReq0N.
+// OptinPayoutObjective, CPD_CampaignStep and every *_ClientReq0N. A TransientItems list ends caseStale.
 CpdMerge MergeCpdSet(LoadoutState& state, std::string_view eventJson);
 
 // A GearSlotsTotal / GearSlotsUsed event's integer Value ("15"), or empty.
