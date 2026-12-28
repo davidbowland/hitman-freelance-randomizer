@@ -128,13 +128,18 @@
 {"assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity", "ea6513f6-58de-4cde-b004-f4b151d4fa8b", "Lana Caprice", TargetDecision::Decline},
 
 // scene_rocky_mild_poker.entity
+{"assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", "10646643-e9ac-46b3-af0c-b54df7e9a2b4", "Rahul Patil", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", "176723fd-85d8-466e-b35f-2f045d69eef9", "Manindra Subramanian, local (Ambrose)", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/rocky/scene_rocky_mild_poker.entity", "7651787d-c0a1-4582-96b7-cf7c1f26bea5", "Nianzu Chen", TargetDecision::Prefer},
 
 // scene_skunk_mild_solitaire.entity
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "3d3ab3c8-687b-4e42-8527-14e1bbb9b881", "Sebastian Skinner", TargetDecision::Prefer},
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "53c1bee8-289a-498b-8b09-1167a981fd5c", "Jose Alvarez, exterminator", TargetDecision::Prefer}, // paces 7 m: the user's pick
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "55d381d5-deff-4423-93bf-9c2e0a2946a0", "Valentine Creech, construction worker", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "56b016aa-c8e6-4301-9c12-aa4a1121225d", "Lon Monroe, garbage man", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "61385660-3dc2-4560-a62a-5212e0560b18", "Penelope Troutt, BBQ guest", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "7271eae1-6bdd-4936-b763-b2390fb07fe7", "Susan Wilson, BBQ host", TargetDecision::Prefer, NotIn("serial_killer")}, // it deletes the walk to 47
+{"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "77c78674-d54b-4c77-ad84-3454ba6fad9e", "Brad Eastman", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "88e277b3-9bf8-4032-9985-113dec131436", "Hollis Mack, undercover garbage man", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "a3e5c2f6-3d0e-468f-b9c6-529c726d6bf8", "Gayle Pooley, gardener", TargetDecision::Prefer},
 {"assembly:/_pro/scenes/missions/skunk/scene_skunk_mild_solitaire.entity", "b89e5053-5bc1-4b6b-ab76-5c37f2994138", "Joseph Brinson, construction worker", TargetDecision::Prefer},
