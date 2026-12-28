@@ -18,9 +18,9 @@
 //
 // The user's decisions (src/randomizer/core/TargetDecisions.inc, by hand; the
 // generator never touches it) are applied on top of the recorded rows: a
-// preferred person is a GoodWalker in every table of their scene, or in those of
-// the versions their row names (MapVersions), whatever the recordings say
-// (ApplyTargetDecisions). Everything below answers with them in.
+// preferred person is a GoodWalker in every table of their scene that their
+// row's limit covers (MapVersions; no limit: all of them), whatever the
+// recordings say (ApplyTargetDecisions). Everything below answers with them in.
 //
 // A map variant (VariantOption, Variants.h) brings its own crowd, so its
 // recordings build rows of their own, tagged with the option's name (The Drop:
@@ -114,9 +114,8 @@ std::span<const TargetDecisionRow> TargetDecisions();
 using MoverTables = std::map<std::pair<std::string, std::string>, std::map<Guid, MoverTier>>;
 
 // Makes each Prefer row's person a GoodWalker in every table of the row's
-// scene (any case) that its versions include, listed there or not. The others
-// keep what the recordings say.
-// Never adds a table: a scene without one stays without. Decline rows and
+// scene (any case) that its versions include, listed there or not. The other
+// tables keep what the recordings say. Never adds a table: a scene without one stays without. Decline rows and
 // malformed ids are skipped.
 void ApplyTargetDecisions(MoverTables& tables, std::span<const TargetDecisionRow> rows);
 

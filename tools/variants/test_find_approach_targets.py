@@ -488,7 +488,7 @@ class TablesTest(unittest.TestCase):
         self.assertIn("    found on: all 2 loads", lines)
         self.assertFalse([x for x in lines if "note" in x])
 
-    def versions(self, walks, decision=None, recorded=("", "fair", "rain"), decided=True, good=()):
+    def printed_for_ann(self, walks, decision=None, recorded=("", "fair", "rain"), decided=True, good=()):
         """What the finder prints about Ann, who is on the normal map, on fair and on rain, and walks on walks.
         decision: what her row says after her name; recorded: the versions with a mover table; good: those of them
         that have her as a good walker."""
@@ -513,7 +513,7 @@ class TablesTest(unittest.TestCase):
 
     def proposed(self, walks, **kw):
         """The end of the row to paste for somebody who walks on walks."""
-        text = self.versions(walks, decided=False, **kw)
+        text = self.printed_for_ann(walks, decided=False, **kw)
         return next(x for x in text.split("\n") if x.startswith("{")).split('"Ann", ')[1]
 
     def test_a_proposed_row_is_limited_to_where_they_walk(self):
@@ -527,45 +527,45 @@ class TablesTest(unittest.TestCase):
     def test_a_proposed_limit_never_names_a_version_without_a_table(self):
         self.assertEqual(self.proposed([""], recorded=("", "rain")), 'TargetDecision::?, NotIn("rain")},')
         self.assertEqual(self.proposed(["fair"], recorded=("", "rain")), 'TargetDecision::?, NotIn("rain")},')
-        text = self.versions([""], recorded=("", "rain"), decided=False)
+        text = self.printed_for_ann([""], recorded=("", "rain"), decided=False)
         self.assertIn("note: no limit can leave out fair", text)
 
     def test_a_version_that_recorded_them_as_a_good_walker_is_no_place_they_stand(self):
         self.assertEqual(self.proposed([""], good=["fair"]), 'TargetDecision::?, NotIn("rain")},')
         self.assertEqual(self.proposed([""], good=["fair", "rain"]), "TargetDecision::?},")
         self.assertEqual(self.proposed(["fair"], good=["rain"]), 'TargetDecision::?, OnlyIn("fair", "rain")},')
-        text = self.versions([""], good=["fair"], decided=False)
+        text = self.printed_for_ann([""], good=["fair"], decided=False)
         self.assertIn("note: there but not found on: fair (recorded as a good walker there), rain\n", text)
-        text = self.versions([""], "Prefer", good=["fair"])
+        text = self.printed_for_ann([""], "Prefer", good=["fair"])
         self.assertIn("CHECK: preferred, but no walk was found, on: rain (no drama", text)
-        text = self.versions([""], 'Prefer, NotIn("rain")', good=["fair"])
+        text = self.printed_for_ann([""], 'Prefer, NotIn("rain")', good=["fair"])
         self.assertNotIn("CHECK", text)
-        text = self.versions([""], 'Prefer, OnlyIn("normal_map")', good=["fair"])
+        text = self.printed_for_ann([""], 'Prefer, OnlyIn("normal_map")', good=["fair"])
         self.assertIn("CHECK: walks, but the row's limit leaves out: fair (recorded as a good walker there)\n", text)
 
     def test_a_pasted_limit_agrees_with_the_finder(self):
         for walks in (["", "rain"], ["fair"], ["", "fair", "rain"]):
             row = self.proposed(walks)
-            text = self.versions(walks, row[len("TargetDecision::"):-2].replace("?", "Prefer"))
+            text = self.printed_for_ann(walks, row[len("TargetDecision::"):-2].replace("?", "Prefer"))
             self.assertNotIn("CHECK", text)
             self.assertIn("PREFER", text)
 
     def test_preferred_where_they_do_not_walk(self):
         for decision in ("Prefer", 'Prefer, NotIn("fair")', 'Prefer, OnlyIn("normal_map", "rain")'):
-            text = self.versions(["", "fair"], decision)
+            text = self.printed_for_ann(["", "fair"], decision)
             self.assertIn("CHECK: preferred, but no walk was found, on: rain (no drama of theirs starts", text)
-        self.assertIn("on: the normal map (no drama", self.versions(["fair"], 'Prefer, NotIn("rain")'))
-        self.assertIn("on: fair (no drama", self.versions([], 'Prefer, OnlyIn("fair")'))  # no walk anywhere
-        self.assertNotIn("CHECK", self.versions(["", "fair"], "Decline"))
+        self.assertIn("on: the normal map (no drama", self.printed_for_ann(["fair"], 'Prefer, NotIn("rain")'))
+        self.assertIn("on: fair (no drama", self.printed_for_ann([], 'Prefer, OnlyIn("fair")'))  # no walk anywhere
+        self.assertNotIn("CHECK", self.printed_for_ann(["", "fair"], "Decline"))
 
     def test_a_limit_that_leaves_out_a_walk(self):
-        text = self.versions(["", "fair", "rain"], 'Prefer, NotIn("fair")')
+        text = self.printed_for_ann(["", "fair", "rain"], 'Prefer, NotIn("fair")')
         self.assertIn("CHECK: walks, but the row's limit leaves out: fair\n", text)
-        text = self.versions(["", "fair", "rain"], 'Prefer, OnlyIn("fair")')
+        text = self.printed_for_ann(["", "fair", "rain"], 'Prefer, OnlyIn("fair")')
         self.assertIn("CHECK: walks, but the row's limit leaves out: the normal map, rain\n", text)
 
     def test_a_version_without_a_table_follows_the_normal_map(self):
-        text = self.versions(["", "fair", "rain"], 'Prefer, NotIn("normal_map")', recorded=("", "rain"))
+        text = self.printed_for_ann(["", "fair", "rain"], 'Prefer, NotIn("normal_map")', recorded=("", "rain"))
         self.assertIn("CHECK: walks, but the row's limit leaves out: the normal map, fair\n", text)
 
     def test_every_version_read_is_accounted_for(self):
@@ -587,8 +587,8 @@ class TablesTest(unittest.TestCase):
             self.assertIn(line, lines)
 
     def test_a_decided_person_with_no_walk_is_accounted_for(self):
-        self.assertIn("there on: the normal map, fair, rain\n", self.versions([], "Decline"))
-        self.assertIn("Loads read: the normal map, fair, rain\n", self.versions([], "Decline"))
+        self.assertIn("there on: the normal map, fair, rain\n", self.printed_for_ann([], "Decline"))
+        self.assertIn("Loads read: the normal map, fair, rain\n", self.printed_for_ann([], "Decline"))
 
     def test_who_is_left_out(self):
         moving = self.write("FreelancerRandomizer-1.log", *census("2", "complete", actor(guid(1), 40.0)))
@@ -598,7 +598,7 @@ class TablesTest(unittest.TestCase):
                               (self.tables(standing), 1), (self.tables(standing, moving), 1)):
             self.assertEqual(self.report(tables)[0], (0, count))
 
-    def test_decided_people_are_checked(self):
+    def test_a_decided_person_is_counted_as_found_or_missed(self):
         result, text = self.report(self.tables(decided=[guid(1)]), decided=True)
         self.assertEqual(result, {("Decline", "found"): 1})
         result, text = self.report(self.tables(decided=[guid(1)], good=[guid(1)]), decided=True)

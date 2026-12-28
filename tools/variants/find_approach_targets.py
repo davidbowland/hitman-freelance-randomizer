@@ -8,7 +8,8 @@ for each drama to start (Needs), and lists a person when a drama that needs 47 n
 they wait, or to a spot that was never set. Left out: who the mod already knows as a good walker, can never be a target,
 shares a repository id with somebody else in the scene, or was mostly recorded moving. PROPOSED people come without a
 warning, DOUBTFUL ones with at least one; each has a row to paste, its decision left as "?". The row is limited
-(OnlyIn, NotIn) when the person is there but was not found to walk on some versions of the map.
+(OnlyIn, NotIn) when the person stands on some versions of the map: they are there, but no walk was found and the
+recordings don't have them as a good walker.
 
     python3 -I tools/variants/find_approach_targets.py --packages build-variants/deckcopy \\
         --cache build-variants/cache --names third_party/zhmtools/hash_list.txt --logs logs \\
@@ -16,9 +17,8 @@ warning, DOUBTFUL ones with at least one; each has a row to paste, its decision 
 
 --packages: the folder that holds the chunk<N> folders. --decided: the people already decided, each with what the tool
 would have said, and why it would have missed them. A CHECK line tells where a preferred person's row and the tool
-disagree: preferred on a version where they are there but no walk was found, or a limit that leaves out a walk. A
-version that has them as a good walker in the recordings counts as one where they walk. The tool
-can miss a walk, so look for the reason in the scripts before changing the row.
+disagree: the row covers a version where they stand, or its limit leaves out one where they walk (the recordings count
+here too). The tool can miss a walk, so look for the reason in the scripts before changing the row.
 
 Limits: our own bricks are not read (only the people a fix brick deletes are left out), and only the running game can
 tell which actors are role actors, which the target pool also rejects.
@@ -1075,7 +1075,7 @@ def disagreements(person, limit):
 
 
 def report_scene(scene, people, tables, labels, present):
-    """The scene's proposals."""
+    """Prints the scene's proposals. Returns how many are (doubtful, proposed)."""
     decided = tables.decisions.get(scene, {})
     groups, counts = {True: [], False: []}, collections.Counter()
     for repo, person in sorted(people.items(), key=lambda kv: kv[1].name):
@@ -1101,7 +1101,7 @@ def report_scene(scene, people, tables, labels, present):
 
 
 def report_decided(scene, people, tables, labels, present):
-    """The scene's decided people: Counter of (decision, found, missed or to check)."""
+    """Prints the scene's decided people. Returns a Counter of (decision, "found", "missed" or "to check")."""
     counts = collections.Counter()
     print("\n=== %s" % scene)
     print("Loads read: %s" % ", ".join(map(label_text, labels)))

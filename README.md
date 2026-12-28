@@ -257,7 +257,7 @@ To add or decline someone:
 
 1. Record the scene first (**Record NPC movement**), and add it to the recorded table with `scripts/gen-mover-table.py`. A decision does nothing in a scene with no recorded rows, and the tests fail on one.
 2. Watch the person in the game, and decide.
-3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows. Paste the finder's row if it has one, rather than typing the id, and replace its `?` with `Prefer` or `Decline`. The row comes with a limit if the finder saw the person stand on some versions. Check the reason before keeping it, and remove it for a `Decline`.
+3. Add one row per person and scene, not one per variant. A full variant that loads its own scene needs its own rows. Paste the finder's row if it has one, rather than typing the id, and replace its `?` with `Prefer` or `Decline`. The row comes with a limit if there are versions where the person is present but neither the finder nor the recordings have them walk. Check the reason before keeping it, and remove it for a `Decline`.
 4. Run `scripts/test.sh`. It can't tell a mistyped id from a real person, so also run the finder (below) with `--decided` for that map. A mistyped id shows as `not in the loads read`. For anyone else, check that the name the game gives them (`the game calls them`) fits the row.
 
 To change a decision, edit its row. To find people to decide about, for example on a new map or variant, run the finder. It reads the game's map data and the recordings, and prints proposals with the decision left open:
@@ -275,7 +275,7 @@ python3 -I tools/variants/find_approach_targets.py --packages build-variants/dec
   - Several people sent to exactly the same spot usually means a placeholder in the map data, not a real walk.
   - The walk may come at the end of a long chain of scenes, so it can take a while after 47 has passed. A note counts the earlier scenes.
   - Some people also leave on their own after several minutes, without 47. The output doesn't say so.
-  - Only the first variant a person was found on is described. The conditions could differ on another.
+  - Only one version is described: the first where the person was found and not left out. The conditions could differ on the others.
   - A condition the tool can't read counts as a warning, so some `DOUBTFUL` people are fine in the game.
   - It doesn't read the mod's own bricks, apart from leaving out the people a variant's fix brick deletes.
 - The finder can't see who plays a Freelancer role (a supplier, a lookout, and so on), so it may propose one. Those are ruled out when a mission loads, even if they're preferred.
