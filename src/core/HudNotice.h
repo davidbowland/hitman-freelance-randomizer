@@ -1,19 +1,14 @@
 #pragma once
 
-// Where a feature's notices go on screen, and how they fade: the backup notice (backup/core/BackupNotice.h) and
-// the pickup notice (qol/core/PickupNotice.h). Each has a fixed corner beside the game's own HUD; the backup notice's
-// is bottom left above the minimap and its alert tags.
+// Where a feature's notice goes on screen, and how it fades. Each notice has a fixed corner beside the game's own HUD:
+// a side, and a rise above the viewport's bottom edge, which are its feature's own (HudNoticeBox).
 //
 // Lengths tied to the HUD are in HUD units, pixels of the game's 1920 x 1080 layout (HudScale turns them into
-// pixels); lengths tied to text are in the notice's font size. The HUD's places were measured on the Deck (1280 x 800),
-// where the outline's top is at y 638 and the second alert tag's at y 574, or 562 when its text takes three lines.
-//
-// A notice card (NoticeCard.h) reaches down over the pickup notice's place and is drawn on top of it. They meet only
-// when a small mod's update card shows in a mission beside Freelancer Essentials.
+// pixels); lengths tied to text are in the notice's font size.
 
 namespace fr {
 
-inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side, both notices (30 px on the Deck)
+inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side (30 px on the Deck)
 inline constexpr float kHudNoticeMaxWidthFonts = 24.0f; // in the notice's font sizes
 
 inline constexpr double kHudNoticeFadeInSeconds = 0.15;
@@ -22,7 +17,7 @@ inline constexpr double kHudNoticeFadeOutSeconds = 0.35;
 // Pixels per HUD unit: the smaller of width / 1920 and height / 1080. 0 for a viewport with no area.
 float HudScale(float p_ViewWidth, float p_ViewHeight);
 
-// The font scale of both notices, the NPC labels and the suspect marks: HudScale, never below 1 (so ImGui's normal
+// The font scale of the notices and of other text drawn over the game: HudScale, never below 1 (so ImGui's normal
 // font size at most grows with the screen). 1 with no viewport.
 float HudNoticeFontScale(float p_ViewWidth, float p_ViewHeight);
 
@@ -39,7 +34,7 @@ enum class HudSide { Left, Right };
 HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight,
                     HudSide p_Side, float p_RiseUnits);
 
-// The widest either notice may be with a font of size p_Font: 24 font sizes, or the viewport between its side margins
+// The widest a notice may be with a font of size p_Font: 24 font sizes, or the viewport between its side margins
 // when that is less. At least 1.
 float HudNoticeMaxWidth(float p_W, float p_H, float p_Font);
 

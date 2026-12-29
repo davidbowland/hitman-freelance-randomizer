@@ -1,7 +1,6 @@
 #pragma once
 
-// The engine's actor types (EActorType), by number: shared by the randomizer's guard weapons (GuardWeapons.h) and
-// the actor reads every edition uses (src/mod/ActorReads.*).
+// The engine's actor types (EActorType), by number, for the actor reads (src/mod/ActorReads.*) and the features.
 
 #include <cstdint>
 #include <string>

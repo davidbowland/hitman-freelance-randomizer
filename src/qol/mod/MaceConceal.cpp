@@ -3,6 +3,7 @@
 
 #include "MaceConceal.h"
 
+#include "ConcealItems.h"
 #include "ConcealableMace.h"
 #include "ModLog.h"
 #include "QolLogTopics.h"
@@ -83,7 +84,7 @@ void MaceConceal::Apply(const char* p_When) noexcept {
         size_t s_Overflow = 0;
         size_t s_Scanned = 0;
 
-        if (const uint32_t s_Code = m_Repo.ScanConcealItems(s_Entries, &s_Overflow, &s_Scanned)) {
+        if (const uint32_t s_Code = ScanConcealItems(m_Repo, s_Entries, &s_Overflow, &s_Scanned)) {
             LogTo(fr::topics::Weapons,
                   "concealable mace: {}: the pro.repo scan faulted (exception 0x{:08X}) after {} entries; nothing "
                   "changed",
@@ -235,7 +236,7 @@ void MaceConceal::Restore(const char* p_When) noexcept {
         size_t s_Overflow = 0;
         size_t s_Scanned = 0;
 
-        if (const uint32_t s_Code = m_Repo.ScanConcealItems(s_Entries, &s_Overflow, &s_Scanned)) {
+        if (const uint32_t s_Code = ScanConcealItems(m_Repo, s_Entries, &s_Overflow, &s_Scanned)) {
             Log("concealable mace: {}: the pro.repo scan faulted (exception 0x{:08X}); nothing put back", p_When,
                 s_Code);
             return;

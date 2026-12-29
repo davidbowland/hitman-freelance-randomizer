@@ -6,10 +6,10 @@
 // heading; a checklist row folds too), with the ini's current value, a tooltip,
 // a reset per section (two taps), and a mark on values changed since the mod
 // last read the ini.
-// A mod's own parts (the Randomizer's map variant chances under a heading
-// per map) come from its SettingsMenuExtension. Edits are written at once
-// through the writer (the SDK's settings API, which saves the ini); the mod
-// re-reads the ini at the next scene load (TakeChanged).
+// A mod's own parts (such as rows under headings of their own) come from its
+// SettingsMenuExtension. Edits are written at once through the writer (the SDK's
+// settings API, which saves the ini); the mod re-reads the ini at the next scene
+// load (TakeChanged).
 
 #include "Debounce.h"
 #include "ModSettings.h"
@@ -32,10 +32,10 @@ class SettingsMenu;
 class SettingsMenuExtension {
 public:
     virtual ~SettingsMenuExtension() = default;
-    // Draws a group's rows itself (the map variants' chances under a heading per map); false: the menu draws them.
+    // Draws a group's rows itself (such as under headings of their own); false: the menu draws them.
     virtual bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&,
                                const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
-    // After a row is written: a variant chance lowers its map's other chances (each written through the menu).
+    // After a row is written: the mod may change rows that depend on it (each written through the menu).
     virtual void AfterCommit(SettingsMenu&, const fr::SettingInfo&, const std::string& p_Text) = 0;
     // " (unavailable)" after a choice or chance, its tooltip line, and whether the choice can be picked.
     virtual std::string_view Mark(const fr::SettingInfo&, std::string_view p_Choice) const = 0;
@@ -70,8 +70,8 @@ public:
 
     // Game thread: true once after any edit since the last call.
     bool TakeChanged() { return m_Changed.exchange(false); }
-    // Any thread, after p_Info's text is written to the ini (by Commit, or outside the tab by the Randomizer's
-    // migration): the tab shows p_Text at once, marked as waiting unless it applies Now, and the next scene load
+    // Any thread, after p_Info's text is written to the ini (by Commit, or outside the tab by the
+    // mod): the tab shows p_Text at once, marked as waiting unless it applies Now, and the next scene load
     // reads the ini again.
     void Written(const fr::SettingInfo& p_Info, const std::string& p_Text);
 
@@ -94,8 +94,8 @@ public:
     // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
     // switch is in p_Group, disabled while the switch is off or its lockedBy switch is on.
     void DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
-    // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a variant chance
-    // under its map's heading leaves the map's name out). p_Locked: set by its lockedBy switch, which is on:
+    // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a row
+    // under a heading may leave out what the heading says). p_Locked: set by its lockedBy switch, which is on:
     // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
                  bool p_Live, bool p_Indent, std::string_view p_Shown = {}, bool p_Locked = false);

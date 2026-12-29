@@ -1,18 +1,91 @@
 // Weapon rarity shuffle (see WeaponRarityShuffle.h). Every engine read and
-// write goes through ProRepository's guarded steps.
+// write goes through ProRepository's guarded steps (FillRarityEntry runs
+// inside one).
 
 #include "WeaponRarityShuffle.h"
 
 #include "ItemKinds.h" // fr::IsFirearmIcon
 #include "ModLog.h"
 #include "QolLogTopics.h"
+#include "RepoText.h"
+
+#include <Glacier/CompileReflection.h>
+#include <Glacier/ZObject.h>
+#include <Glacier/ZPrimitives.h>
 
 #include <chrono>
+#include <cstring>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
+
+using EntryArray = TArray<SDynamicObjectKeyValuePair>;
+
+void ReadNumber(const ZObjectRef& p_Value, RepoValueKind* p_Kind, double* p_Number, void** p_Data) {
+    if (float* s_Float = p_Value.As<float>()) {
+        *p_Kind = RepoValueKind::Float32;
+        *p_Number = *s_Float;
+        *p_Data = s_Float;
+    }
+    else if (double* s_Double = p_Value.As<double>()) {
+        *p_Kind = RepoValueKind::Float64;
+        *p_Number = *s_Double;
+        *p_Data = s_Double;
+    }
+    else {
+        *p_Kind = RepoValueKind::Other;
+    }
+}
+
+// Fills p_Out from one entry; false when it has no Evergreen_Rarity key.
+bool FillRarityEntry(ZDynamicObject& p_Entry, RepoRarityEntry* p_Out) {
+    const EntryArray* s_Pairs = p_Entry.As<EntryArray>();
+
+    if (!s_Pairs)
+        return false;
+
+    bool s_HasRarity = false;
+    char s_CommonName[80] = {};
+
+    for (size_t i = 0; i < s_Pairs->size(); ++i) {
+        const SDynamicObjectKeyValuePair& s_Pair = (*s_Pairs)[i];
+        const std::string_view s_Key = s_Pair.sKey.ToStringView();
+
+        if (s_Key == "Evergreen_Rarity") {
+            s_HasRarity = true;
+            ReadNumber(s_Pair.value, &p_Out->rarityKind, &p_Out->rarity, &p_Out->rarityData);
+        }
+        else if (s_Key == "Evergreen_CapacityCost") {
+            ReadNumber(s_Pair.value, &p_Out->capacityKind, &p_Out->capacity, &p_Out->capacityData);
+        }
+        else if (s_Key == "Title") {
+            CopyStringOnly(s_Pair.value, p_Out->title, sizeof(p_Out->title));
+        }
+        else if (s_Key == "CommonName") {
+            CopyStringOnly(s_Pair.value, s_CommonName, sizeof(s_CommonName));
+        }
+        else if (s_Key == "InventoryCategoryIcon") {
+            CopyStringOnly(s_Pair.value, p_Out->icon, sizeof(p_Out->icon));
+        }
+        else if (s_Key == "AudioHeadType") {
+            CopyStringOnly(s_Pair.value, p_Out->audioHead, sizeof(p_Out->audioHead));
+        }
+        else if (s_Key == "AudioTailType") {
+            CopyStringOnly(s_Pair.value, p_Out->audioTail, sizeof(p_Out->audioTail));
+        }
+        else if (s_Key == "AudioExoticType") {
+            CopyStringOnly(s_Pair.value, p_Out->audioExotic, sizeof(p_Out->audioExotic));
+        }
+    }
+
+    if (!p_Out->title[0] && s_CommonName[0])
+        std::memcpy(p_Out->title, s_CommonName, sizeof(p_Out->title));
+
+    return s_HasRarity;
+}
 
 double MsSince(std::chrono::steady_clock::time_point p_Start) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p_Start).count();
@@ -55,7 +128,8 @@ bool WeaponRarityShuffle::Scan(std::vector<RepoRarityEntry>& p_Entries, const ch
     size_t s_Overflow = 0;
     size_t s_Scanned = 0;
 
-    if (const uint32_t s_Code = m_Repo.ScanRarityItems(p_Entries, &s_Overflow, &s_Scanned)) {
+    if (const uint32_t s_Code =
+            m_Repo.ScanEntries("a rarity scan", &FillRarityEntry, p_Entries, &s_Overflow, &s_Scanned)) {
         LogTo(fr::topics::Weapons,
               "weapon rarity: {}: the pro.repo scan faulted (exception 0x{:08X}) after {} entries; nothing changed",
               p_When, s_Code, s_Scanned);

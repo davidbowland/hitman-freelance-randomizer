@@ -73,7 +73,9 @@ struct PickupNoticeLines {
 // The notice for an item of this name (trimmed): "UNOWNED WEAPON" when weapon, else "UNOWNED TOOL".
 PickupNoticeLines MakePickupNoticeLines(std::string_view name, bool weapon);
 
-// The notice's place on screen (HudNoticeBox): bottom right, above the game's outline of the held item.
+// The notice's place on screen (HudNoticeBox): bottom right, above the game's outline of the held item,
+// whose top is at y 638 on the Deck (1280 x 800). A notice card (NoticeCard.h) reaches down over it and is drawn on top
+// of it. They meet only when a small mod's update card shows in a mission beside Freelancer Essentials.
 inline constexpr float kPickupNoticeRiseUnits = 261.0f; // its bottom edge above the viewport's (174 px on the Deck)
 HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
 

@@ -1,7 +1,6 @@
 #pragma once
 
-// A timed on-screen notice's clock: the updater's card, the migration card, the backup notice and the pickup notice
-// (header-only).
+// A timed on-screen notice's clock, for the notice cards and the features' notices (header-only).
 
 #include <atomic>
 #include <cstdint>

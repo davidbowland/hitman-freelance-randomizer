@@ -60,7 +60,7 @@ enum class SettingApplies : uint8_t {
     NextLoad,
     Restart,
     // With the next syndicate chosen, without a scene load in between; the one
-    // under way keeps what it was chosen with (the common objectives).
+    // under way keeps what it was chosen with.
     NextSyndicate,
     // The plugin acts on the change as it is written (the updater's switches),
     // even while the mod is off; never marked as waiting.
@@ -125,8 +125,8 @@ std::optional<int32_t> ParseSettingInt(std::string_view text);
 // Shortest text of a number ("0.35", "5000", "-0.5").
 std::string FormatSettingNumber(double value);
 
-// Share and chance settings (door_locks_share_min, crate_gun_chance, ...): the
-// ini and the menu hold whole percents (33), fr::RandomizerConfig the fraction (0.33).
+// Share and chance settings (keys such as ..._share_min and ..._chance): the
+// ini and the menu hold whole percents (33), the mod's config the fraction (0.33).
 double PercentToFraction(double percent);
 // The percent of a fraction without float noise (0.07: 7, not 7.000000000000001).
 double FractionToPercent(double fraction);

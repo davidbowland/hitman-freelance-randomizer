@@ -30,6 +30,26 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <vector>
+
+// One pro.repo entry with an "Evergreen_Rarity" key copied
+// out of engine memory by WeaponRarityShuffle::Scan. The value pointers point
+// into engine memory and are used only right after that scan. Texts that are
+// not ZStrings are left empty.
+struct RepoRarityEntry {
+    fr::Guid guid;
+    char title[80];           // Title, else CommonName
+    char icon[40];            // InventoryCategoryIcon
+    char audioHead[48];       // AudioHeadType
+    char audioTail[48];       // AudioTailType
+    char audioExotic[48];     // AudioExoticType ("eWBC_AudioExoticType_TranquilizerDartPistol": a dart gun)
+    RepoValueKind rarityKind; // of Evergreen_Rarity
+    double rarity;
+    void* rarityData;
+    RepoValueKind capacityKind; // of Evergreen_CapacityCost (None when absent)
+    double capacity;
+    void* capacityData;
+};
 
 class WeaponRarityShuffle final : public Feature {
 public:

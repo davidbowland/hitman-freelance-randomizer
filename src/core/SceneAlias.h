@@ -1,9 +1,9 @@
 #pragma once
 
 // The scene alias of a swapped load (pure logic; src/mod/SceneOf.h holds the current one): the engine loads another
-// scene in place of the contract's, as the Randomizer's full map variants do (randomizer/core/FullVariant.h). Every
-// feature that looks a scene up (seeded draws, per-scene tables, the mild-mission checks) counts the swapped scene as
-// the contract's. The mission brick that stands in for the contract scene's own is the swap's.
+// scene in place of the contract's, when the mod swaps one in (Mod::ChangeLoad). Every feature that
+// looks a scene up (seeded draws, per-scene tables, the mild-mission checks) counts the swapped scene as the
+// contract's. The mission brick that stands in for the contract scene's own is the swap's.
 
 #include <optional>
 #include <string>
@@ -16,7 +16,7 @@ struct SceneAlias {
     std::string logical;      // the scene the mod counts it as (the contract's)
     std::string missionBrick; // the brick standing in for the logical scene's mission brick; empty: none
     std::string name;         // for the log ("the full Landslide"); may be empty
-    std::string fullKey;      // the full variant's key ("badboy"; fr::FullVariantOfLoad): two may share a scene
+    std::string fullKey;      // the swap's own key ("badboy"): two may share a scene
     bool sharesCrowd = false; // the actual scene keeps the logical scene's crowd bricks (the full Author)
 };
 

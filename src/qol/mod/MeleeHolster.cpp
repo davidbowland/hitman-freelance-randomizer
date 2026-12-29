@@ -3,6 +3,7 @@
 
 #include "MeleeHolster.h"
 
+#include "ConcealItems.h"
 #include "ConcealableMace.h" // ShouldRestoreText
 #include "LongMeleeHolster.h"
 #include "ModLog.h"
@@ -34,7 +35,7 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
         size_t s_Overflow = 0;
         size_t s_Scanned = 0;
 
-        if (const uint32_t s_Code = m_Repo.ScanConcealItems(s_Entries, &s_Overflow, &s_Scanned)) {
+        if (const uint32_t s_Code = ScanConcealItems(m_Repo, s_Entries, &s_Overflow, &s_Scanned)) {
             Log("long melee holster: {}: the pro.repo scan faulted (exception 0x{:08X}) after {} entries; nothing "
                 "changed",
                 p_When, s_Code, s_Scanned);
@@ -136,7 +137,7 @@ void MeleeHolster::Restore(const char* p_When) noexcept {
         size_t s_Overflow = 0;
         size_t s_Scanned = 0;
 
-        if (const uint32_t s_Code = m_Repo.ScanConcealItems(s_Entries, &s_Overflow, &s_Scanned)) {
+        if (const uint32_t s_Code = ScanConcealItems(m_Repo, s_Entries, &s_Overflow, &s_Scanned)) {
             Log("long melee holster: {}: the pro.repo scan faulted (exception 0x{:08X}); nothing put back", p_When,
                 s_Code);
             return;
