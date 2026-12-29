@@ -74,7 +74,4 @@ std::string RunText(const MissionRun& run);
 std::string OutcomeStatus(std::span<const TimedOutcome> outcomes, std::optional<int32_t> liveObjective,
                           std::optional<int> targets);
 
-// Whether RunTimer uses the events of this name: the others needn't be serialized for it.
-bool IsRunEvent(std::string_view name);
-
 } // namespace fr

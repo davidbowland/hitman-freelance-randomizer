@@ -831,6 +831,9 @@ void RandomizerMod::Unload() {
     StopMigration();
     RemoveDetours();
     load_fault::Uninstall();
+    // The DLL can stay loaded after this (TimedObjectives::RemoveDetour), and its export would keep Freelancer
+    // Essentials paused.
+    fr::SetRandomizerActive(false);
 }
 
 void RandomizerMod::RemoveDetours() {
@@ -3160,7 +3163,8 @@ void RandomizerMod::PersistSeed(int32_t p_Seed) {
 }
 
 // As a mission's LoadScene resolves it before the live seed can be read. Never the scene's own seed (m_SceneSeed): the
-// fetch may be another campaign's.
+// fetch may be another campaign's. This seed can be another campaign's too, briefly: a safehouse visit generates
+// campaign B while the started campaign A is held and the live seed can't be read.
 void RandomizerMod::UpdateNextMissionSeed() {
     m_NextMissionSeed.store(fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed()).seed);
 }

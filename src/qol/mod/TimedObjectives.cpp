@@ -319,6 +319,9 @@ struct Group {
     std::vector<JsonNode> places; // the objective at each path
 };
 
+// EditCopy's answer for a copy that may share data with the response.
+constexpr char kNotDeep[] = "the contract's copy is not a deep one";
+
 // The group's edits in p_Copy, checked by reading them back; why the copy can't be used, or null.
 const char* EditCopy(const ZDynamicObject& p_Response, ZDynamicObject* p_Copy, const Group& p_Group) {
     for (size_t i = 0; i < p_Group.paths.size(); ++i) {
@@ -338,7 +341,7 @@ const char* EditCopy(const ZDynamicObject& p_Response, ZDynamicObject* p_Copy, c
             ZDynamicObject* const s_To = Follow(s_Copy, s_Edit.path);
 
             if (!s_From || !s_Like || !s_To || s_To == s_From || s_To->GetData() == s_From->GetData())
-                return "the contract's copy is not a deep one";
+                return kNotDeep;
 
             ZDynamicObject s_Value;
 
@@ -410,6 +413,9 @@ ContractCopy MakeCopy(const ZDynamicObject& p_Response, std::vector<Group>* p_Gr
                 s_Good = false;
             }
             else if (s_Why) {
+                if (s_Why == kNotDeep)
+                    (void)s_Copy.release(); // leaked: destroying it could free the response's data
+
                 s_Group.outcome.Keep(s_Why);
                 s_Good = false;
             }

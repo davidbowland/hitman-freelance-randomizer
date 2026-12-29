@@ -3,8 +3,6 @@
 #include "SettingsTable.h" // FormatClock
 #include "TextNoCase.h"
 
-#include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -147,14 +145,6 @@ std::string OutcomeStatus(std::span<const TimedOutcome> outcomes, std::optional<
     }
 
     return {};
-}
-
-bool IsRunEvent(std::string_view name) {
-    static constexpr std::array<std::string_view, 7> kUsed {
-        "ContractStart", "ContractFailed",         "NumberOfTargets", "Kill",
-        "NoTargetsLeft", "EvergreenExitTriggered", "CpdSet",
-    };
-    return std::find(kUsed.begin(), kUsed.end(), name) != kUsed.end();
 }
 
 } // namespace fr

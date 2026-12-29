@@ -33,6 +33,9 @@ struct RunResult {
     std::string problem;
 };
 
+// Whether RunTimer uses the events of this name: the others needn't be serialized for it.
+bool IsRunEvent(std::string_view name);
+
 // Times the targets' deaths in the mission being played. A target's time is its first Kill event's Timestamp. A run
 // counts only when as many targets were killed as the mission first said it has, and the game reported both the exit
 // and that none are left, in either order, before the win. Any thread.

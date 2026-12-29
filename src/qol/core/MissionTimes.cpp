@@ -38,6 +38,14 @@ double Median(std::vector<int> values) {
 
 } // namespace
 
+bool IsRunEvent(std::string_view name) {
+    static constexpr std::array<std::string_view, 7> kUsed {
+        "ContractStart", "ContractFailed",         "NumberOfTargets", "Kill",
+        "NoTargetsLeft", "EvergreenExitTriggered", "CpdSet",
+    };
+    return std::find(kUsed.begin(), kUsed.end(), name) != kUsed.end();
+}
+
 void RunTimer::Fetched(std::string_view contractId) {
     std::lock_guard lock(m_Mutex);
     m_ContractId = contractId;
@@ -55,13 +63,9 @@ std::optional<int> RunTimer::Targets() const {
 }
 
 std::optional<RunResult> RunTimer::OnEvent(std::string_view json, std::string_view scene) {
-    static constexpr std::array<std::string_view, 7> kUsed {
-        "ContractStart", "ContractFailed",         "NumberOfTargets", "Kill",
-        "NoTargetsLeft", "EvergreenExitTriggered", "CpdSet",
-    };
     const std::string_view name = JsonEventName(json);
 
-    if (std::find(kUsed.begin(), kUsed.end(), name) == kUsed.end())
+    if (!IsRunEvent(name))
         return std::nullopt;
 
     const std::optional<std::string_view> contract = JsonStringField(json, "ContractId");

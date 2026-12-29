@@ -598,7 +598,8 @@ private:
 namespace fr {
 
 // Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
-// its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
+// its features this session; true until its Init has read enabled, false once unloaded). Freelancer Essentials
+// asks it (FindPeer).
 void SetRandomizerActive(bool p_Active);
 // Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerMod::DrawNotices
 // sets it each frame.

@@ -10,7 +10,7 @@
 namespace {
 
 // What FrRandomizerActive answers: true until Init has read enabled, then that value (it takes effect only at a
-// restart, so it holds for the session).
+// restart, so it holds for the session), and false once the mod is unloaded.
 std::atomic<bool> g_RandomizerActive {true};
 // What FrRandomizerCardsDone answers: false until the render thread finds the session's notice cards over.
 std::atomic<bool> g_RandomizerCardsDone {false};

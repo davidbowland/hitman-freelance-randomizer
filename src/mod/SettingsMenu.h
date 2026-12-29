@@ -88,7 +88,8 @@ public:
     bool FramePending(const fr::SettingInfo& p_Info) const;
     bool FrameLive() const { return m_FrameLive; }
 
-    // Render thread: the ini's text per key as last read or written, edits made this frame included.
+    // Any thread (the render thread, and the one that fetches a contract), under m_Mutex: the ini's text per key as
+    // last read or written, edits made this frame included.
     std::map<std::string, std::string> Values();
 
     // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
