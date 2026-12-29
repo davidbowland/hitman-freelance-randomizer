@@ -88,8 +88,8 @@ struct SettingShown {
     std::string_view parent;
 };
 
-// What the lookups below answer from, worked out once (IndexSettings), since the menu asks for every row and group each
-// frame. Keyed by address, so a lookup compares no keys.
+// What most of the lookups below answer from, worked out once (IndexSettings), since the menu asks for every row and
+// group each frame. Keyed by address, so a lookup compares no keys.
 struct SettingsIndex {
     struct Group {
         const SettingSection* section = nullptr; // null: the mod never shows the group
@@ -121,7 +121,8 @@ struct ModSettings {
     SettingsIndex index;                        // of the members above (IndexSettings)
 };
 
-// Fills p_Mod's index. Call it last, once every other member is set: the lookups below read the index, not the members.
+// Fills p_Mod's index. Call it last, once every other member is set, and again after changing one: the lookups below
+// read the index, all but FindSetting, SettingGroupIntro and SettingStartValueOf, which read the members.
 void IndexSettings(ModSettings& p_Mod);
 
 // The settings of the mod this code is built into. Defined once per DLL (src/editions/*.cpp); the host tests define it as

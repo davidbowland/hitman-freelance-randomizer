@@ -145,6 +145,8 @@ std::vector<const SettingInfo*> ArrangeSettings(const ModSettings& p_Mod, const 
 }
 
 void IndexSettings(ModSettings& p_Mod) {
+    // ShownOf answers from an index the mod already has: without one it works each row out again.
+    p_Mod.index = {};
     SettingsIndex s_Index;
 
     for (const SettingSectionLayout& s_Section : p_Mod.sections) {

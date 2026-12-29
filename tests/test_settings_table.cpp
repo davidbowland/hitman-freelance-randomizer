@@ -1319,6 +1319,33 @@ TEST_CASE("settings table: a mod's own words, choices and checklists are for row
     }
 }
 
+TEST_CASE("settings: a mod indexed again shows an override changed since") {
+    fr::ModSettings mod = fr::EssentialsSettings();
+    const fr::SettingInfo* info = fr::FindSetting(mod, "log_ai_difficulty");
+    REQUIRE(info != nullptr);
+    const fr::SettingGroup& before = fr::DisplayGroup(mod, *info);
+
+    for (fr::SettingOverride& entry : mod.overrides) {
+        if (entry.key == info->key) {
+            entry.group = &fr::groups::General;
+            entry.label = "Another label";
+            entry.help = "Another help.";
+        }
+    }
+
+    fr::IndexSettings(mod);
+
+    CHECK(fr::SettingLabel(mod, *info) == "Another label");
+    CHECK(fr::SettingHelp(mod, *info) == "Another help.");
+
+    const auto rowsUnder = [&](const fr::SettingGroup& group) {
+        const auto& rows = fr::SettingGroupRows(mod, group);
+        return std::count(rows.begin(), rows.end(), info);
+    };
+    CHECK(rowsUnder(fr::groups::General) == 1);
+    CHECK(rowsUnder(before) == 0);
+}
+
 TEST_CASE("settings table: Essentials' sections and display groups") {
     namespace G = fr::groups;
     namespace S = fr::sections;
