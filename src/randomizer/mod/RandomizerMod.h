@@ -86,6 +86,7 @@ public:
     const FeatureLists& Lists() const override { return m_Lists; }
 
     void OnModOff() override;
+    void AfterModOff() override { m_Ownership.MarkFileCaseStale(); }
     void BeforeConfig() override;
     void LoadConfig() override;
     void OnStart() override;
