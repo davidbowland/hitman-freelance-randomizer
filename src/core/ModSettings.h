@@ -83,6 +83,13 @@ struct SettingListRules {
 // have.
 using SettingLookup = std::function<std::string(std::string_view p_Key)>;
 
+// p_Values as a lookup; empty for a key it doesn't have. Holds p_Values by reference.
+SettingLookup LookupIn(const std::map<std::string, std::string>& p_Values);
+// What the config load reads for one of p_Rows from its ini text: a number in its range and rounded, or a boolean; the
+// row's default for text that is neither, empty text included. 0 or false for a key p_Rows doesn't have.
+int32_t ReadSettingInt(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value);
+bool ReadSettingBool(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value);
+
 // A line the menu shows under a row, worked out from the settings' current values.
 struct SettingNote {
     std::string_view key;                              // the row it goes under
@@ -209,6 +216,8 @@ bool SettingListMustClear(const ModSettings& p_Mod, const SettingInfo& p_Info, c
 std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInfo& p_Info);
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info);
 
+// Whether the row has a line under it (notes).
+bool SettingHasNote(const ModSettings& p_Mod, const SettingInfo& p_Info);
 // The line under the row (notes) for the ini's text per key, or empty for a row without one.
 std::string SettingNoteText(const ModSettings& p_Mod, const SettingInfo& p_Info,
                             const std::map<std::string, std::string>& p_Values);

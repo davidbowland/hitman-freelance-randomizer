@@ -2190,6 +2190,7 @@ void RandomizerMod::LoadConfig() {
     LoadGearSlotsConfig();
     LoadInvestigationConfig(m_Core, m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
+    LoadTimedRandomConfig();
     LoadPayoutConfig();
     LoadSensesConfig();
     // After LoadSensesConfig, which reads the footsteps switch.
@@ -2538,6 +2539,15 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
         s_Names(m_RandomizerConfig.prestigeExclude), m_RandomizerConfig.showdownPrestigeShuffle,
         s_LastMission ? fr::FormatPrestigeLastMission(*s_LastMission) : std::string("none"),
         s_Names(m_RandomizerConfig.showdownPrestigeExclude), m_Qol.m_Config.arrangeMeetingFix);
+}
+
+// timed_random (each mission's change to the timed objectives' limits) and its amount.
+void RandomizerMod::LoadTimedRandomConfig() {
+    const fr::TimedRandom s_Defaults;
+    m_RandomizerConfig.timedRandom.on = m_Core.LoadBool("timed_random", s_Defaults.on);
+    m_RandomizerConfig.timedRandom.amount = m_Core.LoadInt("timed_random_seconds", s_Defaults.amount);
+    Log("config: timed_random {}, timed_random_seconds {}", m_RandomizerConfig.timedRandom.on,
+        fr::FormatClock(m_RandomizerConfig.timedRandom.amount));
 }
 
 // door_locks (the door lock shuffle) and its settings.

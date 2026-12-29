@@ -112,6 +112,9 @@ private:
     void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
     // Before p_Text is written to p_Info: writes the row it may not be 0 together with, when both would be.
     void KeepPartnerAboveZero(const fr::SettingInfo& p_Info, const std::string& p_Text);
+    // The line under a row with one (fr::SettingNoteText), for the values as they are now, a slider being dragged
+    // included.
+    std::string NoteText(const fr::SettingInfo& p_Info);
     // The extension's note for a locked row, if it is locked.
     std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.

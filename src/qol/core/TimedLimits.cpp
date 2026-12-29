@@ -279,6 +279,23 @@ std::vector<TimedLimit> LimitsFor(const TimedObjective& objective, const TimedSe
     return limits;
 }
 
+std::string SetTimesText(TimedSettings settings, int random) {
+    constexpr size_t kShown = 4;
+    const auto trial = std::find_if(kObjectives.begin(), kObjectives.end(),
+                                    [](const TimedObjective& objective) { return objective.perTarget; });
+    settings.pace = false;
+    const std::vector<TimedLimit> limits = LimitsFor(*trial, settings, {}, std::nullopt);
+    std::string text = "Set times for 1 to " + std::to_string(kShown) + " targets: ";
+
+    for (size_t i = 0; i < kShown; ++i)
+        text += (i == 0 ? "" : ", ") + FormatClock(limits[i].seconds);
+
+    if (random > 0)
+        text += ", each up to " + FormatClock(random) + " longer or shorter";
+
+    return text;
+}
+
 TimedPlan PlanTimedRewrite(const TimedObjective& objective, const JsonNode& node, std::span<const TimedLimit> limits) {
     const Step root(node);
 
