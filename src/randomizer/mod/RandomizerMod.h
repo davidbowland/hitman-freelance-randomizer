@@ -342,6 +342,7 @@ private:
     void LoadRandomLoadoutConfig();
     void LoadGearSlotsConfig();
     void LoadPrestigeShuffleConfig();
+    void LoadTimedRandomConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
     // generated > persisted (the safehouse's newest, maybe unpicked,

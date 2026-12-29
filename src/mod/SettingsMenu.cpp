@@ -843,7 +843,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
-    if (const std::string s_Note = fr::SettingNoteText(fr::BuiltSettings(), p_Info, m_FrameValues); !s_Note.empty())
+    if (const std::string s_Note = NoteText(p_Info); !s_Note.empty())
         WrappedTextDisabled(s_Note, ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])
@@ -853,6 +853,19 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         ImGui::Unindent();
 
     ImGui::PopID();
+}
+
+std::string SettingsMenu::NoteText(const fr::SettingInfo& p_Info) {
+    if (!fr::SettingHasNote(fr::BuiltSettings(), p_Info))
+        return {};
+
+    // Not the frame's copy, which misses a slider let go in this frame.
+    std::map<std::string, std::string> s_Values = Values();
+
+    for (const auto& [s_Key, s_Text] : m_Editing)
+        s_Values[s_Key] = s_Text;
+
+    return fr::SettingNoteText(fr::BuiltSettings(), p_Info, s_Values);
 }
 
 void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked,

@@ -4,6 +4,7 @@
 #include "TextNoCase.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace fr {
@@ -56,7 +57,30 @@ size_t TimingIndex(SettingApplies p_Applies) {
     return static_cast<size_t>(p_Applies);
 }
 
+const SettingInfo* RowIn(std::span<const SettingInfo> p_Rows, std::string_view p_Key) {
+    const auto s_It =
+        std::find_if(p_Rows.begin(), p_Rows.end(), [p_Key](const SettingInfo& p_Info) { return p_Info.key == p_Key; });
+    return s_It != p_Rows.end() ? &*s_It : nullptr;
+}
+
 } // namespace
+
+SettingLookup LookupIn(const std::map<std::string, std::string>& p_Values) {
+    return [&p_Values](std::string_view p_Key) {
+        const auto s_It = p_Values.find(std::string(p_Key));
+        return s_It != p_Values.end() ? s_It->second : std::string();
+    };
+}
+
+int32_t ReadSettingInt(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value) {
+    const SettingInfo* s_Info = RowIn(p_Rows, p_Key);
+    return s_Info ? static_cast<int32_t>(std::round(LoadSettingNumber(*s_Info, p_Value(p_Key)).value)) : 0;
+}
+
+bool ReadSettingBool(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value) {
+    const SettingInfo* s_Info = RowIn(p_Rows, p_Key);
+    return s_Info && SettingBoolOr(*s_Info, p_Value(p_Key));
+}
 
 std::vector<const SettingInfo*> SettingRows(std::initializer_list<std::span<const SettingInfo>> p_Owners) {
     std::vector<const SettingInfo*> s_Rows;
@@ -336,6 +360,10 @@ std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInf
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     const SettingListRules* s_Rules = RulesOf(p_Mod, p_Info);
     return s_Rules ? s_Rules->lockedFooter : std::string_view {};
+}
+
+bool SettingHasNote(const ModSettings& p_Mod, const SettingInfo& p_Info) {
+    return p_Mod.index.notes.contains(&p_Info);
 }
 
 std::string SettingNoteText(const ModSettings& p_Mod, const SettingInfo& p_Info,

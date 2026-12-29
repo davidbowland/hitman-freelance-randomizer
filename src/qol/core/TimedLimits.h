@@ -102,6 +102,10 @@ struct TimedLimit {
 std::vector<TimedLimit> LimitsFor(const TimedObjective& objective, const TimedSettings& settings, const MapPace& pace,
                                   std::optional<int> roll);
 
+// The line under the time per target: Time Trial's set times for 1 to 4 targets, whatever the pace is set to. settings:
+// clamped. random: the most the Randomizer adds or removes, 0 for no random change.
+std::string SetTimesText(TimedSettings settings, int random = 0);
+
 struct TimedPlan {
     std::vector<JsonEdit> edits; // empty: leave the objective as it is
     std::string problem;         // why there are none

@@ -56,6 +56,7 @@ public:
 private:
     void LoadLockpickGrantConfig();
     void LoadPutGearAwayConfig();
+    void LoadTimedConfig();
 
     FreelancerMod& m_Core;
     ProRepository& m_Repo;

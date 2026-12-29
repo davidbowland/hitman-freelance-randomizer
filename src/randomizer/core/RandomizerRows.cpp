@@ -590,6 +590,17 @@ constexpr std::array kRows = {
         "down one you left unchecked, a card may show one you checked.",
         T::List, "126", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {}},
 
+    // --- Objectives & money: Timed objectives --------------------------------------------------------------------
+    // After the rows shared with Essentials (QolRows).
+    SettingInfo {"timed_random", &groups::TimedObjectives, "Random time limits",
+        "Each mission makes every timed objective's limit randomly longer or shorter, even one from your pace. "
+        "Countdowns that reset go back to the changed time.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"timed_random_seconds", &groups::TimedObjectives, "Most time added or removed",
+        "Each limit changes by up to this much, either way. Restarting the mission keeps the same change. No limit "
+        "goes below 0:15.",
+        T::Int, "30", 0, 120, 5, false, {}, "timed_random", {}, {}, {}, {}, false, true},
+
     // --- Objectives & money: Payouts -----------------------------------------------------------------------------
     SettingInfo {"payouts", &groups::Money, "Random objective payouts",
         "Each objective's payout gets its own random multiplier, the same on the board, in the mission and at the "

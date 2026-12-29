@@ -417,6 +417,8 @@ TEST_CASE("settings table: a clock row holds whole seconds, and rows that may no
             CHECK(partner != info);
             CHECK(partner->notBothZero == info->key);
             CHECK(ShowsUnder(mod, *partner, fr::DisplayGroup(mod, *info)));
+            // Nor are their defaults, which a reset writes as they are.
+            CHECK_FALSE(fr::NotBothZeroPartnerText(*info, info->def, *partner, partner->def).has_value());
             // Writing 0 here moves a partner at 0 to a value that loads as more than 0.
             const std::optional<std::string> moved = fr::NotBothZeroPartnerText(*info, "0", *partner, "0");
             REQUIRE(moved.has_value());
@@ -437,7 +439,7 @@ TEST_CASE("settings table: every footstep gait has its switch and range rows") {
 }
 
 TEST_CASE("settings table: shares and chances are whole percents") {
-    // The ini and the menu hold 33 for 33%; fr::RandomizerConfig keeps the fraction.
+    // The ini and the menu hold 33 for 33%; fr::RandomizerConfig keeps the fraction (the timed pace, the percent).
     const std::set<std::string_view> percents = {"target_pool_swap_min",
                                                  "target_pool_swap_max",
                                                  "enforcers_share_min",
@@ -454,7 +456,8 @@ TEST_CASE("settings table: shares and chances are whole percents") {
                                                  "footsteps_investigate_chance",
                                                  "backup_guard_chance",
                                                  "blend_start_chance",
-                                                 "random_loadout_briefcase_chance"};
+                                                 "random_loadout_briefcase_chance",
+                                                 "timed_trial_pace_percent"};
 
     for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
@@ -1253,6 +1256,14 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
+                                                                            "timed_trial_base",
+                                                                            "timed_trial_per_target",
+                                                                            "timed_trial_pace",
+                                                                            "timed_trial_pace_percent",
+                                                                            "timed_get_disguises",
+                                                                            "timed_hide_and_seek",
+                                                                            "timed_silent_takedown",
+                                                                            "timed_pacify_suspects",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",
@@ -1479,7 +1490,7 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     }
 
     CHECK(drawn == Groups {&G::General, &G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives,
-                           &G::Safehouse, &G::Logs, &G::Testing});
+                           &G::TimedObjectives, &G::Safehouse, &G::Logs, &G::Testing});
 
     // Every row's display group is one of them.
     for (const fr::SettingInfo* info : mod.rows) {
@@ -1490,7 +1501,7 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     // Each feature section has one group: no sub-heading (Essentials is flat). Advanced's groups (Logs, Testing tools)
     // keep theirs.
     for (const fr::SettingGroup* group :
-         {&G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives, &G::Safehouse}) {
+         {&G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives, &G::TimedObjectives, &G::Safehouse}) {
         CAPTURE(group->name);
         CHECK(fr::SettingGroupIsSection(mod, *group));
     }
@@ -1508,7 +1519,8 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
             CHECK_FALSE(ShowsUnder(randomizer, *info, *group));
     }
 
-    for (const fr::SettingSection* section : {&S::FreeItems, &S::UnownedItems, &S::Weapons, &S::MissionsObjectives})
+    for (const fr::SettingSection* section :
+         {&S::FreeItems, &S::UnownedItems, &S::Weapons, &S::MissionsObjectives, &S::TimedObjectives})
         CHECK(fr::SettingSectionGroups(randomizer, *section).empty());
 }
 
