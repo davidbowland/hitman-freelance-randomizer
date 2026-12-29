@@ -181,6 +181,11 @@ void IndexSettings(ModSettings& p_Mod) {
             s_Index.lists.emplace(s_Info, s_Rules);
     }
 
+    for (const SettingNote& s_Note : p_Mod.notes) {
+        if (const SettingInfo* s_Info = FindSetting(p_Mod, s_Note.key))
+            s_Index.notes.emplace(s_Info, s_Note);
+    }
+
     const auto s_SetTiming = [&s_Index](const SettingTimingWords& p_Words) {
         s_Index.timings[TimingIndex(p_Words.applies)] = p_Words;
     };
@@ -331,6 +336,22 @@ std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInf
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     const SettingListRules* s_Rules = RulesOf(p_Mod, p_Info);
     return s_Rules ? s_Rules->lockedFooter : std::string_view {};
+}
+
+std::string SettingNoteText(const ModSettings& p_Mod, const SettingInfo& p_Info,
+                            const std::map<std::string, std::string>& p_Values) {
+    const auto s_Note = p_Mod.index.notes.find(&p_Info);
+
+    if (s_Note == p_Mod.index.notes.end())
+        return {};
+
+    return s_Note->second.text([&](std::string_view p_Key) {
+        if (const auto s_It = p_Values.find(std::string(p_Key)); s_It != p_Values.end())
+            return s_It->second;
+
+        const SettingInfo* s_Info = FindSetting(p_Mod, p_Key);
+        return s_Info ? std::string(s_Info->def) : std::string();
+    });
 }
 
 std::optional<std::string> SettingStartValueOf(const ModSettings& p_Mod, std::string_view p_Key) {

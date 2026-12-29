@@ -89,6 +89,12 @@ struct SettingInfo {
     // Choice: the menu draws the row as a checkbox (SettingIsCheckbox): its choices are "off" and one other value,
     // written when checked.
     bool checkbox = false;
+    // Int: the value is seconds, shown as m:ss (FormatClock) in the menu; the ini keeps plain seconds.
+    bool clock = false;
+    // The key of a number row in the same group: the two may not both be 0. When the menu writes 0 to one while the
+    // other is 0, the other goes to its first step above 0 (NotBothZeroPartnerText). Each names the other. Empty: may
+    // be 0 whatever the other rows hold.
+    std::string_view notBothZero;
 };
 
 // The menu draws the row as a checkbox: every Bool, and a Choice with checkbox set.
@@ -124,6 +130,8 @@ std::optional<double> ParseSettingNumber(std::string_view text);
 std::optional<int32_t> ParseSettingInt(std::string_view text);
 // Shortest text of a number ("0.35", "5000", "-0.5").
 std::string FormatSettingNumber(double value);
+// Seconds as m:ss: 150 is "2:30", 600 is "10:00", -12 is "-0:12".
+std::string FormatClock(int seconds);
 
 // Share and chance settings (keys such as ..._share_min and ..._chance): the
 // ini and the menu hold whole percents (33), the mod's config the fraction (0.33).
@@ -144,6 +152,12 @@ double SettingStepValue(const SettingInfo& info, int index);
 // The number a row's text holds, or its default when it holds none.
 double SettingNumberOr(const SettingInfo& info, std::string_view text);
 bool SettingBoolOr(const SettingInfo& info, std::string_view text);
+// A number row's text as the menu shows it: a clock row's seconds as m:ss, another row's number with its unit ("25 m").
+std::string SettingNumberLabel(const SettingInfo& info, std::string_view text);
+// The text to write to partner (the row info.notBothZero names, now holding partnerText) when text is written to info:
+// partner's step when both would load as 0, else empty (partner stays as it is).
+std::optional<std::string> NotBothZeroPartnerText(const SettingInfo& info, std::string_view text,
+                                                  const SettingInfo& partner, std::string_view partnerText);
 
 // What the config load does with a number row's ini text.
 enum class SettingNumberFix : uint8_t {

@@ -99,8 +99,9 @@ public:
     // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
                  bool p_Live, bool p_Indent, std::string_view p_Shown = {}, bool p_Locked = false);
-    // Writes one row. p_Extend: the extension's AfterCommit runs after it (false for a reset, which writes
-    // every default as is, and for the extension's own writes).
+    // Writes one row. p_Extend: the row it may not be 0 together with (notBothZero) is kept above 0, and the
+    // extension's AfterCommit runs after it (false for a reset, which writes every default as is, and for writes that
+    // follow from another row's).
     void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
 
 private:
@@ -109,6 +110,8 @@ private:
     void DrawSection(const fr::SettingSection& p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
+    // Before p_Text is written to p_Info: writes the row it may not be 0 together with, when both would be.
+    void KeepPartnerAboveZero(const fr::SettingInfo& p_Info, const std::string& p_Text);
     // The extension's note for a locked row, if it is locked.
     std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.

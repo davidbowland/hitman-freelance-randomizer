@@ -57,6 +57,46 @@ size_t IndexIn(fr::Edition edition, std::string_view key) {
     return table.size();
 }
 
+// Two times in seconds that may not both be 0, as a mod defines such rows.
+constexpr fr::SettingInfo kFirstTime {"first_time",
+                                      &fr::groups::General,
+                                      "First time",
+                                      "The first.",
+                                      fr::SettingType::Int,
+                                      "120",
+                                      0,
+                                      600,
+                                      15,
+                                      false,
+                                      {},
+                                      {},
+                                      {},
+                                      {},
+                                      {},
+                                      {},
+                                      false,
+                                      true,
+                                      "second_time"};
+constexpr fr::SettingInfo kSecondTime {"second_time",
+                                       &fr::groups::General,
+                                       "Second time",
+                                       "The second.",
+                                       fr::SettingType::Int,
+                                       "120",
+                                       0,
+                                       600,
+                                       15,
+                                       false,
+                                       {},
+                                       {},
+                                       {},
+                                       {},
+                                       {},
+                                       {},
+                                       false,
+                                       true,
+                                       "first_time"};
+
 } // namespace
 
 TEST_CASE("settings table: rows are well formed") {
@@ -356,6 +396,33 @@ TEST_CASE("settings table: a locked row names a switch of its own group and says
     }
 
     CHECK(locked >= 1);
+}
+
+TEST_CASE("settings table: a clock row holds whole seconds, and rows that may not both be 0 name each other") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::ModSettings& mod = SettingsOf(e);
+
+        for (const fr::SettingInfo* info : mod.rows) {
+            CAPTURE(info->key);
+
+            if (info->clock)
+                CHECK(info->type == fr::SettingType::Int);
+
+            if (info->notBothZero.empty())
+                continue;
+
+            const fr::SettingInfo* partner = fr::FindSetting(mod, info->notBothZero);
+            REQUIRE(partner != nullptr);
+            CHECK(partner != info);
+            CHECK(partner->notBothZero == info->key);
+            CHECK(ShowsUnder(mod, *partner, fr::DisplayGroup(mod, *info)));
+            // Writing 0 here moves a partner at 0 to a value that loads as more than 0.
+            const std::optional<std::string> moved = fr::NotBothZeroPartnerText(*info, "0", *partner, "0");
+            REQUIRE(moved.has_value());
+            CHECK(fr::LoadSettingNumber(*partner, *moved).value > 0.0);
+        }
+    }
 }
 
 TEST_CASE("settings table: every footstep gait has its switch and range rows") {
@@ -659,6 +726,48 @@ TEST_CASE("settings values: numbers") {
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("lockpick_nails"), 99.0) == "20");
     CHECK(fr::FindSetting("lockpick_free_time_factor") == nullptr);
     CHECK(fr::NormalizeSettingNumber(*fr::FindSetting("dials_lean"), -0.30000000000000004) == "-0.3");
+}
+
+TEST_CASE("settings values: seconds as m:ss") {
+    CHECK(fr::FormatClock(0) == "0:00");
+    CHECK(fr::FormatClock(5) == "0:05");
+    CHECK(fr::FormatClock(59) == "0:59");
+    CHECK(fr::FormatClock(60) == "1:00");
+    CHECK(fr::FormatClock(150) == "2:30");
+    CHECK(fr::FormatClock(600) == "10:00");
+    CHECK(fr::FormatClock(3661) == "61:01");
+    // One sign, in front.
+    CHECK(fr::FormatClock(-12) == "-0:12");
+    CHECK(fr::FormatClock(-90) == "-1:30");
+    CHECK(fr::FormatClock(INT32_MIN) == "-35791394:08");
+}
+
+TEST_CASE("settings values: a number row's text as the menu shows it") {
+    fr::SettingInfo row = kFirstTime;
+    CHECK(fr::SettingNumberLabel(row, "150") == "2:30");
+    CHECK(fr::SettingNumberLabel(row, "0") == "0:00");
+    CHECK(fr::SettingNumberLabel(row, "junk") == "junk");
+    // What the menu writes to the ini stays in seconds.
+    CHECK(fr::NormalizeSettingNumber(row, fr::SettingStepValue(row, 10)) == "150");
+
+    row.clock = false;
+    CHECK(fr::SettingNumberLabel(row, "150") == "150");
+    row.unit = "s";
+    CHECK(fr::SettingNumberLabel(row, "150") == "150 s");
+}
+
+TEST_CASE("settings values: of two rows that may not both be 0, the one not written goes to its step") {
+    CHECK(fr::NotBothZeroPartnerText(kFirstTime, "0", kSecondTime, "0") == "15");
+    CHECK(fr::NotBothZeroPartnerText(kSecondTime, "0", kFirstTime, "0") == "15");
+
+    // Either above 0: the partner stays.
+    CHECK_FALSE(fr::NotBothZeroPartnerText(kFirstTime, "0", kSecondTime, "15").has_value());
+    CHECK_FALSE(fr::NotBothZeroPartnerText(kFirstTime, "15", kSecondTime, "0").has_value());
+
+    // By the value the config load reads: hand-written text clamped or rounded to 0 is 0, junk is the default (120).
+    CHECK(fr::NotBothZeroPartnerText(kFirstTime, "0", kSecondTime, "-30") == "15");
+    CHECK(fr::NotBothZeroPartnerText(kFirstTime, "0", kSecondTime, "0.2") == "15");
+    CHECK_FALSE(fr::NotBothZeroPartnerText(kFirstTime, "0", kSecondTime, "junk").has_value());
 }
 
 TEST_CASE("settings values: a loaded number is within its row's range") {
@@ -1299,7 +1408,33 @@ TEST_CASE("settings table: a mod's own words, choices and checklists are for row
                 CHECK(!fr::SettingListLockedFooter(mod, *info).empty());
             }
         }
+
+        std::set<std::string_view> noted;
+
+        for (const fr::SettingNote& note : mod.notes) {
+            CAPTURE(note.key);
+            const fr::SettingInfo* info = fr::FindSetting(mod, note.key);
+            REQUIRE(info != nullptr);
+            CHECK(noted.insert(note.key).second);
+            // It has something to say about the defaults.
+            CHECK(!fr::SettingNoteText(mod, *info, {}).empty());
+        }
     }
+}
+
+TEST_CASE("settings: a row's note is worked out from the current values") {
+    fr::ModSettings mod;
+    mod.rows = {&kFirstTime, &kSecondTime};
+    mod.notes = {{"second_time", [](const fr::SettingLookup& value) {
+                      return value("first_time") + "+" + value("second_time") + "+" + value("no_such_key");
+                  }}};
+    fr::IndexSettings(mod);
+
+    CHECK(fr::SettingNoteText(mod, kSecondTime, {{"first_time", "45"}, {"second_time", "30"}}) == "45+30+");
+    // A key the ini doesn't have: the row's default.
+    CHECK(fr::SettingNoteText(mod, kSecondTime, {{"first_time", "45"}}) == "45+120+");
+    // Only under the row it names.
+    CHECK(fr::SettingNoteText(mod, kFirstTime, {{"first_time", "45"}}).empty());
 }
 
 TEST_CASE("settings: a mod indexed again shows an override changed since") {

@@ -71,8 +71,8 @@ std::string ValueLabel(const fr::SettingInfo& p_Info, std::string_view p_Text) {
     if (p_Info.type == fr::SettingType::Bool)
         return fr::SettingBoolOr(p_Info, p_Text) ? "on" : "off";
 
-    if (!p_Info.unit.empty() && (p_Info.type == fr::SettingType::Number || p_Info.type == fr::SettingType::Int))
-        return fmt::format("{} {}", p_Text, p_Info.unit);
+    if (p_Info.type == fr::SettingType::Number || p_Info.type == fr::SettingType::Int)
+        return fr::SettingNumberLabel(p_Info, p_Text);
 
     return std::string(p_Text);
 }
@@ -207,6 +207,10 @@ void SettingsMenu::SyndicateChosen() {
 }
 
 void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend) {
+    // First, so the ini never holds 0 for both.
+    if (p_Extend)
+        KeepPartnerAboveZero(p_Info, p_Text);
+
     if (m_Writer)
         m_Writer(p_Info, p_Text);
 
@@ -214,6 +218,17 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
 
     if (p_Extend && m_Extension)
         m_Extension->AfterCommit(*this, p_Info, p_Text);
+}
+
+void SettingsMenu::KeepPartnerAboveZero(const fr::SettingInfo& p_Info, const std::string& p_Text) {
+    const fr::SettingInfo* s_Partner = p_Info.notBothZero.empty() ? nullptr : fr::FindSetting(p_Info.notBothZero);
+
+    if (!s_Partner)
+        return;
+
+    // Not the frame's copy, which misses an edit made earlier in this frame.
+    if (const auto s_Text = fr::NotBothZeroPartnerText(p_Info, p_Text, *s_Partner, ValueIn(Values(), *s_Partner)))
+        Commit(*s_Partner, *s_Text, false);
 }
 
 void SettingsMenu::Written(const fr::SettingInfo& p_Info, const std::string& p_Text) {
@@ -644,7 +659,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
                                             ? s_StepValue
                                             : s_Value;
             std::string s_Shown =
-                fmt::format("{:.{}f}{}{}", s_ShownValue, Decimals(p_Info), p_Info.unit.empty() ? "" : " ", p_Info.unit);
+                fr::SettingNumberLabel(p_Info, fmt::format("{:.{}f}", s_ShownValue, Decimals(p_Info)));
             // The slider's text is a printf format: a percent sign is written twice.
             for (size_t i = s_Shown.find('%'); i != std::string::npos; i = s_Shown.find('%', i + 2))
                 s_Shown.insert(i, 1, '%');
@@ -827,6 +842,9 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
     else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
+
+    if (const std::string s_Note = fr::SettingNoteText(fr::BuiltSettings(), p_Info, m_FrameValues); !s_Note.empty())
+        WrappedTextDisabled(s_Note, ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])
         DrawChecklist(p_Info, p_Value, s_Blocked, s_Disabled);
