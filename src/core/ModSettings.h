@@ -94,7 +94,6 @@ struct SettingShown {
 // group each frame. Keyed by address, so a lookup compares no keys.
 struct SettingsIndex {
     struct Group {
-        const SettingSection* section = nullptr; // null: the mod never shows the group
         std::vector<const SettingInfo*> rows;
         bool isSection = false; // SettingGroupIsSection
     };
@@ -155,8 +154,6 @@ std::string_view SettingParent(const ModSettings& p_Mod, const SettingInfo& p_In
 std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Info);
 std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info);
 
-// The section the mod shows the group in; null for a group it never shows.
-const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // The section's groups that hold at least one of the mod's rows, in order.
 const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& p_Mod, const SettingSection& p_Section);
 // The mod's rows under the group, in order.

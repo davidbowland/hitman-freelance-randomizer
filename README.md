@@ -196,9 +196,9 @@ Each source folder belongs to the mods that compile it, and `release.sh` release
 
 In each folder, `core` is plain logic that the unit tests run, and `mod` is the code that touches the game. Keep anything only some mods have out of the shared folders, or it releases every mod.
 
-Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has. To add a setting:
+Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has, and `log_ai_difficulty`, which all but Backup Investigations have. To add a setting:
 
-1. Add its row to its owner's file, with its default. A row in `RandomizerRows.cpp` also needs its config field in `RandomizerSettings.cpp`; the others keep that next to the rows. A quality-of-life setting's field itself is in `src/qol/core/QolConfig.h`.
+1. Add its row to its owner's file, with its default. Then add its config field, and the `kStarts` entry that reads it. A Randomizer setting has its field in `RandomizerConfig.h` and its entry in `RandomizerSettings.cpp`. The other owners keep the entry next to the rows; a quality-of-life setting's field is in `src/qol/core/QolConfig.h`.
 2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
 3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`). Loading a key the mod has no row for logs an error.
 

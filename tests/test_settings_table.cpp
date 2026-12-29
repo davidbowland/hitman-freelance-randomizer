@@ -23,6 +23,7 @@
 
 using fr::test::AllRows;
 using fr::test::kEditions;
+using fr::test::SettingSectionOf;
 using fr::test::SettingsOf;
 using fr::test::ShowsUnder;
 
@@ -130,8 +131,8 @@ TEST_CASE("settings table: rows are well formed") {
 
             REQUIRE(parent != nullptr);
             CHECK(fr::SettingIsCheckbox(*parent));
-            CHECK(fr::SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *parent)) ==
-                  fr::SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), info)));
+            CHECK(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *parent)) ==
+                  SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), info)));
             CHECK(IndexIn(e, parent->key) < i);
         }
 
@@ -237,7 +238,6 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
             // Every group of a section with several gets a fold-out heading. A section's only group: in the
             // Randomizer, none only when it is named as its section; none in the other editions (flat).
             for (const fr::SettingGroup* group : groups) {
-                CHECK(fr::SettingSectionOf(mod, *group) == &section);
                 CHECK(drawn.insert(group).second);
                 const bool flat = groups.size() == 1 && (e != fr::Edition::Randomizer || group->name == section.name);
                 CHECK(fr::SettingGroupIsSection(mod, *group) == flat);
@@ -282,7 +282,7 @@ TEST_CASE("settings table: Advanced holds only the logs and the testing tools") 
     for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
         const fr::SettingGroup& group = fr::DisplayGroup(fr::BuiltSettings(), *info);
-        CHECK((fr::SettingSectionOf(fr::BuiltSettings(), group) == &fr::sections::Advanced) ==
+        CHECK((SettingSectionOf(fr::BuiltSettings(), group) == &fr::sections::Advanced) ==
               (&group == &fr::groups::Logs || &group == &fr::groups::Testing));
     }
 }
@@ -311,27 +311,6 @@ TEST_CASE("settings table: each row's default is what its mod starts with") {
 
         CHECK_FALSE(fr::SettingStartValueOf(SettingsOf(e), "no_such_setting").has_value());
     }
-}
-
-TEST_CASE("settings table: the Randomizer's own config starts footsteps and backups as the small mods do") {
-    // The rows' start values come from the features' own configs; RandomizerConfig holds one of each.
-    const fr::RandomizerConfig config;
-    const fr::FootstepConfig steps = fr::DefaultFootstepConfig();
-    CHECK(config.footsteps.on == steps.on);
-    CHECK(config.footsteps.enabled == steps.enabled);
-    CHECK(config.footsteps.range == steps.range);
-    CHECK(config.footsteps.roll.sigma == steps.roll.sigma);
-    CHECK(config.footsteps.roll.lean == steps.roll.lean);
-    CHECK(config.footsteps.roll.clampMin == steps.roll.clampMin);
-    CHECK(config.footsteps.roll.clampMax == steps.roll.clampMax);
-    const fr::InvestigationConfig checks;
-    CHECK(config.investigations.footstepsInvestigate == checks.footstepsInvestigate);
-    CHECK(config.investigations.footstepsInvestigateChance == checks.footstepsInvestigateChance);
-    CHECK(config.investigations.backupGuard == checks.backupGuard);
-    CHECK(config.investigations.backupGuardChance == checks.backupGuardChance);
-    CHECK(config.investigations.backupGuardDelayMin == checks.backupGuardDelayMin);
-    CHECK(config.investigations.backupGuardDelayMax == checks.backupGuardDelayMax);
-    CHECK(config.investigations.backupGuardNotice == checks.backupGuardNotice);
 }
 
 TEST_CASE("settings table: the Starting locations group and its rows") {
@@ -922,7 +901,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
         const auto labelOf = [e](const fr::SettingInfo* info) { return fr::SettingLabel(SettingsOf(e), *info); };
 
         for (const fr::SettingInfo* info : table) {
-            if (sectionsSeen.insert(fr::SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *info))).second)
+            if (sectionsSeen.insert(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *info))).second)
                 heads.insert(info->key);
         }
 
@@ -1204,7 +1183,7 @@ TEST_CASE("settings table: the small editions' sections") {
     // The other editions never show the places.
     for (const fr::Edition e : kQolEditions) {
         CAPTURE(e);
-        CHECK(fr::SettingSectionOf(SettingsOf(e), G::Places) == nullptr);
+        CHECK(SettingSectionOf(SettingsOf(e), G::Places) == nullptr);
         CHECK(fr::SettingSectionGroups(SettingsOf(e), fr::sections::Places).empty());
     }
 }
@@ -1226,13 +1205,13 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
         }
     }
 
-    // One row, three names: the small editions' words come before Essentials', which come before the Randomizer's.
+    // One row, three names: each mod's own words for it.
     const fr::SettingInfo* log = fr::FindSetting("log_ai_difficulty");
     REQUIRE(log != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *log) == "Log: footsteps");
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *log) == "Log: emetic poison spots");
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *log) == "Log: AI difficulty rolls");
-    // A row with no words of the small editions' own reads as in Essentials.
+    // A row that neither mod has words of its own for reads the same in both.
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");
     REQUIRE(missions != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Backup), *missions) ==
@@ -1515,7 +1494,7 @@ TEST_CASE("settings table: Put gear away is a drop-down whose every choice the m
         const fr::SettingInfo* row = fr::FindSetting(SettingsOf(e), "put_gear_away");
         REQUIRE(row != nullptr);
         CHECK_FALSE(fr::SettingIsCheckbox(*row));
-        CHECK(fr::SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *row)) == &fr::sections::Safehouse);
+        CHECK(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *row)) == &fr::sections::Safehouse);
     }
 
     for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps})

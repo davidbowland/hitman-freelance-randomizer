@@ -4,7 +4,6 @@
 #include "Config.h"
 #include "Debounce.h"
 #include "Edition.h"
-#include "LogTopics.h"
 #include "Mod.h"
 #include "ModOverlaySnapshot.h"
 #include "PeerCheck.h"
@@ -72,8 +71,8 @@ public:
     double ReadIniOnlyDouble(std::string_view p_Key, double p_Default);
     // An existing key's number, or p_Default when it is not one (logged).
     double SettingDouble(std::string_view p_Key, double p_Default);
-    // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default
-    // that differs from the row's.
+    // Called by every Load*: a key the built mod has no settings row for is logged as an error, and a default that
+    // differs from the row's is logged.
     void CheckRowDefault(std::string_view p_Key, std::string_view p_Default);
     // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). The mod reads them where its
     // config lines want them.
@@ -155,7 +154,7 @@ private:
                           bool bFullyUnloadScene);
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, SignalOutputPin, ZEntityRef entity, uint32_t pinId,
                           const ZObjectRef& data);
-    // Defined in PinHooks.cpp; added by EnsureDetours when a feature needs input pins.
+    // Defined in PinHooks.cpp; added by EnsureInputPin when a feature needs input pins.
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
                           const ZObjectRef& data);
     // Always added: hands the game's events to the features that watch them.

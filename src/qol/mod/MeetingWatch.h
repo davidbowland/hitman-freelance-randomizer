@@ -72,7 +72,7 @@ public:
         return false;
     }
 
-    // One relaxed load unless the mission's objective is 135.
+    // One acquire load unless the mission's objective is 135.
     void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
 private:

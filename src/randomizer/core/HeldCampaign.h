@@ -5,7 +5,7 @@
 // saves a newly generated or picked campaign only once one of its missions
 // runs: a player who aborts a campaign and quits before that goes on with the
 // old one in the next session, so the mod has to go back to it too. The game
-// tells by the live seed (Seed.h), which is the campaign's own mission seed.
+// tells by the live seed (CampaignSeed.h), which is the campaign's own mission seed.
 
 #include "PayoutSeed.h"
 #include "WeaponRarity.h"

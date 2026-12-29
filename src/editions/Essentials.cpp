@@ -20,7 +20,9 @@
 #include <IconsMaterialDesign.h>
 
 #include <atomic>
+#include <memory>
 #include <string>
+#include <utility>
 
 fr::Edition fr::BuiltEdition() {
     return fr::Edition::Essentials;

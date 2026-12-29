@@ -1,6 +1,7 @@
 #pragma once
 
-// Game ids that more than one quality-of-life feature uses, or one of them and the Randomizer (see core/GameIds.h).
+// Game ids that more than one quality-of-life feature uses, or one of them and the Randomizer (see core/GameIds.h),
+// and the event the game sends at a supplier visit (IsSupplierVisitEvent).
 
 #include <cstdint>
 #include <string_view>

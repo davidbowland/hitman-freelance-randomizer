@@ -53,8 +53,8 @@ set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # Features not every edition has are in folders of their own: the quality-of-life features in src/qol, the investigation
 # engine in src/guards, and what the backup guards and the footsteps add to it in src/backup and src/footsteps. What
 # only the small editions of those two share, running the engine outside Freelancer, is in src/small.
-# The Randomizer's own files sit in the same three folders under src/randomizer; each edition's one
-# per-edition file is in src/editions.
+# The Randomizer's own files are in core, mod and common under src/randomizer; each edition's one per-edition file
+# is in src/editions.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
 file(GLOB FR_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/mod/*.cpp")
 file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/common/*.cpp")

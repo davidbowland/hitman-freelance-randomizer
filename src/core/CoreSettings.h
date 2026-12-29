@@ -1,7 +1,8 @@
 #pragma once
 
 // The settings every mod has, whatever its features: Mod enabled, the updater's switches and the level load log. Their
-// words name no feature; a mod says more through its ModSettings::overrides.
+// words name no feature; a mod says more through its ModSettings::overrides. Also log_ai_difficulty (AiLogRows), which
+// every mod but Backup Investigations has.
 
 #include "ModSettings.h"
 

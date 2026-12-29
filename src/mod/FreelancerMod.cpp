@@ -8,7 +8,6 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "OverlayCallout.h"
-#include "OverlayStyle.h"
 #include "PathText.h"
 #include "Scene.h"
 #include "SceneOf.h"

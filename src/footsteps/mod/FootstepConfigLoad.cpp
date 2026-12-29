@@ -1,9 +1,9 @@
 #include "FootstepConfigLoad.h"
 
 #include "FreelancerMod.h"
-#include "GuardReads.h"
 #include "ModLog.h"
 #include "ModSettings.h"
+#include "OptionalSettingRead.h"
 
 #include <cstddef>
 #include <string>

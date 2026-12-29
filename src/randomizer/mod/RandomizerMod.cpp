@@ -1229,7 +1229,7 @@ void RandomizerMod::BeforeClear() {
     // after this, or at its scene start.
     m_Footsteps.Restore("scene clear");
     m_FootstepsApplied = false;
-    // Here too: an exception in another feature's clear could skip OnSceneClear below.
+    // Here too, not only in the clear list: an exception in another feature's clear skips the rest of that list.
     m_ClientReqs.RestoreBooks("scene clear");
     m_GeneratedThisVisit = false;
     m_HeldCheck = {};

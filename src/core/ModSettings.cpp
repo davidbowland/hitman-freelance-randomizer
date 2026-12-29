@@ -150,11 +150,6 @@ void IndexSettings(ModSettings& p_Mod) {
     p_Mod.index = {};
     SettingsIndex s_Index;
 
-    for (const SettingSectionLayout& s_Section : p_Mod.sections) {
-        for (const SettingGroup* s_Group : s_Section.groups)
-            s_Index.groups[s_Group].section = s_Section.section;
-    }
-
     for (const SettingInfo* s_Info : p_Mod.rows) {
         const SettingShown s_Shown = ShownOf(p_Mod, *s_Info);
         s_Index.rows.emplace(s_Info, s_Shown);
@@ -230,11 +225,6 @@ std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Inf
 
 std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     return ShownOf(p_Mod, p_Info).help;
-}
-
-const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group) {
-    const SettingsIndex::Group* s_Group = IndexedGroup(p_Mod, p_Group);
-    return s_Group ? s_Group->section : nullptr;
 }
 
 const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& p_Mod,

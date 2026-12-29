@@ -1,8 +1,9 @@
 #pragma once
 
 // Freelancer Essentials beside an active Freelancer Randomizer ("paused"): what one check for the Randomizer
-// changes. EssentialsMod::CheckActive finds the Randomizer (FindPeer, fr::PeerRandomizerActive), asks PlanPeerCheck,
-// and FreelancerMod::CheckActive applies the plan.
+// changes. EssentialsMod::CheckActive finds the Randomizer (FindPeer, fr::PeerRandomizerActive), asks PlanPeerCheck and
+// returns the state it plans; FreelancerMod::CheckActive stores that state and, when a running Essentials is now paused,
+// calls OnPaused.
 
 #include "PeerCheck.h"
 

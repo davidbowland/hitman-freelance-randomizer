@@ -1,6 +1,5 @@
 #include "VariantSettingsMenu.h"
 
-#include "Edition.h"
 #include "OverlayStyle.h"
 #include "RandomizerRows.h"
 #include "Variants.h"
