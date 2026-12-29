@@ -272,6 +272,9 @@ TEST_CASE("timed limits: the game starts Time Trial at the target count's own li
         CHECK(PlayTrial(node, targets) == static_cast<double>(limits[static_cast<size_t>(targets) - 1].seconds));
     }
 
+    // The safehouse counts no targets: no time, as with the game's own rule.
+    CHECK(PlayTrial(node, 0) == 0.0);
+
     // More targets than the table has: the last limit, not the contract's own Delay.
     CHECK(PlayTrial(node, 9) == static_cast<double>(limits.back().seconds));
     CHECK(PlayTrial(node, 20) == static_cast<double>(limits.back().seconds));

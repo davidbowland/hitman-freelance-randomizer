@@ -109,7 +109,8 @@ TimedPlan PlanTrial(const Step& definition, std::span<const TimedLimit> limits) 
         !handler.Index(1).HasSize(Kind::Object, 1) || !handler.Index(1).Key("Transition").IsText("Timer_Start"))
         return {{}, "Start.NumberOfTargets is not \"$mul Delay, then Timer_Start\""};
 
-    JsonNode table = JsonNode::Array({});
+    // No targets, as the safehouse sends when the objective is taken there: 0, as the game's own rule gives.
+    JsonNode table = JsonNode::Array({TableEntry(0, 0)});
 
     for (size_t i = 0; i < limits.size(); ++i)
         table.items.push_back(TableEntry(static_cast<int>(i) + 1, limits[i].seconds));
