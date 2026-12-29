@@ -12,7 +12,6 @@
 #include "MissionTimesStore.h"
 #include "ModLog.h"
 #include "QolSettings.h"
-#include "Scene.h"
 
 #include <Glacier/ZObject.h>
 #include <Glacier/ZString.h>
@@ -439,12 +438,14 @@ ContractCopy Rewrite(const ZDynamicObject& p_Response, const Fetch& p_Fetch,
     if (const DWORD s_Code = Guarded([&] { s_Walk.Visit(p_Response); })) {
         LogError("{}: fetch #{}: searching the contract: {}; every limit stays the game's own", kTag, p_Fetch.number,
                  FaultNote(s_Code));
+        *p_Outcomes = fr::UnreadOutcomes("searching the contract: " + FaultNote(s_Code));
         return nullptr;
     }
 
     if (s_Walk.cut) {
         LogError("{}: fetch #{}: the contract is too big to search; every limit stays the game's own", kTag,
                  p_Fetch.number);
+        *p_Outcomes = fr::UnreadOutcomes("the contract is too big to search");
         return nullptr;
     }
 
@@ -548,10 +549,6 @@ void TimedObjectives::OnStage(ZEntitySceneContext*, ESceneLoadingStage) noexcept
         {
             std::lock_guard s_Lock(m_State->mutex);
             m_State->scene = m_Core.Scene();
-
-            // The safehouse: the next fetch is a new mission's, even of the same contract.
-            if (!s_Mission && fr::IsFreelancerScene(m_Core.Type()))
-                m_State->seed.Forget();
         }
 
         m_Mission.store(s_Mission, std::memory_order_relaxed);

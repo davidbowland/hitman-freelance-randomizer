@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "PrestigeCards.h"
 #include "QolSettings.h"
 #include "RandomizerSettings.h"
 #include "support/ModSettingsTestUtil.h"
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -140,6 +142,55 @@ TEST_CASE("timed settings: the percent and the random amount are grayed while th
 
     CHECK(grayed(SettingsOf(fr::Edition::Randomizer), "timed_random_seconds", "false"));
     CHECK_FALSE(grayed(SettingsOf(fr::Edition::Randomizer), "timed_random_seconds", "true"));
+}
+
+TEST_CASE("timed settings: the Randomizer's intro sends players to the lists that keep the objectives out") {
+    using Pool = fr::PrestigePool;
+    const fr::ModSettings& mod = SettingsOf(fr::Edition::Randomizer);
+    const auto rulesOf = [&](std::string_view key) {
+        const auto it = std::find_if(mod.lists.begin(), mod.lists.end(),
+                                     [key](const fr::SettingListRules& rules) { return rules.key == key; });
+        REQUIRE(it != mod.lists.end());
+        return *it;
+    };
+    const auto defaults = [&](std::string_view key) {
+        const fr::SettingInfo* row = fr::FindSetting(mod, key);
+        REQUIRE(row != nullptr);
+        return rulesOf(key).ids(row->def);
+    };
+    const std::set<int32_t> regular = defaults("prestige_exclude");
+    const std::set<int32_t> showdown = defaults("showdown_prestige_exclude");
+    const auto offered = [](int objective, Pool pool, const std::set<int32_t>& first, const std::set<int32_t>& second) {
+        const fr::PrestigeChoice* choice = fr::PrestigeChoiceByObjective(objective);
+        REQUIRE(choice != nullptr);
+        return fr::PrestigeChoiceDrawable(
+            *choice, pool == Pool::Showdown ? fr::ShowdownPickExclude(first, second) : first, pool);
+    };
+
+    // What the intro says: none by default; the first list frees four for both kinds of mission, the second the last.
+    for (const int objective : {117, 118, 119, 120}) {
+        CAPTURE(objective);
+
+        for (const Pool pool : {Pool::Regular, Pool::Showdown}) {
+            CHECK_FALSE(offered(objective, pool, regular, showdown));
+            CHECK(offered(objective, pool, {}, showdown));
+        }
+    }
+
+    CHECK_FALSE(offered(126, Pool::Showdown, regular, showdown));
+    CHECK(offered(126, Pool::Showdown, regular, {}));
+    CHECK_FALSE(offered(126, Pool::Regular, {}, {}));
+
+    // It names the lists as the menu does; Essentials has no such lists.
+    const std::string_view intro = fr::SettingGroupIntro(mod, fr::groups::TimedObjectives);
+    CHECK(intro.starts_with(fr::groups::TimedObjectives.intro));
+    CHECK(intro.find(fr::groups::Prestige.name) != std::string_view::npos);
+
+    for (const std::string_view key : {"prestige_exclude", "showdown_prestige_exclude"})
+        CHECK(intro.find(fr::SettingLabel(mod, *fr::FindSetting(mod, key))) != std::string_view::npos);
+
+    CHECK(fr::SettingGroupIntro(SettingsOf(fr::Edition::Essentials), fr::groups::TimedObjectives).find("Never pick") ==
+          std::string_view::npos);
 }
 
 TEST_CASE("timed settings: a fold-out after Prestige objectives, a flat section after Missions & Objectives") {

@@ -114,7 +114,7 @@ Freelancer Essentials has these too.
 
 **Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed, it also shows the time limit and where it comes from.
 
-**Timed objectives.** They use the mod's time limits instead of the game's, so set the times you want. Until you win on a map, Time Trial uses the times you set.
+**Timed objectives.** They use the mod's time limits instead of the game's, so set the times you want. The game's own limits are a base time of 0:00, a time per target of 2:00, your pace off, and 2:30 for all four reset times, with random time limits off. Until you win on a map, Time Trial uses the times you set. By default, none of these objectives are offered: uncheck them in the **Never pick** lists under **Prestige objectives** first. The first list is for normal missions and showdowns. Pacify Suspects - Silent is in the second, for showdowns only.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
@@ -147,7 +147,7 @@ To update by hand, repeat installation steps 2 and 3.
 1. Turn off **Full map variants** (Settings tab, Maps > Map variants).
 2. Restart the game once. This removes the mod's map files from the game's `Runtime` folder.
 3. Turn FreelancerRandomizer off in the SDK's mod list, or delete `Retail/mods/FreelancerRandomizer.dll`.
-4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case. To remove your win times, delete `Retail/mods/FreelancerTimes.txt` too. Keep it if you're switching to Freelancer Essentials, which uses it too.
+4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case. To remove your win times, also delete every file there whose name starts with `FreelancerTimes`. Keep them if you're switching to Freelancer Essentials, which uses them too.
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 

@@ -56,6 +56,7 @@ struct TimedObjective {
     std::string_view name;
 };
 
+std::span<const TimedObjective> TimedObjectiveList();
 // Ignores case; null for any other id.
 const TimedObjective* FindTimedObjective(std::string_view id);
 

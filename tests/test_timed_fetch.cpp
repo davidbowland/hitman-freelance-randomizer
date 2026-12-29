@@ -93,14 +93,12 @@ TEST_CASE("timed fetch: the contract's map is the one its scene paths name") {
     CHECK(map({kParis, kMiami}).empty());
 }
 
-TEST_CASE("timed fetch: a restart keeps the seed it first had, and another contract or a safehouse visit doesn't") {
+TEST_CASE("timed fetch: a restart keeps the seed it first had, until another contract is fetched") {
     fr::FetchedSeed seed;
     CHECK(seed.For("aa-1", 7) == 7);
     CHECK(seed.For("AA-1", 8) == 7);
     CHECK(seed.For("bb-2", 8) == 8);
     CHECK(seed.For("aa-1", 9) == 9);
-    seed.Forget();
-    CHECK(seed.For("aa-1", 10) == 10);
 
     // Not known at first: the restart has no change either.
     CHECK_FALSE(seed.For("cc-3", std::nullopt));
@@ -195,6 +193,19 @@ TEST_CASE("timed fetch: the status is the mission's own objective's") {
     CHECK(fr::OutcomeStatus(outcomes, 118, 2).empty()); // timed, but not in this contract
     CHECK(fr::OutcomeStatus(outcomes, 101, 2).empty());
     CHECK(fr::OutcomeStatus(outcomes, std::nullopt, 2).empty());
+}
+
+TEST_CASE("timed fetch: when the contract couldn't be searched, the status says the limit is the game's own") {
+    const std::vector<TimedOutcome> outcomes = fr::UnreadOutcomes("too big");
+
+    for (const int number : {117, 118, 119, 120, 126}) {
+        CAPTURE(number);
+        CHECK(fr::OutcomeStatus(outcomes, number, 2).find("the game's own for ") != std::string::npos);
+    }
+
+    CHECK(fr::OutcomeStatus(outcomes, 119, std::nullopt) == fr::TimedStatusText(TimeTrial(), {}, std::nullopt));
+    CHECK(fr::OutcomeStatus(outcomes, 101, 2).empty()); // not a timed one
+    CHECK(fr::OutcomeText(outcomes.front()).ends_with(": keeps the game's own limit: too big"));
 }
 
 TEST_CASE("timed fetch: every event the run timer uses passes the filter") {

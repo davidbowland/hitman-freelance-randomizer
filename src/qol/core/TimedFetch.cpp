@@ -40,11 +40,6 @@ std::optional<int32_t> FetchedSeed::For(std::string_view contractId, std::option
     return m_Seed;
 }
 
-void FetchedSeed::Forget() {
-    m_ContractId.clear();
-    m_Seed.reset();
-}
-
 const FreelancerMap* MapOfContract(std::span<const std::string> scenePaths) {
     const FreelancerMap* found = nullptr;
 
@@ -102,6 +97,18 @@ TimedOutcome OutcomeFor(const TimedObjective& objective, std::span<const JsonNod
     }
 
     return outcome;
+}
+
+std::vector<TimedOutcome> UnreadOutcomes(std::string_view why) {
+    std::vector<TimedOutcome> outcomes;
+
+    for (const TimedObjective& objective : TimedObjectiveList()) {
+        TimedOutcome& outcome = outcomes.emplace_back();
+        outcome.objective = &objective;
+        outcome.Keep(std::string(why));
+    }
+
+    return outcomes;
 }
 
 std::string OutcomeText(const TimedOutcome& outcome) {

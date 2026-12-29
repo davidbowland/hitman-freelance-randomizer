@@ -10,7 +10,7 @@ Freelancer Essentials provides a subset of the features of [Freelancer Randomize
 
 ## Features
 
-Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn features off or tune them in the in-game **Settings** tab. Timed objectives have no off switch: they use the mod's time limits instead of the game's, so set the times you want.
+Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn features off or tune them in the in-game **Settings** tab. Timed objectives have no off switch: they use the mod's time limits instead of the game's, so set the times you want. The game's own limits are a base time of 0:00, a time per target of 2:00, your pace off, and 2:30 for all four reset times.
 
 ### Free items
 
@@ -86,7 +86,7 @@ To update by hand, repeat installation steps 2 and 3.
 ### Uninstalling
 
 1. Turn FreelancerEssentials off in the SDK's mod list, or delete `Retail/mods/FreelancerEssentials.dll`.
-2. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`, in upper or lower case. To remove your win times, delete `Retail/mods/FreelancerTimes.txt` too. Keep it if you're switching to Freelancer Randomizer, which uses it too.
+2. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`, in upper or lower case. To remove your win times, also delete every file there whose name starts with `FreelancerTimes`. Keep them if you're switching to Freelancer Randomizer, which uses them too.
 
 ## Troubleshooting
 

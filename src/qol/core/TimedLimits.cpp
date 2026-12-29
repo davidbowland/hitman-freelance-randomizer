@@ -238,6 +238,10 @@ bool ApplyEdits(JsonNode& node, const std::vector<JsonEdit>& edits) {
     return true;
 }
 
+std::span<const TimedObjective> TimedObjectiveList() {
+    return kObjectives;
+}
+
 const TimedObjective* FindTimedObjective(std::string_view id) {
     for (const TimedObjective& objective : kObjectives) {
         if (EqualsNoCase(id, objective.id))

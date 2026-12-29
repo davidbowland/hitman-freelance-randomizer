@@ -34,12 +34,12 @@ struct TimedFetch {
 };
 
 // The seed the limits of one contract change by, kept so a restart, which fetches the contract again, changes them the
-// same way though the campaign's seed was corrected meanwhile. A seed not known at the first fetch stays unknown.
+// same way though the campaign's seed was corrected meanwhile. A seed not known at the first fetch stays unknown. The
+// safehouse is fetched as a contract of its own, so a visit there ends the keeping.
 class FetchedSeed {
 public:
     // The contract's seed: the one kept, or known, kept from now on in place of any other contract's.
     std::optional<int32_t> For(std::string_view contractId, std::optional<int32_t> known);
-    void Forget();
 
 private:
     std::string m_ContractId; // empty: none kept
@@ -63,6 +63,10 @@ struct TimedOutcome {
 // the contract's id.
 TimedOutcome OutcomeFor(const TimedObjective& objective, std::span<const JsonNode> places, const TimedFetch& fetch,
                         const FreelancerMap* map);
+
+// When the contract couldn't be searched, so which objectives it holds isn't known: every timed objective, each keeping
+// the game's own limit.
+std::vector<TimedOutcome> UnreadOutcomes(std::string_view why);
 
 // For the log: the objective's limits and where they come from, or why it keeps the game's.
 std::string OutcomeText(const TimedOutcome& outcome);

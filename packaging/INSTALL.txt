@@ -62,5 +62,5 @@ To uninstall:
 3. Delete Retail\mods\FreelancerRandomizer.dll. To remove its settings, logs
    and other files too, delete every file in Retail\mods whose name starts
    with FreelancerRandomizer, in upper or lower case. To remove your win
-   times, delete Retail\mods\FreelancerTimes.txt too. Keep it if you're
-   switching to Freelancer Essentials, which uses it too.
+   times, also delete every file there whose name starts with FreelancerTimes.
+   Keep them if you're switching to Freelancer Essentials, which uses them too.
