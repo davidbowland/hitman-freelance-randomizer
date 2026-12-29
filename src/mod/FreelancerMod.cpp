@@ -11,7 +11,7 @@
 #include "PathText.h"
 #include "Scene.h"
 #include "SceneOf.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 #include "ToiletSwitchFix.h"
 #include "WrappedText.h"
 
@@ -293,7 +293,7 @@ void FreelancerMod::LoadConfig() {
     if (m_Edition)
         m_Edition->LoadConfig();
     else
-        LoadLogSwitches(fr::SharedLogTopics());
+        LoadLogSwitches();
 }
 
 fr::PlaceChoices FreelancerMod::LoadPlaces() {
@@ -318,8 +318,8 @@ fr::PlaceChoices FreelancerMod::MenuPlaces() {
             s_Read("where_freelancer", s_Defaults.freelancer)};
 }
 
-void FreelancerMod::LoadLogSwitches(std::span<fr::LogTopic* const> p_Topics) {
-    fr::LoadLogTopics(p_Topics, fr::BuiltEdition(),
+void FreelancerMod::LoadLogSwitches() {
+    fr::LoadLogTopics(fr::BuiltSettings(),
                       [this](std::string_view p_Key, bool p_Default) { return LoadBool(p_Key, p_Default); });
 }
 
@@ -388,7 +388,7 @@ void FreelancerMod::LoadQolConfig() {
 
     // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
     // instead (RandomizerParts::LoadGearSlotsConfig).
-    if (fr::EditionHas(fr::BuiltEdition(), fr::FeatureGroup::GearSlots)) {
+    if (fr::FindSetting("gear_slots")) {
         m_Config.gearSlots = fr::ClampGearSlots(LoadInt("gear_slots", fr::kGearSlotsGameOwn));
         m_GearSlots.Configure(m_Config.gearSlots != fr::kGearSlotsGameOwn);
         m_GearSlots.SetWanted(m_Config.gearSlots, "gear_slots");
@@ -535,7 +535,7 @@ std::map<std::string, std::string> FreelancerMod::SettingsValues() {
     std::lock_guard s_Lock(m_SettingsMutex);
     std::map<std::string, std::string> s_Values;
 
-    for (const fr::SettingInfo* s_Info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* s_Info : fr::BuiltSettings().rows) {
         s_Values[std::string(s_Info->key)] = HasSetting(kSettings, s_Info->key)
                                                  ? std::string(GetSetting(kSettings, s_Info->key, "").ToStringView())
                                                  : std::string(s_Info->def);
@@ -568,7 +568,7 @@ void FreelancerMod::WriteMenuSetting(const fr::SettingInfo& p_Info, const std::s
         std::lock_guard s_Lock(m_SettingsMutex);
         SetSetting(kSettings, p_Info.key, p_Text);
         Log("settings: {} = \"{}\" (set in the overlay; used {})", p_Info.key, p_Text,
-            fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
+            fr::SettingAppliesText(fr::BuiltSettings(), fr::SettingAppliesWhile(p_Info.applies, m_Config.enabled)));
 
         ApplyUpdateKey(p_Info, p_Text, true);
 
@@ -632,9 +632,13 @@ void FreelancerMod::ApplyQueuedUpdateKeys() {
 void FreelancerMod::CheckTableDefault(std::string_view p_Key, std::string_view p_Default) {
     const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
 
-    if (s_Info && !fr::SameSettingValue(*s_Info, p_Default, s_Info->def))
-        Log("settings: {}: the loader's default {} is not the settings table's {} (fix src/core/SettingsTable.cpp)",
-            p_Key, p_Default, s_Info->def);
+    if (!s_Info)
+        LogError("settings: {} is loaded, but this mod's settings have no row for it (add it to the mod's ModSettings, "
+                 "or don't load it here)",
+                 p_Key);
+    else if (!fr::SameSettingValue(*s_Info, p_Default, s_Info->def))
+        Log("settings: {}: the loader's default {} is not its settings row's {} (fix the row)", p_Key, p_Default,
+            s_Info->def);
 }
 
 void FreelancerMod::SetSetting(const ZString& p_Section, const ZString& p_Name, const ZString& p_Value) {

@@ -10,7 +10,7 @@
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"
 #include "SceneOf.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
 #include <IconsMaterialDesign.h>
 
@@ -83,7 +83,7 @@ void SmallParts::LoadConfig() {
         m_CheckFootsteps = m_Mod.ReadIniOnlyDouble("check_footsteps", 0.0) != 0.0;
     }
 
-    m_Mod.LoadLogSwitches(fr::SharedLogTopics());
+    m_Mod.LoadLogSwitches();
 }
 
 void SmallParts::EnsureDetours() {

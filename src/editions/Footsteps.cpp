@@ -3,16 +3,15 @@
 
 #include "Edition.h"
 #include "EditionHooks.h"
-#include "SettingsTable.h"
+#include "EditionSettings.h"
 #include "SmallParts.h"
 
 fr::Edition fr::BuiltEdition() {
     return fr::Edition::Footsteps;
 }
 
-// No settings of its own beyond the shared table's.
-const fr::SettingsExtension* fr::BuiltSettingsExtension() {
-    return nullptr;
+const fr::ModSettings& fr::BuiltSettings() {
+    return fr::FootstepsSettings();
 }
 
 std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod) {

@@ -293,6 +293,7 @@ void FreelancerMod::RunBundle(const ReportInputs& p_Inputs, const std::stop_toke
     const fr::EditionInfo& s_Edition = fr::EditionOf(fr::BuiltEdition());
     fr::ReportContext s_Context;
     s_Context.edition = s_Edition.edition;
+    s_Context.modSettings = &fr::BuiltSettings();
     s_Context.modVersion = FR_VERSION;
     s_Context.sdkVersion = m_SdkVersion ? fr::VersionText(*m_SdkVersion) : std::string("unknown");
     s_Context.platform = PlatformText();

@@ -1,6 +1,6 @@
 #pragma once
 
-// The overlay's Settings tab: every row of fr::SettingsTable(), under section
+// The overlay's Settings tab: every row of the mod's fr::ModSettings, under section
 // headings (fr::SettingSection, never folded) in folding groups (a group that
 // stands for its section, fr::SettingGroupIsSection, sits right under the
 // heading; a checklist row folds too), with the ini's current value, a tooltip,
@@ -12,9 +12,8 @@
 // re-reads the ini at the next scene load (TakeChanged).
 
 #include "Debounce.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
-#include <array>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -34,7 +33,8 @@ class SettingsMenuExtension {
 public:
     virtual ~SettingsMenuExtension() = default;
     // Draws a group's rows itself (the map variants' chances under a heading per map); false: the menu draws them.
-    virtual bool DrawGroupRows(SettingsMenu&, fr::SettingGroup, const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
+    virtual bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&,
+                               const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
     // After a row is written: a variant chance lowers its map's other chances (each written through the menu).
     virtual void AfterCommit(SettingsMenu&, const fr::SettingInfo&, const std::string& p_Text) = 0;
     // " (unavailable)" after a choice or chance, its tooltip line, and whether the choice can be picked.
@@ -91,7 +91,7 @@ public:
 
     // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
     // switch is in p_Group, disabled while the switch is off or its lockedBy switch is on.
-    void DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
+    void DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
     // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a variant chance
     // under its map's heading leaves the map's name out). p_Locked: set by its lockedBy switch, which is on:
     // disabled, with its lockedNote under it.
@@ -104,9 +104,9 @@ public:
 private:
     // Each Draw's start: this frame's copy of the values, Draw's p_Live, and the guard after a drop-down closed.
     void BeginFrame(bool p_Live);
-    void DrawSection(fr::SettingSection p_Section);
+    void DrawSection(const fr::SettingSection& p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
-    void DrawGroup(fr::SettingGroup p_Group, bool p_Heading);
+    void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
     // The extension's note for a locked row, if it is locked.
     std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.
@@ -127,13 +127,13 @@ private:
     std::set<std::string> m_Pending;             // keys written and not yet in effect
 
     // Render thread only.
-    std::map<std::string, std::string> m_FrameValues; // m_Values, copied each frame
-    std::set<std::string> m_FramePending;             // m_Pending, copied each frame
-    bool m_FrameLive = true;                          // Draw's p_Live
-    std::map<std::string, std::string> m_Editing;     // a slider or text being edited (written when released)
-    std::array<bool, static_cast<size_t>(fr::SettingGroup::Count)> m_Open {}; // a group unfolded (all start closed)
-    int m_ConfirmReset = -1;                // the section whose reset asks "Yes, reset?" (-1: none)
-    std::map<std::string, bool> m_ListOpen; // a checklist row unfolded (closed until tapped)
+    std::map<std::string, std::string> m_FrameValues;   // m_Values, copied each frame
+    std::set<std::string> m_FramePending;               // m_Pending, copied each frame
+    bool m_FrameLive = true;                            // Draw's p_Live
+    std::map<std::string, std::string> m_Editing;       // a slider or text being edited (written when released)
+    std::set<const fr::SettingGroup*> m_Open;           // the groups unfolded (all start closed)
+    const fr::SettingSection* m_ConfirmReset = nullptr; // the section whose reset asks "Yes, reset?" (null: none)
+    std::map<std::string, bool> m_ListOpen;             // a checklist row unfolded (closed until tapped)
     // A Deck tap reaches ImGui as two clicks: one accepted per window.
     fr::Debounce m_Tap {fr::kTapDebounceSeconds};
     // Every control ignores input for a while after a drop-down list closes (a choice, or a tap

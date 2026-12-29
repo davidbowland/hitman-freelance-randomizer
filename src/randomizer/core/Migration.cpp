@@ -1,7 +1,8 @@
 #include "Migration.h"
 
+#include "EditionSettings.h"
 #include "GearSlots.h"
-#include "SettingsTable.h"
+#include "RandomizerSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -85,7 +86,7 @@ std::vector<Edition> SmallModsIn(std::string_view p_Text) {
 
 // " "Guards hear footsteps" is off in Freelancer Randomizer, so ...": CopiedSmall's sentence for a switched-off mod.
 std::string SwitchedOffText(Edition p_Small) {
-    const SettingInfo* s_Switch = FindSetting(RandomizerSwitchOf(p_Small));
+    const SettingInfo* s_Switch = FindSetting(RandomizerSettings(), RandomizerSwitchOf(p_Small));
 
     if (!s_Switch)
         return {};
@@ -95,10 +96,10 @@ std::string SwitchedOffText(Edition p_Small) {
            " in Freelancer until you turn it on.";
 }
 
-// Whether any edition's table has the key: AllSettings holds every row of them all.
+// Whether any mod has the setting.
 bool KnownSetting(std::string_view p_Key) {
-    const std::span<const SettingInfo> s_All = AllSettings();
-    return std::any_of(s_All.begin(), s_All.end(), [&](const SettingInfo& p_Info) { return p_Info.key == p_Key; });
+    return FindSetting(RandomizerSettings(), p_Key) || FindSetting(EssentialsSettings(), p_Key) ||
+           FindSetting(BackupSettings(), p_Key) || FindSetting(FootstepsSettings(), p_Key);
 }
 
 bool IsSmallNotice(MigrationNotice p_Notice) {
@@ -258,12 +259,10 @@ bool SettingValueLoads(const SettingInfo& p_Info, std::string_view p_Value) {
 std::vector<const SettingInfo*> CopyableSettings() {
     std::vector<const SettingInfo*> s_Rows;
 
-    for (const SettingInfo* s_Info : SettingsTableFor(Edition::Essentials)) {
-        const FeatureGroup s_Group = FeatureOfSetting(*s_Info);
-        const bool s_Log =
-            s_Group == FeatureGroup::QolLogs || s_Group == FeatureGroup::MissionLogs || s_Group == FeatureGroup::AiLogs;
+    const ModSettings& s_Essentials = EssentialsSettings();
 
-        if (s_Info->key != kEnabledKey && !s_Log)
+    for (const SettingInfo* s_Info : s_Essentials.rows) {
+        if (s_Info->key != kEnabledKey && &DisplayGroup(s_Essentials, *s_Info) != &groups::Logs)
             s_Rows.push_back(s_Info);
     }
 
@@ -328,7 +327,7 @@ std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small) {
     if (!IsSmallEdition(p_Small))
         return s_Rows;
 
-    for (const SettingInfo* s_Info : SettingsTableFor(p_Small)) {
+    for (const SettingInfo* s_Info : (p_Small == Edition::Backup ? BackupSettings() : FootstepsSettings()).rows) {
         if (FeatureGroupOf(FeatureOfSetting(*s_Info)).kind == FeatureKind::Guards)
             s_Rows.push_back(s_Info);
     }

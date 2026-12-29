@@ -2,6 +2,7 @@
 
 #include "Edition.h"
 #include "OverlayStyle.h"
+#include "SettingGroups.h"
 #include "Variants.h"
 #include "WrappedText.h"
 
@@ -113,7 +114,7 @@ bool VariantSettingsMenu::RowMissing(const fr::SettingInfo& p_Info) const {
     return s_Chance && m_MissingNow.contains(std::string(s_Chance->name));
 }
 
-bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, fr::SettingGroup p_Group,
+bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingGroup& p_Group,
                                         const std::vector<const fr::SettingInfo*>& p_Rows) {
     // Every row is drawn after its group's DrawGroupRows call, so in any frame that draws a row this
     // copy comes before the row asks for a mark.
@@ -123,7 +124,7 @@ bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, fr::SettingGroup p
         m_CopiedFrame = s_Frame;
     }
 
-    if (p_Group != fr::SettingGroup::Variants)
+    if (&p_Group != &fr::groups::Variants)
         return false;
 
     // The variant chances go under their maps' headings (DrawVariantPlaces), after the other rows.
@@ -181,7 +182,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
 
     // Once for all the chance rows, not under each.
     if (!s_VariantsOn && s_Switch) {
-        WrappedTextDisabled(fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltEdition(), *s_Switch)),
+        WrappedTextDisabled(fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Switch)),
                             ImGui::GetContentRegionAvail().x);
     }
 
@@ -221,7 +222,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
         for (const fr::SettingInfo* s_Info : s_Place.rows) {
             p_Menu.DrawRow(*s_Info, p_Menu.FrameValue(*s_Info), p_Menu.FramePending(*s_Info), s_VariantsOn,
                            p_Menu.FrameLive(), false,
-                           PlaceRowLabel(fr::SettingLabel(fr::BuiltEdition(), *s_Info), s_Place.name));
+                           PlaceRowLabel(fr::SettingLabel(fr::BuiltSettings(), *s_Info), s_Place.name));
         }
     }
 

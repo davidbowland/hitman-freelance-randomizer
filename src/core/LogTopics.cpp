@@ -1,21 +1,13 @@
 #include "LogTopics.h"
 
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
 namespace fr {
 
-std::span<LogTopic* const> SharedLogTopics() {
-    static constexpr LogTopic* kTopics[] = {
-        &topics::Missions, &topics::Loadout, &topics::SupplierCrates, &topics::PrestigeCards,
-        &topics::Weapons,  &topics::Money,   &topics::AiDifficulty,   &topics::Safehouse,
-    };
-    return kTopics;
-}
-
-void LoadLogTopics(std::span<LogTopic* const> p_Topics, Edition p_Edition,
+void LoadLogTopics(const ModSettings& p_Mod,
                    const std::function<bool(std::string_view p_Key, bool p_Default)>& p_LoadBool) {
-    for (LogTopic* const s_Topic : p_Topics) {
-        if (FindSettingIn(p_Edition, s_Topic->Key()))
+    for (LogTopic* const s_Topic : p_Mod.topicsToLoad) {
+        if (FindSetting(p_Mod, s_Topic->Key()))
             s_Topic->Set(p_LoadBool(s_Topic->Key(), LogTopic::kOnByDefault));
     }
 }

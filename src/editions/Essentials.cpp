@@ -3,15 +3,14 @@
 
 #include "Edition.h"
 #include "EditionHooks.h"
-#include "SettingsTable.h"
+#include "EditionSettings.h"
 
 fr::Edition fr::BuiltEdition() {
     return fr::Edition::Essentials;
 }
 
-// No randomizer settings: the shared rows need no extension.
-const fr::SettingsExtension* fr::BuiltSettingsExtension() {
-    return nullptr;
+const fr::ModSettings& fr::BuiltSettings() {
+    return fr::EssentialsSettings();
 }
 
 // No edition features: FreelancerMod runs the shared ones alone.

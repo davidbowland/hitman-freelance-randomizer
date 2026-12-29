@@ -2,6 +2,7 @@
 
 #include "BugReport.h"
 #include "Edition.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
 #include <iterator>
@@ -79,6 +80,7 @@ std::vector<std::string_view> Lines(std::string_view p_Text) {
 
 fr::ReportContext Context() {
     fr::ReportContext s_Context;
+    s_Context.modSettings = &fr::BuiltSettings();
     s_Context.modVersion = "1.4.2";
     s_Context.sdkVersion = "4.2.1";
     s_Context.platform = "Linux (Proton, Wine 9.0)";
@@ -619,6 +621,7 @@ TEST_CASE("bug report: a campaign or escalation scene reads as its mission folde
     // report.txt keeps the whole path beside the name.
     fr::ReportContext s_Context = Context();
     s_Context.edition = fr::Edition::Backup;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Backup);
     s_Context.missionKind = fr::MissionKind::Campaign;
     s_Context.scene = s_Paris;
     s_Context.map = s_Where("mission", s_Paris);
@@ -768,9 +771,16 @@ TEST_CASE("bug report: report text lists only settings from the settings table")
     CHECK(Has(s_Bare, "Freelancer mission: no\n"));
 }
 
+TEST_CASE("bug report: a report with no settings description lists no settings") {
+    fr::ReportContext s_Context = Context();
+    s_Context.modSettings = nullptr;
+    CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "Settings:\n  (none read)\n"));
+}
+
 TEST_CASE("bug report: report text heads with the context's edition and lists that edition's settings") {
     fr::ReportContext s_Context = Context();
     s_Context.edition = fr::Edition::Essentials;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Essentials);
     s_Context.settings = {{"enabled", "true"}, {"pickup_notice", "false"}, {"dials", "true"}};
     const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
     const std::string s_Name(fr::EditionOf(fr::Edition::Essentials).displayName);
@@ -785,6 +795,7 @@ TEST_CASE("bug report: report text heads with the context's edition and lists th
 
     // The same values from the Randomizer list its key too.
     s_Context.edition = fr::Edition::Randomizer;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Randomizer);
     const std::string s_Randomizer = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
     CHECK(s_Randomizer.starts_with(std::string(fr::EditionOf(fr::Edition::Randomizer).displayName) + " bug report\n"));
     CHECK(Has(s_Randomizer, "  dials = true\n"));
@@ -795,6 +806,7 @@ TEST_CASE("bug report: report text names the mission kind in the small editions 
     for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         fr::ReportContext s_Context = Context();
         s_Context.edition = s_Edition;
+        s_Context.modSettings = &fr::test::SettingsOf(s_Edition);
         s_Context.freelancerMission = false;
 
         s_Context.missionKind =
@@ -819,6 +831,7 @@ TEST_CASE("bug report: report text names the mission kind in the small editions 
     for (const fr::Edition s_Edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
         fr::ReportContext s_Context = Context();
         s_Context.edition = s_Edition;
+        s_Context.modSettings = &fr::test::SettingsOf(s_Edition);
         s_Context.missionKind = fr::MissionKind::Freelancer;
         const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
         CHECK(Has(s_Text, "\nFreelancer mission: yes\n"));
@@ -829,6 +842,7 @@ TEST_CASE("bug report: report text names the mission kind in the small editions 
 TEST_CASE("bug report: a small edition's report lists its own settings") {
     fr::ReportContext s_Context = Context();
     s_Context.edition = fr::Edition::Backup;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Backup);
     s_Context.settings = {{"where_campaign", "true"}, {"backup_guard_chance", "40"}, {"footsteps_walk", "true"}};
     const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
     CHECK(s_Text.starts_with("Backup Investigations bug report\n"));
@@ -893,6 +907,7 @@ TEST_CASE("bug report: form fields come from the report") {
 TEST_CASE("bug report: the form fields and link carry the edition") {
     fr::ReportContext s_Context = Context();
     s_Context.edition = fr::Edition::Essentials;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Essentials);
     const fr::GitHubFormFields s_Fields = fr::FormFieldsFor(s_Context, "It crashed.", ReportRange::LastHour, "");
     CHECK(s_Fields.edition == fr::EditionOf(fr::Edition::Essentials).displayName);
 

@@ -3,7 +3,7 @@
 #include "Edition.h"
 #include "FreelancerMaps.h"
 #include "Scene.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
 #include <algorithm>
 #include <iterator>
@@ -1070,7 +1070,9 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     s_Out += "Settings:\n";
     bool s_AnySetting = false;
 
-    for (const SettingInfo* s_Info : SettingsTableFor(p_Context.edition)) {
+    static const std::vector<const SettingInfo*> s_NoRows;
+
+    for (const SettingInfo* s_Info : p_Context.modSettings ? p_Context.modSettings->rows : s_NoRows) {
         const auto s_Value = p_Context.settings.find(s_Info->key);
 
         if (s_Value == p_Context.settings.end())

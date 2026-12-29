@@ -1,7 +1,8 @@
 #include "doctest.h"
 
 #include "Edition.h"
-#include "SettingsTable.h"
+#include "SettingGroups.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
 #include <array>
@@ -13,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-namespace {
+using fr::test::kEditions;
+using fr::test::SettingsOf;
 
-constexpr std::array kEditions {fr::Edition::Randomizer, fr::Edition::Essentials, fr::Edition::Backup,
-                                fr::Edition::Footsteps};
+namespace {
 
 bool Lists(fr::Edition edition, fr::FeatureGroup group) {
     const auto groups = fr::EditionOf(edition).groups;
@@ -163,11 +164,10 @@ TEST_CASE("edition: every QOL and Essentials-only group lists a key and has an E
 
         INFO(info.name);
         CHECK(!info.keys.empty());
-        CHECK((info.essentialsGroup == fr::SettingGroup::FreeItems ||
-               info.essentialsGroup == fr::SettingGroup::EssentialsUnowned ||
-               info.essentialsGroup == fr::SettingGroup::EssentialsWeapons ||
-               info.essentialsGroup == fr::SettingGroup::EssentialsMissions ||
-               info.essentialsGroup == fr::SettingGroup::Safehouse));
+        CHECK((info.essentialsGroup == &fr::groups::FreeItems || info.essentialsGroup == &fr::groups::UnownedItems ||
+               info.essentialsGroup == &fr::groups::Weapons ||
+               info.essentialsGroup == &fr::groups::MissionsObjectives ||
+               info.essentialsGroup == &fr::groups::Safehouse));
     }
 }
 
@@ -237,7 +237,7 @@ TEST_CASE("edition: Essentials has a QOL group's every row") {
 
         for (const std::string_view key : info.keys) {
             CAPTURE(key);
-            CHECK(fr::FindSettingIn(fr::Edition::Essentials, key) != nullptr);
+            CHECK(fr::FindSetting(SettingsOf(fr::Edition::Essentials), key) != nullptr);
         }
     }
 }

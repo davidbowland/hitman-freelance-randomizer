@@ -21,8 +21,8 @@ fr::Edition fr::BuiltEdition() {
     return fr::Edition::Randomizer;
 }
 
-const fr::SettingsExtension* fr::BuiltSettingsExtension() {
-    return &fr::RandomizerSettingsExtension();
+const fr::ModSettings& fr::BuiltSettings() {
+    return fr::RandomizerSettings();
 }
 
 // The Randomizer's features, behind the shared plugin's edition hooks.

@@ -69,7 +69,7 @@ public:
     void Restore(const char* p_When) override;
 
     // SettingsMenuExtension: the Freelancer box is locked while the Randomizer is active.
-    bool DrawGroupRows(SettingsMenu&, fr::SettingGroup, const std::vector<const fr::SettingInfo*>&) override {
+    bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&, const std::vector<const fr::SettingInfo*>&) override {
         return false;
     }
     void AfterCommit(SettingsMenu&, const fr::SettingInfo&, const std::string&) override {}

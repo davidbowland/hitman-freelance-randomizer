@@ -2,7 +2,7 @@
 
 #include "FreelancerMod.h"
 #include "ModLog.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
 #include <cmath>
 #include <cstddef>

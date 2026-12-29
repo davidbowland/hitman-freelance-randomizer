@@ -3,11 +3,14 @@
 #include "CaseModels.h"
 #include "ClientReqs.h"
 #include "DialInfo.h"
+#include "EditionSettings.h"
 #include "LootAmounts.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "RandomizerConfig.h"
+#include "RandomizerLogTopics.h"
 #include "SensorDials.h"
+#include "SettingGroups.h"
 
 #include <array>
 #include <optional>
@@ -19,18 +22,6 @@
 namespace fr {
 
 namespace {
-
-std::string Text(bool value) {
-    return value ? "true" : "false";
-}
-
-std::string Text(double value) {
-    return FormatSettingNumber(value);
-}
-
-std::string Text(int32_t value) {
-    return std::to_string(value);
-}
 
 std::string Join(const std::set<std::string>& values) {
     std::string out;
@@ -61,9 +52,9 @@ struct RandomizerRow {
 };
 
 // The accessor of a RandomizerConfig field as ini text.
-#define FR_GET(expr) +[](const RandomizerConfig& c) { return Text(expr); }
+#define FR_GET(expr) +[](const RandomizerConfig& c) { return SettingText(expr); }
 // The accessor of a share or chance (a fraction in RandomizerConfig) as the ini's percent.
-#define FR_PCT(expr) +[](const RandomizerConfig& c) { return Text(FractionToPercent(expr)); }
+#define FR_PCT(expr) +[](const RandomizerConfig& c) { return SettingText(FractionToPercent(expr)); }
 
 // In the table's order (SettingsTable.cpp): every row there with no accessor of its own.
 // clang-format off
@@ -260,122 +251,225 @@ const std::array kRows = {
 #undef FR_GET
 #undef FR_PCT
 
-std::optional<std::string> Current(std::string_view p_Key, const RandomizerConfig& p_Config) {
+std::optional<std::string> StartValue(std::string_view p_Key) {
+    for (const LogTopic* const topic :
+         {&topics::CommonObjectives, &topics::MapVariants, &topics::SafeSpots, &topics::DoorLocks, &topics::Targets}) {
+        if (topic->Key() == p_Key)
+            return SettingText(LogTopic::kOnByDefault);
+    }
+
     for (const RandomizerRow& row : kRows) {
         if (row.key == p_Key)
-            return row.current(p_Config);
+            return row.current(RandomizerConfig {});
     }
 
     return std::nullopt;
 }
 
-std::vector<SettingListOption> ListOptions(const SettingInfo& info) {
+// --- The checklists ---
+
+std::vector<SettingListOption> ClientReqOptions() {
     std::vector<SettingListOption> out;
 
-    if (info.key == "client_reqs_exclude") {
-        for (const int32_t id : ClientReqIds())
-            out.push_back({id, std::string(ClientReqName(id))});
-    }
-    else if (info.key == "prestige_exclude") {
-        for (const int32_t id : PrestigeExcludeOptions())
-            out.push_back({id, PrestigeChoiceByObjective(id)->name});
-    }
-    else if (info.key == "showdown_prestige_exclude") {
-        for (const int32_t id : ShowdownPrestigeExcludeOptions())
-            out.push_back({id, PrestigeChoiceByObjective(id)->name});
-    }
-    else if (info.key == "dials_off") {
-        for (const DialInfo& dial : DialInfoTable())
-            out.push_back({dial.param, std::string(dial.name)});
-    }
-    else if (info.key == "sensor_dials_off") {
-        const std::span<const SensorDial> dials = SensorDialTable();
+    for (const int32_t id : ClientReqIds())
+        out.push_back({id, std::string(ClientReqName(id))});
 
-        for (size_t i = 0; i < dials.size(); ++i)
-            out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
-    }
-    else if (info.key == "random_loadout_briefcase_exclude") {
-        for (const CaseModel& model : CaseModels())
-            out.push_back({model.settingId, std::string(model.info.name)});
-    }
-
-    SortSettingListOptions(out);
     return out;
 }
 
-std::set<int32_t> ListIds(const SettingInfo& info, std::string_view text) {
+std::vector<SettingListOption> PrestigeOptions(std::span<const int32_t> ids) {
+    std::vector<SettingListOption> out;
+
+    for (const int32_t id : ids)
+        out.push_back({id, PrestigeChoiceByObjective(id)->name});
+
+    return out;
+}
+
+std::vector<SettingListOption> DialOptions() {
+    std::vector<SettingListOption> out;
+
+    for (const DialInfo& dial : DialInfoTable())
+        out.push_back({dial.param, std::string(dial.name)});
+
+    return out;
+}
+
+// A guard sense's id is its index in SensorDialTable.
+std::vector<SettingListOption> SensorDialOptions() {
+    std::vector<SettingListOption> out;
+    const std::span<const SensorDial> dials = SensorDialTable();
+
+    for (size_t i = 0; i < dials.size(); ++i)
+        out.push_back({static_cast<int32_t>(i), std::string(dials[i].info.name)});
+
+    return out;
+}
+
+std::vector<SettingListOption> CaseModelOptions() {
+    std::vector<SettingListOption> out;
+
+    for (const CaseModel& model : CaseModels())
+        out.push_back({model.settingId, std::string(model.info.name)});
+
+    return out;
+}
+
+std::set<int32_t> ClientReqIdsIn(std::string_view text) {
     std::vector<std::string> bad;
-
-    if (info.key == "dials_off")
-        return ParseOffList(text, bad);
-
-    if (info.key == "sensor_dials_off") {
-        const std::span<const SensorDial> dials = SensorDialTable();
-        std::set<int32_t> ids;
-
-        for (const std::string& key : ParseSensorOffList(text, bad)) {
-            for (size_t i = 0; i < dials.size(); ++i) {
-                if (dials[i].key == key)
-                    ids.insert(static_cast<int32_t>(i));
-            }
-        }
-
-        return ids;
-    }
-
-    if (info.key == "random_loadout_briefcase_exclude")
-        return ParseCaseModelIds(text, bad);
-
     return ParseClientReqIds(text, bad);
 }
 
-std::string ListToggle(const SettingInfo& info, std::string_view text, int32_t id, bool on) {
-    std::set<int32_t> ids = ListIds(info, text);
-
-    if (on)
-        ids.insert(id);
-    else
-        ids.erase(id);
-
-    // The never-changed lists keep their names in the ini.
-    if (info.key == "dials_off" || info.key == "sensor_dials_off") {
-        const std::span<const SensorDial> dials = SensorDialTable();
-        std::string out;
-
-        for (const int32_t i : ids) {
-            const std::string_view name = info.key == "dials_off" ? ParamName(i) : dials[static_cast<size_t>(i)].key;
-            out += (out.empty() ? "" : ", ") + std::string(name);
-        }
-
-        return out;
-    }
-
-    return FormatClientReqIds(ids);
+std::set<int32_t> DialsIn(std::string_view text) {
+    std::vector<std::string> bad;
+    return ParseOffList(text, bad);
 }
 
-bool ListLeavesEnough(const SettingInfo& info, const std::set<int32_t>& ids,
-                      const std::set<int32_t>* p_PrestigeExclude) {
-    if (info.key == "client_reqs_exclude")
-        return ClientReqExcludeLeavesEnough(ids);
+std::set<int32_t> SensorDialsIn(std::string_view text) {
+    std::vector<std::string> bad;
+    const std::span<const SensorDial> dials = SensorDialTable();
+    std::set<int32_t> ids;
 
-    if (info.key == "prestige_exclude")
-        return PrestigeExcludeLeavesEnough(ids);
+    for (const std::string& key : ParseSensorOffList(text, bad)) {
+        for (size_t i = 0; i < dials.size(); ++i) {
+            if (dials[i].key == key)
+                ids.insert(static_cast<int32_t>(i));
+        }
+    }
 
-    if (info.key == "showdown_prestige_exclude")
-        return ShowdownPrestigeExcludeLeavesEnough(ids,
-                                                   p_PrestigeExclude ? *p_PrestigeExclude : DefaultPrestigeExclude());
+    return ids;
+}
 
-    if (info.key == "random_loadout_briefcase_exclude")
-        return !CaseModelIdsOn(ids).empty();
+std::set<int32_t> CaseModelsIn(std::string_view text) {
+    std::vector<std::string> bad;
+    return ParseCaseModelIds(text, bad);
+}
 
-    return true;
+// The never-changed lists keep their names in the ini.
+template <typename NameOf>
+std::string JoinNames(const std::set<int32_t>& ids, NameOf nameOf) {
+    std::string out;
+
+    for (const int32_t id : ids)
+        out += (out.empty() ? "" : ", ") + std::string(nameOf(id));
+
+    return out;
+}
+
+std::string DialsText(const std::set<int32_t>& ids) {
+    return JoinNames(ids, [](int32_t id) { return ParamName(id); });
+}
+
+std::string SensorDialsText(const std::set<int32_t>& ids) {
+    return JoinNames(ids, [](int32_t id) { return SensorDialTable()[static_cast<size_t>(id)].key; });
+}
+
+std::vector<SettingListRules> Checklists() {
+    using Ids = std::set<int32_t>;
+    return {
+        {.key = "client_reqs_exclude",
+         .options = ClientReqOptions,
+         .ids = ClientReqIdsIn,
+         .text = FormatClientReqIds,
+         .leavesEnough = +[](const Ids& ids, const Ids*) { return ClientReqExcludeLeavesEnough(ids); }},
+        {.key = "prestige_exclude",
+         .options = +[] { return PrestigeOptions(PrestigeExcludeOptions()); },
+         .ids = ClientReqIdsIn,
+         .text = FormatClientReqIds,
+         .leavesEnough = +[](const Ids& ids, const Ids*) { return PrestigeExcludeLeavesEnough(ids); }},
+        // A showdown pick's card A also takes what prestige_exclude leaves: its ids count too.
+        {.key = "showdown_prestige_exclude",
+         .options = +[] { return PrestigeOptions(ShowdownPrestigeExcludeOptions()); },
+         .ids = ClientReqIdsIn,
+         .text = FormatClientReqIds,
+         .leavesEnough =
+             +[](const Ids& ids, const Ids* prestigeExclude) {
+                 return ShowdownPrestigeExcludeLeavesEnough(ids, prestigeExclude ? *prestigeExclude
+                                                                                 : DefaultPrestigeExclude());
+             },
+         .dependsOn = "prestige_exclude"},
+        {.key = "dials_off", .options = DialOptions, .ids = DialsIn, .text = DialsText},
+        {.key = "sensor_dials_off", .options = SensorDialOptions, .ids = SensorDialsIn, .text = SensorDialsText},
+        {.key = "random_loadout_briefcase_exclude",
+         .options = CaseModelOptions,
+         .ids = CaseModelsIn,
+         .text = FormatClientReqIds,
+         .leavesEnough = +[](const Ids& ids, const Ids*) { return !CaseModelIdsOn(ids).empty(); },
+         .lockedTip = "Uncheck another first: at least one stays unchecked.",
+         .lockedFooter = "The dimmed one stays unchecked: at least one must be."},
+    };
+}
+
+// --- Choices ---
+
+// variant_force's variants are named as their chance rows are.
+std::vector<SettingChoiceName> ChoiceNames(const ModSettings& mod) {
+    std::vector<SettingChoiceName> names {
+        {"variant_force", "", "Off: the chances decide"},
+        {"variant_force", "none", "Every map stays normal"},
+        {"client_reqs_mode", "campaign", "A list per syndicate"},
+        {"client_reqs_mode", "mission", "Every allowed objective"},
+    };
+
+    constexpr std::string_view kChance = "variant_chance_";
+
+    for (const SettingInfo* info : mod.rows) {
+        if (info->key.starts_with(kChance))
+            names.push_back({"variant_force", info->key.substr(kChance.size()), info->label});
+    }
+
+    return names;
+}
+
+ModSettings Make() {
+    ModSettings mod;
+    mod.rows = HeldSettings(Edition::Randomizer);
+    mod.sections = {
+        {&sections::General, {&groups::General}},
+        {&sections::WeaponsGear,
+         {&groups::Loadout, &groups::Briefcases, &groups::GearSlots, &groups::FreeItems, &groups::Supplier,
+          &groups::Crates, &groups::Rarity, &groups::WeaponsMisc}},
+        {&sections::Maps, {&groups::Variants, &groups::Starts, &groups::Doors, &groups::Targets, &groups::Enforcers}},
+        {&sections::Guards, {&groups::Dials, &groups::Senses, &groups::Footsteps, &groups::Backup, &groups::SickNpcs}},
+        {&sections::ObjectivesMoney,
+         {&groups::ClientReqs, &groups::Prestige, &groups::Showdowns, &groups::Money, &groups::Loot}},
+        {&sections::Safehouse, {&groups::Safehouse}},
+        {&sections::Advanced, {&groups::Logs, &groups::Testing}},
+    };
+    mod.foldsLoneGroups = true;
+    mod.intros = {LogsIntro(Edition::Randomizer)};
+    mod.choiceNames = ChoiceNames(mod);
+
+    for (const SettingChoiceName& name : SharedChoiceNames())
+        mod.choiceNames.push_back(name);
+
+    mod.timings = {
+        SafehouseLoadWords(),
+        {SettingApplies::NextSyndicate, "with the next syndicate you choose", "the next syndicate you choose",
+         "next syndicate", "the common objectives, which change with the next syndicate you choose"},
+    };
+    mod.lists = Checklists();
+    // log_safe_spots is read with its feature, not here.
+    mod.topicsToLoad = {
+        &topics::Missions,      &topics::Loadout,     &topics::SupplierCrates, &topics::CommonObjectives,
+        &topics::PrestigeCards, &topics::MapVariants, &topics::Targets,        &topics::DoorLocks,
+        &topics::Weapons,       &topics::Money,       &topics::AiDifficulty,   &topics::Safehouse,
+    };
+    mod.topicsToShow = {
+        &topics::Missions,     &topics::Loadout,          &topics::SupplierCrates, &topics::Weapons,
+        &topics::MapVariants,  &topics::SafeSpots,        &topics::DoorLocks,      &topics::Targets,
+        &topics::AiDifficulty, &topics::CommonObjectives, &topics::PrestigeCards,  &topics::Money,
+        &topics::Safehouse,
+    };
+    mod.startValues = {SharedStartValue, StartValue};
+    return mod;
 }
 
 } // namespace
 
-const SettingsExtension& RandomizerSettingsExtension() {
-    static constexpr SettingsExtension kExtension {Current, ListOptions, ListIds, ListToggle, ListLeavesEnough};
-    return kExtension;
+const ModSettings& RandomizerSettings() {
+    static const ModSettings s_Mod = Make();
+    return s_Mod;
 }
 
 } // namespace fr

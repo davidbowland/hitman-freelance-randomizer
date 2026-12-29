@@ -29,7 +29,7 @@
 #include "Scene.h"
 #include "SceneOf.h"
 #include "SceneStage.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 #include "SharedFile.h"
 #include "TextFit.h"
 #include "TextNoCase.h"
@@ -2169,7 +2169,7 @@ void RandomizerParts::LoadConfig() {
         m_RandomizerConfig.roll.clampMax, s_OffNames);
 
     // The log file's switches (log_safe_spots is read above with its feature).
-    m_Mod.LoadLogSwitches(fr::RandomizerLogTopicsToLoad());
+    m_Mod.LoadLogSwitches();
     // Not a topic: the NPC movement recorder and the variant and crate spot lines (probe_roles,
     // "Record NPC movement (for mapping new variants)").
     m_RandomizerConfig.probeRoles = m_Mod.LoadBool("probe_roles", false);
@@ -2196,7 +2196,7 @@ void RandomizerParts::LoadConfig() {
 
     Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
         "probe_hero_spawn {}",
-        fr::LogTopicsOff(fr::RandomizerLogTopicsToShow()), m_RandomizerConfig.probeRoles,
+        fr::LogTopicsOff(fr::BuiltSettings().topicsToShow), m_RandomizerConfig.probeRoles,
         m_RandomizerConfig.probeEffectiveValues, m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn);
 }
 
@@ -2227,7 +2227,7 @@ void RandomizerParts::ClearTooLongExclude(std::string_view p_Key, std::string_vi
                                           const std::set<int32_t>* p_PrestigeExclude) {
     const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
 
-    if (!s_Info || !fr::SettingListMustClear(*s_Info, p_Ids, p_PrestigeExclude))
+    if (!s_Info || !fr::SettingListMustClear(fr::BuiltSettings(), *s_Info, p_Ids, p_PrestigeExclude))
         return;
 
     Log("settings: {} \"{}\" leaves too few to pick from; list cleared and saved, so everything is allowed", p_Key,

@@ -18,7 +18,7 @@
 #include "PinIds.h"
 #include "Scene.h"
 #include "SceneOf.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 #include "VariantDamage.h"
 #include "VariantMarkers.h"
 #include "WrappedText.h"

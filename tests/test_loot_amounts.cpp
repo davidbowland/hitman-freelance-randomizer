@@ -2,7 +2,7 @@
 
 #include "GameIds.h"
 #include "LootAmounts.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 
 #include <algorithm>
 #include <array>

@@ -1,6 +1,7 @@
 #pragma once
 
-// The log topics (LogTopics.h) only the randomizer's features write to, and the Randomizer's lists of all of its topics.
+// The log topics (LogTopics.h) only the randomizer's features write to. RandomizerSettings.cpp lists all of the
+// Randomizer's.
 
 #include "LogTopics.h"
 
@@ -20,12 +21,5 @@ inline constinit LogTopic DoorLocks {"log_door_locks"};
 inline constinit LogTopic Targets {"log_targets"};
 
 } // namespace topics
-
-// In the order the Randomizer reads their switches (LoadLogTopics), without SafeSpots: that one is read with its
-// feature.
-std::span<LogTopic* const> RandomizerLogTopicsToLoad();
-
-// Every topic, in the order the config's "log switches off" line lists them.
-std::span<LogTopic* const> RandomizerLogTopicsToShow();
 
 } // namespace fr

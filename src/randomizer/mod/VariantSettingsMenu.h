@@ -27,7 +27,7 @@ public:
     void SetUnavailable(UnavailableOptions p_Options);
 
     // Render thread (SettingsMenuExtension).
-    bool DrawGroupRows(SettingsMenu& p_Menu, fr::SettingGroup p_Group,
+    bool DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingGroup& p_Group,
                        const std::vector<const fr::SettingInfo*>& p_Rows) override;
     void AfterCommit(SettingsMenu& p_Menu, const fr::SettingInfo& p_Info, const std::string& p_Text) override;
     std::string_view Mark(const fr::SettingInfo& p_Info, std::string_view p_Choice) const override;

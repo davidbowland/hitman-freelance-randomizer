@@ -4,6 +4,7 @@
 #include "Investigations.h"
 #include "Migration.h"
 #include "SettingsTable.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -15,6 +16,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+using fr::test::SettingsOf;
 
 namespace {
 
@@ -147,11 +150,12 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
 
 TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the logs") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
-    const auto s_Table = fr::SettingsTableFor(fr::Edition::Essentials);
+    const auto& s_Table = SettingsOf(fr::Edition::Essentials).rows;
 
     for (const fr::SettingInfo* s_Info : s_Table) {
         CAPTURE(s_Info->key);
-        const bool s_Left = s_Info->key == "enabled" || s_Info->group == fr::SettingGroup::Logs;
+        const bool s_Left = s_Info->key == "enabled" ||
+                            fr::test::ShowsUnder(SettingsOf(fr::Edition::Essentials), *s_Info, fr::groups::Logs);
         CHECK((std::find(s_Rows.begin(), s_Rows.end(), s_Info) == s_Rows.end()) == s_Left);
     }
 
@@ -159,8 +163,8 @@ TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and 
         CAPTURE(s_Info->key);
         CHECK(std::find(s_Table.begin(), s_Table.end(), s_Info) != s_Table.end());
         // Copied under its own key, so the Randomizer has the row too; the gear slot number is converted instead.
-        const bool s_Converted = fr::FeatureOfSetting(*s_Info) == fr::FeatureGroup::GearSlots;
-        CHECK((fr::FindSettingIn(fr::Edition::Randomizer, s_Info->key) != nullptr) == !s_Converted);
+        const bool s_Converted = s_Info->key == "gear_slots";
+        CHECK((fr::FindSetting(SettingsOf(fr::Edition::Randomizer), s_Info->key) != nullptr) == !s_Converted);
     }
 }
 
@@ -601,10 +605,10 @@ TEST_CASE("migration: PlanSettingsCopy copies nothing while Essentials' own Mod 
 }
 
 TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
-    const fr::SettingInfo* s_Int = fr::FindSettingIn(fr::Edition::Randomizer, "lockpick_nails");
-    const fr::SettingInfo* s_Number = fr::FindSettingIn(fr::Edition::Essentials, "npc_item_labels_range");
-    const fr::SettingInfo* s_Bool = fr::FindSettingIn(fr::Edition::Essentials, "pickup_notice");
-    const fr::SettingInfo* s_Choice = fr::FindSettingIn(fr::Edition::Essentials, "update_channel");
+    const fr::SettingInfo* s_Int = fr::FindSetting(SettingsOf(fr::Edition::Randomizer), "lockpick_nails");
+    const fr::SettingInfo* s_Number = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "npc_item_labels_range");
+    const fr::SettingInfo* s_Bool = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "pickup_notice");
+    const fr::SettingInfo* s_Choice = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "update_channel");
     REQUIRE(s_Int != nullptr);
     REQUIRE(s_Number != nullptr);
     REQUIRE(s_Bool != nullptr);
@@ -626,7 +630,7 @@ TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
     CHECK_FALSE(fr::SettingValueLoads(*s_Choice, "nightly"));
 
     // The lockpick grant's checkbox text loads; the removed slow lockpick doesn't, so a hand-edited one isn't copied.
-    const fr::SettingInfo* s_Grant = fr::FindSettingIn(fr::Edition::Essentials, "lockpick_grant");
+    const fr::SettingInfo* s_Grant = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "lockpick_grant");
     REQUIRE(s_Grant != nullptr);
     CHECK(fr::SettingValueLoads(*s_Grant, "nails"));
     CHECK(fr::SettingValueLoads(*s_Grant, "off"));
@@ -636,7 +640,7 @@ TEST_CASE("migration: SettingValueLoads reads each value as the mod loads it") {
 
 TEST_CASE("migration: every Essentials row has a type the copy loads") {
     // SettingValueLoads turns down every List value, so the copy depends on Essentials having no List row.
-    for (const fr::SettingInfo* s_Info : fr::SettingsTableFor(fr::Edition::Essentials)) {
+    for (const fr::SettingInfo* s_Info : SettingsOf(fr::Edition::Essentials).rows) {
         CAPTURE(s_Info->key);
         CHECK(s_Info->type != fr::SettingType::List);
     }
@@ -733,7 +737,7 @@ TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed fea
         std::string s_Ini = "[settings]\nfootsteps = false\nbackup_guard = false\nfuture_key = 1\n";
         std::map<std::string, std::string> s_Changed;
 
-        for (const fr::SettingInfo* s_Info : fr::SettingsTableFor(s_Small)) {
+        for (const fr::SettingInfo* s_Info : SettingsOf(s_Small).rows) {
             if (s_Info->key == "enabled")
                 continue;
 
@@ -1092,7 +1096,7 @@ TEST_CASE("migration: a small mod's lines go with its settings file, and a reins
         // still nothing.
         std::string s_Fresh = "[settings]\n";
 
-        for (const fr::SettingInfo* s_Row : fr::SettingsTableFor(s_Small))
+        for (const fr::SettingInfo* s_Row : SettingsOf(s_Small).rows)
             s_Fresh += std::string(s_Row->key) + " = " + std::string(s_Row->def) + "\n";
 
         CHECK(SmallStart(s_Small, s_Fresh, kLoaded, s_Files).write.empty());

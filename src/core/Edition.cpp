@@ -1,8 +1,10 @@
 #include "Edition.h"
 #include "Scene.h"
+#include "SettingGroups.h"
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace fr {
 
@@ -10,7 +12,6 @@ namespace {
 
 using FG = FeatureGroup;
 using K = FeatureKind;
-using SG = SettingGroup;
 
 constexpr size_t kGroupCount = static_cast<size_t>(FG::Count);
 
@@ -74,55 +75,58 @@ constexpr std::array<std::string_view, 5> kFootstepVariationKeys {"footsteps", "
 constexpr std::array<std::string_view, 1> kBackupSwitchKeys {"backup_guard"};
 
 // In enum order (checked below), so FeatureGroupOf indexes it. Only the QOL and Essentials groups have an
-// Essentials group (SettingGroup::Count, unused, in the others).
+// Essentials group (null in the others).
 constexpr std::array<FeatureGroupInfo, kGroupCount> kGroups {{
-    {FG::Core, "Core", K::Core, kCoreKeys, SG::Count},
-    {FG::QolLogs, "QOL logs", K::Core, kQolLogKeys, SG::Count},
-    {FG::MissionLogs, "Mission logs", K::Core, kMissionLogKeys, SG::Count},
-    {FG::AiLogs, "AI logs", K::Core, kAiLogKeys, SG::Count},
-    {FG::Places, "Where it works", K::Place, kPlacesKeys, SG::Count},
-    {FG::PickupNotice, "Pickup notice", K::QualityOfLife, kPickupNoticeKeys, SG::EssentialsUnowned},
-    {FG::NpcItemLabels, "NPC item labels", K::QualityOfLife, kNpcItemLabelsKeys, SG::EssentialsUnowned},
-    {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, SG::EssentialsMissions},
-    {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys, SG::EssentialsMissions},
-    {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, SG::Safehouse},
-    {FG::SupplyCrateCoin, "Supply crate coin", K::QualityOfLife, kSupplyCrateCoinKeys, SG::Safehouse},
-    {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys, SG::EssentialsMissions},
-    {FG::HolsterLongMelee, "Holster long melee", K::QualityOfLife, kHolsterLongMeleeKeys, SG::EssentialsWeapons},
-    {FG::ConcealableMace, "Holsterable mace", K::QualityOfLife, kConcealableMaceKeys, SG::EssentialsWeapons},
-    {FG::BriefcaseMelee, "Briefcase melee", K::QualityOfLife, kBriefcaseMeleeKeys, SG::EssentialsWeapons},
-    {FG::LegalSniper, "Legal sniper rifles", K::QualityOfLife, kLegalSniperKeys, SG::EssentialsWeapons},
-    {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys, SG::EssentialsMissions},
-    {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, SG::Safehouse},
-    {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, SG::EssentialsMissions},
-    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, SG::FreeItems},
-    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, SG::FreeItems},
-    {FG::GearReturn, "Put gear away", K::QualityOfLife, kGearReturnKeys, SG::Safehouse},
-    {FG::GearSlots, "Gear slots", K::Essentials, kGearSlotsKeys, SG::Safehouse},
-    {FG::Footsteps, "Footsteps", K::Guards, kFootstepsKeys, SG::Count},
-    {FG::Backup, "Backup guards", K::Guards, kBackupKeys, SG::Count},
-    {FG::Loadout, "Loadout", K::Randomizer, {}, SG::Count},
-    {FG::Briefcases, "Briefcases", K::Randomizer, {}, SG::Count},
-    {FG::Supplier, "Supplier", K::Randomizer, {}, SG::Count},
-    {FG::Crates, "Supply crates", K::Randomizer, {}, SG::Count},
-    {FG::Rarity, "Weapon rarity", K::Randomizer, {}, SG::Count},
-    {FG::WeaponsMisc, "Weapons miscellany", K::Randomizer, {}, SG::Count},
-    {FG::Variants, "Map variants", K::Randomizer, {}, SG::Count},
-    {FG::Starts, "Starting locations", K::Randomizer, {}, SG::Count},
-    {FG::Doors, "Door locks", K::Randomizer, {}, SG::Count},
-    {FG::Targets, "Possible targets", K::Randomizer, {}, SG::Count},
-    {FG::Enforcers, "Enforcers", K::Randomizer, {}, SG::Count},
-    {FG::Dials, "AI difficulty", K::Randomizer, {}, SG::Count},
-    {FG::Senses, "Guard senses", K::Randomizer, {}, SG::Count},
-    {FG::FootstepVariation, "Footstep variation", K::Randomizer, kFootstepVariationKeys, SG::Count},
-    {FG::BackupSwitch, "Backup guards switch", K::Randomizer, kBackupSwitchKeys, SG::Count},
-    {FG::ClientReqs, "Common objectives", K::Randomizer, {}, SG::Count},
-    {FG::Prestige, "Prestige cards", K::Randomizer, {}, SG::Count},
-    {FG::Money, "Payouts", K::Randomizer, {}, SG::Count},
-    {FG::Loot, "Loot money", K::Randomizer, {}, SG::Count},
-    {FG::RandomizerLogs, "Randomizer logs", K::Randomizer, {}, SG::Count},
-    {FG::RandomizerProbes, "Randomizer probes", K::Randomizer, {}, SG::Count},
-    {FG::RandomizerOther, "Randomizer other", K::Randomizer, {}, SG::Count},
+    {FG::Core, "Core", K::Core, kCoreKeys, nullptr},
+    {FG::QolLogs, "QOL logs", K::Core, kQolLogKeys, nullptr},
+    {FG::MissionLogs, "Mission logs", K::Core, kMissionLogKeys, nullptr},
+    {FG::AiLogs, "AI logs", K::Core, kAiLogKeys, nullptr},
+    {FG::Places, "Where it works", K::Place, kPlacesKeys, nullptr},
+    {FG::PickupNotice, "Pickup notice", K::QualityOfLife, kPickupNoticeKeys, &groups::UnownedItems},
+    {FG::NpcItemLabels, "NPC item labels", K::QualityOfLife, kNpcItemLabelsKeys, &groups::UnownedItems},
+    {FG::SuspectLooks, "Suspect looks", K::QualityOfLife, kSuspectLooksKeys, &groups::MissionsObjectives},
+    {FG::ArrangeMeetingFix, "Arrange Meeting fix", K::QualityOfLife, kArrangeMeetingFixKeys,
+     &groups::MissionsObjectives},
+    {FG::SafehouseCoin, "Safehouse coin", K::QualityOfLife, kSafehouseCoinKeys, &groups::Safehouse},
+    {FG::SupplyCrateCoin, "Supply crate coin", K::QualityOfLife, kSupplyCrateCoinKeys, &groups::Safehouse},
+    {FG::DeathPenaltyWaiver, "Death penalty waiver", K::QualityOfLife, kDeathPenaltyWaiverKeys,
+     &groups::MissionsObjectives},
+    {FG::HolsterLongMelee, "Holster long melee", K::QualityOfLife, kHolsterLongMeleeKeys, &groups::Weapons},
+    {FG::ConcealableMace, "Holsterable mace", K::QualityOfLife, kConcealableMaceKeys, &groups::Weapons},
+    {FG::BriefcaseMelee, "Briefcase melee", K::QualityOfLife, kBriefcaseMeleeKeys, &groups::Weapons},
+    {FG::LegalSniper, "Legal sniper rifles", K::QualityOfLife, kLegalSniperKeys, &groups::Weapons},
+    {FG::SupplierSmallZone, "Small supplier zone", K::QualityOfLife, kSupplierSmallZoneKeys,
+     &groups::MissionsObjectives},
+    {FG::FishingScript, "Fishing script", K::QualityOfLife, kFishingScriptKeys, &groups::Safehouse},
+    {FG::SickSpots, "Emetic poison spots", K::QualityOfLife, kSickSpotsKeys, &groups::MissionsObjectives},
+    {FG::ItemGrants, "Free items", K::QualityOfLife, kItemGrantsKeys, &groups::FreeItems},
+    {FG::LockpickGrant, "Lockpick grant", K::QualityOfLife, kLockpickGrantKeys, &groups::FreeItems},
+    {FG::GearReturn, "Put gear away", K::QualityOfLife, kGearReturnKeys, &groups::Safehouse},
+    {FG::GearSlots, "Gear slots", K::Essentials, kGearSlotsKeys, &groups::Safehouse},
+    {FG::Footsteps, "Footsteps", K::Guards, kFootstepsKeys, nullptr},
+    {FG::Backup, "Backup guards", K::Guards, kBackupKeys, nullptr},
+    {FG::Loadout, "Loadout", K::Randomizer, {}, nullptr},
+    {FG::Briefcases, "Briefcases", K::Randomizer, {}, nullptr},
+    {FG::Supplier, "Supplier", K::Randomizer, {}, nullptr},
+    {FG::Crates, "Supply crates", K::Randomizer, {}, nullptr},
+    {FG::Rarity, "Weapon rarity", K::Randomizer, {}, nullptr},
+    {FG::WeaponsMisc, "Weapons miscellany", K::Randomizer, {}, nullptr},
+    {FG::Variants, "Map variants", K::Randomizer, {}, nullptr},
+    {FG::Starts, "Starting locations", K::Randomizer, {}, nullptr},
+    {FG::Doors, "Door locks", K::Randomizer, {}, nullptr},
+    {FG::Targets, "Possible targets", K::Randomizer, {}, nullptr},
+    {FG::Enforcers, "Enforcers", K::Randomizer, {}, nullptr},
+    {FG::Dials, "AI difficulty", K::Randomizer, {}, nullptr},
+    {FG::Senses, "Guard senses", K::Randomizer, {}, nullptr},
+    {FG::FootstepVariation, "Footstep variation", K::Randomizer, kFootstepVariationKeys, nullptr},
+    {FG::BackupSwitch, "Backup guards switch", K::Randomizer, kBackupSwitchKeys, nullptr},
+    {FG::ClientReqs, "Common objectives", K::Randomizer, {}, nullptr},
+    {FG::Prestige, "Prestige cards", K::Randomizer, {}, nullptr},
+    {FG::Money, "Payouts", K::Randomizer, {}, nullptr},
+    {FG::Loot, "Loot money", K::Randomizer, {}, nullptr},
+    {FG::RandomizerLogs, "Randomizer logs", K::Randomizer, {}, nullptr},
+    {FG::RandomizerProbes, "Randomizer probes", K::Randomizer, {}, nullptr},
+    {FG::RandomizerOther, "Randomizer other", K::Randomizer, {}, nullptr},
 }};
 
 static_assert([] {
@@ -235,39 +239,35 @@ FeatureGroup FeatureOfSetting(const SettingInfo& info) {
             return group.group;
     }
 
-    switch (info.group) {
-        case SG::Loadout:
-        case SG::GearSlots: return FG::Loadout;
-        case SG::Briefcases: return FG::Briefcases;
-        case SG::Supplier: return FG::Supplier;
-        case SG::Crates: return FG::Crates;
-        case SG::Rarity: return FG::Rarity;
-        case SG::WeaponsMisc: return FG::WeaponsMisc;
-        case SG::Variants: return FG::Variants;
-        case SG::Starts: return FG::Starts;
-        case SG::Doors: return FG::Doors;
-        case SG::Targets: return FG::Targets;
-        case SG::Enforcers: return FG::Enforcers;
-        case SG::Dials: return FG::Dials;
-        case SG::Senses: return FG::Senses;
-        case SG::Footsteps: return FG::FootstepVariation;
-        case SG::Backup: return FG::BackupSwitch;
-        case SG::ClientReqs: return FG::ClientReqs;
-        case SG::Prestige: return FG::Prestige;
-        case SG::Money: return FG::Money;
-        case SG::Loot: return FG::Loot;
-        case SG::Logs: return FG::RandomizerLogs;
-        case SG::Testing: return FG::RandomizerProbes;
-        case SG::Places: return FG::Places;
-        case SG::General:
-        case SG::FreeItems:
-        case SG::Showdowns:
-        case SG::Safehouse:
-        case SG::SickNpcs:
-        case SG::EssentialsUnowned:
-        case SG::EssentialsWeapons:
-        case SG::EssentialsMissions:
-        case SG::Count: break;
+    static constexpr std::pair<const SettingGroup*, FG> kByGroup[] = {
+        {&groups::Loadout, FG::Loadout},
+        {&groups::GearSlots, FG::Loadout},
+        {&groups::Briefcases, FG::Briefcases},
+        {&groups::Supplier, FG::Supplier},
+        {&groups::Crates, FG::Crates},
+        {&groups::Rarity, FG::Rarity},
+        {&groups::WeaponsMisc, FG::WeaponsMisc},
+        {&groups::Variants, FG::Variants},
+        {&groups::Starts, FG::Starts},
+        {&groups::Doors, FG::Doors},
+        {&groups::Targets, FG::Targets},
+        {&groups::Enforcers, FG::Enforcers},
+        {&groups::Dials, FG::Dials},
+        {&groups::Senses, FG::Senses},
+        {&groups::Footsteps, FG::FootstepVariation},
+        {&groups::Backup, FG::BackupSwitch},
+        {&groups::ClientReqs, FG::ClientReqs},
+        {&groups::Prestige, FG::Prestige},
+        {&groups::Money, FG::Money},
+        {&groups::Loot, FG::Loot},
+        {&groups::Logs, FG::RandomizerLogs},
+        {&groups::Testing, FG::RandomizerProbes},
+        {&groups::Places, FG::Places},
+    };
+
+    for (const auto& [group, feature] : kByGroup) {
+        if (group == info.group)
+            return feature;
     }
 
     return FG::RandomizerOther;

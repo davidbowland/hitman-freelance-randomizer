@@ -92,7 +92,7 @@ struct FeatureGroupInfo {
     FeatureKind kind;
     std::span<const std::string_view> keys; // the [settings] keys it owns (empty: a Randomizer group's come from
                                             // its SettingGroup, FeatureOfSetting)
-    SettingGroup essentialsGroup;           // QOL and Essentials groups: the group Essentials shows them in
+    const SettingGroup* essentialsGroup;    // QOL and Essentials groups: the group Essentials shows them in
 };
 
 struct EditionInfo {

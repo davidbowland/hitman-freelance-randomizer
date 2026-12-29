@@ -26,6 +26,8 @@
 
 namespace fr {
 
+struct ModSettings; // ModSettings.h
+
 // A local wall-clock time, to the millisecond.
 using LocalTime = std::chrono::local_time<std::chrono::milliseconds>;
 
@@ -208,20 +210,19 @@ std::string Redact(std::string_view p_Text, std::string_view p_UsernameLeaf);
 
 // What the report says about the game and the mod, gathered by the caller.
 struct ReportContext {
-    // The edition reporting: it names the report and picks the settings listed.
-    Edition edition = Edition::Randomizer;
-    std::string modVersion; // "1.4.2"
-    std::string sdkVersion; // ZHMModSDK's
-    std::string platform;   // "Windows", or "Linux (Proton, Wine 9.0)"
-    std::string map;        // the current or last map, as WhereText gives it; empty when unknown
+    Edition edition = Edition::Randomizer;    // the one reporting: it names the report
+    const ModSettings* modSettings = nullptr; // its settings, which the report lists in their order (null: none)
+    std::string modVersion;                   // "1.4.2"
+    std::string sdkVersion;                   // ZHMModSDK's
+    std::string platform;                     // "Windows", or "Linux (Proton, Wine 9.0)"
+    std::string map;                          // the current or last map, as WhereText gives it; empty when unknown
     bool freelancerMission = false;
     std::string scene; // that map's scene path; reported for a campaign or escalation mission
     // The current or last scene's; reported by the small editions (IsSmallEdition), in place of freelancerMission.
     MissionKind missionKind = MissionKind::None;
     LocalTime localTime {};   // when the report was made
     int utcOffsetMinutes = 0; // local time minus UTC
-    // The edition's settings file's [settings] values by key. Only the keys fr::SettingsTableFor(edition) has are
-    // reported.
+    // The edition's settings file's [settings] values by key. Only the keys modSettings has are reported.
     std::map<std::string, std::string, std::less<>> settings;
     std::vector<std::string> otherMods; // EnabledMods
 };

@@ -28,7 +28,7 @@
 #include "Repository.h"
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
-#include "SettingsTable.h"
+#include "ModSettings.h"
 #include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
@@ -104,16 +104,17 @@ public:
     double ReadIniOnlyDouble(std::string_view p_Key, double p_Default);
     // An existing key's number, or p_Default when it is not one (logged).
     double SettingDouble(std::string_view p_Key, double p_Default);
-    // A Load* default that differs from the settings table's is logged (a row to fix).
+    // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default that
+    // differs from the row's.
     void CheckTableDefault(std::string_view p_Key, std::string_view p_Default);
     // where_campaign, where_escalations and where_freelancer (Backup Investigations and Loud Footsteps) into
     // fr::Config; returned.
     fr::PlaceChoices LoadPlaces();
     // Render thread: the same boxes as the Settings tab shows them now, before the mod reads them again.
     fr::PlaceChoices MenuPlaces();
-    // The log file's switches (log_<topic>) into p_Topics, in their order (fr::LoadLogTopics). LoadConfig reads them in
+    // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). LoadConfig reads them in
     // Essentials; elsewhere the edition reads them where its config lines want them.
-    void LoadLogSwitches(std::span<fr::LogTopic* const> p_Topics);
+    void LoadLogSwitches();
 
     // Every call into the SDK's settings API goes through these (they hide
     // IPluginInterface's): the Settings tab writes on the render thread, the
@@ -206,9 +207,8 @@ private:
     bool MarksMission() const;
 
     void LoadConfig();
-    // Every quality-of-life key (the FeatureKind::QualityOfLife groups, Edition.cpp) into m_Config, each feature configured.
-    // Freelancer Essentials' own keys (FeatureKind::Essentials) too, read only in Essentials: reading one writes its
-    // default. LoadConfig calls it before the edition's reads.
+    // Every quality-of-life key into m_Config, each feature configured. gear_slots too, read only in a mod that has its
+    // row: reading a key writes its default. LoadConfig calls it before the edition's reads.
     void LoadQolConfig();
     void LoadLockpickGrantConfig();
     void LoadPutGearAwayConfig();
@@ -222,7 +222,7 @@ private:
     // The hooks the settings need that are not added yet (Init and after a
     // reload); hooks are never removed (their handlers check the settings).
     void EnsureDetours();
-    // The ini's text of every fr::SettingsTable() key, to the Settings tab.
+    // The ini's text of every settings row of the mod, to the Settings tab.
     void PublishSettings();
     // The Settings tab's writer (render thread).
     void WriteMenuSetting(const fr::SettingInfo& p_Info, const std::string& p_Text);
@@ -352,7 +352,7 @@ private:
     // LoadInt's and LoadDouble's number for a key the ini has. p_Default: only for a key with no row, whose number has
     // no range and is never written.
     double LoadNumber(std::string_view p_Key, double p_Default);
-    // The ini's text per fr::SettingsTable() key (a missing key: its default), under m_SettingsMutex.
+    // The ini's text per settings row of the mod (a missing key: its default), under m_SettingsMutex.
     std::map<std::string, std::string> SettingsValues();
     // Render thread: the inputs as they are now.
     ReportInputs SnapshotReportInputs(const OverlaySnapshot& p_Snapshot);

@@ -1,7 +1,7 @@
 #pragma once
 
 // The log file's switches: each line the mod writes about a feature belongs
-// to one topic, and the topic's setting (SettingGroup::Logs, "Advanced:
+// to one topic, and the topic's setting (groups::Logs, "Advanced:
 // Logs") turns its lines on or off. The mod writes such a line with
 // LogTo(fr::topics::..., ...) (common/ModLog.h); the essential lines (the
 // mod loading, the settings it read, errors, the load fault recorder, and the
@@ -14,7 +14,7 @@
 // tell from a player's log what went wrong. Two features log under their own
 // setting rather than a topic (LogIf): footsteps_investigate and
 // backup_guard, whose lines are written whenever they run. So do four
-// probes in Advanced > Testing tools (SettingGroup::Testing, off by default):
+// probes in Advanced > Testing tools (groups::Testing, off by default):
 // the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
 // randomizer/mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
 // check (probe_effective_values), the blend start probe (probe_blend_start) and
@@ -23,7 +23,6 @@
 // labels show; their "npc labels:" lines stay under log_loadout.
 
 #include <atomic>
-#include <cstdint>
 #include <functional>
 #include <span>
 #include <string>
@@ -31,7 +30,7 @@
 
 namespace fr {
 
-enum class Edition : uint8_t;
+struct ModSettings; // ModSettings.h
 
 // One topic: its [settings] key and whether its lines are written. Each is an object in fr::topics, defined by the
 // folder whose features write to it, so a new topic changes only its owner.
@@ -77,14 +76,10 @@ inline constinit LogTopic Safehouse {"log_safehouse"};
 
 } // namespace topics
 
-// The topics above in the order a mod reads their switches (LoadLogTopics). The Randomizer has more
-// (RandomizerLogTopics.h).
-std::span<LogTopic* const> SharedLogTopics();
-
-// Sets each topic from its switch, in p_Topics' order. p_LoadBool reads a key given its default, and writes the
-// default when the ini doesn't hold the key. A topic whose switch p_Edition has no settings row for is neither read
-// nor changed: Freelancer Essentials' ini holds no Randomizer-only log_* key.
-void LoadLogTopics(std::span<LogTopic* const> p_Topics, Edition p_Edition,
+// Sets each of the mod's topics from its switch, in the mod's read order (ModSettings::topicsToLoad). p_LoadBool reads a
+// key given its default, and writes the default when the ini doesn't hold the key. A topic whose switch the mod has no
+// settings row for is neither read nor changed.
+void LoadLogTopics(const ModSettings& p_Mod,
                    const std::function<bool(std::string_view p_Key, bool p_Default)>& p_LoadBool);
 
 // The keys of the topics that are off, in p_Topics' order: "log_loadout, log_money".
