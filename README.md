@@ -181,13 +181,20 @@ The repository builds four mods, or editions, from the same sources:
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
 
-Code that every mod compiles is in `src/core`, `src/mod`, and `src/common`. The rest is in a folder per owner:
+Each source folder belongs to the mods that compile it, and `release.sh` releases a mod when one of its folders changes:
 
-- `src/qol`: the quality-of-life features with their settings, for Freelancer Randomizer and Freelancer Essentials.
-- `src/guards`: the investigations that the backup guards and the footsteps both use, for every mod but Freelancer Essentials.
-- `src/backup` and `src/footsteps`: the rest of each of those two features with its settings, for its own mod and Freelancer Randomizer.
-- `src/small`: what only Backup Investigations and Loud Footsteps share, such as running in the mission types the player picked.
-- `src/randomizer`: what only Freelancer Randomizer has.
+| Folder | Holds | Releases |
+|---|---|---|
+| `src/core`, `src/mod`, `src/common` | what every mod has: the plugin core, the updater, the bug report, the settings menu, and the log | all four |
+| `src/qol` | the quality-of-life features | Freelancer Randomizer, Freelancer Essentials |
+| `src/guards` | the investigations that the backup guards and the footsteps both use | all but Freelancer Essentials |
+| `src/backup` | the rest of the backup guards | Freelancer Randomizer, Backup Investigations |
+| `src/footsteps` | the rest of the footsteps | Freelancer Randomizer, Loud Footsteps |
+| `src/small` | what runs the two small mods, in the mission types the player picked | Backup Investigations, Loud Footsteps |
+| `src/randomizer` | what only Freelancer Randomizer has | Freelancer Randomizer |
+| `src/editions/<Mod>.cpp` | what makes the DLL that mod | that mod |
+
+In each folder, `core` is plain logic that the unit tests run, and `mod` is the code that touches the game. Keep anything only some mods have out of the shared folders, or it releases every mod.
 
 Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has. To add a setting:
 
@@ -195,7 +202,27 @@ Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.
 2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
 3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`). Loading a key the mod has no row for logs an error.
 
-`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row. A change to `src/core`, `src/mod`, or `src/common` makes `release.sh` release every mod, so keep a setting that only some mods have out of them.
+`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row.
+
+To add a feature:
+
+1. Write its class in its owner's `mod` folder. Inherit `Feature` (`src/mod/Feature.h`) and override the events it acts on. Put its decisions in the owner's `core` folder, where tests can run them.
+2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has.
+3. Add it to the list of each event it overrides, in every mod that has it. A feature that isn't in an event's list doesn't get that event. The lists are in `src/randomizer/mod/RandomizerMod.cpp`, `src/editions/Essentials.cpp`, and, for the two small mods, `src/small/mod/SmallMod.cpp` and their own files in `src/editions`. They run in the order written, and the comments beside them say which orders matter.
+
+To add a log topic:
+
+1. Define it in its owner's topics file, `QolLogTopics.h` or `RandomizerLogTopics.h`, and write to it with `LogTo`. `src/core/LogTopics.h` has only the two that several owners write to.
+2. Add its `log_...` row like any other setting, in the Logs group.
+3. Add it to `topicsToLoad` and `topicsToShow` in the settings of each mod that has it. The tests fail when a mod's topics and its Logs rows don't match.
+
+To add an event, when no method of `Feature` fits:
+
+1. Add a method that does nothing to `Feature`, and a list for it to `FeatureLists` and `CleanLists` (`src/mod/Mod.h`). Name it for what happens in the game, not for the feature that needs it.
+2. Run the list from `FreelancerMod`'s detour with `fr::RunAll`, or `fr::RunUntilBlocked` if a feature may stop the event.
+3. Add the features to the list in each mod. For a moment that belongs to the whole mod rather than a feature, add a method to `Mod` instead.
+
+A new event is a change to shared code, so it releases every mod.
 
 `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
 
