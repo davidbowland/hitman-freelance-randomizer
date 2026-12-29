@@ -243,7 +243,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         s_Lists = m_Lists;
     }
 
-    // Everything the plans need is asked for without m_Mutex. The loadout's part is complete although the edition
+    // Everything the plans need is asked for without m_Mutex. The loadout's part is complete although it
     // hasn't seen this event yet: its requests and pickups all came with earlier frames and events.
     const GearLoadoutFacts s_Loadout = s_Source ? s_Source() : GearLoadoutFacts {};
     std::optional<fr::LoadoutState> s_Departure;
@@ -416,7 +416,7 @@ void GearReturn::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
 
         m_SaveSeen = true;
         m_RoundsOn.store(false, std::memory_order_relaxed);
-        s_Items = m_Items; // m_Items stays for HasPlan: the edition checks this event after this
+        s_Items = m_Items; // m_Items stays for HasPlan: the random loadout checks this event after this
         s_Seconds = m_Seconds;
         s_ExitRounds = m_ExitRounds;
         s_FrameRounds = m_FrameRounds;

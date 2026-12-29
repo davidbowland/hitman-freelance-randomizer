@@ -40,7 +40,7 @@
 
 class EventText;
 
-// What the edition's random loadout knows at the exit.
+// What the Randomizer's random loadout knows at the exit.
 struct GearLoadoutFacts {
     struct Lent {
         fr::Guid id;
@@ -61,8 +61,8 @@ public:
     // At config load (put_gear_away); used at the next exit.
     void Configure(fr::PutAway p_Mode);
 
-    // The edition's random loadout, at init (null: none, as in Freelancer Essentials). Called at the exit event, before
-    // the edition sees that event, and without m_Mutex.
+    // The Randomizer's random loadout, at init (null: none, as in Freelancer Essentials). Called at the exit event,
+    // before the loadout sees that event, and without m_Mutex.
     using LoadoutFactsSource = std::function<GearLoadoutFacts()>;
     void SetLoadoutFactsSource(LoadoutFactsSource p_Source);
 
@@ -74,7 +74,7 @@ public:
     void OnSceneClear(const SceneClear&) noexcept override;
 
     // From the OnEventSent detour, after ItemOwnership's (the ledger is complete and the CpdSet merged) and before the
-    // edition's (whose save check asks HasPlan).
+    // random loadout's (whose save check asks HasPlan).
     void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
     // Frame update (game thread): the rounds from the exit to the save.
     void OnFrame(double p_GameSeconds) noexcept override;

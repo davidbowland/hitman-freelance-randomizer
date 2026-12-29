@@ -95,8 +95,8 @@ public:
     // spawned under a crate option during an open's report window.
     void OnActivateEntity(const ZEntityRef* p_Entity) noexcept;
 
-    // Any thread, from the OnEventSent detour while PickupsWanted(): pickups
-    // from the crates (their options free again).
+    // Any thread, from the OnEventSent detour: pickups from the crates (their
+    // options free again). Does nothing unless PickupsWanted().
     void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
 private:

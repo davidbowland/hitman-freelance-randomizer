@@ -86,7 +86,7 @@ public:
     const FeatureLists& Lists() const override { return m_Lists; }
 
     void OnModOff() override;
-    void AfterModOff() override { m_Ownership.MarkFileCaseStale(); }
+    void MarkStoredStateStale() override { m_Ownership.MarkFileCaseStale(); }
     void BeforeConfig() override;
     void LoadConfig() override;
     void OnStart() override;
@@ -99,10 +99,10 @@ public:
     void BeforeLoad() override;
     void OnLoadBegin(const SSceneInitParameters& p_Parameters) override;
     void OnSceneRecorded(ZEntitySceneContext* p_Context, const SSceneInitParameters& p_Parameters) override;
-    void AfterLoad(SSceneInitParameters& p_Parameters) override;
+    void ChangeLoad(SSceneInitParameters& p_Parameters) override;
     void BeforeRestart(ZEntitySceneContext* p_Context) override;
     void OnStageEntered(ESceneLoadingStage p_Stage) override;
-    void OnStageEarly(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) override;
+    void CheckLoadedScene(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) override;
     void OnSceneStarted(ZEntitySceneContext* p_Context) override;
     void OnScenePlaying(ZEntitySceneContext* p_Context) override;
     void BeforeClear() override;
@@ -525,7 +525,7 @@ private:
     WeaponRarityShuffle m_WeaponRarity {m_Repo};   // firearm rarity shuffle (weapon_rarity)
     // After QolFeatures' m_Ownership, whose callbacks it registers.
     // random loadout (random_loadout) and its deliveries
-    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Qol.Grants(), m_Qol.Gear()};
+    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Qol.m_FreeItems, m_Qol.m_GearReturn};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     BackupNoticeShow m_BackupNotice; // render thread: backup_guard_notice's messages

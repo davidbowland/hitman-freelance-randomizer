@@ -5,7 +5,7 @@
 // Essentials.
 //
 // Once a Freelancer mission plays, "Inventory items" has handed 47 his saved items (ItemOwnership::Handout; at most
-// kGrantListWaitSeconds) and the edition's random loadout has created its items (fr::DecideGrantStart; Freelancer
+// kGrantListWaitSeconds) and the Randomizer's random loadout has created its items (fr::DecideGrantStart; Freelancer
 // Essentials has none), 47's items are counted by the item ledger (fr::HeroItemLedger: the handed-out items, the mod's
 // CreateItems and the game's item events; never the stored record of what he packed). Of a hand-out that never finishes,
 // only what it gave so far counts: a spare free item or nail costs little (neither is saved), no lockpick and no nails
@@ -21,7 +21,7 @@
 // Threads and locks: the event, pin and game threads all call in; m_Mutex guards everything below. This lock comes
 // before RandomLoadout's. The two nest in one place only: CreateItem runs under m_Mutex on the game thread, and the
 // Randomizer's CreateItem detour takes RandomLoadout's m_Mutex inside it. No other thread ever holds both.
-// The edition's inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock (the
+// The random loadout's inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock (the
 // Randomizer's read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after this
 // one.
 
@@ -61,7 +61,7 @@ public:
     void ConfigureItems(const std::array<bool, fr::kGrantItemCount>& p_On);
     void SetLockpickGive(std::optional<fr::LockpickGive> p_Give);
 
-    // The edition's random loadout, at init (before any detour; null: none): whether it is still before its
+    // The Randomizer's random loadout, at init (before any detour; null: none): whether it is still before its
     // CreateItems (the grants wait for it), and the create type the game used for a packed item this mission (empty:
     // unknown; contract is used). Called under m_Mutex: they must take no lock.
     void SetLoadoutPending(std::function<bool()> p_Pending);

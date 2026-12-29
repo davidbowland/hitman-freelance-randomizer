@@ -3,7 +3,7 @@
 namespace fr {
 
 PeerCheck EngineInitializedCheck(bool p_SawLoadScene) {
-    return p_SawLoadScene ? PeerCheck::LoadScene : PeerCheck::EngineInitialized;
+    return p_SawLoadScene ? PeerCheck::EngineInitializedAgain : PeerCheck::EngineInitialized;
 }
 
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,

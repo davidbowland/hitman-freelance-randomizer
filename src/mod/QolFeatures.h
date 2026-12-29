@@ -55,13 +55,6 @@ public:
     // Essentials pauses, at mod unload). Game thread, or ~FreelancerMod.
     void RestoreHolsters(const char* p_When);
 
-    // What the Randomizer's own features use; each on the thread its caller's detour runs on.
-    ItemOwnership& Ownership() { return m_Ownership; }
-    FreeItems& Grants() { return m_FreeItems; }
-    GearReturn& Gear() { return m_GearReturn; }
-    SupplierSites& Sites() { return m_SupplierSites; }
-    GearSlotTotal& GearSlots() { return m_GearSlots; }
-
 private:
     void LoadLockpickGrantConfig();
     void LoadPutGearAwayConfig();
@@ -71,7 +64,7 @@ private:
     fr::Config& m_Config;
 
 public:
-    // The features, for the mod's lists.
+    // The features, for the mod's lists and for the Randomizer's own features that use them.
     // In the order they are made; destroyed in reverse. A later one may use an earlier one (m_Ownership).
     MaceConceal m_Mace {m_Repo};            // holsterable mace (concealable_mace)
     MeleeHolster m_MeleeHolster {m_Repo};   // holsterable long melee weapons (holster_long_melee)

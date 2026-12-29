@@ -218,7 +218,7 @@ public:
     HandoutProgress Handout() const;
     // This scene's hand-out was seen whole and the stored InventoryItems compared with it (and healed if need be).
     bool HandoutChecked() const;
-    // The edition is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
+    // The random loadout is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
     // copies, though the list does not hand them out.
     void HandoutModRemoved(const fr::Guid& p_Id);
     // "Inventory items" this scene (null until found).
@@ -294,7 +294,7 @@ private:
     ZEntityType** m_HandoutEntity = nullptr;             // "Inventory items" this scene
     std::atomic<ZEntityType**> m_HandoutWatch {nullptr}; // the same, until its hand-out ends (read by the pin hook)
     std::atomic<const void*> m_RepoIdType {nullptr};     // ZRepositoryID's STypeID
-    std::vector<fr::Guid> m_HandoutModRemoved;           // ids the edition took off the list this scene
+    std::vector<fr::Guid> m_HandoutModRemoved;           // ids the random loadout took off the list this scene
     bool m_HandoutChecked = false;                       // HandoutChecked
     bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
     bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene

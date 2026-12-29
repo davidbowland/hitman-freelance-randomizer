@@ -114,7 +114,7 @@ void FreelancerMod::Init() {
             Log("{} {} loaded (SDK {}): disabled; no hooks added (to enable, set enabled = true under [settings] in {} "
                 "and restart the game)",
                 Built().modName, kVersion, ZHMMODSDK_VER, SettingsFile());
-            m_Mod->AfterModOff();
+            m_Mod->MarkStoredStateStale();
 
             // Contained: an updater failure must not skip the Settings tab below. Turning check_for_updates on in the
             // menu still starts a check after one.
@@ -175,7 +175,6 @@ void FreelancerMod::OnEngineInitialized() {
     // Before the mod-off return: a disabled mod decides its window here (paused or not) and looks for the other mods.
     // At a normal start the first LoadScene can come first; its check already set the state, so this one is planned as
     // a later check.
-    m_Mod->BeforeEngineCheck(m_SawLoadScene);
     CheckActive(fr::EngineInitializedCheck(m_SawLoadScene));
     m_Mod->OnEngineInitialized();
 
@@ -600,7 +599,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     }
 
     // Guards itself, so a throw above does not skip it.
-    m_Mod->AfterLoad(parameters);
+    m_Mod->ChangeLoad(parameters);
 
     return HookResult<bool>(HookAction::Continue());
 }
@@ -624,7 +623,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
 
         LogTo(fr::topics::Missions, "loading stage {}", StageLabel());
 
-        m_Mod->OnStageEarly(th, stage);
+        m_Mod->CheckLoadedScene(th, stage);
 
         if (stage == ESceneLoadingStage::eLoading_AssetsLoaded && th && m_ClearedWithoutLoad) {
             // A scene was cleared and no LoadScene followed (seen on restarts):

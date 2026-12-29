@@ -406,7 +406,7 @@ bool FreeItems::StartReady(double p_Timer, const char* p_What) const {
     // "Inventory items" finished handing 47 his saved items (they are in the item ledger), or it is waited for no more.
     const ItemOwnership::HandoutProgress s_Handout = m_Ownership.Handout();
     const bool s_ListDone = s_Handout.done || p_Timer >= fr::kGrantListWaitSeconds;
-    // The edition's random loadout: its CreateItems are in the item ledger once it is past them.
+    // The Randomizer's random loadout: its CreateItems are in the item ledger once it is past them.
     const bool s_LoadoutPending = m_LoadoutPending && m_LoadoutPending();
     const fr::GrantStartVerdict s_Verdict = fr::DecideGrantStart({p_Timer, s_ListDone, s_LoadoutPending});
 

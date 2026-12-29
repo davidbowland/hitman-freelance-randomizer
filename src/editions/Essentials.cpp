@@ -40,11 +40,10 @@ public:
 
     // The features wait for the first check (the first LoadScene or OnEngineInitialized, whichever comes first).
     ActiveState StartState() const override { return {.active = false, .paused = false}; }
-    void AfterModOff() override { m_Qol.m_Ownership.MarkFileCaseStale(); }
+    void MarkStoredStateStale() override { m_Qol.m_Ownership.MarkFileCaseStale(); }
     void LoadConfig() override;
     void Wire() override;
     void EnsureDetours() override;
-    void BeforeEngineCheck(bool p_SawLoadScene) override;
 
     // Finds the Randomizer (FindPeer) and asks fr::PlanPeerCheck what that changes.
     ActiveState CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) override;
@@ -148,13 +147,11 @@ void EssentialsMod::EnsureDetours() {
         m_Core.EnsureInputPin("fishing_script / log_prestige_cards / arrange_meeting_fix / grant_*");
 }
 
-void EssentialsMod::BeforeEngineCheck(bool p_SawLoadScene) {
-    if (p_SawLoadScene)
+ActiveState EssentialsMod::CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) {
+    if (p_Check == fr::PeerCheck::EngineInitializedAgain)
         Log("essentials: OnEngineInitialized: a scene load came first and already checked for Freelancer Randomizer; "
             "checking again as a later scene load does");
-}
 
-ActiveState EssentialsMod::CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) {
     PeerModule s_Peer = FindPeer(fr::Edition::Randomizer);
     const fr::PeerCheckPlan s_Plan =
         fr::PlanPeerCheck(p_Check, m_Core.Config().enabled, p_Now.active, p_Now.paused,

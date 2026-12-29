@@ -470,9 +470,9 @@ fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
 } // namespace
 
 RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
-    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.Ownership()), m_Config(p_Core.Config()) {
+    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.m_Ownership), m_Config(p_Core.Config()) {
     // The supplier walk's steering is fed from the supplier sites' walk.
-    m_Qol.Sites().SetExtension(&m_SupplierWalk);
+    m_Qol.m_SupplierSites.SetExtension(&m_SupplierWalk);
 
     ListSceneLoads();
     ListStages();
@@ -818,7 +818,7 @@ RandomizerMod::~RandomizerMod() {
     StopMigration();
     // Unload removed them already; here too, before the members they use go.
     RemoveDetours();
-    m_Qol.Sites().SetExtension(nullptr);
+    m_Qol.m_SupplierSites.SetExtension(nullptr);
 }
 
 void RandomizerMod::Unload() {
@@ -1037,7 +1037,7 @@ void RandomizerMod::OnSceneRecorded(ZEntitySceneContext* p_Context, const SScene
     UpdateSnapshot([](OverlaySnapshot& p_Snapshot) { p_Snapshot.readBack.clear(); });
 }
 
-void RandomizerMod::AfterLoad(SSceneInitParameters& p_Parameters) {
+void RandomizerMod::ChangeLoad(SSceneInitParameters& p_Parameters) {
     // Its own guard, as it runs after the load's. Scene and type come
     // from the parameters (the scene may be stale after a throw); the seed only
     // when it was resolved for this scene.
@@ -1110,7 +1110,7 @@ void RandomizerMod::OnStageEntered(ESceneLoadingStage p_Stage) {
     load_fault::SetStage(StageName(p_Stage));
 }
 
-void RandomizerMod::OnStageEarly(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+void RandomizerMod::CheckLoadedScene(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
     m_GuardWeapons.OnLoadingStage(p_Stage, p_Context);
 }
 
@@ -2576,7 +2576,7 @@ void RandomizerMod::LoadGearSlotsConfig() {
 
     m_RandomizerConfig.randomGearSlotsMin = s_Range.min;
     m_RandomizerConfig.randomGearSlotsMax = s_Range.max;
-    m_Qol.GearSlots().Configure(m_RandomizerConfig.randomGearSlots);
+    m_Qol.m_GearSlots.Configure(m_RandomizerConfig.randomGearSlots);
     Log("config: random_gear_slots {}, random_gear_slots_min {}, random_gear_slots_max {}",
         m_RandomizerConfig.randomGearSlots, s_Range.min, s_Range.max);
 }
@@ -2589,12 +2589,12 @@ void RandomizerMod::UpdateGearSlots(const char* p_Why) {
     const fr::SeedResolution s_Seed = SafehousePayoutSeed(ReadPersistedSeed());
 
     if (s_Seed.source == fr::SeedSource::Fallback) {
-        m_Qol.GearSlots().SetWanted(std::nullopt, "no campaign seed known");
+        m_Qol.m_GearSlots.SetWanted(std::nullopt, "no campaign seed known");
         return;
     }
 
     const fr::GearSlotRange s_Range {m_RandomizerConfig.randomGearSlotsMin, m_RandomizerConfig.randomGearSlotsMax};
-    m_Qol.GearSlots().SetWanted(fr::GearSlotsForSeed(s_Seed.seed, s_Range), p_Why);
+    m_Qol.m_GearSlots.SetWanted(fr::GearSlotsForSeed(s_Seed.seed, s_Range), p_Why);
 }
 
 // payouts (random per-objective scale) and its settings.

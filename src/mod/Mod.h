@@ -61,8 +61,9 @@ public:
     virtual ActiveState StartState() const { return {}; }
     // The mod is off: after the updater's keys are read.
     virtual void OnModOff() {}
-    // The mod is off: after the "disabled" log line.
-    virtual void AfterModOff() {}
+    // The mod is off, so it won't see what this session changes: marks its stored records of the game's state as old.
+    // After the "disabled" log line, which its own lines follow.
+    virtual void MarkStoredStateStale() {}
     // The mod is on: before LoadConfig, which writes every missing key's default.
     virtual void BeforeConfig() {}
     // Every setting but the updater's, at start-up and after a change in the menu. The mod reads its log switches here
@@ -82,9 +83,7 @@ public:
         return "ZEntitySceneContext_LoadScene, ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext_ClearScene, "
                "SignalOutputPin, ZAchievementManagerSimple_OnEventSent";
     }
-    // FreelancerMod::OnEngineInitialized, with the mod on or off: first, before its CheckActive, and after it.
-    // p_SawLoadScene: a scene load came first.
-    virtual void BeforeEngineCheck(bool p_SawLoadScene) { (void)p_SawLoadScene; }
+    // FreelancerMod::OnEngineInitialized, with the mod on or off, after its CheckActive.
     virtual void OnEngineInitialized() {}
     // ~FreelancerMod, first: the mod removes its own detours (the SDK removes only the plugin's, before
     // ~FreelancerMod), so none runs during the restore list.
@@ -123,13 +122,19 @@ public:
         (void)p_Context;
         (void)p_Parameters;
     }
-    // LoadScene, last, after the load's guard and in none, so a throw in the load doesn't skip it.
-    virtual void AfterLoad(SSceneInitParameters& p_Parameters) { (void)p_Parameters; }
+    // LoadScene, last, before the game loads the scene: the mod may change what it loads. After the load's guard and in
+    // none, so a throw in the load doesn't skip it.
+    virtual void ChangeLoad(SSceneInitParameters& p_Parameters) { (void)p_Parameters; }
     // A restart, in the stage's guard, before its scene is recorded. p_Context isn't null.
     virtual void BeforeRestart(ZEntitySceneContext* p_Context) { (void)p_Context; }
-    // Every loading stage, in the stage's guard: before the "loading stage" line, and right after it.
+    // Every loading stage, first in the stage's guard, before anything is logged: a fault from here on is this
+    // stage's.
     virtual void OnStageEntered(ESceneLoadingStage p_Stage) { (void)p_Stage; }
-    virtual void OnStageEarly(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+    // Every loading stage, in the stage's guard: the scene in p_Context (may be null) may not be the one LoadScene
+    // recorded, when the load bypassed it. The mod checks what it keeps per scene, before a restart or the scene start
+    // uses it. Not part of OnStageEntered: that runs before the "loading stage" line, and what this logs belongs under
+    // it.
+    virtual void CheckLoadedScene(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
         (void)p_Context;
         (void)p_Stage;
     }
