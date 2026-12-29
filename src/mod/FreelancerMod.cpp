@@ -327,7 +327,7 @@ void FreelancerMod::ApplyQueuedUpdateKeys() {
     }
 }
 
-void FreelancerMod::CheckTableDefault(std::string_view p_Key, std::string_view p_Default) {
+void FreelancerMod::CheckRowDefault(std::string_view p_Key, std::string_view p_Default) {
     const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
 
     if (!s_Info)
@@ -380,7 +380,7 @@ void FreelancerMod::RemoveSetting(const ZString& p_Section, const ZString& p_Nam
 }
 
 bool FreelancerMod::LoadBool(std::string_view p_Key, bool p_Default) {
-    CheckTableDefault(p_Key, p_Default ? "true" : "false");
+    CheckRowDefault(p_Key, p_Default ? "true" : "false");
 
     if (!HasSetting(kSettings, p_Key)) {
         SetSettingBool(kSettings, p_Key, p_Default);
@@ -401,7 +401,7 @@ bool FreelancerMod::LoadBool(std::string_view p_Key, bool p_Default) {
 }
 
 double FreelancerMod::LoadDouble(std::string_view p_Key, double p_Default) {
-    CheckTableDefault(p_Key, fr::FormatSettingNumber(p_Default));
+    CheckRowDefault(p_Key, fr::FormatSettingNumber(p_Default));
 
     if (!HasSetting(kSettings, p_Key)) {
         SetSettingDouble(kSettings, p_Key, p_Default);
@@ -460,7 +460,7 @@ double FreelancerMod::LoadPercent(std::string_view p_Key, double p_DefaultFracti
 }
 
 int32_t FreelancerMod::LoadInt(std::string_view p_Key, int32_t p_Default) {
-    CheckTableDefault(p_Key, fmt::format("{}", p_Default));
+    CheckRowDefault(p_Key, fmt::format("{}", p_Default));
 
     if (!HasSetting(kSettings, p_Key)) {
         SetSettingInt(kSettings, p_Key, p_Default);

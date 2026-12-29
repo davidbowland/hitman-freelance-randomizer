@@ -60,7 +60,7 @@ public:
 protected:
     // p_Start: which of the engine's features the mod has (Mod enabled is its switch, and the ini has neither feature's
     // own). p_InputPinFor: what the log says the input pin detour is for.
-    SmallMod(FreelancerMod& p_Mod, const fr::InvestigationConfig& p_Start, std::string_view p_InputPinFor);
+    SmallMod(FreelancerMod& p_Core, const fr::InvestigationConfig& p_Start, std::string_view p_InputPinFor);
 
     // LoadConfig: the mod's own settings, after the places and the engine's, before the log switches.
     virtual void LoadOwnConfig() {}
@@ -75,7 +75,7 @@ protected:
 
     bool Runs() const { return m_Verdict == fr::PlaceVerdict::Run; }
 
-    FreelancerMod& m_Mod;
+    FreelancerMod& m_Core;
     InvestigationFeatures m_Investigations;
     std::optional<fr::SeedResolution> m_Seed; // this scene's; none where the mod doesn't run
     FeatureLists m_Lists;                     // filled by the constructors

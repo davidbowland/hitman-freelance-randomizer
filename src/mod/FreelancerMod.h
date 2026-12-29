@@ -28,7 +28,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -75,7 +74,7 @@ public:
     double SettingDouble(std::string_view p_Key, double p_Default);
     // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default
     // that differs from the row's.
-    void CheckTableDefault(std::string_view p_Key, std::string_view p_Default);
+    void CheckRowDefault(std::string_view p_Key, std::string_view p_Default);
     // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). The mod reads them where its
     // config lines want them.
     void LoadLogSwitches();

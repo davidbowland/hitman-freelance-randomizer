@@ -43,8 +43,8 @@ int32_t DrawSeed() {
 
 } // namespace
 
-SmallMod::SmallMod(FreelancerMod& p_Mod, const fr::InvestigationConfig& p_Start, std::string_view p_InputPinFor)
-    : m_Mod(p_Mod), m_Start(p_Start), m_InputPinFor(p_InputPinFor) {
+SmallMod::SmallMod(FreelancerMod& p_Core, const fr::InvestigationConfig& p_Start, std::string_view p_InputPinFor)
+    : m_Core(p_Core), m_Start(p_Start), m_InputPinFor(p_InputPinFor) {
     m_Lists.stage = {
         m_Steps.OnStage([this](ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
             if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
@@ -78,19 +78,19 @@ void SmallMod::CheckRandomizer() {
 }
 
 void SmallMod::LoadConfig() {
-    m_Places = LoadPlaces(m_Mod);
+    m_Places = LoadPlaces(m_Core);
 
     fr::InvestigationConfig s_Investigations = m_Start;
-    LoadInvestigationConfig(m_Mod, s_Investigations);
+    LoadInvestigationConfig(m_Core, s_Investigations);
     m_Investigations.Configure(s_Investigations);
 
     LoadOwnConfig();
-    m_Mod.LoadLogSwitches();
+    m_Core.LoadLogSwitches();
 }
 
 void SmallMod::EnsureDetours() {
     if (m_Investigations.Wanted())
-        m_Mod.EnsureInputPin(m_InputPinFor);
+        m_Core.EnsureInputPin(m_InputPinFor);
 }
 
 // Normally left at the last scene clear already.
@@ -101,9 +101,9 @@ void SmallMod::BeforeLoad() {
 void SmallMod::BeforeClear() {
     // A clear during a pending load (the engine normally clears the old scene first) keeps the load's verdict and seed,
     // and what the mod wrote for it: LoadScene left the old scene already.
-    if (m_Mod.LoadPending()) {
+    if (m_Core.LoadPending()) {
         if (Runs())
-            Log("places: a scene clear during the load of {}: it still runs there", m_Mod.Scene());
+            Log("places: a scene clear during the load of {}: it still runs there", m_Core.Scene());
 
         return;
     }
@@ -122,11 +122,11 @@ void SmallMod::EnterScene() {
     LeaveScene("entering a scene");
     CheckRandomizer();
 
-    const std::string& s_Scene = m_Mod.Scene();
+    const std::string& s_Scene = m_Core.Scene();
     const fr::PlaceVerdict s_Verdict =
-        fr::DecidePlace(fr::MissionKindOf(m_Mod.Type(), s_Scene), m_Places, m_RandomizerActive.load());
+        fr::DecidePlace(fr::MissionKindOf(m_Core.Type(), s_Scene), m_Places, m_RandomizerActive.load());
     // Always written, with the game's own type name: a mission type that never runs is told from a missing one here.
-    Log("places: {} (type \"{}\"): {}", s_Scene, m_Mod.Type(), VerdictText(s_Verdict));
+    Log("places: {} (type \"{}\"): {}", s_Scene, m_Core.Type(), VerdictText(s_Verdict));
 
     if (s_Verdict != fr::PlaceVerdict::Run)
         return;
@@ -142,12 +142,12 @@ void SmallMod::SceneStarted(ZEntitySceneContext* p_Context) {
 
     // Another scene or mission type than the one recorded (an elusive target shares its map with a campaign mission):
     // a load that bypassed LoadScene. Judged again.
-    if (!s_Scene.empty() && (s_Scene != m_Mod.Scene() || s_Type != m_Mod.Type())) {
-        m_Mod.SetScene(std::move(s_Scene), std::move(s_Type));
-        m_Mod.UpdateSnapshot([&](FreelancerMod::OverlaySnapshot& p_Snapshot) {
-            p_Snapshot.scene = m_Mod.Scene();
-            p_Snapshot.type = m_Mod.Type();
-            p_Snapshot.isMission = m_Mod.IsMission();
+    if (!s_Scene.empty() && (s_Scene != m_Core.Scene() || s_Type != m_Core.Type())) {
+        m_Core.SetScene(std::move(s_Scene), std::move(s_Type));
+        m_Core.UpdateSnapshot([&](FreelancerMod::OverlaySnapshot& p_Snapshot) {
+            p_Snapshot.scene = m_Core.Scene();
+            p_Snapshot.type = m_Core.Type();
+            p_Snapshot.isMission = m_Core.IsMission();
         });
         EnterScene();
     }
@@ -158,7 +158,7 @@ void SmallMod::SceneStarted(ZEntitySceneContext* p_Context) {
 
 void SmallMod::DrawSettingsNotes() {
     const fr::PlaceNotice s_Notice =
-        fr::PlaceNoticeFor(m_Mod.Config().enabled, MenuPlaces(m_Mod), m_RandomizerActive.load());
+        fr::PlaceNoticeFor(m_Core.Config().enabled, MenuPlaces(m_Core), m_RandomizerActive.load());
 
     if (s_Notice == fr::PlaceNotice::None)
         return;

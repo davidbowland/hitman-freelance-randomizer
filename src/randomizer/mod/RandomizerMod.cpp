@@ -472,7 +472,7 @@ fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
 } // namespace
 
 RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
-    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.m_Ownership) {
+    : m_Core(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.m_Ownership) {
     // The supplier walk's steering is fed from the supplier sites' walk.
     m_Qol.m_SupplierSites.SetExtension(&m_SupplierWalk);
 
@@ -525,7 +525,7 @@ void RandomizerMod::ListSceneLoads() {
         s_Rarities,
         s_GuardWeapons,
         m_Steps.OnSceneLoad([this](const SceneLoad& p_Load) {
-            m_Variants.OnRestart(p_Load.context->m_SceneInitParameters, p_Load.scene, m_Mod.IsMission());
+            m_Variants.OnRestart(p_Load.context->m_SceneInitParameters, p_Load.scene, m_Core.IsMission());
         }),
         s_Loadout,
         &m_Qol.m_FreeItems,
@@ -596,7 +596,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_CrateCoin,
         &m_Qol.m_Fishing,
         m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
-            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Mod.IsMission(), m_SceneSeed);
+            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Core.IsMission(), m_SceneSeed);
         }),
         &m_Prestige,
         &m_Qol.m_Meeting,
@@ -816,7 +816,7 @@ void RandomizerMod::ListRestores() {
 }
 
 RandomizerMod::~RandomizerMod() {
-    // First: the migration writes the settings through m_Mod.
+    // First: the migration writes the settings through m_Core.
     StopMigration();
     // Unload removed them already; here too, before the members they use go.
     RemoveDetours();
@@ -856,7 +856,7 @@ void RandomizerMod::OnModOff() {
 
     // Full map variants off still removes the mod's packages: the way to uninstall them, with or without the rest of
     // the mod on.
-    m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
+    m_RandomizerConfig.fullMapVariants = m_Core.LoadBool("full_map_variants", true);
 
     if (!m_RandomizerConfig.fullMapVariants) {
         m_VariantPackage.Install(kVersion, false);
@@ -964,8 +964,8 @@ void RandomizerMod::EnsureDetours() {
     // and writes it again if it changed; the prestige shuffle draws at Picker1's Pick input and counts its selectors'
     // picks. The map variants mute Diana's lines of their own story at each line's Trigger input.
     if (m_Qol.WantsInputPin() || m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants)
-        m_Mod.EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
-                             "arrange_meeting_fix / grant_* / variants");
+        m_Core.EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
+                              "arrange_meeting_fix / grant_* / variants");
 
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
@@ -979,7 +979,7 @@ void RandomizerMod::EnsureDetours() {
 
     // footsteps_investigate / backup_guard: the helper's input pins.
     if (m_Investigations.Wanted())
-        m_Mod.EnsureInputPin("footsteps_investigate / backup_guard");
+        m_Core.EnsureInputPin("footsteps_investigate / backup_guard");
 }
 
 void RandomizerMod::BeforeLoad() {
@@ -1002,8 +1002,8 @@ void RandomizerMod::OnLoadBegin(const SSceneInitParameters& p_Parameters) {
 
     const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
 
-    if (m_FirstSeeds.Find(m_Mod.Scene()) && s_Scene != m_Mod.Scene())
-        LogTo(fr::topics::Missions, "different scene: forgetting the seed {} first started with", m_Mod.Scene());
+    if (m_FirstSeeds.Find(m_Core.Scene()) && s_Scene != m_Core.Scene())
+        LogTo(fr::topics::Missions, "different scene: forgetting the seed {} first started with", m_Core.Scene());
 
     m_FirstSeeds.ForgetOtherScenes(s_Scene);
 
@@ -1015,8 +1015,8 @@ void RandomizerMod::OnSceneRecorded(ZEntitySceneContext* p_Context, const SScene
     // so a special assignment's can be copied into a variant. Read guarded (count included).
     const BrickList s_Bricks = ReadBricks(&p_Parameters.m_aAdditionalBrickResources);
 
-    LogTo(fr::topics::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Mod.Scene(), m_Mod.Type(),
-          s_Bricks.count, m_Mod.IsMission() ? "Freelancer mission" : "not a Freelancer mission");
+    LogTo(fr::topics::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Core.Scene(), m_Core.Type(),
+          s_Bricks.count, m_Core.IsMission() ? "Freelancer mission" : "not a Freelancer mission");
 
     if (s_Bricks.count > 0 || s_Bricks.fault) {
         std::string s_Text;
@@ -1047,7 +1047,7 @@ void RandomizerMod::ChangeLoad(SSceneInitParameters& p_Parameters) {
         const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
         m_Variants.OnLoadScene(p_Parameters, s_Scene,
                                fr::IsFreelancerMission(p_Parameters.m_Type.ToStringView(), s_Scene),
-                               s_Scene == m_Mod.Scene() ? m_SceneSeed : std::nullopt, m_RandomizerConfig);
+                               s_Scene == m_Core.Scene() ? m_SceneSeed : std::nullopt, m_RandomizerConfig);
     }
     catch (const std::exception& e) {
         LogError("LoadScene variants failed: {}", e.what());
@@ -1061,19 +1061,19 @@ void RandomizerMod::PrepareLoad() {
     // The same mission again (only missions are remembered, until another scene loads): a restart that comes
     // with a LoadScene. Its seed is the one the mission first started with, which the live read may have
     // replaced since, so it says nothing about the rarities' campaign.
-    const bool s_Restart = m_FirstSeeds.Find(m_Mod.Scene()).has_value();
+    const bool s_Restart = m_FirstSeeds.Find(m_Core.Scene()).has_value();
 
     // pro.repo is resident and the globaldata difficulty
     // entities are built from it later in this load, so it is written now,
     // before the original LoadScene runs.
-    if (m_Mod.IsMission())
+    if (m_Core.IsMission())
         EarlyApply("LoadScene");
 
     // pro.repo too, before the scene is built: the picked campaign's
     // rarities in every Freelancer scene, vanilla elsewhere. A mission
     // whose seed is another campaign's (its pick was missed) rolls new
     // ones; the picked campaign's own seed is bound at the live read.
-    if (m_Mod.IsMission() && !s_Restart && m_SceneSeed && m_SceneSeed->source != fr::SeedSource::Fallback)
+    if (m_Core.IsMission() && !s_Restart && m_SceneSeed && m_SceneSeed->source != fr::SeedSource::Fallback)
         OnRarityMission(m_SceneSeed->seed, m_SceneSeed->source == fr::SeedSource::Live, "LoadScene");
 
     // A mission's restart keeps the rarities it loaded with: the player's packed guns must not change.
@@ -1083,13 +1083,13 @@ void RandomizerMod::PrepareLoad() {
 
 void RandomizerMod::PrepareRestart() {
     // Normally restored at ClearScene already.
-    if (!m_Mod.IsMission())
+    if (!m_Core.IsMission())
         m_Footsteps.Restore("load without LoadScene (not a mission)");
 
-    if (!m_Mod.IsMission() && (!m_EntityPatches.Empty() || !m_RepoPatches.Empty()))
+    if (!m_Core.IsMission() && (!m_EntityPatches.Empty() || !m_RepoPatches.Empty()))
         RestorePatches(nullptr, "load without LoadScene (not a mission)");
 
-    if (m_Mod.IsMission())
+    if (m_Core.IsMission())
         EarlyApply("restart (eLoading_AssetsLoaded)");
 }
 
@@ -1100,11 +1100,11 @@ void RandomizerMod::BeforeRestart(ZEntitySceneContext* p_Context) {
     const std::string s_Type(p_Context->m_SceneInitParameters.m_Type.ToStringView());
     const bool s_IsMission = fr::IsFreelancerMission(s_Type, s_Scene);
 
-    if (s_Scene != m_Mod.Scene())
+    if (s_Scene != m_Core.Scene())
         m_FirstSeeds.ForgetOtherScenes(s_Scene);
 
     // As at LoadScene: a mission's restart keeps the rarities it loaded with.
-    if (!s_IsMission || s_Scene != m_Mod.Scene())
+    if (!s_IsMission || s_Scene != m_Core.Scene())
         m_SceneRaritySeed = m_Rarity.seed;
 }
 
@@ -1120,13 +1120,13 @@ void RandomizerMod::OnSceneStarted(ZEntitySceneContext* p_Context) {
     m_DialsWalkMs.reset();
     StartScene(p_Context);
 
-    if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission())
+    if (fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission())
         UpdateGearSlots("safehouse loaded");
 }
 
 // eLoading_ScenePlaying (FreelancerMod marks the safehouse playing first, and the status line after).
 void RandomizerMod::OnScenePlaying(ZEntitySceneContext* p_Context) {
-    if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
+    if (fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission()) {
         // Which campaign the game loaded shows in its live seed, unless one was generated since.
         m_HeldCheck = {};
         m_HeldCheck.armed = m_Held && !m_GeneratedThisVisit;
@@ -1156,7 +1156,7 @@ void RandomizerMod::OnScenePlaying(ZEntitySceneContext* p_Context) {
 
     // probe_effective_values: the first moment's readers. Not at scene start: no entities are spawned
     // while the scene is still loading.
-    m_Effective.OnScenePlaying(p_Context, m_Mod.IsMission());
+    m_Effective.OnScenePlaying(p_Context, m_Core.IsMission());
 }
 
 // Missions log: the bricks the game loads for this scene, once per load (the list is complete once the scene is
@@ -1207,9 +1207,9 @@ void RandomizerMod::StageSensors(ZEntitySceneContext* p_Context, ESceneLoadingSt
     // Guard senses: a Freelancer mission rolling AI dials (m_Mode is set by the load's early apply).
     try {
         SensorDials::Plan s_Plan;
-        s_Plan.write = m_Mod.IsMission() && m_Mode == fr::Mode::Dials && m_RandomizerConfig.sensorDials;
+        s_Plan.write = m_Core.IsMission() && m_Mode == fr::Mode::Dials && m_RandomizerConfig.sensorDials;
         s_Plan.seed = m_SceneSeed ? m_SceneSeed->seed : 0;
-        s_Plan.scene = m_Mod.Scene();
+        s_Plan.scene = m_Core.Scene();
         s_Plan.roll = m_RandomizerConfig.roll;
         s_Plan.off = m_RandomizerConfig.sensorOff;
 
@@ -1471,7 +1471,7 @@ void RandomizerMod::DrawNotices() {
     s_Cards.shown = m_SessionOn.load();
     s_Cards.editionCardPicked = m_MigrationCardPicked;
     s_Cards.editionCardVisible = s_Visible;
-    m_Mod.UpdateCardState(s_Cards);
+    m_Core.UpdateCardState(s_Cards);
     fr::SetRandomizerCardsDone(fr::SessionCardsDone(s_Cards));
 
     if (!s_Visible)
@@ -1512,7 +1512,7 @@ void RandomizerMod::DrawWindowTop() {
 
                     m_Notice.seen = true;
                 }
-                m_Mod.SetSettingBool(kMigration, "notice_seen", true);
+                m_Core.SetSettingBool(kMigration, "notice_seen", true);
                 Log("migration: notice \"{}\" seen (Got it)", fr::MigrationNoticeKey(s_State.notice));
             });
             m_MigrationCard.Hide();
@@ -1534,7 +1534,7 @@ bool RandomizerMod::WantsNoticeCard() {
 
 void RandomizerMod::PickMigrationCard() {
     // Off this session: no card (as DrawWindowTop shows no callout).
-    if (m_MigrationCardPicked || !m_SessionOn.load() || !m_Mod.CardScenePlaying() || m_MigrationBusy.load())
+    if (m_MigrationCardPicked || !m_SessionOn.load() || !m_Core.CardScenePlaying() || m_MigrationBusy.load())
         return;
 
     // Once per session, at the first safehouse visit.
@@ -1550,10 +1550,10 @@ void RandomizerMod::PickMigrationCard() {
 
 void RandomizerMod::LoadMigrationNotice() {
     const fr::MigrationNoticeState s_State =
-        fr::LoadedMigrationNotice(m_Mod.GetSetting(kMigration, "notice", "").ToStringView(),
-                                  m_Mod.GetSettingBool(kMigration, "notice_seen", false),
-                                  m_Mod.GetSetting(kMigration, "notice_mods", "").ToStringView(),
-                                  m_Mod.GetSetting(kMigration, "notice_off", "").ToStringView());
+        fr::LoadedMigrationNotice(m_Core.GetSetting(kMigration, "notice", "").ToStringView(),
+                                  m_Core.GetSettingBool(kMigration, "notice_seen", false),
+                                  m_Core.GetSetting(kMigration, "notice_mods", "").ToStringView(),
+                                  m_Core.GetSetting(kMigration, "notice_off", "").ToStringView());
 
     if (s_State.notice != fr::MigrationNotice::None)
         Log("migration: notice \"{}\"{}", fr::MigrationNoticeKey(s_State.notice),
@@ -1573,15 +1573,15 @@ void RandomizerMod::WriteMigrationNotice(const fr::MigrationNoticeState& p_State
     const std::string s_Off = fr::NoticeModsText(p_State.switchedOff);
     const auto s_WriteMods = [this](std::string_view p_Key, const std::string& p_Text) {
         if (!p_Text.empty())
-            m_Mod.SetSetting(kMigration, p_Key, p_Text);
-        else if (m_Mod.HasSetting(kMigration, p_Key))
-            m_Mod.RemoveSetting(kMigration, p_Key);
+            m_Core.SetSetting(kMigration, p_Key, p_Text);
+        else if (m_Core.HasSetting(kMigration, p_Key))
+            m_Core.RemoveSetting(kMigration, p_Key);
     };
     s_WriteMods("notice_mods", s_Mods);
     s_WriteMods("notice_off", s_Off);
 
-    m_Mod.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(p_State.notice)));
-    m_Mod.SetSettingBool(kMigration, "notice_seen", p_State.seen);
+    m_Core.SetSetting(kMigration, "notice", std::string(fr::MigrationNoticeKey(p_State.notice)));
+    m_Core.SetSettingBool(kMigration, "notice_seen", p_State.seen);
     Log("migration: [{}] notice = {}, notice_seen = {}{}{}", kMigration, fr::MigrationNoticeKey(p_State.notice),
         p_State.seen, s_Mods.empty() ? std::string() : ", notice_mods = " + s_Mods,
         s_Off.empty() ? std::string() : ", notice_off = " + s_Off);
@@ -1641,7 +1641,7 @@ void RandomizerMod::CheckOtherMods() {
         // Essentials can run, and the Status tab says how to switch.
         if (s_Peer.loaded) {
             m_EssentialsCanRun.store(true);
-            m_Mod.SuppressUpdateCard(); // Essentials may draw one
+            m_Core.SuppressUpdateCard(); // Essentials may draw one
             Log("migration: Freelancer Essentials is loaded ({}) and can run; Freelancer Randomizer is off this "
                 "session, so it copies nothing",
                 s_Path);
@@ -1754,8 +1754,8 @@ void RandomizerMod::CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_
 void RandomizerMod::ForgetEssentials(StartRun& p_Run) {
     int s_Removed = 0;
     const auto s_Remove = [&](const std::string& p_Key) {
-        if (m_Mod.HasSetting(kMigration, p_Key)) {
-            m_Mod.RemoveSetting(kMigration, p_Key);
+        if (m_Core.HasSetting(kMigration, p_Key)) {
+            m_Core.RemoveSetting(kMigration, p_Key);
             ++s_Removed;
         }
     };
@@ -1798,7 +1798,7 @@ bool RandomizerMod::WriteCopied(const std::vector<std::pair<std::string, std::st
 
         // As the Settings tab's change would be: shown there at once, the updater's keys acted on at once, the
         // rest marked as waiting for the next scene load's re-read. m_SettingsMutex is held by this call alone.
-        m_Mod.WriteSettingOutsideTab(s_Key, s_Value);
+        m_Core.WriteSettingOutsideTab(s_Key, s_Value);
         Log("migration: {} = \"{}\" (from {})", s_Key, s_Value, p_From);
     }
 
@@ -1835,8 +1835,8 @@ void RandomizerMod::CopyEssentials(const std::filesystem::path& p_Dll, StartRun&
     for (const fr::SettingInfo* s_Info : fr::CopyableSettings()) {
         const std::string s_Key = fr::SnapshotKey(s_Info->key);
 
-        if (m_Mod.HasSetting(kMigration, s_Key))
-            s_Snapshot[std::string(s_Info->key)] = std::string(m_Mod.GetSetting(kMigration, s_Key, "").ToStringView());
+        if (m_Core.HasSetting(kMigration, s_Key))
+            s_Snapshot[std::string(s_Info->key)] = std::string(m_Core.GetSetting(kMigration, s_Key, "").ToStringView());
     }
 
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy(s_Read.bytes, s_Snapshot);
@@ -1873,7 +1873,7 @@ void RandomizerMod::CopyEssentials(const std::filesystem::path& p_Dll, StartRun&
         return;
 
     for (const auto& [s_Key, s_Value] : s_Plan.snapshotWrite)
-        m_Mod.SetSetting(kMigration, s_Key, s_Value);
+        m_Core.SetSetting(kMigration, s_Key, s_Value);
 
     Log("migration: [{}] snapshot updated ({} line(s))", kMigration, s_Plan.snapshotWrite.size());
 }
@@ -1899,8 +1899,8 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
         int s_Removed = 0;
 
         for (const std::string& s_Key : fr::SmallCopyLines(p_Peer.edition)) {
-            if (m_Mod.HasSetting(kMigration, s_Key)) {
-                m_Mod.RemoveSetting(kMigration, s_Key);
+            if (m_Core.HasSetting(kMigration, s_Key)) {
+                m_Core.RemoveSetting(kMigration, s_Key);
                 ++s_Removed;
             }
         }
@@ -1918,11 +1918,11 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
     for (const fr::SettingInfo* s_Info : fr::SmallCopyableSettings(p_Peer.edition)) {
         const std::string s_Key = fr::SmallSnapshotKey(p_Peer.edition, s_Info->key);
 
-        if (m_Mod.HasSetting(kMigration, s_Key))
-            s_Snapshot[std::string(s_Info->key)] = std::string(m_Mod.GetSetting(kMigration, s_Key, "").ToStringView());
+        if (m_Core.HasSetting(kMigration, s_Key))
+            s_Snapshot[std::string(s_Info->key)] = std::string(m_Core.GetSetting(kMigration, s_Key, "").ToStringView());
     }
 
-    const bool s_CopiedBefore = m_Mod.GetSettingBool(kMigration, s_Flag, false);
+    const bool s_CopiedBefore = m_Core.GetSettingBool(kMigration, s_Flag, false);
     const fr::SmallCopyPlan s_Plan =
         fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded);
 
@@ -1951,7 +1951,7 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
         const std::string_view s_Switch = fr::RandomizerSwitchOf(p_Peer.edition);
         const fr::SettingInfo* s_Info = fr::FindSetting(s_Switch);
 
-        if (s_Info && !m_Mod.GetSettingBool(kSettings, s_Switch, s_Info->def == "true")) {
+        if (s_Info && !m_Core.GetSettingBool(kSettings, s_Switch, s_Info->def == "true")) {
             p_Run.results.smallOff.push_back(p_Peer.edition);
             Log("migration: {}: {} is off in Freelancer Randomizer and stays off", s_Name, s_Switch);
         }
@@ -1963,15 +1963,15 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
     // gets a line, copied or not, and only lines that change are written.
     if (!s_Plan.snapshotWrite.empty()) {
         for (const auto& [s_Key, s_Value] : s_Plan.snapshotWrite)
-            m_Mod.SetSetting(kMigration, s_Key, s_Value);
+            m_Core.SetSetting(kMigration, s_Key, s_Value);
 
         Log("migration: [{}] {} snapshot updated ({} line(s){})", kMigration, s_Name, s_Plan.snapshotWrite.size(),
             s_CopiedBefore ? ", seeded: an earlier version copied these once" : "");
     }
 
     // 6. The earlier release's flag, once its snapshot lines are written.
-    if (s_Plan.dropFlag && m_Mod.HasSetting(kMigration, s_Flag)) {
-        m_Mod.RemoveSetting(kMigration, s_Flag);
+    if (s_Plan.dropFlag && m_Core.HasSetting(kMigration, s_Flag)) {
+        m_Core.RemoveSetting(kMigration, s_Flag);
         Log("migration: [{}] {} removed: the snapshot replaces it", kMigration, s_Flag);
     }
 }
@@ -1979,20 +1979,20 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
 void RandomizerMod::KeepFootstepsOff() {
     constexpr std::string_view kDoneKey = "footsteps_own_switch";
 
-    if (m_Mod.HasSetting(kMigration, kDoneKey))
+    if (m_Core.HasSetting(kMigration, kDoneKey))
         return;
 
-    const std::optional<bool> s_Dials = m_Mod.HasSetting(kSettings, "dials")
-                                            ? std::optional(m_Mod.GetSettingBool(kSettings, "dials", true))
+    const std::optional<bool> s_Dials = m_Core.HasSetting(kSettings, "dials")
+                                            ? std::optional(m_Core.GetSettingBool(kSettings, "dials", true))
                                             : std::nullopt;
 
-    if (fr::ShouldTurnFootstepsOff(m_Mod.ExistingInstall(), s_Dials)) {
-        m_Mod.SetSettingBool(kSettings, "footsteps", false);
+    if (fr::ShouldTurnFootstepsOff(m_Core.ExistingInstall(), s_Dials)) {
+        m_Core.SetSettingBool(kSettings, "footsteps", false);
         Log("migration: footsteps = false: dials (Random AI difficulty) is off, which kept them off before they had "
             "their own switch");
     }
 
-    m_Mod.SetSettingBool(kMigration, kDoneKey, true);
+    m_Core.SetSettingBool(kMigration, kDoneKey, true);
 }
 
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini (FreelancerMod reads the shared keys first).
@@ -2001,89 +2001,90 @@ void RandomizerMod::LoadConfig() {
     // First: some of the config lines below print these values.
     m_Qol.LoadConfig();
 
-    m_RandomizerConfig.dials = m_Mod.LoadBool("dials", true);
-    m_RandomizerConfig.guardWeapons = m_Mod.LoadBool("guard_weapons", true);
-    m_RandomizerConfig.variants = m_Mod.LoadBool("variants", true);
-    m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
+    m_RandomizerConfig.dials = m_Core.LoadBool("dials", true);
+    m_RandomizerConfig.guardWeapons = m_Core.LoadBool("guard_weapons", true);
+    m_RandomizerConfig.variants = m_Core.LoadBool("variants", true);
+    m_RandomizerConfig.fullMapVariants = m_Core.LoadBool("full_map_variants", true);
 
     // One chance per option.
     const std::pair<const fr::VariantOption*, int32_t> s_Chances[] = {
-        {&fr::kTheSource, m_Mod.LoadInt("variant_chance_the_source", fr::kTheSource.defaultChance)},
-        {&fr::kPatientZero, m_Mod.LoadInt("variant_chance_patient_zero", fr::kPatientZero.defaultChance)},
-        {&fr::kSnowFestival, m_Mod.LoadInt("variant_chance_snow_festival", fr::kSnowFestival.defaultChance)},
-        {&fr::kReflection, m_Mod.LoadInt("variant_chance_reflection", fr::kReflection.defaultChance)},
-        {&fr::kTodEbolaNight, m_Mod.LoadInt("variant_chance_tod_ebola_night", fr::kTodEbolaNight.defaultChance)},
-        {&fr::kLandslide, m_Mod.LoadInt("variant_chance_landslide", fr::kLandslide.defaultChance)},
+        {&fr::kTheSource, m_Core.LoadInt("variant_chance_the_source", fr::kTheSource.defaultChance)},
+        {&fr::kPatientZero, m_Core.LoadInt("variant_chance_patient_zero", fr::kPatientZero.defaultChance)},
+        {&fr::kSnowFestival, m_Core.LoadInt("variant_chance_snow_festival", fr::kSnowFestival.defaultChance)},
+        {&fr::kReflection, m_Core.LoadInt("variant_chance_reflection", fr::kReflection.defaultChance)},
+        {&fr::kTodEbolaNight, m_Core.LoadInt("variant_chance_tod_ebola_night", fr::kTodEbolaNight.defaultChance)},
+        {&fr::kLandslide, m_Core.LoadInt("variant_chance_landslide", fr::kLandslide.defaultChance)},
         {&fr::kLightingCopperhead,
-         m_Mod.LoadInt("variant_chance_lighting_copperhead", fr::kLightingCopperhead.defaultChance)},
-        {&fr::kHolidayHoarders, m_Mod.LoadInt("variant_chance_holiday_hoarders", fr::kHolidayHoarders.defaultChance)},
-        {&fr::kHerbalistParty, m_Mod.LoadInt("variant_chance_herbalist_party", fr::kHerbalistParty.defaultChance)},
-        {&fr::kTheRage, m_Mod.LoadInt("variant_chance_the_rage", fr::kTheRage.defaultChance)},
-        {&fr::kHarbinger, m_Mod.LoadInt("variant_chance_harbinger", fr::kHarbinger.defaultChance)},
-        {&fr::kProcurers, m_Mod.LoadInt("variant_chance_procurers", fr::kProcurers.defaultChance)},
-        {&fr::kCollector, m_Mod.LoadInt("variant_chance_collector", fr::kCollector.defaultChance)},
-        {&fr::kTheDrop, m_Mod.LoadInt("variant_chance_the_drop", fr::kTheDrop.defaultChance)},
-        {&fr::kLiability, m_Mod.LoadInt("variant_chance_liability", fr::kLiability.defaultChance)},
-        {&fr::kSerialKiller, m_Mod.LoadInt("variant_chance_serial_killer", fr::kSerialKiller.defaultChance)},
-        {&fr::kHeartbreaker, m_Mod.LoadInt("variant_chance_heartbreaker", fr::kHeartbreaker.defaultChance)},
-        {&fr::kIconoclast, m_Mod.LoadInt("variant_chance_iconoclast", fr::kIconoclast.defaultChance)},
-        {&fr::kAppraiser, m_Mod.LoadInt("variant_chance_appraiser", fr::kAppraiser.defaultChance)},
-        {&fr::kStowaway, m_Mod.LoadInt("variant_chance_stowaway", fr::kStowaway.defaultChance)},
-        {&fr::kRevolutionary, m_Mod.LoadInt("variant_chance_revolutionary", fr::kRevolutionary.defaultChance)},
-        {&fr::kGardenShow, m_Mod.LoadInt("variant_chance_garden_show", fr::kGardenShow.defaultChance)},
-        {&fr::kTheForger, m_Mod.LoadInt("variant_chance_the_forger", fr::kTheForger.defaultChance)},
-        {&fr::kTheSensation, m_Mod.LoadInt("variant_chance_the_sensation", fr::kTheSensation.defaultChance)},
-        {&fr::kTheBlackHat, m_Mod.LoadInt("variant_chance_the_black_hat", fr::kTheBlackHat.defaultChance)},
-        {&fr::kThePharmacist, m_Mod.LoadInt("variant_chance_the_pharmacist", fr::kThePharmacist.defaultChance)},
-        {&fr::kThePaparazzo, m_Mod.LoadInt("variant_chance_the_paparazzo", fr::kThePaparazzo.defaultChance)},
-        {&fr::kTheChef, m_Mod.LoadInt("variant_chance_the_chef", fr::kTheChef.defaultChance)},
-        {&fr::kTheBroker, m_Mod.LoadInt("variant_chance_the_broker", fr::kTheBroker.defaultChance)},
+         m_Core.LoadInt("variant_chance_lighting_copperhead", fr::kLightingCopperhead.defaultChance)},
+        {&fr::kHolidayHoarders, m_Core.LoadInt("variant_chance_holiday_hoarders", fr::kHolidayHoarders.defaultChance)},
+        {&fr::kHerbalistParty, m_Core.LoadInt("variant_chance_herbalist_party", fr::kHerbalistParty.defaultChance)},
+        {&fr::kTheRage, m_Core.LoadInt("variant_chance_the_rage", fr::kTheRage.defaultChance)},
+        {&fr::kHarbinger, m_Core.LoadInt("variant_chance_harbinger", fr::kHarbinger.defaultChance)},
+        {&fr::kProcurers, m_Core.LoadInt("variant_chance_procurers", fr::kProcurers.defaultChance)},
+        {&fr::kCollector, m_Core.LoadInt("variant_chance_collector", fr::kCollector.defaultChance)},
+        {&fr::kTheDrop, m_Core.LoadInt("variant_chance_the_drop", fr::kTheDrop.defaultChance)},
+        {&fr::kLiability, m_Core.LoadInt("variant_chance_liability", fr::kLiability.defaultChance)},
+        {&fr::kSerialKiller, m_Core.LoadInt("variant_chance_serial_killer", fr::kSerialKiller.defaultChance)},
+        {&fr::kHeartbreaker, m_Core.LoadInt("variant_chance_heartbreaker", fr::kHeartbreaker.defaultChance)},
+        {&fr::kIconoclast, m_Core.LoadInt("variant_chance_iconoclast", fr::kIconoclast.defaultChance)},
+        {&fr::kAppraiser, m_Core.LoadInt("variant_chance_appraiser", fr::kAppraiser.defaultChance)},
+        {&fr::kStowaway, m_Core.LoadInt("variant_chance_stowaway", fr::kStowaway.defaultChance)},
+        {&fr::kRevolutionary, m_Core.LoadInt("variant_chance_revolutionary", fr::kRevolutionary.defaultChance)},
+        {&fr::kGardenShow, m_Core.LoadInt("variant_chance_garden_show", fr::kGardenShow.defaultChance)},
+        {&fr::kTheForger, m_Core.LoadInt("variant_chance_the_forger", fr::kTheForger.defaultChance)},
+        {&fr::kTheSensation, m_Core.LoadInt("variant_chance_the_sensation", fr::kTheSensation.defaultChance)},
+        {&fr::kTheBlackHat, m_Core.LoadInt("variant_chance_the_black_hat", fr::kTheBlackHat.defaultChance)},
+        {&fr::kThePharmacist, m_Core.LoadInt("variant_chance_the_pharmacist", fr::kThePharmacist.defaultChance)},
+        {&fr::kThePaparazzo, m_Core.LoadInt("variant_chance_the_paparazzo", fr::kThePaparazzo.defaultChance)},
+        {&fr::kTheChef, m_Core.LoadInt("variant_chance_the_chef", fr::kTheChef.defaultChance)},
+        {&fr::kTheBroker, m_Core.LoadInt("variant_chance_the_broker", fr::kTheBroker.defaultChance)},
         {&fr::kTheIdentityThief,
-         m_Mod.LoadInt("variant_chance_the_identity_thief", fr::kTheIdentityThief.defaultChance)},
-        {&fr::kTheBlackmailer, m_Mod.LoadInt("variant_chance_the_blackmailer", fr::kTheBlackmailer.defaultChance)},
-        {&fr::kTheDirector, m_Mod.LoadInt("variant_chance_the_director", fr::kTheDirector.defaultChance)},
-        {&fr::kTheCongressman, m_Mod.LoadInt("variant_chance_the_congressman", fr::kTheCongressman.defaultChance)},
-        {&fr::kTheGuru, m_Mod.LoadInt("variant_chance_the_guru", fr::kTheGuru.defaultChance)},
-        {&fr::kThePrince, m_Mod.LoadInt("variant_chance_the_prince", fr::kThePrince.defaultChance)},
-        {&fr::kTheTwin, m_Mod.LoadInt("variant_chance_the_twin", fr::kTheTwin.defaultChance)},
-        {&fr::kTheWildcard, m_Mod.LoadInt("variant_chance_the_wildcard", fr::kTheWildcard.defaultChance)},
-        {&fr::kTheDeceivers, m_Mod.LoadInt("variant_chance_the_deceivers", fr::kTheDeceivers.defaultChance)},
-        {&fr::kTheEnforcer, m_Mod.LoadInt("variant_chance_the_enforcer", fr::kTheEnforcer.defaultChance)},
-        {&fr::kTheBadBoy, m_Mod.LoadInt("variant_chance_the_bad_boy", fr::kTheBadBoy.defaultChance)},
-        {&fr::kTheFixer, m_Mod.LoadInt("variant_chance_the_fixer", fr::kTheFixer.defaultChance)},
-        {&fr::kTheGunrunner, m_Mod.LoadInt("variant_chance_the_gunrunner", fr::kTheGunrunner.defaultChance)},
-        {&fr::kTheAngelOfDeath, m_Mod.LoadInt("variant_chance_the_angel_of_death", fr::kTheAngelOfDeath.defaultChance)},
-        {&fr::kTheExtractor, m_Mod.LoadInt("variant_chance_the_extractor", fr::kTheExtractor.defaultChance)},
-        {&fr::kTheEntertainer, m_Mod.LoadInt("variant_chance_the_entertainer", fr::kTheEntertainer.defaultChance)},
-        {&fr::kTheWarlord, m_Mod.LoadInt("variant_chance_the_warlord", fr::kTheWarlord.defaultChance)},
-        {&fr::kTheFoodCritic, m_Mod.LoadInt("variant_chance_the_food_critic", fr::kTheFoodCritic.defaultChance)},
-        {&fr::kTheExDictator, m_Mod.LoadInt("variant_chance_the_ex_dictator", fr::kTheExDictator.defaultChance)},
-        {&fr::kTheVeteran, m_Mod.LoadInt("variant_chance_the_veteran", fr::kTheVeteran.defaultChance)},
-        {&fr::kTheBookkeeper, m_Mod.LoadInt("variant_chance_the_bookkeeper", fr::kTheBookkeeper.defaultChance)},
-        {&fr::kTheChameleon, m_Mod.LoadInt("variant_chance_the_chameleon", fr::kTheChameleon.defaultChance)},
-        {&fr::kTheMercenary, m_Mod.LoadInt("variant_chance_the_mercenary", fr::kTheMercenary.defaultChance)},
-        {&fr::kTheSurgeons, m_Mod.LoadInt("variant_chance_the_surgeons", fr::kTheSurgeons.defaultChance)},
-        {&fr::kTheFugitive, m_Mod.LoadInt("variant_chance_the_fugitive", fr::kTheFugitive.defaultChance)},
-        {&fr::kTheController, m_Mod.LoadInt("variant_chance_the_controller", fr::kTheController.defaultChance)},
-        {&fr::kTheAscensionist, m_Mod.LoadInt("variant_chance_the_ascensionist", fr::kTheAscensionist.defaultChance)},
-        {&fr::kTheUndying, m_Mod.LoadInt("variant_chance_the_undying", fr::kTheUndying.defaultChance)},
+         m_Core.LoadInt("variant_chance_the_identity_thief", fr::kTheIdentityThief.defaultChance)},
+        {&fr::kTheBlackmailer, m_Core.LoadInt("variant_chance_the_blackmailer", fr::kTheBlackmailer.defaultChance)},
+        {&fr::kTheDirector, m_Core.LoadInt("variant_chance_the_director", fr::kTheDirector.defaultChance)},
+        {&fr::kTheCongressman, m_Core.LoadInt("variant_chance_the_congressman", fr::kTheCongressman.defaultChance)},
+        {&fr::kTheGuru, m_Core.LoadInt("variant_chance_the_guru", fr::kTheGuru.defaultChance)},
+        {&fr::kThePrince, m_Core.LoadInt("variant_chance_the_prince", fr::kThePrince.defaultChance)},
+        {&fr::kTheTwin, m_Core.LoadInt("variant_chance_the_twin", fr::kTheTwin.defaultChance)},
+        {&fr::kTheWildcard, m_Core.LoadInt("variant_chance_the_wildcard", fr::kTheWildcard.defaultChance)},
+        {&fr::kTheDeceivers, m_Core.LoadInt("variant_chance_the_deceivers", fr::kTheDeceivers.defaultChance)},
+        {&fr::kTheEnforcer, m_Core.LoadInt("variant_chance_the_enforcer", fr::kTheEnforcer.defaultChance)},
+        {&fr::kTheBadBoy, m_Core.LoadInt("variant_chance_the_bad_boy", fr::kTheBadBoy.defaultChance)},
+        {&fr::kTheFixer, m_Core.LoadInt("variant_chance_the_fixer", fr::kTheFixer.defaultChance)},
+        {&fr::kTheGunrunner, m_Core.LoadInt("variant_chance_the_gunrunner", fr::kTheGunrunner.defaultChance)},
+        {&fr::kTheAngelOfDeath,
+         m_Core.LoadInt("variant_chance_the_angel_of_death", fr::kTheAngelOfDeath.defaultChance)},
+        {&fr::kTheExtractor, m_Core.LoadInt("variant_chance_the_extractor", fr::kTheExtractor.defaultChance)},
+        {&fr::kTheEntertainer, m_Core.LoadInt("variant_chance_the_entertainer", fr::kTheEntertainer.defaultChance)},
+        {&fr::kTheWarlord, m_Core.LoadInt("variant_chance_the_warlord", fr::kTheWarlord.defaultChance)},
+        {&fr::kTheFoodCritic, m_Core.LoadInt("variant_chance_the_food_critic", fr::kTheFoodCritic.defaultChance)},
+        {&fr::kTheExDictator, m_Core.LoadInt("variant_chance_the_ex_dictator", fr::kTheExDictator.defaultChance)},
+        {&fr::kTheVeteran, m_Core.LoadInt("variant_chance_the_veteran", fr::kTheVeteran.defaultChance)},
+        {&fr::kTheBookkeeper, m_Core.LoadInt("variant_chance_the_bookkeeper", fr::kTheBookkeeper.defaultChance)},
+        {&fr::kTheChameleon, m_Core.LoadInt("variant_chance_the_chameleon", fr::kTheChameleon.defaultChance)},
+        {&fr::kTheMercenary, m_Core.LoadInt("variant_chance_the_mercenary", fr::kTheMercenary.defaultChance)},
+        {&fr::kTheSurgeons, m_Core.LoadInt("variant_chance_the_surgeons", fr::kTheSurgeons.defaultChance)},
+        {&fr::kTheFugitive, m_Core.LoadInt("variant_chance_the_fugitive", fr::kTheFugitive.defaultChance)},
+        {&fr::kTheController, m_Core.LoadInt("variant_chance_the_controller", fr::kTheController.defaultChance)},
+        {&fr::kTheAscensionist, m_Core.LoadInt("variant_chance_the_ascensionist", fr::kTheAscensionist.defaultChance)},
+        {&fr::kTheUndying, m_Core.LoadInt("variant_chance_the_undying", fr::kTheUndying.defaultChance)},
         {&fr::kTheUndyingReturns,
-         m_Mod.LoadInt("variant_chance_the_undying_returns", fr::kTheUndyingReturns.defaultChance)},
-        {&fr::kTheBanker, m_Mod.LoadInt("variant_chance_the_banker", fr::kTheBanker.defaultChance)},
-        {&fr::kTheInfiltrator, m_Mod.LoadInt("variant_chance_the_infiltrator", fr::kTheInfiltrator.defaultChance)},
-        {&fr::kTheWizard, m_Mod.LoadInt("variant_chance_the_wizard", fr::kTheWizard.defaultChance)},
-        {&fr::kTheSplitter, m_Mod.LoadInt("variant_chance_the_splitter", fr::kTheSplitter.defaultChance)},
+         m_Core.LoadInt("variant_chance_the_undying_returns", fr::kTheUndyingReturns.defaultChance)},
+        {&fr::kTheBanker, m_Core.LoadInt("variant_chance_the_banker", fr::kTheBanker.defaultChance)},
+        {&fr::kTheInfiltrator, m_Core.LoadInt("variant_chance_the_infiltrator", fr::kTheInfiltrator.defaultChance)},
+        {&fr::kTheWizard, m_Core.LoadInt("variant_chance_the_wizard", fr::kTheWizard.defaultChance)},
+        {&fr::kTheSplitter, m_Core.LoadInt("variant_chance_the_splitter", fr::kTheSplitter.defaultChance)},
         {&fr::kIllusionsOfGrandeur,
-         m_Mod.LoadInt("variant_chance_illusions_of_grandeur", fr::kIllusionsOfGrandeur.defaultChance)},
-        {&fr::kABitterPill, m_Mod.LoadInt("variant_chance_a_bitter_pill", fr::kABitterPill.defaultChance)},
+         m_Core.LoadInt("variant_chance_illusions_of_grandeur", fr::kIllusionsOfGrandeur.defaultChance)},
+        {&fr::kABitterPill, m_Core.LoadInt("variant_chance_a_bitter_pill", fr::kABitterPill.defaultChance)},
         {&fr::kEmbraceOfTheSerpent,
-         m_Mod.LoadInt("variant_chance_embrace_of_the_serpent", fr::kEmbraceOfTheSerpent.defaultChance)},
-        {&fr::kASilverTongue, m_Mod.LoadInt("variant_chance_a_silver_tongue", fr::kASilverTongue.defaultChance)},
-        {&fr::kGluttony, m_Mod.LoadInt("variant_chance_gluttony", fr::kGluttony.defaultChance)},
-        {&fr::kEnvy, m_Mod.LoadInt("variant_chance_envy", fr::kEnvy.defaultChance)},
-        {&fr::kLust, m_Mod.LoadInt("variant_chance_lust", fr::kLust.defaultChance)},
-        {&fr::kSloth, m_Mod.LoadInt("variant_chance_sloth", fr::kSloth.defaultChance)},
-        {&fr::kTheMutiny, m_Mod.LoadInt("variant_chance_the_mutiny", fr::kTheMutiny.defaultChance)},
+         m_Core.LoadInt("variant_chance_embrace_of_the_serpent", fr::kEmbraceOfTheSerpent.defaultChance)},
+        {&fr::kASilverTongue, m_Core.LoadInt("variant_chance_a_silver_tongue", fr::kASilverTongue.defaultChance)},
+        {&fr::kGluttony, m_Core.LoadInt("variant_chance_gluttony", fr::kGluttony.defaultChance)},
+        {&fr::kEnvy, m_Core.LoadInt("variant_chance_envy", fr::kEnvy.defaultChance)},
+        {&fr::kLust, m_Core.LoadInt("variant_chance_lust", fr::kLust.defaultChance)},
+        {&fr::kSloth, m_Core.LoadInt("variant_chance_sloth", fr::kSloth.defaultChance)},
+        {&fr::kTheMutiny, m_Core.LoadInt("variant_chance_the_mutiny", fr::kTheMutiny.defaultChance)},
     };
     static_assert(std::size(s_Chances) == fr::kVariantOptionCount);
     std::string s_ChanceText;
@@ -2094,19 +2095,19 @@ void RandomizerMod::LoadConfig() {
     }
 
     fr::LogTopic& s_SafeSpotTopic = fr::topics::SafeSpots;
-    const bool s_LogSafeSpots = m_Mod.LoadBool(s_SafeSpotTopic.Key(), fr::LogTopic::kOnByDefault);
+    const bool s_LogSafeSpots = m_Core.LoadBool(s_SafeSpotTopic.Key(), fr::LogTopic::kOnByDefault);
     s_SafeSpotTopic.Set(s_LogSafeSpots);
     m_SafeSpots.Configure(s_LogSafeSpots);
     Log("config: log_safe_spots {}", s_LogSafeSpots);
-    m_RandomizerConfig.lootAmounts = m_Mod.LoadBool("loot_amounts", true);
-    LoadLootBounds(fr::MoneyKind::Vault, m_Mod.LoadInt("loot_amount_vault_min", 4000),
-                   m_Mod.LoadInt("loot_amount_vault_max", 25000));
-    LoadLootBounds(fr::MoneyKind::Safe, m_Mod.LoadInt("loot_amount_safe_min", 1500),
-                   m_Mod.LoadInt("loot_amount_safe_max", 10000));
-    LoadLootBounds(fr::MoneyKind::Crate, m_Mod.LoadInt("loot_amount_crate_min", 250),
-                   m_Mod.LoadInt("loot_amount_crate_max", 5000));
-    LoadLootBounds(fr::MoneyKind::Mule, m_Mod.LoadInt("loot_amount_mule_min", 250),
-                   m_Mod.LoadInt("loot_amount_mule_max", 3500));
+    m_RandomizerConfig.lootAmounts = m_Core.LoadBool("loot_amounts", true);
+    LoadLootBounds(fr::MoneyKind::Vault, m_Core.LoadInt("loot_amount_vault_min", 4000),
+                   m_Core.LoadInt("loot_amount_vault_max", 25000));
+    LoadLootBounds(fr::MoneyKind::Safe, m_Core.LoadInt("loot_amount_safe_min", 1500),
+                   m_Core.LoadInt("loot_amount_safe_max", 10000));
+    LoadLootBounds(fr::MoneyKind::Crate, m_Core.LoadInt("loot_amount_crate_min", 250),
+                   m_Core.LoadInt("loot_amount_crate_max", 5000));
+    LoadLootBounds(fr::MoneyKind::Mule, m_Core.LoadInt("loot_amount_mule_min", 250),
+                   m_Core.LoadInt("loot_amount_mule_max", 3500));
     m_MoneyItems.Configure(m_RandomizerConfig.lootAmounts, m_RandomizerConfig.lootBounds);
     Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_RandomizerConfig.lootAmounts,
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].min,
@@ -2117,34 +2118,34 @@ void RandomizerMod::LoadConfig() {
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Crate)].max,
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].min,
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Mule)].max);
-    m_RandomizerConfig.crateGuns.on = m_Mod.LoadBool("crate_guns", true);
-    m_RandomizerConfig.crateGuns.poolChance = m_Mod.LoadPercent("crate_gun_chance", fr::CrateGunsConfig {}.poolChance);
-    m_RandomizerConfig.crateGuns.gunShare = m_Mod.LoadPercent("crate_guns_share", fr::CrateGunsConfig {}.gunShare);
+    m_RandomizerConfig.crateGuns.on = m_Core.LoadBool("crate_guns", true);
+    m_RandomizerConfig.crateGuns.poolChance = m_Core.LoadPercent("crate_gun_chance", fr::CrateGunsConfig {}.poolChance);
+    m_RandomizerConfig.crateGuns.gunShare = m_Core.LoadPercent("crate_guns_share", fr::CrateGunsConfig {}.gunShare);
     m_RandomizerConfig.crateGuns.rarityMult[0] =
-        m_Mod.LoadDouble("crate_guns_mult_common", fr::CrateGunsConfig {}.rarityMult[0]);
+        m_Core.LoadDouble("crate_guns_mult_common", fr::CrateGunsConfig {}.rarityMult[0]);
     m_RandomizerConfig.crateGuns.rarityMult[1] =
-        m_Mod.LoadDouble("crate_guns_mult_rare", fr::CrateGunsConfig {}.rarityMult[1]);
+        m_Core.LoadDouble("crate_guns_mult_rare", fr::CrateGunsConfig {}.rarityMult[1]);
     m_RandomizerConfig.crateGuns.rarityMult[2] =
-        m_Mod.LoadDouble("crate_guns_mult_epic", fr::CrateGunsConfig {}.rarityMult[2]);
+        m_Core.LoadDouble("crate_guns_mult_epic", fr::CrateGunsConfig {}.rarityMult[2]);
     m_RandomizerConfig.crateGuns.rarityMult[3] =
-        m_Mod.LoadDouble("crate_guns_mult_legendary", fr::CrateGunsConfig {}.rarityMult[3]);
-    m_RandomizerConfig.crateItems.on = m_Mod.LoadBool("crate_items", true);
+        m_Core.LoadDouble("crate_guns_mult_legendary", fr::CrateGunsConfig {}.rarityMult[3]);
+    m_RandomizerConfig.crateItems.on = m_Core.LoadBool("crate_items", true);
     m_RandomizerConfig.crateItems.toolsChance =
-        m_Mod.LoadPercent("crate_all_tools_chance", fr::CrateItemsConfig {}.toolsChance);
+        m_Core.LoadPercent("crate_all_tools_chance", fr::CrateItemsConfig {}.toolsChance);
     m_RandomizerConfig.crateItems.mercesChance =
-        m_Mod.LoadPercent("crate_merces_chance", fr::CrateItemsConfig {}.mercesChance);
-    m_RandomizerConfig.crateItems.unloaded = m_Mod.LoadBool("crate_items_unloaded", fr::CrateItemsConfig {}.unloaded);
-    m_RandomizerConfig.crateItems.evenBoxes = m_Mod.LoadBool("crate_even_boxes", fr::CrateItemsConfig {}.evenBoxes);
-    m_RandomizerConfig.crateItems.levelItems = m_Mod.LoadBool("crate_level_items", fr::CrateItemsConfig {}.levelItems);
+        m_Core.LoadPercent("crate_merces_chance", fr::CrateItemsConfig {}.mercesChance);
+    m_RandomizerConfig.crateItems.unloaded = m_Core.LoadBool("crate_items_unloaded", fr::CrateItemsConfig {}.unloaded);
+    m_RandomizerConfig.crateItems.evenBoxes = m_Core.LoadBool("crate_even_boxes", fr::CrateItemsConfig {}.evenBoxes);
+    m_RandomizerConfig.crateItems.levelItems = m_Core.LoadBool("crate_level_items", fr::CrateItemsConfig {}.levelItems);
     m_CrateGuns.Configure(m_RandomizerConfig.crateItems, m_RandomizerConfig.crateGuns,
                           [this] { return m_Ownership.OwnedItemIds(); });
     Log("config: crate_items {} (unloaded {}, even boxes {}, level items {}), crate_guns {}",
         m_RandomizerConfig.crateItems.on, m_RandomizerConfig.crateItems.unloaded,
         m_RandomizerConfig.crateItems.evenBoxes, m_RandomizerConfig.crateItems.levelItems,
         m_RandomizerConfig.crateGuns.on);
-    m_RandomizerConfig.supplierSteer = m_Mod.LoadBool("supplier_steer", true);
-    m_RandomizerConfig.supplierSteerGear = m_Mod.LoadBool("supplier_steer_gear", true);
-    m_RandomizerConfig.supplierForcePick = m_Mod.LoadBool("supplier_force_pick", true);
+    m_RandomizerConfig.supplierSteer = m_Core.LoadBool("supplier_steer", true);
+    m_RandomizerConfig.supplierSteerGear = m_Core.LoadBool("supplier_steer_gear", true);
+    m_RandomizerConfig.supplierForcePick = m_Core.LoadBool("supplier_force_pick", true);
     m_StockSteer.Configure(m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear,
                            m_RandomizerConfig.supplierForcePick);
     // The steering, the force pick and the zone work from the supplier walk: any of them runs it in missions.
@@ -2152,24 +2153,25 @@ void RandomizerMod::LoadConfig() {
     Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
         m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear, m_RandomizerConfig.supplierForcePick,
         m_Qol.m_Config.supplierSmallZone);
-    m_RandomizerConfig.targetPool = m_Mod.LoadBool("target_pool", true);
-    m_RandomizerConfig.targetPoolSwapMin = m_Mod.LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
-    m_RandomizerConfig.targetPoolSwapMax = m_Mod.LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
-    m_RandomizerConfig.targetPoolAnyGuard = m_Mod.LoadBool("target_pool_any_guard", fr::kDefaultTargetPoolAnyGuard);
+    m_RandomizerConfig.targetPool = m_Core.LoadBool("target_pool", true);
+    m_RandomizerConfig.targetPoolSwapMin = m_Core.LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
+    m_RandomizerConfig.targetPoolSwapMax = m_Core.LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
+    m_RandomizerConfig.targetPoolAnyGuard = m_Core.LoadBool("target_pool_any_guard", fr::kDefaultTargetPoolAnyGuard);
     m_TargetPool.Configure(m_RandomizerConfig.targetPool, m_RandomizerConfig.targetPoolSwapMin,
                            m_RandomizerConfig.targetPoolSwapMax, m_RandomizerConfig.targetPoolAnyGuard);
     Log("config: target_pool {}, target_pool_swap_min {}, target_pool_swap_max {}, target_pool_any_guard {}",
         m_RandomizerConfig.targetPool, fr::PercentText(m_RandomizerConfig.targetPoolSwapMin),
         fr::PercentText(m_RandomizerConfig.targetPoolSwapMax), m_RandomizerConfig.targetPoolAnyGuard);
-    m_RandomizerConfig.enforcers = m_Mod.LoadBool("enforcers", true);
-    m_RandomizerConfig.enforcersShareMin = m_Mod.LoadPercent("enforcers_share_min", fr::kDefaultEnforcerShareMin);
-    m_RandomizerConfig.enforcersShareMax = m_Mod.LoadPercent("enforcers_share_max", fr::kDefaultEnforcerShareMax);
-    m_RandomizerConfig.enforcersAnyBrick = m_Mod.LoadBool("enforcers_any_brick", fr::kDefaultEnforcerAnyBrick);
+    m_RandomizerConfig.enforcers = m_Core.LoadBool("enforcers", true);
+    m_RandomizerConfig.enforcersShareMin = m_Core.LoadPercent("enforcers_share_min", fr::kDefaultEnforcerShareMin);
+    m_RandomizerConfig.enforcersShareMax = m_Core.LoadPercent("enforcers_share_max", fr::kDefaultEnforcerShareMax);
+    m_RandomizerConfig.enforcersAnyBrick = m_Core.LoadBool("enforcers_any_brick", fr::kDefaultEnforcerAnyBrick);
     m_RandomizerConfig.enforcersIncludeTargets =
-        m_Mod.LoadBool("enforcers_include_targets", fr::kDefaultEnforcerIncludeTargets);
-    m_RandomizerConfig.enforcersIncludeLate = m_Mod.LoadBool("enforcers_include_late", fr::kDefaultEnforcerIncludeLate);
+        m_Core.LoadBool("enforcers_include_targets", fr::kDefaultEnforcerIncludeTargets);
+    m_RandomizerConfig.enforcersIncludeLate =
+        m_Core.LoadBool("enforcers_include_late", fr::kDefaultEnforcerIncludeLate);
     m_RandomizerConfig.enforcersIncludeSentries =
-        m_Mod.LoadBool("enforcers_include_sentries", fr::kDefaultEnforcerIncludeSentries);
+        m_Core.LoadBool("enforcers_include_sentries", fr::kDefaultEnforcerIncludeSentries);
     m_Enforcers.Configure(m_RandomizerConfig.enforcers, m_RandomizerConfig.enforcersShareMin,
                           m_RandomizerConfig.enforcersShareMax, m_RandomizerConfig.enforcersAnyBrick,
                           {m_RandomizerConfig.enforcersIncludeTargets, m_RandomizerConfig.enforcersIncludeLate,
@@ -2186,7 +2188,7 @@ void RandomizerMod::LoadConfig() {
     LoadWeaponRarityConfig();
     LoadRandomLoadoutConfig();
     LoadGearSlotsConfig();
-    LoadInvestigationConfig(m_Mod, m_RandomizerConfig.investigations);
+    LoadInvestigationConfig(m_Core, m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
     LoadPayoutConfig();
     LoadSensesConfig();
@@ -2196,17 +2198,17 @@ void RandomizerMod::LoadConfig() {
 
     const fr::RollConfig s_Defaults = fr::RandomizerConfig {}.roll;
     const fr::RollConfig s_Loaded {
-        m_Mod.LoadDouble("dials_sigma", s_Defaults.sigma),
-        m_Mod.LoadDouble("dials_lean", s_Defaults.lean),
-        m_Mod.LoadDouble("dials_min", s_Defaults.clampMin),
-        m_Mod.LoadDouble("dials_max", s_Defaults.clampMax),
+        m_Core.LoadDouble("dials_sigma", s_Defaults.sigma),
+        m_Core.LoadDouble("dials_lean", s_Defaults.lean),
+        m_Core.LoadDouble("dials_min", s_Defaults.clampMin),
+        m_Core.LoadDouble("dials_max", s_Defaults.clampMax),
     };
     m_RandomizerConfig.roll = fr::SanitizeRollConfig(s_Loaded, s_Defaults);
 
-    if (!m_Mod.HasSetting(kSettings, "dials_off"))
-        m_Mod.SetSetting(kSettings, "dials_off", "");
+    if (!m_Core.HasSetting(kSettings, "dials_off"))
+        m_Core.SetSetting(kSettings, "dials_off", "");
 
-    const ZString s_Off = m_Mod.GetSetting(kSettings, "dials_off", "");
+    const ZString s_Off = m_Core.GetSetting(kSettings, "dials_off", "");
     std::vector<std::string> s_Unknown;
     m_RandomizerConfig.off = fr::ParseOffList(s_Off.ToStringView(), s_Unknown);
 
@@ -2218,10 +2220,10 @@ void RandomizerMod::LoadConfig() {
     for (const int32_t s_Param : m_RandomizerConfig.off)
         s_OffNames += fmt::format("{}{}", s_OffNames.empty() ? "" : ", ", fr::ParamName(s_Param));
 
-    if (!m_Mod.HasSetting(kSettings, "variant_force"))
-        m_Mod.SetSetting(kSettings, "variant_force", "");
+    if (!m_Core.HasSetting(kSettings, "variant_force"))
+        m_Core.SetSetting(kSettings, "variant_force", "");
 
-    const ZString s_Force = m_Mod.GetSetting(kSettings, "variant_force", "");
+    const ZString s_Force = m_Core.GetSetting(kSettings, "variant_force", "");
     const auto s_ForceName = fr::ParseVariantForce(s_Force.ToStringView());
     m_RandomizerConfig.variantForce = s_ForceName.value_or("");
 
@@ -2238,24 +2240,24 @@ void RandomizerMod::LoadConfig() {
         m_RandomizerConfig.roll.clampMax, s_OffNames);
 
     // The log file's switches (log_safe_spots is read above with its feature).
-    m_Mod.LoadLogSwitches();
+    m_Core.LoadLogSwitches();
     // Not a topic: the NPC movement recorder and the variant and crate spot lines (probe_roles,
     // "Record NPC movement (for mapping new variants)").
-    m_RandomizerConfig.probeRoles = m_Mod.LoadBool("probe_roles", false);
+    m_RandomizerConfig.probeRoles = m_Core.LoadBool("probe_roles", false);
     m_RolesProbe.Configure(m_RandomizerConfig.probeRoles);
     m_Variants.SetSpotReports(m_RandomizerConfig.probeRoles);
     m_CrateGuns.SetCrateSpots(m_RandomizerConfig.probeRoles);
     // Not a topic either: the effective-value check (it spawns the game's difficulty readers).
-    m_RandomizerConfig.probeEffectiveValues = m_Mod.LoadBool("probe_effective_values", false);
+    m_RandomizerConfig.probeEffectiveValues = m_Core.LoadBool("probe_effective_values", false);
     m_Effective.Configure(m_RandomizerConfig.probeEffectiveValues);
     // Not a topic either: the blend start probe (it moves a hero spawn and blends 47 in; BlendStart.h).
-    m_RandomizerConfig.probeBlendStart = m_Mod.LoadBool("probe_blend_start", false);
+    m_RandomizerConfig.probeBlendStart = m_Core.LoadBool("probe_blend_start", false);
     // Not a topic either: the spawn probe (it starts 47 at the scene's next hero spawn; BlendStart.h).
-    m_RandomizerConfig.probeHeroSpawn = m_Mod.LoadBool("probe_hero_spawn", false);
+    m_RandomizerConfig.probeHeroSpawn = m_Core.LoadBool("probe_hero_spawn", false);
     // Starting locations: blend starts (BlendStart.h, randomizer/core/BlendStartPlan.h).
-    m_RandomizerConfig.evenStartingLocations = m_Mod.LoadBool("even_starting_locations", true);
-    m_RandomizerConfig.blendStarts = m_Mod.LoadBool("blend_starts", true);
-    m_RandomizerConfig.blendStartChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
+    m_RandomizerConfig.evenStartingLocations = m_Core.LoadBool("even_starting_locations", true);
+    m_RandomizerConfig.blendStarts = m_Core.LoadBool("blend_starts", true);
+    m_RandomizerConfig.blendStartChance = m_Core.LoadPercent("blend_start_chance", 0.35);
     m_BlendStart.Configure(m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn,
                            fr::BlendStartSettingsOf(m_RandomizerConfig));
     LogTo(fr::topics::Missions,
@@ -2302,17 +2304,17 @@ void RandomizerMod::ClearTooLongExclude(std::string_view p_Key, std::string_view
     Log("settings: {} \"{}\" leaves too few to pick from; list cleared and saved, so everything is allowed", p_Key,
         p_Saved);
     p_Ids.clear();
-    m_Mod.SetSetting(kSettings, p_Key, "");
+    m_Core.SetSetting(kSettings, p_Key, "");
 }
 
 // client_reqs (the client requirements shuffle) and its settings.
 void RandomizerMod::LoadClientReqsConfig() {
-    m_RandomizerConfig.clientReqs = m_Mod.LoadBool("client_reqs", true);
+    m_RandomizerConfig.clientReqs = m_Core.LoadBool("client_reqs", true);
 
-    if (!m_Mod.HasSetting(kSettings, "client_reqs_exclude"))
-        m_Mod.SetSetting(kSettings, "client_reqs_exclude", std::string(fr::kDefaultClientReqExclude));
+    if (!m_Core.HasSetting(kSettings, "client_reqs_exclude"))
+        m_Core.SetSetting(kSettings, "client_reqs_exclude", std::string(fr::kDefaultClientReqExclude));
 
-    const ZString s_Exclude = m_Mod.GetSetting(kSettings, "client_reqs_exclude", "");
+    const ZString s_Exclude = m_Core.GetSetting(kSettings, "client_reqs_exclude", "");
     std::vector<std::string> s_Bad;
     m_RandomizerConfig.clientReqsExclude = fr::ParseClientReqIds(s_Exclude.ToStringView(), s_Bad);
 
@@ -2321,10 +2323,10 @@ void RandomizerMod::LoadClientReqsConfig() {
 
     ClearTooLongExclude("client_reqs_exclude", s_Exclude.ToStringView(), m_RandomizerConfig.clientReqsExclude);
 
-    if (!m_Mod.HasSetting(kSettings, "client_reqs_mode"))
-        m_Mod.SetSetting(kSettings, "client_reqs_mode", std::string(fr::ClientReqModeName(fr::kDefaultClientReqMode)));
+    if (!m_Core.HasSetting(kSettings, "client_reqs_mode"))
+        m_Core.SetSetting(kSettings, "client_reqs_mode", std::string(fr::ClientReqModeName(fr::kDefaultClientReqMode)));
 
-    const ZString s_Mode = m_Mod.GetSetting(kSettings, "client_reqs_mode", "");
+    const ZString s_Mode = m_Core.GetSetting(kSettings, "client_reqs_mode", "");
     const std::optional<fr::ClientReqMode> s_ParsedMode = fr::ParseClientReqMode(s_Mode.ToStringView());
     m_RandomizerConfig.clientReqsMode = s_ParsedMode.value_or(fr::kDefaultClientReqMode);
 
@@ -2347,24 +2349,24 @@ bool RandomizerMod::ReloadClientReqs() noexcept {
         return false;
 
     return Contained("client reqs", "reading the changed settings", [&] {
-        const auto s_Lock = m_Mod.LockSettings();
+        const auto s_Lock = m_Core.LockSettings();
         const auto s_Exclude = [&] {
-            return std::string(m_Mod.GetSetting(kSettings, "client_reqs_exclude", "").ToStringView());
+            return std::string(m_Core.GetSetting(kSettings, "client_reqs_exclude", "").ToStringView());
         };
         const std::string s_Before = s_Exclude();
         LoadClientReqsConfig();
 
         // Cleared by ClearTooLongExclude: a full reload republishes the Settings tab, this one shows it itself.
         if (const std::string s_After = s_Exclude(); s_After != s_Before)
-            m_Mod.WriteSettingOutsideTab("client_reqs_exclude", s_After);
+            m_Core.WriteSettingOutsideTab("client_reqs_exclude", s_After);
     });
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
 void RandomizerMod::LoadWeaponRarityConfig() {
-    m_RandomizerConfig.weaponRarity = m_Mod.LoadBool("weapon_rarity", true);
-    const double s_Min = m_Mod.LoadPercent("weapon_rarity_keep_min", fr::kDefaultWeaponRarityKeepMin);
-    const double s_Max = m_Mod.LoadPercent("weapon_rarity_keep_max", fr::kDefaultWeaponRarityKeepMax);
+    m_RandomizerConfig.weaponRarity = m_Core.LoadBool("weapon_rarity", true);
+    const double s_Min = m_Core.LoadPercent("weapon_rarity_keep_min", fr::kDefaultWeaponRarityKeepMin);
+    const double s_Max = m_Core.LoadPercent("weapon_rarity_keep_max", fr::kDefaultWeaponRarityKeepMax);
     const fr::KeepRange s_Keep = fr::SanitizeKeepRange(s_Min, s_Max);
 
     if (s_Keep.min != s_Min || s_Keep.max != s_Max)
@@ -2374,7 +2376,7 @@ void RandomizerMod::LoadWeaponRarityConfig() {
 
     m_RandomizerConfig.weaponRarityKeepMin = s_Keep.min;
     m_RandomizerConfig.weaponRarityKeepMax = s_Keep.max;
-    m_RandomizerConfig.weaponRarityCapacity = m_Mod.LoadBool("weapon_rarity_capacity", true);
+    m_RandomizerConfig.weaponRarityCapacity = m_Core.LoadBool("weapon_rarity_capacity", true);
     m_WeaponRarity.Configure(m_RandomizerConfig.weaponRarity, s_Keep, m_RandomizerConfig.weaponRarityCapacity);
     Log("config: weapon_rarity {}, weapon_rarity_keep_min {}, weapon_rarity_keep_max {}, weapon_rarity_capacity {}, "
         "concealable_mace {}",
@@ -2384,9 +2386,9 @@ void RandomizerMod::LoadWeaponRarityConfig() {
 
 // random_loadout (the random loadout) and its settings.
 void RandomizerMod::LoadRandomLoadoutConfig() {
-    m_RandomizerConfig.randomLoadout = m_Mod.LoadBool("random_loadout", true);
+    m_RandomizerConfig.randomLoadout = m_Core.LoadBool("random_loadout", true);
     // Not in the Settings tab: a troubleshooting value set by hand in the ini.
-    double s_DelaySeconds = m_Mod.ReadIniOnlyDouble("random_loadout_delay", 1.0);
+    double s_DelaySeconds = m_Core.ReadIniOnlyDouble("random_loadout_delay", 1.0);
 
     if (!(s_DelaySeconds >= 0.0 && s_DelaySeconds <= 60.0)) {
         Log("settings: random_loadout_delay = {} is outside 0..60 seconds; using 1", s_DelaySeconds);
@@ -2394,17 +2396,17 @@ void RandomizerMod::LoadRandomLoadoutConfig() {
     }
 
     m_RandomizerConfig.randomLoadoutDelay = s_DelaySeconds;
-    m_RandomizerConfig.randomLoadoutHolsterableOnly = m_Mod.LoadBool("random_loadout_holsterable_only", false);
-    m_RandomizerConfig.randomLoadoutLockpickFirst = m_Mod.LoadBool("random_loadout_lockpick_first", true);
-    m_RandomizerConfig.randomLoadoutObjectiveItems = m_Mod.LoadBool("random_loadout_objective_items", true);
+    m_RandomizerConfig.randomLoadoutHolsterableOnly = m_Core.LoadBool("random_loadout_holsterable_only", false);
+    m_RandomizerConfig.randomLoadoutLockpickFirst = m_Core.LoadBool("random_loadout_lockpick_first", true);
+    m_RandomizerConfig.randomLoadoutObjectiveItems = m_Core.LoadBool("random_loadout_objective_items", true);
     m_Loadout.Configure(m_RandomizerConfig.randomLoadout, s_DelaySeconds,
                         !m_RandomizerConfig.randomLoadoutHolsterableOnly, m_RandomizerConfig.randomLoadoutLockpickFirst,
                         m_RandomizerConfig.randomLoadoutObjectiveItems);
     const double s_BriefcaseChance =
-        m_Mod.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
+        m_Core.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
     m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
-    const ZString s_BriefcaseExclude = m_Mod.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
+    const ZString s_BriefcaseExclude = m_Core.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
     std::vector<std::string> s_BadBriefcases;
     m_RandomizerConfig.randomLoadoutBriefcaseExclude =
         fr::ParseCaseModelIds(s_BriefcaseExclude.ToStringView(), s_BadBriefcases);
@@ -2434,12 +2436,12 @@ void RandomizerMod::LoadRandomLoadoutConfig() {
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
 // and its persisted pick state ([campaign] prestige_shuffle).
 void RandomizerMod::LoadPrestigeShuffleConfig() {
-    m_RandomizerConfig.prestigeShuffle = m_Mod.LoadBool("prestige_shuffle", true);
+    m_RandomizerConfig.prestigeShuffle = m_Core.LoadBool("prestige_shuffle", true);
 
-    if (!m_Mod.HasSetting(kSettings, "prestige_exclude"))
-        m_Mod.SetSetting(kSettings, "prestige_exclude", std::string(fr::kDefaultPrestigeExclude));
+    if (!m_Core.HasSetting(kSettings, "prestige_exclude"))
+        m_Core.SetSetting(kSettings, "prestige_exclude", std::string(fr::kDefaultPrestigeExclude));
 
-    const ZString s_Exclude = m_Mod.GetSetting(kSettings, "prestige_exclude", "");
+    const ZString s_Exclude = m_Core.GetSetting(kSettings, "prestige_exclude", "");
     std::vector<std::string> s_Bad;
     std::set<int32_t> s_Ids = fr::ParseClientReqIds(s_Exclude.ToStringView(), s_Bad);
 
@@ -2462,12 +2464,12 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
     // Before the showdown list, which counts what this one leaves for card A.
     ClearTooLongExclude("prestige_exclude", s_Exclude.ToStringView(), s_Ids);
     m_RandomizerConfig.prestigeExclude = s_Ids;
-    m_RandomizerConfig.showdownPrestigeShuffle = m_Mod.LoadBool("showdown_prestige_shuffle", true);
+    m_RandomizerConfig.showdownPrestigeShuffle = m_Core.LoadBool("showdown_prestige_shuffle", true);
 
-    if (!m_Mod.HasSetting(kSettings, "showdown_prestige_exclude"))
-        m_Mod.SetSetting(kSettings, "showdown_prestige_exclude", std::string(fr::kDefaultShowdownPrestigeExclude));
+    if (!m_Core.HasSetting(kSettings, "showdown_prestige_exclude"))
+        m_Core.SetSetting(kSettings, "showdown_prestige_exclude", std::string(fr::kDefaultShowdownPrestigeExclude));
 
-    const ZString s_ShowdownExclude = m_Mod.GetSetting(kSettings, "showdown_prestige_exclude", "");
+    const ZString s_ShowdownExclude = m_Core.GetSetting(kSettings, "showdown_prestige_exclude", "");
     std::vector<std::string> s_ShowdownBad;
     std::set<int32_t> s_ShowdownIds = fr::ParseClientReqIds(s_ShowdownExclude.ToStringView(), s_ShowdownBad);
 
@@ -2492,8 +2494,8 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
     m_RandomizerConfig.showdownPrestigeExclude = s_ShowdownIds;
     std::optional<fr::PrestigePickState> s_State;
 
-    if (m_Mod.HasSetting(kCampaign, "prestige_shuffle")) {
-        const ZString s_Raw = m_Mod.GetSetting(kCampaign, "prestige_shuffle", "");
+    if (m_Core.HasSetting(kCampaign, "prestige_shuffle")) {
+        const ZString s_Raw = m_Core.GetSetting(kCampaign, "prestige_shuffle", "");
         s_State = fr::ParsePrestigePickState(s_Raw.ToStringView());
 
         if (!s_State && !Trim(s_Raw.ToStringView()).empty())
@@ -2503,8 +2505,8 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
 
     std::optional<fr::PrestigeLastMission> s_LastMission;
 
-    if (m_Mod.HasSetting(kCampaign, "prestige_last_mission")) {
-        const ZString s_Raw = m_Mod.GetSetting(kCampaign, "prestige_last_mission", "");
+    if (m_Core.HasSetting(kCampaign, "prestige_last_mission")) {
+        const ZString s_Raw = m_Core.GetSetting(kCampaign, "prestige_last_mission", "");
         s_LastMission = fr::ParsePrestigeLastMission(s_Raw.ToStringView());
 
         if (!s_LastMission && !Trim(s_Raw.ToStringView()).empty())
@@ -2518,9 +2520,9 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
         // The safehouse's seed: generated this session > persisted (the live seed entity reads 0 until the scene
         // plays; a campaign it shows to be the held one is persisted then, ContinueHeldCampaign).
         [this]() { return SafehouseSeed(); },
-        [this](const std::string& p_Text) { m_Mod.SetSetting(kCampaign, "prestige_shuffle", p_Text); },
+        [this](const std::string& p_Text) { m_Core.SetSetting(kCampaign, "prestige_shuffle", p_Text); },
         [this]() { return m_Ownership.LiveInt("CPD_CampaignStep"); }, s_LastMission,
-        [this](const std::string& p_Text) { m_Mod.SetSetting(kCampaign, "prestige_last_mission", p_Text); });
+        [this](const std::string& p_Text) { m_Core.SetSetting(kCampaign, "prestige_last_mission", p_Text); });
     const auto s_Names = [](const std::set<int32_t>& p_Ids) {
         std::string s_Text;
 
@@ -2540,9 +2542,9 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
 
 // door_locks (the door lock shuffle) and its settings.
 void RandomizerMod::LoadDoorLocksConfig() {
-    m_RandomizerConfig.doorLocks = m_Mod.LoadBool("door_locks", true);
-    m_RandomizerConfig.doorLocksShareMin = m_Mod.LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
-    m_RandomizerConfig.doorLocksShareMax = m_Mod.LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
+    m_RandomizerConfig.doorLocks = m_Core.LoadBool("door_locks", true);
+    m_RandomizerConfig.doorLocksShareMin = m_Core.LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
+    m_RandomizerConfig.doorLocksShareMax = m_Core.LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
     m_DoorLocks.Configure(m_RandomizerConfig.doorLocks, m_RandomizerConfig.doorLocksShareMin,
                           m_RandomizerConfig.doorLocksShareMax);
     Log("config: door_locks {}, door_locks_share_min {}, door_locks_share_max {}", m_RandomizerConfig.doorLocks,
@@ -2550,7 +2552,7 @@ void RandomizerMod::LoadDoorLocksConfig() {
 }
 
 std::optional<int32_t> RandomizerMod::SafehouseSeed() {
-    const fr::SeedResolution s_Seed = m_Mod.IsMission() && m_SceneSeed
+    const fr::SeedResolution s_Seed = m_Core.IsMission() && m_SceneSeed
                                           ? *m_SceneSeed
                                           : fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed());
 
@@ -2566,9 +2568,9 @@ fr::SeedResolution RandomizerMod::SafehousePayoutSeed(std::optional<int32_t> p_P
 
 // random_gear_slots (each campaign's own number of gear slots) and its settings.
 void RandomizerMod::LoadGearSlotsConfig() {
-    m_RandomizerConfig.randomGearSlots = m_Mod.LoadBool("random_gear_slots", true);
-    const int32_t s_Min = m_Mod.LoadInt("random_gear_slots_min", fr::kDefaultGearSlotsFewest);
-    const int32_t s_Max = m_Mod.LoadInt("random_gear_slots_max", fr::kDefaultGearSlotsMost);
+    m_RandomizerConfig.randomGearSlots = m_Core.LoadBool("random_gear_slots", true);
+    const int32_t s_Min = m_Core.LoadInt("random_gear_slots_min", fr::kDefaultGearSlotsFewest);
+    const int32_t s_Max = m_Core.LoadInt("random_gear_slots_max", fr::kDefaultGearSlotsMost);
     const fr::GearSlotRange s_Range = fr::ClampGearSlotRange(s_Min, s_Max);
 
     if (s_Range.min != s_Min || s_Range.max != s_Max)
@@ -2601,16 +2603,16 @@ void RandomizerMod::UpdateGearSlots(const char* p_Why) {
 
 // payouts (random per-objective scale) and its settings.
 void RandomizerMod::LoadPayoutConfig() {
-    m_RandomizerConfig.payouts = m_Mod.LoadBool("payouts", true);
+    m_RandomizerConfig.payouts = m_Core.LoadBool("payouts", true);
     const fr::PayoutScaleConfig s_Defaults = fr::RandomizerConfig {}.payoutScale;
     const fr::PayoutScaleConfig s_Loaded {
-        m_Mod.LoadDouble("payout_sigma", s_Defaults.sigma),
-        m_Mod.LoadDouble("payout_min", s_Defaults.min),
-        m_Mod.LoadDouble("payout_max", s_Defaults.max),
-        m_Mod.LoadDouble("payout_lean", s_Defaults.lean),
-        m_Mod.LoadPercent("payout_jackpot_chance", s_Defaults.jackpotChance),
-        m_Mod.LoadDouble("payout_jackpot_bonus", s_Defaults.jackpotBonus),
-        m_Mod.LoadBool("payout_same_base", s_Defaults.sameBase),
+        m_Core.LoadDouble("payout_sigma", s_Defaults.sigma),
+        m_Core.LoadDouble("payout_min", s_Defaults.min),
+        m_Core.LoadDouble("payout_max", s_Defaults.max),
+        m_Core.LoadDouble("payout_lean", s_Defaults.lean),
+        m_Core.LoadPercent("payout_jackpot_chance", s_Defaults.jackpotChance),
+        m_Core.LoadDouble("payout_jackpot_bonus", s_Defaults.jackpotBonus),
+        m_Core.LoadBool("payout_same_base", s_Defaults.sameBase),
     };
     m_RandomizerConfig.payoutScale = fr::SanitizePayoutScaleConfig(s_Loaded, s_Defaults);
     const fr::PayoutScaleConfig& s_Safe = m_RandomizerConfig.payoutScale;
@@ -2639,7 +2641,7 @@ void RandomizerMod::LoadPayoutConfig() {
             // Either way the payout seed paired with it, if any.
             // MercesPayouts keeps the result per scene; nothing is persisted here.
             [this]() {
-                if (m_Mod.IsMission() && m_SceneSeed) {
+                if (m_Core.IsMission() && m_SceneSeed) {
                     LogTo(fr::topics::Money, "merces scale: using the dials' seed for this mission");
                     return fr::ResolvePayoutSeed(m_PayoutCampaign, *m_SceneSeed);
                 }
@@ -2652,7 +2654,7 @@ void RandomizerMod::LoadPayoutConfig() {
             },
             // As the next late-seed check pairs it (CheckLateSeed).
             [this](int32_t p_Live) -> std::optional<int32_t> {
-                if (!m_Mod.IsMission())
+                if (!m_Core.IsMission())
                     return std::nullopt;
 
                 return fr::ResolvePayoutSeed(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, p_Live),
@@ -2664,14 +2666,14 @@ void RandomizerMod::LoadPayoutConfig() {
 
 // Footsteps (Footsteps.h), whatever dials says, and sensor dials (SensorDials.h), only with dials.
 void RandomizerMod::LoadSensesConfig() {
-    LoadFootstepConfig(m_Mod, m_RandomizerConfig.footsteps);
+    LoadFootstepConfig(m_Core, m_RandomizerConfig.footsteps);
 
-    m_RandomizerConfig.sensorDials = m_Mod.LoadBool("sensor_dials", true);
+    m_RandomizerConfig.sensorDials = m_Core.LoadBool("sensor_dials", true);
 
-    if (!m_Mod.HasSetting(kSettings, "sensor_dials_off"))
-        m_Mod.SetSetting(kSettings, "sensor_dials_off", "");
+    if (!m_Core.HasSetting(kSettings, "sensor_dials_off"))
+        m_Core.SetSetting(kSettings, "sensor_dials_off", "");
 
-    const ZString s_Off = m_Mod.GetSetting(kSettings, "sensor_dials_off", "");
+    const ZString s_Off = m_Core.GetSetting(kSettings, "sensor_dials_off", "");
     std::vector<std::string> s_Unknown;
     m_RandomizerConfig.sensorOff = fr::ParseSensorOffList(s_Off.ToStringView(), s_Unknown);
 
@@ -2689,10 +2691,10 @@ void RandomizerMod::LoadSensesConfig() {
 // The persisted seed only when the key exists and holds a 32-bit integer
 // (never the SDK's default value standing in for a missing or bad entry).
 std::optional<int32_t> RandomizerMod::ReadPersistedSeed() {
-    if (!m_Mod.HasSetting(kCampaign, "seed"))
+    if (!m_Core.HasSetting(kCampaign, "seed"))
         return std::nullopt;
 
-    const ZString s_Raw = m_Mod.GetSetting(kCampaign, "seed", "");
+    const ZString s_Raw = m_Core.GetSetting(kCampaign, "seed", "");
     const std::string_view s_Text = Trim(s_Raw.ToStringView());
     int32_t s_Seed = 0;
     const auto [s_End, s_Error] = std::from_chars(s_Text.data(), s_Text.data() + s_Text.size(), s_Seed);
@@ -2711,8 +2713,8 @@ std::optional<int32_t> RandomizerMod::ReadPersistedSeed() {
 // seed at the next mission.
 void RandomizerMod::LoadRaritySeed() {
     const auto s_Read = [this](std::string_view p_Key) {
-        return m_Mod.HasSetting(kCampaign, p_Key) ? std::string(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView())
-                                                  : std::string();
+        return m_Core.HasSetting(kCampaign, p_Key) ? std::string(m_Core.GetSetting(kCampaign, p_Key, "").ToStringView())
+                                                   : std::string();
     };
     const std::string s_Raw = s_Read("rarity_seed");
     m_Rarity.seed = fr::InitialRaritySeed(s_Raw, ReadPersistedSeed());
@@ -2723,7 +2725,7 @@ void RandomizerMod::LoadRaritySeed() {
               "weapon rarity: no picked campaign persisted (rarity_seed \"{}\"); starting from the persisted campaign "
               "seed {}",
               s_Raw, *m_Rarity.seed);
-        m_Mod.SetSettingInt(kCampaign, "rarity_seed", *m_Rarity.seed);
+        m_Core.SetSettingInt(kCampaign, "rarity_seed", *m_Rarity.seed);
     }
 
     LogTo(fr::topics::Weapons,
@@ -2734,14 +2736,14 @@ void RandomizerMod::LoadRaritySeed() {
 
 void RandomizerMod::SetRarityCampaign(const fr::RarityCampaign& p_Campaign) {
     m_Rarity = p_Campaign;
-    m_Mod.SetSetting(kCampaign, "rarity_seed", m_Rarity.seed ? fmt::format("{}", *m_Rarity.seed) : std::string());
-    m_Mod.SetSetting(kCampaign, "rarity_live", m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : std::string());
+    m_Core.SetSetting(kCampaign, "rarity_seed", m_Rarity.seed ? fmt::format("{}", *m_Rarity.seed) : std::string());
+    m_Core.SetSetting(kCampaign, "rarity_live", m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : std::string());
 }
 
 void RandomizerMod::LoadPayoutCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
-        return m_Mod.HasSetting(kCampaign, p_Key) ? std::string(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView())
-                                                  : std::string();
+        return m_Core.HasSetting(kCampaign, p_Key) ? std::string(m_Core.GetSetting(kCampaign, p_Key, "").ToStringView())
+                                                   : std::string();
     };
     m_PayoutCampaign = fr::LoadPayoutCampaign(s_Read("payout_seed"), s_Read("payout_live"));
     LogTo(fr::topics::Money,
@@ -2758,8 +2760,8 @@ void RandomizerMod::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, cons
           OptionalText(p_Campaign.seed), OptionalText(p_Campaign.live), OptionalText(m_PayoutCampaign.seed),
           OptionalText(m_PayoutCampaign.live));
     m_PayoutCampaign = p_Campaign;
-    m_Mod.SetSetting(kCampaign, "payout_seed", p_Campaign.seed ? fmt::format("{}", *p_Campaign.seed) : std::string());
-    m_Mod.SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
+    m_Core.SetSetting(kCampaign, "payout_seed", p_Campaign.seed ? fmt::format("{}", *p_Campaign.seed) : std::string());
+    m_Core.SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
 }
 
 bool RandomizerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
@@ -2798,7 +2800,7 @@ bool RandomizerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
         // In the safehouse the gear wall reads pro.repo, so the new rarities
         // show at once.
-        if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
+        if (fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission()) {
             m_Qol.ApplyHolsters("campaign picked");
             m_WeaponRarity.Apply(m_Rarity.seed, "campaign picked");
         }
@@ -2814,7 +2816,7 @@ bool RandomizerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     const bool s_OwnSeed = s_Pick == fr::PickSeed::Same || s_Pick == fr::PickSeed::Adopt;
     SetPayoutCampaign(fr::PayoutOnPick(m_PayoutCampaign, p_Seed, s_OwnSeed ? s_Live : std::nullopt), "campaign pick");
 
-    if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission())
+    if (fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission())
         m_Merces.OnCampaignPicked(p_Seed);
 
     switch (s_Pick) {
@@ -2854,17 +2856,17 @@ bool RandomizerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 // started when its own seed was bound to its rarities. The key is written
 // either way, so that rule runs once.
 void RandomizerMod::LoadHeldCampaign() {
-    if (m_Mod.HasSetting(kCampaign, "started_seed")) {
+    if (m_Core.HasSetting(kCampaign, "started_seed")) {
         m_StartedSeed =
-            fr::InitialRaritySeed(m_Mod.GetSetting(kCampaign, "started_seed", "").ToStringView(), std::nullopt);
+            fr::InitialRaritySeed(m_Core.GetSetting(kCampaign, "started_seed", "").ToStringView(), std::nullopt);
     }
     else {
         m_StartedSeed = m_Rarity.live && m_Rarity.live == ReadPersistedSeed() ? m_Rarity.live : std::nullopt;
-        m_Mod.SetSetting(kCampaign, "started_seed", m_StartedSeed ? fmt::format("{}", *m_StartedSeed) : std::string());
+        m_Core.SetSetting(kCampaign, "started_seed", m_StartedSeed ? fmt::format("{}", *m_StartedSeed) : std::string());
     }
 
-    if (m_Mod.HasSetting(kCampaign, "held")) {
-        const ZString s_Raw = m_Mod.GetSetting(kCampaign, "held", "");
+    if (m_Core.HasSetting(kCampaign, "held")) {
+        const ZString s_Raw = m_Core.GetSetting(kCampaign, "held", "");
         m_Held = fr::ParseHeldCampaign(Trim(s_Raw.ToStringView()));
 
         if (!m_Held && !Trim(s_Raw.ToStringView()).empty())
@@ -2880,13 +2882,13 @@ void RandomizerMod::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Hel
         return;
 
     m_Held = p_Held;
-    m_Mod.SetSetting(kCampaign, "held", m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string());
+    m_Core.SetSetting(kCampaign, "held", m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string());
 }
 
 fr::CampaignState RandomizerMod::FollowedCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
-        return m_Mod.HasSetting(kCampaign, p_Key)
-                   ? std::string(Trim(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView()))
+        return m_Core.HasSetting(kCampaign, p_Key)
+                   ? std::string(Trim(m_Core.GetSetting(kCampaign, p_Key, "").ToStringView()))
                    : std::string();
     };
     return {ReadPersistedSeed(), m_Rarity, m_PayoutCampaign, s_Read("client_reqs_checked"), s_Read("prestige_shuffle")};
@@ -2901,21 +2903,21 @@ bool RandomizerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const ch
     if (!fr::ContinuesHeld(m_Held, FollowedCampaign(), p_Live))
         return false;
 
-    const fr::CampaignState s_State = fr::RestoredState(*m_Held, m_Mod.IsMission());
+    const fr::CampaignState s_State = fr::RestoredState(*m_Held, m_Core.IsMission());
     const int32_t s_Seed = m_Held->mission;
 
     LogTo(fr::topics::Missions,
           "campaign: {}: the game continues the started campaign {}; campaign {} was never started and is discarded: "
           "rarities from seed {} again{}",
           p_When, s_Seed, OptionalText(s_Discarded), OptionalText(s_State.rarity.seed),
-          m_Mod.IsMission() ? " from the next scene load (this mission keeps what it loaded with)" : "");
+          m_Core.IsMission() ? " from the next scene load (this mission keeps what it loaded with)" : "");
 
     m_GeneratedSeed.reset();
     m_SeedAlias.reset();
     m_HeldCheck = {}; // nothing is held from here on
     SetRarityCampaign(s_State.rarity);
     SetPayoutCampaign(s_State.payout, p_When);
-    m_Mod.SetSetting(kCampaign, "client_reqs_checked", s_State.clientReqsChecked);
+    m_Core.SetSetting(kCampaign, "client_reqs_checked", s_State.clientReqsChecked);
     m_ClientReqs.ContinueCampaign(s_Seed, s_State.clientReqsChecked);
     m_Prestige.RestoreState(fr::ParsePrestigePickState(s_State.prestige).value_or(fr::PrestigePickState {}));
     // Last: until then the campaign still counts as held (fr::ContinuesHeld), so an interrupted restore runs again
@@ -2925,7 +2927,7 @@ bool RandomizerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const ch
     UpdateGearSlots("campaign continued");
 
     // The safehouse shows both at once, before the player packs.
-    if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
+    if (fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission()) {
         m_Qol.ApplyHolsters("campaign continued");
         m_WeaponRarity.Apply(m_Rarity.seed, "campaign continued");
         m_Merces.OnCampaignGenerated(fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, s_Seed}).seed,
@@ -2938,7 +2940,7 @@ bool RandomizerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const ch
 void RandomizerMod::OnCampaignStarted(int32_t p_Live) {
     if (m_StartedSeed != p_Live) {
         m_StartedSeed = p_Live;
-        m_Mod.SetSettingInt(kCampaign, "started_seed", p_Live);
+        m_Core.SetSettingInt(kCampaign, "started_seed", p_Live);
         LogTo(fr::topics::Missions, "campaign: campaign {} is started", p_Live);
     }
 
@@ -3000,10 +3002,10 @@ void RandomizerMod::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_G
     const int32_t s_Generated = *p_Generated;
     m_SeedAlias = fr::SeedAlias {s_Generated, p_Seed};
 
-    if (m_Mod.HasSetting(kCampaign, "client_reqs_checked") &&
-        Trim(m_Mod.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView()) ==
+    if (m_Core.HasSetting(kCampaign, "client_reqs_checked") &&
+        Trim(m_Core.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView()) ==
             fr::ClientReqCheckedText(s_Generated)) {
-        m_Mod.SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(p_Seed));
+        m_Core.SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(p_Seed));
         LogTo(fr::topics::CommonObjectives,
               "client reqs: client_reqs_checked \"{}\" now reads \"{}\" (the same campaign)",
               fr::ClientReqCheckedText(s_Generated), fr::ClientReqCheckedText(p_Seed));
@@ -3051,13 +3053,13 @@ void RandomizerMod::ResumeClientReqs() {
 
             // Not one changed since the pick: it still waits for the next syndicate.
             if (!m_ClientReqsChanged.load() && m_ClientReqs.UsesLatestSettings())
-                m_Mod.OnSyndicateChosen();
+                m_Core.OnSyndicateChosen();
         }
 
         return s_Picked;
     });
     m_ClientReqs.SetPersist([this](int32_t p_Seed) {
-        m_Mod.SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
+        m_Core.SetSetting(kCampaign, "client_reqs_pending", p_Seed ? fmt::format("{}", p_Seed) : std::string());
     });
     // The seed the campaign was generated with, which the safehouse previewed its objectives from: paired with its
     // missions' seed whether or not the payouts are on.
@@ -3065,17 +3067,17 @@ void RandomizerMod::ResumeClientReqs() {
         return fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, p_Seed}).seed;
     });
     m_ClientReqs.SetKept(
-        m_Mod.GetSetting(kCampaign, "client_reqs_settings", "").ToStringView(),
-        [this](const std::string& p_Text) { m_Mod.SetSetting(kCampaign, "client_reqs_settings", p_Text); });
+        m_Core.GetSetting(kCampaign, "client_reqs_settings", "").ToStringView(),
+        [this](const std::string& p_Text) { m_Core.SetSetting(kCampaign, "client_reqs_settings", p_Text); });
     m_ClientReqs.SetCampaign(ReadPersistedSeed(),
-                             m_Mod.HasSetting(kCampaign, "client_reqs_checked")
-                                 ? std::string(m_Mod.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView())
+                             m_Core.HasSetting(kCampaign, "client_reqs_checked")
+                                 ? std::string(m_Core.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView())
                                  : std::string(),
                              // The watch keys the campaign by its generated seed; once the
                              // campaign's own seed is adopted, that is what the next session reads.
                              [this](int32_t p_Seed) {
                                  const int32_t s_Seed = fr::ApplySeedAlias(p_Seed, m_SeedAlias);
-                                 m_Mod.SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(s_Seed));
+                                 m_Core.SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(s_Seed));
                              });
     // What the campaign's missions roll their map variants with (Variants::LoadScene), so the plan leaves out
     // requirements a predicted variant can't support (fr::PredictClientReqVariants).
@@ -3101,10 +3103,10 @@ void RandomizerMod::ResumeClientReqs() {
 }
 
 void RandomizerMod::ResumeClientReqsPick() {
-    if (!m_Mod.HasSetting(kCampaign, "client_reqs_pending"))
+    if (!m_Core.HasSetting(kCampaign, "client_reqs_pending"))
         return;
 
-    const ZString s_Raw = m_Mod.GetSetting(kCampaign, "client_reqs_pending", "");
+    const ZString s_Raw = m_Core.GetSetting(kCampaign, "client_reqs_pending", "");
     const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
 
     if (const std::optional<int32_t> s_Seed = fr::ResumableClientReqSeed(s_Raw.ToStringView(), s_Persisted))
@@ -3114,7 +3116,7 @@ void RandomizerMod::ResumeClientReqsPick() {
             s_Raw.ToStringView(), OptionalText(s_Persisted));
 
     if (!m_ClientReqs.Waiting())
-        m_Mod.SetSetting(kCampaign, "client_reqs_pending", std::string());
+        m_Core.SetSetting(kCampaign, "client_reqs_pending", std::string());
 }
 
 // 0 means "unknown" and is never stored.
@@ -3124,7 +3126,7 @@ void RandomizerMod::PersistSeed(int32_t p_Seed) {
         return;
     }
 
-    m_Mod.SetSettingInt(kCampaign, "seed", p_Seed);
+    m_Core.SetSettingInt(kCampaign, "seed", p_Seed);
 }
 
 // What the mod saw of the payout table's prestige entries, written by it in
@@ -3132,8 +3134,8 @@ void RandomizerMod::PersistSeed(int32_t p_Seed) {
 fr::PrestigeMemory RandomizerMod::ReadPrestigeMemory() {
     fr::PrestigeMemory s_Memory;
 
-    if (m_Mod.HasSetting(kMerces, "prestige_bonus")) {
-        const ZString s_Raw = m_Mod.GetSetting(kMerces, "prestige_bonus", "");
+    if (m_Core.HasSetting(kMerces, "prestige_bonus")) {
+        const ZString s_Raw = m_Core.GetSetting(kMerces, "prestige_bonus", "");
         const std::string_view s_Text = Trim(s_Raw.ToStringView());
         int32_t s_Bonus = 0;
         const auto [s_End, s_Error] = std::from_chars(s_Text.data(), s_Text.data() + s_Text.size(), s_Bonus);
@@ -3146,11 +3148,11 @@ fr::PrestigeMemory RandomizerMod::ReadPrestigeMemory() {
 
     for (const auto& [s_Key, s_Into] : {std::pair {std::string_view("prestige_ids"), &s_Memory.prestige},
                                         std::pair {std::string_view("normal_ids"), &s_Memory.normal}}) {
-        if (!m_Mod.HasSetting(kMerces, s_Key))
+        if (!m_Core.HasSetting(kMerces, s_Key))
             continue;
 
         std::vector<std::string> s_Bad;
-        *s_Into = fr::ParseIdList(m_Mod.GetSetting(kMerces, s_Key, "").ToStringView(), s_Bad);
+        *s_Into = fr::ParseIdList(m_Core.GetSetting(kMerces, s_Key, "").ToStringView(), s_Bad);
 
         for (const auto& s_Entry : s_Bad)
             Log("merces: persisted {} entry \"{}\" is not an entity id; ignored", s_Key, s_Entry);
@@ -3171,9 +3173,9 @@ fr::PrestigeMemory RandomizerMod::ReadPrestigeMemory() {
 }
 
 void RandomizerMod::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
-    m_Mod.SetSetting(kMerces, "prestige_bonus", p_Memory.bonus ? fmt::format("{}", *p_Memory.bonus) : std::string());
-    m_Mod.SetSetting(kMerces, "prestige_ids", fr::FormatIdList(p_Memory.prestige));
-    m_Mod.SetSetting(kMerces, "normal_ids", fr::FormatIdList(p_Memory.normal));
+    m_Core.SetSetting(kMerces, "prestige_bonus", p_Memory.bonus ? fmt::format("{}", *p_Memory.bonus) : std::string());
+    m_Core.SetSetting(kMerces, "prestige_ids", fr::FormatIdList(p_Memory.prestige));
+    m_Core.SetSetting(kMerces, "normal_ids", fr::FormatIdList(p_Memory.normal));
 }
 
 DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
@@ -3218,7 +3220,7 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZEvergreenCampaignManager*, ZEvergreen
             SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
             UpdateGearSlots("campaign generated");
             // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
-            m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission(),
+            m_Merces.OnCampaignGenerated(*s_Seed, fr::IsFreelancerScene(m_Core.Type()) && !m_Core.IsMission(),
                                          "campaign generated");
             // The weapon rarities wait for the pick (OnCampaignPicked): the
             // game generates a new campaign at every safehouse visit until
@@ -3317,11 +3319,11 @@ void RandomizerMod::StartScene(ZEntitySceneContext* p_Context) {
     const std::string_view s_LoadedScene = p_Context->m_SceneInitParameters.m_SceneResource.ToStringView();
     const std::string s_ContextScene = SceneOf(p_Context);
 
-    if (!s_ContextScene.empty() && s_ContextScene != m_Mod.Scene() && s_LoadedScene != m_Variants.SwappedScene()) {
-        m_Mod.SetScene(s_ContextScene, std::string(p_Context->m_SceneInitParameters.m_Type.ToStringView()));
+    if (!s_ContextScene.empty() && s_ContextScene != m_Core.Scene() && s_LoadedScene != m_Variants.SwappedScene()) {
+        m_Core.SetScene(s_ContextScene, std::string(p_Context->m_SceneInitParameters.m_Type.ToStringView()));
         LogTo(fr::topics::Missions,
               "scene start without a matching LoadScene call; using the scene context's {} (type \"{}\")",
-              m_Mod.Scene(), m_Mod.Type());
+              m_Core.Scene(), m_Core.Type());
 
         // The footsteps were rolled for the other scene too: restored, or rolled again, below.
         m_FootstepsApplied = false;
@@ -3339,7 +3341,7 @@ void RandomizerMod::StartScene(ZEntitySceneContext* p_Context) {
 
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
     LogTo(fr::topics::Missions, "scene started: {} ({} loaded bricks)",
-          IsSwappedScene(s_LoadedScene) ? SceneLabelOf(s_LoadedScene) : m_Mod.Scene(), s_Bricks.size());
+          IsSwappedScene(s_LoadedScene) ? SceneLabelOf(s_LoadedScene) : m_Core.Scene(), s_Bricks.size());
 
     std::vector<FoundParam> s_Found;
     WalkScene(s_Bricks, s_Found);
@@ -3364,20 +3366,20 @@ void RandomizerMod::StartScene(ZEntitySceneContext* p_Context) {
               s_Found.size(), s_ByBrick, s_Incomplete);
     }
 
-    const bool s_Walked = fr::IsFreelancerScene(m_Mod.Type());
+    const bool s_Walked = fr::IsFreelancerScene(m_Core.Type());
 
     if (s_Found.empty() && s_Walked)
         LogTo(fr::topics::AiDifficulty, "difficulty parameters not found in loaded bricks");
 
-    if (!m_Mod.IsMission())
+    if (!m_Core.IsMission())
         m_Mode = fr::Mode::NotMission;
     else if (!m_RepoApplied)
         m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
-    m_Mod.UpdateSnapshot([&](FreelancerMod::OverlaySnapshot& p_Snapshot) {
-        p_Snapshot.scene = m_Mod.Scene();
-        p_Snapshot.type = m_Mod.Type();
-        p_Snapshot.isMission = m_Mod.IsMission();
+    m_Core.UpdateSnapshot([&](FreelancerMod::OverlaySnapshot& p_Snapshot) {
+        p_Snapshot.scene = m_Core.Scene();
+        p_Snapshot.type = m_Core.Type();
+        p_Snapshot.isMission = m_Core.IsMission();
         p_Snapshot.status =
             s_Found.empty() && s_Walked ? "No AI difficulty values found in this level." : "Level started.";
     });
@@ -3386,7 +3388,7 @@ void RandomizerMod::StartScene(ZEntitySceneContext* p_Context) {
         p_Snapshot.found = s_Found.size();
     });
 
-    if (!m_Mod.IsMission()) {
+    if (!m_Core.IsMission()) {
         m_Footsteps.Restore("non-mission scene start");
 
         if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
@@ -3453,7 +3455,8 @@ void RandomizerMod::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>
         }
 
         const float s_Base = BaseOf(s_Param);
-        const auto s_Factor = fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param.param, s_Base);
+        const auto s_Factor =
+            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Core.Scene(), *s_Param.param, s_Base);
 
         if (s_Factor)
             Write(s_Param, s_Base, *s_Factor, static_cast<float>(s_Base * *s_Factor));
@@ -3476,7 +3479,7 @@ WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
         s_Loaded.push_back(p_Bricks[i].m_RuntimeResourceID.GetID());
 
     const fr::WalkPlan s_Plan =
-        m_ParamBricks.PlanWalk(m_Mod.Scene(), fr::IsFreelancerScene(m_Mod.Type()), m_Mod.IsMission(), s_Loaded);
+        m_ParamBricks.PlanWalk(m_Core.Scene(), fr::IsFreelancerScene(m_Core.Type()), m_Core.IsMission(), s_Loaded);
     WalkStats s_Stats {};
 
     if (s_Plan.kind == fr::WalkKind::None) {
@@ -3484,7 +3487,7 @@ WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
             m_LoggedNoWalk = true;
             LogTo(fr::topics::AiDifficulty,
                   "scene type \"{}\" is not evergreen: no entity walk in non-Freelancer scenes (logged once)",
-                  m_Mod.Type());
+                  m_Core.Type());
         }
 
         return s_Stats;
@@ -3492,14 +3495,14 @@ WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
 
     bool s_FullWalk = s_Plan.kind == fr::WalkKind::Full;
 
-    if (s_FullWalk && m_Mod.IsMission() && !m_ParamBricks.LastFullWalk(m_Mod.Scene()) && !m_ParamBricks.Empty())
+    if (s_FullWalk && m_Core.IsMission() && !m_ParamBricks.LastFullWalk(m_Core.Scene()) && !m_ParamBricks.Empty())
         LogTo(fr::topics::AiDifficulty,
               "first start of this mission scene this session: walking all loaded bricks once");
 
     if (!s_FullWalk) {
         s_Stats = TimedWalk(p_Bricks, p_Found, &s_Plan.bricks);
 
-        if (m_ParamBricks.RememberedWalkShort(m_Mod.Scene(), p_Found.size())) {
+        if (m_ParamBricks.RememberedWalkShort(m_Core.Scene(), p_Found.size())) {
             if (p_Found.empty()) {
                 LogTo(fr::topics::AiDifficulty,
                       "remembered bricks gave no difficulty parameters; walking all loaded bricks");
@@ -3508,7 +3511,7 @@ WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
                 LogTo(fr::topics::AiDifficulty,
                       "remembered bricks gave {} difficulty parameters, fewer than the {} of this scene's last full "
                       "walk; walking all loaded bricks",
-                      p_Found.size(), m_ParamBricks.LastFullWalk(m_Mod.Scene()).value_or(0));
+                      p_Found.size(), m_ParamBricks.LastFullWalk(m_Core.Scene()).value_or(0));
             }
 
             p_Found.clear();
@@ -3518,7 +3521,7 @@ WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks,
 
     if (s_FullWalk) {
         s_Stats = TimedWalk(p_Bricks, p_Found, nullptr);
-        m_ParamBricks.RecordFullWalk(m_Mod.Scene(), p_Found.size());
+        m_ParamBricks.RecordFullWalk(m_Core.Scene(), p_Found.size());
     }
 
     // Every brick with a match is remembered, not only the first.
@@ -3587,7 +3590,7 @@ fr::SeedResolution RandomizerMod::ResolveSceneSeed(const std::optional<int32_t>&
           p_LiveNote ? std::string(p_LiveNote) : OptionalText(p_Live), OptionalText(m_GeneratedSeed),
           OptionalText(s_Persisted));
 
-    if (const auto s_First = m_FirstSeeds.Find(m_Mod.Scene())) {
+    if (const auto s_First = m_FirstSeeds.Find(m_Core.Scene())) {
         m_SceneSeed = *s_First;
         LogTo(fr::topics::Missions, "reusing seed {} from this scene's first load (source {})", s_First->seed,
               fr::SeedSourceName(s_First->source));
@@ -3596,7 +3599,7 @@ fr::SeedResolution RandomizerMod::ResolveSceneSeed(const std::optional<int32_t>&
 
     const fr::SeedResolution s_Resolution = fr::ResolveSeed(p_Live, m_GeneratedSeed, s_Persisted);
     m_SceneSeed = s_Resolution;
-    m_FirstSeeds.Remember(m_Mod.Scene(), s_Resolution);
+    m_FirstSeeds.Remember(m_Core.Scene(), s_Resolution);
 
     if (s_Resolution.source == fr::SeedSource::Fallback) {
         LogTo(fr::topics::Missions, "no known seed (every source missing or 0): seed {} ({}); nothing persisted",
@@ -3626,7 +3629,7 @@ void RandomizerMod::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, 
     // The payouts' seed of this mission is paired with it unless the pick did that, so later missions (which start
     // with the live seed persisted below) pay the same.
     // First, a campaign the game went back to is restored: those two then find its seed bound already.
-    if (m_Mod.IsMission() && fr::IsKnownSeed(s_Live)) {
+    if (m_Core.IsMission() && fr::IsKnownSeed(s_Live)) {
         ContinueHeldCampaign(s_Live, p_Label);
         OnRarityMission(*s_Live, true, p_Label);
         SetPayoutCampaign(fr::PayoutOnMission(m_PayoutCampaign, m_SceneSeed, s_Live), p_Label);
@@ -3661,7 +3664,7 @@ void RandomizerMod::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, 
         case fr::LateSeed::None: break;
     }
 
-    if (m_Mod.IsMission() && fr::IsKnownSeed(s_Live))
+    if (m_Core.IsMission() && fr::IsKnownSeed(s_Live))
         OnCampaignStarted(*s_Live);
 }
 
@@ -4000,7 +4003,7 @@ void RandomizerMod::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
             ImGui::PushID(static_cast<int>(i));
             ImGui::Selectable("##row", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap);
             // Not while a drag that started on the row scrolls the window.
-            const bool s_RowHovered = ImGui::IsItemHovered() && !m_Mod.WindowDragging();
+            const bool s_RowHovered = ImGui::IsItemHovered() && !m_Core.WindowDragging();
             ImGui::PopID();
             ImGui::SameLine(0.0f, 0.0f);
 

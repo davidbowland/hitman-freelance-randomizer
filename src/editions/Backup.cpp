@@ -28,7 +28,7 @@ fr::InvestigationConfig BackupOnly() {
 
 class BackupMod final : public SmallMod {
 public:
-    explicit BackupMod(FreelancerMod& p_Mod) : SmallMod(p_Mod, BackupOnly(), "backup investigations") {}
+    explicit BackupMod(FreelancerMod& p_Core) : SmallMod(p_Core, BackupOnly(), "backup investigations") {}
 
     const char* Icon() const override { return ICON_MD_GROUP_ADD; }
     // The backup notice is no session card: the update card doesn't wait for it.

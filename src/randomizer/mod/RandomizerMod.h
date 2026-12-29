@@ -452,7 +452,7 @@ private:
         p_Update(m_Snapshot);
     }
 
-    FreelancerMod& m_Mod;
+    FreelancerMod& m_Core;
     ProRepository& m_Repo; // FreelancerMod's
     // Before every feature that reaches into it, so destroyed after them.
     QolFeatures m_Qol;

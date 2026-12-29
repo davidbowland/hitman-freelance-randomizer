@@ -44,7 +44,7 @@ fr::InvestigationConfig FootstepsOnly() {
 
 class FootstepsMod final : public SmallMod {
 public:
-    explicit FootstepsMod(FreelancerMod& p_Mod);
+    explicit FootstepsMod(FreelancerMod& p_Core);
 
     const char* Icon() const override { return ICON_MD_DIRECTIONS_WALK; }
 
@@ -72,8 +72,8 @@ private:
     std::vector<uint64_t> m_ParamBricks; // where the full walk found the difficulty entities
 };
 
-FootstepsMod::FootstepsMod(FreelancerMod& p_Mod)
-    : SmallMod(p_Mod, FootstepsOnly(), "footsteps_investigate"), m_Footsteps(p_Mod.Repo()) {
+FootstepsMod::FootstepsMod(FreelancerMod& p_Core)
+    : SmallMod(p_Core, FootstepsOnly(), "footsteps_investigate"), m_Footsteps(p_Core.Repo()) {
     m_FootstepConfig.on = false; // until LoadOwnConfig
     m_Lists.restore = {&m_Footsteps};
 }
@@ -83,9 +83,9 @@ void FootstepsMod::LoadOwnConfig() {
     fr::FootstepConfig s_Footsteps = fr::DefaultFootstepConfig();
     s_Footsteps.on = true;
     s_Footsteps.vary = false;
-    LoadFootstepConfig(m_Mod, s_Footsteps);
+    LoadFootstepConfig(m_Core, s_Footsteps);
     m_FootstepConfig = s_Footsteps;
-    m_CheckFootsteps = m_Mod.ReadIniOnlyDouble("check_footsteps", 0.0) != 0.0;
+    m_CheckFootsteps = m_Core.ReadIniOnlyDouble("check_footsteps", 0.0) != 0.0;
 }
 
 void FootstepsMod::OnPlaceStarted(ZEntitySceneContext* p_Context) {
@@ -107,7 +107,7 @@ void FootstepsMod::Apply(const char* p_When) {
         return;
 
     // The configured ranges, never rolled (vary is false): no parameter needs leaving out.
-    m_Applied = m_Footsteps.Apply(m_FootstepConfig, std::set<int32_t> {}, m_Seed->seed, m_Mod.Scene(), p_When);
+    m_Applied = m_Footsteps.Apply(m_FootstepConfig, std::set<int32_t> {}, m_Seed->seed, m_Core.Scene(), p_When);
 }
 
 void FootstepsMod::ReadBack() {

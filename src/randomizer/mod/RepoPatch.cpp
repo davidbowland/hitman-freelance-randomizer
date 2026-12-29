@@ -271,7 +271,7 @@ bool RandomizerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
     };
 
     std::map<int32_t, Counts> s_Counts;
-    m_PatchedScene = m_Mod.Scene();
+    m_PatchedScene = m_Core.Scene();
 
     for (const RepoParamEntry& s_Entry : s_Entries) {
         const std::optional<int32_t> s_Param = RepoParameterOf(s_Entry);
@@ -282,7 +282,7 @@ bool RandomizerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
         const fr::PatchKey s_Key = RepoKey(s_Entry.guid);
 
         if (!s_Entry.hasValue || !IsWritableRepoKind(s_Entry.kind)) {
-            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, 1.0)) {
+            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Core.Scene(), *s_Param, 1.0)) {
                 ++s_Counts[*s_Param].notFloat;
                 LogTo(fr::topics::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
                       fr::FormatGuid(s_Entry.guid),
@@ -297,7 +297,7 @@ bool RandomizerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_Whe
         const double s_Current = s_Entry.value;
         const double s_Base = m_RepoPatches.BaseFor(s_Key, *s_Param, s_Current);
         const std::optional<double> s_Factor =
-            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, s_Base);
+            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Core.Scene(), *s_Param, s_Base);
 
         if (!s_Factor)
             continue;
@@ -391,11 +391,11 @@ void RandomizerMod::PublishRepoSummary() {
 }
 
 void RandomizerMod::ApplyFootsteps(const char* p_When) {
-    if (m_FootstepsApplied || !m_Mod.IsMission() || !m_SceneSeed)
+    if (m_FootstepsApplied || !m_Core.IsMission() || !m_SceneSeed)
         return;
 
     m_FootstepsApplied = m_Footsteps.Apply(m_RandomizerConfig.footsteps, m_RandomizerConfig.off, m_SceneSeed->seed,
-                                           m_Mod.Scene(), p_When);
+                                           m_Core.Scene(), p_When);
     Contained("footsteps", "showing the rows", [&] {
         PublishRows();
 
@@ -431,7 +431,7 @@ void RandomizerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
             continue;
         }
 
-        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Mod.Scene(), *s_Param.param, 1.0))
+        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Core.Scene(), *s_Param.param, 1.0))
             continue;
 
         ++s_Changed;
