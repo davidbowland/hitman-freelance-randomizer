@@ -181,7 +181,7 @@ The repository builds four mods, or editions, from the same sources:
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
 
-`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL.
+`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
 
 Good to know about the scripts:
 
