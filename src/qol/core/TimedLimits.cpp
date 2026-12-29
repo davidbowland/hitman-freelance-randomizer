@@ -1,11 +1,11 @@
 #include "TimedLimits.h"
 
+#include "SettingsTable.h" // FormatClock
 #include "TextNoCase.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <utility>
 
@@ -24,14 +24,6 @@ constexpr std::array<TimedObjective, 5> kObjectives {{
 }};
 
 constexpr int kMostSetTime = 600; // s
-
-// m:ss; the sign is the caller's.
-std::string ClockText(int seconds) {
-    const int size = std::abs(seconds);
-    char text[32];
-    std::snprintf(text, sizeof(text), "%d:%02d", size / 60, size % 60);
-    return text;
-}
 
 // A walk down from one node that remembers its path; At() is null once a step was missing.
 class Step {
@@ -183,18 +175,18 @@ std::string SourceText(const TimedLimit& limit) {
 
     if (limit.source == LimitSource::Pace || limit.source == LimitSource::PaceAndSetGap) {
         const bool setGap = limit.source == LimitSource::PaceAndSetGap;
-        text = std::to_string(limit.percent) + "% of " + (setGap ? "" : "your usual ") + ClockText(limit.usual) +
-               (setGap ? ", from your past wins and the time per target," : "") + " is " + ClockText(limit.before);
+        text = std::to_string(limit.percent) + "% of " + (setGap ? "" : "your usual ") + FormatClock(limit.usual) +
+               (setGap ? ", from your past wins and the time per target," : "") + " is " + FormatClock(limit.before);
     }
     else {
-        text = "set time " + ClockText(limit.before);
+        text = "set time " + FormatClock(limit.before);
     }
 
     if (limit.roll)
-        text += std::string(", random ") + (*limit.roll < 0 ? '-' : '+') + ClockText(*limit.roll);
+        text += std::string(", random ") + (*limit.roll < 0 ? '-' : '+') + FormatClock(std::abs(*limit.roll));
 
     if (limit.floored)
-        text += ", never below " + ClockText(kLeastLimit);
+        text += ", never below " + FormatClock(kLeastLimit);
 
     return text;
 }
@@ -310,13 +302,13 @@ std::string TimedStatusText(const TimedObjective& objective, std::span<const Tim
     }
 
     if (!objective.perTarget)
-        return lead + ClockText(limits.front().seconds) + " for " + name + " (" + SourceText(limits.front()) + ")";
+        return lead + FormatClock(limits.front().seconds) + " for " + name + " (" + SourceText(limits.front()) + ")";
 
     if (!targets || *targets < 1)
         return lead + "set for " + name + " once the game counts this mission's targets.";
 
     const TimedLimit& limit = limits[std::min(static_cast<size_t>(*targets), limits.size()) - 1];
-    std::string text = lead + ClockText(limit.seconds) + " for " + name + ", " + std::to_string(*targets) +
+    std::string text = lead + FormatClock(limit.seconds) + " for " + name + ", " + std::to_string(*targets) +
                        (*targets == 1 ? " target (" : " targets (") + SourceText(limit) + ")";
 
     if (limit.source == LimitSource::SetTimeNoWins)
