@@ -103,7 +103,8 @@ std::vector<TimedLimit> LimitsFor(const TimedObjective& objective, const TimedSe
                                   std::optional<int> roll);
 
 // The line under the time per target: Time Trial's set times for 1 to 4 targets, whatever the pace is set to. settings:
-// clamped. random: the most the Randomizer adds or removes, 0 for no random change.
+// clamped. random: the most the Randomizer adds or removes, 0 for no random change. Says so when that could take one of
+// them below kLeastLimit.
 std::string SetTimesText(TimedSettings settings, int random = 0);
 
 struct TimedPlan {

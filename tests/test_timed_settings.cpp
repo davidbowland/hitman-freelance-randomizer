@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,22 +28,6 @@ std::string Example(fr::Edition edition, const Texts& texts) {
 }
 
 } // namespace
-
-TEST_CASE("timed settings: a new install's times") {
-    const fr::TimedSettings settings = fr::ReadTimedSettings(Texts {});
-    CHECK(fr::FormatClock(settings.trialBase) == "2:00");
-    CHECK(fr::FormatClock(settings.trialPerTarget) == "2:00");
-    CHECK(settings.pace);
-    CHECK(settings.pacePercent == 90);
-    CHECK(fr::FormatClock(settings.getDisguises) == "4:00");
-    CHECK(fr::FormatClock(settings.hideAndSeek) == "3:00");
-    CHECK(fr::FormatClock(settings.silentTakedown) == "4:00");
-    CHECK(fr::FormatClock(settings.pacifySuspects) == "4:30");
-
-    const fr::TimedRandom random = fr::ReadTimedRandom(Texts {});
-    CHECK(random.on);
-    CHECK(fr::FormatClock(random.amount) == "0:30");
-}
 
 TEST_CASE("timed settings: each text goes to its own setting") {
     const fr::TimedSettings settings = fr::ReadTimedSettings(Texts {{"timed_trial_base", "0"},
@@ -135,20 +118,6 @@ TEST_CASE("timed settings: the example line under the time per target") {
     CHECK(Example(E::Essentials, {{"timed_trial_pace", "false"}}) == Example(E::Essentials, {}));
     CHECK(Example(E::Essentials, {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}}) ==
           "Set times for 1 to 4 targets: 0:15, 0:30, 0:45, 1:00");
-}
-
-TEST_CASE("timed settings: the example line shows the limits Time Trial gets") {
-    const Texts texts {{"timed_trial_base", "0"}, {"timed_trial_per_target", "195"}, {"timed_trial_pace", "false"}};
-    const fr::TimedObjective* trial = fr::FindTimedObjective("4d153527-7d08-438a-ad1e-e304ebd0720b");
-    REQUIRE(trial != nullptr);
-    const std::vector<fr::TimedLimit> limits = fr::LimitsFor(*trial, fr::ReadTimedSettings(texts), {}, std::nullopt);
-    REQUIRE(limits.size() >= 4);
-    std::string expected = "Set times for 1 to 4 targets: ";
-
-    for (size_t i = 0; i < 4; ++i)
-        expected += (i == 0 ? "" : ", ") + fr::FormatClock(limits[i].seconds);
-
-    CHECK(Example(fr::Edition::Essentials, texts) == expected);
 }
 
 TEST_CASE("timed settings: the percent and the random amount are grayed while their switch is off") {

@@ -862,8 +862,20 @@ std::string SettingsMenu::NoteText(const fr::SettingInfo& p_Info) {
     // Not the frame's copy, which misses a slider let go in this frame.
     std::map<std::string, std::string> s_Values = Values();
 
-    for (const auto& [s_Key, s_Text] : m_Editing)
+    for (const auto& [s_Key, s_Text] : m_Editing) {
         s_Values[s_Key] = s_Text;
+
+        // As KeepPartnerAboveZero will when the slider is let go.
+        const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
+        const fr::SettingInfo* s_Partner =
+            !s_Info || s_Info->notBothZero.empty() ? nullptr : fr::FindSetting(s_Info->notBothZero);
+
+        if (!s_Partner)
+            continue;
+
+        if (const auto s_Other = fr::NotBothZeroPartnerText(*s_Info, s_Text, *s_Partner, ValueIn(s_Values, *s_Partner)))
+            s_Values[std::string(s_Partner->key)] = *s_Other;
+    }
 
     return fr::SettingNoteText(fr::BuiltSettings(), p_Info, s_Values);
 }

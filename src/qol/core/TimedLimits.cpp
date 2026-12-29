@@ -290,8 +290,13 @@ std::string SetTimesText(TimedSettings settings, int random) {
     for (size_t i = 0; i < kShown; ++i)
         text += (i == 0 ? "" : ", ") + FormatClock(limits[i].seconds);
 
-    if (random > 0)
+    if (random > 0) {
         text += ", each up to " + FormatClock(random) + " longer or shorter";
+
+        // The first is the lowest: more targets never get less time.
+        if (limits.front().seconds - random < kLeastLimit)
+            text += ", never below " + FormatClock(kLeastLimit);
+    }
 
     return text;
 }

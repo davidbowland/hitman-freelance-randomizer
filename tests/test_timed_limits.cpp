@@ -369,6 +369,13 @@ TEST_CASE("timed limits: an edit whose path leads nowhere is reported") {
     CHECK(node == Reset(JsonNode::Of(9.0)));
 }
 
+TEST_CASE("timed limits: the example line names the 0:15 floor only when the random change can reach below it") {
+    CHECK(fr::SetTimesText(SetTimes(0, 30), 16) ==
+          "Set times for 1 to 4 targets: 0:30, 1:00, 1:30, 2:00, each up to 0:16 longer or shorter, never below 0:15");
+    CHECK(fr::SetTimesText(SetTimes(0, 30), 15) ==
+          "Set times for 1 to 4 targets: 0:30, 1:00, 1:30, 2:00, each up to 0:15 longer or shorter");
+}
+
 TEST_CASE("timed status: Time Trial from the pace") {
     const TimedSettings settings;
     CHECK(TrialStatus(settings, Pace(130.0, 60.0), 2, 12) ==
