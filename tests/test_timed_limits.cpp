@@ -23,9 +23,9 @@ JsonNode Obj(std::string_view key, JsonNode value) {
     return node;
 }
 
-JsonNode Timer(JsonNode after) {
+JsonNode Timer(JsonNode after, std::string_view next = "Failure") {
     JsonNode timer = Obj("Condition", Obj("$after", std::move(after)));
-    timer.Add("Transition", JsonNode::Of("Failure"));
+    timer.Add("Transition", JsonNode::Of(next));
     return timer;
 }
 
@@ -41,15 +41,23 @@ JsonNode Reset(JsonNode after) {
     return Objective(Obj("Seen", JsonNode::Array({})), Obj("Active", Obj("$timer", Timer(std::move(after)))));
 }
 
-JsonNode Trial(JsonNode handler) {
+JsonNode Trial(JsonNode handler, JsonNode timer = Timer(JsonNode::Of("$.Delay")), JsonNode delay = JsonNode::Of(7.0)) {
     JsonNode states = Obj("Start", Obj("NumberOfTargets", std::move(handler)));
-    states.Add("Timer_Start", Obj("$timer", Timer(JsonNode::Of("$.Delay"))));
-    return Objective(Obj("Delay", JsonNode::Of(7.0)), std::move(states));
+    states.Add("Timer_Start", Obj("$timer", std::move(timer)));
+    return Objective(Obj("Delay", std::move(delay)), std::move(states));
 }
 
-JsonNode Multiply() {
-    const JsonNode args = JsonNode::Array({JsonNode::Of("Delay"), JsonNode::Of("$Value"), JsonNode::Of("Delay")});
-    return JsonNode::Array({Obj("Actions", Obj("$mul", args)), Obj("Transition", JsonNode::Of("Timer_Start"))});
+JsonNode Texts(std::initializer_list<std::string_view> texts) {
+    JsonNode array = JsonNode::Array({});
+
+    for (const std::string_view text : texts)
+        array.items.push_back(JsonNode::Of(text));
+
+    return array;
+}
+
+JsonNode Multiply(JsonNode args = Texts({"Delay", "$Value", "Delay"}), std::string_view next = "Timer_Start") {
+    return JsonNode::Array({Obj("Actions", Obj("$mul", std::move(args))), Obj("Transition", JsonNode::Of(next))});
 }
 
 const JsonNode* Find(const JsonNode& node, std::string_view key) {
@@ -305,6 +313,40 @@ TEST_CASE("timed limits: an unexpected shape is left alone, with a reason") {
     extra.items.push_back(Obj("Transition", JsonNode::Of("Failure")));
     CHECK(refused(TimeTrial(), Trial(extra)));
 
+    // The multiplication: each argument, and nothing besides it.
+    CHECK(refused(TimeTrial(), Trial(Multiply(Texts({"Other", "$Value", "Delay"})))));
+    CHECK(refused(TimeTrial(), Trial(Multiply(Texts({"Delay", "Other", "Delay"})))));
+    CHECK(refused(TimeTrial(), Trial(Multiply(Texts({"Delay", "$Value", "Other"})))));
+    CHECK(refused(TimeTrial(), Trial(Multiply(Texts({"Delay", "$Value", "Delay", "Delay"})))));
+
+    JsonNode moreActions = Multiply();
+    moreActions.items[0].items[0].Add("$inc", JsonNode::Of("Seen"));
+    CHECK(refused(TimeTrial(), Trial(moreActions)));
+
+    JsonNode conditional = Multiply();
+    conditional.items[0].Add("Condition", JsonNode::Of("$.Seen"));
+    CHECK(refused(TimeTrial(), Trial(conditional)));
+
+    // The move to Timer_Start.
+    CHECK(refused(TimeTrial(), Trial(Multiply(Texts({"Delay", "$Value", "Delay"}), "Success"))));
+
+    JsonNode conditionalMove = Multiply();
+    conditionalMove.items[1].Add("Condition", JsonNode::Of("$.Seen"));
+    CHECK(refused(TimeTrial(), Trial(conditionalMove)));
+
+    // The length and the timer that uses it.
+    CHECK(refused(TimeTrial(), Trial(Multiply(), Timer(JsonNode::Of("$.Delay")), JsonNode::Of("$.Other"))));
+    CHECK(refused(TimeTrial(), Trial(Multiply(), Timer(JsonNode::Of(7.0)))));
+    CHECK(refused(TimeTrial(), Trial(Multiply(), Timer(JsonNode::Of("$.Delay"), "Success"))));
+
+    JsonNode timerActions = Timer(JsonNode::Of("$.Delay"));
+    timerActions.Add("Actions", Obj("$inc", JsonNode::Of("Seen")));
+    CHECK(refused(TimeTrial(), Trial(Multiply(), timerActions)));
+
+    JsonNode twoConditions = Timer(JsonNode::Of("$.Delay"));
+    twoConditions.items[0].Add("$eq", Texts({"$.Seen", "$.Other"}));
+    CHECK(refused(TimeTrial(), Trial(Multiply(), twoConditions)));
+
     JsonNode otherType = Trial(Multiply());
     otherType.items[0] = JsonNode::Of("custom");
     CHECK(refused(TimeTrial(), otherType));
@@ -371,5 +413,5 @@ TEST_CASE("timed status: the game's own limit, and a target count not sent yet")
           "Time limit: the game's own for Time Trial. The mod couldn't read the objective's rules; the log says why.");
 
     const std::string early = fr::TimedStatusText(TimeTrial(), fr::LimitsFor(TimeTrial(), {}, {}, {}), {});
-    CHECK(early == "Time limit: set for Time Trial once the game counts this mission's targets.");
+    CHECK(early == "Time limit: Time Trial's limit appears here once the game counts this mission's targets.");
 }

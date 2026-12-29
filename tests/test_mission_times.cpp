@@ -168,7 +168,7 @@ TEST_CASE("run timer: a win whose deaths were not all timed gives a reason") {
     CHECK(Refused(play.Win()));
 }
 
-TEST_CASE("run timer: leaving before the game reports every target dead gives a reason") {
+TEST_CASE("run timer: the game must report every target dead by the time of the win") {
     Play play;
     play.Targets(1);
     play.Send(Kill("10.0", "a"));
@@ -179,7 +179,10 @@ TEST_CASE("run timer: leaving before the game reports every target dead gives a 
     SUBCASE("reported after the exit") {
         play.Send(Event("EvergreenExitTriggered", "\"\""));
         play.Send(Event("NoTargetsLeft", "\"\""));
-        CHECK(Refused(play.Flow("13")));
+        const auto result = play.Flow("13");
+        REQUIRE(result);
+        REQUIRE(result->run);
+        CHECK(*result->run == Run(100, {}));
     }
 }
 

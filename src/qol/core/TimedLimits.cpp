@@ -305,7 +305,7 @@ std::string TimedStatusText(const TimedObjective& objective, std::span<const Tim
         return lead + FormatClock(limits.front().seconds) + " for " + name + " (" + SourceText(limits.front()) + ")";
 
     if (!targets || *targets < 1)
-        return lead + "set for " + name + " once the game counts this mission's targets.";
+        return lead + name + "'s limit appears here once the game counts this mission's targets.";
 
     const TimedLimit& limit = limits[std::min(static_cast<size_t>(*targets), limits.size()) - 1];
     std::string text = lead + FormatClock(limit.seconds) + " for " + name + ", " + std::to_string(*targets) +

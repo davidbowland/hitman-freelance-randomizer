@@ -118,6 +118,11 @@ TEST_CASE("mission times file: a newer version, a bad header and a file too big 
     big += '\n';
     CHECK(fr::ParseMissionTimes(big).read == MissionTimesRead::TooBig);
     CHECK(fr::ParseMissionTimes(big).runs.empty());
+
+    // The caller moves a file that is too big aside, but must leave a newer version's alone.
+    std::string bigNewer = "freelancer-times 2\n" + line;
+    bigNewer.resize(fr::kMaxMissionTimesBytes + 1, '\n');
+    CHECK(fr::ParseMissionTimes(bigNewer).read == MissionTimesRead::Newer);
 }
 
 TEST_CASE("mission times file: each map keeps its newest 20") {

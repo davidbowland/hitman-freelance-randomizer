@@ -34,8 +34,8 @@ struct RunResult {
 };
 
 // Times the targets' deaths in the mission being played. A target's time is its first Kill event's Timestamp. A run
-// counts only when as many targets were killed as the mission first said it has, and the game then reported that none
-// are left, the exit and the win. Any thread.
+// counts only when as many targets were killed as the mission first said it has, and the game reported both the exit
+// and that none are left, in either order, before the win. Any thread.
 class RunTimer {
 public:
     // A contract was fetched: events of any other are ignored from now on. A restart fetches its own again.
@@ -58,7 +58,6 @@ private:
         std::vector<Death> deaths;
         bool noneLeft = false;
         bool exited = false;
-        bool noneLeftAtExit = false;
         bool over = false; // the win was reported
     };
 

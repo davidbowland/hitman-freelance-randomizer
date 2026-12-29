@@ -93,14 +93,17 @@ void AddRun(std::vector<MissionRun>& runs, MissionRun run) {
 }
 
 MissionTimes ParseMissionTimes(std::string_view text) {
-    if (text.size() > kMaxMissionTimesBytes)
-        return {MissionTimesRead::TooBig, {}, 0};
+    const bool tooBig = text.size() > kMaxMissionTimesBytes;
 
     if (text.starts_with(kUtf8Mark))
         text.remove_prefix(kUtf8Mark.size());
 
     MissionTimes times;
     times.read = ReadHeader(CutLine(text));
+
+    // The header comes first: a newer version's file is left alone at any size.
+    if (times.read == MissionTimesRead::Ok && tooBig)
+        times.read = MissionTimesRead::TooBig;
 
     if (times.read != MissionTimesRead::Ok)
         return times;

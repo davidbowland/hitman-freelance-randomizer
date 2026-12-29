@@ -87,7 +87,6 @@ std::optional<RunResult> RunTimer::OnEvent(std::string_view json, std::string_vi
     }
     else if (name == "EvergreenExitTriggered") {
         m_Run.exited = true;
-        m_Run.noneLeftAtExit = m_Run.noneLeft;
     }
     else if (m_Run.exited && !m_Run.over && JsonNumberField(json, "CPDGameflowIndex") == kMissionWon) {
         m_Run.over = true;
@@ -129,8 +128,8 @@ RunResult RunTimer::Finish(const Run& run, std::string_view scene) {
         return {{}, "timed kills: " + std::to_string(run.deaths.size()) + ", targets: " + std::to_string(run.targets)};
     }
 
-    if (!run.noneLeftAtExit)
-        return {{}, "the game did not report every target dead before the exit"};
+    if (!run.noneLeft)
+        return {{}, "the game did not report every target dead before the win"};
 
     std::vector<int> times;
 

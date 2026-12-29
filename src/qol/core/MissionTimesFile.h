@@ -22,7 +22,7 @@ enum class MissionTimesRead : uint8_t {
     Ok,
     Newer,     // a later version's file: leave it alone
     BadHeader, // not this file, or damaged
-    TooBig,    // over kMaxMissionTimesBytes
+    TooBig,    // this version's, over kMaxMissionTimesBytes
 };
 
 struct MissionTimes {
