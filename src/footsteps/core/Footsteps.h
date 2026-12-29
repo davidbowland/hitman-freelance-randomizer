@@ -11,7 +11,7 @@
 // Here each gait has a switch and a base range (ini, defaults: Death Awaits'
 // ranges; the crouched gaits off). An enabled gait's pro.repo entries (every
 // difficulty, like the AI dials) get Toggle true and Value base x the dial
-// roll (DecideDial on the base: same seed, scene and parameter as any dial,
+// roll (RollMultiplier: same seed, scene and parameter as an AI dial's,
 // but footsteps' own narrow roll, FootstepConfig::roll: ini footsteps_sigma,
 // footsteps_lean, footsteps_min, footsteps_max, defaults 0.15 / 0 / 0.7 / 1.4,
 // so run stays 13 to 25 m instead of the general dial's 7 to 54 m); a
@@ -33,7 +33,7 @@
 // (measured in game: run 6, walk 3, crouch run 5, crouch walk 2, slow gaits 0),
 // so vegetation footsteps are already audible and nothing here reaches them.
 
-#include "Dials.h"
+#include "DialRoll.h"
 
 #include <array>
 #include <cstddef>
@@ -51,6 +51,9 @@ struct FootstepGait {
     bool defaultOn;
     double defaultRange; // meters (Death Awaits)
 };
+
+// The gaits' harder direction, as RollMultiplier takes it: a longer range is harder.
+inline constexpr int8_t kFootstepRollDir = +1;
 
 constexpr size_t kFootstepGaits = 6;
 

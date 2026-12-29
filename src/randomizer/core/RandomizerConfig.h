@@ -181,9 +181,9 @@ struct RandomizerConfig {
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
     bool sensorDials = true;
     std::set<std::string> sensorOff;
-    // dials_sigma 0.7, dials_lean, dials_min, dials_max; also what invalid ini
+    // dials_sigma, dials_lean, dials_min, dials_max; also what invalid ini
     // values fall back to.
-    RollConfig roll {0.7};
+    RollConfig roll {0.7, 0.5, 0.4, 3.0};
     std::set<int32_t> off; // dials_off: the AI difficulty values never changed
 };
 

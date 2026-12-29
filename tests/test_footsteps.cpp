@@ -27,8 +27,10 @@ TEST_CASE("footstep_gaits: the default config, the indexes and the dials agree")
         CHECK(fr::FootstepGaitIndex(gaits[i].param) == static_cast<int>(i));
         CHECK(cfg.enabled[i] == gaits[i].defaultOn);
         CHECK(cfg.range[i] == gaits[i].defaultRange);
-        // Every gait is an AI dial too (the roll is the dial's).
-        CHECK(fr::FindDial(gaits[i].param) != nullptr);
+        // Every gait is an AI dial too, harder in the same direction.
+        const fr::DialSpec* dial = fr::FindDial(gaits[i].param);
+        REQUIRE(dial != nullptr);
+        CHECK(dial->dir == fr::kFootstepRollDir);
     }
 
     // Vegetation variants and other parameters are not gaits.

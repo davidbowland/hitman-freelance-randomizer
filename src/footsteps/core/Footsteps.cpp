@@ -54,17 +54,7 @@ FootstepConfig SanitizeFootstepConfig(FootstepConfig cfg) {
             cfg.range[i] = kGaits[i].defaultRange;
     }
 
-    const RollConfig def = kDefaultFootstepRoll;
-    RollConfig& roll = cfg.roll;
-    if (!std::isfinite(roll.sigma) || roll.sigma < 0.0)
-        roll.sigma = def.sigma;
-    if (!std::isfinite(roll.lean))
-        roll.lean = def.lean;
-    if (!std::isfinite(roll.clampMin) || !std::isfinite(roll.clampMax) || roll.clampMin <= 0.0 ||
-        roll.clampMax <= 0.0 || roll.clampMin > roll.clampMax) {
-        roll.clampMin = def.clampMin;
-        roll.clampMax = def.clampMax;
-    }
+    cfg.roll = SanitizeRollConfig(cfg.roll, kDefaultFootstepRoll);
     return cfg;
 }
 
@@ -91,16 +81,12 @@ FootstepDecision DecideFootstep(int32_t seed, std::string_view scene, int32_t pa
     const FootstepConfig safe = SanitizeFootstepConfig(cfg);
     const double base = safe.range[index];
 
-    if (!safe.vary)
+    // Unrolled too when the off list has it, or when the game's float32 would hold the range as 0.
+    if (!safe.vary || off.contains(param) || static_cast<float>(base) == 0.f)
         return {FootstepSkip::None, base, 1.0, base, false, 0, false};
 
-    // The AI dial roll on the configured base (never 0, so never the zero-base skip), with footsteps' own roll.
-    const DialDecision dial = DecideDial(seed, scene, param, static_cast<float>(base), safe.roll, off);
-
-    if (!dial.apply)
-        return {FootstepSkip::None, base, 1.0, base, false, 0, false};
-
-    return {FootstepSkip::None, base, dial.multiplier, base * dial.multiplier, true, dial.attempts, dial.fellBack};
+    const RollResult roll = RollMultiplier(seed, scene, param, kFootstepRollDir, safe.roll);
+    return {FootstepSkip::None, base, roll.multiplier, base * roll.multiplier, true, roll.attempts, roll.fellBack};
 }
 
 AlwaysEmitDecision DecideAlwaysEmit(const FootstepConfig& cfg) {
