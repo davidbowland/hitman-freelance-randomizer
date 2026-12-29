@@ -29,9 +29,10 @@ struct SettingInfo;
 // Empty when the section is missing.
 std::map<std::string, std::string, std::less<>> IniSection(std::string_view p_Text, std::string_view p_Section);
 
-// The Essentials rows the copy considers: EssentialsSettings' rows without `enabled` and the log rows, in their order. A log key covers fewer features in Essentials than in the Randomizer, so
-// copying it could turn off Randomizer logging the player never chose to drop. The Randomizer has each row under the
-// same key, except the gear slot number (gear_slots), which PlanSettingsCopy converts.
+// The Essentials rows the copy considers: EssentialsSettings' rows without `enabled` and the log rows, in their order.
+// A log key covers fewer features in Essentials than in the Randomizer, so copying it could turn off Randomizer logging
+// the player never chose to drop. The Randomizer has each row under the same key, except the gear slot number
+// (gear_slots), which PlanSettingsCopy converts.
 std::vector<const SettingInfo*> CopyableSettings();
 // The [migration] key holding an Essentials setting's snapshot line: "essentials_" + key.
 std::string SnapshotKey(std::string_view p_SettingKey);
@@ -77,9 +78,9 @@ std::string_view CopiedFlagKey(Edition p_Small);
 // Empty for the other editions.
 std::string_view RandomizerSwitchOf(Edition p_Small);
 
-// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its table's order. Never
-// `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf) are in
-// no small edition's table.
+// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its table's order.
+// Never `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf)
+// are in no small edition's table.
 std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);
 // The [migration] key holding a small edition's snapshot line: "backup_" or "footsteps_" + key. Empty for the other
 // editions.

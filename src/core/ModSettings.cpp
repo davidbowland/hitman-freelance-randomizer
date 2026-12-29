@@ -3,7 +3,7 @@
 #include "TextNoCase.h"
 
 #include <algorithm>
-#include <array>
+#include <utility>
 
 namespace fr {
 
@@ -16,17 +16,43 @@ const SettingOverride* OverrideOf(const ModSettings& p_Mod, std::string_view p_K
     return s_It != p_Mod.overrides.end() ? &*s_It : nullptr;
 }
 
-// The override's text, or the row's own when the mod gives none.
-std::string_view WordsOf(const ModSettings& p_Mod, const SettingInfo& p_Info,
-                         std::string_view SettingOverride::* p_Member, std::string_view p_Own) {
-    const SettingOverride* s_Override = OverrideOf(p_Mod, p_Info.key);
-    return s_Override && !(s_Override->*p_Member).empty() ? s_Override->*p_Member : p_Own;
+// The row as the mod shows it, from the index; a row the mod doesn't have, or one asked about before the index is built
+// (ArrangeSettings), is worked out here.
+SettingShown ShownOf(const ModSettings& p_Mod, const SettingInfo& p_Info) {
+    if (const auto s_It = p_Mod.index.rows.find(&p_Info); s_It != p_Mod.index.rows.end())
+        return s_It->second;
+
+    SettingShown s_Shown {p_Info.group, p_Info.label, p_Info.help, p_Info.parent};
+
+    if (const SettingOverride* s_Override = OverrideOf(p_Mod, p_Info.key)) {
+        if (s_Override->group)
+            s_Shown.group = s_Override->group;
+
+        if (!s_Override->label.empty())
+            s_Shown.label = s_Override->label;
+
+        if (!s_Override->help.empty())
+            s_Shown.help = s_Override->help;
+
+        if (!s_Override->parent.empty())
+            s_Shown.parent = s_Override->parent;
+    }
+
+    return s_Shown;
+}
+
+const SettingsIndex::Group* IndexedGroup(const ModSettings& p_Mod, const SettingGroup& p_Group) {
+    const auto s_It = p_Mod.index.groups.find(&p_Group);
+    return s_It != p_Mod.index.groups.end() ? &s_It->second : nullptr;
 }
 
 const SettingListRules* RulesOf(const ModSettings& p_Mod, const SettingInfo& p_Info) {
-    const auto s_It = std::find_if(p_Mod.lists.begin(), p_Mod.lists.end(),
-                                   [&](const SettingListRules& p_Rules) { return p_Rules.key == p_Info.key; });
-    return s_It != p_Mod.lists.end() ? &*s_It : nullptr;
+    const auto s_It = p_Mod.index.lists.find(&p_Info);
+    return s_It != p_Mod.index.lists.end() ? &s_It->second : nullptr;
+}
+
+size_t TimingIndex(SettingApplies p_Applies) {
+    return static_cast<size_t>(p_Applies);
 }
 
 } // namespace
@@ -118,6 +144,62 @@ std::vector<const SettingInfo*> ArrangeSettings(const ModSettings& p_Mod, const 
     return s_Out;
 }
 
+void IndexSettings(ModSettings& p_Mod) {
+    SettingsIndex s_Index;
+
+    for (const SettingSectionLayout& s_Section : p_Mod.sections) {
+        for (const SettingGroup* s_Group : s_Section.groups)
+            s_Index.groups[s_Group].section = s_Section.section;
+    }
+
+    for (const SettingInfo* s_Info : p_Mod.rows) {
+        const SettingShown s_Shown = ShownOf(p_Mod, *s_Info);
+        s_Index.rows.emplace(s_Info, s_Shown);
+        s_Index.groups[s_Shown.group].rows.push_back(s_Info);
+    }
+
+    for (const SettingSectionLayout& s_Section : p_Mod.sections) {
+        std::vector<const SettingGroup*>& s_Held = s_Index.sectionGroups[s_Section.section];
+
+        for (const SettingGroup* s_Group : s_Section.groups) {
+            if (!s_Index.groups[s_Group].rows.empty())
+                s_Held.push_back(s_Group);
+        }
+
+        if (s_Held.size() != 1)
+            continue;
+
+        for (const SettingGroup* s_Group : s_Section.groups)
+            s_Index.groups[s_Group].isSection = !p_Mod.foldsLoneGroups || s_Group->name == s_Section.section->name;
+    }
+
+    for (const SettingChoiceName& s_Name : p_Mod.choiceNames) {
+        if (const SettingInfo* s_Info = FindSetting(p_Mod, s_Name.key))
+            s_Index.choiceNames[s_Info].push_back(s_Name);
+    }
+
+    for (const SettingListRules& s_Rules : p_Mod.lists) {
+        if (const SettingInfo* s_Info = FindSetting(p_Mod, s_Rules.key))
+            s_Index.lists.emplace(s_Info, s_Rules);
+    }
+
+    const auto s_SetTiming = [&s_Index](const SettingTimingWords& p_Words) {
+        s_Index.timings[TimingIndex(p_Words.applies)] = p_Words;
+    };
+    const SettingTimingWords s_NextLoad {
+        SettingApplies::NextLoad, "at the next mission start", "the next mission", "next mission", {}};
+    s_SetTiming(s_NextLoad);
+    s_SetTiming({SettingApplies::Restart, "after restarting the game", "a game restart", "game restart", {}});
+    s_SetTiming({SettingApplies::Now, "at once", {}, {}, {}});
+    // A mod with no words for it has no row with that timing; it counts as the next load.
+    s_Index.timings[TimingIndex(SettingApplies::NextSyndicate)] = s_NextLoad;
+
+    for (const SettingTimingWords& s_Words : p_Mod.timings)
+        s_SetTiming(s_Words);
+
+    p_Mod.index = std::move(s_Index);
+}
+
 const SettingInfo* FindSetting(const ModSettings& p_Mod, std::string_view p_Key) {
     for (const SettingInfo* s_Info : p_Mod.rows) {
         if (s_Info->key == p_Key)
@@ -132,57 +214,37 @@ const SettingInfo* FindSetting(std::string_view p_Key) {
 }
 
 const SettingGroup& DisplayGroup(const ModSettings& p_Mod, const SettingInfo& p_Info) {
-    const SettingOverride* s_Override = OverrideOf(p_Mod, p_Info.key);
-    return s_Override && s_Override->group ? *s_Override->group : *p_Info.group;
+    return *ShownOf(p_Mod, p_Info).group;
 }
 
 std::string_view SettingParent(const ModSettings& p_Mod, const SettingInfo& p_Info) {
-    return WordsOf(p_Mod, p_Info, &SettingOverride::parent, p_Info.parent);
+    return ShownOf(p_Mod, p_Info).parent;
 }
 
 std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Info) {
-    return WordsOf(p_Mod, p_Info, &SettingOverride::label, p_Info.label);
+    return ShownOf(p_Mod, p_Info).label;
 }
 
 std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info) {
-    return WordsOf(p_Mod, p_Info, &SettingOverride::help, p_Info.help);
+    return ShownOf(p_Mod, p_Info).help;
 }
 
 const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group) {
-    for (const SettingSectionLayout& s_Section : p_Mod.sections) {
-        if (std::find(s_Section.groups.begin(), s_Section.groups.end(), &p_Group) != s_Section.groups.end())
-            return s_Section.section;
-    }
-
-    return nullptr;
+    const SettingsIndex::Group* s_Group = IndexedGroup(p_Mod, p_Group);
+    return s_Group ? s_Group->section : nullptr;
 }
 
-std::vector<const SettingGroup*> SettingSectionGroups(const ModSettings& p_Mod, const SettingSection& p_Section) {
-    std::vector<const SettingGroup*> s_Out;
-
-    for (const SettingSectionLayout& s_Section : p_Mod.sections) {
-        if (s_Section.section != &p_Section)
-            continue;
-
-        for (const SettingGroup* s_Group : s_Section.groups) {
-            if (std::any_of(p_Mod.rows.begin(), p_Mod.rows.end(),
-                            [&](const SettingInfo* p_Info) { return &DisplayGroup(p_Mod, *p_Info) == s_Group; }))
-                s_Out.push_back(s_Group);
-        }
-    }
-
-    return s_Out;
+const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& p_Mod,
+                                                             const SettingSection& p_Section) {
+    static const std::vector<const SettingGroup*> s_None;
+    const auto s_It = p_Mod.index.sectionGroups.find(&p_Section);
+    return s_It != p_Mod.index.sectionGroups.end() ? s_It->second : s_None;
 }
 
-std::vector<const SettingInfo*> SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group) {
-    std::vector<const SettingInfo*> s_Rows;
-
-    for (const SettingInfo* s_Info : p_Mod.rows) {
-        if (&DisplayGroup(p_Mod, *s_Info) == &p_Group)
-            s_Rows.push_back(s_Info);
-    }
-
-    return s_Rows;
+const std::vector<const SettingInfo*>& SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group) {
+    static const std::vector<const SettingInfo*> s_None;
+    const SettingsIndex::Group* s_Group = IndexedGroup(p_Mod, p_Group);
+    return s_Group ? s_Group->rows : s_None;
 }
 
 std::string_view SettingGroupIntro(const ModSettings& p_Mod, const SettingGroup& p_Group) {
@@ -195,35 +257,12 @@ std::string_view SettingGroupIntro(const ModSettings& p_Mod, const SettingGroup&
 }
 
 bool SettingGroupIsSection(const ModSettings& p_Mod, const SettingGroup& p_Group) {
-    const SettingSection* s_Section = SettingSectionOf(p_Mod, p_Group);
-
-    if (!s_Section || SettingSectionGroups(p_Mod, *s_Section).size() != 1)
-        return false;
-
-    return !p_Mod.foldsLoneGroups || p_Group.name == s_Section->name;
+    const SettingsIndex::Group* s_Group = IndexedGroup(p_Mod, p_Group);
+    return s_Group && s_Group->isSection;
 }
 
 const SettingTimingWords& SettingTimingWordsOf(const ModSettings& p_Mod, SettingApplies p_Applies) {
-    for (const SettingTimingWords& s_Words : p_Mod.timings) {
-        if (s_Words.applies == p_Applies)
-            return s_Words;
-    }
-
-    static constexpr SettingTimingWords kNow {SettingApplies::Now, "at once", {}, {}, {}};
-    static constexpr SettingTimingWords kRestart {
-        SettingApplies::Restart, "after restarting the game", "a game restart", "game restart", {}};
-    // Any other timing the mod has no words for: no row of it has that timing.
-    static constexpr SettingTimingWords kNextLoad {
-        SettingApplies::NextLoad, "at the next mission start", "the next mission", "next mission", {}};
-
-    switch (p_Applies) {
-        case SettingApplies::Now: return kNow;
-        case SettingApplies::Restart: return kRestart;
-        case SettingApplies::NextLoad:
-        case SettingApplies::NextSyndicate: break;
-    }
-
-    return kNextLoad;
+    return p_Mod.index.timings[TimingIndex(p_Applies)];
 }
 
 std::string_view SettingAppliesText(const ModSettings& p_Mod, SettingApplies p_Applies) {
@@ -231,9 +270,11 @@ std::string_view SettingAppliesText(const ModSettings& p_Mod, SettingApplies p_A
 }
 
 std::string SettingChoiceLabel(const ModSettings& p_Mod, const SettingInfo& p_Info, std::string_view p_Choice) {
-    for (const SettingChoiceName& s_Name : p_Mod.choiceNames) {
-        if (s_Name.key == p_Info.key && s_Name.choice == p_Choice)
-            return std::string(s_Name.label);
+    if (const auto s_Names = p_Mod.index.choiceNames.find(&p_Info); s_Names != p_Mod.index.choiceNames.end()) {
+        for (const SettingChoiceName& s_Name : s_Names->second) {
+            if (s_Name.choice == p_Choice)
+                return std::string(s_Name.label);
+        }
     }
 
     return p_Choice.empty() ? std::string("(off)") : std::string(p_Choice);
@@ -291,16 +332,12 @@ bool SettingListMustClear(const ModSettings& p_Mod, const SettingInfo& p_Info, c
 
 std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     const SettingListRules* s_Rules = RulesOf(p_Mod, p_Info);
-    return s_Rules && !s_Rules->lockedTip.empty()
-               ? s_Rules->lockedTip
-               : "Uncheck another first: the shuffle needs enough left to pick from.";
+    return s_Rules ? s_Rules->lockedTip : std::string_view {};
 }
 
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     const SettingListRules* s_Rules = RulesOf(p_Mod, p_Info);
-    return s_Rules && !s_Rules->lockedFooter.empty()
-               ? s_Rules->lockedFooter
-               : "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
+    return s_Rules ? s_Rules->lockedFooter : std::string_view {};
 }
 
 std::optional<std::string> SettingStartValueOf(const ModSettings& p_Mod, std::string_view p_Key) {

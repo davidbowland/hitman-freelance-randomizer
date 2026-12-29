@@ -1309,6 +1309,12 @@ TEST_CASE("settings table: a mod's own words, choices and checklists are for row
             REQUIRE(info != nullptr);
             CHECK(info->type == fr::SettingType::List);
             CHECK((rules.dependsOn.empty() || fr::FindSetting(mod, rules.dependsOn) != nullptr));
+
+            // A list that can lock a box says why, beside the box and under the list.
+            if (rules.leavesEnough) {
+                CHECK(!fr::SettingListLockedTip(mod, *info).empty());
+                CHECK(!fr::SettingListLockedFooter(mod, *info).empty());
+            }
         }
     }
 }

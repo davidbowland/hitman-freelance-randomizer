@@ -354,7 +354,7 @@ std::string SensorDialsText(const std::set<int32_t>& ids) {
 
 std::vector<SettingListRules> Checklists() {
     using Ids = std::set<int32_t>;
-    return {
+    std::vector<SettingListRules> lists {
         {.key = "client_reqs_exclude",
          .options = ClientReqOptions,
          .ids = ClientReqIdsIn,
@@ -386,6 +386,16 @@ std::vector<SettingListRules> Checklists() {
          .lockedTip = "Uncheck another first: at least one stays unchecked.",
          .lockedFooter = "The dimmed one stays unchecked: at least one must be."},
     };
+
+    for (SettingListRules& list : lists) {
+        if (list.lockedTip.empty())
+            list.lockedTip = "Uncheck another first: the shuffle needs enough left to pick from.";
+
+        if (list.lockedFooter.empty())
+            list.lockedFooter = "The dimmed ones must stay unchecked: the shuffle needs enough left to pick from.";
+    }
+
+    return lists;
 }
 
 // --- Choices ---
@@ -741,6 +751,7 @@ ModSettings Make() {
         &topics::Safehouse,
     };
     mod.startValues = {CoreStartValue, QolStartValue, FootstepsStartValue, BackupStartValue, StartValue};
+    IndexSettings(mod);
     return mod;
 }
 

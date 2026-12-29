@@ -120,6 +120,7 @@ ModSettings Make() {
     mod.topicsToLoad = {&topics::Missions, &topics::AiDifficulty};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, FootstepsStartValue};
+    IndexSettings(mod);
     return mod;
 }
 

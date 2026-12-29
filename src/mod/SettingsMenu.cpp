@@ -387,7 +387,7 @@ void SettingsMenu::OpenAll(bool p_Open) {
 
 void SettingsMenu::DrawSection(const fr::SettingSection& p_Section) {
     const fr::ModSettings& s_Mod = fr::BuiltSettings();
-    const std::vector<const fr::SettingGroup*> s_Groups = fr::SettingSectionGroups(s_Mod, p_Section);
+    const std::vector<const fr::SettingGroup*>& s_Groups = fr::SettingSectionGroups(s_Mod, p_Section);
     // The section's rows a reset may write (not a locked one's), and whether any differs from its default.
     std::vector<const fr::SettingInfo*> s_Rows;
     bool s_AnyRow = false;
@@ -467,7 +467,7 @@ void SettingsMenu::DrawSection(const fr::SettingSection& p_Section) {
 }
 
 void SettingsMenu::DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading) {
-    const std::vector<const fr::SettingInfo*> s_Rows = fr::SettingGroupRows(fr::BuiltSettings(), p_Group);
+    const std::vector<const fr::SettingInfo*>& s_Rows = fr::SettingGroupRows(fr::BuiltSettings(), p_Group);
 
     if (s_Rows.empty())
         return;

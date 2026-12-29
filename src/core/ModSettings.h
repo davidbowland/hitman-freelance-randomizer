@@ -6,6 +6,7 @@
 
 #include "SettingsTable.h"
 
+#include <array>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -13,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace fr {
@@ -69,7 +71,7 @@ struct SettingListRules {
     // Null: any ids do.
     bool (*leavesEnough)(const std::set<int32_t>& p_Ids, const std::set<int32_t>* p_Other) = nullptr;
     std::string_view dependsOn {}; // the key of the list whose ids leavesEnough also needs, or empty
-    // The words for a locked box, where the generic ones don't fit (SettingListLockedTip, SettingListLockedFooter).
+    // The words for a locked box (SettingListLockedTip, SettingListLockedFooter): a list with leavesEnough needs them.
     std::string_view lockedTip {};
     std::string_view lockedFooter {};
 };
@@ -77,6 +79,31 @@ struct SettingListRules {
 // The value the mod starts with for a key before it reads the ini, as ini text; empty for a key the function's owner
 // doesn't have. The tests compare it with each row's default.
 using SettingStartValue = std::optional<std::string> (*)(std::string_view p_Key);
+
+// A row as the mod shows it: its overrides, or the row's own.
+struct SettingShown {
+    const SettingGroup* group;
+    std::string_view label;
+    std::string_view help;
+    std::string_view parent;
+};
+
+// What the lookups below answer from, worked out once (IndexSettings), since the menu asks for every row and group each
+// frame. Keyed by address, so a lookup compares no keys.
+struct SettingsIndex {
+    struct Group {
+        const SettingSection* section = nullptr; // null: the mod never shows the group
+        std::vector<const SettingInfo*> rows;
+        bool isSection = false; // SettingGroupIsSection
+    };
+
+    std::unordered_map<const SettingInfo*, SettingShown> rows;
+    std::unordered_map<const SettingGroup*, Group> groups;
+    std::unordered_map<const SettingSection*, std::vector<const SettingGroup*>> sectionGroups;
+    std::unordered_map<const SettingInfo*, std::vector<SettingChoiceName>> choiceNames;
+    std::unordered_map<const SettingInfo*, SettingListRules> lists;
+    std::array<SettingTimingWords, 4> timings {}; // by SettingApplies
+};
 
 struct ModSettings {
     std::vector<const SettingInfo*> rows; // in the order the tab shows them
@@ -91,7 +118,11 @@ struct ModSettings {
     std::vector<LogTopic*> topicsToLoad;        // in the order the mod reads their switches (LoadLogTopics)
     std::vector<LogTopic*> topicsToShow;        // every topic, in the order the "log switches off" line lists them
     std::vector<SettingStartValue> startValues; // one per owner of the mod's rows
+    SettingsIndex index;                        // of the members above (IndexSettings)
 };
+
+// Fills p_Mod's index. Call it last, once every other member is set: the lookups below read the index, not the members.
+void IndexSettings(ModSettings& p_Mod);
 
 // The settings of the mod this code is built into. Defined once per DLL (src/editions/*.cpp); the host tests define it as
 // the Randomizer's.
@@ -112,7 +143,7 @@ std::vector<const SettingInfo*> ArrangeSettings(const ModSettings& p_Mod, const 
 const SettingInfo* FindSetting(const ModSettings& p_Mod, std::string_view p_Key);
 const SettingInfo* FindSetting(std::string_view p_Key);
 
-// The group the mod shows the row under.
+// The group the mod shows the row under. This and the three below also take a row the mod doesn't have.
 const SettingGroup& DisplayGroup(const ModSettings& p_Mod, const SettingInfo& p_Info);
 // The key of the switch the row refines in the mod, or empty. The mod may not have that switch (FindSetting is null):
 // the row then stands on its own, never disabled for it.
@@ -124,9 +155,9 @@ std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info
 // The section the mod shows the group in; null for a group it never shows.
 const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // The section's groups that hold at least one of the mod's rows, in order.
-std::vector<const SettingGroup*> SettingSectionGroups(const ModSettings& p_Mod, const SettingSection& p_Section);
+const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& p_Mod, const SettingSection& p_Section);
 // The mod's rows under the group, in order.
-std::vector<const SettingInfo*> SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group);
+const std::vector<const SettingInfo*>& SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // A sentence or two the tab shows under an opened group's heading, or empty.
 std::string_view SettingGroupIntro(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // The tab shows no sub-heading for the group, only the section's: it is its section's only one, and either the mod folds
@@ -159,8 +190,8 @@ bool SettingListLeavesEnough(const ModSettings& p_Mod, const SettingInfo& p_Info
 // (a hand-edited ini, or a minimum raised by an update) and an empty list leaves enough.
 bool SettingListMustClear(const ModSettings& p_Mod, const SettingInfo& p_Info, const std::set<int32_t>& p_Ids,
                           const std::set<int32_t>* p_Other = nullptr);
-// The menu's words for a locked box (an unchecked one that checking would leave too few): its tooltip, and the line under
-// the list.
+// The mod's words for a locked box (an unchecked one that checking would leave too few): its tooltip, and the line
+// under the list. Empty for a list that gives none.
 std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInfo& p_Info);
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info);
 

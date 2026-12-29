@@ -71,6 +71,7 @@ ModSettings Make() {
     mod.topicsToLoad = {&topics::Missions};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, BackupStartValue};
+    IndexSettings(mod);
     return mod;
 }
 

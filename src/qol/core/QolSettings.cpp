@@ -230,6 +230,7 @@ ModSettings Make() {
                         &topics::Weapons,  &topics::Money,   &topics::AiDifficulty,   &topics::Safehouse};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, QolStartValue};
+    IndexSettings(mod);
     return mod;
 }
 
