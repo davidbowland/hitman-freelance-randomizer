@@ -43,7 +43,7 @@ public:
     // At unload. While the game still holds a wrapper, the DLL stays loaded: the wrapper's code is in it.
     void RemoveDetour();
 
-    // Any thread: where the mission's limit comes from, when its prestige objective is a timed one; else empty.
+    // Any thread: the mission's limit and where it comes from, when its prestige objective is a timed one; else empty.
     std::string StatusText() const;
 
     void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;

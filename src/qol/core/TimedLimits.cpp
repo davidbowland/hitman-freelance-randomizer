@@ -56,7 +56,7 @@ public:
 
     const JsonNode* At() const { return m_Node; }
     const JsonPath& Path() const { return m_Path; }
-    bool IsNumber() const { return m_Node && m_Node->kind == Kind::Number && m_Node->number > 0.0; }
+    bool IsNumberAboveZero() const { return m_Node && m_Node->kind == Kind::Number && m_Node->number > 0.0; }
     bool IsText(std::string_view text) const { return m_Node && m_Node->kind == Kind::String && m_Node->text == text; }
     bool HasSize(Kind kind, size_t size) const {
         return m_Node && m_Node->kind == kind && m_Node->items.size() == size;
@@ -97,7 +97,7 @@ TimedPlan PlanTrial(const Step& definition, std::span<const TimedLimit> limits) 
     const Step handler = states.Key("Start").Key("NumberOfTargets");
     const Step mul = handler.Index(0).Key("Actions").Key("$mul");
 
-    if (!delay.IsNumber())
+    if (!delay.IsNumberAboveZero())
         return {{}, "Context.Delay is not a number above 0"};
 
     if (!TimerAfter(states, "Timer_Start").IsText("$.Delay"))
@@ -123,7 +123,7 @@ TimedPlan PlanTrial(const Step& definition, std::span<const TimedLimit> limits) 
 TimedPlan PlanReset(const Step& definition, const TimedLimit& limit) {
     const Step after = TimerAfter(definition.Key("States"), "Active");
 
-    if (!after.IsNumber())
+    if (!after.IsNumberAboveZero())
         return {{}, "Active's $timer is not \"$after a number above 0, then Failure\""};
 
     return {{{after.Path(), JsonNode::Of(static_cast<double>(limit.seconds)), after.Path()}}, {}};
