@@ -6,7 +6,7 @@
 #include "../core/LootMerces.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "EntityReads.h"
 #include "Scene.h"
@@ -181,10 +181,10 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
         return;
 
     switch (p_Stage) {
-        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear(); return;
+        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear({}); return;
         case ESceneLoadingStage::eLoading_SceneStarted:
             Contained(kTag, "scene start", [&] {
-                OnSceneClear();
+                OnSceneClear({});
                 const std::string s_Scene = SceneOf(p_Context); // a full variant counts as its contract's scene
 
                 if (!fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene))
@@ -198,7 +198,7 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
                 m_Armed = !m_Spots.empty();
 
                 if (m_Armed && !m_Variant.scene.empty())
-                    LogTo(fr::LogTopic::SafeSpots,
+                    LogTo(fr::topics::SafeSpots,
                           "safe spots: map variant {}{} on this load; its entities near the picked spot are listed "
                           "after {:.0f} s of play",
                           m_Variant.option, m_Variant.full ? " (full version)" : "", fr::kSafeCheckSeconds);
@@ -219,7 +219,7 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     }
 }
 
-void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
+void SafeSpotLog::OnFrame(double p_GameSeconds) noexcept {
     if (!m_On || !m_Armed || !m_Playing)
         return;
 
@@ -250,7 +250,7 @@ void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
     }
 }
 
-void SafeSpotLog::OnSceneClear() noexcept {
+void SafeSpotLog::OnSceneClear(const SceneClear&) noexcept {
     m_Armed = false;
     m_Scene.clear();
     m_Spots.clear();
@@ -317,7 +317,7 @@ void SafeSpotLog::Find(ZEntitySceneContext* p_Context) {
         s_Members += (s_Spot.route ? 1 : 0) + (s_Spot.state ? 1 : 0) + (s_Spot.count ? 1 : 0);
     }
 
-    LogTo(fr::LogTopic::SafeSpots,
+    LogTo(fr::topics::SafeSpots,
           "safe spots: {}: {} safe spots in {} loaded bricks ({} brick entities looked at{}{}), {} of {} values found, "
           "in {:.1f} ms",
           m_Scene, m_Spots.size(), s_Bricks.size(), s_Looked, s_Faults ? fmt::format(", {} faults", s_Faults) : "",
@@ -385,11 +385,11 @@ void SafeSpotLog::Report(const char* p_Moment, SpotLines p_Lines) {
             continue;
 
         if (s_Lines++ < fr::kSafeMaxSpots)
-            LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}", p_Moment,
+            LogTo(fr::topics::SafeSpots, "safe spots: {}: {}", p_Moment,
                   fr::SafeSpotText(i, s_Reads.size(), s_Reads[i]));
     }
 
-    LogTo(fr::LogTopic::SafeSpots, "safe spots: {} at {}: {}", m_Scene, p_Moment, fr::SafeSummaryText(s_Reads));
+    LogTo(fr::topics::SafeSpots, "safe spots: {} at {}: {}", m_Scene, p_Moment, fr::SafeSummaryText(s_Reads));
 }
 
 // The applied variant's placed entities (its bricks' own sub-entities): see SafeSpotLog.h.
@@ -491,12 +491,12 @@ std::vector<fr::PlacedPiece> CollectVariantPieces(const AppliedVariant& p_Varian
 // The applied variant's placed entities (its bricks' own sub-entities) near each spot.
 void SafeSpotLog::Near(const char* p_Moment) {
     if (m_Variant.scene.empty()) {
-        LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: no map variant on this load; nothing to compare", p_Moment);
+        LogTo(fr::topics::SafeSpots, "safe spots: {}: no map variant on this load; nothing to compare", p_Moment);
         return;
     }
 
     if (m_Variant.full) {
-        LogTo(fr::LogTopic::SafeSpots,
+        LogTo(fr::topics::SafeSpots,
               "safe spots: {}: {} is a full version (the whole scene is the variant's); no variant bricks to compare",
               p_Moment, m_Variant.option);
         return;
@@ -507,7 +507,7 @@ void SafeSpotLog::Near(const char* p_Moment) {
 
     std::string s_Summary;
     const std::vector<fr::PlacedPiece> s_Pieces = CollectVariantPieces(m_Variant, &s_Summary);
-    LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}: {}", p_Moment, m_Variant.option, s_Summary);
+    LogTo(fr::topics::SafeSpots, "safe spots: {}: {}: {}", p_Moment, m_Variant.option, s_Summary);
 
     // The picked spot (what a variant could bury); every spot when none looks picked.
     const bool s_AnyPicked = std::any_of(m_Spots.begin(), m_Spots.end(), [](const Spot& p_Spot) {
@@ -526,10 +526,10 @@ void SafeSpotLog::Near(const char* p_Moment) {
                                                fr::ActivityName(fr::ActivityOf(s_Read.signals)));
 
         if (!s_Read.at)
-            LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}: position unread ({}); not compared", p_Moment, s_Head,
+            LogTo(fr::topics::SafeSpots, "safe spots: {}: {}: position unread ({}); not compared", p_Moment, s_Head,
                   s_Read.noPosition.empty() ? "?" : s_Read.noPosition);
         else
-            LogTo(fr::LogTopic::SafeSpots, "safe spots: {}: {}: {}", p_Moment, s_Head,
+            LogTo(fr::topics::SafeSpots, "safe spots: {}: {}: {}", p_Moment, s_Head,
                   fr::SafeNearText(*s_Read.at, m_Variant.option, s_Pieces));
     }
 }

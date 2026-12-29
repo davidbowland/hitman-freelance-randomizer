@@ -60,13 +60,13 @@ void LogError(fmt::format_string<A...> p_Format, A&&... p_Args) {
 }
 
 // A line of one log topic, written to the mod's log file only, while the
-// topic's switch is on. p_Topic is the mod's topic enum (fr::LogTopic); the
-// LogTopicOn(p_Topic) of its namespace says whether the switch is on. Dropped
-// once the session's log reaches 7 MiB. The arguments are evaluated either
-// way; only the formatting is skipped.
+// topic's switch is on. p_Topic is a topic object (fr::LogTopic, core/LogTopics.h);
+// its On() says whether the switch is on. Dropped once the session's log
+// reaches 7 MiB. The arguments are evaluated either way; only the formatting
+// is skipped.
 template <class T, class... A>
-void LogTo(T p_Topic, fmt::format_string<A...> p_Format, A&&... p_Args) {
-    if (LogTopicOn(p_Topic) && !LogTruncated())
+void LogTo(const T& p_Topic, fmt::format_string<A...> p_Format, A&&... p_Args) {
+    if (p_Topic.On() && !LogTruncated())
         detail::WriteLogTo(fmt::format(p_Format, std::forward<A>(p_Args)...));
 }
 

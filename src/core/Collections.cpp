@@ -67,17 +67,4 @@ std::optional<ArraySpan> ArrayElements(uintptr_t arrayAddress, uintptr_t begin, 
     return ArraySpan {begin, *count, false};
 }
 
-CollectionRole CollectionRoleOf(std::string_view conditionClass, std::optional<int32_t> level) {
-    if (conditionClass == "ZValueBoolBasic")
-        return CollectionRole::Bool;
-
-    if (conditionClass == "ZDifficultyCondition" && level == 2)
-        return CollectionRole::Professional;
-
-    if (conditionClass == "ZDifficultyCondition" && level == 4)
-        return CollectionRole::Hard;
-
-    return CollectionRole::Other;
-}
-
 } // namespace fr

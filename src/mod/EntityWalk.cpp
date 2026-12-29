@@ -1001,7 +1001,7 @@ uintptr_t Raw4Address(ZEntityType** p_Entity, std::string_view p_Name, const cha
 std::optional<int32_t> ReadLiveSeed(const TArray<SBrickAllocationInfo>& p_Bricks, bool p_LogFailure) {
     const auto s_Failed = [p_LogFailure]<class... A>(fmt::format_string<A...> p_Format, A&&... p_Args) {
         if (p_LogFailure)
-            LogTo(fr::LogTopic::Missions, p_Format, std::forward<A>(p_Args)...);
+            LogTo(fr::topics::Missions, p_Format, std::forward<A>(p_Args)...);
     };
 
     for (size_t i = 0; i < p_Bricks.size(); ++i) {

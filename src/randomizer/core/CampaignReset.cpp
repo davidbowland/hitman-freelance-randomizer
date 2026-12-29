@@ -1,6 +1,6 @@
 #include "CampaignReset.h"
 
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 
 namespace fr {
 

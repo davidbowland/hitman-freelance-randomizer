@@ -5,22 +5,23 @@
 // looked up in the evergreen_setup brick; from eLoading_ScenePlaying on, every frame reads its number, guarded. Only
 // reads: nothing in the engine is written. The entry points catch everything.
 
+#include "Feature.h"
 #include "CashGain.h"
 
 #include <Glacier/ZScene.h>
 
 #include <cstdint>
 
-class CashGainLog {
+class CashGainLog final : public Feature {
 public:
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: the scene's address is forgotten.
-    void OnSceneClear() noexcept { Forget(); }
+    void OnSceneClear(const SceneClear&) noexcept override { Forget(); }
 
     // Game thread, every play-mode frame (they start before eLoading_ScenePlaying).
-    void Tick() noexcept;
+    void OnFrame(double) noexcept override;
 
 private:
     // Gains logged in one mission.

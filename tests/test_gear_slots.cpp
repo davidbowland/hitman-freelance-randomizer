@@ -3,6 +3,7 @@
 #include "Edition.h"
 #include "GearSlots.h"
 #include "SettingsTable.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <cstdint>
 #include <initializer_list>
@@ -10,6 +11,8 @@
 #include <map>
 #include <set>
 #include <string_view>
+
+using fr::test::SettingsOf;
 
 TEST_CASE("gear slots: a campaign's number is in range, every number about equally often") {
     const fr::GearSlotRange range = fr::ClampGearSlotRange(12, 20);
@@ -72,9 +75,9 @@ TEST_CASE("gear slots: each edition has its own rows, and its sliders cover what
     const auto check = [](fr::Edition has, fr::Edition lacks, std::initializer_list<std::string_view> sliders) {
         for (const std::string_view key : sliders) {
             CAPTURE(key);
-            const fr::SettingInfo* slider = fr::FindSettingIn(has, key);
+            const fr::SettingInfo* slider = fr::FindSetting(SettingsOf(has), key);
             REQUIRE(slider != nullptr);
-            CHECK(fr::FindSettingIn(lacks, key) == nullptr);
+            CHECK(fr::FindSetting(SettingsOf(lacks), key) == nullptr);
 
             const auto min = static_cast<int32_t>(slider->min);
             const auto max = static_cast<int32_t>(slider->max);
@@ -92,9 +95,9 @@ TEST_CASE("gear slots: each edition has its own rows, and its sliders cover what
 }
 
 TEST_CASE("gear slots: with default settings, campaigns get different numbers within the Randomizer's range") {
-    const fr::SettingInfo* random = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots");
-    const fr::SettingInfo* fewest = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots_min");
-    const fr::SettingInfo* most = fr::FindSettingIn(fr::Edition::Randomizer, "random_gear_slots_max");
+    const fr::SettingInfo* random = fr::FindSetting(SettingsOf(fr::Edition::Randomizer), "random_gear_slots");
+    const fr::SettingInfo* fewest = fr::FindSetting(SettingsOf(fr::Edition::Randomizer), "random_gear_slots_min");
+    const fr::SettingInfo* most = fr::FindSetting(SettingsOf(fr::Edition::Randomizer), "random_gear_slots_max");
     REQUIRE(random != nullptr);
     REQUIRE(fewest != nullptr);
     REQUIRE(most != nullptr);
@@ -118,7 +121,7 @@ TEST_CASE("gear slots: with default settings, campaigns get different numbers wi
 
 TEST_CASE("gear slots: with default settings, Essentials leaves the game's number alone") {
     // Without the key, or with a value that isn't a number, the slider stands where nothing is held.
-    const fr::SettingInfo* flat = fr::FindSettingIn(fr::Edition::Essentials, "gear_slots");
+    const fr::SettingInfo* flat = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "gear_slots");
     REQUIRE(flat != nullptr);
 
     for (const std::string_view text : {"", "false", "many"}) {

@@ -14,6 +14,7 @@
 // covered. After the first fault in a spawn, property write or signal it stops
 // for the session.
 
+#include "Feature.h"
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
 
@@ -25,7 +26,7 @@
 
 class ZObjectRef;
 
-class EffectiveValues {
+class EffectiveValues final : public Feature {
 public:
     // What the mission did to a parameter (pro.repo writes, entity values), for the log line.
     using WrittenText = std::function<std::string(int32_t)>;
@@ -41,16 +42,17 @@ public:
     void OnScenePlaying(ZEntitySceneContext* p_Context, bool p_IsMission) noexcept;
 
     // Game thread, every play-mode frame: the later moments and the reports.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Game thread, at every LoadScene and scene clear: forgets the readers.
     void Reset() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override { Reset(); }
 
     // Hot path (the SignalOutputPin detour): one relaxed load while no reader is out.
-    bool PinsOn() const noexcept { return m_Watching.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_Watching.load(std::memory_order_relaxed); }
 
     // Any thread: a FloatValue output of one of the spawned readers.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     static constexpr int kMoments = 3; // scene playing, 5 s, 30 s

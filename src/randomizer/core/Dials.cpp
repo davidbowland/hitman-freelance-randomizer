@@ -1,0 +1,176 @@
+#include "Dials.h"
+
+#include <Glacier/Enums.h>
+
+namespace fr {
+
+namespace {
+
+#define FR_DIAL(name, dir)                                                                                             \
+    DialSpec {                                                                                                         \
+        static_cast<int32_t>(EDifficultyParameter::name), dir                                                          \
+    }
+
+// The dial table, wildcards expanded by hand.
+constexpr DialSpec kDials[] = {
+    // Hearing: all EDP_HearRange* (37), larger is harder.
+    FR_DIAL(EDP_HearRangeBulletImpact, +1),
+    FR_DIAL(EDP_HearRangeBulletImpactOnBody, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatBreakNeck, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatChoke, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatFiberWire, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatHitFromBehind, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatL1, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatL2, +1),
+    FR_DIAL(EDP_HearRangeCloseCombatL3, +1),
+    FR_DIAL(EDP_HearRangeEventAccident, +1),
+    FR_DIAL(EDP_HearRangeEventAlarm, +1),
+    FR_DIAL(EDP_HearRangeEventExplosion, +1),
+    FR_DIAL(EDP_HearRangeEventRadio, +1),
+    FR_DIAL(EDP_HearRangeEventStrange, +1),
+    FR_DIAL(EDP_HearRangeEventThrownItem, +1),
+    FR_DIAL(EDP_HearRangeFootstepWalkSlow, +1),
+    FR_DIAL(EDP_HearRangeFootstepWalk, +1),
+    FR_DIAL(EDP_HearRangeFootstepRun, +1),
+    FR_DIAL(EDP_HearRangeFootstepCrouchWalkSlow, +1),
+    FR_DIAL(EDP_HearRangeFootstepCrouchWalk, +1),
+    FR_DIAL(EDP_HearRangeFootstepCrouchRun, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVAWalkSlow, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVAWalk, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVARun, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVACrouchWalkSlow, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVACrouchWalk, +1),
+    FR_DIAL(EDP_HearRangeFootstepVegetationLVACrouchRun, +1),
+    FR_DIAL(EDP_HearRangeGunEmpty, +1),
+    FR_DIAL(EDP_HearRangeGunShot, +1),
+    FR_DIAL(EDP_HearRangeGunSilenced, +1),
+    FR_DIAL(EDP_HearRangeGunSuperSilenced, +1),
+    FR_DIAL(EDP_HearRangeSpeakAngry, +1),
+    FR_DIAL(EDP_HearRangeSpeakHelp, +1),
+    FR_DIAL(EDP_HearRangeSpeakHelpLoud, +1),
+    FR_DIAL(EDP_HearRangeSpeakPain, +1),
+    FR_DIAL(EDP_HearRangeSpeakPainLow, +1),
+    FR_DIAL(EDP_HearRangeSpeakWarning, +1),
+
+    // Attention. EDP_AIAttentionGainMultiplier is not rolled: Freelancer plays at
+    // Professional, which has no pro.repo entry for it, so the game uses a built-in
+    // 0.5 whatever the mod writes (docs/research/repoload-NOTES.md). Each roll is
+    // hashed from its own parameter (DialHash), so dropping it moves no other roll.
+    FR_DIAL(EDP_AIIllegalActionAttentionModifier, +1),
+    FR_DIAL(EDP_AIRunningAttentionModifier, +1),
+    FR_DIAL(EDP_AISuspiciousMovementDisguiseAttentionModifier, +1),
+
+    // Thresholds.
+    FR_DIAL(EDP_MinAttentionToForceLookAt, -1),
+    FR_DIAL(EDP_MinAttentionToForceLookAtIfIncreasing, -1),
+    FR_DIAL(EDP_SightReactionMinAttention, -1),
+    FR_DIAL(EDP_SightInvestigationMinAttention, -1),
+
+    // Search.
+    FR_DIAL(EDP_ManhuntGroupMaxSearchTime, +1),
+    FR_DIAL(EDP_ManhuntGroupSearchAreaHackMaxDistance, +1),
+    FR_DIAL(EDP_ManhuntGroupSearchAreaRadius, +1),
+    FR_DIAL(EDP_AISuspiciousLostTargetTime, +1),
+    FR_DIAL(EDP_ArrestTargetLostTime, +1),
+    FR_DIAL(EDP_AIInvestigateCautious_Disturbance_Radius, +1),
+    FR_DIAL(EDP_AIInvestigateCautious_Search_ClearDisturbanceBackRadius, +1),
+    FR_DIAL(EDP_AIInvestigateCautious_Search_ClearDisturbanceFrontRadius, +1),
+    FR_DIAL(EDP_AIInvestigateDisguiseMembersFollowDistance, +1),
+
+    // Warnings.
+    FR_DIAL(EDP_AIDisguise_FollowWarningsDelay, -1),
+    FR_DIAL(EDP_AISentry_WarningDelay, -1),
+    FR_DIAL(EDP_AIEscortOut_MaxTimeToHonorWarning, -1),
+    FR_DIAL(EDP_AIEscortOut_MaxForbiddenMovement, -1),
+
+    // Combat timing.
+    FR_DIAL(EDP_AICombat_ShootingAccuracyInitialBuildUp_MinimumDuration, -1),
+    FR_DIAL(EDP_AICombat_ShootingAccuracyInitialBuildUp_MaximumDuration, -1),
+    FR_DIAL(EDP_AICombat_FlashGrenadeThrow_GlobalCooldown, -1),
+    FR_DIAL(EDP_AICombat_FlashGrenadeThrow_AggressionTriggerCooldown, -1),
+    FR_DIAL(EDP_AICombat_FlashGrenadeThrow_TargetCampingTriggerCooldown, -1),
+    FR_DIAL(EDP_AICombat_FlashGrenadeThrow_LargeRelocationTriggerCooldown, -1),
+
+    // Combat other: EDP_AICombat_ShootingAccuracyResetPeriod_* (4) and distances.
+    FR_DIAL(EDP_AICombat_ShootingAccuracyResetPeriod_Minimum, 0),
+    FR_DIAL(EDP_AICombat_ShootingAccuracyResetPeriod_Maximum_FewCombatants, 0),
+    FR_DIAL(EDP_AICombat_ShootingAccuracyResetPeriod_Maximum_MediumCombatants, 0),
+    FR_DIAL(EDP_AICombat_ShootingAccuracyResetPeriod_Maximum_ManyCombatants, 0),
+    FR_DIAL(EDP_AICombat_ShootingAccuracy_MinimumDistance, 0),
+    FR_DIAL(EDP_AIEscortOut_EscortEscalateDistance, 0),
+    FR_DIAL(EDP_AIEscortOut_EscortHardWarningDistance, 0),
+
+    // Damage: EDP_DamageMultiplier*_NPC (9) and related.
+    FR_DIAL(EDP_HitmanDamageReceivedMultiplier, +1),
+    FR_DIAL(EDP_DamageMultiplierHandgun_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierSlowgun_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierAssaultRifle_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierSMG_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierSniper_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierRPG_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierKnife_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierShotgun_NPC, +1),
+    FR_DIAL(EDP_DamageMultiplierSpotter_NPC, +1),
+    FR_DIAL(EDP_SpotHitmanShootingDistance, +1),
+    FR_DIAL(EDP_MaxCoverShootActorCountMultiplier, +1),
+
+    // Damage (player side).
+    FR_DIAL(EDP_NPCDamageReceivedMultiplier, -1),
+
+    // Player health.
+    FR_DIAL(EDP_PlayerHitPointsMax, -1),
+    FR_DIAL(EDP_PlayerHitPointsRegenerationPerSecond, -1),
+    FR_DIAL(EDP_PlayerHitPointsRegenerationDelay, +1),
+
+    // Instinct.
+    FR_DIAL(EDP_InstinctModeBurnRate, +1),
+    FR_DIAL(EDP_InstinctRegenRate, -1),
+    FR_DIAL(EDP_InstinctRegenCap, -1),
+
+    // Social: all EDP_Social* (16), symmetric.
+    FR_DIAL(EDP_SocialGreetingAngle, 0),
+    FR_DIAL(EDP_SocialGreetingCooldown, 0),
+    FR_DIAL(EDP_SocialGreetingCooldownAlertLevel, 0),
+    FR_DIAL(EDP_SocialGreetingCooldownLastSpeak, 0),
+    FR_DIAL(EDP_SocialGreetingCooldownPlayer, 0),
+    FR_DIAL(EDP_SocialGreetingCooldownSequence, 0),
+    FR_DIAL(EDP_SocialGreetingDistance, 0),
+    FR_DIAL(EDP_SocialLookAtTimeMax, 0),
+    FR_DIAL(EDP_SocialLookAtTimeMin, 0),
+    FR_DIAL(EDP_SocialSillyCooldown, 0),
+    FR_DIAL(EDP_SocialSillyDistance, 0),
+    FR_DIAL(EDP_SocialSillyTriggerTime, 0),
+    FR_DIAL(EDP_SocialStandingCooldown, 0),
+    FR_DIAL(EDP_SocialStandingDistance, 0),
+    FR_DIAL(EDP_SocialStandingDistanceImmediate, 0),
+    FR_DIAL(EDP_SocialStandingTriggerTime, 0),
+};
+
+#undef FR_DIAL
+
+} // namespace
+
+const DialSpec* FindDial(int32_t param) {
+    for (const auto& dial : kDials) {
+        if (dial.param == param)
+            return &dial;
+    }
+    return nullptr;
+}
+
+DialDecision DecideDial(int32_t seed, std::string_view scene, int32_t param, float base, const RollConfig& cfg,
+                        const std::set<int32_t>& off) {
+    const DialSpec* dial = FindDial(param);
+    if (!dial)
+        return {false, SkipReason::NotInTable, 1.0, base, 0, false};
+    if (off.contains(param))
+        return {false, SkipReason::Off, 1.0, base, 0, false};
+    if (base == 0.f)
+        return {false, SkipReason::ZeroBase, 1.0, base, 0, false};
+
+    const RollResult roll = RollMultiplier(seed, scene, param, dial->dir, cfg);
+    return {true,          SkipReason::None, roll.multiplier, static_cast<float>(base * roll.multiplier),
+            roll.attempts, roll.fellBack};
+}
+
+} // namespace fr

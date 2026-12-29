@@ -1,28 +1,34 @@
 #include "doctest.h"
 
 #include "CaseModels.h"
-#include "Config.h"
 #include "Edition.h"
 #include "Footsteps.h"
 #include "GearReturn.h"
+#include "LogTopics.h"
 #include "NpcItemLabels.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "RandomizerConfig.h"
-#include "SettingsTable.h"
 #include "TextNoCase.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
+using fr::test::AllRows;
+using fr::test::kEditions;
+using fr::test::SettingSectionOf;
+using fr::test::SettingsOf;
+using fr::test::ShowsUnder;
+
 namespace {
 
-constexpr std::array kEditions {fr::Edition::Randomizer, fr::Edition::Essentials, fr::Edition::Backup,
-                                fr::Edition::Footsteps};
 // The two with the quality-of-life features.
 constexpr std::array kQolEditions {fr::Edition::Randomizer, fr::Edition::Essentials};
 
@@ -33,15 +39,15 @@ fr::Edition OtherQolEdition(fr::Edition edition) {
 std::vector<std::string_view> KeysOf(fr::Edition edition) {
     std::vector<std::string_view> keys;
 
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(edition))
+    for (const fr::SettingInfo* info : SettingsOf(edition).rows)
         keys.push_back(info->key);
 
     return keys;
 }
 
-// The row's place in the edition's table, or the table's size.
+// The row's place among the edition's rows, or how many it has.
 size_t IndexIn(fr::Edition edition, std::string_view key) {
-    const auto table = fr::SettingsTableFor(edition);
+    const auto& table = SettingsOf(edition).rows;
 
     for (size_t i = 0; i < table.size(); ++i) {
         if (table[i]->key == key)
@@ -56,10 +62,11 @@ size_t IndexIn(fr::Edition edition, std::string_view key) {
 TEST_CASE("settings table: rows are well formed") {
     std::set<std::string_view> keys;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         CAPTURE(info.key);
         CHECK(keys.insert(info.key).second);
-        CHECK(info.group < fr::SettingGroup::Count);
+        CHECK(info.group != nullptr);
         CHECK(!info.label.empty());
         CHECK(!info.help.empty());
         // random_loadout_delay is set by hand in the ini only; the mod never writes it.
@@ -89,7 +96,7 @@ TEST_CASE("settings table: rows are well formed") {
 
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
-        const auto table = fr::SettingsTableFor(e);
+        const auto& table = SettingsOf(e).rows;
         REQUIRE(!table.empty());
 
         for (size_t i = 0; i < table.size(); ++i) {
@@ -99,7 +106,7 @@ TEST_CASE("settings table: rows are well formed") {
             // Every choice has a name the menu shows.
             if (info.type == fr::SettingType::Choice) {
                 for (const std::string_view choice : fr::SettingChoices(info))
-                    CHECK(!fr::SettingChoiceLabel(info, choice).empty());
+                    CHECK(!fr::SettingChoiceLabel(fr::BuiltSettings(), info, choice).empty());
             }
 
             // A choice drawn as a checkbox offers "off" and one other value (checked).
@@ -110,56 +117,64 @@ TEST_CASE("settings table: rows are well formed") {
                 CHECK(std::count(choices.begin(), choices.end(), "off") == 1);
             }
 
-            const std::string_view parentKey = fr::SettingParent(e, info);
+            const std::string_view parentKey = fr::SettingParent(SettingsOf(e), info);
 
             if (parentKey.empty())
                 continue;
 
             // The switch is in the edition (a small edition leaves out its feature's own switch), drawn there as a
             // checkbox, in the row's section, before it (the row is drawn under it).
-            const fr::SettingInfo* parent = fr::FindSettingIn(e, parentKey);
+            const fr::SettingInfo* parent = fr::FindSetting(SettingsOf(e), parentKey);
 
             if (!parent && fr::IsSmallEdition(e))
                 continue;
 
             REQUIRE(parent != nullptr);
             CHECK(fr::SettingIsCheckbox(*parent));
-            CHECK(fr::SettingSectionOf(e, fr::DisplayGroup(e, *parent)) ==
-                  fr::SettingSectionOf(e, fr::DisplayGroup(e, info)));
+            CHECK(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *parent)) ==
+                  SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), info)));
             CHECK(IndexIn(e, parent->key) < i);
         }
 
-        CHECK(fr::FindSettingIn(e, "no_such_key") == nullptr);
+        CHECK(fr::FindSetting(SettingsOf(e), "no_such_key") == nullptr);
     }
 
     CHECK(fr::FindSetting("no_such_key") == nullptr);
 }
 
-TEST_CASE("settings table: groups are contiguous, in the tab's order, testing tools last") {
-    fr::SettingGroup last = fr::SettingGroup::General;
-    std::set<fr::SettingGroup> seen;
-    std::set<std::string_view> names;
+TEST_CASE("settings table: each group's rows are together, in the tab's order, testing tools last") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::ModSettings& mod = SettingsOf(e);
+        // The groups in the order the rows first reach them, and in the order the sections list them.
+        std::vector<const fr::SettingGroup*> reached;
+        std::vector<const fr::SettingGroup*> listed;
+        std::set<std::string_view> names;
 
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
-        CAPTURE(info->key);
-        CHECK(info->group >= last);
-        last = info->group;
-        CHECK(fr::SettingGroupName(info->group) != "?");
-        seen.insert(info->group);
+        for (const fr::SettingInfo* info : mod.rows) {
+            CAPTURE(info->key);
+            const fr::SettingGroup* group = &fr::DisplayGroup(mod, *info);
+
+            if (reached.empty() || reached.back() != group) {
+                // Not left and come back to.
+                CHECK(std::find(reached.begin(), reached.end(), group) == reached.end());
+                reached.push_back(group);
+            }
+        }
+
+        // No empty group, and no two with the same name.
+        for (const fr::SettingSectionLayout& section : mod.sections) {
+            for (const fr::SettingGroup* group : section.groups) {
+                CAPTURE(group->name);
+                listed.push_back(group);
+                CHECK(names.insert(group->name).second);
+            }
+        }
+
+        CHECK(reached == listed);
     }
 
-    CHECK(last == fr::SettingGroup::Testing);
-    // No empty group the Randomizer shows, and no two with the same name.
-    size_t shown = 0;
-
-    for (size_t i = 0; i < static_cast<size_t>(fr::SettingGroup::Count); ++i)
-        shown += fr::SettingSectionOf(fr::Edition::Randomizer, static_cast<fr::SettingGroup>(i)) !=
-                 fr::SettingSection::Count;
-
-    CHECK(seen.size() == shown);
-
-    for (const fr::SettingGroup group : seen)
-        CHECK(names.insert(fr::SettingGroupName(group)).second);
+    CHECK(ShowsUnder(fr::BuiltSettings(), *fr::BuiltSettings().rows.back(), fr::groups::Testing));
 
     // A capital first, then lower case but for "AI" and "NPCs".
     const auto sentenceCase = [](std::string_view name) {
@@ -175,21 +190,22 @@ TEST_CASE("settings table: groups are contiguous, in the tab's order, testing to
         }
     };
 
-    for (const fr::SettingGroup group : seen)
-        sentenceCase(fr::SettingGroupName(group));
+    for (const fr::SettingSectionLayout& section : fr::BuiltSettings().sections) {
+        sentenceCase(section.section->name);
 
-    for (const fr::SettingSection section : fr::SettingSectionsFor(fr::Edition::Randomizer))
-        sentenceCase(fr::SettingSectionName(fr::Edition::Randomizer, section));
+        for (const fr::SettingGroup* group : section.groups)
+            sentenceCase(group->name);
+    }
 
     // Labels, as each edition shows them: no trailing colon, one space after an inner one ("Log: payouts").
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
 
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
-            const std::string_view label = fr::SettingLabel(e, *info);
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
+            const std::string_view label = fr::SettingLabel(SettingsOf(e), *info);
             CAPTURE(info->key);
             REQUIRE(!label.empty());
-            CHECK(!fr::SettingHelp(e, *info).empty());
+            CHECK(!fr::SettingHelp(SettingsOf(e), *info).empty());
             CHECK(label.back() != ':');
             CHECK(label.find(":  ") == std::string_view::npos);
 
@@ -201,161 +217,99 @@ TEST_CASE("settings table: groups are contiguous, in the tab's order, testing to
 }
 
 TEST_CASE("settings table: every group is in a section, the sections in the tab's order") {
-    // The Randomizer: each group in one section, the sections' groups together and in section order (so the
-    // table, ordered by group, is ordered by section too).
-    fr::SettingSection last = fr::SettingSection::General;
-
-    for (size_t i = 0; i < static_cast<size_t>(fr::SettingGroup::Count); ++i) {
-        const fr::SettingGroup group = static_cast<fr::SettingGroup>(i);
-        const fr::SettingSection section = fr::SettingSectionOf(fr::Edition::Randomizer, group);
-
-        if (section == fr::SettingSection::Count)
-            continue;
-
-        CAPTURE(fr::SettingGroupName(group));
-        CHECK(section >= last);
-        last = section;
-    }
-
-    CHECK(last == fr::SettingSection::Advanced);
-
-    // The Randomizer's sections come in the order its table first reaches them.
-    std::vector<fr::SettingSection> reached;
-
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
-        const fr::SettingSection section =
-            fr::SettingSectionOf(fr::Edition::Randomizer, fr::DisplayGroup(fr::Edition::Randomizer, *info));
-
-        if (std::find(reached.begin(), reached.end(), section) == reached.end())
-            reached.push_back(section);
-    }
-
-    const auto randomizerSections = fr::SettingSectionsFor(fr::Edition::Randomizer);
-    CHECK(std::vector<fr::SettingSection>(randomizerSections.begin(), randomizerSections.end()) == reached);
-
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
+        const fr::ModSettings& mod = SettingsOf(e);
+        REQUIRE(!mod.sections.empty());
+        CHECK(mod.sections.front().section == &fr::sections::General);
+        CHECK(mod.sections.back().section == &fr::sections::Advanced);
         std::set<std::string_view> names;
-        std::set<fr::SettingGroup> drawn;
+        std::set<const fr::SettingGroup*> drawn;
 
-        for (const fr::SettingSection section : fr::SettingSectionsFor(e)) {
-            const std::vector<fr::SettingGroup> groups = fr::SettingSectionGroups(e, section);
-            CAPTURE(fr::SettingSectionName(e, section));
-            CHECK(fr::SettingSectionName(e, section) != "?");
-            CHECK(names.insert(fr::SettingSectionName(e, section)).second);
+        for (const fr::SettingSectionLayout& layout : mod.sections) {
+            const fr::SettingSection& section = *layout.section;
+            const std::vector<const fr::SettingGroup*> groups = fr::SettingSectionGroups(mod, section);
+            CAPTURE(section.name);
+            CHECK(!section.name.empty());
+            CHECK(names.insert(section.name).second);
             // No empty section; only General (Mod enabled, at the top) shows its rows with no group of its own.
             REQUIRE(!groups.empty());
 
             // Every group of a section with several gets a fold-out heading. A section's only group: in the
             // Randomizer, none only when it is named as its section; none in the other editions (flat).
-            for (const fr::SettingGroup group : groups) {
-                CHECK(fr::SettingSectionOf(e, group) == section);
+            for (const fr::SettingGroup* group : groups) {
                 CHECK(drawn.insert(group).second);
-                const bool flat =
-                    groups.size() == 1 &&
-                    (e != fr::Edition::Randomizer || fr::SettingGroupName(group) == fr::SettingSectionName(e, section));
-                CHECK(fr::SettingGroupIsSection(e, group) == flat);
+                const bool flat = groups.size() == 1 && (e != fr::Edition::Randomizer || group->name == section.name);
+                CHECK(fr::SettingGroupIsSection(mod, *group) == flat);
             }
         }
 
-        // Every row is drawn: its display group is in one of the edition's sections.
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
+        // Every row is drawn once: its display group is in one of the edition's sections, and lists it once.
+        for (const fr::SettingInfo* info : mod.rows) {
             CAPTURE(info->key);
-            CHECK(drawn.contains(fr::DisplayGroup(e, *info)));
+            const fr::SettingGroup& group = fr::DisplayGroup(mod, *info);
+            CHECK(drawn.contains(&group));
+            const std::vector<const fr::SettingInfo*> rows = fr::SettingGroupRows(mod, group);
+            CHECK(std::count(rows.begin(), rows.end(), info) == 1);
         }
 
-        CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::General));
+        CHECK(fr::SettingGroupIsSection(mod, fr::groups::General));
 
         // Safehouse's one group, "Coin, crate, fishing and gear": a fold-out in the Randomizer, right under the section
         // in Essentials.
-        if (fr::EditionRunsQol(e)) {
-            CHECK(fr::SettingSectionGroups(e, fr::SettingSection::Safehouse) ==
-                  std::vector<fr::SettingGroup> {fr::SettingGroup::Safehouse});
-            CHECK(fr::SettingGroupIsSection(e, fr::SettingGroup::Safehouse) == (e == fr::Edition::Essentials));
+        if (!fr::IsSmallEdition(e)) {
+            CHECK(fr::SettingSectionGroups(mod, fr::sections::Safehouse) ==
+                  std::vector<const fr::SettingGroup*> {&fr::groups::Safehouse});
+            CHECK(fr::SettingGroupIsSection(mod, fr::groups::Safehouse) == (e == fr::Edition::Essentials));
         }
-
-        CHECK(!fr::SettingSectionIntro(e, fr::SettingSection::Advanced).empty());
 
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
         // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
         // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their
         // switch).
-        for (const fr::SettingGroup group : drawn) {
-            if (group == fr::SettingGroup::Variants || group == fr::SettingGroup::Logs ||
-                group == fr::SettingGroup::Crates || group == fr::SettingGroup::Footsteps)
+        for (const fr::SettingGroup* group : drawn) {
+            if (group == &fr::groups::Variants || group == &fr::groups::Logs || group == &fr::groups::Crates ||
+                group == &fr::groups::Footsteps)
                 continue;
 
-            size_t rows = 0;
-
-            for (const fr::SettingInfo* info : fr::SettingsTableFor(e))
-                rows += fr::DisplayGroup(e, *info) == group ? 1 : 0;
-
-            CAPTURE(fr::SettingGroupName(group));
-            CHECK(rows >= 1);
-            CHECK(rows <= 10);
+            CAPTURE(group->name);
+            CHECK(fr::SettingGroupRows(mod, *group).size() <= 10);
         }
     }
 }
 
 TEST_CASE("settings table: Advanced holds only the logs and the testing tools") {
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
-        CHECK((fr::SettingSectionOf(fr::Edition::Randomizer, info->group) == fr::SettingSection::Advanced) ==
-              (info->group == fr::SettingGroup::Logs || info->group == fr::SettingGroup::Testing));
+        const fr::SettingGroup& group = fr::DisplayGroup(fr::BuiltSettings(), *info);
+        CHECK((SettingSectionOf(fr::BuiltSettings(), group) == &fr::sections::Advanced) ==
+              (&group == &fr::groups::Logs || &group == &fr::groups::Testing));
     }
 }
 
-TEST_CASE("settings table: each row with an accessor has its default in Config{}") {
-    const fr::Config defaults;
+TEST_CASE("settings table: each row's default is what its mod starts with") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        if (!info.current)
-            continue;
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
+            CAPTURE(info->key);
+            // Exactly one owner, or one log topic, has the key.
+            size_t owners = 0;
 
-        const std::string held = info.current(defaults);
-        CAPTURE(info.key);
-        CAPTURE(held);
-        CHECK(fr::SameSettingValue(info, held, info.def));
-    }
-}
+            for (const fr::SettingStartValue startValue : SettingsOf(e).startValues)
+                owners += startValue(info->key).has_value();
 
-TEST_CASE("settings table: each row without an accessor has its default in RandomizerConfig{} (the extension)") {
-    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
-    REQUIRE(extension != nullptr);
-    const fr::RandomizerConfig defaults;
+            for (const fr::LogTopic* const topic : SettingsOf(e).topicsToShow)
+                owners += topic->Key() == info->key;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        if (info.current)
-            continue;
+            CHECK(owners == 1);
+            const std::optional<std::string> held = fr::SettingStartValueOf(SettingsOf(e), info->key);
+            REQUIRE(held.has_value());
+            CAPTURE(*held);
+            CHECK(fr::SameSettingValue(*info, *held, info->def));
+        }
 
-        const std::optional<std::string> held = extension->current(info.key, defaults);
-        CAPTURE(info.key);
-        REQUIRE(held.has_value());
-        CAPTURE(*held);
-        CHECK(fr::SameSettingValue(info, *held, info.def));
-    }
-}
-
-TEST_CASE("settings table: each row gets its value from exactly one of Config and the extension") {
-    const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
-    REQUIRE(extension != nullptr);
-    const fr::RandomizerConfig defaults;
-
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        CAPTURE(info.key);
-        CHECK((info.current != nullptr) != extension->current(info.key, defaults).has_value());
-    }
-
-    // A key that is no row gets no value either.
-    CHECK_FALSE(extension->current("no_such_setting", defaults).has_value());
-}
-
-TEST_CASE("settings table: every Essentials row reads the shared Config") {
-    // Each accessor, run on a default Config, gives back the row's default.
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Essentials)) {
-        CAPTURE(info->key);
-        REQUIRE(info->current);
-        CHECK(fr::SameSettingValue(*info, info->current(fr::Config {}), info->def));
+        CHECK_FALSE(fr::SettingStartValueOf(SettingsOf(e), "no_such_setting").has_value());
     }
 }
 
@@ -363,21 +317,19 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     const auto index = [](std::string_view key) { return IndexIn(fr::Edition::Randomizer, key); };
 
     // In Maps, right after Map variants.
-    const std::vector<fr::SettingGroup> maps =
-        fr::SettingSectionGroups(fr::Edition::Randomizer, fr::SettingSection::Maps);
-    const auto variantsAt = std::find(maps.begin(), maps.end(), fr::SettingGroup::Variants);
+    const std::vector<const fr::SettingGroup*> maps = fr::SettingSectionGroups(fr::BuiltSettings(), fr::sections::Maps);
+    const auto variantsAt = std::find(maps.begin(), maps.end(), &fr::groups::Variants);
     REQUIRE(variantsAt != maps.end());
     REQUIRE(variantsAt + 1 != maps.end());
-    CHECK(*(variantsAt + 1) == fr::SettingGroup::Starts);
-    CHECK(!fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Starts).empty());
+    CHECK(*(variantsAt + 1) == &fr::groups::Starts);
+    CHECK(!fr::SettingGroupIntro(fr::BuiltSettings(), fr::groups::Starts).empty());
 
-    // In table order, together: Even starting locations, Start blended in, Blend start chance.
+    // In the tab's order, together: Even starting locations, Start blended in, Blend start chance.
     CHECK(index("blend_starts") == index("even_starting_locations") + 1);
     CHECK(index("blend_start_chance") == index("blend_starts") + 1);
 
     // The blend start probe's help names the group it overrides; the spawn probe's names it by its label.
-    CHECK(fr::FindSetting("probe_blend_start")->help.find(fr::SettingGroupName(fr::SettingGroup::Starts)) !=
-          std::string_view::npos);
+    CHECK(fr::FindSetting("probe_blend_start")->help.find(fr::groups::Starts.name) != std::string_view::npos);
     CHECK(fr::FindSetting("probe_hero_spawn")->help.find(fr::FindSetting("probe_blend_start")->label) !=
           std::string_view::npos);
 }
@@ -385,7 +337,7 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
 TEST_CASE("settings table: a locked row names a switch of its own group and says so") {
     size_t locked = 0;
 
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
         // A note exactly when the row can be locked.
         CHECK(info->lockedBy.empty() == info->lockedNote.empty());
@@ -397,7 +349,7 @@ TEST_CASE("settings table: a locked row names a switch of its own group and says
         const fr::SettingInfo* by = fr::FindSetting(info->lockedBy);
         REQUIRE(by != nullptr);
         CHECK(by->type == fr::SettingType::Bool);
-        CHECK(by->group == info->group);
+        CHECK(ShowsUnder(fr::BuiltSettings(), *by, fr::DisplayGroup(fr::BuiltSettings(), *info)));
         CHECK(by != info);
         // The note names the switch, so it does not rely on the graying alone.
         CHECK(info->lockedNote.find(by->label) != std::string_view::npos);
@@ -437,7 +389,7 @@ TEST_CASE("settings table: shares and chances are whole percents") {
                                                  "blend_start_chance",
                                                  "random_loadout_briefcase_chance"};
 
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
         const bool variantChance = info->key.substr(0, 15) == "variant_chance_";
 
@@ -453,7 +405,8 @@ TEST_CASE("settings table: shares and chances are whole percents") {
 }
 
 TEST_CASE("settings table: every slider moves in steps over a reasonable span") {
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         if (info.type != fr::SettingType::Int && info.type != fr::SettingType::Number)
             continue;
 
@@ -517,7 +470,7 @@ TEST_CASE("settings values: percents and fractions") {
 
 TEST_CASE("settings table: only enabled and full_map_variants need a restart") {
     // Full map variants builds or removes the packages at game start.
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
         CHECK((info->applies == fr::SettingApplies::Restart) ==
               (info->key == "enabled" || info->key == "full_map_variants"));
@@ -539,20 +492,20 @@ TEST_CASE("settings table: with the mod off, everything but Now waits for a game
 TEST_CASE("settings table: only the Randomizer and Essentials say a change waits for a safehouse visit") {
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
-        CHECK((fr::SettingAppliesTextIn(e, fr::SettingApplies::NextLoad).find("safehouse") != std::string_view::npos) ==
-              fr::EditionRunsQol(e));
+        CHECK((fr::SettingAppliesText(SettingsOf(e), fr::SettingApplies::NextLoad).find("safehouse") !=
+               std::string_view::npos) == !fr::IsSmallEdition(e));
     }
 }
 
 TEST_CASE("settings table: Mod enabled heads General, the update settings follow") {
-    // General's rows in each edition, in table order: Mod enabled heads it, then the update switches with the
+    // General's rows in each edition, in the tab's order: Mod enabled heads it, then the update switches with the
     // channel between them.
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
         std::vector<std::string_view> general;
 
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
-            if (fr::DisplayGroup(e, *info) == fr::SettingGroup::General)
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
+            if (ShowsUnder(SettingsOf(e), *info, fr::groups::General))
                 general.push_back(info->key);
         }
 
@@ -593,11 +546,11 @@ TEST_CASE("settings table: the NPC item label range slider") {
 }
 
 TEST_CASE("settings table: the Briefcases group follows Loadout; its chance rounds and its checklist parses") {
-    const std::vector<fr::SettingGroup> gear =
-        fr::SettingSectionGroups(fr::Edition::Randomizer, fr::SettingSection::WeaponsGear);
+    const std::vector<const fr::SettingGroup*> gear =
+        fr::SettingSectionGroups(fr::BuiltSettings(), fr::sections::WeaponsGear);
     REQUIRE(gear.size() >= 2);
-    CHECK(gear[0] == fr::SettingGroup::Loadout);
-    CHECK(gear[1] == fr::SettingGroup::Briefcases);
+    CHECK(gear[0] == &fr::groups::Loadout);
+    CHECK(gear[1] == &fr::groups::Briefcases);
 
     REQUIRE(fr::FindSetting("random_loadout_briefcase_chance") != nullptr);
     REQUIRE(fr::FindSetting("random_loadout_briefcase_exclude") != nullptr);
@@ -607,15 +560,15 @@ TEST_CASE("settings table: the Briefcases group follows Loadout; its chance roun
     CHECK(fr::NormalizeSettingNumber(chance, 140) == "100");
 
     // Nothing is excluded by default: every entry is on.
-    CHECK(fr::SettingListIds(models, models.def).empty());
-    CHECK(fr::CaseModelIdsOn(fr::SettingListIds(models, models.def)) == fr::AllCaseModelIds());
+    CHECK(fr::SettingListIds(fr::BuiltSettings(), models, models.def).empty());
+    CHECK(fr::CaseModelIdsOn(fr::SettingListIds(fr::BuiltSettings(), models, models.def)) == fr::AllCaseModelIds());
     // Unknown ids drop out.
-    CHECK(fr::SettingListIds(models, "3, 99, x") == std::set<int32_t> {3});
+    CHECK(fr::SettingListIds(fr::BuiltSettings(), models, "3, 99, x") == std::set<int32_t> {3});
 }
 
 TEST_CASE("settings: the random briefcase never-pick list names each model and keeps one unchecked") {
     const fr::SettingInfo& models = *fr::FindSetting("random_loadout_briefcase_exclude");
-    const std::vector<fr::SettingListOption> options = fr::SettingListOptions(models);
+    const std::vector<fr::SettingListOption> options = fr::SettingListOptions(fr::BuiltSettings(), models);
     CHECK(options.size() == fr::CaseModels().size());
     std::set<std::string> names;
     std::set<int32_t> ids;
@@ -626,32 +579,35 @@ TEST_CASE("settings: the random briefcase never-pick list names each model and k
         CHECK(names.insert(option.name).second);
         CHECK(ids.insert(option.id).second);
         // Each box round-trips through the ini text.
-        CHECK(fr::SettingListIds(models, fr::SettingListToggle(models, "", option.id, true)) ==
+        CHECK(fr::SettingListIds(fr::BuiltSettings(), models,
+                                 fr::SettingListToggle(fr::BuiltSettings(), models, "", option.id, true)) ==
               std::set<int32_t> {option.id});
         // Any one model left unchecked is enough.
         std::set<int32_t> allBut = fr::AllCaseModelIds();
         allBut.erase(option.id);
-        CHECK(fr::SettingListLeavesEnough(models, allBut));
+        CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), models, allBut));
     }
 
     CHECK(ids == fr::AllCaseModelIds());
 
     // Excluding every entry leaves nothing; ids that name none don't count.
-    CHECK(fr::SettingListLeavesEnough(models, {}));
-    CHECK_FALSE(fr::SettingListLeavesEnough(models, ids));
+    CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), models, {}));
+    CHECK_FALSE(fr::SettingListLeavesEnough(fr::BuiltSettings(), models, ids));
     std::set<int32_t> withUnknown = ids;
     withUnknown.insert({0, 28});
-    CHECK_FALSE(fr::SettingListLeavesEnough(models, withUnknown));
-    CHECK(fr::SettingListToggle(models, "3, 14", 14, false) == "3");
-    CHECK(fr::SettingListToggle(models, "3", 14, true) == "3, 14");
+    CHECK_FALSE(fr::SettingListLeavesEnough(fr::BuiltSettings(), models, withUnknown));
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), models, "3, 14", 14, false) == "3");
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), models, "3", 14, true) == "3, 14");
 
     // Its locked box has its own words; the other lists keep theirs.
     for (const std::string_view key :
          {"client_reqs_exclude", "prestige_exclude", "showdown_prestige_exclude", "dials_off", "sensor_dials_off"}) {
         CAPTURE(key);
         const fr::SettingInfo& info = *fr::FindSetting(key);
-        CHECK(fr::SettingListLockedTip(info) != fr::SettingListLockedTip(models));
-        CHECK(fr::SettingListLockedFooter(info) != fr::SettingListLockedFooter(models));
+        CHECK(fr::SettingListLockedTip(fr::BuiltSettings(), info) !=
+              fr::SettingListLockedTip(fr::BuiltSettings(), models));
+        CHECK(fr::SettingListLockedFooter(fr::BuiltSettings(), info) !=
+              fr::SettingListLockedFooter(fr::BuiltSettings(), models));
     }
 }
 
@@ -708,7 +664,8 @@ TEST_CASE("settings values: numbers") {
 TEST_CASE("settings values: a loaded number is within its row's range") {
     using Fix = fr::SettingNumberFix;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         if (info.type != fr::SettingType::Int && info.type != fr::SettingType::Number)
             continue;
 
@@ -776,7 +733,7 @@ TEST_CASE("settings values: choices and lists") {
 
     // The menu names the options; the ini keeps the ids.
     for (const std::string_view choice : fr::SettingChoices(force))
-        CHECK(fr::SettingChoiceLabel(force, choice) != choice); // every option has a plain name
+        CHECK(fr::SettingChoiceLabel(fr::BuiltSettings(), force, choice) != choice); // every option has a plain name
 
     const fr::SettingInfo& exclude = *fr::FindSetting("client_reqs_exclude");
     CHECK(fr::IsDefaultSetting(exclude, "72,18, 3,4"));
@@ -798,7 +755,7 @@ TEST_CASE("settings values: never-pick checklists") {
     // Every option has a plain name; the defaults are among them.
     for (const fr::SettingInfo* info : {&reqs, &prestige, &showdown}) {
         CAPTURE(info->key);
-        const std::vector<fr::SettingListOption> options = fr::SettingListOptions(*info);
+        const std::vector<fr::SettingListOption> options = fr::SettingListOptions(fr::BuiltSettings(), *info);
         REQUIRE(!options.empty());
         std::set<int32_t> listed;
 
@@ -807,32 +764,33 @@ TEST_CASE("settings values: never-pick checklists") {
             CHECK(listed.insert(option.id).second);
         }
 
-        for (const int32_t id : fr::SettingListIds(*info, info->def))
+        for (const int32_t id : fr::SettingListIds(fr::BuiltSettings(), *info, info->def))
             CHECK(listed.contains(id));
 
-        CHECK(fr::SettingListLeavesEnough(*info, fr::SettingListIds(*info, info->def)));
-        CHECK_FALSE(fr::SettingListLeavesEnough(*info, listed));
+        CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), *info,
+                                          fr::SettingListIds(fr::BuiltSettings(), *info, info->def)));
+        CHECK_FALSE(fr::SettingListLeavesEnough(fr::BuiltSettings(), *info, listed));
     }
 
     // 126 can be checked while prestige_exclude leaves a Silent Assassin or Timed objective for showdown card A.
-    CHECK(fr::SettingListLeavesEnough(showdown, {126}));
+    CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), showdown, {126}));
     const std::set<int32_t> allCardA {101, 115, 116, 117, 118, 119, 120};
-    CHECK(fr::SettingListLeavesEnough(showdown, {126}, &fr::DefaultPrestigeExclude()));
+    CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), showdown, {126}, &fr::DefaultPrestigeExclude()));
     const std::set<int32_t> allButOne {101, 115, 116, 117, 118, 119};
-    CHECK(fr::SettingListLeavesEnough(showdown, {126}, &allButOne));
-    CHECK_FALSE(fr::SettingListLeavesEnough(showdown, {126}, &allCardA));
-    CHECK(fr::SettingListLeavesEnough(showdown, {}, &allCardA));
-    CHECK(fr::SettingListMustClear(showdown, {126}, &allCardA));
-    CHECK_FALSE(fr::SettingListMustClear(showdown, {126}, &allButOne));
+    CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), showdown, {126}, &allButOne));
+    CHECK_FALSE(fr::SettingListLeavesEnough(fr::BuiltSettings(), showdown, {126}, &allCardA));
+    CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), showdown, {}, &allCardA));
+    CHECK(fr::SettingListMustClear(fr::BuiltSettings(), showdown, {126}, &allCardA));
+    CHECK_FALSE(fr::SettingListMustClear(fr::BuiltSettings(), showdown, {126}, &allButOne));
 
-    CHECK(fr::SettingListOptions(*fr::FindSetting("dials")).empty());
+    CHECK(fr::SettingListOptions(fr::BuiltSettings(), *fr::FindSetting("dials")).empty());
 
     // A tick adds the id, an untick removes it; the ini keeps comma-separated ids.
-    CHECK(fr::SettingListToggle(reqs, "3,4,18", 7, true) == "3, 4, 7, 18");
-    CHECK(fr::SettingListToggle(reqs, "3, 4, 18", 4, false) == "3, 18");
-    CHECK(fr::SettingListToggle(prestige, "", 115, true) == "115");
-    CHECK(fr::SettingListToggle(prestige, "115", 115, false).empty());
-    CHECK(fr::IsDefaultSetting(reqs, fr::SettingListToggle(reqs, "3,18,72", 4, true)));
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), reqs, "3,4,18", 7, true) == "3, 4, 7, 18");
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), reqs, "3, 4, 18", 4, false) == "3, 18");
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), prestige, "", 115, true) == "115");
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), prestige, "115", 115, false).empty());
+    CHECK(fr::IsDefaultSetting(reqs, fr::SettingListToggle(fr::BuiltSettings(), reqs, "3,18,72", 4, true)));
 }
 
 TEST_CASE("settings: the never-changed lists are checklists that keep names in the ini") {
@@ -841,7 +799,7 @@ TEST_CASE("settings: the never-changed lists are checklists that keep names in t
 
     for (const fr::SettingInfo* info : {&off, &senses}) {
         CAPTURE(info->key);
-        const std::vector<fr::SettingListOption> options = fr::SettingListOptions(*info);
+        const std::vector<fr::SettingListOption> options = fr::SettingListOptions(fr::BuiltSettings(), *info);
         REQUIRE(!options.empty());
         std::set<int32_t> ids;
 
@@ -849,22 +807,22 @@ TEST_CASE("settings: the never-changed lists are checklists that keep names in t
             CHECK(!option.name.empty());
             CHECK(ids.insert(option.id).second);
             // Each box round-trips through the ini text.
-            const std::string text = fr::SettingListToggle(*info, "", option.id, true);
-            CHECK(fr::SettingListIds(*info, text) == std::set<int32_t> {option.id});
+            const std::string text = fr::SettingListToggle(fr::BuiltSettings(), *info, "", option.id, true);
+            CHECK(fr::SettingListIds(fr::BuiltSettings(), *info, text) == std::set<int32_t> {option.id});
         }
 
         // Nothing checked by default; any number may be checked.
-        CHECK(fr::SettingListIds(*info, info->def).empty());
-        CHECK(fr::SettingListLeavesEnough(*info, ids));
+        CHECK(fr::SettingListIds(fr::BuiltSettings(), *info, info->def).empty());
+        CHECK(fr::SettingListLeavesEnough(fr::BuiltSettings(), *info, ids));
     }
 
     // The ini keeps the names the mod reads (fr::ParseOffList, fr::ParseSensorOffList).
     const int32_t hp = *fr::ParamFromName("EDP_PlayerHitPointsMax");
-    CHECK(fr::SettingListToggle(off, "", hp, true) == "EDP_PlayerHitPointsMax");
-    CHECK(fr::SettingListIds(off, "EDP_PlayerHitPointsMax, nonsense") == std::set<int32_t> {hp});
-    const std::set<int32_t> cone = fr::SettingListIds(senses, "cone_combat");
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), off, "", hp, true) == "EDP_PlayerHitPointsMax");
+    CHECK(fr::SettingListIds(fr::BuiltSettings(), off, "EDP_PlayerHitPointsMax, nonsense") == std::set<int32_t> {hp});
+    const std::set<int32_t> cone = fr::SettingListIds(fr::BuiltSettings(), senses, "cone_combat");
     REQUIRE(cone.size() == 1);
-    CHECK(fr::SettingListToggle(senses, "cone_combat", *cone.begin(), false).empty());
+    CHECK(fr::SettingListToggle(fr::BuiltSettings(), senses, "cone_combat", *cone.begin(), false).empty());
 }
 
 TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") {
@@ -896,7 +854,7 @@ TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") 
         CAPTURE(key);
         const fr::SettingInfo* info = fr::FindSetting(key);
         REQUIRE(info != nullptr);
-        const std::vector<fr::SettingListOption> listed = fr::SettingListOptions(*info);
+        const std::vector<fr::SettingListOption> listed = fr::SettingListOptions(fr::BuiltSettings(), *info);
         REQUIRE(listed.size() > 1);
 
         for (size_t i = 1; i < listed.size(); ++i) {
@@ -908,7 +866,7 @@ TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") 
 }
 
 TEST_CASE("settings table: every checkbox list is A-Z by label") {
-    // The menu draws a group's rows in table order, a row under its switch (when the switch is in the same group)
+    // The menu draws a group's rows in the mod's order, a row under its switch (when the switch is in the same group)
     // indented beneath it. The checkboxes at one level (the same switch, or none) form a list wherever no other
     // row (a slider, a choice, a checklist) stands between them; each such list goes A-Z by its full label, case
     // ignored ("AI ..." before "blend ..."). The rows other than checkboxes keep their places, as does a section's
@@ -937,21 +895,23 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
             return std::find(pinnedLast.begin(), pinnedLast.end(), info.key) != pinnedLast.end();
         };
         size_t pinnedSeen = 0;
-        const auto table = fr::SettingsTableFor(e);
-        std::set<fr::SettingSection> sectionsSeen;
+        const auto& table = SettingsOf(e).rows;
+        std::set<const fr::SettingSection*> sectionsSeen;
         std::set<std::string_view> heads;
-        const auto labelOf = [e](const fr::SettingInfo* info) { return fr::SettingLabel(e, *info); };
+        const auto labelOf = [e](const fr::SettingInfo* info) { return fr::SettingLabel(SettingsOf(e), *info); };
 
         for (const fr::SettingInfo* info : table) {
-            if (sectionsSeen.insert(fr::SettingSectionOf(e, fr::DisplayGroup(e, *info))).second)
+            if (sectionsSeen.insert(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *info))).second)
                 heads.insert(info->key);
         }
 
         // The switch a row is drawn under in its group, or empty.
         const auto levelOf = [e](const fr::SettingInfo& info) -> std::string_view {
-            const std::string_view key = fr::SettingParent(e, info);
-            const fr::SettingInfo* parent = key.empty() ? nullptr : fr::FindSettingIn(e, key);
-            return parent && fr::DisplayGroup(e, *parent) == fr::DisplayGroup(e, info) ? key : std::string_view {};
+            const std::string_view key = fr::SettingParent(SettingsOf(e), info);
+            const fr::SettingInfo* parent = key.empty() ? nullptr : fr::FindSetting(SettingsOf(e), key);
+            return parent && ShowsUnder(SettingsOf(e), *parent, fr::DisplayGroup(SettingsOf(e), info))
+                       ? key
+                       : std::string_view {};
         };
         const auto leads = [&](const fr::SettingInfo& info) {
             if (!fr::SettingIsCheckbox(info) || !heads.contains(info.key))
@@ -963,12 +923,16 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
         size_t lists = 0;
 
-        for (size_t g = 0; g < static_cast<size_t>(fr::SettingGroup::Count); ++g) {
-            const fr::SettingGroup group = static_cast<fr::SettingGroup>(g);
+        std::vector<const fr::SettingGroup*> groups;
+
+        for (const fr::SettingSectionLayout& section : SettingsOf(e).sections)
+            groups.insert(groups.end(), section.groups.begin(), section.groups.end());
+
+        for (const fr::SettingGroup* group : groups) {
             std::vector<std::string_view> levels;
 
             for (const fr::SettingInfo* info : table) {
-                if (fr::DisplayGroup(e, *info) == group &&
+                if (ShowsUnder(SettingsOf(e), *info, *group) &&
                     std::find(levels.begin(), levels.end(), levelOf(*info)) == levels.end())
                     levels.push_back(levelOf(*info));
             }
@@ -980,7 +944,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                     lists += run.size() > 1;
 
                     for (size_t i = 1; i < run.size(); ++i) {
-                        CAPTURE(fr::SettingGroupName(group));
+                        CAPTURE(group->name);
                         CAPTURE(labelOf(run[i - 1]));
                         CAPTURE(labelOf(run[i]));
                         // A pinned row ends its list; the rows before it are not compared with it.
@@ -997,7 +961,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                 };
 
                 for (const fr::SettingInfo* info : table) {
-                    if (fr::DisplayGroup(e, *info) != group || levelOf(*info) != level)
+                    if (!ShowsUnder(SettingsOf(e), *info, *group) || levelOf(*info) != level)
                         continue;
 
                     const bool first =
@@ -1031,11 +995,11 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
         CHECK(pinnedFirstSeen == pinnedFirst.size());
 
         // The Logs group is one list: every row a checkbox. So is Testing tools where it holds more than one.
-        const auto checkSortedSwitches = [&](fr::SettingGroup group) {
+        const auto checkSortedSwitches = [&](const fr::SettingGroup& group) {
             std::vector<std::string_view> labels;
 
             for (const fr::SettingInfo* info : table) {
-                if (fr::DisplayGroup(e, *info) == group) {
+                if (ShowsUnder(SettingsOf(e), *info, group)) {
                     CHECK(info->type == fr::SettingType::Bool);
                     labels.push_back(labelOf(info));
                 }
@@ -1046,46 +1010,43 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
                                  [](std::string_view a, std::string_view b) { return fr::LessNoCase(a, b); }));
             return labels.size();
         };
-        const size_t logs = checkSortedSwitches(fr::SettingGroup::Logs);
+        const size_t logs = checkSortedSwitches(fr::groups::Logs);
 
         // The small editions have no testing tools.
         if (fr::IsSmallEdition(e)) {
-            CHECK(checkSortedSwitches(fr::SettingGroup::Places) > 1);
+            CHECK(checkSortedSwitches(fr::groups::Places) > 1);
             continue;
         }
 
         CHECK(logs > 1);
-        const size_t testing = checkSortedSwitches(fr::SettingGroup::Testing);
+        const size_t testing = checkSortedSwitches(fr::groups::Testing);
 
         if (e == fr::Edition::Randomizer)
             CHECK(testing > 1);
     }
 }
 
-TEST_CASE("settings table: the Randomizer's table is every row but the places and Essentials' own, in table order") {
-    const auto table = fr::SettingsTableFor(fr::Edition::Randomizer);
+TEST_CASE("settings table: the Randomizer lists every row but the places and Essentials' own, once") {
+    const std::vector<const fr::SettingInfo*>& table = SettingsOf(fr::Edition::Randomizer).rows;
     const std::set<std::string_view> leftOut {"where_campaign", "where_escalations", "where_freelancer", "gear_slots"};
-    std::vector<const fr::SettingInfo*> expected;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        if (!leftOut.contains(info.key))
-            expected.push_back(&info);
+    // It lists the keys of a group it shares with other owners by hand: one left out, listed twice or misspelled fails
+    // here.
+    for (const fr::SettingInfo* const row : AllRows()) {
+        CAPTURE(row->key);
+        CHECK(std::count(table.begin(), table.end(), row) == (leftOut.contains(row->key) ? 0 : 1));
     }
 
-    CHECK(expected.size() + leftOut.size() == fr::AllSettings().size());
-    CHECK(std::vector<const fr::SettingInfo*>(table.begin(), table.end()) == expected);
+    CHECK(table.size() + leftOut.size() == AllRows().size());
 
-    for (const fr::SettingInfo* info : table) {
-        CAPTURE(info->key);
-        // Its labels and help are the rows' own.
-        CHECK(fr::SettingLabel(fr::Edition::Randomizer, *info) == info->label);
-        CHECK(fr::SettingHelp(fr::Edition::Randomizer, *info) == info->help);
-        CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) == info->group);
+    // Its own rows are under the groups they name.
+    for (const fr::SettingInfo& info : fr::RandomizerRows()) {
+        CAPTURE(info.key);
+        CHECK(ShowsUnder(SettingsOf(fr::Edition::Randomizer), info, *info.group));
     }
 
-    // The built edition (the Randomizer in the host tests) is the one SettingsTable and FindSetting use.
-    CHECK(fr::SettingsTable().data() == table.data());
-    CHECK(fr::FindSetting("dials") == fr::FindSettingIn(fr::Edition::Randomizer, "dials"));
+    // The built mod (the Randomizer in the host tests) is the one FindSetting uses without a mod.
+    CHECK(fr::FindSetting("dials") == fr::FindSetting(SettingsOf(fr::Edition::Randomizer), "dials"));
 }
 
 TEST_CASE("settings table: Backup Investigations' rows, in the order its tab shows them") {
@@ -1125,11 +1086,11 @@ TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them
 }
 
 TEST_CASE("settings table: the small editions draw a range or chance under a switch they have") {
-    // The switch each row hangs under in the edition's table; empty for a row on its own.
+    // The switch each row hangs under in the edition; empty for a row on its own.
     const auto drawnUnder = [](fr::Edition e, std::string_view key) -> std::string_view {
-        const fr::SettingInfo* info = fr::FindSettingIn(e, key);
+        const fr::SettingInfo* info = fr::FindSetting(SettingsOf(e), key);
         REQUIRE(info != nullptr);
-        const fr::SettingInfo* parent = fr::FindSettingIn(e, fr::SettingParent(e, *info));
+        const fr::SettingInfo* parent = fr::FindSetting(SettingsOf(e), fr::SettingParent(SettingsOf(e), *info));
         return parent ? parent->key : std::string_view {};
     };
 
@@ -1147,8 +1108,8 @@ TEST_CASE("settings table: the small editions draw a range or chance under a swi
     CHECK(drawnUnder(fr::Edition::Footsteps, "footsteps_investigate").empty());
 
     // Backup Investigations: no row is under a switch, since its feature's switch isn't there.
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Backup)) {
-        if (info->group != fr::SettingGroup::Backup)
+    for (const fr::SettingInfo* info : SettingsOf(fr::Edition::Backup).rows) {
+        if (!ShowsUnder(SettingsOf(fr::Edition::Backup), *info, fr::groups::Backup))
             continue;
 
         CAPTURE(info->key);
@@ -1200,15 +1161,15 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
 }
 
 TEST_CASE("settings table: the small editions' sections") {
-    using S = fr::SettingSection;
-    using G = fr::SettingGroup;
+    namespace G = fr::groups;
+    using Groups = std::vector<const fr::SettingGroup*>;
 
     const auto drawn = [](fr::Edition e) {
-        std::vector<G> groups;
+        Groups groups;
 
-        for (const S section : fr::SettingSectionsFor(e)) {
-            for (const G group : fr::SettingSectionGroups(e, section)) {
-                CHECK(fr::SettingGroupIsSection(e, group));
+        for (const fr::SettingSectionLayout& section : SettingsOf(e).sections) {
+            for (const fr::SettingGroup* group : fr::SettingSectionGroups(SettingsOf(e), *section.section)) {
+                CHECK(fr::SettingGroupIsSection(SettingsOf(e), *group));
                 groups.push_back(group);
             }
         }
@@ -1216,14 +1177,14 @@ TEST_CASE("settings table: the small editions' sections") {
         return groups;
     };
 
-    CHECK(drawn(fr::Edition::Backup) == std::vector<G> {G::General, G::Places, G::Backup, G::Logs});
-    CHECK(drawn(fr::Edition::Footsteps) == std::vector<G> {G::General, G::Places, G::Footsteps, G::Logs});
+    CHECK(drawn(fr::Edition::Backup) == Groups {&G::General, &G::Places, &G::Backup, &G::Logs});
+    CHECK(drawn(fr::Edition::Footsteps) == Groups {&G::General, &G::Places, &G::Footsteps, &G::Logs});
 
     // The other editions never show the places.
     for (const fr::Edition e : kQolEditions) {
         CAPTURE(e);
-        CHECK(fr::SettingSectionOf(e, G::Places) == S::Count);
-        CHECK(fr::SettingSectionGroups(e, S::Places).empty());
+        CHECK(SettingSectionOf(SettingsOf(e), G::Places) == nullptr);
+        CHECK(fr::SettingSectionGroups(SettingsOf(e), fr::sections::Places).empty());
     }
 }
 
@@ -1232,121 +1193,188 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
     for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         CAPTURE(e);
 
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
             CAPTURE(info->key);
 
             for (const std::string_view word : {"random", "AI difficulty", "emetic", "poison", "syndicate seed",
                                                 "loadout", "prestige", "Randomizer"}) {
                 CAPTURE(word);
-                CHECK(fr::SettingLabel(e, *info).find(word) == std::string_view::npos);
-                CHECK(fr::SettingHelp(e, *info).find(word) == std::string_view::npos);
+                CHECK(fr::SettingLabel(SettingsOf(e), *info).find(word) == std::string_view::npos);
+                CHECK(fr::SettingHelp(SettingsOf(e), *info).find(word) == std::string_view::npos);
             }
         }
     }
 
-    // One row, three names: the small editions' words come before Essentials', which come before the Randomizer's.
+    // One row, three names: each mod's own words for it.
     const fr::SettingInfo* log = fr::FindSetting("log_ai_difficulty");
     REQUIRE(log != nullptr);
-    CHECK(fr::SettingLabel(fr::Edition::Footsteps, *log) == "Log: footsteps");
-    CHECK(fr::SettingLabel(fr::Edition::Essentials, *log) == "Log: emetic poison spots");
-    CHECK(fr::SettingLabel(fr::Edition::Randomizer, *log) == "Log: AI difficulty rolls");
-    // A row with no words of the small editions' own reads as in Essentials.
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *log) == "Log: footsteps");
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *log) == "Log: emetic poison spots");
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *log) == "Log: AI difficulty rolls");
+    // A row that neither mod has words of its own for reads the same in both.
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");
     REQUIRE(missions != nullptr);
-    CHECK(fr::SettingLabel(fr::Edition::Backup, *missions) == fr::SettingLabel(fr::Edition::Essentials, *missions));
-    CHECK(fr::SettingHelp(fr::Edition::Backup, *missions) == fr::SettingHelp(fr::Edition::Essentials, *missions));
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Backup), *missions) ==
+          fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *missions));
+    CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Backup), *missions) ==
+          fr::SettingHelp(SettingsOf(fr::Edition::Essentials), *missions));
 }
 
-TEST_CASE("settings table: Essentials holds exactly the rows of its feature groups") {
-    const auto table = fr::SettingsTableFor(fr::Edition::Essentials);
-    const std::set<const fr::SettingInfo*> held(table.begin(), table.end());
-    // No row twice.
-    CHECK(held.size() == table.size());
+TEST_CASE("settings table: each owner's rows are the same rows in every mod that has its features, and in no other") {
+    using E = fr::Edition;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        CAPTURE(info.key);
-        CHECK(held.contains(&info) == fr::EditionHas(fr::Edition::Essentials, fr::FeatureOfSetting(info)));
-        CHECK((fr::FindSettingIn(fr::Edition::Essentials, info.key) == &info) == held.contains(&info));
-    }
+    struct Owner {
+        std::string_view name;
+        std::span<const fr::SettingInfo> rows;
+        std::set<E> mods;
+    };
 
-    // A randomizer row isn't found in Essentials.
-    CHECK(fr::FindSettingIn(fr::Edition::Essentials, "random_loadout") == nullptr);
-    CHECK(fr::FindSettingIn(fr::Edition::Essentials, "variant_force") == nullptr);
-}
+    const std::vector<Owner> owners {
+        {"core", fr::CoreRows(), {E::Randomizer, E::Essentials, E::Backup, E::Footsteps}},
+        {"AI log", fr::AiLogRows(), {E::Randomizer, E::Essentials, E::Footsteps}},
+        {"places", fr::PlaceRows(), {E::Backup, E::Footsteps}},
+        {"quality of life", fr::QolRows(), {E::Randomizer, E::Essentials}},
+        {"backup", fr::BackupRows(), {E::Randomizer, E::Backup}},
+        {"footsteps", fr::FootstepsRows(), {E::Randomizer, E::Footsteps}},
+        {"Randomizer", fr::RandomizerRows(), {E::Randomizer}},
+    };
+    std::map<E, size_t> held;
 
-TEST_CASE("settings table: a QOL group's rows are the same rows in the Randomizer and Essentials") {
-    size_t rows = 0;
+    for (const Owner& owner : owners) {
+        CAPTURE(owner.name);
+        CHECK(!owner.rows.empty());
 
-    for (const fr::FeatureGroupInfo& group : fr::FeatureGroups()) {
-        if (group.kind != fr::FeatureKind::QualityOfLife)
-            continue;
+        for (const fr::SettingInfo& info : owner.rows) {
+            CAPTURE(info.key);
 
-        INFO(group.name);
-
-        for (const std::string_view key : group.keys) {
-            CAPTURE(key);
-            const fr::SettingInfo* randomizer = fr::FindSettingIn(fr::Edition::Randomizer, key);
-            const fr::SettingInfo* essentials = fr::FindSettingIn(fr::Edition::Essentials, key);
-            REQUIRE(randomizer != nullptr);
-            REQUIRE(essentials != nullptr);
-            // One row, so one key, type, default and choices: the ini text means the same in both.
-            CHECK(randomizer == essentials);
-            ++rows;
+            for (const E e : kEditions) {
+                CAPTURE(e);
+                // The Randomizer has Random gear slots instead.
+                const bool has = owner.mods.contains(e) && !(info.key == "gear_slots" && e == E::Randomizer);
+                // One row, so one key, type, default and choices: the ini text means the same in every mod.
+                CHECK(fr::FindSetting(SettingsOf(e), info.key) == (has ? &info : nullptr));
+                held[e] += has;
+            }
         }
     }
 
-    CHECK(rows > 0);
+    // No row twice, and none without an owner.
+    for (const E e : kEditions) {
+        CAPTURE(e);
+        CHECK(SettingsOf(e).rows.size() == held[e]);
+    }
+}
+
+TEST_CASE("settings table: a mod's own words, choices and checklists are for rows it has") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::ModSettings& mod = SettingsOf(e);
+        std::set<std::string_view> overridden;
+
+        for (const fr::SettingOverride& entry : mod.overrides) {
+            CAPTURE(entry.key);
+            CHECK(fr::FindSetting(mod, entry.key) != nullptr);
+            // Only a key's first entry would count.
+            CHECK(overridden.insert(entry.key).second);
+        }
+
+        for (const fr::SettingChoiceName& name : mod.choiceNames) {
+            CAPTURE(name.key);
+            CAPTURE(name.choice);
+            const fr::SettingInfo* info = fr::FindSetting(mod, name.key);
+            REQUIRE(info != nullptr);
+            CHECK(fr::SettingChoiceIndex(*info, name.choice) >= 0);
+        }
+
+        for (const fr::SettingListRules& rules : mod.lists) {
+            CAPTURE(rules.key);
+            const fr::SettingInfo* info = fr::FindSetting(mod, rules.key);
+            REQUIRE(info != nullptr);
+            CHECK(info->type == fr::SettingType::List);
+            CHECK((rules.dependsOn.empty() || fr::FindSetting(mod, rules.dependsOn) != nullptr));
+
+            // A list that can lock a box says why, beside the box and under the list.
+            if (rules.leavesEnough) {
+                CHECK(!fr::SettingListLockedTip(mod, *info).empty());
+                CHECK(!fr::SettingListLockedFooter(mod, *info).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("settings: a mod indexed again shows an override changed since") {
+    fr::ModSettings mod = fr::EssentialsSettings();
+    const fr::SettingInfo* info = fr::FindSetting(mod, "log_ai_difficulty");
+    REQUIRE(info != nullptr);
+    const fr::SettingGroup& before = fr::DisplayGroup(mod, *info);
+
+    for (fr::SettingOverride& entry : mod.overrides) {
+        if (entry.key == info->key) {
+            entry.group = &fr::groups::General;
+            entry.label = "Another label";
+            entry.help = "Another help.";
+        }
+    }
+
+    fr::IndexSettings(mod);
+
+    CHECK(fr::SettingLabel(mod, *info) == "Another label");
+    CHECK(fr::SettingHelp(mod, *info) == "Another help.");
+
+    const auto rowsUnder = [&](const fr::SettingGroup& group) {
+        const auto& rows = fr::SettingGroupRows(mod, group);
+        return std::count(rows.begin(), rows.end(), info);
+    };
+    CHECK(rowsUnder(fr::groups::General) == 1);
+    CHECK(rowsUnder(before) == 0);
 }
 
 TEST_CASE("settings table: Essentials' sections and display groups") {
-    using S = fr::SettingSection;
-    using G = fr::SettingGroup;
-    constexpr fr::Edition e = fr::Edition::Essentials;
-
-    const auto sections = fr::SettingSectionsFor(e);
+    namespace G = fr::groups;
+    namespace S = fr::sections;
+    using Groups = std::vector<const fr::SettingGroup*>;
+    const fr::ModSettings& mod = SettingsOf(fr::Edition::Essentials);
 
     // The groups the tab draws, section by section.
-    std::vector<G> drawn;
+    Groups drawn;
 
-    for (const S section : sections) {
-        for (const G group : fr::SettingSectionGroups(e, section))
+    for (const fr::SettingSectionLayout& section : mod.sections) {
+        for (const fr::SettingGroup* group : fr::SettingSectionGroups(mod, *section.section))
             drawn.push_back(group);
     }
 
-    CHECK(drawn == std::vector<G> {G::General, G::FreeItems, G::EssentialsUnowned, G::EssentialsWeapons,
-                                   G::EssentialsMissions, G::Safehouse, G::Logs, G::Testing});
+    CHECK(drawn == Groups {&G::General, &G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives,
+                           &G::Safehouse, &G::Logs, &G::Testing});
 
     // Every row's display group is one of them.
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
+    for (const fr::SettingInfo* info : mod.rows) {
         CAPTURE(info->key);
-        CHECK(std::find(drawn.begin(), drawn.end(), fr::DisplayGroup(e, *info)) != drawn.end());
+        CHECK(std::find(drawn.begin(), drawn.end(), &fr::DisplayGroup(mod, *info)) != drawn.end());
     }
 
     // Each feature section has one group: no sub-heading (Essentials is flat). Advanced's groups (Logs, Testing tools)
     // keep theirs.
-    CHECK(fr::SettingGroupIsSection(e, G::FreeItems));
-    CHECK(fr::SettingGroupIsSection(e, G::EssentialsUnowned));
-    CHECK(fr::SettingGroupIsSection(e, G::EssentialsWeapons));
-    CHECK(fr::SettingGroupIsSection(e, G::EssentialsMissions));
-    CHECK(fr::SettingSectionGroups(e, S::Safehouse) == std::vector<G> {G::Safehouse});
-    CHECK(fr::SettingGroupIsSection(e, G::Safehouse));
-    CHECK_FALSE(fr::SettingGroupIsSection(e, G::Logs));
-    CHECK_FALSE(fr::SettingGroupIsSection(e, G::Testing));
-    CHECK(!fr::SettingSectionIntro(e, S::Weapons).empty());
-    CHECK(!fr::SettingSectionIntro(e, S::MissionsObjectives).empty());
-
-    // The Randomizer never shows the Essentials groups.
-    for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Randomizer)) {
-        CAPTURE(info->key);
-        CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsUnowned);
-        CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsWeapons);
-        CHECK(fr::DisplayGroup(fr::Edition::Randomizer, *info) != G::EssentialsMissions);
+    for (const fr::SettingGroup* group :
+         {&G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives, &G::Safehouse}) {
+        CAPTURE(group->name);
+        CHECK(fr::SettingGroupIsSection(mod, *group));
     }
 
-    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::FreeItems).empty());
-    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::UnownedItems).empty());
-    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::Weapons).empty());
-    CHECK(fr::SettingSectionGroups(fr::Edition::Randomizer, S::MissionsObjectives).empty());
+    CHECK_FALSE(fr::SettingGroupIsSection(mod, G::Logs));
+    CHECK_FALSE(fr::SettingGroupIsSection(mod, G::Testing));
+
+    // The Randomizer never shows the groups or sections only Essentials has.
+    const fr::ModSettings& randomizer = SettingsOf(fr::Edition::Randomizer);
+
+    for (const fr::SettingInfo* info : randomizer.rows) {
+        CAPTURE(info->key);
+
+        for (const fr::SettingGroup* group : {&G::UnownedItems, &G::Weapons, &G::MissionsObjectives})
+            CHECK_FALSE(ShowsUnder(randomizer, *info, *group));
+    }
+
+    for (const fr::SettingSection* section : {&S::FreeItems, &S::UnownedItems, &S::Weapons, &S::MissionsObjectives})
+        CHECK(fr::SettingSectionGroups(randomizer, *section).empty());
 }
 
 TEST_CASE("settings table: each edition draws a row right under its switch") {
@@ -1354,12 +1382,12 @@ TEST_CASE("settings table: each edition draws a row right under its switch") {
         CAPTURE(e);
         size_t children = 0;
 
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
-            const fr::SettingGroup group = fr::DisplayGroup(e, *info);
-            const fr::SettingInfo* parent = fr::FindSettingIn(e, fr::SettingParent(e, *info));
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
+            const fr::SettingGroup& group = fr::DisplayGroup(SettingsOf(e), *info);
+            const fr::SettingInfo* parent = fr::FindSetting(SettingsOf(e), fr::SettingParent(SettingsOf(e), *info));
 
             // The map variants' chances are drawn map by map under headings of their own, not under the switch.
-            if (group == fr::SettingGroup::Variants || !parent || fr::DisplayGroup(e, *parent) != group)
+            if (&group == &fr::groups::Variants || !parent || !ShowsUnder(SettingsOf(e), *parent, group))
                 continue;
 
             CAPTURE(info->key);
@@ -1367,16 +1395,16 @@ TEST_CASE("settings table: each edition draws a row right under its switch") {
 
             // Only rows under the same switch (at any depth) come between the two in their group.
             for (size_t i = IndexIn(e, parent->key) + 1; i < IndexIn(e, info->key); ++i) {
-                const fr::SettingInfo* between = fr::SettingsTableFor(e)[i];
+                const fr::SettingInfo* between = SettingsOf(e).rows[i];
 
-                if (fr::DisplayGroup(e, *between) != group)
+                if (!ShowsUnder(SettingsOf(e), *between, group))
                     continue;
 
                 CAPTURE(between->key);
                 const fr::SettingInfo* above = between;
 
                 while (above && above != parent)
-                    above = fr::FindSettingIn(e, fr::SettingParent(e, *above));
+                    above = fr::FindSetting(SettingsOf(e), fr::SettingParent(SettingsOf(e), *above));
 
                 CHECK(above == parent);
             }
@@ -1389,49 +1417,54 @@ TEST_CASE("settings table: each edition draws a row right under its switch") {
 
 TEST_CASE("settings table: Essentials names its own log rows and log file") {
     // The log rows that name randomizer features read differently in Essentials; the rest read the same.
-    const fr::SettingInfo* weapons = fr::FindSettingIn(fr::Edition::Essentials, "log_weapons");
-    const fr::SettingInfo* supplier = fr::FindSettingIn(fr::Edition::Essentials, "log_supplier_crates");
-    const fr::SettingInfo* safehouse = fr::FindSettingIn(fr::Edition::Essentials, "log_safehouse");
+    const fr::SettingInfo* weapons = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "log_weapons");
+    const fr::SettingInfo* supplier = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "log_supplier_crates");
+    const fr::SettingInfo* safehouse = fr::FindSetting(SettingsOf(fr::Edition::Essentials), "log_safehouse");
     REQUIRE(weapons != nullptr);
     REQUIRE(supplier != nullptr);
     REQUIRE(safehouse != nullptr);
-    CHECK(fr::SettingLabel(fr::Edition::Essentials, *weapons) != fr::SettingLabel(fr::Edition::Randomizer, *weapons));
-    CHECK(fr::SettingHelp(fr::Edition::Essentials, *weapons) != fr::SettingHelp(fr::Edition::Randomizer, *weapons));
-    CHECK(fr::SettingLabel(fr::Edition::Essentials, *weapons).find("rarit") == std::string_view::npos);
-    CHECK(fr::SettingLabel(fr::Edition::Essentials, *supplier).find("crate") == std::string_view::npos);
-    CHECK(fr::SettingLabel(fr::Edition::Essentials, *safehouse) ==
-          fr::SettingLabel(fr::Edition::Randomizer, *safehouse));
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *weapons) !=
+          fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *weapons));
+    CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Essentials), *weapons) !=
+          fr::SettingHelp(SettingsOf(fr::Edition::Randomizer), *weapons));
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *weapons).find("rarit") == std::string_view::npos);
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *supplier).find("crate") == std::string_view::npos);
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *safehouse) ==
+          fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *safehouse));
 
     // The NPC item labels probe names the log row its lines go to, as each edition labels it.
     for (const fr::Edition e : kQolEditions) {
         CAPTURE(e);
-        const fr::SettingInfo* probe = fr::FindSettingIn(e, "probe_npc_item_labels_all");
-        const fr::SettingInfo* loadout = fr::FindSettingIn(e, "log_loadout");
+        const fr::SettingInfo* probe = fr::FindSetting(SettingsOf(e), "probe_npc_item_labels_all");
+        const fr::SettingInfo* loadout = fr::FindSetting(SettingsOf(e), "log_loadout");
         REQUIRE(probe != nullptr);
         REQUIRE(loadout != nullptr);
-        CHECK(fr::SettingHelp(e, *probe).find(fr::SettingLabel(e, *loadout)) != std::string_view::npos);
-        const std::string_view otherLabel = fr::SettingLabel(OtherQolEdition(e), *loadout);
-        CHECK(fr::SettingHelp(e, *probe).find(otherLabel) == std::string_view::npos);
+        CHECK(fr::SettingHelp(SettingsOf(e), *probe).find(fr::SettingLabel(SettingsOf(e), *loadout)) !=
+              std::string_view::npos);
+        const std::string_view otherLabel = fr::SettingLabel(SettingsOf(OtherQolEdition(e)), *loadout);
+        CHECK(fr::SettingHelp(SettingsOf(e), *probe).find(otherLabel) == std::string_view::npos);
     }
 
     // The Logs intro names each edition's own log file.
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
         const std::string file = std::string(fr::EditionOf(e).modName) + ".log";
-        CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(file) != std::string_view::npos);
+        CHECK(fr::SettingGroupIntro(SettingsOf(e), fr::groups::Logs).find(file) != std::string_view::npos);
 
         for (const fr::Edition other : kEditions) {
             if (other == e)
                 continue;
 
             const std::string otherFile = std::string(fr::EditionOf(other).modName) + ".log";
-            CHECK(fr::SettingGroupIntro(e, fr::SettingGroup::Logs).find(otherFile) == std::string_view::npos);
+            CHECK(fr::SettingGroupIntro(SettingsOf(e), fr::groups::Logs).find(otherFile) == std::string_view::npos);
         }
     }
 
     // Essentials has no loadouts or syndicate seeds, so its Logs intro doesn't warn about them.
-    const std::string_view essentialsIntro = fr::SettingGroupIntro(fr::Edition::Essentials, fr::SettingGroup::Logs);
-    const std::string_view randomizerIntro = fr::SettingGroupIntro(fr::Edition::Randomizer, fr::SettingGroup::Logs);
+    const std::string_view essentialsIntro =
+        fr::SettingGroupIntro(SettingsOf(fr::Edition::Essentials), fr::groups::Logs);
+    const std::string_view randomizerIntro =
+        fr::SettingGroupIntro(SettingsOf(fr::Edition::Randomizer), fr::groups::Logs);
     CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
     CHECK(essentialsIntro.find("syndicate") == std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
@@ -1458,14 +1491,14 @@ TEST_CASE("settings table: a choice resolves to the table's spelling, or falls b
 TEST_CASE("settings table: Put gear away is a drop-down whose every choice the mod can act on") {
     for (const fr::Edition e : kQolEditions) {
         CAPTURE(e);
-        const fr::SettingInfo* row = fr::FindSettingIn(e, "put_gear_away");
+        const fr::SettingInfo* row = fr::FindSetting(SettingsOf(e), "put_gear_away");
         REQUIRE(row != nullptr);
         CHECK_FALSE(fr::SettingIsCheckbox(*row));
-        CHECK(fr::SettingSectionOf(e, fr::DisplayGroup(e, *row)) == fr::SettingSection::Safehouse);
+        CHECK(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *row)) == &fr::sections::Safehouse);
     }
 
     for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps})
-        CHECK(fr::FindSettingIn(e, "put_gear_away") == nullptr);
+        CHECK(fr::FindSetting(SettingsOf(e), "put_gear_away") == nullptr);
 
     const fr::SettingInfo& row = *fr::FindSetting("put_gear_away");
     std::set<fr::PutAway> modes;
@@ -1478,7 +1511,7 @@ TEST_CASE("settings table: Put gear away is a drop-down whose every choice the m
         CHECK(modes.insert(*mode).second);
 
         // The menu shows words of its own, a different one for each.
-        const std::string label = fr::SettingChoiceLabel(row, choice);
+        const std::string label = fr::SettingChoiceLabel(fr::BuiltSettings(), row, choice);
         CHECK(label != choice);
         CHECK(labels.insert(label).second);
     }
@@ -1503,8 +1536,8 @@ TEST_CASE("settings table: Put gear away is a drop-down whose every choice the m
 TEST_CASE("settings table: the Randomizer and Essentials draw the lockpick grant as a checkbox over its nail count") {
     for (const fr::Edition e : kQolEditions) {
         CAPTURE(e);
-        const fr::SettingInfo* grant = fr::FindSettingIn(e, "lockpick_grant");
-        const fr::SettingInfo* nails = fr::FindSettingIn(e, "lockpick_nails");
+        const fr::SettingInfo* grant = fr::FindSetting(SettingsOf(e), "lockpick_grant");
+        const fr::SettingInfo* nails = fr::FindSetting(SettingsOf(e), "lockpick_nails");
         REQUIRE(grant != nullptr);
         REQUIRE(nails != nullptr);
         CHECK(fr::SettingIsCheckbox(*grant));
@@ -1541,7 +1574,7 @@ TEST_CASE("settings table: a switch's checkbox state and written text") {
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
 
-        for (const fr::SettingInfo* info : fr::SettingsTableFor(e)) {
+        for (const fr::SettingInfo* info : SettingsOf(e).rows) {
             CAPTURE(info->key);
 
             if (info->type != fr::SettingType::Bool) {
@@ -1568,20 +1601,21 @@ TEST_CASE("settings: a never-pick list that leaves too few is cleared, once") {
         REQUIRE(info != nullptr);
         std::set<int32_t> everything;
 
-        for (const fr::SettingListOption& option : fr::SettingListOptions(*info))
+        for (const fr::SettingListOption& option : fr::SettingListOptions(fr::BuiltSettings(), *info))
             everything.insert(option.id);
 
-        CHECK(fr::SettingListMustClear(*info, everything));
-        CHECK_FALSE(fr::SettingListMustClear(*info, {}));
-        CHECK_FALSE(fr::SettingListMustClear(*info, fr::SettingListIds(*info, info->def)));
+        CHECK(fr::SettingListMustClear(fr::BuiltSettings(), *info, everything));
+        CHECK_FALSE(fr::SettingListMustClear(fr::BuiltSettings(), *info, {}));
+        CHECK_FALSE(fr::SettingListMustClear(fr::BuiltSettings(), *info,
+                                             fr::SettingListIds(fr::BuiltSettings(), *info, info->def)));
     }
 
     // A never-changed list can hold everything.
     const fr::SettingInfo& dials = *fr::FindSetting("dials_off");
     std::set<int32_t> allDials;
 
-    for (const fr::SettingListOption& option : fr::SettingListOptions(dials))
+    for (const fr::SettingListOption& option : fr::SettingListOptions(fr::BuiltSettings(), dials))
         allDials.insert(option.id);
 
-    CHECK_FALSE(fr::SettingListMustClear(dials, allDials));
+    CHECK_FALSE(fr::SettingListMustClear(fr::BuiltSettings(), dials, allDials));
 }

@@ -1,6 +1,5 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Places.h"
 
 TEST_CASE("places: each mission kind follows its own box, Freelancer only without an active Randomizer") {
@@ -28,14 +27,10 @@ TEST_CASE("places: each mission kind follows its own box, Freelancer only withou
 }
 
 TEST_CASE("places: an untouched ini runs the mod in campaign and Freelancer missions, not in escalations") {
-    const fr::Config config;
-    const fr::PlaceChoices fromIni {config.whereCampaign, config.whereEscalations, config.whereFreelancer};
-
-    for (const fr::PlaceChoices& choices : {fromIni, fr::PlaceChoices {}}) {
-        CHECK(fr::DecidePlace(fr::MissionKind::Campaign, choices, false) == fr::PlaceVerdict::Run);
-        CHECK(fr::DecidePlace(fr::MissionKind::Freelancer, choices, false) == fr::PlaceVerdict::Run);
-        CHECK(fr::DecidePlace(fr::MissionKind::Escalation, choices, false) == fr::PlaceVerdict::SwitchedOff);
-    }
+    const fr::PlaceChoices choices;
+    CHECK(fr::DecidePlace(fr::MissionKind::Campaign, choices, false) == fr::PlaceVerdict::Run);
+    CHECK(fr::DecidePlace(fr::MissionKind::Freelancer, choices, false) == fr::PlaceVerdict::Run);
+    CHECK(fr::DecidePlace(fr::MissionKind::Escalation, choices, false) == fr::PlaceVerdict::SwitchedOff);
 }
 
 TEST_CASE("places: the notice for every choice of boxes") {

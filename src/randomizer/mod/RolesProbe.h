@@ -22,6 +22,7 @@
 // as loaded (_scene_mamba, scene_grog, ...), so its mover table rows are its
 // own, not the contract scene's.
 
+#include "Feature.h"
 #include "../core/NpcDown.h"
 #include "../core/RolesProbe.h" // the pure logic (this header shares its name)
 
@@ -41,30 +42,27 @@ class ZActor;
 class EventText;
 struct STypeID;
 
-class RolesProbe {
+class RolesProbe final : public Feature {
 public:
     // At config load. Nothing runs when off.
     void Configure(bool p_On);
 
     bool On() const { return m_On; }
 
-    // Whether the OnEventSent detour should hand events over.
-    bool EventsWanted() const { return m_On && m_SceneOn.load(std::memory_order_relaxed); }
-
     // Game thread, from the SetLoadingStage detour. The entry points catch
     // and log whatever their body throws.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: a census not yet complete is summarized
     // as partial, else the whole mission's census is logged; then the scene
     // is forgotten.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: p_GameSeconds of play passed.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Any thread, from the OnEventSent detour: Pacify events only.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
 private:
     // A ZActor reached by the walk.
@@ -100,7 +98,7 @@ private:
     };
 
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
-    void SceneClear();
+    void ClearScene();
     void FrameTick(double p_GameSeconds);
     void EventSent(const EventText& p_Event);
 

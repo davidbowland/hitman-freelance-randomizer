@@ -53,6 +53,8 @@
 
 namespace fr {
 
+struct SceneAlias; // SceneAlias.h
+
 // A row's tier; higher is stricter.
 enum class MoverTier : uint8_t {
     Stopper = 0,    // moved in every recording of the scene, then stood
@@ -169,5 +171,11 @@ struct MoverTableChoice {
 };
 
 MoverTableChoice ChooseMoverTable(std::string_view scene, std::span<const std::string_view> loadedVariants);
+
+// The scene whose mover table rows apply to p_Scene as loaded:
+// the logical scene for the aliased scene of an alias that shares its crowd
+// while p_LoadedHasRows is false (no census of the swapped scene yet), else
+// p_Scene itself.
+std::string MoverTableScene(const SceneAlias* p_Alias, std::string_view p_Scene, bool p_LoadedHasRows);
 
 } // namespace fr

@@ -44,6 +44,7 @@
 // the last draw's kind matched the mission and which rule decided it
 // (showdown check).
 
+#include "Feature.h"
 #include "PrestigeCards.h"
 
 #include <Glacier/ZEntity.h>
@@ -62,7 +63,7 @@
 
 class ZObjectRef;
 
-class PrestigeShuffle {
+class PrestigeShuffle final : public Feature {
 public:
     using SeedSource = std::function<std::optional<int32_t>()>;
     using StateSaver = std::function<void(const std::string&)>;
@@ -93,25 +94,26 @@ public:
     void SetLastMissionSeed(int32_t p_Seed);
 
     // Game thread, from the SetLoadingStage detour. Catches what it throws.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: writes the original weights back and forgets the scene.
     // p_Optin: the CPD's OptinPayoutObjective now (for the no-pick line), or empty.
-    void OnSceneClear(std::optional<int32_t> p_Optin) noexcept;
+    void ClearScene(std::optional<int32_t> p_Optin) noexcept;
 
     // Game thread, every play-mode frame: the report after a draw.
-    void Tick(double p_Dt) noexcept;
+    void OnFrame(double p_Dt) noexcept override;
 
     // When the mod unloads (possibly during a safehouse visit, before the scene
     // clears): turns the shuffle off and writes back every weight still forced,
     // so the laptop offers the game's own cards again.
-    void Restore(const char* p_Why) noexcept;
+    void Restore(const char* p_Why) noexcept override;
 
     // Hot path: one relaxed load outside the safehouse.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
-    void OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     static constexpr size_t kElementSize = 16; // TEntityRef<T>: the entity pointer and the interface pointer

@@ -43,6 +43,7 @@
 // main story mission's targets at each location (fr::StoryTargets: the
 // Washington twins at Sgail, ...) are never targets, whatever is loaded.
 
+#include "Feature.h"
 #include "TargetPicks.h" // fr::PoolBook
 #include "TargetPool.h"
 #include "Seed.h"
@@ -55,7 +56,7 @@
 #include <string>
 #include <vector>
 
-class TargetPoolSwap {
+class TargetPoolSwap final : public Feature {
 public:
     // At config load. Off (or with no known seed), nothing is swapped in, but
     // the people who can never be targets in a mild mission (the main story
@@ -75,7 +76,7 @@ public:
 
     // Game thread, at a scene clear: forgets the load (not what was written:
     // a rebuilt pool holding it again would be left alone).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // On (or taking people out of the pool), and not yet done with this load
     // (it tries again at a later loading stage). Read after OnLoadingStage in

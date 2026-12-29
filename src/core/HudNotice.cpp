@@ -1,15 +1,11 @@
 #include "HudNotice.h"
 
+#include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace fr {
 
 namespace {
-
-constexpr double kWavePeriodSeconds = 1.6;
-constexpr double kWaveLagSeconds = 0.25; // the outer wave behind the inner
-constexpr double kWaveMinAlpha = 0.25;
 
 // Where a side of p_Size starting at p_Start goes to lie in the whole pixels of p_Low to p_Low + p_Room, the low end
 // first when it is too large.
@@ -26,28 +22,22 @@ float HudScale(float p_ViewWidth, float p_ViewHeight) {
     return std::min(p_ViewWidth / 1920.0f, p_ViewHeight / 1080.0f);
 }
 
-HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
-    const float s_Scale = HudScale(p_W, p_H);
-    const float s_Left = std::round(p_PosX + kHudNoticeSideUnits * s_Scale);
-    const float s_Bottom = std::round(p_PosY + p_H - kBackupNoticeRiseUnits * s_Scale);
-
-    HudBox s_Box;
-    s_Box.width = std::ceil(p_BoxWidth);
-    s_Box.height = std::ceil(p_BoxHeight);
-    s_Box.x = MovedInside(s_Left, s_Box.width, p_PosX, p_W);
-    s_Box.y = MovedInside(s_Bottom - s_Box.height, s_Box.height, p_PosY, p_H);
-    return s_Box;
+float HudNoticeFontScale(float p_ViewWidth, float p_ViewHeight) {
+    return std::max(1.0f, HudScale(p_ViewWidth, p_ViewHeight));
 }
 
-HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
+HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight,
+                    HudSide p_Side, float p_RiseUnits) {
     const float s_Scale = HudScale(p_W, p_H);
-    const float s_Right = std::round(p_PosX + p_W - kHudNoticeSideUnits * s_Scale);
-    const float s_Bottom = std::round(p_PosY + p_H - kPickupNoticeRiseUnits * s_Scale);
+    const float s_Bottom = std::round(p_PosY + p_H - p_RiseUnits * s_Scale);
 
     HudBox s_Box;
     s_Box.width = std::ceil(p_BoxWidth);
     s_Box.height = std::ceil(p_BoxHeight);
-    s_Box.x = MovedInside(s_Right - s_Box.width, s_Box.width, p_PosX, p_W);
+    const float s_Start = p_Side == HudSide::Left
+                              ? std::round(p_PosX + kHudNoticeSideUnits * s_Scale)
+                              : std::round(p_PosX + p_W - kHudNoticeSideUnits * s_Scale) - s_Box.width;
+    s_Box.x = MovedInside(s_Start, s_Box.width, p_PosX, p_W);
     s_Box.y = MovedInside(s_Bottom - s_Box.height, s_Box.height, p_PosY, p_H);
     return s_Box;
 }
@@ -64,12 +54,6 @@ float HudNoticeAlpha(double p_Elapsed, double p_Duration, bool p_FadeIn) {
     const double s_In = p_FadeIn ? p_Elapsed / kHudNoticeFadeInSeconds : 1.0;
     const double s_Out = (p_Duration - p_Elapsed) / kHudNoticeFadeOutSeconds;
     return static_cast<float>(std::min({s_In, s_Out, 1.0}));
-}
-
-float RadioWaveAlpha(double p_Elapsed, int p_Wave) {
-    const double s_Turns = (p_Elapsed - kWaveLagSeconds * p_Wave) / kWavePeriodSeconds;
-    const double s_Pulse = 0.5 + 0.5 * std::cos(2.0 * std::numbers::pi * s_Turns);
-    return static_cast<float>(kWaveMinAlpha + (1.0 - kWaveMinAlpha) * s_Pulse);
 }
 
 } // namespace fr

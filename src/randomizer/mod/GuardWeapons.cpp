@@ -1,4 +1,4 @@
-// Guard weapons (see GuardWeapons.h), and the RandomizerParts
+// Guard weapons (see GuardWeapons.h), and the RandomizerMod
 // StartItemStreamIn detour that hands calls to it.
 
 #include "GuardWeapons.h"
@@ -6,9 +6,9 @@
 #include "ActorReads.h"
 #include "EngineText.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "Repository.h"
 #include "Scene.h"
 #include "SceneOf.h"
@@ -329,7 +329,7 @@ void GuardWeapons::OnSceneLoad(std::string_view p_Scene, std::string_view p_Type
     s_State->seed = s_State->mission ? p_Seed : std::nullopt;
 
     if (s_State->mission) {
-        LogTo(fr::LogTopic::Targets, "weapons: mission {}: guard_weapons {}, seed {}", s_State->scene, p_On,
+        LogTo(fr::topics::Targets, "weapons: mission {}: guard_weapons {}, seed {}", s_State->scene, p_On,
               s_State->seed ? fmt::format("{} ({})", s_State->seed->seed, fr::SeedSourceName(s_State->seed->source))
                             : std::string("not resolved"));
     }
@@ -390,7 +390,7 @@ void GuardWeapons::EnsureItemCache() {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::Targets, "weapons: item cache not built: {}; retried at the next Freelancer scene", s_Why);
+        LogTo(fr::topics::Targets, "weapons: item cache not built: {}; retried at the next Freelancer scene", s_Why);
         return;
     }
 
@@ -400,7 +400,7 @@ void GuardWeapons::EnsureItemCache() {
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanItems(s_Entries, &s_Overflow, &s_Scanned)) {
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "weapons: item cache not built: the pro.repo scan faulted (exception 0x{:08X}); retried at the next "
               "Freelancer scene",
               s_Code);
@@ -416,7 +416,7 @@ void GuardWeapons::EnsureItemCache() {
     m_ItemCache = std::make_unique<fr::ItemCache>(std::move(s_Items));
     m_Items.store(m_ItemCache.get(), std::memory_order_release);
 
-    LogTo(fr::LogTopic::Targets, "weapons: item cache: {} items from {} pro.repo entries{}, {:.1f} ms",
+    LogTo(fr::topics::Targets, "weapons: item cache: {} items from {} pro.repo entries{}, {:.1f} ms",
           m_ItemCache->Size(), s_Scanned,
           s_Overflow ? fmt::format(" ({} more over the {} limit)", s_Overflow, ProRepository::kMaxItemEntries)
                      : std::string(),
@@ -438,7 +438,7 @@ void GuardWeapons::CheckSceneContext(ZEntitySceneContext* p_Context) {
         return;
 
     const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "weapons: scene start of {} (type \"{}\") without a matching load; no seed for weapon picks", s_Scene,
           s_Type);
 
@@ -464,7 +464,7 @@ void GuardWeapons::LogCounts(const char* p_When) {
     for (size_t i = 0; i < s_Transitions.size(); ++i)
         s_Transitions[i] = m_Transitions[i].load(std::memory_order_relaxed);
 
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "weapons counts at {}: {} stream-in calls, {} rebinds, {} kept, {} repeats; rebinds by bucket: {}; skips: {}",
           p_When, m_Calls.load(std::memory_order_relaxed), m_Rebinds.load(std::memory_order_relaxed),
           m_Kept.load(std::memory_order_relaxed), m_Repeats.load(std::memory_order_relaxed),
@@ -477,7 +477,7 @@ bool GuardWeapons::TakeLine() {
     const uint32_t s_Line = m_Lines.fetch_add(1, std::memory_order_relaxed) + 1;
 
     if (s_Line == kMaxLinesPerScene + 1)
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "weapons: {} lines logged this scene; further stream-in lines are not logged (still counted)",
               kMaxLinesPerScene);
 
@@ -512,7 +512,7 @@ GuardWeapons::Repeat(const Decision& p_Decision, const std::string& p_Name, uint
 
     if (!p_Decision.key) {
         if (TakeLine())
-            LogTo(fr::LogTopic::Targets, "weapon repeat: {} {:016x}: left alone, as at its first stream-in", p_Name,
+            LogTo(fr::topics::Targets, "weapon repeat: {} {:016x}: left alone, as at its first stream-in", p_Name,
                   p_EntityId);
 
         return std::nullopt;
@@ -526,14 +526,13 @@ GuardWeapons::Repeat(const Decision& p_Decision, const std::string& p_Name, uint
         m_Skips[static_cast<size_t>(fr::WeaponSkip::KeyChanged)].fetch_add(1, std::memory_order_relaxed);
 
         if (TakeLine())
-            LogTo(fr::LogTopic::Targets, "weapon repeat: {} {:016x}: key changed; left alone", p_Name, p_EntityId);
+            LogTo(fr::topics::Targets, "weapon repeat: {} {:016x}: key changed; left alone", p_Name, p_EntityId);
 
         return std::nullopt;
     }
 
     if (TakeLine())
-        LogTo(fr::LogTopic::Targets, "weapon repeat: {} {:016x}: {} again", p_Name, p_EntityId,
-              ItemText(p_Decision.id));
+        LogTo(fr::topics::Targets, "weapon repeat: {} {:016x}: {} again", p_Name, p_EntityId, ItemText(p_Decision.id));
 
     return s_Key;
 }
@@ -642,7 +641,7 @@ GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
         Decide(s_Actor.entityId, {});
 
         if (TakeLine()) {
-            LogTo(fr::LogTopic::Targets, "weapons skip: {} {}: {}{}{}", s_Actor.name, EntityIdText(s_Actor.entityId),
+            LogTo(fr::topics::Targets, "weapons skip: {} {}: {}{}{}", s_Actor.name, EntityIdText(s_Actor.entityId),
                   fr::WeaponSkipName(*s_Skip), s_SkipDetail,
                   s_Actor.fault.empty() ? std::string() : " [" + s_Actor.fault + "]");
         }
@@ -661,7 +660,7 @@ GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
     m_Transitions[fr::TransitionIndex(s_CurrentBucket, s_New.bucket)].fetch_add(1, std::memory_order_relaxed);
 
     if (TakeLine()) {
-        LogTo(fr::LogTopic::Targets, "weapon: {} {} -> {} (entity {}, {} {} -> {} {}; kit {} weapons, {} candidates)",
+        LogTo(fr::topics::Targets, "weapon: {} {} -> {} (entity {}, {} {} -> {} {}; kit {} weapons, {} candidates)",
               s_Actor.name, ItemText(s_Current), ItemText(s_New.id), EntityIdText(s_Actor.entityId),
               fr::FormatGuid(s_Current), fr::BucketName(s_CurrentBucket), fr::FormatGuid(s_New.id),
               fr::BucketName(s_New.bucket), s_KitPool.weapons.size(), s_Candidates);
@@ -681,7 +680,7 @@ GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
 // id) and the call returns; it runs outside the try so a failure in it can
 // never lead to the original running twice. Anything that fails before it
 // leaves the call unchanged (Continue).
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
                            TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
                            TEntityRef<ZItemRepositoryKeyEntity>& rWeaponKey,
                            TEntityRef<ZItemRepositoryKeyEntity>& rGrenadeKey) {

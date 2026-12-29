@@ -1,6 +1,6 @@
 #include "LootAmounts.h"
 
-#include "GameIds.h"
+#include "RandomizerGameIds.h"
 #include "Rng.h"
 
 #include <algorithm>
@@ -26,7 +26,7 @@ const char* MoneyKindName(MoneyKind kind) {
 }
 
 MoneyItemSize MoneyItemSizeOf(uint64_t rid) {
-    // The money items (GameIds.h), and the supply crate's merces item (TBLU
+    // The money items (RandomizerGameIds.h), and the supply crate's merces item (TBLU
     // only; its TEMP id is unknown).
     switch (rid) {
         case kMoneyItemSmallTemp:

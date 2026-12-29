@@ -265,20 +265,6 @@ TEST_CASE("pickup notice: verdict names for the log") {
     CHECK(std::string(fr::PickupVerdictName(fr::PickupVerdict::OwnedTwin)) == "owned (its level/wall twin)");
 }
 
-TEST_CASE("pickup notice: the font scales with the game's 1080p UI, never below ImGui's normal size") {
-    CHECK(fr::PickupNoticeFontScale(1920.0f, 1080.0f) == doctest::Approx(1.0));
-    // The Deck (1280 x 800): smaller than 1080p, so the normal size.
-    CHECK(fr::PickupNoticeFontScale(1280.0f, 800.0f) == doctest::Approx(1.0));
-    // 4K: twice.
-    CHECK(fr::PickupNoticeFontScale(3840.0f, 2160.0f) == doctest::Approx(2.0));
-    // A wide screen: its height sets the scale.
-    CHECK(fr::PickupNoticeFontScale(3440.0f, 1440.0f) == doctest::Approx(1440.0 / 1080.0));
-    // A tall screen: its width.
-    CHECK(fr::PickupNoticeFontScale(2560.0f, 2048.0f) == doctest::Approx(2560.0 / 1920.0));
-    // No viewport yet.
-    CHECK(fr::PickupNoticeFontScale(0.0f, 0.0f) == doctest::Approx(1.0));
-}
-
 TEST_CASE("pickup notice: a key or keycard by icon and item type, never merces") {
     CHECK(fr::PickupItemIsKey("key", "", false));
     CHECK(fr::PickupItemIsKey("Key", "", false));

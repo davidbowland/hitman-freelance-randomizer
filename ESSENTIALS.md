@@ -19,12 +19,13 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Free lethal poison (shack distilled mushroom)
 - Free makeshift explosive (garage explosive bench)
 - Rusty nails when you bring no lockpick
+  - Choose how many
 
 ### Items you don't own
 
 - Label above the head of NPCs with items you don't own
   - Label range
-  - Optionally label keys you don't possess
+  - Also label keys you don't have
 - Show notification when picking up an unowned weapon or tool
 
 ### Weapons
@@ -50,6 +51,8 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Fix supply crate's Outstanding Service coin
 - Scripted fishing catches
 - Put gear away after missions
+  - Weapons go back on the wall, and tools go in the tool case
+  - Choose what goes back: everything you didn't bring, only gear you already own (the default, but new tools go back too), or off
 - Choose how many gear slots you have, from 5 to 30 (at 15, the default, the game's own number stays)
 
 ## Installation

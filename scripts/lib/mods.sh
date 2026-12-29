@@ -16,14 +16,16 @@ mod_manifests=(manifest.json essentials-manifest.json backup-manifest.json foots
 
 # Sets not_compiled to the paths under src/ that mod <index>'s DLL is not built from (CMakeLists.txt):
 # folders, and other mods' own files with any extension. It lists what is left out, not what is
-# compiled, so a new folder counts for every mod until it is listed here.
+# compiled, so a new folder counts for every mod until it is listed here. A folder may be listed before
+# it exists. build.sh fails when a DLL depends on a path listed for it (check_mod_sources.py).
 set_not_compiled() {
     local mod="$1" other
     case "${mod_editions[$mod]}" in
         # Game data generated locally; package.sh checks that nothing includes it.
-        randomizer) not_compiled=(src/randomizer/mod/generated) ;;
-        essentials) not_compiled=(src/randomizer src/guards) ;;
-        backup | footsteps) not_compiled=(src/randomizer) ;;
+        randomizer) not_compiled=(src/randomizer/mod/generated src/small) ;;
+        essentials) not_compiled=(src/randomizer src/guards src/backup src/footsteps src/small) ;;
+        backup) not_compiled=(src/randomizer src/qol src/footsteps) ;;
+        footsteps) not_compiled=(src/randomizer src/qol src/backup) ;;
         *)
             echo "scripts/lib/mods.sh doesn't say what ${mod_stems[$mod]} leaves out" >&2
             exit 1

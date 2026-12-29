@@ -28,6 +28,7 @@
 // - A roll's result (output pin Value) is logged next to the amount the mod set.
 // Every engine read and write is guarded; the entry points catch everything.
 
+#include "Feature.h"
 #include "LootAmounts.h"
 #include "PinWatchTable.h"
 #include "Seed.h"
@@ -46,7 +47,7 @@
 
 class ZObjectRef;
 
-class MoneyItems {
+class MoneyItems final : public Feature {
 public:
     // At config load, with each range's bounds (fr::RandomizerConfig::lootBounds, by
     // fr::LootRangeKind; sanitized). Nothing runs when off.
@@ -55,28 +56,29 @@ public:
     bool On() const { return m_On; }
 
     // Any thread: whether the hooks have anything to do (one relaxed load).
-    bool Armed() const { return m_Armed.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
 
     // Game thread, from the SetLoadingStage detour, with the dials' scene seed.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed) noexcept;
 
     // Game thread, at a scene clear: the summary line, then the load is forgotten.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: retries.
-    void Tick() noexcept;
+    void OnFrame(double) noexcept override;
 
     // Any thread, from the ZEntityManager_ActivateEntity detour.
     void OnActivateEntity(const ZEntityRef* p_Entity) noexcept;
 
     // Any thread, from the SignalInputPin detour. Hot: a lock-free pointer
     // lookup unless the entity is a watched one.
-    void OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // Any thread, from the SignalOutputPin detour. Hot: a pin id compare, then
     // a lock-free pointer lookup. Logs only; the signal always passes.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     // One ZRandEntity_int32 of an item.

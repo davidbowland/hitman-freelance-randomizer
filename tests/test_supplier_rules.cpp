@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "QolGameIds.h" // IsSupplierVisitEvent
 #include "SupplierRules.h"
 
 #include <string>

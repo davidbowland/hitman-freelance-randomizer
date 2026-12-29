@@ -1,8 +1,6 @@
 #pragma once
 
-// Pure helpers for the difficulty collections: reading entity-reference
-// properties raw, and a collection's role (the entity dials and guard senses
-// look for the professional one).
+// Pure helpers for reading the engine's entity-reference properties and arrays raw.
 
 #include <cstddef>
 #include <cstdint>
@@ -39,16 +37,5 @@ struct ArraySpan {
 // (at most 16 bytes of them). Otherwise as ArrayCount. Empty when implausible.
 std::optional<ArraySpan> ArrayElements(uintptr_t arrayAddress, uintptr_t begin, uintptr_t end,
                                        uint64_t allocationEndOrFlags, size_t elementSize, size_t maxCount);
-
-// A difficulty collection's role, from its enable condition's class and, for a
-// ZDifficultyCondition, its difficulty level.
-enum class CollectionRole {
-    Hard,         // ZDifficultyCondition at eDL_HARD (4)
-    Bool,         // ZValueBoolBasic
-    Professional, // ZDifficultyCondition at eDL_NORMAL (2): the one Freelancer plays on
-    Other,
-};
-
-CollectionRole CollectionRoleOf(std::string_view conditionClass, std::optional<int32_t> level);
 
 } // namespace fr

@@ -54,13 +54,6 @@ std::optional<std::string> AliasMildMissionBrickPath(const SceneAlias* p_Alias, 
     return MildMissionBrickPath(resolved);
 }
 
-std::string MoverTableScene(const SceneAlias* p_Alias, std::string_view p_Scene, bool p_LoadedHasRows) {
-    if (IsAliasedScene(p_Alias, p_Scene) && p_Alias->sharesCrowd && !p_LoadedHasRows && !p_Alias->logical.empty())
-        return p_Alias->logical;
-
-    return std::string(p_Scene);
-}
-
 std::string SceneLabel(const SceneAlias* p_Alias, std::string_view p_Scene) {
     if (!IsAliasedScene(p_Alias, p_Scene))
         return std::string(p_Scene);

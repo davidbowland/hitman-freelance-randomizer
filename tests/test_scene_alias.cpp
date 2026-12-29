@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "FullVariant.h"
+#include "MoverTable.h"
 #include "SceneAlias.h"
 
 namespace {

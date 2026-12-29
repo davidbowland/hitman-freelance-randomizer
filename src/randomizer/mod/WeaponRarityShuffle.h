@@ -19,9 +19,10 @@
 //
 // The holsterable mace (concealable_mace) and long melee weapons
 // (holster_long_melee) are options of their own, applied at the same moments
-// by FreelancerMod (FreelancerMod::ApplyHolsters, MaceConceal, MeleeHolster),
-// with or without this: the holsters first, then RandomizerParts' apply of this.
+// by QolFeatures (ApplyHolsters, MaceConceal, MeleeHolster),
+// with or without this: the holsters first, then RandomizerMod's apply of this.
 
+#include "Feature.h"
 #include "Guid.h"
 #include "Repository.h"
 #include "WeaponRarity.h"
@@ -29,8 +30,28 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <vector>
 
-class WeaponRarityShuffle {
+// One pro.repo entry with an "Evergreen_Rarity" key copied
+// out of engine memory by WeaponRarityShuffle::Scan. The value pointers point
+// into engine memory and are used only right after that scan. Texts that are
+// not ZStrings are left empty.
+struct RepoRarityEntry {
+    fr::Guid guid;
+    char title[80];           // Title, else CommonName
+    char icon[40];            // InventoryCategoryIcon
+    char audioHead[48];       // AudioHeadType
+    char audioTail[48];       // AudioTailType
+    char audioExotic[48];     // AudioExoticType ("eWBC_AudioExoticType_TranquilizerDartPistol": a dart gun)
+    RepoValueKind rarityKind; // of Evergreen_Rarity
+    double rarity;
+    void* rarityData;
+    RepoValueKind capacityKind; // of Evergreen_CapacityCost (None when absent)
+    double capacity;
+    void* capacityData;
+};
+
+class WeaponRarityShuffle final : public Feature {
 public:
     explicit WeaponRarityShuffle(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -43,7 +64,7 @@ public:
     void Apply(std::optional<int32_t> p_Seed, const char* p_When) noexcept;
 
     // Game thread: puts back every value this wrote that still holds it.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
 
 private:
     struct Values {

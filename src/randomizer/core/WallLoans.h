@@ -8,7 +8,7 @@
 // "Persistent items" list is what the mission saves, so an item 47 drops,
 // throws, places, loses or uses up stays on the wall. An item 47 carries out
 // is moved by the game itself: into InventoryItems and off the wall (never
-// both), so nothing is doubled. Putting gear away (src/core/GearReturn.h)
+// both), so nothing is doubled. Putting gear away (src/qol/core/GearReturn.h)
 // moves it back to the wall at the exit, whatever put_gear_away says, unless
 // other copies are about (PlanGear).
 // Freelancer tools (TransientItems) are taken off the tools list once 47 holds

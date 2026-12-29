@@ -1,9 +1,8 @@
 #pragma once
 
-// Guarded reads of actors shared by the enforcer shuffle, the map variants
-// and others: the actor interface of an entity, an actor's
-// name, bits and kit type, its owning entity, and the
-// actor manager's activated and spawned actor lists. Raw-pointer steps follow
+// Guarded reads of actors that several features share: the actor
+// interface of an entity, an actor's name, bits and kit type, its owning entity,
+// and the actor manager's activated and spawned actor lists. Raw-pointer steps follow
 // the guard pattern in Guard.h; each Safe* returns 0 or the fault code.
 
 #include "EntityWalk.h"

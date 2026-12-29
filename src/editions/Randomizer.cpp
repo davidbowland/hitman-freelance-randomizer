@@ -2,7 +2,7 @@
 // src/editions/Essentials.cpp instead).
 
 #include "Edition.h"
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "RandomizerSettings.h"
 
 #include <atomic>
@@ -21,13 +21,12 @@ fr::Edition fr::BuiltEdition() {
     return fr::Edition::Randomizer;
 }
 
-const fr::SettingsExtension* fr::BuiltSettingsExtension() {
-    return &fr::RandomizerSettingsExtension();
+const fr::ModSettings& fr::BuiltSettings() {
+    return fr::RandomizerSettings();
 }
 
-// The Randomizer's features, behind the shared plugin's edition hooks.
-std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod) {
-    return std::make_unique<RandomizerParts>(p_Mod);
+std::unique_ptr<Mod> MakeMod(FreelancerMod& p_Core) {
+    return std::make_unique<RandomizerMod>(p_Core);
 }
 
 void fr::SetRandomizerActive(bool p_Active) {

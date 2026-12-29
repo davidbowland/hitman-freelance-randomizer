@@ -22,11 +22,12 @@
 //   amounts their entries' polls emitted at activation, so after the table is
 //   scaled again those polls are sent Get (RefireTablePolls).
 
+#include "Feature.h"
 #include "Debounce.h"
 #include "Merces.h"
 #include "PayoutScale.h"
 #include "PayoutSeed.h"
-#include "Seed.h"
+#include "CampaignSeed.h"
 #include "EntityWalk.h"
 
 #include <Glacier/ZEntity.h>
@@ -50,7 +51,7 @@ class ZDynamicObject;
 class ZObjectRef;
 struct BrickList; // Variants.h
 
-class MercesPayouts {
+class MercesPayouts final : public Feature {
 public:
     // Called when observation changed the prestige memory.
     using SaveMemory = std::function<void(const fr::PrestigeMemory&)>;
@@ -99,20 +100,20 @@ public:
     // arms at eLoading_AssetsLoaded of a Freelancer scene, finds
     // (and writes) the table at eLoading_SceneStarted and reads it again at
     // eLoading_ScenePlaying.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: forgets the scene's entities.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: p_GameSeconds of play passed; runs
     // the read after 5 s of play when due.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
-    // Game thread, after OnLoadingStage(eLoading_SceneStarted): how long the
+    // Game thread, after OnStage(eLoading_SceneStarted): how long the
     // table search of that call took, or empty when none ran; then forgets it.
     std::optional<double> TakeSearchMs() { return std::exchange(m_SearchMs, std::nullopt); }
 
-    // Game thread, after OnLoadingStage(eLoading_SceneStarted): the amount the
+    // Game thread, after OnStage(eLoading_SceneStarted): the amount the
     // player sees for each client requirement in this scene, by its objective
     // number (fr::IsClientReqId): this mod's write (payouts), else the
     // table's own value (vanilla). Empty when the table was not read: payouts
@@ -121,10 +122,10 @@ public:
     std::map<int32_t, int32_t> ClientReqPayouts() const;
 
     // Any thread: whether OnOutputPin wants signals (one relaxed load).
-    bool PinsOn() const { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Any thread, from the SignalOutputPin detour. Never throws.
-    void OnOutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t /*p_PinId*/, const ZObjectRef& p_Data) noexcept override;
 
 private:
     // How an instance was found, and so which of its children are entries.
@@ -223,7 +224,7 @@ private:
     };
 
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
-    void SceneClear();
+    void ClearScene();
     void FrameTick(double p_GameSeconds);
     void OutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Data);
     void ForgetScene();

@@ -35,12 +35,12 @@ int Decimals(const fr::SettingInfo& p_Info) {
 // A checklist's ids by name ("No Disguise, Doors Stay Locked"), or empty
 // when the setting has no options.
 std::string ChecklistNames(const fr::SettingInfo& p_Info, std::string_view p_Text) {
-    const std::vector<fr::SettingListOption> s_Options = fr::SettingListOptions(p_Info);
+    const std::vector<fr::SettingListOption> s_Options = fr::SettingListOptions(fr::BuiltSettings(), p_Info);
 
     if (s_Options.empty())
         return {};
 
-    const std::set<int32_t> s_Ids = fr::SettingListIds(p_Info, p_Text);
+    const std::set<int32_t> s_Ids = fr::SettingListIds(fr::BuiltSettings(), p_Info, p_Text);
     std::string s_Out;
 
     for (const fr::SettingListOption& s_Option : s_Options) {
@@ -62,7 +62,7 @@ std::string ValueLabel(const fr::SettingInfo& p_Info, std::string_view p_Text) {
         return s_Names;
 
     if (const int s_Index = fr::SettingChoiceIndex(p_Info, p_Text); s_Index >= 0)
-        return fr::SettingChoiceLabel(p_Info, fr::SettingChoices(p_Info)[s_Index]);
+        return fr::SettingChoiceLabel(fr::BuiltSettings(), p_Info, fr::SettingChoices(p_Info)[s_Index]);
 
     if (p_Text.empty())
         return "(empty)";
@@ -92,26 +92,16 @@ bool Tapped() {
            s_Press.y >= s_Min.y && s_Press.x <= s_Max.x && s_Press.y <= s_Max.y;
 }
 
-// The rows the built edition shows under a group, in its table order.
-std::vector<const fr::SettingInfo*> GroupRows(fr::SettingGroup p_Group) {
-    std::vector<const fr::SettingInfo*> s_Rows;
-
-    for (const fr::SettingInfo* s_Info : fr::SettingsTable()) {
-        if (fr::DisplayGroup(fr::BuiltEdition(), *s_Info) == p_Group)
-            s_Rows.push_back(s_Info);
-    }
-
-    return s_Rows;
-}
-
-// Whether the built edition has a group under a folding header (DrawSection; General's never fold).
+// Whether the built mod has a group under a folding header (DrawSection; General's never fold).
 bool AnyGroupFolds() {
-    for (const fr::SettingSection s_Section : fr::SettingSectionsFor(fr::BuiltEdition())) {
-        if (s_Section == fr::SettingSection::General)
+    const fr::ModSettings& s_Mod = fr::BuiltSettings();
+
+    for (const fr::SettingSectionLayout& s_Section : s_Mod.sections) {
+        if (s_Section.section == &fr::sections::General)
             continue;
 
-        for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), s_Section)) {
-            if (!fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group))
+        for (const fr::SettingGroup* s_Group : fr::SettingSectionGroups(s_Mod, *s_Section.section)) {
+            if (!fr::SettingGroupIsSection(s_Mod, *s_Group))
                 return true;
         }
     }
@@ -127,9 +117,9 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
 
 // Why a row is disabled while its switch is off; empty for no switch.
 std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
-    const std::string_view s_Key = fr::SettingParent(fr::BuiltEdition(), p_Info);
+    const std::string_view s_Key = fr::SettingParent(fr::BuiltSettings(), p_Info);
     const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
-    return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltEdition(), *s_Parent))
+    return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Parent))
                     : std::string();
 }
 
@@ -280,14 +270,14 @@ void SettingsMenu::DrawUpdateRows(bool p_Live) {
 
     std::vector<const fr::SettingInfo*> s_Rows;
 
-    for (const fr::SettingInfo* s_Info : GroupRows(fr::SettingGroup::General)) {
+    for (const fr::SettingInfo* s_Info : fr::SettingGroupRows(fr::BuiltSettings(), fr::groups::General)) {
         if (s_Info->applies == fr::SettingApplies::Now)
             s_Rows.push_back(s_Info);
     }
 
     ImGui::PushID("settings-updates");
     WrappedTextAvail("Changes save and apply at once.");
-    DrawRows(fr::SettingGroup::General, s_Rows);
+    DrawRows(fr::groups::General, s_Rows);
     ImGui::PopID();
 }
 
@@ -301,55 +291,58 @@ void SettingsMenu::Draw(bool p_Live) {
         return;
     }
 
-    if (p_Live)
+    const fr::ModSettings& s_Mod = fr::BuiltSettings();
+
+    if (p_Live) {
+        // The timings the mod names an exception for: "the common objectives, which change with ..., and ".
+        std::string s_Except;
+
+        for (const fr::SettingTimingWords& s_Words : s_Mod.timings) {
+            if (!s_Words.exception.empty())
+                s_Except += fmt::format("{}, and ", s_Words.exception);
+        }
+
         WrappedTextAvail(
             fmt::format("Changes save at once and take effect {}, except {}the update switches, which apply "
                         "at once. Tap a setting's name or " ICON_MD_HELP_OUTLINE " for what it does.",
-                        fr::SettingAppliesText(fr::SettingApplies::NextLoad),
-                        fr::BuiltEdition() == fr::Edition::Randomizer
-                            ? "the common objectives, which change with the next syndicate you choose, and "
-                            : ""));
-    else
+                        fr::SettingAppliesText(s_Mod, fr::SettingApplies::NextLoad), s_Except));
+    }
+    else {
         WrappedTextAvail("The mod is off: changes save now and take effect after you restart the game, except the "
                          "update switches, which apply at once.");
+    }
+
     WrappedTextAvail(fmt::format("You're running {} {}.", fr::EditionOf(fr::BuiltEdition()).displayName, FR_VERSION),
                      &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
 
-    // Changes waiting for a game restart, and (only while the mod is live) for the next syndicate; the rest wait for
-    // the next load.
-    size_t s_ForRestart = 0;
-    size_t s_ForSyndicate = 0;
+    // The changes waiting, by when they are used (with the mod off, all after a restart). A key with no row, or with a
+    // timing the mod has no words for, counts as waiting for the next load.
+    std::map<fr::SettingApplies, size_t> s_Counts;
 
     for (const std::string& s_Key : s_Pending) {
         const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
-
-        if (s_Info ? fr::SettingAppliesWhile(s_Info->applies, p_Live) == fr::SettingApplies::Restart : !p_Live)
-            ++s_ForRestart;
-        else if (s_Info && s_Info->applies == fr::SettingApplies::NextSyndicate)
-            ++s_ForSyndicate;
+        const fr::SettingApplies s_Applies = s_Info ? s_Info->applies : fr::SettingApplies::NextLoad;
+        ++s_Counts[fr::SettingTimingWordsOf(s_Mod, fr::SettingAppliesWhile(s_Applies, p_Live)).applies];
     }
 
-    const size_t s_ForLoad = s_Pending.size() - s_ForRestart - s_ForSyndicate;
+    const auto s_Waiting = [&](fr::SettingApplies p_Applies) {
+        const size_t s_Count = s_Counts[p_Applies];
 
-    const auto s_Waiting = [](size_t p_Count, const char* p_For) {
-        WrappedTextAvail(fmt::format(ICON_MD_SCHEDULE " {} change{} wait{} for {}.", p_Count, p_Count == 1 ? "" : "s",
-                                     p_Count == 1 ? "s" : "", p_For),
-                         &kPendingColor);
+        if (s_Count > 0)
+            WrappedTextAvail(fmt::format(ICON_MD_SCHEDULE " {} change{} wait{} for {}.", s_Count,
+                                         s_Count == 1 ? "" : "s", s_Count == 1 ? "s" : "",
+                                         fr::SettingTimingWordsOf(s_Mod, p_Applies).waitsFor),
+                             &kPendingColor);
     };
 
-    if (s_ForLoad > 0)
-        s_Waiting(s_ForLoad, fr::IsSmallEdition(fr::BuiltEdition()) ? "the next mission start or restart"
-                                                                    : "the next mission or safehouse visit");
+    for (const fr::SettingTimingWords& s_Words : s_Mod.timings)
+        s_Waiting(s_Words.applies);
 
-    if (s_ForSyndicate > 0)
-        s_Waiting(s_ForSyndicate, "the next syndicate you choose");
-
-    if (s_ForRestart > 0)
-        s_Waiting(s_ForRestart, "a game restart");
+    s_Waiting(fr::SettingApplies::Restart);
 
     // General (Mod enabled, then the update switches): at the top, never folded.
-    for (const fr::SettingGroup s_Group : fr::SettingSectionGroups(fr::BuiltEdition(), fr::SettingSection::General))
-        DrawGroup(s_Group, false);
+    for (const fr::SettingGroup* s_Group : fr::SettingSectionGroups(s_Mod, fr::sections::General))
+        DrawGroup(*s_Group, false);
 
     // Every group starts closed, so each section is a short index of group headers. No buttons where no group folds.
     ImGui::Spacing();
@@ -372,9 +365,9 @@ void SettingsMenu::Draw(bool p_Live) {
 
     // In the window itself, not a child region: the window scrolls it (a drag scrolls only the
     // window it starts on, see TouchScroll).
-    for (const fr::SettingSection s_Section : fr::SettingSectionsFor(fr::BuiltEdition())) {
-        if (s_Section != fr::SettingSection::General)
-            DrawSection(s_Section);
+    for (const fr::SettingSectionLayout& s_Section : s_Mod.sections) {
+        if (s_Section.section != &fr::sections::General)
+            DrawSection(*s_Section.section);
     }
 }
 
@@ -383,18 +376,25 @@ std::optional<std::string_view> SettingsMenu::RowLock(const fr::SettingInfo& p_I
 }
 
 void SettingsMenu::OpenAll(bool p_Open) {
-    m_Open.fill(p_Open);
+    m_Open.clear();
+
+    if (!p_Open)
+        return;
+
+    for (const fr::SettingSectionLayout& s_Section : fr::BuiltSettings().sections)
+        m_Open.insert(s_Section.groups.begin(), s_Section.groups.end());
 }
 
-void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
-    const std::vector<fr::SettingGroup> s_Groups = fr::SettingSectionGroups(fr::BuiltEdition(), p_Section);
+void SettingsMenu::DrawSection(const fr::SettingSection& p_Section) {
+    const fr::ModSettings& s_Mod = fr::BuiltSettings();
+    const std::vector<const fr::SettingGroup*>& s_Groups = fr::SettingSectionGroups(s_Mod, p_Section);
     // The section's rows a reset may write (not a locked one's), and whether any differs from its default.
     std::vector<const fr::SettingInfo*> s_Rows;
     bool s_AnyRow = false;
     bool s_AnyChanged = false;
 
-    for (const fr::SettingGroup s_Group : s_Groups) {
-        for (const fr::SettingInfo* s_Info : GroupRows(s_Group)) {
+    for (const fr::SettingGroup* s_Group : s_Groups) {
+        for (const fr::SettingInfo* s_Info : fr::SettingGroupRows(s_Mod, *s_Group)) {
             s_AnyRow = true;
 
             if (RowLock(*s_Info))
@@ -410,29 +410,28 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
 
     // Never folded: a heading with a divider, with room above it (the groups below fold, but for one that stands for
     // the section: fr::SettingGroupIsSection).
-    const int s_Index = static_cast<int>(p_Section);
-    const std::string s_Name(fr::SettingSectionName(fr::BuiltEdition(), p_Section));
+    const std::string s_Name(p_Section.name);
     ImGui::Spacing();
     ImGui::Spacing();
     ImGui::SeparatorText(s_Name.c_str());
 
-    ImGui::PushID(fmt::format("settings-section-{}", s_Index).c_str());
+    ImGui::PushID(fmt::format("settings-section-{}", s_Name).c_str());
 
-    if (const std::string_view s_Intro = fr::SettingSectionIntro(fr::BuiltEdition(), p_Section); !s_Intro.empty())
-        WrappedTextAvail(s_Intro);
+    if (!p_Section.intro.empty())
+        WrappedTextAvail(p_Section.intro);
 
     // The only reset: the whole section, under its heading, while any of its settings differs from its
     // default. Two taps: the first asks, Yes resets (a full-size button each, for the touchscreen).
-    if (!s_AnyChanged && m_ConfirmReset == s_Index)
-        m_ConfirmReset = -1;
+    if (!s_AnyChanged && m_ConfirmReset == &p_Section)
+        m_ConfirmReset = nullptr;
 
     if (s_AnyChanged) {
         // The reset's buttons replace each other under the finger.
         const InputBlock s_Block(Guarded());
 
-        if (m_ConfirmReset != s_Index) {
+        if (m_ConfirmReset != &p_Section) {
             if (ImGui::Button(fmt::format(ICON_MD_RESTORE " Reset {} to defaults", s_Name).c_str()) && Accept()) {
-                m_ConfirmReset = s_Index;
+                m_ConfirmReset = &p_Section;
             }
         }
         else {
@@ -445,13 +444,13 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
                         Commit(*s_Info, std::string(s_Info->def), false);
                 }
 
-                m_ConfirmReset = -1;
+                m_ConfirmReset = nullptr;
             }
 
             ImGui::SameLine();
 
             if (ImGui::Button("Cancel") && Accept()) {
-                m_ConfirmReset = -1;
+                m_ConfirmReset = nullptr;
             }
         }
 
@@ -460,43 +459,45 @@ void SettingsMenu::DrawSection(fr::SettingSection p_Section) {
 
     // Each group under its own folding header, but for one named as its section in the Randomizer, or a section's only
     // group in the other editions (fr::SettingGroupIsSection): its rows go right under the section's heading.
-    for (const fr::SettingGroup s_Group : s_Groups)
-        DrawGroup(s_Group, !fr::SettingGroupIsSection(fr::BuiltEdition(), s_Group));
+    for (const fr::SettingGroup* s_Group : s_Groups)
+        DrawGroup(*s_Group, !fr::SettingGroupIsSection(s_Mod, *s_Group));
 
     ImGui::PopID();
     ImGui::Spacing();
 }
 
-void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
-    const std::vector<const fr::SettingInfo*> s_Rows = GroupRows(p_Group);
+void SettingsMenu::DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading) {
+    const std::vector<const fr::SettingInfo*>& s_Rows = fr::SettingGroupRows(fr::BuiltSettings(), p_Group);
 
     if (s_Rows.empty())
         return;
 
-    const size_t s_Index = static_cast<size_t>(p_Group);
-
     if (p_Heading) {
         // A group's fold-out: a framed, full-width tap target.
-        const std::string s_Label = fmt::format("{}###settings-group-{}", fr::SettingGroupName(p_Group), s_Index);
+        const std::string s_Label = fmt::format("{0}###settings-group-{0}", p_Group.name);
+        const bool s_WasOpen = m_Open.contains(&p_Group);
         bool s_Now = false;
         {
             const InputBlock s_Block(Guarded());
-            ImGui::SetNextItemOpen(m_Open[s_Index]);
+            ImGui::SetNextItemOpen(s_WasOpen);
             s_Now = ImGui::CollapsingHeader(s_Label.c_str());
         }
 
         // Opening or closing moves every row below it.
-        if (s_Now != m_Open[s_Index] && Accept()) {
-            m_Open[s_Index] = s_Now;
+        if (s_Now != s_WasOpen && Accept()) {
+            if (s_Now)
+                m_Open.insert(&p_Group);
+            else
+                m_Open.erase(&p_Group);
         }
 
-        if (!m_Open[s_Index])
+        if (!m_Open.contains(&p_Group))
             return;
     }
 
-    ImGui::PushID(static_cast<int>(s_Index));
+    ImGui::PushID(&p_Group);
 
-    if (const std::string_view s_Intro = fr::SettingGroupIntro(fr::BuiltEdition(), p_Group); !s_Intro.empty())
+    if (const std::string_view s_Intro = fr::SettingGroupIntro(fr::BuiltSettings(), p_Group); !s_Intro.empty())
         WrappedTextAvail(s_Intro);
 
     // The extension may draw the group's rows itself (the Randomizer's variant chances under their maps).
@@ -507,10 +508,10 @@ void SettingsMenu::DrawGroup(fr::SettingGroup p_Group, bool p_Heading) {
     ImGui::Spacing();
 }
 
-void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
+void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
     for (const fr::SettingInfo* s_Info : p_Rows) {
         bool s_ParentOn = true;
-        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltEdition(), *s_Info);
+        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltSettings(), *s_Info);
         const fr::SettingInfo* s_Parent = s_ParentKey.empty() ? nullptr : fr::FindSetting(s_ParentKey);
 
         if (s_Parent)
@@ -528,7 +529,7 @@ void SettingsMenu::DrawRows(fr::SettingGroup p_Group, const std::vector<const fr
 
         // Indented under its switch when the switch shows in this group.
         DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
-                s_Parent && fr::DisplayGroup(fr::BuiltEdition(), *s_Parent) == p_Group, {}, s_Locked);
+                s_Parent && &fr::DisplayGroup(fr::BuiltSettings(), *s_Parent) == &p_Group, {}, s_Locked);
     }
 }
 
@@ -536,13 +537,13 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     ImGui::BeginTooltip();
     // Wrapped at spaces only (WrappedText), never inside a word.
     const float s_Width = WrapWidthTo(ImGui::GetFontSize() * kTooltipWrapEms);
-    WrappedText(fr::SettingLabel(fr::BuiltEdition(), p_Info), s_Width);
+    WrappedText(fr::SettingLabel(fr::BuiltSettings(), p_Info), s_Width);
 
     if (!p_Choice.empty())
         WrappedText(fmt::format("Chosen: {}", p_Choice), s_Width);
 
     ImGui::Separator();
-    WrappedText(fr::SettingHelp(fr::BuiltEdition(), p_Info), s_Width);
+    WrappedText(fr::SettingHelp(fr::BuiltSettings(), p_Info), s_Width);
 
     if (m_Extension)
         m_Extension->Tooltip(p_Info);
@@ -552,12 +553,13 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
 
     if (!p_Info.lockedBy.empty()) {
         if (const fr::SettingInfo* s_By = fr::FindSetting(p_Info.lockedBy))
-            WrappedText(fmt::format("Set by \"{}\" while it is on.", fr::SettingLabel(fr::BuiltEdition(), *s_By)),
+            WrappedText(fmt::format("Set by \"{}\" while it is on.", fr::SettingLabel(fr::BuiltSettings(), *s_By)),
                         s_Width);
     }
 
     WrappedText(fmt::format("Default: {}", ValueLabel(p_Info, p_Info.def)), s_Width);
-    const std::string_view s_When = fr::SettingAppliesText(fr::SettingAppliesWhile(p_Info.applies, p_Live));
+    const std::string_view s_When =
+        fr::SettingAppliesText(fr::BuiltSettings(), fr::SettingAppliesWhile(p_Info.applies, p_Live));
     WrappedText(fmt::format("A change takes effect {}.", s_When), s_Width);
     WrappedTextDisabled(fmt::format("Settings file key: {}", p_Info.key), s_Width);
     ImGui::EndTooltip();
@@ -573,7 +575,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     // marked, disabled, its slider and label grayed out as a locked checkbox is).
     const std::string_view s_Mark = m_Extension ? m_Extension->Mark(p_Info, {}) : std::string_view();
     const bool s_Unusable = m_Extension && m_Extension->ChoiceDisabled(p_Info, {});
-    const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltEdition(), p_Info) : p_Shown;
+    const std::string_view s_Shown = p_Shown.empty() ? fr::SettingLabel(fr::BuiltSettings(), p_Info) : p_Shown;
     const std::string s_Label = fmt::format("{}{}", s_Shown, s_Mark);
     const std::optional<std::string_view> s_RowLock = RowLock(p_Info);
     // Its switch off, unavailable, set by another switch (p_Locked) or decided outside the settings: disabled as one.
@@ -589,14 +591,14 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const ImGuiStyle& s_Style = ImGui::GetStyle();
     // A Now row is never pending, so it never shows a mark.
     const fr::SettingApplies s_Applies = fr::SettingAppliesWhile(p_Info.applies, p_Live);
-    const char* s_PendingText = s_Applies == fr::SettingApplies::Restart         ? ICON_MD_RESTART_ALT " game restart"
-                                : s_Applies == fr::SettingApplies::NextSyndicate ? ICON_MD_SCHEDULE " next syndicate"
-                                                                                 : ICON_MD_SCHEDULE " next mission";
+    const std::string s_PendingText =
+        fmt::format("{} {}", s_Applies == fr::SettingApplies::Restart ? ICON_MD_RESTART_ALT : ICON_MD_SCHEDULE,
+                    fr::SettingTimingWordsOf(fr::BuiltSettings(), s_Applies).mark);
     // The marks after the label on its line: the help mark and, for a saved change, its mark.
     const float s_Marks = s_Style.ItemSpacing.x + ImGui::CalcTextSize(ICON_MD_HELP_OUTLINE).x +
-                          (p_Pending ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(s_PendingText).x : 0.0f);
+                          (p_Pending ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(s_PendingText.c_str()).x : 0.0f);
     const float s_Width = std::max(120.0f, ImGui::GetContentRegionAvail().x * kWidgetShare);
-    const std::vector<fr::SettingListOption> s_Options = fr::SettingListOptions(p_Info);
+    const std::vector<fr::SettingListOption> s_Options = fr::SettingListOptions(fr::BuiltSettings(), p_Info);
     // The widget drew the label itself (a checkbox whose label fits on the line, a checklist's
     // header); otherwise the label follows the widget, wrapped (below the switch).
     bool s_LabelDrawn = false;
@@ -675,7 +677,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
             const std::string s_Preview =
                 s_Index < 0
                     ? fmt::format("{} (not a choice)", p_Value)
-                    : fmt::format("{}{}", fr::SettingChoiceLabel(p_Info, s_Choices[s_Index]),
+                    : fmt::format("{}{}", fr::SettingChoiceLabel(fr::BuiltSettings(), p_Info, s_Choices[s_Index]),
                                   m_Extension ? m_Extension->Mark(p_Info, s_Choices[s_Index]) : std::string_view());
             // Wide enough for the longest choice when the row has room (two thirds of it at
             // most, leaving the rest to the label); a choice that still does not fit is
@@ -683,7 +685,9 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
             float s_Widest = ImGui::CalcTextSize(s_Preview.c_str()).x;
 
             for (const std::string_view s_Choice : s_Choices)
-                s_Widest = std::max(s_Widest, ImGui::CalcTextSize(fr::SettingChoiceLabel(p_Info, s_Choice).c_str()).x);
+                s_Widest = std::max(
+                    s_Widest,
+                    ImGui::CalcTextSize(fr::SettingChoiceLabel(fr::BuiltSettings(), p_Info, s_Choice).c_str()).x);
 
             const float s_Chrome = 2.0f * s_Style.FramePadding.x + ImGui::GetFrameHeight();
             const float s_ComboWidth =
@@ -704,7 +708,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
                     // listed, but can't be chosen.
                     const bool s_Unavailable = m_Extension && m_Extension->ChoiceDisabled(p_Info, s_Choices[i]);
                     const std::string s_Name =
-                        fmt::format("{}{}", fr::SettingChoiceLabel(p_Info, s_Choices[i]),
+                        fmt::format("{}{}", fr::SettingChoiceLabel(fr::BuiltSettings(), p_Info, s_Choices[i]),
                                     m_Extension ? m_Extension->Mark(p_Info, s_Choices[i]) : std::string_view());
                     const ImGuiSelectableFlags s_Flags =
                         s_Unavailable ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None;
@@ -730,7 +734,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
         case fr::SettingType::List: {
             if (!s_Options.empty()) {
                 // A header that unfolds the checkboxes (drawn below the row's marks).
-                const size_t s_Checked = fr::SettingListIds(p_Info, p_Value).size();
+                const size_t s_Checked = fr::SettingListIds(fr::BuiltSettings(), p_Info, p_Value).size();
                 const std::string s_Header = fmt::format("{} ({} checked)###{}", s_Label, s_Checked, s_Key);
                 ImGui::SetNextItemOpen(m_ListOpen[s_Key]);
                 const bool s_Now = ImGui::TreeNodeEx(s_Header.c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen);
@@ -807,10 +811,11 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     if (p_Pending) {
         ImGui::SameLine();
-        ImGui::TextColored(kPendingColor, "%s", s_PendingText);
+        ImGui::TextColored(kPendingColor, "%s", s_PendingText.c_str());
 
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Saved; the mod uses it %s.", std::string(fr::SettingAppliesText(s_Applies)).c_str());
+            ImGui::SetTooltip("Saved; the mod uses it %s.",
+                              std::string(fr::SettingAppliesText(fr::BuiltSettings(), s_Applies)).c_str());
     }
 
     // Why it is disabled, in words on its own line: a disabled row's tooltip can't be reached with a controller,
@@ -820,7 +825,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
-    else if (!p_ParentOn && fr::IsSmallEdition(fr::BuiltEdition()))
+    else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])
@@ -834,30 +839,29 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
 void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked,
                                  bool p_Disabled) {
-    const std::set<int32_t> s_Ids = fr::SettingListIds(p_Info, p_Value);
+    const std::set<int32_t> s_Ids = fr::SettingListIds(fr::BuiltSettings(), p_Info, p_Value);
     bool s_AnyLocked = false;
-    // A showdown pick's card A also takes what prestige_exclude leaves: its ids count too.
-    std::optional<std::set<int32_t>> s_PrestigeExclude;
+    // The ids of the list its limit also depends on, if any.
+    std::optional<std::set<int32_t>> s_Other;
 
-    if (p_Info.key == "showdown_prestige_exclude") {
-        if (const fr::SettingInfo* s_Prestige = fr::FindSetting("prestige_exclude")) {
+    if (const std::string_view s_OtherKey = fr::SettingListDependsOn(fr::BuiltSettings(), p_Info);
+        !s_OtherKey.empty()) {
+        if (const fr::SettingInfo* s_OtherInfo = fr::FindSetting(s_OtherKey)) {
             std::lock_guard s_Lock(m_Mutex);
-            const auto s_It = m_Values.find(std::string(s_Prestige->key));
-            s_PrestigeExclude =
-                fr::SettingListIds(*s_Prestige, s_It != m_Values.end() ? s_It->second : std::string(s_Prestige->def));
+            s_Other = fr::SettingListIds(fr::BuiltSettings(), *s_OtherInfo, ValueIn(m_Values, *s_OtherInfo));
         }
     }
 
     ImGui::Indent();
 
-    for (const fr::SettingListOption& s_Option : fr::SettingListOptions(p_Info)) {
+    for (const fr::SettingListOption& s_Option : fr::SettingListOptions(fr::BuiltSettings(), p_Info)) {
         bool s_On = s_Ids.contains(s_Option.id);
         // Checking it would leave the shuffle too few to pick from: the box stays unchecked. A checked box is never
         // locked, so a hand-edited list that leaves too few can still be fixed by unchecking.
         std::set<int32_t> s_With = s_Ids;
         s_With.insert(s_Option.id);
         const bool s_Locked =
-            !s_On && !fr::SettingListLeavesEnough(p_Info, s_With, s_PrestigeExclude ? &*s_PrestigeExclude : nullptr);
+            !s_On && !fr::SettingListLeavesEnough(fr::BuiltSettings(), p_Info, s_With, s_Other ? &*s_Other : nullptr);
         s_AnyLocked = s_AnyLocked || s_Locked;
 
         ImGui::PushID(s_Option.id);
@@ -867,18 +871,18 @@ void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::strin
 
             // A choice in the unfolded list: the other boxes and rows ignore the rest of the tap.
             if (ImGui::Checkbox(s_Option.name.c_str(), &s_On) && Accept()) {
-                Commit(p_Info, fr::SettingListToggle(p_Info, p_Value, s_Option.id, s_On));
+                Commit(p_Info, fr::SettingListToggle(fr::BuiltSettings(), p_Info, p_Value, s_Option.id, s_On));
             }
         }
 
         if (s_Locked && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", std::string(fr::SettingListLockedTip(p_Info)).c_str());
+            ImGui::SetTooltip("%s", std::string(fr::SettingListLockedTip(fr::BuiltSettings(), p_Info)).c_str());
 
         ImGui::PopID();
     }
 
     if (s_AnyLocked) {
-        WrappedTextDisabled(fr::SettingListLockedFooter(p_Info), ImGui::GetContentRegionAvail().x);
+        WrappedTextDisabled(fr::SettingListLockedFooter(fr::BuiltSettings(), p_Info), ImGui::GetContentRegionAvail().x);
     }
 
     ImGui::Unindent();

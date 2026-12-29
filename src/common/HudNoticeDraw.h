@@ -1,7 +1,6 @@
 #pragma once
 
-// What the backup notice (guards/mod/BackupNoticeShow.cpp) and the pickup notice (mod/PickupNoticeShow.cpp) share when
-// they draw straight onto a draw list (their layout is in core/HudNotice.h).
+// What the features' notices share when they draw straight onto a draw list (their layout is in core/HudNotice.h).
 
 #include <imgui.h>
 

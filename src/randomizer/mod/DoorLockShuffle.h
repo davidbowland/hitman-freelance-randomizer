@@ -34,6 +34,7 @@
 // id (shared by every door of that template), entity pointer (unique in a
 // load) and position.
 
+#include "Feature.h"
 #include "DoorLocks.h"
 #include "Seed.h"
 
@@ -45,7 +46,7 @@
 #include <string>
 #include <vector>
 
-class DoorLockShuffle {
+class DoorLockShuffle final : public Feature {
 public:
     // At config load. p_On: the shuffle; p_ShareMin, p_ShareMax: the least and most share
     // of locked doors swapped (door_locks_share_min, _max).
@@ -58,10 +59,10 @@ public:
 
     // Game thread, at a scene clear: forgets the load (not what was written)
     // and logs the reopening summary.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: polls the watched doors when due.
-    void Tick(double p_Seconds) noexcept;
+    void OnFrame(double p_Seconds) noexcept override;
 
     // One door found by the walk, with the entities its state lives in.
     struct Door {

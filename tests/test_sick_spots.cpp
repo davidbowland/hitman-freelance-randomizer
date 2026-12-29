@@ -3,10 +3,13 @@
 #include "Edition.h"
 #include "SettingsTable.h"
 #include "SickSpots.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <limits>
 #include <string>
 #include <vector>
+
+using fr::test::SettingsOf;
 
 namespace {
 
@@ -216,7 +219,7 @@ TEST_CASE("sick spots: the settings") {
 
     // A quality-of-life feature: the same rows in the Randomizer and Essentials.
     for (const fr::SettingInfo* info : {on, boost})
-        CHECK(fr::FindSettingIn(fr::Edition::Essentials, info->key) == info);
+        CHECK(fr::FindSetting(SettingsOf(fr::Edition::Essentials), info->key) == info);
 
     // Plain words for players: no engine jargon.
     for (const fr::SettingInfo* info : {on, boost}) {

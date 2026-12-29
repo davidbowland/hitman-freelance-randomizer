@@ -5,8 +5,8 @@
 #include "EngineText.h"
 #include "EntityReads.h" // ReadEntityRefProperty
 #include "ItemKeys.h"
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolLogTopics.h"
 
 #include <Globals.h>
 
@@ -30,7 +30,7 @@ std::set<uint64_t>& KeptRuntimes() {
 
 void KeepForSession(const fr::DeliveryCaseInfo& p_Case, std::string_view p_Spawner) {
     if (KeptRuntimes().insert(p_Case.runtime).second)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout case: {}'s key may still name the {}: its resource is kept for the rest of the session",
               p_Spawner, CaseText(p_Case));
 }
@@ -48,13 +48,13 @@ void DeliveryCaseSwap::Hold(const fr::DeliveryCaseInfo& p_Case) {
     Forget();
 
     if (!Globals::ResourceManager || !Globals::ResourceContainer) {
-        LogTo(fr::LogTopic::Loadout, "loadout case: {}: resource not requested: no resource manager", CaseText(p_Case));
+        LogTo(fr::topics::Loadout, "loadout case: {}: resource not requested: no resource manager", CaseText(p_Case));
         return;
     }
 
     const DWORD s_Code = SafeAcquire(p_Case.runtime, &m_Index);
     m_Held = &p_Case;
-    LogTo(fr::LogTopic::Loadout, "loadout case: {}: GetResourcePtr(Runtime {:016X}){}: {}", CaseText(p_Case),
+    LogTo(fr::topics::Loadout, "loadout case: {}: GetResourcePtr(Runtime {:016X}){}: {}", CaseText(p_Case),
           p_Case.runtime, s_Code ? " " + FaultText(s_Code) : std::string(), ResourceText(m_Index));
 }
 
@@ -116,7 +116,7 @@ void DeliveryCaseSwap::Restore(const char* p_When) {
 
     std::string s_How;
     const bool s_Ok = WriteKeyItem(m_Key, m_Original, &s_How);
-    LogTo(fr::LogTopic::Loadout, "loadout case: {}: {}'s key back to {} from {}: {} ({})", p_When, m_Spawner,
+    LogTo(fr::topics::Loadout, "loadout case: {}: {}'s key back to {} from {}: {} ({})", p_When, m_Spawner,
           fr::FormatGuid(m_Original), m_Swapped ? CaseText(*m_Swapped) : std::string("?"), s_Ok ? "done" : "FAILED",
           s_How);
 
@@ -136,7 +136,7 @@ void DeliveryCaseSwap::Forget() {
         if (!SafeResourceState(m_Index, &s_State) && s_State.rid == m_Held->runtime)
             SafeRelease(m_Index);
         else
-            LogTo(fr::LogTopic::Loadout, "loadout case: resource of {} not released (index {} holds another)",
+            LogTo(fr::topics::Loadout, "loadout case: resource of {} not released (index {} holds another)",
                   CaseText(*m_Held), m_Index);
     }
 

@@ -27,6 +27,7 @@
 // writes that cache and nothing else). The load-time reports read the cache
 // only, and a stale one is "position unread". (0, 0, 0) is never a position.
 
+#include "Feature.h"
 #include "../core/SafeSpots.h"
 #include "Variants.h"
 
@@ -36,7 +37,7 @@
 #include <string>
 #include <vector>
 
-class SafeSpotLog {
+class SafeSpotLog final : public Feature {
 public:
     // At config load. Nothing runs when off.
     void Configure(bool p_On) { m_On = p_On; }
@@ -47,10 +48,10 @@ public:
                         const AppliedVariant& p_Variant) noexcept;
 
     // Game thread, every play-mode frame.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Game thread, at a scene clear: the load is forgotten.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
 private:
     // One spot found by the walk, with the entities its values live in.

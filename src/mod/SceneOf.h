@@ -1,7 +1,7 @@
 #pragma once
 
-// The current scene alias (core/SceneAlias.h): set by a full variant's swap
-// on the game thread, kept over restarts, cleared at the next LoadScene.
+// The current scene alias (core/SceneAlias.h): set by the swap on the
+// game thread, kept over restarts, cleared at the next LoadScene.
 // Features look the current scene up through SceneOf, so a swapped-in scene
 // counts as its contract's scene. Any thread.
 

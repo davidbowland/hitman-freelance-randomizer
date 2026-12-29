@@ -2,11 +2,11 @@
 
 #include "VariantPackage.h"
 
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "PatchPackage.h"
 #include "PatchPackageGlue.h"
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "../core/Recipe.h"
 #include "Scene.h" // fr::ToLower
 
@@ -361,7 +361,7 @@ void VariantPackage::Install(std::string_view p_Version, bool p_On) noexcept {
             const std::optional<uint64_t> s_Hash =
                 s_Part && s_Part->target.load() > 0 ? m_VariantHashes[i] : std::nullopt;
             m_Builds[i] = fr::VariantBuildId(p_Version, s_Hash);
-            LogTo(fr::LogTopic::MapVariants, "{}: build {} (entries {})", s_All[i]->key, m_Builds[i],
+            LogTo(fr::topics::MapVariants, "{}: build {} (entries {})", s_All[i]->key, m_Builds[i],
                   fr::PartitionIdText(s_Hash));
         }
     }
@@ -423,7 +423,7 @@ void VariantPackage::InstallAll(std::string_view p_Version) {
     }
 
     // Read at every start, cache hit or not.
-    LogTo(fr::LogTopic::MapVariants, "variant packages: read {} package indexes in {} ms", s_Indexes.PackagesRead(),
+    LogTo(fr::topics::MapVariants, "variant packages: read {} package indexes in {} ms", s_Indexes.PackagesRead(),
           std::chrono::duration_cast<std::chrono::milliseconds>(s_Indexes.ReadTime()).count());
 
     // A partition left out is built again at the next start.
@@ -458,13 +458,13 @@ void VariantPackage::Uninstall() {
                 if (s_RemoveError)
                     LogError("{}: removing {} failed: {}", s_Part.log, s_Own.string(), s_RemoveError.message());
                 else
-                    LogTo(fr::LogTopic::MapVariants, "{}: removed {} (Full map variants is off)", s_Part.log,
+                    LogTo(fr::topics::MapVariants, "{}: removed {} (Full map variants is off)", s_Part.log,
                           s_Own.string());
 
                 break;
             }
             case pkg::FileAction::NotOurs:
-                LogTo(fr::LogTopic::MapVariants, "{}: {} exists and {}; left alone", s_Part.log, s_Own.string(),
+                LogTo(fr::topics::MapVariants, "{}: {} exists and {}; left alone", s_Part.log, s_Own.string(),
                       LeftAloneWhy(s_Readable));
                 break;
             default: break;
@@ -477,7 +477,7 @@ void VariantPackage::Uninstall() {
     if (!s_CachePath.empty() && fs::exists(s_CachePath, s_Error) && !fs::remove(s_CachePath, s_Error))
         LogError("variant packages: removing {} failed: {}", s_CachePath.string(), s_Error.message());
 
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "variant packages: Full map variants is off (full_map_variants = false): no package installed; missions "
           "never pick the full variants");
 }
@@ -506,7 +506,7 @@ void VariantPackage::ReadSentinel(const fr::FullVariant& p_Variant) {
             return;
         case fr::SentinelAction::Discard:
             fs::remove(s_Path, s_Error);
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "{}: removed {} from another build (\"{}\", this one is \"{}\"): the full version gets a fresh try",
                   p_Variant.key, s_Path.string(), fr::SentinelBuild(s_Text), m_Builds[s_Index]);
             return;
@@ -523,7 +523,7 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
     std::error_code s_Error;
 
     if (!fs::exists(s_Runtime / s_Chunk, s_Error)) {
-        LogTo(fr::LogTopic::MapVariants, "{}: not installed: no {} in {}", s_Log, s_Chunk, s_Runtime.string());
+        LogTo(fr::topics::MapVariants, "{}: not installed: no {} in {}", s_Log, s_Chunk, s_Runtime.string());
         return std::nullopt;
     }
 
@@ -574,8 +574,8 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
             s_Outcomes.push_back(s_Variant.outcome);
 
         const std::string s_States = s_Record(s_Outcomes, {});
-        LogTo(fr::LogTopic::MapVariants, "{}: up to date (from the cache in {} ms, no source decoded): {}", s_Log,
-              s_Ms(), s_States);
+        LogTo(fr::topics::MapVariants, "{}: up to date (from the cache in {} ms, no source decoded): {}", s_Log, s_Ms(),
+              s_States);
 
         if (s_Plan.cached->packageHash)
             MarkInstalled(p_Part, s_Own, s_Plan.cached->fileSize);
@@ -584,7 +584,7 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
     }
 
     const auto s_LeftAlone = [&](bool p_Readable) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "{}: {} exists and {}; left alone; its full versions cannot load, and their picks play the normal map",
               s_Log, s_Own.string(), LeftAloneWhy(p_Readable));
     };
@@ -602,17 +602,16 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
     const pkg::PartitionBuild s_Build =
         pkg::BuildPartition(s_Tables, p_Part.index, s_Variants, s_Plan.sources, s_Plan.spots, s_Runtime);
     const std::string s_States = s_Record(s_Build.variants, s_Build.problems);
-    LogTo(fr::LogTopic::MapVariants,
-          "{}: built from the game's files in {} ms ({} of {} sources decoded, {} bytes): {}", s_Log, s_Ms(),
-          s_Build.decoded, s_Plan.sources.size(), s_Build.decodedBytes, s_States);
+    LogTo(fr::topics::MapVariants, "{}: built from the game's files in {} ms ({} of {} sources decoded, {} bytes): {}",
+          s_Log, s_Ms(), s_Build.decoded, s_Plan.sources.size(), s_Build.decodedBytes, s_States);
 
     // A game file that could not be read may read fine next time: such an outcome is not cached.
     const auto s_Keep = [&](fr::PackageCacheLine p_Line) -> std::optional<fr::PackageCacheLine> {
         if (s_Build.Cacheable())
             return p_Line;
 
-        LogTo(fr::LogTopic::MapVariants,
-              "{}: not cached: a game file could not be read; the next start builds it again", s_Log);
+        LogTo(fr::topics::MapVariants, "{}: not cached: a game file could not be read; the next start builds it again",
+              s_Log);
         return std::nullopt;
     };
 
@@ -667,7 +666,7 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
     // A game file that could not be read may read fine next time: the package the last good build installed
     // stays as it is, its variants as that build had them; and a package of the mod's is never removed for it.
     if (s_Kept) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "{}: {} left as it is: a game file could not be read; the package the last good build installed "
               "serves: {}",
               s_Log, s_Own.string(), s_Record(*s_Kept, {}));
@@ -676,7 +675,7 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
     }
 
     if (s_Action == pkg::FileAction::Remove && !s_Build.Cacheable()) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "{}: {} left as it is: a game file could not be read, and it is not the package the last good build "
               "installed; its full versions are off until a start reads them",
               s_Log, s_Own.string());
@@ -706,12 +705,11 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
                 return std::nullopt;
             }
 
-            LogTo(fr::LogTopic::MapVariants, "{}: removed {}: none of its variants can be built", s_Log,
-                  s_Own.string());
+            LogTo(fr::topics::MapVariants, "{}: removed {}: none of its variants can be built", s_Log, s_Own.string());
             return s_Keep(s_Empty);
         }
         case pkg::FileAction::UpToDate:
-            LogTo(fr::LogTopic::MapVariants, "{}: {} is up to date ({} bytes)", s_Log, s_Own.string(), s_Wanted.size());
+            LogTo(fr::topics::MapVariants, "{}: {} is up to date ({} bytes)", s_Log, s_Own.string(), s_Wanted.size());
             break;
         case pkg::FileAction::Write: {
             std::string s_WriteError;
@@ -729,7 +727,7 @@ std::optional<fr::PackageCacheLine> VariantPackage::InstallUnguarded(Part& p_Par
 
             std::sort(s_Written.begin(), s_Written.end());
             s_Written.erase(std::unique(s_Written.begin(), s_Written.end()), s_Written.end());
-            LogTo(fr::LogTopic::MapVariants, "{}: wrote {} ({} bytes{}): {} resource{}: {}", s_Log, s_Own.string(),
+            LogTo(fr::topics::MapVariants, "{}: wrote {} ({} bytes{}): {} resource{}: {}", s_Log, s_Own.string(),
                   s_Wanted.size(), s_Exists ? ", replacing a stale copy" : "", s_Written.size(),
                   s_Written.size() == 1 ? "" : "s", DescribeResources(s_Written));
             break;
@@ -791,7 +789,7 @@ void VariantPackage::MarkInstalled(Part& p_Part, const fs::path& p_Own, uintmax_
                                       s_Table->dependencies.size(), s_Table->fingerprints.size());
     }
 
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "{}: installed ({} bytes: {}); partition {} \"{}\" will be raised to {} when the game creates its "
           "partitions (other chunk{} patches in Runtime: [{}]{})",
           p_Part.log, p_Size, s_Variants, p_Part.index, p_Part.id, kPatch, p_Part.index, s_Others,
@@ -835,7 +833,7 @@ int32_t VariantPackage::OnPartition(int32_t p_Index, std::string_view p_Id, int 
 
         s_Part->partitionSeen.store(true);
         s_Part->raisedTo.store(s_Decision.level);
-        LogTo(fr::LogTopic::MapVariants, "{}: partition {} \"{}\" type {} patch level {}{}", s_Part->log, p_Index, p_Id,
+        LogTo(fr::topics::MapVariants, "{}: partition {} \"{}\" type {} patch level {}{}", s_Part->log, p_Index, p_Id,
               p_Type, p_Level, s_Refused.empty() ? s_Decision.note : s_Refused);
         return s_Decision.level;
     }
@@ -899,7 +897,7 @@ fr::FullVerdict VariantPackage::CheckResources(const fr::FullVariant& p_Variant)
             s_Verdict.why = "reading the resource container faulted (again; see the first time)";
 
         if (s_Verdict.block == fr::FullBlock::None)
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "{}: full version: the package's {} resource{} load from {}; its {} dependencies are all there; {} "
                   "fingerprints match: {}",
                   p_Variant.key, s_Own.size(), s_Own.size() == 1 ? "" : "s", s_FileName, s_Table->dependencies.size(),
@@ -948,8 +946,7 @@ void VariantPackage::ClearSentinel(const fr::FullVariant& p_Variant) noexcept {
             return;
 
         if (fs::remove(s_Path, s_Error))
-            LogTo(fr::LogTopic::MapVariants, "{}: the full version reached play; crash sentinel removed",
-                  p_Variant.key);
+            LogTo(fr::topics::MapVariants, "{}: the full version reached play; crash sentinel removed", p_Variant.key);
         else
             Log("{}: could not remove the crash sentinel {}: {}; the next game start will turn the full version off",
                 p_Variant.key, s_Path.string(), s_Error.message());
@@ -975,7 +972,7 @@ void VariantPackage::Rearm(const fr::FullVariant& p_Variant) noexcept {
         if (s_Index < m_TurnedOff.size())
             m_TurnedOff[s_Index].store(false);
 
-        LogTo(fr::LogTopic::MapVariants, "{}: full version turned back on in Settings{}; the next {} load tries it",
+        LogTo(fr::topics::MapVariants, "{}: full version turned back on in Settings{}; the next {} load tries it",
               p_Variant.key,
               s_Error ? fmt::format(" (the crash sentinel could not be removed: {})", s_Error.message()) : "",
               p_Variant.display);
@@ -992,7 +989,7 @@ void VariantPackage::Rearm(const fr::FullVariant& p_Variant) noexcept {
 // (added at Init only when a package was installed). Raises only the
 // partitions with an installed package; another mod's detour may raise its
 // own partition from the same hook, so the detours chain.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
                            IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
                            IPackageManager::EPartitionType type, int32_t patchLevel) {
     if (!m_VariantPackage.Handles(index))

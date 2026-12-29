@@ -1,6 +1,6 @@
 #pragma once
 
-// Two features built on AI investigations, in the missions the edition allows
+// Two features built on AI investigations, in the missions the mod allows
 // (OnLoadingStage; the pure parts and the plan are in guards/core/Investigations.h):
 //
 // footsteps_investigate (on by default; its lines are written while it is on): an
@@ -75,6 +75,7 @@
 // copies: the live one is taken (fr::PickNpcCopy), and the shared ids are
 // logged once per scene.
 
+#include "Feature.h"
 #include "../core/Investigations.h"
 #include "../core/Seed.h"
 
@@ -98,7 +99,7 @@ class ZActor;
 class EventText;
 class ZObjectRef;
 
-class InvestigationFeatures {
+class InvestigationFeatures final : public Feature {
 public:
     void Configure(const fr::InvestigationConfig& p_Config);
 
@@ -114,24 +115,33 @@ public:
     }
 
     // One relaxed load each (hot paths).
-    bool EventsWanted() const { return m_SceneOn.load(std::memory_order_relaxed); }
-    bool PinsOn() const { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Game thread, from the SetLoadingStage detour. p_Allowed: the features may run in the scene the context loads
     // (read at eLoading_ScenePlaying); p_Seed: the mission's seed when resolved (the backup rolls').
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context, bool p_Allowed,
                         const std::optional<fr::SeedResolution>& p_Seed) noexcept;
     // Game thread, at a scene clear: a summary, then the scene is forgotten (the helper goes with the scene).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
     // Game thread, every play-mode frame.
-    void Tick(double p_Dt) noexcept;
+    void OnFrame(double p_Dt) noexcept override;
 
     // Any thread, from the OnEventSent detour.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
     // The pin detours: a pin of a watched entity (the helper and its sub-entities) is logged.
-    void OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override {
+        OnPin(p_Entity, p_PinId, p_Data, false);
+        return false;
+    }
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override {
+        OnPin(p_Entity, p_PinId, p_Data, true);
+        return false;
+    }
 
 private:
+    void OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, bool p_Input) noexcept;
+
     struct QueuedEvent {
         uint32_t index = 0;
         std::string name;

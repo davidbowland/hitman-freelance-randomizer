@@ -22,6 +22,7 @@
 // map variant entities are within 1.5 m of it (a variant's NPC standing on a
 // crate spot, or a stash to match).
 
+#include "Feature.h"
 #include "CrateGunMath.h"
 #include "CrateItems.h"
 #include "Guid.h"
@@ -50,7 +51,7 @@ class EventText;
 class ZObjectRef;
 struct RepoLoadoutEntry;
 
-class CrateGuns {
+class CrateGuns final : public Feature {
 public:
     // The CPD's owned items (never offered by crate_items; fr::CrateGunOwned's "listed"), or empty when no list was
     // seen.
@@ -73,30 +74,30 @@ public:
     bool PickupsWanted() const { return m_PickupWatch.load(std::memory_order_relaxed); }
 
     // Any thread: whether the hooks have anything to do (one relaxed load).
-    bool Armed() const { return m_Armed.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
 
     // Game thread, from the SetLoadingStage detour, with the dials' scene seed.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed) noexcept;
 
     // Game thread, at a scene clear: the last report and the summary, then the load is forgotten.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: open detection fallback, reports,
     // centering the offers.
-    void Tick() noexcept;
+    void OnFrame(double) noexcept override;
 
     // Any thread, from the SignalOutputPin detour. Hot: a lock-free pointer
     // lookup unless the entity is a watched one.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // Any thread, from the ZEntityManager_ActivateEntity detour: offers
     // spawned under a crate option during an open's report window.
     void OnActivateEntity(const ZEntityRef* p_Entity) noexcept;
 
-    // Any thread, from the OnEventSent detour while PickupsWanted(): pickups
-    // from the crates (their options free again).
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    // Any thread, from the OnEventSent detour: pickups from the crates (their
+    // options free again). Does nothing unless PickupsWanted().
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
 private:
     using Clock = std::chrono::steady_clock;

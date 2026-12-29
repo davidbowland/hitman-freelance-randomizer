@@ -3,7 +3,7 @@
 // Which seed a campaign's payouts are rolled from (setting `payouts`): the
 // seed the campaign was generated with, known in the safehouse before the
 // pick, from its generation to its last mission. The campaign's missions run
-// with another seed (Seed.h DecidePickSeed), known only from the pick on, so
+// with another seed (CampaignSeed.h DecidePickSeed), known only from the pick on, so
 // the two are paired at the pick, or at the first mission when the pick was
 // not seen or could not read it ([campaign] payout_seed and payout_live). A
 // mission seed without a pairing (a campaign an earlier build started) is the
@@ -13,7 +13,7 @@
 // a restart of the game it still draws from the pools the safehouse showed
 // before the pick. The pairing is kept whether or not payouts are on.
 
-#include "Seed.h"
+#include "CampaignSeed.h"
 
 #include <cstdint>
 #include <optional>
@@ -44,7 +44,7 @@ PayoutCampaign PayoutOnGenerate(const PayoutCampaign& current, int32_t generated
 PayoutCampaign PayoutOnPick(const PayoutCampaign& current, int32_t picked, std::optional<int32_t> live);
 
 // A mission's live seed was read. scene: the campaign seed the mission was
-// started with. A live seed found late (Seed.h DecideLateSeed) is paired with
+// started with. A live seed found late (CampaignSeed.h DecideLateSeed) is paired with
 // the seed this mission's payouts used, so the campaign's later missions pay
 // the same: the pick was not seen, or read the previous campaign's seed.
 // Otherwise a picked campaign still without its missions' seed gets it.

@@ -4,7 +4,6 @@
 // supply-crate merces, and the crate option members the supply crate features
 // read. The JSON field readers for event JSON are in JsonScan.h.
 
-#include "GameIds.h"
 #include "Merces.h"
 
 #include <cstddef>

@@ -6,6 +6,7 @@
 # FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
 # FR_DWARF=ON also puts DWARF debug info (for GDB under Proton) in the DLLs, which makes them several
 # times larger; it defaults to OFF, as in releases. The PDBs are built either way.
+# It fails when a DLL depends on a file scripts/lib/mods.sh says it isn't built from.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -54,5 +55,8 @@ for edition in "${edition_list[@]}"; do
             exit 1
         fi
     done
+    set_not_compiled "${mod_index}"
+    docker_run python3 -I scripts/check_mod_sources.py --build-dir build --mod "${stem}" \
+        --not-compiled "${not_compiled[@]}"
     echo "Built $(pwd)/build/${stem}.dll"
 done

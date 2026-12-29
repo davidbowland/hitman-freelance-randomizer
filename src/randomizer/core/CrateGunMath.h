@@ -3,8 +3,8 @@
 // Crate guns (setting crate_guns, on by default): the
 // pure part. In a Freelancer mission all 16 supply crates share one
 // setpiece_evergreen_stash_items instance; opening a crate copies its seed
-// into the shared seed (kStashItemsSeedId), which seeds a ZRandomSelector
-// with two ZRandomSelectorChoice entries:
+// into the shared seed (kStashItemsSeedId, RandomizerGameIds.h), which seeds a
+// ZRandomSelector with two ZRandomSelectorChoice entries:
 // - kCrateJunkBranchId, m_Weight 0.85: the tool pool. Three selectors of 22,
 //   25 and 18 crate options (melee, explosives, poisons, tools, distractions;
 //   no firearm) each pick one offer; the options it activates get state 1.
@@ -40,8 +40,6 @@
 //    gunShare of the pool's weight against the other weights there, the
 //    merces option's).
 // Nothing is spawned, no m_Choices array is touched.
-
-#include "GameIds.h" // kStashItemsTemp, kStashItemsTblu, kStashItemsSeedId, kCrateOptionTblu
 
 #include <array>
 #include <cstdint>

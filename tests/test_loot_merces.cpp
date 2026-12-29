@@ -1,7 +1,7 @@
 #include "doctest.h"
 
-#include "GameIds.h"
 #include "LootMerces.h"
+#include "QolGameIds.h"
 
 #include <string_view>
 

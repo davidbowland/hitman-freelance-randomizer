@@ -1,90 +1,204 @@
 #include "doctest.h"
 
-#include "Config.h"
+#include "Edition.h"
 #include "LogTopics.h"
-#include "SettingsTable.h"
+#include "QolLogTopics.h"
+#include "RandomizerLogTopics.h"
+#include "support/ModSettingsTestUtil.h"
 
+#include <functional>
+#include <map>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
-TEST_CASE("log topics: one Logs row per topic") {
-    std::vector<std::string_view> rows;
+using fr::test::SettingsOf;
 
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
-        // Every Logs row is a topic's switch; the probe_* rows, no topics, are in Testing tools (see below).
-        if (info->group == fr::SettingGroup::Logs)
-            rows.push_back(info->key);
+namespace {
+
+struct ModOrder {
+    fr::Edition edition;
+    std::vector<std::string> readOrder;
+};
+
+// The order each mod has always read its switches in (a new ini gets them in it).
+std::vector<ModOrder> Mods() {
+    return {
+        {fr::Edition::Randomizer,
+         {"log_missions", "log_loadout", "log_supplier_crates", "log_common_objectives", "log_prestige_cards",
+          "log_map_variants", "log_targets", "log_door_locks", "log_weapons", "log_money", "log_ai_difficulty",
+          "log_safehouse"}},
+        {fr::Edition::Essentials,
+         {"log_missions", "log_loadout", "log_supplier_crates", "log_prestige_cards", "log_weapons", "log_money",
+          "log_ai_difficulty", "log_safehouse"}},
+        {fr::Edition::Backup, {"log_missions"}},
+        {fr::Edition::Footsteps, {"log_missions", "log_ai_difficulty"}},
+    };
+}
+
+// The Randomizer's topics: every one there is.
+const std::vector<fr::LogTopic*>& AllTopics() {
+    return SettingsOf(fr::Edition::Randomizer).topicsToShow;
+}
+
+// The topics are the program's own, so each test leaves them on, as it found them.
+struct TopicsOnAgain {
+    ~TopicsOnAgain() {
+        for (fr::LogTopic* const topic : AllTopics())
+            topic->Set(true);
     }
+};
 
-    std::vector<std::string_view> topics;
+// An ini's switches, read as FreelancerMod::LoadBool does: a missing key is written with its default.
+struct Ini {
+    std::map<std::string, bool, std::less<>> values;
+    std::vector<std::string> read;
 
-    for (const fr::LogTopic topic : fr::AllLogTopics())
-        topics.push_back(fr::LogTopicKey(topic));
+    void Load(const fr::ModSettings& mod) {
+        fr::LoadLogTopics(mod, [this](std::string_view key, bool def) {
+            read.emplace_back(key);
+            return values.emplace(key, def).first->second;
+        });
+    }
+};
 
-    // The rows go A-Z by label (test_settings_table), not in the topics' order.
-    CHECK(std::set<std::string_view>(rows.begin(), rows.end()) ==
-          std::set<std::string_view>(topics.begin(), topics.end()));
-    CHECK(rows.size() == topics.size());
-    CHECK(std::set<std::string_view>(topics.begin(), topics.end()).size() == topics.size());
+} // namespace
 
-    for (const fr::LogTopic topic : fr::AllLogTopics()) {
-        const fr::SettingInfo* info = fr::FindSetting(fr::LogTopicKey(topic));
-        REQUIRE(info != nullptr);
-        CAPTURE(info->key);
-        CHECK(info->type == fr::SettingType::Bool);
-        // The switch Config holds for the topic is the row's.
-        CHECK(fr::SettingBoolOr(*info, "") == fr::LogTopicSwitch(fr::Config {}, topic));
+TEST_CASE("log topics: a topic is on until it is set off") {
+    fr::LogTopic topic {"log_something"};
+    CHECK(topic.On());
+    topic.Set(false);
+    CHECK_FALSE(topic.On());
+    topic.Set(true);
+    CHECK(topic.On());
+}
+
+TEST_CASE("log topics: each mod reads the switches it has rows for, in its order") {
+    const TopicsOnAgain restore;
+
+    for (const ModOrder& mod : Mods()) {
+        CAPTURE(static_cast<int>(mod.edition));
+        Ini ini;
+        ini.Load(SettingsOf(mod.edition));
+        CHECK(ini.read == mod.readOrder);
+        // A new ini turns no topic off.
+        CHECK(fr::LogTopicsOff(AllTopics()).empty());
     }
 }
 
-TEST_CASE("log topics: ApplyLogTopics sets each topic from its switch") {
-    fr::Config config;
-    config.logMapVariants = false;
-    config.logSafehouse = false;
-    fr::ApplyLogTopics(config);
+TEST_CASE("log topics: a switch that is off in the ini silences only its topic, until it is on again") {
+    const TopicsOnAgain restore;
 
-    CHECK_FALSE(fr::LogTopicOn(fr::LogTopic::MapVariants));
-    CHECK_FALSE(fr::LogTopicOn(fr::LogTopic::Safehouse));
-    CHECK(fr::LogTopicOn(fr::LogTopic::Loadout));
-    CHECK(fr::LogTopicOn(fr::LogTopic::SupplierCrates));
+    for (const ModOrder& mod : Mods()) {
+        CAPTURE(static_cast<int>(mod.edition));
 
-    // Back to the defaults for the other tests.
-    fr::ApplyLogTopics(fr::Config {});
-    CHECK(fr::LogTopicOn(fr::LogTopic::MapVariants));
-    CHECK(fr::LogTopicOn(fr::LogTopic::Safehouse));
-    CHECK(fr::LogTopicOn(fr::LogTopic::SafeSpots));
+        for (const std::string& key : mod.readOrder) {
+            CAPTURE(key);
+            Ini ini;
+            ini.values[key] = false;
+            ini.Load(SettingsOf(mod.edition));
+            CHECK(fr::LogTopicsOff(AllTopics()) == key);
+
+            ini.values[key] = true;
+            ini.Load(SettingsOf(mod.edition));
+            CHECK(fr::LogTopicsOff(AllTopics()).empty());
+        }
+    }
+}
+
+TEST_CASE("log topics: a switch the mod has no row for is ignored") {
+    const TopicsOnAgain restore;
+    Ini ini;
+    ini.values = {{"log_loadout", false}, {"log_ai_difficulty", false}};
+    // Backup Investigations has neither row, so it leaves both alone even when its list names them.
+    fr::ModSettings mod = SettingsOf(fr::Edition::Backup);
+    mod.topicsToLoad = {&fr::topics::Missions, &fr::topics::Loadout, &fr::topics::AiDifficulty};
+    ini.Load(mod);
+    CHECK(ini.read == std::vector<std::string> {"log_missions"});
+    CHECK(fr::topics::Loadout.On());
+    CHECK(fr::topics::AiDifficulty.On());
+}
+
+TEST_CASE("log topics: each mod lists every topic of its Logs rows") {
+    for (const fr::Edition e : fr::test::kEditions) {
+        CAPTURE(static_cast<int>(e));
+        std::multiset<std::string_view> rows, listed;
+
+        for (const fr::SettingInfo* info : fr::SettingGroupRows(SettingsOf(e), fr::groups::Logs))
+            rows.insert(info->key);
+
+        for (const fr::LogTopic* const topic : SettingsOf(e).topicsToShow)
+            listed.insert(topic->Key());
+
+        CHECK(listed == rows);
+    }
+}
+
+TEST_CASE("log topics: the switches that are off are listed in the Randomizer's display order") {
+    const TopicsOnAgain restore;
+
+    for (fr::LogTopic* const topic : SettingsOf(fr::Edition::Randomizer).topicsToLoad)
+        topic->Set(false);
+
+    fr::topics::SafeSpots.Set(false);
+    CHECK(fr::LogTopicsOff(AllTopics()) ==
+          "log_missions, log_loadout, log_supplier_crates, log_weapons, log_map_variants, log_safe_spots, "
+          "log_door_locks, log_targets, log_ai_difficulty, log_common_objectives, log_prestige_cards, log_money, "
+          "log_safehouse");
+}
+
+TEST_CASE("log topics: every Logs row is the switch of a topic its mod reads, and starts as the topic does") {
+    const TopicsOnAgain restore;
+
+    for (const ModOrder& mod : Mods()) {
+        CAPTURE(static_cast<int>(mod.edition));
+        Ini ini;
+        ini.Load(SettingsOf(mod.edition));
+        std::set<std::string> read(ini.read.begin(), ini.read.end());
+
+        // The Randomizer reads this one with the safe spot log.
+        if (mod.edition == fr::Edition::Randomizer)
+            read.emplace(fr::topics::SafeSpots.Key());
+
+        std::set<std::string> rows;
+
+        for (const fr::SettingInfo* info : SettingsOf(mod.edition).rows) {
+            // The probe_* rows, no topics, are in Testing tools (see below).
+            if (!fr::test::ShowsUnder(SettingsOf(mod.edition), *info, fr::groups::Logs))
+                continue;
+
+            CAPTURE(info->key);
+            rows.emplace(info->key);
+            CHECK(info->type == fr::SettingType::Bool);
+            // What the loader writes to an ini without the key; the safe spot log isn't loaded here.
+            const auto written = ini.values.find(info->key);
+            CHECK(fr::ParseSettingBool(info->def) ==
+                  (written != ini.values.end() ? written->second : fr::LogTopic::kOnByDefault));
+        }
+
+        CHECK(rows == read);
+    }
 }
 
 TEST_CASE("log topics: the probe_* rows are on/off switches in Testing tools, and none is a log topic") {
-    std::vector<std::string_view> probes;
-
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
-        if (info->key.substr(0, 6) == "probe_") {
-            CHECK(info->group == fr::SettingGroup::Testing);
-            probes.push_back(info->key);
-        }
-    }
-
-    REQUIRE(!probes.empty());
-
     std::set<std::string_view> topicKeys;
 
-    for (const fr::LogTopic topic : fr::AllLogTopics())
-        topicKeys.insert(fr::LogTopicKey(topic));
+    for (const fr::LogTopic* const topic : AllTopics())
+        topicKeys.insert(topic->Key());
 
-    for (const std::string_view key : probes) {
-        const fr::SettingInfo* info = fr::FindSetting(key);
-        REQUIRE(info != nullptr);
-        CAPTURE(key);
+    size_t probes = 0;
+
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
+        if (info->key.substr(0, 6) != "probe_")
+            continue;
+
+        ++probes;
+        CAPTURE(info->key);
+        CHECK(fr::test::ShowsUnder(fr::BuiltSettings(), *info, fr::groups::Testing));
         CHECK(info->type == fr::SettingType::Bool);
-        CHECK_FALSE(topicKeys.contains(key));
+        CHECK_FALSE(topicKeys.contains(info->key));
     }
-}
 
-TEST_CASE("log topics: every topic is in AllLogTopics once, in the enum's order") {
-    size_t i = 0;
-
-    for (const fr::LogTopic topic : fr::AllLogTopics())
-        CHECK(static_cast<size_t>(topic) == i++);
+    CHECK(probes > 0);
 }

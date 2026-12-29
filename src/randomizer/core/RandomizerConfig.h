@@ -22,7 +22,8 @@
 
 namespace fr {
 
-// The randomizer's own settings: every one fr::Config (Config.h, shared with Freelancer Essentials) doesn't hold.
+// The randomizer's own settings. The quality-of-life ones, which Freelancer Essentials has too, are in fr::QolConfig
+// (QolConfig.h).
 // Shares and chances (target_pool_swap_min, crate_gun_chance, ...) are
 // fractions here; the ini holds them in percent (fr::PercentToFraction).
 struct RandomizerConfig {
@@ -148,8 +149,8 @@ struct RandomizerConfig {
     int32_t randomGearSlotsMax = kDefaultGearSlotsMost;   // random_gear_slots_max (fr::ClampGearSlotRange)
     // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
     InvestigationConfig investigations;
-    // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,
-    // probeNpcItemLabelsAll, is in fr::Config.
+    // Four of the five Advanced > Testing tools (groups::Testing), all off by default; the fifth,
+    // probeNpcItemLabelsAll, is in fr::QolConfig.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // randomizer/mod/RolesProbe.h). Also the variant spot report (randomizer/core/SpotProbe.h) and the crate spot lines
     // (randomizer/mod/CrateGuns.h).
@@ -180,9 +181,9 @@ struct RandomizerConfig {
     // sensor's floats and focus-cone ranges. ini sensor_dials, sensor_dials_off.
     bool sensorDials = true;
     std::set<std::string> sensorOff;
-    // dials_sigma 0.7, dials_lean, dials_min, dials_max; also what invalid ini
+    // dials_sigma, dials_lean, dials_min, dials_max; also what invalid ini
     // values fall back to.
-    RollConfig roll {0.7};
+    RollConfig roll {0.7, 0.5, 0.4, 3.0};
     std::set<int32_t> off; // dials_off: the AI difficulty values never changed
 };
 

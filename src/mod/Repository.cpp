@@ -3,6 +3,7 @@
 #include "Guard.h"
 #include "ModLog.h"
 #include "RepoPass.h"
+#include "RepoText.h"
 
 #include <Glacier/CompileReflection.h>
 #include <Glacier/THashMap.h>
@@ -24,12 +25,6 @@ using EntryArray = TArray<SDynamicObjectKeyValuePair>;
 
 constexpr auto kProRepo = ResId<"[assembly:/repository/pro.repo].pc_repo">;
 static_assert(sizeof(ZRepositoryID) == sizeof(fr::Guid), "ZRepositoryID is copied byte for byte into fr::Guid");
-
-void CopyText(const char* p_Text, size_t p_Length, char* p_Out, size_t p_OutSize) {
-    const size_t s_Count = std::min(p_Length, p_OutSize - 1);
-    std::memcpy(p_Out, p_Text, s_Count);
-    p_Out[s_Count] = '\0';
-}
 
 // The engine type name of a dynamic object's value, or nullptr.
 const char* TypeNameOf(const ZObjectRef& p_Object) {
@@ -361,123 +356,6 @@ __declspec(noinline) DWORD SafeItemScan(ItemScanArgs* p_Args) {
     return s_Code;
 }
 
-struct RarityScanArgs {
-    void* map;
-    RepoRarityEntry* out;
-    size_t capacity;
-    size_t count;
-    size_t overflow;
-    size_t scanned;
-    size_t entryCount; // the map's size before the pass
-    bool overran;      // more nodes than entryCount + 1: stopped (broken links)
-};
-
-// A ZString value as text; other types leave p_Out empty.
-void CopyStringOnly(const ZObjectRef& p_Value, char* p_Out, size_t p_OutSize) {
-    if (const ZString* s_Text = p_Value.As<ZString>()) {
-        const std::string_view s_View = s_Text->ToStringView();
-        CopyText(s_View.data(), s_View.size(), p_Out, p_OutSize);
-    }
-}
-
-void ReadNumber(const ZObjectRef& p_Value, RepoValueKind* p_Kind, double* p_Number, void** p_Data) {
-    if (float* s_Float = p_Value.As<float>()) {
-        *p_Kind = RepoValueKind::Float32;
-        *p_Number = *s_Float;
-        *p_Data = s_Float;
-    }
-    else if (double* s_Double = p_Value.As<double>()) {
-        *p_Kind = RepoValueKind::Float64;
-        *p_Number = *s_Double;
-        *p_Data = s_Double;
-    }
-    else {
-        *p_Kind = RepoValueKind::Other;
-    }
-}
-
-// Fills p_Out from one entry; false when it has no Evergreen_Rarity key.
-bool FillRarityEntry(const ZDynamicObject& p_Entry, RepoRarityEntry* p_Out) {
-    const EntryArray* s_Pairs = p_Entry.As<EntryArray>();
-
-    if (!s_Pairs)
-        return false;
-
-    bool s_HasRarity = false;
-    char s_CommonName[80] = {};
-
-    for (size_t i = 0; i < s_Pairs->size(); ++i) {
-        const SDynamicObjectKeyValuePair& s_Pair = (*s_Pairs)[i];
-        const std::string_view s_Key = s_Pair.sKey.ToStringView();
-
-        if (s_Key == "Evergreen_Rarity") {
-            s_HasRarity = true;
-            ReadNumber(s_Pair.value, &p_Out->rarityKind, &p_Out->rarity, &p_Out->rarityData);
-        }
-        else if (s_Key == "Evergreen_CapacityCost") {
-            ReadNumber(s_Pair.value, &p_Out->capacityKind, &p_Out->capacity, &p_Out->capacityData);
-        }
-        else if (s_Key == "Title") {
-            CopyStringOnly(s_Pair.value, p_Out->title, sizeof(p_Out->title));
-        }
-        else if (s_Key == "CommonName") {
-            CopyStringOnly(s_Pair.value, s_CommonName, sizeof(s_CommonName));
-        }
-        else if (s_Key == "InventoryCategoryIcon") {
-            CopyStringOnly(s_Pair.value, p_Out->icon, sizeof(p_Out->icon));
-        }
-        else if (s_Key == "AudioHeadType") {
-            CopyStringOnly(s_Pair.value, p_Out->audioHead, sizeof(p_Out->audioHead));
-        }
-        else if (s_Key == "AudioTailType") {
-            CopyStringOnly(s_Pair.value, p_Out->audioTail, sizeof(p_Out->audioTail));
-        }
-        else if (s_Key == "AudioExoticType") {
-            CopyStringOnly(s_Pair.value, p_Out->audioExotic, sizeof(p_Out->audioExotic));
-        }
-    }
-
-    if (!p_Out->title[0] && s_CommonName[0])
-        std::memcpy(p_Out->title, s_CommonName, sizeof(p_Out->title));
-
-    return s_HasRarity;
-}
-
-__declspec(noinline) void RarityScanOf(RarityScanArgs* p_Args) {
-    auto* s_Map = static_cast<RepoMap*>(p_Args->map);
-    RepoRarityEntry s_Entry;
-
-    for (const auto& s_Node : *s_Map) {
-        if (fr::RepoPassOverran(++p_Args->scanned, p_Args->entryCount)) {
-            p_Args->overran = true;
-            return;
-        }
-
-        std::memset(&s_Entry, 0, sizeof(s_Entry));
-        std::memcpy(&s_Entry.guid, &s_Node.first, sizeof(s_Entry.guid));
-
-        if (!FillRarityEntry(s_Node.second, &s_Entry))
-            continue;
-
-        if (p_Args->count < p_Args->capacity)
-            p_Args->out[p_Args->count++] = s_Entry;
-        else
-            ++p_Args->overflow;
-    }
-}
-
-__declspec(noinline) DWORD SafeRarityScan(RarityScanArgs* p_Args) {
-    DWORD s_Code = 0;
-
-    __try {
-        RarityScanOf(p_Args);
-    }
-    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
-    }
-
-    return s_Code;
-}
-
 struct LoadoutScanArgs {
     void* map;
     RepoLoadoutEntry* out;
@@ -654,75 +532,17 @@ __declspec(noinline) DWORD SafeLoadoutScan(LoadoutScanArgs* p_Args) {
     return s_Code;
 }
 
-struct ConcealScanArgs {
+struct VisitArgs {
     void* map;
-    RepoConcealEntry* out;
-    size_t capacity;
-    size_t count;
-    size_t overflow;
+    void (*visit)(void* p_Context, const fr::Guid& p_Id, ZDynamicObject& p_Entry);
+    void* context;
     size_t scanned;
     size_t entryCount; // the map's size before the pass
     bool overran;      // more nodes than entryCount + 1: stopped (broken links)
 };
 
-int8_t BoolFlag(const ZObjectRef& p_Value) {
-    const bool* s_Bool = p_Value.As<bool>();
-    return s_Bool ? (*s_Bool ? 1 : 0) : -1;
-}
-
-// Fills p_Out from one entry; false when it has no InventoryCategoryIcon.
-bool FillConcealEntry(ZDynamicObject& p_Entry, RepoConcealEntry* p_Out) {
-    EntryArray* s_Pairs = p_Entry.As<EntryArray>();
-
-    if (!s_Pairs)
-        return false;
-
-    bool s_Item = false;
-    p_Out->canConceal = -1;
-    p_Out->frisked = -1;
-
-    for (size_t i = 0; i < s_Pairs->size(); ++i) {
-        SDynamicObjectKeyValuePair& s_Pair = (*s_Pairs)[i];
-        const std::string_view s_Key = s_Pair.sKey.ToStringView();
-
-        if (s_Key == "InventoryCategoryIcon") {
-            CopyStringOnly(s_Pair.value, p_Out->icon, sizeof(p_Out->icon));
-            s_Item = true;
-        }
-        else if (s_Key == "Title") {
-            CopyStringOnly(s_Pair.value, p_Out->title, sizeof(p_Out->title));
-        }
-        else if (s_Key == "CommonName") {
-            CopyStringOnly(s_Pair.value, p_Out->commonName, sizeof(p_Out->commonName));
-        }
-        else if (s_Key == "ItemSize") {
-            if (ZString* s_Text = s_Pair.value.As<ZString>()) {
-                p_Out->itemSizeValue = s_Text;
-                const std::string_view s_View = s_Text->ToStringView();
-                CopyText(s_View.data(), s_View.size(), p_Out->itemSize, sizeof(p_Out->itemSize));
-            }
-        }
-        else if (s_Key == "HolsterAbility") {
-            if (ZString* s_Text = s_Pair.value.As<ZString>()) {
-                p_Out->holsterValue = s_Text;
-                const std::string_view s_View = s_Text->ToStringView();
-                CopyText(s_View.data(), s_View.size(), p_Out->holster, sizeof(p_Out->holster));
-            }
-        }
-        else if (s_Key == "HitmanCanConceal") {
-            p_Out->canConceal = BoolFlag(s_Pair.value);
-        }
-        else if (s_Key == "IsCheckedWhenFrisked") {
-            p_Out->frisked = BoolFlag(s_Pair.value);
-        }
-    }
-
-    return s_Item;
-}
-
-__declspec(noinline) void ConcealScanOf(ConcealScanArgs* p_Args) {
+__declspec(noinline) void VisitOf(VisitArgs* p_Args) {
     auto* s_Map = static_cast<RepoMap*>(p_Args->map);
-    RepoConcealEntry s_Entry;
 
     for (auto& s_Node : *s_Map) {
         if (fr::RepoPassOverran(++p_Args->scanned, p_Args->entryCount)) {
@@ -730,24 +550,17 @@ __declspec(noinline) void ConcealScanOf(ConcealScanArgs* p_Args) {
             return;
         }
 
-        std::memset(&s_Entry, 0, sizeof(s_Entry));
-        std::memcpy(&s_Entry.guid, &s_Node.first, sizeof(s_Entry.guid));
-
-        if (!FillConcealEntry(s_Node.second, &s_Entry))
-            continue;
-
-        if (p_Args->count < p_Args->capacity)
-            p_Args->out[p_Args->count++] = s_Entry;
-        else
-            ++p_Args->overflow;
+        fr::Guid s_Id;
+        std::memcpy(&s_Id, &s_Node.first, sizeof(s_Id));
+        p_Args->visit(p_Args->context, s_Id, s_Node.second);
     }
 }
 
-__declspec(noinline) DWORD SafeConcealScan(ConcealScanArgs* p_Args) {
+__declspec(noinline) DWORD SafeVisit(VisitArgs* p_Args) {
     DWORD s_Code = 0;
 
     __try {
-        ConcealScanOf(p_Args);
+        VisitOf(p_Args);
     }
     __except (CaptureCode(GetExceptionCode(), &s_Code)) {
     }
@@ -1091,44 +904,6 @@ uint32_t ProRepository::ScanItems(std::vector<RepoItemEntry>& p_Out, size_t* p_O
     return s_Code;
 }
 
-uint32_t ProRepository::ScanRarityItems(std::vector<RepoRarityEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned) {
-    p_Out.clear();
-    *p_Overflow = 0;
-    *p_Scanned = 0;
-    void* s_Map = MapPointer();
-
-    if (!s_Map)
-        return 0;
-
-    size_t s_EntryCount = 0;
-
-    if (const DWORD s_Code = SafeEntryCount(s_Map, &s_EntryCount)) {
-        Log("pro.repo: fault reading the entry count before a rarity scan (exception 0x{:08X}); nothing scanned",
-            static_cast<uint32_t>(s_Code));
-        return s_Code;
-    }
-
-    p_Out.resize(kMaxItemEntries);
-    RarityScanArgs s_Args {s_Map, p_Out.data(), p_Out.size(), 0, 0, 0, s_EntryCount, false};
-    DWORD s_Code = SafeRarityScan(&s_Args);
-    p_Out.resize(s_Args.count);
-    *p_Overflow = s_Args.overflow;
-    *p_Scanned = s_Args.scanned;
-
-    if (!s_Code && s_Args.overran) {
-        s_Code = kOverrunCode;
-        Log("pro.repo: fault: a rarity scan visited more than {} + 1 entries (the map's links are broken); "
-            "stopped, results are partial",
-            s_EntryCount);
-    }
-    else if (s_Code) {
-        Log("pro.repo: fault during a rarity scan (exception 0x{:08X}) after {} entries; results are partial",
-            static_cast<uint32_t>(s_Code), s_Args.scanned);
-    }
-
-    return s_Code;
-}
-
 uint32_t ProRepository::ScanLoadoutItems(std::vector<RepoLoadoutEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned) {
     p_Out.clear();
     *p_Overflow = 0;
@@ -1187,9 +962,7 @@ uint32_t ProRepository::WriteValue(void* p_Data, RepoValueKind p_Kind, double p_
     return SafeWriteValue(p_Data, p_Kind, p_Value);
 }
 
-uint32_t ProRepository::ScanConcealItems(std::vector<RepoConcealEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned) {
-    p_Out.clear();
-    *p_Overflow = 0;
+uint32_t ProRepository::VisitEntries(const char* p_What, EntryVisitor p_Visit, void* p_Context, size_t* p_Scanned) {
     *p_Scanned = 0;
     void* s_Map = MapPointer();
 
@@ -1199,26 +972,23 @@ uint32_t ProRepository::ScanConcealItems(std::vector<RepoConcealEntry>& p_Out, s
     size_t s_EntryCount = 0;
 
     if (const DWORD s_Code = SafeEntryCount(s_Map, &s_EntryCount)) {
-        Log("pro.repo: fault reading the entry count before a conceal item scan (exception 0x{:08X}); nothing scanned",
+        Log("pro.repo: fault reading the entry count before {} (exception 0x{:08X}); nothing scanned", p_What,
             static_cast<uint32_t>(s_Code));
         return s_Code;
     }
 
-    p_Out.resize(kMaxItemEntries);
-    ConcealScanArgs s_Args {s_Map, p_Out.data(), p_Out.size(), 0, 0, 0, s_EntryCount, false};
-    DWORD s_Code = SafeConcealScan(&s_Args);
-    p_Out.resize(s_Args.count);
-    *p_Overflow = s_Args.overflow;
+    VisitArgs s_Args {s_Map, p_Visit, p_Context, 0, s_EntryCount, false};
+    DWORD s_Code = SafeVisit(&s_Args);
     *p_Scanned = s_Args.scanned;
 
     if (!s_Code && s_Args.overran) {
         s_Code = kOverrunCode;
-        Log("pro.repo: fault: a conceal item scan visited more than {} + 1 entries (the map's links are broken); "
+        Log("pro.repo: fault: {} visited more than {} + 1 entries (the map's links are broken); "
             "stopped, results are partial",
-            s_EntryCount);
+            p_What, s_EntryCount);
     }
     else if (s_Code) {
-        Log("pro.repo: fault during a conceal item scan (exception 0x{:08X}) after {} entries; results are partial",
+        Log("pro.repo: fault during {} (exception 0x{:08X}) after {} entries; results are partial", p_What,
             static_cast<uint32_t>(s_Code), s_Args.scanned);
     }
 

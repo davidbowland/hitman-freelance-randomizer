@@ -17,6 +17,7 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "SceneOf.h"
 #include "SpatialProps.h"
 #include "Variants.h" // AppliedVariant
@@ -668,7 +669,7 @@ fr::BlendStartSettings BlendStart::Settings() const {
     return s_Settings;
 }
 
-void BlendStart::OnSceneClear() noexcept {
+void BlendStart::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         if (m_Armed)
             LogOutcome(fmt::format("the scene was cleared after {:.1f} s of play, before 47 blended in", m_Played));
@@ -748,13 +749,12 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
 
     // The feature's decision line before the roll, and after it (with the odds and the roll).
     const auto s_Short = [&](std::string_view p_Why) {
-        LogTo(fr::LogTopic::Missions, "blend start: {}: entrance {}: no blend start: {}", s_SceneName, s_Entrance,
-              p_Why);
+        LogTo(fr::topics::Missions, "blend start: {}: entrance {}: no blend start: {}", s_SceneName, s_Entrance, p_Why);
     };
     std::optional<fr::BlendStartDecision> s_Decision;
     std::string s_RollText = "none";
     const auto s_Full = [&](const std::string& p_Outcome) {
-        LogTo(fr::LogTopic::Missions, "blend start: {}: entrance {}; {}; roll {}: {}", s_SceneName, s_Entrance,
+        LogTo(fr::topics::Missions, "blend start: {}: entrance {}; {}; roll {}: {}", s_SceneName, s_Entrance,
               s_Decision ? s_Decision->odds.why : std::string(), s_RollText, p_Outcome);
     };
 
@@ -806,7 +806,7 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         const std::string s_Deleted = DeletedSpawnsText(p_Context->m_aLoadedBricks, s_Key, s_Option);
 
         if (!s_Deleted.empty())
-            LogTo(fr::LogTopic::Missions, "blend start: {}: {} deletes these starts' spawns; in the loaded bricks: {}",
+            LogTo(fr::topics::Missions, "blend start: {}: {} deletes these starts' spawns; in the loaded bricks: {}",
                   s_SceneName, s_Option, s_Deleted);
     };
 
@@ -881,7 +881,7 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
             for (const fr::VanillaStart& s_Start : fr::VanillaStartsOf(s_Key, s_Option))
                 s_Open += fmt::format("{}{} {}", s_Open.empty() ? "" : ", ", s_Start.name, IdText(s_Start.spawn));
 
-            LogTo(fr::LogTopic::Missions, "blend start: {}: {} has a start table of its own: {}; {} open; closed: {}",
+            LogTo(fr::topics::Missions, "blend start: {}: {} has a start table of its own: {}; {} open; closed: {}",
                   s_SceneName, s_Option, s_Open, s_Pool->open.size(),
                   s_VanillaDropped.empty() ? std::string("none") : s_VanillaDropped);
 
@@ -897,12 +897,12 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
         // it is one of the N starts the roll picks among; only a blend pick on its load gives way to it (below).
         if (!s_Even && fr::IsFreelancerOwnBlendEntrance(s_Key, *s_RequestedId)) {
             if (!s_RequestedClosed()) {
-                LogTo(fr::LogTopic::Missions, "blend start: {}: entrance {}: Freelancer's own blend start", s_SceneName,
+                LogTo(fr::topics::Missions, "blend start: {}: entrance {}: Freelancer's own blend start", s_SceneName,
                       s_Entrance);
                 return;
             }
 
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "blend start: {}: entrance {}: Freelancer's own blend start is closed under map variant {} (the "
                   "start fix moved 47); the chance goes on over the spots allowed under it",
                   s_SceneName, s_Entrance, s_Option);
@@ -1015,7 +1015,7 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
             // The feature's spots: the probe-only ones never count.
             const size_t s_FeatureSpots = static_cast<size_t>(std::count_if(
                 s_Spots.begin(), s_Spots.end(), [&](size_t i) { return !fr::BlendGradeProbeOnly(s_All[i].grade); }));
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "blend start: {}: map variant {}: {} of the map's {} blend spots allowed (found, not skip-listed, "
                   "allowed by the variant audit); not allowed by the variant audit: {}",
                   s_SceneName, s_Option, s_M, s_FeatureSpots, s_NotAllowed.empty() ? "none" : s_NotAllowed);
@@ -1109,7 +1109,7 @@ void BlendStart::Arrange(ZEntitySceneContext* p_Context, const std::optional<fr:
           m_Pins.noAnim ? m_Pins.noAnim : "NONE", m_Pins.animated ? m_Pins.animated : "NONE");
 
     if (!s_Pins && !s_Probe)
-        LogTo(fr::LogTopic::Missions, "blend start: {}: unknown template kind; the default entry inputs are used",
+        LogTo(fr::topics::Missions, "blend start: {}: unknown template kind; the default entry inputs are used",
               s_SpotName);
 
     if (!s_Probe) {
@@ -1540,8 +1540,8 @@ void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVarian
     const std::optional<fr::Guid> s_RequestedId = ReadRequestedEntrance(&s_Requested);
 
     if (!s_RequestedId) {
-        LogTo(fr::LogTopic::Missions, "blend start: {}: {}: entrance {}: no start blend restored", s_SceneName,
-              s_Option, s_Requested);
+        LogTo(fr::topics::Missions, "blend start: {}: {}: entrance {}: no start blend restored", s_SceneName, s_Option,
+              s_Requested);
         return;
     }
 
@@ -1571,7 +1571,7 @@ void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVarian
     }
 
     if (!s_Row) {
-        LogTo(fr::LogTopic::Missions,
+        LogTo(fr::topics::Missions,
               "blend start: {}: {}: 47 doesn't get a start whose own blend the variant breaks: {}", s_SceneName,
               s_Option, s_Others);
         return;
@@ -1582,7 +1582,7 @@ void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVarian
     const BrickEntity s_Setpiece = FindInBricks(s_Bricks, s_Row->setpiece);
 
     if (!s_Setpiece.entity) {
-        LogTo(fr::LogTopic::Missions,
+        LogTo(fr::topics::Missions,
               "blend start: {}: {}: 47 starts at {}, whose own blend the variant breaks; NOT restored: its setpiece {} "
               "is not in the loaded bricks",
               s_SceneName, s_Option, s_Start, s_Name);
@@ -1595,7 +1595,7 @@ void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVarian
         ReadSpawnPoint(MateOfClass(s_Spawn.factory, s_Spawn.entity, -1, kOrientationClass, kMaxSpawnMates));
 
     if (!s_SpawnAt) {
-        LogTo(fr::LogTopic::Missions,
+        LogTo(fr::topics::Missions,
               "blend start: {}: {}: 47 starts at {}, whose own blend the variant breaks; NOT restored: the spawn's "
               "position is unread, so when he stands there can't be told",
               s_SceneName, s_Option, s_Start);
@@ -1623,7 +1623,7 @@ void BlendStart::ArmOwnBlend(ZEntitySceneContext* p_Context, const AppliedVarian
         fr::ChooseBlendStart(s_Expect.expected, m_Pins, fr::StartDistance(m_Target, m_Root));
     m_Path = s_Begin.path;
     ArmEntry(s_Setpiece.entity, std::move(s_Read.watch), false, {}, s_Requested);
-    LogTo(fr::LogTopic::Missions,
+    LogTo(fr::topics::Missions,
           "blend start: {}: {}: 47 starts at {} {}, whose own blend the variant breaks; restoring it at {} in brick "
           "{:016X} (HIPS position {:.2f} m from the spawn); briefcase expected: {} ({}); path {}; nothing moved",
           s_SceneName, s_Option, s_Start, PointText(m_Target), s_Name, s_Setpiece.brick,
@@ -1821,7 +1821,7 @@ void BlendStart::LogOutcome(const std::string& p_What) {
         return;
 
     m_OutcomeLogged = true;
-    LogTo(fr::LogTopic::Missions, "blend start: {}: {}", m_OutcomeTag, p_What);
+    LogTo(fr::topics::Missions, "blend start: {}: {}", m_OutcomeTag, p_What);
 }
 
 std::string BlendStart::HeroText(std::optional<fr::StartPoint>* p_At) {
@@ -1839,7 +1839,7 @@ std::string BlendStart::HeroText(std::optional<fr::StartPoint>* p_At) {
                        fr::StartDistance(**p_At, m_Target), fr::StartDistance(**p_At, m_Root));
 }
 
-void BlendStart::Tick(double p_GameSeconds) noexcept {
+void BlendStart::OnFrame(double p_GameSeconds) noexcept {
     // The spawn probe's check; on its loads only a start's own blend can be armed too (ArmOwnBlend).
     if (m_SpawnWatch && !Contained(kTag, "spawn probe check", [&] { StepSpawnProbe(p_GameSeconds); }))
         m_SpawnWatch.reset();
@@ -2075,7 +2075,7 @@ void BlendStart::Step(double p_GameSeconds) {
         }
 
         if (!m_Probe) {
-            LogTo(fr::LogTopic::Missions, "blend start: {}: {} signaled on the setpiece root (path {}; {}){}",
+            LogTo(fr::topics::Missions, "blend start: {}: {} signaled on the setpiece root (path {}; {}){}",
                   m_OutcomeTag, s_PinName, fr::BlendStartPathName(m_Path), s_Step.entry.why,
                   s_Code ? " but it FAULTED " + FaultText(s_Code) : std::string());
         }
@@ -2214,7 +2214,10 @@ void BlendStart::SetVisibilityConditions() {
     }
 }
 
-void BlendStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void BlendStart::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+    if (!EventsWanted())
+        return;
+
     Contained(kTag, "sent event", [&] {
         const std::optional<std::string_view> s_Json = p_Event.Json();
 
@@ -2240,11 +2243,11 @@ void BlendStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) no
     });
 }
 
-void BlendStart::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool BlendStart::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     const std::string_view s_Pin = PinName(p_PinId);
 
     if (s_Pin.empty() || !p_Entity.m_pObj)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         bool s_Root = false;
@@ -2269,4 +2272,6 @@ void BlendStart::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexc
                       s_Root ? " (the setpiece root)" : "");
             }
     });
+
+    return false;
 }

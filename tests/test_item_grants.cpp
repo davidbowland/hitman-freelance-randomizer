@@ -1,15 +1,18 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
 #include "ItemGrants.h"
 #include "HeroItemLedger.h"
 #include "LockpickGrant.h"
+#include "QolConfig.h"
 #include "SettingsTable.h"
+#include "support/ModSettingsTestUtil.h"
 
 #include <set>
 
 #include <string_view>
+
+using fr::test::SettingsOf;
 
 namespace {
 
@@ -167,26 +170,24 @@ TEST_CASE("item grants: another kind's given items are not lockpicks") {
     CHECK(ledger.Carry(isPick).own == 0);
 }
 
-TEST_CASE("settings table: the free items are switches in the Randomizer and Essentials, read from the shared config") {
-    const fr::Config config;
+TEST_CASE("settings table: the free items are switches in the Randomizer and Essentials that start at their defaults") {
+    const fr::QolConfig config;
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
         CAPTURE(static_cast<int>(edition));
         for (const fr::GrantItem item : fr::kGrantItems) {
             CAPTURE(fr::GrantItemSetting(item));
-            const fr::SettingInfo* info = fr::FindSettingIn(edition, fr::GrantItemSetting(item));
+            const fr::SettingInfo* info = fr::FindSetting(SettingsOf(edition), fr::GrantItemSetting(item));
             REQUIRE(info != nullptr);
-            // The shared config holds the value, and starts at the row's default.
-            REQUIRE(info->current != nullptr);
-            CHECK(info->current(config) == info->def);
+            // The mod starts with the row's default.
+            CHECK(fr::SettingStartValueOf(SettingsOf(edition), info->key) == info->def);
         }
 
         for (const std::string_view key : {"lockpick_grant", "lockpick_nails"}) {
             CAPTURE(key);
-            const fr::SettingInfo* info = fr::FindSettingIn(edition, key);
+            const fr::SettingInfo* info = fr::FindSetting(SettingsOf(edition), key);
             REQUIRE(info != nullptr);
-            REQUIRE(info->current != nullptr);
-            CHECK(info->current(config) == info->def);
+            CHECK(fr::SettingStartValueOf(SettingsOf(edition), info->key) == info->def);
         }
     }
 

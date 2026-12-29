@@ -23,6 +23,7 @@
 // nothing changes. In a showdown the mission brick is mission_hot_<game>.brick,
 // which holds the suspects, lookouts and assassins, so they are never touched.
 
+#include "Feature.h"
 #include "Enforcers.h"
 #include "Seed.h"
 
@@ -35,7 +36,7 @@
 
 class ZActor;
 
-class EnforcerShuffle {
+class EnforcerShuffle final : public Feature {
 public:
     // At config load. Nothing runs when off.
     // p_ShareMin, p_ShareMax: the least and most share of enforcers moved (enforcers_share_min, _max);
@@ -53,7 +54,7 @@ public:
                         const std::optional<fr::SeedResolution>& p_Seed, bool p_TargetPoolWaiting) noexcept;
 
     // Game thread, at a scene clear: forgets the load (not what was written).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // An m_aEnforcedOutfits header, raw.
     struct Header {

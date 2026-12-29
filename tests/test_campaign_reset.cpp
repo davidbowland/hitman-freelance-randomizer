@@ -2,6 +2,7 @@
 
 #include "CampaignReset.h"
 #include "PinIds.h"
+#include "RandomizerPinIds.h"
 
 TEST_CASE("campaign reset: Abort Campaign and the hardcore toggle's pins are matched on their own entity") {
     CHECK(fr::CampaignResetOf(fr::kCampaignAborterId, fr::kPinAbortCampaign) == fr::CampaignReset::Abort);

@@ -7,7 +7,7 @@
 #include "EntityWalk.h" // ReadPropertyRaw32
 #include "Guard.h"
 #include "ModLog.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 
 #include <Glacier/Hash.h>
 #include <Glacier/ZEntity.h>

@@ -2,7 +2,7 @@
 
 // Random loadout (random_loadout; the plan in randomizer/core/Loadout.h), with the
 // always-on state it needs. The free items and the lockpick grant's
-// giving are FreeItems' (src/mod/FreeItems.h).
+// giving are FreeItems' (src/qol/mod/FreeItems.h).
 //
 // State: the merged CPD and its departure snapshot, the item ledger and the
 // pickup judge are ItemOwnership's (ItemOwnership.h); this class reads and
@@ -24,7 +24,7 @@
 // is a second source; it reads no items in the current game). A Freelancer
 // tool is then removed from the tools list; a gear wall item is lent
 // (fr::WallLoans) and stays on the wall. At the exit GearReturn
-// (src/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
+// (src/qol/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
 // item goes back, a tool where put_gear_away says. SaveCheck leaves the items
 // planned there to GearReturn's own check.
 // - A large holsterable item (fr::IsPocketDeliveryItem) is spawned with
@@ -66,6 +66,7 @@
 // CreateItems (SetLoadoutPending) and uses the packed items' create type
 // (SetPackedCreateType); both read atomics.
 
+#include "Feature.h"
 #include "PeImage.h"
 #include "../core/BlendStart.h"
 #include "CaseModels.h"
@@ -99,13 +100,13 @@
 
 class EventText;
 class ZWorldInventory;
-// src/mod/GearReturn.h (the .cpp includes it by path: src/core has a GearReturn.h too).
+// src/qol/mod/GearReturn.h (the .cpp includes it by path: src/qol/core has a GearReturn.h too).
 class GearReturn;
 struct GearLoadoutFacts;
 class IItemBase;
 struct STypeID;
 
-class RandomLoadout {
+class RandomLoadout final : public Feature {
 public:
     // Registers its callbacks with p_Ownership (the state file's wall loans, the pickup judge's exclusions and the
     // deliveries' own entities), p_Grants (whether its CreateItems are still to come, the packed items' create
@@ -128,27 +129,27 @@ public:
     void SetClientReqPayouts(ClientReqPayoutsFor p_Source) { m_PayoutsFor = std::move(p_Source); }
 
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded).
-    void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                     const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) noexcept;
+    void LoadScene(const SceneLoad& p_Load, const std::optional<fr::SeedResolution>& p_Seed) noexcept;
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // From the OnEventSent detour.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
     // From the SignalOutputPin detour (hot: one relaxed load when nothing is watched).
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OutputPinsOn() const noexcept override { return true; } // OnOutputPin checks what is watched itself
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // From the ZCharacterSubcontrollerInventory_CreateItem detour (logged in missions).
     void OnCreateItem(const void* p_Inventory, const ZRepositoryID& p_Id, const ZString& p_InstanceId,
                       int32_t p_Type) noexcept;
 
     // Frame update (game thread): delivery, confirmation, gear wall removals.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // random_loadout_briefcase_chance (a fraction) and the setting ids not in random_loadout_briefcase_exclude
     // (fr::CaseModelIdsOn): what each
@@ -320,8 +321,8 @@ private:
         std::string lastProgress; // last logged PocketProgressText (without the clock)
     };
 
-    void SceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                   const std::optional<fr::SeedResolution>& p_Seed, const char* p_When);
+    void SetUpScene(const std::string& p_Scene, const std::string& p_Type,
+                    const std::optional<fr::SeedResolution>& p_Seed, const char* p_When);
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     void FindEntities(ZEntitySceneContext* p_Context, const char* p_Stage);
@@ -548,7 +549,7 @@ private:
     bool m_HandoutChecked = false;               // the saved list was checked against the book
     std::vector<fr::Guid> m_HandoutRemove;       // ids "Inventory items" gets a RemoveRepositoryId of
     std::set<fr::Guid> m_HandoutLogged;          // removals logged (each id once per scene)
-    bool m_HandoutRemoveNow = false;             // a removal is due at the next Tick (an unentitled id handed out)
+    bool m_HandoutRemoveNow = false;             // a removal is due at the next OnFrame (an unentitled id handed out)
     size_t m_HandoutSends = 0;                   // RemoveRepositoryId rounds sent
     double m_HandoutDoneFor = -1;                // game time since OnDone (-1: none), for the landing summary
     bool m_HandoutSummary = false;               // the landing summary was logged

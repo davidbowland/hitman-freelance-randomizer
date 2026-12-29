@@ -170,4 +170,17 @@ SensorDecision DecideSensorDial(int32_t seed, std::string_view scene, const Sens
             roll.attempts, roll.fellBack};
 }
 
+CollectionRole CollectionRoleOf(std::string_view conditionClass, std::optional<int32_t> level) {
+    if (conditionClass == "ZValueBoolBasic")
+        return CollectionRole::Bool;
+
+    if (conditionClass == "ZDifficultyCondition" && level == 2)
+        return CollectionRole::Professional;
+
+    if (conditionClass == "ZDifficultyCondition" && level == 4)
+        return CollectionRole::Hard;
+
+    return CollectionRole::Other;
+}
+
 } // namespace fr

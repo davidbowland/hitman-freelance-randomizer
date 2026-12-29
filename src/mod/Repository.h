@@ -6,10 +6,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <vector>
 
+class ZDynamicObject;
 class ZString;
 
 // The "Value" field of one pro.repo entry.
@@ -63,27 +66,8 @@ struct RepoItemEntry {
     char itemType[48];
 };
 
-// One pro.repo entry with an "Evergreen_Rarity" key (the weapon rarity
-// shuffle), copied out of engine memory by ProRepository::ScanRarityItems. The
-// value pointers point into engine memory and are used only right after the
-// scan that produced them. Texts that are not ZStrings are left empty.
-struct RepoRarityEntry {
-    fr::Guid guid;
-    char title[80];           // Title, else CommonName
-    char icon[40];            // InventoryCategoryIcon
-    char audioHead[48];       // AudioHeadType
-    char audioTail[48];       // AudioTailType
-    char audioExotic[48];     // AudioExoticType ("eWBC_AudioExoticType_TranquilizerDartPistol": a dart gun)
-    RepoValueKind rarityKind; // of Evergreen_Rarity
-    double rarity;
-    void* rarityData;
-    RepoValueKind capacityKind; // of Evergreen_CapacityCost (None when absent)
-    double capacity;
-    void* capacityData;
-};
-
-// One pro.repo item for the random loadout (an entry with an
-// "Evergreen_CapacityCost", "InventoryCategoryIcon" or "OnlineTraits" key),
+// One pro.repo item as gear (an entry with an "Evergreen_CapacityCost",
+// "InventoryCategoryIcon" or "OnlineTraits" key),
 // copied out of engine memory by ProRepository::ScanLoadoutItems. entry
 // points into engine memory and is used only right after the scan (DumpPairs).
 // Texts that are not ZStrings are left empty.
@@ -110,24 +94,6 @@ struct RepoLoadoutEntry {
     bool hasRarity;
     double rarity; // Evergreen_Rarity
     const void* entry;
-};
-
-// One pro.repo item (an entry with an "InventoryCategoryIcon" key) for the
-// concealable mace and the long melee holster, copied out of engine memory by
-// ProRepository::ScanConcealItems. The ZString pointers point into engine
-// memory (the entry's ItemSize / HolsterAbility values, null when the key is
-// missing or not a ZString) and are used only right after the scan.
-struct RepoConcealEntry {
-    fr::Guid guid;
-    char title[80];
-    char commonName[80];
-    char icon[40];     // InventoryCategoryIcon
-    char itemSize[48]; // ItemSize (a ZString), else empty
-    char holster[48];  // HolsterAbility (a ZString), else empty
-    int8_t canConceal; // HitmanCanConceal: 1 true, 0 false, -1 missing or not a bool
-    int8_t frisked;    // IsCheckedWhenFrisked: the same
-    ZString* itemSizeValue;
-    ZString* holsterValue;
 };
 
 // One key of an entry and its value as short text, copied out by
@@ -170,9 +136,9 @@ public:
     uint32_t Write(const RepoLookup& p_Lookup, double p_Value);
     uint32_t Write(const RepoParamEntry& p_Entry, double p_Value);
 
-    // Writes p_Value into a looked-up or scanned bool "Toggle" (footstep
-    // hearing: a difficulty entity's m_bToggle is built from it). Returns 0,
-    // or the fault code; nothing is written when the entry has no Toggle.
+    // Writes p_Value into a looked-up or scanned bool "Toggle" (a difficulty
+    // entity's m_bToggle is built from it). Returns 0, or the fault code;
+    // nothing is written when the entry has no Toggle.
     uint32_t WriteToggle(const RepoLookup& p_Lookup, bool p_Value);
     uint32_t WriteToggle(const RepoParamEntry& p_Entry, bool p_Value);
 
@@ -191,11 +157,6 @@ public:
     static constexpr size_t kMaxItemEntries = 16'384;
     uint32_t ScanItems(std::vector<RepoItemEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned);
 
-    // One pass over every entry, collecting each key-value entry with an
-    // "Evergreen_Rarity" key (at most kMaxItemEntries; the rest are counted in
-    // p_Overflow). Same return and contract as ScanItems.
-    uint32_t ScanRarityItems(std::vector<RepoRarityEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned);
-
     // One pass over every entry, collecting each item of RepoLoadoutEntry's
     // kind (at most kMaxItemEntries). Same return and contract as ScanItems.
     uint32_t ScanLoadoutItems(std::vector<RepoLoadoutEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned);
@@ -211,19 +172,63 @@ public:
     // type). Returns 0, or the fault code; nothing is written for other kinds.
     uint32_t WriteValue(void* p_Data, RepoValueKind p_Kind, double p_Value);
 
-    // One pass over every entry, collecting each entry with an
-    // "InventoryCategoryIcon" key (at most kMaxItemEntries). Same return and
-    // contract as ScanItems.
-    uint32_t ScanConcealItems(std::vector<RepoConcealEntry>& p_Out, size_t* p_Overflow, size_t* p_Scanned);
+    // One pass over every entry for a feature's own kind of record: p_Fill copies an entry into the zeroed record it
+    // is given (its guid is already set), or returns false to leave the entry out. It runs inside the
+    // pass's guard, so it keeps no objects with destructors. p_What names the pass in the log ("a rarity scan").
+    // Collects at most kMaxItemEntries. Same return and contract as ScanItems.
+    template <class T>
+    uint32_t ScanEntries(const char* p_What, bool (*p_Fill)(ZDynamicObject& p_Entry, T* p_Out), std::vector<T>& p_Out,
+                         size_t* p_Overflow, size_t* p_Scanned) {
+        static_assert(std::is_trivially_copyable_v<T>, "a record is zeroed and copied inside the pass's guard");
+
+        struct Records {
+            bool (*fill)(ZDynamicObject&, T*);
+            T* out;
+            size_t capacity;
+            size_t count;
+            size_t overflow;
+        };
+
+        p_Out.clear();
+        p_Out.resize(kMaxItemEntries);
+        Records s_Records {p_Fill, p_Out.data(), p_Out.size(), 0, 0};
+
+        const uint32_t s_Code = VisitEntries(
+            p_What,
+            [](void* p_Context, const fr::Guid& p_Id, ZDynamicObject& p_Entry) {
+                auto* s_To = static_cast<Records*>(p_Context);
+                T s_Record;
+                std::memset(&s_Record, 0, sizeof(s_Record));
+                s_Record.guid = p_Id;
+
+                if (!s_To->fill(p_Entry, &s_Record))
+                    return;
+
+                if (s_To->count < s_To->capacity)
+                    s_To->out[s_To->count++] = s_Record;
+                else
+                    ++s_To->overflow;
+            },
+            &s_Records, p_Scanned);
+
+        p_Out.resize(s_Records.count);
+        *p_Overflow = s_Records.overflow;
+        return s_Code;
+    }
 
     // *p_To = *p_From with ZString's own copy (the source's refcount taken,
     // the old text's released), guarded: either may be engine memory (a
-    // pro.repo value from ScanConcealItems) or a ZString this mod holds.
+    // pro.repo value found by a scan) or a ZString this mod holds.
     // Returns 0, or the fault code; nothing is done when either is null.
     uint32_t CopyString(ZString* p_To, const ZString* p_From);
 
 private:
+    // Runs inside the pass's guard, as ScanEntries' p_Fill does.
+    using EntryVisitor = void (*)(void* p_Context, const fr::Guid& p_Id, ZDynamicObject& p_Entry);
+
     void* MapPointer(); // the resource data, or nullptr
+    // One guarded pass over every entry; faults are logged. Returns what ScanItems returns.
+    uint32_t VisitEntries(const char* p_What, EntryVisitor p_Visit, void* p_Context, size_t* p_Scanned);
 
     ZResourcePtr m_Resource;
     bool m_LoggedFault = false;

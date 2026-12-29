@@ -6,7 +6,8 @@
 #include "FullVariant.h"
 #include "MoverTable.h"
 #include "Scene.h" // ToLower
-#include "SettingsTable.h"
+#include "ModSettings.h"
+#include "RandomizerRows.h"
 #include "Variants.h"
 
 #include <algorithm>
@@ -316,7 +317,7 @@ TEST_CASE("variant_chance_settings_rows") {
         CHECK(info->group == fr::FindSetting("variants")->group);
         CHECK(fr::SettingNumberOr(*info, info->def) == option->defaultChance);
         CHECK(info->label.find(": ") != std::string_view::npos); // "Bangkok: The Source"
-        CHECK(fr::SettingChoiceLabel(*force, option->name) == info->label);
+        CHECK(fr::SettingChoiceLabel(fr::BuiltSettings(), *force, option->name) == info->label);
         // Player-facing help: plain, no development notes.
         CHECK(info->help.find("Untested") == std::string_view::npos);
     }
@@ -1435,7 +1436,8 @@ TEST_CASE("the_mutiny: Ambrose Island's one option, always its full version") {
     CHECK(fr::FindVariantOption("the_mutiny") == &fr::kTheMutiny);
     CHECK(fr::FindVariantBrick(fr::kMissionGrogBrick.rid) == &fr::kMissionGrogBrick);
     CHECK(fr::FindSetting("variant_chance_the_mutiny")->help.find("Not in showdowns") != std::string_view::npos);
-    CHECK(fr::SettingChoiceLabel(*fr::FindSetting("variant_force"), "the_mutiny") == "Ambrose Island: The Mutiny");
+    CHECK(fr::SettingChoiceLabel(fr::BuiltSettings(), *fr::FindSetting("variant_force"), "the_mutiny") ==
+          "Ambrose Island: The Mutiny");
     // Its full version on mild Ambrose Island only; the showdown has no option at all.
     CHECK(fr::FullVariantOf("the_mutiny", "Ambrose Island mild") == &fr::test::Full("mutiny"));
     CHECK_FALSE(fr::FullVariantOf("the_mutiny", "Ambrose Island hot"));
@@ -1633,7 +1635,7 @@ TEST_CASE("variant options: unique names, one settings row each, chances per map
 
     // Every chance row is an option's.
     size_t rows = 0;
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         if (info->key.starts_with("variant_chance_")) {
             ++rows;
             CHECK(fr::FindVariantOption(info->key.substr(std::string_view("variant_chance_").size())));
@@ -1666,8 +1668,8 @@ TEST_CASE("variant lists are shown A-Z") {
     // The settings tab's Map variants group: the switch first, Force a variant and Full map variants under it,
     // then the chances A-Z by label (so each map's rows stay together, under the map's heading).
     std::vector<const fr::SettingInfo*> group;
-    for (const fr::SettingInfo* info : fr::SettingsTable()) {
-        if (info->group == fr::SettingGroup::Variants)
+    for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
+        if (&fr::DisplayGroup(fr::BuiltSettings(), *info) == &fr::groups::Variants)
             group.push_back(info);
     }
     REQUIRE(group.size() == fr::AllVariantOptions().size() + 3);
@@ -1707,7 +1709,8 @@ TEST_CASE("variant lists are shown A-Z") {
     CHECK(choices[1] == "none");
     for (size_t i = 3; i < choices.size(); ++i) {
         CAPTURE(choices[i]);
-        CHECK(LessNoCase(fr::SettingChoiceLabel(force, choices[i - 1]), fr::SettingChoiceLabel(force, choices[i])));
+        CHECK(LessNoCase(fr::SettingChoiceLabel(fr::BuiltSettings(), force, choices[i - 1]),
+                         fr::SettingChoiceLabel(fr::BuiltSettings(), force, choices[i])));
     }
 
     // The log's list of variant_force names: none, then A-Z.

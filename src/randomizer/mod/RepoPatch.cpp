@@ -2,7 +2,7 @@
 // names a parameter the mode changes; the footsteps' entries are FootstepRepo's),
 // checking the entities built from it at scene start, and restoring pro.repo and (fallback) entity values.
 
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 
 #include "DialRows.h"
 #include "Footsteps.h"
@@ -46,8 +46,8 @@ std::vector<uint64_t> LoadedBrickIds(const TArray<SBrickAllocationInfo>& p_Brick
 
 } // namespace
 
-void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
-    LogTo(fr::LogTopic::AiDifficulty, "restoring values patched in {} ({}): {} entity values, {} pro.repo values",
+void RandomizerMod::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
+    LogTo(fr::topics::AiDifficulty, "restoring values patched in {} ({}): {} entity values, {} pro.repo values",
           m_PatchedScene, p_When, m_EntityPatches.Size(), m_RepoPatches.Size());
     RestoreEntityPatches(p_Bricks);
     RestoreRepoPatches();
@@ -55,7 +55,7 @@ void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Brick
 
 // Writes back the originals of entities found again by a walk of the
 // remembered bricks (a stale pointer is never written through).
-void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
+void RandomizerMod::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
     if (m_EntityPatches.Empty())
         return;
 
@@ -102,14 +102,14 @@ void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p
             case fr::RestoreDecision::AlreadyOriginal: ++s_Already; break;
             case fr::RestoreDecision::ChangedElsewhere:
                 ++s_Elsewhere;
-                LogTo(fr::LogTopic::AiDifficulty,
+                LogTo(fr::topics::AiDifficulty,
                       "restore: {} is {:.9g} (wrote {:.9g}, original {:.9g}): changed elsewhere, left alone",
                       fr::ParamLabel(s_Patch.tag), *s_Param->value, s_Patch.written, s_Patch.original);
                 break;
         }
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "restore entities: {} restored, {} already original, {} changed elsewhere, {} write failed, {} not found "
           "again (brick not loaded or entity gone; left alone)",
           s_Restored, s_Already, s_Elsewhere, s_Failed, s_Missing);
@@ -118,7 +118,7 @@ void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p
 
 // Writes back the originals in pro.repo. Kept for a retry when pro.repo is
 // not available or the pass faulted.
-void RandomizerParts::RestoreRepoPatches() {
+void RandomizerMod::RestoreRepoPatches() {
     if (m_RepoPatches.Empty())
         return;
 
@@ -154,7 +154,7 @@ void RandomizerParts::RestoreRepoPatches() {
 
         if (!s_Reason.empty()) {
             ++s_Missing;
-            LogTo(fr::LogTopic::AiDifficulty, "restore pro.repo {} ({}): {}; forgotten", fr::FormatGuid(s_Keys[i]),
+            LogTo(fr::topics::AiDifficulty, "restore pro.repo {} ({}): {}; forgotten", fr::FormatGuid(s_Keys[i]),
                   fr::ParamLabel(s_Patch.tag), s_Reason);
             continue;
         }
@@ -173,7 +173,7 @@ void RandomizerParts::RestoreRepoPatches() {
             case fr::RestoreDecision::AlreadyOriginal: ++s_Already; break;
             case fr::RestoreDecision::ChangedElsewhere:
                 ++s_Elsewhere;
-                LogTo(fr::LogTopic::AiDifficulty,
+                LogTo(fr::topics::AiDifficulty,
                       "restore pro.repo {} ({}) is {:.17g} (wrote {:.17g}, original {:.17g}): changed elsewhere, left "
                       "alone",
                       fr::FormatGuid(s_Keys[i]), fr::ParamLabel(s_Patch.tag), s_Lookup.value, s_Patch.written,
@@ -182,7 +182,7 @@ void RandomizerParts::RestoreRepoPatches() {
         }
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "restore pro.repo: {} restored, {} already original, {} changed elsewhere, {} write faulted, {} no longer "
           "writable",
           s_Restored, s_Already, s_Elsewhere, s_Failed, s_Missing);
@@ -194,7 +194,7 @@ void RandomizerParts::RestoreRepoPatches() {
 // resolves the seed (the live seed entity does not exist yet) and writes
 // pro.repo, which the globaldata difficulty entities are built from later in
 // this load. Nothing is written again at scene start.
-void RandomizerParts::EarlyApply(const char* p_When) {
+void RandomizerMod::EarlyApply(const char* p_When) {
     m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
     const fr::SeedResolution s_Seed = ResolveSceneSeed(std::nullopt, "not read (before the scene loads)");
@@ -208,19 +208,18 @@ void RandomizerParts::EarlyApply(const char* p_When) {
         m_RepoApplied = true; // nothing to write; no fallback at scene start either
         m_AppliedAt = p_When;
         UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.appliedAt = m_AppliedAt; });
-        LogTo(fr::LogTopic::AiDifficulty, "{}: {}: no AI values changed", p_When, fr::ModeName(m_Mode));
+        LogTo(fr::topics::AiDifficulty, "{}: {}: no AI values changed", p_When, fr::ModeName(m_Mode));
         return;
     }
 
     if (m_Mode == fr::Mode::Dials && s_Seed.source == fr::SeedSource::Fallback)
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "no seed known yet: rolling dials with the fallback seed 0 so the mission still varies");
 
     m_RepoApplied = ApplyRepo(m_Mode, s_Seed.seed, p_When);
 
     if (!m_RepoApplied) {
-        LogTo(fr::LogTopic::AiDifficulty, "{}: pro.repo not written; values are applied at scene start instead",
-              p_When);
+        LogTo(fr::topics::AiDifficulty, "{}: pro.repo not written; values are applied at scene start instead", p_When);
         return;
     }
 
@@ -238,11 +237,11 @@ void RandomizerParts::EarlyApply(const char* p_When) {
 // different parameter is skipped. Returns false when pro.repo is unavailable
 // or its scan faulted before anything was written. The footsteps' entries (the
 // gaits, always emit) are left to FootstepRepo: fr::ModeFactor has none for them.
-bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
+bool RandomizerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::AiDifficulty, "{}: pro.repo: {}; not written", p_When, s_Why);
+        LogTo(fr::topics::AiDifficulty, "{}: pro.repo: {}; not written", p_When, s_Why);
         return false;
     }
 
@@ -252,8 +251,8 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     size_t s_Scanned = 0;
     const uint32_t s_ScanCode = m_Repo.ScanParameters(s_Entries, &s_Overflow, &s_Scanned);
 
-    LogTo(fr::LogTopic::AiDifficulty, "{}: pro.repo: {} entries, {} with a Parameter ({} scanned{}){}, {:.1f} ms",
-          p_When, m_Repo.EntryCount(), s_Entries.size(), s_Scanned,
+    LogTo(fr::topics::AiDifficulty, "{}: pro.repo: {} entries, {} with a Parameter ({} scanned{}){}, {:.1f} ms", p_When,
+          m_Repo.EntryCount(), s_Entries.size(), s_Scanned,
           s_Overflow ? fmt::format(", {} more over the {} limit", s_Overflow, ProRepository::kMaxParamEntries)
                      : std::string(),
           s_ScanCode ? fmt::format("; the scan faulted (exception 0x{:08X}), so only entries before the fault are "
@@ -272,7 +271,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     };
 
     std::map<int32_t, Counts> s_Counts;
-    m_PatchedScene = m_Mod.Scene();
+    m_PatchedScene = m_Core.Scene();
 
     for (const RepoParamEntry& s_Entry : s_Entries) {
         const std::optional<int32_t> s_Param = RepoParameterOf(s_Entry);
@@ -283,9 +282,9 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
         const fr::PatchKey s_Key = RepoKey(s_Entry.guid);
 
         if (!s_Entry.hasValue || !IsWritableRepoKind(s_Entry.kind)) {
-            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, 1.0)) {
+            if (fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Core.Scene(), *s_Param, 1.0)) {
                 ++s_Counts[*s_Param].notFloat;
-                LogTo(fr::LogTopic::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
+                LogTo(fr::topics::AiDifficulty, "{} pro.repo {}: {}; skipped", ParamLabel(s_Param),
                       fr::FormatGuid(s_Entry.guid),
                       s_Entry.hasValue ? fmt::format("Value is {}, not float32/float64",
                                                      s_Entry.valueType[0] ? s_Entry.valueType : "<unknown type>")
@@ -298,7 +297,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
         const double s_Current = s_Entry.value;
         const double s_Base = m_RepoPatches.BaseFor(s_Key, *s_Param, s_Current);
         const std::optional<double> s_Factor =
-            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Mod.Scene(), *s_Param, s_Base);
+            fr::ModeFactor(p_Mode, m_RandomizerConfig, p_Seed, m_Core.Scene(), *s_Param, s_Base);
 
         if (!s_Factor)
             continue;
@@ -308,7 +307,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
 
         if (const fr::Patch* s_Previous = m_RepoPatches.Find(s_Key); s_Previous && s_Previous->tag != *s_Param) {
             ++s_Count.otherParam;
-            LogTo(fr::LogTopic::AiDifficulty, "{} pro.repo {}: entry already patched for {}; skipped",
+            LogTo(fr::topics::AiDifficulty, "{} pro.repo {}: entry already patched for {}; skipped",
                   ParamLabel(s_Param), fr::FormatGuid(s_Entry.guid), ParamLabel(static_cast<int32_t>(s_Previous->tag)));
             continue;
         }
@@ -323,7 +322,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
         }
 
         if (s_Base != s_Current) {
-            LogTo(fr::LogTopic::AiDifficulty,
+            LogTo(fr::topics::AiDifficulty,
                   "{} pro.repo {}: base restored (was written previously): now {:.17g}, base {:.17g}",
                   ParamLabel(s_Param), fr::FormatGuid(s_Entry.guid), s_Current, s_Base);
         }
@@ -357,7 +356,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
         for (const auto& [s_Tier, s_TierCount] : s_Count.tiers)
             s_Tiers += fmt::format("{}{} {}", s_Tiers.empty() ? "" : ", ", s_Tier, s_TierCount);
 
-        LogTo(fr::LogTopic::AiDifficulty, "pro.repo write: {} ({}) x{:.4f}: Freelancer {}; {} entries{}{}{}{}",
+        LogTo(fr::topics::AiDifficulty, "pro.repo write: {} ({}) x{:.4f}: Freelancer {}; {} entries{}{}{}{}",
               ParamLabel(s_Param), fr::DialDisplayName(s_Param), s_Count.factor,
               s_Value == s_Freelancer.end() ? std::string("not written") : s_Value->second, s_Count.written,
               s_Tiers.empty() ? std::string() : " (" + s_Tiers + ")",
@@ -367,7 +366,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
               s_Count.failed ? fmt::format("; {} write faults", s_Count.failed) : std::string());
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "{}: pro.repo: {} entries of {} parameters written ({}); {} skipped without a float Value, {} skipped as "
           "patched for another parameter, {} write faults{}",
           p_When, s_Total.written, s_Params, fr::ModeName(p_Mode), s_Total.notFloat, s_Total.otherParam, s_Total.failed,
@@ -378,7 +377,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     return s_ScanCode == 0 || s_Total.written > 0;
 }
 
-void RandomizerParts::PublishRepoSummary() {
+void RandomizerMod::PublishRepoSummary() {
     const std::vector<const RepoWrite*> s_Writes = RepoWrites();
     std::set<int32_t> s_Params;
 
@@ -391,12 +390,12 @@ void RandomizerParts::PublishRepoSummary() {
     });
 }
 
-void RandomizerParts::ApplyFootsteps(const char* p_When) {
-    if (m_FootstepsApplied || !m_Mod.IsMission() || !m_SceneSeed)
+void RandomizerMod::ApplyFootsteps(const char* p_When) {
+    if (m_FootstepsApplied || !m_Core.IsMission() || !m_SceneSeed)
         return;
 
     m_FootstepsApplied = m_Footsteps.Apply(m_RandomizerConfig.footsteps, m_RandomizerConfig.off, m_SceneSeed->seed,
-                                           m_Mod.Scene(), p_When);
+                                           m_Core.Scene(), p_When);
     Contained("footsteps", "showing the rows", [&] {
         PublishRows();
 
@@ -410,7 +409,7 @@ void RandomizerParts::ApplyFootsteps(const char* p_When) {
 // built from pro.repo, so each entity of a changed parameter should hold its
 // linked entry's written value (m_RepositoryId). The footsteps' check runs here
 // too, so the Status tab's line counts both. Logs the counts; nothing is written.
-void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
+void RandomizerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
     constexpr size_t kMaxDetailLines = 60;
 
     size_t s_Changed = 0, s_Match = 0, s_Original = 0, s_Other = 0, s_NotPatched = 0, s_OtherParam = 0,
@@ -420,9 +419,9 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
 
     const auto s_Detail = [&](const std::string& p_Line) {
         if (++s_Details <= kMaxDetailLines)
-            LogTo(fr::LogTopic::AiDifficulty, "  scene start check: {}", p_Line);
+            LogTo(fr::topics::AiDifficulty, "  scene start check: {}", p_Line);
         else if (s_Details == kMaxDetailLines + 1)
-            LogTo(fr::LogTopic::AiDifficulty, "  scene start check: further lines not logged");
+            LogTo(fr::topics::AiDifficulty, "  scene start check: further lines not logged");
     };
 
     for (const auto& s_Param : p_Found) {
@@ -432,7 +431,7 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
             continue;
         }
 
-        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Mod.Scene(), *s_Param.param, 1.0))
+        if (!s_Param.param || !fr::ModeFactor(m_Mode, m_RandomizerConfig, s_Seed, m_Core.Scene(), *s_Param.param, 1.0))
             continue;
 
         ++s_Changed;
@@ -478,7 +477,7 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
         }
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "scene start check: {} difficulty entities of changed parameters: {} hold their pro.repo entry's written "
           "value, {} still hold the original, {} hold another value, {} are linked to an entry that was not written, "
           "{} unreadable{}",
@@ -497,7 +496,7 @@ void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
         }
 
         const auto s_It = m_EntityValues.find(s_Param);
-        LogTo(fr::LogTopic::AiDifficulty, "scene start check: {}: entities [{}], pro.repo written [{}]",
+        LogTo(fr::topics::AiDifficulty, "scene start check: {}: entities [{}], pro.repo written [{}]",
               ParamLabel(s_Param), s_It == m_EntityValues.end() ? std::string("none found") : s_It->second,
               s_Repo.empty() ? std::string("none") : s_Repo);
     }

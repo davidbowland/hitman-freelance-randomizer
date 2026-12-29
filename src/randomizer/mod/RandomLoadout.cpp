@@ -2,7 +2,7 @@
 // signals go through guarded steps (Guard.h).
 
 #include "RandomLoadout.h"
-#include "../../mod/GearReturn.h"
+#include "../../qol/mod/GearReturn.h"
 #include "EventText.h"
 
 #include "ClientReqs.h"
@@ -15,12 +15,14 @@
 #include "InventoryList.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
-#include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
 #include "ModLog.h"
 #include "PinIds.h"
-#include "RandomizerParts.h"
+#include "QolGameIds.h"
+#include "QolLogTopics.h"
+#include "RandomizerMod.h"
+#include "RandomizerPinIds.h"
 #include "Scene.h"
 #include "WeaponRarity.h"
 
@@ -760,7 +762,7 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, 
             m_Loans = fr::ParseWallLoans(p_Text);
 
             for (const fr::WallLoan& s_Loan : m_Loans.loans)
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout: state file: \"{}\" ({}) is lent from your gear wall (put back {} time(s) so far); "
                       "checked at the next Freelancer scene",
                       s_Loan.name, fr::FormatGuid(s_Loan.id), s_Loan.repairs);
@@ -779,9 +781,9 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, 
 }
 
 RandomLoadout::~RandomLoadout() {
-    // No thread still holds a copy of these: ~FreelancerMod removes RandomizerParts' detours first (the SDK removed
+    // No thread still holds a copy of these: ~FreelancerMod removes RandomizerMod's detours first (the SDK removed
     // the plugin's before it), and its body unregisters the frame update and joins its threads, before its members
-    // (RandomizerParts, which owns this one) are destroyed.
+    // (RandomizerMod, which owns this one) are destroyed.
     m_Ownership.SetStateSections(nullptr, nullptr);
     m_Ownership.SetExcluded(nullptr);
     m_Grants.SetLoadoutPending(nullptr);
@@ -806,13 +808,12 @@ std::optional<fr::LoadoutState> RandomLoadout::DepartureCopy() const {
 
 // --- scene lifecycle ------------------------------------------------------------------
 
-void RandomLoadout::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                                const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) noexcept {
-    Contained(kTag, "scene load", [&] { SceneLoad(p_Scene, p_Type, p_Seed, p_When); });
+void RandomLoadout::LoadScene(const SceneLoad& p_Load, const std::optional<fr::SeedResolution>& p_Seed) noexcept {
+    Contained(kTag, "scene load", [&] { SetUpScene(p_Load.scene, p_Load.type, p_Seed, p_Load.when); });
 }
 
-void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                              const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
+void RandomLoadout::SetUpScene(const std::string& p_Scene, const std::string& p_Type,
+                               const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
     std::lock_guard s_Lock(m_Mutex);
 
     m_InventoryList.store(nullptr, std::memory_order_release);
@@ -856,7 +857,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     m_SuitcaseValueWhy = "\"Hero Holding Suitcase\" not found yet";
 
     if (m_Job.step == BriefcaseJob::Step::WaitItem)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout briefcase: a new scene loads while the item was still awaited from the world inventory; a late "
               "item is ignored");
     m_Job = BriefcaseJob {};
@@ -925,7 +926,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
             }
         }
         else {
-            LogTo(fr::LogTopic::Loadout, "loadout hand-out: {}: {}; the saved items' packs are unknown (none removed)",
+            LogTo(fr::topics::Loadout, "loadout hand-out: {}: {}; the saved items' packs are unknown (none removed)",
                   p_When, s_Why);
         }
     }
@@ -961,7 +962,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     MissionCasePick(p_Seed, s_Departure, p_When ? p_When : "scene load");
 
     if (s_Departure.Empty()) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout: {}: the departure snapshot is empty (no CpdSet seen yet, no state file); nothing to plan",
               p_When);
         return;
@@ -970,7 +971,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::Loadout, "loadout: {}: pro.repo: {}; nothing planned", p_When, s_Why);
+        LogTo(fr::topics::Loadout, "loadout: {}: pro.repo: {}; nothing planned", p_When, s_Why);
         return;
     }
 
@@ -980,12 +981,12 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(s_Entries, &s_Overflow, &s_Scanned)) {
-        LogTo(fr::LogTopic::Loadout, "loadout: {}: the pro.repo item scan faulted ({}); nothing planned", p_When,
+        LogTo(fr::topics::Loadout, "loadout: {}: the pro.repo item scan faulted ({}); nothing planned", p_When,
               FaultText(s_Code));
         return;
     }
 
-    LogTo(fr::LogTopic::Loadout, "loadout: {}: pro.repo: {} items of {} entries{}, {:.1f} ms", p_When, s_Entries.size(),
+    LogTo(fr::topics::Loadout, "loadout: {}: pro.repo: {} items of {} entries{}, {:.1f} ms", p_When, s_Entries.size(),
           s_Scanned, s_Overflow ? fmt::format(" ({} over the limit)", s_Overflow) : std::string(),
           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count());
 
@@ -998,7 +999,7 @@ void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_T
     // eLoading_SceneActivated.
     m_PendingEntries = std::move(s_Entries);
     m_PendingSeed = p_Seed;
-    LogTo(fr::LogTopic::Loadout, "loadout: {}: planned at eLoading_SceneStarted, once the payouts are known", p_When);
+    LogTo(fr::topics::Loadout, "loadout: {}: planned at eLoading_SceneStarted, once the payouts are known", p_When);
 }
 
 void RandomLoadout::LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries, const fr::LoadoutState& p_Departure) {
@@ -1012,7 +1013,7 @@ void RandomLoadout::LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries, 
     for (const auto& [s_Key, s_Ids] : s_State.lists) {
         // Every list is counted; only the packed items (InventoryItems) are listed item by item.
         const bool s_Detail = s_Key == "InventoryItems";
-        LogTo(fr::LogTopic::Loadout, "loadout departure: {} {} items{}", s_Key, s_Ids.size(),
+        LogTo(fr::topics::Loadout, "loadout departure: {} {} items{}", s_Key, s_Ids.size(),
               s_Detail && !s_Ids.empty() ? ":" : "");
 
         if (!s_Detail)
@@ -1026,7 +1027,7 @@ void RandomLoadout::LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries, 
                 s_Line += (s_Line.empty() ? "" : "; ") + ItemText(s_Item);
             }
 
-            LogTo(fr::LogTopic::Loadout, "loadout departure: {} {}-{}: {}", s_Key, i + 1,
+            LogTo(fr::topics::Loadout, "loadout departure: {} {}-{}: {}", s_Key, i + 1,
                   std::min(s_Ids.size(), i + kIdsPerLine), s_Line);
         }
     }
@@ -1036,7 +1037,7 @@ void RandomLoadout::LogSnapshot(const std::vector<RepoLoadoutEntry>& p_Entries, 
         s_Ints += fmt::format("{}{} {}", s_Ints.empty() ? "" : ", ", s_Key, s_Value);
 
     const auto s_Optin = s_State.Int("OptinPayoutObjective");
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout departure: OptinPayoutObjective {}{}; GearSlotsTotal {}, GearSlotsUsed {}; CPD values: {}",
           s_Optin ? fmt::format("{}", *s_Optin) : std::string("not seen"),
           s_Optin && !fr::PrestigeName(*s_Optin).empty() ? fmt::format(" ({})", fr::PrestigeName(*s_Optin))
@@ -1068,7 +1069,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
     fr::LoadoutInput& s_Input = s_Build.input;
 
     for (const auto& [s_Name, s_Id] : s_Build.lost)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout plan: spawnable {} ({}) is not in pro.repo; Make Target Slip goes without it", s_Name, s_Id);
 
     for (const fr::LoadoutItem& s_Item : s_Input.carried) {
@@ -1107,17 +1108,17 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
 
     if (!s_State.List("PersistentItems"))
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout plan: no PersistentItems list seen yet (gear wall unknown); only the Freelancer tools are owned");
 
     if (!s_State.slotsTotal)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout plan: GearSlotsTotal not seen yet (sent in the safehouse); 0 slots assumed: nothing is brought");
 
     const fr::LoadoutPlan s_Plan = fr::PlanLoadout(s_Input);
 
     LogTo(
-        fr::LogTopic::Loadout,
+        fr::topics::Loadout,
         "loadout plan: {} (at {}): seed {} ({}), campaign step {}; slots {}: used {} (packed items' costs {}, "
         "GearSlotsUsed {}); briefcase items by {}; prestige {}; client requirements: {}; owned {} (wall {}, tools {}), "
         "packed {}, spawnable safehouse pickups {} (Make Target Slip only)",
@@ -1137,7 +1138,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_List("TransientItems").size(), s_Input.carried.size(), s_Spawnable);
 
     for (const fr::LoadoutItem& s_Item : s_Input.carried)
-        LogTo(fr::LogTopic::Loadout, "loadout plan: packed: {}", ItemText(s_Item));
+        LogTo(fr::topics::Loadout, "loadout plan: packed: {}", ItemText(s_Item));
 
     // Every owned item whose HolsterAbility is eUndecided, named, so one load confirms they all fit a pocket.
     std::string s_Undecided;
@@ -1149,16 +1150,16 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
         s_Undecided +=
             fmt::format("{}{} \"{}\"", s_Undecided.empty() ? "" : ", ", fr::FormatGuid(s_Item.id), s_Item.name);
     }
-    LogTo(fr::LogTopic::Loadout, "loadout plan: HolsterAbility eUndecided, treated as holsterable: {} owned: {}",
+    LogTo(fr::topics::Loadout, "loadout plan: HolsterAbility eUndecided, treated as holsterable: {} owned: {}",
           s_UndecidedCount, s_Undecided.empty() ? std::string("none") : s_Undecided);
 
     for (const std::string& s_Note : s_Plan.notes)
-        LogTo(fr::LogTopic::Loadout, "loadout plan: {}", s_Note);
+        LogTo(fr::topics::Loadout, "loadout plan: {}", s_Note);
 
     for (size_t i = 0; i < s_Plan.picks.size(); ++i) {
         const fr::LoadoutPick& s_Pick = s_Plan.picks[i];
         const fr::LoadoutItem& s_Item = s_Input.owned[s_Pick.owned];
-        LogTo(fr::LogTopic::Loadout, "loadout plan: pick {}: {} from the {}: {}", i + 1, ItemText(s_Item),
+        LogTo(fr::topics::Loadout, "loadout plan: pick {}: {} from the {}: {}", i + 1, ItemText(s_Item),
               fr::LoadoutSourceName(s_Item.source), s_Pick.why);
 
         Planned s_Planned;
@@ -1177,7 +1178,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
             const fr::CaseModelChoice s_Case = fr::FitCaseModel(m_CasePick.choice, m_CasePick.enabled, &s_Item,
                                                                 m_CasePick.seed, m_Scene, m_CasePick.step);
             s_Planned.deliveryCase = s_Case.model;
-            LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
+            LogTo(fr::topics::Loadout, "loadout case: {} \"{}\" comes in the {} ({})", fr::FormatGuid(s_Item.id),
                   s_Item.name, s_Case.model ? s_Case.model->name : fr::kIcaBriefcaseCase.name, s_Case.why);
 
             if (s_Case.model)
@@ -1188,7 +1189,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
     }
 
     LogTo(
-        fr::LogTopic::Loadout,
+        fr::topics::Loadout,
         "loadout plan: {} items; slots {} -> {} of {}; briefcase items {} -> {} (random_loadout_holsterable_only {}){}",
         s_Plan.picks.size(), s_Plan.usedBefore, s_Plan.usedAfter, s_Plan.total, s_Plan.briefcasesBefore,
         s_Plan.briefcasesAfter, m_Briefcase ? "off" : "on",
@@ -1201,7 +1202,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
     m_Planned = !m_Plan.empty();
 }
 
-void RandomLoadout::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void RandomLoadout::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
@@ -1290,7 +1291,7 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     }
 
     if (p_Stage == ESceneLoadingStage::eLoading_SceneActivated || p_Stage == ESceneLoadingStage::eLoading_ScenePlaying)
-        LogTo(fr::LogTopic::Loadout, "loadout: {}: \"Inventory items\" gave {} ids so far{}", s_StageName, m_Emitted,
+        LogTo(fr::topics::Loadout, "loadout: {}: \"Inventory items\" gave {} ids so far{}", s_StageName, m_Emitted,
               m_IterationDone ? " (iteration done)" : "");
 
     if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying)
@@ -1303,7 +1304,7 @@ void RandomLoadout::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_Planned && m_Phase == Phase::Idle) {
         SetPhase(Phase::WaitList);
         m_Timer = 0;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout deliver: eLoading_ScenePlaying: waiting for \"Inventory items\" to finish the packed items "
               "(its OnDone, at most {:.0f} s of game time), then {:.1f} s more",
               kListWaitSeconds, m_DelaySeconds);
@@ -1319,7 +1320,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     const std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
 
     if (!s_Why.empty()) {
-        LogTo(fr::LogTopic::Loadout, "loadout: {}: {}; tried again at the next stage", p_Stage, s_Why);
+        LogTo(fr::topics::Loadout, "loadout: {}: {}; tried again at the next stage", p_Stage, s_Why);
         return;
     }
 
@@ -1333,7 +1334,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     if (s_Found[0])
         ReadEntityClassName(s_Found[0], s_Class, &s_Id);
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout: {}: evergreen_setup: \"Inventory items\" {:016x} {} ({}), \"Persistent items\" {:016x} {}, "
           "\"Transient items\" {:016x} {}",
           p_Stage, kInventoryItemsId, s_Found[0] ? "found" : "NOT FOUND", s_Class.empty() ? "?" : s_Class,
@@ -1358,7 +1359,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     }
 
     m_FlowOn.store(true, std::memory_order_release);
-    LogTo(fr::LogTopic::Loadout, "loadout: {}: evergreen_setup briefcase path: {}{}", p_Stage, s_Flow,
+    LogTo(fr::topics::Loadout, "loadout: {}: evergreen_setup briefcase path: {}{}", p_Stage, s_Flow,
           m_FlowEntities[kFlowPurchased] && m_FlowEntities[kFlowBriefcase]
               ? ""
               : "; a briefcase item cannot be delivered in this scene (it stays owned)");
@@ -1368,7 +1369,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     LocateSuitcaseValue(p_Stage);
 }
 
-void RandomLoadout::OnSceneClear() noexcept {
+void RandomLoadout::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
         m_InventoryList.store(nullptr, std::memory_order_release);
@@ -1379,7 +1380,7 @@ void RandomLoadout::OnSceneClear() noexcept {
             s_Watch.store(nullptr, std::memory_order_release);
 
         if (m_Job.step != BriefcaseJob::Step::Idle && m_Job.plan < m_Plan.size())
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase summary: {} \"{}\": {} ({}); briefcase {}, item entity {}",
+            LogTo(fr::topics::Loadout, "loadout briefcase summary: {} \"{}\": {} ({}); briefcase {}, item entity {}",
                   fr::FormatGuid(m_Plan[m_Job.plan].id), m_Plan[m_Job.plan].name,
                   m_Job.step == BriefcaseJob::Step::Done ? fr::BriefcaseVerdictName(m_Job.verdict)
                                                          : "UNFINISHED at the scene clear",
@@ -1404,7 +1405,7 @@ void RandomLoadout::OnSceneClear() noexcept {
             Planned& s_Held = m_Plan[*m_Hold.plan];
             s_Held.skipNote = fmt::format("held for {:.0f} s: 47 never left his blend spot or act ({}); never given",
                                           m_Hold.seconds, HeroStateLogText(m_Hold.lastMask, m_Hold.lastMove));
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase summary: {} \"{}\": {}; it stays on the {}",
+            LogTo(fr::topics::Loadout, "loadout briefcase summary: {} \"{}\": {}; it stays on the {}",
                   fr::FormatGuid(s_Held.id), s_Held.name, s_Held.skipNote, fr::LoadoutSourceName(s_Held.source));
         }
         m_Hold = BlendHold {};
@@ -1412,7 +1413,7 @@ void RandomLoadout::OnSceneClear() noexcept {
         for (const PocketJob& s_Pocket : m_Pockets) {
             if (s_Pocket.plan >= m_Plan.size())
                 continue;
-            LogTo(fr::LogTopic::Loadout, "loadout holster summary: {} \"{}\": {} ({}); item entity {}",
+            LogTo(fr::topics::Loadout, "loadout holster summary: {} \"{}\": {} ({}); item entity {}",
                   fr::FormatGuid(m_Plan[s_Pocket.plan].id), m_Plan[s_Pocket.plan].name,
                   s_Pocket.step == PocketJob::Step::Done ? fr::PocketVerdictName(s_Pocket.verdict)
                                                          : "UNFINISHED at the scene clear",
@@ -1428,7 +1429,7 @@ void RandomLoadout::OnSceneClear() noexcept {
         if (m_Mission && !m_Plan.empty()) {
             for (const Planned& s_Planned : m_Plan)
                 LogTo(
-                    fr::LogTopic::Loadout,
+                    fr::topics::Loadout,
                     "loadout summary: {} \"{}\"{}: requested {}{}, new item entities seen {}, in 47's inventory {}{}, "
                     "removed from the {} {}",
                     fr::FormatGuid(s_Planned.id), s_Planned.name, s_Planned.briefcase ? " (briefcase item)" : "",
@@ -1452,7 +1453,7 @@ void RandomLoadout::OnSceneClear() noexcept {
 
 // --- pins and CreateItem ---------------------------------------------------------------
 
-void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool RandomLoadout::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (m_FlowOn.load(std::memory_order_relaxed) && p_Entity.m_pObj) {
         for (size_t i = 0; i < kFlowCount; ++i) {
             if (m_FlowWatch[i].load(std::memory_order_relaxed) == p_Entity.m_pObj) {
@@ -1460,7 +1461,7 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
                     std::lock_guard s_Lock(m_Mutex);
                     OnFlowPin(i, p_PinId, p_Data);
                 });
-                return;
+                return false;
             }
         }
     }
@@ -1468,18 +1469,18 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
     ZEntityType** const s_List = m_InventoryList.load(std::memory_order_relaxed);
 
     if (!s_List || p_Entity.m_pObj != s_List)
-        return;
+        return false;
 
     // (OnGuid, the same id again just before OnRepositoryId, is not logged.)
     if (p_PinId != fr::kPinOnRepositoryId && p_PinId != fr::kPinOnDone && p_PinId != fr::kPinNoValue)
-        return;
+        return false;
 
     Contained(kTag, "pin", [&] {
         std::lock_guard s_Lock(m_Mutex);
         const bool s_Log = ++m_PinLines <= kMaxPinLines;
 
         if (m_PinLines == kMaxPinLines + 1)
-            LogTo(fr::LogTopic::Loadout, "loadout pin: {} lines logged this scene; further pins are not logged",
+            LogTo(fr::topics::Loadout, "loadout pin: {} lines logged this scene; further pins are not logged",
                   kMaxPinLines);
 
         if (p_PinId == fr::kPinOnRepositoryId) {
@@ -1489,7 +1490,7 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
 
             if (!s_Read) {
                 if (s_Log)
-                    LogTo(fr::LogTopic::Loadout,
+                    LogTo(fr::topics::Loadout,
                           "loadout pin: \"Inventory items\" OnRepositoryId: payload unreadable ({})", s_Why);
                 return;
             }
@@ -1499,8 +1500,8 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
             HandoutEmitted(s_Id);
 
             if (s_Log)
-                LogTo(fr::LogTopic::Loadout, "loadout pin: \"Inventory items\" OnRepositoryId #{} {} \"{}\"{}",
-                      m_Emitted, fr::FormatGuid(s_Id), NameOf(s_Id), m_Packed.contains(s_Id) ? " (packed)" : "");
+                LogTo(fr::topics::Loadout, "loadout pin: \"Inventory items\" OnRepositoryId #{} {} \"{}\"{}", m_Emitted,
+                      fr::FormatGuid(s_Id), NameOf(s_Id), m_Packed.contains(s_Id) ? " (packed)" : "");
             return;
         }
 
@@ -1508,10 +1509,12 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
         HandoutDone(p_PinId == fr::kPinOnDone);
 
         if (s_Log)
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout pin: \"Inventory items\" {} after {} ids (the packed items are handed out)",
                   p_PinId == fr::kPinOnDone ? "OnDone" : "NoValue", m_Emitted);
     });
+
+    return false;
 }
 
 void RandomLoadout::OnCreateItem(const void* p_Inventory, const ZRepositoryID& p_Id, const ZString& p_InstanceId,
@@ -1536,7 +1539,7 @@ void RandomLoadout::OnCreateItem(const void* p_Inventory, const ZRepositoryID& p
 
         if (++m_CreateLines > kMaxCreateLines) {
             if (m_CreateLines == kMaxCreateLines + 1)
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout create: {} lines logged this scene; further CreateItem calls are not logged",
                       kMaxCreateLines);
             return;
@@ -1545,7 +1548,7 @@ void RandomLoadout::OnCreateItem(const void* p_Inventory, const ZRepositoryID& p
         InstanceOut s_Instance {};
         SafeInstance(&p_InstanceId, &s_Instance);
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout create #{}: ZCharacterSubcontrollerInventory::CreateItem {} \"{}\" type {} ({}), instance "
               "\"{}\", inventory {}{}: {}",
               m_CreateLines, fr::FormatGuid(s_Id), NameOf(s_Id), p_Type, fr::CreateItemTypeName(p_Type),
@@ -1650,7 +1653,7 @@ bool RandomLoadout::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::stri
 
 // The exit (EvergreenExitTriggered): the hand-out guard's unentitled ids get the exit's RemoveRepositoryId rounds.
 // The item grants' items need none: none of them has a rarity, and the game drops every such item before the
-// safehouse (core/ItemGrants.h).
+// safehouse (qol/core/ItemGrants.h).
 void RandomLoadout::ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_EventName) {
     if (!m_Mission || m_Exit.on || m_Exit.done)
         return;
@@ -1690,7 +1693,7 @@ void RandomLoadout::ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_Ev
     m_Exit.on = true;
     m_Exit.timer = 0;
     m_Exit.sendTimer = kExitRoundEverySeconds; // the first round at the next frame
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout hand-out exit (#{} {}): \"Inventory items\" gets a RemoveRepositoryId of each of [{}] every {:.1f} "
           "s (or {} frames) until the mission's CpdSet, at most {} rounds (they must not be saved)",
           p_EventIndex, p_EventName, s_Sent, kExitRoundEverySeconds, kExitRoundEveryTicks, kExitRoundMax);
@@ -1718,7 +1721,7 @@ void RandomLoadout::ExitRemoveTick(double p_Seconds) {
     if (!s_List || m_Exit.sends >= kExitRoundMax) {
         m_Exit.on = false;
         m_Exit.done = true;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout hand-out exit: stopped after {} RemoveRepositoryId rounds and {:.1f} s ({})", m_Exit.sends,
               m_Exit.timer, s_List ? "the most sent" : "the list entity is gone");
         return;
@@ -1732,7 +1735,7 @@ void RandomLoadout::ExitRemoveTick(double p_Seconds) {
         const uint32_t s_Code = SafeSignalRepoId(&s_Remove);
 
         if (m_Exit.sends <= 3 || s_Code)
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout hand-out exit: RemoveRepositoryId {} on \"Inventory items\" #{} at {:.1f} s: {}",
                   fr::FormatGuid(s_Id), m_Exit.sends, m_Exit.timer, s_Code ? FaultText(s_Code) : "sent");
     }
@@ -1748,7 +1751,7 @@ void RandomLoadout::HandoutFindList(ZEntitySceneContext* p_Context, const char* 
     const std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
 
     if (!s_Why.empty() || s_Found.size() < s_Ids.size() || !s_Found[0]) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout hand-out: {}: \"Inventory items\" not found ({}); tried again at the next "
               "stage",
               p_Stage, s_Why.empty() ? std::string("not in evergreen_setup") : s_Why);
@@ -1756,12 +1759,12 @@ void RandomLoadout::HandoutFindList(ZEntitySceneContext* p_Context, const char* 
     }
 
     m_InventoryList.store(s_Found[0], std::memory_order_release);
-    LogTo(fr::LogTopic::Loadout, "loadout hand-out: {}: \"Inventory items\" {:016x} found; its hand-out is watched",
+    LogTo(fr::topics::Loadout, "loadout hand-out: {}: \"Inventory items\" {:016x} found; its hand-out is watched",
           p_Stage, kInventoryItemsId);
 
     // The route: both or neither (the poll's PollTrue is only judged with the index readable).
     if (!s_Found[1] || !s_Found[2]) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout hand-out route: {}: \"Poll gameflow index\" {:016x} {}, CPD_GameflowIndex {:016x} {}; the "
               "game's route is not watched this scene",
               p_Stage, fr::kGameflowPollId, s_Found[1] ? "found" : "not found", fr::kGameflowIndexId,
@@ -1771,7 +1774,7 @@ void RandomLoadout::HandoutFindList(ZEntitySceneContext* p_Context, const char* 
 
     m_GameflowIndex.store(s_Found[2], std::memory_order_release);
     m_GameflowPoll.store(s_Found[1], std::memory_order_release);
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout hand-out route: {}: \"Poll gameflow index\" {:016x} and CPD_GameflowIndex {:016x} found; its "
           "PollTrue is watched",
           p_Stage, fr::kGameflowPollId, fr::kGameflowIndexId);
@@ -1837,7 +1840,7 @@ bool RandomLoadout::HandoutRouteToHero() {
 
     if (fr::JudgeHandoutRoute(s_Index) == fr::HandoutRoute::Keep) {
         if (++m_RouteKept <= kMaxRouteLines)
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout hand-out route: \"Poll gameflow index\" PollTrue #{} with CPD_GameflowIndex {}: left to "
                   "the game (the item does not go to 47)",
                   m_RouteKept, s_IndexText);
@@ -1850,7 +1853,7 @@ bool RandomLoadout::HandoutRouteToHero() {
             s_IndexText);
 
     if (m_RouteSent <= kMaxRouteLines)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout hand-out route: \"Poll gameflow index\" PollTrue #{} blocked, PollFalse sent (the item goes to "
               "47)",
               m_RouteSent);
@@ -1892,7 +1895,7 @@ void RandomLoadout::HandoutCheck(const char* p_Stage) {
             s_Text += " (on the gear wall: kept)";
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout hand-out: {}: the saved InventoryItems ({}{}): {}; entitlement book: {}; {} to remove", p_Stage,
           s_Ids.size(), s_List ? "" : ", none known", s_Text.empty() ? std::string("none") : s_Text,
           fr::DescribeEntitlementBook(s_Book), m_HandoutRemove.size());
@@ -1923,7 +1926,7 @@ void RandomLoadout::HandoutRemove(const char* p_Why) {
             Log("loadout hand-out: removing {} from \"Inventory items\" ({}): the player is not entitled to its pack",
                 HandoutItemText(s_Id), p_Why);
         else
-            LogTo(fr::LogTopic::Loadout, "loadout hand-out: RemoveRepositoryId {} on \"Inventory items\" again ({})",
+            LogTo(fr::topics::Loadout, "loadout hand-out: RemoveRepositoryId {} on \"Inventory items\" again ({})",
                   fr::FormatGuid(s_Id), p_Why);
     }
 }
@@ -1935,7 +1938,7 @@ void RandomLoadout::HandoutEmitted(const fr::Guid& p_Id) {
     m_Handout.Emitted(p_Id);
     const std::string s_Pack = Entitlements().EntitlementOf(p_Id);
     const fr::Entitled s_Entitled = Entitlements().Of(s_Pack);
-    LogTo(fr::LogTopic::Loadout, "loadout hand-out: \"Inventory items\" handed out #{} {}", m_Handout.emitted(),
+    LogTo(fr::topics::Loadout, "loadout hand-out: \"Inventory items\" handed out #{} {}", m_Handout.emitted(),
           HandoutItemText(p_Id));
 
     // Handed out although unentitled (the stage removals came too late, or the book learned it since): removed at
@@ -1953,7 +1956,7 @@ void RandomLoadout::HandoutDone(bool p_OnDone) {
 
     m_Handout.Done();
     m_HandoutDoneFor = 0;
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout hand-out: \"Inventory items\" {}: {} (ItemPickedUp is not always sent; the summary in {:.0f} s "
           "checks GearSlotsUsed)",
           p_OnDone ? "OnDone" : "NoValue", fr::DescribeHandout(m_Handout), kHandoutSummarySeconds);
@@ -1976,7 +1979,7 @@ void RandomLoadout::HandoutLanded(uint32_t p_EventIndex, const std::string& p_Js
         return;
 
     m_Handout.Landed(*s_Id);
-    LogTo(fr::LogTopic::Loadout, "loadout hand-out: {} landed in 47's inventory (ItemPickedUp #{}); {}",
+    LogTo(fr::topics::Loadout, "loadout hand-out: {} landed in 47's inventory (ItemPickedUp #{}); {}",
           HandoutItemText(*s_Id), p_EventIndex, fr::DescribeHandout(m_Handout));
 }
 
@@ -2009,7 +2012,7 @@ void RandomLoadout::HandoutTick(double p_Seconds) {
             // first id means 0.
             const fr::HandoutArrival s_Arrival = fr::JudgeHandoutArrival(s_Items, m_HandoutSlotsBefore.value_or(0),
                                                                          m_Safehouse ? m_SceneSlotsUsed : std::nullopt);
-            LogTo(fr::LogTopic::Loadout, "loadout hand-out summary: {} handed out, {}; {}", m_Handout.emitted(),
+            LogTo(fr::topics::Loadout, "loadout hand-out summary: {} handed out, {}; {}", m_Handout.emitted(),
                   m_Handout.done() ? "OnDone" : "no OnDone", s_Arrival.text);
         }
     }
@@ -2051,7 +2054,7 @@ void RandomLoadout::HandoutTick(double p_Seconds) {
     const bool s_OnWall = s_Wall && std::find(s_Wall->begin(), s_Wall->end(), *s_Stalled) != s_Wall->end();
 
     if (!fr::StallMeansUnentitled(s_Pack, s_Landed, s_OnWall, Entitlements().Book())) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout hand-out: the stalled id is not taken for an unentitled one ({}); nothing removed",
               s_Pack.empty() ? "a base-game item"
               : s_Landed     ? "it landed"
@@ -2167,7 +2170,7 @@ void RandomLoadout::DeliveryTick(double p_Seconds) {
     switch (m_Phase) {
         case Phase::WaitList:
             if (m_IterationDone || m_Timer >= kListWaitSeconds) {
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout deliver: {}; {} packed ids given; creating the planned items in {:.1f} s of game time",
                       m_IterationDone ? "\"Inventory items\" is done"
                                       : fmt::format("no OnDone from \"Inventory items\" in {:.0f} s of game time",
@@ -2192,7 +2195,7 @@ void RandomLoadout::DeliveryTick(double p_Seconds) {
                 m_ScanTimer = 0;
             }
             else if (m_Phase == Phase::Deliver && m_Timer >= kHeroWaitSeconds) {
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout deliver: gave up after {:.0f} s of game time without 47's inventory; nothing created, "
                       "nothing removed",
                       kHeroWaitSeconds);
@@ -2242,10 +2245,10 @@ bool RandomLoadout::Deliver() {
     if (s_Find == HeroFind::NotYet)
         return false;
 
-    LogTo(fr::LogTopic::Loadout, "loadout deliver: {}", s_Found);
+    LogTo(fr::topics::Loadout, "loadout deliver: {}", s_Found);
 
     if (s_Find == HeroFind::Failed) {
-        LogTo(fr::LogTopic::Loadout, "loadout deliver: 47's inventory was not found; nothing created, nothing removed");
+        LogTo(fr::topics::Loadout, "loadout deliver: 47's inventory was not found; nothing created, nothing removed");
         SetPhase(Phase::Done);
         return false;
     }
@@ -2275,7 +2278,7 @@ bool RandomLoadout::Deliver() {
         const size_t s_PackedCarried = static_cast<size_t>(std::count_if(
             m_Packed.begin(), m_Packed.end(), [&](const fr::Guid& p_Id) { return s_Carried.contains(p_Id); }));
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout deliver: world inventory {} entries, {} items; 47 owns {}: [{}]; packed items among them {}/{}{}",
             s_Scan.entries, s_Scan.items.size(), s_Owned, s_Text, s_PackedCarried, m_Packed.size(),
             m_Packed.size() && !s_PackedCarried
@@ -2283,14 +2286,14 @@ bool RandomLoadout::Deliver() {
                 : "");
     }
     else {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout deliver: world inventory not scanned: {}; 47's items unknown, only ItemPickedUp can confirm a "
               "delivery",
               s_Scan.why);
     }
 
     const fr::LoadoutItemTypeChoice s_Type = fr::ChooseLoadoutItemType(m_PackedCreateType);
-    LogTo(fr::LogTopic::Loadout, "loadout deliver: create type {} ({}): {}", s_Type.type,
+    LogTo(fr::topics::Loadout, "loadout deliver: create type {} ({}): {}", s_Type.type,
           fr::CreateItemTypeName(s_Type.type), s_Type.why);
     size_t s_Requested = 0;
 
@@ -2299,7 +2302,7 @@ bool RandomLoadout::Deliver() {
 
         if (!fr::NeedsDelivery(s_Has, s_Planned.requested)) {
             s_Planned.skipNote = s_Has ? "47 already carries it" : "already requested";
-            LogTo(fr::LogTopic::Loadout, "loadout spawn: {} \"{}\": {}; not created again (it stays on the {})",
+            LogTo(fr::topics::Loadout, "loadout spawn: {} \"{}\": {}; not created again (it stays on the {})",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Planned.skipNote,
                   fr::LoadoutSourceName(s_Planned.source));
             continue;
@@ -2316,7 +2319,7 @@ bool RandomLoadout::Deliver() {
 
             if (m_Job.step != BriefcaseJob::Step::Idle || m_Hold.plan) {
                 s_Planned.skipNote = "a second briefcase item (vanilla carries one briefcase)";
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout spawn: {} \"{}\" (BRIEFCASE item): {}; not created (it stays on the {})",
                       fr::FormatGuid(s_Planned.id), s_Planned.name, s_Planned.skipNote,
                       fr::LoadoutSourceName(s_Planned.source));
@@ -2342,7 +2345,7 @@ bool RandomLoadout::Deliver() {
                 m_Hold.lastEntry = s_BlendEntry;
                 s_Planned.skipNote = s_BlendEntry ? "held while the blend start puts 47 into a blend spot"
                                                   : "held while 47 is in a blend spot or an act";
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout briefcase: {} \"{}\" (BRIEFCASE item): held back: {} ({}; holding on {}). The "
                       "briefcase would go into his hands, and that ends a blend or an act (lying on a gurney, hiding, "
                       "a start "
@@ -2354,7 +2357,7 @@ bool RandomLoadout::Deliver() {
                 continue;
             }
 
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": not held: {} ({}{}); given now",
+            LogTo(fr::topics::Loadout, "loadout briefcase: {} \"{}\": not held: {} ({}{}); given now",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BlendHoldVerdictName(s_Hold), s_StateText,
                   s_State.why.empty() ? std::string() : "; " + s_State.why);
             s_Requested += StartBriefcase(s_Planned, s_Index) ? 1 : 0;
@@ -2373,7 +2376,7 @@ bool RandomLoadout::Deliver() {
     m_HandsWatch = kHandsWatchSeconds;
     LendRequested();
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout deliver: {} of {} planned items requested; watching for them in 47's inventory for {:.0f} s of game "
           "time (only a confirmed Freelancer tool is removed from the tools; gear wall items stay on the wall){}{}",
           s_Requested, m_Plan.size(), kConfirmSeconds,
@@ -2401,7 +2404,7 @@ void RandomLoadout::LendRequested() {
             continue;
         if (m_Loans.Add(s_Planned.id, s_Planned.name)) {
             ++s_Lent;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout: \"{}\" ({}) is lent from your gear wall: it stays on the wall and is there again after the "
                   "mission, whatever happens to it (if 47 carries it out, it is returned to the wall at the exit "
                   "instead of your loadout)",
@@ -2520,7 +2523,7 @@ void RandomLoadout::LocateSuitcaseValue(const char* p_Stage) {
     std::string s_Class;
     uint64_t s_Id = 0;
     ReadEntityClassName(s_Entity, s_Class, &s_Id);
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout briefcase: {}: \"Hero Holding Suitcase\" {:016x} ({}): m_bValue {}; whether 47 holds a briefcase is "
           "read from {}its OnTrue / OnFalse pins and the ICA Briefcase's item events",
           p_Stage, kFlowEntities[kFlowHeroSuitcase].id, s_Class.empty() ? "?" : s_Class,
@@ -2654,7 +2657,7 @@ void RandomLoadout::CheckHeroState() {
 
     if (!m_Image) {
         m_HeroStateWhy = "the game's exe headers could not be read";
-        LogTo(fr::LogTopic::Loadout, "loadout exe: 47's state bits: NOT read ({}); a briefcase item is never held back",
+        LogTo(fr::topics::Loadout, "loadout exe: 47's state bits: NOT read ({}); a briefcase item is never held back",
               m_HeroStateWhy);
         return;
     }
@@ -2694,7 +2697,7 @@ void RandomLoadout::CheckHeroState() {
     else
         m_HeroStateOk = true;
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout exe: 47's state bits (ZHitman5+0x{:X}) and movement (ZHitman5+0x{:X}, type at +0x{:X}): "
           "the game's state check found at {}, its movement-bits update at {}: {}",
           kHeroStateMaskOffset, kHeroMovementOffset, kMovementTypeOffset, s_Where(s_Reads), s_Where(s_Writes),
@@ -2780,7 +2783,7 @@ void RandomLoadout::HoldTick(double p_Seconds) {
 
     if (s_BlendEntry != m_Hold.lastEntry) {
         m_Hold.lastEntry = s_BlendEntry;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout briefcase: {} \"{}\": held {:.1f} s: the blend start's entry is {} "
               "({}): {}",
               fr::FormatGuid(s_Planned.id), s_Planned.name, m_Hold.seconds, s_BlendEntry ? "under way" : "over",
@@ -2792,7 +2795,7 @@ void RandomLoadout::HoldTick(double p_Seconds) {
         m_Hold.lastMove = s_State.movement;
         if (m_Hold.changeLines < kHoldChangeLines) {
             ++m_Hold.changeLines;
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": held {:.1f} s: 47's state changed: {}{}: {}",
+            LogTo(fr::topics::Loadout, "loadout briefcase: {} \"{}\": held {:.1f} s: 47's state changed: {}{}: {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, m_Hold.seconds, s_StateText,
                   s_State.why.empty() ? std::string() : "; " + s_State.why, fr::BlendHoldVerdictName(s_Verdict));
         }
@@ -2801,7 +2804,7 @@ void RandomLoadout::HoldTick(double p_Seconds) {
     if (!fr::BlendHoldGives(s_Verdict)) {
         if (m_Hold.sinceLog >= kHoldLogSeconds) {
             m_Hold.sinceLog = 0;
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": still held after {:.0f} s: {} ({})",
+            LogTo(fr::topics::Loadout, "loadout briefcase: {} \"{}\": still held after {:.0f} s: {} ({})",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, m_Hold.seconds, fr::BlendHoldVerdictName(s_Verdict),
                   s_StateText);
         }
@@ -2810,7 +2813,7 @@ void RandomLoadout::HoldTick(double p_Seconds) {
 
     m_Hold.plan.reset();
     s_Planned.skipNote.clear();
-    LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": {} after {:.1f} s held ({}{}): given now",
+    LogTo(fr::topics::Loadout, "loadout briefcase: {} \"{}\": {} after {:.1f} s held ({}{}): given now",
           fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BlendHoldVerdictName(s_Verdict), m_Hold.seconds,
           s_StateText, s_State.why.empty() ? std::string() : "; " + s_State.why);
 
@@ -2831,7 +2834,7 @@ bool RandomLoadout::CreatePlanned(Planned& p_Planned, const fr::LoadoutItemTypeC
     p_Planned.requestNote = s_Code ? fmt::format("CreateItem faulted: {}", FaultText(s_Code))
                                    : fmt::format("CreateItem {} returned {}", fr::CreateItemTypeName(p_Type.type),
                                                  s_Args.result ? "an entry" : "null");
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout spawn requested: {} \"{}\"{} from the {}: {} ({}); {} item entities with this id existed before",
           fr::FormatGuid(p_Planned.id), p_Planned.name, p_Planned.briefcase ? " (BRIEFCASE item)" : "",
           fr::LoadoutSourceName(p_Planned.source), p_Planned.requestNote, fmt::ptr(s_Args.result),
@@ -2844,7 +2847,7 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
 
     if (!s_Scan.ok && !m_ScanFaultLogged) {
         m_ScanFaultLogged = true;
-        LogTo(fr::LogTopic::Loadout, "loadout scan: {}", s_Scan.why);
+        LogTo(fr::topics::Loadout, "loadout scan: {}", s_Scan.why);
     }
 
     for (Planned& s_Planned : m_Plan) {
@@ -2861,7 +2864,7 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
                     continue;
 
                 if (s_Planned.spawned.insert(s_Item.entity).second)
-                    LogTo(fr::LogTopic::Loadout, "loadout spawned: {} \"{}\": new item entity {}",
+                    LogTo(fr::topics::Loadout, "loadout spawned: {} \"{}\": new item entity {}",
                           fr::FormatGuid(s_Planned.id), s_Planned.name, fmt::ptr(s_Item.entity));
 
                 ++(s_Item.owner == s_Scan.hero ? s_Ours : s_Item.owner ? s_Other : s_None);
@@ -2873,22 +2876,22 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
 
             if (s_State != s_Planned.ownerState) {
                 s_Planned.ownerState = s_State;
-                LogTo(fr::LogTopic::Loadout, "loadout scan: {} \"{}\": {}", fr::FormatGuid(s_Planned.id),
-                      s_Planned.name, s_State);
+                LogTo(fr::topics::Loadout, "loadout scan: {} \"{}\": {}", fr::FormatGuid(s_Planned.id), s_Planned.name,
+                      s_State);
             }
 
             if (s_Ours && !s_Planned.confirmed) {
                 s_Planned.confirmed = true;
                 s_Planned.confirmedBy = "the inventory scan (47 owns a new item entity)";
                 s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout in inventory: {} \"{}\": CONFIRMED (47 owns the new item entity); {}",
                       fr::FormatGuid(s_Planned.id), s_Planned.name, AfterConfirm(s_Planned.source));
             }
         }
 
         if (p_Final && !s_Planned.confirmed)
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout in inventory: {} \"{}\"{}: NOT confirmed after {:.0f} s ({}; no ItemPickedUp); NOT removed "
                   "from the {} (it stays owned)",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Planned.briefcase ? " (BRIEFCASE item)" : "",
@@ -2900,7 +2903,7 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
 
 // --- events --------------------------------------------------------------------------------
 
-void RandomLoadout::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void RandomLoadout::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
 }
 
@@ -2941,7 +2944,7 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
         return;
     }
 
-    // (ItemOwnership::OnEventSent, before this: the item ledger and its hook's lines, the pickup judge, the gear
+    // (ItemOwnership::OnEvent, before this: the item ledger and its hook's lines, the pickup judge, the gear
     // slots and the CpdSet's merge into the live state.)
     if (s_ItemEvent) {
         if (s_Picked)
@@ -2970,7 +2973,7 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
         m_Exit.on = false;
         m_Exit.done = true;
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout hand-out exit: the mission's CpdSet #{} came after {:.1f} s and {} RemoveRepositoryId rounds; no "
             "more",
             p_EventIndex, m_Exit.timer, m_Exit.sends);
@@ -2996,14 +2999,14 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
     if (m_Job.step == BriefcaseJob::Step::Watch || m_Job.step == BriefcaseJob::Step::WaitItem) {
         if (*s_Id == *fr::ParseGuid(fr::kIcaBriefcaseId)) {
             m_Job.progress.briefcasePickedUp = true;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout briefcase: ItemPickedUp #{} \"{}\" (the ICA Briefcase) at {:.1f} s: 47 has a briefcase",
                   p_EventIndex, s_Name ? *s_Name : "", m_Job.progress.seconds);
         }
         else if (m_Job.plan < m_Plan.size() && *s_Id == m_Plan[m_Job.plan].id) {
             m_Job.progress.itemPickedUp = true;
             m_Job.progress.itemPickedUpAfterPlace = m_Job.progress.placeSent;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout briefcase: ItemPickedUp #{} \"{}\" of the item itself at {:.1f} s ({}): {}", p_EventIndex,
                   s_Name ? *s_Name : "", m_Job.progress.seconds,
                   m_Job.progress.placeSent ? "after the place into the briefcase" : "BEFORE any place into a briefcase",
@@ -3019,9 +3022,8 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
             (s_Pocket.step != PocketJob::Step::Ready && s_Pocket.step != PocketJob::Step::Watch))
             continue;
         s_Pocket.progress.itemPickedUp = true;
-        LogTo(fr::LogTopic::Loadout,
-              "loadout holster: ItemPickedUp #{} \"{}\" at {:.1f} s after its SetItem: 47 has it", p_EventIndex,
-              s_Name ? *s_Name : "", s_Pocket.progress.seconds);
+        LogTo(fr::topics::Loadout, "loadout holster: ItemPickedUp #{} \"{}\" at {:.1f} s after its SetItem: 47 has it",
+              p_EventIndex, s_Name ? *s_Name : "", s_Pocket.progress.seconds);
     }
 
     for (Planned& s_Planned : m_Plan) {
@@ -3030,13 +3032,13 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
 
         if (s_Planned.briefcase && s_Planned.requested) {
             if (s_Planned.confirmed)
-                LogTo(fr::LogTopic::Loadout, "loadout pickup #{}: {} \"{}\": ItemPickedUp (already confirmed by {})",
+                LogTo(fr::topics::Loadout, "loadout pickup #{}: {} \"{}\": ItemPickedUp (already confirmed by {})",
                       p_EventIndex, *s_IdText, s_Name ? *s_Name : "", s_Planned.confirmedBy);
             return; // judged by the briefcase delivery (JudgeBriefcase), never confirmed by a pickup
         }
 
         if (!s_Planned.requested) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout pickup #{}: {} \"{}\" (planned) picked up before or without a spawn request (one found in "
                   "the level?); not a confirmation",
                   p_EventIndex, *s_IdText, s_Name ? *s_Name : "");
@@ -3044,7 +3046,7 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
         }
 
         if (s_Planned.confirmed) {
-            LogTo(fr::LogTopic::Loadout, "loadout pickup #{}: {} \"{}\": ItemPickedUp (already confirmed by {})",
+            LogTo(fr::topics::Loadout, "loadout pickup #{}: {} \"{}\": ItemPickedUp (already confirmed by {})",
                   p_EventIndex, *s_IdText, s_Name ? *s_Name : "", s_Planned.confirmedBy);
             return;
         }
@@ -3052,7 +3054,7 @@ void RandomLoadout::OnItemPickedUp(uint32_t p_EventIndex, const std::string& p_J
         s_Planned.confirmed = true;
         s_Planned.confirmedBy = fmt::format("ItemPickedUp #{}", p_EventIndex);
         s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
-        LogTo(fr::LogTopic::Loadout, "loadout in inventory: {} \"{}\": CONFIRMED by ItemPickedUp #{} (\"{}\"); {}",
+        LogTo(fr::topics::Loadout, "loadout in inventory: {} \"{}\": CONFIRMED by ItemPickedUp #{} (\"{}\"); {}",
               fr::FormatGuid(s_Planned.id), s_Planned.name, p_EventIndex, s_Name ? *s_Name : "",
               AfterConfirm(s_Planned.source));
         return;
@@ -3109,7 +3111,7 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
             return p_Value ? (*p_Value ? p_Yes : "no") : "(not in this CpdSet)";
         };
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout save check (CpdSet #{}): {} \"{}\": requested {}, confirmed {}, removed from the {} {}; "
               "InventoryItems {}; {}; 47 holds it {}: {}",
               p_EventIndex, fr::FormatGuid(s_Planned.id), s_Planned.name, s_Planned.requested ? "yes" : "no",
@@ -3122,7 +3124,7 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
     }
 }
 
-void RandomLoadout::Tick(double p_GameSeconds) noexcept {
+void RandomLoadout::OnFrame(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -3159,7 +3161,7 @@ void RandomLoadout::Removals() {
             s_Planned.source == fr::LoadoutSource::Transient ? m_TransientList : m_PersistentList;
 
         if (!s_List) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout remove: {} \"{}\": the {} list entity was not found; NOT removed (the item may be "
                   "duplicated: it is in the inventory and still owned)",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, fr::LoadoutSourceName(s_Planned.source));
@@ -3169,7 +3171,7 @@ void RandomLoadout::Removals() {
         const RepoIdSignal s_Remove {s_List, fr::kPinRemoveRepositoryId, s_Planned.id};
         const DWORD s_Code = SafeSignalRepoId(&s_Remove);
         s_Planned.removed = !s_Code;
-        LogTo(fr::LogTopic::Loadout, "loadout remove: {} \"{}\": RemoveRepositoryId on the {} {}",
+        LogTo(fr::topics::Loadout, "loadout remove: {} \"{}\": RemoveRepositoryId on the {} {}",
               fr::FormatGuid(s_Planned.id), s_Planned.name, fr::LoadoutSourceName(s_Planned.source),
               s_Code ? FaultText(s_Code) : "sent");
     }
@@ -3184,13 +3186,13 @@ void RandomLoadout::ReviewWallLoans(const char* p_When, const fr::LoadoutState& 
         m_Loans, p_State, p_Departure ? std::optional<int64_t>(p_Departure->updatedUnix) : std::nullopt);
 
     for (const fr::LoanOutcome& s_Outcome : s_Outcomes) {
-        LogTo(fr::LogTopic::Loadout, "{} ({}: {} by the {})", fr::LoanOutcomeText(s_Outcome), p_When,
+        LogTo(fr::topics::Loadout, "{} ({}: {} by the {})", fr::LoanOutcomeText(s_Outcome), p_When,
               fr::LoanStatusName(s_Outcome.status), p_Departure ? "departure snapshot" : "last saved lists");
         if (s_Outcome.repair)
             m_LoanRepairs.push_back(s_Outcome.loan);
     }
 
-    LogTo(fr::LogTopic::Loadout, "loadout wall loans ({}): {} reviewed, {} still lent{}", p_When, s_Before,
+    LogTo(fr::topics::Loadout, "loadout wall loans ({}): {} reviewed, {} still lent{}", p_When, s_Before,
           m_Loans.loans.size(),
           m_LoanRepairs.empty()
               ? std::string()
@@ -3216,7 +3218,7 @@ void RandomLoadout::LoanRepairTick(double p_Seconds) {
     m_LoanRepairDone = true;
 
     if (!m_PersistentList) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout wall loans: the gear wall list (\"Persistent items\" {:016x}) was not found in this mission; {} "
               "item(s) NOT put back (tried again at the next mission)",
               kPersistentItemsId, m_LoanRepairs.size());
@@ -3227,7 +3229,7 @@ void RandomLoadout::LoanRepairTick(double p_Seconds) {
         const RepoIdSignal s_Push {m_PersistentList, fr::kPinPushRepositoryId, s_Loan.id};
         const DWORD s_Code = SafeSignalRepoId(&s_Push);
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout: \"{}\" ({}) put back on your gear wall: PushRepositoryId on \"Persistent items\" {} (saved with "
             "this mission; checked at the next load)",
             s_Loan.name, fr::FormatGuid(s_Loan.id), s_Code ? FaultText(s_Code) : "sent");
@@ -3248,7 +3250,7 @@ void RandomLoadout::CheckImage() {
 
     if (!m_Image) {
         m_RequestNewItemWhy = "the game's exe headers could not be read";
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout exe: the PE headers at {} could not be read; RequestNewItem will not be called",
               fmt::ptr(reinterpret_cast<void*>(s_Base)));
         return;
@@ -3281,14 +3283,14 @@ void RandomLoadout::CheckImage() {
     else
         m_RequestNewItemOk = true;
 
-    LogTo(fr::LogTopic::Loadout, "loadout exe: ZWorldInventory::RequestNewItem at {} ({}): {}",
+    LogTo(fr::topics::Loadout, "loadout exe: ZWorldInventory::RequestNewItem at {} ({}): {}",
           fmt::ptr(reinterpret_cast<void*>(s_Request)), fr::DescribeAddress(s_Image, s_Request),
           m_RequestNewItemOk ? "usable (its pattern's only match)" : "NOT called: " + m_RequestNewItemWhy);
 
     // ZWorldInventory's vtables by RTTI.
     const auto s_Start = std::chrono::steady_clock::now();
     m_WorldVtables = fr::RttiVtables(s_Read, s_Image, fr::kWorldInventoryRtti);
-    LogTo(fr::LogTopic::Loadout, "loadout exe: ZWorldInventory vtables by RTTI: {} ({:.0f} ms)", m_WorldVtables.size(),
+    LogTo(fr::topics::Loadout, "loadout exe: ZWorldInventory vtables by RTTI: {} ({:.0f} ms)", m_WorldVtables.size(),
           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count());
 }
 
@@ -3301,7 +3303,7 @@ void RandomLoadout::ResolveWorldInventory() {
 
     if (!m_Image) {
         m_WorldWhy = "the game's exe headers could not be read";
-        LogTo(fr::LogTopic::Loadout, "loadout world inventory: NONE usable: {}", m_WorldWhy);
+        LogTo(fr::topics::Loadout, "loadout world inventory: NONE usable: {}", m_WorldWhy);
         return;
     }
 
@@ -3371,7 +3373,7 @@ void RandomLoadout::ResolveWorldInventory() {
         const std::vector<Holder> s_Holders = HeapHolders(s_Image, m_WorldVtables, 8, s_Considered);
         for (const Holder& s_Holder : s_Holders)
             s_Add("the heap object pointed to from " + fr::DescribeAddress(s_Image, s_Holder.holder), s_Holder.object);
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout world inventory: heap search: {} pointers in the exe's data checked, {} reach a ZWorldInventory "
               "({:.0f} ms)",
               s_Considered, s_Holders.size(),
@@ -3380,18 +3382,18 @@ void RandomLoadout::ResolveWorldInventory() {
     }
 
     for (const fr::InventoryCandidate& s_Candidate : s_Candidates)
-        LogTo(fr::LogTopic::Loadout, "loadout world inventory candidate: {} ({})", fr::DescribeCandidate(s_Candidate),
+        LogTo(fr::topics::Loadout, "loadout world inventory candidate: {} ({})", fr::DescribeCandidate(s_Candidate),
               fr::DescribeAddress(s_Image, s_Candidate.address));
 
     m_WorldWhy = s_Choice.why;
     if (s_Choice.index) {
         m_World = reinterpret_cast<ZWorldInventory*>(s_Candidates[*s_Choice.index].address);
-        LogTo(fr::LogTopic::Loadout, "loadout world inventory: using {} ({}){}", fmt::ptr(m_World), s_Choice.why,
+        LogTo(fr::topics::Loadout, "loadout world inventory: using {} ({}){}", fmt::ptr(m_World), s_Choice.why,
               reinterpret_cast<uint64_t>(m_World) == s_Global ? " (the SDK's pointer)"
                                                               : " (NOT the SDK's Globals::WorldInventory)");
     }
     else {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout world inventory: NONE usable: {}; no world inventory scan, RequestNewItem or DestroyItem",
               s_Choice.why);
     }
@@ -3420,7 +3422,7 @@ bool RandomLoadout::EnsureItemRefType() {
 // requested; the caller gives it with CreateItem.
 bool RandomLoadout::StartPocket(Planned& p_Planned, size_t p_Index) {
     const auto s_NotStarted = [&](const std::string& p_Why) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout holster: {} \"{}\" (large, holsterable) from the {}: {}; given with CreateItem instead (it "
               "may arrive in 47's hands)",
               fr::FormatGuid(p_Planned.id), p_Planned.name, fr::LoadoutSourceName(p_Planned.source), p_Why);
@@ -3469,7 +3471,7 @@ bool RandomLoadout::StartPocket(Planned& p_Planned, size_t p_Index) {
     p_Planned.requested = true;
     p_Planned.requestNote =
         fmt::format("into the pockets through the game's pocket call (RequestNewItem ticket {})", s_Args.ticket);
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout holster: {} \"{}\" (large, holsterable) from the {}: requested from the world inventory (ticket {}, "
           "item {}); then \"HeroItemAction\".SetItem with it as {}: the game's PickupIntoPocket should put it in 47's "
           "pockets, his hands empty; never CreateItem (that gave the Sawed Off Bartoli 12G into his hands)",
@@ -3489,13 +3491,13 @@ void RandomLoadout::PocketItemCreated(PocketJob& p_Job, uint32_t p_Ticket, ZEnti
         if (p_Entity && !s_Code && s_Info.item && !s_Info.owner && m_World) {
             const DWORD s_Destroy = SafeDestroyItem(m_World, p_Entity, s_Info.item);
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout holster: the world inventory gave ticket {} late ({}); the delivery had ended: destroyed ({})",
                 p_Ticket, p_What, s_Destroy ? FaultText(s_Destroy) : "ok");
         }
         else {
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout holster: the world inventory gave ticket {} late ({}); the delivery had ended; NOT destroyed "
                 "(owned or unreadable)",
                 p_Ticket, p_What);
@@ -3512,7 +3514,7 @@ void RandomLoadout::PocketItemCreated(PocketJob& p_Job, uint32_t p_Ticket, ZEnti
 
     p_Job.item = p_Entity;
     p_Job.step = PocketJob::Step::Ready; // SetItem at a frame update, outside this callback
-    LogTo(fr::LogTopic::Loadout, "loadout holster: the world inventory gave ticket {} after {:.1f} s: {}", p_Ticket,
+    LogTo(fr::topics::Loadout, "loadout holster: the world inventory gave ticket {} after {:.1f} s: {}", p_Ticket,
           p_Job.waited, p_What);
 }
 
@@ -3571,7 +3573,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
 
         ItemSignal s_Signal {m_FlowEntities[kFlowHeroActions], fr::kPinSetItem, m_ItemRefType, p_Job.item, false, {}};
         const DWORD s_Code = SafeSignalItem(&s_Signal);
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout holster: {} \"{}\": \"HeroItemAction\".SetItem({} as {}) {} (-> OnItemChanged -> "
               "PickupIntoPocket)",
               fr::FormatGuid(s_Planned.id), s_Planned.name, fmt::ptr(p_Job.item), m_ItemRefTypeName,
@@ -3605,7 +3607,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
             uint64_t s_OwnerId = 0;
             if (s_Info.owner && s_Info.owner != m_Hero)
                 ReadEntityClassName(s_Info.owner, s_Class, &s_OwnerId);
-            LogTo(fr::LogTopic::Loadout, "loadout holster: at {:.1f} s the item's owner (ZHM5Item::m_pOwner) is {}",
+            LogTo(fr::topics::Loadout, "loadout holster: at {:.1f} s the item's owner (ZHM5Item::m_pOwner) is {}",
                   s_Progress.seconds,
                   !s_Info.owner ? std::string("no one")
                   : s_Info.owner == m_Hero
@@ -3628,7 +3630,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
     const std::string s_Steps = s_Text.substr(0, s_Text.rfind(';'));
     if (s_Steps != p_Job.lastProgress) {
         p_Job.lastProgress = s_Steps;
-        LogTo(fr::LogTopic::Loadout, "loadout holster: progress: {}", s_Text);
+        LogTo(fr::topics::Loadout, "loadout holster: progress: {}", s_Text);
     }
 
     const auto s_Confirm = [&](const std::string& p_By) {
@@ -3648,7 +3650,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
             const DWORD s_Code = SafeSignalVoid(&s_Pocket);
             s_Progress.retrySent = true;
             s_Progress.secondsSinceRetry = 0;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout holster: {} \"{}\" is in 47's hands {:.1f} s after its SetItem; \"HeroItemAction\""
                   ".PickupIntoPocket {} once more",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Progress.seconds,
@@ -3659,7 +3661,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
         case fr::PocketVerdict::Pocketed:
             s_Confirm("the pocket delivery (in 47's pockets)");
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout holster: {} \"{}\": POCKETED: 47 has it and no HoldingIllegalWeapon names it in his hands for "
                 "{:.1f} s ({}); {}",
                 fr::FormatGuid(s_Planned.id), s_Planned.name, fr::kPocketSettleSeconds, s_Text,
@@ -3668,7 +3670,7 @@ void RandomLoadout::PocketWatch(PocketJob& p_Job, size_t p_Index, double p_Secon
 
         case fr::PocketVerdict::InHands:
             s_Confirm("the pocket delivery (WRONG: in 47's hands)");
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout holster: {} \"{}\": WRONG: STILL IN 47'S HANDS after the pocket call and one retry ({}); he "
                   "has it; {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Text, AfterConfirm(s_Planned.source));
@@ -3700,7 +3702,7 @@ void RandomLoadout::PocketFallback(PocketJob& p_Job) {
     if (p_Job.item) {
         ItemOut s_Info {};
         if (const DWORD s_Code = SafeItem(p_Job.item, &s_Info); s_Code || !s_Info.item) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}; the item {} is unreadable ({}); left as it is, NOT given again (it stays on the {})", s_Head,
                   fmt::ptr(p_Job.item), s_Code ? FaultText(s_Code) : "not a ZHM5Item",
                   fr::LoadoutSourceName(s_Planned.source));
@@ -3713,14 +3715,14 @@ void RandomLoadout::PocketFallback(PocketJob& p_Job) {
                 s_Planned.confirmedBy = "the pocket delivery (owner 47 at the fallback)";
                 s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
             }
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}; but its owner is 47: he has it (pockets or hands unknown); not given again; {}", s_Head,
                   AfterConfirm(s_Planned.source));
             return;
         }
 
         if (s_Info.owner) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}; the item is owned by another entity {}; left as it is, NOT given again (it stays on the {})",
                   s_Head, fmt::ptr(s_Info.owner), fr::LoadoutSourceName(s_Planned.source));
             return;
@@ -3728,7 +3730,7 @@ void RandomLoadout::PocketFallback(PocketJob& p_Job) {
 
         const DWORD s_Destroy = m_World ? SafeDestroyItem(m_World, p_Job.item, s_Info.item) : 0;
         if (!m_World || s_Destroy) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}; the unowned item {} could not be destroyed ({}); NOT given again (it stays on the {})", s_Head,
                   fmt::ptr(p_Job.item), !m_World ? "no usable world inventory" : FaultText(s_Destroy),
                   fr::LoadoutSourceName(s_Planned.source));
@@ -3737,22 +3739,22 @@ void RandomLoadout::PocketFallback(PocketJob& p_Job) {
 
         if (p_Job.progress.setItemSent)
             m_Ownership.LedgerRetract(s_Planned.id);
-        LogTo(fr::LogTopic::Loadout, "{}; the unowned item {} was destroyed (ZWorldInventory::DestroyItem)", s_Head,
+        LogTo(fr::topics::Loadout, "{}; the unowned item {} was destroyed (ZWorldInventory::DestroyItem)", s_Head,
               fmt::ptr(p_Job.item));
     }
     else {
-        LogTo(fr::LogTopic::Loadout, "{}; no item to undo", s_Head);
+        LogTo(fr::topics::Loadout, "{}; no item to undo", s_Head);
     }
 
     if (!m_HeroInventory) {
         s_Planned.requested = false;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout holster: {} \"{}\": 47's inventory is not known; NOT created (it stays on the {})",
               fr::FormatGuid(s_Planned.id), s_Planned.name, fr::LoadoutSourceName(s_Planned.source));
         return;
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout holster: {} \"{}\": given with CreateItem instead (it may arrive in 47's hands)",
           fr::FormatGuid(s_Planned.id), s_Planned.name);
     CreatePlanned(s_Planned, fr::ChooseLoadoutItemType(m_PackedCreateType));
@@ -3776,14 +3778,14 @@ void RandomLoadout::OnHoldingIllegalWeapon(uint32_t p_EventIndex, const std::str
 
         if (s_Named && !s_Progress.inHands) {
             s_Progress.inHands = s_Progress.everInHands = true;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout holster: HoldingIllegalWeapon #{} at {:.1f} s after its SetItem: 47 holds it in his hands",
                   p_EventIndex, s_Progress.seconds);
         }
         else if (!s_Named && s_Progress.inHands) {
             s_Progress.inHands = false;
             s_Progress.secondsSinceHeld = 0;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout holster: HoldingIllegalWeapon #{} at {:.1f} s after its SetItem: his hands are clear of it "
                   "({})",
                   p_EventIndex, s_Progress.seconds,
@@ -3802,7 +3804,7 @@ void RandomLoadout::OnHoldingIllegalWeapon(uint32_t p_EventIndex, const std::str
 
     if (s_Delivered && m_HandsWatch > 0 && m_HandsItem != s_Delivered->id) {
         m_HandsItem = s_Delivered->id;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout holster: HoldingIllegalWeapon #{}: 47 holds {} \"{}\" in his hands {:.1f} s after the delivery: "
               "WRONG, a holsterable item must start in the pockets ({})",
               p_EventIndex, fr::FormatGuid(s_Delivered->id), s_Delivered->name, kHandsWatchSeconds - m_HandsWatch,
@@ -3810,9 +3812,8 @@ void RandomLoadout::OnHoldingIllegalWeapon(uint32_t p_EventIndex, const std::str
                                   : "it came by CreateItem; nothing more is done");
     }
     else if (m_HandsItem && !s_Delivered) {
-        LogTo(fr::LogTopic::Loadout,
-              "loadout holster: HoldingIllegalWeapon #{}: 47's hands are clear of {} \"{}\" ({})", p_EventIndex,
-              fr::FormatGuid(*m_HandsItem), NameOf(*m_HandsItem),
+        LogTo(fr::topics::Loadout, "loadout holster: HoldingIllegalWeapon #{}: 47's hands are clear of {} \"{}\" ({})",
+              p_EventIndex, fr::FormatGuid(*m_HandsItem), NameOf(*m_HandsItem),
               s_Held->holding ? fmt::format("he holds {}", s_Held->id ? NameOf(*s_Held->id) : std::string("?"))
                               : std::string("he holds no illegal weapon"));
         m_HandsItem.reset();
@@ -3826,7 +3827,7 @@ void RandomLoadout::OnHoldingIllegalWeapon(uint32_t p_EventIndex, const std::str
 bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
     const auto s_NotCreated = [&](std::string p_Why) {
         p_Planned.skipNote = std::move(p_Why);
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout briefcase: {} \"{}\" from the {}: {}; NOT created, nothing loose (it stays on the {})",
               fr::FormatGuid(p_Planned.id), p_Planned.name, fr::LoadoutSourceName(p_Planned.source), p_Planned.skipNote,
               fr::LoadoutSourceName(p_Planned.source));
@@ -3858,7 +3859,7 @@ bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
     m_Job.progress.backItem = p_Planned.back;
 
     RequestArgs s_Args {this, m_Hero, p_Planned.id, m_World, 0, false, false, 0, 0};
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout briefcase: {} \"{}\": RequestNewItem(this {}, id, delegate, entity id from 47 {}, not loading, no "
           "parent, creator 47)",
           fr::FormatGuid(p_Planned.id), p_Planned.name, fmt::ptr(m_World), fmt::ptr(m_Hero));
@@ -3881,7 +3882,7 @@ bool RandomLoadout::StartBriefcase(Planned& p_Planned, size_t p_Index) {
     p_Planned.requested = true;
     p_Planned.requestNote = fmt::format("through the game's purchase path (RequestNewItem ticket {})", s_Args.ticket);
     LogTo(
-        fr::LogTopic::Loadout,
+        fr::topics::Loadout,
         "loadout briefcase: {} \"{}\" (BRIEFCASE item) from the {}: requested from the world inventory (ticket {}, "
         "item {}); then \"Purchased item actions\".SetItem with it as {}: the game should fail to pocket it, spawn an "
         "ICA Briefcase into 47's hands and place it inside{}; never CreateItem (that gives it loose)",
@@ -3924,13 +3925,13 @@ void RandomLoadout::OnBriefcaseItemCreated(uint32_t p_Ticket, TEntityRef<IItemBa
             // Ours (only this mod's request uses this delegate), but too late.
             if (s_Entity && !s_Code && s_Info.item && !s_Info.owner && m_World) {
                 const DWORD s_Destroy = SafeDestroyItem(m_World, s_Entity, s_Info.item);
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout briefcase: the world inventory gave ticket {} late ({}); the delivery had ended: "
                       "destroyed ({})",
                       p_Ticket, s_What, s_Destroy ? FaultText(s_Destroy) : "ok");
             }
             else {
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout briefcase: the world inventory gave ticket {} late ({}); the delivery had ended; NOT "
                       "destroyed (owned or unreadable)",
                       p_Ticket, s_What);
@@ -3939,7 +3940,7 @@ void RandomLoadout::OnBriefcaseItemCreated(uint32_t p_Ticket, TEntityRef<IItemBa
         }
 
         if (!s_Entity || !p_Item.m_pInterfaceRef) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout briefcase: the world inventory gave ticket {} without an item ({}); the delivery failed",
                   p_Ticket, s_What);
             m_Job.verdict = fr::BriefcaseVerdict::Failed;
@@ -3950,8 +3951,8 @@ void RandomLoadout::OnBriefcaseItemCreated(uint32_t p_Ticket, TEntityRef<IItemBa
         m_Job.item = s_Entity;
         m_Job.progress.itemSpawned = true;
         m_Job.step = BriefcaseJob::Step::Watch; // SetItem at the next frame, outside this callback
-        LogTo(fr::LogTopic::Loadout, "loadout briefcase: the world inventory gave ticket {} at {:.1f} s: {}{}",
-              p_Ticket, m_Job.progress.seconds, s_What,
+        LogTo(fr::topics::Loadout, "loadout briefcase: the world inventory gave ticket {} at {:.1f} s: {}{}", p_Ticket,
+              m_Job.progress.seconds, s_What,
               m_Job.plan < m_Plan.size() && s_Info.hasId && s_Id != m_Plan[m_Job.plan].id ? " (NOT the planned id)"
                                                                                           : "");
     });
@@ -3973,7 +3974,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
         if (s_Progress.seconds >= fr::kBriefcaseTimeoutSeconds) {
             m_Job.abandoned = true;
             m_Job.verdict = fr::BriefcaseVerdict::Failed;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout briefcase: {} \"{}\": the world inventory gave no item in {:.0f} s; nothing to undo (a late "
                   "item is destroyed); NOT removed from the {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, fr::kBriefcaseTimeoutSeconds,
@@ -3997,7 +3998,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
         ItemSignal s_Signal {m_FlowEntities[kFlowPurchased], fr::kPinSetItem, m_ItemRefType, m_Job.item, false, {}};
         const DWORD s_Code = SafeSignalItem(&s_Signal);
         s_Progress.setItemSent = !s_Code && s_Signal.sent;
-        LogTo(fr::LogTopic::Loadout, "loadout briefcase: \"Purchased item actions\".SetItem({} as {}) {}",
+        LogTo(fr::topics::Loadout, "loadout briefcase: \"Purchased item actions\".SetItem({} as {}) {}",
               fmt::ptr(m_Job.item), m_ItemRefTypeName,
               s_Code          ? fmt::format("faulted ({})", FaultText(s_Code))
               : s_Signal.sent ? std::string("sent")
@@ -4026,7 +4027,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
             if (s_Info.owner && s_Info.owner != m_Hero && s_Info.owner != m_Job.briefcase)
                 ReadEntityClassName(s_Info.owner, s_Class, &s_OwnerId);
             m_Job.ownerIsStorage = s_Class == "ZItemStorageEntity";
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase: at {:.1f} s the item's owner (ZHM5Item::m_pOwner) is {}",
+            LogTo(fr::topics::Loadout, "loadout briefcase: at {:.1f} s the item's owner (ZHM5Item::m_pOwner) is {}",
                   s_Progress.seconds,
                   !s_Info.owner            ? std::string("no one")
                   : s_Info.owner == m_Hero ? std::string("47")
@@ -4046,7 +4047,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
     const std::string s_Steps = s_Text.substr(0, s_Text.rfind(';'));
     if (s_Steps != m_Job.lastProgress) {
         m_Job.lastProgress = s_Steps;
-        LogTo(fr::LogTopic::Loadout, "loadout briefcase: progress: {}", s_Text);
+        LogTo(fr::topics::Loadout, "loadout briefcase: progress: {}", s_Text);
     }
 
     switch (m_Job.verdict) {
@@ -4055,7 +4056,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
             s_Planned.confirmedBy =
                 fmt::format("the briefcase delivery (placed into ICA Briefcase {})", fmt::ptr(m_Job.briefcase));
             s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout in inventory: {} \"{}\" (BRIEFCASE item): CONFIRMED IN THE BRIEFCASE ({}); {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Text, AfterConfirm(s_Planned.source));
             BriefcaseFinish("in the briefcase");
@@ -4065,7 +4066,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
             s_Planned.confirmed = true;
             s_Planned.confirmedBy = "the briefcase delivery (on 47's back, no briefcase)";
             s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout in inventory: {} \"{}\" (BRIEFCASE item): CONFIRMED ON 47'S BACK ({}); {}",
                   fr::FormatGuid(s_Planned.id), s_Planned.name, s_Text, AfterConfirm(s_Planned.source));
             BriefcaseFinish("on 47's back");
@@ -4074,7 +4075,7 @@ void RandomLoadout::BriefcaseTick(double p_Seconds) {
         case fr::BriefcaseVerdict::Loose:
         case fr::BriefcaseVerdict::Failed:
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout briefcase: {} \"{}\": {} ({}); undoing it: the item is dropped if 47 holds it and destroyed, "
                 "an empty briefcase likewise; it stays on the {}",
                 fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BriefcaseVerdictName(m_Job.verdict), s_Text,
@@ -4108,7 +4109,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
 
         ItemOut s_Info {};
         if (const DWORD s_Code = SafeItem(p_Entity, &s_Info); s_Code || !s_Info.item) {
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase undo: {} {}: unreadable ({}); left as it is", p_What,
+            LogTo(fr::topics::Loadout, "loadout briefcase undo: {} {}: unreadable ({}); left as it is", p_What,
                   fmt::ptr(p_Entity), s_Code ? FaultText(s_Code) : "not a ZHM5Item");
             p_Handled = true;
             return;
@@ -4120,7 +4121,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
                 const DWORD s_Code = s_Drop.target ? SafeSignalVoid(&s_Drop) : 0;
                 p_DropSent = true;
                 p_DropAt = m_Job.undoTimer;
-                LogTo(fr::LogTopic::Loadout, "loadout briefcase undo: {} {}: 47 holds it; \"{}\".Drop {}", p_What,
+                LogTo(fr::topics::Loadout, "loadout briefcase undo: {} {}: 47 holds it; \"{}\".Drop {}", p_What,
                       fmt::ptr(p_Entity), kFlowEntities[p_DropFlow].name,
                       !s_Drop.target ? "NOT sent (entity not found)"
                       : s_Code       ? FaultText(s_Code)
@@ -4132,7 +4133,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
                 return;
 
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout briefcase undo: {} {}: 47 STILL holds it {:.0f} s after the drop; NOT destroyed (a held item "
                 "could crash the game)",
                 p_What, fmt::ptr(p_Entity), kDropWaitSeconds);
@@ -4145,20 +4146,20 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
                 s_Planned.confirmed = true;
                 s_Planned.confirmedBy = "UNDO FAILED: loose in 47's inventory";
                 s_Planned.removeQueued = fr::RemovesFromSource(s_Planned.source);
-                LogTo(fr::LogTopic::Loadout, "loadout briefcase undo: {} \"{}\": WRONG: LEFT LOOSE with 47; {}",
+                LogTo(fr::topics::Loadout, "loadout briefcase undo: {} \"{}\": WRONG: LEFT LOOSE with 47; {}",
                       fr::FormatGuid(s_Planned.id), s_Planned.name, AfterConfirm(s_Planned.source));
             }
             return;
         }
 
         if (s_Info.owner && s_Info.owner != m_Job.briefcase) {
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase undo: {} {}: owned by another entity {}; left as it is",
+            LogTo(fr::topics::Loadout, "loadout briefcase undo: {} {}: owned by another entity {}; left as it is",
                   p_What, fmt::ptr(p_Entity), fmt::ptr(s_Info.owner));
             p_Handled = true;
             if (p_Entity == m_Job.item && m_Job.briefcase && !m_Job.briefcaseHandled) {
                 // Held by something (likely the briefcase's storage): destroying
                 // the briefcase around it can crash the game.
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout briefcase undo: the item is held, so the briefcase {} is left with 47 too",
                       fmt::ptr(m_Job.briefcase));
                 m_Job.briefcaseHandled = true;
@@ -4168,7 +4169,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
 
         if (s_Info.owner == m_Job.briefcase && s_Info.owner) {
             // In the briefcase after all: that is the goal; keep it, counted as delivered.
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout briefcase undo: {} {}: its owner is the briefcase: it IS in the briefcase; kept, {}", p_What,
                   fmt::ptr(p_Entity), AfterConfirm(s_Planned.source));
             s_Planned.confirmed = true;
@@ -4179,7 +4180,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
         }
 
         const DWORD s_Code = m_World ? SafeDestroyItem(m_World, p_Entity, s_Info.item) : 0;
-        LogTo(fr::LogTopic::Loadout, "loadout briefcase undo: {} {}: owned by no one; ZWorldInventory::DestroyItem {}",
+        LogTo(fr::topics::Loadout, "loadout briefcase undo: {} {}: owned by no one; ZWorldInventory::DestroyItem {}",
               p_What, fmt::ptr(p_Entity),
               !m_World ? "NOT called (no usable world inventory)"
               : s_Code ? FaultText(s_Code)
@@ -4191,7 +4192,7 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
 
     // The briefcase only when the item never went into it (else it holds the item).
     if ((m_Job.progress.placeSent || s_Planned.confirmed) && m_Job.briefcase && !m_Job.briefcaseHandled) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout briefcase undo: the briefcase {} got the item (place sent); it is left with 47",
               fmt::ptr(m_Job.briefcase));
         m_Job.briefcaseHandled = true;
@@ -4203,9 +4204,8 @@ void RandomLoadout::BriefcaseUndo(double p_Seconds) {
     if (m_Job.itemHandled && m_Job.briefcaseHandled)
         BriefcaseFinish("undone");
     else if (m_Job.undoTimer >= 10.0) {
-        LogTo(fr::LogTopic::Loadout,
-              "loadout briefcase undo: gave up after 10 s (item handled {}, briefcase handled {})", m_Job.itemHandled,
-              m_Job.briefcaseHandled);
+        LogTo(fr::topics::Loadout, "loadout briefcase undo: gave up after 10 s (item handled {}, briefcase handled {})",
+              m_Job.itemHandled, m_Job.briefcaseHandled);
         BriefcaseFinish("undo timed out");
     }
 }
@@ -4214,7 +4214,7 @@ void RandomLoadout::BriefcaseFinish(const char* p_Why) {
     m_Job.step = BriefcaseJob::Step::Done;
     m_DeliveryCase.Restore(p_Why);
     const Planned& s_Planned = m_Plan[m_Job.plan];
-    LogTo(fr::LogTopic::Loadout, "loadout briefcase: {} \"{}\": {} ({}): {}; briefcase {}, item {}; {}",
+    LogTo(fr::topics::Loadout, "loadout briefcase: {} \"{}\": {} ({}): {}; briefcase {}, item {}; {}",
           fr::FormatGuid(s_Planned.id), s_Planned.name, fr::BriefcaseVerdictName(m_Job.verdict), p_Why,
           fr::BriefcaseProgressText(m_Job.progress), fmt::ptr(m_Job.briefcase), fmt::ptr(m_Job.item),
           s_Planned.removeQueued || s_Planned.removed
@@ -4246,7 +4246,7 @@ bool RandomLoadout::BriefcaseSwapCase(Planned& p_Planned, double p_Seconds) {
         if (m_Job.caseWaitSeconds < kCaseWaitSeconds)
             return false;
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout case: {} \"{}\": the {} is not loaded after {:.0f} s ({}); the ICA "
               "Briefcase instead",
               fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, kCaseWaitSeconds, s_Why);
@@ -4258,7 +4258,7 @@ bool RandomLoadout::BriefcaseSwapCase(Planned& p_Planned, double p_Seconds) {
     m_Job.caseDecided = true;
 
     if (!m_DeliveryCase.Swap(m_FlowEntities[kFlowBriefcase], *s_Case, &s_Why)) {
-        LogTo(fr::LogTopic::Loadout, "loadout case: {} \"{}\": the {} not swapped in ({}); the ICA Briefcase instead",
+        LogTo(fr::topics::Loadout, "loadout case: {} \"{}\": the {} not swapped in ({}); the ICA Briefcase instead",
               fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why);
         p_Planned.deliveryCase = nullptr;
         return true;
@@ -4266,7 +4266,7 @@ bool RandomLoadout::BriefcaseSwapCase(Planned& p_Planned, double p_Seconds) {
 
     m_Job.caseSwapped = s_Case;
     m_Job.progress.ownerProofNeeded = true;
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout case: {} \"{}\": the \"Briefcase\" spawner will spawn the {} ({} after {:.1f} s); only an owner "
           "read proves the place",
           fr::FormatGuid(p_Planned.id), p_Planned.name, s_Name, s_Why, m_Job.caseWaitSeconds);
@@ -4284,7 +4284,7 @@ void RandomLoadout::BriefcaseCaseLogAndRestore() {
         if (!s_Code && s_Info.hasId)
             std::memcpy(&s_Id, s_Info.id, sizeof(s_Id));
         const fr::DeliveryCaseInfo& s_Asked = m_Job.caseSwapped ? *m_Job.caseSwapped : fr::kIcaBriefcaseCase;
-        LogTo(fr::LogTopic::Loadout, "loadout case: the game spawned {} {} for the delivery (asked for the {}: {})",
+        LogTo(fr::topics::Loadout, "loadout case: the game spawned {} {} for the delivery (asked for the {}: {})",
               fmt::ptr(m_Job.briefcase),
               s_Code         ? FaultText(s_Code)
               : s_Info.hasId ? fmt::format("{} \"{}\"", fr::FormatGuid(s_Id), NameOf(s_Id))
@@ -4309,7 +4309,7 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
         m_SuitcasePin = p_PinId == fr::kPinOnTrue;
 
         if (m_SuitcasePinLines++ < kSuitcasePinLines)
-            LogTo(fr::LogTopic::Loadout, "loadout briefcase: \"Hero Holding Suitcase\".{}: 47 {} a briefcase",
+            LogTo(fr::topics::Loadout, "loadout briefcase: \"Hero Holding Suitcase\".{}: 47 {} a briefcase",
                   *m_SuitcasePin ? "OnTrue" : "OnFalse", *m_SuitcasePin ? "holds" : "no longer holds");
         return;
     }
@@ -4343,7 +4343,7 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
             m_ItemRefType = s_Payload.type;
             m_ItemRefTypeName =
                 fmt::format("{} ({} bytes, as the game's Pickup -> SetItem)", s_Payload.typeName, s_Payload.size);
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout flow: SetItem payload type learned from \"EvergreenGearPersistenceHelper\".Pickup: {}",
                   m_ItemRefTypeName);
         }
@@ -4380,7 +4380,7 @@ void RandomLoadout::OnFlowPin(size_t p_Flow, uint32_t p_PinId, const ZObjectRef&
         !s_Pocket->progress.pocketFailed) {
         s_Pocket->progress.pocketFailed = true;
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout holster: \"HeroItemAction\".OnFailed at {:.1f} s after the SetItem: the game would not pocket it",
             s_Pocket->progress.seconds);
     }
@@ -4428,13 +4428,13 @@ void RandomLoadout::MissionCasePick(const std::optional<fr::SeedResolution>& p_S
     const fr::CaseModelChoice& s_Choice = m_CasePick.choice;
 
     if (!s_Choice.model) {
-        LogTo(fr::LogTopic::Loadout, "loadout case: {}: scene {}: this mission's briefcase is the ICA Briefcase ({})",
+        LogTo(fr::topics::Loadout, "loadout case: {}: scene {}: this mission's briefcase is the ICA Briefcase ({})",
               p_When, m_Scene, s_Choice.why);
         return;
     }
 
     m_CaseRequestPending = true;
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout case: {}: scene {}: this mission's briefcase is the {} ({}), for each item that fits it", p_When,
           m_Scene, s_Choice.model->name, s_Choice.why);
 }
@@ -4481,13 +4481,13 @@ void RandomLoadout::PackedCaseRequest(const char* p_When) {
         s_Packed ? fmt::format("{} \"{}\"", fr::FormatGuid(s_Packed->id), s_Packed->name) : std::string("none known");
 
     if (!m_PackedCaseModel) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout case: {}: your packed briefcase (item: {}) stays the ICA Briefcase ({}); nothing requested",
               p_When, s_ItemText, s_Fit.why);
         return;
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout case: {}: your packed briefcase (item: {}) comes as the {} ({}); its resource requested, held until "
           "the scene clear",
           p_When, s_ItemText, m_PackedCaseModel->name, s_Fit.why);
@@ -4506,7 +4506,7 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     if (!m_PackedCaseHold.Ready(*m_PackedCaseModel, &s_Why)) {
         if (m_PackedCasePlaySeconds >= kPackedCaseReadyGiveUpSeconds) {
             m_PackedCaseDone = true;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout case: {}: the {} is not loaded after {:.0f} s of play ({}); your packed briefcase stays the "
                   "ICA Briefcase",
                   p_When, m_PackedCaseModel->name, kPackedCaseReadyGiveUpSeconds, s_Why);
@@ -4522,7 +4522,7 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     if (!m_EntitiesFound) {
         if (m_PackedCasePlaySeconds >= 0) {
             m_PackedCaseDone = true;
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout case: {}: evergreen_setup not found; your packed briefcase stays the ICA Briefcase", p_When);
         }
         return;
@@ -4531,7 +4531,7 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     m_PackedCaseDone = true;
 
     if (!m_PackedCaseSpawner) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout case: {}: the game's \"Briefcase Spawner\" {:016x} not found in evergreen_setup; your packed "
               "briefcase stays the ICA Briefcase",
               p_When, kGameBriefcaseSpawnerId);
@@ -4539,7 +4539,7 @@ void RandomLoadout::PackedCaseStep(const char* p_When, bool p_MayFlip) {
     }
 
     const bool s_Ok = m_PackedCase.Swap(m_PackedCaseSpawner, *m_PackedCaseModel, &s_Why);
-    LogTo(fr::LogTopic::Loadout, "loadout case: {}: the game's \"Briefcase Spawner\" key to the {}: {} ({})", p_When,
+    LogTo(fr::topics::Loadout, "loadout case: {}: the game's \"Briefcase Spawner\" key to the {}: {} ({})", p_When,
           m_PackedCaseModel->name, s_Ok ? "done" : "NOT done", s_Why);
 }
 
@@ -4567,7 +4567,7 @@ void RandomLoadout::PackedCaseTick(double p_Seconds) {
 // Every CreateItem in a mission, logged and passed on unchanged; the type the
 // game uses for 47's packed items is learned (m_PackedCreateType) for the
 // delivery's own calls.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZCharacterSubcontrollerInventory::SCreateItem*,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
                            ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
                            ZRepositoryID& repId, const ZString& sOnlineInstanceId,
                            const TArray<ZRepositoryID>& /*instanceModifiersToApply*/,

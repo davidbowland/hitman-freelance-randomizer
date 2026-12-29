@@ -4,8 +4,8 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolLogTopics.h"
 #include "Scene.h"
 #include "SceneOf.h"
 
@@ -31,7 +31,7 @@ void CashGainLog::Forget() noexcept {
     m_Gains = fr::CashGainTracker(kMaxGains);
 }
 
-void CashGainLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void CashGainLog::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     switch (p_Stage) {
         case ESceneLoadingStage::eLoading_SceneStarted:
             Forget();
@@ -49,7 +49,7 @@ void CashGainLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
 }
 
 void CashGainLog::Find(ZEntitySceneContext* p_Context) {
-    if (!fr::LogTopicOn(fr::LogTopic::Money) ||
+    if (!fr::topics::Money.On() ||
         !fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), SceneOf(p_Context)))
         return;
 
@@ -64,11 +64,11 @@ void CashGainLog::Find(ZEntitySceneContext* p_Context) {
         m_Address = Raw4Address(s_Found.front(), "m_nValue", "int32", &s_Why);
 
     if (!m_Address)
-        LogTo(fr::LogTopic::Money, "merces gain: not logged this mission: 47's merces {}: {}", IdText(kCashInHandId),
+        LogTo(fr::topics::Money, "merces gain: not logged this mission: 47's merces {}: {}", IdText(kCashInHandId),
               s_Why);
 }
 
-void CashGainLog::Tick() noexcept {
+void CashGainLog::OnFrame(double) noexcept {
     if (!m_Address || !m_Playing)
         return;
 
@@ -82,8 +82,7 @@ void CashGainLog::Read() {
 
     if (const uint32_t s_Code = ReadEngineBytes(m_Address, &s_Cash, sizeof(s_Cash))) {
         m_Address = 0;
-        LogTo(fr::LogTopic::Money, "merces gain: reading 47's merces: {}; later gains are not logged",
-              FaultText(s_Code));
+        LogTo(fr::topics::Money, "merces gain: reading 47's merces: {}; later gains are not logged", FaultText(s_Code));
         return;
     }
 
@@ -91,7 +90,7 @@ void CashGainLog::Read() {
 
     if (!m_Watching) {
         m_Watching = true;
-        LogTo(fr::LogTopic::Money, "merces gain: watching; {} in hand", s_Cash);
+        LogTo(fr::topics::Money, "merces gain: watching; {} in hand", s_Cash);
     }
 
     if (!s_Gain)
@@ -100,6 +99,6 @@ void CashGainLog::Read() {
     if (s_Gain->last)
         m_Address = 0;
 
-    LogTo(fr::LogTopic::Money, "merces gain: +{} ({} -> {}){}", int64_t {s_Gain->after} - s_Gain->before,
-          s_Gain->before, s_Gain->after, s_Gain->last ? "; later gains are not logged" : "");
+    LogTo(fr::topics::Money, "merces gain: +{} ({} -> {}){}", int64_t {s_Gain->after} - s_Gain->before, s_Gain->before,
+          s_Gain->after, s_Gain->last ? "; later gains are not logged" : "");
 }

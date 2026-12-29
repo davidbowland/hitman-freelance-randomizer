@@ -29,7 +29,8 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ### Suppliers
 
-- Even odds on every supplier weapon
+- Suppliers offer guns and gear you don't own, at even odds
+  - Empty gun slots get filled when the supplier has a gun you don't own
 - Crates stock new items, map finds, and unowned guns and tools
 
 ### Weapons
@@ -61,12 +62,12 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 ### Objectives & payouts
 
-- Common and prestige objectives shuffled each syndicate
-  - Objectives can be taken out of rotation
-  - See them in the Status tab
+- Common objectives shuffled each syndicate
+- Random prestige objectives on the safehouse laptop, showdowns included
+- Common and prestige objectives can be taken out of rotation
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
-- Random cash in safes, crates, couriers, and New York's vault
+- Random cash in safes, supply crates, couriers, and New York's vault
 
 ### Quality-of-life features
 
@@ -97,6 +98,8 @@ Freelancer Essentials has these too.
 - Fix supply crate's Outstanding Service coin (safehouse)
 - Scripted fishing catches
 - Put gear away after missions
+  - Weapons go back on the wall, and tools go in the tool case
+  - Choose what goes back: everything you didn't bring, only gear you already own (the default, but new tools go back too), or off
 
 ### Good to know
 
@@ -104,7 +107,7 @@ Freelancer Essentials has these too.
 
 **Syndicates.** Most picks last the whole syndicate, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts. When you pick a syndicate, it shows each one's common objectives. With **Shuffle common objectives** on and **Pick from** set to **A list per syndicate** (both are the defaults), the books in the safehouse show each syndicate's list too, except Sick Games'.
+**Status tab.** It shows this mission's picks and payouts.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
@@ -181,7 +184,50 @@ The repository builds four mods, or editions, from the same sources:
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
 
-`src/core/Edition.cpp` lists which feature groups each edition has. `src/guards` holds the code all but Freelancer Essentials share. `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL.
+Each source folder belongs to the mods that compile it, and `release.sh` releases a mod when one of its folders changes:
+
+| Folder | Holds | Releases |
+|---|---|---|
+| `src/core`, `src/mod`, `src/common` | what every mod has: the plugin core, the updater, the bug report, the settings menu, and the log | all four |
+| `src/qol` | the quality-of-life features | Freelancer Randomizer, Freelancer Essentials |
+| `src/guards` | the investigations that the backup guards and the footsteps both use | all but Freelancer Essentials |
+| `src/backup` | the rest of the backup guards | Freelancer Randomizer, Backup Investigations |
+| `src/footsteps` | the rest of the footsteps | Freelancer Randomizer, Loud Footsteps |
+| `src/small` | what runs the two small mods, in the mission types the player picked | Backup Investigations, Loud Footsteps |
+| `src/randomizer` | what only Freelancer Randomizer has | Freelancer Randomizer |
+| `src/editions/<Mod>.cpp` | what makes the DLL that mod | that mod |
+
+In each folder, `core` is plain logic that the unit tests run, and `mod` is the code that touches the game. Keep anything only some mods have out of the shared folders, or it releases every mod.
+
+Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has, and `log_ai_difficulty`, which all but Backup Investigations have. To add a setting:
+
+1. Add its row to its owner's file, with its default. Then add its config field, and the `kStarts` entry that reads it. A Randomizer setting has its field in `RandomizerConfig.h` and its entry in `RandomizerSettings.cpp`. The other owners keep the entry next to the rows; a quality-of-life setting's field is in `src/qol/core/QolConfig.h`.
+2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
+3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`). Loading a key the mod has no row for logs an error.
+
+`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row.
+
+To add a feature:
+
+1. Write its class in its owner's `mod` folder. Inherit `Feature` (`src/mod/Feature.h`) and override the events it acts on. Put its decisions in the owner's `core` folder, where tests can run them.
+2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has. A backup or footsteps feature goes in both `RandomizerMod` and the small mod's class (`src/editions/Backup.cpp` or `src/editions/Footsteps.cpp`).
+3. Add it to the list of each event it overrides, in every mod that has it. A feature that isn't in an event's list doesn't get that event. The lists are in `src/randomizer/mod/RandomizerMod.cpp`, `src/editions/Essentials.cpp`, and, for the two small mods, `src/small/mod/SmallMod.cpp` and their own files in `src/editions`. They run in the order written, and the comments beside them say which orders matter.
+
+To add a log topic:
+
+1. Define it in its owner's topics file, `QolLogTopics.h` or `RandomizerLogTopics.h`, and write to it with `LogTo`. `src/core/LogTopics.h` has only the two that several owners write to.
+2. Add its `log_...` row, on by default, in the Logs group, as in steps 1 and 2 for a setting. It needs no config field: the topic holds the value.
+3. Add it to `topicsToLoad` and `topicsToShow` in the settings of each mod that has it. `topicsToLoad` replaces a setting's load step, and `topicsToShow` gives the row its start value. The tests fail when a mod's topics and its Logs rows don't match.
+
+To add an event, when no method of `Feature` fits:
+
+1. Add a method that does nothing to `Feature`, and a list for it to `FeatureLists` and `CleanLists` (`src/mod/Mod.h`). Name it for what happens in the game, not for the feature that needs it.
+2. Run the list from `FreelancerMod`'s detour with `fr::RunAll`, or `fr::RunUntilBlocked` if a feature may stop the event.
+3. Add the features to the list in each mod. For a moment that belongs to the whole mod rather than a feature, add a method to `Mod` instead.
+
+A new event is a change to shared code, so it releases every mod.
+
+`scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
 
 Good to know about the scripts:
 

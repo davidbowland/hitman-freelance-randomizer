@@ -1,68 +1,63 @@
 #pragma once
 
-// The log file's switches: each line the mod writes about a feature belongs
-// to one topic, and the topic's setting (SettingGroup::Logs, "Advanced:
-// Logs") turns its lines on or off. src/mod writes such a line with
-// LogTo(fr::LogTopic::..., ...) (common/ModLog.h); the essential lines (the
-// mod loading, the settings it read, errors, the load fault recorder, and the
-// target watch's few "target picks (game):", "target pool (mod):" and
-// "target down" lines, randomizer/mod/TargetWatch.h) use Log and are always written.
+// The log file's switches: each line the mod writes about a feature belongs to one topic, and the topic's setting
+// (groups::Logs, "Advanced: Logs") turns its lines on or off. The mod writes such a line with LogTo(fr::topics::...,
+// ...) (common/ModLog.h); the essential lines (the mod loading, the settings it read, errors, and the few a feature
+// says are always written) use Log.
 //
-// Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one
-// per feature a player can name (a settings group or two), holding the
-// feature's decisions and every reason it did nothing or failed, enough to
-// tell from a player's log what went wrong. Two features log under their own
-// setting rather than a topic (LogIf): footsteps_investigate and
-// backup_guard, whose lines are written whenever they run. So do four
-// probes in Advanced > Testing tools (SettingGroup::Testing, off by default):
-// the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
-// randomizer/mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
-// check (probe_effective_values), the blend start probe (probe_blend_start) and
-// the spawn probe (probe_hero_spawn).
-// The fifth Testing tool, probe_npc_item_labels_all, changes what the NPC item
-// labels show; their "npc labels:" lines stay under log_loadout.
+// Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one per feature a player can name (a settings
+// group or two), holding the feature's decisions and every reason it did nothing or failed, enough to tell from a
+// player's log what went wrong. A feature may log under its own setting instead of a topic (LogIf).
+//
+// This file defines only the topics that shared code or several mods' features write to. The others are beside their
+// owners' settings: qol/core/QolLogTopics.h and randomizer/core/RandomizerLogTopics.h.
 
-#include <cstddef>
-#include <cstdint>
+#include <atomic>
+#include <functional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace fr {
 
-struct Config;
+struct ModSettings; // ModSettings.h
 
-enum class LogTopic : uint8_t {
-    // In the Settings tab's section order.
-    Missions,         // log_missions: level loads, campaign seeds, which features run
-    Loadout,          // log_loadout: random loadout, free items, lockpick when you bring none, gear put away
-    SupplierCrates,   // log_supplier_crates: supplier steering and force pick, supply crate items and guns
-    Weapons,          // log_weapons: weapon rarities, holstering, melee in briefcases, legal sniper rifles
-    MapVariants,      // log_map_variants: variant picks, loading, Diana's briefing
-    SafeSpots,        // log_safe_spots: where safes can appear
-    DoorLocks,        // log_door_locks: the door lock swap (its plan, why nothing moves)
-    Targets,          // log_targets: target pool, enforcer and guard weapon swaps
-    AiDifficulty,     // log_ai_difficulty: AI difficulty, guard senses, footsteps, sick spots, New York toilet fix
-    CommonObjectives, // log_common_objectives: the common objective shuffle
-    PrestigeCards,    // log_prestige_cards: the prestige card shuffle
-    Money,            // log_money: payouts and loot amounts set, loot paid, merces gains, read faults, death penalties
-    Safehouse,        // log_safehouse: the bird's nest coin, the supply crate's coin, the fishing script and gear slots
-    Count,
+// One topic: its [settings] key and whether its lines are written. Each is an object in fr::topics, defined by the
+// folder whose features write to it, so a new topic changes only its owner.
+class LogTopic {
+public:
+    // Every topic is on until its switch is read, and when the ini doesn't hold it.
+    static constexpr bool kOnByDefault = true;
+
+    constexpr explicit LogTopic(std::string_view p_Key) : m_Key(p_Key) {}
+
+    // Thread-safe, as is Set (the hooks run on several threads): one relaxed load.
+    bool On() const noexcept { return m_On.load(std::memory_order_relaxed); }
+    void Set(bool p_On) noexcept { m_On.store(p_On, std::memory_order_relaxed); }
+    std::string_view Key() const noexcept { return m_Key; }
+
+private:
+    std::string_view m_Key;
+    std::atomic<bool> m_On {kOnByDefault};
 };
 
-constexpr size_t kLogTopicCount = static_cast<size_t>(LogTopic::Count);
+// constinit: ready before any code runs, whichever file logs first.
+namespace topics {
 
-// The [settings] key of a topic's switch.
-std::string_view LogTopicKey(LogTopic p_Topic);
-// Every topic, in the order the Logs group lists them.
-std::span<const LogTopic> AllLogTopics();
+// Level loads, campaign seeds, which features run.
+inline constinit LogTopic Missions {"log_missions"};
+// How NPCs behave: whatever the mod changes in it.
+inline constinit LogTopic AiDifficulty {"log_ai_difficulty"};
 
-// Whether the topic's lines are written. Every topic is on until
-// ApplyLogTopics runs. Thread-safe (the hooks run on several threads).
-bool LogTopicOn(LogTopic p_Topic);
-void SetLogTopicOn(LogTopic p_Topic, bool p_On);
-// Each topic from its Config switch (after the settings are read).
-void ApplyLogTopics(const Config& p_Config);
-// The switch's value in p_Config.
-bool LogTopicSwitch(const Config& p_Config, LogTopic p_Topic);
+} // namespace topics
+
+// Sets each of the mod's topics from its switch, in the mod's read order (ModSettings::topicsToLoad). p_LoadBool reads
+// a key given its default, and writes the default when the ini doesn't hold the key. A topic whose switch the mod has
+// no settings row for is neither read nor changed.
+void LoadLogTopics(const ModSettings& p_Mod,
+                   const std::function<bool(std::string_view p_Key, bool p_Default)>& p_LoadBool);
+
+// The keys of the topics that are off, in p_Topics' order: "log_loadout, log_money".
+std::string LogTopicsOff(std::span<LogTopic* const> p_Topics);
 
 } // namespace fr

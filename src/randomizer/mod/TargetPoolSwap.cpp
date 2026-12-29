@@ -6,14 +6,15 @@
 #include "ActorTypes.h"          // fr::ActorTypeName
 #include "../core/FullVariant.h" // fr::FullVariant
 #include "../core/MoverTable.h"  // the scene's movers
-#include "SceneKinds.h"          // mild scenes, mission brick, known helper ids, role names
-#include "../core/Variants.h"    // fr::TargetPoolExclusions, fr::MoverTableVariants
+#include "RoleActors.h"
+#include "SceneKinds.h"       // mild scenes, mission brick
+#include "../core/Variants.h" // fr::TargetPoolExclusions, fr::MoverTableVariants
 #include "ActorReads.h"
 #include "Collections.h" // fr::ArrayElements
 #include "EngineText.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "Scene.h"
 #include "SceneOf.h"
@@ -146,7 +147,7 @@ void TargetPoolSwap::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCont
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed); });
 }
 
-void TargetPoolSwap::OnSceneClear() noexcept {
+void TargetPoolSwap::OnSceneClear(const SceneClear&) noexcept {
     m_Done = false;
     m_ExclusionsOnly = false;
     m_Book.Reset();
@@ -196,7 +197,7 @@ void TargetPoolSwap::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContex
     const bool s_KnownSeed = p_Seed && p_Seed->source != fr::SeedSource::Fallback && p_Seed->seed != 0;
 
     if (m_On && !s_KnownSeed)
-        LogTo(fr::LogTopic::Targets, "target pool: {}: {}; no swaps", s_Scene,
+        LogTo(fr::topics::Targets, "target pool: {}: {}; no swaps", s_Scene,
               p_Seed ? fmt::format("seed {} ({}) is unknown", p_Seed->seed, fr::SeedSourceName(p_Seed->source))
                      : std::string("no seed resolved for this mission"));
 
@@ -219,7 +220,7 @@ bool TargetPoolSwap::LogOtherPools(ZEntitySceneContext* p_Context, const char* p
     if (s_Walk.visited == 0 && std::string_view(p_Stage) != "eLoading_SceneStarted")
         return false;
 
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "target pool (log only, not a mild mission): {} at {}: {} bricks, {} entities, {} faults: {} {}", s_Scene,
           p_Stage, s_Bricks.size(), s_Walk.visited, s_Walk.faults, s_Pickers.size(), kTargetPickerClass);
 
@@ -231,8 +232,8 @@ bool TargetPoolSwap::LogOtherPools(ZEntitySceneContext* p_Context, const char* p
 
     for (const ClassEntity& s_Picker : s_Pickers) {
         const RawPool s_Pool = ReadPool(s_Picker.entity);
-        LogTo(fr::LogTopic::Targets, "target pool (log only): {} {} in brick {:016X}: {} elements{}",
-              kTargetPickerClass, IdText(s_Pool.ownerId), s_Picker.brickRid, s_Pool.items.size(),
+        LogTo(fr::topics::Targets, "target pool (log only): {} {} in brick {:016X}: {} elements{}", kTargetPickerClass,
+              IdText(s_Pool.ownerId), s_Picker.brickRid, s_Pool.items.size(),
               s_Pool.why.empty() ? std::string() : " <" + s_Pool.why + ">");
 
         for (size_t i = 0; i < s_Pool.items.size() && i < kMaxLogged; ++i) {
@@ -241,7 +242,7 @@ bool TargetPoolSwap::LogOtherPools(ZEntitySceneContext* p_Context, const char* p
 
             if (!s_Element.entity || !s_ActorType || SafeInterface(s_Element.entity, s_ActorType, &s_Actor) ||
                 !s_Actor) {
-                LogTo(fr::LogTopic::Targets, "target pool (log only): [{}] unreadable", i);
+                LogTo(fr::topics::Targets, "target pool (log only): [{}] unreadable", i);
                 continue;
             }
 
@@ -249,7 +250,7 @@ bool TargetPoolSwap::LogOtherPools(ZEntitySceneContext* p_Context, const char* p
             uint64_t s_Id = 0;
             ReadEntityClassName(s_Element.entity, s_Class, &s_Id);
             const ActorInfo s_Info = ReadActorInfo(s_Element.entity, static_cast<const ZActor*>(s_Actor), s_Id, 0);
-            LogTo(fr::LogTopic::Targets, "target pool (log only): [{}] {} ({})", i, ActorLine(s_Info),
+            LogTo(fr::topics::Targets, "target pool (log only): [{}] {} ({})", i, ActorLine(s_Info),
                   PlaceText(s_Info, s_Picker.brickRid));
         }
     }
@@ -328,7 +329,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
     const std::string s_Scene = SceneOf(p_Context);
     const auto s_Untouched = [&](const std::string& p_Why) {
-        LogTo(fr::LogTopic::Targets, "target pool: {} at {}: {}; pool left untouched", s_Scene, p_Stage, p_Why);
+        LogTo(fr::topics::Targets, "target pool: {} at {}: {}; pool left untouched", s_Scene, p_Stage, p_Why);
         return true;
     };
 
@@ -369,13 +370,13 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     const std::string s_NoSwapsWhy = m_On ? "the campaign seed is not known" : "the target shuffle is off";
 
     if (!p_Swaps && s_Excluded.empty()) {
-        LogTo(fr::LogTopic::Targets, "target pool: {}: {} and no one here is ruled out as a target; pool left as it is",
+        LogTo(fr::topics::Targets, "target pool: {}: {} and no one here is ruled out as a target; pool left as it is",
               s_Scene, s_NoSwapsWhy);
         return true;
     }
 
     if (!p_Swaps)
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {}: {}: nothing is swapped in, only the {} people who can never be "
               "targets here are taken out of the pool",
               s_Scene, s_NoSwapsWhy, s_Excluded.size());
@@ -416,29 +417,29 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     if (p_Swaps) {
         if (!s_Choice.variant.empty() && s_Choice.variant == s_Choice.loaded)
-            LogTo(fr::LogTopic::Targets, "target pool: {}: map variant {} loaded: its own mover table is used ({})",
+            LogTo(fr::topics::Targets, "target pool: {}: map variant {} loaded: its own mover table is used ({})",
                   s_Scene, s_Choice.variant, s_Listed);
         // A layer with no rows of its own (or another loaded variant first): the rows of a
         // variant loaded with it, such as the one whose bricks its wrapper loads.
         else if (!s_Choice.variant.empty())
-            LogTo(fr::LogTopic::Targets,
+            LogTo(fr::topics::Targets,
                   "target pool: {}: map variant {} loaded, but no mover table was recorded for it: the mover table "
                   "of {} (also loaded) is used ({})",
                   s_Scene, s_Choice.loaded, s_Choice.variant, s_Listed);
         else if (s_Choice.fallback)
-            LogTo(fr::LogTopic::Targets,
+            LogTo(fr::topics::Targets,
                   "target pool: {}: map variant {} loaded, but no mover table was recorded for it: the normal map's is "
                   "used "
                   "({}); its own crowd is not listed yet",
                   s_Scene, s_Choice.loaded, s_Listed);
         else if (s_Choice.lightingOnly)
-            LogTo(fr::LogTopic::Targets,
+            LogTo(fr::topics::Targets,
                   "target pool: {}: map variant {} loaded (lighting only: the normal map's crowd): the normal map's "
                   "mover "
                   "table is used ({})",
                   s_Scene, s_Choice.loaded, s_Listed);
         else if (!s_Swapped)
-            LogTo(fr::LogTopic::Targets, "target pool: {}: normal map: the normal map's mover table is used ({})",
+            LogTo(fr::topics::Targets, "target pool: {}: normal map: the normal map's mover table is used ({})",
                   s_Scene, s_Listed);
     }
 
@@ -448,14 +449,14 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     if (p_Swaps) {
         if (s_Swapped && s_TableScene != s_Loaded)
-            LogTo(fr::LogTopic::Targets,
+            LogTo(fr::topics::Targets,
                   "target pool: {}: {}: {} mover table is used ({} keeps its day crowd; {}); no table recorded for {} "
                   "yet",
                   s_Scene, s_FullName, s_ContractTable, s_Full ? s_Full->display : std::string_view("it"), s_Listed,
                   s_Loaded);
         else if (s_Swapped)
-            LogTo(fr::LogTopic::Targets, "target pool: {}: {}: {} mover table is not used ({}); {}", s_Scene,
-                  s_FullName, s_ContractTable,
+            LogTo(fr::topics::Targets, "target pool: {}: {}: {} mover table is not used ({}); {}", s_Scene, s_FullName,
+                  s_ContractTable,
                   s_Full && s_Full->sharesCrowd ? "its own was recorded" : "its NPCs are not loaded here",
                   s_MoverTiers ? fmt::format("the table recorded for {} is used ({} movers listed)", s_Loaded,
                                              s_MoverTiers->size())
@@ -464,11 +465,11 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // No candidate then, but the people who can never be targets here are still taken out.
     if (p_Swaps && !s_Walkers && !m_AnyGuard)
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {}: no mover table for this scene and target_pool_any_guard is off: nothing is swapped in",
               s_Scene);
     else if (p_Swaps && !s_Walkers)
-        LogTo(fr::LogTopic::Targets, "target pool: {}: no mover table for this scene: guards only", s_Scene);
+        LogTo(fr::topics::Targets, "target pool: {}: no mover table for this scene: guards only", s_Scene);
 
     // A full variant's is its package's copy of the contract's mission brick (SceneOf.h).
     const auto s_BrickPath = MildMissionBrickOf(s_Scene);
@@ -493,7 +494,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         if (s_LastChance)
             return s_Untouched(fmt::format("mission brick {} not loaded", *s_BrickPath));
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {} at {}: mission brick {} not loaded yet; tried again at eLoading_SceneStarted", s_Scene,
               p_Stage, *s_BrickPath);
         return false;
@@ -515,7 +516,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         if (s_LastChance)
             return s_Untouched("the mission brick has no entities");
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {} at {}: mission brick has no entities yet; tried again at eLoading_SceneStarted", s_Scene,
               p_Stage);
         return false;
@@ -524,7 +525,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     // Drawn from the scene seed, so a restart gets the same share (and the same swaps).
     const double s_Share = !p_Swaps ? 0.0 : fr::ShareAt(m_Shares, fr::DrawSwapShare(p_Seed.seed, s_Scene));
     LogTo(
-        fr::LogTopic::Targets,
+        fr::topics::Targets,
         "target pool: {} at {}: seed {} ({}); mover table {}; any guard {}; mission brick {} ({} entities, {} faults): "
         "{} {}",
         s_Scene, p_Stage, p_Seed.seed, fr::SeedSourceName(p_Seed.source),
@@ -537,8 +538,8 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         kTargetPickerClass);
 
     if (p_Swaps)
-        LogTo(fr::LogTopic::Targets, "target pool: share {:.3f} of the pool (random in [{}, {}])", s_Share,
-              m_Shares.min, m_Shares.max);
+        LogTo(fr::topics::Targets, "target pool: share {:.3f} of the pool (random in [{}, {}])", s_Share, m_Shares.min,
+              m_Shares.max);
 
     // The template helper, by its known id, as a cross-check.
     std::optional<RawPool> s_Helper;
@@ -547,28 +548,27 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, *s_HelperId);
 
         if (s_Lookup.faultStep && !s_Lookup.entity)
-            LogTo(fr::LogTopic::Targets, "target pool: helper {}: lookup ({}) {}", IdText(*s_HelperId),
+            LogTo(fr::topics::Targets, "target pool: helper {}: lookup ({}) {}", IdText(*s_HelperId),
                   s_Lookup.faultStep, FaultText(s_Lookup.faultCode));
         else if (!s_Lookup.entity)
-            LogTo(fr::LogTopic::Targets, "target pool: helper {}: not in the mission brick", IdText(*s_HelperId));
+            LogTo(fr::topics::Targets, "target pool: helper {}: not in the mission brick", IdText(*s_HelperId));
         else
             s_Helper = ReadPool(s_Lookup.entity);
 
         if (s_Helper && !s_Helper->why.empty()) {
-            LogTo(fr::LogTopic::Targets, "target pool: helper {}: {}", IdText(*s_HelperId), s_Helper->why);
+            LogTo(fr::topics::Targets, "target pool: helper {}: {}", IdText(*s_HelperId), s_Helper->why);
             s_Helper.reset();
         }
     }
     else {
-        LogTo(fr::LogTopic::Targets,
-              "target pool: no known helper id for this mission brick; the picker alone decides");
+        LogTo(fr::topics::Targets, "target pool: no known helper id for this mission brick; the picker alone decides");
     }
 
     std::vector<RawPool> s_Pickers;
 
     for (ZEntityType** s_Entity : s_Found.pickers) {
         RawPool s_Pool = ReadPool(s_Entity);
-        LogTo(fr::LogTopic::Targets, "target pool: {} {}: m_aActors at 0x{:X}, elements at 0x{:X}, {} elements{}",
+        LogTo(fr::topics::Targets, "target pool: {} {}: m_aActors at 0x{:X}, elements at 0x{:X}, {} elements{}",
               kTargetPickerClass, IdText(s_Pool.ownerId), s_Pool.property, s_Pool.elements, s_Pool.items.size(),
               s_Pool.why.empty() ? std::string() : " <" + s_Pool.why + ">");
 
@@ -576,7 +576,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
             continue;
 
         if (s_Helper && s_Pool.items != s_Helper->items) {
-            LogTo(fr::LogTopic::Targets, "target pool: {} {}: its list differs from the helper's; not the target pool",
+            LogTo(fr::topics::Targets, "target pool: {} {}: its list differs from the helper's; not the target pool",
                   kTargetPickerClass, IdText(s_Pool.ownerId));
             continue;
         }
@@ -602,7 +602,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     if (s_Helper) {
         const bool s_Shared = std::find(s_Storages.begin(), s_Storages.end(), s_Helper->elements) != s_Storages.end();
-        LogTo(fr::LogTopic::Targets, "target pool: helper {}: m_aActors at 0x{:X}, elements at 0x{:X}, {} elements: {}",
+        LogTo(fr::topics::Targets, "target pool: helper {}: m_aActors at 0x{:X}, elements at 0x{:X}, {} elements: {}",
               IdText(s_Helper->ownerId), s_Helper->property, s_Helper->elements, s_Helper->items.size(),
               s_Shared ? "the picker's own storage" : "a separate copy (written too)");
 
@@ -645,8 +645,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                                                   s_Volumes.elementSize, kMaxPoolElements);
             const bool s_Parallel = s_Span && s_Span->count == s_Original.size() && s_Volumes.elementSize >= 8;
             s_VolumesEmpty = s_Span && s_Span->count == 0;
-            LogTo(fr::LogTopic::Targets, "target pool: VOLUMES: {} m_aVolumes {} vs m_aActors {}: {}",
-                  kTargetPickerClass,
+            LogTo(fr::topics::Targets, "target pool: VOLUMES: {} m_aVolumes {} vs m_aActors {}: {}", kTargetPickerClass,
                   s_Span ? fmt::format("{} elements", s_Span->count) : std::string("implausible array"),
                   s_Original.size(),
                   s_Parallel ? "EQUAL LENGTH, may be paired by index (each swap logs its slot's volume)"
@@ -665,7 +664,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
             }
         }
         else {
-            LogTo(fr::LogTopic::Targets, "target pool: VOLUMES: {} m_aVolumes not read (m_aActors {} elements)",
+            LogTo(fr::topics::Targets, "target pool: VOLUMES: {} m_aVolumes not read (m_aActors {} elements)",
                   kTargetPickerClass, s_Original.size());
         }
     }
@@ -724,7 +723,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
     });
     const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
 
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "target pool: actor walk: {} bricks, {} entities, {} faults{}, {} interface faults, {:.1f} ms: {} actors",
           s_Bricks.size(), s_Walk.visited, s_Walk.faults, s_Walk.capped ? " (capped)" : "", s_InterfaceFaults, s_Ms,
           s_Actors.size());
@@ -843,7 +842,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                 }
             }
 
-            LogTo(fr::LogTopic::Targets,
+            LogTo(fr::topics::Targets,
                   "target pool: map variant {} closes off part of the map: {} NPCs stand or walk "
                   "where 47 cannot go, so they are never targets here ({}); {} of them in the pool{}{}",
                   s_Option, s_Rows.size(), s_Names, s_PoolCount, s_PoolCount ? ": " : "", s_InPool);
@@ -865,7 +864,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                 s_InPool += fmt::format("{}{}", s_InPool.empty() ? "" : ", ", s_Row.name);
         }
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {}: the main story mission's targets are never targets here ({}); "
               "in the pool: {}",
               s_Scene, s_Names, s_InPool.empty() ? std::string("none") : s_InPool);
@@ -878,7 +877,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
             s_Ids += fmt::format("{}{}", s_Ids.empty() ? "" : ", ", fr::FormatGuid(s_Repo));
 
         // The main story's targets, and a loaded map variant's or the full variant's.
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: {}: {} actors are never targets here (main story targets, map variant "
               "exclusions: {}); {} in the pool: {} replaced, {} dropped, {} left in",
               s_Full ? s_FullName : s_Scene, s_Excluded.size(), s_Ids, s_Plan.excludedInPool, s_Plan.excludedReplaced,
@@ -912,7 +911,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         for (const uint64_t s_Brick : s_Plan.sourceBricks)
             s_Sources += fmt::format("{}{:016X}", s_Sources.empty() ? "" : ", ", s_Brick);
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: pool actors by brick: {}; candidate bricks (start-enabled pool actors, not the mission "
               "brick): {}",
               s_Text.empty() ? std::string("none") : s_Text, s_Sources.empty() ? std::string("none") : s_Sources);
@@ -925,7 +924,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         for (const uint64_t s_Brick : s_Plan.moverBricks)
             s_MoverBricks += fmt::format("{}{:016X}", s_MoverBricks.empty() ? "" : ", ", s_Brick);
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: mover table beyond the candidate bricks: {} added: {} walkers, {} standing guards, from {} "
               "more bricks{}{}",
               s_Plan.addedByTable, s_Plan.addedWalkers, s_AddedStanders, s_Plan.moverBricks.size(),
@@ -972,14 +971,14 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         !s_Plan.moverTable ? std::string("walkers unknown, uniform draw")
         : s_Mix            ? fmt::format("{}; {}", s_Walking, s_Mix)
                 : fmt::format("{}; {}% of swaps take a stationary guard", s_Walking, fr::kStanderSwapPercent);
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "target pool: {} entries, {} replaceable, {} wanted; {} actors: {} eligible ({}; {}; {}), rejected: {}",
           s_Entries.size(), s_Plan.replaceable, s_Plan.wanted, s_Actors.size(), s_Plan.eligible,
           s_Kinds.empty() ? std::string("none") : s_Kinds, s_Draw, s_Reach,
           s_Rejected.empty() ? std::string("none") : s_Rejected);
 
     // The plan in one line.
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "target pool: plan: share {:.3f} of {} replaceable entries -> wanted {}; swaps: {} from walkers and guards, "
           "{} of them beyond the share; {} excluded entries dropped (pool {} -> {})",
           s_Share, s_Plan.replaceable, s_Plan.wanted, s_Plan.swaps.size(), s_Plan.filled, s_Plan.excludedDropped,
@@ -993,7 +992,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
 
     // Variety: with few eligible actors per wanted slot, every campaign gets nearly the same actors.
     if (p_Swaps && s_Plan.eligible < 2 * s_Plan.wanted)
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: VARIETY WARNING: {} eligible actors for {} wanted entries (fewer than 2 each), so "
               "most campaigns get the same actors",
               s_Plan.eligible, s_Plan.wanted);
@@ -1002,11 +1001,11 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
         // Only the ones who can never be targets here are taken out (the "target pool drop:" lines).
     }
     else if (!s_Walkers) {
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: stationary NPCs: not known without a mover table; none replaced first");
     }
     else {
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "target pool: stationary NPCs (civilians the mover table does not list as walkers{}): {} in the "
               "pool; {} replaced "
               "(swapped first), {} left as they are (no walker or guard left for them; never dropped)",
@@ -1023,7 +1022,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                      : fmt::format("the share of {} replaceable entries wants no swaps", s_Plan.replaceable));
 
     if (s_Plan.capped)
-        LogTo(fr::LogTopic::Targets, "target pool: capped by eligible actors: wanted {}, swapped {}", s_Plan.wanted,
+        LogTo(fr::topics::Targets, "target pool: capped by eligible actors: wanted {}, swapped {}", s_Plan.wanted,
               s_Plan.swaps.size());
 
     if (s_Plan.swaps.empty() && !s_Trimmed)
@@ -1221,7 +1220,7 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                    fr::PoolOrigin {s_Swap.slot, s_Actors[s_Swap.candidate].brickRid, true, s_Source,
                                    ActorLine(s_PoolInfo[s_Swap.slot]), s_Reason});
 
-        LogTo(fr::LogTopic::Targets, "target pool swap: [{}] {} ({}) -> {} ({}){}{}", s_Swap.slot,
+        LogTo(fr::topics::Targets, "target pool swap: [{}] {} ({}) -> {} ({}){}{}", s_Swap.slot,
               ActorLine(s_PoolInfo[s_Swap.slot]), PlaceText(s_PoolInfo[s_Swap.slot], s_BrickRid),
               ActorLine(s_Actors[s_Swap.candidate]), PlaceText(s_Actors[s_Swap.candidate], s_BrickRid), s_Why,
               s_Swap.slot < s_VolumeIds.size()
@@ -1256,11 +1255,11 @@ bool TargetPoolSwap::Run(ZEntitySceneContext* p_Context, const fr::SeedResolutio
                 ActorLine(s_Swap != s_Plan.swaps.end() ? s_Actors[s_Swap->candidate] : s_PoolInfo[s_Move->from]));
         }
 
-        LogTo(fr::LogTopic::Targets, "target pool drop: [{}] {} (never a target here, nothing left to replace it); {}",
+        LogTo(fr::topics::Targets, "target pool drop: [{}] {} (never a target here, nothing left to replace it); {}",
               s_Slot, ActorLine(s_PoolInfo[s_Slot]), s_Then);
     }
 
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "target pool: swapped {} of {} entries ({} beyond the share) in {} storage(s); {}; read back ok ({} lists)",
           s_Plan.swaps.size(), s_Entries.size(), s_Plan.filled, s_Storages.size(),
           s_Trimmed ? fmt::format("{} entries dropped, size {} -> {} ({} header(s) shortened)", s_Plan.drops.size(),

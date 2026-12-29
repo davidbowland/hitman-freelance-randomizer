@@ -29,23 +29,23 @@ constexpr const char* kTag = "target watch";
 TargetWatch::TargetWatch(const TargetPoolSwap& p_Pool, ItemName p_ItemName)
     : m_Pool(p_Pool), m_ItemName(std::move(p_ItemName)) {}
 
-void TargetWatch::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void TargetWatch::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
-void TargetWatch::OnSceneClear() noexcept {
+void TargetWatch::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         LogSummary();
         Forget();
     });
 }
 
-void TargetWatch::Tick(double p_GameSeconds) noexcept {
+void TargetWatch::OnFrame(double p_GameSeconds) noexcept {
     if (m_Playing)
         Contained(kTag, "poll", [&] { FrameTick(p_GameSeconds); });
 }
 
-void TargetWatch::OnEventSent(const EventText& p_Event) noexcept {
+void TargetWatch::OnEvent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept {
     if (m_SceneOn.load(std::memory_order_acquire))
         Contained(kTag, "event", [&] { EventSent(p_Event); });
 }
