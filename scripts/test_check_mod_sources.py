@@ -22,6 +22,7 @@ _SPEC.loader.exec_module(check)
 
 DLL = "Small.dll"
 SHARED_OBJ = "CMakeFiles/fr_shared.dir/src/core/Scene.cpp.obj"
+GUARDS_OBJ = "CMakeFiles/fr_guards.dir/src/guards/core/Places.cpp.obj"  # Small.dll doesn't link it
 OWN_OBJ = "CMakeFiles/Small.dir/src/editions/Small.cpp.obj"
 ZIP_OBJ = "CMakeFiles/zip.dir/_deps/zip-src/zip.c.obj"
 
@@ -54,13 +55,15 @@ class CheckModSourcesTest(unittest.TestCase):
             OWN_OBJ: ["/src/src/mod/Mod.h", "/src/third_party/sdk/include/Hooks.h"],
             ZIP_OBJ: ["/opt/xwin/include/stdint.h"],
         }
+        self.stale = set()  # objects whose recorded headers are out of date
 
     def query(self, paths):
         return check.parse_query("".join(query_text(path, *self.graph.get(path, ())) for path in paths))
 
-    def offending(self, *not_compiled, dll=DLL):
-        deps = check.parse_deps("".join(deps_text(path, headers) for path, headers in self.headers.items()))
-        return check.offending(dll, self.query, deps, "/src/build", "/src", not_compiled)
+    def offending(self, *not_compiled, dll=DLL, root="/src"):
+        deps = check.parse_deps("".join(deps_text(path, headers, "STALE" if path in self.stale else "VALID")
+                                        for path, headers in self.headers.items()))
+        return check.offending(dll, self.query, deps, f"{root}/build", root, not_compiled)
 
     def test_a_dll_outside_the_listed_paths_passes(self):
         self.assertEqual(self.offending("src/randomizer", "src/not_there_yet", "src/editions/Big.*"), [])
@@ -109,9 +112,17 @@ class CheckModSourcesTest(unittest.TestCase):
                     with self.assertRaisesRegex(check.CheckError, "no headers are recorded"):
                         self.offending("src/guards")
 
-    def test_stale_headers_are_an_error(self):
-        with self.assertRaisesRegex(check.CheckError, "stale"):
-            check.parse_deps(deps_text(OWN_OBJ, ["/src/src/mod/Mod.h"], state="STALE"))
+    def test_stale_headers_of_a_linked_object_are_an_error(self):
+        for path in (SHARED_OBJ, OWN_OBJ, ZIP_OBJ):
+            with self.subTest(path=path):
+                self.stale = {path}
+                with self.assertRaisesRegex(check.CheckError, "stale"):
+                    self.offending("src/guards")
+
+    def test_stale_headers_of_an_object_the_dll_does_not_link_are_ignored(self):
+        self.headers[GUARDS_OBJ] = ["/src/src/guards/core/Places.h"]
+        self.stale = {GUARDS_OBJ}
+        self.assertEqual(self.offending("src/guards"), [])
 
     def test_an_object_ninja_finds_no_headers_for_is_an_error(self):
         deps = check.parse_deps(f"{OWN_OBJ}: deps not found\n")
@@ -129,7 +140,7 @@ class CheckModSourcesTest(unittest.TestCase):
 
     def test_a_build_of_another_checkout_is_an_error(self):
         with self.assertRaisesRegex(check.CheckError, "no file under"):
-            check.offending(DLL, self.query, self.headers, "/elsewhere/build", "/elsewhere", ["src/guards"])
+            self.offending("src/guards", root="/elsewhere")
 
     def test_unreadable_ninja_output_is_an_error(self):
         with self.assertRaises(check.CheckError):

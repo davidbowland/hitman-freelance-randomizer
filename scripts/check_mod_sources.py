@@ -12,8 +12,8 @@ reported for each object. Paths are from the repository root, as in set_not_comp
 sources: the SDK, the toolchain and build output don't count.
 
 Exit status: 0 when the DLL depends on none of the paths; 1 with one "<dll>: <source or header>" line on stderr per
-file it does; 2 when the build can't be checked (no build graph, a DLL it doesn't build, an object without recorded
-headers).
+file it does; 2 when the build can't be checked (no build graph, a DLL it doesn't build, an object it links without
+up-to-date recorded headers).
 """
 import argparse
 import os
@@ -31,19 +31,21 @@ class CheckError(Exception):
 
 
 def parse_deps(text):
-    """The files `ninja -t deps` lists for each object, by the object's path as ninja writes it."""
+    """(state, files) from `ninja -t deps` for each object, by the object's path as ninja writes it.
+
+    A record that isn't VALID (its object changed since) matters only for an object the DLL links, so files_of checks
+    it: the build directory can hold old objects of mods this build left out.
+    """
     deps = {}
     current = None
     for line in text.splitlines():
         if not line.strip():
             current = None
         elif line.startswith("    ") and current is not None:
-            deps[current].append(line[4:])
+            deps[current][1].append(line[4:])
         elif match := DEPS_HEADER.match(line):
             current = match["path"]
-            if match["state"] != "VALID":
-                raise CheckError(f"the headers recorded for {current} are {match['state'].lower()}; build again")
-            deps[current] = []
+            deps[current] = (match["state"], [])
         elif line.endswith(": deps not found"):
             current = None
         else:
@@ -85,7 +87,7 @@ def is_object(path, rule):
 def files_of(dll, query, deps):
     """Every file <dll> is made from, as ninja writes the paths.
 
-    <query> maps a list of paths to parse_query's result.
+    <query> maps a list of paths to parse_query's result; <deps> is parse_deps's.
     """
     files = set()
     objects = 0
@@ -103,9 +105,12 @@ def files_of(dll, query, deps):
             files.add(path)
             if is_object(path, rule):
                 objects += 1
-                if not deps.get(path):
+                state, headers = deps.get(path, ("VALID", []))
+                if state != "VALID":
+                    raise CheckError(f"the headers recorded for {path} are {state.lower()}; build again")
+                if not headers:
                     raise CheckError(f"no headers are recorded for {path}, which {dll} is linked from")
-                files.update(deps[path])
+                files.update(headers)
             for name in inputs:
                 if name not in seen:
                     seen.add(name)
