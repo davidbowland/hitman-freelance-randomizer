@@ -8,6 +8,7 @@
 #include "LogTopics.h"
 
 #include <array>
+#include <vector>
 
 namespace fr {
 
@@ -116,7 +117,8 @@ ModSettings Make() {
                                "footsteps_investigate");
     mod.intros = {GuardLogsIntro(EditionOf(Edition::Footsteps).modName)};
     mod.choiceNames = CoreChoiceNames();
-    mod.timings = {GuardLoadWords()};
+    // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
+    mod.timings = std::vector {GuardLoadWords()};
     mod.topicsToLoad = {&topics::Missions, &topics::AiDifficulty};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, FootstepsStartValue};

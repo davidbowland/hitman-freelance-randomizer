@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
 namespace fr {
 
@@ -225,7 +226,8 @@ ModSettings Make() {
     for (const SettingChoiceName& name : QolChoiceNames())
         mod.choiceNames.push_back(name);
 
-    mod.timings = {QolLoadWords()};
+    // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
+    mod.timings = std::vector {QolLoadWords()};
     mod.topicsToLoad = {&topics::Missions, &topics::Loadout, &topics::SupplierCrates, &topics::PrestigeCards,
                         &topics::Weapons,  &topics::Money,   &topics::AiDifficulty,   &topics::Safehouse};
     mod.topicsToShow = mod.topicsToLoad;

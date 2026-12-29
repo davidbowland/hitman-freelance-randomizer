@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
 namespace fr {
 
@@ -61,14 +62,15 @@ ModSettings Make() {
         {&sections::Backup, {&groups::Backup}},
         {&sections::Advanced, {&groups::Logs}},
     };
-    mod.overrides = {
+    // One-entry lists are built, then moved in: GCC 13 warns falsely (array-bounds) when one is assigned directly.
+    mod.overrides = std::vector<SettingOverride> {
         {.key = "check_for_updates", .help = kGuardUpdateHelp},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), PlaceRows(), BackupRows()}));
     mod.intros = {GuardLogsIntro(EditionOf(Edition::Backup).modName)};
     mod.choiceNames = CoreChoiceNames();
-    mod.timings = {GuardLoadWords()};
-    mod.topicsToLoad = {&topics::Missions};
+    mod.timings = std::vector {GuardLoadWords()};
+    mod.topicsToLoad = std::vector {&topics::Missions};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, BackupStartValue};
     IndexSettings(mod);
