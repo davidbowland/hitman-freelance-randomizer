@@ -27,7 +27,7 @@
 #include "Merces.h"
 #include "PayoutScale.h"
 #include "PayoutSeed.h"
-#include "Seed.h"
+#include "CampaignSeed.h"
 #include "EntityWalk.h"
 
 #include <Glacier/ZEntity.h>

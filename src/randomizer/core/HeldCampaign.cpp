@@ -1,7 +1,7 @@
 #include "HeldCampaign.h"
 
 #include "PrestigeCards.h"
-#include "Seed.h"
+#include "CampaignSeed.h"
 
 #include <array>
 #include <cstddef>

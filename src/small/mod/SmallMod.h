@@ -1,43 +1,37 @@
 #pragma once
 
-// The Backup Investigations and Loud Footsteps mods, one class for both: each runs one guard feature the Randomizer
-// also has, in the mission types checked under "Where it works" (Places.h). fr::BuiltEdition() says which.
+// What the Backup Investigations and Loud Footsteps mods share: each runs one feature the Randomizer also has, in the
+// mission types checked under "Where it works" (Places.h). Each mod derives from it in its src/editions file and adds
+// what only it does.
 //
 // Each load and restart is judged at eLoading_AssetsLoaded (first in the stage list), before the scene's entities are
 // built: whether the recorded scene is a place the mod runs in, with Freelancer left to an active Randomizer. The
 // answer, always logged as "places: ...", holds until the scene clears, but for a clear during the pending load
 // (FreelancerMod::LoadPending), which keeps it. Anywhere but in a Run place nothing is written, spawned or walked.
 //
-// Loud Footsteps' ranges are written to pro.repo then (tried once more at the scene start) and restored at every scene
-// clear but one during the pending load, at LoadScene and at the unload (FootstepRepo.h). Backup rolls use a random
-// seed drawn per load: no campaign seed exists outside Freelancer.
+// Backup rolls use a random seed drawn per load: no campaign seed exists outside Freelancer.
 //
 // Game thread, but for the drawing, the events and the pins (Mod.h).
 
-#include "BackupNoticeShow.h"
 #include "FeatureSteps.h"
-#include "FootstepRepo.h"
-#include "Footsteps.h"
 #include "InvestigationFeatures.h"
+#include "Investigations.h"
 #include "Mod.h"
 #include "Places.h"
 #include "Seed.h"
 #include "SettingsMenu.h"
 
 #include <atomic>
-#include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
-class SmallParts final : public Mod, public SettingsMenuExtension {
+class SmallMod : public Mod, public SettingsMenuExtension {
 public:
-    explicit SmallParts(FreelancerMod& p_Mod);
-
     const FeatureLists& Lists() const override { return m_Lists; }
 
     void LoadConfig() override;
-    // The input pin, named after the feature that needs it.
     void EnsureDetours() override;
     // The window needs to know whether the Randomizer is active before the first load.
     void OnEngineInitialized() override;
@@ -47,12 +41,9 @@ public:
 
     bool RunsOutsideFreelancer() const override { return true; }
     bool RunsHere() const override { return Runs(); }
-    const char* Icon() const override;
 
     // Why the mod runs nowhere, from the boxes as they are checked now.
     void DrawSettingsNotes() override;
-    // The backup notice is no session card: the update card doesn't wait for it.
-    void DrawNotices() override;
     SettingsMenuExtension* MenuExtension() override { return this; }
 
     // SettingsMenuExtension: the Freelancer box is locked while the Randomizer is active.
@@ -66,41 +57,42 @@ public:
     std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const override;
     bool NotesParentOff() const override { return true; }
 
-private:
-    void CheckRandomizer();
-    // Decides and logs the recorded scene's verdict; on Run draws the seed and writes the footsteps.
-    void EnterScene();
-    void SceneStarted(ZEntitySceneContext* p_Context);
-    void ApplyFootsteps(const char* p_When);
-    // How many pro.repo entries hold the configured distance, logged (log_ai_difficulty).
-    void ReadBackFootsteps();
-    // check_footsteps: whether the footsteps written reached the scene's difficulty entities, logged
-    // (log_ai_difficulty). It walks every loaded brick, at most once a session, then only the bricks that walk found
-    // the entities in.
-    void CheckFootsteps(const ZEntitySceneContext* p_Context);
-    // The scene is over: footsteps restored, no verdict (BeforeClear skips it during the pending load).
-    void LeaveScene(const char* p_When);
+protected:
+    // p_Start: which of the engine's features the mod has (Mod enabled is its switch, and the ini has neither feature's
+    // own). p_InputPinFor: what the log says the input pin detour is for.
+    SmallMod(FreelancerMod& p_Mod, const fr::InvestigationConfig& p_Start, std::string_view p_InputPinFor);
+
+    // LoadConfig: the mod's own settings, after the places and the engine's, before the log switches.
+    virtual void LoadOwnConfig() {}
+    // A scene the mod runs in, at eLoading_AssetsLoaded (at the scene start for a load that bypassed LoadScene): the
+    // verdict and the seed are set.
+    virtual void OnPlaceEntered() {}
+    // Its scene start.
+    virtual void OnPlaceStarted(ZEntitySceneContext* p_Context) { (void)p_Context; }
+    // The scene is over, whether or not the mod ran in it: before the verdict and the seed are forgotten. Also at
+    // LoadScene and before a scene is entered, so it may come more than once. p_When: for the log.
+    virtual void OnPlaceLeft(const char* p_When) { (void)p_When; }
+
     bool Runs() const { return m_Verdict == fr::PlaceVerdict::Run; }
 
     FreelancerMod& m_Mod;
-    fr::PlaceChoices m_Places;
-    fr::FootstepConfig m_FootstepConfig; // on in Loud Footsteps only
     InvestigationFeatures m_Investigations;
-    FootstepRepo m_Footsteps;
-    BackupNoticeShow m_BackupNotice; // render thread
+    std::optional<fr::SeedResolution> m_Seed; // this scene's; none where the mod doesn't run
+    FeatureLists m_Lists;                     // filled by the constructors
 
-    // This scene.
-    fr::PlaceVerdict m_Verdict = fr::PlaceVerdict::NotAPlace;
-    std::optional<fr::SeedResolution> m_Seed;
-    bool m_FootstepsApplied = false;
+private:
+    void CheckRandomizer();
+    // Decides and logs the recorded scene's verdict; on Run draws the seed.
+    void EnterScene();
+    void SceneStarted(ZEntitySceneContext* p_Context);
+    // The scene is over: no verdict (BeforeClear skips it during the pending load).
+    void LeaveScene(const char* p_When);
 
-    // check_footsteps, a number set by hand in the ini (0, off, when it isn't there) and never written.
-    bool m_CheckFootsteps = false;
-    bool m_FullWalkTried = false;        // this session, whatever it found
-    std::vector<uint64_t> m_ParamBricks; // where the full walk found the difficulty entities
+    const fr::InvestigationConfig m_Start;
+    const std::string_view m_InputPinFor;
+    fr::PlaceChoices m_Places;
+    fr::PlaceVerdict m_Verdict = fr::PlaceVerdict::NotAPlace; // this scene's
     // An active Randomizer at the last check; the window reads it too.
     std::atomic<bool> m_RandomizerActive = false;
-
     FeatureSteps m_Steps;
-    FeatureLists m_Lists; // filled by the constructor
 };

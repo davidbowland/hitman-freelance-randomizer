@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "Seed.h"
+#include "CampaignSeed.h"
 
 #include <optional>
 #include <string_view>

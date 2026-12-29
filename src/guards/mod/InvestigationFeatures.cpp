@@ -10,7 +10,7 @@
 #include "EntityWalk.h"
 #include "ObjectValue.h"
 #include "Guard.h"
-#include "ItemKeys.h" // SafeAcquire, SafeRelease, SafeResourceState, ResourceText
+#include "ItemResources.h"
 #include "JsonScan.h" // fr::JsonEventName, fr::OneLine, fr::RedactJson
 #include "ModLog.h"
 #include "EntityReads.h"

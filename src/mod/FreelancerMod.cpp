@@ -195,28 +195,6 @@ void FreelancerMod::LoadConfig() {
     m_Mod->LoadConfig();
 }
 
-fr::PlaceChoices FreelancerMod::LoadPlaces() {
-    const fr::PlaceChoices s_Defaults;
-    m_Config.whereCampaign = LoadBool("where_campaign", s_Defaults.campaign);
-    m_Config.whereEscalations = LoadBool("where_escalations", s_Defaults.escalations);
-    m_Config.whereFreelancer = LoadBool("where_freelancer", s_Defaults.freelancer);
-    Log("config: where_campaign {}, where_escalations {}, where_freelancer {}", m_Config.whereCampaign,
-        m_Config.whereEscalations, m_Config.whereFreelancer);
-    return {m_Config.whereCampaign, m_Config.whereEscalations, m_Config.whereFreelancer};
-}
-
-fr::PlaceChoices FreelancerMod::MenuPlaces() {
-    const std::map<std::string, std::string> s_Values = m_SettingsMenu.Values();
-    const auto s_Read = [&](std::string_view p_Key, bool p_Default) {
-        const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
-        const auto s_Value = s_Values.find(std::string(p_Key));
-        return s_Info && s_Value != s_Values.end() ? fr::SettingBoolOr(*s_Info, s_Value->second) : p_Default;
-    };
-    const fr::PlaceChoices s_Defaults;
-    return {s_Read("where_campaign", s_Defaults.campaign), s_Read("where_escalations", s_Defaults.escalations),
-            s_Read("where_freelancer", s_Defaults.freelancer)};
-}
-
 void FreelancerMod::LoadLogSwitches() {
     fr::LoadLogTopics(fr::BuiltSettings(),
                       [this](std::string_view p_Key, bool p_Default) { return LoadBool(p_Key, p_Default); });

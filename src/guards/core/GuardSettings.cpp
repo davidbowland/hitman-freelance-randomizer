@@ -1,6 +1,6 @@
 #include "GuardSettings.h"
 
-#include "Config.h"
+#include "Places.h"
 
 #include <algorithm>
 #include <array>
@@ -27,16 +27,16 @@ constexpr std::array kRows = {
 // clang-format on
 #pragma GCC diagnostic pop
 
-// A setting's value in the config that holds it, as ini text.
+// A setting's value in PlaceChoices, as ini text.
 struct Start {
     std::string_view key;
-    std::string (*value)(const Config&);
+    std::string (*value)(const PlaceChoices&);
 };
 
 constexpr std::array kStarts = {
-    Start {"where_campaign", +[](const Config& c) { return SettingText(c.whereCampaign); }},
-    Start {"where_escalations", +[](const Config& c) { return SettingText(c.whereEscalations); }},
-    Start {"where_freelancer", +[](const Config& c) { return SettingText(c.whereFreelancer); }},
+    Start {"where_campaign", +[](const PlaceChoices& p) { return SettingText(p.campaign); }},
+    Start {"where_escalations", +[](const PlaceChoices& p) { return SettingText(p.escalations); }},
+    Start {"where_freelancer", +[](const PlaceChoices& p) { return SettingText(p.freelancer); }},
 };
 
 } // namespace
@@ -56,7 +56,7 @@ std::optional<std::string> PlaceStartValue(std::string_view p_Key) {
     if (at == kStarts.end())
         return std::nullopt;
 
-    return at->value(Config {});
+    return at->value(PlaceChoices {});
 }
 
 SettingTimingWords GuardLoadWords() {

@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "BackupNotice.h"
 #include "HudNotice.h"
 #include "PickupNotice.h"
 

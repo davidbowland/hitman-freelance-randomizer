@@ -2,15 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace fr {
 
 namespace {
-
-constexpr double kWavePeriodSeconds = 1.6;
-constexpr double kWaveLagSeconds = 0.25; // the outer wave behind the inner
-constexpr double kWaveMinAlpha = 0.25;
 
 // Where a side of p_Size starting at p_Start goes to lie in the whole pixels of p_Low to p_Low + p_Room, the low end
 // first when it is too large.
@@ -47,10 +42,6 @@ HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_Bo
     return s_Box;
 }
 
-HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
-    return HudNoticeBox(p_PosX, p_PosY, p_W, p_H, p_BoxWidth, p_BoxHeight, HudSide::Left, kBackupNoticeRiseUnits);
-}
-
 float HudNoticeMaxWidth(float p_W, float p_H, float p_Font) {
     const float s_Between = p_W - 2.0f * kHudNoticeSideUnits * HudScale(p_W, p_H);
     return std::max(std::min(kHudNoticeMaxWidthFonts * p_Font, s_Between), 1.0f);
@@ -63,12 +54,6 @@ float HudNoticeAlpha(double p_Elapsed, double p_Duration, bool p_FadeIn) {
     const double s_In = p_FadeIn ? p_Elapsed / kHudNoticeFadeInSeconds : 1.0;
     const double s_Out = (p_Duration - p_Elapsed) / kHudNoticeFadeOutSeconds;
     return static_cast<float>(std::min({s_In, s_Out, 1.0}));
-}
-
-float RadioWaveAlpha(double p_Elapsed, int p_Wave) {
-    const double s_Turns = (p_Elapsed - kWaveLagSeconds * p_Wave) / kWavePeriodSeconds;
-    const double s_Pulse = 0.5 + 0.5 * std::cos(2.0 * std::numbers::pi * s_Turns);
-    return static_cast<float>(kWaveMinAlpha + (1.0 - kWaveMinAlpha) * s_Pulse);
 }
 
 } // namespace fr

@@ -403,7 +403,6 @@ constexpr int kBackupDelayLimit = 120;        // both clamped to 0..this
 constexpr int kBackupMaxPerScene = 10;        // backups scheduled per scene at most
 constexpr double kBackupWatchSeconds = 30.0;  // the backup helper's perception is on this long
 constexpr double kBackupDeleteAfter = 32.0;   // then it is deleted
-constexpr double kBackupNoticeSeconds = 4.0;  // each backup notice stays this long (a newer one replaces it)
 constexpr double kBackupCallMinSeconds = 2.0; // a radio call this long at least; shorter is a bark
 // The struggle's range at least: at 64 m the guards who came stood 22-28 m off; at 16 m the one guard in it did not
 // come.

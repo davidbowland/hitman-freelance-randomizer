@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/guards/core/DifficultyParamNames.inc from the SDK's Glacier/Enums.h.
+"""Generate src/footsteps/core/DifficultyParamNames.inc from the SDK's Glacier/Enums.h.
 
 Usage: gen-param-names.py <Enums.h> <out.inc>
 

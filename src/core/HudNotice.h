@@ -1,6 +1,6 @@
 #pragma once
 
-// Where a feature's notices go on screen, and how they fade: the backup notice (guards/mod/BackupNoticeShow.cpp) and
+// Where a feature's notices go on screen, and how they fade: the backup notice (backup/core/BackupNotice.h) and
 // the pickup notice (qol/core/PickupNotice.h). Each has a fixed corner beside the game's own HUD; the backup notice's
 // is bottom left above the minimap and its alert tags.
 //
@@ -14,7 +14,6 @@
 namespace fr {
 
 inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side, both notices (30 px on the Deck)
-inline constexpr float kBackupNoticeRiseUnits = 377.0f; // its bottom edge above the viewport's (251 px on the Deck)
 inline constexpr float kHudNoticeMaxWidthFonts = 24.0f; // in the notice's font sizes
 
 inline constexpr double kHudNoticeFadeInSeconds = 0.15;
@@ -39,7 +38,6 @@ enum class HudSide { Left, Right };
 // inside the viewport when it would leave it; one larger than the viewport starts at its top left.
 HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight,
                     HudSide p_Side, float p_RiseUnits);
-HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
 
 // The widest either notice may be with a font of size p_Font: 24 font sizes, or the viewport between its side margins
 // when that is less. At least 1.
@@ -48,9 +46,5 @@ float HudNoticeMaxWidth(float p_W, float p_H, float p_Font);
 // A notice's opacity p_Elapsed seconds into its p_Duration: it fades in and out inside the duration. Without
 // p_FadeIn (it replaces one still on screen) it starts opaque.
 float HudNoticeAlpha(double p_Elapsed, double p_Duration, bool p_FadeIn);
-
-// The opacity of a signal wave of the backup notice's icon, 0 the inner and 1 the outer: a pulse between 1 and 0.25,
-// the outer a little behind. Slower than one a second, so nothing flashes.
-float RadioWaveAlpha(double p_Elapsed, int p_Wave);
 
 } // namespace fr

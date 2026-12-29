@@ -13,7 +13,7 @@
 // a restart of the game it still draws from the pools the safehouse showed
 // before the pick. The pairing is kept whether or not payouts are on.
 
-#include "Seed.h"
+#include "CampaignSeed.h"
 
 #include <cstdint>
 #include <optional>

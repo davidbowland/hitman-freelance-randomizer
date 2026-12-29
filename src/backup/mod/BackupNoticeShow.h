@@ -8,6 +8,7 @@
 // icon for the notice's kind (signal waves that pulse, a shield, a running figure) and the text in white. It fades in
 // and out, but one that replaces another swaps in at once. Straight onto the foreground, with nothing to click.
 
+#include "BackupNotice.h"
 #include "Investigations.h"
 #include "ScreenNotice.h"
 

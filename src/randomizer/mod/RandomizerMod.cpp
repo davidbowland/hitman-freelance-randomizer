@@ -16,6 +16,7 @@
 #include "EntitlementStore.h"
 #include "GearSlots.h"
 #include "Guard.h"
+#include "FootstepConfigLoad.h"
 #include "GuardConfig.h"
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"

@@ -184,8 +184,9 @@ The repository builds four mods, or editions, from the same sources:
 Code that every mod compiles is in `src/core`, `src/mod`, and `src/common`. The rest is in a folder per owner:
 
 - `src/qol`: the quality-of-life features with their settings, for Freelancer Randomizer and Freelancer Essentials.
-- `src/guards`: what the backup guards and the footsteps share, for every mod but Freelancer Essentials.
-- `src/backup` and `src/footsteps`: the settings of each of those two features, for its own mod and Freelancer Randomizer.
+- `src/guards`: the investigations that the backup guards and the footsteps both use, for every mod but Freelancer Essentials.
+- `src/backup` and `src/footsteps`: the rest of each of those two features with its settings, for its own mod and Freelancer Randomizer.
+- `src/small`: what only Backup Investigations and Loud Footsteps share, such as running in the mission types the player picked.
 - `src/randomizer`: what only Freelancer Randomizer has.
 
 Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has. To add a setting:
@@ -194,7 +195,7 @@ Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.
 2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
 3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`). Loading a key the mod has no row for logs an error.
 
-`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row. A change to `src/core`, `src/mod`, or `src/common` makes `release.sh` release every mod, so keep a setting that only some mods have out of them. One kind isn't fully out yet: where the small mods work is still loaded in `src/mod/FreelancerMod.cpp`, into `src/core/Config.h`.
+`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row. A change to `src/core`, `src/mod`, or `src/common` makes `release.sh` release every mod, so keep a setting that only some mods have out of them.
 
 `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
 

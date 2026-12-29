@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "support/DialTestUtil.h"
 
+#include "DialRating.h"
 #include "Dials.h"
 #include "ParamNames.h"
 #include "Rng.h"

@@ -8,7 +8,6 @@
 #include "Mod.h"
 #include "ModOverlaySnapshot.h"
 #include "PeerCheck.h"
-#include "Places.h"
 #include "Repository.h"
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
@@ -77,11 +76,6 @@ public:
     // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default
     // that differs from the row's.
     void CheckTableDefault(std::string_view p_Key, std::string_view p_Default);
-    // where_campaign, where_escalations and where_freelancer (Backup Investigations and Loud Footsteps) into
-    // fr::Config; returned.
-    fr::PlaceChoices LoadPlaces();
-    // Render thread: the same boxes as the Settings tab shows them now, before the mod reads them again.
-    fr::PlaceChoices MenuPlaces();
     // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). The mod reads them where its
     // config lines want them.
     void LoadLogSwitches();
@@ -98,6 +92,8 @@ public:
     bool HasSetting(const ZString& p_Section, const ZString& p_Name);
     void RemoveSetting(const ZString& p_Section, const ZString& p_Name);
 
+    // Render thread: the ini's text per key as the Settings tab shows it now, before the mod reads it again.
+    std::map<std::string, std::string> MenuValues() { return m_SettingsMenu.Values(); }
     // Holds off the Settings tab's writes while several keys are read together.
     [[nodiscard]] std::unique_lock<std::recursive_mutex> LockSettings() { return std::unique_lock(m_SettingsMutex); }
     // Game thread: a syndicate was chosen with the settings that wait for one (SettingApplies::NextSyndicate).

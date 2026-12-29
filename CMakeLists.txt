@@ -50,8 +50,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The shared code: host-testable logic (src/core), SDK glue (src/mod), and the log and guards (src/common).
-# Features not every edition has are in folders of their own: the quality-of-life features in src/qol, the backup guards
-# in src/backup, the footsteps in src/footsteps, and what those two share in src/guards.
+# Features not every edition has are in folders of their own: the quality-of-life features in src/qol, the investigation
+# engine in src/guards, and what the backup guards and the footsteps add to it in src/backup and src/footsteps. What only
+# the small editions of those two share, running the engine outside Freelancer, is in src/small.
 # The Randomizer's own files sit in the same three folders under src/randomizer; each edition's one
 # per-edition file is in src/editions.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
@@ -62,7 +63,10 @@ file(GLOB FR_GUARDS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/guards/mod/*.cpp")
 file(GLOB FR_QOL_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/qol/core/*.cpp")
 file(GLOB FR_QOL_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/qol/mod/*.cpp")
 file(GLOB FR_BACKUP_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/backup/core/*.cpp")
+file(GLOB FR_BACKUP_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/backup/mod/*.cpp")
 file(GLOB FR_FOOTSTEPS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/footsteps/core/*.cpp")
+file(GLOB FR_FOOTSTEPS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/footsteps/mod/*.cpp")
+file(GLOB FR_SMALL_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/small/mod/*.cpp")
 file(GLOB FR_RANDOMIZER_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/core/*.cpp")
 file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.cpp")
 file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/common/*.cpp")
@@ -100,30 +104,38 @@ add_library(fr_shared OBJECT ${FR_CORE_SOURCES} ${FR_MOD_SOURCES} ${COMMON_SOURC
 target_include_directories(fr_shared PRIVATE "${SRC}/core" "${SRC}/mod" "${SRC}/common")
 fr_compile_options(fr_shared)
 
-# The guard features, compiled once and linked into the editions that have them (never Freelancer
-# Essentials). They see the shared folders and their own, so one that includes a randomizer header fails
-# to compile. Built only when an edition links them.
+# The investigation engine, compiled once and linked into the editions that have it (never Freelancer
+# Essentials). It sees the shared folders and its own, so an include of a randomizer, backup or footsteps
+# header fails to compile. Built only when an edition links it.
 add_library(fr_guards OBJECT EXCLUDE_FROM_ALL ${FR_GUARDS_CORE_SOURCES} ${FR_GUARDS_MOD_SOURCES})
 target_include_directories(fr_guards PRIVATE
     "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod")
 fr_compile_options(fr_guards)
 
-# The quality-of-life features (Randomizer and Essentials), and the two features of the small editions, which the
-# Randomizer has too. Compiled as fr_guards is. None sees another's folder, but the last two build on src/guards.
+# The quality-of-life features (Randomizer and Essentials), the two features of the small editions, which the
+# Randomizer has too, and what runs them in the small editions alone. Compiled as fr_guards is. None sees another's
+# folder, but the last three build on src/guards.
 add_library(fr_qol OBJECT EXCLUDE_FROM_ALL ${FR_QOL_CORE_SOURCES} ${FR_QOL_MOD_SOURCES})
 target_include_directories(fr_qol PRIVATE
     "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core" "${SRC}/qol/mod")
 fr_compile_options(fr_qol)
 
-add_library(fr_backup OBJECT EXCLUDE_FROM_ALL ${FR_BACKUP_CORE_SOURCES})
+add_library(fr_backup OBJECT EXCLUDE_FROM_ALL ${FR_BACKUP_CORE_SOURCES} ${FR_BACKUP_MOD_SOURCES})
 target_include_directories(fr_backup PRIVATE
-    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/backup/core")
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
+    "${SRC}/backup/core" "${SRC}/backup/mod")
 fr_compile_options(fr_backup)
 
-add_library(fr_footsteps OBJECT EXCLUDE_FROM_ALL ${FR_FOOTSTEPS_CORE_SOURCES})
+add_library(fr_footsteps OBJECT EXCLUDE_FROM_ALL ${FR_FOOTSTEPS_CORE_SOURCES} ${FR_FOOTSTEPS_MOD_SOURCES})
 target_include_directories(fr_footsteps PRIVATE
-    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/footsteps/core")
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
+    "${SRC}/footsteps/core" "${SRC}/footsteps/mod")
 fr_compile_options(fr_footsteps)
+
+add_library(fr_small OBJECT EXCLUDE_FROM_ALL ${FR_SMALL_MOD_SOURCES})
+target_include_directories(fr_small PRIVATE
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/small/mod")
+fr_compile_options(fr_small)
 
 # One mod DLL: the shared objects, those of the object libraries in OBJECTS, the edition's
 # own sources, and the libraries every edition links:
@@ -148,7 +160,7 @@ if ("randomizer" IN_LIST FR_EDITIONS)
             "${SRC}/editions/Randomizer.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
             "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/qol/core" "${SRC}/qol/mod"
-            "${SRC}/backup/core" "${SRC}/footsteps/core"
+            "${SRC}/backup/core" "${SRC}/backup/mod" "${SRC}/footsteps/core" "${SRC}/footsteps/mod"
             "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
     )
 endif ()
@@ -163,18 +175,18 @@ endif ()
 
 if ("backup" IN_LIST FR_EDITIONS)
     add_mod_dll(BackupInvestigations
-        OBJECTS fr_guards fr_backup
+        OBJECTS fr_guards fr_backup fr_small
         SOURCES "${SRC}/editions/Backup.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
-            "${SRC}/backup/core"
+            "${SRC}/backup/core" "${SRC}/backup/mod" "${SRC}/small/mod"
     )
 endif ()
 
 if ("footsteps" IN_LIST FR_EDITIONS)
     add_mod_dll(LoudFootsteps
-        OBJECTS fr_guards fr_footsteps
+        OBJECTS fr_guards fr_footsteps fr_small
         SOURCES "${SRC}/editions/Footsteps.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
-            "${SRC}/footsteps/core"
+            "${SRC}/footsteps/core" "${SRC}/footsteps/mod" "${SRC}/small/mod"
     )
 endif ()
