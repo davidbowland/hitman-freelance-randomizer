@@ -73,7 +73,7 @@ void PickupNoticeShow::Tick(double p_Seconds) noexcept {
 
             if (s_Verdict == fr::PickupGateVerdict::Show) {
                 // Replaces whatever notice is on screen (no queue).
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "pickup notice: {}: shown as \"{}\" for {:.0f} s above the held item; not again for this "
                       "item for {:.0f} s",
                       s_Pickup.what, fr::PickupNoticeLogText(s_Pickup.lines), fr::kPickupNoticeSeconds,
@@ -81,7 +81,7 @@ void PickupNoticeShow::Tick(double p_Seconds) noexcept {
                 SetBanner(std::move(s_Pickup.lines));
             }
             else {
-                LogTo(fr::LogTopic::Loadout, "pickup notice: {}: \"{}\" not shown, {} ({:.0f} s left for this item)",
+                LogTo(fr::topics::Loadout, "pickup notice: {}: \"{}\" not shown, {} ({:.0f} s left for this item)",
                       s_Pickup.what, fr::PickupNoticeLogText(s_Pickup.lines), fr::PickupGateVerdictName(s_Verdict),
                       m_Gate.CooldownLeft(s_Pickup.id));
             }

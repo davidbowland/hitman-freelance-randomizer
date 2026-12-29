@@ -134,8 +134,8 @@ struct SettingInfo {
     SettingApplies applies = SettingApplies::NextLoad;
     std::string_view unit; // shown after a number ("m", "s"), or empty
     // The value fr::Config holds for this key, as ini text (the defaults test
-    // compares Config{} with def). Null for a row whose field is in fr::RandomizerConfig: the settings extension's
-    // current gives that one.
+    // compares Config{} with def). Null for a row whose field is in fr::RandomizerConfig (the settings extension's
+    // current gives that one) and for a log switch (its topic holds it, LogTopics.h).
     std::string (*current)(const Config&) = nullptr;
     // The key of a Bool row in the same group that, while on, sets this row: the menu draws it disabled, with
     // lockedNote under it ("Set by Even starting locations"). Empty: never locked.

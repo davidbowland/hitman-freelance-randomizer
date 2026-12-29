@@ -243,7 +243,7 @@ void MoneyItems::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p
         }
 
         m_Armed.store(true, std::memory_order_relaxed);
-        LogTo(fr::LogTopic::Money, "loot amounts: {}: armed{}", ShortSceneName(s_Scene),
+        LogTo(fr::topics::Money, "loot amounts: {}: armed{}", ShortSceneName(s_Scene),
               p_Seed ? fmt::format(" (seed {})", p_Seed->seed) : std::string(", waiting for the scene seed"));
 
         if (p_Seed)
@@ -259,7 +259,7 @@ void MoneyItems::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p
         TakeSeed(*p_Seed, StageName(p_Stage));
     }
     else if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted) {
-        LogTo(fr::LogTopic::Money, "loot amounts: no scene seed at scene start; items use seed 0");
+        LogTo(fr::topics::Money, "loot amounts: no scene seed at scene start; items use seed 0");
         TakeSeed({fr::SeedSource::Fallback, 0}, "scene start (no seed)");
     }
 
@@ -293,7 +293,7 @@ void MoneyItems::AddRack(ZEntitySceneContext* p_Context) {
         s_Why = fmt::format("its class is {}", s_Class.empty() ? std::string("<no class>") : s_Class);
 
     if (!s_Why.empty()) {
-        LogTo(fr::LogTopic::Money, "loot amount: {} {:016x} (server rack): {}; left vanilla",
+        LogTo(fr::topics::Money, "loot amount: {} {:016x} (server rack): {}; left vanilla",
               fr::MoneyKindName(fr::MoneyKind::Vault), fr::kVaultRackRandId, s_Why);
         return;
     }
@@ -328,8 +328,8 @@ void MoneyItems::TakeSeed(const fr::SeedResolution& p_Seed, const char* p_When) 
 
         if (m_Seed) {
             if (m_Seed->seed != p_Seed.seed)
-                LogTo(fr::LogTopic::Money, "loot amounts: seed {} at {} differs from {}; this load keeps {}",
-                      p_Seed.seed, p_When, m_Seed->seed, m_Seed->seed);
+                LogTo(fr::topics::Money, "loot amounts: seed {} at {} differs from {}; this load keeps {}", p_Seed.seed,
+                      p_When, m_Seed->seed, m_Seed->seed);
 
             return;
         }
@@ -339,7 +339,7 @@ void MoneyItems::TakeSeed(const fr::SeedResolution& p_Seed, const char* p_When) 
     }
 
     if (!s_Waiting.empty())
-        LogTo(fr::LogTopic::Money, "loot amounts: {} money items activated before the seed was known; writing them now",
+        LogTo(fr::topics::Money, "loot amounts: {} money items activated before the seed was known; writing them now",
               s_Waiting.size());
 
     for (const size_t s_Item : s_Waiting) {
@@ -376,7 +376,7 @@ void MoneyItems::OnSceneClear() noexcept {
             }
 
             LogTo(
-                fr::LogTopic::Money,
+                fr::topics::Money,
                 "loot amounts summary {} ({}): {} amounts, {} written, {} of unknown kind, {} re-activations, {} "
                 "values re-applied before a roll, {} watch slots full; amounts: {}",
                 ShortSceneName(m_Scene), SeedText(), m_Items.size(), s_Written, s_Unknown, m_Reactivations,
@@ -513,7 +513,7 @@ void MoneyItems::Activate(ZEntityType** p_Entity, uint64_t p_Rid) {
 
     if (m_Items.size() >= kMaxItems) {
         if (m_Items.size() == kMaxItems)
-            LogTo(fr::LogTopic::Money, "loot amounts: {} amounts this load (cap); further ones are left vanilla",
+            LogTo(fr::topics::Money, "loot amounts: {} amounts this load (cap); further ones are left vanilla",
                   kMaxItems);
 
         return;
@@ -535,7 +535,7 @@ void MoneyItems::Activate(ZEntityType** p_Entity, uint64_t p_Rid) {
 
     if (!m_Seed) {
         m_Waiting.push_back(s_Index);
-        LogTo(fr::LogTopic::Money,
+        LogTo(fr::topics::Money,
               "loot amount: {} item {:016x} activated before the scene seed is known; written when it is",
               fr::MoneyKindName(m_Items[s_Index].kind), m_Items[s_Index].id);
         return;
@@ -550,7 +550,7 @@ void MoneyItems::Activate(ZEntityType** p_Entity, uint64_t p_Rid) {
 void MoneyItems::Reactivate(size_t p_Item) {
     ++m_Reactivations;
     Item& s_Item = m_Items[p_Item];
-    LogTo(fr::LogTopic::Money, "loot amount: {} item {:016x} activated again; amount {} kept",
+    LogTo(fr::topics::Money, "loot amount: {} item {:016x} activated again; amount {} kept",
           fr::MoneyKindName(s_Item.kind), s_Item.id, s_Item.roll.amount);
 
     if (!s_Item.done || s_Item.retired)
@@ -560,7 +560,7 @@ void MoneyItems::Reactivate(size_t p_Item) {
         Unwatch(s_Rand.entity);
 
     if (!Walk(p_Item)) {
-        LogTo(fr::LogTopic::Money,
+        LogTo(fr::topics::Money,
               "loot amount: {} item {:016x} activated again: no ZRandEntity_int32 found; not written again",
               fr::MoneyKindName(s_Item.kind), s_Item.id);
         return;
@@ -584,7 +584,7 @@ void MoneyItems::Retire(size_t p_Item, const std::string& p_Why) {
         s_Rand.written = false;
     }
 
-    LogTo(fr::LogTopic::Money, "loot amount: {} item {:016x} (amount {}) dropped: {}", fr::MoneyKindName(s_Item.kind),
+    LogTo(fr::topics::Money, "loot amount: {} item {:016x} (amount {}) dropped: {}", fr::MoneyKindName(s_Item.kind),
           s_Item.id, s_Item.roll.amount, p_Why);
 }
 
@@ -606,7 +606,7 @@ void MoneyItems::Start(size_t p_Item, const char* p_When) {
 
     if (s_Item.tries >= kMaxWalks) {
         s_Item.done = true;
-        LogTo(fr::LogTopic::Money,
+        LogTo(fr::topics::Money,
               "loot amount: {} item {:016x} blueprint {:016X}: no ZRandEntity_int32 found in {} walks; left vanilla",
               fr::MoneyKindName(s_Item.kind), s_Item.id, s_Item.blueprint, s_Item.tries);
     }
@@ -704,7 +704,7 @@ void MoneyItems::Write(size_t p_Item, const char* p_When) {
 
     if (!s_First) {
         if (!s_Problems.empty())
-            LogTo(fr::LogTopic::Money, "loot amount: {} item {:016x} written again at {}: {}",
+            LogTo(fr::topics::Money, "loot amount: {} item {:016x} written again at {}: {}",
                   fr::MoneyKindName(s_Item.kind), s_Item.id, p_When, s_Problems);
 
         return;
@@ -713,7 +713,7 @@ void MoneyItems::Write(size_t p_Item, const char* p_When) {
     s_Item.done = true;
 
     const fr::LootAmountRange& s_Range = m_Draws.RangeOf(s_Item.kind);
-    LogTo(fr::LogTopic::Money,
+    LogTo(fr::topics::Money,
           "loot amount: {}{} {:016x} {:016X} ({}) vanilla range {} -> {} ({}, spawn #{} of the kind; range [{}, {}] "
           "median {}{}); at {}{}; owner: {}; {} ZRandEntity_int32; above: {}",
           fr::MoneyKindName(s_Item.kind), s_Item.known ? "" : " (kind unknown)", s_Item.id, s_Item.blueprint,
@@ -752,7 +752,7 @@ void MoneyItems::Tick() noexcept {
             }
             else if (s_Item.tries >= kMaxWalks) {
                 s_Item.done = true;
-                LogTo(fr::LogTopic::Money,
+                LogTo(fr::topics::Money,
                       "loot amount: {} item {:016x} blueprint {:016X}: no ZRandEntity_int32 found in {} walks; left "
                       "vanilla",
                       fr::MoneyKindName(s_Item.kind), s_Item.id, s_Item.blueprint, s_Item.tries);
@@ -842,7 +842,7 @@ void MoneyItems::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId) {
         if (!StillRand(s_Rand, &s_Why)) {
             s_Rand.written = false;
             Unwatch(s_Rand.entity);
-            LogTo(fr::LogTopic::Money,
+            LogTo(fr::topics::Money,
                   "loot amount: {} item {:016x} ZRandEntity_int32 {:016x} no longer checks out ({}); watch dropped, "
                   "nothing written",
                   fr::MoneyKindName(s_Item.kind), s_Item.id, s_Rand.id, s_Why);
@@ -865,7 +865,7 @@ void MoneyItems::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId) {
                           !WriteEngineBytes(s_Rand.maxAddress, &s_Amount, sizeof(s_Amount));
         s_Rand.holds = s_Ok;
         ++s_Item.reapplied;
-        LogTo(fr::LogTopic::Money,
+        LogTo(fr::topics::Money,
               "loot amount: {} item {:016x} ZRandEntity_int32 {:016x} input pin {:08x}: range was [{},{}], {} {}",
               fr::MoneyKindName(s_Item.kind), s_Item.id, s_Rand.id, p_PinId, s_Now[0], s_Now[1],
               s_Ok ? "written again to" : "FAILED to write again", s_Amount);
@@ -879,7 +879,7 @@ void MoneyItems::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const
 
     const std::optional<uint32_t> s_Value = m_Watch.Lookup(p_Entity.m_pObj);
 
-    if (!s_Value || (*s_Value & 3) != kRoleRand || !fr::LogTopicOn(fr::LogTopic::Money))
+    if (!s_Value || (*s_Value & 3) != kRoleRand || !fr::topics::Money.On())
         return;
 
     Contained(kTag, "output pin", [&] { LogPaid(p_Entity, *s_Value >> 2, p_Data); });
@@ -916,7 +916,7 @@ void MoneyItems::LogPaid(const ZEntityRef& p_Entity, size_t p_Item, const ZObjec
             s_Check.id != s_Rand.id)
             return;
 
-        LogTo(fr::LogTopic::Money, "loot amount paid: {} {:016x}: {}; the mod {} {}", fr::MoneyKindName(s_Item.kind),
+        LogTo(fr::topics::Money, "loot amount paid: {} {:016x}: {}; the mod {} {}", fr::MoneyKindName(s_Item.kind),
               s_Item.id, s_PaidText, s_Rand.holds ? "set" : "could not set", s_Item.roll.amount);
         return;
     }

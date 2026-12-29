@@ -32,7 +32,7 @@ void EntitlementStore::Load() {
     std::error_code s_Error;
 
     if (s_Path.empty() || !std::filesystem::exists(s_Path, s_Error)) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "entitlements: no {} yet (learned from the supplier's and the crates' entitled flags in a mission)",
               kFileName);
         return;
@@ -46,7 +46,7 @@ void EntitlementStore::Load() {
             m_Book = fr::EntitlementBook::Parse(std::string_view(s_Line).substr(kKey.size()));
     }
 
-    LogTo(fr::LogTopic::Loadout, "entitlements: {}: {}", s_Path.string(), fr::DescribeEntitlementBook(m_Book));
+    LogTo(fr::topics::Loadout, "entitlements: {}: {}", s_Path.string(), fr::DescribeEntitlementBook(m_Book));
 }
 
 void EntitlementStore::Save() {
@@ -89,7 +89,7 @@ void EntitlementStore::Learn(std::string_view p_Entitlement, bool p_Entitled, st
     if (s_Learned != fr::EntitlementBook::Learned::New && s_Learned != fr::EntitlementBook::Learned::Changed)
         return;
 
-    LogTo(fr::LogTopic::SupplierCrates, "entitlements: learned {} {} (from {}){}", p_Entitlement,
+    LogTo(fr::topics::SupplierCrates, "entitlements: learned {} {} (from {}){}", p_Entitlement,
           p_Entitled ? "owned" : "NOT owned", p_Source,
           s_Learned == fr::EntitlementBook::Learned::Changed ? " (was not owned)" : "");
     Save();

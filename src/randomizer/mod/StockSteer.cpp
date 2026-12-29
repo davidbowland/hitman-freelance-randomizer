@@ -68,7 +68,7 @@ void StockSteer::Configure(bool p_Supplier, bool p_Gear, bool p_ForcePick) {
     m_ForcePickOn = p_ForcePick;
 
     if (On())
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock steer: supplier_steer {} (weights only, never a choice list or condition; steered at {} s of "
               "play, checked every {} s until the roll, restored {} s after it); supplier_steer_gear {} (the options "
               "in no selector, less firearms, as one family; restored {} s after the first offer under one, or {} s "
@@ -126,7 +126,7 @@ void StockSteer::Prepare(std::string_view p_Scene, std::vector<OptionInfo> p_Opt
         // a silent '?' on every offer).
         if (s_LooseCount != m_LooseLayoutLogged) {
             m_LooseLayoutLogged = s_LooseCount;
-            LogTo(fr::LogTopic::SupplierCrates, "stock steer supplier blocks: {}: {}", ShortSceneName(m_Scene),
+            LogTo(fr::topics::SupplierCrates, "stock steer supplier blocks: {}: {}", ShortSceneName(m_Scene),
                   fr::LooseLayoutText(s_LooseCount));
         }
 
@@ -165,7 +165,7 @@ void StockSteer::Prepare(std::string_view p_Scene, std::vector<OptionInfo> p_Opt
         }
 
         if (m_Slots.empty()) {
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock steer supplier: {}: no selector with m_Seed {:016x} among the {} the supplier walk mapped; "
                   "nothing "
                   "steered",
@@ -176,7 +176,7 @@ void StockSteer::Prepare(std::string_view p_Scene, std::vector<OptionInfo> p_Opt
 
         m_Prepared = true;
         m_Armed.store(true, std::memory_order_release);
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock steer supplier: {}: {} selectors with m_Seed {:016x}: {}; {} options watched ({} without a weight "
               "math); {}{}",
               ShortSceneName(m_Scene), m_Slots.size(), s_Seed, s_Labels, m_Steered.size(), s_NoMath,
@@ -187,7 +187,7 @@ void StockSteer::Prepare(std::string_view p_Scene, std::vector<OptionInfo> p_Opt
         if (m_GearOn)
             PrepareGear(s_InSelector);
         else if (m_SupplierOn)
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock steer supplier gear: {}: off (supplier_steer_gear): the non-gun slots keep the game's odds",
                   ShortSceneName(m_Scene));
     });
@@ -229,14 +229,14 @@ void StockSteer::PrepareGear(const std::vector<bool>& p_InSelector) {
     }
 
     if (s_Slot.steered.empty()) {
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock steer supplier gear: {}: {} options in no selector, none to steer ({} firearms left alone, {} "
               "without a weight math)",
               ShortSceneName(m_Scene), s_Loose, s_Firearms, s_NoMath);
         return;
     }
 
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "stock steer supplier gear: {}: {} options in no selector: {} steered as one family, {} firearms left alone, "
           "{} without a weight math; steering at {} s of play",
           ShortSceneName(m_Scene), s_Loose, s_Slot.steered.size(), s_Firearms, s_NoMath, fr::kStockSteerAt);
@@ -384,9 +384,8 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
                                  "{} writes failed); the weight their math sends at the roll is re-asserted to it",
                                  s_Plan.weight, s_Noun, s_Plan.lowered, s_Written, s_Failed);
 
-        LogTo(fr::LogTopic::SupplierCrates,
-              "{}: {} ({}) t={:.2f} s: {} {}s, {} eligible (not owned, entitled){}; {}; {}", Prefix(p_Slot),
-              p_Slot.info.label,
+        LogTo(fr::topics::SupplierCrates, "{}: {} ({}) t={:.2f} s: {} {}s, {} eligible (not owned, entitled){}; {}; {}",
+              Prefix(p_Slot), p_Slot.info.label,
               p_Slot.gear          ? "non-gun"
               : s_Category.empty() ? "?"
                                    : s_Category,
@@ -394,7 +393,7 @@ void StockSteer::Plan(Slot& p_Slot, bool p_First) {
               s_Listed.empty() ? std::string() : fmt::format(": {}", s_Listed), s_What, SeedText(p_Slot.info));
     }
     else if (s_Plan.eligible != s_OldEligible || s_Written || s_Failed) {
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: {} ({}) check t={:.2f} s: {} eligible (was {}){}; {} values written again ({} "
               "failed), weight {:.4g}",
               Prefix(p_Slot), p_Slot.info.label,
@@ -433,7 +432,7 @@ void StockSteer::OnPick(size_t p_Slot, const char* p_What) {
 
     s_Slot.firstPick = m_Play;
     LogTo(
-        fr::LogTopic::SupplierCrates,
+        fr::topics::SupplierCrates,
         "stock steer supplier roll: {} {} t={:.2f} s{}: {}; steered weights {}; math outputs during the window {}, {} "
         "rewritten to the steered weight",
         s_Slot.info.label, p_What, m_Play,
@@ -468,7 +467,7 @@ void StockSteer::Restore(Slot& p_Slot) {
             WriteFloat(s_Option.weightAddress, *s_FA / s_Steered.fB) ? ++s_Written : ++s_Failed;
     }
 
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {} t={:.2f} s ({}): originals restored, {} values written, {} failed{}",
+    LogTo(fr::topics::SupplierCrates, "{}: {} t={:.2f} s ({}): originals restored, {} values written, {} failed{}",
           Prefix(p_Slot), p_Slot.info.label, m_Play,
           !p_Slot.restoreWhy.empty() ? p_Slot.restoreWhy
                                      : fmt::format("{:.2f} s after its last pick signal", m_Play - p_Slot.lastPick),
@@ -551,7 +550,7 @@ void StockSteer::Tick(double p_Play) noexcept {
                 return;
 
             const Slot& s_Slot = m_Slots[s_Target.slot];
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock force pick: {} t={:.2f} s: Pick {}; answered within the call: OnPickDone x{}, OnPickFailed "
                   "x{}; the outcome is judged {} s from now",
                   s_Slot.info.label, m_Play,
@@ -598,7 +597,7 @@ void StockSteer::OnGunSignal(size_t p_Slot, bool p_Done) {
         ++(p_Done ? s_Slot.forceDone : s_Slot.forceFailed);
 
         if (s_Slot.forceDone + s_Slot.forceFailed == 1)
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock force pick: {} answered the forced Pick with {} t={:.2f} s ({:.2f} s of play after it)",
                   s_Slot.info.label, p_Done ? "OnPickDone" : "OnPickFailed", m_Play, m_Play - s_Slot.forcedAt);
 
@@ -615,7 +614,7 @@ void StockSteer::OnGunSignal(size_t p_Slot, bool p_Done) {
             s_Other.forced = false;
         }
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock force pick: visit #{}: the gun selectors' burst opened t={:.2f} s by {} {}", m_GunBurst.Visits(),
               m_Play, s_Slot.info.label, p_Done ? "OnPickDone" : "OnPickFailed");
     }
@@ -659,7 +658,7 @@ std::vector<StockSteer::ForceTarget> StockSteer::EndBurst() {
         const std::string s_Category =
             s_Slot.steered.empty() ? std::string("?") : m_Options[m_Steered[s_Slot.steered.front()].option].category;
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock force pick: visit #{} burst t={:.2f}-{:.2f} s, judged t={:.2f} s: {} ({}): OnPickDone x{}, "
               "OnPickFailed x{}{}, {} eligible{}: {}{}",
               m_GunBurst.Visits(), m_GunBurst.First(), m_GunBurst.Last(), m_Play, s_Slot.info.label,
@@ -680,7 +679,7 @@ std::vector<StockSteer::ForceTarget> StockSteer::EndBurst() {
         s_Slot.forceFailed = 0;
         s_Slot.forceJudged = false;
         s_Slot.forceOffers.clear();
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock force pick: {} t={:.2f} s: signaling its Pick input; {}; steered weights now: {}",
               s_Slot.info.label, m_Play, SeedText(s_Slot.info),
               m_SupplierOn && s_Slot.planned ? HeldText(s_Slot) : std::string("not steered (vanilla weights)"));
@@ -697,14 +696,14 @@ void StockSteer::JudgeForced(Slot& p_Slot) {
     p_Slot.forceOutcome = fmt::format("visit #{} t={:.2f} s: {}{}", p_Slot.forcedVisit, p_Slot.forcedAt,
                                       fr::ForcePickOutcomeText(s_Outcome),
                                       p_Slot.forceOffers.empty() ? "" : ", offered " + p_Slot.forceOffers);
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "stock force pick outcome: {} visit #{} (forced t={:.2f} s, judged t={:.2f} s): {}: OnPickDone x{}, "
           "OnPickFailed x{}; offers under it since the Pick: {}",
           p_Slot.info.label, p_Slot.forcedVisit, p_Slot.forcedAt, m_Play, fr::ForcePickOutcomeText(s_Outcome),
           p_Slot.forceDone, p_Slot.forceFailed, p_Slot.forceOffers.empty() ? std::string("none") : p_Slot.forceOffers);
 
     if (s_Outcome == fr::ForcePickOutcome::Swallowed)
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock force pick: {} SWALLOWED the forced Pick (no pick signal, nothing offered); {}", p_Slot.info.label,
               SeedText(p_Slot.info));
 }
@@ -779,7 +778,7 @@ void StockSteer::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObject
         return;
 
     if (++s_Slot.rewrites == 1)
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: {} t={:.2f} s: the game sent weight {} for {} (its math output); {} on its way to "
               "the choice",
               Prefix(s_Slot), s_Slot.info.label, m_Play, *s_Sent, m_Options[s_Steered.option].name,
@@ -817,7 +816,7 @@ void StockSteer::OnOffer(size_t p_Option) noexcept {
             fr::IsAlternativeStandBlock(m_LooseBlock[p_Option]) &&
             std::find(m_StandOffers.begin(), m_StandOffers.end(), p_Option) == m_StandOffers.end()) {
             m_StandOffers.push_back(p_Option);
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock force pick: visit #{} t={:.2f} s: {} offered on an alternative stand (block {}): no "
                   "gun selector is forced this visit",
                   m_GunBurst.Visits(), m_Play, OptionText(p_Option), m_LooseBlock[p_Option]);
@@ -848,9 +847,8 @@ void StockSteer::OnOffer(size_t p_Option) noexcept {
         if (s_Forced)
             s_Slot.forceOffers += fmt::format("{}{}", s_Slot.forceOffers.empty() ? "" : "; ", OptionText(p_Option));
 
-        LogTo(fr::LogTopic::SupplierCrates, "{} offer: {} from {} t={:.2f} s: {}{}", Prefix(s_Slot),
-              OptionText(p_Option), s_Slot.info.label, m_Play, s_Verdict,
-              s_Forced ? " (after the mod's forced Pick)" : "");
+        LogTo(fr::topics::SupplierCrates, "{} offer: {} from {} t={:.2f} s: {}{}", Prefix(s_Slot), OptionText(p_Option),
+              s_Slot.info.label, m_Play, s_Verdict, s_Forced ? " (after the mod's forced Pick)" : "");
     });
 }
 
@@ -866,7 +864,7 @@ void StockSteer::OnSupplierVisited() noexcept {
 
         if (!m_SteerDone) {
             m_GearClock.Visit(m_Play);
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock steer supplier gear: SupplierVisited t={:.2f} s, before the steer: restored right after the "
                   "steer",
                   m_Play);
@@ -877,7 +875,7 @@ void StockSteer::OnSupplierVisited() noexcept {
             m_Slots[m_GearSlot].restoreWhy =
                 fmt::format("{:.0f} s after SupplierVisited at t={:.2f} s", fr::kGearRestoreAfterVisit, m_Play);
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "stock steer supplier gear: SupplierVisited t={:.2f} s: restore due at t={:.2f} s ({})", m_Play,
               m_GearClock.RestoreAt().value_or(-1.0), m_Slots[m_GearSlot].restoreWhy);
     });
@@ -891,7 +889,7 @@ void StockSteer::Clear() noexcept {
 
         for (const Slot& s_Slot : m_Slots) {
             if (s_Slot.gear) {
-                LogTo(fr::LogTopic::SupplierCrates,
+                LogTo(fr::topics::SupplierCrates,
                       "stock steer supplier gear summary {}: {} options, {} eligible items at the last plan{}; {} math "
                       "outputs in the window, {} rewritten; {} values the game changed back (written again); offers: "
                       "{}; {}",
@@ -907,7 +905,7 @@ void StockSteer::Clear() noexcept {
                 continue;
             }
 
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "stock steer supplier summary {}: {}: {} options, {} eligible guns at the last plan{}; {} pick "
                   "signals{}; {} math outputs in the window, {} rewritten; {} values the game changed back (written "
                   "again); offers: {}; {}",
@@ -923,7 +921,7 @@ void StockSteer::Clear() noexcept {
                                     : "no roll seen: the steered values stay as the scene unloads");
 
             if (m_ForcePickOn)
-                LogTo(fr::LogTopic::SupplierCrates, "stock force pick summary {}: {}: {}", ShortSceneName(m_Scene),
+                LogTo(fr::topics::SupplierCrates, "stock force pick summary {}: {}: {}", ShortSceneName(m_Scene),
                       s_Slot.info.label,
                       s_Slot.forcedAt < 0.0 ? std::string("never forced")
                       : s_Slot.forceJudged
@@ -978,5 +976,5 @@ void StockSteer::Forget() {
 // Under m_Mutex.
 void StockSteer::Watch(const void* p_Entity, size_t p_Index, uint32_t p_Role) {
     if (!m_Watch.Watch(p_Entity, static_cast<uint32_t>(p_Index << 2) | p_Role))
-        LogTo(fr::LogTopic::SupplierCrates, "stock steer: watch table full; an entity's pins are not seen");
+        LogTo(fr::topics::SupplierCrates, "stock steer: watch table full; an entity's pins are not seen");
 }

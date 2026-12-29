@@ -2,7 +2,7 @@
 
 // The Arrange Meeting fix (arrange_meeting_fix, on by default) for the
 // showdown prestige objective 135 "Arrange Meeting" (vanilla-buggy). Its lines
-// are written under log_prestige_cards (LogTopic::PrestigeCards) and start
+// are written under log_prestige_cards (fr::topics::PrestigeCards) and start
 // with "meeting fix" or "meeting watch".
 //
 // In every Freelancer mission (from eLoading_SceneStarted), while the live

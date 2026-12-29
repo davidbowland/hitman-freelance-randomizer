@@ -41,7 +41,7 @@ bool FootstepRepo::Apply(const fr::FootstepConfig& p_Config, const std::set<int3
         m_Writes.clear();
 
         if (!p_Config.on) {
-            LogTo(fr::LogTopic::AiDifficulty,
+            LogTo(fr::topics::AiDifficulty,
                   "{}: footsteps: off (footsteps = false): every footstep entry stays vanilla", p_When);
             s_Done = true;
             return;
@@ -59,7 +59,7 @@ bool FootstepRepo::ApplyEntries(Pass& p_Pass, const char* p_When) {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::AiDifficulty, "{}: footsteps: pro.repo: {}; not written", p_When, s_Why);
+        LogTo(fr::topics::AiDifficulty, "{}: footsteps: pro.repo: {}; not written", p_When, s_Why);
         return false;
     }
 
@@ -82,7 +82,7 @@ bool FootstepRepo::ApplyEntries(Pass& p_Pass, const char* p_When) {
     }
 
     const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "{}: footsteps: {} pro.repo entries written for {} (seed {}; {} scanned{}{}), "
           "{:.1f} ms",
           p_When, m_Writes.size(), p_Pass.scene, p_Pass.seed, s_Scanned,
@@ -185,13 +185,13 @@ std::string FootstepRepo::ApplyToggle(const RepoParamEntry& p_Entry, int32_t p_P
 // One line per gait: on (base, roll, the range written, each entry) or why off.
 void FootstepRepo::LogReport(const Pass& p_Pass) {
     const fr::FootstepConfig& s_Cfg = p_Pass.config;
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "footsteps: on; {}; vegetation footsteps are not reachable (no pro.repo entry; the game keeps its built-in "
           "vegetation ranges)",
           s_Cfg.vary ? fmt::format("roll sigma {} lean {} x{}..x{} (footsteps' own)", s_Cfg.roll.sigma, s_Cfg.roll.lean,
                                    s_Cfg.roll.clampMin, s_Cfg.roll.clampMax)
                      : std::string("the configured ranges, not rolled"));
-    LogTo(fr::LogTopic::AiDifficulty, "footsteps always emit ({}): {}", fr::ParamLabel(kAlwaysEmitFootsteps),
+    LogTo(fr::topics::AiDifficulty, "footsteps always emit ({}): {}", fr::ParamLabel(kAlwaysEmitFootsteps),
           p_Pass.alwaysEmit.empty() ? std::string("no pro.repo entry found") : p_Pass.alwaysEmit);
 
     for (const fr::FootstepGait& s_Gait : fr::FootstepGaits()) {
@@ -199,7 +199,7 @@ void FootstepRepo::LogReport(const Pass& p_Pass) {
             fr::DecideFootstep(p_Pass.seed, p_Pass.scene, s_Gait.param, s_Cfg, p_Pass.off);
 
         if (s_Step.skip != fr::FootstepSkip::None) {
-            LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): {}; vanilla (the game's own value)", s_Gait.key,
+            LogTo(fr::topics::AiDifficulty, "footsteps: {} ({}): {}; vanilla (the game's own value)", s_Gait.key,
                   fr::ParamLabel(s_Gait.param),
                   s_Step.skip == fr::FootstepSkip::GaitOff ? fmt::format("footsteps_{} = false", s_Gait.key)
                                                            : std::string(fr::FootstepSkipName(s_Step.skip)));
@@ -208,7 +208,7 @@ void FootstepRepo::LogReport(const Pass& p_Pass) {
 
         const std::string s_Note = fr::RollNote({s_Step.multiplier, s_Step.attempts, s_Step.fellBack});
         const auto s_It = p_Pass.gaits.find(s_Gait.param);
-        LogTo(fr::LogTopic::AiDifficulty, "footsteps: {} ({}): base {:.9g} m {} -> {:.4g} m{}; entries: {}", s_Gait.key,
+        LogTo(fr::topics::AiDifficulty, "footsteps: {} ({}): base {:.9g} m {} -> {:.4g} m{}; entries: {}", s_Gait.key,
               fr::ParamLabel(s_Gait.param), s_Step.base,
               s_Step.rolled ? fmt::format("x{:.4f}", s_Step.multiplier)
                             : std::string(s_Cfg.vary ? "(in off: not rolled)" : "(not rolled)"),
@@ -253,7 +253,7 @@ void FootstepRepo::RestoreOne(fr::PatchBook& p_Book, const fr::PatchKey& p_Key, 
         case fr::RestoreDecision::ChangedElsewhere:
             ++p_Counts.elsewhere;
             LogTo(
-                fr::LogTopic::AiDifficulty,
+                fr::topics::AiDifficulty,
                 "footsteps: restore pro.repo {} is {:.17g} (wrote {:.17g}, original {:.17g}): changed elsewhere, left "
                 "alone",
                 s_Name(), p_Current, s_Patch.written, s_Patch.original);
@@ -315,13 +315,13 @@ void FootstepRepo::RestoreEntries(const char* p_When) {
         }
         else if (m_Values.Find(s_Keys[i])) {
             ++s_Missing;
-            LogTo(fr::LogTopic::AiDifficulty, "footsteps: restore pro.repo {}: {}; forgotten",
-                  fr::FormatGuid(s_Guids[i]), s_Reason);
+            LogTo(fr::topics::AiDifficulty, "footsteps: restore pro.repo {}: {}; forgotten", fr::FormatGuid(s_Guids[i]),
+                  s_Reason);
             m_Values.Forget(s_Keys[i]);
         }
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "footsteps: restore pro.repo ({}): values: {} restored, {} already original, {} changed elsewhere, {} write "
           "faulted; toggles: {} restored, {} already original, {} changed elsewhere, {} write faulted; {} values no "
           "longer writable",
@@ -381,7 +381,7 @@ FootstepCheck FootstepRepo::CheckEntities(const std::vector<FoundParam>& p_Found
                         m_Toggles.Find(s_Key) ? "" : " (entry toggle not written)");
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "footsteps check: {} entities, {} hold the written range, {} toggle on, {} entry not written{}", s_Entities,
           s_Held, s_ToggleOn, s_NotWritten,
           s_Wrong.empty() ? std::string()

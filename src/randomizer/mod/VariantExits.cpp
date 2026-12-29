@@ -13,7 +13,7 @@
 #include "EntityReads.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "RandomizerPinIds.h"
 
@@ -598,12 +598,12 @@ void VariantExits::Find(ZEntitySceneContext* p_Context, bool p_LastChance) {
     const std::string s_Via = s_Done.hasVia ? Label(m_Freelancer[s_Done.via], true) : std::string("none");
 
     if (!m_Route)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: {} Freelancer exits, {} contract exits in the scene; listed only (a full "
               "version: its package handles exits); {}",
               m_Option, m_Freelancer.size(), m_Variant.size(), s_Stats);
     else if (!s_Done.hasVia && s_Done.kept > 0)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: NO Freelancer exit found in the scene; the variant's own {} exit{} left as {} (they "
               "end "
               "the mission outside Freelancer's exit flow: no payout, the campaign may not move on, the end screen may "
@@ -611,18 +611,18 @@ void VariantExits::Find(ZEntitySceneContext* p_Context, bool p_LastChance) {
               m_Option, s_Done.kept, s_Done.kept == 1 ? " is" : "s are", s_Done.kept == 1 ? "it is" : "they are",
               s_Stats);
     else if (!s_Done.hasVia)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: NO Freelancer exit found in the scene, and no exit of the variant's bricks either; "
               "this mission may have no way out; {}",
               m_Option, s_Stats);
     else if (s_Done.kept > 0)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: {} Freelancer exits; {} of the variant's {} exits routed into Freelancer's exit flow "
               "(through {}), {} LEFT AS {} (they end the mission outside Freelancer's flow; see below); {}",
               m_Option, m_Freelancer.size(), s_Done.routed, s_Done.routed + s_Done.kept, s_Via, s_Done.kept,
               s_Done.kept == 1 ? "IT IS" : "THEY ARE", s_Stats);
     else
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: {} Freelancer exits; {} exit{} of the variant's bricks routed into "
               "Freelancer's exit flow (through {}); {}",
               m_Option, m_Freelancer.size(), s_Done.routed, s_Done.routed == 1 ? "" : "s", s_Via, s_Stats);
@@ -653,7 +653,7 @@ void VariantExits::Find(ZEntitySceneContext* p_Context, bool p_LastChance) {
                             "its end is sent; {} confirm pin{} watched ({})",
                             fr::kExitEndWaitSeconds, s_Exit.watched, s_Exit.watched == 1 ? "" : "s", s_Exit.pinsFrom);
 
-        LogTo(fr::LogTopic::MapVariants, "variant exits: {} at {} in {}{}: {}", Label(s_Exit, true), s_Exit.where,
+        LogTo(fr::topics::MapVariants, "variant exits: {} at {} in {}{}: {}", Label(s_Exit, true), s_Exit.where,
               BrickName(s_Exit.brickRid), s_Exit.inVariantBrick ? " (the variant's brick)" : "", s_State);
     }
 
@@ -674,7 +674,7 @@ void VariantExits::Find(ZEntitySceneContext* p_Context, bool p_LastChance) {
             default: s_State = fmt::format("{}; {}", fr::VariantExitActionText(s_Exit.action), s_Exit.pinsFrom); break;
         }
 
-        LogTo(fr::LogTopic::MapVariants, "variant exits: {} at {} in {}: {}", Label(s_Exit, false), s_Exit.where,
+        LogTo(fr::topics::MapVariants, "variant exits: {} at {} in {}: {}", Label(s_Exit, false), s_Exit.where,
               BrickName(s_Exit.brickRid), s_State);
     }
 }
@@ -724,7 +724,7 @@ void VariantExits::SwitchOff() {
             s_Steps += fmt::format("{}{}, reads {}", s_Steps.empty() ? "" : "; ", s_How, BoolText(s_Back));
         }
 
-        LogTo(fr::LogTopic::MapVariants, "variant exits: {} {}: {} ({} of {} switches read off: {})", s_Label,
+        LogTo(fr::topics::MapVariants, "variant exits: {} {}: {} ({} of {} switches read off: {})", s_Label,
               s_Off == s_Offs.size() ? "switched off, the player cannot use it"
                                      : "may NOT be switched off, using it may hang the end",
               s_Why, s_Off, s_Offs.size(), s_Steps);
@@ -748,13 +748,13 @@ void VariantExits::Send(const fr::ExitSteps& p_Steps, size_t p_Via, const std::s
     }
 
     if (!s_Hijacker) {
-        LogTo(fr::LogTopic::MapVariants, "variant exits: {}: no Freelancer exit to send it to", p_Why);
+        LogTo(fr::topics::MapVariants, "variant exits: {}: no Freelancer exit to send it to", p_Why);
         return;
     }
 
     if (p_Steps.activate) {
         const uint32_t s_Code = SendInputPin(s_Hijacker, fr::kPinExitActivated);
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant exits: {}: Freelancer's exit flow started (exitActivated sent to {}'s hijacker{})", p_Why,
               s_Label, s_Code ? fmt::format(": {}", FaultText(s_Code)) : std::string());
     }
@@ -770,7 +770,7 @@ void VariantExits::Send(const fr::ExitSteps& p_Steps, size_t p_Via, const std::s
         if (p_Steps.why == fr::DoneWhy::Waited || s_Code)
             Log("{}", s_Text);
         else
-            LogTo(fr::LogTopic::MapVariants, "{}", s_Text);
+            LogTo(fr::topics::MapVariants, "{}", s_Text);
     }
 }
 
@@ -836,13 +836,13 @@ bool VariantExits::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, con
 
             if (s_Steps.ignored) {
                 if (s_First)
-                    LogTo(fr::LogTopic::MapVariants,
+                    LogTo(fr::topics::MapVariants,
                           "variant exits: {}: {} (another exit is already in progress, or the level "
                           "ended: nothing more sent{})",
                           s_Pin.label, s_Kind, s_Block ? "; still blocked" : "");
             }
             else
-                LogTo(fr::LogTopic::MapVariants, "variant exits: {}: {}{}", s_Pin.label, s_Kind,
+                LogTo(fr::topics::MapVariants, "variant exits: {}: {}{}", s_Pin.label, s_Kind,
                       s_What.empty() ? std::string() : fmt::format("; {}", s_What));
 
             Send(s_Steps, s_Via, s_Pin.label);
@@ -924,7 +924,7 @@ void VariantExits::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) 
                     s_Who += fmt::format("{}{}", s_Who.empty() ? "" : ", ", Label(s_Exit, false));
             }
 
-            LogTo(fr::LogTopic::MapVariants, "variant exits: exit_gate #{}: the game reports exit {}: {}", p_EventIndex,
+            LogTo(fr::topics::MapVariants, "variant exits: exit_gate #{}: the game reports exit {}: {}", p_EventIndex,
                   s_Value.empty() ? std::string_view("<none>") : s_Value,
                   s_Who.empty() ? std::string("none of the exits found has this repository id") : s_Who);
             return;
@@ -933,7 +933,7 @@ void VariantExits::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) 
         if (s_Name == "EvergreenExitTriggered") {
             std::lock_guard s_Lock(m_Mutex);
             m_EvergreenExit = true;
-            LogTo(fr::LogTopic::MapVariants, "variant exits: EvergreenExitTriggered #{}: Freelancer's exit flow runs",
+            LogTo(fr::topics::MapVariants, "variant exits: EvergreenExitTriggered #{}: Freelancer's exit flow runs",
                   p_EventIndex);
             return;
         }
@@ -957,12 +957,12 @@ void VariantExits::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) 
             s_Exit = Label(m_Variant[s_Was.exit], false);
 
         if (m_EvergreenExit)
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "variant exits: the level ends ({} #{}) after {}; Freelancer's exit flow ran "
                   "(EvergreenExitTriggered seen)",
                   s_Name, p_EventIndex, s_Exit);
         else
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "variant exits: the level ends ({} #{}) after {}; Freelancer's exit flow did NOT run (no "
                   "EvergreenExitTriggered): the mission may not count, and the end screen may not lead back to the "
                   "safehouse",

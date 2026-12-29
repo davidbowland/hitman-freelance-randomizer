@@ -112,7 +112,7 @@ void FishingSpot::OnSceneClear() noexcept {
             Restore("the scene is cleared during a roll");
 
         const fr::FishingRolls& r = *m_Rolls;
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "fishing: summary of the visit: {} roll(s), {} steered, {} as planned, {} missed, {} vanilla re-pick(s); "
               "catches counted {} (fishing_script {}){}{}",
               r.Rolls(), r.Steered(), r.AsPlanned(), r.Missed(), r.Retries(), r.Catches(), m_On ? "on" : "off",
@@ -147,7 +147,7 @@ void FishingSpot::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
                 std::lock_guard s_Lock(m_Mutex);
                 m_Playing = true;
                 m_Now = 0.0;
-                LogTo(fr::LogTopic::Safehouse, "fishing: scene playing: weights {}; next catch #{} ({})",
+                LogTo(fr::topics::Safehouse, "fishing: scene playing: weights {}; next catch #{} ({})",
                       WeightsText(ReadWeights()), m_Catches + 1,
                       !m_On ? "fishing_script off: vanilla"
                       : fr::ScriptedCatch(m_Catches + 1)
@@ -186,7 +186,7 @@ void FishingSpot::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
         m_Rolls.emplace(m_On, m_Catches, m_Items);
     }
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: {} (restarts each safehouse visit)",
+    LogTo(fr::topics::Safehouse, "fishing: {} (restarts each safehouse visit)",
           m_On ? "fishing_script on: catch 1 a fish, 2 the fishing line, 3 the pirate saber, then vanilla"
                : "fishing_script off: watching only");
     m_PinsOn.store(true, std::memory_order_release);
@@ -203,7 +203,7 @@ bool FishingSpot::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
     }
 
     if (!s_Root) {
-        LogTo(fr::LogTopic::Safehouse, "fishing: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene, p_Stage,
+        LogTo(fr::topics::Safehouse, "fishing: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene, p_Stage,
               fr::kSafehouseBrickRid,
               s_LastChance ? "; nothing watched or changed" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
@@ -223,15 +223,15 @@ bool FishingSpot::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
                                            : std::string("MISSING"));
     }
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: {} at {}: {}", m_Scene, p_Stage, s_Found);
+    LogTo(fr::topics::Safehouse, "fishing: {} at {}: {}", m_Scene, p_Stage, s_Found);
 
     if (s_Missing == kRoles && !s_LastChance) {
-        LogTo(fr::LogTopic::Safehouse, "fishing: nothing found yet; trying again at eLoading_SceneStarted");
+        LogTo(fr::topics::Safehouse, "fishing: nothing found yet; trying again at eLoading_SceneStarted");
         return false;
     }
 
     if (!m_Entities[kSelector].load(std::memory_order_relaxed)) {
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "fishing: the RandomSelector {} is missing: nothing watched or changed (fishing stays vanilla)",
               IdText(fr::kFishingSelectorId));
 
@@ -242,7 +242,7 @@ bool FishingSpot::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
     }
 
     if (s_Missing > 0)
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "fishing: {} of {} entities missing; a choice without its entity is never weighted by the script",
               s_Missing, static_cast<size_t>(kRoles));
 
@@ -342,7 +342,7 @@ void FishingSpot::ReadItems() {
             fmt::format("{}{} on {} choice(s)", s_Counts.empty() ? "" : ", ", fr::FishCatchName(s_Catch), s_Count);
     }
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: items{}: {}; {}",
+    LogTo(fr::topics::Safehouse, "fishing: items{}: {}; {}",
           s_Titles.empty() ? fmt::format(" (no pro.repo titles: {})", s_RepoWhy) : "", s_Text, s_Counts);
 
     std::lock_guard s_Lock(m_Mutex);
@@ -412,7 +412,7 @@ void FishingSpot::BeginRoll(const char* p_Source) {
                         s_Start.plan.weights.size(), s_Held == s_Start.plan.weights.size() ? "held" : "NOT HELD");
     }
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: catch #{} rolls at {:.1f} s ({}): {}{}; game weights {}{}", s_Start.number,
+    LogTo(fr::topics::Safehouse, "fishing: catch #{} rolls at {:.1f} s ({}): {}{}; game weights {}{}", s_Start.number,
           m_Now, p_Source,
           s_Start.wanted ? fmt::format("planned {}: ", fr::FishCatchName(*s_Start.wanted)) : std::string(), s_Start.why,
           WeightsText(s_Weights), s_Written);
@@ -429,7 +429,7 @@ void FishingSpot::Restore(const char* p_Why) {
             ++s_Restored;
     }
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: weights restored ({}): {} of {} written back: {}", p_Why, s_Restored,
+    LogTo(fr::topics::Safehouse, "fishing: weights restored ({}): {} of {} written back: {}", p_Why, s_Restored,
           m_Originals.size(), WeightsText(ReadWeights()));
     m_Written = false;
     m_Originals.clear();
@@ -450,7 +450,7 @@ void FishingSpot::EndRoll(bool p_Done) {
                                    *s_End.picked < m_ItemText.size() ? m_ItemText[*s_End.picked] : std::string("?"))
                      : std::string("no OnPicked seen");
 
-    LogTo(fr::LogTopic::Safehouse, "fishing: catch #{} {} at {:.1f} s: {}; picked {}; weights at the answer {}{}",
+    LogTo(fr::topics::Safehouse, "fishing: catch #{} {} at {:.1f} s: {}; picked {}; weights at the answer {}{}",
           s_End.number, p_Done ? "OnPickDone" : "OnPickFailed", m_Now, s_End.verdict, s_Picked, WeightsText(s_AtAnswer),
           s_End.counted ? fmt::format("; catches counted: {}", s_End.catches) : std::string());
 
@@ -519,7 +519,7 @@ void FishingSpot::Tick(double p_Dt) noexcept {
             const fr::FishingRollEnd s_Timeout = m_Rolls->Tick(m_Now);
 
             if (s_Timeout.closed) {
-                LogTo(fr::LogTopic::Safehouse, "fishing: catch #{}: {}", s_Timeout.number, s_Timeout.verdict);
+                LogTo(fr::topics::Safehouse, "fishing: catch #{}: {}", s_Timeout.number, s_Timeout.verdict);
 
                 if (s_Timeout.restore)
                     Restore("timeout");
@@ -535,7 +535,7 @@ void FishingSpot::Tick(double p_Dt) noexcept {
         // Outside the lock: the selector answers within the call (OnPicked, OnPickDone come back here).
         if (s_Retry) {
             const uint32_t s_Code = SendInputPin(m_Entities[kSelector].load(std::memory_order_relaxed), fr::kPinPick);
-            LogTo(fr::LogTopic::Safehouse, "fishing: the mod's re-pick: selector Pick {}",
+            LogTo(fr::topics::Safehouse, "fishing: the mod's re-pick: selector Pick {}",
                   s_Code ? FaultText(s_Code) : std::string("signaled"));
         }
     });

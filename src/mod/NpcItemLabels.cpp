@@ -96,7 +96,7 @@ void NpcItemLabels::Fault(const char* p_Step, uint32_t p_Code) {
     ++m_Faults;
 
     if (m_FaultSteps.insert(p_Step).second)
-        LogTo(fr::LogTopic::Loadout, "npc labels: {} faulted 0x{:08X}", p_Step, p_Code);
+        LogTo(fr::topics::Loadout, "npc labels: {} faulted 0x{:08X}", p_Step, p_Code);
 }
 
 void NpcItemLabels::OnSceneClear() noexcept {
@@ -104,7 +104,7 @@ void NpcItemLabels::OnSceneClear() noexcept {
         if (m_Refreshes > 0) {
             const size_t s_Labeled = static_cast<size_t>(
                 std::count_if(m_Seen.begin(), m_Seen.end(), [](const auto& p_Seen) { return p_Seen.second.labeled; }));
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "npc labels: scene clear: {} actors seen within range, {} labeled, {} refreshes, slowest refresh "
                   "{:.2f} ms, faults {}, stale positions skipped {}; suppressed {} actor lines (caps {}, {} for "
                   "actors with a not-yet-owned item or a key) and {} change lines (cap {})",
@@ -258,7 +258,7 @@ void NpcItemLabels::Refresh() {
     if (!m_LoadLogged) {
         m_LoadLogged = true;
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "npc labels: on, range {:.0f} m, keys {}, every item {}; judge ready ({} pro.repo items, {} owned ids, {} "
             "carried by 47)",
             s_Range, s_Keys ? "on" : "off", s_All ? "on" : "off", s_Ready->repoItems, s_Ready->ownedIds,
@@ -366,7 +366,7 @@ void NpcItemLabels::Refresh() {
                     s_NotGiven += (s_NotGiven.empty() ? "" : ", ") + ItemText(s_NotGivenId);
 
                 LogTo(
-                    fr::LogTopic::Loadout,
+                    fr::topics::Loadout,
                     "npc labels: actor \"{}\" {} at {:.1f} m, alive {}: design weapon {}; live [{}] (main "
                     "weapon {}, carried {}, inventory {}, attached {}, not given {} [{}]; handler {}; read {}); label "
                     "\"{}\"",
@@ -392,7 +392,7 @@ void NpcItemLabels::Refresh() {
                 if (s_Text != s_Seen.text)
                     s_Line += fmt::format(", label \"{}\" -> \"{}\"", OneLine(s_Seen.text), OneLine(s_Text));
 
-                LogTo(fr::LogTopic::Loadout, "{}", s_Line);
+                LogTo(fr::topics::Loadout, "{}", s_Line);
             }
         }
 

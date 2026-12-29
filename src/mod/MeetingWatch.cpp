@@ -181,14 +181,14 @@ void MeetingWatch::SetObjectiveSource(ObjectiveSource p_Objective) {
 }
 
 bool MeetingWatch::Wanted() {
-    return fr::LogTopicOn(fr::LogTopic::PrestigeCards);
+    return fr::topics::PrestigeCards.On();
 }
 
 bool MeetingWatch::TakeLine(std::atomic<size_t>& p_Count, size_t p_Max, const char* p_What) {
     const size_t s_Line = p_Count.fetch_add(1, std::memory_order_relaxed) + 1;
 
     if (s_Line == p_Max + 1)
-        LogTo(fr::LogTopic::PrestigeCards, "meeting watch: {} {} lines logged this load; further ones are not logged",
+        LogTo(fr::topics::PrestigeCards, "meeting watch: {} {} lines logged this load; further ones are not logged",
               p_Max, p_What);
 
     return s_Line <= p_Max;
@@ -285,7 +285,7 @@ void MeetingWatch::OnSceneClear() noexcept {
         if (!m_Armed)
             return;
 
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "meeting watch: {} cleared after {:.1f} s of game time: objective {}; {} burner phones found ({} burner "
               "phone pickups); Evergreen_Phone_MeetingStarted {}; meeting fix {}",
               m_Scene, m_PlaySeconds.load(std::memory_order_relaxed),
@@ -338,7 +338,7 @@ void MeetingWatch::CheckObjective() {
     m_PinsOn.store(s_Is135 && (Wanted() || s_Fix), std::memory_order_release);
 
     if (s_Is135 && TakeLine(m_FixLines, kMaxFixLines, "meeting fix"))
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "meeting fix: arrange_meeting_fix {}{}; the burner phones 47 picks up are searched (their "
               "Evergreen_Phone_MeetingStarted)",
               s_Fix ? "on" : "off",
@@ -492,7 +492,7 @@ void MeetingWatch::SearchPhone(ZEntityType** p_Item, uint32_t p_Pin) {
 
         if (s_Events > 1 || m_Phones.size() >= kMaxPhones) {
             if (TakeLine(m_PhoneLines, kMaxPhoneLines, "phone"))
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "meeting watch phone: item {} {} owner {} levels up holds {} Evergreen_Phone_MeetingStarted "
                       "entities; NOT watched ({})",
                       EntityText(p_Item), PositionText(p_Item), s_Level, s_Events,
@@ -529,7 +529,7 @@ void MeetingWatch::SearchPhone(ZEntityType** p_Item, uint32_t p_Pin) {
         const Phone& s_Added = m_Phones.back();
 
         if (TakeLine(m_PhoneLines, kMaxPhoneLines, "phone"))
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "meeting watch phone #{}: a burner phone's item sent {} (47 picked it up or equipped it) at {:.1f} s "
                   "game, wall {}: item {} {}; its phone core under owner {} ({} levels up, {} entities walked): {} "
                   "entities watched, Evergreen_Phone_MeetingStarted {}{}; state: {}",
@@ -640,7 +640,7 @@ void MeetingWatch::FixTick(double p_Now) {
         const bool s_Started = m_Fix.OnSuccessReceiver(p_Now);
 
         if (s_Started && TakeLine(m_FixLines, kMaxFixLines, "meeting fix"))
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "meeting fix: Feature_ArrangeMeeting's success receiver fired at {:.1f} s game (the game confirmed "
                   "a meeting); Evergreen_Phone_MeetingStarted {} so far; deciding in {:.0f} s of game time",
                   p_Now, m_Fix.EventSent() ? "sent" : "not sent", fr::kMeetingFixDelaySeconds);
@@ -657,7 +657,7 @@ void MeetingWatch::FixTick(double p_Now) {
         m_PickupsChecked = s_Pickups;
 
         if (m_Phones.size() < s_Pickups && TakeLine(m_PhoneLines, kMaxPhoneLines, "phone"))
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "meeting watch phone: {} burner phone pickups (ItemPickedUp) but only {} phones found by their "
                   "item's OwnedByHitman / OnEquip ({} items searched); the fallback has {}",
                   s_Pickups, m_Phones.size(), m_CandidatesTaken,
@@ -668,8 +668,8 @@ void MeetingWatch::FixTick(double p_Now) {
         m_FireCheckAt = -1.0;
 
         if (TakeLine(m_FixLines, kMaxFixLines, "meeting fix"))
-            LogTo(fr::LogTopic::PrestigeCards,
-                  "meeting fix: {:.0f} s after the fire, Evergreen_Phone_MeetingStarted {}", kFixCheckSeconds,
+            LogTo(fr::topics::PrestigeCards, "meeting fix: {:.0f} s after the fire, Evergreen_Phone_MeetingStarted {}",
+                  kFixCheckSeconds,
                   m_MeetingSent.load(std::memory_order_relaxed)
                       ? "WAS sent (the contract's state machine completes Arrange Meeting on it)"
                       : "was NOT seen: the fire did not reach the contract");
@@ -695,7 +695,7 @@ void MeetingWatch::FixTick(double p_Now) {
         return;
 
     if (TakeLine(m_FixLines, kMaxFixLines, "meeting fix"))
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "meeting fix: {} at {:.1f} s game: {}; prestige {}; leader: {}; escape {}; {} burner phones found{}",
               fr::MeetingFixActionName(s_Decision->action), p_Now, s_Decision->why,
               fr::MeetingObjectiveText(s_Facts.objective), s_LeaderText, fr::LeaderEscapeName(s_Facts.escape),
@@ -717,7 +717,7 @@ void MeetingWatch::Fire(const Phone& p_Phone, const std::string& p_How, double p
         return;
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "meeting fix: FIRED input pin Trigger ({:08x}) of phone #{}'s Evergreen_Phone_MeetingStarted {} "
           "(ZContractsEventEntity, sub-entity {}) at {:.1f} s game, wall {}; phone chosen because {}; picked up at "
           "{:.1f} s; its state now: {}",

@@ -51,13 +51,13 @@ bool MaceConceal::Track(Key& p_Key, ZString* p_Value, const char* p_Current, con
         if (s_Current == p_Key.vanillaText || (p_Key.written && s_Current == *p_Key.written))
             return true;
 
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "concealable mace: \"{}\": {} changed outside this mod (\"{}\" -> \"{}\"); taken as its vanilla value",
               p_Mace.title, p_Name, p_Key.vanillaText, s_Current);
     }
 
     if (const uint32_t s_Code = m_Repo.CopyString(&p_Key.vanilla, p_Value)) {
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "concealable mace: \"{}\": copying the vanilla {} faulted (exception 0x{:08X}); not changed",
               p_Mace.title, p_Name, s_Code);
         p_Key.tracked = false;
@@ -75,7 +75,7 @@ void MaceConceal::Apply(const char* p_When) noexcept {
         std::string s_Why;
 
         if (!m_Repo.Ready(s_Why)) {
-            LogTo(fr::LogTopic::Weapons, "concealable mace: {}: pro.repo: {}; nothing changed", p_When, s_Why);
+            LogTo(fr::topics::Weapons, "concealable mace: {}: pro.repo: {}; nothing changed", p_When, s_Why);
             return;
         }
 
@@ -84,7 +84,7 @@ void MaceConceal::Apply(const char* p_When) noexcept {
         size_t s_Scanned = 0;
 
         if (const uint32_t s_Code = m_Repo.ScanConcealItems(s_Entries, &s_Overflow, &s_Scanned)) {
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "concealable mace: {}: the pro.repo scan faulted (exception 0x{:08X}) after {} entries; nothing "
                   "changed",
                   p_When, s_Code, s_Scanned);
@@ -125,7 +125,7 @@ void MaceConceal::Apply(const char* p_When) noexcept {
         if (s_Maces.empty()) {
             if (!m_LoggedNone) {
                 m_LoggedNone = true;
-                LogTo(fr::LogTopic::Weapons,
+                LogTo(fr::topics::Weapons,
                       "concealable mace: {}: no melee item named \"mace\" among {} pro.repo items; nothing changed",
                       p_When, s_Entries.size());
             }
@@ -202,13 +202,13 @@ void MaceConceal::Apply(const char* p_When) noexcept {
 
         if (s_Plan != m_LoggedPlan) {
             m_LoggedPlan = s_Plan;
-            LogTo(fr::LogTopic::Weapons, "concealable mace: {}: {} mace(s); {}", p_When, s_Maces.size(), s_Plan);
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons, "concealable mace: {}: {} mace(s); {}", p_When, s_Maces.size(), s_Plan);
+            LogTo(fr::topics::Weapons,
                   "concealable mace: reference: {} pocketable melee items (HolsterAbility eHolsteringAllowed): {}",
                   s_Reference, s_Census.empty() ? std::string("none") : s_Census);
         }
 
-        LogTo(fr::LogTopic::Weapons, "concealable mace: {}: {} values written, {} already held{}", p_When, s_Written,
+        LogTo(fr::topics::Weapons, "concealable mace: {}: {} values written, {} already held{}", p_When, s_Written,
               s_Held, s_Failed ? fmt::format(", {} writes FAULTED", s_Failed) : std::string());
     }
     catch (const std::exception& e) {
@@ -227,7 +227,7 @@ void MaceConceal::Restore(const char* p_When) noexcept {
         std::string s_Why;
 
         if (!m_Repo.Ready(s_Why)) {
-            LogTo(fr::LogTopic::Weapons, "concealable mace: {}: pro.repo: {}; nothing put back", p_When, s_Why);
+            LogTo(fr::topics::Weapons, "concealable mace: {}: pro.repo: {}; nothing put back", p_When, s_Why);
             return;
         }
 
@@ -275,7 +275,7 @@ void MaceConceal::Restore(const char* p_When) noexcept {
         }
 
         m_LoggedPlan.clear();
-        LogTo(fr::LogTopic::Weapons, "concealable mace: {}: {} values put back to vanilla{}", p_When, s_Restored,
+        LogTo(fr::topics::Weapons, "concealable mace: {}: {} values put back to vanilla{}", p_When, s_Restored,
               s_Failed ? fmt::format(", {} writes faulted", s_Failed) : std::string());
     }
     catch (const std::exception& e) {

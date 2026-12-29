@@ -148,7 +148,7 @@ void FreeItems::LoadingStage(ESceneLoadingStage p_Stage) {
 
     if (m_Give && m_Pick.step == LockpickJob::Step::Idle) {
         m_Pick.step = LockpickJob::Step::Wait;
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout lockpick grant: eLoading_ScenePlaying: mode {}: once the packed items are in{} and {:.0f} s "
               "have passed, 47 gets {} {} if he carries no lockpick",
               m_Give->name, s_Pending ? " and the random loadout has created its items" : "", fr::kGrantDelaySeconds,
@@ -164,7 +164,7 @@ void FreeItems::LoadingStage(ESceneLoadingStage p_Stage) {
                     fmt::format("{}{} {} (if he carries no {})", s_Asked.empty() ? "" : ", ", fr::GrantItemName(s_Item),
                                 fr::FormatGuid(fr::GrantItemId(s_Item)), fr::GrantKindName(s_Item));
         }
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout item grant: eLoading_ScenePlaying: once the packed items are in{} and {:.0f} s have passed, 47 "
               "gets: {}",
               s_Pending ? " and the random loadout has created its items" : "", fr::kGrantDelaySeconds, s_Asked);
@@ -178,14 +178,14 @@ void FreeItems::OnSceneClear(bool p_LoadPending) noexcept {
         std::lock_guard s_Lock(m_Mutex);
 
         if (m_Mission && m_Give && m_Pick.step != LockpickJob::Step::Idle)
-            LogTo(fr::LogTopic::Loadout, "loadout lockpick grant summary: mode {}: {} ({})", m_Give->name,
+            LogTo(fr::topics::Loadout, "loadout lockpick grant summary: mode {}: {} ({})", m_Give->name,
                   m_Pick.outcome.empty() ? std::string("not finished") : m_Pick.outcome, fr::FormatGuid(m_Give->id));
 
         if (m_Mission && m_Jobs.step != ItemJobs::Step::Idle) {
             for (const fr::GrantItem s_Item : fr::kGrantItems) {
                 const ItemJob& s_Job = m_Jobs.items[fr::GrantItemIndex(s_Item)];
                 if (m_Items[fr::GrantItemIndex(s_Item)])
-                    LogTo(fr::LogTopic::Loadout,
+                    LogTo(fr::topics::Loadout,
                           "loadout item grant summary: {} {}: {}; \"Inventory items\": {} pushes and {} removes of it "
                           "blocked",
                           fr::GrantItemName(s_Item), fr::FormatGuid(s_Job.id),
@@ -299,7 +299,7 @@ void FreeItems::LockpickCensus(const char* p_When, const std::vector<RepoLoadout
     m_LockpickIds.insert(m_Give->id);
 
     if (!p_Entries) {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout lockpick grant: {}: {}; only Lockpick Mk III, the Collector's Lockpick and the given id count "
               "as lockpicks",
               p_When, p_Why);
@@ -325,7 +325,7 @@ void FreeItems::LockpickCensus(const char* p_When, const std::vector<RepoLoadout
         if (s_Entry.guid != m_Give->id)
             continue;
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout lockpick grant: {}: lockpick-like item {} \"{}\" / \"{}\": type {}, traits [{}], rarity {}, "
               "capacity {}; {}{}",
               p_When, fr::FormatGuid(s_Entry.guid), s_Entry.title, s_Entry.commonName,
@@ -335,7 +335,7 @@ void FreeItems::LockpickCensus(const char* p_When, const std::vector<RepoLoadout
               " (THE GIVEN ITEM)");
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout lockpick grant: {}: mode {}: {} lockpick-like items of {} pro.repo items count as 47's own "
           "lockpicks; the given item {} is {}",
           p_When, m_Give->name, m_LockpickIds.size(), p_Entries->size(), fr::FormatGuid(m_Give->id),
@@ -350,8 +350,7 @@ void FreeItems::ItemCensus(const char* p_When, const std::vector<RepoLoadoutEntr
     m_GrantKindNames.clear();
 
     if (!p_Entries) {
-        LogTo(fr::LogTopic::Loadout, "loadout item grant: {}: {}; only the known ids count for each kind", p_When,
-              p_Why);
+        LogTo(fr::topics::Loadout, "loadout item grant: {}: {}; only the known ids count for each kind", p_When, p_Why);
         return;
     }
 
@@ -376,7 +375,7 @@ void FreeItems::ItemCensus(const char* p_When, const std::vector<RepoLoadoutEntr
 
             // The kind's other items are counted in the per-kind line below.
             if (s_Given)
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout item grant: {}: {} item {} \"{}\" / \"{}\": type {}, traits [{}], rarity {}, capacity "
                       "{}; {}{}",
                       p_When, fr::GrantKindName(s_Item), fr::FormatGuid(s_Entry.guid), s_Entry.title,
@@ -392,7 +391,7 @@ void FreeItems::ItemCensus(const char* p_When, const std::vector<RepoLoadoutEntr
         const size_t s_Index = fr::GrantItemIndex(s_Item);
 
         if (m_Items[s_Index])
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout item grant: {}: {}: {} items of {} pro.repo items count as 47's own {}; the given item {} "
                   "\"{}\" is {}",
                   p_When, fr::GrantItemSetting(s_Item), s_Counts[s_Index], p_Entries->size(), fr::GrantKindName(s_Item),
@@ -414,7 +413,7 @@ bool FreeItems::StartReady(double p_Timer, const char* p_What) const {
     // (With the list given up on and no random loadout pending the verdict is Go: a timeout too.)
     if (s_Verdict != fr::GrantStartVerdict::Wait && (s_Verdict == fr::GrantStartVerdict::GoTimedOut || !s_Handout.done))
         LogTo(
-            fr::LogTopic::Loadout, "{}: {} after {:.1f} s of game time: {}{}", p_What,
+            fr::topics::Loadout, "{}: {} after {:.1f} s of game time: {}{}", p_What,
             fr::GrantStartVerdictName(fr::GrantStartVerdict::GoTimedOut), p_Timer,
             s_Handout.done
                 ? std::string()
@@ -469,7 +468,7 @@ void FreeItems::LockpickTick(double p_Seconds) {
             if (s_Pick.step == LockpickJob::Step::Give && s_Pick.timer >= fr::kGrantHeroWaitSeconds) {
                 if (s_Pick.outcome.empty())
                     s_Pick.outcome = "47 or his inventory was not found";
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout lockpick grant: gave up after {:.0f} s of game time: {}; nothing given",
                       fr::kGrantHeroWaitSeconds, s_Pick.outcome);
                 s_Pick.step = LockpickJob::Step::Done;
@@ -501,7 +500,7 @@ void FreeItems::LockpickGive() {
 
     if (s_Find == HeroFind::Failed) {
         m_Pick.outcome = s_Found;
-        LogTo(fr::LogTopic::Loadout, "loadout lockpick grant: {}; nothing given", s_Found);
+        LogTo(fr::topics::Loadout, "loadout lockpick grant: {}; nothing given", s_Found);
         m_Pick.step = LockpickJob::Step::Done;
         return;
     }
@@ -530,7 +529,7 @@ void FreeItems::LockpickGive() {
 
     if (!s_Own.empty()) {
         m_Pick.outcome = "47 carries his own lockpick";
-        LogTo(fr::LogTopic::Loadout, "loadout lockpick grant: 47 carries a lockpick of his own ({}); nothing given",
+        LogTo(fr::topics::Loadout, "loadout lockpick grant: 47 carries a lockpick of his own ({}); nothing given",
               s_Own);
         m_Pick.step = LockpickJob::Step::Done;
         return;
@@ -558,7 +557,7 @@ void FreeItems::LockpickGive() {
                                                  : std::string("null"));
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout lockpick grant: 47 carries no lockpick (by what was handed out, created and picked up, less "
           "removed; 47 {}; {} "
           "lockpick-like ids known): mode {}: "
@@ -582,7 +581,7 @@ void FreeItems::LockpickConfirm(bool p_Final) {
         return;
 
     m_Pick.outcome = fmt::format("{} of {} given items in 47's inventory", s_Picked, m_Pick.created);
-    LogTo(fr::LogTopic::Loadout, "loadout lockpick grant: {} after {:.1f} s (by ItemPickedUp){}", m_Pick.outcome,
+    LogTo(fr::topics::Loadout, "loadout lockpick grant: {} after {:.1f} s (by ItemPickedUp){}", m_Pick.outcome,
           m_Pick.timer,
           s_All ? "; the item ledger counts them as given"
                 : "; NOT all confirmed: the item ledger still counts them as given");
@@ -601,7 +600,7 @@ void FreeItems::LockpickSaveCheck(uint32_t p_EventIndex, const std::string& p_Js
     const fr::Guid s_Id = m_Give->id;
     const auto s_Name = m_LockpickNames.find(s_Id);
     const size_t s_Saved = static_cast<size_t>(std::count(s_Inventory->begin(), s_Inventory->end(), s_Id));
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "loadout lockpick grant save check (CpdSet #{}): {} \"{}\" in InventoryItems x{}: {} (47 has {} of his own "
           "with this id by the item ledger)",
           p_EventIndex, fr::FormatGuid(s_Id), s_Name == m_LockpickNames.end() ? "?" : s_Name->second, s_Saved,
@@ -633,7 +632,7 @@ void FreeItems::ItemTick(double p_Seconds) {
             ItemGive();
 
             if (s_Jobs.step == ItemJobs::Step::Give && s_Jobs.timer >= fr::kGrantHeroWaitSeconds) {
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout item grant: gave up after {:.0f} s of game time: 47 or his inventory was not found; "
                       "nothing given",
                       fr::kGrantHeroWaitSeconds);
@@ -667,7 +666,7 @@ void FreeItems::ItemGive() {
         return;
 
     if (s_Find == HeroFind::Failed) {
-        LogTo(fr::LogTopic::Loadout, "loadout item grant: {}; nothing given", s_Found);
+        LogTo(fr::topics::Loadout, "loadout item grant: {}; nothing given", s_Found);
         for (ItemJob& s_Job : m_Jobs.items)
             s_Job.outcome = s_Found;
         m_Jobs.step = ItemJobs::Step::Done;
@@ -697,7 +696,7 @@ void FreeItems::ItemGive() {
                                          fr::DescribeOwnSources(m_Ownership.LedgerSources(s_Id)));
             }
             s_Job.outcome = fmt::format("47 carries his own {}", fr::GrantKindName(s_Item));
-            LogTo(fr::LogTopic::Loadout, "loadout item grant: 47 carries his own {} ({}{}); no {} given",
+            LogTo(fr::topics::Loadout, "loadout item grant: 47 carries his own {} ({}{}); no {} given",
                   fr::GrantKindName(s_Item), s_OwnCount, s_Own.empty() ? std::string() : ": " + s_Own,
                   fr::GrantItemName(s_Item));
             continue;
@@ -720,7 +719,7 @@ void FreeItems::ItemGive() {
         }
 
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout item grant: 47 carries no {} (by what was handed out, created and picked up, less removed; 47 {}; "
             "{} {} ids known): "
             "CreateItem {} \"{}\" x1 "
@@ -761,7 +760,7 @@ void FreeItems::ItemConfirm(bool p_Final) {
 
         s_Job.confirmDone = true;
         s_Job.outcome = fmt::format("{} of {} given in 47's inventory", s_Picked, s_Job.created);
-        LogTo(fr::LogTopic::Loadout, "loadout item grant: {} {} \"{}\": {} after {:.1f} s (by ItemPickedUp){}",
+        LogTo(fr::topics::Loadout, "loadout item grant: {} {} \"{}\": {} after {:.1f} s (by ItemPickedUp){}",
               fr::GrantKindName(s_Item), fr::FormatGuid(s_Job.id), fr::GrantItemName(s_Item), s_Job.outcome,
               m_Jobs.timer,
               static_cast<int32_t>(s_Picked) >= s_Job.created
@@ -793,7 +792,7 @@ void FreeItems::ItemSaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
 
         const size_t s_Saved = static_cast<size_t>(std::count(s_Inventory->begin(), s_Inventory->end(), s_Job.id));
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "loadout item grant save check (CpdSet #{}): {} \"{}\" in InventoryItems x{}: {} ({} pushes and {} removes "
             "of it blocked on \"Inventory items\"; no exit removal, the game drops it before the safehouse; 47 has "
             "{} of his own with this id by the item ledger)",
@@ -852,7 +851,7 @@ bool FreeItems::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
             RepoIdPayload(p_Data, m_RepoIdType.load(std::memory_order_acquire), &s_Why);
 
         if (!s_Read) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout item grant: \"Inventory items\" {}: payload unreadable ({}); let through",
                   s_Push ? "PushRepositoryId" : "RemoveRepositoryId", s_Why);
             return;
@@ -870,7 +869,7 @@ bool FreeItems::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
             if (s_Job.id == s_Id)
                 ++(s_Push ? s_Job.pushesBlocked : s_Job.removesBlocked);
         }
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout item grant: \"Inventory items\" {} {} blocked (the given items are not saved; one 47 picks up "
               "in the mission is not either)",
               s_Push ? "PushRepositoryId" : "RemoveRepositoryId", fr::FormatGuid(s_Id));
@@ -911,7 +910,7 @@ void FreeItems::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, co
         if (s_Lockpick) {
             const fr::LockpickCarry s_After = LedgerCarry();
             LogTo(
-                fr::LogTopic::Loadout,
+                fr::topics::Loadout,
                 "loadout lockpick ledger: #{} {} {} \"{}\" at {:.2f} s{}: 47's lockpicks own {} -> {}, given {} -> {}",
                 p_EventIndex, s_Kind, fr::FormatGuid(p_Id), s_Name ? *s_Name : "", p_At,
                 p_Id == m_Give->id ? " (the given id)" : "", s_Before.own, s_After.own, s_Before.given, s_After.given);
@@ -919,7 +918,7 @@ void FreeItems::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex, co
 
         if (s_GrantKind) {
             const fr::LockpickCarry s_After = KindCarry(*s_GrantKind);
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout item grant ledger: #{} {} {} \"{}\" at {:.2f} s{}: 47's {} items own {} -> {}, given {} -> "
                   "{}",
                   p_EventIndex, s_Kind, fr::FormatGuid(p_Id), s_Name ? *s_Name : "", p_At,

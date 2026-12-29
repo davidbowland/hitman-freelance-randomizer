@@ -371,20 +371,19 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
 
     if (!s_Found.sensor) {
         if (std::string_view(p_Stage) != "eLoading_SceneStarted") {
-            LogTo(fr::LogTopic::AiDifficulty, "sensor dials at {}: {}; tried again at scene start", p_Stage,
-                  s_Found.why);
+            LogTo(fr::topics::AiDifficulty, "sensor dials at {}: {}; tried again at scene start", p_Stage, s_Found.why);
             return false;
         }
 
         m_Done = true;
         m_Summary = "Guard senses: not changed (" + s_Found.why + ").";
-        LogTo(fr::LogTopic::AiDifficulty, "sensor dials at {}: {}; nothing written this mission", p_Stage, s_Found.why);
+        LogTo(fr::topics::AiDifficulty, "sensor dials at {}: {}; nothing written this mission", p_Stage, s_Found.why);
         return true;
     }
 
     m_Done = true;
     m_Sensor = s_Found.sensor;
-    LogTo(fr::LogTopic::AiDifficulty, "sensor dials at {}: professional sensor {} {:016x} (collection {:016x}){}",
+    LogTo(fr::topics::AiDifficulty, "sensor dials at {}: professional sensor {} {:016x} (collection {:016x}){}",
           p_Stage, kSensorClass, s_Found.sensorId, s_Found.collectionId,
           s_Found.sensorId == kKnownSensorId ? "" : fmt::format("; NOT the known {:016x}", kKnownSensorId));
 
@@ -399,11 +398,11 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
         for (const ConeElement& s_Cone : s_Cones)
             s_Text += fmt::format("{}{} {:.9g}", s_Text.empty() ? "" : ", ", s_Cone.sensitivity, s_Cone.cone);
 
-        LogTo(fr::LogTopic::AiDifficulty, "sensor dials: m_VisibilitySetting: {} elements of {}: {}", s_Cones.size(),
+        LogTo(fr::topics::AiDifficulty, "sensor dials: m_VisibilitySetting: {} elements of {}: {}", s_Cones.size(),
               s_Layout, s_Text);
     }
     else {
-        LogTo(fr::LogTopic::AiDifficulty, "sensor dials: m_VisibilitySetting: {}; no focus-cone range is written",
+        LogTo(fr::topics::AiDifficulty, "sensor dials: m_VisibilitySetting: {}; no focus-cone range is written",
               s_ConeWhy);
     }
 
@@ -425,7 +424,7 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
 
         if (!s_Decision.apply) {
             ++s_Off;
-            LogTo(fr::LogTopic::AiDifficulty, "sensor dial {} ({}): in sensor_dials_off; left alone", s_Dial.key,
+            LogTo(fr::topics::AiDifficulty, "sensor dial {} ({}): in sensor_dials_off; left alone", s_Dial.key,
                   s_Label);
             continue;
         }
@@ -482,7 +481,7 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
 
         const fr::RollResult s_Roll {s_Decision.multiplier, s_Decision.attempts, s_Decision.fellBack};
         const std::string s_Note = fr::RollNote(s_Roll);
-        LogTo(fr::LogTopic::AiDifficulty, "sensor dial {} ({}) {}: found {}, vanilla {:.9g} x{:.4f} -> {:.9g}: {}{}{}",
+        LogTo(fr::topics::AiDifficulty, "sensor dial {} ({}) {}: found {}, vanilla {:.9g} x{:.4f} -> {:.9g}: {}{}{}",
               s_Dial.key, s_Dial.info.name, s_Label,
               std::isnan(s_Row.found) ? std::string("<none>") : fmt::format("{:.9g}", s_Row.found), s_Decision.base,
               s_Decision.multiplier, s_Decision.value, s_Row.status,
@@ -496,7 +495,7 @@ bool SensorDials::Apply(ZEntitySceneContext* p_Context, const Plan& p_Plan, cons
 
     m_Summary = fmt::format("Guard senses changed at {}: {} of {} ({} failed, {} off).", p_Stage, s_Written,
                             fr::SensorDialTable().size(), s_Failed, s_Off);
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "sensor dials at {}: {} dials written, {} failed, {} off, {:.1f} ms; checks follow at scene start, scene "
           "playing, 5 s and 60 s of play",
           p_Stage, s_Written, s_Failed, s_Off, MsSince(s_Start));
@@ -535,7 +534,7 @@ void SensorDials::Check(const char* p_When) {
         const std::string s_Text = s_Read ? fmt::format("{:.9g}", s_Now) : std::string("<unreadable>");
         s_Status[s_Written.row] = fmt::format("NOT HELD at {}: {}", p_When, s_Text);
         s_RowHeld[s_Written.row] = false;
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "sensor dials check {}: {} ({}) reads {} (wrote {:.9g}, original {:.9g}): the game {}", p_When,
               s_Row.dial->key, fr::SensorDialLabel(*s_Row.dial), s_Text, s_Written.written, s_Written.original,
               s_Read && s_Now == s_Written.original ? "put the original back" : "changed it");
@@ -547,7 +546,7 @@ void SensorDials::Check(const char* p_When) {
     for (const auto& [s_Index, s_RowIsHeld] : s_RowHeld)
         m_Rows[s_Index].held = s_RowIsHeld;
 
-    LogTo(fr::LogTopic::AiDifficulty, "sensor dials check {}: {} of {} written values hold (sensor {:016x})", p_When,
+    LogTo(fr::topics::AiDifficulty, "sensor dials check {}: {} of {} written values hold (sensor {:016x})", p_When,
           s_Held, m_Written.size(), reinterpret_cast<uintptr_t>(m_Sensor));
 }
 
@@ -659,7 +658,7 @@ void SensorDials::Restore(const char* p_When) noexcept {
                     case fr::RestoreDecision::AlreadyOriginal: ++s_Already; break;
                     case fr::RestoreDecision::ChangedElsewhere:
                         ++s_Elsewhere;
-                        LogTo(fr::LogTopic::AiDifficulty,
+                        LogTo(fr::topics::AiDifficulty,
                               "sensor dials restore: {} is {:.9g} (wrote {:.9g}, original {:.9g}): changed elsewhere, "
                               "left alone",
                               s_Dial.key, s_Now, s_Written.written, s_Written.original);
@@ -667,7 +666,7 @@ void SensorDials::Restore(const char* p_When) noexcept {
                 }
             }
 
-            LogTo(fr::LogTopic::AiDifficulty,
+            LogTo(fr::topics::AiDifficulty,
                   "sensor dials restore ({}): {} restored, {} already original, {} changed elsewhere, {} failed",
                   p_When, s_Restored, s_Already, s_Elsewhere, s_Failed);
         }
@@ -678,7 +677,7 @@ void SensorDials::Restore(const char* p_When) noexcept {
 
 void SensorDials::OnLoadScene() noexcept {
     if (!m_Written.empty())
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "sensor dials: forgetting {} written values without restoring them (no scene clear came)",
               m_Written.size());
 

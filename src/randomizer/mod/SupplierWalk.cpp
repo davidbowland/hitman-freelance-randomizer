@@ -199,7 +199,7 @@ void SupplierWalk::LoadItems() {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::SupplierCrates, "supplier walk: pro.repo not ready ({}); items are not named this scene",
+        LogTo(fr::topics::SupplierCrates, "supplier walk: pro.repo not ready ({}); items are not named this scene",
               s_Why);
         return;
     }
@@ -209,7 +209,7 @@ void SupplierWalk::LoadItems() {
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(s_Entries, &s_Overflow, &s_Scanned)) {
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "supplier walk: pro.repo item scan faulted ({}); items are not named this scene", FaultText(s_Code));
         return;
     }

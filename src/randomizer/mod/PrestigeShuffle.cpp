@@ -411,7 +411,7 @@ void PrestigeShuffle::RekeyCampaign(int32_t p_From, int32_t p_To) {
     if (s_Next == m_State)
         return;
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: the pick state of campaign seed {} (pick #{}) now belongs to its mission seed {}; the "
           "cards go on from there",
           p_From, s_Next.counter, p_To);
@@ -423,7 +423,7 @@ void PrestigeShuffle::RestoreState(const fr::PrestigePickState& p_State) {
     std::lock_guard s_Lock(m_Mutex);
     m_State = p_State;
     SaveState();
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: the game continues an earlier campaign: pick state {}",
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: the game continues an earlier campaign: pick state {}",
           fr::FormatPrestigePickState(m_State));
 }
 
@@ -444,7 +444,7 @@ void PrestigeShuffle::SetLastMissionSeed(int32_t p_Seed) {
     if (m_SaveLast)
         m_SaveLast(fr::FormatPrestigeLastMission(s_Next));
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: the last mission's record now has the live campaign seed: {}",
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: the last mission's record now has the live campaign seed: {}",
           fr::FormatPrestigeLastMission(s_Next));
 }
 
@@ -459,7 +459,7 @@ void PrestigeShuffle::Played(const std::string& p_Scene) {
 
     if (m_LastDrawSet) {
         m_LastDrawSet = false;
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: showdown check: {}",
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: showdown check: {}",
               fr::PrestigeShowdownCheckText(m_LastDraw, s_Showdown, m_LastRule));
     }
 
@@ -475,7 +475,7 @@ void PrestigeShuffle::Played(const std::string& p_Scene) {
                 m_SaveLast(fr::FormatPrestigeLastMission(s_Last));
         }
 
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: mission {}: recorded as the last mission ({}): {} at CPD_CampaignStep {}, campaign "
               "seed {}",
               p_Scene, fr::FormatPrestigeLastMission(s_Last), s_Showdown ? "a showdown" : "a regular mission",
@@ -487,7 +487,7 @@ void PrestigeShuffle::Played(const std::string& p_Scene) {
         if (m_SaveLast)
             m_SaveLast("");
 
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: mission {}: CPD_CampaignStep not known; no last mission recorded (the next visit's "
               "showdown flags decide)",
               p_Scene);
@@ -502,7 +502,7 @@ void PrestigeShuffle::Played(const std::string& p_Scene) {
     if (s_Next == m_State)
         return;
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: mission {}: the card taken in the safehouse is played; the next safehouse visit shows new "
           "cards (campaign seed {}, pick #{})",
           p_Scene, s_Next.seed, s_Next.counter);
@@ -557,7 +557,7 @@ void PrestigeShuffle::OnSceneClear(std::optional<int32_t> p_Optin) noexcept {
         // did not pick cards in this visit (a campaign step not advanced, the
         // safehouse after a showdown).
         if (m_IsSafehouse && m_Ready && !m_Picked)
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "prestige shuffle: no pick this visit (game kept objective {}); the game never picked the cards",
                   p_Optin ? fr::PrestigeChoiceText(*p_Optin) : std::string("not seen in a CpdSet"));
 
@@ -629,7 +629,7 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
     }
 
     if (!s_Root) {
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene,
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene,
               p_Stage, fr::kSafehouseBrickRid,
               s_LastChance ? "; the game picks the cards (vanilla)" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
@@ -670,7 +670,7 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
                                   s_Lookup.entity ? " m_bValue " + BoolValueText(s_Lookup.entity) : "");
     }
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {} at {}: showdown state: {}", m_Scene, p_Stage, s_Showdown);
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: {} at {}: showdown state: {}", m_Scene, p_Stage, s_Showdown);
 
     size_t s_Pickers = 0;
     bool s_SelectorMissing = false;
@@ -705,7 +705,7 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
         }
     }
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {} at {}: {}", m_Scene, p_Stage, s_Found);
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: {} at {}: {}", m_Scene, p_Stage, s_Found);
 
     // Last resort: the entity walk of the brick, which reaches the pickers' sub-entities.
     if (s_SelectorMissing && s_Pickers > 0)
@@ -715,8 +715,7 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
         LogPickerShape(i);
 
     if (s_Pickers == 0 && !s_LastChance) {
-        LogTo(fr::LogTopic::PrestigeCards,
-              "prestige shuffle: no card picker yet; trying again at eLoading_SceneStarted");
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: no card picker yet; trying again at eLoading_SceneStarted");
         ClearWatch();
         return false;
     }
@@ -729,14 +728,14 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
 
     for (size_t i = 0; i < fr::kPrestigeCards; ++i) {
         if (!ReadPicker(i, &s_Why)) {
-            LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}): {}", i + 1, kCardLetters[i],
+            LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}): {}", i + 1, kCardLetters[i],
                   s_Why);
             s_Ready = false;
         }
     }
 
     m_Ready = s_Ready;
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {}",
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: {}",
           s_Ready ? "ready: the cards are drawn right before Picker1 picks"
                   : "NOT ready: the game picks the cards (vanilla) in this visit");
     return true;
@@ -814,7 +813,7 @@ void PrestigeShuffle::FindSelectorsByWalk(ZEntityType** p_BrickRoot) {
                               s_Ids[i].empty() ? "" : ": ", s_Ids[i]);
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: entity walk of the brick for the selectors: {} entities, {} faults, {}, {:.1f} ms: {}; "
           "selector id under other parents: {}",
           s_Stats.visited, s_Stats.faults, s_Stats.capped ? "capped" : "complete", NowMs() - s_Start, s_Text,
@@ -835,7 +834,7 @@ void PrestigeShuffle::LogPickerShape(size_t p_Index) {
     int64_t s_Count = 0;
     const uint32_t s_CountCode = ReadSubEntityCount(s_Picker.factory, &s_Count);
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: picker {} (card {}) {} instance {}: own blueprint factory {}; template factory {} ({}); "
           "selector {}",
           p_Index + 1, kCardLetters[p_Index], EntityText(s_Picker.root), static_cast<const void*>(s_Picker.root),
@@ -851,7 +850,7 @@ void PrestigeShuffle::LogPickerShape(size_t p_Index) {
     if (s_Picker.selector)
         return;
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}) properties: {}", p_Index + 1,
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) properties: {}", p_Index + 1,
           kCardLetters[p_Index], PropertiesText(s_Picker.root));
 
     ZEntityBlueprintFactoryBase* s_Factory = s_Picker.factory ? s_Picker.factory : s_Own;
@@ -870,7 +869,7 @@ void PrestigeShuffle::LogPickerShape(size_t p_Index) {
                               s_Code ? FaultText(s_Code) : EntityText(s_Sub), s_SubFactory ? " [template]" : "");
     }
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}) sub-entities ({} of {}): {}", p_Index + 1,
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) sub-entities ({} of {}): {}", p_Index + 1,
           kCardLetters[p_Index], s_Listed, s_Count, s_Text.empty() ? std::string("none") : s_Text);
 }
 
@@ -886,10 +885,9 @@ bool PrestigeShuffle::ReadPicker(size_t p_Index, std::string* p_Why) {
         return false;
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
-          "prestige shuffle: picker {} (card {}) RandomSelector {} instance {} (via {}): {}", p_Index + 1,
-          kCardLetters[p_Index], EntityText(s_Picker.selector), static_cast<const void*>(s_Picker.selector),
-          s_Picker.selectorFrom, PropertiesText(s_Picker.selector));
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) RandomSelector {} instance {} (via {}): {}",
+          p_Index + 1, kCardLetters[p_Index], EntityText(s_Picker.selector),
+          static_cast<const void*>(s_Picker.selector), s_Picker.selectorFrom, PropertiesText(s_Picker.selector));
 
     const PropertyLocation s_Location = LocateProperty(s_Picker.selector, "m_Choices");
 
@@ -968,12 +966,12 @@ bool PrestigeShuffle::ReadPicker(size_t p_Index, std::string* p_Why) {
 
             if (!m_LoggedChain) {
                 m_LoggedChain = true;
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: picker {} (card {}) m_Choices element {} {}: owning chain {}; logical parent "
                       "chain {}",
                       p_Index + 1, kCardLetters[p_Index], i, static_cast<const void*>(s_Element.entity),
                       ChainText(s_Element.entity, true), ChainText(s_Element.entity, false));
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: picker {} (card {}) m_Choices element {} {} properties: {}", p_Index + 1,
                       kCardLetters[p_Index], i, EntityText(s_Element.entity), PropertiesText(s_Element.entity));
             }
@@ -1069,7 +1067,7 @@ bool PrestigeShuffle::ReadPicker(size_t p_Index, std::string* p_Why) {
                                                   : "no such entry");
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: picker {} (card {}): m_Choices ({} of {}) at 0x{:X}: {} elements; named by the first "
           "element: {}; {} of {} elements are choices of this picker's own instance (owner chain through {}){}",
           p_Index + 1, kCardLetters[p_Index], s_Location.typeName,
@@ -1079,14 +1077,14 @@ bool PrestigeShuffle::ReadPicker(size_t p_Index, std::string* p_Why) {
           s_FromMemory ? fmt::format("; {} weights still held this session's earlier write (originals from memory)",
                                      s_FromMemory)
                        : std::string());
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}) offers {} objectives: {}", p_Index + 1,
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) offers {} objectives: {}", p_Index + 1,
           kCardLetters[p_Index], s_Seen.size(), s_Named.empty() ? std::string("none") : s_Named);
 
     if (!s_Unnamed.empty())
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}) elements not named: {}", p_Index + 1,
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) elements not named: {}", p_Index + 1,
               kCardLetters[p_Index], s_Unnamed);
 
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: picker {} (card {}) does not offer: {}", p_Index + 1,
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}) does not offer: {}", p_Index + 1,
           kCardLetters[p_Index], s_Absent.empty() ? std::string("-") : s_Absent);
 
     if (s_Seen.empty()) {
@@ -1202,7 +1200,7 @@ fr::PrestigePickKind PrestigeShuffle::ReadPickKind(const char* p_Trigger) {
                                     s_Condition ? fmt::format("{}", *s_Condition) : std::string("not read"));
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: {}: next mission: {} ({}; CPD_CampaignStep {}, last mission {}; VBB_ShowdownUnlocked "
           "m_bValue {}{}; showdown choices' m_Condition in Picker2: {}; at {:.2f} s of game time in this visit)",
           p_Trigger,
@@ -1229,7 +1227,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     if (!m_Ready) {
         if (!m_WarnedNotReady) {
             m_WarnedNotReady = true;
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "prestige shuffle: {}: the pickers were not read; the game picks the cards (vanilla)", p_Trigger);
         }
 
@@ -1237,7 +1235,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     }
 
     if (m_GaveUp) {
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: the guard ran in this visit; the game picks the cards (vanilla)", p_Trigger);
         return;
     }
@@ -1245,7 +1243,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     const std::optional<int32_t> s_Seed = m_Seed ? m_Seed() : std::nullopt;
 
     if (!s_Seed) {
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: campaign seed unknown; the game picks the cards (vanilla)", p_Trigger);
         RestoreAll("no campaign seed");
         return;
@@ -1261,7 +1259,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
         RestoreAll("prestige_shuffle off");
         m_LastDraw = fr::PrestigeLastDraw::GameSwitchedOff;
         m_DrewThisVisit = false;
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: prestige_shuffle is off: the game picks the cards (vanilla) for this pick",
               p_Trigger);
         return;
@@ -1284,7 +1282,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
         std::string s_Why;
 
         if (!ArrayUnmoved(m_Pickers[i], &s_Why) || !LiveSlots(i, &s_Slots[i], &s_Why)) {
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "prestige shuffle: {}: picker {} (card {}): {}; the game picks the cards (vanilla)", p_Trigger, i + 1,
                   kCardLetters[i], s_Why);
             RestoreAll("the pickers changed since they were read");
@@ -1304,8 +1302,8 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     }
 
     // Evidence for how the game rules choices out: weights it changed since the load.
-    LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: {}: weights changed by the game since the load: {}",
-          p_Trigger, s_ChangedCount ? fmt::format("{} ({})", s_ChangedCount, s_Changed) : std::string("none"));
+    LogTo(fr::topics::PrestigeCards, "prestige shuffle: {}: weights changed by the game since the load: {}", p_Trigger,
+          s_ChangedCount ? fmt::format("{} ({})", s_ChangedCount, s_Changed) : std::string("none"));
 
     const fr::PrestigePickState s_Before = m_State;
     m_State = fr::AdvancePrestigePick(m_State, *s_Seed);
@@ -1327,7 +1325,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     const auto s_Cards = fr::ChoosePrestigeCards(m_State, s_Available, m_Rejected, s_Exclude, m_Pool);
 
     if (!s_Cards) {
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: {} pick: campaign seed {}, pick #{}: no three of the {} objectives all pickers "
               "offer fit the cards, even with objectives from {} ({}; none that its card's picker rejected in this "
               "visit); the game picks the cards (vanilla)",
@@ -1369,7 +1367,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
             s_Excluded += fmt::format("{}{} ({})", s_Excluded.empty() ? "" : ", ", s_Objective, s_Why);
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: {}: {} pick: campaign seed {}, pick #{}{} ({}): {}; from the {} objectives all pickers "
           "offer with a weight above 0 (never drawn: {}; weight 0 in a picker now: {}; rejected by a card's picker in "
           "this visit: {})",
@@ -1388,7 +1386,7 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
                                        fr::PrestigeChoiceText((*s_Cards)[i]));
         }
 
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: OUTSIDE THE LIST: {} of the three cards hold an objective from {} ({}): every "
               "placement of the allowed objectives was tried, and no allowed objective fits {} ({}, at most one card "
               "per category{}); the rest are from the list",
@@ -1397,14 +1395,14 @@ void PrestigeShuffle::Apply(const char* p_Trigger) {
     }
 
     if (m_Cards && *m_Cards == *s_Cards && WeightsHold(*s_Cards)) {
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: the weights already hold this draw");
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: the weights already hold this draw");
     }
     else {
         RestoreAll("a new draw");
         std::string s_Why;
 
         if (!WriteAll(*s_Cards, s_Slots, &s_Why)) {
-            LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle: write failed: {}; the game picks the cards (vanilla)",
+            LogTo(fr::topics::PrestigeCards, "prestige shuffle: write failed: {}; the game picks the cards (vanilla)",
                   s_Why);
             RestoreAll("the write failed");
             return;
@@ -1499,7 +1497,7 @@ bool PrestigeShuffle::WriteAll(const std::array<int32_t, fr::kPrestigeCards>& p_
         }
 
         LogTo(
-            fr::LogTopic::PrestigeCards,
+            fr::topics::PrestigeCards,
             "prestige shuffle: picker {} (card {}): forced to {}: m_Weight 0 written on {} choices (read back {}), {} "
             "already 0, {} element(s) of the drawn objective kept; m_Choices untouched",
             i + 1, kCardLetters[i], fr::PrestigeChoiceText(p_Cards[i]), s_Picker.zeroed.size(), s_Holding,
@@ -1546,9 +1544,8 @@ void PrestigeShuffle::RestoreAll(const char* p_Why) {
             m_SessionWeights.erase(s_Zeroed.address);
         }
 
-        LogTo(fr::LogTopic::PrestigeCards,
-              "prestige shuffle: picker {} (card {}): {}: {} of {} weights written back{}{}", i + 1, kCardLetters[i],
-              p_Why, s_Restored, s_Picker.zeroed.size(),
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle: picker {} (card {}): {}: {} of {} weights written back{}{}",
+              i + 1, kCardLetters[i], p_Why, s_Restored, s_Picker.zeroed.size(),
               s_Changed ? fmt::format(", {} set by the game since (left)", s_Changed) : std::string(),
               s_Faults ? fmt::format(", {} FAULTED", s_Faults) : std::string());
         s_Picker.zeroed.clear();
@@ -1561,7 +1558,7 @@ bool PrestigeShuffle::TakeLine() {
         return false;
 
     if (++m_PinLines == kMaxPinLines)
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {} pin lines logged in this visit; further pins are not logged", kMaxPinLines);
 
     return true;
@@ -1597,7 +1594,7 @@ void PrestigeShuffle::NoteObjective(const char* p_Where, int32_t p_Value) {
         m_Emitted.push_back(s_Line);
 
     if (TakeLine())
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle pin: {}", s_Line);
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle pin: {}", s_Line);
 }
 
 // A choice entry's display poll during a pick: the card of the picker that
@@ -1612,7 +1609,7 @@ void PrestigeShuffle::NoteShown(ZEntityType** p_Poll, int32_t p_Value) {
         m_Shown[i] = p_Value;
 
         if (TakeLine())
-            LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle pin: card {} shows {}{}", kCardLetters[i],
+            LogTo(fr::topics::PrestigeCards, "prestige shuffle pin: card {} shows {}{}", kCardLetters[i],
                   fr::PrestigeChoiceText(p_Value),
                   !m_Pickers[i].forced              ? std::string()
                   : *m_Pickers[i].forced == p_Value ? " (the forced card)"
@@ -1632,14 +1629,14 @@ void PrestigeShuffle::CorrectTake(const ZObjectRef& p_Data, uint64_t p_Id, int32
     if (m_Taking) {
         if (const std::optional<int32_t> s_Shown = fr::PrestigeTakeCorrection(m_Shown[*m_Taking], p_Value)) {
             if (const DWORD s_Code = SafeWriteInt32Payload(&p_Data, *s_Shown)) {
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: card {} taken: ObjectiveId of {} {} but the card shows {}; rewriting it: {}",
                       kCardLetters[*m_Taking], IdText(p_Id), fr::PrestigeChoiceText(p_Value),
                       fr::PrestigeChoiceText(*s_Shown), FaultText(s_Code));
             }
             else {
                 s_Value = *s_Shown;
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: card {} taken: ObjectiveId of {} {} -> sent as {} (what the card shows)",
                       kCardLetters[*m_Taking], IdText(p_Id), fr::PrestigeChoiceText(p_Value),
                       fr::PrestigeChoiceText(*s_Shown));
@@ -1673,7 +1670,7 @@ void PrestigeShuffle::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, 
                     if (s_Id == kDisplayPollId)
                         NoteShown(p_Entity.m_pObj, *s_Value);
                     else if (m_Taking && TakeLine())
-                        LogTo(fr::LogTopic::PrestigeCards,
+                        LogTo(fr::topics::PrestigeCards,
                               "prestige shuffle pin: card {} taken: its picker's Poll reached the entry of {}{}",
                               kCardLetters[*m_Taking], fr::PrestigeChoiceText(*s_Value),
                               m_Shown[*m_Taking] && *m_Shown[*m_Taking] != *s_Value
@@ -1730,14 +1727,14 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
         case kReturnPipe:
             if (!p_Input && p_PinId == kPinOut) {
                 m_FromReturn = true;
-                LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle pin: {} .Out (a return to the safehouse)",
+                LogTo(fr::topics::PrestigeCards, "prestige shuffle pin: {} .Out (a return to the safehouse)",
                       RoleName(p_Role));
             }
             return;
 
         case kRepickFork:
             if (!p_Input && p_PinId == kPinOut06) {
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle pin: {} .Out06 -> SignalFork_Void_04: {}; the game resets its pick and the "
                       "pickers run again{}",
                       RoleName(p_Role),
@@ -1768,7 +1765,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
                     SaveState();
                 }
 
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle pin: card {} taken ({} .Out02 -> Picker{} .Poll); the mod drew {}, the card "
                       "shows "
                       "{}; the cards stay until a mission starts with it",
@@ -1787,7 +1784,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
             if (p_Role == kUnique && !p_Input && s_Int == 0 && m_State.taken && (m_RegularOn || m_DrewThisVisit)) {
                 m_State.taken = false;
                 SaveState();
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: the game reset its pick: no card taken now (the cards stay)");
             }
             return;
@@ -1808,7 +1805,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
             if (s_Int && p_PinId != kPinObjectiveId)
                 NoteObjective(fmt::format("{} {} {}", RoleName(p_Role), s_Way, PinText(p_PinId)).c_str(), *s_Int);
             else if (!s_Int && TakeLine())
-                LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle pin: {} {} {}", RoleName(p_Role), s_Way,
+                LogTo(fr::topics::PrestigeCards, "prestige shuffle pin: {} {} {}", RoleName(p_Role), s_Way,
                       PinText(p_PinId));
 
             return;
@@ -1825,7 +1822,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
                 ++s_Picker.selectorOutputs;
 
             if (TakeLine())
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle pin: {} {} {}{} (since the draw: {} picks, {} outputs)", RoleName(p_Role),
                       s_Way, PinText(p_PinId), s_Int ? fmt::format(" int32 {}", *s_Int) : std::string(),
                       s_Picker.selectorPicks, s_Picker.selectorOutputs);
@@ -1834,7 +1831,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
             if (!p_Input && p_PinId == kPinOnPickFailed && m_GuardPending && !s_Picker.pickFailed) {
                 s_Picker.pickFailed = true;
                 LogTo(
-                    fr::LogTopic::PrestigeCards,
+                    fr::topics::PrestigeCards,
                     "prestige shuffle: PICK FAILED: {} signaled OnPickFailed after the draw (forced to {}): it had no "
                     "choice with a weight above 0 it could pick; the guard writes the weights back and lets the game "
                     "pick",
@@ -1845,7 +1842,7 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
             if (m_GuardPending && !s_Picker.pickFailed &&
                 (s_Picker.selectorPicks > kMaxSelectorPicks || s_Picker.selectorOutputs > kMaxSelectorOutputs)) {
                 s_Picker.pickFailed = true;
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: LOOP GUARD: {} picked {} times / signaled {} outputs since the draw; the game "
                       "may be rejecting the forced choice",
                       RoleName(p_Role), s_Picker.selectorPicks, s_Picker.selectorOutputs);
@@ -1856,9 +1853,9 @@ void PrestigeShuffle::Handle(size_t p_Role, uint32_t p_PinId, const ZObjectRef& 
 
         case kShowdownUnlocked:
             if (!p_Input && TakeLine())
-                LogTo(fr::LogTopic::PrestigeCards,
-                      "prestige shuffle pin: {} {}{} at {:.2f} s of game time in this visit", RoleName(p_Role),
-                      PinText(p_PinId), s_Int ? fmt::format(" int32 {}", *s_Int) : std::string(), m_VisitSeconds);
+                LogTo(fr::topics::PrestigeCards, "prestige shuffle pin: {} {}{} at {:.2f} s of game time in this visit",
+                      RoleName(p_Role), PinText(p_PinId), s_Int ? fmt::format(" int32 {}", *s_Int) : std::string(),
+                      m_VisitSeconds);
             return;
 
         default: return;
@@ -1934,7 +1931,7 @@ void PrestigeShuffle::Guard(double p_Dt) {
                     s_List.push_back(*s_Picker.forced);
             }
 
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "prestige shuffle: guard: all three pickers picked ({:.2f} s): {}; {}; the weights stay forced until "
                   "the "
                   "scene is cleared",
@@ -1948,7 +1945,7 @@ void PrestigeShuffle::Guard(double p_Dt) {
                         continue;
 
                     LogTo(
-                        fr::LogTopic::PrestigeCards,
+                        fr::topics::PrestigeCards,
                         "prestige shuffle: SHOWDOWN DOUBT: card {}'s picker turned down {} (shows {}); the game picks "
                         "the cards (vanilla) for the rest of this visit",
                         kCardLetters[i], fr::PrestigeChoiceText(*m_Pickers[i].forced),
@@ -1971,7 +1968,7 @@ void PrestigeShuffle::Guard(double p_Dt) {
             s_Rejected = s_Rejected || s_ShowsShowdown.has_value();
 
             if (s_Rejected && !Redraw() && s_ShowsShowdown) {
-                LogTo(fr::LogTopic::PrestigeCards,
+                LogTo(fr::topics::PrestigeCards,
                       "prestige shuffle: ASSERT: a regular pick shows {}; the game picks the cards (vanilla) for the "
                       "rest of this visit",
                       fr::PrestigeChoiceText(*m_Shown[*s_ShowsShowdown]));
@@ -1986,7 +1983,7 @@ void PrestigeShuffle::Guard(double p_Dt) {
     }
 
     m_GuardPending = false;
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: GUARD TRIPPED {:.2f} s after the draw ({}): writing the original weights back and "
           "letting the game pick the vanilla cards; vanilla for the rest of this visit",
           m_GuardElapsed, s_State);
@@ -2008,7 +2005,7 @@ void PrestigeShuffle::HandToGame(const char* p_Why) {
             Log("prestige shuffle: {}: signaling SignalFork_Void .In {}", p_Why, FaultText(s_Code));
         }
         else {
-            LogTo(fr::LogTopic::PrestigeCards,
+            LogTo(fr::topics::PrestigeCards,
                   "prestige shuffle: {}: SignalFork_Void .In signaled (the game's reset, then its pick)", p_Why);
             return;
         }
@@ -2017,7 +2014,7 @@ void PrestigeShuffle::HandToGame(const char* p_Why) {
     ZEntityType** const s_Picker1 = m_Pickers[0].root;
 
     if (!s_Picker1) {
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: Picker1 not found; the cards stay as they are until the next pick", p_Why);
         return;
     }
@@ -2025,7 +2022,7 @@ void PrestigeShuffle::HandToGame(const char* p_Why) {
     if (const DWORD s_Code = SendInputPin(s_Picker1, kPinPick))
         Log("prestige shuffle: {}: signaling Picker1 .Pick {}", p_Why, FaultText(s_Code));
     else
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}: Picker1 .Pick signaled; picker outputs follow as \"prestige shuffle pin:\" lines",
               p_Why);
 }
@@ -2040,7 +2037,7 @@ bool PrestigeShuffle::Redraw() {
     ZEntityType** const s_Reset = m_Watch[kRepickFork].load(std::memory_order_relaxed);
 
     if (fr::PrestigeRedrawPath(s_Reset != nullptr, m_Redraws, kMaxRedraws) == fr::PrestigeRedraw::Keep) {
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: {}; the cards stay as shown (their text and takes agree: no pick since the game's "
               "reset)",
               !s_Reset
@@ -2054,14 +2051,14 @@ bool PrestigeShuffle::Redraw() {
 
     if (const DWORD s_Code = SendInputPin(s_Reset, kPinIn)) {
         m_Redrawing = false;
-        LogTo(fr::LogTopic::PrestigeCards,
+        LogTo(fr::topics::PrestigeCards,
               "prestige shuffle: picking again (#{} in this visit): signaling SignalFork_Void .In {}; the cards stay "
               "as shown",
               m_Redraws, FaultText(s_Code));
         return false;
     }
 
-    LogTo(fr::LogTopic::PrestigeCards,
+    LogTo(fr::topics::PrestigeCards,
           "prestige shuffle: picked again (#{} in this visit) through SignalFork_Void .In (the game's reset), without "
           "the rejected card",
           m_Redraws);
@@ -2092,7 +2089,7 @@ void PrestigeShuffle::Tick(double p_Dt) noexcept {
             const Picker& s_Picker = m_Pickers[i];
 
             LogTo(
-                fr::LogTopic::PrestigeCards,
+                fr::topics::PrestigeCards,
                 "prestige shuffle report ({}): picker {} (card {}): drew {}; {}; selector {} picks, {} outputs; picker "
                 "{} outputs{}{}",
                 m_LastTrigger, i + 1, kCardLetters[i],
@@ -2109,7 +2106,7 @@ void PrestigeShuffle::Tick(double p_Dt) noexcept {
         for (const std::string& s_Line : m_Emitted)
             s_Emitted += (s_Emitted.empty() ? "" : "; ") + s_Line;
 
-        LogTo(fr::LogTopic::PrestigeCards, "prestige shuffle report: objective values seen since the draw: {}",
+        LogTo(fr::topics::PrestigeCards, "prestige shuffle report: objective values seen since the draw: {}",
               s_Emitted.empty() ? std::string("none yet (they come when a card is taken)") : s_Emitted);
     });
 }

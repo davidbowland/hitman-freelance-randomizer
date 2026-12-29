@@ -8,7 +8,7 @@
 #include "EntityReads.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "RandomizerPinIds.h"
 #include "Scene.h"
@@ -172,7 +172,7 @@ void DoorLockShuffle::OnSceneClear() noexcept {
     if (m_Watched > 0) {
         Contained(kTag, "reopening summary", [&] {
             LogTo(
-                fr::LogTopic::DoorLocks,
+                fr::topics::DoorLocks,
                 "door locks: {}: reopening: {} doors this mod locked were watched; {} opened and unlocked for the rest "
                 "of the mission, {} opened already unlocked, {} could not be unlocked, {} never seen open (still "
                 "locked)",
@@ -303,7 +303,7 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
 
     if (s_Walk.visited == 0 || s_Doors.empty()) {
         if (!s_LastChance) {
-            LogTo(fr::LogTopic::DoorLocks,
+            LogTo(fr::topics::DoorLocks,
                   "door locks: {} at {}: {} entities, no doors yet; tried again at eLoading_SceneStarted", s_Scene,
                   p_Stage, s_Walk.visited);
             return false;
@@ -437,7 +437,7 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
     };
 
     if (!s_Whys.empty())
-        LogTo(fr::LogTopic::DoorLocks, "door locks: {}: doors left out, unreadable: {}", s_Scene,
+        LogTo(fr::topics::DoorLocks, "door locks: {}: doors left out, unreadable: {}", s_Scene,
               s_Join(
                   s_Whys, [](const auto& e) { return fmt::format("\"{}\" x{}", e.first, e.second); }, kMaxSampleLines));
 
@@ -447,7 +447,7 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
         s_Plan.movesByTier, [](const auto& e) { return fmt::format("{} {}", fr::DoorTierName(e.first), e.second); }, 4);
 
     // The door lock swap's plan (why nothing moves, when nothing does).
-    LogTo(fr::LogTopic::DoorLocks,
+    LogTo(fr::topics::DoorLocks,
           "door locks: {} at {}: {} doors (walk {} entities, {} class faults, {:.1f} ms); {} eligible "
           "(locked {}, unlocked {}); rejected: {}; untouched locked {}; share {:.3f} (random in [{}, {}]) -> "
           "wanted {}{}, "
@@ -460,7 +460,7 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
     m_Doors = std::move(s_Doors);
 
     const auto s_Untouched = [&](const std::string& p_Why) {
-        LogTo(fr::LogTopic::DoorLocks, "door locks: {} at {}: {}; doors left as they are", s_Scene, p_Stage, p_Why);
+        LogTo(fr::topics::DoorLocks, "door locks: {} at {}: {}; doors left as they are", s_Scene, p_Stage, p_Why);
         return true;
     };
 
@@ -529,14 +529,14 @@ bool DoorLockShuffle::Run(ZEntitySceneContext* p_Context, const std::optional<fr
         s_CrowbarUnknown += (s_From.crowbarable ? 0 : 1) + (s_To.crowbarable ? 0 : 1);
     }
 
-    LogTo(fr::LogTopic::DoorLocks,
+    LogTo(fr::topics::DoorLocks,
           "door locks plan: {} pairs ({} same brick, {} other brick; crowbarable: {} of the doors to unlock, {} of the "
           "doors to lock{})",
           s_Plan.moves.size(), s_SameBrick, s_Plan.moves.size() - s_SameBrick, s_UnlockCrowbar, s_LockCrowbar,
           s_CrowbarUnknown ? fmt::format(", {} doors unknown", s_CrowbarUnknown) : std::string());
 
     m_Pending = s_Plan.moves;
-    LogTo(fr::LogTopic::DoorLocks,
+    LogTo(fr::topics::DoorLocks,
           "door locks: {} moves wait for the scene to start playing (pins UnlockDoor / LockDoor)", m_Pending.size());
     return true;
 }
@@ -569,7 +569,7 @@ void DoorLockShuffle::ApplyPins() {
             ReadSlot(s_FromSlot.address, nullptr) != std::optional<bool>(true) ||
             ReadSlot(s_ToSlot.address, nullptr) != std::optional<bool>(false)) {
             ++s_Failed;
-            LogTo(fr::LogTopic::DoorLocks,
+            LogTo(fr::topics::DoorLocks,
                   "door locks: pair {} / {}: lock state changed since the walk (now {} / {}); skipped",
                   DoorLine(s_From), DoorLine(s_To),
                   BoolText(s_FromSlot.address ? ReadSlot(s_FromSlot.address, nullptr) : std::nullopt),
@@ -581,7 +581,7 @@ void DoorLockShuffle::ApplyPins() {
 
         if (!s_Unlocked) {
             ++s_Failed;
-            LogTo(fr::LogTopic::DoorLocks, "door locks: pair {} / {}: could not unlock the first; pair skipped",
+            LogTo(fr::topics::DoorLocks, "door locks: pair {} / {}: could not unlock the first; pair skipped",
                   DoorLine(s_From), DoorLine(s_To));
             continue;
         }
@@ -592,7 +592,7 @@ void DoorLockShuffle::ApplyPins() {
             // Keep the count: lock the first again.
             const auto s_Back = SetLock(s_From, true);
             ++s_Failed;
-            LogTo(fr::LogTopic::DoorLocks, "door locks: pair {} / {}: could not lock the second; first {}",
+            LogTo(fr::topics::DoorLocks, "door locks: pair {} / {}: could not lock the second; first {}",
                   DoorLine(s_From), DoorLine(s_To),
                   s_Back ? "locked again (" + *s_Back + ")" : std::string("NOT locked again: one locked door fewer"));
             continue;
@@ -606,8 +606,8 @@ void DoorLockShuffle::ApplyPins() {
         Watch(s_Move.lock);
         m_LastWritten.push_back({s_From.entity, s_From.lock, false});
         m_LastWritten.push_back({s_To.entity, s_To.lock, true});
-        LogTo(fr::LogTopic::DoorLocks, "door locks move: unlocked {} ({}), locked {} ({})", DoorLine(s_From),
-              *s_Unlocked, DoorLine(s_To), *s_LockedHow);
+        LogTo(fr::topics::DoorLocks, "door locks move: unlocked {} ({}), locked {} ({})", DoorLine(s_From), *s_Unlocked,
+              DoorLine(s_To), *s_LockedHow);
     }
 
     size_t s_After = 0;
@@ -618,7 +618,7 @@ void DoorLockShuffle::ApplyPins() {
     }
 
     LogTo(
-        fr::LogTopic::DoorLocks,
+        fr::topics::DoorLocks,
         "door locks: {} at scene playing: {} pairs moved ({} doors set by pin, {} by value), {} pairs skipped; locked "
         "doors {} before, {} after",
         m_Scene, s_Moves.size() - s_Failed, s_ByPin, s_ByValue, s_Failed, s_Before, s_After);
@@ -637,7 +637,7 @@ void DoorLockShuffle::CheckAtPlaying() {
         s_Held += s_Now && s_Door.locked && *s_Now != *s_Door.locked ? 1 : 0;
     }
 
-    LogTo(fr::LogTopic::DoorLocks, "door locks: {} at scene playing: {} of {} changed doors hold the mod's value",
+    LogTo(fr::topics::DoorLocks, "door locks: {} at scene playing: {} of {} changed doors hold the mod's value",
           m_Scene, s_Held, s_Written.size());
 }
 
@@ -647,7 +647,7 @@ void DoorLockShuffle::Watch(size_t p_Door) {
     const BoolSlot s_Lock = FindBoolSlot(s_Door.lock, nullptr);
 
     if (!s_Open.address || !s_Lock.address) {
-        LogTo(fr::LogTopic::DoorLocks, "door locks: {} not watched ({}): it stays locked until lockpicked",
+        LogTo(fr::topics::DoorLocks, "door locks: {} not watched ({}): it stays locked until lockpicked",
               DoorLine(s_Door), !s_Open.address ? "open state: " + s_Open.why : "lock: " + s_Lock.why);
         return;
     }
@@ -658,7 +658,7 @@ void DoorLockShuffle::Watch(size_t p_Door) {
 
 void DoorLockShuffle::LogWatching() {
     if (!m_Watch.empty())
-        LogTo(fr::LogTopic::DoorLocks,
+        LogTo(fr::topics::DoorLocks,
               "door locks: watching {} doors this mod locked: each unlocks for the rest of the mission once seen open",
               m_Watch.size());
 }
@@ -702,7 +702,7 @@ void DoorLockShuffle::PollWatch() {
             case fr::DoorWatchAction::Keep: s_Keep.push_back(m_Watch[i]); break;
             case fr::DoorWatchAction::Drop:
                 ++m_OpenedUnlocked;
-                LogTo(fr::LogTopic::DoorLocks,
+                LogTo(fr::topics::DoorLocks,
                       "door locks: {} opened {:.1f} s into the mission, already unlocked (lockpick, key or the level); "
                       "no "
                       "longer watched",
@@ -713,7 +713,7 @@ void DoorLockShuffle::PollWatch() {
 
                 if (!s_How) {
                     ++m_ReopenFailed;
-                    LogTo(fr::LogTopic::DoorLocks,
+                    LogTo(fr::topics::DoorLocks,
                           "door locks: {} opened {:.1f} s into the mission; could NOT unlock it; no longer watched",
                           DoorLine(s_Door), m_PlayingSeconds);
                     break;
@@ -727,7 +727,7 @@ void DoorLockShuffle::PollWatch() {
                         s_Written.value = false;
                 }
 
-                LogTo(fr::LogTopic::DoorLocks,
+                LogTo(fr::topics::DoorLocks,
                       "door locks: {} opened {:.1f} s into the mission; unlocked for the rest of the mission ({})",
                       DoorLine(s_Door), m_PlayingSeconds, *s_How);
                 break;

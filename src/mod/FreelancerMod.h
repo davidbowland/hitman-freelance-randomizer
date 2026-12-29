@@ -17,6 +17,7 @@
 #include "GearSlotTotal.h"
 #include "ItemOwnership.h"
 #include "LegalSniperKits.h"
+#include "LogTopics.h"
 #include "MaceConceal.h"
 #include "MeetingWatch.h"
 #include "MeleeHolster.h"
@@ -47,6 +48,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -109,11 +111,9 @@ public:
     fr::PlaceChoices LoadPlaces();
     // Render thread: the same boxes as the Settings tab shows them now, before the mod reads them again.
     fr::PlaceChoices MenuPlaces();
-    // log_safe_spots into fr::Config (the edition reads it with its feature); returned.
-    bool LoadLogSafeSpots();
-    // The log file's switches (log_<topic>) into fr::Config, then applied (fr::ApplyLogTopics). LoadConfig reads them
-    // after the edition's settings, or the edition reads them where its config lines want them.
-    void LoadLogSwitches();
+    // The log file's switches (log_<topic>) into p_Topics, in their order (fr::LoadLogTopics). LoadConfig reads them in
+    // Essentials; elsewhere the edition reads them where its config lines want them.
+    void LoadLogSwitches(std::span<fr::LogTopic* const> p_Topics);
 
     // Every call into the SDK's settings API goes through these (they hide
     // IPluginInterface's): the Settings tab writes on the render thread, the

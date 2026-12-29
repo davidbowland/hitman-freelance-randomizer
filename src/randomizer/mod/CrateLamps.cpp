@@ -6,7 +6,7 @@
 #include "../core/LootMerces.h" // fr::FindLootTemplate, fr::LootKind::Stash
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "EntityReads.h"
 #include "Scene.h"
@@ -171,7 +171,7 @@ void CrateLamps::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
             s_ThisLoad ? fr::JudgeNightLoad(p_Variant.option, p_Variant.full) : fr::JudgeNightLoad({}, false);
 
         if (!s_Night.night) {
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "crate lamps: {}: a day load ({}): the supply crates' lamps are left as "
                   "they are",
                   m_Scene, s_Night.why);
@@ -257,7 +257,7 @@ void CrateLamps::Find(ZEntitySceneContext* p_Context) {
     }
 
     if (s_Faults || !s_Skipped.empty())
-        LogTo(fr::LogTopic::MapVariants, "crate lamps: {}: crate search: {} read faults{}", m_Scene, s_Faults,
+        LogTo(fr::topics::MapVariants, "crate lamps: {}: crate search: {} read faults{}", m_Scene, s_Faults,
               s_Skipped.empty() ? "" : fmt::format("; bricks skipped: {}", s_Skipped));
 
     // Each crate's lamp entities, by their sub-entity ids in the template.
@@ -276,7 +276,7 @@ void CrateLamps::Find(ZEntitySceneContext* p_Context) {
         }
 
         if (!s_Missing.empty())
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "crate lamps: {}: crate {}/{} (entity {:016x} in brick {:016X}): not found "
                   "in the crate: {}; those lights keep their day power (the crate template may have changed with a "
                   "game update)",
@@ -288,7 +288,7 @@ void CrateLamps::Find(ZEntitySceneContext* p_Context) {
 // night caps, and sets up the side lights' watch.
 void CrateLamps::Dim(const fr::NightVerdict& p_Night) {
     if (m_Crates.empty()) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "crate lamps: {}: a night load ({}), but no supply crate "
               "(setpiece_evergreen_stash_unique) was found among the loaded bricks' own entities: the crates' lamps "
               "keep their day power",
@@ -376,7 +376,7 @@ void CrateLamps::Dim(const fr::NightVerdict& p_Night) {
             s_CoreText += fmt::format(", not a property at run time on {} crates", s_Core.noProperty);
     }
 
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "crate lamps: {}: a night load ({}): {} supply crates dimmed so an open does not "
           "blind; {}; {}; {}; side lights watched in play: {} of {} (at {} now; anything above {:g} is set back to "
           "it){}",
@@ -404,7 +404,7 @@ void CrateLamps::Hold() {
             float s_Value = 0.0f;
 
             if (const uint32_t s_Code = ReadEngineBytes(s_Side.address, &s_Value, sizeof(s_Value))) {
-                LogTo(fr::LogTopic::MapVariants,
+                LogTo(fr::topics::MapVariants,
                       "crate lamps: {}: crate {}/{}: reading a side light faulted ({}); "
                       "it is no longer watched",
                       m_Scene, c + 1, m_Crates.size(), FaultText(s_Code));
@@ -423,7 +423,7 @@ void CrateLamps::Hold() {
             const uint32_t s_Code = WriteFloatProperty(s_Side.entity, s_Property, s_Cap, &s_Ok);
 
             if (s_Code || !s_Ok) {
-                LogTo(fr::LogTopic::MapVariants,
+                LogTo(fr::topics::MapVariants,
                       "crate lamps: {}: crate {}/{}: setting a side light's {} back failed "
                       "({}); it is no longer watched",
                       m_Scene, c + 1, m_Crates.size(), s_Property,
@@ -462,7 +462,7 @@ void CrateLamps::LogOpen(size_t p_Index) {
                                            : std::string();
     const float s_Cap = fr::CrateLampNightCap(fr::CrateLampPart::Side);
 
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "crate lamps: {}: crate {}/{} (entity {:016x}){} opened at {:.0f} s of play: side "
           "lights {} ({}), center light {}, environment light {}, lamp core DiffusePower {}",
           m_Scene, p_Index + 1, m_Crates.size(), s_Crate.id, s_At, *s_Crate.openedAt, s_Sides,

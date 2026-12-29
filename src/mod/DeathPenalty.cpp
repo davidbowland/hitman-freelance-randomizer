@@ -115,7 +115,7 @@ void DeathPenalty::Arm(ZEntitySceneContext* p_Context) {
         if (i < s_Found.size() && s_Found[i])
             continue;
 
-        LogTo(fr::LogTopic::Money, "death penalty: every non-target death is charged this mission: {}",
+        LogTo(fr::topics::Money, "death penalty: every non-target death is charged this mission: {}",
               s_Why.empty() ? IdText(s_Ids[i]) + " is not in the evergreen_setup brick" : s_Why);
         return;
     }
@@ -124,7 +124,7 @@ void DeathPenalty::Arm(ZEntitySceneContext* p_Context) {
         m_Watch[i].store(s_Found[i], std::memory_order_relaxed);
 
     m_PinsOn.store(true, std::memory_order_release);
-    LogTo(fr::LogTopic::Money, "death penalty: watching; deaths the game says 47 did not cause take no Merces");
+    LogTo(fr::topics::Money, "death penalty: watching; deaths the game says 47 did not cause take no Merces");
 }
 
 void DeathPenalty::Disarm() {
@@ -210,7 +210,7 @@ bool DeathPenalty::Charge() {
         s_Who = (m_Actor ? ReadActor(m_Actor).name : std::string("<no actor>")) + " " + IdText(s_Id);
     }
 
-    LogTo(fr::LogTopic::Money, "death penalty: {}: {} ({}{})", s_Who,
+    LogTo(fr::topics::Money, "death penalty: {}: {} ({}{})", s_Who,
           s_Ruling.waive ? "waived, 47 did not cause it" : "charged", s_Ruling.why, m_Unread);
     return s_Ruling.waive;
 }

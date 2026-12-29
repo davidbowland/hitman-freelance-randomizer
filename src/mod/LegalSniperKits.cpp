@@ -276,11 +276,11 @@ const LegalSniperKits::KeywordBook& LegalSniperKits::Book(bool p_Missed) {
     }
 
     if (m_Book.why.empty())
-        LogTo(fr::LogTopic::Weapons, "legal sniper rifles: keyword manager: {} keyword(s) (id counter {}); {} is id {}",
+        LogTo(fr::topics::Weapons, "legal sniper rifles: keyword manager: {} keyword(s) (id counter {}); {} is id {}",
               m_Book.names.size(), m_Book.counter, fr::kSniperKeyword,
               m_Book.sniperIds.empty() ? std::string("<not registered>") : IdList(m_Book.sniperIds));
     else
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "legal sniper rifles: keyword manager: {}; keyword entities are read from their "
               "properties only",
               m_Book.why);
@@ -421,7 +421,7 @@ const LegalSniperKits::Keyword& LegalSniperKits::ReadKeyword(ZEntityType** p_Ent
     for (const std::string& s_Text : s_Keyword.texts)
         s_Texts += (s_Texts.empty() ? "" : "/") + s_Text;
 
-    LogTo(fr::LogTopic::Weapons, "legal sniper rifles: keyword entity 0x{:X} ({}, id {:016x}): {} ({})",
+    LogTo(fr::topics::Weapons, "legal sniper rifles: keyword entity 0x{:X} ({}, id {:016x}): {} ({})",
           reinterpret_cast<uintptr_t>(p_Entity), s_Class.empty() ? std::string("<no class>") : s_Class, s_Id,
           s_Texts.empty() ? std::string("UNREADABLE") : s_Texts, s_Keyword.how);
 
@@ -438,7 +438,7 @@ void LegalSniperKits::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelanc
     m_Passes = 0;
 
     if (!m_On && p_Freelancer)
-        LogTo(fr::LogTopic::Weapons, "legal sniper rifles: off; outfits left vanilla");
+        LogTo(fr::topics::Weapons, "legal sniper rifles: off; outfits left vanilla");
 }
 
 void LegalSniperKits::Tick(double p_Seconds) noexcept {
@@ -462,7 +462,7 @@ bool LegalSniperKits::EnsureItems() {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::Weapons, "legal sniper rifles: pro.repo: {}; item keys are not named", s_Why);
+        LogTo(fr::topics::Weapons, "legal sniper rifles: pro.repo: {}; item keys are not named", s_Why);
         return false;
     }
 
@@ -471,7 +471,7 @@ bool LegalSniperKits::EnsureItems() {
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanItems(s_Entries, &s_Overflow, &s_Scanned)) {
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "legal sniper rifles: the pro.repo item scan faulted ({}) after {} entries; item keys are not named",
               FaultText(s_Code), s_Scanned);
         return false;
@@ -487,7 +487,7 @@ bool LegalSniperKits::EnsureItems() {
 void LegalSniperKits::Pass(const char* p_When) {
     try {
         if (!Globals::ActorManager) {
-            LogTo(fr::LogTopic::Weapons, "legal sniper rifles: {}: no actor manager; nothing changed", p_When);
+            LogTo(fr::topics::Weapons, "legal sniper rifles: {}: no actor manager; nothing changed", p_When);
             return;
         }
 
@@ -495,7 +495,7 @@ void LegalSniperKits::Pass(const char* p_When) {
         size_t s_Total = 0;
 
         if (const uint32_t s_Code = ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total))
-            LogTo(fr::LogTopic::Weapons, "legal sniper rifles: {}: reading the activated actors faulted ({})", p_When,
+            LogTo(fr::topics::Weapons, "legal sniper rifles: {}: reading the activated actors faulted ({})", p_When,
                   FaultText(s_Code));
 
         std::vector<ActorRef> s_Spawned;
@@ -527,7 +527,7 @@ void LegalSniperKits::Pass(const char* p_When) {
             const std::optional<bool> s_WeaponsAllowed = ReadBoolProperty(s_Kit, "m_bWeaponsAllowed");
 
             if (!s_WeaponsAllowed) {
-                LogTo(fr::LogTopic::Weapons, "legal sniper rifles: kit {}: m_bWeaponsAllowed unreadable; left alone",
+                LogTo(fr::topics::Weapons, "legal sniper rifles: kit {}: m_bWeaponsAllowed unreadable; left alone",
                       s_Name);
                 continue;
             }
@@ -694,11 +694,11 @@ void LegalSniperKits::Pass(const char* p_When) {
                 }
             }
 
-            LogTo(fr::LogTopic::Weapons, "legal sniper rifles: kit {} (weapons allowed: {}): {}{}{}", s_Name,
+            LogTo(fr::topics::Weapons, "legal sniper rifles: kit {} (weapons allowed: {}): {}{}{}", s_Name,
                   *s_WeaponsAllowed ? "yes" : "no", fr::KitSniperText(s_Verdict), s_Lists, s_Done);
         }
 
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "legal sniper rifles: {}: {} new outfit kit(s) of {} actors: {} made legal ({} exception(s) removed{}); "
               "so far this scene: {} without visible firearms, {} without firearms but with a sniper allowed, {} "
               "already legal, {} made legal, {} with an unreadable exception (left alone)",
@@ -727,7 +727,7 @@ void LegalSniperKits::Restore(const char* p_When) noexcept {
 
             if (ReadEngineBytes(s_Edit.address, &s_Now, sizeof(s_Now)) || !(s_Now == s_Edit.written)) {
                 ++s_Left;
-                LogTo(fr::LogTopic::Weapons, "legal sniper rifles: {}: kit {} {} changed since the edit; left alone",
+                LogTo(fr::topics::Weapons, "legal sniper rifles: {}: kit {} {} changed since the edit; left alone",
                       p_When, s_Edit.kit, s_Edit.list);
                 continue;
             }
@@ -747,7 +747,7 @@ void LegalSniperKits::Restore(const char* p_When) noexcept {
         }
 
         if (!m_Edits.empty())
-            LogTo(fr::LogTopic::Weapons, "legal sniper rifles: {}: {} list(s) put back to vanilla{}{}", p_When,
+            LogTo(fr::topics::Weapons, "legal sniper rifles: {}: {} list(s) put back to vanilla{}{}", p_When,
                   s_Restored, s_Left ? fmt::format(", {} changed by the game and left alone", s_Left) : std::string(),
                   s_Failed ? fmt::format(", {} writes FAULTED", s_Failed) : std::string());
     }

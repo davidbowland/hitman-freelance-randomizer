@@ -2,8 +2,8 @@
 
 // The log file's switches: each line the mod writes about a feature belongs
 // to one topic, and the topic's setting (SettingGroup::Logs, "Advanced:
-// Logs") turns its lines on or off. src/mod writes such a line with
-// LogTo(fr::LogTopic::..., ...) (common/ModLog.h); the essential lines (the
+// Logs") turns its lines on or off. The mod writes such a line with
+// LogTo(fr::topics::..., ...) (common/ModLog.h); the essential lines (the
 // mod loading, the settings it read, errors, the load fault recorder, and the
 // target watch's few "target picks (game):", "target pool (mod):" and
 // "target down" lines, randomizer/mod/TargetWatch.h) use Log and are always written.
@@ -22,47 +22,72 @@
 // The fifth Testing tool, probe_npc_item_labels_all, changes what the NPC item
 // labels show; their "npc labels:" lines stay under log_loadout.
 
-#include <cstddef>
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace fr {
 
-struct Config;
+enum class Edition : uint8_t;
 
-enum class LogTopic : uint8_t {
-    // In the Settings tab's section order.
-    Missions,         // log_missions: level loads, campaign seeds, which features run
-    Loadout,          // log_loadout: random loadout, free items, lockpick when you bring none, gear put away
-    SupplierCrates,   // log_supplier_crates: supplier steering and force pick, supply crate items and guns
-    Weapons,          // log_weapons: weapon rarities, holstering, melee in briefcases, legal sniper rifles
-    MapVariants,      // log_map_variants: variant picks, loading, Diana's briefing
-    SafeSpots,        // log_safe_spots: where safes can appear
-    DoorLocks,        // log_door_locks: the door lock swap (its plan, why nothing moves)
-    Targets,          // log_targets: target pool, enforcer and guard weapon swaps
-    AiDifficulty,     // log_ai_difficulty: AI difficulty, guard senses, footsteps, sick spots, New York toilet fix
-    CommonObjectives, // log_common_objectives: the common objective shuffle
-    PrestigeCards,    // log_prestige_cards: the prestige card shuffle
-    Money,            // log_money: payouts and loot amounts set, loot paid, merces gains, read faults, death penalties
-    Safehouse,        // log_safehouse: the bird's nest coin, the supply crate's coin, the fishing script and gear slots
-    Count,
+// One topic: its [settings] key and whether its lines are written. Each is an object in fr::topics, defined by the
+// folder whose features write to it, so a new topic changes only its owner.
+class LogTopic {
+public:
+    // Every topic is on until its switch is read, and when the ini doesn't hold it.
+    static constexpr bool kOnByDefault = true;
+
+    constexpr explicit LogTopic(std::string_view p_Key) : m_Key(p_Key) {}
+
+    // Thread-safe, as is Set (the hooks run on several threads): one relaxed load.
+    bool On() const noexcept { return m_On.load(std::memory_order_relaxed); }
+    void Set(bool p_On) noexcept { m_On.store(p_On, std::memory_order_relaxed); }
+    std::string_view Key() const noexcept { return m_Key; }
+
+private:
+    std::string_view m_Key;
+    std::atomic<bool> m_On {kOnByDefault};
 };
 
-constexpr size_t kLogTopicCount = static_cast<size_t>(LogTopic::Count);
+// constinit: ready before any code runs, whichever file logs first.
+namespace topics {
 
-// The [settings] key of a topic's switch.
-std::string_view LogTopicKey(LogTopic p_Topic);
-// Every topic, in the order the Logs group lists them.
-std::span<const LogTopic> AllLogTopics();
+// Level loads, campaign seeds, which features run.
+inline constinit LogTopic Missions {"log_missions"};
+// AI difficulty, guard senses, footsteps, sick spots, New York toilet fix.
+inline constinit LogTopic AiDifficulty {"log_ai_difficulty"};
 
-// Whether the topic's lines are written. Every topic is on until
-// ApplyLogTopics runs. Thread-safe (the hooks run on several threads).
-bool LogTopicOn(LogTopic p_Topic);
-void SetLogTopicOn(LogTopic p_Topic, bool p_On);
-// Each topic from its Config switch (after the settings are read).
-void ApplyLogTopics(const Config& p_Config);
-// The switch's value in p_Config.
-bool LogTopicSwitch(const Config& p_Config, LogTopic p_Topic);
+// The quality-of-life features' (Randomizer and Essentials); the randomizer's own features write to them too.
+
+// Random loadout, free items, lockpick when you bring none, gear put away.
+inline constinit LogTopic Loadout {"log_loadout"};
+// Supplier steering and force pick, supply crate items and guns.
+inline constinit LogTopic SupplierCrates {"log_supplier_crates"};
+// Weapon rarities, holstering, melee in briefcases, legal sniper rifles.
+inline constinit LogTopic Weapons {"log_weapons"};
+// The prestige card shuffle, the Arrange Meeting fix.
+inline constinit LogTopic PrestigeCards {"log_prestige_cards"};
+// Payouts and loot amounts set, loot paid, merces gains, read faults, death penalties.
+inline constinit LogTopic Money {"log_money"};
+// The bird's nest coin, the supply crate's coin, the fishing script and gear slots.
+inline constinit LogTopic Safehouse {"log_safehouse"};
+
+} // namespace topics
+
+// The topics above in the order a mod reads their switches (LoadLogTopics). The Randomizer has more
+// (RandomizerLogTopics.h).
+std::span<LogTopic* const> SharedLogTopics();
+
+// Sets each topic from its switch, in p_Topics' order. p_LoadBool reads a key given its default, and writes the
+// default when the ini doesn't hold the key. A topic whose switch p_Edition has no settings row for is neither read
+// nor changed: Freelancer Essentials' ini holds no Randomizer-only log_* key.
+void LoadLogTopics(std::span<LogTopic* const> p_Topics, Edition p_Edition,
+                   const std::function<bool(std::string_view p_Key, bool p_Default)>& p_LoadBool);
+
+// The keys of the topics that are off, in p_Topics' order: "log_loadout, log_money".
+std::string LogTopicsOff(std::span<LogTopic* const> p_Topics);
 
 } // namespace fr

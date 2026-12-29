@@ -11,7 +11,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "Scene.h"
 #include "SceneOf.h"
@@ -270,7 +270,7 @@ void EnforcerShuffle::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
 
     if (!fr::IsMildMissionScene(s_Scene) && !fr::IsShowdownScene(s_Scene)) {
         m_Done = true;
-        LogTo(fr::LogTopic::Targets, "enforcers: {}: neither a mild mission nor a showdown; enforcers left as they are",
+        LogTo(fr::topics::Targets, "enforcers: {}: neither a mild mission nor a showdown; enforcers left as they are",
               s_Scene);
         return;
     }
@@ -278,7 +278,7 @@ void EnforcerShuffle::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
     // Rolls follow the dials' scene seed; an unknown one would give every campaign the same enforcers.
     if (!p_Seed || p_Seed->source == fr::SeedSource::Fallback || p_Seed->seed == 0) {
         m_Done = true;
-        LogTo(fr::LogTopic::Targets, "enforcers: {}: {}; enforcers left as they are", s_Scene,
+        LogTo(fr::topics::Targets, "enforcers: {}: {}; enforcers left as they are", s_Scene,
               p_Seed ? fmt::format("seed {} ({}) is unknown", p_Seed->seed, fr::SeedSourceName(p_Seed->source))
                      : std::string("no seed resolved for this mission"));
         return;
@@ -286,7 +286,7 @@ void EnforcerShuffle::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
 
     // The target pool shuffle retries at eLoading_SceneStarted: wait for it, so the pool read is the final one.
     if (p_TargetPoolWaiting && p_Stage == ESceneLoadingStage::eLoading_SceneAllocated) {
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "enforcers: {} at {}: the target pool shuffle has not written yet; tried again at "
               "eLoading_SceneStarted",
               s_Scene, s_Stage);
@@ -301,7 +301,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
     const std::string s_Scene = SceneOf(p_Context);
     const bool s_LastChance = std::string_view(p_Stage) == "eLoading_SceneStarted";
     const auto s_Untouched = [&](const std::string& p_Why) {
-        LogTo(fr::LogTopic::Targets, "enforcers: {} at {}: {}; enforcers left as they are", s_Scene, p_Stage, p_Why);
+        LogTo(fr::topics::Targets, "enforcers: {} at {}: {}; enforcers left as they are", s_Scene, p_Stage, p_Why);
         return true;
     };
 
@@ -323,7 +323,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
         if (s_LastChance)
             return s_Untouched(fmt::format("mission brick {} not loaded", *s_BrickPath));
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "enforcers: {} at {}: mission brick not loaded yet; tried again at eLoading_SceneStarted", s_Scene,
               p_Stage);
         return false;
@@ -385,13 +385,13 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
         if (s_LastChance)
             return s_Untouched("the bricks have no entities");
 
-        LogTo(fr::LogTopic::Targets, "enforcers: {} at {}: no entities yet; tried again at eLoading_SceneStarted",
+        LogTo(fr::topics::Targets, "enforcers: {} at {}: no entities yet; tried again at eLoading_SceneStarted",
               s_Scene, p_Stage);
         return false;
     }
 
     LogTo(
-        fr::LogTopic::Targets,
+        fr::topics::Targets,
         "enforcers: {} at {}: seed {} ({}); walk: {} bricks, {} entities, {} faults{}, {} interface faults, {:.1f} ms: "
         "{} actors, {} {}, {} {}",
         s_Scene, p_Stage, p_Seed.seed, fr::SeedSourceName(p_Seed.source), s_Bricks.size(), s_Walk.visited,
@@ -408,7 +408,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
         if (!m_Include.targets)
             return s_Untouched(fmt::format("no {}, so the possible targets are unknown", kTargetPickerClass));
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "enforcers: {} at {}: no {}; possible targets take part, so the shuffle goes on (their count unknown)",
               s_Scene, p_Stage, kTargetPickerClass);
     }
@@ -431,7 +431,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
                 return false;
             }
 
-            LogTo(fr::LogTopic::Targets, "enforcers: {} at {}: {} {}: {}; its actors take part anyway (not counted)",
+            LogTo(fr::topics::Targets, "enforcers: {} at {}: {} {}: {}; its actors take part anyway (not counted)",
                   s_Scene, p_Stage, p_Class, IdText(s_Id), s_List.why);
         }
 
@@ -472,7 +472,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
         if (s_LastChance)
             return s_Untouched(fmt::format("no actor has an enforced-outfit list ({} actors)", s_Actors.size()));
 
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "enforcers: {} at {}: no actor has an enforced-outfit list yet ({} actors); tried again at "
               "eLoading_SceneStarted",
               s_Scene, p_Stage, s_Actors.size());
@@ -501,16 +501,16 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
             const auto s_From = s_ByEntity.find(s_Written.from);
 
             if (s_From == s_ByEntity.end())
-                LogTo(fr::LogTopic::Targets,
+                LogTo(fr::topics::Targets,
                       "enforcers: not rebuilt: {} still holds the moved list ({} professions); its original holder "
                       "was not found",
                       ActorLine(*s_It->second), s_Written.count);
             else if (!s_From->second->list.readable)
-                LogTo(fr::LogTopic::Targets,
+                LogTo(fr::topics::Targets,
                       "enforcers: not rebuilt: {} still holds the moved list; original holder {} unreadable",
                       ActorLine(*s_It->second), ActorLine(*s_From->second));
             else if (s_From->second->list.count != 0)
-                LogTo(fr::LogTopic::Targets,
+                LogTo(fr::topics::Targets,
                       "enforcers: not rebuilt: {} still holds the moved list ({} professions), but its original "
                       "holder {} was refilled: 0 -> {} professions",
                       ActorLine(*s_It->second), s_Written.count, ActorLine(*s_From->second),
@@ -579,7 +579,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
     }
 
     if (!s_Removed.empty())
-        LogTo(fr::LogTopic::Targets,
+        LogTo(fr::topics::Targets,
               "enforcers: {} at {}: {} actors a map variant switches off (stranded) are left out of the shuffle: {}",
               s_Scene, p_Stage, s_Removed.size(), s_RemovedFound.empty() ? std::string("none found") : s_RemovedFound);
 
@@ -618,7 +618,7 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
                            : std::string("off");
     }
 
-    LogTo(fr::LogTopic::Targets,
+    LogTo(fr::topics::Targets,
           "enforcers: {} actors, {} enforcers; {} eligible in {} (brick, kind, start state, outfit) groups ({} "
           "enforcers); "
           "untouched enforcers {} (rejected: {}); included: {}; share {:.3f} (random in [{}, {}]; any brick {}) of {} "
@@ -780,9 +780,9 @@ bool EnforcerShuffle::Run(ZEntitySceneContext* p_Context, const fr::SeedResoluti
     }
 
     for (const std::string& s_Line : s_Lines)
-        LogTo(fr::LogTopic::Targets, "{}", s_Line);
+        LogTo(fr::topics::Targets, "{}", s_Line);
 
-    LogTo(fr::LogTopic::Targets, "enforcers: moved {} lists ({}) at {}; {} enforcers before and after; read back ok",
+    LogTo(fr::topics::Targets, "enforcers: moved {} lists ({}) at {}; {} enforcers before and after; read back ok",
           s_Plan.moves.size(), s_Tiers.empty() ? std::string("none") : s_Tiers, p_Stage, s_Before);
     return true;
 }

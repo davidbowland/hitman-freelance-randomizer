@@ -312,7 +312,7 @@ void BackAttach::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexc
 
 void BackAttach::Fail(const fr::Guid& p_Id, const std::string& p_Why) {
     if (m_Failed.insert(p_Id).second)
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "back attach: {}: no attach point, it stands upright on 47's back: {}; tried again at each pickup",
               fr::FormatGuid(p_Id), p_Why);
 }
@@ -362,7 +362,7 @@ void BackAttach::Tick() noexcept {
             if (const std::string s_Why = SetUp(s_Pickup.entity, s_Back, s_Hero, &s_Done); !s_Why.empty())
                 Fail(s_Pickup.id, s_Why);
             else if (!s_Done.empty())
-                LogTo(fr::LogTopic::Weapons, "back attach: {}: {}", fr::FormatGuid(s_Pickup.id), s_Done);
+                LogTo(fr::topics::Weapons, "back attach: {}: {}", fr::FormatGuid(s_Pickup.id), s_Done);
         }
     });
 }

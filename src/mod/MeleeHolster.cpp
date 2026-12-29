@@ -26,7 +26,7 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
         std::string s_Why;
 
         if (!m_Repo.Ready(s_Why)) {
-            LogTo(fr::LogTopic::Weapons, "long melee holster: {}: pro.repo: {}; nothing changed", p_When, s_Why);
+            LogTo(fr::topics::Weapons, "long melee holster: {}: pro.repo: {}; nothing changed", p_When, s_Why);
             return;
         }
 
@@ -51,7 +51,7 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
         }
 
         if (!s_Donor) {
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "long melee holster: {}: none of {} pro.repo items holds HolsterAbility \"{}\"; nothing changed",
                   p_When, s_Entries.size(), fr::kHolsterTemporarilyOnly);
             return;
@@ -61,7 +61,7 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
         size_t s_Held = 0;
         size_t s_Failed = 0;
         // The changed weapons by name, once per session: the first pass with the topic on lists them.
-        const bool s_ListWeapons = !m_LoggedWeapons && fr::LogTopicOn(fr::LogTopic::Weapons);
+        const bool s_ListWeapons = !m_LoggedWeapons && fr::topics::Weapons.On();
         std::string s_Weapons;
         const auto s_List = [&](const RepoConcealEntry& p_Entry) {
             if (s_ListWeapons)
@@ -105,11 +105,11 @@ void MeleeHolster::Apply(const char* p_When) noexcept {
 
         if (!s_Weapons.empty()) {
             m_LoggedWeapons = true;
-            LogTo(fr::LogTopic::Weapons, "long melee holster: {}: HolsterAbility \"{}\" -> \"{}\": {}", p_When,
+            LogTo(fr::topics::Weapons, "long melee holster: {}: HolsterAbility \"{}\" -> \"{}\": {}", p_When,
                   fr::kCanNotBeHolstered, fr::kHolsterTemporarilyOnly, s_Weapons);
         }
 
-        LogTo(fr::LogTopic::Weapons, "long melee holster: {}: {} weapons written, {} already held{}", p_When, s_Written,
+        LogTo(fr::topics::Weapons, "long melee holster: {}: {} weapons written, {} already held{}", p_When, s_Written,
               s_Held, s_Failed ? fmt::format(", {} FAULTED", s_Failed) : std::string());
     }
     catch (const std::exception& e) {
@@ -128,7 +128,7 @@ void MeleeHolster::Restore(const char* p_When) noexcept {
         std::string s_Why;
 
         if (!m_Repo.Ready(s_Why)) {
-            LogTo(fr::LogTopic::Weapons, "long melee holster: {}: pro.repo: {}; nothing put back", p_When, s_Why);
+            LogTo(fr::topics::Weapons, "long melee holster: {}: pro.repo: {}; nothing put back", p_When, s_Why);
             return;
         }
 
@@ -160,9 +160,8 @@ void MeleeHolster::Restore(const char* p_When) noexcept {
             ++s_Restored;
         }
 
-        LogTo(fr::LogTopic::Weapons, "long melee holster: {}: {} of {} weapons put back to vanilla{}", p_When,
-              s_Restored, m_Written.size(),
-              s_Failed.empty() ? std::string() : fmt::format(", {} FAULTED", s_Failed.size()));
+        LogTo(fr::topics::Weapons, "long melee holster: {}: {} of {} weapons put back to vanilla{}", p_When, s_Restored,
+              m_Written.size(), s_Failed.empty() ? std::string() : fmt::format(", {} FAULTED", s_Failed.size()));
         m_Written = std::move(s_Failed);
     }
     catch (const std::exception& e) {

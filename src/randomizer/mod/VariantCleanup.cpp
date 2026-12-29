@@ -9,7 +9,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "RandomizerPinIds.h"
 #include "SceneOf.h"
@@ -83,7 +83,7 @@ void VariantCleanup::Arm(std::string_view p_Scene, const fr::VariantOption& p_Op
 
     m_Scene = std::string(p_Scene);
     m_Done = false;
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "variant cleanup: {}: {} stranded NPCs ({}) are switched off once the scene's entities exist, unless in the "
           "target pool",
           p_Option.name, p_Option.removed.size(), NamesText(p_Option.removed));
@@ -146,7 +146,7 @@ void VariantCleanup::Clear(ZEntitySceneContext* p_Context) {
     const std::vector<fr::VariantRemoval> s_Removals = fr::VariantRemovals(s_LoadedRids, IsSwappedScene(p_Context));
 
     if (s_Removals.empty()) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant cleanup: at eLoading_SceneAllocated: no option that strands NPCs has all its bricks loaded ({} "
               "bricks); nobody switched off",
               s_Bricks.size());
@@ -157,7 +157,7 @@ void VariantCleanup::Clear(ZEntitySceneContext* p_Context) {
         return fmt::format("{}: \"{}\"", s_Removals[i].option->name, s_Removals[i].npc->name);
     };
     const auto s_LeaveAll = [&](const std::string& p_Why) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant cleanup: at eLoading_SceneAllocated: {}; the {} stranded NPCs are left in", p_Why,
               s_Removals.size());
     };
@@ -189,7 +189,7 @@ void VariantCleanup::Clear(ZEntitySceneContext* p_Context) {
         const ActorRefList s_List = ReadActorRefs(s_Picker);
 
         if (!s_List.why.empty()) {
-            LogTo(fr::LogTopic::MapVariants, "variant cleanup: a {} is unreadable: {}", kTargetPickerClass, s_List.why);
+            LogTo(fr::topics::MapVariants, "variant cleanup: a {} is unreadable: {}", kTargetPickerClass, s_List.why);
             continue;
         }
 
@@ -298,7 +298,7 @@ void VariantCleanup::Clear(ZEntitySceneContext* p_Context) {
         }
 
         ++s_Counts[s_Action];
-        LogTo(fr::LogTopic::MapVariants, "variant cleanup: {} {} repo {}{}: {}{}", s_Label(i),
+        LogTo(fr::topics::MapVariants, "variant cleanup: {} {} repo {}{}: {}{}", s_Label(i),
               s_It.entity
                   ? fmt::format("{:016x}", s_It.id)
                   : fmt::format("<not found{}>",
@@ -309,7 +309,7 @@ void VariantCleanup::Clear(ZEntitySceneContext* p_Context) {
     }
 
     const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "variant cleanup: at eLoading_SceneAllocated: {} of {} stranded NPCs switched off ({} in the target pool, {} "
           "already off, {} not found, {} unreadable); pool {}; brick walk {} entities in {} bricks, {} faults{}; "
           "{:.1f} ms",
@@ -332,11 +332,11 @@ void VariantCleanup::Check(const char* p_Moment) {
         s_Out += s_Stayed ? 1 : 0;
 
         if (!s_Stayed)
-            LogTo(fr::LogTopic::MapVariants, "variant cleanup: at {}: {} is back: {}", p_Moment, s_Off.label,
+            LogTo(fr::topics::MapVariants, "variant cleanup: at {}: {} is back: {}", p_Moment, s_Off.label,
                   ActorBitsText(s_Facts));
     }
 
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "variant cleanup: at {}: {} of {} switched-off NPCs still out (start disabled, not enabled)", p_Moment, s_Out,
           m_SwitchedOff.size());
     m_SwitchedOff.clear();

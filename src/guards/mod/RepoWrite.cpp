@@ -58,7 +58,7 @@ RepoReadBack ReadBackWrites(ProRepository& p_Repo, std::span<RepoWrite> p_Writes
             s_Write.status = fmt::format("changed (now {:.9g}) ({})", s_Now->value, p_Label);
         }
 
-        LogTo(fr::LogTopic::AiDifficulty, "read-back {}: {} pro.repo {} wrote {:.9g}: {}", p_Label,
+        LogTo(fr::topics::AiDifficulty, "read-back {}: {} pro.repo {} wrote {:.9g}: {}", p_Label,
               fr::ParamLabel(s_Write.param), fr::FormatGuid(s_Write.guid), s_Write.written, s_Write.status);
     }
 

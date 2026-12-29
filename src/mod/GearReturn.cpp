@@ -137,7 +137,7 @@ void GearReturn::Forget(const char* p_When) {
 
     // Last: nothing that throws leaves the old scene's entities behind.
     if (s_Unchecked)
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "{}: {} with no save since the exit; {} planned item(s) not checked, after {} exit and {} frame round(s)",
               kTag, p_When, s_Items, m_ExitRounds, m_FrameRounds);
 }
@@ -183,7 +183,7 @@ void GearReturn::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage
         std::copy(s_Found.begin(), s_Found.end(), m_Lists.begin());
     }
 
-    LogTo(fr::LogTopic::Loadout, "{}: loading stage {}: {}", kTag, static_cast<int>(p_Stage),
+    LogTo(fr::topics::Loadout, "{}: loading stage {}: {}", kTag, static_cast<int>(p_Stage),
           s_Missing.empty()
               ? std::string("the wall, tool case and loadout lists are found")
               : fmt::format("the lists are not all found ({}); tried again at the next stage", s_Missing));
@@ -252,7 +252,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     });
 
     if (!s_Departure) {
-        LogTo(fr::LogTopic::Loadout, "{} (#{} EvergreenExitTriggered): no departure snapshot; nothing is planned", kTag,
+        LogTo(fr::topics::Loadout, "{} (#{} EvergreenExitTriggered): no departure snapshot; nothing is planned", kTag,
               p_EventIndex);
         return;
     }
@@ -275,7 +275,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         std::string s_Why;
 
         if (!s_Touched.empty() && !m_Ownership.GearFactsOf(s_Touched, s_RepoFacts, s_Why))
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{} (#{} EvergreenExitTriggered): {}; only items the wall or the tool case had at departure have a "
                   "home",
                   kTag, p_EventIndex, s_Why);
@@ -287,7 +287,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
     }
 
     if (s_ById.empty()) {
-        LogTo(fr::LogTopic::Loadout, "{} (#{} EvergreenExitTriggered): no item to put away", kTag, p_EventIndex);
+        LogTo(fr::topics::Loadout, "{} (#{} EvergreenExitTriggered): no item to put away", kTag, p_EventIndex);
         return;
     }
 
@@ -328,14 +328,14 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
 
     if (!s_Plans) {
         LogTo(
-            fr::LogTopic::Loadout,
+            fr::topics::Loadout,
             "{} (#{} EvergreenExitTriggered): the departure snapshot lacks the wall or the loadout; nothing is planned",
             kTag, p_EventIndex);
         return;
     }
 
     if (!s_Departure->List("TransientItems"))
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "{} (#{} EvergreenExitTriggered): the departure snapshot lacks the tool case; tools are left alone", kTag,
               p_EventIndex);
 
@@ -353,7 +353,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         const auto s_Facts = s_RepoFacts.find(s_Planned.id);
         const std::string s_Name = s_Facts == s_RepoFacts.end() ? std::string("?") : s_Facts->second.name;
 
-        LogTo(fr::LogTopic::Loadout, "{} (#{} EvergreenExitTriggered): \"{}\" ({}): {}: {}", kTag, p_EventIndex, s_Name,
+        LogTo(fr::topics::Loadout, "{} (#{} EvergreenExitTriggered): \"{}\" ({}): {}: {}", kTag, p_EventIndex, s_Name,
               fr::FormatGuid(s_Planned.id), FactsText(s_Planned.facts, s_Asked[i], s_Departure->caseStale),
               PlanText(s_Planned.plan));
 
@@ -371,7 +371,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
 
         // Off the game thread, the scene or the save may have come meanwhile.
         if (m_SceneGen != s_Gen || m_SaveSeen) {
-            LogTo(fr::LogTopic::Loadout, "{}: {} before the plans were made; nothing is sent", kTag,
+            LogTo(fr::topics::Loadout, "{}: {} before the plans were made; nothing is sent", kTag,
                   m_SceneGen != s_Gen ? "the scene went" : "the save came");
             return;
         }
@@ -385,7 +385,7 @@ void GearReturn::Exit(uint32_t p_EventIndex) {
         m_RoundsOn.store(true, std::memory_order_relaxed);
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "{}: {} item(s) to put away: a round of signals {}, then one at the next frame and every {:.1f} s (or {} "
           "frames) until the mission's save, at most {}",
           kTag, s_Count, s_GameThread ? "now" : "is not sent now (the event is not on the game thread)",
@@ -442,7 +442,7 @@ void GearReturn::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
             s_Home ? std::optional<size_t>(fr::CountOf(s_Home, s_Item.id)) : std::nullopt;
         const size_t s_LoadoutCount = fr::CountOf(s_Loadout, s_Item.id);
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "{} check (CpdSet #{}, {:.1f} s after the exit, {} exit and {} frame round(s)): \"{}\" ({}): {} {}{} "
               "(wanted 1), InventoryItems {} (wanted {}): {}",
               kTag, p_EventIndex, s_Seconds, fr::GearRoundSignals(s_Item.plan, true).empty() ? 0 : s_ExitRounds,
@@ -478,7 +478,7 @@ void GearReturn::Tick(double p_GameSeconds) noexcept {
 
             if (m_FrameRounds >= kExitRoundMax) {
                 m_RoundsOn.store(false, std::memory_order_relaxed);
-                LogTo(fr::LogTopic::Loadout, "{}: stopped after {} frame rounds and {:.1f} s with no save yet", kTag,
+                LogTo(fr::topics::Loadout, "{}: stopped after {} frame rounds and {:.1f} s with no save yet", kTag,
                       m_FrameRounds, m_Seconds);
                 return;
             }
@@ -544,7 +544,7 @@ void GearReturn::SendRound(bool p_ExitRound) {
             }
 
             if (s_Round <= 2 || s_Code)
-                LogTo(fr::LogTopic::Loadout, "{}: {} round {} at {:.1f} s: \"{}\" ({}): {} {}: {}", kTag,
+                LogTo(fr::topics::Loadout, "{}: {} round {} at {:.1f} s: \"{}\" ({}): {} {}: {}", kTag,
                       p_ExitRound ? "exit" : "frame", s_Round, s_At, s_Item.name, fr::FormatGuid(s_Item.id),
                       kListNames[Index(p_List)], p_Push ? "PushRepositoryId" : "RemoveRepositoryId",
                       s_Code ? FaultText(s_Code) : "sent");

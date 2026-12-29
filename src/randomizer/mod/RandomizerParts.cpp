@@ -22,6 +22,7 @@
 #include "PathText.h"
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
 #include "ParamNames.h"
@@ -323,7 +324,7 @@ void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
     auto s_Out = std::make_unique<LoadedBricksOut>();
 
     if (const DWORD s_Code = SafeLoadedBricks(p_Context, s_Out.get())) {
-        LogTo(fr::LogTopic::Missions, "loaded bricks: read faulted ({})", FaultText(s_Code));
+        LogTo(fr::topics::Missions, "loaded bricks: read faulted ({})", FaultText(s_Code));
         return;
     }
 
@@ -373,7 +374,7 @@ void LogLoadedBricks(const ZEntitySceneContext* p_Context) {
             s_ConfigOnly += fmt::format("{}{}", s_ConfigOnly.empty() ? "" : ", ", s_NameOf(s_Rid));
     }
 
-    LogTo(fr::LogTopic::Missions,
+    LogTo(fr::topics::Missions,
           "loaded bricks: {} ({} loaded{}, {} named; scene factory {}; scene config: {} additional brick factory "
           "RIDs{}{})",
           s_Text.empty() ? std::string("none") : s_Text, s_Out->loaded,
@@ -412,7 +413,7 @@ void LogCampaignReset(const ZEntityRef& p_Entity, uint32_t p_PinId) {
     const std::string_view s_Line = fr::CampaignResetLine(fr::CampaignResetOf(s_Id, p_PinId));
 
     if (!s_Line.empty())
-        LogTo(fr::LogTopic::Missions, "{}", s_Line);
+        LogTo(fr::topics::Missions, "{}", s_Line);
 }
 
 // The migration notice as the window's callout and the safehouse card show it.
@@ -646,7 +647,7 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
             // so a special assignment's can be copied into a variant. Read guarded (count included).
             const BrickList s_Bricks = ReadBricks(&p_Parameters.m_aAdditionalBrickResources);
 
-            LogTo(fr::LogTopic::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Mod.Scene(),
+            LogTo(fr::topics::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Mod.Scene(),
                   m_Mod.Type(), s_Bricks.count, m_Mod.IsMission() ? "Freelancer mission" : "not a Freelancer mission");
 
             if (s_Bricks.count > 0 || s_Bricks.fault) {
@@ -656,8 +657,7 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
                     s_Text += fmt::format("{}{} {:016X}", s_Text.empty() ? "" : ", ", s_Path,
                                           ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID());
 
-                LogTo(fr::LogTopic::Missions, "load scene bricks: {}{}{}",
-                      s_Text.empty() ? std::string("none") : s_Text,
+                LogTo(fr::topics::Missions, "load scene bricks: {}{}{}", s_Text.empty() ? std::string("none") : s_Text,
                       s_Bricks.paths.size() < s_Bricks.count
                           ? fmt::format(" ({} of {} read)", s_Bricks.paths.size(), s_Bricks.count)
                           : std::string(),
@@ -711,7 +711,7 @@ void RandomizerParts::LoadSceneReset(const SSceneInitParameters& p_Parameters) {
     const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
 
     if (m_FirstSeeds.Find(m_Mod.Scene()) && s_Scene != m_Mod.Scene())
-        LogTo(fr::LogTopic::Missions, "different scene: forgetting the seed {} first started with", m_Mod.Scene());
+        LogTo(fr::topics::Missions, "different scene: forgetting the seed {} first started with", m_Mod.Scene());
 
     m_FirstSeeds.ForgetOtherScenes(s_Scene);
 
@@ -852,14 +852,14 @@ void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
     m_ReadBack.armed = m_ReadBack.readValues || m_ReadBack.checkSeed;
 
     if (m_ReadBack.readValues) {
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "scene playing: will read back {} written pro.repo entries and {} written entity values after 5 s "
               "and 60 s of play",
               s_RepoWritten, s_Written);
     }
 
     if (m_ReadBack.checkSeed)
-        LogTo(fr::LogTopic::Missions, "scene playing: will read the live seed again after 5 s and 60 s of play");
+        LogTo(fr::topics::Missions, "scene playing: will read the live seed again after 5 s and 60 s of play");
 
     // probe_effective_values: the first moment's readers. Not at scene start: no entities are spawned
     // while the scene is still loading.
@@ -899,7 +899,7 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
                     return p_Ms ? fmt::format("{:.1f} ms", *p_Ms) : std::string("not run");
                 };
 
-                LogTo(fr::LogTopic::Missions, "scene start walks: dials {}, merces table search {}, together {:.1f} ms",
+                LogTo(fr::topics::Missions, "scene start walks: dials {}, merces table search {}, together {:.1f} ms",
                       s_Text(m_DialsWalkMs), s_Text(s_SearchMs),
                       m_DialsWalkMs.value_or(0.0) + s_SearchMs.value_or(0.0));
             }
@@ -996,7 +996,7 @@ void RandomizerParts::ClearEnd(ZEntitySceneContext* p_Context) {
     if (m_Mod.LoadPending()) {
         try {
             if (!m_EntityPatches.Empty()) {
-                LogTo(fr::LogTopic::AiDifficulty, "clear during a pending load: restoring {} entity dial values",
+                LogTo(fr::topics::AiDifficulty, "clear during a pending load: restoring {} entity dial values",
                       m_EntityPatches.Size());
                 RestoreEntityPatches(p_Context ? &p_Context->m_aLoadedBricks : nullptr);
             }
@@ -1043,7 +1043,7 @@ bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const Z
         case PinStep::OutAfterMeeting:
             // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. Hot: a pin id
             // compare first.
-            if (fr::IsCampaignResetPin(p_PinId) && fr::LogTopicOn(fr::LogTopic::Missions))
+            if (fr::IsCampaignResetPin(p_PinId) && fr::topics::Missions.On())
                 LogCampaignReset(p_Entity, p_PinId);
 
             return false;
@@ -2024,7 +2024,9 @@ void RandomizerParts::LoadConfig() {
         s_ChanceText += fmt::format("{}{} {}%", s_ChanceText.empty() ? "" : ", ", s_Option->name, s_Percent);
     }
 
-    const bool s_LogSafeSpots = m_Mod.LoadLogSafeSpots();
+    fr::LogTopic& s_SafeSpotTopic = fr::topics::SafeSpots;
+    const bool s_LogSafeSpots = m_Mod.LoadBool(s_SafeSpotTopic.Key(), fr::LogTopic::kOnByDefault);
+    s_SafeSpotTopic.Set(s_LogSafeSpots);
     m_SafeSpots.Configure(s_LogSafeSpots);
     Log("config: log_safe_spots {}", s_LogSafeSpots);
     m_RandomizerConfig.lootAmounts = m_Mod.LoadBool("loot_amounts", true);
@@ -2167,7 +2169,7 @@ void RandomizerParts::LoadConfig() {
         m_RandomizerConfig.roll.clampMax, s_OffNames);
 
     // The log file's switches (log_safe_spots is read above with its feature).
-    m_Mod.LoadLogSwitches();
+    m_Mod.LoadLogSwitches(fr::RandomizerLogTopicsToLoad());
     // Not a topic: the NPC movement recorder and the variant and crate spot lines (probe_roles,
     // "Record NPC movement (for mapping new variants)").
     m_RandomizerConfig.probeRoles = m_Mod.LoadBool("probe_roles", false);
@@ -2187,21 +2189,15 @@ void RandomizerParts::LoadConfig() {
     m_RandomizerConfig.blendStartChance = m_Mod.LoadPercent("blend_start_chance", 0.35);
     m_BlendStart.Configure(m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn,
                            fr::BlendStartSettingsOf(m_RandomizerConfig));
-    LogTo(fr::LogTopic::Missions,
+    LogTo(fr::topics::Missions,
           "blend start: config: even_starting_locations {}, blend_starts {}, blend_start_chance {}%",
           m_RandomizerConfig.evenStartingLocations, m_RandomizerConfig.blendStarts,
           std::lround(fr::FractionToPercent(m_RandomizerConfig.blendStartChance)));
-    std::string s_LogsOff;
-
-    for (const fr::LogTopic s_Topic : fr::AllLogTopics()) {
-        if (!fr::LogTopicOn(s_Topic))
-            s_LogsOff += fmt::format("{}{}", s_LogsOff.empty() ? "" : ", ", fr::LogTopicKey(s_Topic));
-    }
 
     Log("config: log switches off: [{}]; probe_roles {}, probe_effective_values {}, probe_blend_start {}, "
         "probe_hero_spawn {}",
-        s_LogsOff, m_RandomizerConfig.probeRoles, m_RandomizerConfig.probeEffectiveValues,
-        m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn);
+        fr::LogTopicsOff(fr::RandomizerLogTopicsToShow()), m_RandomizerConfig.probeRoles,
+        m_RandomizerConfig.probeEffectiveValues, m_RandomizerConfig.probeBlendStart, m_RandomizerConfig.probeHeroSpawn);
 }
 
 // One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
@@ -2575,12 +2571,12 @@ void RandomizerParts::LoadPayoutConfig() {
             // MercesPayouts keeps the result per scene; nothing is persisted here.
             [this]() {
                 if (m_Mod.IsMission() && m_SceneSeed) {
-                    LogTo(fr::LogTopic::Money, "merces scale: using the dials' seed for this mission");
+                    LogTo(fr::topics::Money, "merces scale: using the dials' seed for this mission");
                     return fr::ResolvePayoutSeed(m_PayoutCampaign, *m_SceneSeed);
                 }
 
                 const std::optional<int32_t> s_Persisted = ReadPersistedSeed();
-                LogTo(fr::LogTopic::Money,
+                LogTo(fr::topics::Money,
                       "merces scale: seed sources: live not read (0 at scene start), generated {}, persisted {}",
                       OptionalText(m_GeneratedSeed), OptionalText(s_Persisted));
                 return SafehousePayoutSeed(s_Persisted);
@@ -2654,14 +2650,14 @@ void RandomizerParts::LoadRaritySeed() {
     m_Rarity.live = fr::InitialRaritySeed(s_Read("rarity_live"), std::nullopt);
 
     if (m_Rarity.seed && Trim(s_Raw) != fmt::format("{}", *m_Rarity.seed)) {
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "weapon rarity: no picked campaign persisted (rarity_seed \"{}\"); starting from the persisted campaign "
               "seed {}",
               s_Raw, *m_Rarity.seed);
         m_Mod.SetSettingInt(kCampaign, "rarity_seed", *m_Rarity.seed);
     }
 
-    LogTo(fr::LogTopic::Weapons,
+    LogTo(fr::topics::Weapons,
           "weapon rarity: the rarities follow the picked campaign, seed {}, whose missions run with seed {} (they "
           "change only when another campaign is picked)",
           OptionalText(m_Rarity.seed), m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : "not seen yet");
@@ -2679,7 +2675,7 @@ void RandomizerParts::LoadPayoutCampaign() {
                                                   : std::string();
     };
     m_PayoutCampaign = fr::LoadPayoutCampaign(s_Read("payout_seed"), s_Read("payout_live"));
-    LogTo(fr::LogTopic::Money,
+    LogTo(fr::topics::Money,
           "merces scale: the last paired campaign's payouts use seed {}, its missions run with seed {}; any other "
           "campaign's payouts use its own seed",
           OptionalText(m_PayoutCampaign.seed), OptionalText(m_PayoutCampaign.live));
@@ -2689,7 +2685,7 @@ void RandomizerParts::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, co
     if (p_Campaign == m_PayoutCampaign)
         return;
 
-    LogTo(fr::LogTopic::Money, "merces scale: {}: payout seed {} for missions with seed {} (was {} for {})", p_When,
+    LogTo(fr::topics::Money, "merces scale: {}: payout seed {} for missions with seed {} (was {} for {})", p_When,
           OptionalText(p_Campaign.seed), OptionalText(p_Campaign.live), OptionalText(m_PayoutCampaign.seed),
           OptionalText(m_PayoutCampaign.live));
     m_PayoutCampaign = p_Campaign;
@@ -2706,7 +2702,7 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     if (const ZEntitySceneContext* s_Context = CurrentSceneContext())
         s_Live = ReadLiveSeed(s_Context->m_aLoadedBricks);
 
-    LogTo(fr::LogTopic::Weapons, "weapon rarity: live seed entity at the pick: {} (bound: {})", OptionalText(s_Live),
+    LogTo(fr::topics::Weapons, "weapon rarity: live seed entity at the pick: {} (bound: {})", OptionalText(s_Live),
           OptionalText(m_Rarity.live));
 
     // A pick awaited since an earlier session: the picks found are the held
@@ -2721,11 +2717,11 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     const std::optional<int32_t> s_Previous = s_Decision.step == fr::RarityStep::Reroll ? m_Rarity.live : std::nullopt;
 
     if (s_Decision.step != fr::RarityStep::Reroll) {
-        LogTo(fr::LogTopic::Weapons, "weapon rarity: campaign seed {} picked ({}): {}", p_Seed, p_How,
+        LogTo(fr::topics::Weapons, "weapon rarity: campaign seed {} picked ({}): {}", p_Seed, p_How,
               p_Seed == 0 ? "unknown seed; the rarities stay" : "already the rarities' campaign; nothing changes");
     }
     else {
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "weapon rarity: campaign seed {} picked ({}): the rarities change from campaign {} to it, once, until "
               "the next pick; its missions' own seed is bound now when the live seed holds it, else at the first one",
               p_Seed, p_How, OptionalText(m_Rarity.seed));
@@ -2754,22 +2750,21 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 
     switch (s_Pick) {
         case fr::PickSeed::Unknown:
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "campaign pick: live seed {} unknown; missions use seed {} until the live seed is read in one",
                   OptionalText(s_Live), OptionalText(m_GeneratedSeed ? m_GeneratedSeed : s_Persisted));
             return true;
         case fr::PickSeed::Same:
-            LogTo(fr::LogTopic::Missions, "campaign pick: live seed {} is already the persisted campaign seed",
-                  *s_Live);
+            LogTo(fr::topics::Missions, "campaign pick: live seed {} is already the persisted campaign seed", *s_Live);
             break;
         case fr::PickSeed::Stale:
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "campaign pick: live seed {} is still the previous campaign's mission seed; not used (the first "
                   "mission reads it again)",
                   *s_Live);
             return true;
         case fr::PickSeed::Adopt:
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "campaign pick: live seed {} is the picked campaign's own seed (generated {}, persisted {}): its "
                   "missions run with it from the first",
                   *s_Live, OptionalText(m_GeneratedSeed), OptionalText(s_Persisted));
@@ -2807,7 +2802,7 @@ void RandomizerParts::LoadHeldCampaign() {
             Log("campaign: persisted held campaign \"{}\" can't be read; none held", s_Raw.ToStringView());
     }
 
-    LogTo(fr::LogTopic::Missions, "campaign: last started campaign {}; held campaign {}", OptionalText(m_StartedSeed),
+    LogTo(fr::topics::Missions, "campaign: last started campaign {}; held campaign {}", OptionalText(m_StartedSeed),
           m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string("none"));
 }
 
@@ -2840,7 +2835,7 @@ bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const 
     const fr::CampaignState s_State = fr::RestoredState(*m_Held, m_Mod.IsMission());
     const int32_t s_Seed = m_Held->mission;
 
-    LogTo(fr::LogTopic::Missions,
+    LogTo(fr::topics::Missions,
           "campaign: {}: the game continues the started campaign {}; campaign {} was never started and is discarded: "
           "rarities from seed {} again{}",
           p_When, s_Seed, OptionalText(s_Discarded), OptionalText(s_State.rarity.seed),
@@ -2875,7 +2870,7 @@ void RandomizerParts::OnCampaignStarted(int32_t p_Live) {
     if (m_StartedSeed != p_Live) {
         m_StartedSeed = p_Live;
         m_Mod.SetSettingInt(kCampaign, "started_seed", p_Live);
-        LogTo(fr::LogTopic::Missions, "campaign: campaign {} is started", p_Live);
+        LogTo(fr::topics::Missions, "campaign: campaign {} is started", p_Live);
     }
 
     SetHeldCampaign(std::nullopt);
@@ -2904,7 +2899,7 @@ void RandomizerParts::TickHeldCheck(double p_Dt) noexcept {
         if (!s_Known && m_HeldCheck.elapsed < kHeldCheckSeconds)
             return;
 
-        LogTo(fr::LogTopic::Missions, "campaign: the safehouse's live seed is {} after {:.1f} s of play{}",
+        LogTo(fr::topics::Missions, "campaign: the safehouse's live seed is {} after {:.1f} s of play{}",
               OptionalText(s_Live), m_HeldCheck.elapsed,
               s_Known ? "" : "; not read again this visit (the first mission tells which campaign continues)");
         m_HeldCheck = {};
@@ -2918,13 +2913,13 @@ void RandomizerParts::TickHeldCheck(double p_Dt) noexcept {
 void RandomizerParts::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
     if (ReadPersistedSeed() != p_Seed) {
         PersistSeed(p_Seed);
-        LogTo(fr::LogTopic::Missions, "persisted campaign seed {}", p_Seed);
+        LogTo(fr::topics::Missions, "persisted campaign seed {}", p_Seed);
     }
 
     // The generated seed no longer outranks it (fr::ResolveSeed: live >
     // generated > persisted).
     if (m_GeneratedSeed && *m_GeneratedSeed != p_Seed) {
-        LogTo(fr::LogTopic::Missions, "generated seed {} replaced by campaign seed {} for the rest of this session",
+        LogTo(fr::topics::Missions, "generated seed {} replaced by campaign seed {} for the rest of this session",
               *m_GeneratedSeed, p_Seed);
         m_GeneratedSeed.reset();
     }
@@ -2940,7 +2935,7 @@ void RandomizerParts::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p
         Trim(m_Mod.GetSetting(kCampaign, "client_reqs_checked", "").ToStringView()) ==
             fr::ClientReqCheckedText(s_Generated)) {
         m_Mod.SetSetting(kCampaign, "client_reqs_checked", fr::ClientReqCheckedText(p_Seed));
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: client_reqs_checked \"{}\" now reads \"{}\" (the same campaign)",
               fr::ClientReqCheckedText(s_Generated), fr::ClientReqCheckedText(p_Seed));
     }
@@ -2954,14 +2949,14 @@ void RandomizerParts::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p
     switch (s_Decision.step) {
         case fr::RarityStep::Keep: return;
         case fr::RarityStep::Bind:
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "weapon rarity: {}: live campaign seed {} is the picked campaign's (rarities from seed {}): bound; "
                   "the rarities stay",
                   p_When, p_Seed, OptionalText(s_Decision.next.seed));
             SetRarityCampaign(s_Decision.next);
             return;
         case fr::RarityStep::Reroll:
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "weapon rarity: {}: campaign seed {} ({}) is not the rarities' campaign (seed {}, missions {}): its "
                   "pick was not seen; the rarities change to it{}",
                   p_When, p_Seed, p_Live ? "live" : "resolved", OptionalText(m_Rarity.seed),
@@ -3056,7 +3051,7 @@ void RandomizerParts::ResumeClientReqsPick() {
 // 0 means "unknown" and is never stored.
 void RandomizerParts::PersistSeed(int32_t p_Seed) {
     if (p_Seed == 0) {
-        LogTo(fr::LogTopic::Missions, "seed 0 means unknown; not persisted");
+        LogTo(fr::topics::Missions, "seed 0 means unknown; not persisted");
         return;
     }
 
@@ -3127,21 +3122,21 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
         const auto s_Seed = th ? ReadProperty<int32_t>(th->m_rSeed.m_entityRef, "m_nValue") : std::nullopt;
 
         if (!s_Seed) {
-            LogTo(fr::LogTopic::Missions, "campaign generated: seed not readable");
+            LogTo(fr::topics::Missions, "campaign generated: seed not readable");
         }
         else if (*s_Seed == 0) {
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "campaign generated with seed 0 (unknown); not used or persisted (previously persisted: {})",
                   OptionalText(ReadPersistedSeed()));
         }
         else {
-            LogTo(fr::LogTopic::Missions, "campaign generated with seed {} (previously persisted: {})", *s_Seed,
+            LogTo(fr::topics::Missions, "campaign generated with seed {} (previously persisted: {})", *s_Seed,
                   OptionalText(ReadPersistedSeed()));
             // Before anything follows the new campaign: the started one may still continue.
             SetHeldCampaign(fr::HoldOnGenerate(m_Held, FollowedCampaign(), m_StartedSeed));
 
             if (m_Held)
-                LogTo(fr::LogTopic::Missions, "campaign: holding the started campaign {} until a mission starts",
+                LogTo(fr::topics::Missions, "campaign: holding the started campaign {} until a mission starts",
                       m_Held->mission);
 
             // Not the seed the campaign's missions run with: it stands in
@@ -3150,7 +3145,7 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
             // live one.
             m_GeneratedSeed = s_Seed;
             PersistSeed(*s_Seed);
-            LogTo(fr::LogTopic::Missions, "persisted generated seed {}", *s_Seed);
+            LogTo(fr::topics::Missions, "persisted generated seed {}", *s_Seed);
             SetPayoutCampaign(fr::PayoutOnGenerate(m_PayoutCampaign, *s_Seed), "campaign generated");
             UpdateGearSlots("campaign generated");
             // The payouts follow it before any pick: the safehouse shows what the campaign pays if it is picked.
@@ -3239,8 +3234,7 @@ void RandomizerParts::ResetMapState() {
 
 void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
     if (m_SceneStartedHandled) {
-        LogTo(fr::LogTopic::Missions,
-              "scene start seen again for the same load; ignored so values are not rolled twice");
+        LogTo(fr::topics::Missions, "scene start seen again for the same load; ignored so values are not rolled twice");
         return;
     }
 
@@ -3256,7 +3250,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
 
     if (!s_ContextScene.empty() && s_ContextScene != m_Mod.Scene() && s_LoadedScene != m_Variants.SwappedScene()) {
         m_Mod.SetScene(s_ContextScene, std::string(p_Context->m_SceneInitParameters.m_Type.ToStringView()));
-        LogTo(fr::LogTopic::Missions,
+        LogTo(fr::topics::Missions,
               "scene start without a matching LoadScene call; using the scene context's {} (type \"{}\")",
               m_Mod.Scene(), m_Mod.Type());
 
@@ -3266,7 +3260,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         // What was applied before the load was for another scene: applied
         // again below (the patch books keep that from stacking).
         if (m_RepoApplied) {
-            LogTo(fr::LogTopic::AiDifficulty,
+            LogTo(fr::topics::AiDifficulty,
                   "values applied at {} were for another scene; applying again at scene start", m_AppliedAt);
             m_RepoApplied = false;
             m_AppliedAt.clear();
@@ -3275,7 +3269,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
     }
 
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
-    LogTo(fr::LogTopic::Missions, "scene started: {} ({} loaded bricks)",
+    LogTo(fr::topics::Missions, "scene started: {} ({} loaded bricks)",
           IsSwappedScene(s_LoadedScene) ? SceneLabelOf(s_LoadedScene) : m_Mod.Scene(), s_Bricks.size());
 
     std::vector<FoundParam> s_Found;
@@ -3297,15 +3291,14 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         for (const auto& [s_Rid, s_Count] : s_PerBrick)
             s_ByBrick += fmt::format("{}{:016X} {}", s_ByBrick.empty() ? "" : ", ", s_Rid, s_Count);
 
-        LogTo(fr::LogTopic::AiDifficulty,
-              "difficulty entities: {} found (by brick: {}; {} without a value/count/toggle)", s_Found.size(),
-              s_ByBrick, s_Incomplete);
+        LogTo(fr::topics::AiDifficulty, "difficulty entities: {} found (by brick: {}; {} without a value/count/toggle)",
+              s_Found.size(), s_ByBrick, s_Incomplete);
     }
 
     const bool s_Walked = fr::IsFreelancerScene(m_Mod.Type());
 
     if (s_Found.empty() && s_Walked)
-        LogTo(fr::LogTopic::AiDifficulty, "difficulty parameters not found in loaded bricks");
+        LogTo(fr::topics::AiDifficulty, "difficulty parameters not found in loaded bricks");
 
     if (!m_Mod.IsMission())
         m_Mode = fr::Mode::NotMission;
@@ -3330,7 +3323,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
             RestorePatches(&s_Bricks, "non-mission scene start");
 
-        LogTo(fr::LogTopic::Missions, "not a Freelancer mission: no changes");
+        LogTo(fr::topics::Missions, "not a Freelancer mission: no changes");
         return;
     }
 
@@ -3338,7 +3331,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
         // Applied before the scene loaded: nothing is written again. The live
         // seed is read (a seed found late is kept for the next mission), and
         // the freshly built entities are checked against pro.repo.
-        LogTo(fr::LogTopic::AiDifficulty, "scene start: values were applied at {} ({}); not written again", m_AppliedAt,
+        LogTo(fr::topics::AiDifficulty, "scene start: values were applied at {} ({}); not written again", m_AppliedAt,
               fr::ModeName(m_Mode));
         CheckLateSeed(s_Bricks, "scene start");
         ApplyFootsteps("scene start (fallback)");
@@ -3350,7 +3343,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
     // Fallback: pro.repo could not be written before the scene loaded (no
     // LoadScene or eLoading_AssetsLoaded apply ran). Scene start is likely
     // too late for the entities built from pro.repo, so they are written as well.
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "scene start: pro.repo was not written before the scene loaded; applying at scene start instead "
           "(likely too late for entities built from pro.repo)");
     const fr::SeedResolution s_Seed = ResolveSceneSeed(ReadLiveSeed(s_Bricks), nullptr);
@@ -3360,7 +3353,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
 
     if (fr::ModeWrites(m_Mode)) {
         if (m_Mode == fr::Mode::Dials && s_Seed.source == fr::SeedSource::Fallback)
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "no seed known yet: rolling dials with the fallback seed 0 so the mission still varies");
 
         if (ApplyRepo(m_Mode, s_Seed.seed, "scene start (fallback)"))
@@ -3372,7 +3365,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
             m_AppliedAt = "scene start (fallback, entities only)";
     }
     else {
-        LogTo(fr::LogTopic::Missions, "AI values: {}; nothing written", fr::ModeName(m_Mode));
+        LogTo(fr::topics::Missions, "AI values: {}; nothing written", fr::ModeName(m_Mode));
     }
 
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.appliedAt = m_AppliedAt; });
@@ -3398,7 +3391,7 @@ void RandomizerParts::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundPara
     }
 
     const auto [s_Written, s_Failed] = CountWrites(m_Applied);
-    LogTo(fr::LogTopic::AiDifficulty, "entities (fallback): {} written, {} write failed, {} unreadable", s_Written,
+    LogTo(fr::topics::AiDifficulty, "entities (fallback): {} written, {} write failed, {} unreadable", s_Written,
           s_Failed, s_Unreadable);
 }
 
@@ -3420,7 +3413,7 @@ WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Brick
     if (s_Plan.kind == fr::WalkKind::None) {
         if (!m_LoggedNoWalk) {
             m_LoggedNoWalk = true;
-            LogTo(fr::LogTopic::AiDifficulty,
+            LogTo(fr::topics::AiDifficulty,
                   "scene type \"{}\" is not evergreen: no entity walk in non-Freelancer scenes (logged once)",
                   m_Mod.Type());
         }
@@ -3431,7 +3424,7 @@ WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Brick
     bool s_FullWalk = s_Plan.kind == fr::WalkKind::Full;
 
     if (s_FullWalk && m_Mod.IsMission() && !m_ParamBricks.LastFullWalk(m_Mod.Scene()) && !m_ParamBricks.Empty())
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "first start of this mission scene this session: walking all loaded bricks once");
 
     if (!s_FullWalk) {
@@ -3439,11 +3432,11 @@ WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Brick
 
         if (m_ParamBricks.RememberedWalkShort(m_Mod.Scene(), p_Found.size())) {
             if (p_Found.empty()) {
-                LogTo(fr::LogTopic::AiDifficulty,
+                LogTo(fr::topics::AiDifficulty,
                       "remembered bricks gave no difficulty parameters; walking all loaded bricks");
             }
             else {
-                LogTo(fr::LogTopic::AiDifficulty,
+                LogTo(fr::topics::AiDifficulty,
                       "remembered bricks gave {} difficulty parameters, fewer than the {} of this scene's last full "
                       "walk; walking all loaded bricks",
                       p_Found.size(), m_ParamBricks.LastFullWalk(m_Mod.Scene()).value_or(0));
@@ -3463,13 +3456,13 @@ WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Brick
     for (const auto& s_Param : p_Found) {
         if (!m_ParamBricks.Contains(s_Param.brickRid)) {
             m_ParamBricks.Remember(s_Param.brickRid);
-            LogTo(fr::LogTopic::AiDifficulty,
-                  "remembering brick {:016X} for later scenes (holds difficulty parameters)", s_Param.brickRid);
+            LogTo(fr::topics::AiDifficulty, "remembering brick {:016X} for later scenes (holds difficulty parameters)",
+                  s_Param.brickRid);
         }
     }
 
     if (s_FullWalk)
-        LogTo(fr::LogTopic::AiDifficulty, "{} bricks with difficulty parameters remembered this session",
+        LogTo(fr::topics::AiDifficulty, "{} bricks with difficulty parameters remembered this session",
               m_ParamBricks.Size());
 
     return s_Stats;
@@ -3494,12 +3487,12 @@ WalkStats RandomizerParts::TimedWalk(const TArray<SBrickAllocationInfo>& p_Brick
             continue;
 
         s_MatchedBricks += s_Brick.matched > 0 ? 1 : 0;
-        LogTo(fr::LogTopic::AiDifficulty, "brick {:016X}: {} entities visited, {} difficulty parameters{}",
+        LogTo(fr::topics::AiDifficulty, "brick {:016X}: {} entities visited, {} difficulty parameters{}",
               s_Brick.brickRid, s_Brick.visited, s_Brick.matched,
               s_Brick.faultStep ? fmt::format(" (aborted: fault in {})", s_Brick.faultStep) : "");
     }
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "entity walk ({}): {} bricks walked, {} with difficulty parameters, {} entities visited, {} difficulty "
           "parameters, {} faults{}, {:.1f} ms",
           p_OnlyBricks ? "remembered bricks only" : "all loaded bricks", s_Stats.bricks.size(), s_MatchedBricks,
@@ -3507,7 +3500,7 @@ WalkStats RandomizerParts::TimedWalk(const TArray<SBrickAllocationInfo>& p_Brick
           s_Stats.capped ? fmt::format(", stopped at the {}-entity cap", s_Cap) : std::string(), s_Ms);
 
     if (s_Ms > kSlowWalkMs) {
-        LogTo(fr::LogTopic::AiDifficulty, "warning: entity walk took {:.0f} ms (over {:.0f} ms); {}", s_Ms, kSlowWalkMs,
+        LogTo(fr::topics::AiDifficulty, "warning: entity walk took {:.0f} ms (over {:.0f} ms); {}", s_Ms, kSlowWalkMs,
               s_Stats.capped ? fmt::format("it stopped at the {}-entity cap", s_Cap)
                              : std::string("it ran to the end"));
     }
@@ -3521,13 +3514,13 @@ fr::SeedResolution RandomizerParts::ResolveSceneSeed(const std::optional<int32_t
     const auto s_Persisted = ReadPersistedSeed();
 
     // Every seed source side by side, before anything is persisted.
-    LogTo(fr::LogTopic::Missions, "seed sources: live {}, generated {}, persisted {} (0 means unknown)",
+    LogTo(fr::topics::Missions, "seed sources: live {}, generated {}, persisted {} (0 means unknown)",
           p_LiveNote ? std::string(p_LiveNote) : OptionalText(p_Live), OptionalText(m_GeneratedSeed),
           OptionalText(s_Persisted));
 
     if (const auto s_First = m_FirstSeeds.Find(m_Mod.Scene())) {
         m_SceneSeed = *s_First;
-        LogTo(fr::LogTopic::Missions, "reusing seed {} from this scene's first load (source {})", s_First->seed,
+        LogTo(fr::topics::Missions, "reusing seed {} from this scene's first load (source {})", s_First->seed,
               fr::SeedSourceName(s_First->source));
         return *s_First;
     }
@@ -3537,17 +3530,16 @@ fr::SeedResolution RandomizerParts::ResolveSceneSeed(const std::optional<int32_t
     m_FirstSeeds.Remember(m_Mod.Scene(), s_Resolution);
 
     if (s_Resolution.source == fr::SeedSource::Fallback) {
-        LogTo(fr::LogTopic::Missions, "no known seed (every source missing or 0): seed {} ({}); nothing persisted",
+        LogTo(fr::topics::Missions, "no known seed (every source missing or 0): seed {} ({}); nothing persisted",
               s_Resolution.seed, fr::SeedSourceName(s_Resolution.source));
     }
     else if (fr::ShouldPersist(s_Resolution)) {
         PersistSeed(s_Resolution.seed);
-        LogTo(fr::LogTopic::Missions, "seed {} (source {}); persisted", s_Resolution.seed,
+        LogTo(fr::topics::Missions, "seed {} (source {}); persisted", s_Resolution.seed,
               fr::SeedSourceName(s_Resolution.source));
     }
     else {
-        LogTo(fr::LogTopic::Missions, "seed {} (source {})", s_Resolution.seed,
-              fr::SeedSourceName(s_Resolution.source));
+        LogTo(fr::topics::Missions, "seed {} (source {})", s_Resolution.seed, fr::SeedSourceName(s_Resolution.source));
     }
 
     return s_Resolution;
@@ -3559,7 +3551,7 @@ fr::SeedResolution RandomizerParts::ResolveSceneSeed(const std::optional<int32_t
 // used at scene start, a difference is only logged.
 void RandomizerParts::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, const char* p_Label) {
     const auto s_Live = ReadLiveSeed(p_Bricks);
-    LogTo(fr::LogTopic::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
+    LogTo(fr::topics::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
 
     // The weapon rarities' campaign: bound to (or, for another campaign, rolled from) the mission's live seed.
     // The payouts' seed of this mission is paired with it unless the pick did that, so later missions (which start
@@ -3580,11 +3572,11 @@ void RandomizerParts::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks
         case fr::LateSeed::FoundLate:
             if (m_LateSeed != s_Live) {
                 m_LateSeed = s_Live;
-                LogTo(fr::LogTopic::Missions,
+                LogTo(fr::topics::Missions,
                       "new seed found late: {} (was {} from {}; will be used from the next mission)", *s_Live,
                       m_SceneSeed->seed, fr::SeedSourceName(m_SceneSeed->source));
                 PersistSeed(*s_Live);
-                LogTo(fr::LogTopic::Missions, "persisted late seed {}", *s_Live);
+                LogTo(fr::topics::Missions, "persisted late seed {}", *s_Live);
                 // The next mission of this session too, not the generated seed.
                 AdoptCampaignSeed(*s_Live, m_SceneSeed->source == fr::SeedSource::Generated
                                                ? std::optional(m_SceneSeed->seed)
@@ -3593,7 +3585,7 @@ void RandomizerParts::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks
             }
             break;
         case fr::LateSeed::Differs:
-            LogTo(fr::LogTopic::Missions,
+            LogTo(fr::topics::Missions,
                   "live seed {} differs from the seed {} ({}) used at scene start; this mission keeps its rolls",
                   *s_Live, m_SceneSeed->seed, fr::SeedSourceName(m_SceneSeed->source));
             break;
@@ -3614,7 +3606,7 @@ float RandomizerParts::BaseOf(const FoundParam& p_Found) {
         return *p_Found.value;
 
     const auto s_Base = static_cast<float>(m_EntityPatches.BaseFor(s_Key, *p_Found.param, *p_Found.value));
-    LogTo(fr::LogTopic::AiDifficulty, "{}: base restored (was rolled previously): now {:.9g}, base {:.9g}",
+    LogTo(fr::topics::AiDifficulty, "{}: base restored (was rolled previously): now {:.9g}, base {:.9g}",
           ParamLabel(p_Found.param), *p_Found.value, s_Base);
     return s_Base;
 }
@@ -3629,7 +3621,7 @@ void RandomizerParts::Write(const FoundParam& p_Found, float p_Base, double p_Mu
                                p_Value);
     }
 
-    LogTo(fr::LogTopic::AiDifficulty, "{}: entity base {:.9g} x{:.4f} -> {:.9g} {}", ParamLabel(p_Found.param), p_Base,
+    LogTo(fr::topics::AiDifficulty, "{}: entity base {:.9g} x{:.4f} -> {:.9g} {}", ParamLabel(p_Found.param), p_Base,
           p_Multiplier, p_Value, s_Status);
     m_Applied.push_back(
         {p_Found.entity, *p_Found.param, p_Base, p_Multiplier, p_Value, s_Ok, s_Status, false, p_Found.repoId});
@@ -3670,7 +3662,7 @@ void RandomizerParts::ReadBack(const char* p_Label) {
             s_Applied.status = fmt::format("reset by game (now {:.9g}) ({})", s_Value, p_Label);
         }
 
-        LogTo(fr::LogTopic::AiDifficulty, "read-back {}: {} entity wrote {:.9g}: {}", p_Label,
+        LogTo(fr::topics::AiDifficulty, "read-back {}: {} entity wrote {:.9g}: {}", p_Label,
               ParamLabel(s_Applied.param), s_Applied.written, s_Applied.status);
     }
 
@@ -3681,7 +3673,7 @@ void RandomizerParts::ReadBack(const char* p_Label) {
     s_Repo.changed += s_Steps.changed;
     s_Repo.unreadable += s_Steps.unreadable;
 
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "read-back {}: pro.repo: {} held, {} changed, {} unreadable; entities: {} held, {} reset by game, {} "
           "unreadable",
           p_Label, s_Repo.held, s_Repo.changed, s_Repo.unreadable, s_Held, s_Reset, s_Unreadable);
@@ -3814,7 +3806,7 @@ void RandomizerParts::PublishRows() {
 
     for (const std::string& s_Line : s_Hidden) {
         if (!m_HiddenRows.contains(s_Line))
-            LogTo(fr::LogTopic::AiDifficulty, "{}", s_Line);
+            LogTo(fr::topics::AiDifficulty, "{}", s_Line);
     }
 
     m_HiddenRows = std::move(s_Hidden);

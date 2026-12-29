@@ -293,7 +293,7 @@ void FreelancerMod::LoadConfig() {
     if (m_Edition)
         m_Edition->LoadConfig();
     else
-        LoadLogSwitches();
+        LoadLogSwitches(fr::SharedLogTopics());
 }
 
 fr::PlaceChoices FreelancerMod::LoadPlaces() {
@@ -318,33 +318,9 @@ fr::PlaceChoices FreelancerMod::MenuPlaces() {
             s_Read("where_freelancer", s_Defaults.freelancer)};
 }
 
-bool FreelancerMod::LoadLogSafeSpots() {
-    m_Config.logSafeSpots = LoadBool("log_safe_spots", true);
-    return m_Config.logSafeSpots;
-}
-
-void FreelancerMod::LoadLogSwitches() {
-    // Only this edition's switches (its settings table's rows) are read, and a missing one written: Freelancer
-    // Essentials' ini holds no Randomizer-only log_* key, and those topics keep their defaults there (nothing
-    // Essentials runs writes to them).
-    const auto s_Load = [this](std::string_view p_Key, bool& p_Switch) {
-        if (fr::FindSetting(p_Key))
-            p_Switch = LoadBool(p_Key, true);
-    };
-
-    s_Load("log_missions", m_Config.logMissions);
-    s_Load("log_loadout", m_Config.logLoadout);
-    s_Load("log_supplier_crates", m_Config.logSupplierCrates);
-    s_Load("log_common_objectives", m_Config.logCommonObjectives);
-    s_Load("log_prestige_cards", m_Config.logPrestigeCards);
-    s_Load("log_map_variants", m_Config.logMapVariants);
-    s_Load("log_targets", m_Config.logTargets);
-    s_Load("log_door_locks", m_Config.logDoorLocks);
-    s_Load("log_weapons", m_Config.logWeapons);
-    s_Load("log_money", m_Config.logMoney);
-    s_Load("log_ai_difficulty", m_Config.logAiDifficulty);
-    s_Load("log_safehouse", m_Config.logSafehouse);
-    fr::ApplyLogTopics(m_Config);
+void FreelancerMod::LoadLogSwitches(std::span<fr::LogTopic* const> p_Topics) {
+    fr::LoadLogTopics(p_Topics, fr::BuiltEdition(),
+                      [this](std::string_view p_Key, bool p_Default) { return LoadBool(p_Key, p_Default); });
 }
 
 // The quality-of-life settings, and Freelancer Essentials' own: each one into m_Config and its feature configured.
@@ -530,7 +506,7 @@ void FreelancerMod::EnsureDetours() {
     // meeting chain's input pins; arrange_meeting_fix sees the used phone's Started .SetTrue. The edition's features
     // add theirs (EditionHooks::WantsInputPin).
     // The free items keep their given items out of the mission's saved inventory list.
-    const bool s_QolInputPin = m_Qol && (m_Fishing.Wanted() || m_Config.logPrestigeCards ||
+    const bool s_QolInputPin = m_Qol && (m_Fishing.Wanted() || fr::topics::PrestigeCards.On() ||
                                          m_Config.arrangeMeetingFix || m_FreeItems.WantsInputPin());
     const bool s_InputPin = s_QolInputPin || (m_Edition && m_Edition->WantsInputPin());
 
@@ -871,7 +847,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
 
         // The Randomizer logged the scene with its bricks.
         if (!HasStatusTab())
-            LogTo(fr::LogTopic::Missions, "load scene {} (type \"{}\"): {}", m_Scene, m_Type,
+            LogTo(fr::topics::Missions, "load scene {} (type \"{}\"): {}", m_Scene, m_Type,
                   SceneKindText(m_Type, m_Scene));
 
         if (!m_SawLoadingStage && ++m_LoadScenesWithoutStage >= 2 && !m_WarnedStageNotReached) {
@@ -965,7 +941,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
         if (m_Edition)
             m_Edition->OnLoadingStage(th, stage, StageStep::BeforeLine);
 
-        LogTo(fr::LogTopic::Missions, "loading stage {}", StageLabel());
+        LogTo(fr::topics::Missions, "loading stage {}", StageLabel());
 
         if (m_Edition)
             m_Edition->OnLoadingStage(th, stage, StageStep::AfterLine);
@@ -981,7 +957,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             std::string s_Scene = SceneOf(th);
             std::string s_Type(th->m_SceneInitParameters.m_Type.ToStringView());
 
-            LogTo(fr::LogTopic::Missions, "load without LoadScene (a restart, so far): {} (type \"{}\"): {}",
+            LogTo(fr::topics::Missions, "load without LoadScene (a restart, so far): {} (type \"{}\"): {}",
                   SceneLabelOf(s_Loaded), s_Type, SceneKindText(s_Type, s_Scene));
 
             // The edition compares the restart's scene with the last one first.
@@ -1133,7 +1109,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_ClearScene, ZEntit
     try {
         const std::string s_Scene =
             th ? SceneLabelOf(th->m_SceneInitParameters.m_SceneResource.ToStringView()) : "<no scene context>";
-        LogTo(fr::LogTopic::Missions, "clear scene {} (fully unload: {})", s_Scene, bFullyUnloadScene);
+        LogTo(fr::topics::Missions, "clear scene {} (fully unload: {})", s_Scene, bFullyUnloadScene);
 
         // The bug report's end marker (always written) for the mission whose start marker is open; not at a clear
         // during a pending load, which clears the scene before the one that marker started.

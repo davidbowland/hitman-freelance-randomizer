@@ -58,7 +58,7 @@ void SetSwitch(ZEntitySceneContext* p_Context, ZEntityType** p_Brick, bool p_On)
         s_Inputs.push_back(reinterpret_cast<uintptr_t>(s_Input));
 
     if (!s_Read.why.empty() || !fr::ToiletSwitchAsExpected(s_Class, s_Inputs, reinterpret_cast<uintptr_t>(s_Trigger))) {
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "New York toilet: {}: not as expected, nothing changed: switch {}, class \"{}\", trigger {}, {} inputs, "
               "first {} {}",
               s_Scene, s_Switch ? "found" : "missing", s_Class, s_Trigger ? "found" : "missing", s_Inputs.size(),
@@ -71,14 +71,14 @@ void SetSwitch(ZEntitySceneContext* p_Context, ZEntityType** p_Brick, bool p_On)
     const std::optional<int32_t> s_Write = s_Type ? fr::ToiletSwitchTypeToWrite(p_On, *s_Type) : std::nullopt;
 
     if (!s_Write) {
-        LogTo(fr::LogTopic::AiDifficulty, "New York toilet: {}: setting {}, nothing changed: {}", s_Scene,
+        LogTo(fr::topics::AiDifficulty, "New York toilet: {}: setting {}, nothing changed: {}", s_Scene,
               p_On ? "on" : "off", s_Before);
         return;
     }
 
     bool s_Ok = false;
     const uint32_t s_Fault = WriteBoolOperationType(s_Switch, kTypeProperty, *s_Write, &s_Ok);
-    LogTo(fr::LogTopic::AiDifficulty, "New York toilet: {}: setting {}: {} -> {}{}", s_Scene, p_On ? "on" : "off",
+    LogTo(fr::topics::AiDifficulty, "New York toilet: {}: setting {}: {} -> {}{}", s_Scene, p_On ? "on" : "off",
           s_Before, StateText(s_Switch),
           s_Ok ? "" : "; the write failed: " + (s_Fault ? FaultText(s_Fault) : std::string("refused")));
 }

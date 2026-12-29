@@ -12,7 +12,7 @@
 #include "EntityWalk.h"
 #include "Guard.h"
 #include "LoadFaultWatch.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "EntityReads.h"
 #include "ModLog.h"
 #include "PinIds.h"
@@ -314,7 +314,7 @@ bool Variants::CheckResource(const fr::VariantBrick& p_Brick, std::string_view p
         return false;
     }
 
-    LogTo(fr::LogTopic::MapVariants, "variant: {} resource {:016X}: in {} chunks [{}] ({:.1f} ms)", p_Brick.name,
+    LogTo(fr::topics::MapVariants, "variant: {} resource {:016X}: in {} chunks [{}] ({:.1f} ms)", p_Brick.name,
           p_Brick.rid, s_Chunks.count, DescribeChunks(s_Chunks), s_Ms);
 
     if (s_Chunks.count == 0) {
@@ -333,11 +333,11 @@ bool Variants::CheckResource(const fr::VariantBrick& p_Brick, std::string_view p
     ChunksOut s_SceneChunks {};
 
     if (const DWORD s_SceneCode = SafeChunks(s_SceneRid, &s_SceneChunks)) {
-        LogTo(fr::LogTopic::MapVariants, "variant: chunk lookup of the scene {:016X}: {}", s_SceneRid,
+        LogTo(fr::topics::MapVariants, "variant: chunk lookup of the scene {:016X}: {}", s_SceneRid,
               FaultText(s_SceneCode));
     }
     else {
-        LogTo(fr::LogTopic::MapVariants, "variant: scene resource {:016X}: in {} chunks [{}]", s_SceneRid,
+        LogTo(fr::topics::MapVariants, "variant: scene resource {:016X}: in {} chunks [{}]", s_SceneRid,
               s_SceneChunks.count, DescribeChunks(s_SceneChunks));
 
         for (size_t i = 0; i < std::min(s_Chunks.count, kMaxChunks); ++i) {
@@ -354,7 +354,7 @@ bool Variants::CheckResource(const fr::VariantBrick& p_Brick, std::string_view p
         return false;
     }
 
-    LogTo(fr::LogTopic::MapVariants, "variant: mounted chunk{} for {}: {}", s_First, p_Brick.name,
+    LogTo(fr::topics::MapVariants, "variant: mounted chunk{} for {}: {}", s_First, p_Brick.name,
           s_Mounted ? "now mounted" : "still not mounted");
 
     if (!s_Mounted) {
@@ -389,18 +389,18 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
         const fr::VariantMap* s_Map = fr::FindVariantMap(p_Scene);
 
         if (!s_Map) {
-            LogTo(fr::LogTopic::MapVariants, "variant: no official variants for this map");
+            LogTo(fr::topics::MapVariants, "variant: no official variants for this map");
             return;
         }
 
         if (!p_Config.variants) {
-            LogTo(fr::LogTopic::MapVariants, "variant: {}: off (variants = false); unchanged", s_Map->name);
+            LogTo(fr::topics::MapVariants, "variant: {}: off (variants = false); unchanged", s_Map->name);
             Publish("normal map (\"Map variants\" is off)");
             return;
         }
 
         if (!p_Seed) {
-            LogTo(fr::LogTopic::MapVariants, "variant: {}: seed not resolved; unchanged", s_Map->name);
+            LogTo(fr::topics::MapVariants, "variant: {}: seed not resolved; unchanged", s_Map->name);
             Publish("normal map (the syndicate seed was not found)");
             return;
         }
@@ -420,7 +420,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
                                      p_Config.variantForce, s_Available, &s_ForceUnavailable);
 
         if (s_ForceUnavailable)
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "variant: variant_force = {} is unavailable this session (see the package lines at game start); "
                   "using the chances",
                   p_Config.variantForce);
@@ -429,16 +429,16 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             fmt::format("{}{}", ShownVariant(s_Plan.option), s_Plan.forced ? " (forced in Settings)" : "");
 
         if (s_Plan.walk.scaled)
-            LogTo(fr::LogTopic::MapVariants, "variant: {}: chances sum to {}% (over 100); scaled down proportionally",
+            LogTo(fr::topics::MapVariants, "variant: {}: chances sum to {}% (over 100); scaled down proportionally",
                   s_Map->name, s_Plan.walk.sum);
 
-        LogTo(fr::LogTopic::MapVariants, "variant: {}: chances [{}]; seed {} ({}) rolls {} of {}: {}{}", s_Map->name,
+        LogTo(fr::topics::MapVariants, "variant: {}: chances [{}]; seed {} ({}) rolls {} of {}: {}{}", s_Map->name,
               fr::DescribeWalk(s_Plan.walk), p_Seed->seed, fr::SeedSourceName(p_Seed->source), s_Plan.roll,
               fr::kVariantRollRange, fr::VariantName(s_Plan.seeded),
               s_Plan.forced ? fmt::format("; variant_force picks {}", s_Name) : std::string());
 
         if (s_Plan.forceNotOffered)
-            LogTo(fr::LogTopic::MapVariants, "variant: variant_force = {} is not offered on {}; using the seeded pick",
+            LogTo(fr::topics::MapVariants, "variant: variant_force = {} is not offered on {}; using the seeded pick",
                   p_Config.variantForce, s_Map->name);
 
         if (s_Plan.option) {
@@ -447,15 +447,15 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             for (const fr::VariantBrick* s_Brick : s_Plan.option->bricks)
                 s_Bricks += fmt::format("{}{}", s_Bricks.empty() ? "" : ", ", s_Brick->name);
 
-            LogTo(fr::LogTopic::MapVariants, "variant: {} appends {} brick{}: {}", s_Name, s_Plan.option->bricks.size(),
+            LogTo(fr::topics::MapVariants, "variant: {} appends {} brick{}: {}", s_Name, s_Plan.option->bricks.size(),
                   s_Plan.option->bricks.size() == 1 ? "" : "s", s_Bricks);
         }
 
-        LogTo(fr::LogTopic::MapVariants, "variant: bricks before: {}", DescribeBricks(s_Before));
+        LogTo(fr::topics::MapVariants, "variant: bricks before: {}", DescribeBricks(s_Before));
 
         // A list not read in full could hide a brick.
         if (s_Plan.option && (s_Before.fault || s_Before.paths.size() < s_Before.count)) {
-            LogTo(fr::LogTopic::MapVariants, "variant: brick list not fully read; {} not added", s_Name);
+            LogTo(fr::topics::MapVariants, "variant: brick list not fully read; {} not added", s_Name);
             Publish(fmt::format("normal map ({} could not be loaded)", s_Shown));
             return;
         }
@@ -495,7 +495,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             }
 
             if (s_PackageBricks.empty()) {
-                LogTo(fr::LogTopic::MapVariants,
+                LogTo(fr::topics::MapVariants,
                       "{}: full version not used: the package's table adds no brick of its own; playing the normal map "
                       "instead",
                       s_Full->key);
@@ -508,20 +508,19 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
         for (const fr::VariantBrickPlan& s_Step : s_Plan.bricks) {
             switch (s_Step.action) {
                 case fr::VariantAction::AlreadyPresent:
-                    LogTo(fr::LogTopic::MapVariants, "variant: {} already present; not added again",
-                          s_Step.brick->name);
+                    LogTo(fr::topics::MapVariants, "variant: {} already present; not added again", s_Step.brick->name);
                     break;
-                default: LogTo(fr::LogTopic::MapVariants, "variant: {}: to add", s_Step.brick->name); break;
+                default: LogTo(fr::topics::MapVariants, "variant: {}: to add", s_Step.brick->name); break;
             }
         }
 
         switch (s_Plan.action) {
             case fr::VariantAction::Unchanged:
-                LogTo(fr::LogTopic::MapVariants, "variant: unchanged (none picked)");
+                LogTo(fr::topics::MapVariants, "variant: unchanged (none picked)");
                 Publish(s_Shown);
                 return;
             case fr::VariantAction::AlreadyPresent:
-                LogTo(fr::LogTopic::MapVariants, "variant: {}: every brick already present; nothing added{}", s_Name,
+                LogTo(fr::topics::MapVariants, "variant: {}: every brick already present; nothing added{}", s_Name,
                       s_Full
                           ? fmt::format(" (nor {}'s package bricks: the contract already loads its set)", s_Full->key)
                           : std::string());
@@ -545,7 +544,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             });
 
         if (s_Append.failed) {
-            LogTo(fr::LogTopic::MapVariants, "variant: {}: {}: {}; skipped (none of {}'s bricks added)", s_Name,
+            LogTo(fr::topics::MapVariants, "variant: {}: {}: {}; skipped (none of {}'s bricks added)", s_Name,
                   s_Append.failed->name, s_Append.why, s_Name);
             Publish(fmt::format("normal map ({} could not be loaded)", s_Shown));
             return;
@@ -578,7 +577,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             }
 
             ++s_Added;
-            LogTo(fr::LogTopic::MapVariants, "variant: added {}{}", s_Path,
+            LogTo(fr::topics::MapVariants, "variant: added {}{}", s_Path,
                   s_Added > s_Append.add.size() ? fmt::format(" ({}'s package)", s_Full->key) : std::string());
         }
 
@@ -601,19 +600,19 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
             for (const std::string_view s_Path : s_PackageBricks)
                 s_Own += fmt::format("{}{}", s_Own.empty() ? "" : ", ", s_Path);
 
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "{}: full version: the contract's scene and bricks kept; {} appended after {}'s", s_Full->key, s_Own,
                   s_Name);
         }
 
-        LogTo(fr::LogTopic::MapVariants, "variant: bricks after: {}{}", DescribeBricks(s_After),
+        LogTo(fr::topics::MapVariants, "variant: bricks after: {}{}", DescribeBricks(s_After),
               s_Missing.empty() ? "" : fmt::format(" (added but not listed: {})", s_Missing));
         Publish(s_Shown);
 
         if (s_Plan.option->check) {
             m_CheckScene = std::string(p_Scene);
             m_CheckOption = std::string(s_Name);
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "variant check: {} loads story NPCs or set dressing; the target pool is checked at scene start and "
                   "after {:.0f} s of play",
                   s_Name, fr::kVariantCheckPlaySeconds);
@@ -628,7 +627,7 @@ void Variants::LoadScene(SSceneInitParameters& p_Parameters, std::string_view p_
 bool Variants::CheckFullVariant(const fr::FullVariant& p_Variant, const BrickList& p_Before, bool p_Forced,
                                 std::vector<std::string>* p_Dropped, std::string* p_Overlay) {
     if (!m_VariantPackage) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "{}: full version not used: the package manager is not set up; playing the normal map instead",
               p_Variant.key);
         *p_Overlay = fr::FullOverlay(p_Variant, fr::FullBlock::NotInstalled);
@@ -662,7 +661,7 @@ bool Variants::CheckFullVariant(const fr::FullVariant& p_Variant, const BrickLis
         s_Verdict = m_VariantPackage->CheckResources(p_Variant);
 
     if (s_Verdict.block != fr::FullBlock::None) {
-        LogTo(fr::LogTopic::MapVariants, "{}: full version not used: {}; playing the normal map instead", p_Variant.key,
+        LogTo(fr::topics::MapVariants, "{}: full version not used: {}; playing the normal map instead", p_Variant.key,
               s_Verdict.why);
         *p_Overlay = fr::FullOverlay(p_Variant, s_Verdict.block);
         return false;
@@ -682,7 +681,7 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
     // A difficulty's brick of the contract (the hard contract's extra guards)
     // belongs to the normal level: the swap's brick list leaves it out.
     for (const std::string& s_Brick : s_Dropped)
-        LogTo(fr::LogTopic::MapVariants, "{}: full version: {}", p_Variant.key,
+        LogTo(fr::topics::MapVariants, "{}: full version: {}", p_Variant.key,
               fr::DroppedBrickNote(s_Brick, p_Variant.droppedWhy));
 
     // The sentinel first: a crash inside the swap or the load leaves it.
@@ -703,8 +702,8 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
     }
 
     m_SwappedScene = std::string(p_Parameters.m_SceneResource.ToStringView());
-    LogTo(fr::LogTopic::MapVariants, "{}: full version: scene now {}; bricks {} (the contract's were {})",
-          p_Variant.key, m_SwappedScene, DescribeBricks(ReadBricks(&p_Parameters.m_aAdditionalBrickResources)),
+    LogTo(fr::topics::MapVariants, "{}: full version: scene now {}; bricks {} (the contract's were {})", p_Variant.key,
+          m_SwappedScene, DescribeBricks(ReadBricks(&p_Parameters.m_aAdditionalBrickResources)),
           DescribeBricks(p_Before));
 
     // The rest of the mod counts the swapped scene as the contract's (SceneOf.h),
@@ -720,7 +719,7 @@ bool Variants::TryFullVariant(const fr::FullVariant& p_Variant, SSceneInitParame
     if (VariantPackage::FreelancerLayer() && !s_Bricks.empty())
         s_Alias.missionBrick = fr::ToLower(s_Bricks.front());
 
-    LogTo(fr::LogTopic::MapVariants, "{}: full version: the mod's features treat {} as {} (mission brick {})",
+    LogTo(fr::topics::MapVariants, "{}: full version: the mod's features treat {} as {} (mission brick {})",
           p_Variant.key, s_Alias.actual, s_Alias.logical,
           s_Alias.missionBrick.empty() ? std::string("none: the test package") : s_Alias.missionBrick);
     SetSceneAlias(std::move(s_Alias));
@@ -752,7 +751,7 @@ void Variants::OnRestart(const SSceneInitParameters& p_Parameters, std::string_v
         if (!p_IsMission || !fr::FindVariantMap(p_Scene))
             return;
 
-        LogTo(fr::LogTopic::MapVariants, "variant: restart: bricks {}",
+        LogTo(fr::topics::MapVariants, "variant: restart: bricks {}",
               DescribeBricks(ReadBricks(&p_Parameters.m_aAdditionalBrickResources)));
     });
 }
@@ -1126,7 +1125,7 @@ std::string StoryName(const StoryEntity& p_Story) {
 void LogStory(std::string_view p_Name, const std::map<std::string, size_t>& p_Counts) {
     if (p_Counts.empty()) {
         LogTo(
-            fr::LogTopic::MapVariants,
+            fr::topics::MapVariants,
             "variant: {}: story entities: none of the story classes (VIP, escape, evacuation, opportunity, objective, "
             "contract, HUD, hint, intel) in this variant's bricks",
             p_Name);
@@ -1138,7 +1137,7 @@ void LogStory(std::string_view p_Name, const std::map<std::string, size_t>& p_Co
     for (const auto& [s_Class, s_Count] : p_Counts)
         s_List += fmt::format("{}{} x{}", s_List.empty() ? "" : ", ", s_Class, s_Count);
 
-    LogTo(fr::LogTopic::MapVariants, "variant: {}: story entities in this variant's bricks (left as they are): {}",
+    LogTo(fr::topics::MapVariants, "variant: {}: story entities in this variant's bricks (left as they are): {}",
           p_Name, s_List);
 }
 
@@ -1884,7 +1883,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
             s_NotLoaded.empty() ? std::string() : fmt::format("; not loaded, so not searched: {}", s_NotLoaded);
 
         if (s_StoryBricks.empty()) {
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "variant: {}: mission stories: none in this variant's bricks, nothing to switch off ({}){}", s_Name,
                   s_StorySearched, s_StoryNotes);
             return;
@@ -1906,7 +1905,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
             s_Off += s_Brick.off;
         }
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: mission stories: {} found, {} switched off (Freelancer has none; this variant's own are "
               "kept from unlocking and tracking, each block logged once when it fires; if one still shows in game, "
               "this line names where it is fed): {} ({}){}",
@@ -1920,7 +1919,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         const fr::MarkerTally s_MarkerTally = SwitchOffMarkers(s_Markers, &s_MarkerFailures);
 
         LogTo(
-            fr::LogTopic::MapVariants,
+            fr::topics::MapVariants,
             "variant: {}: map markers of this variant's own contract (objectives, mission stories) in its "
             "bricks: {} (at {}; Freelancer's own markers are in other bricks and stay){}; if a marker of this variant "
             "still shows on the map, this line says what was found",
@@ -1933,7 +1932,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         std::string s_DamageFailures;
         const fr::DamageTally s_DamageTally = SwitchOffDamage(s_Damage, &s_DamageFailures);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: {} (at {}){}; if 47 still loses health on his own on this variant, this line "
               "says what was found",
               s_Name, fr::DamageTallyText(s_DamageTally), s_When,
@@ -1942,7 +1941,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         // The variant's own commentary (Sloth's vitality comments and the vitality behind them, Envy's and Lust's
         // lines).
         LogTo(
-            fr::LogTopic::MapVariants,
+            fr::topics::MapVariants,
             "variant: {}: {} (at {}){}; if the variant's voice still comments on 47 "
             "(Sloth's \"that's ninety\", Envy's score against its rival, Lust's clues), this line says what was found",
             s_Name, fr::CommentTallyText(s_Comments), s_When,
@@ -1956,7 +1955,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
     }
 
     if (s_Muted.empty()) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: Diana's briefing: none found in this variant's bricks, nothing muted (at {}; {}){}; if "
               "Diana talks over Freelancer's briefing on this variant, this line and the next ones help find why",
               s_Name, s_When, s_Searched, s_NoteText);
@@ -1967,7 +1966,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         for (const std::string& s_Item : s_Muted)
             s_List += fmt::format("{}{}", s_List.empty() ? "" : ", ", s_Item);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: Diana's briefing muted so it does not talk over Freelancer's: {} (at {}; {}){}", s_Name,
               s_List, s_When, s_Searched, s_NoteText);
     }
@@ -1978,7 +1977,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         for (const std::string& s_Item : s_Lines)
             s_List += fmt::format("{}{}", s_List.empty() ? "" : ", ", s_Item);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: Diana's other lines muted (they belong to this variant's own story, not to Freelancer's "
               "mission; each logged once when blocked): {}",
               s_Name, s_List);
@@ -1990,7 +1989,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         for (const std::string& s_Item : s_LeftOn)
             s_List += fmt::format("{}{}", s_List.empty() ? "" : ", ", s_Item);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: Diana lines left on (more than {} to mute; they play when their own logic starts them): {}",
               s_Name, kMaxLines, s_List);
     }
@@ -2001,7 +2000,7 @@ void Variants::FindBriefings(ZEntitySceneContext* p_Context, bool p_LastChance) 
         for (const std::string& s_Item : s_Kept)
             s_List += fmt::format("{}{}", s_List.empty() ? "" : ", ", s_Item);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant: {}: Diana lines left on (the pin that starts each also starts more than {} other links, so it "
               "was left on; Diana may still talk): {}",
               s_Name, fr::kLineMaxResend, s_List);
@@ -2132,7 +2131,7 @@ bool Variants::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept
 
         if (!m_LinePins[i].logged.exchange(true, std::memory_order_relaxed)) {
             try {
-                LogTo(fr::LogTopic::MapVariants,
+                LogTo(fr::topics::MapVariants,
                       "variant: Diana line blocked: {} (this variant's own story, not Freelancer's)", m_LineLabels[i]);
             }
             catch (...) {
@@ -2170,7 +2169,7 @@ bool Variants::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
 
             if (s_First) {
                 try {
-                    LogTo(fr::LogTopic::MapVariants, "variant: {}: {} (this variant's own story, not Freelancer's)",
+                    LogTo(fr::topics::MapVariants, "variant: {}: {} (this variant's own story, not Freelancer's)",
                           s_What, m_LineOutLabels[i]);
                 }
                 catch (...) {
@@ -2184,7 +2183,7 @@ bool Variants::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
 
             if (s_First && s_Count > 0) {
                 try {
-                    LogTo(fr::LogTopic::MapVariants, "variant: {}: its other logic sent on along {} of {} links{}",
+                    LogTo(fr::topics::MapVariants, "variant: {}: its other logic sent on along {} of {} links{}",
                           s_What, s_Sent.sent, s_Count,
                           s_Sent.faults ? fmt::format(" ({} faulted)", s_Sent.faults) : std::string());
                 }
@@ -2210,7 +2209,7 @@ bool Variants::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
 
         if (!m_BriefingBlockLogged.exchange(true, std::memory_order_relaxed)) {
             try {
-                LogTo(fr::LogTopic::MapVariants,
+                LogTo(fr::topics::MapVariants,
                       "variant: Diana's briefing blocked (it would have talked over Freelancer's)");
             }
             catch (...) {
@@ -2285,12 +2284,12 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
                 s_Note(s_Rid, s_Path);
         }
 
-        LogTo(fr::LogTopic::MapVariants, "{}: full version at scene start: {} bricks loaded: {}", m_FullLoaded->key,
+        LogTo(fr::topics::MapVariants, "{}: full version at scene start: {} bricks loaded: {}", m_FullLoaded->key,
               s_Bricks.size(), s_Loaded);
     }
 
     if (!s_BrickPath) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: no mission brick path; target pool not checked",
+        LogTo(fr::topics::MapVariants, "variant check: {}: no mission brick path; target pool not checked",
               m_CheckOption);
         return;
     }
@@ -2304,7 +2303,7 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
     }
 
     if (s_Order.empty()) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: mission brick {} not loaded; target pool not checked",
+        LogTo(fr::topics::MapVariants, "variant check: {}: mission brick {} not loaded; target pool not checked",
               m_CheckOption, *s_BrickPath);
         return;
     }
@@ -2313,7 +2312,7 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
         *Globals::TypeRegistry ? (*Globals::TypeRegistry)->GetTypeID(ZString(std::string_view("ZActor"))) : nullptr;
 
     if (!s_ActorType) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: ZActor type unknown; target pool not checked",
+        LogTo(fr::topics::MapVariants, "variant check: {}: ZActor type unknown; target pool not checked",
               m_CheckOption);
         return;
     }
@@ -2332,7 +2331,7 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
         ActorRefList s_List = ReadActorRefs(s_Picker);
 
         if (!s_List.why.empty()) {
-            LogTo(fr::LogTopic::MapVariants, "variant check: {} unreadable: {}", kTargetPickerClass, s_List.why);
+            LogTo(fr::topics::MapVariants, "variant check: {} unreadable: {}", kTargetPickerClass, s_List.why);
             continue;
         }
 
@@ -2360,13 +2359,13 @@ void Variants::LoadCheck(ZEntitySceneContext* p_Context) {
     }
 
     const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
-    LogTo(fr::LogTopic::MapVariants,
+    LogTo(fr::topics::MapVariants,
           "variant check: {}: mission brick walk {} entities, {} faults{}, {:.1f} ms: {} {}, {} pool{}", m_CheckOption,
           s_Walk.visited, s_Walk.faults, s_Walk.capped ? " (capped: dedicated targets may count as scene NPCs)" : "",
           s_Ms, s_Pickers.size(), kTargetPickerClass, s_Pools.size(), s_Pools.size() == 1 ? "" : "s");
 
     if (s_Pools.empty()) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: no readable target pool in the mission brick",
+        LogTo(fr::topics::MapVariants, "variant check: {}: no readable target pool in the mission brick",
               m_CheckOption);
         return;
     }
@@ -2386,12 +2385,12 @@ void Variants::PlayCheck() {
     size_t s_Total = 0;
 
     if (!Globals::ActorManager) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: no actor manager; supplier not checked", m_CheckOption);
+        LogTo(fr::topics::MapVariants, "variant check: {}: no actor manager; supplier not checked", m_CheckOption);
         return;
     }
 
     if (const uint32_t s_Code = ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total)) {
-        LogTo(fr::LogTopic::MapVariants, "variant check: {}: activated actors unreadable ({}); supplier not checked",
+        LogTo(fr::topics::MapVariants, "variant check: {}: activated actors unreadable ({}); supplier not checked",
               m_CheckOption, FaultText(s_Code));
         return;
     }
@@ -2409,12 +2408,12 @@ void Variants::PlayCheck() {
         fr::VariantCheckActor s_Check {
             true, s_Facts.hasCore, false, s_Facts.core.startEnabled, s_Facts.core.enabled, s_Facts.core.alive};
         const auto s_Problem = fr::VariantCheckProblem(s_Check, true);
-        LogTo(fr::LogTopic::MapVariants, "variant check: supplier {}: {}", s_Facts.name,
+        LogTo(fr::topics::MapVariants, "variant check: supplier {}: {}", s_Facts.name,
               s_Problem ? *s_Problem : std::string("ok"));
     }
 
     if (s_Suppliers == 0)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "variant check: {}: no supplier among {} activated actors: it may be missing (softlock risk if the "
               "mission needs it)",
               m_CheckOption, s_Total);
@@ -2443,13 +2442,13 @@ void Variants::LogCheck(const char* p_Moment, bool p_Playing) {
 
         if (const auto s_Problem = fr::VariantCheckProblem(s_Check, p_Playing); s_Problem && s_Lines < kMaxCheckLines) {
             ++s_Lines;
-            LogTo(fr::LogTopic::MapVariants, "variant check: [{}] {} {:016x} ({}): {}", i,
+            LogTo(fr::topics::MapVariants, "variant check: [{}] {} {:016x} ({}): {}", i,
                   s_Facts.name.empty() ? "<no actor>" : s_Facts.name, s_Entry.id,
                   s_Entry.dedicated ? "mission brick" : "scene NPC", *s_Problem);
         }
     }
 
-    LogTo(fr::LogTopic::MapVariants, "variant check: {} at {}: {}", m_CheckOption, p_Moment,
+    LogTo(fr::topics::MapVariants, "variant check: {} at {}: {}", m_CheckOption, p_Moment,
           fr::VariantCheckSummary(s_Checks, p_Playing));
 }
 

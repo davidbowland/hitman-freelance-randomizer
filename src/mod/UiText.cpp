@@ -124,7 +124,7 @@ UiTextResult LookUpUiText(std::string_view p_Key) {
 
         if (const DWORD s_Code = SafeLookup(&s_Args)) {
             g_Faulted = true;
-            LogTo(fr::LogTopic::Loadout, "UI text lookup faulted ({}) for \"{}\": not called again this session",
+            LogTo(fr::topics::Loadout, "UI text lookup faulted ({}) for \"{}\": not called again this session",
                   FaultText(s_Code), s_Form);
             s_Out.outcome = UiTextOutcome::Fault;
             s_Out.code = s_Code;

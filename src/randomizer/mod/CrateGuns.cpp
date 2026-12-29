@@ -182,7 +182,7 @@ void CrateGuns::Configure(const fr::CrateItemsConfig& p_Items, const fr::CrateGu
     m_Owned = std::move(p_Owned);
 
     if (m_Items.on)
-        LogTo(fr::LogTopic::SupplierCrates, "{}: on: {} (lines under log_supplier_crates)", kItemsTag,
+        LogTo(fr::topics::SupplierCrates, "{}: on: {} (lines under log_supplier_crates)", kItemsTag,
               fr::DescribeCrateItemsConfig(m_Items, m_Config));
     else if (m_Config.on)
         Log("{}: on: {}", kTag, fr::DescribeCrateGunsConfig(m_Config));
@@ -497,12 +497,12 @@ bool CrateGuns::Walk(ZEntitySceneContext* p_Context, std::string* p_Why) {
             return !s_Wide && m_StashItems && s_FoundInBrick != SIZE_MAX && p_Done > s_FoundInBrick;
         });
 
-    LogTo(fr::LogTopic::SupplierCrates, "{}: walk: {} entities, {} bricks walked, {} faults{}; stash items {}", kTag,
+    LogTo(fr::topics::SupplierCrates, "{}: walk: {} entities, {} bricks walked, {} faults{}; stash items {}", kTag,
           s_Stats.visited, s_Stats.bricks.size(), s_Faults + s_Stats.faults, s_Stats.capped ? " (capped)" : "",
           m_StashItems ? fmt::format("found in brick {:016X}", m_StashItemsBrick) : std::string("NOT found"));
 
     if (s_Wide)
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: walk: {} selectors in the stash items, {} other option helpers ({} with an item key, "
               "{} with owned flags){}",
               kItemsTag, m_Selectors.size(), m_SceneOptions.size(),
@@ -542,8 +542,7 @@ std::vector<RepoLoadoutEntry> CrateGuns::NameOptions() {
     std::vector<RepoLoadoutEntry> s_Items;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::SupplierCrates, "{}: pro.repo: {}; options are not named, no firearm is known", kTag,
-              s_Why);
+        LogTo(fr::topics::SupplierCrates, "{}: pro.repo: {}; options are not named, no firearm is known", kTag, s_Why);
         return s_Items;
     }
 
@@ -551,7 +550,7 @@ std::vector<RepoLoadoutEntry> CrateGuns::NameOptions() {
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanLoadoutItems(s_Items, &s_Overflow, &s_Scanned))
-        LogTo(fr::LogTopic::SupplierCrates, "{}: pro.repo item scan faulted ({}) after {} entries", kTag,
+        LogTo(fr::topics::SupplierCrates, "{}: pro.repo item scan faulted ({}) after {} entries", kTag,
               FaultText(s_Code), s_Scanned);
 
     std::map<fr::Guid, const RepoLoadoutEntry*> s_ById;
@@ -610,10 +609,10 @@ void CrateGuns::Setup(ZEntitySceneContext* p_Context, const std::optional<std::v
     std::string s_Why;
 
     if (!Walk(p_Context, &s_Why)) {
-        LogTo(fr::LogTopic::SupplierCrates, "{}: {}: {}; crates stay vanilla", kTag, ShortSceneName(m_Scene), s_Why);
+        LogTo(fr::topics::SupplierCrates, "{}: {}: {}; crates stay vanilla", kTag, ShortSceneName(m_Scene), s_Why);
 
         if (Wide())
-            LogTo(fr::LogTopic::SupplierCrates, "{}: {}: not run: {}", kItemsTag, ShortSceneName(m_Scene), s_Why);
+            LogTo(fr::topics::SupplierCrates, "{}: {}: not run: {}", kItemsTag, ShortSceneName(m_Scene), s_Why);
 
         Forget(); // nothing armed: no summary at the scene clear
         return;
@@ -665,13 +664,13 @@ void CrateGuns::Setup(ZEntitySceneContext* p_Context, const std::optional<std::v
 
     // Branch steering needs both branch weights; crate guns' firearm weights need their choices.
     if (!m_JunkAddress || !m_WeaponAddress || (!Wide() && m_Guns.empty())) {
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: {}: {} options ({} firearms, {} with a weight), {}{}; crates stay vanilla", kTag,
               ShortSceneName(m_Scene), m_Options.size(), m_Guns.size(), s_Weighted, s_Problems,
               m_Guns.empty() ? "no firearm option found" : "a branch choice is not writable");
 
         if (Wide())
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "{}: {}: not run: the crate's branch choices were not found (see the crate guns "
                   "line)",
                   kItemsTag, ShortSceneName(m_Scene));
@@ -708,7 +707,7 @@ void CrateGuns::Setup(ZEntitySceneContext* p_Context, const std::optional<std::v
     }
 
     m_Armed.store(true, std::memory_order_release);
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: {}: armed ({}, {:.0f} ms): stash items {:016X} brick {:016X}; {} crate options ({} named), {} firearms "
           "({} common, {} rare, {} epic, {} legendary; options without a rarity count as common): {}; merces option: "
           "{}; branch weights vanilla tool {:g} / weapon {:g}; crate seed {}{}{}",
@@ -736,7 +735,7 @@ void CrateGuns::Setup(ZEntitySceneContext* p_Context, const std::optional<std::v
         ApplyPlan(&*m_Next, std::nullopt, "scene playing");
     }
     else if (m_Items.on) {
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: {}: not run: {} of the 3 tool slots found; crates stay as the game fills them", kItemsTag,
               ShortSceneName(m_Scene), m_SlotOptions.size());
     }
@@ -880,7 +879,7 @@ void CrateGuns::MapSlots() {
         s_Flags += s_Option.unownedAddresses.size() == std::size(fr::kUnownedFlagIds) ? 1 : 0;
     }
 
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: {}: {} stash items selectors: {}; tool slots: {}; one-item crate (weapon pool): {}; {} item "
           "keys to write{}; of the {} options: {} with the menu name's key ({:016x}), {} with a writable choice "
           "condition "
@@ -1040,7 +1039,7 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
 
         if (s_By == fr::CrateOwnedBy::Name) {
             if (s_OwnedByName++ < kMaxListed)
-                LogTo(fr::LogTopic::SupplierCrates,
+                LogTo(fr::topics::SupplierCrates,
                       "{}: {}: owned by name: {} \"{}\" (another item with this name is yours)", kItemsTag, s_Scene,
                       fr::FormatGuid(p_Item), s_Item.name);
         }
@@ -1110,7 +1109,7 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
     RefreshEntitlement(false, "scene playing");
     const fr::CratePools s_Pools = fr::BuildCratePools(m_Candidates, m_Items, m_Config.on);
     LogTo(
-        fr::LogTopic::SupplierCrates,
+        fr::topics::SupplierCrates,
         "{}: {}: candidates: {} loaded items, what the mission's {} option helpers hold and {} ({} "
         "loaded firearms, {} with owned flags read), {} not loaded ({} guns, {} Freelancer tools); owned list from the "
         "CPD: {}; pools: {}",
@@ -1125,7 +1124,7 @@ void CrateGuns::BuildCandidates(const std::vector<RepoLoadoutEntry>& p_Repo,
                               s_Listed.names.size(), s_OwnedByName)
                 : std::string("none seen (guns without owned flags count as owned)"),
         fr::DescribeCratePools(s_Pools));
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: {}: {} loaded guns you don't own ({} large); {} Freelancer tools ({} not loaded); {} loaded items "
           "that come alone, too big for a slot (a slot holds {:.2f} m)",
           kItemsTag, s_Scene, s_GunCount, s_LargeGuns, s_ToolCount, s_ToolsNotLoaded, s_AloneCount,
@@ -1173,7 +1172,7 @@ std::vector<fr::Guid> CrateGuns::ReadLevelItems(const std::vector<RepoLoadoutEnt
     }
 
     const fr::LevelItems s_Items = fr::CollectLevelItems(s_Spawners);
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: items around the level: {}{}{}", kItemsTag, s_Scene,
+    LogTo(fr::topics::SupplierCrates, "{}: {}: items around the level: {}{}{}", kItemsTag, s_Scene,
           fr::DescribeLevelItems(s_Spawners, s_Items, kMaxLevelNames),
           s_KeyUnread ? fmt::format("; {} spawners' m_rMainItemKey unreadable", s_KeyUnread) : std::string(),
           p_Repo.empty() ? "; pro.repo not read: none can be named, none kept" : "");
@@ -1205,14 +1204,14 @@ void CrateGuns::HoldResource(const fr::CrateCandidate& p_Item, const char* p_Why
     HeldResource s_Held {p_Item.item, p_Item.name, p_Item.runtime, -1};
 
     if (!p_Item.runtime || !Globals::ResourceManager || !Globals::ResourceContainer) {
-        LogTo(fr::LogTopic::SupplierCrates, "{}: resource of {} ({}): not requested: {}", kItemsTag, p_Item.name, p_Why,
+        LogTo(fr::topics::SupplierCrates, "{}: resource of {} ({}): not requested: {}", kItemsTag, p_Item.name, p_Why,
               p_Item.runtime ? "no resource manager" : "pro.repo gives it no Runtime id");
         m_Held.push_back(s_Held);
         return;
     }
 
     const DWORD s_Code = SafeAcquire(p_Item.runtime, &s_Held.index);
-    LogTo(fr::LogTopic::SupplierCrates, "{}: resource of {} ({}): GetResourcePtr(Runtime {:016X}){}: {}", kItemsTag,
+    LogTo(fr::topics::SupplierCrates, "{}: resource of {} ({}): GetResourcePtr(Runtime {:016X}){}: {}", kItemsTag,
           p_Item.name, p_Why, p_Item.runtime, s_Code ? " " + FaultText(s_Code) : std::string(),
           ResourceText(s_Held.index));
     m_Held.push_back(s_Held);
@@ -1238,7 +1237,7 @@ void CrateGuns::ReleaseHeld() {
         ResourceState s_State {};
 
         if (SafeResourceState(s_Held.index, &s_State) || s_State.rid != s_Held.rid) {
-            LogTo(fr::LogTopic::SupplierCrates, "{}: resource of {}: not released (index {} holds {}, not {:016X})",
+            LogTo(fr::topics::SupplierCrates, "{}: resource of {}: not released (index {} holds {}, not {:016X})",
                   kItemsTag, s_Held.name, s_Held.index,
                   s_State.rid ? fmt::format("{:016X}", s_State.rid) : std::string("an unreadable resource"),
                   s_Held.rid);
@@ -1405,7 +1404,7 @@ void CrateGuns::RefreshEntitlement(bool p_ReadFlags, const char* p_When) {
         return;
 
     m_UnentitledText = s_Text;
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: {}: left out, not entitled or not known to be ({}): {}", kItemsTag,
+    LogTo(fr::topics::SupplierCrates, "{}: {}: {}: left out, not entitled or not known to be ({}): {}", kItemsTag,
           ShortSceneName(m_Scene), p_When, s_Count, s_Text.empty() ? std::string("none") : s_Text);
 }
 
@@ -1474,7 +1473,7 @@ CrateGuns::Prepared CrateGuns::PlanItems(uint32_t p_Crate, const char* p_When) {
             m_Planned.push_back(s_Item);
     }
 
-    LogTo(fr::LogTopic::SupplierCrates, "{}: crate #{} planned at {}: {}; pools: {}{}", kItemsTag, p_Crate + 1, p_When,
+    LogTo(fr::topics::SupplierCrates, "{}: crate #{} planned at {}: {}; pools: {}{}", kItemsTag, p_Crate + 1, p_When,
           fr::DescribeCratePlan(s_Prepared.plan, m_Candidates), fr::DescribeCratePools(s_Pools),
           s_OneItemHeld
               ? fmt::format(" (no one-item crate: its option still has crate #{}'s item out)", *s_OneItemHeld + 1)
@@ -1743,7 +1742,7 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
         return;
 
     const std::string s_Whose = p_Crate ? fmt::format("crate #{}", *p_Crate + 1) : std::string("crate #1");
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {} written at {}: {}; keys {} of {} read back ({} options changed){}{}",
+    LogTo(fr::topics::SupplierCrates, "{}: {} written at {}: {}; keys {} of {} read back ({} options changed){}{}",
           kItemsTag, s_Whose, p_When, s_Groups, s_KeysOk, s_KeysTotal, s_Changed,
           s_Flags ? (s_FlagsFailed ? fmt::format("; {} choice conditions NOT written", s_FlagsFailed)
                                    : std::string("; choice conditions set"))
@@ -1772,7 +1771,7 @@ void CrateGuns::OpenCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
         m_Open->crate = *s_Found;
         const char* s_How = p_Seen == OpenSeen::Poll ? "seen late: nothing written" : nullptr;
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: crate open #{} (seen by {}): crate #{} again (first opened at crate open #{}{}){}{}", kItemsTag,
               m_Open->index + 1, p_Via, *s_Found + 1, s_Crate.firstOpen + 1,
               *s_Found == m_LastCrate ? "; the crate opened last" : "", s_How ? ": " : "", s_How ? s_How : "");
@@ -1807,12 +1806,12 @@ void CrateGuns::OpenCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
     m_LastCrate = s_Index;
 
     if (s_New.plan)
-        LogTo(fr::LogTopic::SupplierCrates, "{}: crate open #{} (seen by {}): crate #{}: {}", kItemsTag,
+        LogTo(fr::topics::SupplierCrates, "{}: crate open #{} (seen by {}): crate #{}: {}", kItemsTag,
               m_Open->index + 1, p_Via, s_Index + 1, fr::DescribeCratePlan(s_New.plan->plan, m_Candidates));
 
     if (p_Seen == OpenSeen::Poll && s_Index > 0) {
         ++m_LateOpens;
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: crate open #{}: seen late (by the frame's seed poll, after its items spawned): "
               "its plan is not written; it shows what the options held",
               kItemsTag, m_Open->index + 1);
@@ -1854,7 +1853,7 @@ void CrateGuns::CratePickup(uint32_t p_EventIndex, const std::string& p_Name, co
     const bool s_AnyHeld =
         std::any_of(m_Options.begin(), m_Options.end(), [](const Option& o) { return o.heldBy.has_value(); });
     m_PickupWatch.store(s_AnyHeld, std::memory_order_release);
-    LogTo(fr::LogTopic::SupplierCrates, "{}: ItemPickedUp #{} \"{}\" {}: from crate #{} (crate open #{}), {}{}",
+    LogTo(fr::topics::SupplierCrates, "{}: ItemPickedUp #{} \"{}\" {}: from crate #{} (crate open #{}), {}{}",
           kItemsTag, p_EventIndex, p_Name, ItemText(p_Item), s_Crate + 1, m_Crates[s_Crate].firstOpen + 1,
           !s_Group                             ? std::string("?")
           : *s_Group == fr::kCrateOneItemGroup ? std::string("its one item")
@@ -1939,7 +1938,7 @@ fr::CrateHitVerdict CrateGuns::WriteBranch(uint32_t p_OpenIndex, const char* p_W
         const bool s_Junk = WriteFloat(m_JunkAddress, s_JunkWeight);
         const bool s_Weapon = WriteFloat(m_WeaponAddress, s_WeaponWeight);
         m_BranchFor = p_OpenIndex;
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: crate open #{}: branch weights tool {:g} / weapon {:g} ({}{}) written at {}{}", kItemsTag,
               p_OpenIndex + 1, s_JunkWeight, s_WeaponWeight, s_What,
               p_Plan ? fmt::format("; crate #{}'s plan", p_Plan->crate + 1) : std::string(), p_When,
@@ -1956,7 +1955,7 @@ fr::CrateHitVerdict CrateGuns::WriteBranch(uint32_t p_OpenIndex, const char* p_W
     const bool s_Junk = WriteFloat(m_JunkAddress, s_Weights.junk);
     const bool s_Weapon = WriteFloat(m_WeaponAddress, s_Weights.weapon);
     m_BranchFor = p_OpenIndex;
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: crate open #{} roll {:.4f} vs gun chance {:g}: {}{} -> branch weights tool {:g} / weapon {:g} "
           "written at {}{}",
           kTag, p_OpenIndex + 1, s_Draw.u, GunChance(), fr::CrateHitVerdictText(s_Verdict),
@@ -1990,7 +1989,7 @@ void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_See
 
     m_Open = std::move(s_Open);
     m_Window.store(true, std::memory_order_release);
-    LogTo(fr::LogTopic::SupplierCrates, "{}: crate open #{} (crate seed {}, seen by {}){}", kTag, m_Open->index + 1,
+    LogTo(fr::topics::SupplierCrates, "{}: crate open #{} (crate seed {}, seen by {}){}", kTag, m_Open->index + 1,
           p_SeedValue, p_Via, OpenedCrateText());
 
     if (!Managed()) {
@@ -2019,7 +2018,7 @@ void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_See
 void CrateGuns::FindSupplyCrates(ZEntitySceneContext* p_Context) {
     m_SupplyCrates.clear();
 
-    if (!fr::LogTopicOn(fr::LogTopic::SupplierCrates))
+    if (!fr::topics::SupplierCrates.On())
         return;
 
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
@@ -2063,7 +2062,7 @@ void CrateGuns::FindSupplyCrates(ZEntitySceneContext* p_Context) {
         }
     }
 
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: {} supply crates found (an open names its crate){}{}", kTag,
+    LogTo(fr::topics::SupplierCrates, "{}: {}: {} supply crates found (an open names its crate){}{}", kTag,
           ShortSceneName(m_Scene), m_SupplyCrates.size(), s_Faults ? fmt::format("; {} read faults", s_Faults) : "",
           s_Skipped ? fmt::format("; {} bricks skipped (unreadable)", s_Skipped) : "");
 }
@@ -2073,7 +2072,7 @@ void CrateGuns::FindSupplyCrates(ZEntitySceneContext* p_Context) {
 // them into the crate that opens), told by the nearest supply crate to an
 // option's item spawner.
 std::string CrateGuns::OpenedCrateText() {
-    if (!fr::LogTopicOn(fr::LogTopic::SupplierCrates))
+    if (!fr::topics::SupplierCrates.On())
         return {};
 
     if (m_SupplyCrates.empty())
@@ -2197,7 +2196,7 @@ void CrateGuns::Balance(const char* p_Why) {
     }
 
     const fr::CrateGunShares s_Shares = fr::CrateGunSharesOf(s_Guns, s_Weights, s_Other);
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: crate open #{}: firearm weights written ({}): {} firearms against other weight {:.4g} ({}): firearms "
           "{:.0f}% of the pool; by rarity common {:.0f}%, rare {:.0f}%, epic {:.0f}%, legendary {:.0f}%{}{}",
           kTag, m_Open->index + 1, p_Why, m_Guns.size(), s_Other,
@@ -2299,7 +2298,7 @@ void CrateGuns::Report(const char* p_When) {
             s_Other += fmt::format("{}{} {:.4g}", s_Other.empty() ? "" : ", ", s_Option.name, *s_Option.observed);
     }
 
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: crate open #{} result ({}): {}; the game took the {} ({} options in state 1, {} in state 3, "
           "{} other){}; {} offers, {} firearm{}: {}{}{}",
           kTag, s_Open.index + 1, p_When,
@@ -2370,7 +2369,7 @@ void CrateGuns::ReportItems(const Open& p_Open) {
             s_Held += fmt::format("; {}: {}", s_Candidate->name, HeldText(s_Item));
     }
 
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "{}: crate open #{} result: crate #{}{} ({}); {} offers, {} of the plan's {} items: {}{}{}", kItemsTag,
           p_Open.index + 1, *p_Open.crate + 1, s_First ? "" : " opened again",
           fr::CratePlanKindName(s_Prepared.plan.kind), p_Open.offers.size(), s_FromPlan, s_Expected,
@@ -2827,8 +2826,8 @@ std::optional<fr::CrateBoxSize> CrateGuns::CommonBoxSize() {
 
     m_BoxSize = fr::CommonCrateBoxSize(s_Boxes);
     m_BoxSizeRead = m_BoxSize.has_value(); // none read: tried again at the next open
-    LogTo(fr::LogTopic::SupplierCrates, "{}: selector boxes: {} of the tool slots' {} options' boxes read; {}",
-          kItemsTag, s_Boxes.size(), s_Total,
+    LogTo(fr::topics::SupplierCrates, "{}: selector boxes: {} of the tool slots' {} options' boxes read; {}", kItemsTag,
+          s_Boxes.size(), s_Total,
           m_BoxSize ? "every box a crate may draw gets their medians, " + fr::DescribeCrateBoxSize(*m_BoxSize)
                     : std::string("no common size (boxes left as they are)"));
     return m_BoxSize;
@@ -3058,7 +3057,7 @@ void CrateGuns::CenterOffers() {
                 continue; // the next frame
 
             m_Open->offerCentered[k] = 1;
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "{}: crate open #{} centering: slot {}, option {:016x}: {} not measured ({}); "
                   "left as it lies",
                   kItemsTag, m_Open->index + 1, *s_Group + 1, s_Option.id, s_Name, s_Unread);
@@ -3158,7 +3157,7 @@ void CrateGuns::CenterOffers() {
             s_Done += "; its middle kept for its next placement";
         }
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "{}: crate open #{} centering: slot {}, option {:016x}: {}: {} (target: {}){}", kItemsTag,
               m_Open->index + 1, *s_Group + 1, s_Option.id, s_Name, fr::DescribeCenterCheck(s_Check),
               s_Option.centerFrom, s_Done);
@@ -3212,7 +3211,7 @@ void CrateGuns::ClearScene() {
         // Crate_items' keys stay as they are: the scene's entities go with it.
 
         if (m_StashItems) {
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "{} summary {} ({}): {} crate opens, {} rolls hit (weapon pool forced), {} hits left vanilla (you "
                   "own every gun a crate can offer), the game took the weapon pool {} times and the tool pool {} "
                   "times, {} "
@@ -3222,7 +3221,7 @@ void CrateGuns::ClearScene() {
                   m_OfferLog.empty() ? std::string() : fmt::format(": {}", m_OfferLog), ReentriesText());
 
             if (Managed())
-                LogTo(fr::LogTopic::SupplierCrates,
+                LogTo(fr::topics::SupplierCrates,
                       "{} summary {}: {} crate opens of {} crates, {} new crates seen too late to write their "
                       "plan; {} options still hold an item in a crate; {} guns and large items planned; {} resources "
                       "held for "
@@ -3506,8 +3505,8 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
             m_Open->offerEntities.push_back(p_Entity->m_pObj);
             m_Open->offerAt.push_back(Clock::now());
             m_Open->offerCentered.push_back(0);
-            LogTo(fr::LogTopic::SupplierCrates, "{}: crate open #{} offer: {} (spawned {:016X})", kTag,
-                  m_Open->index + 1, OptionText(s_Found->second), s_Rid);
+            LogTo(fr::topics::SupplierCrates, "{}: crate open #{} offer: {} (spawned {:016X})", kTag, m_Open->index + 1,
+                  OptionText(s_Found->second), s_Rid);
 
             // Its item now sits in this crate: the option is not written again until that item is picked up.
             if (Managed() && m_Open->crate && GroupOf(s_Found->second)) {
@@ -3525,7 +3524,7 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
 // Under m_Mutex.
 void CrateGuns::Watch(const void* p_Entity, size_t p_Option, uint32_t p_Role) {
     if (!m_Watch.Watch(p_Entity, static_cast<uint32_t>(p_Option << 2) | p_Role))
-        LogTo(fr::LogTopic::SupplierCrates, "{}: watch table full; an entity's pins are not seen", kTag);
+        LogTo(fr::topics::SupplierCrates, "{}: watch table full; an entity's pins are not seen", kTag);
 }
 
 // Under m_Mutex, game thread (positions are refreshed through the engine),

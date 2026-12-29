@@ -7,7 +7,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h" // LocateProperty, ReadEngineBytes
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 
 #include <cstddef>
@@ -42,13 +42,13 @@ void CampaignBookText::Show(std::span<const CampaignBook> p_Books) {
         const std::string s_Why = ShowBook(s_Book);
 
         if (!s_Why.empty())
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} left as the game has it: {}", s_Name, s_Why);
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: {} left as the game has it: {}", s_Name, s_Why);
         else if (m_Swaps.size() > s_Before)
             s_Set += fmt::format("{}{}", s_Set.empty() ? "" : ", ", s_Name);
     }
 
     if (!s_Set.empty())
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} set to true: {}", kBoolName, s_Set);
+        LogTo(fr::topics::CommonObjectives, "client reqs: books: {} set to true: {}", kBoolName, s_Set);
 }
 
 std::string CampaignBookText::ShowBook(const CampaignBook& p_Book) {
@@ -119,7 +119,7 @@ void CampaignBookText::Restore(const char* p_When) noexcept {
         }
 
         Contained(kTag, "logging a restore", [&] {
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {}'s {} not put back ({}): {}",
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: {}'s {} not put back ({}): {}",
                   fr::CampaignTypeNameForIndex(s_Swap.type), kBoolName, p_When,
                   s_Restorable ? "the write " + FaultText(s_Code)
                   : !s_Same    ? std::string("its crime sector is gone")
@@ -130,7 +130,7 @@ void CampaignBookText::Restore(const char* p_When) noexcept {
 
     m_Swaps.clear();
     Contained(kTag, "logging a restore", [&] {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} put back for {} books ({})", kBoolName, s_Back,
+        LogTo(fr::topics::CommonObjectives, "client reqs: books: {} put back for {} books ({})", kBoolName, s_Back,
               p_When);
     });
 }

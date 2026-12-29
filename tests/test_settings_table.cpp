@@ -9,6 +9,7 @@
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "RandomizerConfig.h"
+#include "RandomizerLogTopics.h"
 #include "SettingsTable.h"
 #include "TextNoCase.h"
 
@@ -49,6 +50,12 @@ size_t IndexIn(fr::Edition edition, std::string_view key) {
     }
 
     return table.size();
+}
+
+// A log switch: its topic holds the value, not Config or RandomizerConfig (test_log_topics checks their defaults).
+bool IsLogTopicKey(std::string_view key) {
+    return std::ranges::any_of(fr::RandomizerLogTopicsToShow(),
+                               [key](const fr::LogTopic* topic) { return topic->Key() == key; });
 }
 
 } // namespace
@@ -319,13 +326,13 @@ TEST_CASE("settings table: each row with an accessor has its default in Config{}
     }
 }
 
-TEST_CASE("settings table: each row without an accessor has its default in RandomizerConfig{} (the extension)") {
+TEST_CASE("settings table: each row in neither Config nor a log topic has its default in RandomizerConfig{}") {
     const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
     REQUIRE(extension != nullptr);
     const fr::RandomizerConfig defaults;
 
     for (const fr::SettingInfo& info : fr::AllSettings()) {
-        if (info.current)
+        if (info.current || IsLogTopicKey(info.key))
             continue;
 
         const std::optional<std::string> held = extension->current(info.key, defaults);
@@ -336,24 +343,30 @@ TEST_CASE("settings table: each row without an accessor has its default in Rando
     }
 }
 
-TEST_CASE("settings table: each row gets its value from exactly one of Config and the extension") {
+TEST_CASE("settings table: each row gets its value from exactly one of Config, the extension and a log topic") {
     const fr::SettingsExtension* extension = fr::BuiltSettingsExtension();
     REQUIRE(extension != nullptr);
     const fr::RandomizerConfig defaults;
 
     for (const fr::SettingInfo& info : fr::AllSettings()) {
         CAPTURE(info.key);
-        CHECK((info.current != nullptr) != extension->current(info.key, defaults).has_value());
+        const int sources = (info.current ? 1 : 0) + (extension->current(info.key, defaults) ? 1 : 0) +
+                            (IsLogTopicKey(info.key) ? 1 : 0);
+        CHECK(sources == 1);
     }
 
     // A key that is no row gets no value either.
     CHECK_FALSE(extension->current("no_such_setting", defaults).has_value());
 }
 
-TEST_CASE("settings table: every Essentials row reads the shared Config") {
+TEST_CASE("settings table: every Essentials row but the log switches reads the shared Config") {
     // Each accessor, run on a default Config, gives back the row's default.
     for (const fr::SettingInfo* info : fr::SettingsTableFor(fr::Edition::Essentials)) {
         CAPTURE(info->key);
+
+        if (IsLogTopicKey(info->key))
+            continue;
+
         REQUIRE(info->current);
         CHECK(fr::SameSettingValue(*info, info->current(fr::Config {}), info->def));
     }

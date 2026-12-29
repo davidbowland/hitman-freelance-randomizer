@@ -148,7 +148,7 @@ void CoinSpawn::OnSceneClear() noexcept {
                                    m_HasItem[i] ? "coin" : "empty", TimeText(m_Spawned[i]));
 
         const fr::CoinPlanner& p = *m_Planner;
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "safehouse coin: summary of the visit: listener {}, {} route output(s), {} empty pick(s), {} re-pick(s), "
               "{} blocked; coin {}; {}",
               TimeText(p.ListenerAt()), m_RouteOuts, p.EmptyPicks(), p.Retries(), p.Blocked(),
@@ -164,7 +164,7 @@ void CoinSpawn::OnSceneClear() noexcept {
 void CoinSpawn::Disarm(const char* p_Why) noexcept {
     Contained(kTag, "disarm", [&] {
         if (m_PinsOn.load(std::memory_order_relaxed))
-            LogTo(fr::LogTopic::Safehouse, "safehouse coin: {}: route no longer watched; the game picks the coin spot",
+            LogTo(fr::topics::Safehouse, "safehouse coin: {}: route no longer watched; the game picks the coin spot",
                   p_Why);
 
         Reset();
@@ -186,7 +186,7 @@ void CoinSpawn::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_
                 std::lock_guard s_Lock(m_Mutex);
                 m_Playing = true;
                 m_Now = 0.0;
-                LogTo(fr::LogTopic::Safehouse, "safehouse coin: scene playing: route m_nMaxOutPinNum {}, coin spots {}",
+                LogTo(fr::topics::Safehouse, "safehouse coin: scene playing: route m_nMaxOutPinNum {}, coin spots {}",
                       OptText(ReadInt(m_Route.load(std::memory_order_relaxed), "m_nMaxOutPinNum")), m_ItemsNote);
             }
             return;
@@ -220,7 +220,7 @@ void CoinSpawn::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_
         m_Planner.emplace(m_On, m_HasItem);
     }
 
-    LogTo(fr::LogTopic::Safehouse, "safehouse coin: {}",
+    LogTo(fr::topics::Safehouse, "safehouse coin: {}",
           m_On ? "safehouse_coin on: a pick of an empty spot is blocked and the route picks again; "
                  "exactly one coin spawns"
                : "safehouse_coin off: watching only");
@@ -239,8 +239,8 @@ bool CoinSpawn::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
     const bool s_LastChance = std::string_view(p_Stage) == "eLoading_SceneStarted";
 
     if (s_Order.empty()) {
-        LogTo(fr::LogTopic::Safehouse, "safehouse coin: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene,
-              p_Stage, fr::kSafehouseBrickRid,
+        LogTo(fr::topics::Safehouse, "safehouse coin: {} at {}: safehouse brick {:016X} not loaded{}", m_Scene, p_Stage,
+              fr::kSafehouseBrickRid,
               s_LastChance ? "; nothing found or changed" : "; trying again at eLoading_SceneStarted");
         return s_LastChance;
     }
@@ -297,19 +297,19 @@ bool CoinSpawn::Find(ZEntitySceneContext* p_Context, const char* p_Stage) {
         s_Missing += s_Hits[i].count == 0 ? 1 : 0;
     }
 
-    LogTo(fr::LogTopic::Safehouse,
+    LogTo(fr::topics::Safehouse,
           "safehouse coin: {} at {}: walked the safehouse brick: {} entities, {} faults{}, {:.1f} ms; {}", m_Scene,
           p_Stage, s_Walk.visited, s_Walk.faults, s_Walk.capped ? " (capped)" : "", s_Ms, s_Found);
 
     if (s_Walk.visited == 0 && !s_LastChance) {
-        LogTo(fr::LogTopic::Safehouse, "safehouse coin: no entities yet; trying again at eLoading_SceneStarted");
+        LogTo(fr::topics::Safehouse, "safehouse coin: no entities yet; trying again at eLoading_SceneStarted");
         return false;
     }
 
     const Hit& s_Route = s_Hits[1];
 
     if (s_Ambiguous || !s_Route.entity || s_Route.cls != fr::kCoinRouteClass) {
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "safehouse coin: the chain is not as expected (route {}, {} ids missing{}); nothing watched or changed",
               s_Route.entity ? s_Route.cls : std::string("missing"), s_Missing,
               s_Ambiguous ? ", some ids ambiguous" : "");
@@ -376,12 +376,12 @@ void CoinSpawn::ReadItems() {
     if (s_Readable == 0)
         m_ItemsNote += " (assumed: no item readable)";
 
-    LogTo(fr::LogTopic::Safehouse, "safehouse coin: items: {}; coin spots {}", s_Text, m_ItemsNote);
+    LogTo(fr::topics::Safehouse, "safehouse coin: items: {}; coin spots {}", s_Text, m_ItemsNote);
 }
 
 void CoinSpawn::LogRoute() {
     ZEntityType** const s_Route = m_Route.load(std::memory_order_relaxed);
-    LogTo(fr::LogTopic::Safehouse, "safehouse coin: route {}: m_nMaxOutPinNum {}, m_nSeed {}; Out1..Out{} -> spawners",
+    LogTo(fr::topics::Safehouse, "safehouse coin: route {}: m_nMaxOutPinNum {}, m_nSeed {}; Out1..Out{} -> spawners",
           IdText(fr::kCoinRouteId), OptText(ReadInt(s_Route, "m_nMaxOutPinNum")), OptText(ReadInt(s_Route, "m_nSeed")),
           fr::kCoinSpots);
 }
@@ -431,7 +431,7 @@ bool CoinSpawn::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexce
             ++m_RouteOuts;
             std::string s_Why;
             s_Block = m_Planner->OnRouteOut(s_Out, s_Now, &s_Why) == fr::CoinPinVerdict::Block;
-            LogTo(fr::LogTopic::Safehouse, "safehouse coin pin: route Out{} at {:.1f} s{}: {}", s_Out, s_Now, s_When,
+            LogTo(fr::topics::Safehouse, "safehouse coin pin: route Out{} at {:.1f} s{}: {}", s_Out, s_Now, s_When,
                   s_Why);
             return;
         }
@@ -463,7 +463,7 @@ void CoinSpawn::Tick(double p_Dt) noexcept {
 
             if (p.Spot() && !m_LoggedPlaced) {
                 m_LoggedPlaced = true;
-                LogTo(fr::LogTopic::Safehouse,
+                LogTo(fr::topics::Safehouse,
                       "safehouse coin: coin placed at spot {} ({}, at {}) after {} empty pick(s)", *p.Spot() + 1,
                       p.ByMod() ? "spawned by the mod" : "the game's pick", TimeText(p.PlacedAt()), p.EmptyPicks());
             }
@@ -472,7 +472,7 @@ void CoinSpawn::Tick(double p_Dt) noexcept {
             if (p.Spot() && p.PlacedAt() && !m_ReportedCheck && s_Now - *p.PlacedAt() >= fr::kCoinSpawnGrace) {
                 m_ReportedCheck = true;
                 const size_t s = *p.Spot();
-                LogTo(fr::LogTopic::Safehouse, "safehouse coin: spot {} check after {:.0f} s: itemSpawned {}{}", s + 1,
+                LogTo(fr::topics::Safehouse, "safehouse coin: spot {} check after {:.0f} s: itemSpawned {}{}", s + 1,
                       fr::kCoinSpawnGrace, TimeText(m_Spawned[s]), m_Spawned[s] ? "" : " (NO SPAWN SEEN)");
             }
 
@@ -486,7 +486,7 @@ void CoinSpawn::Tick(double p_Dt) noexcept {
             case fr::CoinActionKind::None: return;
             case fr::CoinActionKind::SignalRouteIn: {
                 const uint32_t s_Code = SendInputPin(m_Route.load(std::memory_order_relaxed), fr::kPinIn);
-                LogTo(fr::LogTopic::Safehouse, "safehouse coin: {} at {:.1f} s: route In {}", s_Action.why, s_Now,
+                LogTo(fr::topics::Safehouse, "safehouse coin: {} at {:.1f} s: route In {}", s_Action.why, s_Now,
                       s_Code ? FaultText(s_Code) : std::string("signaled"));
                 return;
             }
@@ -502,7 +502,7 @@ void CoinSpawn::Tick(double p_Dt) noexcept {
                         m_Planner->OnSpawnDirect(s_Action.spot, s_Now, s_Signaled);
                 }
 
-                LogTo(fr::LogTopic::Safehouse,
+                LogTo(fr::topics::Safehouse,
                       "safehouse coin: {} at {:.1f} s: debug_SpawnItem on spot {} (spawner {}, nest {}) {}; later "
                       "route outputs are blocked",
                       s_Action.why, s_Now, s_Action.spot + 1, IdText(fr::kCoinSpawnerIds[s_Action.spot]),

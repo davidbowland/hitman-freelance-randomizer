@@ -48,7 +48,7 @@ bool WeaponRarityShuffle::Scan(std::vector<RepoRarityEntry>& p_Entries, const ch
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
-        LogTo(fr::LogTopic::Weapons, "weapon rarity: {}: pro.repo: {}; nothing changed", p_When, s_Why);
+        LogTo(fr::topics::Weapons, "weapon rarity: {}: pro.repo: {}; nothing changed", p_When, s_Why);
         return false;
     }
 
@@ -56,14 +56,14 @@ bool WeaponRarityShuffle::Scan(std::vector<RepoRarityEntry>& p_Entries, const ch
     size_t s_Scanned = 0;
 
     if (const uint32_t s_Code = m_Repo.ScanRarityItems(p_Entries, &s_Overflow, &s_Scanned)) {
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "weapon rarity: {}: the pro.repo scan faulted (exception 0x{:08X}) after {} entries; nothing changed",
               p_When, s_Code, s_Scanned);
         return false;
     }
 
     if (s_Overflow)
-        LogTo(fr::LogTopic::Weapons, "weapon rarity: {}: {} entries with a rarity over the {} limit were not scanned",
+        LogTo(fr::topics::Weapons, "weapon rarity: {}: {} entries with a rarity over the {} limit were not scanned",
               p_When, s_Overflow, ProRepository::kMaxItemEntries);
 
     return true;
@@ -90,7 +90,7 @@ void WeaponRarityShuffle::TrackVanilla(const std::vector<RepoRarityEntry>& p_Ent
 
         if (s_Entry.rarity != s_Values.rarity &&
             (!s_Values.writtenRarity || s_Entry.rarity != *s_Values.writtenRarity)) {
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "weapon rarity: {} \"{}\": rarity changed outside this mod ({} -> {}); taken as its vanilla value",
                   fr::FormatGuid(s_Entry.guid), s_Entry.title, s_Values.rarity, s_Entry.rarity);
             s_Values.rarity = s_Entry.rarity;
@@ -99,7 +99,7 @@ void WeaponRarityShuffle::TrackVanilla(const std::vector<RepoRarityEntry>& p_Ent
 
         if (s_HasCapacity && s_Values.hasCapacity && s_Entry.capacity != s_Values.capacity &&
             (!s_Values.writtenCapacity || s_Entry.capacity != *s_Values.writtenCapacity)) {
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "weapon rarity: {} \"{}\": capacity cost changed outside this mod ({} -> {}); taken as its vanilla "
                   "value",
                   fr::FormatGuid(s_Entry.guid), s_Entry.title, s_Values.capacity, s_Entry.capacity);
@@ -165,7 +165,7 @@ void WeaponRarityShuffle::Restore(const char* p_When) noexcept {
         size_t s_Failed = 0;
         const size_t s_Restored = RestoreFrom(s_Entries, &s_Failed);
         m_LoggedSeed.reset();
-        LogTo(fr::LogTopic::Weapons, "weapon rarity: {}: {} values put back to vanilla{}", p_When, s_Restored,
+        LogTo(fr::topics::Weapons, "weapon rarity: {}: {} values put back to vanilla{}", p_When, s_Restored,
               s_Failed ? fmt::format(", {} writes faulted", s_Failed) : std::string());
     }
     catch (const std::exception& e) {
@@ -196,7 +196,7 @@ void WeaponRarityShuffle::Apply(std::optional<int32_t> p_Seed, const char* p_Whe
             size_t s_Failed = 0;
             const size_t s_Restored = RestoreFrom(s_Entries, &s_Failed);
             m_LoggedSeed.reset();
-            LogTo(fr::LogTopic::Weapons,
+            LogTo(fr::topics::Weapons,
                   "weapon rarity: {}: campaign seed unknown; rarities stay vanilla ({} values put back{})", p_When,
                   s_Restored, s_Failed ? fmt::format(", {} writes faulted", s_Failed) : std::string());
             return;
@@ -288,7 +288,7 @@ void WeaponRarityShuffle::Apply(std::optional<int32_t> p_Seed, const char* p_Whe
             else if (IsDartGun(s_Entry))
                 s_Notes += ", dart gun";
 
-            LogTo(fr::LogTopic::Weapons, "weapon rarity: {} \"{}\" [{}] {} -> {}{}; capacity {}{}",
+            LogTo(fr::topics::Weapons, "weapon rarity: {} \"{}\" [{}] {} -> {}{}; capacity {}{}",
                   fr::FormatGuid(s_Entry.guid), s_Entry.title, s_Entry.icon, fr::RarityName(s_Old),
                   fr::RarityName(s_Change.rarity), s_Notes,
                   s_CanCapacity ? CapacityText(s_Values.capacity) : std::string("none"),
@@ -302,7 +302,7 @@ void WeaponRarityShuffle::Apply(std::optional<int32_t> p_Seed, const char* p_Whe
         if (s_LogPlan) {
             m_LoggedSeed = s_Seed;
             LogTo(
-                fr::LogTopic::Weapons,
+                fr::topics::Weapons,
                 "weapon rarity: {}: campaign seed {}: {} firearms with a rarity; keep share {:.3f}: {} kept, {} in the "
                 "cycle, {} changed; before {}; after {}; epic pistol rule: {}{}; capacity {}",
                 p_When, s_Seed, s_Weapons.size(), s_Plan.keepShare, s_Plan.keepCount, s_Plan.moverCount,
@@ -313,7 +313,7 @@ void WeaponRarityShuffle::Apply(std::optional<int32_t> p_Seed, const char* p_Whe
                 m_Capacity ? "follows rarity" : "vanilla");
         }
 
-        LogTo(fr::LogTopic::Weapons,
+        LogTo(fr::topics::Weapons,
               "weapon rarity: {}: campaign seed {}: {} values written, {} already held{}, {:.1f} ms", p_When, s_Seed,
               s_Written, s_Held, s_Failed ? fmt::format(", {} writes FAULTED", s_Failed) : std::string(),
               MsSince(s_Start));

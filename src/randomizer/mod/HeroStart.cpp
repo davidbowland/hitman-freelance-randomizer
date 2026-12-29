@@ -11,7 +11,7 @@
 #include "EntityReads.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "Repository.h"
 
@@ -317,7 +317,7 @@ void HeroStart::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* 
                 return;
 
             const std::optional<size_t> s_Answer = s_Requested ? AnsweringSpawn(*s_Requested) : std::optional<size_t>();
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start check: at scene start, spawn entrances differ from the start fix's read (the blend start "
                   "or the spawn probe swaps them): {}; the requested entrance {} is answered by {}",
                   s_Changed, EntranceText(s_Requested), s_Answer ? SpawnLabel(*s_Answer) : std::string("no spawn"));
@@ -584,13 +584,13 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
 
     switch (s_Decision.action) {
         case fr::StartAction::NoRequest:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: {}: requested entrance {}; the game picks the start; nothing changed; {}", m_Option,
                   s_RequestText, s_Count);
             s_Publish();
             return;
         case fr::StartAction::Matched:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: {}: requested entrance {}: answered by {} {}{}; nothing changed; {}", m_Option,
                   s_RequestText, SpawnLabel(s_Decision.spawn), PointText(m_Spawns[s_Decision.spawn].facts.where),
                   s_Decision.matches > 1 ? fmt::format(" (and {} more)", s_Decision.matches - 1) : std::string(),
@@ -599,14 +599,14 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
             return;
         case fr::StartAction::NoSpawn:
             LogTo(
-                fr::LogTopic::MapVariants,
+                fr::topics::MapVariants,
                 "start fix: {}: requested entrance {}: no spawn answers it and none can be re-pointed; 47 may start in "
                 "the sky (the game does not always fall back to the default spawn); {}",
                 m_Option, s_RequestText, s_Count);
             s_Publish();
             return;
         case fr::StartAction::OffMapOnly:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: {}: requested entrance {}: no spawn answers it (the variant removed it), and every spawn "
                   "that could take it stands off the playable map ({} far up, down or out), so none is re-pointed; "
                   "nothing changed; 47 may start in the sky; {}; spawns: {}",
@@ -614,7 +614,7 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
             s_Publish();
             return;
         case fr::StartAction::SealedOnly:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: {}: requested entrance {} is {}'s, which this variant seals off ({}), but no other spawn "
                   "can take it; nothing changed; 47 starts there; {}; spawns: {}",
                   m_Option, s_RequestText, SpawnLabel(s_Decision.sealedSpawn), SealedWhy(s_Decision.sealedSpawn),
@@ -630,7 +630,7 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
     std::string s_RepoWhy;
 
     if (!m_Repo || !m_Repo->Ready(s_RepoWhy)) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start fix: {}: requested entrance {}: no spawn answers it, but pro.repo is not readable ({}) to confirm "
               "the entrance, so nothing changed; 47 may start in the sky; {}",
               m_Option, s_RequestText, m_Repo ? s_RepoWhy : std::string("not set up"), s_Count);
@@ -643,7 +643,7 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
 
     if (const uint32_t s_Code = m_Repo->Lookup(s_Keys, s_Lookup);
         s_Code || s_Lookup.empty() || !s_Lookup[0].entryFound) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start fix: {}: requested entrance {}: no spawn answers it, but it is not in pro.repo ({}), so the "
               "contract read may be wrong; nothing changed; {}",
               m_Option, s_RequestText, s_Code ? FaultText(s_Code) : std::string("not found"), s_Count);
@@ -652,14 +652,14 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
     }
 
     if (s_Decision.sealedRequest)
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start fix: {}: requested entrance {} is {}'s, which this variant seals off ({}); "
               "47 is moved to another start; {}; spawns: {}",
               m_Option, s_RequestText, SpawnLabel(s_Decision.sealedSpawn), SealedWhy(s_Decision.sealedSpawn), s_Count,
               s_SpawnList());
     else
         LogTo(
-            fr::LogTopic::MapVariants,
+            fr::topics::MapVariants,
             "start fix: {}: requested entrance {}: no spawn answers it (the variant removed it); the game may leave 47 "
             "at the scene's placeholder, in the sky; {}; spawns: {}",
             m_Option, s_RequestText, s_Count, s_SpawnList());
@@ -685,12 +685,12 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
 
     if (s_Back == s_Requested) {
         s_Spawn.facts.entrance = s_Back;
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start fixed: {} {} now answers entrance {} (was {}; picked: {}; written with {}, read back)",
               SpawnLabel(s_Decision.spawn), s_Where, fr::FormatGuid(*s_Requested), fr::FormatGuid(s_Old), s_Why, s_How);
     }
     else
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start fix: re-pointing {} {} to entrance {} did not take ({}; read back {}{}); 47 may start in the sky; "
               "see the start check after {:.0f} s of play",
               SpawnLabel(s_Decision.spawn), s_Where, fr::FormatGuid(*s_Requested), s_How, EntranceText(s_Back),
@@ -706,13 +706,13 @@ void HeroStart::Fix(ZEntitySceneContext* p_Context) {
 
         if (s_SealedBack == s_Old) {
             s_Sealed.facts.entrance = s_SealedBack;
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: sealed start {} switched off: it now answers entrance {} (the one {} "
                   "had; written with {}, read back)",
                   SpawnLabel(s_Decision.sealedSpawn), fr::FormatGuid(s_Old), SpawnLabel(s_Decision.spawn), s_SealedHow);
         }
         else
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start fix: sealed start {} still answers entrance {} ({}; read back {}{}); 47 may "
                   "start there, in the area this variant closes or makes hostile",
                   SpawnLabel(s_Decision.sealedSpawn), fr::FormatGuid(*s_Requested), s_SealedHow,
@@ -757,7 +757,7 @@ void HeroStart::CheckPosition() {
     const std::optional<fr::StartPoint> s_At = s_Hero ? PointOf(s_Hero) : std::nullopt;
 
     if (!s_At) {
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start check: after {:.0f} s of play 47's position is unreadable ({}); {} hero spawns", m_Played,
               s_Hero ? PositionText(s_Hero) : std::string("no hero entity"), m_Spawns.size());
         return;
@@ -815,7 +815,7 @@ void HeroStart::CheckPosition() {
         for (size_t i = 0; i < m_Spawns.size(); ++i)
             s_Why += fmt::format("{}{}: {}", s_Why.empty() ? "" : "; ", SpawnLabel(i), m_Spawns[i].pointFrom);
 
-        LogTo(fr::LogTopic::MapVariants,
+        LogTo(fr::topics::MapVariants,
               "start check: after {:.0f} s of play 47 is at {}; no hero spawn position to compare with ({} spawns{})",
               m_Played, PointText(s_At), m_Spawns.size(), s_Why.empty() ? std::string() : fmt::format(": {}", s_Why));
         return;
@@ -831,12 +831,12 @@ void HeroStart::CheckPosition() {
     switch (s_Check.verdict) {
         case fr::StartVerdict::NoSpawnPoint: break;
         case fr::StartVerdict::AtSpawn:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start check: after {:.0f} s of play 47 is at {}, {:.1f} m from {}: he started at a spawn{}",
                   m_Played, PointText(s_At), s_Check.distance, s_Spawned, s_First);
             break;
         case fr::StartVerdict::LeftSpawn:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start check: after {:.0f} s of play 47 is at {}: he spawned at {} ({}); now {:.0f} m away (its "
                   "intro moved him, or he moved){}",
                   m_Played, PointText(s_At), s_Spawned,
@@ -847,7 +847,7 @@ void HeroStart::CheckPosition() {
                   s_Check.distance, s_First);
             break;
         case fr::StartVerdict::Away:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}; not "
                   "clearly above the spawns; where he started is unconfirmed (HeroSpawn_Location {}){}; if 47 is "
                   "stranded, turn this map variant off in Settings",
@@ -858,7 +858,7 @@ void HeroStart::CheckPosition() {
                   s_First);
             break;
         case fr::StartVerdict::Placeholder:
-            LogTo(fr::LogTopic::MapVariants,
+            LogTo(fr::topics::MapVariants,
                   "start check: after {:.0f} s of play 47 is at {}, {:.0f} m from the nearest hero spawn, {}, {}: he "
                   "did NOT start at a spawn (likely the scene's placeholder, in the sky){}; the mod does not move him "
                   "(it has no safe way to set 47's position); a restart repeats the same start (the campaign seed "
@@ -902,7 +902,7 @@ void HeroStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noe
                 s_Who += fmt::format("{}{}", s_Who.empty() ? "" : ", ", s_Label);
         }
 
-        LogTo(fr::LogTopic::MapVariants, "start check: HeroSpawn_Location #{}: the game reports entrance {}{}: {}",
+        LogTo(fr::topics::MapVariants, "start check: HeroSpawn_Location #{}: the game reports entrance {}{}: {}",
               p_EventIndex, s_Value.empty() ? std::string_view("<none>") : s_Value,
               m_Requested ? (s_Id == m_Requested ? " (the requested one)"
                                                  : fmt::format(" (requested {})", fr::FormatGuid(*m_Requested)))

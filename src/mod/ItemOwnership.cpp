@@ -140,7 +140,7 @@ void ItemOwnership::LoadState() noexcept {
 
         // An error here is a file that may be there: read below, and kept when that fails.
         if (s_Path.empty() || (!std::filesystem::exists(s_Path, s_Error) && !s_Error)) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "loadout: no state file {} yet (written at the first CpdSet of a Freelancer scene)",
                   s_Path.empty() ? StateFileName() : s_Path.string());
             return;
@@ -183,7 +183,7 @@ void ItemOwnership::LoadState() noexcept {
             return s_List ? fmt::format("{}", s_List->size()) : std::string("-");
         };
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "loadout: state file {}: live (updated {}): InventoryItems {}, PersistentItems {}, TransientItems {}, "
               "GearSlotsTotal {}; departure snapshot {}; safehouse CpdSet since the last freeze: {}; "
               "tool case out of date: live {}, departure {}",
@@ -401,7 +401,7 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
         if (m_SceneGen == p_SceneGen)
             return true;
 
-        LogTo(fr::LogTopic::Loadout, "{}: ledger: event #{}: the scene changed before it was applied; dropped", kTag,
+        LogTo(fr::topics::Loadout, "{}: ledger: event #{}: the scene changed before it was applied; dropped", kTag,
               p_EventIndex);
         return false;
     };
@@ -478,11 +478,11 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
             s_Save = m_FrozenThisLoad;
 
             if (m_FrozenThisLoad)
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_When,
                       m_State.live.updatedUnix ? UnixNow() - m_State.live.updatedUnix : -1);
             else
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "loadout: {}: no safehouse CpdSet since the last freeze; the departure snapshot is kept (a "
                       "restart plans the same loadout)",
                       p_When);
@@ -557,13 +557,13 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
         // Once per scene (the walk succeeds once).
         if (!s_Found[0]) {
             m_Ledger.Unread(); // its sales go unseen
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}: \"Purchased item actions\" NOT FOUND (loading stage {}); the supplier's briefcase sales get no "
                   "notice this mission, and tools' copies can't be counted for certain",
                   kTag, static_cast<int>(p_Stage));
         }
         else {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "{}: \"Purchased item actions\" found (loading stage {}); the supplier's briefcase sales are "
                   "watched as they are placed",
                   kTag, static_cast<int>(p_Stage));
@@ -645,9 +645,8 @@ void ItemOwnership::HandoutFindList(ZEntitySceneContext* p_Context, ESceneLoadin
     const std::string s_Why = FindSetupBrickEntities(p_Context->m_aLoadedBricks, s_Ids, s_Found);
 
     if (!s_Why.empty() || s_Found.empty() || !s_Found[0]) {
-        LogTo(fr::LogTopic::Loadout,
-              "{}: hand-out: \"Inventory items\" not found at loading stage {} ({}); tried again", kTag,
-              static_cast<int>(p_Stage), s_Why.empty() ? std::string("not in the loaded bricks") : s_Why);
+        LogTo(fr::topics::Loadout, "{}: hand-out: \"Inventory items\" not found at loading stage {} ({}); tried again",
+              kTag, static_cast<int>(p_Stage), s_Why.empty() ? std::string("not in the loaded bricks") : s_Why);
         return;
     }
 
@@ -664,7 +663,7 @@ void ItemOwnership::HandoutFindList(ZEntitySceneContext* p_Context, ESceneLoadin
     if (!m_Handout.ended())
         m_HandoutWatch.store(s_Found[0], std::memory_order_release);
 
-    LogTo(fr::LogTopic::Loadout, "{}: hand-out: \"Inventory items\" found at loading stage {}{}", kTag,
+    LogTo(fr::topics::Loadout, "{}: hand-out: \"Inventory items\" found at loading stage {}{}", kTag,
           static_cast<int>(p_Stage),
           m_HandoutFoundLate ? " (late: it may have handed out ids already; the stored InventoryItems is not healed)"
                              : "");
@@ -698,7 +697,7 @@ void ItemOwnership::OnHandoutPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
 
         if (!s_Id) {
             m_Handout.Unreadable();
-            LogTo(fr::LogTopic::Loadout, "{}: hand-out: OnRepositoryId payload unreadable ({}); not counted", kTag,
+            LogTo(fr::topics::Loadout, "{}: hand-out: OnRepositoryId payload unreadable ({}); not counted", kTag,
                   s_Why);
             return;
         }
@@ -721,7 +720,7 @@ void ItemOwnership::HandoutEnded() {
     const std::string s_Block = fr::HandoutHealBlock(m_Handout, m_HandoutFoundLate, m_InventoryCpdThisScene);
 
     if (!s_Block.empty()) {
-        LogTo(fr::LogTopic::Loadout, "{}: hand-out: {}; the stored InventoryItems is not healed: {}", kTag, s_Given,
+        LogTo(fr::topics::Loadout, "{}: hand-out: {}; the stored InventoryItems is not healed: {}", kTag, s_Given,
               s_Block);
         return;
     }
@@ -734,11 +733,11 @@ void ItemOwnership::HandoutEnded() {
                                           fr::CompactIds(s_Heal.kept));
 
     if (!s_Heal.Changed()) {
-        LogTo(fr::LogTopic::Loadout, "{}: hand-out: {}; the stored InventoryItems matches{}", kTag, s_Given, s_Kept);
+        LogTo(fr::topics::Loadout, "{}: hand-out: {}; the stored InventoryItems matches{}", kTag, s_Given, s_Kept);
         return;
     }
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "{}: hand-out: {}; the stored InventoryItems is HEALED to match ({}): dropped [{}] (not handed out), added "
           "[{}]{}; the stored tool case may be out of date too, so its tools are left alone at the exit until a CpdSet "
           "carries it",
@@ -753,7 +752,7 @@ void ItemOwnership::HandoutUnfinished() {
     if (!m_HandoutEntity || m_Handout.ended())
         return;
 
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "{}: hand-out: the scene ends with {} handed out: [{}]{}; the stored InventoryItems is not healed: {}", kTag,
           m_Handout.saved().size(), fr::CompactIds(m_Handout.saved()),
           m_Handout.unreadable() ? fmt::format(" and {} unreadable", m_Handout.unreadable()) : std::string(),
@@ -834,7 +833,7 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
 
             if (s_Apply.dirty) {
                 const std::optional<int32_t>& s_Slot = s_Total ? m_State.live.slotsTotal : m_State.live.slotsUsed;
-                LogTo(fr::LogTopic::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Slot,
+                LogTo(fr::topics::Loadout, "loadout: {} {} (was {})", s_EventName, *s_Slot,
                       s_Apply.slotsWas ? fmt::format("{}", *s_Apply.slotsWas) : "not seen");
                 s_Save = true;
                 s_Why = s_Total ? "GearSlotsTotal" : "GearSlotsUsed";
@@ -861,7 +860,7 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
             for (const std::string& s_Int : s_Merge.ints)
                 s_Ints += (s_Ints.empty() ? "" : ", ") + s_Int;
 
-            LogTo(fr::LogTopic::Loadout, "loadout cpd #{} ({}): merged lists [{}], values [{}]{}", p_EventIndex,
+            LogTo(fr::topics::Loadout, "loadout cpd #{} ({}): merged lists [{}], values [{}]{}", p_EventIndex,
                   m_Safehouse ? "safehouse" : "mission", s_Lists, s_Ints,
                   s_Merge.badIds ? fmt::format(", {} list entries not GUIDs", s_Merge.badIds) : std::string());
 
@@ -878,7 +877,7 @@ void ItemOwnership::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
                     std::string s_Text;
                     for (const fr::Guid& s_Id : *s_Ids)
                         s_Text += (s_Text.empty() ? "" : ",") + fr::FormatGuid(s_Id);
-                    LogTo(fr::LogTopic::Loadout, "loadout cpd #{}: {} = [{}]", p_EventIndex, s_Key, s_Text);
+                    LogTo(fr::topics::Loadout, "loadout cpd #{}: {} = [{}]", p_EventIndex, s_Key, s_Text);
                 }
             }
 
@@ -1013,8 +1012,8 @@ void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
 
     // A scene load or clear while pro.repo was scanned with m_Mutex released: this judge is the old scene's.
     if (m_SceneGen != p_SceneGen) {
-        LogTo(fr::LogTopic::Loadout, "{}: pickup notice: {}: the scene changed while the judge was built; dropped",
-              kTag, p_When);
+        LogTo(fr::topics::Loadout, "{}: pickup notice: {}: the scene changed while the judge was built; dropped", kTag,
+              p_When);
         return;
     }
 
@@ -1022,7 +1021,7 @@ void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     m_GameNameTried.clear(); // the game names not found or faulted: one more try in this mission
 
     if (!s_Scanned) {
-        LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; {}", p_When, s_Why,
+        LogTo(fr::topics::Loadout, "pickup notice: {}: {}; {}", p_When, s_Why,
               fr::PickupJudgeLostText(m_PickupOn.load(std::memory_order_relaxed), m_LabelsOn));
         return;
     }
@@ -1064,7 +1063,7 @@ void ItemOwnership::BuildJudge(const char* p_When, uint64_t p_SceneGen) {
     }
 
     m_PickupReady = true;
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "pickup notice: {}: {} pro.repo items ({} could be kept), {} owned ids listed, {} of the mod's own items "
           "excluded so far",
           p_When, s_Entries.size(), s_Keepable, s_Owned.size(), s_ExcludedCount);
@@ -1098,13 +1097,13 @@ void ItemOwnership::JudgePickup(uint32_t p_EventIndex, const std::string& p_Json
             m_PickupBriefcasePending.erase(s_Queued);
 
         if (s_Out.verdict != fr::PickupVerdict::Notice) {
-            LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What,
+            LogTo(fr::topics::Loadout, "pickup notice: {}: {}; no notice", s_What,
                   fr::PickupVerdictName(s_Out.verdict));
             return;
         }
 
         if (m_PickupBriefcase.TakeOut(*s_Id)) {
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "pickup notice: {}: not yet owned, but noticed when the supplier put it into the briefcase; 47 took "
                   "it out: no second notice",
                   s_What);
@@ -1157,7 +1156,7 @@ void ItemOwnership::PickupBriefcaseTick() {
             std::lock_guard s_Lock(m_Mutex);
 
             if (!m_PickupReady) {
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "pickup notice: supplier briefcase {}: placed into the briefcase, but this mission has no judge; "
                       "no notice",
                       fr::FormatGuid(s_Id));
@@ -1174,13 +1173,13 @@ void ItemOwnership::PickupBriefcaseTick() {
                                  s_Name);
 
             if (s_Out.verdict != fr::PickupVerdict::Notice) {
-                LogTo(fr::LogTopic::Loadout, "pickup notice: {}: {}; no notice", s_What,
+                LogTo(fr::topics::Loadout, "pickup notice: {}: {}; no notice", s_What,
                       fr::PickupVerdictName(s_Out.verdict));
                 continue;
             }
 
             m_PickupBriefcase.Mark(s_Id);
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "pickup notice: {}: not yet owned; posted now ({} briefcase item(s) noticed and not yet taken out; "
                   "the take-out shows no second notice)",
                   s_What, m_PickupBriefcase.Marked());
@@ -1215,7 +1214,7 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
             // Not a failed read: nothing was placed, as far as it says.
             if (!s_Payload.entity) {
                 if (!std::exchange(m_EmptyPlacementLogged, true))
-                    LogTo(fr::LogTopic::Loadout,
+                    LogTo(fr::topics::Loadout,
                           "{}: \"Purchased item actions\".Item came without an item (logged once per mission)", kTag);
                 return;
             }
@@ -1292,7 +1291,7 @@ void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
 
             if (s_Facts->nameLoc.empty()) {
                 s_It = m_GameNames.emplace(s_Id, std::string()).first;
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "npc labels: game name of {} \"{}\": pro.repo has no Name_LOC; the label uses pro.repo's name",
                       fr::FormatGuid(s_Id), s_Facts->name);
             }
@@ -1302,7 +1301,7 @@ void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
                 if (s_Text.outcome == UiTextOutcome::NoInstance) {
                     if (!m_GameNameWaitLogged) {
                         m_GameNameWaitLogged = true;
-                        LogTo(fr::LogTopic::Loadout,
+                        LogTo(fr::topics::Loadout,
                               "npc labels: game names: no Globals::UIText yet; pro.repo's names until there is one");
                     }
 
@@ -1314,7 +1313,7 @@ void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
 
                     if (!m_GameNameUnavailableLogged) {
                         m_GameNameUnavailableLogged = true;
-                        LogTo(fr::LogTopic::Loadout,
+                        LogTo(fr::topics::Loadout,
                               "npc labels: game names: the UI text lookup is unavailable (its hook's original "
                               "function is null, or an earlier lookup faulted); the labels use pro.repo's names");
                     }
@@ -1324,7 +1323,7 @@ void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
 
                 if (s_Text.outcome != UiTextOutcome::Found) {
                     m_GameNameTried.insert(s_Id);
-                    LogTo(fr::LogTopic::Loadout,
+                    LogTo(fr::topics::Loadout,
                           "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X} upper-case, then "
                           "as-is) {}; the label uses pro.repo's name (tried again next mission)",
                           fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
@@ -1333,7 +1332,7 @@ void ItemOwnership::ResolveGameNames(std::span<const fr::Guid> p_Items) {
                 }
 
                 s_It = m_GameNames.emplace(s_Id, s_Text.text).first;
-                LogTo(fr::LogTopic::Loadout,
+                LogTo(fr::topics::Loadout,
                       "npc labels: game name of {} \"{}\": Name_LOC \"{}\" (hash {:08X}, {} key) -> \"{}\"",
                       fr::FormatGuid(s_Id), s_Facts->name, s_Facts->nameLoc, s_Text.hash,
                       s_Text.upper ? "upper-case" : "as-is", s_Text.text);
@@ -1382,7 +1381,7 @@ void ItemOwnership::NpcLabelKeyPickup(uint32_t p_EventIndex, const std::string& 
     const auto s_Name = fr::JsonStringField(p_Json, "ItemName");
     // The labels' sightings, without m_Mutex.
     const std::string s_Seen = s_Sightings ? s_Sightings(*s_Id) : std::string();
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "npc labels: 47 picked up key {} \"{}\" (ItemPickedUp #{}, pro.repo \"{}\", label name \"{}\"); NPCs seen "
           "carrying it this mission: {}",
           fr::FormatGuid(*s_Id), s_Name ? *s_Name : "", p_EventIndex, s_RepoName, s_LabelName,

@@ -11,7 +11,7 @@
 #include "LoadoutState.h"
 #include "JsonScan.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining
 #include "Merces.h"   // fr::kValueIntValueId
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 #include "RandomizerPinIds.h"
 #include "EntityReads.h"
@@ -338,12 +338,12 @@ void ClientReqShuffle::KeepUnknownSettings() {
 void ClientReqShuffle::OnSettingsChanged() noexcept {
     Contained(kTag, "settings changed", [&] {
         if (!m_Pending || m_ChosenWith) {
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: settings changed: used from the next campaign on; the current one keeps its own");
             return;
         }
 
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: settings changed before the pick of campaign seed {}",
+        LogTo(fr::topics::CommonObjectives, "client reqs: settings changed before the pick of campaign seed {}",
               m_Pending->seed);
 
         // Without a watch the walk that starts it previews.
@@ -366,7 +366,7 @@ void ClientReqShuffle::SetCampaign(std::optional<int32_t> p_Seed, std::string p_
     m_PersistChecked = std::move(p_PersistChecked);
 
     if (CheckDue())
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: campaign seed {} is not checked yet (client_reqs_checked \"{}\"): the next safehouse visit "
               "checks its locations for ids the rules never allow and rewrites those locations",
               *m_CampaignSeed, m_CheckedText);
@@ -440,7 +440,7 @@ void ClientReqShuffle::Resume(int32_t p_Seed) noexcept {
         SetOverlayStage(Overlay::Stage::Reading, p_Seed,
                         {"A syndicate offered in an earlier session hasn't been chosen yet.",
                          "Its objectives appear here once the safehouse has been read."});
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: campaign seed {} was generated in an earlier session and no campaign pick was seen; "
               "waiting for the campaign pick at the next safehouse visit (picks already there then are left alone)",
               p_Seed);
@@ -451,7 +451,7 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
     Contained(kTag, "campaign generated", [&] {
         if (!p_Seed || *p_Seed == 0) {
             m_NoListsForCampaign = true; // m_CampaignSeed is an older campaign's
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign generated with an unknown seed; client requirements left as the game picks "
                   "them");
             return;
@@ -461,7 +461,7 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
 
         if (m_DoneSeeds.contains(*p_Seed)) {
             m_NoListsForCampaign = true; // offered again: the game's picks stay
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign seed {} was already handled this session; not again", *p_Seed);
             return;
         }
@@ -469,12 +469,12 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
         m_NoListsForCampaign = false;
 
         if (m_Pending && m_Pending->seed != *p_Seed)
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {} was never picked; replaced by seed {}",
+            LogTo(fr::topics::CommonObjectives, "client reqs: campaign seed {} was never picked; replaced by seed {}",
                   m_Pending->seed, *p_Seed);
 
         const bool s_Cached = m_Watch.has_value() || m_Walked.has_value();
         SetPending(*p_Seed, true);
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: campaign seed {} generated: the game writes the picks when a campaign is chosen; {}, then "
               "the picks are re-read until they appear{}",
               *p_Seed,
@@ -511,7 +511,7 @@ void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
                 return;
 
             if (!WalkBrick(p_Context, "at eLoading_SceneStarted, while loading"))
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: the loading walk cached nothing; the safehouse brick is walked in play if a "
                       "campaign's picks are awaited");
         });
@@ -609,7 +609,7 @@ void ClientReqShuffle::OnSceneClear() noexcept {
         if (!m_Pending)
             return;
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: scene cleared {} the pick of campaign seed {}; watched again at the next safehouse visit",
               s_Watched ? "while waiting for" : "before watching for", m_Pending->seed);
         m_Pending->thisVisit = false;
@@ -670,7 +670,7 @@ void ClientReqShuffle::Finish(const char* p_Why, bool p_KeepWatch) {
         return;
 
     m_DoneSeeds.insert(m_Pending->seed);
-    LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: done ({}); no longer waiting for a pick",
+    LogTo(fr::topics::CommonObjectives, "client reqs: campaign seed {}: done ({}); no longer waiting for a pick",
           m_Pending->seed, p_Why);
     m_Pending.reset();
     m_ChosenWith.reset();
@@ -729,7 +729,7 @@ void ClientReqShuffle::Tick() noexcept {
             if (!fr::IsFreelancerScene(s_Type) || fr::IsFreelancerMission(s_Type, s_Scene)) {
                 if (!m_LoggedNotSafehouse && m_Pending)
                     LogTo(
-                        fr::LogTopic::CommonObjectives,
+                        fr::topics::CommonObjectives,
                         "client reqs: campaign seed {}: not in the Freelancer safehouse ({}); waiting for the campaign "
                         "pick at the next safehouse visit",
                         s_Seed, s_Scene);
@@ -749,7 +749,7 @@ void ClientReqShuffle::Tick() noexcept {
 
             if (!Walk(s_Context)) {
                 if (m_WalksThisVisit >= kMaxWalksPerVisit) {
-                    LogTo(fr::LogTopic::CommonObjectives,
+                    LogTo(fr::topics::CommonObjectives,
                           "client reqs: campaign seed {}: nothing to watch after {} walks; not walked again this visit "
                           "(watched again at the next safehouse visit)",
                           s_Seed, m_WalksThisVisit);
@@ -781,7 +781,7 @@ void ClientReqShuffle::Tick() noexcept {
         std::string s_Why;
 
         if (!ReadSlots(s_Flat, s_Why)) {
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign seed {}: a cached value no longer reads ({}); {}", s_Seed, s_Why,
                   m_WalksThisVisit < kMaxWalksPerVisit ? "walking the safehouse brick again"
                                                        : "not walked again this visit");
@@ -824,13 +824,13 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
     switch (s_Step) {
         case fr::ClientReqWatchStep::Waiting: {
             if (s_ReadsBefore == 0)
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: campaign seed {}: waiting for the campaign pick ({} locations, {} CPD values "
                       "re-read every {} ms and at the next frame after one of {} cached entities signals a pin; "
                       "the game writes the picks when a campaign is chosen)",
                       s_Seed, s_Watch.locations.size(), s_Values, kPollInterval.count(), s_Watch.entities);
             else if (m_LoggedPicksAppeared)
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: campaign seed {}: the picks went back to none; waiting again", s_Seed);
 
             m_LoggedPicksAppeared = false;
@@ -862,7 +862,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                                            PicksText(s_Picks));
             }
 
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign seed {}: the locations already had picks when this safehouse visit's "
                   "watch began ({}): the campaign was chosen while the mod was not watching; left as they are (except "
                   "ids the rules never allow: see the check below)",
@@ -900,7 +900,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
                                   ? 1
                                   : 0;
 
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: campaign seed {}: picks appeared in {} locations after {} ms of watching ({}); "
                       "replaced once every slot holds for {} ms",
                       s_Seed, s_With, s_Waited,
@@ -919,8 +919,8 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
 
         case fr::ClientReqWatchStep::Apply: {
             ClearPins(); // the writes below signal the same entities
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: picks held for {} ms; planning",
-                  s_Seed, fr::kClientReqSettleMs);
+            LogTo(fr::topics::CommonObjectives, "client reqs: campaign seed {}: picks held for {} ms; planning", s_Seed,
+                  fr::kClientReqSettleMs);
             m_CampaignSeed = s_Seed;
             m_NoListsForCampaign = false; // also after a later generation with an unknown seed
 
@@ -948,7 +948,7 @@ void ClientReqShuffle::TickPick(const std::vector<int32_t>& p_Flat, bool p_ByPin
             m_Watch->loggedGuardChange = false;
             m_Watch->nextRead = std::chrono::steady_clock::now() + kPollInterval;
             PublishPins();
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign seed {}: watching the {} slots for the rest of this visit; if the game writes "
                   "them again, the plan is applied again once they hold for {} ms (at most {} times)",
                   s_Seed, s_Outcome.flat.size(), fr::kClientReqSettleMs, fr::kMaxClientReqRewrites);
@@ -985,7 +985,7 @@ void ClientReqShuffle::TickGuard(const std::vector<int32_t>& p_Flat) {
 
         case fr::ClientReqGuardStep::Settling:
             if (!s_Watch.loggedGuardChange)
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: campaign seed {}: the game changed written slots: {}; applying the plan again once "
                       "they hold for {} ms",
                       s_Watch.guardSeed, s_Changed(), fr::kClientReqSettleMs);
@@ -996,7 +996,7 @@ void ClientReqShuffle::TickGuard(const std::vector<int32_t>& p_Flat) {
 
         case fr::ClientReqGuardStep::Rewrite: {
             ClearPins();
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign seed {}: rewrite {} of {}: {}",
+            LogTo(fr::topics::CommonObjectives, "client reqs: campaign seed {}: rewrite {} of {}: {}",
                   s_Watch.guardSeed, s_Guard.rewrites() + 1, fr::kMaxClientReqRewrites, s_Changed());
             const ApplyOutcome s_Outcome = Apply(s_Watch.guardSeed, ApplyKind::Rewrite);
             s_Guard.Rewritten(s_Outcome.flat);
@@ -1010,7 +1010,7 @@ void ClientReqShuffle::TickGuard(const std::vector<int32_t>& p_Flat) {
         }
 
         case fr::ClientReqGuardStep::GaveUp:
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: campaign seed {}: the game changed the slots again after {} rewrites: {}; left as they "
                   "are (the next visit's check repairs ids the rules never allow)",
                   s_Watch.guardSeed, s_Guard.rewrites(), s_Changed());
@@ -1036,14 +1036,14 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
     switch (s_Watch.picks.OnRead(p_Flat, NowMs())) {
         case fr::ClientReqWatchStep::Waiting:
             if (s_ReadsBefore == 0)
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: campaign seed {}: check: every slot reads 0 so far; waiting up to {} ms for the "
                       "campaign's values",
                       s_Seed, kCheckWaitMs.count());
 
             if (s_Waited >= kCheckWaitMs.count()) {
                 LogTo(
-                    fr::LogTopic::CommonObjectives,
+                    fr::topics::CommonObjectives,
                     "client reqs: campaign seed {}: check: every slot still reads 0 after {} ms (the safehouse did not "
                     "load the campaign's values); nothing checked, tried again at the next safehouse visit",
                     s_Seed, s_Waited);
@@ -1064,7 +1064,7 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
     }
 
     m_CheckedThisVisit = true;
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: campaign seed {}: checking the campaign's locations for ids the rules never allow (not client "
           "requirements, in client_reqs_exclude, or blacklisted for the destination, a predicted map variant's "
           "included)",
@@ -1074,12 +1074,12 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
 
     if (s_Outcome.complete) {
         MarkChecked(s_Seed);
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: campaign seed {}: check done; client_reqs_checked = \"{}\" (not checked again)", s_Seed,
               fr::ClientReqCheckedText(s_Seed));
     }
     else {
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: campaign seed {}: check incomplete (see above); checked again at the next safehouse visit",
               s_Seed);
     }
@@ -1089,7 +1089,7 @@ void ClientReqShuffle::TickCheck(const std::vector<int32_t>& p_Flat) {
 
 bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
     if (m_Walked && m_Walked->watch.context == p_Context)
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: reused this scene's safehouse brick walk ({}): {} locations cached; not walked again",
               m_Walked->when, m_Walked->watch.locations.size());
     else if (WalkBrick(p_Context, "in play"))
@@ -1104,7 +1104,7 @@ bool ClientReqShuffle::Walk(ZEntitySceneContext* p_Context) {
 void ClientReqShuffle::StartWatch() {
     m_Watch = m_Walked->watch;
     m_Watch->sectorNamesAtWalk = ReadSectorNameStrings();
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: CPD_CrimeSectorName helper {} ({} sub-entities): strings at the walk: {}; "
           "CPDCrimeSectorIndex int {} = {}",
           EntityText(m_Watch->sectorNameHelper), m_Watch->sectorNameChildren.size(),
@@ -1127,7 +1127,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     }
 
     if (s_Order.empty()) {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: safehouse brick {:016X} not loaded; nothing read",
+        LogTo(fr::topics::CommonObjectives, "client reqs: safehouse brick {:016X} not loaded; nothing read",
               fr::kSafehouseBrickRid);
         return false;
     }
@@ -1184,7 +1184,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         },
         kWideWalkEntityCap, nullptr);
 
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: walked the safehouse brick ({}): {} entities, {} faults{}, {} ms: {} requirement definitions, "
           "{} territories",
           p_When, s_Stats.visited, s_Stats.faults, s_Stats.capped ? ", stopped at the entity cap" : "",
@@ -1256,7 +1256,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
             for (const int32_t s_Value : s_Def.destinationBlacklist)
                 s_Dest += fmt::format("{}{}", s_Dest.empty() ? "" : ", ", DestinationText(s_Value));
 
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: definition {} ({}): destinations blacklisted [{}]",
+            LogTo(fr::topics::CommonObjectives, "client reqs: definition {} ({}): destinations blacklisted [{}]",
                   fr::ClientReqLabel(s_Def.id), EntityText(s_Entity), s_Dest);
         }
 
@@ -1276,7 +1276,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
                 s_Missing.insert(s_Id);
         }
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: {} client requirement definitions, {} distinct ids [{}]{}; {} other definition ids ignored "
               "(not client requirements: prestige objectives and the like) [{}]",
               s_Watch.defs.size(), s_Ids.size(), fr::FormatClientReqIds(s_Ids),
@@ -1296,7 +1296,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         const fr::ClientReqLocation* s_Known = fr::FindClientReqLocation(s_Id);
 
         if (!s_Known) {
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: territory {} is not in the location table; left alone",
+            LogTo(fr::topics::CommonObjectives, "client reqs: territory {} is not in the location table; left alone",
                   EntityText(s_Entity));
             continue;
         }
@@ -1305,7 +1305,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         const RefArrayRead s_Mirrors = ReadEntityRefArray(s_Entity, "m_idsBonusRequirements", 16);
 
         if (s_Destination.status != RawRead32::Status::Ok || !s_Mirrors.why.empty()) {
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: Mild{}: territory {}: m_destination {}, m_idsBonusRequirements {} ({} entries); left "
                   "alone",
                   s_Known->code, EntityText(s_Entity),
@@ -1342,7 +1342,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
 
         if (s_Duplicate ||
             std::any_of(s_BySlot.begin(), s_BySlot.end(), [](ZEntityType** p_Mirror) { return !p_Mirror; })) {
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: Mild{}: territory {}: the board values of slots 1-3 are not each found once among its "
                   "{} m_idsBonusRequirements entries (slots {}); left alone",
                   s_Known->code, EntityText(s_Entity), s_Mirrors.entities.size(), SlotOrderText(s_SlotOrder));
@@ -1360,7 +1360,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     }
 
     LogTo(
-        fr::LogTopic::CommonObjectives,
+        fr::topics::CommonObjectives,
         "client reqs: m_idsBonusRequirements slot order per location (by the board values' entity ids; - is Req 04..08 "
         "or unknown): {}",
         s_Orders.empty() ? "none" : s_Orders);
@@ -1404,7 +1404,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     }
 
     if (s_ParentFaults)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} logical parent reads faulted", s_ParentFaults);
+        LogTo(fr::topics::CommonObjectives, "client reqs: {} logical parent reads faulted", s_ParentFaults);
 
     size_t s_Values = 0;
     std::vector<std::array<uint64_t, kSlots>> s_CpdIds;
@@ -1462,7 +1462,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
                                             : std::string());
     }
 
-    LogTo(fr::LogTopic::CommonObjectives, "client reqs: CPD int entity ids per slot: {}", s_IdsText);
+    LogTo(fr::topics::CommonObjectives, "client reqs: CPD int entity ids per slot: {}", s_IdsText);
 
     for (const size_t s_Index : s_Outliers) {
         Location& s_Location = s_Watch.locations[s_Index];
@@ -1470,7 +1470,7 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
         if (s_Location.notWritable.empty())
             s_Location.notWritable = "its CPD ints are not the ones the other locations have";
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: Mild{}: CPD ints {}, {}, {} differ from the other locations'; never written",
               s_Location.known->code, IdText(s_CpdIds[s_Index][0]), IdText(s_CpdIds[s_Index][1]),
               IdText(s_CpdIds[s_Index][2]));
@@ -1479,13 +1479,12 @@ bool ClientReqShuffle::WalkBrick(ZEntitySceneContext* p_Context, std::string_vie
     const auto s_Ms = MsBetween(s_Start, std::chrono::steady_clock::now());
 
     if (s_Watch.locations.empty() || s_Values == 0) {
-        LogTo(fr::LogTopic::CommonObjectives,
-              "client reqs: {} locations, {} CPD values found ({} ms); nothing to watch", s_Watch.locations.size(),
-              s_Values, s_Ms);
+        LogTo(fr::topics::CommonObjectives, "client reqs: {} locations, {} CPD values found ({} ms); nothing to watch",
+              s_Watch.locations.size(), s_Values, s_Ms);
         return false;
     }
 
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: cached {} locations, {} of {} slots with a CPD value ({} ms); later reads use the cache",
           s_Watch.locations.size(), s_Values, s_Watch.locations.size() * kSlots, s_Ms);
     m_Walked = Walked {std::move(s_Watch), std::move(s_Campaign), std::string(p_When)};
@@ -1570,7 +1569,7 @@ void ClientReqShuffle::ReadBooks(const std::vector<std::pair<ZEntityType**, std:
     for (const auto& [s_Slot, s_Text] : s_Accessors)
         s_AccessorText += fmt::format("{}{} {}", s_AccessorText.empty() ? "" : ", ", s_Slot, s_Text);
 
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: books: campaign entities [{}]{}; accessors by m_Index [{}]; {} of the book texts and icons "
           "tell a slot or a crime sector ({})",
           s_CountText.empty() ? std::string("none") : s_CountText,
@@ -1619,17 +1618,17 @@ std::vector<fr::ClientReqDef> ClientReqShuffle::VariantDefs(const std::vector<fr
                        : std::string("variant seed unknown");
 
     for (const fr::ClientReqVariantExclusion& s_Exclusion : s_Prediction.exclusions)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} ({}, {})", fr::DescribeVariantExclusion(s_Exclusion),
+        LogTo(fr::topics::CommonObjectives, "client reqs: {} ({}, {})", fr::DescribeVariantExclusion(s_Exclusion),
               s_Exclusion.key, s_SeedText);
 
     for (const std::string& s_Key : s_Prediction.unsettled)
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: {}: its map can roll a variant without cameras or recorder, and the seed its missions roll "
               "with is not the campaign's own yet ({}); the campaign is checked again at a later safehouse visit",
               s_Key, s_SeedText);
 
     if (s_Prediction.exclusions.empty() && s_Prediction.unsettled.empty())
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: map variants: no campaign location is predicted a variant without cameras or recorder "
               "({}{})",
               s_SeedText, s_Context.variantsOn ? "" : ", map variants off");
@@ -1674,12 +1673,12 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             std::any_of(s_Site.gamePicks.begin(), s_Site.gamePicks.end(), [](int32_t p_Id) { return p_Id != 0; });
 
         if (s_Any || !s_Complete) {
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} ({}): {} {}{}", s_Site.key,
+            LogTo(fr::topics::CommonObjectives, "client reqs: {} ({}): {} {}{}", s_Site.key,
                   DestinationText(s_Site.destination), p_Kind == ApplyKind::Pick ? "game picks" : "holds",
                   PicksText(s_Site.gamePicks), s_Complete ? "" : " (some slots not readable)");
 
             if (p_Kind != ApplyKind::Rewrite)
-                LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} entities: {}", s_Site.key, s_Detail);
+                LogTo(fr::topics::CommonObjectives, "client reqs: {} entities: {}", s_Site.key, s_Detail);
         }
 
         if (s_Any) {
@@ -1696,7 +1695,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         const std::vector<std::string> s_Before =
             p_Kind == ApplyKind::Pick ? s_Watch.sectorNamesAtWalk : std::vector<std::string> {};
         s_Watch.type = fr::ResolveClientReqCampaignType(s_Before, s_Names, s_Index);
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: CPD_CrimeSectorName strings now: {}{}; CPDCrimeSectorIndex = {}", QuotedList(s_Names),
               p_Kind == ApplyKind::Pick ? fmt::format(" (at the walk: {})", QuotedList(s_Watch.sectorNamesAtWalk)) : "",
               ValueText(s_Index));
@@ -1708,16 +1707,15 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
                                                         : s_Watch.previewed.contains(*s_Watch.type.name));
 
     if (s_Watch.type.name)
-        LogTo(fr::LogTopic::CommonObjectives,
-              "client reqs: campaign type \"{}\" ({}); its pool is DialHash key \"{}\"{}", *s_Watch.type.name,
-              s_Watch.type.how, fr::ClientReqCampaignKey(s_Watch.type.name),
+        LogTo(fr::topics::CommonObjectives, "client reqs: campaign type \"{}\" ({}); its pool is DialHash key \"{}\"{}",
+              *s_Watch.type.name, s_Watch.type.how, fr::ClientReqCampaignKey(s_Watch.type.name),
               s_Previewed ? " (the one previewed for it)"
               : fr::IsKnownCampaignTypeName(*s_Watch.type.name)
                   ? " (NOT previewed: the books read at the walk did not include it)"
                   : " (a name not in the table: NOT previewed; add it to kCampaignTypes)");
     else
         LogTo(
-            fr::LogTopic::CommonObjectives,
+            fr::topics::CommonObjectives,
             "client reqs: campaign type unknown ({}); falling back to the seed-only pool (DialHash key \"{}\"), which "
             "was NOT previewed",
             s_Watch.type.how, fr::ClientReqCampaignKey(std::nullopt));
@@ -1737,7 +1735,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             s_PlanLocation.push_back(s_Index);
         }
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: repair: {} of {} campaign locations hold an id the rules never allow{}", s_PlanSites.size(),
               s_Sites.size(), s_PlanSites.empty() ? "; nothing to rewrite" : ", rewritten from the plan below");
     }
@@ -1759,30 +1757,30 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     const std::vector<fr::ClientReqPlan>& s_Plans = s_Campaign.plans;
 
     for (const int32_t s_Id : s_Campaign.blocked)
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: {} is never picked in this campaign: it conflicts with one ranked before it",
               fr::ClientReqLabel(s_Id));
 
     if (s_Campaign.mode == fr::ClientReqMode::Campaign)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids): {}",
+        LogTo(fr::topics::CommonObjectives, "client reqs: campaign pool ({} of {} campaign ids): {}",
               s_Campaign.pool.size(), s_Campaign.campaignAllowed, PicksText(s_Campaign.pool));
     else
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: client_reqs_mode mission: each location draws from the {} campaign ids",
               s_Campaign.campaignAllowed);
 
     for (const fr::ClientReqPlan& s_Plan : s_Plans) {
         if (s_Plan.fallback)
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: keeps its picks: {} ({} allowed)", s_Plan.key,
+            LogTo(fr::topics::CommonObjectives, "client reqs: {}: keeps its picks: {} ({} allowed)", s_Plan.key,
                   s_Plan.why, s_Plan.allowed);
         else if (s_Campaign.mode == fr::ClientReqMode::Campaign)
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: {}: planned {} (from {} pool ids allowed here{}; held {})", s_Plan.key,
                   PicksText(s_Plan.picks), s_Plan.fromPool,
                   s_Plan.toppedUp ? fmt::format(", {} topped up from outside the pool", s_Plan.toppedUp) : "",
                   PicksText(s_Plan.gamePicks));
         else
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: planned {} (from {} allowed ids; held {})",
+            LogTo(fr::topics::CommonObjectives, "client reqs: {}: planned {} (from {} allowed ids; held {})",
                   s_Plan.key, PicksText(s_Plan.picks), s_Plan.allowed, PicksText(s_Plan.gamePicks));
     }
 
@@ -1806,9 +1804,9 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         s_NotWritten = "\"Shuffle common objectives\" is off.";
     else if (s_Watch.defs.empty() || !s_Watch.unreadable.empty()) {
         for (const std::string& s_Line : s_Watch.unreadable)
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: unreadable: {}", s_Line);
+            LogTo(fr::topics::CommonObjectives, "client reqs: unreadable: {}", s_Line);
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: definitions or blacklists not readable ({} definitions, {} problems); nothing written",
               s_Watch.defs.size(), s_Watch.unreadable.size());
         s_NotWritten = "The objectives could not be read (details in the log file).";
@@ -1842,7 +1840,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         }
 
         if (!s_Writable) {
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: {}; keeps its picks", s_Plan.key,
+            LogTo(fr::topics::CommonObjectives, "client reqs: {}: {}; keeps its picks", s_Plan.key,
                   s_Location.notWritable.empty() ? std::string("a slot's CPD int is unreadable")
                                                  : s_Location.notWritable);
             s_Notes[s_Plan.key].push_back("Not applied (details in the log file). Planned: " + NamesText(s_Plan.picks) +
@@ -1869,7 +1867,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             for (const int i : s_Done)
                 WriteSlot(fr::ClientReqCpdKey(s_Location.known->code, i + 1), s_Location.slots[i], s_Plan.gamePicks[i]);
 
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: a write did not take; {} written slots set back",
+            LogTo(fr::topics::CommonObjectives, "client reqs: {}: a write did not take; {} written slots set back",
                   s_Plan.key, s_Done.size());
             s_Notes[s_Plan.key].push_back(
                 "Not applied (the game did not accept the change). Planned: " + NamesText(s_Plan.picks) + ".");
@@ -1878,7 +1876,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
         }
 
         ++s_Written;
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: now {} (was {}){}", s_Plan.key, PicksText(s_Plan.picks),
+        LogTo(fr::topics::CommonObjectives, "client reqs: {}: now {} (was {}){}", s_Plan.key, PicksText(s_Plan.picks),
               PicksText(s_Plan.gamePicks), p_Kind == ApplyKind::Repair ? " (repair)" : "");
 
         if (p_Kind == ApplyKind::Repair)
@@ -1888,7 +1886,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             s_Verify[fr::ClientReqCpdKey(s_Location.known->code, i + 1)] = {s_Plan.gamePicks[i], s_Plan.picks[i]};
     }
 
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: campaign seed {} ({}{}): {} locations rewritten, {} kept{}; {} ms", p_Seed, s_What,
           s_PlanSeedText, s_Written, s_Kept, s_SlotsComplete ? "" : " (some slots were not readable)",
           MsBetween(s_Start, std::chrono::steady_clock::now()));
@@ -1915,7 +1913,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
     s_Outcome.complete = Current().on && s_SlotsComplete && s_Invalid.empty() && !s_Sites.empty() && !s_Unsettled;
 
     for (const size_t s_Index : s_Invalid)
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {} still holds an id the rules never allow: {}",
+        LogTo(fr::topics::CommonObjectives, "client reqs: {} still holds an id the rules never allow: {}",
               s_After[s_Index].key, PicksText(s_After[s_Index].gamePicks));
 
     // The overlay: every campaign location with what it holds now.
@@ -1967,7 +1965,7 @@ ClientReqShuffle::ApplyOutcome ClientReqShuffle::Apply(int32_t p_Seed, ApplyKind
             m_Verify[s_Key] = s_Values;
 
         m_VerifyCpdSets = 0;
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: checking the next CpdSet for the {} written keys",
+        LogTo(fr::topics::CommonObjectives, "client reqs: checking the next CpdSet for the {} written keys",
               m_Verify.size());
     }
 
@@ -1997,7 +1995,7 @@ bool ClientReqShuffle::WriteSlot(const std::string& p_Key, Slot& p_Slot, int32_t
     }
 
     if (s_After != p_Value) {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: CPD int {} {} -> {}: not taken (reads {})", p_Key,
+        LogTo(fr::topics::CommonObjectives, "client reqs: {}: CPD int {} {} -> {}: not taken (reads {})", p_Key,
               EntityText(p_Slot.cpd), ValueText(s_Before), p_Value, ValueText(s_After));
         return false;
     }
@@ -2017,7 +2015,7 @@ bool ClientReqShuffle::WriteSlot(const std::string& p_Key, Slot& p_Slot, int32_t
     }
 
     p_Slot.mirrorValue = s_Mirror;
-    LogTo(fr::LogTopic::CommonObjectives, "client reqs: {}: {} -> {} ({}) written with {}; board mirror {} {}", p_Key,
+    LogTo(fr::topics::CommonObjectives, "client reqs: {}: {} -> {} ({}) written with {}; board mirror {} {}", p_Key,
           ValueText(s_Before), fr::ClientReqLabel(p_Value), EntityText(p_Slot.cpd), s_How, ValueText(s_Mirror),
           s_MirrorHow);
     return true;
@@ -2058,7 +2056,7 @@ void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Eve
             const bool s_Ok = s_Value == s_Ours;
             s_Saved += s_Ok ? 1 : 0;
 
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: save check (CpdSet #{}): {} = {}: {}", p_EventIndex,
+            LogTo(fr::topics::CommonObjectives, "client reqs: save check (CpdSet #{}): {} = {}: {}", p_EventIndex,
                   s_Scalar.key, s_Scalar.value,
                   s_Ok                ? fmt::format("written {}, saved", fr::ClientReqLabel(s_Ours))
                   : s_Value == s_Game ? fmt::format("the GAME'S pick {}, not the written {}: NOT saved",
@@ -2068,7 +2066,7 @@ void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Eve
 
         if (s_Present == 0) {
             if (++m_VerifyCpdSets >= kMaxCpdSetChecks) {
-                LogTo(fr::LogTopic::CommonObjectives,
+                LogTo(fr::topics::CommonObjectives,
                       "client reqs: save check: {} CpdSets without the written keys; check stopped", m_VerifyCpdSets);
                 m_Verify.clear();
             }
@@ -2077,14 +2075,14 @@ void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Eve
         }
 
         for (const fr::JsonScalar& s_Scalar : fr::JsonScalarsWithKeyContaining(s_Text, kSectorParts))
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: save check (CpdSet #{}): {} {}", p_EventIndex,
+            LogTo(fr::topics::CommonObjectives, "client reqs: save check (CpdSet #{}): {} {}", p_EventIndex,
                   s_Scalar.key, s_Scalar.value);
 
         if (!s_Others.empty())
-            LogTo(fr::LogTopic::CommonObjectives,
+            LogTo(fr::topics::CommonObjectives,
                   "client reqs: save check (CpdSet #{}): showdown picks (not changed): {}", p_EventIndex, s_Others);
 
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: save check (CpdSet #{}): {} of {} written keys present, {} saved as written{}",
               p_EventIndex, s_Present, m_Verify.size(), s_Saved,
               s_Saved == m_Verify.size() ? ""
@@ -2133,7 +2131,7 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
     if (Current().mode != fr::ClientReqMode::Campaign) {
         s_Overlay.notes = {"\"Pick from\" is set to \"Every allowed objective\": each location picks from all the "
                            "objectives you allow, so there is no list per syndicate type."};
-        LogTo(fr::LogTopic::CommonObjectives,
+        LogTo(fr::topics::CommonObjectives,
               "client reqs: preview: campaign seed {}: client_reqs_mode mission, no pools", p_Seed);
         PublishOverlay(std::move(s_Overlay));
         return;
@@ -2144,7 +2142,7 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
 
     for (const fr::ClientReqTypePreview& s_Preview :
          fr::PreviewClientReqCampaignTypes(p_Seed, s_Watch.defs, BaseOptions(), s_Watch.books)) {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {})", s_Preview.label,
+        LogTo(fr::topics::CommonObjectives, "client reqs: preview: {}{}: {} (pool {} of {})", s_Preview.label,
               s_Preview.slot ? fmt::format(" (book slot {})", *s_Preview.slot) : std::string(),
               PicksText(s_Preview.plan.pool), s_Preview.plan.pool.size(), s_Preview.plan.campaignAllowed);
         s_Overlay.types.push_back({s_Preview.label, s_Preview.plan.pool});
@@ -2165,7 +2163,7 @@ void ClientReqShuffle::Preview(int32_t p_Seed) {
         s_Overlay.notes.push_back("Some objectives could not be read, so nothing will change (details in the log "
                                   "file).");
 
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: preview: campaign seed {}: {} campaign types previewed ({}); the chosen campaign's locations "
           "draw from its type's pool",
           p_Seed, s_Overlay.types.size(), s_Order.why);

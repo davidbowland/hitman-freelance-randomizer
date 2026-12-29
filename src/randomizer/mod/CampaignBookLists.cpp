@@ -8,7 +8,7 @@
 #include "EngineText.h"
 #include "EntityWalk.h" // LocateProperty, ReadEngineBytes
 #include "Guard.h"
-#include "LogTopics.h"
+#include "RandomizerLogTopics.h"
 #include "ModLog.h"
 
 #include <cstddef>
@@ -127,7 +127,7 @@ void CampaignBookLists::OnWalk(const std::vector<ZEntityType**>& p_Collections,
     }
 
     m_Refs = fr::BookRefsById(s_Arrays, s_Ids);
-    LogTo(fr::LogTopic::CommonObjectives,
+    LogTo(fr::topics::CommonObjectives,
           "client reqs: books: {} requirement collections read, {} not read{}; {} objective ids have a reference; {} "
           "crime sectors",
           s_Arrays.size(), s_Unread, s_Unread ? fmt::format(" (first: {})", s_FirstWhy) : std::string(), m_Refs.size(),
@@ -176,7 +176,7 @@ std::vector<CampaignBook> CampaignBookLists::Books() const {
         }
 
         if (!s_Why.empty())
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: crime sector {}: {}", IdText(s_Book.sectorId),
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: crime sector {}: {}", IdText(s_Book.sectorId),
                   s_Why);
         else if (!s_ByType.emplace(s_Book.type, s_Book).second)
             s_Twice.insert(s_Book.type);
@@ -190,7 +190,7 @@ std::vector<CampaignBook> CampaignBookLists::Books() const {
         if (s_Book != s_ByType.end() && !s_Twice.contains(s_Type))
             s_Books.push_back(s_Book->second);
         else
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} left as the game has it: {}",
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: {} left as the game has it: {}",
                   fr::CampaignTypeNameForIndex(s_Type),
                   s_Book == s_ByType.end() ? "no crime sector refers to its list"
                                            : "more than one crime sector refers to its list");
@@ -218,11 +218,11 @@ void CampaignBookLists::Show(const std::map<int32_t, std::vector<int32_t>>& p_Li
         if (s_Why.empty())
             s_Shown += fmt::format("{}{}", s_Shown.empty() ? "" : ", ", s_Name);
         else
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} left as the game has it: {}", s_Name, s_Why);
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: {} left as the game has it: {}", s_Name, s_Why);
     }
 
     if (!s_Shown.empty())
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: showing the mod's lists: {}", s_Shown);
+        LogTo(fr::topics::CommonObjectives, "client reqs: books: showing the mod's lists: {}", s_Shown);
 }
 
 std::string CampaignBookLists::ShowBook(const CampaignBook& p_Book, const std::vector<int32_t>& p_Pool) {
@@ -301,7 +301,7 @@ void CampaignBookLists::Restore(const char* p_When) noexcept {
         }
 
         Contained(kTag, "logging a restore", [&] {
-            LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} not put back ({}): {}",
+            LogTo(fr::topics::CommonObjectives, "client reqs: books: {} not put back ({}): {}",
                   fr::CampaignTypeNameForIndex(s_Swap.type), p_When,
                   s_Restorable ? "the write " + FaultText(s_Code)
                   : !s_Id      ? std::string("its collection is gone")
@@ -312,7 +312,7 @@ void CampaignBookLists::Restore(const char* p_When) noexcept {
 
     m_Swaps.clear();
     Contained(kTag, "logging a restore", [&] {
-        LogTo(fr::LogTopic::CommonObjectives, "client reqs: books: {} lists put back ({})", s_Back, p_When);
+        LogTo(fr::topics::CommonObjectives, "client reqs: books: {} lists put back ({})", s_Back, p_When);
     });
 }
 

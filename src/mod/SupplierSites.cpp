@@ -176,7 +176,7 @@ void SupplierSites::Walk(const TArray<SBrickAllocationInfo>& p_Bricks) {
     if (m_Zone.NeedsWalk())
         m_Zone.Apply(m_Scene, s_Helpers, s_Boxes, s_Stats.bricks.size());
 
-    LogTo(fr::LogTopic::SupplierCrates, "supplier walk: {}: {} bricks, {} entities{}, {:.1f} ms{}{}; {} faults",
+    LogTo(fr::topics::SupplierCrates, "supplier walk: {}: {} bricks, {} entities{}, {:.1f} ms{}{}; {} faults",
           ShortSceneName(m_Scene), s_Stats.bricks.size(), s_Stats.visited,
           s_Stats.capped ? " (stopped at the entity cap)" : "",
           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count(),

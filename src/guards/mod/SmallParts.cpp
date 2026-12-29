@@ -83,7 +83,7 @@ void SmallParts::LoadConfig() {
         m_CheckFootsteps = m_Mod.ReadIniOnlyDouble("check_footsteps", 0.0) != 0.0;
     }
 
-    m_Mod.LoadLogSwitches();
+    m_Mod.LoadLogSwitches(fr::SharedLogTopics());
 }
 
 void SmallParts::EnsureDetours() {
@@ -194,23 +194,23 @@ void SmallParts::ApplyFootsteps(const char* p_When) {
 void SmallParts::ReadBackFootsteps() {
     const size_t s_Written = m_Footsteps.Writes().size();
 
-    if (s_Written == 0 || !fr::LogTopicOn(fr::LogTopic::AiDifficulty))
+    if (s_Written == 0 || !fr::topics::AiDifficulty.On())
         return;
 
     const RepoReadBack s_Now = m_Footsteps.ReadBack("scene start");
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "footsteps read-back: {} of {} pro.repo entries hold the configured distance ({} changed, {} unreadable)",
           s_Now.held, s_Written, s_Now.changed, s_Now.unreadable);
 }
 
 void SmallParts::CheckFootsteps(const ZEntitySceneContext* p_Context) {
-    if (m_Footsteps.Empty() || !fr::LogTopicOn(fr::LogTopic::AiDifficulty))
+    if (m_Footsteps.Empty() || !fr::topics::AiDifficulty.On())
         return;
 
     const bool s_Full = !m_FullWalkTried;
 
     if (!s_Full && m_ParamBricks.empty()) {
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "footsteps check: skipped: this session's one full walk found no difficulty entities");
         return;
     }
@@ -224,7 +224,7 @@ void SmallParts::CheckFootsteps(const ZEntitySceneContext* p_Context) {
     const WalkStats s_Stats =
         FindDifficultyParams(p_Context->m_aLoadedBricks, s_Found, s_Full ? nullptr : &m_ParamBricks, 0, s_Cap);
     const double s_Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
-    LogTo(fr::LogTopic::AiDifficulty,
+    LogTo(fr::topics::AiDifficulty,
           "footsteps check: entity walk ({}): {} bricks walked, {} entities visited, {} difficulty parameters, {} "
           "faults{}, {:.1f} ms",
           s_Full ? "all loaded bricks" : "remembered bricks only", s_Stats.bricks.size(), s_Stats.visited,
@@ -244,7 +244,7 @@ void SmallParts::CheckFootsteps(const ZEntitySceneContext* p_Context) {
 
     // An unfinished walk that met none doesn't show there are none.
     if (!s_AnyFootstep && (s_Stats.capped || s_Stats.faults > 0)) {
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "footsteps check: no result: the walk did not finish ({}) and met no footstep entity before it stopped",
               s_Stats.capped ? "entity cap reached" : "read faults");
         return;

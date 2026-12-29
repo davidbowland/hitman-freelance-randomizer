@@ -9,8 +9,8 @@
 namespace fr {
 
 // The settings shared code reads: the mod switch, the updater, the quality-of-life features (Randomizer and
-// Essentials), Essentials' own gear slots, where the small editions run, and the log switches. The randomizer's own
-// settings are in fr::RandomizerConfig (RandomizerConfig.h).
+// Essentials), Essentials' own gear slots, and where the small editions run. The log switches are in their topics
+// (LogTopics.h); the randomizer's own settings are in fr::RandomizerConfig (RandomizerConfig.h).
 struct Config {
     bool enabled = true;
     // The updater (check_for_updates, update_channel, auto_update). The plugin
@@ -26,10 +26,6 @@ struct Config {
     bool whereFreelancer = true;
     // waive_death_penalty (DeathCharge.h): a non-target's death the game says 47 did not cause takes no Merces.
     bool waiveDeathPenalty = true;
-    // log_safe_spots, log only: where each safe can
-    // appear in a Freelancer mission, which one the game picked, and a map
-    // variant's entities near each (SafeSpots.h).
-    bool logSafeSpots = true;
     // Small supplier zone (SupplierZoneMath.h): each supplier's busy box fitted
     // to the smallest one in the game. Runs the supplier walk too.
     bool supplierSmallZone = true;
@@ -86,20 +82,6 @@ struct Config {
     // (lockpick_grant); lockpick_nails: how many nails (fr::ClampLockpickNails).
     std::string lockpickGrant = "nails";
     int32_t lockpickNails = 5;
-    // The log file's troubleshooting switches (LogTopics.h); each log_<topic>
-    // is on by default.
-    bool logMissions = true;
-    bool logLoadout = true;
-    bool logSupplierCrates = true;
-    bool logCommonObjectives = true;
-    bool logPrestigeCards = true;
-    bool logMapVariants = true;
-    bool logTargets = true;
-    bool logDoorLocks = true;
-    bool logWeapons = true;
-    bool logMoney = true;
-    bool logAiDifficulty = true;
-    bool logSafehouse = true;
     // One of the five Advanced > Testing tools (SettingGroup::Testing), off by default; the other four are in
     // fr::RandomizerConfig.
     // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the

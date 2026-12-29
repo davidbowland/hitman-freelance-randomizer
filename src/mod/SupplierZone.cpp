@@ -139,7 +139,7 @@ void SupplierZone::ApplyBody(std::string_view p_Scene, const std::vector<ZEntity
 
     if (p_Helpers.empty()) {
         if (s_On)
-            LogTo(fr::LogTopic::SupplierCrates,
+            LogTo(fr::topics::SupplierCrates,
                   "supplier zone: {}: no supplier package helper (TBLU {:016X}) in {} bricks", m_Scene,
                   fr::kSupplierPackageTblu, p_Bricks);
 
@@ -180,7 +180,7 @@ void SupplierZone::ApplyBody(std::string_view p_Scene, const std::vector<ZEntity
 
         if (s_Boxes.empty()) {
             if (s_On)
-                LogTo(fr::LogTopic::SupplierCrates, "{}: no private volume found ({})", s_Prefix, s_Via);
+                LogTo(fr::topics::SupplierCrates, "{}: no private volume found ({})", s_Prefix, s_Via);
 
             continue;
         }
@@ -208,7 +208,7 @@ void SupplierZone::ApplyBody(std::string_view p_Scene, const std::vector<ZEntity
                                                       s_SmallestText(m_SmallestHere), s_SmallestText(m_SmallestSession))
                                         : std::string();
     const fr::SupplierZoneTarget& t = fr::kSupplierZoneTarget;
-    LogTo(fr::LogTopic::SupplierCrates,
+    LogTo(fr::topics::SupplierCrates,
           "supplier zone: {}: {} supplier helpers, {} boxes ({} resized, {} already resized, {} within target, {} "
           "restored, {} foreign, {} not written, {} left as written){}; target {}",
           m_Scene, p_Helpers.size(), s_BoxCount, s_Tally.resized, s_Tally.already, s_Tally.within, s_Tally.restored,
@@ -253,7 +253,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     if (!s_Now) {
         if (p_On) {
             ++p_Tally.notWritten;
-            LogTo(fr::LogTopic::SupplierCrates, "{}: NOT WRITTEN: its transform or {} is unreadable", p_Prefix,
+            LogTo(fr::topics::SupplierCrates, "{}: NOT WRITTEN: its transform or {} is unreadable", p_Prefix,
                   kBoxSizeProperty);
         }
 
@@ -275,15 +275,15 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
         case fr::SupplierZoneStep::Foreign:
             Remember(p_Box, std::nullopt);
             ++p_Tally.foreign;
-            LogTo(fr::LogTopic::SupplierCrates, "{}: foreign size {}: left alone", p_Prefix, s_NowText);
+            LogTo(fr::topics::SupplierCrates, "{}: foreign size {}: left alone", p_Prefix, s_NowText);
             p_Watched.boxes.push_back({*s_Now, *s_Now});
             return;
 
         case fr::SupplierZoneStep::AlreadyResized:
             ++p_Tally.already;
             NoteOriginal(s_Memory->original.size, IdText(IdentityOf(p_Box).id));
-            LogTo(fr::LogTopic::SupplierCrates, "{}: {}: already resized (original from memory: {})", p_Prefix,
-                  s_NowText, fr::DescribeSupplierBox(s_Memory->original.size));
+            LogTo(fr::topics::SupplierCrates, "{}: {}: already resized (original from memory: {})", p_Prefix, s_NowText,
+                  fr::DescribeSupplierBox(s_Memory->original.size));
             p_Watched.boxes.push_back({s_Memory->original, *s_Now});
             return;
 
@@ -293,7 +293,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
             if (WriteBox(p_Box, s_Memory->original, &s_Why)) {
                 Remember(p_Box, std::nullopt);
                 ++p_Tally.restored;
-                LogTo(fr::LogTopic::SupplierCrates, "{}: {} -> {}: restored (supplier_small_zone off)", p_Prefix,
+                LogTo(fr::topics::SupplierCrates, "{}: {} -> {}: restored (supplier_small_zone off)", p_Prefix,
                       s_NowText, fr::DescribeSupplierBox(s_Memory->original.size));
             }
             else {
@@ -305,11 +305,11 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
 
                 if (WriteBox(p_Box, s_Memory->written, &s_BackWhy)) {
                     ++p_Tally.notWritten;
-                    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: NOT WRITTEN: restore: {}", p_Prefix, s_Restore, s_Why);
+                    LogTo(fr::topics::SupplierCrates, "{}: {}: NOT WRITTEN: restore: {}", p_Prefix, s_Restore, s_Why);
                 }
                 else {
                     ++p_Tally.leftWritten;
-                    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: LEFT AS WRITTEN: restore: {}; rollback: {}", p_Prefix,
+                    LogTo(fr::topics::SupplierCrates, "{}: {}: LEFT AS WRITTEN: restore: {}; rollback: {}", p_Prefix,
                           s_Restore, s_Why, s_BackWhy);
                 }
             }
@@ -325,7 +325,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     NoteOriginal(s_Original.size, s_Id);
 
     if (fr::SmallerThanSupplierZoneTarget(s_Original.size))
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "supplier zone: box {} ({}) is SMALLER than the target: update fr::kSupplierZoneTarget", s_Id, s_NowText);
 
     const std::optional<fr::SupplierZoneFit> s_Fit = fr::FitSupplierZone(s_Original);
@@ -333,7 +333,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     if (!s_Fit) {
         Remember(p_Box, std::nullopt);
         ++p_Tally.notWritten;
-        LogTo(fr::LogTopic::SupplierCrates, "{}: {}: NOT WRITTEN: can't be fitted (a size or the rotation is unusable)",
+        LogTo(fr::topics::SupplierCrates, "{}: {}: NOT WRITTEN: can't be fitted (a size or the rotation is unusable)",
               p_Prefix, s_NowText);
         p_Watched.boxes.push_back({s_Original, s_Original});
         return;
@@ -342,7 +342,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     if (!s_Fit->changed) {
         Remember(p_Box, std::nullopt);
         ++p_Tally.within;
-        LogTo(fr::LogTopic::SupplierCrates, "{}: {}: within target", p_Prefix, s_NowText);
+        LogTo(fr::topics::SupplierCrates, "{}: {}: within target", p_Prefix, s_NowText);
         p_Watched.boxes.push_back({s_Original, s_Original});
         return;
     }
@@ -355,7 +355,7 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     if (WriteBox(p_Box, s_Fit->box, &s_Why)) {
         Remember(p_Box, fr::SupplierZoneMemory {s_Original, s_Fit->box});
         ++p_Tally.resized;
-        LogTo(fr::LogTopic::SupplierCrates, "{}: {}; read back ok", p_Prefix, s_Change);
+        LogTo(fr::topics::SupplierCrates, "{}: {}; read back ok", p_Prefix, s_Change);
         p_Watched.boxes.push_back({s_Original, s_Fit->box});
         return;
     }
@@ -366,14 +366,14 @@ void SupplierZone::ApplyBox(bool p_On, const std::string& p_Prefix, ZEntityType*
     if (WriteBox(p_Box, s_Original, &s_BackWhy)) {
         Remember(p_Box, std::nullopt);
         ++p_Tally.notWritten;
-        LogTo(fr::LogTopic::SupplierCrates, "{}: {}: NOT WRITTEN: {}", p_Prefix, s_Change, s_Why);
+        LogTo(fr::topics::SupplierCrates, "{}: {}: NOT WRITTEN: {}", p_Prefix, s_Change, s_Why);
         p_Watched.boxes.push_back({s_Original, s_Original});
         return;
     }
 
     Remember(p_Box, fr::SupplierZoneMemory {s_Original, s_Fit->box});
     ++p_Tally.leftWritten;
-    LogTo(fr::LogTopic::SupplierCrates, "{}: {}: LEFT AS WRITTEN: {}; rollback: {}", p_Prefix, s_Change, s_Why,
+    LogTo(fr::topics::SupplierCrates, "{}: {}: LEFT AS WRITTEN: {}; rollback: {}", p_Prefix, s_Change, s_Why,
           s_BackWhy);
     p_Watched.boxes.push_back({s_Original, ReadBox(p_Box).value_or(s_Fit->box)});
 }
@@ -505,7 +505,7 @@ void SupplierZone::Check(Watched& p_Watched, const std::string& p_Why, bool p_On
     // Once per helper: whether his own NPCs are among the activated actors at all (else the exclusion does nothing).
     if (!p_Watched.excludedLogged) {
         p_Watched.excludedLogged = true;
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "supplier zone check: {}: supplier {}: {} of {} excluded entities ({}) matched among {} activated actors",
               m_Scene, IdText(p_Watched.id), s_Matched, p_Watched.excluded.size(), p_Watched.excludedFrom,
               s_Actors.size());
@@ -537,7 +537,7 @@ void SupplierZone::Line(const std::string& p_Text) {
         return;
 
     ++m_Lines;
-    LogTo(fr::LogTopic::SupplierCrates, "{}{}", p_Text,
+    LogTo(fr::topics::SupplierCrates, "{}{}", p_Text,
           m_Lines == kMaxCheckLines ? " (no more check lines this scene)" : "");
 }
 
@@ -556,7 +556,7 @@ void SupplierZone::OnSceneClear() noexcept {
 void SupplierZone::ForgetSession() noexcept {
     Contained(kTag, "main menu", [&] {
         if (!m_Memory.empty())
-            LogTo(fr::LogTopic::SupplierCrates, "supplier zone: main menu: {} remembered boxes forgotten",
+            LogTo(fr::topics::SupplierCrates, "supplier zone: main menu: {} remembered boxes forgotten",
                   m_Memory.size());
 
         m_Memory.clear();
@@ -599,12 +599,12 @@ void SupplierZone::RestoreAll(const char* p_Why, bool p_GameThread) noexcept {
             }
             else {
                 ++s_Failed;
-                LogTo(fr::LogTopic::SupplierCrates, "supplier zone: {}: box {}: NOT WRITTEN: restore: {}", p_Why,
+                LogTo(fr::topics::SupplierCrates, "supplier zone: {}: box {}: NOT WRITTEN: restore: {}", p_Why,
                       IdText(IdentityOf(s_Box).id), s_Why);
             }
         }
 
-        LogTo(fr::LogTopic::SupplierCrates,
+        LogTo(fr::topics::SupplierCrates,
               "supplier zone: {}: {} remembered boxes: {} restored, {} not as the mod wrote them (left alone), {} not "
               "written, {} not in the loaded scene (not read); memory forgotten",
               p_Why, m_Memory.size(), s_Restored, s_Skipped, s_Failed, s_Unloaded);

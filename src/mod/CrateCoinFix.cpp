@@ -186,7 +186,7 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
     const CoinFlags s_Flags = FindFlags(p_Context);
 
     if (!s_Flags.why.empty()) {
-        LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {}; nothing written", s_Stage, s_Flags.why);
+        LogTo(fr::topics::Safehouse, "supply crate: {}: {}; nothing written", s_Stage, s_Flags.why);
         return;
     }
 
@@ -206,7 +206,7 @@ void CrateCoinFix::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
                                     s_Code ? FaultText(s_Code) : std::string("refused"));
     });
 
-    LogTo(fr::LogTopic::Safehouse, "supply crate: {}: {} (Stash {}, now {}; Reward crate {}, now {}){}", s_Stage,
+    LogTo(fr::topics::Safehouse, "supply crate: {}: {} (Stash {}, now {}; Reward crate {}, now {}){}", s_Stage,
           ResultText(s_Outcome.result), BoolText(s_Outcome.stashBefore), BoolText(s_Read(fr::CrateCoinFlag::Stash)),
           BoolText(s_Outcome.rewardCrateBefore), BoolText(s_Read(fr::CrateCoinFlag::RewardCrate)), s_Failed);
 }

@@ -425,7 +425,7 @@ void SickSpotSteer::Find(ZEntitySceneContext* p_Context) {
     }
 
     if (s_Faults || s_Stats.capped || s_SpotsCut)
-        LogTo(fr::LogTopic::AiDifficulty, "sick spots: {}: the walk had {} read faults{}{}", m_Scene, s_Faults,
+        LogTo(fr::topics::AiDifficulty, "sick spots: {}: the walk had {} read faults{}{}", m_Scene, s_Faults,
               s_Stats.capped ? "; it stopped at its entity cap, so spots may be missing" : "",
               s_SpotsCut ? fmt::format("; {} spots past the first {} left alone", s_SpotsCut, fr::kSickMaxSpots)
                          : std::string());
@@ -558,7 +558,7 @@ std::string SickSpotSteer::SpotLabel(size_t p_Index) const {
 }
 
 void SickSpotSteer::Report(const fr::SickTally& p_Tally, double p_WalkMs) {
-    LogTo(fr::LogTopic::AiDifficulty, "sick spots: {}: {} (found in {:.0f} ms; kill guide radius {:.1f} m)", m_Scene,
+    LogTo(fr::topics::AiDifficulty, "sick spots: {}: {} (found in {:.0f} ms; kill guide radius {:.1f} m)", m_Scene,
           fr::SickSummaryText(p_Tally, m_Boost, m_On), p_WalkMs, fr::kSickKillGuideRadius);
 
     // One line per spot only for a spot in trouble: its position or priority unread, or a write that did not take.
@@ -578,7 +578,7 @@ void SickSpotSteer::Report(const fr::SickTally& p_Tally, double p_WalkMs) {
                                   *s_Spot.verdict.distance);
         }
 
-        LogTo(fr::LogTopic::AiDifficulty,
+        LogTo(fr::topics::AiDifficulty,
               "sick spots: {}: {} ({} template, blueprint {:016X}, entity {:016x} in brick "
               "{:016X}{}) at {}{}: {}; {}; {}",
               m_Scene, SpotLabel(i), fr::SickTemplateName(s_Spot.kind), s_Spot.blueprintRid, s_Spot.id, s_Spot.brickRid,
@@ -656,7 +656,7 @@ void SickSpotSteer::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
             }
         }
 
-        LogTo(fr::LogTopic::AiDifficulty, "sick spots: {}: {} {} {} {:.0f} s after the level started ({}, {}{}){}",
+        LogTo(fr::topics::AiDifficulty, "sick spots: {}: {} {} {} {:.0f} s after the level started ({}, {}{}){}",
               m_Scene, SpotLabel(s_Watch.spot), s_Watch.part, s_Pin->name, s_Seconds,
               fr::SickSpotKindName(s_Spot.verdict.kind),
               s_Spot.verdict.distance ? fmt::format("nearest kill guide {:.2f} m", *s_Spot.verdict.distance)

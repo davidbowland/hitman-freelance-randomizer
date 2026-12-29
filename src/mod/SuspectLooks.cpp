@@ -238,7 +238,7 @@ void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
         m_Playing = fr::IsShowdownScene(SceneOf(p_Context));
 
         if (m_Playing && m_On.load(std::memory_order_relaxed))
-            LogTo(fr::LogTopic::Loadout, "suspect marks: a showdown: on{}{}",
+            LogTo(fr::topics::Loadout, "suspect marks: a showdown: on{}{}",
                   m_RaysOff ? "; no marks (a ray faulted earlier this session)" : "",
                   m_CameraOff ? "; no marks (reading the camera faulted earlier this session)" : "");
     });
@@ -305,7 +305,7 @@ void SuspectLookMarks::Tick() noexcept {
 
 void SuspectLookMarks::Fault(const char* p_Step, uint32_t p_Code) {
     if (m_Scene.faults.insert(p_Step).second)
-        LogTo(fr::LogTopic::Loadout, "suspect marks: {} {}; logged once per scene", p_Step, FaultText(p_Code));
+        LogTo(fr::topics::Loadout, "suspect marks: {} {}; logged once per scene", p_Step, FaultText(p_Code));
 }
 
 // --- The poll ---
@@ -578,7 +578,7 @@ void SuspectLookMarks::LogPick(double p_Now) {
 void SuspectLookMarks::NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault) {
     if (p_CameraFault) {
         m_CameraOff = true;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: reading the current camera {}; not read again this session",
+        LogTo(fr::topics::Loadout, "suspect marks: reading the current camera {}; not read again this session",
               FaultText(p_CameraFault));
     }
 
@@ -591,7 +591,7 @@ void SuspectLookMarks::FindPhoto() {
     ZEntitySceneContext* const s_Context = CurrentSceneContext();
 
     if (!s_Context) {
-        LogTo(fr::LogTopic::Loadout, "suspect marks: no scene context; IsPhotoModeActive not looked up");
+        LogTo(fr::topics::Loadout, "suspect marks: no scene context; IsPhotoModeActive not looked up");
         return;
     }
 
@@ -599,12 +599,12 @@ void SuspectLookMarks::FindPhoto() {
     std::vector<ZEntityType**> s_Found;
 
     if (const std::string s_Why = FindSetupBrickEntities(s_Context->m_aLoadedBricks, s_Ids, s_Found); !s_Why.empty())
-        LogTo(fr::LogTopic::Loadout, "suspect marks: IsPhotoModeActive: {}", s_Why);
+        LogTo(fr::topics::Loadout, "suspect marks: IsPhotoModeActive: {}", s_Why);
 
     ZEntityType** const s_Entity = s_Found.empty() ? nullptr : s_Found[0];
 
     if (!s_Entity) {
-        LogTo(fr::LogTopic::Loadout, "suspect marks: IsPhotoModeActive not found; no marks this scene");
+        LogTo(fr::topics::Loadout, "suspect marks: IsPhotoModeActive not found; no marks this scene");
         return;
     }
 
@@ -617,7 +617,7 @@ void SuspectLookMarks::FindPhoto() {
         m_Scene.photoGetter = true;
     }
     else {
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "suspect marks: IsPhotoModeActive.m_bValue is not a readable bool ({}); no marks "
               "this scene",
               s_Value.status == PropertyLocation::Status::Missing ? std::string("missing")
@@ -627,7 +627,7 @@ void SuspectLookMarks::FindPhoto() {
     }
 
     m_Scene.photo = s_Entity;
-    LogTo(fr::LogTopic::Loadout, "suspect marks: IsPhotoModeActive found ({})",
+    LogTo(fr::topics::Loadout, "suspect marks: IsPhotoModeActive found ({})",
           m_Scene.photoGetter ? "read through its getter" : "read raw");
 }
 
@@ -665,7 +665,7 @@ void SuspectLookMarks::ReadLookIds(double p_Now) {
     }
 
     if (s_Read->noManager) {
-        LogTo(fr::LogTopic::Loadout, "suspect marks: no keyword manager (read {} of {})", m_Scene.nameReads,
+        LogTo(fr::topics::Loadout, "suspect marks: no keyword manager (read {} of {})", m_Scene.nameReads,
               kMaxNameReads);
         return;
     }
@@ -683,7 +683,7 @@ void SuspectLookMarks::ReadLookIds(double p_Now) {
     }
 
     m_Scene.namesRead = !m_Scene.lookIds.empty() && m_Scene.targetId;
-    LogTo(fr::LogTopic::Loadout,
+    LogTo(fr::topics::Loadout,
           "suspect marks: keyword names (read {} of {}): {} registered{}, {} look keywords, the target keyword {}",
           m_Scene.nameReads, kMaxNameReads, s_Read->count, s_Read->capped ? " (cut short)" : "", m_Scene.lookIds.size(),
           m_Scene.targetId ? "found" : "not found");
@@ -806,12 +806,12 @@ void SuspectLookMarks::RefreshSuspects(double p_Now) {
     m_Scene.overCap = s_OverCap;
 
     if (s_OverCap && m_Scene.faults.insert("suspect cap").second)
-        LogTo(fr::LogTopic::Loadout, "suspect marks: more than {} suspects; no marks this scene",
+        LogTo(fr::topics::Loadout, "suspect marks: more than {} suspects; no marks this scene",
               fr::looks::kMaxSuspects);
 
     if (m_Scene.loggedSuspects != s_Suspects.size()) {
         m_Scene.loggedSuspects = s_Suspects.size();
-        LogTo(fr::LogTopic::Loadout, "suspect marks: {} suspects", s_Suspects.size());
+        LogTo(fr::topics::Loadout, "suspect marks: {} suspects", s_Suspects.size());
     }
 }
 
@@ -857,7 +857,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     // Slowed the first time: the log says so once per scene.
     const auto s_Record = [&](Outcome p_Outcome, std::string_view p_Why) {
         if (m_Scene.holders.Record(p_Now, p_Outcome) && m_Scene.faults.insert("holders slowed").second)
-            LogTo(fr::LogTopic::Loadout, "suspect marks: {}; the keyword -> holders read now retries every {:.0f} s",
+            LogTo(fr::topics::Loadout, "suspect marks: {}; the keyword -> holders read now retries every {:.0f} s",
                   p_Why, fr::looks::HolderRetry::kSlowSeconds);
     };
 
@@ -869,7 +869,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
 
     if (s_Out->noManager) {
         if (m_Scene.faults.insert("no keyword manager").second)
-            LogTo(fr::LogTopic::Loadout, "suspect marks: no keyword manager; looks not read");
+            LogTo(fr::topics::Loadout, "suspect marks: no keyword manager; looks not read");
         s_Record(Outcome::Missing, "no keyword manager");
         return;
     }
@@ -886,7 +886,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
                                     s_Tally.Matches(k));
         }
 
-        LogTo(fr::LogTopic::Loadout,
+        LogTo(fr::topics::Loadout,
               "suspect marks: the keyword -> holders read took {:.3f} ms ({} keywords, {} suspects, {} nodes{}); "
               "holders (suspects among them): {}",
               s_Ms, s_Tally.KeywordCount(), s_Tally.EntityCount(), s_Tally.Walked(),
@@ -896,7 +896,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
     // A read cut short (the node cap, an implausible map) could miss a look, and so mark it wrong: none of it is kept.
     if (s_Tally.Capped()) {
         if (m_Scene.faults.insert("holders cut short").second)
-            LogTo(fr::LogTopic::Loadout, "suspect marks: the keyword -> holders read was cut short; looks not kept");
+            LogTo(fr::topics::Loadout, "suspect marks: the keyword -> holders read was cut short; looks not kept");
         s_Record(Outcome::CutShort, "the keyword -> holders read hit its cap");
         return;
     }
@@ -933,7 +933,7 @@ void SuspectLookMarks::ReadLooks(double p_Now) {
         }
 
         if (!s_Suspect.LooksToRead() && m_Scene.faults.insert("looks reads capped").second)
-            LogTo(fr::LogTopic::Loadout,
+            LogTo(fr::topics::Loadout,
                   "suspect marks: a suspect's looks read without two agreeing reads {} times; not read again this "
                   "scene (logged once per scene)",
                   kMaxLooksReads);
@@ -970,7 +970,7 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
 
     if (s_Leader != m_Scene.loggedLeader) {
         m_Scene.loggedLeader = s_Leader;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: leader: {}", s_Leader);
+        LogTo(fr::topics::Loadout, "suspect marks: leader: {}", s_Leader);
     }
 
     if (!s_Pick.index)
@@ -989,7 +989,7 @@ std::optional<std::string> SuspectLookMarks::LeaderClues(std::vector<Look>* p_Cl
 
     if (s_Text != m_Scene.loggedClues) {
         m_Scene.loggedClues = s_Text;
-        LogTo(fr::LogTopic::Loadout, "suspect marks: clue list: {}", s_Text);
+        LogTo(fr::topics::Loadout, "suspect marks: clue list: {}", s_Text);
     }
 
     if (s_Clues.clues.empty())
@@ -1021,14 +1021,14 @@ bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::
     if (const DWORD s_Code = SafeCastRay(&s_Call)) {
         m_RaysOff = true;
         (void)s_Output.release();
-        LogTo(fr::LogTopic::Loadout, "suspect marks: RayCastClosestHit {}; no more rays, and so no marks, this session",
+        LogTo(fr::topics::Loadout, "suspect marks: RayCastClosestHit {}; no more rays, and so no marks, this session",
               FaultText(s_Code));
         return false;
     }
 
     if (s_Call.noManager) {
         if (m_Scene.faults.insert("no collision manager").second)
-            LogTo(fr::LogTopic::Loadout, "suspect marks: no collision manager; no rays");
+            LogTo(fr::topics::Loadout, "suspect marks: no collision manager; no rays");
         return false;
     }
 
@@ -1044,9 +1044,9 @@ bool SuspectLookMarks::RayClear(const fr::looks::Vec3& p_From, const fr::looks::
 void SuspectLookMarks::LogMarks(const std::string& p_Text) {
     switch (m_Scene.marksLog.Offer(SteadySeconds(), p_Text)) {
         case fr::looks::MarksLog::Write::Nothing: break;
-        case fr::looks::MarksLog::Write::Line: LogTo(fr::LogTopic::Loadout, "suspect marks: {}", p_Text); break;
+        case fr::looks::MarksLog::Write::Line: LogTo(fr::topics::Loadout, "suspect marks: {}", p_Text); break;
         case fr::looks::MarksLog::Write::CapNote:
-            LogTo(fr::LogTopic::Loadout, "suspect marks: {} marks lines logged this scene; further changes not logged",
+            LogTo(fr::topics::Loadout, "suspect marks: {} marks lines logged this scene; further changes not logged",
                   fr::looks::MarksLog::kMaxLines);
             break;
     }

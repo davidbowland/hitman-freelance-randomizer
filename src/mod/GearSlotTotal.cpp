@@ -83,7 +83,7 @@ void GearSlotTotal::Find(ZEntitySceneContext* p_Context) {
     }
 
     if (!s_Root) {
-        LogTo(fr::LogTopic::Safehouse, "gear slots: safehouse brick {:016X} not loaded; the game's number stays",
+        LogTo(fr::topics::Safehouse, "gear slots: safehouse brick {:016X} not loaded; the game's number stays",
               fr::kSafehouseBrickRid);
         return;
     }
@@ -91,7 +91,7 @@ void GearSlotTotal::Find(ZEntitySceneContext* p_Context) {
     const SubEntityLookup s_Total = LookUpSubEntity(s_Root, nullptr, kTotalId);
 
     if (!s_Total.entity) {
-        LogTo(fr::LogTopic::Safehouse, "gear slots: \"Gear capacity total\" {}: {}; the game's number stays",
+        LogTo(fr::topics::Safehouse, "gear slots: \"Gear capacity total\" {}: {}; the game's number stays",
               IdText(kTotalId), LookupText(s_Total));
         return;
     }
@@ -100,7 +100,7 @@ void GearSlotTotal::Find(ZEntitySceneContext* p_Context) {
     const uintptr_t s_Address = Raw4Address(s_Total.entity, kValueProperty, "int32", &s_Why);
 
     if (!s_Address) {
-        LogTo(fr::LogTopic::Safehouse, "gear slots: \"Gear capacity total\" {}: {}; the game's number stays",
+        LogTo(fr::topics::Safehouse, "gear slots: \"Gear capacity total\" {}: {}; the game's number stays",
               IdText(kTotalId), s_Why);
         return;
     }
@@ -112,15 +112,14 @@ void GearSlotTotal::Find(ZEntitySceneContext* p_Context) {
     m_Hud = s_Hud.entity;
 
     if (!m_Hud)
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "gear slots: \"HUD\" {}: {}; the number is still held, but the display may be stale", IdText(kHudId),
               LookupText(s_Hud));
 
     if (m_Wanted)
-        LogTo(fr::LogTopic::Safehouse, "gear slots: found the total; holding it at {} ({})", *m_Wanted, m_Why);
+        LogTo(fr::topics::Safehouse, "gear slots: found the total; holding it at {} ({})", *m_Wanted, m_Why);
     else
-        LogTo(fr::LogTopic::Safehouse, "gear slots: found the total; no number to hold ({}), so the game's stays",
-              m_Why);
+        LogTo(fr::topics::Safehouse, "gear slots: found the total; no number to hold ({}), so the game's stays", m_Why);
 }
 
 void GearSlotTotal::Tick() noexcept {
@@ -138,8 +137,7 @@ void GearSlotTotal::Hold(int32_t p_Wanted) {
 
     if (const uint32_t s_Code = ReadEngineBytes(m_Address, &s_Total, sizeof(s_Total))) {
         m_Hold.Stop();
-        LogTo(fr::LogTopic::Safehouse, "gear slots: reading the total: {}; no more writes this visit",
-              FaultText(s_Code));
+        LogTo(fr::topics::Safehouse, "gear slots: reading the total: {}; no more writes this visit", FaultText(s_Code));
         return;
     }
 
@@ -147,9 +145,8 @@ void GearSlotTotal::Hold(int32_t p_Wanted) {
         case fr::GearSlotStep::None: return;
         case fr::GearSlotStep::Write: Write(s_Total, p_Wanted); return;
         case fr::GearSlotStep::GiveUp:
-            LogTo(fr::LogTopic::Safehouse,
-                  "gear slots: the total is {} again after {} writes; no more writes this visit", s_Total,
-                  m_Hold.Writes());
+            LogTo(fr::topics::Safehouse, "gear slots: the total is {} again after {} writes; no more writes this visit",
+                  s_Total, m_Hold.Writes());
 
             // The last write's refresh showed the wanted number; this shows the real one.
             if (m_Playing)
@@ -168,13 +165,13 @@ void GearSlotTotal::Write(int32_t p_From, int32_t p_Wanted) {
     m_Hold.OnWritten(p_Wanted, s_Took);
 
     if (!s_Took) {
-        LogTo(fr::LogTopic::Safehouse,
+        LogTo(fr::topics::Safehouse,
               "gear slots: writing {} over {} ({}): SetProperty {}, reads back {}; no more writes this visit", p_Wanted,
               p_From, m_Why, s_Code ? FaultText(s_Code) : fmt::format("returned {}", s_Ok),
               s_BackCode ? FaultText(s_BackCode) : std::to_string(s_Back));
     }
     else if (m_Hold.Writes() <= kMaxLoggedWrites) {
-        LogTo(fr::LogTopic::Safehouse, "gear slots: {} -> {} ({}){}", p_From, p_Wanted, m_Why,
+        LogTo(fr::topics::Safehouse, "gear slots: {} -> {} ({}){}", p_From, p_Wanted, m_Why,
               m_Hold.Writes() == kMaxLoggedWrites ? "; later writes this visit aren't logged" : "");
     }
 
@@ -188,15 +185,14 @@ void GearSlotTotal::Refresh() {
 
     if (const uint32_t s_Code = SendInputPin(m_Hud, fr::kPinUpdateBoth)) {
         m_Hud = nullptr; // not signaled again this visit
-        LogTo(fr::LogTopic::Safehouse, "gear slots: \"HUD\" UpdateBoth: {}; the display may be stale",
-              FaultText(s_Code));
+        LogTo(fr::topics::Safehouse, "gear slots: \"HUD\" UpdateBoth: {}; the display may be stale", FaultText(s_Code));
     }
 }
 
 void GearSlotTotal::OnSceneClear() noexcept {
     Contained(kTag, "scene clear", [&] {
         if (m_Held)
-            LogTo(fr::LogTopic::Safehouse,
+            LogTo(fr::topics::Safehouse,
                   "gear slots: summary of the visit: the game's own number {}, wanted {}, {} write(s){}",
                   NumberText(m_Hold.GameNumber()), *m_Held, m_Hold.Writes(), m_Hold.Stopped() ? ", stopped early" : "");
     });
@@ -207,7 +203,7 @@ void GearSlotTotal::OnSceneClear() noexcept {
 void GearSlotTotal::Disarm(const char* p_Why) noexcept {
     Contained(kTag, "disarm", [&] {
         if (m_Held)
-            LogTo(fr::LogTopic::Safehouse, "gear slots: {}: no longer held at {}", p_Why, *m_Held);
+            LogTo(fr::topics::Safehouse, "gear slots: {}: no longer held at {}", p_Why, *m_Held);
     });
 
     Reset();
