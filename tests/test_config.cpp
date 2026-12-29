@@ -1,8 +1,10 @@
 #include "doctest.h"
 
 #include "Config.h"
+#include "ParamNames.h"
 #include "RandomizerConfig.h"
 
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <set>
@@ -94,6 +96,46 @@ TEST_CASE("config: the mode decides each parameter's factor, as DecideDial rolls
     for (const fr::FootstepGait& gait : fr::FootstepGaits()) {
         CAPTURE(gait.key);
         CHECK_FALSE(fr::ModeFactor(Mode::Dials, cfg, 42, scene, gait.param, 18.0).has_value());
+    }
+}
+
+TEST_CASE("config: the golden AI rolls with the default settings") {
+    // One dial per group of the table, some of them re-rolled.
+    const struct {
+        std::string_view name;
+        double factor[3];
+    } golden[] = {
+        {"EDP_HearRangeGunShot", {2.20654622233, 1.36962486476, 0.677277646516}},
+        {"EDP_AIRunningAttentionModifier", {0.708644913457, 0.614178223024, 1.88850994083}},
+        {"EDP_SightReactionMinAttention", {0.94483452018, 1.02308321717, 1.31642780534}},
+        {"EDP_ManhuntGroupSearchAreaRadius", {1.31413228761, 0.517713505001, 0.683570545513}},
+        {"EDP_AISentry_WarningDelay", {1.94560959623, 0.921285092473, 0.876431567728}},
+        {"EDP_AICombat_FlashGrenadeThrow_GlobalCooldown", {0.454331691034, 0.877352540618, 0.974554872455}},
+        {"EDP_AICombat_ShootingAccuracy_MinimumDistance", {1.04975761655, 0.413491638926, 0.590175679575}},
+        {"EDP_DamageMultiplierHandgun_NPC", {0.51124683028, 2.45270486268, 1.65546519871}},
+        {"EDP_NPCDamageReceivedMultiplier", {0.860978222576, 1.06626311491, 1.47878090367}},
+        {"EDP_PlayerHitPointsMax", {1.14868708456, 0.517518282393, 1.72043801322}},
+        {"EDP_PlayerHitPointsRegenerationDelay", {1.04078311498, 1.06874679084, 1.45516610571}},
+        {"EDP_InstinctModeBurnRate", {1.22003339751, 1.38933461907, 1.33889874526}},
+        {"EDP_InstinctRegenRate", {1.10407328331, 0.53513835702, 1.75520930701}},
+        {"EDP_SocialGreetingDistance", {0.495847914771, 1.23473661666, 1.31438808771}},
+    };
+    constexpr int32_t seeds[] = {1, 7, -5};
+    const fr::RandomizerConfig cfg;
+    const std::string_view scene = "assembly:/_pro/scenes/missions/elegant/scene_elegant_mild_sapo.entity";
+
+    for (const auto& dial : golden) {
+        CAPTURE(dial.name);
+        const auto param = fr::ParamFromName(dial.name);
+        REQUIRE(param.has_value());
+
+        for (size_t i = 0; i < std::size(seeds); ++i) {
+            CAPTURE(seeds[i]);
+            const auto factor = fr::ModeFactor(fr::Mode::Dials, cfg, seeds[i], scene, *param, 60.0);
+            REQUIRE(factor.has_value());
+            CHECK(*factor == doctest::Approx(dial.factor[i]).epsilon(1e-9));
+            CHECK_FALSE(fr::ModeFactor(fr::Mode::DialsOff, cfg, seeds[i], scene, *param, 60.0).has_value());
+        }
     }
 }
 

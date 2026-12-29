@@ -99,6 +99,15 @@ TEST_CASE("footstep_decisions") {
         CHECK(d.value == 18.0);
     }
 
+    SUBCASE("a range too small for the game's float32 is written unrolled") {
+        cfg.range[2] = 1e-60;
+        const fr::FootstepDecision d = fr::DecideFootstep(1234, kScene, run, cfg, none);
+        CHECK(d.skip == fr::FootstepSkip::None);
+        CHECK_FALSE(d.rolled);
+        CHECK(d.multiplier == 1.0);
+        CHECK(d.value == 1e-60);
+    }
+
     SUBCASE("not a gait") {
         CHECK(fr::DecideFootstep(1234, kScene, P("EDP_HearRangeFootstepVegetationLVAWalk"), cfg, none).skip ==
               fr::FootstepSkip::NotFootstep);
