@@ -1,7 +1,6 @@
 #include "CoreSettings.h"
 
 #include "Config.h"
-#include "LogTopics.h"
 
 #include <algorithm>
 #include <array>
@@ -84,11 +83,6 @@ std::vector<SettingChoiceName> CoreChoiceNames() {
 }
 
 std::optional<std::string> CoreStartValue(std::string_view key) {
-    for (const LogTopic* const topic : {&topics::Missions, &topics::AiDifficulty}) {
-        if (topic->Key() == key)
-            return SettingText(LogTopic::kOnByDefault);
-    }
-
     const auto at =
         std::find_if(kStarts.begin(), kStarts.end(), [key](const Start& start) { return start.key == key; });
 

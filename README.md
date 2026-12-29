@@ -207,14 +207,14 @@ Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.
 To add a feature:
 
 1. Write its class in its owner's `mod` folder. Inherit `Feature` (`src/mod/Feature.h`) and override the events it acts on. Put its decisions in the owner's `core` folder, where tests can run them.
-2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has.
+2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has. A backup or footsteps feature goes in both `RandomizerMod` and the small mod's class (`src/editions/Backup.cpp` or `src/editions/Footsteps.cpp`).
 3. Add it to the list of each event it overrides, in every mod that has it. A feature that isn't in an event's list doesn't get that event. The lists are in `src/randomizer/mod/RandomizerMod.cpp`, `src/editions/Essentials.cpp`, and, for the two small mods, `src/small/mod/SmallMod.cpp` and their own files in `src/editions`. They run in the order written, and the comments beside them say which orders matter.
 
 To add a log topic:
 
 1. Define it in its owner's topics file, `QolLogTopics.h` or `RandomizerLogTopics.h`, and write to it with `LogTo`. `src/core/LogTopics.h` has only the two that several owners write to.
-2. Add its `log_...` row like any other setting, in the Logs group.
-3. Add it to `topicsToLoad` and `topicsToShow` in the settings of each mod that has it. The tests fail when a mod's topics and its Logs rows don't match.
+2. Add its `log_...` row, on by default, in the Logs group, as in steps 1 and 2 for a setting. It needs no config field: the topic holds the value.
+3. Add it to `topicsToLoad` and `topicsToShow` in the settings of each mod that has it. `topicsToLoad` replaces a setting's load step, and `topicsToShow` gives the row its start value. The tests fail when a mod's topics and its Logs rows don't match.
 
 To add an event, when no method of `Feature` fits:
 

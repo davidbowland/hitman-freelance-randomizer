@@ -19,7 +19,7 @@ std::span<const SettingInfo> CoreRows();
 std::span<const SettingInfo> AiLogRows();
 // The plain names of the core rows' choices.
 std::vector<SettingChoiceName> CoreChoiceNames();
-// SettingStartValue for CoreRows and AiLogRows.
+// SettingStartValue for CoreRows.
 std::optional<std::string> CoreStartValue(std::string_view key);
 
 } // namespace fr

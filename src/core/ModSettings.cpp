@@ -1,5 +1,6 @@
 #include "ModSettings.h"
 
+#include "LogTopics.h"
 #include "TextNoCase.h"
 
 #include <algorithm>
@@ -343,6 +344,11 @@ std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const Setting
 }
 
 std::optional<std::string> SettingStartValueOf(const ModSettings& p_Mod, std::string_view p_Key) {
+    for (const LogTopic* const s_Topic : p_Mod.topicsToShow) {
+        if (s_Topic->Key() == p_Key)
+            return SettingText(LogTopic::kOnByDefault);
+    }
+
     for (const SettingStartValue s_StartValue : p_Mod.startValues) {
         if (std::optional<std::string> s_Value = s_StartValue(p_Key))
             return s_Value;

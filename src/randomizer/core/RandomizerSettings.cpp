@@ -241,12 +241,6 @@ constexpr std::array kStarts = {
 #undef FR_PCT
 
 std::optional<std::string> StartValue(std::string_view p_Key) {
-    for (const LogTopic* const topic :
-         {&topics::CommonObjectives, &topics::MapVariants, &topics::SafeSpots, &topics::DoorLocks, &topics::Targets}) {
-        if (topic->Key() == p_Key)
-            return SettingText(LogTopic::kOnByDefault);
-    }
-
     for (const Start& row : kStarts) {
         if (row.key == p_Key)
             return row.value(RandomizerConfig {});

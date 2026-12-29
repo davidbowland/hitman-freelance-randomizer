@@ -4,6 +4,7 @@
 #include "Edition.h"
 #include "Footsteps.h"
 #include "GearReturn.h"
+#include "LogTopics.h"
 #include "NpcItemLabels.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
@@ -43,7 +44,7 @@ std::vector<std::string_view> KeysOf(fr::Edition edition) {
     return keys;
 }
 
-// The row's place in the edition's table, or the table's size.
+// The row's place among the edition's rows, or how many it has.
 size_t IndexIn(fr::Edition edition, std::string_view key) {
     const auto& table = SettingsOf(edition).rows;
 
@@ -292,11 +293,14 @@ TEST_CASE("settings table: each row's default is what its mod starts with") {
 
         for (const fr::SettingInfo* info : SettingsOf(e).rows) {
             CAPTURE(info->key);
-            // Exactly one owner has the key.
+            // Exactly one owner, or one log topic, has the key.
             size_t owners = 0;
 
             for (const fr::SettingStartValue startValue : SettingsOf(e).startValues)
                 owners += startValue(info->key).has_value();
+
+            for (const fr::LogTopic* const topic : SettingsOf(e).topicsToShow)
+                owners += topic->Key() == info->key;
 
             CHECK(owners == 1);
             const std::optional<std::string> held = fr::SettingStartValueOf(SettingsOf(e), info->key);
@@ -341,7 +345,7 @@ TEST_CASE("settings table: the Starting locations group and its rows") {
     CHECK(*(variantsAt + 1) == &fr::groups::Starts);
     CHECK(!fr::SettingGroupIntro(fr::BuiltSettings(), fr::groups::Starts).empty());
 
-    // In table order, together: Even starting locations, Start blended in, Blend start chance.
+    // In the tab's order, together: Even starting locations, Start blended in, Blend start chance.
     CHECK(index("blend_starts") == index("even_starting_locations") + 1);
     CHECK(index("blend_start_chance") == index("blend_starts") + 1);
 
@@ -515,7 +519,7 @@ TEST_CASE("settings table: only the Randomizer and Essentials say a change waits
 }
 
 TEST_CASE("settings table: Mod enabled heads General, the update settings follow") {
-    // General's rows in each edition, in table order: Mod enabled heads it, then the update switches with the
+    // General's rows in each edition, in the tab's order: Mod enabled heads it, then the update switches with the
     // channel between them.
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
@@ -883,7 +887,7 @@ TEST_CASE("settings: checklist options sort by name ignoring case, ties by id") 
 }
 
 TEST_CASE("settings table: every checkbox list is A-Z by label") {
-    // The menu draws a group's rows in table order, a row under its switch (when the switch is in the same group)
+    // The menu draws a group's rows in the mod's order, a row under its switch (when the switch is in the same group)
     // indented beneath it. The checkboxes at one level (the same switch, or none) form a list wherever no other
     // row (a slider, a choice, a checklist) stands between them; each such list goes A-Z by its full label, case
     // ignored ("AI ..." before "blend ..."). The rows other than checkboxes keep their places, as does a section's
@@ -1103,7 +1107,7 @@ TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them
 }
 
 TEST_CASE("settings table: the small editions draw a range or chance under a switch they have") {
-    // The switch each row hangs under in the edition's table; empty for a row on its own.
+    // The switch each row hangs under in the edition; empty for a row on its own.
     const auto drawnUnder = [](fr::Edition e, std::string_view key) -> std::string_view {
         const fr::SettingInfo* info = fr::FindSetting(SettingsOf(e), key);
         REQUIRE(info != nullptr);

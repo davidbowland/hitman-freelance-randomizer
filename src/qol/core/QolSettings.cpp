@@ -253,12 +253,6 @@ std::vector<SettingChoiceName> QolChoiceNames() {
 }
 
 std::optional<std::string> QolStartValue(std::string_view p_Key) {
-    for (const LogTopic* const topic : {&topics::Loadout, &topics::SupplierCrates, &topics::PrestigeCards,
-                                        &topics::Weapons, &topics::Money, &topics::Safehouse}) {
-        if (topic->Key() == p_Key)
-            return SettingText(LogTopic::kOnByDefault);
-    }
-
     const auto at =
         std::find_if(kStarts.begin(), kStarts.end(), [p_Key](const Start& start) { return start.key == p_Key; });
 

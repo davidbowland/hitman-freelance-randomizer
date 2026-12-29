@@ -78,7 +78,8 @@ struct SettingListRules {
 };
 
 // The value the mod starts with for a key before it reads the ini, as ini text; empty for a key the function's owner
-// doesn't have. The tests compare it with each row's default.
+// doesn't have, and for a log switch, which starts as its topic does (SettingStartValueOf). The tests compare it with
+// each row's default.
 using SettingStartValue = std::optional<std::string> (*)(std::string_view p_Key);
 
 // A row as the mod shows it: its overrides, or the row's own.
@@ -197,7 +198,8 @@ bool SettingListMustClear(const ModSettings& p_Mod, const SettingInfo& p_Info, c
 std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInfo& p_Info);
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info);
 
-// The first of the mod's startValues that has the key; empty when none does.
+// A log switch's value from its topic (topicsToShow), any other key's from the first of the mod's startValues that has
+// it; empty when none does.
 std::optional<std::string> SettingStartValueOf(const ModSettings& p_Mod, std::string_view p_Key);
 
 } // namespace fr
