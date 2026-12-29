@@ -342,7 +342,7 @@ void MercesPayouts::ResolveTypes() {
     m_Int32Type.store(s_Int32, std::memory_order_release);
 }
 
-void MercesPayouts::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void MercesPayouts::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (Writes())
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
@@ -424,12 +424,12 @@ std::map<int32_t, int32_t> MercesPayouts::ClientReqPayouts() const {
     return s_Payouts;
 }
 
-void MercesPayouts::OnSceneClear() noexcept {
+void MercesPayouts::OnSceneClear(const SceneClear&) noexcept {
     if (Writes())
-        Contained(kTag, "scene clear", [&] { SceneClear(); });
+        Contained(kTag, "scene clear", [&] { ClearScene(); });
 }
 
-void MercesPayouts::SceneClear() {
+void MercesPayouts::ClearScene() {
     m_PinsOn.store(false, std::memory_order_relaxed);
     ForgetScene();
     m_Armed = false;
@@ -471,7 +471,7 @@ void MercesPayouts::ForgetScene() {
     m_SeedChecksDone = 0;
 }
 
-void MercesPayouts::Tick(double p_GameSeconds) noexcept {
+void MercesPayouts::OnFrame(double p_GameSeconds) noexcept {
     if (Writes())
         Contained(kTag, "frame update", [&] { FrameTick(p_GameSeconds); });
 }
@@ -2438,8 +2438,10 @@ void MercesPayouts::CheckDisplayEntries(const char* p_Moment, bool p_Repair) {
           m_DisplayRescaled ? fmt::format(", {} since the rescale", m_DisplaySignalsSinceRescale) : std::string());
 }
 
-void MercesPayouts::OnOutputPin(const ZEntityRef& p_Entity, const ZObjectRef& p_Data) noexcept {
+bool MercesPayouts::OnOutputPin(ZEntityRef p_Entity, uint32_t /*p_PinId*/, const ZObjectRef& p_Data) noexcept {
     Contained(kTag, "output pin", [&] { OutputPin(p_Entity, p_Data); });
+
+    return false;
 }
 
 // The prestige wall's display polls (payouts, safehouse):

@@ -14,6 +14,7 @@
 // Lines start with "supplier walk". Every engine read is guarded; the entry
 // points catch whatever their body throws.
 
+#include "Feature.h"
 #include "SupplierWalkExtension.h"
 #include "SupplierZone.h"
 
@@ -28,7 +29,7 @@
 
 class EventText;
 
-class SupplierSites {
+class SupplierSites final : public Feature {
 public:
     // At start-up (or none).
     void SetExtension(SupplierWalkExtension* p_Extension) { m_Extension = p_Extension; }
@@ -41,17 +42,18 @@ public:
     bool On() const;
 
     // Game thread. The entry points catch and log whatever their body throws.
-    void LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
-    void FrameTick(double p_GameSeconds) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
+    void OnFrame(double p_GameSeconds) noexcept override;
     // Runs even when off now: the settings may have been turned off mid-mission.
-    void SceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Any thread.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
     // Freelancer Essentials pausing (game thread) or the mod unloading (any thread, after the detours are removed):
     // the zone's boxes back to their originals (SupplierZone::RestoreAll). p_GameThread: pausing.
     void RestoreZones(const char* p_Why, bool p_GameThread) noexcept { m_Zone.RestoreAll(p_Why, p_GameThread); }
+    void Restore(const char* p_When) noexcept override { RestoreZones(p_When, false); }
 
 private:
     void Stage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);

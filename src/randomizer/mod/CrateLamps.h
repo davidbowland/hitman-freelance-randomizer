@@ -17,6 +17,7 @@
 // variants). Every engine step goes through the guarded helpers of
 // EntityWalk.h and EntityReads.h.
 
+#include "Feature.h"
 #include "../core/CrateLamps.h" // the pure logic (this header shares its name)
 #include "Variants.h"           // AppliedVariant
 
@@ -30,7 +31,7 @@
 #include <string>
 #include <vector>
 
-class CrateLamps {
+class CrateLamps final : public Feature {
 public:
     // Game thread, from the SetLoadingStage detour (after the variants), with
     // the variant this load applied. Catches and logs whatever its body throws.
@@ -38,10 +39,10 @@ public:
                         const AppliedVariant& p_Variant) noexcept;
 
     // Game thread, every play-mode frame: the side lights held at the cap.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Game thread, at a scene clear: the crates are forgotten (a restart finds them again).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
 private:
     // A side light watched in play: its m_fDiffusePower's raw storage.

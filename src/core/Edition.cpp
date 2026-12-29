@@ -32,10 +32,6 @@ const EditionInfo& EditionOf(Edition edition) {
     return kEditions[index < kEditionCount ? index : 0];
 }
 
-bool EditionRunsQol(Edition edition) {
-    return edition == Edition::Randomizer || edition == Edition::Essentials;
-}
-
 bool IsSmallEdition(Edition edition) {
     return edition == Edition::Backup || edition == Edition::Footsteps;
 }

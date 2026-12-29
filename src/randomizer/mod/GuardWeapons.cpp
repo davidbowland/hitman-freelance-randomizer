@@ -1,4 +1,4 @@
-// Guard weapons (see GuardWeapons.h), and the RandomizerParts
+// Guard weapons (see GuardWeapons.h), and the RandomizerMod
 // StartItemStreamIn detour that hands calls to it.
 
 #include "GuardWeapons.h"
@@ -8,7 +8,7 @@
 #include "Guard.h"
 #include "RandomizerLogTopics.h"
 #include "ModLog.h"
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "Repository.h"
 #include "Scene.h"
 #include "SceneOf.h"
@@ -680,7 +680,7 @@ GuardWeapons::OnStreamIn(ZActorInventoryHandler* p_Handler,
 // id) and the call returns; it runs outside the try so a failure in it can
 // never lead to the original running twice. Anything that fails before it
 // leaves the call unchanged (Continue).
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZActorInventoryHandler_StartItemStreamIn, ZActorInventoryHandler* th,
                            TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
                            TEntityRef<ZItemRepositoryKeyEntity>& rWeaponKey,
                            TEntityRef<ZItemRepositoryKeyEntity>& rGrenadeKey) {

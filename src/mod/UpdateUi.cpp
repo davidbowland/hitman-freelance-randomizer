@@ -56,7 +56,7 @@ bool FreelancerMod::ReleaseIsOlder(const UpdateShared& p_Update) const {
 }
 
 // The session's notice, picked once the updater has settled in the first scene the cards show in (CardScenePlaying). A
-// check still running when the player leaves that scene waits for the next one. The edition's card (the Randomizer's
+// check still running when the player leaves that scene waits for the next one. The mod's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
 // Essentials draws none. A paused Essentials posts its card once the active Randomizer says its cards are over
 // (FrRandomizerCardsDone; an older Randomizer: after the fixed delay fr::UpdateCardDelaySeconds gives). Loud Footsteps
@@ -81,7 +81,7 @@ void FreelancerMod::CheckUpdateNotice() {
     if (m_UpdateNoticePicked || !m_CardScenePlaying.load() || m_SuppressUpdateCard.load())
         return;
 
-    if (m_Edition && m_Edition->WantsNoticeCard())
+    if (m_Mod->WantsNoticeCard())
         return;
 
     const UpdateShared s_Update = ReadUpdate();
@@ -99,7 +99,7 @@ void FreelancerMod::CheckUpdateNotice() {
     if (*s_Notice == fr::UpdateNotice::None)
         return;
 
-    const bool s_Small = fr::IsSmallEdition(fr::BuiltEdition());
+    const bool s_AnyScene = m_Mod->RunsOutsideFreelancer(); // else only the safehouse
     // Looked up only now, once a session: every start-up mod has loaded.
     const double s_Delay =
         fr::UpdateCardDelaySeconds(fr::BuiltEdition(), LoadedPeers(), kUpdateNoticeSeconds, m_Paused.load());
@@ -117,7 +117,7 @@ void FreelancerMod::CheckUpdateNotice() {
 
     constexpr std::array<const char*, 5> kNames {"none", "update available", "installed, restart to use it", "updated",
                                                  "needs attention"};
-    Log("updates: {}: {} ({}){}", s_Small ? "notice" : "safehouse notice", kNames[static_cast<size_t>(*s_Notice)],
+    Log("updates: {}: {} ({}){}", s_AnyScene ? "notice" : "safehouse notice", kNames[static_cast<size_t>(*s_Notice)],
         m_UpdateNoticeVersion,
         s_Delay <= 0.0    ? std::string()
         : m_Paused.load() ? std::string(": card once Freelancer Randomizer's cards are gone")
@@ -125,7 +125,7 @@ void FreelancerMod::CheckUpdateNotice() {
 }
 
 void FreelancerMod::UpdateCardState(fr::SessionCards& p_Cards) {
-    // Beside a running Essentials there is no update card (NoteEssentialsRunning): none to wait for.
+    // With no update card this session (SuppressUpdateCard), there is none to wait for.
     p_Cards.updatePicked = m_UpdateNoticePicked || m_SuppressUpdateCard.load();
     p_Cards.updateWaiting = m_UpdateNoticeWait.has_value();
     p_Cards.updateVisible = m_UpdateNotice.Visible(ImGui::GetTime());

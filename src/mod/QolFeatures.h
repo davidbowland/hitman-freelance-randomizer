@@ -1,13 +1,15 @@
 #pragma once
 
 // The quality-of-life features (Freelancer Randomizer and Freelancer Essentials), with their settings and the calls
-// between them. FreelancerMod owns one in those two mods and none in the others (FreelancerMod::m_Qol).
+// between them. Each of those two mods owns one and puts its members in its event lists (FeatureLists).
 
 #include "BackAttach.h"
 #include "BriefcaseMeleeLists.h"
 #include "CoinSpawn.h"
 #include "CrateCoinFix.h"
 #include "DeathPenalty.h"
+#include "Feature.h"
+#include "FeatureSteps.h"
 #include "FishingSpot.h"
 #include "FreeItems.h"
 #include "GearReturn.h"
@@ -33,21 +35,21 @@ struct Config;
 
 class QolFeatures {
 public:
-    // Built inside FreelancerMod, after its repository and config. p_Config: where LoadConfig puts the values read.
-    QolFeatures(FreelancerMod& p_Mod, fr::Config& p_Config);
+    explicit QolFeatures(FreelancerMod& p_Core);
     QolFeatures(const QolFeatures&) = delete;
     QolFeatures& operator=(const QolFeatures&) = delete;
 
     // Every quality-of-life key into the config, each feature configured. gear_slots too, read only in a mod that has
-    // its row: reading a key writes its default. FreelancerMod::LoadConfig calls it before the edition's reads.
+    // its row: reading a key writes its default. The mod calls it before its own reads.
     void LoadConfig();
     // Init, once the item ownership state is loaded: the features' callbacks into each other.
     void Wire();
+    // Whether a feature needs FreelancerMod's SignalInputPin detour.
+    bool WantsInputPin() const;
 
     // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons
     // (holster_long_melee), each applied with its setting on, or restored with it off. Every weapon pro.repo write runs
-    // these first, then the edition's rarities; every restore elsewhere and ~FreelancerMod's do the same
-    // (RestoreHolsters, then EditionHooks::RestoreRarities).
+    // these first, then the Randomizer's rarities; every restore elsewhere and ~FreelancerMod's do the same.
     void ApplyHolsters(const char* p_When);
     // Puts back what ApplyHolsters wrote and turns the back attach points off (outside Freelancer scenes, when
     // Essentials pauses, at mod unload). Game thread, or ~FreelancerMod.
@@ -61,16 +63,15 @@ public:
     GearSlotTotal& GearSlots() { return m_GearSlots; }
 
 private:
-    // Its detours call each feature by name, at its place among the edition's.
-    friend class FreelancerMod;
-
     void LoadLockpickGrantConfig();
     void LoadPutGearAwayConfig();
 
-    FreelancerMod& m_Mod;
+    FreelancerMod& m_Core;
     ProRepository& m_Repo;
     fr::Config& m_Config;
 
+public:
+    // The features, for the mod's lists.
     // In the order they are made; destroyed in reverse. A later one may use an earlier one (m_Ownership).
     MaceConceal m_Mace {m_Repo};            // holsterable mace (concealable_mace)
     MeleeHolster m_MeleeHolster {m_Repo};   // holsterable long melee weapons (holster_long_melee)
@@ -79,7 +80,7 @@ private:
     BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
     // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
     // labels, the Arrange Meeting fix and putting gear away read it, and so does the Randomizer's loadout
-    // (FreelancerMod::m_Edition, made after these).
+    // (made after these).
     ItemOwnership m_Ownership {m_Repo};
     // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
     // Randomizer's loadout registers its inputs with it.
@@ -105,4 +106,18 @@ private:
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
     SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+
+private:
+    FeatureSteps m_Steps;
+
+public:
+    // Their other acts, each for the list its comment names.
+    Feature* const m_HolstersOnLoad;      // load, restart: ApplyHolsters in a Freelancer scene, else RestoreHolsters
+    Feature* const m_PickupJudgeOnLoad;   // load, restart: the pickup judge, once every item a load gives is known
+    Feature* const m_LegalSniperStage;    // stage
+    Feature* const m_MeleeBriefcaseStage; // stage
+    Feature* const m_ToiletSwitchFix;     // stage: New York's waiting room toilet (new_york_toilet_fix)
+    Feature* const m_GearSlotsFrame;      // frame
+    Feature* const m_HandoutPins;         // outputPins: "Inventory items" hands 47 his saved items
+    Feature* const m_HolstersRestore;     // restore
 };

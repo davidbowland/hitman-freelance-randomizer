@@ -99,7 +99,7 @@ void NpcItemLabels::Fault(const char* p_Step, uint32_t p_Code) {
         LogTo(fr::topics::Loadout, "npc labels: {} faulted 0x{:08X}", p_Step, p_Code);
 }
 
-void NpcItemLabels::OnSceneClear() noexcept {
+void NpcItemLabels::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         if (m_Refreshes > 0) {
             const size_t s_Labeled = static_cast<size_t>(
@@ -133,7 +133,7 @@ void NpcItemLabels::OnSceneClear() noexcept {
     });
 }
 
-void NpcItemLabels::Tick(double p_GameSeconds) noexcept {
+void NpcItemLabels::OnFrame(double p_GameSeconds) noexcept {
     m_LastTick.store(SteadyNow(), std::memory_order_relaxed);
 
     if (!m_On.load(std::memory_order_relaxed)) {

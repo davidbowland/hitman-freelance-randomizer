@@ -85,11 +85,11 @@ void FreeItems::ResetItems() {
 
 // --- scene lifecycle -------------------------------------------------------------------------
 
-void FreeItems::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept {
-    Contained(kTag, "scene load", [&] { SceneLoad(p_Scene, p_Type, p_When); });
+void FreeItems::OnSceneLoad(const SceneLoad& p_Load) noexcept {
+    Contained(kTag, "scene load", [&] { LoadScene(p_Load.scene, p_Load.type, p_Load.when); });
 }
 
-void FreeItems::SceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) {
+void FreeItems::LoadScene(const std::string& p_Scene, const std::string& p_Type, const char* p_When) {
     std::lock_guard s_Lock(m_Mutex);
     Forget();
     m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
@@ -126,7 +126,7 @@ void FreeItems::SceneLoad(const std::string& p_Scene, const std::string& p_Type,
     }
 }
 
-void FreeItems::OnLoadingStage(ESceneLoadingStage p_Stage) noexcept {
+void FreeItems::OnStage(ZEntitySceneContext*, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage); });
 }
 
@@ -143,7 +143,7 @@ void FreeItems::LoadingStage(ESceneLoadingStage p_Stage) {
     if (p_Stage != ESceneLoadingStage::eLoading_ScenePlaying)
         return;
 
-    // The edition's random loadout armed its delivery at this stage, just before this (StageStep::AfterOwnership).
+    // The Randomizer's random loadout armed its delivery at this stage, just before this (its stage list).
     const bool s_Pending = m_LoadoutPending && m_LoadoutPending();
 
     if (m_Give && m_Pick.step == LockpickJob::Step::Idle) {
@@ -173,7 +173,7 @@ void FreeItems::LoadingStage(ESceneLoadingStage p_Stage) {
     m_Armed.store(true, std::memory_order_release);
 }
 
-void FreeItems::OnSceneClear(bool p_LoadPending) noexcept {
+void FreeItems::OnSceneClear(const SceneClear& p_Clear) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -195,7 +195,7 @@ void FreeItems::OnSceneClear(bool p_LoadPending) noexcept {
         }
 
         // The old scene's clear after the new one's LoadScene: what that load set up stays for its loading stages.
-        if (p_LoadPending)
+        if (p_Clear.loadPending)
             ForgetRun();
         else
             Forget();
@@ -431,7 +431,7 @@ fr::LoadoutItemTypeChoice FreeItems::CreateType() const {
     return fr::ChooseLoadoutItemType(m_PackedCreateType ? m_PackedCreateType() : std::nullopt);
 }
 
-void FreeItems::Tick(double p_GameSeconds) noexcept {
+void FreeItems::OnFrame(double p_GameSeconds) noexcept {
     if (!m_Armed.load(std::memory_order_relaxed))
         return;
 
@@ -806,7 +806,7 @@ void FreeItems::ItemSaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
 
 // --- events and pins ---------------------------------------------------------------------------
 
-void FreeItems::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void FreeItems::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     // Only in a mission whose grants are armed: no other event is read.
     if (!m_Armed.load(std::memory_order_relaxed))
         return;
@@ -832,7 +832,7 @@ void FreeItems::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
     ItemSaveCheck(p_EventIndex, s_Json);
 }
 
-bool FreeItems::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool FreeItems::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     ZEntityType** const s_List = m_List.load(std::memory_order_relaxed);
 
     if (!s_List || p_Entity.m_pObj != s_List || OwnListSignal::Active())

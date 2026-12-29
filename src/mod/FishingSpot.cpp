@@ -73,7 +73,7 @@ void FishingSpot::Configure(bool p_On) {
     m_On = p_On;
 }
 
-void FishingSpot::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void FishingSpot::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (m_On)
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
@@ -101,7 +101,7 @@ void FishingSpot::Reset() {
     m_Summary.clear();
 }
 
-void FishingSpot::OnSceneClear() noexcept {
+void FishingSpot::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -109,7 +109,7 @@ void FishingSpot::OnSceneClear() noexcept {
             return;
 
         if (m_Written)
-            Restore("the scene is cleared during a roll");
+            WriteBack("the scene is cleared during a roll");
 
         const fr::FishingRolls& r = *m_Rolls;
         LogTo(fr::topics::Safehouse,
@@ -122,10 +122,10 @@ void FishingSpot::OnSceneClear() noexcept {
     Reset();
 }
 
-void FishingSpot::RestoreNow(const char* p_Why) noexcept {
+void FishingSpot::Restore(const char* p_Why) noexcept {
     Contained(kTag, "restore", [&] {
         std::lock_guard s_Lock(m_Mutex);
-        Restore(p_Why);
+        WriteBack(p_Why);
     });
 }
 
@@ -418,7 +418,7 @@ void FishingSpot::BeginRoll(const char* p_Source) {
           WeightsText(s_Weights), s_Written);
 }
 
-void FishingSpot::Restore(const char* p_Why) {
+void FishingSpot::WriteBack(const char* p_Why) {
     if (!m_Written)
         return;
 
@@ -455,7 +455,7 @@ void FishingSpot::EndRoll(bool p_Done) {
           s_End.counted ? fmt::format("; catches counted: {}", s_End.catches) : std::string());
 
     if (s_End.restore)
-        Restore(p_Done ? "OnPickDone" : "OnPickFailed");
+        WriteBack(p_Done ? "OnPickDone" : "OnPickFailed");
 
     if (s_End.counted) {
         m_Catches = s_End.catches;
@@ -465,11 +465,11 @@ void FishingSpot::EndRoll(bool p_Done) {
     m_RetryNow = s_End.retry;
 }
 
-void FishingSpot::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool FishingSpot::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     const std::optional<size_t> s_Role = RoleOf(p_Entity.m_pObj);
 
     if (!s_Role)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         std::lock_guard s_Lock(m_Mutex);
@@ -485,13 +485,15 @@ void FishingSpot::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noex
         if (r == kSelector && (p_PinId == fr::kPinOnPickDone || p_PinId == fr::kPinOnPickFailed))
             EndRoll(p_PinId == fr::kPinOnPickDone);
     });
+
+    return false;
 }
 
-void FishingSpot::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool FishingSpot::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     const std::optional<size_t> s_Role = RoleOf(p_Entity.m_pObj);
 
     if (!s_Role)
-        return;
+        return false;
 
     Contained(kTag, "input pin", [&] {
         std::lock_guard s_Lock(m_Mutex);
@@ -500,9 +502,11 @@ void FishingSpot::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexc
         if (r == kSelector && p_PinId == fr::kPinPick)
             BeginRoll("the selector's Pick input");
     });
+
+    return false;
 }
 
-void FishingSpot::Tick(double p_Dt) noexcept {
+void FishingSpot::OnFrame(double p_Dt) noexcept {
     if (!m_PinsOn.load(std::memory_order_relaxed))
         return;
 
@@ -522,7 +526,7 @@ void FishingSpot::Tick(double p_Dt) noexcept {
                 LogTo(fr::topics::Safehouse, "fishing: catch #{}: {}", s_Timeout.number, s_Timeout.verdict);
 
                 if (s_Timeout.restore)
-                    Restore("timeout");
+                    WriteBack("timeout");
             }
 
             if (m_RetryNow && m_Rolls->TakeRetry()) {

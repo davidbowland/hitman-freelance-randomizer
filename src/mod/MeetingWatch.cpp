@@ -196,7 +196,7 @@ bool MeetingWatch::TakeLine(std::atomic<size_t>& p_Count, size_t p_Max, const ch
 
 // --- Load ---
 
-void MeetingWatch::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void MeetingWatch::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
@@ -280,7 +280,7 @@ void MeetingWatch::Disarm() {
     m_CandidatesTaken = 0;
 }
 
-void MeetingWatch::OnSceneClear() noexcept {
+void MeetingWatch::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         if (!m_Armed)
             return;
@@ -299,7 +299,7 @@ void MeetingWatch::OnSceneClear() noexcept {
 
 // --- Game thread, every frame ---
 
-void MeetingWatch::Tick(double p_Dt) noexcept {
+void MeetingWatch::OnFrame(double p_Dt) noexcept {
     if (!m_Armed)
         return;
 
@@ -386,7 +386,7 @@ void MeetingWatch::OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, bool p_In
     });
 }
 
-void MeetingWatch::OnEventSent(const EventText& p_Event) noexcept {
+void MeetingWatch::OnEvent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept {
     if (!m_EventsOn.load(std::memory_order_acquire))
         return;
 

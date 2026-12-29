@@ -873,13 +873,13 @@ TEST_CASE("migration: a copied backup delay minimum above the Randomizer's maxim
 
 namespace {
 
-// The Randomizer's files as one small mod's start leaves them, run as RandomizerParts::CopySmallMod runs the plan.
+// The Randomizer's files as one small mod's start leaves them, run as RandomizerMod::CopySmallMod runs the plan.
 struct RandomizerFiles {
     MigrationSection migration;
     std::map<std::string, std::string> settings; // its [settings]
 };
 
-// One start's check of a small mod, run as RandomizerParts::CopySmallMod runs it. p_Ini: its settings file (empty: none,
+// One start's check of a small mod, run as RandomizerMod::CopySmallMod runs it. p_Ini: its settings file (empty: none,
 // so its lines are forgotten). p_Loaded: in the SDK's mod list.
 fr::SmallCopyPlan SmallStart(fr::Edition p_Small, const std::optional<std::string>& p_Ini, bool p_Loaded,
                              RandomizerFiles& p_Files) {

@@ -1,7 +1,7 @@
 #pragma once
 
-// What the overlay shows of the scene (FreelancerMod::OverlaySnapshot); the edition's Status tab gets the render
-// thread's copy (EditionHooks::DrawStatusTab).
+// What the overlay shows of the scene (FreelancerMod::OverlaySnapshot); the mod's Status tab gets the render
+// thread's copy (Mod::DrawStatusTab).
 
 #include <string>
 

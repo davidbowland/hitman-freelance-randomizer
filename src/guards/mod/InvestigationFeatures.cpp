@@ -347,7 +347,7 @@ void InvestigationFeatures::Release() {
     }
 }
 
-void InvestigationFeatures::OnSceneClear() noexcept {
+void InvestigationFeatures::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         CancelFootstep(fr::FootstepOutcome::Abandoned, "the scene is cleared");
 
@@ -442,7 +442,7 @@ void InvestigationFeatures::Forget() {
     m_ScanLines = 0;
 }
 
-void InvestigationFeatures::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void InvestigationFeatures::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     if (!m_SceneOn.load(std::memory_order_acquire))
         return;
 
@@ -556,7 +556,7 @@ void InvestigationFeatures::OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, 
     });
 }
 
-void InvestigationFeatures::Tick(double p_Dt) noexcept {
+void InvestigationFeatures::OnFrame(double p_Dt) noexcept {
     if (!m_Playing)
         return;
 

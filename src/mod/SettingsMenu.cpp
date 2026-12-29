@@ -825,7 +825,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
-    else if (!p_ParentOn && fr::IsSmallEdition(fr::BuiltEdition()))
+    else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])

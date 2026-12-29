@@ -197,12 +197,12 @@ std::string DistanceText(const std::optional<double>& p_Distance) {
 
 } // namespace
 
-void SickSpotSteer::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void SickSpotSteer::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (!p_Context || p_Stage != ESceneLoadingStage::eLoading_ScenePlaying)
         return;
 
     Contained(kTag, "scene playing", [&] {
-        OnSceneClear();
+        OnSceneClear({});
         const std::string s_Scene = SceneOf(p_Context); // a full variant counts as its contract's scene
 
         if (!fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene))
@@ -254,7 +254,7 @@ void SickSpotSteer::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
     });
 }
 
-void SickSpotSteer::OnSceneClear() noexcept {
+void SickSpotSteer::OnSceneClear(const SceneClear&) noexcept {
     m_PinsOn.store(false, std::memory_order_relaxed);
     std::unique_lock s_Lock(m_Mutex);
     m_Scene.clear();
@@ -587,11 +587,11 @@ void SickSpotSteer::Report(const fr::SickTally& p_Tally, double p_WalkMs) {
     }
 }
 
-void SickSpotSteer::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool SickSpotSteer::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     const WatchedPin* s_Pin = FindWatchedPin(p_PinId);
 
     if (!s_Pin)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         std::shared_lock s_Lock(m_Mutex);
@@ -663,4 +663,6 @@ void SickSpotSteer::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
                                       : std::string("no kill guide"),
               s_Spot.priority.empty() ? "" : ", " + s_Spot.priority, s_Actor);
     });
+
+    return false;
 }

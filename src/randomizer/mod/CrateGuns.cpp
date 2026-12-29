@@ -3164,7 +3164,7 @@ void CrateGuns::CenterOffers() {
     }
 }
 
-void CrateGuns::Tick() noexcept {
+void CrateGuns::OnFrame(double) noexcept {
     if (!On() || !m_Armed.load(std::memory_order_relaxed) || Reentered(Hook::Frame))
         return;
 
@@ -3192,7 +3192,7 @@ void CrateGuns::Tick() noexcept {
     });
 }
 
-void CrateGuns::OnSceneClear() noexcept {
+void CrateGuns::OnSceneClear(const SceneClear&) noexcept {
     if (On() && !Reentered(Hook::SceneClear))
         Contained(kTag, "scene clear", [&] { ClearScene(); });
 }
@@ -3317,7 +3317,7 @@ void CrateGuns::Forget() {
     m_PickupWatch.store(false, std::memory_order_release);
 }
 
-void CrateGuns::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void CrateGuns::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     if (!PickupsWanted() || Reentered(Hook::Event))
         return;
 
@@ -3338,11 +3338,13 @@ void CrateGuns::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noe
     });
 }
 
-void CrateGuns::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool CrateGuns::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (!p_Entity.m_pObj || m_Watch.Empty() || Reentered(Hook::OutputPin))
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] { Pin(p_Entity, p_PinId, p_Data); });
+
+    return false;
 }
 
 // An output of a watched entity: the crate seed (an open), an option's state

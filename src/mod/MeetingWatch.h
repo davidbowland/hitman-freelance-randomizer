@@ -21,6 +21,7 @@
 // With arrange_meeting_fix off, it still runs with log_prestige_cards on, and
 // logs why it skips.
 
+#include "Feature.h"
 #include "../core/MeetingWatch.h"
 #include "PinWatchTable.h"
 
@@ -37,7 +38,7 @@
 
 class EventText;
 
-class MeetingWatch {
+class MeetingWatch final : public Feature {
 public:
     using ObjectiveSource = std::function<std::optional<int32_t>()>;
 
@@ -51,23 +52,32 @@ public:
     static bool Wanted();
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every frame.
-    void Tick(double p_Dt) noexcept;
+    void OnFrame(double p_Dt) noexcept override;
 
     // Hot path: one relaxed load when nothing is watched.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
-    void OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, bool p_Input) noexcept;
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override {
+        OnPin(p_Entity, p_PinId, false);
+        return false;
+    }
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override {
+        OnPin(p_Entity, p_PinId, true);
+        return false;
+    }
 
     // One relaxed load unless the mission's objective is 135.
-    bool EventsOn() const noexcept { return m_EventsOn.load(std::memory_order_relaxed); }
-    void OnEventSent(const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
 private:
+    void OnPin(const ZEntityRef& p_Entity, uint32_t p_PinId, bool p_Input) noexcept;
+
     static constexpr size_t kMaxPhones = 8;            // burner phones 47 picks up, watched per load
     static constexpr size_t kMaxPhoneCandidates = 256; // items 47 picks up or equips, searched per load
     static constexpr size_t kPhoneClimb = 6;           // owners climbed from an item to its phone core

@@ -58,9 +58,7 @@ TEST_CASE("edition: only the Randomizer and Essentials run the quality-of-life f
         const bool holdsQol = std::any_of(rows.begin(), rows.end(), [e](const fr::SettingInfo& info) {
             return fr::FindSetting(SettingsOf(e), info.key) != nullptr;
         });
-        CHECK(fr::EditionRunsQol(e) == holdsQol);
-        // Every edition is one or the other.
-        CHECK(fr::IsSmallEdition(e) != fr::EditionRunsQol(e));
+        CHECK(holdsQol == !fr::IsSmallEdition(e));
     }
 }
 

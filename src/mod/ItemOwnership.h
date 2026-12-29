@@ -28,11 +28,12 @@
 // callback (SetOwnEntity, SetExcluded, SetStateSections, SetLedgerHook, the pickup sink, the key sightings) is ever
 // called with m_Mutex held: what it needs is copied, the lock released, the callback called, and the lock taken again.
 // Those callbacks take RandomLoadout's m_Mutex or FreeItems' (the ledger hook; and the sinks' own locks), so a caller
-// of SaveState, MarkCaseStale (it saves), LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, Tick,
-// OnEventSent or OnOutputPin must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout
+// of SaveState, MarkCaseStale (it saves), LoadState, OnSceneLoad (it saves), BuildPickupJudge, NpcLabelLines, OnFrame,
+// OnEvent or OnOutputPin must hold no lock that RandomLoadout or FreeItems code takes after its own. RandomLoadout
 // and FreeItems may hold their mutex while they call the other methods (those locks come first): FreeItems' ledger
 // hook takes FreeItems' lock and then calls the ledger methods here.
 
+#include "Feature.h"
 #include "../core/NpcItemLabels.h"
 #include "HandoutList.h"
 #include "HeroItemLedger.h"
@@ -61,7 +62,7 @@
 
 class EventText;
 
-class ItemOwnership {
+class ItemOwnership final : public Feature {
 public:
     explicit ItemOwnership(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -178,28 +179,28 @@ public:
 
     // Game thread, a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), before the random loadout's: the
     // scene's state is cleared; in a mission the departure snapshot is frozen (or kept).
-    void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
+    void OnSceneLoad(const SceneLoad& p_Load) noexcept override;
     // Game thread, after the random loadout's scene load: this mission's pickup judge (when either feature is on;
     // else built at the first need once one is switched on).
     void BuildPickupJudge(const char* p_When) noexcept;
     // Game thread, from the SetLoadingStage detour: finds "Inventory items" in a Freelancer scene and "Purchased item
     // actions" in a mission.
-    void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
     // Game thread, at a scene clear.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
     // Frame update (game thread): the ledger's clock; a healed state saved; the supplier's briefcase items placed since
     // the last, judged.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // From the OnEventSent detour: CpdSet, GearSlotsTotal, GearSlotsUsed and the item events.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
     // SignalOutputPin detour (hot: one relaxed load, null until "Purchased item actions" is found in a mission).
-    bool BriefcasePinsOn() const { return m_Purchased.load(std::memory_order_relaxed) != nullptr; }
+    bool OutputPinsOn() const override { return m_Purchased.load(std::memory_order_relaxed) != nullptr; }
     // "Purchased item actions".Item with an item none of the mod's deliveries made: the supplier's sale of a large
     // item, about to be placed into the ICA Briefcase 47 gets (its own ItemPickedUp comes only when he takes it out).
     // Noted in the ledger; judged for the notice with pickup_notice on.
-    void OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // --- the hand-out ---
 
@@ -297,7 +298,7 @@ private:
     bool m_HandoutChecked = false;                       // HandoutChecked
     bool m_HandoutFoundLate = false;                     // found at or after the stage its hand-out begins
     bool m_InventoryCpdThisScene = false;                // a CpdSet carried InventoryItems this scene
-    const char* m_SavePending = nullptr;                 // a heal to save at the next Tick (why)
+    const char* m_SavePending = nullptr;                 // a heal to save at the next OnFrame (why)
 
     // pickup_notice.
     std::atomic<bool> m_PickupOn {false}; // also read by the pin hook without m_Mutex
@@ -308,7 +309,7 @@ private:
     fr::PickupNoticeJudge m_Pickup;
     std::set<fr::Guid> m_ExcludedIds; // this scene's Exclude calls (kept across a judge build)
     // The supplier's briefcase deliveries this mission (noticed at the placing, so the take-out shows none), and the
-    // purchased items placed since the last Tick, not yet judged.
+    // purchased items placed since the last OnFrame, not yet judged.
     fr::PickupBriefcaseMarks m_PickupBriefcase;
     std::vector<fr::Guid> m_PickupBriefcasePending;
 

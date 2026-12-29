@@ -249,7 +249,7 @@ void BriefcaseMeleeLists::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Free
         LogTo(fr::topics::Weapons, "long melee briefcase: off; briefcases left vanilla");
 }
 
-void BriefcaseMeleeLists::Tick(double p_Seconds) noexcept {
+void BriefcaseMeleeLists::OnFrame(double p_Seconds) noexcept {
     if (!m_Armed)
         return;
 

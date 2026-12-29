@@ -27,6 +27,7 @@
 // Every engine step goes through the guarded helpers of EntityWalk.h,
 // EntityReads.h and ActorReads.h, or the guard pattern in Guard.h.
 
+#include "Feature.h"
 #include "SickSpots.h" // the pure logic
 
 #include <Glacier/ZEntity.h>
@@ -45,7 +46,7 @@
 class ZObjectRef;
 struct STypeID;
 
-class SickSpotSteer {
+class SickSpotSteer final : public Feature {
 public:
     // At config load: the switch and the boost (already clamped).
     void Configure(bool p_On, int32_t p_Boost) {
@@ -54,16 +55,16 @@ public:
     }
 
     // Game thread, from the SetLoadingStage detour. Catches and logs whatever its body throws.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: the spots are forgotten (a restart finds them again).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Any thread: whether the output pin hook wants signals (one relaxed load).
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Any thread, from the SignalOutputPin detour: a watched spot entity's pin is logged.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     struct Spot {

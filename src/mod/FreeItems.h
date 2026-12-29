@@ -25,6 +25,7 @@
 // Randomizer's read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after this
 // one.
 
+#include "Feature.h"
 #include "ItemGrants.h"
 #include "ItemOwnership.h"
 #include "LockpickGrant.h"
@@ -47,7 +48,7 @@
 
 class EventText;
 
-class FreeItems {
+class FreeItems final : public Feature {
 public:
     // Takes p_Ownership's ledger hook (its one slot); the destructor gives it back.
     FreeItems(ProRepository& p_Repo, ItemOwnership& p_Ownership);
@@ -71,22 +72,22 @@ public:
 
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded), after ItemOwnership::OnSceneLoad
     // and before its BuildPickupJudge: the censuses, and the given ids kept out of the pickup judge.
-    void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept;
+    void OnSceneLoad(const SceneLoad& p_Load) noexcept override;
     // Game thread, from the SetLoadingStage detour, after ItemOwnership's: the grants armed at eLoading_ScenePlaying.
-    void OnLoadingStage(ESceneLoadingStage p_Stage) noexcept;
+    void OnStage(ZEntitySceneContext*, ESceneLoadingStage p_Stage) noexcept override;
     // Game thread, at a scene clear (and when Freelancer Essentials pauses or runs again): the summaries, then
-    // everything forgotten. p_LoadPending: the clear is the old scene's, after the new one's OnSceneLoad: the mission
+    // everything forgotten. With loadPending the clear is the old scene's, after the new one's OnSceneLoad: the mission
     // flag and the censuses that load made are kept, and only the grants' run is forgotten.
-    void OnSceneClear(bool p_LoadPending) noexcept;
+    void OnSceneClear(const SceneClear& p_Clear) noexcept override;
     // From the OnEventSent detour: a mission CpdSet's save checks.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
     // Frame update (game thread): the grants' timing, giving and confirmation.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // SignalInputPin detour (hot: one relaxed load while nothing is given). True: block this signal (a push or remove
     // of a guarded id on "Inventory items").
-    bool InputPinsOn() const { return m_GuardOn.load(std::memory_order_relaxed); }
-    bool OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool InputPinsOn() const override { return m_GuardOn.load(std::memory_order_relaxed); }
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     // The lockpick grant, this scene.
@@ -118,7 +119,7 @@ private:
         std::array<ItemJob, fr::kGrantItemCount> items {};
     };
 
-    void SceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When);
+    void LoadScene(const std::string& p_Scene, const std::string& p_Type, const char* p_When);
     void LoadingStage(ESceneLoadingStage p_Stage);
     void EventSent(uint32_t p_EventIndex, const EventText& p_Event);
     void ForgetRun(); // the grants' run: jobs, save guard, entities
@@ -180,7 +181,7 @@ private:
     uint32_t m_LedgerLines = 0;      // the item ledger's lines this scene
 
     // Read by the hooks without m_Mutex.
-    std::atomic<bool> m_Armed {false};               // a grant waits or runs: Tick works
+    std::atomic<bool> m_Armed {false};               // a grant waits or runs: OnFrame works
     std::atomic<bool> m_GuardOn {false};             // given items exist: the "Inventory items" pins are watched
     std::atomic<ZEntityType**> m_List {nullptr};     // "Inventory items" this scene
     std::atomic<const void*> m_RepoIdType {nullptr}; // ZRepositoryID's STypeID

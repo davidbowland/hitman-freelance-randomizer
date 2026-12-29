@@ -3,7 +3,6 @@
 // SmallParts.
 
 #include "Edition.h"
-#include "EditionHooks.h"
 #include "BackupSettings.h"
 #include "SmallParts.h"
 
@@ -15,6 +14,6 @@ const fr::ModSettings& fr::BuiltSettings() {
     return fr::BackupSettings();
 }
 
-std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod) {
-    return std::make_unique<SmallParts>(p_Mod);
+std::unique_ptr<Mod> MakeMod(FreelancerMod& p_Core) {
+    return std::make_unique<SmallParts>(p_Core);
 }

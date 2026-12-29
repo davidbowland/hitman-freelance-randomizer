@@ -477,7 +477,7 @@ void StockSteer::Restore(Slot& p_Slot) {
 // --- Per frame ---
 
 void StockSteer::Tick(double p_Play) noexcept {
-    if (!Armed())
+    if (!OutputPinsOn())
         return;
 
     std::vector<ForceTarget> s_Force;
@@ -710,11 +710,13 @@ void StockSteer::JudgeForced(Slot& p_Slot) {
 
 // --- Pins and offers (any thread) ---
 
-void StockSteer::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool StockSteer::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (!p_Entity.m_pObj || m_Watch.Empty())
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] { Pin(p_Entity, p_PinId, p_Data); });
+
+    return false;
 }
 
 void StockSteer::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) {
@@ -786,7 +788,7 @@ void StockSteer::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObject
 }
 
 void StockSteer::OnOffer(size_t p_Option) noexcept {
-    if (!Armed())
+    if (!OutputPinsOn())
         return;
 
     Contained(kTag, "offer", [&] {
@@ -853,7 +855,7 @@ void StockSteer::OnOffer(size_t p_Option) noexcept {
 }
 
 void StockSteer::OnSupplierVisited() noexcept {
-    if (!Armed())
+    if (!OutputPinsOn())
         return;
 
     Contained(kTag, "supplier visited", [&] {

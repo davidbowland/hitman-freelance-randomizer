@@ -25,8 +25,6 @@ struct EditionInfo {
 };
 
 const EditionInfo& EditionOf(Edition edition);
-// Runs the quality-of-life features: Randomizer and Essentials.
-bool EditionRunsQol(Edition edition);
 // Backup and Footsteps: one Randomizer feature alone, in the mission types the player picks (Places.h).
 bool IsSmallEdition(Edition edition);
 // "Retail/mods/freelanceressentials.ini": the SDK's settings file, named after the lowercased modName.

@@ -31,7 +31,7 @@ void CashGainLog::Forget() noexcept {
     m_Gains = fr::CashGainTracker(kMaxGains);
 }
 
-void CashGainLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void CashGainLog::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     switch (p_Stage) {
         case ESceneLoadingStage::eLoading_SceneStarted:
             Forget();
@@ -68,7 +68,7 @@ void CashGainLog::Find(ZEntitySceneContext* p_Context) {
               s_Why);
 }
 
-void CashGainLog::Tick() noexcept {
+void CashGainLog::OnFrame(double) noexcept {
     if (!m_Address || !m_Playing)
         return;
 

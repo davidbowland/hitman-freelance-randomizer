@@ -88,7 +88,7 @@ std::optional<std::string> ReadText(const ZObjectRef& p_Data, const std::string&
 
 } // namespace
 
-void DeathPenalty::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void DeathPenalty::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] {
         if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
             Disarm();
@@ -97,7 +97,7 @@ void DeathPenalty::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContex
     });
 }
 
-void DeathPenalty::OnSceneClear() noexcept {
+void DeathPenalty::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] { Disarm(); });
 }
 
@@ -140,7 +140,7 @@ void DeathPenalty::Disarm() {
     m_Lines = 0;
 }
 
-bool DeathPenalty::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool DeathPenalty::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     // Hot: the pin id first.
     if (p_PinId != fr::kPinPollTrue && p_PinId != fr::kPinActor && p_PinId != fr::kPinDeathContext &&
         p_PinId != fr::kPinKillClass)

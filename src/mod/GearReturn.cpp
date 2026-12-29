@@ -108,16 +108,16 @@ bool GearReturn::HasPlan(const fr::Guid& p_Id) const {
 
 // --- the scene -------------------------------------------------------------------------------
 
-void GearReturn::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type) noexcept {
+void GearReturn::OnSceneLoad(const SceneLoad& p_Load) noexcept {
     Contained(kTag, "scene load", [&] {
         std::lock_guard s_Lock(m_Mutex);
         Forget("a new scene loads"); // a load may come before the old scene's clear
-        m_Mission.store(fr::IsFreelancerMission(p_Type, p_Scene), std::memory_order_relaxed);
+        m_Mission.store(fr::IsFreelancerMission(p_Load.type, p_Load.scene), std::memory_order_relaxed);
     });
 }
 
 // A clear may also come after the next scene's load, so the mission flag stays: that load set it.
-void GearReturn::OnSceneClear() noexcept {
+void GearReturn::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
         Forget("the scene goes");
@@ -142,7 +142,7 @@ void GearReturn::Forget(const char* p_When) {
               kTag, p_When, s_Items, m_ExitRounds, m_FrameRounds);
 }
 
-void GearReturn::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+void GearReturn::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Context, p_Stage); });
 }
 
@@ -191,7 +191,7 @@ void GearReturn::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage
 
 // --- events ----------------------------------------------------------------------------------
 
-void GearReturn::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void GearReturn::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
 }
 
@@ -456,7 +456,7 @@ void GearReturn::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) {
 
 // --- the rounds ------------------------------------------------------------------------------
 
-void GearReturn::Tick(double p_GameSeconds) noexcept {
+void GearReturn::OnFrame(double p_GameSeconds) noexcept {
     m_GameThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
 
     if (!m_RoundsOn.load(std::memory_order_relaxed))

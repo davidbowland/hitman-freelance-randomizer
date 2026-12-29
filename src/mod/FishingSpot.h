@@ -22,6 +22,7 @@
 // Every line starts with "fishing". Every engine read and write is guarded;
 // the entry points catch everything.
 
+#include "Feature.h"
 #include "FishingScript.h"
 
 #include <Glacier/ZEntity.h>
@@ -37,7 +38,7 @@
 
 class ProRepository;
 
-class FishingSpot {
+class FishingSpot final : public Feature {
 public:
     explicit FishingSpot(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -48,24 +49,25 @@ public:
     bool Wanted() const { return m_On; }
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: restores open weights, logs the summary.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Freelancer Essentials pausing (game thread) or the mod unloading (any thread, after the detours are removed):
-    // an open steered roll's weights written back (Restore, under m_Mutex).
-    void RestoreNow(const char* p_Why) noexcept;
+    // an open steered roll's weights written back (WriteBack, under m_Mutex).
+    void Restore(const char* p_Why) noexcept override;
 
     // Game thread, every play-mode frame.
-    void Tick(double p_Dt) noexcept;
+    void OnFrame(double p_Dt) noexcept override;
 
     // Hot path: one relaxed load when no fishing chain is armed.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Any thread, before the engine passes the signal on.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
-    void OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override;
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override;
 
 private:
     // The watched entities, by role.
@@ -87,7 +89,7 @@ private:
     std::optional<size_t> RoleOf(ZEntityType** p_Entity) const;
     void BeginRoll(const char* p_Source); // m_Mutex held
     void EndRoll(bool p_Done);            // m_Mutex held
-    void Restore(const char* p_Why);      // m_Mutex held
+    void WriteBack(const char* p_Why);    // m_Mutex held
     std::vector<std::optional<float>> ReadWeights() const;
     std::string WeightsText(const std::vector<std::optional<float>>& p_Weights) const;
 
@@ -112,6 +114,6 @@ private:
     double m_Now = 0.0;                            // seconds of play
     std::vector<std::optional<float>> m_Originals; // the game's weights of the open steered roll
     bool m_Written = false;                        // m_Originals must be written back
-    bool m_RetryNow = false;                       // Tick signals Pick (vanilla re-pick)
+    bool m_RetryNow = false;                       // OnFrame signals Pick (vanilla re-pick)
     std::string m_Summary;                         // one entry per catch this visit
 };

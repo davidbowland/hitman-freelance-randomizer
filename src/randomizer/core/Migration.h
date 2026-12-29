@@ -4,7 +4,7 @@
 // what it needs to know in its own [migration] section.
 // At each game start, the values that changed since the last copy, against a snapshot per mod: from Freelancer
 // Essentials, and from Backup Investigations or Loud Footsteps (the small editions) while that one is off.
-// The Randomizer (RandomizerParts) reads the files and writes the copied values, the notice and the snapshots. No mod
+// The Randomizer (RandomizerMod) reads the files and writes the copied values, the notice and the snapshots. No mod
 // writes, renames or deletes another's files.
 
 #include "Edition.h"

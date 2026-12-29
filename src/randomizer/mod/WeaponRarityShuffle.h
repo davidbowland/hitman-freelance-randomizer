@@ -20,8 +20,9 @@
 // The holsterable mace (concealable_mace) and long melee weapons
 // (holster_long_melee) are options of their own, applied at the same moments
 // by QolFeatures (ApplyHolsters, MaceConceal, MeleeHolster),
-// with or without this: the holsters first, then RandomizerParts' apply of this.
+// with or without this: the holsters first, then RandomizerMod's apply of this.
 
+#include "Feature.h"
 #include "Guid.h"
 #include "Repository.h"
 #include "WeaponRarity.h"
@@ -30,7 +31,7 @@
 #include <map>
 #include <optional>
 
-class WeaponRarityShuffle {
+class WeaponRarityShuffle final : public Feature {
 public:
     explicit WeaponRarityShuffle(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -43,7 +44,7 @@ public:
     void Apply(std::optional<int32_t> p_Seed, const char* p_When) noexcept;
 
     // Game thread: puts back every value this wrote that still holds it.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
 
 private:
     struct Values {

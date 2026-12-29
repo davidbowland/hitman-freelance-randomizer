@@ -104,7 +104,7 @@ void CoinSpawn::Configure(bool p_On) {
     m_On = p_On;
 }
 
-void CoinSpawn::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void CoinSpawn::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (m_On)
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
@@ -134,7 +134,7 @@ void CoinSpawn::Reset() {
     m_ReportedCheck = false;
 }
 
-void CoinSpawn::OnSceneClear() noexcept {
+void CoinSpawn::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -161,7 +161,7 @@ void CoinSpawn::OnSceneClear() noexcept {
     Reset();
 }
 
-void CoinSpawn::Disarm(const char* p_Why) noexcept {
+void CoinSpawn::Restore(const char* p_Why) noexcept {
     Contained(kTag, "disarm", [&] {
         if (m_PinsOn.load(std::memory_order_relaxed))
             LogTo(fr::topics::Safehouse, "safehouse coin: {}: route no longer watched; the game picks the coin spot",
@@ -386,7 +386,7 @@ void CoinSpawn::LogRoute() {
           fr::kCoinSpots);
 }
 
-bool CoinSpawn::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool CoinSpawn::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     ZEntityType** const s_Entity = p_Entity.m_pObj;
 
     if (!s_Entity)
@@ -443,7 +443,7 @@ bool CoinSpawn::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexce
     return s_Block;
 }
 
-void CoinSpawn::Tick(double p_Dt) noexcept {
+void CoinSpawn::OnFrame(double p_Dt) noexcept {
     if (!m_PinsOn.load(std::memory_order_relaxed))
         return;
 

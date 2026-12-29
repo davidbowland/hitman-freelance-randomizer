@@ -2,7 +2,6 @@
 // builds. Its features are the guard features the Randomizer shares (src/guards), run by SmallParts.
 
 #include "Edition.h"
-#include "EditionHooks.h"
 #include "FootstepsSettings.h"
 #include "SmallParts.h"
 
@@ -14,6 +13,6 @@ const fr::ModSettings& fr::BuiltSettings() {
     return fr::FootstepsSettings();
 }
 
-std::unique_ptr<EditionHooks> MakeEditionHooks(FreelancerMod& p_Mod) {
-    return std::make_unique<SmallParts>(p_Mod);
+std::unique_ptr<Mod> MakeMod(FreelancerMod& p_Core) {
+    return std::make_unique<SmallParts>(p_Core);
 }

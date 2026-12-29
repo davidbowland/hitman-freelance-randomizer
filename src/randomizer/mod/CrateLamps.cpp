@@ -159,7 +159,7 @@ void CrateLamps::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
         return;
 
     Contained(kTag, "scene playing", [&] {
-        OnSceneClear();
+        OnSceneClear({});
         const std::string s_Scene = SceneOf(p_Context); // a full variant counts as its contract's scene
 
         if (!fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene))
@@ -183,7 +183,7 @@ void CrateLamps::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext*
     });
 }
 
-void CrateLamps::Tick(double p_GameSeconds) noexcept {
+void CrateLamps::OnFrame(double p_GameSeconds) noexcept {
     if (!m_Watching)
         return;
 
@@ -191,7 +191,7 @@ void CrateLamps::Tick(double p_GameSeconds) noexcept {
     Contained(kTag, "play", [&] { Hold(); });
 }
 
-void CrateLamps::OnSceneClear() noexcept {
+void CrateLamps::OnSceneClear(const SceneClear&) noexcept {
     m_Scene.clear();
     m_Crates.clear();
     m_Watching = false;

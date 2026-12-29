@@ -237,7 +237,7 @@ void EnforcerShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCon
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed, p_TargetPoolWaiting); });
 }
 
-void EnforcerShuffle::OnSceneClear() noexcept {
+void EnforcerShuffle::OnSceneClear(const SceneClear&) noexcept {
     m_Done = false;
 }
 

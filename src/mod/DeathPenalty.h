@@ -5,6 +5,7 @@
 // (core/DeathCharge.h has the chain and the rule); every other death is charged as always, and so is everything when
 // an entity of the chain is not found. Each ruling is one "death penalty:" line under log_money.
 
+#include "Feature.h"
 #include "DeathCharge.h"
 
 #include <Glacier/ZEntity.h>
@@ -20,22 +21,22 @@
 class ZActor;
 class ZObjectRef;
 
-class DeathPenalty {
+class DeathPenalty final : public Feature {
 public:
     // At config load: waive_death_penalty. Used from the next scene load.
     void Configure(bool p_On) { m_On = p_On; }
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Hot path: one relaxed load outside a mission.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Any thread, from the SignalOutputPin detour. True: block this signal (the charge).
-    bool OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
 private:
     static constexpr size_t kMaxLines = 100; // rulings logged per load

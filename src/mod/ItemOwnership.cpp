@@ -436,15 +436,15 @@ void ItemOwnership::LedgerEvent(fr::HeroItemEvent p_Event, uint32_t p_EventIndex
 
 // --- the scene -------------------------------------------------------------------------
 
-void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type, const char* p_When) noexcept {
+void ItemOwnership::OnSceneLoad(const SceneLoad& p_Load) noexcept {
     Contained(kTag, "scene load", [&] {
         bool s_Save = false;
         {
             std::lock_guard s_Lock(m_Mutex);
             ++m_SceneGen;
             HandoutUnfinished(); // a load may come before the old scene's clear
-            m_Freelancer.store(fr::IsFreelancerScene(p_Type), std::memory_order_relaxed);
-            m_Mission = fr::IsFreelancerMission(p_Type, p_Scene);
+            m_Freelancer.store(fr::IsFreelancerScene(p_Load.type), std::memory_order_relaxed);
+            m_Mission = fr::IsFreelancerMission(p_Load.type, p_Load.scene);
             m_Safehouse = m_Freelancer.load(std::memory_order_relaxed) && !m_Mission;
             m_FrozenThisLoad = false;
             m_EmptyPlacementLogged = false;
@@ -479,13 +479,13 @@ void ItemOwnership::OnSceneLoad(const std::string& p_Scene, const std::string& p
 
             if (m_FrozenThisLoad)
                 LogTo(fr::topics::Loadout,
-                      "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_When,
+                      "loadout: {}: departure snapshot frozen from the merged CPD (updated {} s ago)", p_Load.when,
                       m_State.live.updatedUnix ? UnixNow() - m_State.live.updatedUnix : -1);
             else
                 LogTo(fr::topics::Loadout,
                       "loadout: {}: no safehouse CpdSet since the last freeze; the departure snapshot is kept (a "
                       "restart plans the same loadout)",
-                      p_When);
+                      p_Load.when);
 
             // (The item ledger counts 47's saved items as "Inventory items" hands them out: OnHandoutPin. The stored
             // InventoryItems is not counted: it may be stale.)
@@ -518,7 +518,7 @@ void ItemOwnership::BuildPickupJudge(const char* p_When) noexcept {
     });
 }
 
-void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+void ItemOwnership::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] {
         if (!p_Context)
             return;
@@ -571,7 +571,7 @@ void ItemOwnership::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoading
     });
 }
 
-void ItemOwnership::OnSceneClear() noexcept {
+void ItemOwnership::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
         ++m_SceneGen;
@@ -588,7 +588,7 @@ void ItemOwnership::OnSceneClear() noexcept {
     });
 }
 
-void ItemOwnership::Tick(double p_GameSeconds) noexcept {
+void ItemOwnership::OnFrame(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         const char* s_SaveWhy = nullptr;
         bool s_Mission = false;
@@ -709,7 +709,7 @@ void ItemOwnership::OnHandoutPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZO
 }
 
 // m_Mutex held: the list sent OnDone. The stored InventoryItems is made to match what it handed out (saved at the next
-// Tick), unless HandoutHealBlock says not to.
+// OnFrame), unless HandoutHealBlock says not to.
 void ItemOwnership::HandoutEnded() {
     m_HandoutWatch.store(nullptr, std::memory_order_release);
     const std::vector<fr::Guid>& s_Saved = m_Handout.saved();
@@ -762,7 +762,7 @@ void ItemOwnership::HandoutUnfinished() {
 
 // --- events --------------------------------------------------------------------------------
 
-void ItemOwnership::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void ItemOwnership::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
 }
 
@@ -1117,8 +1117,8 @@ void ItemOwnership::JudgePickup(uint32_t p_EventIndex, const std::string& p_Json
         s_Sink(*s_Id, std::move(s_Out.notice), std::move(s_What));
 }
 
-// The supplier briefcase pin (m_Mutex held): each item entity once (and one item id once per Tick: the pin's entity ref
-// may differ from the item's own pointer).
+// The supplier briefcase pin (m_Mutex held): each item entity once (and one item id once per OnFrame: the pin's entity
+// ref may differ from the item's own pointer).
 void ItemOwnership::PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Entity) {
     if (!m_PickupBriefcase.NewDelivery(reinterpret_cast<uintptr_t>(p_Entity)))
         return;
@@ -1130,7 +1130,7 @@ void ItemOwnership::PickupBriefcasePin(const fr::Guid& p_Id, ZEntityType** p_Ent
     m_PickupBriefcasePending.push_back(p_Id);
 }
 
-// Game thread, each Tick (m_Mutex not held): the purchased items placed since the last, judged as pickups under the
+// Game thread, each OnFrame (m_Mutex not held): the purchased items placed since the last, judged as pickups under the
 // game's names.
 void ItemOwnership::PickupBriefcaseTick() {
     std::vector<fr::Guid> s_Pending;
@@ -1191,9 +1191,9 @@ void ItemOwnership::PickupBriefcaseTick() {
     }
 }
 
-void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (p_PinId != fr::kPinItem || !p_Entity.m_pObj || p_Entity.m_pObj != m_Purchased.load(std::memory_order_relaxed))
-        return;
+        return false;
 
     Contained(kTag, "supplier briefcase pin", [&] {
         EntityPayloadOut s_Payload {};
@@ -1246,6 +1246,8 @@ void ItemOwnership::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZOb
         if (m_PickupOn.load(std::memory_order_relaxed))
             PickupBriefcasePin(s_Id, s_Payload.entity);
     });
+
+    return false;
 }
 
 // --- npc_item_labels ---------------------------------------------------------------------------

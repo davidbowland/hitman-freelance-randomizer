@@ -122,6 +122,7 @@
 // the whole order, and after fr::kStartCheckPlaySeconds of play where 47 is against the picked spawn.
 // Every engine step is guarded; the entry points catch everything.
 
+#include "Feature.h"
 #include "../core/BlendStart.h"
 #include "../core/BlendStartPlan.h"
 #include "../core/HeroStart.h" // fr::HeroSpawnFacts, fr::StartPoint
@@ -154,7 +155,7 @@ struct SpawnProbeWatch {
     double firstAfter = 0.0;               // play seconds when it was read
 };
 
-class BlendStart {
+class BlendStart final : public Feature {
 public:
     // 47's state bits as log text (*mask: the bits, empty when unread) and his items as log text (RandomLoadout).
     using StateRead = std::function<std::string(std::optional<uint64_t>* p_Mask)>;
@@ -182,20 +183,20 @@ public:
     }
 
     // Game thread, from the SetLoadingStage detour (after the map variants: their start fix comes first). p_Seed: the
-    // scene's seed (RandomizerParts::m_SceneSeed); p_Variant: the map variant this load applied.
+    // scene's seed (RandomizerMod::m_SceneSeed); p_Variant: the map variant this load applied.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
                         const std::optional<fr::SeedResolution>& p_Seed, const AppliedVariant& p_Variant) noexcept;
 
     // Game thread, at a scene clear (a restart allocates the scene again; under a probe it takes the next spot or
     // spawn).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Hot paths: one relaxed load while nothing is armed.
     bool EventsWanted() const noexcept { return m_EventsWanted.load(std::memory_order_relaxed); }
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // Is an entry under way: armed for this load, until 47's blend state bit shows or the clock gives up or is done
     // (or the scene clears)? RandomLoadout's blend hold keeps its briefcase item back while it is: the
@@ -203,10 +204,10 @@ public:
     bool EntryInProgress() const noexcept { return m_EntryPending.load(std::memory_order_relaxed); }
 
     // Any sent event: the game's HeroSpawn_Location.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
     // Any output pin: the setpiece's own (OnEntered and the like).
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override;
 
 private:
     // probe_blend_start: the probe's "blend probe:" lines are written only while it is on.

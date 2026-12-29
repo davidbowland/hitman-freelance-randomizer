@@ -72,22 +72,22 @@ void RolesProbe::Configure(bool p_On) {
     m_On = p_On;
 }
 
-void RolesProbe::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void RolesProbe::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (m_On)
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
-void RolesProbe::OnSceneClear() noexcept {
+void RolesProbe::OnSceneClear(const SceneClear&) noexcept {
     if (m_On)
-        Contained(kTag, "scene clear", [&] { SceneClear(); });
+        Contained(kTag, "scene clear", [&] { ClearScene(); });
 }
 
-void RolesProbe::Tick(double p_GameSeconds) noexcept {
+void RolesProbe::OnFrame(double p_GameSeconds) noexcept {
     if (m_On && m_Playing)
         Contained(kTag, "census", [&] { FrameTick(p_GameSeconds); });
 }
 
-void RolesProbe::OnEventSent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept {
+void RolesProbe::OnEvent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept {
     if (m_On && m_SceneOn.load(std::memory_order_acquire))
         Contained(kTag, "event", [&] { EventSent(p_Event); });
 }
@@ -228,7 +228,7 @@ void RolesProbe::ResolveTypes() {
         m_ActorType = (*Globals::TypeRegistry)->GetTypeID(ZString(std::string_view("ZActor")));
 }
 
-void RolesProbe::SceneClear() {
+void RolesProbe::ClearScene() {
     if (m_Mission && m_Playing) {
         EndCensus();
         LogDownSummary();

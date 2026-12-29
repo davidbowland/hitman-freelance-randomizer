@@ -4,12 +4,11 @@
 #include "Config.h"
 #include "Debounce.h"
 #include "Edition.h"
-#include "EditionHooks.h"
 #include "EssentialsPause.h"
 #include "LogTopics.h"
+#include "Mod.h"
 #include "ModOverlaySnapshot.h"
 #include "Places.h"
-#include "QolFeatures.h"
 #include "Repository.h"
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
@@ -51,18 +50,16 @@ public:
     void OnDrawUI(bool p_HasFocus) override;
 
     // What the overlay shows of the scene; written on the game thread, copied by the render thread, both under
-    // m_SnapshotMutex. The edition keeps its own Status tab values.
+    // m_SnapshotMutex. The mod keeps its own Status tab values.
     using OverlaySnapshot = ModOverlaySnapshot;
 
     // The ini's sections: the Settings tab's keys, and the updater's own state (not player choices).
     static constexpr std::string_view kSettings = "settings";
     static constexpr std::string_view kUpdates = "updates";
 
-    // What the edition (EditionHooks, RandomizerParts) reaches; each on the thread its caller's detour runs on.
+    // What the mod (Mod.h) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
-    // Only for a mod that has the quality-of-life features (fr::EditionRunsQol): throws in one that doesn't.
-    QolFeatures& Qol() { return m_Qol.value(); }
-    const fr::Config& Config() const { return m_Config; }
+    fr::Config& Config() { return m_Config; }
 
     // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
     // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.
@@ -85,8 +82,8 @@ public:
     fr::PlaceChoices LoadPlaces();
     // Render thread: the same boxes as the Settings tab shows them now, before the mod reads them again.
     fr::PlaceChoices MenuPlaces();
-    // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). LoadConfig reads them in
-    // Essentials; elsewhere the edition reads them where its config lines want them.
+    // The log file's switches (log_<topic>) into the mod's topics (fr::LoadLogTopics). The mod reads them where its
+    // config lines want them.
     void LoadLogSwitches();
 
     // Every call into the SDK's settings API goes through these (they hide
@@ -106,7 +103,7 @@ public:
     // Game thread: a syndicate was chosen with the settings that wait for one (SettingApplies::NextSyndicate).
     void OnSyndicateChosen() { m_SettingsMenu.SyndicateChosen(); }
 
-    // Game thread (EnsureDetours): adds SignalInputPin once, logged as "detour added for <p_For>".
+    // Game thread (Mod::EnsureDetours): adds SignalInputPin once, logged as "detour added for <p_For>".
     void EnsureInputPin(std::string_view p_For);
 
     template <class F>
@@ -138,10 +135,9 @@ public:
     // Any thread: a scene the session's notice cards may show in is playing (fr::IsUpdateCardScene): the Freelancer
     // safehouse; in Backup Investigations and Loud Footsteps instead, the main menu or a mission the mod runs in.
     bool CardScenePlaying() const { return m_CardScenePlaying.load(); }
-    // The Randomizer, game thread at start-up: its own enabled is off and Freelancer Essentials is loaded, so
-    // Essentials can run. No update card this session (Essentials may draw one), and the Status tab says how to
-    // switch.
-    void NoteEssentialsRunning() { m_SuppressUpdateCard.store(true); }
+    // Game thread, at start-up: another mod shows the update card this session (Freelancer Essentials beside a
+    // Randomizer whose enabled is off), so this one shows none.
+    void SuppressUpdateCard() { m_SuppressUpdateCard.store(true); }
     // Render thread, after this frame's CheckUpdateNotice: the update card's part of p_Cards (picked, waiting, on
     // screen), for the Randomizer's FrRandomizerCardsDone.
     void UpdateCardState(fr::SessionCards& p_Cards);
@@ -173,14 +169,20 @@ private:
 
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
 
-    // m_Qol's first and only value: empty in a mod without the quality-of-life features.
-    std::optional<QolFeatures> MakeQolFeatures();
-
-    // The edition has a Status tab (the Randomizer).
-    bool HasStatusTab() const;
-    // Game thread: the recorded scene is a mission the bug report's markers bracket: a Freelancer mission or, in Backup
-    // Investigations and Loud Footsteps, any mission type they can run in (fr::MissionKind).
+    // Runs the load or the restart list.
+    static void RunLoadList(const std::vector<Feature*>& p_List, const SceneLoad& p_Load);
+    // Game thread: the recorded scene is a mission the bug report's markers bracket: a Freelancer mission or, in a mod
+    // that runs outside Freelancer, any mission type one can run in (fr::MissionKind).
     bool MarksMission() const;
+    // Game thread: the bug report's markers, always written: the recorded scene's start, and the end of the one open
+    // (nothing when none is).
+    void StartMissionMarker();
+    void EndMissionMarker();
+    // What the log's scene lines call a scene: whether it is a Freelancer mission or, in a mod that runs outside
+    // Freelancer, its mission kind.
+    std::string SceneKindText(std::string_view p_Type, std::string_view p_Scene) const;
+    // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
+    const char* WindowTitle() const;
 
     void LoadConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
@@ -190,9 +192,6 @@ private:
     // missing hooks are added, and the menu gets the values read. Called on the
     // game thread at a scene load (LoadScene, or a restart's assets loaded).
     void ReloadConfigIfChanged(const char* p_When);
-    // The hooks the settings need that are not added yet (Init and after a
-    // reload); hooks are never removed (their handlers check the settings).
-    void EnsureDetours();
     // The ini's text of every settings row of the mod, to the Settings tab.
     void PublishSettings();
     // The Settings tab's writer (render thread).
@@ -209,22 +208,10 @@ private:
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
 
-    // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
-    // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work;
-    // fr::PlanPeerCheck decides what the check changes. Game thread. Nothing in the Randomizer, which has no paused
-    // state.
-    void CheckPeer(fr::PeerCheck p_Check);
-    // Game thread, after CheckPeer has cleared m_Active: puts back everything Essentials patched (the holsters, the
-    // long melee briefcases, the legal sniper rifles, the supplier zone, the coin route, the fishing weights),
-    // stops holding the gear slots and forgets the scene.
-    void PauseQol(const char* p_Why);
-    // Game thread, before CheckPeer sets m_Active: forgets what the skipped detours left (this scene load on).
-    void ResumeQol();
-    // A CheckPeer that threw: logged, with the state it leaves.
-    void LogPeerCheckFailed(const char* p_What);
-    // Every shared feature's scene clear (the ClearScene detour's handlers, without its restores).
-    void ForgetQolScene();
-    // Render thread: the paused window below the update box: the callout, the update switches, then the bug report
+    // Asks the mod whether it runs or is paused (Mod::CheckActive) and carries the answer out: at OnEngineInitialized
+    // and, when enabled, at the start of every LoadScene, before any of its work. Game thread.
+    void CheckActive(fr::PeerCheck p_Check);
+    // Render thread: the paused window below the update box: the mod's note, the update switches, then the bug report
     // (no tabs).
     void DrawPausedPane(const OverlaySnapshot& p_Snapshot);
 
@@ -347,17 +334,13 @@ private:
     fr::Config m_Config;
     bool m_FrameUpdateRegistered = false;
 
-    // Every shared detour and the frame update pass straight through while false: true from Init, but
-    // in Essentials false until its first check (CheckPeer), then false while paused. Any thread.
+    // Every detour and the frame update pass straight through while false: set at Init (Mod::StartState), then by
+    // CheckActive. Any thread.
     std::atomic<bool> m_Active = false;
-    // Essentials: a check found an active Freelancer Randomizer (the window shows the paused callout). Any thread.
+    // The mod is paused beside another one (the window shows why). Any thread.
     std::atomic<bool> m_Paused = false;
-    bool m_SawLoadScene = false; // game thread: CheckPeer's FirstLoadScene went by (OnEngineInitialized's check then
-                                 // plans as a later one: fr::EngineInitializedCheck)
-    bool m_PeerChecked = false;  // game thread: a CheckPeer succeeded (until then a failure leaves Essentials off)
-    // Essentials: the Randomizer found is a release from before Essentials (no FrRandomizerActive export), so it
-    // doesn't copy the settings yet (the paused callout says to update it). Any thread.
-    std::atomic<bool> m_PeerOutdated = false;
+    bool m_SawLoadScene = false; // game thread: the first LoadScene's CheckActive went by (OnEngineInitialized's check
+                                 // then plans as a later one: fr::EngineInitializedCheck)
 
     // Per map. m_Scene/m_Type/m_IsMission come from LoadScene and survive
     // ClearScene (which the engine may run for the old scene after LoadScene).
@@ -369,12 +352,6 @@ private:
 
     ProRepository m_Repo;
 
-    // The quality-of-life features: set in the Randomizer and Essentials. While empty none of them is configured, hooked,
-    // ticked or drawn, and their settings are neither read nor written. Set here, before Init adds a detour, and never
-    // changed until it is destroyed, so any thread may test it. After m_Repo and m_Config, which the features use; before
-    // m_Edition, whose features use them.
-    std::optional<QolFeatures> m_Qol = MakeQolFeatures();
-
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any
 
@@ -385,12 +362,12 @@ private:
     std::mutex m_SnapshotMutex;
     OverlaySnapshot m_Snapshot;
 
-    // The overlay's tabs (Status only with an edition's).
+    // The overlay's tabs (Status only in a mod that has one).
     enum class OverlayPane : uint8_t { Status, Settings, Report };
 
     bool m_ShowWindow = false; // render thread only
-    // Render thread only: the tab shown; it opens on the first, Status in the Randomizer and Settings elsewhere.
-    OverlayPane m_Pane = fr::BuiltEdition() == fr::Edition::Randomizer ? OverlayPane::Status : OverlayPane::Settings;
+    // Render thread only: the tab shown. It opens on the first: Settings in a mod without a Status tab.
+    OverlayPane m_Pane = OverlayPane::Status;
     TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};
@@ -398,7 +375,7 @@ private:
     // Held around every SDK settings call, and across a whole reload.
     std::recursive_mutex m_SettingsMutex;
     SettingsMenu m_SettingsMenu;
-    bool m_HookedInputPin = false; // EnsureDetours (game thread)
+    bool m_HookedInputPin = false; // EnsureInputPin (game thread)
 
     // The updater. check_for_updates, auto_update and update_channel: read at start, changed by the Settings tab or
     // WriteSettingOutsideTab.
@@ -414,8 +391,8 @@ private:
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;
-    // Game thread: a paused Essentials' last LoadScene was the Freelancer safehouse's, so its eLoading_ScenePlaying
-    // sets m_CardScenePlaying (the paused detours do nothing else).
+    // Game thread: a paused mod's last LoadScene was the Freelancer safehouse's, so its eLoading_ScenePlaying sets
+    // m_CardScenePlaying (the paused detours do nothing else).
     bool m_PausedCardScene = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
     // is the first session on a newer version than the player last saw a notice for.
@@ -438,7 +415,7 @@ private:
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;
     fr::Debounce m_UpdateDebounce {fr::kTapDebounceSeconds};
-    // The Randomizer while disabled beside a loaded Freelancer Essentials (NoteEssentialsRunning): no update card.
+    // SuppressUpdateCard: no update card this session.
     std::atomic<bool> m_SuppressUpdateCard = false;
     // WriteSettingOutsideTab's updater keys (key, text), for the render thread (ApplyQueuedUpdateKeys).
     std::mutex m_WrittenUpdateMutex;
@@ -465,9 +442,16 @@ private:
     std::optional<uint64_t> m_ReportScanMarkers; // m_MissionMarkers when the tab last started a read of the logs
     fr::Debounce m_ReportDebounce {fr::kTapDebounceSeconds};
 
-    // The edition's features (nullptr in Essentials): made after the members it reaches, so destroyed before them;
-    // ~FreelancerMod unloads it first.
-    std::unique_ptr<EditionHooks> m_Edition = MakeEditionHooks(*this);
+    // The mod's features: made after the members they reach, so destroyed before them; ~FreelancerMod unloads it first.
+    std::unique_ptr<Mod> m_Mod = MakeMod(*this);
+    size_t m_DroppedEntries = 0; // from m_Lists: logged at Init
+    // The mod's lists, cleaned (CleanLists), before Init adds a detour, and never changed: any thread runs them without
+    // a lock.
+    const FeatureLists m_Lists = [this] {
+        FeatureLists s_Lists = m_Mod->Lists();
+        m_DroppedEntries = CleanLists(s_Lists);
+        return s_Lists;
+    }();
 
     // Last, so they are joined (~FreelancerMod stops them first) before the members they use are destroyed.
     std::jthread m_ReportScanThread;

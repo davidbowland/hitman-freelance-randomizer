@@ -168,7 +168,7 @@ void DoorLockShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCon
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed); });
 }
 
-void DoorLockShuffle::OnSceneClear() noexcept {
+void DoorLockShuffle::OnSceneClear(const SceneClear&) noexcept {
     if (m_Watched > 0) {
         Contained(kTag, "reopening summary", [&] {
             LogTo(
@@ -202,7 +202,7 @@ void DoorLockShuffle::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneConte
     const char* s_Stage = nullptr;
 
     switch (p_Stage) {
-        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear(); return;
+        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear({}); return;
         case ESceneLoadingStage::eLoading_SceneAllocated: s_Stage = "eLoading_SceneAllocated"; break;
         // Only when the bricks had no doors at eLoading_SceneAllocated.
         case ESceneLoadingStage::eLoading_SceneStarted: s_Stage = "eLoading_SceneStarted"; break;
@@ -663,7 +663,7 @@ void DoorLockShuffle::LogWatching() {
               m_Watch.size());
 }
 
-void DoorLockShuffle::Tick(double p_Seconds) noexcept {
+void DoorLockShuffle::OnFrame(double p_Seconds) noexcept {
     if (m_Watch.empty())
         return;
 

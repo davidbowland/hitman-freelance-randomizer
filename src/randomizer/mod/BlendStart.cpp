@@ -669,7 +669,7 @@ fr::BlendStartSettings BlendStart::Settings() const {
     return s_Settings;
 }
 
-void BlendStart::OnSceneClear() noexcept {
+void BlendStart::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         if (m_Armed)
             LogOutcome(fmt::format("the scene was cleared after {:.1f} s of play, before 47 blended in", m_Played));
@@ -1839,7 +1839,7 @@ std::string BlendStart::HeroText(std::optional<fr::StartPoint>* p_At) {
                        fr::StartDistance(**p_At, m_Target), fr::StartDistance(**p_At, m_Root));
 }
 
-void BlendStart::Tick(double p_GameSeconds) noexcept {
+void BlendStart::OnFrame(double p_GameSeconds) noexcept {
     // The spawn probe's check; on its loads only a start's own blend can be armed too (ArmOwnBlend).
     if (m_SpawnWatch && !Contained(kTag, "spawn probe check", [&] { StepSpawnProbe(p_GameSeconds); }))
         m_SpawnWatch.reset();
@@ -2214,7 +2214,10 @@ void BlendStart::SetVisibilityConditions() {
     }
 }
 
-void BlendStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void BlendStart::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+    if (!EventsWanted())
+        return;
+
     Contained(kTag, "sent event", [&] {
         const std::optional<std::string_view> s_Json = p_Event.Json();
 
@@ -2240,11 +2243,11 @@ void BlendStart::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) no
     });
 }
 
-void BlendStart::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool BlendStart::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     const std::string_view s_Pin = PinName(p_PinId);
 
     if (s_Pin.empty() || !p_Entity.m_pObj)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         bool s_Root = false;
@@ -2269,4 +2272,6 @@ void BlendStart::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexc
                       s_Root ? " (the setpiece root)" : "");
             }
     });
+
+    return false;
 }

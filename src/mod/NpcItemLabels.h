@@ -3,7 +3,7 @@
 // The NPC item labels (npc_item_labels, npc_item_labels_range, npc_item_labels_keys, and the testing tool
 // probe_npc_item_labels_all; the pure part is core/NpcItemLabels.h, the judging is ItemOwnership::NpcLabelLines).
 //
-// Game thread (Tick, every frame of play): every kNpcLabelRefreshSeconds of game time it walks the activated actors;
+// Game thread (OnFrame, every frame of play): every kNpcLabelRefreshSeconds of game time it walks the activated actors;
 // each non-crowd one within range of 47 has its live items read (ReadActorItems) and judged (a dead one too, for the
 // log), and a living one gets a label when the judge names any. Between walks, the labeled actors' positions are
 // re-read every frame. The labels go to the render thread under m_CacheMutex. The labels name the items as the game
@@ -21,13 +21,14 @@
 // then keys, each sorted by name; at most kNpcLabelMaxLines, the last "+N more" when more remain), one per line, each
 // centered, white at kNpcLabelTextScale of the font size the HUD notices scale theirs from (HudNoticeFontScale), on
 // a black box at kNpcLabelBgAlpha opacity.
-// Nothing is drawn when Tick has not run for kNpcLabelStaleSeconds (pause, menus).
+// Nothing is drawn when OnFrame has not run for kNpcLabelStaleSeconds (pause, menus).
 //
 // The log ("npc labels:", log_loadout): the first ready walk, each actor once a mission (alive, items, label), item,
 // label and alive changes, faults once per step, and a summary at scene clear. Actor lines and change lines are capped
 // per mission, actor lines with a larger cap for actors that carry a not-yet-owned item or a key
 // (fr::NpcLabelNotable); the summary counts the lines the caps suppressed.
 
+#include "Feature.h"
 #include "Guid.h"
 #include "../core/NpcItemLabels.h"
 
@@ -47,7 +48,7 @@
 
 class ZActor;
 
-class NpcItemLabels {
+class NpcItemLabels final : public Feature {
 public:
     // The mission's answer for one NPC's items (nullopt: not a Freelancer mission, or the judge is not ready).
     // p_All: every item (probe_npc_item_labels_all). p_NewWalk: the walk's first call (what 47 carries is read once
@@ -63,13 +64,13 @@ public:
     void Configure(bool p_On, bool p_Keys, double p_Range, bool p_All);
 
     // Game thread: forget the actors, clear the labels, log the mission's summary.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every frame of play.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // Render thread.
-    void Draw();
+    void Draw() override;
 
     // Any thread: the NPCs seen carrying key p_Id this mission ("\"name\", ..."; empty: none).
     std::string KeySeenBy(const fr::Guid& p_Id) const;
@@ -112,7 +113,7 @@ private:
     std::atomic<bool> m_Keys {false};
     std::atomic<bool> m_All {false};
     std::atomic<double> m_Range {fr::kNpcLabelRangeDefault};
-    std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last Tick
+    std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last OnFrame
 
     // Game thread.
     double m_Since = 0.0; // game seconds since the last walk

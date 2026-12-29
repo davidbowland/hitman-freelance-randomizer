@@ -20,7 +20,7 @@
 #include "Merces.h"
 #include "ModLog.h"
 #include "PinIds.h"
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "RandomizerPinIds.h"
 #include "Scene.h"
 #include "WeaponRarity.h"
@@ -780,9 +780,9 @@ RandomLoadout::RandomLoadout(ProRepository& p_Repo, ItemOwnership& p_Ownership, 
 }
 
 RandomLoadout::~RandomLoadout() {
-    // No thread still holds a copy of these: ~FreelancerMod removes RandomizerParts' detours first (the SDK removed
+    // No thread still holds a copy of these: ~FreelancerMod removes RandomizerMod's detours first (the SDK removed
     // the plugin's before it), and its body unregisters the frame update and joins its threads, before its members
-    // (RandomizerParts, which owns this one) are destroyed.
+    // (RandomizerMod, which owns this one) are destroyed.
     m_Ownership.SetStateSections(nullptr, nullptr);
     m_Ownership.SetExcluded(nullptr);
     m_Grants.SetLoadoutPending(nullptr);
@@ -807,13 +807,12 @@ std::optional<fr::LoadoutState> RandomLoadout::DepartureCopy() const {
 
 // --- scene lifecycle ------------------------------------------------------------------
 
-void RandomLoadout::OnSceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                                const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) noexcept {
-    Contained(kTag, "scene load", [&] { SceneLoad(p_Scene, p_Type, p_Seed, p_When); });
+void RandomLoadout::LoadScene(const SceneLoad& p_Load, const std::optional<fr::SeedResolution>& p_Seed) noexcept {
+    Contained(kTag, "scene load", [&] { SetUpScene(p_Load.scene, p_Load.type, p_Seed, p_Load.when); });
 }
 
-void RandomLoadout::SceneLoad(const std::string& p_Scene, const std::string& p_Type,
-                              const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
+void RandomLoadout::SetUpScene(const std::string& p_Scene, const std::string& p_Type,
+                               const std::optional<fr::SeedResolution>& p_Seed, const char* p_When) {
     std::lock_guard s_Lock(m_Mutex);
 
     m_InventoryList.store(nullptr, std::memory_order_release);
@@ -1202,7 +1201,7 @@ void RandomLoadout::Plan(const std::vector<RepoLoadoutEntry>& p_Entries,
     m_Planned = !m_Plan.empty();
 }
 
-void RandomLoadout::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void RandomLoadout::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
@@ -1369,7 +1368,7 @@ void RandomLoadout::FindEntities(ZEntitySceneContext* p_Context, const char* p_S
     LocateSuitcaseValue(p_Stage);
 }
 
-void RandomLoadout::OnSceneClear() noexcept {
+void RandomLoadout::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         std::lock_guard s_Lock(m_Mutex);
         m_InventoryList.store(nullptr, std::memory_order_release);
@@ -1453,7 +1452,7 @@ void RandomLoadout::OnSceneClear() noexcept {
 
 // --- pins and CreateItem ---------------------------------------------------------------
 
-void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool RandomLoadout::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (m_FlowOn.load(std::memory_order_relaxed) && p_Entity.m_pObj) {
         for (size_t i = 0; i < kFlowCount; ++i) {
             if (m_FlowWatch[i].load(std::memory_order_relaxed) == p_Entity.m_pObj) {
@@ -1461,7 +1460,7 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
                     std::lock_guard s_Lock(m_Mutex);
                     OnFlowPin(i, p_PinId, p_Data);
                 });
-                return;
+                return false;
             }
         }
     }
@@ -1469,11 +1468,11 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
     ZEntityType** const s_List = m_InventoryList.load(std::memory_order_relaxed);
 
     if (!s_List || p_Entity.m_pObj != s_List)
-        return;
+        return false;
 
     // (OnGuid, the same id again just before OnRepositoryId, is not logged.)
     if (p_PinId != fr::kPinOnRepositoryId && p_PinId != fr::kPinOnDone && p_PinId != fr::kPinNoValue)
-        return;
+        return false;
 
     Contained(kTag, "pin", [&] {
         std::lock_guard s_Lock(m_Mutex);
@@ -1513,6 +1512,8 @@ void RandomLoadout::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, co
                   "loadout pin: \"Inventory items\" {} after {} ids (the packed items are handed out)",
                   p_PinId == fr::kPinOnDone ? "OnDone" : "NoValue", m_Emitted);
     });
+
+    return false;
 }
 
 void RandomLoadout::OnCreateItem(const void* p_Inventory, const ZRepositoryID& p_Id, const ZString& p_InstanceId,
@@ -2901,7 +2902,7 @@ void RandomLoadout::ConfirmScan(bool p_Final) {
 
 // --- events --------------------------------------------------------------------------------
 
-void RandomLoadout::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void RandomLoadout::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "event", [&] { EventSent(p_EventIndex, p_Event); });
 }
 
@@ -2942,7 +2943,7 @@ void RandomLoadout::EventSent(uint32_t p_EventIndex, const EventText& p_Event) {
         return;
     }
 
-    // (ItemOwnership::OnEventSent, before this: the item ledger and its hook's lines, the pickup judge, the gear
+    // (ItemOwnership::OnEvent, before this: the item ledger and its hook's lines, the pickup judge, the gear
     // slots and the CpdSet's merge into the live state.)
     if (s_ItemEvent) {
         if (s_Picked)
@@ -3122,7 +3123,7 @@ void RandomLoadout::SaveCheck(uint32_t p_EventIndex, const std::string& p_Json) 
     }
 }
 
-void RandomLoadout::Tick(double p_GameSeconds) noexcept {
+void RandomLoadout::OnFrame(double p_GameSeconds) noexcept {
     Contained(kTag, "frame update", [&] {
         std::lock_guard s_Lock(m_Mutex);
 
@@ -4565,7 +4566,7 @@ void RandomLoadout::PackedCaseTick(double p_Seconds) {
 // Every CreateItem in a mission, logged and passed on unchanged; the type the
 // game uses for 47's packed items is learned (m_PackedCreateType) for the
 // delivery's own calls.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZCharacterSubcontrollerInventory::SCreateItem*,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
                            ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
                            ZRepositoryID& repId, const ZString& sOnlineInstanceId,
                            const TArray<ZRepositoryID>& /*instanceModifiersToApply*/,

@@ -136,7 +136,7 @@ std::vector<const SettingInfo*> SettingRows(std::initializer_list<std::span<cons
 // General group keeps p_Held's order. In every other group, the checkboxes go A-Z by label (p_First, a key, ahead of
 // them), the other rows keep their places, and a row's refinements come right under it in p_Held's order. A row whose
 // switch (SettingParent) the mod doesn't have stands on its own. Reads p_Mod's sections and overrides, so set them
-// first.
+// first, and clear the index of a mod already indexed (p_Mod.index = {}): the switch is looked up in it.
 std::vector<const SettingInfo*> ArrangeSettings(const ModSettings& p_Mod, const std::vector<const SettingInfo*>& p_Held,
                                                 std::string_view p_First = {});
 

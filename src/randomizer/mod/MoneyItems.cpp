@@ -229,7 +229,7 @@ void MoneyItems::LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p
 
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded) {
         // A new load (a restart may come without a ClearScene).
-        OnSceneClear();
+        OnSceneClear({});
         const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
         const std::string s_Scene =
             SceneOf(p_Context); // a full variant (Landslide, The Author) counts as its contract's scene
@@ -350,7 +350,7 @@ void MoneyItems::TakeSeed(const fr::SeedResolution& p_Seed, const char* p_When) 
     }
 }
 
-void MoneyItems::OnSceneClear() noexcept {
+void MoneyItems::OnSceneClear(const SceneClear&) noexcept {
     if (!m_On)
         return;
 
@@ -724,7 +724,7 @@ void MoneyItems::Write(size_t p_Item, const char* p_When) {
           s_Item.owner.empty() ? std::string("-") : s_Item.owner, s_Item.rands.size(), s_Item.above);
 }
 
-void MoneyItems::Tick() noexcept {
+void MoneyItems::OnFrame(double) noexcept {
     if (!m_On || !m_Armed.load(std::memory_order_relaxed))
         return;
 
@@ -804,11 +804,13 @@ bool MoneyItems::StillRand(const Rand& p_Rand, std::string* p_Why) const {
     return true;
 }
 
-void MoneyItems::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef&) noexcept {
+bool MoneyItems::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     if (!p_Entity.m_pObj || m_Watch.Empty())
-        return;
+        return false;
 
     Contained(kTag, "input pin", [&] { Pin(p_Entity, p_PinId); });
+
+    return false;
 }
 
 // An input pin of a watched ZRandEntity_int32 (a roll may follow): if it was
@@ -873,16 +875,18 @@ void MoneyItems::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId) {
     }
 }
 
-void MoneyItems::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool MoneyItems::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (p_PinId != fr::kPinValue || !p_Entity.m_pObj)
-        return;
+        return false;
 
     const std::optional<uint32_t> s_Value = m_Watch.Lookup(p_Entity.m_pObj);
 
     if (!s_Value || (*s_Value & 3) != kRoleRand || !fr::topics::Money.On())
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] { LogPaid(p_Entity, *s_Value >> 2, p_Data); });
+
+    return false;
 }
 
 // The Value of a watched ZRandEntity_int32: what the game rolled, and pays.

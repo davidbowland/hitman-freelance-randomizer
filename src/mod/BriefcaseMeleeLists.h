@@ -10,6 +10,7 @@
 // changed is left alone, and an edit no clear put back is dropped at the next scene's start. Every engine read and
 // write is guarded; the entry points catch everything.
 
+#include "Feature.h"
 #include "BriefcaseMelee.h"
 
 #include <Glacier/ZScene.h>
@@ -18,7 +19,7 @@
 #include <cstdint>
 #include <vector>
 
-class BriefcaseMeleeLists {
+class BriefcaseMeleeLists final : public Feature {
 public:
     // At config load.
     void Configure(bool p_On) { m_On = p_On; }
@@ -28,11 +29,12 @@ public:
     void OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelancer) noexcept;
 
     // Game thread, every play-mode frame (game seconds).
-    void Tick(double p_Seconds) noexcept;
+    void OnFrame(double p_Seconds) noexcept override;
 
     // Game thread, at a scene clear (before the briefcases are destroyed) and on mod unload: puts every edited node
     // back, then forgets the scene.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
+    void OnSceneClear(const SceneClear&) noexcept override { Restore("scene clear"); }
 
 private:
     // One node this overwrote.

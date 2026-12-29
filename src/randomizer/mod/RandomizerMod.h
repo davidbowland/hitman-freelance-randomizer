@@ -1,9 +1,9 @@
 #pragma once
 
-// The Randomizer's features (EditionHooks): every randomizer member the plugin had, their config reads, seeds and
+// The Randomizer (Mod.h): its features and the quality-of-life ones, their event lists, the config reads, seeds and
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
-// with this as their context. It reaches the shared plugin's members through FreelancerMod's accessors, and is the
+// with this as their context. It reaches the plugin core's members through FreelancerMod's accessors, and is the
 // supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
 // other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
 // shows the notice.
@@ -19,10 +19,10 @@
 #include "DialRows.h"
 #include "Dials.h"
 #include "DoorLockShuffle.h"
-#include "EditionHooks.h"
 #include "EffectiveValues.h"
 #include "EnforcerShuffle.h"
 #include "EntityWalk.h"
+#include "FeatureSteps.h"
 #include "FootstepRepo.h"
 #include "FreelancerMod.h"
 #include "GuardWeapons.h"
@@ -30,9 +30,11 @@
 #include "InvestigationFeatures.h"
 #include "MercesPayouts.h"
 #include "Migration.h"
+#include "Mod.h"
 #include "MoneyItems.h"
 #include "PatchBook.h"
 #include "PrestigeShuffle.h"
+#include "QolFeatures.h"
 #include "RandomizerConfig.h"
 #include "RandomLoadout.h"
 #include "Repository.h"
@@ -72,39 +74,52 @@ class ZEvergreenCampaignManager;
 class ZTemplateEntityBlueprintFactory;
 struct STemplateEntityBlueprint;
 
-class RandomizerParts final : public EditionHooks {
+class RandomizerMod final : public Mod {
 public:
-    explicit RandomizerParts(FreelancerMod& p_Mod);
-    ~RandomizerParts() override;
+    explicit RandomizerMod(FreelancerMod& p_Core);
+    ~RandomizerMod() override;
 
-    RandomizerParts(const RandomizerParts&) = delete;
-    RandomizerParts& operator=(const RandomizerParts&) = delete;
+    RandomizerMod(const RandomizerMod&) = delete;
+    RandomizerMod& operator=(const RandomizerMod&) = delete;
 
-    // EditionHooks.
-    void Unload() override;
-    void Init(InitStep p_Step) override;
-    void OnEngineInitialized() override;
+    // Mod.
+    const FeatureLists& Lists() const override { return m_Lists; }
+
+    void OnModOff() override;
+    void BeforeConfig() override;
     void LoadConfig() override;
-    bool WantsInputPin() const override;
+    void OnStart() override;
+    void Wire() override;
     void EnsureDetours() override;
-    void OnMenuSetting(const fr::SettingInfo& p_Info) override;
-    void OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitParameters& p_Parameters, LoadStep p_Step) override;
-    void OnRestart(ZEntitySceneContext* p_Context, LoadStep p_Step) override;
-    void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage, StageStep p_Step) override;
-    void OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_Step) override;
-    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) override;
-    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) override;
-    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) override;
-    void OnFrame(double p_Dt, FrameStep p_Step) override;
-    void OnFrameFailed() override;
-    void DrawStatusTab(const ModOverlaySnapshot& p_Mod) override;
+    std::string_view DetoursText() const override;
+    void OnEngineInitialized() override;
+    void Unload() override;
+
+    void BeforeLoad() override;
+    void OnLoadBegin(const SSceneInitParameters& p_Parameters) override;
+    void OnSceneRecorded(ZEntitySceneContext* p_Context, const SSceneInitParameters& p_Parameters) override;
+    void AfterLoad(SSceneInitParameters& p_Parameters) override;
+    void BeforeRestart(ZEntitySceneContext* p_Context) override;
+    void OnStageEntered(ESceneLoadingStage p_Stage) override;
+    void OnStageEarly(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) override;
+    void OnSceneStarted(ZEntitySceneContext* p_Context) override;
+    void OnScenePlaying(ZEntitySceneContext* p_Context) override;
+    void BeforeClear() override;
+    std::string_view OnFrameFailed() override;
+
+    bool LogsSceneLoads() const override { return true; } // with the scene's bricks
+    const char* Icon() const override;
+    const char* StageNotReachedText() const override;
+
+    bool HasStatusTab() const override { return true; }
+    void DrawStatusTab(const ModOverlaySnapshot& p_Core) override;
+    void DrawModOffStatus() override;
     void DrawSettingsNotes() override;
     void DrawNotices() override;
     void DrawWindowTop() override;
     bool WantsNoticeCard() override;
     SettingsMenuExtension* MenuExtension() override { return &m_VariantMenu; }
-    void RestoreRarities(const char* p_When) override;
-    void Restore(const char* p_When) override;
+    void OnMenuSetting(const fr::SettingInfo& p_Info) override;
 
 private:
     // One difficulty-parameter entity this mod wrote: the scene-start fallback
@@ -174,31 +189,31 @@ private:
         fr::DialBands bands = fr::BandsFor(fr::RollConfig {}); // the rows' rating thresholds, for the legend
     };
 
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                                 ZEvergreenCampaignManager* th);
     // Added by EnsureDetours when a feature watches activations.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, void, ZEntityManager_ActivateEntity, ZEntityManager* th,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* th,
                                 ZEntityRef* entity, void* a3);
     // Defined in GuardWeapons.cpp.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, void, ZActorInventoryHandler_StartItemStreamIn,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZActorInventoryHandler_StartItemStreamIn,
                                 ZActorInventoryHandler* th,
                                 TArray<TEntityRef<ZItemRepositoryKeyEntity>>& rInventoryKeys,
                                 TEntityRef<ZItemRepositoryKeyEntity>& rWeaponKey,
                                 TEntityRef<ZItemRepositoryKeyEntity>& rGrenadeKey);
     // Defined in RandomLoadout.cpp: records the create type of 47's packed gear, which the loadout's items use.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, ZCharacterSubcontrollerInventory::SCreateItem*,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, ZCharacterSubcontrollerInventory::SCreateItem*,
                                 ZCharacterSubcontrollerInventory_CreateItem, ZCharacterSubcontrollerInventory* th,
                                 ZRepositoryID& repId, const ZString& sOnlineInstanceId,
                                 const TArray<ZRepositoryID>& instanceModifiersToApply,
                                 ZCharacterSubcontrollerInventory::ECreateItemType createItemType);
     // Copies the blueprints Diana's briefing finder reads while a map variant's load is armed (BriefingGraphs.h);
     // the game drops them once the factory is built.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, ZTemplateEntityBlueprintFactory*,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, ZTemplateEntityBlueprintFactory*,
                                 ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory,
                                 ZTemplateEntityBlueprintFactory* th, STemplateEntityBlueprint* pTemplateEntityBlueprint,
                                 ZResourcePending& ResourcePending);
     // Defined in VariantPackage.cpp; added only when a full variants' package was installed.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerParts, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
+    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, void*, IPackageManager_SPartitionInfo_SPartitionInfo,
                                 IPackageManager::SPartitionInfo* th, int32_t index, ZString partitionID,
                                 IPackageManager::EPartitionType type, int32_t patchLevel);
 
@@ -279,14 +294,29 @@ private:
     // Every detour this added (Unload and the destructor; each hook once).
     void RemoveDetours();
 
-    // The steps of the shared detours (EditionHooks.h).
-    void LoadSceneReset(const SSceneInitParameters& p_Parameters);
-    void LoadSceneBeforeWeapons();
-    void RestartStart(ZEntitySceneContext* p_Context);
-    void ScenePlaying(ZEntitySceneContext* p_Context);
-    void StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
-    void ClearEnd(ZEntitySceneContext* p_Context);
-    void FrameEnd(double p_Dt);
+    // The lists, one event each (the constructor).
+    void ListSceneLoads();
+    void ListStages();
+    void ListClears();
+    void ListFrames();
+    void ListPins();
+    void ListEvents();
+    void ListRestores();
+
+    // The list entries that are the mod's own work.
+    // LoadScene: the dials' pro.repo values and the seed the rarities load with, before anything reads them.
+    void PrepareLoad();
+    // The same at a restart; outside a mission, what an earlier mission still has patched is put back.
+    void PrepareRestart();
+    void LogBricksWhenAllocated(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
+    void StageMerces(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
+    void StageSensors(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
+    // The scene's difficulty values put back and its state forgotten; during a pending load, only what was the cleared
+    // scene's.
+    void ClearDifficulty(const SceneClear& p_Clear);
+    // The live seed and written value checks after playing starts.
+    void FrameChecks(double p_Dt);
+    void RestoreDifficulty(const char* p_When);
 
     std::optional<int32_t> ReadPersistedSeed();
     void ResumeClientReqs();
@@ -375,7 +405,8 @@ private:
     // m_HeldCheck is armed.
     void TickHeldCheck(double p_Dt) noexcept;
 
-    void OnSceneStarted(ZEntitySceneContext* p_Context);
+    // eLoading_SceneStarted: the walk that finds the scene's difficulty entities, its seed, and the fallback writes.
+    void StartScene(ZEntitySceneContext* p_Context);
     WalkStats WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found);
     WalkStats TimedWalk(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found,
                         const std::vector<uint64_t>* p_OnlyBricks);
@@ -420,11 +451,11 @@ private:
     }
 
     FreelancerMod& m_Mod;
-    // FreelancerMod's members this uses (Repo, Qol and Config).
-    ProRepository& m_Repo;
-    QolFeatures& m_Qol;
+    ProRepository& m_Repo; // FreelancerMod's
+    // Before every feature that reaches into it, so destroyed after them.
+    QolFeatures m_Qol;
     ItemOwnership& m_Ownership; // m_Qol's
-    const fr::Config& m_Config;
+    const fr::Config& m_Config; // FreelancerMod's
 
     fr::RandomizerConfig m_RandomizerConfig;  // the settings fr::Config doesn't hold
     std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
@@ -524,14 +555,17 @@ private:
 
     VariantSettingsMenu m_VariantMenu; // the Settings tab's map variant parts (its extension)
     bool m_MercesConfigured = false;   // m_Merces.Configure ran once: a reload configures it again, even off
-    // The detours added (game thread): Init's, the partition info's and ActivateEntity's.
+    // The detours added (game thread): OnStart's, the partition info's and ActivateEntity's.
     bool m_Detoured = false;
     bool m_HookedPartition = false;
     bool m_HookedActivate = false;
 
-    // The Randomizer is on this session (Init's Start step): only then is [migration] read and its notice drawn.
+    // The Randomizer is on this session (OnStart): only then is [migration] read and its notice drawn.
     // Any thread.
     std::atomic<bool> m_SessionOn = false;
+    // The Randomizer is off this session and Freelancer Essentials is loaded, so Essentials can run (the Status tab
+    // says how to switch). Any thread.
+    std::atomic<bool> m_EssentialsCanRun = false;
     // The migration (game thread): whether the game is starting (a LoadScene before OnEngineInitialized, or no scene
     // loaded at OnEngineInitialized), and the session's job was started.
     fr::GameStartWatch m_GameStart;
@@ -548,6 +582,9 @@ private:
     bool m_MigrationCardPicked = false;
     fr::Debounce m_GotItDebounce {fr::kTapDebounceSeconds};
 
+    FeatureSteps m_Steps;
+    FeatureLists m_Lists; // filled by the constructor
+
     // Last, so it is joined (StopMigration, first in the destructor) before the members it uses are destroyed.
     std::jthread m_MigrationThread;
 };
@@ -557,7 +594,7 @@ namespace fr {
 // Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
 // its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
 void SetRandomizerActive(bool p_Active);
-// Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerParts::DrawNotices
+// Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerMod::DrawNotices
 // sets it each frame.
 void SetRandomizerCardsDone(bool p_Done);
 

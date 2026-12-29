@@ -51,7 +51,7 @@ void GearSlotTotal::Reset() {
     m_Hold = {};
 }
 
-void GearSlotTotal::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void GearSlotTotal::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 
@@ -189,7 +189,7 @@ void GearSlotTotal::Refresh() {
     }
 }
 
-void GearSlotTotal::OnSceneClear() noexcept {
+void GearSlotTotal::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         if (m_Held)
             LogTo(fr::topics::Safehouse,
@@ -200,7 +200,7 @@ void GearSlotTotal::OnSceneClear() noexcept {
     Reset();
 }
 
-void GearSlotTotal::Disarm(const char* p_Why) noexcept {
+void GearSlotTotal::Restore(const char* p_Why) noexcept {
     Contained(kTag, "disarm", [&] {
         if (m_Held)
             LogTo(fr::topics::Safehouse, "gear slots: {}: no longer held at {}", p_Why, *m_Held);

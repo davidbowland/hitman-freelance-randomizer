@@ -12,6 +12,7 @@
 // itself after loading. Nothing is found or written in missions. Every engine read and write is guarded; the entry
 // points catch everything.
 
+#include "Feature.h"
 #include "GearSlotHold.h"
 
 #include <Glacier/ZEntity.h>
@@ -20,7 +21,7 @@
 #include <cstdint>
 #include <optional>
 
-class GearSlotTotal {
+class GearSlotTotal final : public Feature {
 public:
     // At config load. A visit under way keeps its number.
     void Configure(bool p_On) { m_On = p_On; }
@@ -33,14 +34,14 @@ public:
     }
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: logs the visit's summary and forgets it.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Freelancer Essentials pausing (game thread) or the mod unloading (any thread, after the frame update is
     // removed): forgets the scene and writes nothing.
-    void Disarm(const char* p_Why) noexcept;
+    void Restore(const char* p_Why) noexcept override;
 
     // Game thread, every play-mode frame (they start before eLoading_ScenePlaying).
     void Tick() noexcept;

@@ -11,6 +11,7 @@
 //
 // Game thread (the restore at the unload too).
 
+#include "Feature.h"
 #include "Footsteps.h"
 #include "PatchBook.h"
 #include "RepoWrite.h"
@@ -34,7 +35,7 @@ struct FootstepCheck {
     size_t original = 0; // still hold the game's own range
 };
 
-class FootstepRepo {
+class FootstepRepo final : public Feature {
 public:
     explicit FootstepRepo(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -48,7 +49,7 @@ public:
     // Writes back the originals and forgets this mission's writes; nothing when nothing is patched. A value something
     // else changed since is left alone. What could not be put back (pro.repo not ready, a fault) stays recorded for
     // the next restore.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
 
     // Nothing is patched.
     bool Empty() const { return m_Values.Empty() && m_Toggles.Empty(); }

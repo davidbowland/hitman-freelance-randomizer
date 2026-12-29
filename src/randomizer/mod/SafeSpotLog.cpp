@@ -181,10 +181,10 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
         return;
 
     switch (p_Stage) {
-        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear(); return;
+        case ESceneLoadingStage::eLoading_AssetsLoaded: OnSceneClear({}); return;
         case ESceneLoadingStage::eLoading_SceneStarted:
             Contained(kTag, "scene start", [&] {
-                OnSceneClear();
+                OnSceneClear({});
                 const std::string s_Scene = SceneOf(p_Context); // a full variant counts as its contract's scene
 
                 if (!fr::IsFreelancerMission(p_Context->m_SceneInitParameters.m_Type.ToStringView(), s_Scene))
@@ -219,7 +219,7 @@ void SafeSpotLog::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext
     }
 }
 
-void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
+void SafeSpotLog::OnFrame(double p_GameSeconds) noexcept {
     if (!m_On || !m_Armed || !m_Playing)
         return;
 
@@ -250,7 +250,7 @@ void SafeSpotLog::Tick(double p_GameSeconds) noexcept {
     }
 }
 
-void SafeSpotLog::OnSceneClear() noexcept {
+void SafeSpotLog::OnSceneClear(const SceneClear&) noexcept {
     m_Armed = false;
     m_Scene.clear();
     m_Spots.clear();

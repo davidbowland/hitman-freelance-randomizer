@@ -12,15 +12,16 @@
 // No entity is kept, and nothing is undone on a pause or unload: every load makes new entities with the game's values.
 // Every engine read and write is guarded, and the entry point catches everything.
 
+#include "Feature.h"
 #include <Glacier/ZScene.h>
 
-class CrateCoinFix {
+class CrateCoinFix final : public Feature {
 public:
     // At config load. A visit under way keeps what it loaded with.
     void Configure(bool p_On) { m_On = p_On; }
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
 private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);

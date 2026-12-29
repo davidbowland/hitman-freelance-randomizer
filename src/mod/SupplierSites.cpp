@@ -92,7 +92,7 @@ bool SupplierSites::On() const {
     return m_Zone.NeedsWalk() || (m_Extension && m_Extension->WantsWalk());
 }
 
-void SupplierSites::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+void SupplierSites::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (On())
         Contained(kTag, "loading stage", [&] { Stage(p_Context, p_Stage); });
 }
@@ -185,7 +185,7 @@ void SupplierSites::Walk(const TArray<SBrickAllocationInfo>& p_Bricks) {
 
 // --- Per frame ---
 
-void SupplierSites::FrameTick(double p_GameSeconds) noexcept {
+void SupplierSites::OnFrame(double p_GameSeconds) noexcept {
     if (On())
         Contained(kTag, "frame update", [&] { Tick(p_GameSeconds); });
 }
@@ -211,7 +211,7 @@ void SupplierSites::Tick(double p_GameSeconds) {
 
 // --- Events (any thread) ---
 
-void SupplierSites::OnEventSent(uint32_t, const EventText& p_Event) noexcept {
+void SupplierSites::OnEvent(uint32_t, const EventText& p_Event) noexcept {
     if (On() && m_EventsOn.load(std::memory_order_relaxed))
         Contained(kTag, "event", [&] { EventSent(p_Event); });
 }
@@ -224,7 +224,7 @@ void SupplierSites::EventSent(const EventText& p_Event) {
 
 // --- Clear ---
 
-void SupplierSites::SceneClear() noexcept {
+void SupplierSites::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] { Clear(); });
 }
 

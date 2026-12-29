@@ -132,7 +132,7 @@ void EffectiveValues::OnScenePlaying(ZEntitySceneContext* p_Context, bool p_IsMi
     });
 }
 
-void EffectiveValues::Tick(double p_GameSeconds) noexcept {
+void EffectiveValues::OnFrame(double p_GameSeconds) noexcept {
     if (!m_On || (!m_Armed && m_ReportMoment < 0))
         return;
 
@@ -173,9 +173,9 @@ void EffectiveValues::Reset() noexcept {
     m_ReportAt = 0.0;
 }
 
-void EffectiveValues::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool EffectiveValues::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (p_PinId != kPinFloatValue || !p_Entity.m_pObj)
-        return;
+        return false;
 
     for (Slot& s_Slot : m_Slots) {
         if (s_Slot.entity.load(std::memory_order_acquire) != p_Entity.m_pObj)
@@ -188,18 +188,20 @@ void EffectiveValues::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, 
                 LogIf(m_On, "{}: reading FloatValue faulted (exception 0x{:08X}); logged once per session", kTag,
                       static_cast<uint32_t>(s_Code));
 
-            return;
+            return false;
         }
 
         if (!s_Out.isFloat) {
             LogIf(m_On, "{}: {} reader's FloatValue output is not a float32", kTag, fr::ParamLabel(s_Slot.param));
-            return;
+            return false;
         }
 
         s_Slot.bits.store(s_Out.bits, std::memory_order_relaxed);
         s_Slot.got.store(true, std::memory_order_release);
-        return;
+        return false;
     }
+
+    return false;
 }
 
 // One moment: one new reader per parameter under the scene, then GetFloat.

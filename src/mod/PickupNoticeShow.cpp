@@ -48,7 +48,7 @@ void PickupNoticeShow::SetBanner(fr::PickupNoticeLines p_Lines) {
     m_Banner.Post();
 }
 
-void PickupNoticeShow::OnSceneClear() noexcept {
+void PickupNoticeShow::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         m_Gate.NewMission();
         {
@@ -59,7 +59,7 @@ void PickupNoticeShow::OnSceneClear() noexcept {
     });
 }
 
-void PickupNoticeShow::Tick(double p_Seconds) noexcept {
+void PickupNoticeShow::OnFrame(double p_Seconds) noexcept {
     Contained(kTag, "tick", [&] {
         m_Gate.Advance(p_Seconds);
         std::deque<Pending> s_Posted;

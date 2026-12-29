@@ -2,7 +2,7 @@
 // names a parameter the mode changes; the footsteps' entries are FootstepRepo's),
 // checking the entities built from it at scene start, and restoring pro.repo and (fallback) entity values.
 
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 
 #include "DialRows.h"
 #include "Footsteps.h"
@@ -46,7 +46,7 @@ std::vector<uint64_t> LoadedBrickIds(const TArray<SBrickAllocationInfo>& p_Brick
 
 } // namespace
 
-void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
+void RandomizerMod::RestorePatches(const TArray<SBrickAllocationInfo>* p_Bricks, const char* p_When) {
     LogTo(fr::topics::AiDifficulty, "restoring values patched in {} ({}): {} entity values, {} pro.repo values",
           m_PatchedScene, p_When, m_EntityPatches.Size(), m_RepoPatches.Size());
     RestoreEntityPatches(p_Bricks);
@@ -55,7 +55,7 @@ void RandomizerParts::RestorePatches(const TArray<SBrickAllocationInfo>* p_Brick
 
 // Writes back the originals of entities found again by a walk of the
 // remembered bricks (a stale pointer is never written through).
-void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
+void RandomizerMod::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p_Bricks) {
     if (m_EntityPatches.Empty())
         return;
 
@@ -118,7 +118,7 @@ void RandomizerParts::RestoreEntityPatches(const TArray<SBrickAllocationInfo>* p
 
 // Writes back the originals in pro.repo. Kept for a retry when pro.repo is
 // not available or the pass faulted.
-void RandomizerParts::RestoreRepoPatches() {
+void RandomizerMod::RestoreRepoPatches() {
     if (m_RepoPatches.Empty())
         return;
 
@@ -194,7 +194,7 @@ void RandomizerParts::RestoreRepoPatches() {
 // resolves the seed (the live seed entity does not exist yet) and writes
 // pro.repo, which the globaldata difficulty entities are built from later in
 // this load. Nothing is written again at scene start.
-void RandomizerParts::EarlyApply(const char* p_When) {
+void RandomizerMod::EarlyApply(const char* p_When) {
     m_Mode = fr::ChooseMode(m_RandomizerConfig, true);
 
     const fr::SeedResolution s_Seed = ResolveSceneSeed(std::nullopt, "not read (before the scene loads)");
@@ -237,7 +237,7 @@ void RandomizerParts::EarlyApply(const char* p_When) {
 // different parameter is skipped. Returns false when pro.repo is unavailable
 // or its scan faulted before anything was written. The footsteps' entries (the
 // gaits, always emit) are left to FootstepRepo: fr::ModeFactor has none for them.
-bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
+bool RandomizerMod::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_When) {
     std::string s_Why;
 
     if (!m_Repo.Ready(s_Why)) {
@@ -377,7 +377,7 @@ bool RandomizerParts::ApplyRepo(fr::Mode p_Mode, int32_t p_Seed, const char* p_W
     return s_ScanCode == 0 || s_Total.written > 0;
 }
 
-void RandomizerParts::PublishRepoSummary() {
+void RandomizerMod::PublishRepoSummary() {
     const std::vector<const RepoWrite*> s_Writes = RepoWrites();
     std::set<int32_t> s_Params;
 
@@ -390,7 +390,7 @@ void RandomizerParts::PublishRepoSummary() {
     });
 }
 
-void RandomizerParts::ApplyFootsteps(const char* p_When) {
+void RandomizerMod::ApplyFootsteps(const char* p_When) {
     if (m_FootstepsApplied || !m_Mod.IsMission() || !m_SceneSeed)
         return;
 
@@ -409,7 +409,7 @@ void RandomizerParts::ApplyFootsteps(const char* p_When) {
 // built from pro.repo, so each entity of a changed parameter should hold its
 // linked entry's written value (m_RepositoryId). The footsteps' check runs here
 // too, so the Status tab's line counts both. Logs the counts; nothing is written.
-void RandomizerParts::CheckEntities(const std::vector<FoundParam>& p_Found) {
+void RandomizerMod::CheckEntities(const std::vector<FoundParam>& p_Found) {
     constexpr size_t kMaxDetailLines = 60;
 
     size_t s_Changed = 0, s_Match = 0, s_Original = 0, s_Other = 0, s_NotPatched = 0, s_OtherParam = 0,

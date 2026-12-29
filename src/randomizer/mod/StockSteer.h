@@ -27,6 +27,7 @@
 // Lines start with "stock steer supplier" or "stock force pick" (log_supplier_crates).
 // Every engine read and write is guarded; the entry points catch everything.
 
+#include "Feature.h"
 #include "PinWatchTable.h"
 #include "StockSteerMath.h"
 #include "SupplierForcePick.h"
@@ -43,7 +44,7 @@
 
 class ZObjectRef;
 
-class StockSteer {
+class StockSteer final : public Feature {
 public:
     // One option as the supplier walk read it (addresses of raw float32 / bool storage; 0 when not found).
     struct OptionInfo {
@@ -77,7 +78,7 @@ public:
     bool On() const { return m_SupplierOn || m_ForcePickOn; }
 
     // Any thread: whether the pin hook has anything to do (one relaxed load).
-    bool Armed() const { return m_Armed.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
 
     // Game thread, from the supplier walk (scene started in a mission).
     // p_Options is indexed as the walk's options.
@@ -91,11 +92,11 @@ public:
     void Clear() noexcept;
 
     // At mod unload: every value the steering still holds is written back, then the load is forgotten.
-    void Restore(const char* p_Why) noexcept;
+    void Restore(const char* p_Why) noexcept override;
 
     // Any thread, from the SignalOutputPin detour, before the engine passes
     // the signal on: selector picks, weight math outputs.
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // Any thread, from the supplier walk: an entity activated under option p_Option.
     void OnOffer(size_t p_Option) noexcept;

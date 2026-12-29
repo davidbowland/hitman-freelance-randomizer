@@ -53,6 +53,33 @@ int32_t DrawSeed() {
 
 SmallParts::SmallParts(FreelancerMod& p_Mod) : m_Mod(p_Mod), m_Footsteps(p_Mod.Repo()) {
     m_FootstepConfig.on = false;
+
+    m_Lists.stage = {
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+            if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
+                Contained("places", "entering the scene", [&] { EnterScene(); });
+            else if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && p_Context)
+                Contained("places", "the scene start", [&] { SceneStarted(p_Context); });
+        }),
+        // After the verdict and the seed it needs.
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+            m_Investigations.OnLoadingStage(p_Stage, p_Context, Runs(), m_Seed);
+        }),
+    };
+    m_Lists.clear = {&m_Investigations};
+    m_Lists.frame = {m_Steps.OnFrame([this](double p_Dt) {
+        if (Runs())
+            m_Investigations.OnFrame(p_Dt);
+    })};
+    // Only watched: it blocks no pin.
+    m_Lists.outputPins = {&m_Investigations};
+    m_Lists.inputPins = {&m_Investigations};
+    m_Lists.events = {&m_Investigations};
+    m_Lists.restore = {&m_Footsteps};
+}
+
+const char* SmallParts::Icon() const {
+    return IsFootsteps() ? ICON_MD_DIRECTIONS_WALK : ICON_MD_GROUP_ADD;
 }
 
 void SmallParts::OnEngineInitialized() {
@@ -67,7 +94,7 @@ void SmallParts::CheckRandomizer() {
 void SmallParts::LoadConfig() {
     m_Places = m_Mod.LoadPlaces();
 
-    // The edition's own feature is on (Mod enabled is its switch) and the other's is off; the ini has neither switch.
+    // The mod's own feature is on (Mod enabled is its switch) and the other's is off; the ini has neither switch.
     fr::InvestigationConfig s_Investigations;
     s_Investigations.backupGuard = !IsFootsteps();
     s_Investigations.footstepsInvestigate = IsFootsteps();
@@ -91,21 +118,12 @@ void SmallParts::EnsureDetours() {
         m_Mod.EnsureInputPin(IsFootsteps() ? "footsteps_investigate" : "backup investigations");
 }
 
-void SmallParts::OnLoadScene(ZEntitySceneContext*, SSceneInitParameters&, LoadStep p_Step) {
-    // Before any mod writes the next scene's footsteps. Normally restored at the last scene clear already.
-    if (p_Step == LoadStep::Start)
-        LeaveScene("LoadScene");
+// Before any mod writes the next scene's footsteps. Normally restored at the last scene clear already.
+void SmallParts::BeforeLoad() {
+    LeaveScene("LoadScene");
 }
 
-void SmallParts::OnClearScene(ZEntitySceneContext*, ClearStep p_Step) {
-    if (p_Step == ClearStep::AfterFishing) {
-        m_Investigations.OnSceneClear();
-        return;
-    }
-
-    if (p_Step != ClearStep::Start)
-        return;
-
+void SmallParts::BeforeClear() {
     // A clear during a pending load (the engine normally clears the old scene first) keeps the load's verdict, seed
     // and footsteps, as the Randomizer keeps its own: LoadScene restored the old scene's footsteps already.
     if (m_Mod.LoadPending()) {
@@ -123,18 +141,6 @@ void SmallParts::LeaveScene(const char* p_When) {
     m_FootstepsApplied = false;
     m_Verdict = fr::PlaceVerdict::NotAPlace;
     m_Seed.reset();
-}
-
-void SmallParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage, StageStep p_Step) {
-    if (p_Step != StageStep::AfterBlock)
-        return;
-
-    if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
-        Contained("places", "entering the scene", [&] { EnterScene(); });
-    else if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && p_Context)
-        Contained("places", "the scene start", [&] { SceneStarted(p_Context); });
-
-    m_Investigations.OnLoadingStage(p_Stage, p_Context, Runs(), m_Seed);
 }
 
 void SmallParts::EnterScene() {
@@ -253,30 +259,6 @@ void SmallParts::CheckFootsteps(const ZEntitySceneContext* p_Context) {
     m_Footsteps.CheckEntities(s_Found);
 }
 
-bool SmallParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) {
-    if (p_Step == PinStep::OutAfterFishing && m_Investigations.PinsOn())
-        m_Investigations.OnPin(p_Entity, p_PinId, p_Data, false);
-
-    return false;
-}
-
-bool SmallParts::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) {
-    if (p_Step == PinStep::InAfterFishing && m_Investigations.PinsOn())
-        m_Investigations.OnPin(p_Entity, p_PinId, p_Data, true);
-
-    return false;
-}
-
-void SmallParts::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) {
-    if (m_Investigations.EventsWanted())
-        m_Investigations.OnEventSent(p_EventIndex, p_Event);
-}
-
-void SmallParts::OnFrame(double p_Dt, FrameStep p_Step) {
-    if (p_Step == FrameStep::AfterFishing && Runs())
-        m_Investigations.Tick(p_Dt);
-}
-
 void SmallParts::DrawSettingsNotes() {
     const fr::PlaceNotice s_Notice =
         fr::PlaceNoticeFor(m_Mod.Config().enabled, m_Mod.MenuPlaces(), m_RandomizerActive.load());
@@ -295,10 +277,6 @@ void SmallParts::DrawSettingsNotes() {
 
 void SmallParts::DrawNotices() {
     m_BackupNotice.Draw(m_Investigations);
-}
-
-void SmallParts::Restore(const char* p_When) {
-    m_Footsteps.Restore(p_When);
 }
 
 std::optional<std::string_view> SmallParts::RowLock(const fr::SettingInfo& p_Info) const {

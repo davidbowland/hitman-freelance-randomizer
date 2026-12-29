@@ -22,6 +22,7 @@
 // Not yet confirmed in game: whether the AI reads these values after the
 // scene has loaded (the read-backs show only that they hold).
 
+#include "Feature.h"
 #include "Dials.h"
 #include "../core/SensorDials.h" // the pure logic (this header shares its name)
 
@@ -33,7 +34,7 @@
 #include <string>
 #include <vector>
 
-class SensorDials {
+class SensorDials final : public Feature {
 public:
     // What this load gets, from the main mod's state at each stage.
     struct Plan {
@@ -67,7 +68,7 @@ public:
 
     // Game thread, at a scene clear (and at mod unload): writes back the
     // originals that still hold what was written, then forgets the load.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
 
     // Game thread, at LoadScene: a load with values still outstanding (no
     // clear came) forgets them unwritten (their entity may be gone).

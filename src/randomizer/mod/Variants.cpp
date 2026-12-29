@@ -794,7 +794,7 @@ void Variants::ClearOverlay() {
     m_Applied = {};
 }
 
-void Variants::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void Variants::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     // A full variant's load reached play: its crash sentinel goes.
     if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && m_FullPending && m_VariantPackage) {
         const fr::FullVariant* s_Variant = m_FullPending;
@@ -827,7 +827,7 @@ void Variants::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p
     });
 }
 
-void Variants::OnSceneClear() noexcept {
+void Variants::OnSceneClear(const SceneClear&) noexcept {
     // A restart allocates the scene again: everything is found again (the pick stays).
     m_LoadChecked = false;
     m_Watching = false;
@@ -2113,7 +2113,7 @@ void Variants::ForgetBriefingEntities() {
     m_LineEntities.clear();
 }
 
-bool Variants::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool Variants::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     static_assert(Hash::Crc32(fr::kDianaLinePin.data(), fr::kDianaLinePin.size()) == fr::kPinTrigger);
     ZEntityType** const s_Entity = p_Entity.m_pObj;
 
@@ -2144,7 +2144,7 @@ bool Variants::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept
     return false;
 }
 
-bool Variants::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool Variants::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     ZEntityType** const s_Entity = p_Entity.m_pObj;
 
     if (!s_Entity)
@@ -2222,7 +2222,7 @@ bool Variants::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const Z
     return false;
 }
 
-void Variants::Tick(double p_GameSeconds) noexcept {
+void Variants::OnFrame(double p_GameSeconds) noexcept {
     m_HeroStart.Tick(p_GameSeconds);
     m_Exits.Tick(p_GameSeconds);
 

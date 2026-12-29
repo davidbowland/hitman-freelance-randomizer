@@ -3,8 +3,8 @@
 // The pickup notice's display (pickup_notice; the judge is fr::PickupNoticeJudge, run by ItemOwnership on the event
 // thread, which posts each qualifying pickup here).
 //
-// The game thread's Tick offers each posted pickup to fr::PickupNoticeGate (each item's first pickup in a mission,
-// and the same item again only once five minutes of play, timed by Tick's game seconds, have passed since its own
+// The game thread's OnFrame offers each posted pickup to fr::PickupNoticeGate (each item's first pickup in a mission,
+// and the same item again only once five minutes of play, timed by OnFrame's game seconds, have passed since its own
 // last notice; other items are not held back). A pickup it lets through replaces any notice on screen (no queue) and
 // is drawn for fr::kPickupNoticeSeconds, fading in and out, above the game's outline of the held item (bottom right;
 // fr::PickupNoticeBox): the heading ("UNOWNED WEAPON" or "UNOWNED TOOL") in near-black on a white tag, and below it the
@@ -12,6 +12,7 @@
 // background, as the NPC labels do: under the mod's window, with nothing to click.
 // Each decision is logged ("pickup notice:", log_loadout).
 
+#include "Feature.h"
 #include "Guid.h"
 #include "PickupNotice.h"
 #include "ScreenNotice.h"
@@ -21,7 +22,7 @@
 #include <mutex>
 #include <string>
 
-class PickupNoticeShow {
+class PickupNoticeShow final : public Feature {
 public:
     // At config load.
     void Configure(bool p_On) { m_On.store(p_On, std::memory_order_relaxed); }
@@ -31,13 +32,13 @@ public:
     void Post(const fr::Guid& p_Id, fr::PickupNoticeLines p_Lines, std::string p_What);
 
     // Game thread: a scene clear starts a new mission (every item's cooldown is forgotten) and hides the notice.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every frame: runs the play clock and decides the posted pickups.
-    void Tick(double p_Seconds) noexcept;
+    void OnFrame(double p_Seconds) noexcept override;
 
     // Render thread: the notice.
-    void Draw();
+    void Draw() override;
 
 private:
     struct Pending {

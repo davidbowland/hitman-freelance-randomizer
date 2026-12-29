@@ -21,6 +21,7 @@
 //
 // Logged under log_loadout as "gear return..." lines.
 
+#include "Feature.h"
 #include "../core/GearReturn.h"
 #include "ItemOwnership.h"
 
@@ -51,7 +52,7 @@ struct GearLoadoutFacts {
     std::vector<fr::Guid> excluded;  // the hand-out guard keeps these out of the save
 };
 
-class GearReturn {
+class GearReturn final : public Feature {
 public:
     explicit GearReturn(ItemOwnership& p_Ownership) : m_Ownership(p_Ownership) {}
     GearReturn(const GearReturn&) = delete;
@@ -66,17 +67,17 @@ public:
     void SetLoadoutFactsSource(LoadoutFactsSource p_Source);
 
     // Game thread: a scene loads (LoadScene, or a restart's eLoading_AssetsLoaded).
-    void OnSceneLoad(const std::string& p_Scene, const std::string& p_Type) noexcept;
+    void OnSceneLoad(const SceneLoad& p_Load) noexcept override;
     // Game thread, from the SetLoadingStage detour: finds the three lists in a mission.
-    void OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
     // Game thread, at a scene clear (and when Freelancer Essentials pauses or runs again).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // From the OnEventSent detour, after ItemOwnership's (the ledger is complete and the CpdSet merged) and before the
     // edition's (whose save check asks HasPlan).
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
     // Frame update (game thread): the rounds from the exit to the save.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // This mission's exit gave p_Id a plan that acts (until the next scene load or clear).
     bool HasPlan(const fr::Guid& p_Id) const;
@@ -101,8 +102,8 @@ private:
     ItemOwnership& m_Ownership;
 
     std::atomic<bool> m_Mission {false};          // also read by the event hook without m_Mutex
-    std::atomic<bool> m_RoundsOn {false};         // from the exit until the save; also read by Tick without m_Mutex
-    std::atomic<std::thread::id> m_GameThread {}; // the thread Tick runs on (none before the first)
+    std::atomic<bool> m_RoundsOn {false};         // from the exit until the save; also read by OnFrame without m_Mutex
+    std::atomic<std::thread::id> m_GameThread {}; // the thread OnFrame runs on (none before the first)
 
     // Guards everything below.
     mutable std::mutex m_Mutex;

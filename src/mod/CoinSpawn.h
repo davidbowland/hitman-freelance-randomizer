@@ -18,6 +18,7 @@
 // random coin spot, and once a coin spot is picked every later route output is
 // blocked. Every line starts with "safehouse coin".
 
+#include "Feature.h"
 #include "SafehouseCoin.h"
 
 #include <Glacier/ZEntity.h>
@@ -30,28 +31,28 @@
 #include <optional>
 #include <string>
 
-class CoinSpawn {
+class CoinSpawn final : public Feature {
 public:
     void Configure(bool p_On);
 
     // Game thread, from the SetLoadingStage detour. Catches what it throws.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: logs the visit's summary and forgets it.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Freelancer Essentials pausing (game thread) or the mod unloading (any thread, after the detours are removed):
     // stops handling pins and forgets the scene, so the nest's coin route is the game's again.
-    void Disarm(const char* p_Why) noexcept;
+    void Restore(const char* p_Why) noexcept override;
 
     // Game thread, every play-mode frame.
-    void Tick(double p_Dt) noexcept;
+    void OnFrame(double p_Dt) noexcept override;
 
     // Hot path: one relaxed load when no safehouse chain is armed.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
 
     // An output pin of any entity; true to block it (fr::CoinPlanner).
-    bool OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override;
 
 private:
     void LoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context);

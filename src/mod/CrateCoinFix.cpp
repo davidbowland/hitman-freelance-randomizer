@@ -161,7 +161,7 @@ CoinFlags FindFlags(ZEntitySceneContext* p_Context) {
 
 } // namespace
 
-void CrateCoinFix::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void CrateCoinFix::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
 

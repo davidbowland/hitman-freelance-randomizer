@@ -510,7 +510,7 @@ void PrestigeShuffle::Played(const std::string& p_Scene) {
     SaveState();
 }
 
-void PrestigeShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void PrestigeShuffle::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     if (m_On)
         Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context); });
 }
@@ -546,7 +546,7 @@ void PrestigeShuffle::Reset() {
     m_VisitSeconds = 0.0;
 }
 
-void PrestigeShuffle::OnSceneClear(std::optional<int32_t> p_Optin) noexcept {
+void PrestigeShuffle::ClearScene(std::optional<int32_t> p_Optin) noexcept {
     if (!m_On)
         return;
 
@@ -1647,9 +1647,9 @@ void PrestigeShuffle::CorrectTake(const ZObjectRef& p_Data, uint64_t p_Id, int32
     NoteObjective(fmt::format("ObjectiveId of {}", IdText(p_Id)).c_str(), s_Value);
 }
 
-void PrestigeShuffle::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool PrestigeShuffle::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (!m_PinsOn.load(std::memory_order_acquire) || !p_Entity.m_pObj)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         if (p_PinId == kPinObjectiveId) {
@@ -1689,11 +1689,13 @@ void PrestigeShuffle::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, 
                 Handle(*s_Role, p_PinId, p_Data, false);
         }
     });
+
+    return false;
 }
 
-void PrestigeShuffle::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
+bool PrestigeShuffle::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept {
     if (!m_PinsOn.load(std::memory_order_acquire) || !p_Entity.m_pObj)
-        return;
+        return false;
 
     Contained(kTag, "input pin", [&] {
         if (const std::optional<size_t> s_Role = WatchedRole(p_Entity.m_pObj)) {
@@ -1703,6 +1705,8 @@ void PrestigeShuffle::OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, c
                 Handle(*s_Role, p_PinId, p_Data, true);
         }
     });
+
+    return false;
 }
 
 void PrestigeShuffle::ClearWatch() {
@@ -2065,7 +2069,7 @@ bool PrestigeShuffle::Redraw() {
     return true;
 }
 
-void PrestigeShuffle::Tick(double p_Dt) noexcept {
+void PrestigeShuffle::OnFrame(double p_Dt) noexcept {
     if (!m_PinsOn.load(std::memory_order_relaxed))
         return;
 

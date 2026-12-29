@@ -14,6 +14,7 @@
 //   id at the next poll): one "target down (game pick):" or "target down (mod pool):" line per going down, however
 //   far 47 is (randomizer/core/TargetPicks.h).
 
+#include "Feature.h"
 #include "../core/TargetPicks.h"
 
 #include <Glacier/ZEntity.h>
@@ -33,25 +34,22 @@ class TargetPoolSwap;
 class ZActor;
 class EventText;
 
-class TargetWatch {
+class TargetWatch final : public Feature {
 public:
     // pro.repo's name of an item (empty when unknown), for a kill's item.
     using ItemName = std::function<std::string(const fr::Guid& p_Id)>;
 
     TargetWatch(const TargetPoolSwap& p_Pool, ItemName p_ItemName);
 
-    // Whether the OnEventSent detour should hand events over (a Freelancer mission is being played).
-    bool EventsWanted() const { return m_SceneOn.load(std::memory_order_relaxed); }
-
     // Game thread, from the SetLoadingStage detour (after the target pool). The entry points catch and log whatever
     // their body throws.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
     // Game thread, at a scene clear: the summary, then the scene is forgotten.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
     // Game thread, every play-mode frame: p_GameSeconds of play passed.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
     // Any thread, from the OnEventSent detour: Kill and Pacify events only.
-    void OnEventSent(const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t /*p_EventIndex*/, const EventText& p_Event) noexcept override;
 
 private:
     struct Watched {

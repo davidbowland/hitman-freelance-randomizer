@@ -441,7 +441,7 @@ void LegalSniperKits::OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelanc
         LogTo(fr::topics::Weapons, "legal sniper rifles: off; outfits left vanilla");
 }
 
-void LegalSniperKits::Tick(double p_Seconds) noexcept {
+void LegalSniperKits::OnFrame(double p_Seconds) noexcept {
     if (!m_Armed)
         return;
 

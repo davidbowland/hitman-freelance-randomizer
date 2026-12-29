@@ -6,7 +6,7 @@
 // heading; a checklist row folds too), with the ini's current value, a tooltip,
 // a reset per section (two taps), and a mark on values changed since the mod
 // last read the ini.
-// An edition's own parts (the Randomizer's map variant chances under a heading
+// A mod's own parts (the Randomizer's map variant chances under a heading
 // per map) come from its SettingsMenuExtension. Edits are written at once
 // through the writer (the SDK's settings API, which saves the ini); the mod
 // re-reads the ini at the next scene load (TakeChanged).
@@ -26,7 +26,7 @@
 
 class SettingsMenu;
 
-// An edition's parts of the Settings tab, called on the render thread while the menu draws. For Mark and
+// A mod's parts of the Settings tab, called on the render thread while the menu draws. For Mark and
 // ChoiceDisabled, an empty p_Choice asks about the row itself (its label's marks; whether the whole row is
 // disabled).
 class SettingsMenuExtension {
@@ -44,6 +44,8 @@ public:
     // The note under a checkbox something outside the settings decides now, saying why: the checkbox is drawn disabled
     // and unchecked, and its saved value stays as it is, also through a section reset. nullopt: not locked.
     virtual std::optional<std::string_view> RowLock(const fr::SettingInfo&) const { return std::nullopt; }
+    // A row disabled because the switch it refines is off says so in words under it.
+    virtual bool NotesParentOff() const { return false; }
 };
 
 class SettingsMenu {
@@ -59,7 +61,7 @@ public:
     // a scene load on.
     void Loaded(std::map<std::string, std::string> p_Values);
 
-    // At Init, before the first Draw: the edition's parts of the tab (null: none). Not owned.
+    // At Init, before the first Draw: the mod's parts of the tab (null: none). Not owned.
     void SetExtension(SettingsMenuExtension* p_Extension) { m_Extension = p_Extension; }
 
     // Game thread: a syndicate was chosen with the changed settings (SettingApplies::NextSyndicate): they wait no

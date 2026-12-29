@@ -20,6 +20,7 @@
 // (name, id, repository id, position, distance), so an NPC seen in game can
 // be named (randomizer/core/SpotProbe.h).
 
+#include "Feature.h"
 #include "../core/DianaBriefing.h"
 #include "../core/SpotProbe.h"
 #include "../core/Variants.h" // the pure logic (this header shares its name)
@@ -66,7 +67,7 @@ struct AppliedVariant {
     std::vector<uint64_t> rids; // an appended option's bricks' runtime resource ids
 };
 
-class Variants {
+class Variants final : public Feature {
 public:
     // Game thread, in the LoadScene detour after the mission's seed was
     // resolved (EarlyApply): for a Freelancer mission with official variants
@@ -86,15 +87,15 @@ public:
     // Game thread, from the SetLoadingStage detour: once the scene's entities
     // exist, mutes the variant's story (see above); at eLoading_SceneStarted of
     // a scene that loaded a heavy option, checks the target pool.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, at a scene clear: forgets the actors read (the pick's check
     // stays armed, so a restart checks again).
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every play-mode frame: the second check after
     // kVariantCheckPlaySeconds of play.
-    void Tick(double p_GameSeconds) noexcept;
+    void OnFrame(double p_GameSeconds) noexcept override;
 
     // At config load: probe_roles, the variant spot report (see above).
     void SetSpotReports(bool p_On) { m_SpotsOn = p_On; }
@@ -116,24 +117,24 @@ public:
     void SetRepository(ProRepository* p_Repo) { m_HeroStart.SetRepository(p_Repo); }
 
     // The start fix's HeroSpawn_Location check (HeroStart.h): any thread.
-    bool StartEventsWanted() const noexcept { return m_HeroStart.EventsWanted(); }
-    void OnStartEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
-        m_HeroStart.OnEventSent(p_EventIndex, p_Event);
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override {
+        if (m_HeroStart.EventsWanted())
+            m_HeroStart.OnEventSent(p_EventIndex, p_Event);
     }
 
     // Hot path: one relaxed load while no briefing listener or Diana line is found.
-    bool OutputPinsOn() const noexcept { return m_OutputPinsOn.load(std::memory_order_relaxed); }
+    bool OutputPinsOn() const noexcept override { return m_OutputPinsOn.load(std::memory_order_relaxed); }
 
     // An output pin of any entity: true to block it (a pin that starts Diana's
     // briefing or one of her other lines).
-    bool OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept;
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // Hot path: one relaxed load while no Diana line of a variant is found.
-    bool LinePinsOn() const noexcept { return m_LinePinsOn.load(std::memory_order_relaxed); }
+    bool InputPinsOn() const noexcept override { return m_LinePinsOn.load(std::memory_order_relaxed); }
 
     // An input pin of any entity: true to block it (the Trigger of one of
     // Diana's lines in the variant's bricks).
-    bool OnInputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+    bool OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) noexcept override;
 
     // The variant exit fix (VariantExits.h): hot path, one relaxed load while
     // no exit pin is armed; true from OnExitPin blocks the pin (a variant
@@ -144,9 +145,9 @@ public:
     }
 
     // The variant exit fix's game events (exit_gate, EvergreenExitTriggered, the level's end): any thread.
-    bool ExitEventsWanted() const noexcept { return m_Exits.EventsWanted(); }
     void OnExitEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
-        m_Exits.OnEventSent(p_EventIndex, p_Event);
+        if (m_Exits.EventsWanted())
+            m_Exits.OnEventSent(p_EventIndex, p_Event);
     }
 
 private:

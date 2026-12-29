@@ -226,7 +226,7 @@ void DrawMark(ImDrawList* p_Draw, bool p_Has, const fr::looks::ScreenPoint& p_Ce
 
 // --- Entry points ---
 
-void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void SuspectLookMarks::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     // A load begins: a restart may come without a scene clear.
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
         Forget();
@@ -244,7 +244,7 @@ void SuspectLookMarks::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCo
     });
 }
 
-void SuspectLookMarks::OnSceneClear() noexcept {
+void SuspectLookMarks::OnSceneClear(const SceneClear&) noexcept {
     Forget();
 }
 
@@ -260,7 +260,7 @@ void SuspectLookMarks::Forget() {
     });
 }
 
-void SuspectLookMarks::Tick() noexcept {
+void SuspectLookMarks::OnFrame(double) noexcept {
     m_LastTick.store(SteadyNow(), std::memory_order_relaxed);
 
     if (!m_Playing)

@@ -291,9 +291,9 @@ void BackAttach::SetItems(const std::set<fr::Guid>& p_Ids) noexcept {
     });
 }
 
-void BackAttach::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool BackAttach::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     if (p_PinId != fr::kPinOnAttach && p_PinId != fr::kPinEquipped && p_PinId != fr::kPinWeaponPlayerEquipped)
-        return;
+        return false;
 
     Contained(kTag, "output pin", [&] {
         ItemOut s_Item {};
@@ -308,6 +308,8 @@ void BackAttach::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexc
         if (m_Queue.size() < kMaxQueue)
             m_Queue.push_back(s_Pickup);
     });
+
+    return false;
 }
 
 void BackAttach::Fail(const fr::Guid& p_Id, const std::string& p_Why) {
@@ -317,8 +319,8 @@ void BackAttach::Fail(const fr::Guid& p_Id, const std::string& p_Why) {
               fr::FormatGuid(p_Id), p_Why);
 }
 
-void BackAttach::Tick() noexcept {
-    if (!PinsOn())
+void BackAttach::OnFrame(double) noexcept {
+    if (!OutputPinsOn())
         return;
 
     Contained(kTag, "tick", [&] {
@@ -367,7 +369,7 @@ void BackAttach::Tick() noexcept {
     });
 }
 
-void BackAttach::OnSceneClear() noexcept {
+void BackAttach::OnSceneClear(const SceneClear&) noexcept {
     Contained(kTag, "scene clear", [&] {
         m_Failed.clear();
         std::lock_guard s_Lock(m_QueueMutex);

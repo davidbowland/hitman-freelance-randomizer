@@ -485,7 +485,7 @@ void ClientReqShuffle::OnCampaignGenerated(std::optional<int32_t> p_Seed) noexce
     });
 }
 
-void ClientReqShuffle::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept {
+void ClientReqShuffle::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
     // A load without a scene clear in between (seen on restarts): the cached
     // walk is of the scene being replaced.
     if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded) {
@@ -592,7 +592,7 @@ void ClientReqShuffle::ShowDueBooks() noexcept {
     m_BooksQueued.reset(); // the move itself may have thrown
 }
 
-void ClientReqShuffle::OnSceneClear() noexcept {
+void ClientReqShuffle::OnSceneClear(const SceneClear&) noexcept {
     // First, while its entities are still there.
     RestoreBooks("scene clear");
     ForgetBooks();
@@ -616,16 +616,18 @@ void ClientReqShuffle::OnSceneClear() noexcept {
     });
 }
 
-void ClientReqShuffle::OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept {
+bool ClientReqShuffle::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept {
     ZEntityType** const s_Entity = p_Entity.m_pObj;
 
     if (!s_Entity)
-        return;
+        return false;
 
     if (m_PinEntities.Lookup(s_Entity)) {
         m_DirtyPin.store(p_PinId, std::memory_order_relaxed);
         m_Dirty.store(true, std::memory_order_release);
     }
+
+    return false;
 }
 
 void ClientReqShuffle::PublishPins() {
@@ -688,7 +690,7 @@ void ClientReqShuffle::NotAPick() {
     DropWatch();
 }
 
-void ClientReqShuffle::Tick() noexcept {
+void ClientReqShuffle::OnFrame(double) noexcept {
     if (!m_ScenePlaying)
         return;
 
@@ -2021,7 +2023,7 @@ bool ClientReqShuffle::WriteSlot(const std::string& p_Key, Slot& p_Slot, int32_t
     return true;
 }
 
-void ClientReqShuffle::OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
+void ClientReqShuffle::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept {
     Contained(kTag, "sent event", [&] {
         std::lock_guard s_Lock(m_VerifyMutex);
 

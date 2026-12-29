@@ -1,8 +1,8 @@
-// The Randomizer's features behind EditionHooks (see RandomizerParts.h): its steps of the shared detours, its config
+// The Randomizer (see RandomizerMod.h): its event lists and its part of the scene boundaries, its config
 // reads, seeds and campaigns, the AI difficulty dials, the Status tab, and its own detours. RepoPatch.cpp has the
 // pro.repo writes and restores.
 
-#include "RandomizerParts.h"
+#include "RandomizerMod.h"
 #include "EventText.h"
 
 #include "BriefingGraphs.h"
@@ -469,13 +469,351 @@ fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
 
 } // namespace
 
-RandomizerParts::RandomizerParts(FreelancerMod& p_Mod)
-    : m_Mod(p_Mod), m_Repo(p_Mod.Repo()), m_Qol(p_Mod.Qol()), m_Ownership(m_Qol.Ownership()), m_Config(p_Mod.Config()) {
+RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
+    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.Ownership()), m_Config(p_Core.Config()) {
     // The supplier walk's steering is fed from the supplier sites' walk.
     m_Qol.Sites().SetExtension(&m_SupplierWalk);
+
+    ListSceneLoads();
+    ListStages();
+    ListClears();
+    ListFrames();
+    ListPins();
+    ListEvents();
+    m_Lists.draw = {&m_Qol.m_NpcLabels, &m_Qol.m_SuspectMarks, &m_Qol.m_PickupNotice};
+    ListRestores();
 }
 
-RandomizerParts::~RandomizerParts() {
+void RandomizerMod::ListSceneLoads() {
+    // After the holsters.
+    Feature* const s_Rarities = m_Steps.OnSceneLoad([this](const SceneLoad& p_Load) {
+        if (fr::IsFreelancerScene(p_Load.type))
+            m_WeaponRarity.Apply(m_SceneRaritySeed, p_Load.when);
+        else
+            m_WeaponRarity.Restore(p_Load.restart ? "restart (not a Freelancer scene)"
+                                                  : "LoadScene (not a Freelancer scene)");
+    });
+    Feature* const s_GuardWeapons = m_Steps.OnSceneLoad([this](const SceneLoad& p_Load) {
+        m_GuardWeapons.OnSceneLoad(p_Load.scene, p_Load.type, m_SceneSeed, m_RandomizerConfig.guardWeapons);
+    });
+    // After the rarity shuffle: the plan sees this campaign's rarities and costs.
+    Feature* const s_Loadout =
+        m_Steps.OnSceneLoad([this](const SceneLoad& p_Load) { m_Loadout.LoadScene(p_Load, m_SceneSeed); });
+
+    // The item ownership first of the features: the loadout's and the free items' censuses and the judge read what it
+    // set up.
+    m_Lists.load = {
+        m_Steps.OnSceneLoad([this](const SceneLoad&) { PrepareLoad(); }),
+        &m_Qol.m_Ownership,
+        &m_Qol.m_GearReturn,
+        m_Qol.m_HolstersOnLoad,
+        s_Rarities,
+        s_GuardWeapons,
+        s_Loadout,
+        &m_Qol.m_FreeItems,
+        // After the loadout and the free items: the packed items, the given items and the wall loans are excluded from
+        // the judge.
+        m_Qol.m_PickupJudgeOnLoad,
+    };
+    m_Lists.restart = {
+        m_Steps.OnSceneLoad([this](const SceneLoad&) { PrepareRestart(); }),
+        &m_Qol.m_Ownership,
+        &m_Qol.m_GearReturn,
+        m_Qol.m_HolstersOnLoad,
+        s_Rarities,
+        s_GuardWeapons,
+        m_Steps.OnSceneLoad([this](const SceneLoad& p_Load) {
+            m_Variants.OnRestart(p_Load.context->m_SceneInitParameters, p_Load.scene, m_Mod.IsMission());
+        }),
+        s_Loadout,
+        &m_Qol.m_FreeItems,
+        m_Qol.m_PickupJudgeOnLoad,
+    };
+}
+
+void RandomizerMod::ListStages() {
+    using Stage = ESceneLoadingStage;
+
+    m_Lists.stage = {
+        // On a restart too: its seed was resolved in the restart list (EarlyApply). The scene's entities are not built
+        // yet.
+        m_Steps.OnStage([this](ZEntitySceneContext*, Stage p_Stage) {
+            if (p_Stage == Stage::eLoading_AssetsLoaded)
+                ApplyFootsteps("eLoading_AssetsLoaded");
+        }),
+        m_Steps.OnStage(
+            [this](ZEntitySceneContext* p_Context, Stage p_Stage) { LogBricksWhenAllocated(p_Context, p_Stage); }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) { StageMerces(p_Context, p_Stage); }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_TargetPool.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+        }),
+        // After the target pool: it reads the pool as the target pool left it, and waits a stage while the target pool
+        // does (so both always see the same possible targets).
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_Enforcers.OnLoadingStage(p_Stage, p_Context, m_SceneSeed, m_TargetPool.WaitingForLaterStage());
+        }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_DoorLocks.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+        }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) { StageSensors(p_Context, p_Stage); }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_MoneyItems.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+        }),
+        &m_CashGains,
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_CrateGuns.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
+        }),
+        m_Qol.m_LegalSniperStage,
+        m_Qol.m_MeleeBriefcaseStage,
+        // After the target pool swap: checks the pool as it was left.
+        &m_Variants,
+        // After the variants: their start fix has run (the blend start moves and re-points spawns as it left them).
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_BlendStart.OnLoadingStage(p_Stage, p_Context, m_SceneSeed, m_Variants.Applied());
+        }),
+        // After the variants: reads the variant this load applied.
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_SafeSpots.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
+        }),
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_CrateLamps.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
+        }),
+        // After the variants, the blend start, the safe spots and the crate lamps: the spots are found as they left the
+        // scene.
+        &m_Qol.m_SickSpots,
+        m_Qol.m_ToiletSwitchFix,
+        &m_Qol.m_SupplierSites,
+        &m_Qol.m_Ownership,
+        &m_Qol.m_GearReturn,
+        &m_Loadout,
+        // After the loadout armed its delivery (it waits for its CreateItems).
+        &m_Qol.m_FreeItems,
+        // OnSceneStarted has set the visit's number.
+        &m_Qol.m_GearSlots,
+        &m_Qol.m_Coin,
+        &m_Qol.m_CrateCoin,
+        &m_Qol.m_Fishing,
+        m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
+            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Mod.IsMission(), m_SceneSeed);
+        }),
+        &m_Prestige,
+        &m_Qol.m_Meeting,
+        &m_Qol.m_DeathPenalty,
+        &m_RolesProbe,
+        &m_Qol.m_SuspectMarks,
+        // After the target pool: reads the pool it left.
+        &m_TargetWatch,
+        &m_ClientReqs,
+        // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
+        // stage is the game's.
+        m_Steps.OnStage([](ZEntitySceneContext*, Stage p_Stage) { load_fault::StageHandled(StageName(p_Stage)); }),
+    };
+}
+
+void RandomizerMod::ListClears() {
+    m_Lists.clear = {
+        &m_Merces,
+        &m_Variants,
+        &m_BlendStart,
+        &m_SafeSpots,
+        &m_CrateLamps,
+        &m_MoneyItems,
+        &m_CashGains,
+        &m_CrateGuns,
+        &m_Qol.m_SickSpots,
+        &m_Qol.m_LegalSniper,
+        &m_Qol.m_MeleeBriefcase,
+        &m_Qol.m_SupplierSites,
+        &m_TargetPool,
+        &m_Enforcers,
+        &m_DoorLocks,
+        m_Steps.OnSceneClear([this](const SceneClear&) {
+            m_Sensors.Restore("scene clear");
+            PublishSensors();
+        }),
+        &m_ClientReqs,
+        &m_Qol.m_Ownership,
+        &m_Qol.m_GearReturn,
+        &m_Loadout,
+        &m_Qol.m_FreeItems,
+        &m_Qol.m_PickupNotice,
+        &m_Qol.m_BackAttach,
+        &m_Qol.m_NpcLabels,
+        &m_Qol.m_GearSlots,
+        &m_Qol.m_Coin,
+        &m_Qol.m_Fishing,
+        &m_Investigations,
+        m_Steps.OnSceneClear([this](const SceneClear&) { m_Prestige.ClearScene(m_Ownership.LiveOptinObjective()); }),
+        &m_Qol.m_Meeting,
+        &m_Qol.m_DeathPenalty,
+        &m_RolesProbe,
+        &m_Qol.m_SuspectMarks,
+        &m_TargetWatch,
+        &m_Effective, // its readers go with the scene
+        m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
+    };
+}
+
+void RandomizerMod::ListFrames() {
+    m_Lists.frame = {
+        &m_Merces,
+        &m_Variants,
+        &m_BlendStart,
+        &m_SafeSpots,
+        &m_CrateLamps,
+        &m_MoneyItems,
+        &m_CashGains,
+        &m_CrateGuns,
+        &m_Qol.m_LegalSniper,
+        &m_Qol.m_MeleeBriefcase,
+        &m_DoorLocks,
+        m_Steps.OnFrame([this](double p_Dt) {
+            if (m_Sensors.Tick(p_Dt))
+                PublishSensors();
+        }),
+        &m_Qol.m_SupplierSites,
+        m_Steps.OnFrame([this](double) {
+            if (ReloadClientReqs())
+                m_ClientReqs.OnSettingsChanged();
+        }),
+        &m_ClientReqs,
+        &m_Loadout,
+        &m_Qol.m_FreeItems,
+        &m_Qol.m_Ownership,
+        &m_Qol.m_GearReturn,
+        m_Qol.m_GearSlotsFrame,
+        &m_Qol.m_Coin,
+        &m_Qol.m_Fishing,
+        &m_Investigations,
+        &m_Prestige,
+        &m_Qol.m_Meeting,
+        &m_RolesProbe,
+        &m_TargetWatch,
+        &m_Effective,
+        &m_Qol.m_PickupNotice,
+        &m_Qol.m_BackAttach,
+        &m_Qol.m_NpcLabels,
+        &m_Qol.m_SuspectMarks,
+        m_Steps.OnFrame([this](double p_Dt) { FrameChecks(p_Dt); }),
+    };
+}
+
+void RandomizerMod::ListPins() {
+    m_Lists.outputPins = {
+        // The Arrange Meeting fix, the campaign reset log and the back attach points first: they see a signal even when
+        // a later one blocks it.
+        &m_Qol.m_Meeting,
+        // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. OutputPinsOn isn't given
+        // the pin, so its id is compared here.
+        m_Steps.OnOutputPin([] { return fr::topics::Missions.On(); },
+                            [](const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef&) {
+                                if (fr::IsCampaignResetPin(p_PinId))
+                                    LogCampaignReset(p_Entity, p_PinId);
+
+                                return false;
+                            }),
+        &m_Qol.m_BackAttach,
+        &m_Qol.m_Coin, // may block
+        // May block. A map variant's elusive target brick: Diana's fly-in briefing would talk over Freelancer's own,
+        // and her other lines belong to the variant's own story.
+        &m_Variants,
+        // May block. A map variant's own exit: its contract end is replaced by Freelancer's exit flow (VariantExits.h).
+        m_Steps.OnOutputPin([this] { return m_Variants.ExitPinsOn(); },
+                            [this](const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) {
+                                return m_Variants.OnExitPin(p_Entity, p_PinId, p_Data);
+                            }),
+        &m_Qol.m_DeathPenalty, // may block
+        // May block. The safehouse hand-out route (RandomLoadout.h): after a menu exit, the hand-out's PollTrue is sent
+        // on as PollFalse, so 47's saved items reach him.
+        m_Steps.OnOutputPin([this] { return m_Loadout.RoutePinsOn(); },
+                            [this](const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef&) {
+                                return m_Loadout.OnRoutePin(p_Entity, p_PinId);
+                            }),
+        &m_ClientReqs,
+        &m_Qol.m_Fishing,
+        &m_Qol.m_Ownership,
+        m_Qol.m_HandoutPins,
+        &m_Prestige,
+        &m_Merces,
+        &m_Loadout,
+        // Before the engine passes the signal on: a firearm's weight is rewritten on its way to its choice.
+        &m_CrateGuns,
+        // Before the engine passes the signal on: an eligible gun's weight is held on its way to its choice.
+        &m_StockSteer,
+        &m_Investigations,
+        // Blend starts: the blended setpiece's OnEntered and the like (and probe_blend_start's lines).
+        &m_BlendStart,
+        // Logging only (probe_effective_values): a spawned difficulty reader's FloatValue.
+        &m_Effective,
+        // Logging only (log_money): what a money item or the vault's server rack pays.
+        &m_MoneyItems,
+        &m_Qol.m_SickSpots,
+    };
+
+    m_Lists.inputPins = {
+        &m_Qol.m_Meeting,
+        &m_Qol.m_FreeItems, // may block
+        // May block. A map variant's Diana lines: its own story (its target escaping or eliminated), never
+        // Freelancer's.
+        &m_Variants,
+        &m_MoneyItems,
+        &m_Qol.m_Fishing,
+        &m_Prestige,
+        &m_Investigations,
+    };
+}
+
+void RandomizerMod::ListEvents() {
+    m_Lists.events = {
+        &m_Qol.m_SupplierSites,
+        // Before the gear return, the free items and the loadout: the CpdSet is merged and the item ledger has the item
+        // event when they read them.
+        &m_Qol.m_Ownership,
+        // Before the loadout, which leaves the items planned here out of its own save check.
+        &m_Qol.m_GearReturn,
+        &m_Qol.m_Meeting,
+        &m_Qol.m_FreeItems,
+        &m_ClientReqs,
+        &m_Loadout,
+        &m_Investigations,
+        &m_CrateGuns,
+        &m_Variants,
+        // Blend starts: the HeroSpawn_Location of a blended load.
+        &m_BlendStart,
+        m_Steps.OnEvent(
+            [this](uint32_t p_EventIndex, const EventText& p_Event) { m_Variants.OnExitEvent(p_EventIndex, p_Event); }),
+        // Logging only (probe_roles): Pacify events for the NPC-down lines.
+        &m_RolesProbe,
+        // Always (log only): Kill and Pacify events for the target down lines.
+        &m_TargetWatch,
+    };
+}
+
+void RandomizerMod::ListRestores() {
+    m_Lists.restore = {
+        // The holsters before the rarities (QolFeatures.h).
+        m_Qol.m_HolstersRestore,
+        &m_WeaponRarity,
+        &m_Qol.m_LegalSniper,
+        &m_Qol.m_MeleeBriefcase,
+        // The laptop's card weights, forced until the safehouse scene clears: unloaded during a safehouse visit, the
+        // cards would stay forced until the game restarts.
+        &m_Prestige,
+        // The sensor dials (their entity is still alive while a scene is loaded).
+        &m_Sensors,
+        // The supplier's steered weights.
+        &m_StockSteer,
+        &m_ClientReqs,
+        &m_Footsteps,
+        m_Steps.Restore([this](const char* p_When) { RestoreDifficulty(p_When); }),
+        &m_Qol.m_SupplierSites,
+        &m_Qol.m_GearSlots,
+        &m_Qol.m_Coin,
+        &m_Qol.m_Fishing,
+    };
+}
+
+RandomizerMod::~RandomizerMod() {
     // First: the migration writes the settings through m_Mod.
     StopMigration();
     // Unload removed them already; here too, before the members they use go.
@@ -483,13 +821,13 @@ RandomizerParts::~RandomizerParts() {
     m_Qol.Sites().SetExtension(nullptr);
 }
 
-void RandomizerParts::Unload() {
+void RandomizerMod::Unload() {
     StopMigration();
     RemoveDetours();
     load_fault::Uninstall();
 }
 
-void RandomizerParts::RemoveDetours() {
+void RandomizerMod::RemoveDetours() {
     if (m_Detoured) {
         Hooks::ZEvergreenCampaignManager_OnGenerate->RemoveDetoursWithContext(this);
         Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->RemoveDetoursWithContext(this);
@@ -509,79 +847,97 @@ void RandomizerParts::RemoveDetours() {
     }
 }
 
-void RandomizerParts::Init(InitStep p_Step) {
-    switch (p_Step) {
-        case InitStep::ModOff:
-            // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs.
-            fr::SetRandomizerActive(false);
-            // Off this session: [migration] is neither read nor written, and no copy notice shows.
+void RandomizerMod::OnModOff() {
+    // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs. [migration] is
+    // neither read nor written, and no copy notice shows.
+    fr::SetRandomizerActive(false);
 
-            // Full map variants off still removes the mod's packages: the way to uninstall them, with or without
-            // the rest of the mod on.
-            m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
+    // Full map variants off still removes the mod's packages: the way to uninstall them, with or without the rest of
+    // the mod on.
+    m_RandomizerConfig.fullMapVariants = m_Mod.LoadBool("full_map_variants", true);
 
-            if (!m_RandomizerConfig.fullMapVariants) {
-                m_VariantPackage.Install(kVersion, false);
-                m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
-            }
-
-            return;
-        case InitStep::BeforeConfig:
-            Contained("migration", "the footsteps' own switch", [&] { KeepFootstepsOff(); });
-            return;
-        case InitStep::Start:
-            // On for this session: a loaded Freelancer Essentials pauses.
-            fr::SetRandomizerActive(true);
-            m_SessionOn.store(true);
-            LoadMigrationNotice();
-
-            // Before anything loads: a fault file the last session left goes into this log. Only a full variant's
-            // load is watched, so with Full map variants off no exception handler is added.
-            load_fault::Install(VariantPackage::BuiltIn() && m_RandomizerConfig.fullMapVariants);
-            ResumeClientReqs();
-
-            // The full variants' packages: built from the game's files and written (or, with Full map variants off,
-            // removed) before the game creates its partitions; the partition detour only when one is installed. What
-            // can't come up is fixed for the session from here on.
-            m_Variants.SetVariantPackage(&m_VariantPackage);
-            m_Variants.SetRepository(&m_Repo);
-            m_VariantPackage.Install(kVersion, m_RandomizerConfig.fullMapVariants);
-            m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
-
-            if (m_VariantPackage.Installed()) {
-                m_HookedPartition = true;
-                Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->AddDetour(
-                    this, &RandomizerParts::IPackageManager_SPartitionInfo_SPartitionInfo);
-                Log("detour added (the full map variants' packages): IPackageManager_SPartitionInfo_SPartitionInfo");
-            }
-
-            // FreelancerMod's "detours added" line names these.
-            m_Detoured = true;
-            Hooks::ZEvergreenCampaignManager_OnGenerate->AddDetour(
-                this, &RandomizerParts::ZEvergreenCampaignManager_OnGenerate);
-            Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->AddDetour(
-                this, &RandomizerParts::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory);
-            Hooks::ZActorInventoryHandler_StartItemStreamIn->AddDetour(
-                this, &RandomizerParts::ZActorInventoryHandler_StartItemStreamIn);
-            Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
-                this, &RandomizerParts::ZCharacterSubcontrollerInventory_CreateItem);
-            return;
-        case InitStep::Wired:
-            // The packs this player is entitled to (crates offer none he is not; the hand-out keeps such ids out).
-            Entitlements().Load();
-            // The plan's client requirements go highest payout first: what the payout table shows at scene start.
-            m_Loadout.SetClientReqPayouts([this] { return m_Merces.ClientReqPayouts(); });
-            // Blend starts: the blend hold keeps the briefcase item back while the blend start's entry is under way.
-            m_Loadout.SetBlendEntry([this] { return m_BlendStart.EntryInProgress(); });
-            // The effective-value check's lines say what this mission wrote to each parameter.
-            m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
-            // The crate spot lines (probe_roles) name the load's map variant.
-            m_CrateGuns.SetVariantSource([this]() -> const AppliedVariant& { return m_Variants.Applied(); });
-            return;
+    if (!m_RandomizerConfig.fullMapVariants) {
+        m_VariantPackage.Install(kVersion, false);
+        m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
     }
 }
 
-void RandomizerParts::OnEngineInitialized() {
+void RandomizerMod::BeforeConfig() {
+    Contained("migration", "the footsteps' own switch", [&] { KeepFootstepsOff(); });
+}
+
+void RandomizerMod::OnStart() {
+    // On for this session: a loaded Freelancer Essentials pauses.
+    fr::SetRandomizerActive(true);
+    m_SessionOn.store(true);
+    LoadMigrationNotice();
+
+    // Before anything loads: a fault file the last session left goes into this log. Only a full variant's load is
+    // watched, so with Full map variants off no exception handler is added.
+    load_fault::Install(VariantPackage::BuiltIn() && m_RandomizerConfig.fullMapVariants);
+    ResumeClientReqs();
+
+    // The full variants' packages: built from the game's files and written (or, with Full map variants off, removed)
+    // before the game creates its partitions; the partition detour only when one is installed. What can't come up is
+    // fixed for the session from here on.
+    m_Variants.SetVariantPackage(&m_VariantPackage);
+    m_Variants.SetRepository(&m_Repo);
+    m_VariantPackage.Install(kVersion, m_RandomizerConfig.fullMapVariants);
+    m_VariantMenu.SetUnavailable(UnavailableVariantOptions(m_VariantPackage));
+
+    if (m_VariantPackage.Installed()) {
+        m_HookedPartition = true;
+        Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->AddDetour(
+            this, &RandomizerMod::IPackageManager_SPartitionInfo_SPartitionInfo);
+        Log("detour added (the full map variants' packages): IPackageManager_SPartitionInfo_SPartitionInfo");
+    }
+
+    // DetoursText names these.
+    m_Detoured = true;
+    Hooks::ZEvergreenCampaignManager_OnGenerate->AddDetour(this, &RandomizerMod::ZEvergreenCampaignManager_OnGenerate);
+    Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->AddDetour(
+        this, &RandomizerMod::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory);
+    Hooks::ZActorInventoryHandler_StartItemStreamIn->AddDetour(
+        this, &RandomizerMod::ZActorInventoryHandler_StartItemStreamIn);
+    Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
+        this, &RandomizerMod::ZCharacterSubcontrollerInventory_CreateItem);
+}
+
+void RandomizerMod::Wire() {
+    m_Ownership.LoadState();
+
+    // The packs this player is entitled to (crates offer none he is not; the hand-out keeps such ids out).
+    Entitlements().Load();
+    // The plan's client requirements go highest payout first: what the payout table shows at scene start.
+    m_Loadout.SetClientReqPayouts([this] { return m_Merces.ClientReqPayouts(); });
+    // Blend starts: the blend hold keeps the briefcase item back while the blend start's entry is under way.
+    m_Loadout.SetBlendEntry([this] { return m_BlendStart.EntryInProgress(); });
+    // The effective-value check's lines say what this mission wrote to each parameter.
+    m_Effective.SetWrittenText([this](int32_t p_Param) { return WrittenText(p_Param); });
+    // The crate spot lines (probe_roles) name the load's map variant.
+    m_CrateGuns.SetVariantSource([this]() -> const AppliedVariant& { return m_Variants.Applied(); });
+
+    m_Qol.Wire();
+}
+
+std::string_view RandomizerMod::DetoursText() const {
+    return "ZEvergreenCampaignManager_OnGenerate, ZEntitySceneContext_LoadScene, "
+           "ZEntitySceneContext_SetLoadingStage, ZEntitySceneContext_ClearScene, SignalOutputPin, "
+           "ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory (map variants: Diana's briefing), "
+           "ZActorInventoryHandler_StartItemStreamIn, ZCharacterSubcontrollerInventory_CreateItem (the random "
+           "loadout), "
+           "ZAchievementManagerSimple_OnEventSent";
+}
+
+const char* RandomizerMod::Icon() const {
+    return ICON_MD_CASINO;
+}
+
+const char* RandomizerMod::StageNotReachedText() const {
+    return "The mod was enabled after the game started, so it can't change missions yet. Restart the game to use it.";
+}
+
+void RandomizerMod::OnEngineInitialized() {
     Contained("migration", "the OnEngineInitialized check", [&] {
         // Whether the game is starting (assumption A5): a LoadScene came first (at a normal start the main menu can
         // load before OnEngineInitialized), or no scene is loaded yet. A Randomizer loaded from the SDK's mod list
@@ -595,26 +951,25 @@ void RandomizerParts::OnEngineInitialized() {
                 : (m_GameStart.Starting() ? "no scene loaded yet (the game is starting)"
                                           : "a scene is loaded (the mod was loaded after the game started)"));
 
-        // On this session: at the first LoadScene when it comes later (OnLoadScene).
+        // On this session: at the first LoadScene when it comes later (BeforeLoad).
         if (!m_SessionOn.load() || m_GameStart.BothSeen())
             CheckOtherMods();
     });
 }
 
-// loot_amounts checks each amount it wrote (a money item's, or the bank vault's server rack's) at its input pins, and
-// writes it again if it changed; the prestige shuffle draws at Picker1's Pick input and counts its selectors' picks.
-// The map variants mute Diana's lines of their own story at each line's Trigger input. (The free items keep their given
-// items out of the mission's saved inventory list: FreeItems::WantsInputPin.)
-bool RandomizerParts::WantsInputPin() const {
-    return m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants;
-}
+void RandomizerMod::EnsureDetours() {
+    // loot_amounts checks each amount it wrote (a money item's, or the bank vault's server rack's) at its input pins,
+    // and writes it again if it changed; the prestige shuffle draws at Picker1's Pick input and counts its selectors'
+    // picks. The map variants mute Diana's lines of their own story at each line's Trigger input.
+    if (m_Qol.WantsInputPin() || m_RandomizerConfig.lootAmounts || m_Prestige.On() || m_RandomizerConfig.variants)
+        m_Mod.EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
+                             "arrange_meeting_fix / grant_* / variants");
 
-void RandomizerParts::EnsureDetours() {
     // crate_guns and the supplier steering watch offers: the activations under options.
     const bool s_Activate = m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
 
     if (s_Activate && !m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &RandomizerParts::ZEntityManager_ActivateEntity);
+        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &RandomizerMod::ZEntityManager_ActivateEntity);
         m_HookedActivate = true;
         Log("detour added for loot_amounts / crate_guns / supplier_steer / supplier_force_pick: "
             "ZEntityManager_ActivateEntity");
@@ -625,87 +980,22 @@ void RandomizerParts::EnsureDetours() {
         m_Mod.EnsureInputPin("footsteps_investigate / backup_guard");
 }
 
-void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitParameters& p_Parameters, LoadStep p_Step) {
-    switch (p_Step) {
-        case LoadStep::Start:
-            // First: every guard mod's footsteps are vanilla before any writes the next scene's. Normally restored at
-            // the last ClearScene already.
-            m_Footsteps.Restore("LoadScene");
-            m_Variants.ClearOverlay();
+void RandomizerMod::BeforeLoad() {
+    // First: every guard mod's footsteps are vanilla before any writes the next scene's. Normally restored at
+    // the last ClearScene already.
+    m_Footsteps.Restore("LoadScene");
+    m_Variants.ClearOverlay();
 
-            // Before OnEngineInitialized, a scene load means the game is starting, and OnEngineInitialized looks for the
-            // other mods. After it, the first scene load does.
-            m_GameStart.OnLoadScene();
+    // Before OnEngineInitialized, a scene load means the game is starting, and OnEngineInitialized looks for the
+    // other mods. After it, the first scene load does.
+    m_GameStart.OnLoadScene();
 
-            if (!m_MigrationStarted && m_GameStart.BothSeen())
-                Contained("migration", "the first LoadScene check", [&] { CheckOtherMods(); });
-
-            return;
-        case LoadStep::Reset: LoadSceneReset(p_Parameters); return;
-        case LoadStep::Recorded: {
-            // Every scene's own additional bricks (before a variant appends any),
-            // so a special assignment's can be copied into a variant. Read guarded (count included).
-            const BrickList s_Bricks = ReadBricks(&p_Parameters.m_aAdditionalBrickResources);
-
-            LogTo(fr::topics::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Mod.Scene(),
-                  m_Mod.Type(), s_Bricks.count, m_Mod.IsMission() ? "Freelancer mission" : "not a Freelancer mission");
-
-            if (s_Bricks.count > 0 || s_Bricks.fault) {
-                std::string s_Text;
-
-                for (const std::string& s_Path : s_Bricks.paths)
-                    s_Text += fmt::format("{}{} {:016X}", s_Text.empty() ? "" : ", ", s_Path,
-                                          ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID());
-
-                LogTo(fr::topics::Missions, "load scene bricks: {}{}{}", s_Text.empty() ? std::string("none") : s_Text,
-                      s_Bricks.paths.size() < s_Bricks.count
-                          ? fmt::format(" ({} of {} read)", s_Bricks.paths.size(), s_Bricks.count)
-                          : std::string(),
-                      s_Bricks.fault ? fmt::format(" (read stopped: {})", FaultText(s_Bricks.fault)) : std::string());
-            }
-
-            // Normally restored at the patched mission's ClearScene already.
-            if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
-                RestorePatches(p_Context ? &p_Context->m_aLoadedBricks : nullptr, "before loading a new scene");
-
-            UpdateSnapshot([](OverlaySnapshot& p_Snapshot) { p_Snapshot.readBack.clear(); });
-            return;
-        }
-        case LoadStep::BeforeWeapons: LoadSceneBeforeWeapons(); return;
-        case LoadStep::AfterWeapons:
-            // The rarities after the holsters (QolFeatures::ApplyHolsters; outside Freelancer scenes RestoreRarities
-            // ran).
-            if (fr::IsFreelancerScene(m_Mod.Type()))
-                m_WeaponRarity.Apply(m_SceneRaritySeed, "LoadScene");
-
-            m_GuardWeapons.OnSceneLoad(m_Mod.Scene(), m_Mod.Type(), m_SceneSeed, m_RandomizerConfig.guardWeapons);
-
-            // After the rarity shuffle: the plan sees this campaign's rarities and costs.
-            m_Loadout.OnSceneLoad(m_Mod.Scene(), m_Mod.Type(), m_SceneSeed, "LoadScene");
-            return;
-        case LoadStep::Variants:
-            // Its own guard, so a throw above does not skip it. Scene and type come
-            // from the parameters (the scene may be stale after a throw); the seed only
-            // when it was resolved for this scene.
-            try {
-                const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
-                m_Variants.OnLoadScene(p_Parameters, s_Scene,
-                                       fr::IsFreelancerMission(p_Parameters.m_Type.ToStringView(), s_Scene),
-                                       s_Scene == m_Mod.Scene() ? m_SceneSeed : std::nullopt, m_RandomizerConfig);
-            }
-            catch (const std::exception& e) {
-                LogError("LoadScene variants failed: {}", e.what());
-            }
-            catch (...) {
-                LogError("LoadScene variants failed: unknown exception");
-            }
-
-            return;
-    }
+    if (!m_MigrationStarted && m_GameStart.BothSeen())
+        Contained("migration", "the first LoadScene check", [&] { CheckOtherMods(); });
 }
 
 // LoadScene, before the scene is recorded: FreelancerMod::Scene() is still the last scene.
-void RandomizerParts::LoadSceneReset(const SSceneInitParameters& p_Parameters) {
+void RandomizerMod::OnLoadBegin(const SSceneInitParameters& p_Parameters) {
     ResetMapState();
 
     const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
@@ -718,7 +1008,54 @@ void RandomizerParts::LoadSceneReset(const SSceneInitParameters& p_Parameters) {
     m_Sensors.OnLoadScene();
 }
 
-void RandomizerParts::LoadSceneBeforeWeapons() {
+void RandomizerMod::OnSceneRecorded(ZEntitySceneContext* p_Context, const SSceneInitParameters& p_Parameters) {
+    // Every scene's own additional bricks (before a variant appends any),
+    // so a special assignment's can be copied into a variant. Read guarded (count included).
+    const BrickList s_Bricks = ReadBricks(&p_Parameters.m_aAdditionalBrickResources);
+
+    LogTo(fr::topics::Missions, "load scene {} (type \"{}\", {} additional bricks): {}", m_Mod.Scene(), m_Mod.Type(),
+          s_Bricks.count, m_Mod.IsMission() ? "Freelancer mission" : "not a Freelancer mission");
+
+    if (s_Bricks.count > 0 || s_Bricks.fault) {
+        std::string s_Text;
+
+        for (const std::string& s_Path : s_Bricks.paths)
+            s_Text += fmt::format("{}{} {:016X}", s_Text.empty() ? "" : ", ", s_Path,
+                                  ZRuntimeResourceID::FromString(fr::BrickResourcePath(s_Path)).GetID());
+
+        LogTo(fr::topics::Missions, "load scene bricks: {}{}{}", s_Text.empty() ? std::string("none") : s_Text,
+              s_Bricks.paths.size() < s_Bricks.count
+                  ? fmt::format(" ({} of {} read)", s_Bricks.paths.size(), s_Bricks.count)
+                  : std::string(),
+              s_Bricks.fault ? fmt::format(" (read stopped: {})", FaultText(s_Bricks.fault)) : std::string());
+    }
+
+    // Normally restored at the patched mission's ClearScene already.
+    if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
+        RestorePatches(p_Context ? &p_Context->m_aLoadedBricks : nullptr, "before loading a new scene");
+
+    UpdateSnapshot([](OverlaySnapshot& p_Snapshot) { p_Snapshot.readBack.clear(); });
+}
+
+void RandomizerMod::AfterLoad(SSceneInitParameters& p_Parameters) {
+    // Its own guard, as it runs after the load's. Scene and type come
+    // from the parameters (the scene may be stale after a throw); the seed only
+    // when it was resolved for this scene.
+    try {
+        const std::string s_Scene(p_Parameters.m_SceneResource.ToStringView());
+        m_Variants.OnLoadScene(p_Parameters, s_Scene,
+                               fr::IsFreelancerMission(p_Parameters.m_Type.ToStringView(), s_Scene),
+                               s_Scene == m_Mod.Scene() ? m_SceneSeed : std::nullopt, m_RandomizerConfig);
+    }
+    catch (const std::exception& e) {
+        LogError("LoadScene variants failed: {}", e.what());
+    }
+    catch (...) {
+        LogError("LoadScene variants failed: unknown exception");
+    }
+}
+
+void RandomizerMod::PrepareLoad() {
     // The same mission again (only missions are remembered, until another scene loads): a restart that comes
     // with a LoadScene. Its seed is the one the mission first started with, which the live read may have
     // replaced since, so it says nothing about the rarities' campaign.
@@ -742,38 +1079,21 @@ void RandomizerParts::LoadSceneBeforeWeapons() {
         m_SceneRaritySeed = m_Rarity.seed;
 }
 
-void RandomizerParts::OnRestart(ZEntitySceneContext* p_Context, LoadStep p_Step) {
-    switch (p_Step) {
-        case LoadStep::Start: RestartStart(p_Context); return;
-        case LoadStep::BeforeWeapons:
-            // Normally restored at ClearScene already.
-            if (!m_Mod.IsMission())
-                m_Footsteps.Restore("load without LoadScene (not a mission)");
+void RandomizerMod::PrepareRestart() {
+    // Normally restored at ClearScene already.
+    if (!m_Mod.IsMission())
+        m_Footsteps.Restore("load without LoadScene (not a mission)");
 
-            if (!m_Mod.IsMission() && (!m_EntityPatches.Empty() || !m_RepoPatches.Empty()))
-                RestorePatches(nullptr, "load without LoadScene (not a mission)");
+    if (!m_Mod.IsMission() && (!m_EntityPatches.Empty() || !m_RepoPatches.Empty()))
+        RestorePatches(nullptr, "load without LoadScene (not a mission)");
 
-            if (m_Mod.IsMission())
-                EarlyApply("restart (eLoading_AssetsLoaded)");
-
-            return;
-        case LoadStep::AfterWeapons:
-            if (fr::IsFreelancerScene(m_Mod.Type()))
-                m_WeaponRarity.Apply(m_SceneRaritySeed, "restart (eLoading_AssetsLoaded)");
-
-            m_GuardWeapons.OnSceneLoad(m_Mod.Scene(), m_Mod.Type(), m_SceneSeed, m_RandomizerConfig.guardWeapons);
-            m_Variants.OnRestart(p_Context->m_SceneInitParameters, m_Mod.Scene(), m_Mod.IsMission());
-            m_Loadout.OnSceneLoad(m_Mod.Scene(), m_Mod.Type(), m_SceneSeed, "restart (eLoading_AssetsLoaded)");
-            return;
-        case LoadStep::Reset:
-        case LoadStep::Recorded:
-        case LoadStep::Variants: return; // LoadScene's only
-    }
+    if (m_Mod.IsMission())
+        EarlyApply("restart (eLoading_AssetsLoaded)");
 }
 
 // The restart, before the scene is recorded: the scene it loads, as FreelancerMod reads it (a swapped load's restart
 // reloads the swapped scene: counted as the contract's, SceneOf.h).
-void RandomizerParts::RestartStart(ZEntitySceneContext* p_Context) {
+void RandomizerMod::BeforeRestart(ZEntitySceneContext* p_Context) {
     const std::string s_Scene = SceneOf(p_Context);
     const std::string s_Type(p_Context->m_SceneInitParameters.m_Type.ToStringView());
     const bool s_IsMission = fr::IsFreelancerMission(s_Type, s_Scene);
@@ -786,53 +1106,24 @@ void RandomizerParts::RestartStart(ZEntitySceneContext* p_Context) {
         m_SceneRaritySeed = m_Rarity.seed;
 }
 
-void RandomizerParts::OnLoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage, StageStep p_Step) {
-    switch (p_Step) {
-        case StageStep::BeforeLine: load_fault::SetStage(StageName(p_Stage)); return;
-        case StageStep::AfterLine: m_GuardWeapons.OnLoadingStage(p_Stage, p_Context); return;
-        case StageStep::Branch:
-            if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted && p_Context) {
-                m_DialsWalkMs.reset();
-                OnSceneStarted(p_Context);
+void RandomizerMod::OnStageEntered(ESceneLoadingStage p_Stage) {
+    load_fault::SetStage(StageName(p_Stage));
+}
 
-                if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission())
-                    UpdateGearSlots("safehouse loaded");
-            }
-            else if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying) {
-                ScenePlaying(p_Context);
-            }
+void RandomizerMod::OnStageEarly(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+    m_GuardWeapons.OnLoadingStage(p_Stage, p_Context);
+}
 
-            return;
-        case StageStep::AfterBlock: StageAfterBlock(p_Context, p_Stage); return;
-        case StageStep::AfterBriefcase:
-            // After the target pool swap: checks the pool as it was left.
-            m_Variants.OnLoadingStage(p_Stage, p_Context);
-            // After the variants: their start fix has run (the blend start moves and re-points spawns as it left them).
-            m_BlendStart.OnLoadingStage(p_Stage, p_Context, m_SceneSeed, m_Variants.Applied());
-            // After the variants: reads the variant this load applied.
-            m_SafeSpots.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
-            m_CrateLamps.OnLoadingStage(p_Stage, p_Context, m_Variants.Applied());
-            return;
-        case StageStep::AfterOwnership: m_Loadout.OnLoadingStage(p_Stage, p_Context); return;
-        case StageStep::AfterFishing:
-            m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Mod.IsMission(), m_SceneSeed);
-            m_Prestige.OnLoadingStage(p_Stage, p_Context);
-            return;
-        case StageStep::AfterDeathPenalty: m_RolesProbe.OnLoadingStage(p_Stage, p_Context); return;
-        case StageStep::End:
-            // After the target pool: reads the pool it left.
-            m_TargetWatch.OnLoadingStage(p_Stage, p_Context);
-            m_ClientReqs.OnLoadingStage(p_Stage, p_Context);
+void RandomizerMod::OnSceneStarted(ZEntitySceneContext* p_Context) {
+    m_DialsWalkMs.reset();
+    StartScene(p_Context);
 
-            // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the
-            // next stage is the game's.
-            load_fault::StageHandled(StageName(p_Stage));
-            return;
-    }
+    if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission())
+        UpdateGearSlots("safehouse loaded");
 }
 
 // eLoading_ScenePlaying (FreelancerMod marks the safehouse playing first, and the status line after).
-void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
+void RandomizerMod::OnScenePlaying(ZEntitySceneContext* p_Context) {
     if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
         // Which campaign the game loaded shows in its live seed, unless one was generated since.
         m_HeldCheck = {};
@@ -866,15 +1157,9 @@ void RandomizerParts::ScenePlaying(ZEntitySceneContext* p_Context) {
     m_Effective.OnScenePlaying(p_Context, m_Mod.IsMission());
 }
 
-// After SetLoadingStage's first guarded block. Each guards itself.
-void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
-    // On a restart too: its seed was resolved in this stage's first block (EarlyApply). The scene's entities are not
-    // built yet.
-    if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
-        ApplyFootsteps("eLoading_AssetsLoaded");
-
-    // Missions log: the bricks the game loads for this scene, once per load (the list is complete once the scene is
-    // allocated).
+// Missions log: the bricks the game loads for this scene, once per load (the list is complete once the scene is
+// allocated).
+void RandomizerMod::LogBricksWhenAllocated(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
     try {
         if (p_Stage == ESceneLoadingStage::eLoading_SceneAllocated && p_Context)
             LogLoadedBricks(p_Context);
@@ -885,10 +1170,11 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
     catch (...) {
         LogError("SetLoadingStage loaded bricks failed: unknown exception");
     }
+}
 
-    // Its own guard, so a throw above does not skip it.
+void RandomizerMod::StageMerces(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
     try {
-        m_Merces.OnLoadingStage(p_Stage, p_Context);
+        m_Merces.OnStage(p_Context, p_Stage);
 
         // The scene start's combined stall: the dials walk and the merces table search.
         if (p_Stage == ESceneLoadingStage::eLoading_SceneStarted) {
@@ -913,14 +1199,9 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
     catch (...) {
         LogError("SetLoadingStage merces failed: unknown exception");
     }
+}
 
-    // Catch everything themselves.
-    m_TargetPool.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
-    // After the target pool: it reads the pool as the target pool left it, and waits a stage
-    // while the target pool does (so both always see the same possible targets).
-    m_Enforcers.OnLoadingStage(p_Stage, p_Context, m_SceneSeed, m_TargetPool.WaitingForLaterStage());
-    m_DoorLocks.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
-
+void RandomizerMod::StageSensors(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
     // Guard senses: a Freelancer mission rolling AI dials (m_Mode is set by the load's early apply).
     try {
         SensorDials::Plan s_Plan;
@@ -939,66 +1220,30 @@ void RandomizerParts::StageAfterBlock(ZEntitySceneContext* p_Context, ESceneLoad
     catch (...) {
         LogError("SetLoadingStage sensor dials failed: unknown exception");
     }
-
-    m_MoneyItems.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
-    m_CashGains.OnLoadingStage(p_Stage, p_Context);
-    m_CrateGuns.OnLoadingStage(p_Stage, p_Context, m_SceneSeed);
 }
 
-void RandomizerParts::OnClearScene(ZEntitySceneContext* p_Context, ClearStep p_Step) {
-    switch (p_Step) {
-        case ClearStep::Start:
-            // Also during a pending load (the engine clearing the old scene after LoadScene): its footsteps are written
-            // after this, or at its scene start.
-            m_Footsteps.Restore("scene clear");
-            m_FootstepsApplied = false;
-            // Here too: an exception in another feature's clear could skip OnSceneClear below.
-            m_ClientReqs.RestoreBooks("scene clear");
-            m_GeneratedThisVisit = false;
-            m_HeldCheck = {};
-            return;
-        case ClearStep::AfterMarkers:
-            m_Merces.OnSceneClear();
-            m_Variants.OnSceneClear();
-            m_BlendStart.OnSceneClear();
-            m_SafeSpots.OnSceneClear();
-            m_CrateLamps.OnSceneClear();
-            m_MoneyItems.OnSceneClear();
-            m_CashGains.OnSceneClear();
-            m_CrateGuns.OnSceneClear();
-            return;
-        case ClearStep::AfterSites:
-            m_TargetPool.OnSceneClear();
-            m_Enforcers.OnSceneClear();
-            m_DoorLocks.OnSceneClear();
-            m_Sensors.Restore("scene clear");
-            PublishSensors();
-            m_ClientReqs.OnSceneClear();
-            return;
-        case ClearStep::AfterOwnership: m_Loadout.OnSceneClear(); return;
-        case ClearStep::AfterFishing:
-            m_Investigations.OnSceneClear();
-            m_Prestige.OnSceneClear(m_Ownership.LiveOptinObjective());
-            return;
-        case ClearStep::AfterDeathPenalty: m_RolesProbe.OnSceneClear(); return;
-        case ClearStep::End: ClearEnd(p_Context); return;
-    }
+void RandomizerMod::BeforeClear() {
+    // Also during a pending load (the engine clearing the old scene after LoadScene): its footsteps are written
+    // after this, or at its scene start.
+    m_Footsteps.Restore("scene clear");
+    m_FootstepsApplied = false;
+    // Here too: an exception in another feature's clear could skip OnSceneClear below.
+    m_ClientReqs.RestoreBooks("scene clear");
+    m_GeneratedThisVisit = false;
+    m_HeldCheck = {};
 }
 
-void RandomizerParts::ClearEnd(ZEntitySceneContext* p_Context) {
-    m_TargetWatch.OnSceneClear();
-    m_Effective.Reset(); // its readers go with the scene
-
+void RandomizerMod::ClearDifficulty(const SceneClear& p_Clear) {
     // A clear after LoadScene (the engine normally clears the old scene
     // first). LoadScene restored the old scene's values already;
     // any entity value still recorded is restored and forgotten. pro.repo
     // stays written for the pending load. The overlay keeps "Loading...".
-    if (m_Mod.LoadPending()) {
+    if (p_Clear.loadPending) {
         try {
             if (!m_EntityPatches.Empty()) {
                 LogTo(fr::topics::AiDifficulty, "clear during a pending load: restoring {} entity dial values",
                       m_EntityPatches.Size());
-                RestoreEntityPatches(p_Context ? &p_Context->m_aLoadedBricks : nullptr);
+                RestoreEntityPatches(p_Clear.context ? &p_Clear.context->m_aLoadedBricks : nullptr);
             }
         }
         catch (const std::exception& e) {
@@ -1020,7 +1265,7 @@ void RandomizerParts::ClearEnd(ZEntitySceneContext* p_Context) {
     // A failed restore must not skip the state reset below.
     try {
         if (!m_EntityPatches.Empty() || !m_RepoPatches.Empty())
-            RestorePatches(p_Context ? &p_Context->m_aLoadedBricks : nullptr, "scene clear");
+            RestorePatches(p_Clear.context ? &p_Clear.context->m_aLoadedBricks : nullptr, "scene clear");
     }
     catch (const std::exception& e) {
         LogError("ClearScene: restoring patches failed: {}", e.what());
@@ -1036,181 +1281,7 @@ void RandomizerParts::ClearEnd(ZEntitySceneContext* p_Context) {
     m_GuardWeapons.OnSceneClear();
 }
 
-// Hot path: every output pin signal in the game. With nothing armed, a few
-// relaxed loads, with nothing allocated. A blocked signal returns true: the engine skips the pin and its connections.
-bool RandomizerParts::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) {
-    switch (p_Step) {
-        case PinStep::OutAfterMeeting:
-            // Logging only (log_missions): Abort Campaign or the hardcore toggle in the safehouse. Hot: a pin id
-            // compare first.
-            if (fr::IsCampaignResetPin(p_PinId) && fr::topics::Missions.On())
-                LogCampaignReset(p_Entity, p_PinId);
-
-            return false;
-        case PinStep::OutAfterCoin:
-            // A map variant's elusive target brick: Diana's fly-in briefing would talk over Freelancer's own, and
-            // her other lines belong to the variant's own story.
-            if (m_Variants.OutputPinsOn() && m_Variants.OnOutputPin(p_Entity, p_PinId, p_Data))
-                return true;
-
-            // A map variant's own exit: its contract end is replaced by Freelancer's exit flow (VariantExits.h).
-            if (m_Variants.ExitPinsOn() && m_Variants.OnExitPin(p_Entity, p_PinId, p_Data))
-                return true;
-
-            return false;
-        case PinStep::OutAfterDeathPenalty:
-            // The safehouse hand-out route (RandomLoadout.h): after a menu exit, the hand-out's PollTrue is sent on
-            // as PollFalse, so 47's saved items reach him.
-            if (m_Loadout.RoutePinsOn() && m_Loadout.OnRoutePin(p_Entity, p_PinId))
-                return true;
-
-            if (m_ClientReqs.PinsOn())
-                m_ClientReqs.OnOutputPin(p_Entity, p_PinId);
-
-            return false;
-        case PinStep::OutAfterFishing:
-            if (m_Prestige.PinsOn())
-                m_Prestige.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            if (m_Merces.PinsOn())
-                m_Merces.OnOutputPin(p_Entity, p_Data);
-
-            m_Loadout.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            // Before the engine passes the signal on: a firearm's weight is rewritten on its way to its choice.
-            if (m_CrateGuns.Armed())
-                m_CrateGuns.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            // Before the engine passes the signal on: an eligible gun's weight is held on its way to its choice.
-            if (m_StockSteer.Armed())
-                m_StockSteer.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            if (m_Investigations.PinsOn())
-                m_Investigations.OnPin(p_Entity, p_PinId, p_Data, false);
-
-            // Blend starts: the blended setpiece's OnEntered and the like (and probe_blend_start's lines).
-            if (m_BlendStart.PinsOn())
-                m_BlendStart.OnOutputPin(p_Entity, p_PinId);
-
-            // Logging only (probe_effective_values): a spawned difficulty reader's FloatValue.
-            if (m_Effective.PinsOn())
-                m_Effective.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            // Logging only (log_money): what a money item or the vault's server rack pays.
-            if (m_MoneyItems.Armed())
-                m_MoneyItems.OnOutputPin(p_Entity, p_PinId, p_Data);
-
-            return false;
-        case PinStep::InAfterMeeting:
-        case PinStep::InAfterFishing: return false; // input pins' steps
-    }
-
-    return false;
-}
-
-// Hot: one relaxed load each when none is armed; when armed, a pointer lookup per pin.
-bool RandomizerParts::OnInputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data, PinStep p_Step) {
-    switch (p_Step) {
-        case PinStep::InAfterMeeting:
-            // A map variant's Diana lines: its own story (its target escaping or eliminated), never Freelancer's.
-            if (m_Variants.LinePinsOn() && m_Variants.OnInputPin(p_Entity, p_PinId))
-                return true;
-
-            if (m_MoneyItems.Armed())
-                m_MoneyItems.OnInputPin(p_Entity, p_PinId, p_Data);
-
-            return false;
-        case PinStep::InAfterFishing:
-            if (m_Prestige.PinsOn())
-                m_Prestige.OnInputPin(p_Entity, p_PinId, p_Data);
-
-            if (m_Investigations.PinsOn())
-                m_Investigations.OnPin(p_Entity, p_PinId, p_Data, true);
-
-            return false;
-        case PinStep::OutAfterMeeting:
-        case PinStep::OutAfterCoin:
-        case PinStep::OutAfterDeathPenalty:
-        case PinStep::OutAfterFishing: return false; // output pins' steps
-    }
-
-    return false;
-}
-
-// After FreelancerMod's handlers (the supplier sites, the item ownership, the Arrange Meeting fix): none of these
-// reads what those write, except the loadout, which reads the item ownership's state after it. Each catches
-// everything itself.
-void RandomizerParts::OnEvent(uint32_t p_EventIndex, const EventText& p_Event) {
-    m_ClientReqs.OnEventSent(p_EventIndex, p_Event);
-
-    // After the item ownership: the CpdSet is merged and the item ledger has the item event.
-    m_Loadout.OnEventSent(p_EventIndex, p_Event);
-
-    if (m_Investigations.EventsWanted())
-        m_Investigations.OnEventSent(p_EventIndex, p_Event);
-
-    if (m_CrateGuns.PickupsWanted())
-        m_CrateGuns.OnEventSent(p_EventIndex, p_Event);
-
-    if (m_Variants.StartEventsWanted())
-        m_Variants.OnStartEvent(p_EventIndex, p_Event);
-
-    // Blend starts: the HeroSpawn_Location of a blended load.
-    if (m_BlendStart.EventsWanted())
-        m_BlendStart.OnEventSent(p_EventIndex, p_Event);
-
-    if (m_Variants.ExitEventsWanted())
-        m_Variants.OnExitEvent(p_EventIndex, p_Event);
-
-    // Logging only (probe_roles): Pacify events for the NPC-down lines.
-    if (m_RolesProbe.EventsWanted())
-        m_RolesProbe.OnEventSent(p_EventIndex, p_Event);
-
-    // Always (log only): Kill and Pacify events for the target down lines.
-    if (m_TargetWatch.EventsWanted())
-        m_TargetWatch.OnEventSent(p_Event);
-}
-
-void RandomizerParts::OnFrame(double p_Dt, FrameStep p_Step) {
-    switch (p_Step) {
-        case FrameStep::Start:
-            m_Merces.Tick(p_Dt);
-            m_Variants.Tick(p_Dt);
-            m_BlendStart.Tick(p_Dt);
-            m_SafeSpots.Tick(p_Dt);
-            m_CrateLamps.Tick(p_Dt);
-            m_MoneyItems.Tick();
-            m_CashGains.Tick();
-            m_CrateGuns.Tick();
-            return;
-        case FrameStep::AfterBriefcase:
-            m_DoorLocks.Tick(p_Dt);
-
-            if (m_Sensors.Tick(p_Dt))
-                PublishSensors();
-
-            return;
-        case FrameStep::AfterSites:
-            if (ReloadClientReqs())
-                m_ClientReqs.OnSettingsChanged();
-
-            m_ClientReqs.Tick();
-            m_Loadout.Tick(p_Dt);
-            return;
-        case FrameStep::AfterFishing:
-            m_Investigations.Tick(p_Dt);
-            m_Prestige.Tick(p_Dt);
-            return;
-        case FrameStep::AfterMeeting:
-            m_RolesProbe.Tick(p_Dt);
-            m_TargetWatch.Tick(p_Dt);
-            m_Effective.Tick(p_Dt);
-            return;
-        case FrameStep::End: FrameEnd(p_Dt); return;
-    }
-}
-
-void RandomizerParts::FrameEnd(double p_Dt) {
+void RandomizerMod::FrameChecks(double p_Dt) {
     TickHeldCheck(p_Dt);
 
     if (!m_ReadBack.armed)
@@ -1240,26 +1311,12 @@ void RandomizerParts::FrameEnd(double p_Dt) {
     }
 }
 
-void RandomizerParts::OnFrameFailed() {
+std::string_view RandomizerMod::OnFrameFailed() {
     m_ReadBack.armed = false;
+    return "; read-back stopped";
 }
 
-void RandomizerParts::RestoreRarities(const char* p_When) {
-    m_WeaponRarity.Restore(p_When);
-}
-
-void RandomizerParts::Restore(const char* p_When) {
-    // The laptop's card weights, forced until the safehouse scene clears: unloaded during a safehouse visit,
-    // the cards would stay forced until the game restarts.
-    m_Prestige.Restore(p_When);
-
-    // The sensor dials (their entity is still alive while a scene is loaded).
-    m_Sensors.Restore(p_When);
-    // The supplier's steered weights.
-    m_StockSteer.Restore(p_When);
-    m_ClientReqs.RestoreBooks(p_When);
-    m_Footsteps.Restore(p_When);
-
+void RandomizerMod::RestoreDifficulty(const char* p_When) {
     // Every other value still patched. Restoring pro.repo needs no bricks; entity restores need
     // the current scene's bricks to find the entities again.
     try {
@@ -1281,7 +1338,7 @@ void RandomizerParts::Restore(const char* p_When) {
 // Render thread: the Status tab below the disclaimer, while the mod is on. Sections as in the Settings tab: headings
 // that never fold, in the order a player checks them (this mission, what the mod rolled, the money, then the mod's own
 // bookkeeping); the only fold-outs are the groups inside (each objective's payout, the common objectives).
-void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
+void RandomizerMod::DrawStatusTab(const ModOverlaySnapshot& p_Core) {
     OverlaySnapshot s_Snapshot;
     {
         std::lock_guard s_Lock(m_SnapshotMutex);
@@ -1290,11 +1347,11 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
 
     StatusHeading("This mission");
 
-    if (!p_Mod.status.empty())
-        WrappedTextAvail(p_Mod.status);
+    if (!p_Core.status.empty())
+        WrappedTextAvail(p_Core.status);
 
-    if (!p_Mod.scene.empty()) {
-        WrappedTextAvail(p_Mod.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
+    if (!p_Core.scene.empty()) {
+        WrappedTextAvail(p_Core.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
         m_Variants.DrawOverlay();
 
         if (s_Snapshot.seed)
@@ -1315,15 +1372,15 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
     m_Merces.DrawOverlay();
     m_ClientReqs.DrawOverlay();
 
-    if (p_Mod.scene.empty())
+    if (p_Core.scene.empty())
         return;
 
     // The mod's own bookkeeping, last.
     StatusHeading("Troubleshooting");
-    WrappedTextAvail(fmt::format("Level: {}", p_Mod.scene));
+    WrappedTextAvail(fmt::format("Level: {}", p_Core.scene));
 
     // A full variant loads its own level in place of this one.
-    if (const auto s_Alias = CurrentSceneAlias(); s_Alias && s_Alias->logical == p_Mod.scene)
+    if (const auto s_Alias = CurrentSceneAlias(); s_Alias && s_Alias->logical == p_Core.scene)
         WrappedTextAvail(fmt::format("Loaded as: {} ({})", s_Alias->actual, s_Alias->name));
 
     if (!s_Snapshot.mode.empty())
@@ -1351,8 +1408,15 @@ void RandomizerParts::DrawStatusTab(const ModOverlaySnapshot& p_Mod) {
                                  s_Snapshot.valuesWritten, s_Snapshot.rows ? s_Snapshot.rows->size() : size_t {0}));
 }
 
+void RandomizerMod::DrawModOffStatus() {
+    if (m_EssentialsCanRun.load())
+        WrappedTextAvail("Freelancer Essentials is installed. It can run while Freelancer Randomizer is off. To use "
+                         "Freelancer Randomizer instead, turn on Mod enabled and restart the game. Freelancer "
+                         "Randomizer then copies your Essentials settings, and Freelancer Essentials pauses.");
+}
+
 // Render thread: the Settings tab's notes above the settings.
-void RandomizerParts::DrawSettingsNotes() {
+void RandomizerMod::DrawSettingsNotes() {
     // Full variants that can't be picked: one note per reason, nothing to tap (a mod update fixes the
     // ones the game's files can't build; the log says what is in the way of the others).
     const auto s_AnyIs = [&](fr::FullAvailability p_Why) {
@@ -1394,7 +1458,7 @@ void RandomizerParts::DrawSettingsNotes() {
     }
 }
 
-void RandomizerParts::DrawNotices() {
+void RandomizerMod::DrawNotices() {
     m_BackupNotice.Draw(m_Investigations);
 
     PickMigrationCard();
@@ -1417,7 +1481,7 @@ void RandomizerParts::DrawNotices() {
 }
 
 // The migration notice at the window's top while it is unseen, until "Got it".
-void RandomizerParts::DrawWindowTop() {
+void RandomizerMod::DrawWindowTop() {
     // Off this session: no copy notice (an unseen one shows again in a session where the Randomizer is on).
     if (!m_SessionOn.load())
         return;
@@ -1456,7 +1520,7 @@ void RandomizerParts::DrawWindowTop() {
     ImGui::Separator();
 }
 
-bool RandomizerParts::WantsNoticeCard() {
+bool RandomizerMod::WantsNoticeCard() {
     PickMigrationCard();
 
     // Not picked at a safehouse visit: the migration is still at work and may have a notice to show first.
@@ -1466,7 +1530,7 @@ bool RandomizerParts::WantsNoticeCard() {
     return m_MigrationCard.Visible(ImGui::GetTime());
 }
 
-void RandomizerParts::PickMigrationCard() {
+void RandomizerMod::PickMigrationCard() {
     // Off this session: no card (as DrawWindowTop shows no callout).
     if (m_MigrationCardPicked || !m_SessionOn.load() || !m_Mod.CardScenePlaying() || m_MigrationBusy.load())
         return;
@@ -1482,7 +1546,7 @@ void RandomizerParts::PickMigrationCard() {
     Log("migration: safehouse notice: {}", fr::MigrationNoticeKey(s_State.notice));
 }
 
-void RandomizerParts::LoadMigrationNotice() {
+void RandomizerMod::LoadMigrationNotice() {
     const fr::MigrationNoticeState s_State =
         fr::LoadedMigrationNotice(m_Mod.GetSetting(kMigration, "notice", "").ToStringView(),
                                   m_Mod.GetSettingBool(kMigration, "notice_seen", false),
@@ -1497,12 +1561,12 @@ void RandomizerParts::LoadMigrationNotice() {
     m_Notice = s_State;
 }
 
-fr::MigrationNoticeState RandomizerParts::ReadMigrationNotice() {
+fr::MigrationNoticeState RandomizerMod::ReadMigrationNotice() {
     std::lock_guard s_Lock(m_NoticeMutex);
     return m_Notice;
 }
 
-void RandomizerParts::WriteMigrationNotice(const fr::MigrationNoticeState& p_State) {
+void RandomizerMod::WriteMigrationNotice(const fr::MigrationNoticeState& p_State) {
     const std::string s_Mods = fr::NoticeModsText(p_State.mods);
     const std::string s_Off = fr::NoticeModsText(p_State.switchedOff);
     const auto s_WriteMods = [this](std::string_view p_Key, const std::string& p_Text) {
@@ -1521,7 +1585,7 @@ void RandomizerParts::WriteMigrationNotice(const fr::MigrationNoticeState& p_Sta
         s_Off.empty() ? std::string() : ", notice_off = " + s_Off);
 }
 
-void RandomizerParts::SettleNotice(StartRun& p_Run) {
+void RandomizerMod::SettleNotice(StartRun& p_Run) {
     const fr::MigrationNoticeState s_New = fr::StartNotice(p_Run.results);
     const bool s_Post = s_New.notice != fr::MigrationNotice::None;
 
@@ -1543,14 +1607,14 @@ void RandomizerParts::SettleNotice(StartRun& p_Run) {
         WriteMigrationNotice(s_After);
 }
 
-void RandomizerParts::StopMigration() {
+void RandomizerMod::StopMigration() {
     m_MigrationThread.request_stop();
 
     if (m_MigrationThread.joinable())
         m_MigrationThread.join();
 }
 
-void RandomizerParts::StartMigrationWork(StartWork p_Work) {
+void RandomizerMod::StartMigrationWork(StartWork p_Work) {
     // Once per session, on its own thread: no file I/O on the game thread.
     m_MigrationStarted = true;
     m_MigrationBusy.store(true);
@@ -1566,7 +1630,7 @@ void RandomizerParts::StartMigrationWork(StartWork p_Work) {
         m_MigrationBusy.store(false);
 }
 
-void RandomizerParts::CheckOtherMods() {
+void RandomizerMod::CheckOtherMods() {
     const PeerModule s_Peer = FindPeer(fr::Edition::Essentials);
     const std::string s_Path = s_Peer.loaded ? fr::LogPathText(s_Peer.path) : std::string();
 
@@ -1574,7 +1638,8 @@ void RandomizerParts::CheckOtherMods() {
         // Off this session: [migration] is neither read nor written. Its export answers false, so a loaded
         // Essentials can run, and the Status tab says how to switch.
         if (s_Peer.loaded) {
-            m_Mod.NoteEssentialsRunning();
+            m_EssentialsCanRun.store(true);
+            m_Mod.SuppressUpdateCard(); // Essentials may draw one
             Log("migration: Freelancer Essentials is loaded ({}) and can run; Freelancer Randomizer is off this "
                 "session, so it copies nothing",
                 s_Path);
@@ -1629,7 +1694,7 @@ void RandomizerParts::CheckOtherMods() {
     StartMigrationWork(std::move(s_Work));
 }
 
-void RandomizerParts::RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop) {
+void RandomizerMod::RunStartWork(const StartWork& p_Work, const std::stop_token& p_Stop) {
     StartRun s_Run;
 
     Contained("migration", "the Freelancer Essentials check", [&] {
@@ -1669,7 +1734,7 @@ void RandomizerParts::RunStartWork(const StartWork& p_Work, const std::stop_toke
     s_LogHidden(s_Run.results.smallCopied, fr::MigrationNotice::CopiedSmall);
 }
 
-void RandomizerParts::CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_token& p_Stop) {
+void RandomizerMod::CheckEssentialsUninstalled(StartRun& p_Run, const std::stop_token& p_Stop) {
     // Only an uninstall deletes the snapshot: the DLL gone from disk, not merely not loaded.
     const std::string s_Name = std::string(fr::EditionOf(fr::Edition::Essentials).modName) + ".dll";
 
@@ -1684,7 +1749,7 @@ void RandomizerParts::CheckEssentialsUninstalled(StartRun& p_Run, const std::sto
         ForgetEssentials(p_Run);
 }
 
-void RandomizerParts::ForgetEssentials(StartRun& p_Run) {
+void RandomizerMod::ForgetEssentials(StartRun& p_Run) {
     int s_Removed = 0;
     const auto s_Remove = [&](const std::string& p_Key) {
         if (m_Mod.HasSetting(kMigration, p_Key)) {
@@ -1721,8 +1786,8 @@ void RandomizerParts::ForgetEssentials(StartRun& p_Run) {
         s_Removed, kMigration);
 }
 
-bool RandomizerParts::WriteCopied(const std::vector<std::pair<std::string, std::string>>& p_Write,
-                                  std::string_view p_From, const std::stop_token& p_Stop) {
+bool RandomizerMod::WriteCopied(const std::vector<std::pair<std::string, std::string>>& p_Write,
+                                std::string_view p_From, const std::stop_token& p_Stop) {
     for (const auto& [s_Key, s_Value] : p_Write) {
         if (p_Stop.stop_requested()) {
             Log("migration: stopped (the mod is unloading); the next game start copies again");
@@ -1739,8 +1804,7 @@ bool RandomizerParts::WriteCopied(const std::vector<std::pair<std::string, std::
     return true;
 }
 
-void RandomizerParts::CopyEssentials(const std::filesystem::path& p_Dll, StartRun& p_Run,
-                                     const std::stop_token& p_Stop) {
+void RandomizerMod::CopyEssentials(const std::filesystem::path& p_Dll, StartRun& p_Run, const std::stop_token& p_Stop) {
     const std::filesystem::path s_Ini = SettingsFileBeside(p_Dll, fr::Edition::Essentials);
     const fr::SharedFileRead s_Read = fr::ReadSharedFile(s_Ini);
     const auto s_Settle = [&](fr::CopyOutcome p_Outcome) {
@@ -1812,7 +1876,7 @@ void RandomizerParts::CopyEssentials(const std::filesystem::path& p_Dll, StartRu
     Log("migration: [{}] snapshot updated ({} line(s))", kMigration, s_Plan.snapshotWrite.size());
 }
 
-void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop) {
+void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop) {
     const std::string_view s_Name = fr::EditionOf(p_Peer.edition).displayName;
     const std::string_view s_Flag = fr::CopiedFlagKey(p_Peer.edition);
 
@@ -1910,7 +1974,7 @@ void RandomizerParts::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Ru
     }
 }
 
-void RandomizerParts::KeepFootstepsOff() {
+void RandomizerMod::KeepFootstepsOff() {
     constexpr std::string_view kDoneKey = "footsteps_own_switch";
 
     if (m_Mod.HasSetting(kMigration, kDoneKey))
@@ -1931,7 +1995,10 @@ void RandomizerParts::KeepFootstepsOff() {
 
 // The SDK keeps plugin settings in Retail/mods/freelancerrandomizer.ini (FreelancerMod reads the shared keys first).
 // Absent keys are written back with their defaults so the player can find them.
-void RandomizerParts::LoadConfig() {
+void RandomizerMod::LoadConfig() {
+    // First: some of the config lines below print these values.
+    m_Qol.LoadConfig();
+
     m_RandomizerConfig.dials = m_Mod.LoadBool("dials", true);
     m_RandomizerConfig.guardWeapons = m_Mod.LoadBool("guard_weapons", true);
     m_RandomizerConfig.variants = m_Mod.LoadBool("variants", true);
@@ -2203,7 +2270,7 @@ void RandomizerParts::LoadConfig() {
 // One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
 // to the amount step and swapped when min > max (logged). Both are in the
 // settable range already, as their rows are.
-void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
+void RandomizerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
     const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
     m_RandomizerConfig.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
@@ -2223,8 +2290,8 @@ void RandomizerParts::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_
         fr::LootAmountKey(p_Kind), p_Min, p_Max, s_Fix.bounds.min, s_Fix.bounds.max, s_Why);
 }
 
-void RandomizerParts::ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
-                                          const std::set<int32_t>* p_PrestigeExclude) {
+void RandomizerMod::ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,
+                                        const std::set<int32_t>* p_PrestigeExclude) {
     const fr::SettingInfo* const s_Info = fr::FindSetting(p_Key);
 
     if (!s_Info || !fr::SettingListMustClear(fr::BuiltSettings(), *s_Info, p_Ids, p_PrestigeExclude))
@@ -2237,7 +2304,7 @@ void RandomizerParts::ClearTooLongExclude(std::string_view p_Key, std::string_vi
 }
 
 // client_reqs (the client requirements shuffle) and its settings.
-void RandomizerParts::LoadClientReqsConfig() {
+void RandomizerMod::LoadClientReqsConfig() {
     m_RandomizerConfig.clientReqs = m_Mod.LoadBool("client_reqs", true);
 
     if (!m_Mod.HasSetting(kSettings, "client_reqs_exclude"))
@@ -2267,12 +2334,12 @@ void RandomizerParts::LoadClientReqsConfig() {
         {m_RandomizerConfig.clientReqs, m_RandomizerConfig.clientReqsMode, m_RandomizerConfig.clientReqsExclude});
 }
 
-void RandomizerParts::OnMenuSetting(const fr::SettingInfo& p_Info) {
+void RandomizerMod::OnMenuSetting(const fr::SettingInfo& p_Info) {
     if (p_Info.applies == fr::SettingApplies::NextSyndicate)
         m_ClientReqsChanged.store(true);
 }
 
-bool RandomizerParts::ReloadClientReqs() noexcept {
+bool RandomizerMod::ReloadClientReqs() noexcept {
     // Taken before the read: a change written after it is read next time.
     if (!m_ClientReqsChanged.exchange(false))
         return false;
@@ -2292,7 +2359,7 @@ bool RandomizerParts::ReloadClientReqs() noexcept {
 }
 
 // weapon_rarity (the firearm rarity shuffle) and its settings.
-void RandomizerParts::LoadWeaponRarityConfig() {
+void RandomizerMod::LoadWeaponRarityConfig() {
     m_RandomizerConfig.weaponRarity = m_Mod.LoadBool("weapon_rarity", true);
     const double s_Min = m_Mod.LoadPercent("weapon_rarity_keep_min", fr::kDefaultWeaponRarityKeepMin);
     const double s_Max = m_Mod.LoadPercent("weapon_rarity_keep_max", fr::kDefaultWeaponRarityKeepMax);
@@ -2314,7 +2381,7 @@ void RandomizerParts::LoadWeaponRarityConfig() {
 }
 
 // random_loadout (the random loadout) and its settings.
-void RandomizerParts::LoadRandomLoadoutConfig() {
+void RandomizerMod::LoadRandomLoadoutConfig() {
     m_RandomizerConfig.randomLoadout = m_Mod.LoadBool("random_loadout", true);
     // Not in the Settings tab: a troubleshooting value set by hand in the ini.
     double s_DelaySeconds = m_Mod.ReadIniOnlyDouble("random_loadout_delay", 1.0);
@@ -2364,7 +2431,7 @@ void RandomizerParts::LoadRandomLoadoutConfig() {
 
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
 // and its persisted pick state ([campaign] prestige_shuffle).
-void RandomizerParts::LoadPrestigeShuffleConfig() {
+void RandomizerMod::LoadPrestigeShuffleConfig() {
     m_RandomizerConfig.prestigeShuffle = m_Mod.LoadBool("prestige_shuffle", true);
 
     if (!m_Mod.HasSetting(kSettings, "prestige_exclude"))
@@ -2470,7 +2537,7 @@ void RandomizerParts::LoadPrestigeShuffleConfig() {
 }
 
 // door_locks (the door lock shuffle) and its settings.
-void RandomizerParts::LoadDoorLocksConfig() {
+void RandomizerMod::LoadDoorLocksConfig() {
     m_RandomizerConfig.doorLocks = m_Mod.LoadBool("door_locks", true);
     m_RandomizerConfig.doorLocksShareMin = m_Mod.LoadPercent("door_locks_share_min", fr::kDefaultDoorLockShareMin);
     m_RandomizerConfig.doorLocksShareMax = m_Mod.LoadPercent("door_locks_share_max", fr::kDefaultDoorLockShareMax);
@@ -2480,7 +2547,7 @@ void RandomizerParts::LoadDoorLocksConfig() {
         fr::PercentText(m_RandomizerConfig.doorLocksShareMin), fr::PercentText(m_RandomizerConfig.doorLocksShareMax));
 }
 
-std::optional<int32_t> RandomizerParts::SafehouseSeed() {
+std::optional<int32_t> RandomizerMod::SafehouseSeed() {
     const fr::SeedResolution s_Seed = m_Mod.IsMission() && m_SceneSeed
                                           ? *m_SceneSeed
                                           : fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed());
@@ -2491,12 +2558,12 @@ std::optional<int32_t> RandomizerParts::SafehouseSeed() {
     return s_Seed.seed;
 }
 
-fr::SeedResolution RandomizerParts::SafehousePayoutSeed(std::optional<int32_t> p_Persisted) {
+fr::SeedResolution RandomizerMod::SafehousePayoutSeed(std::optional<int32_t> p_Persisted) {
     return fr::ResolvePayoutSeed(m_PayoutCampaign, fr::ResolveSeed(std::nullopt, m_GeneratedSeed, p_Persisted));
 }
 
 // random_gear_slots (each campaign's own number of gear slots) and its settings.
-void RandomizerParts::LoadGearSlotsConfig() {
+void RandomizerMod::LoadGearSlotsConfig() {
     m_RandomizerConfig.randomGearSlots = m_Mod.LoadBool("random_gear_slots", true);
     const int32_t s_Min = m_Mod.LoadInt("random_gear_slots_min", fr::kDefaultGearSlotsFewest);
     const int32_t s_Max = m_Mod.LoadInt("random_gear_slots_max", fr::kDefaultGearSlotsMost);
@@ -2514,7 +2581,7 @@ void RandomizerParts::LoadGearSlotsConfig() {
         m_RandomizerConfig.randomGearSlots, s_Range.min, s_Range.max);
 }
 
-void RandomizerParts::UpdateGearSlots(const char* p_Why) {
+void RandomizerMod::UpdateGearSlots(const char* p_Why) {
     // Off, no visit starts a hold (GearSlotTotal::Configure). Turned on, the next safehouse load comes here first.
     if (!m_RandomizerConfig.randomGearSlots)
         return;
@@ -2531,7 +2598,7 @@ void RandomizerParts::UpdateGearSlots(const char* p_Why) {
 }
 
 // payouts (random per-objective scale) and its settings.
-void RandomizerParts::LoadPayoutConfig() {
+void RandomizerMod::LoadPayoutConfig() {
     m_RandomizerConfig.payouts = m_Mod.LoadBool("payouts", true);
     const fr::PayoutScaleConfig s_Defaults = fr::RandomizerConfig {}.payoutScale;
     const fr::PayoutScaleConfig s_Loaded {
@@ -2594,7 +2661,7 @@ void RandomizerParts::LoadPayoutConfig() {
 }
 
 // Footsteps (Footsteps.h), whatever dials says, and sensor dials (SensorDials.h), only with dials.
-void RandomizerParts::LoadSensesConfig() {
+void RandomizerMod::LoadSensesConfig() {
     LoadFootstepConfig(m_Mod, m_RandomizerConfig.footsteps);
 
     m_RandomizerConfig.sensorDials = m_Mod.LoadBool("sensor_dials", true);
@@ -2619,7 +2686,7 @@ void RandomizerParts::LoadSensesConfig() {
 
 // The persisted seed only when the key exists and holds a 32-bit integer
 // (never the SDK's default value standing in for a missing or bad entry).
-std::optional<int32_t> RandomizerParts::ReadPersistedSeed() {
+std::optional<int32_t> RandomizerMod::ReadPersistedSeed() {
     if (!m_Mod.HasSetting(kCampaign, "seed"))
         return std::nullopt;
 
@@ -2640,7 +2707,7 @@ std::optional<int32_t> RandomizerParts::ReadPersistedSeed() {
 // seed its missions run with, once one was seen. An ini of an earlier build
 // starts from the persisted campaign seed (written back) and binds the live
 // seed at the next mission.
-void RandomizerParts::LoadRaritySeed() {
+void RandomizerMod::LoadRaritySeed() {
     const auto s_Read = [this](std::string_view p_Key) {
         return m_Mod.HasSetting(kCampaign, p_Key) ? std::string(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView())
                                                   : std::string();
@@ -2663,13 +2730,13 @@ void RandomizerParts::LoadRaritySeed() {
           OptionalText(m_Rarity.seed), m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : "not seen yet");
 }
 
-void RandomizerParts::SetRarityCampaign(const fr::RarityCampaign& p_Campaign) {
+void RandomizerMod::SetRarityCampaign(const fr::RarityCampaign& p_Campaign) {
     m_Rarity = p_Campaign;
     m_Mod.SetSetting(kCampaign, "rarity_seed", m_Rarity.seed ? fmt::format("{}", *m_Rarity.seed) : std::string());
     m_Mod.SetSetting(kCampaign, "rarity_live", m_Rarity.live ? fmt::format("{}", *m_Rarity.live) : std::string());
 }
 
-void RandomizerParts::LoadPayoutCampaign() {
+void RandomizerMod::LoadPayoutCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
         return m_Mod.HasSetting(kCampaign, p_Key) ? std::string(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView())
                                                   : std::string();
@@ -2681,7 +2748,7 @@ void RandomizerParts::LoadPayoutCampaign() {
           OptionalText(m_PayoutCampaign.seed), OptionalText(m_PayoutCampaign.live));
 }
 
-void RandomizerParts::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When) {
+void RandomizerMod::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, const char* p_When) {
     if (p_Campaign == m_PayoutCampaign)
         return;
 
@@ -2693,7 +2760,7 @@ void RandomizerParts::SetPayoutCampaign(const fr::PayoutCampaign& p_Campaign, co
     m_Mod.SetSetting(kCampaign, "payout_live", p_Campaign.live ? fmt::format("{}", *p_Campaign.live) : std::string());
 }
 
-bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
+bool RandomizerMod::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
     // The safehouse's live seed entity (CPD_RandomSeed) holds the picked
     // campaign's own seed at the pick, which its missions run with; the
     // generated seed (p_Seed) is not it.
@@ -2784,7 +2851,7 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
 // An ini of an earlier build has no started_seed: the campaign counts as
 // started when its own seed was bound to its rarities. The key is written
 // either way, so that rule runs once.
-void RandomizerParts::LoadHeldCampaign() {
+void RandomizerMod::LoadHeldCampaign() {
     if (m_Mod.HasSetting(kCampaign, "started_seed")) {
         m_StartedSeed =
             fr::InitialRaritySeed(m_Mod.GetSetting(kCampaign, "started_seed", "").ToStringView(), std::nullopt);
@@ -2806,7 +2873,7 @@ void RandomizerParts::LoadHeldCampaign() {
           m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string("none"));
 }
 
-void RandomizerParts::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held) {
+void RandomizerMod::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_Held) {
     if (p_Held == m_Held)
         return;
 
@@ -2814,7 +2881,7 @@ void RandomizerParts::SetHeldCampaign(const std::optional<fr::HeldCampaign>& p_H
     m_Mod.SetSetting(kCampaign, "held", m_Held ? fr::FormatHeldCampaign(*m_Held) : std::string());
 }
 
-fr::CampaignState RandomizerParts::FollowedCampaign() {
+fr::CampaignState RandomizerMod::FollowedCampaign() {
     const auto s_Read = [this](std::string_view p_Key) {
         return m_Mod.HasSetting(kCampaign, p_Key)
                    ? std::string(Trim(m_Mod.GetSetting(kCampaign, p_Key, "").ToStringView()))
@@ -2823,7 +2890,7 @@ fr::CampaignState RandomizerParts::FollowedCampaign() {
     return {ReadPersistedSeed(), m_Rarity, m_PayoutCampaign, s_Read("client_reqs_checked"), s_Read("prestige_shuffle")};
 }
 
-bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When) {
+bool RandomizerMod::ContinueHeldCampaign(std::optional<int32_t> p_Live, const char* p_When) {
     if (!m_Held)
         return false;
 
@@ -2866,7 +2933,7 @@ bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const 
     return true;
 }
 
-void RandomizerParts::OnCampaignStarted(int32_t p_Live) {
+void RandomizerMod::OnCampaignStarted(int32_t p_Live) {
     if (m_StartedSeed != p_Live) {
         m_StartedSeed = p_Live;
         m_Mod.SetSettingInt(kCampaign, "started_seed", p_Live);
@@ -2876,7 +2943,7 @@ void RandomizerParts::OnCampaignStarted(int32_t p_Live) {
     SetHeldCampaign(std::nullopt);
 }
 
-void RandomizerParts::TickHeldCheck(double p_Dt) noexcept {
+void RandomizerMod::TickHeldCheck(double p_Dt) noexcept {
     if (!m_HeldCheck.armed)
         return;
 
@@ -2910,7 +2977,7 @@ void RandomizerParts::TickHeldCheck(double p_Dt) noexcept {
         m_HeldCheck = {};
 }
 
-void RandomizerParts::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
+void RandomizerMod::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_Generated) {
     if (ReadPersistedSeed() != p_Seed) {
         PersistSeed(p_Seed);
         LogTo(fr::topics::Missions, "persisted campaign seed {}", p_Seed);
@@ -2943,7 +3010,7 @@ void RandomizerParts::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p
     m_Prestige.RekeyCampaign(s_Generated, p_Seed);
 }
 
-void RandomizerParts::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When) {
+void RandomizerMod::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_When) {
     const fr::RarityDecision s_Decision = fr::RarityOnMission(m_Rarity, p_Seed, p_Live);
 
     switch (s_Decision.step) {
@@ -2969,7 +3036,7 @@ void RandomizerParts::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p
 // A generated campaign whose picks were not seen yet ([campaign]
 // client_reqs_pending) is watched again in this session while it is still the
 // persisted campaign.
-void RandomizerParts::ResumeClientReqs() {
+void RandomizerMod::ResumeClientReqs() {
     LoadRaritySeed();
     LoadPayoutCampaign();
     LoadHeldCampaign();
@@ -3031,7 +3098,7 @@ void RandomizerParts::ResumeClientReqs() {
     m_ClientReqs.KeepUnknownSettings();
 }
 
-void RandomizerParts::ResumeClientReqsPick() {
+void RandomizerMod::ResumeClientReqsPick() {
     if (!m_Mod.HasSetting(kCampaign, "client_reqs_pending"))
         return;
 
@@ -3049,7 +3116,7 @@ void RandomizerParts::ResumeClientReqsPick() {
 }
 
 // 0 means "unknown" and is never stored.
-void RandomizerParts::PersistSeed(int32_t p_Seed) {
+void RandomizerMod::PersistSeed(int32_t p_Seed) {
     if (p_Seed == 0) {
         LogTo(fr::topics::Missions, "seed 0 means unknown; not persisted");
         return;
@@ -3060,7 +3127,7 @@ void RandomizerParts::PersistSeed(int32_t p_Seed) {
 
 // What the mod saw of the payout table's prestige entries, written by it in
 // [merces]. Bad entries are logged and skipped.
-fr::PrestigeMemory RandomizerParts::ReadPrestigeMemory() {
+fr::PrestigeMemory RandomizerMod::ReadPrestigeMemory() {
     fr::PrestigeMemory s_Memory;
 
     if (m_Mod.HasSetting(kMerces, "prestige_bonus")) {
@@ -3101,13 +3168,13 @@ fr::PrestigeMemory RandomizerParts::ReadPrestigeMemory() {
     return s_Memory;
 }
 
-void RandomizerParts::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
+void RandomizerMod::SavePrestigeMemory(const fr::PrestigeMemory& p_Memory) {
     m_Mod.SetSetting(kMerces, "prestige_bonus", p_Memory.bonus ? fmt::format("{}", *p_Memory.bonus) : std::string());
     m_Mod.SetSetting(kMerces, "prestige_ids", fr::FormatIdList(p_Memory.prestige));
     m_Mod.SetSetting(kMerces, "normal_ids", fr::FormatIdList(p_Memory.normal));
 }
 
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                            ZEvergreenCampaignManager* th) {
     (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
     // First: the original, after this, draws the campaigns' objectives from the lists the books show.
@@ -3173,7 +3240,7 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZEvergreenCampaignManager*, ZEvergre
 // What this mission did to a parameter, for the effective-value lines: every
 // pro.repo entry written (with its original), the entity values seen at scene
 // start, and any fallback entity writes.
-std::string RandomizerParts::WrittenText(int32_t p_Param) const {
+std::string RandomizerMod::WrittenText(int32_t p_Param) const {
     std::string s_Repo;
 
     for (const RepoWrite* s_Write : RepoWrites()) {
@@ -3203,7 +3270,7 @@ std::string RandomizerParts::WrittenText(int32_t p_Param) const {
     return s_Text;
 }
 
-void RandomizerParts::ResetMapState() {
+void RandomizerMod::ResetMapState() {
     m_Effective.Reset();
     m_SceneStartedHandled = false;
     m_Applied.clear();
@@ -3232,7 +3299,7 @@ void RandomizerParts::ResetMapState() {
     });
 }
 
-void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
+void RandomizerMod::StartScene(ZEntitySceneContext* p_Context) {
     if (m_SceneStartedHandled) {
         LogTo(fr::topics::Missions, "scene start seen again for the same load; ignored so values are not rolled twice");
         return;
@@ -3374,7 +3441,7 @@ void RandomizerParts::OnSceneStarted(ZEntitySceneContext* p_Context) {
 
 // The fallback's entity writes: each found entity of a parameter the mode
 // changes gets the mode's multiplier on its own base.
-void RandomizerParts::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>& p_Found, int32_t p_Seed) {
+void RandomizerMod::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundParam>& p_Found, int32_t p_Seed) {
     size_t s_Unreadable = 0;
 
     for (const auto& s_Param : p_Found) {
@@ -3399,7 +3466,7 @@ void RandomizerParts::ApplyEntities(fr::Mode p_Mode, const std::vector<FoundPara
 // one full walk per mission scene and session, otherwise the remembered bricks
 // when any is loaded (falling back to every loaded brick when that finds too
 // little). Remembers where parameters were found.
-WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found) {
+WalkStats RandomizerMod::WalkScene(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found) {
     std::vector<uint64_t> s_Loaded;
     s_Loaded.reserve(p_Bricks.size());
 
@@ -3468,8 +3535,8 @@ WalkStats RandomizerParts::WalkScene(const TArray<SBrickAllocationInfo>& p_Brick
     return s_Stats;
 }
 
-WalkStats RandomizerParts::TimedWalk(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found,
-                                     const std::vector<uint64_t>* p_OnlyBricks) {
+WalkStats RandomizerMod::TimedWalk(const TArray<SBrickAllocationInfo>& p_Bricks, std::vector<FoundParam>& p_Found,
+                                   const std::vector<uint64_t>* p_OnlyBricks) {
     const fr::WalkKind s_Kind = p_OnlyBricks ? fr::WalkKind::Remembered : fr::WalkKind::Full;
     // A full walk of a large mission passes 2,000,000 entities.
     const size_t s_Cap = p_OnlyBricks ? kWalkEntityCap : kWideWalkEntityCap;
@@ -3510,7 +3577,7 @@ WalkStats RandomizerParts::TimedWalk(const TArray<SBrickAllocationInfo>& p_Brick
 
 // p_Live is the live seed entity's value, or empty with p_LiveNote saying why
 // it was not read (before the scene loads, the seed entity does not exist).
-fr::SeedResolution RandomizerParts::ResolveSceneSeed(const std::optional<int32_t>& p_Live, const char* p_LiveNote) {
+fr::SeedResolution RandomizerMod::ResolveSceneSeed(const std::optional<int32_t>& p_Live, const char* p_LiveNote) {
     const auto s_Persisted = ReadPersistedSeed();
 
     // Every seed source side by side, before anything is persisted.
@@ -3549,7 +3616,7 @@ fr::SeedResolution RandomizerParts::ResolveSceneSeed(const std::optional<int32_t
 // from a non-live seed used at scene start (persisted, generated or the
 // fallback 0) is persisted for the next mission; when the live seed itself was
 // used at scene start, a difference is only logged.
-void RandomizerParts::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, const char* p_Label) {
+void RandomizerMod::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks, const char* p_Label) {
     const auto s_Live = ReadLiveSeed(p_Bricks);
     LogTo(fr::topics::Missions, "live seed at {}: {}", p_Label, OptionalText(s_Live));
 
@@ -3599,7 +3666,7 @@ void RandomizerParts::CheckLateSeed(const TArray<SBrickAllocationInfo>& p_Bricks
 // The value to roll from: the entity's current value, or its original base
 // when it still holds what this mod wrote and has not restored (a missed
 // restore, or a re-apply at scene start).
-float RandomizerParts::BaseOf(const FoundParam& p_Found) {
+float RandomizerMod::BaseOf(const FoundParam& p_Found) {
     const fr::PatchKey s_Key {reinterpret_cast<uintptr_t>(p_Found.entity.GetEntity()), 0};
 
     if (!m_EntityPatches.WouldRestoreBase(s_Key, *p_Found.param, *p_Found.value))
@@ -3611,7 +3678,7 @@ float RandomizerParts::BaseOf(const FoundParam& p_Found) {
     return s_Base;
 }
 
-void RandomizerParts::Write(const FoundParam& p_Found, float p_Base, double p_Multiplier, float p_Value) {
+void RandomizerMod::Write(const FoundParam& p_Found, float p_Base, double p_Multiplier, float p_Value) {
     ZEntityRef s_Entity = p_Found.entity; // SetProperty is not const
     const bool s_Ok = s_Entity.SetProperty("m_fValue", ZObjectRef::From<float>(p_Value));
     const char* s_Status = s_Ok ? "written" : "write failed";
@@ -3627,7 +3694,7 @@ void RandomizerParts::Write(const FoundParam& p_Found, float p_Base, double p_Mu
         {p_Found.entity, *p_Found.param, p_Base, p_Multiplier, p_Value, s_Ok, s_Status, false, p_Found.repoId});
 }
 
-void RandomizerParts::ReadBack(const char* p_Label) {
+void RandomizerMod::ReadBack(const char* p_Label) {
     size_t s_Held = 0;
     size_t s_Reset = 0;
     size_t s_Unreadable = 0;
@@ -3688,7 +3755,7 @@ void RandomizerParts::ReadBack(const char* p_Label) {
     });
 }
 
-std::vector<const RepoWrite*> RandomizerParts::RepoWrites() const {
+std::vector<const RepoWrite*> RandomizerMod::RepoWrites() const {
     std::vector<const RepoWrite*> s_Writes;
 
     for (const RepoWrite& s_Write : m_RepoWrites)
@@ -3700,7 +3767,7 @@ std::vector<const RepoWrite*> RandomizerParts::RepoWrites() const {
     return s_Writes;
 }
 
-std::vector<fr::DialEntry> RandomizerParts::DialEntries() const {
+std::vector<fr::DialEntry> RandomizerMod::DialEntries() const {
     std::vector<fr::DialEntry> s_Entries;
     const std::vector<const RepoWrite*> s_Writes = RepoWrites();
     s_Entries.reserve(s_Writes.size() + m_Applied.size());
@@ -3730,7 +3797,7 @@ std::vector<fr::DialEntry> RandomizerParts::DialEntries() const {
     return s_Entries;
 }
 
-void RandomizerParts::PublishRows() {
+void RandomizerMod::PublishRows() {
     const std::vector<fr::DialEntry> s_Entries = DialEntries();
     auto s_Rows = std::make_shared<std::vector<OverlayRow>>();
 
@@ -3819,7 +3886,7 @@ void RandomizerParts::PublishRows() {
     });
 }
 
-void RandomizerParts::PublishSensors() {
+void RandomizerMod::PublishSensors() {
     UpdateSnapshot([&](OverlaySnapshot& p_Snapshot) { p_Snapshot.sensorSummary = m_Sensors.Summary(); });
     PublishRows();
 }
@@ -3827,7 +3894,7 @@ void RandomizerParts::PublishSensors() {
 // The Status tab's Random values section: the AI values this mission rolled. "Biggest first" (on
 // by default) lists the wildest first; off, by effect from much harder to much easier. Either way
 // ties go by name. Rows with no effect are not shown (PublishRows logs them).
-void RandomizerParts::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
+void RandomizerMod::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
     StatusHeading("Random values");
 
     if (!p_Snapshot.rows || p_Snapshot.rows->empty()) {
@@ -3971,7 +4038,7 @@ void RandomizerParts::DrawStatusDials(const OverlaySnapshot& p_Snapshot) {
 // Every template blueprint factory the game builds: while a map variant's load
 // is armed, the blueprints that may hold Diana's briefing are copied (the game
 // drops the blueprint once the factory is built). Otherwise one relaxed load.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZTemplateEntityBlueprintFactory*,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZTemplateEntityBlueprintFactory*,
                            ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory,
                            ZTemplateEntityBlueprintFactory* th, STemplateEntityBlueprint* pTemplateEntityBlueprint,
                            ZResourcePending& /*ResourcePending*/
@@ -3986,13 +4053,13 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, ZTemplateEntityBlueprintFactory*,
 // activates the entity: money items get their amount written (loot amounts)
 // first; crate guns and the supplier walk hand offers spawned under options
 // to their steering.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerParts, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/,
+DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/,
                            ZEntityRef* entity, void* /*a3*/) {
     (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
-    if (m_MoneyItems.Armed())
+    if (m_MoneyItems.OutputPinsOn())
         m_MoneyItems.OnActivateEntity(entity);
 
-    if (m_CrateGuns.Armed())
+    if (m_CrateGuns.OutputPinsOn())
         m_CrateGuns.OnActivateEntity(entity);
 
     if (m_SupplierWalk.OffersOn())

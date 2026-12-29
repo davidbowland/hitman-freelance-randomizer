@@ -80,8 +80,9 @@
 // its lists are put back (RestoreBooks) before anything else at a campaign
 // generation, before a walk (which reads the arrays) and at a scene clear. A
 // preview can run inside the generation, before the game's draw, so lists are
-// only queued there (QueueBooks) and written by the next Tick.
+// only queued there (QueueBooks) and written by the next OnFrame.
 
+#include "Feature.h"
 #include "CampaignBookLists.h"
 #include "CampaignBookText.h"
 #include "ClientReqVariants.h"
@@ -108,7 +109,7 @@
 
 class EventText;
 
-class ClientReqShuffle {
+class ClientReqShuffle final : public Feature {
 public:
     // At config load, and when one of these settings changed in the menu
     // (OnSettingsChanged follows). On writes the picks; off, they are only
@@ -176,6 +177,7 @@ public:
     // OnGenerate detour (the game's draw reads them); also at the start of a
     // scene clear and at the mod's unload.
     void RestoreBooks(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override { RestoreBooks(p_When); }
 
     // Game thread, from the OnGenerate detour: a campaign was generated with
     // this seed (empty or 0: unknown, nothing is planned).
@@ -184,24 +186,24 @@ public:
     // Game thread, at each loading stage: a safehouse scene's brick is walked
     // at eLoading_SceneStarted (cached for the scene); the watch starts 1 s
     // after eLoading_ScenePlaying (the generation fires before it).
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread, every frame update.
-    void Tick() noexcept;
+    void OnFrame(double) noexcept override;
 
     // Game thread, at a scene clear: the books are restored, then the cached
     // entities are dropped; a generation not yet picked is watched again at the
     // next safehouse visit.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // SignalOutputPin hook (hot): one relaxed load when nothing is watched;
     // otherwise a lock-free pointer lookup that marks the values for a re-read.
-    bool PinsOn() const noexcept { return m_PinsOn.load(std::memory_order_relaxed); }
-    void OnOutputPin(const ZEntityRef& p_Entity, uint32_t p_PinId) noexcept;
+    bool OutputPinsOn() const noexcept override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& /*p_Data*/) noexcept override;
 
     // From the sent-events hook, on any thread: checks the first CpdSets after
     // a write. Reads only what m_VerifyMutex guards.
-    void OnEventSent(uint32_t p_EventIndex, const EventText& p_Event) noexcept;
+    void OnEvent(uint32_t p_EventIndex, const EventText& p_Event) noexcept override;
 
     // Render thread, inside the overlay window: the common objectives section
     // of the next syndicate (each campaign type's list before the pick) or of
@@ -337,7 +339,7 @@ private:
     // QueueBooks for the campaign under way, when no pick is awaited: the seed
     // it was generated with, as a repair's.
     void QueueCurrentBooks() noexcept;
-    // Shows the queued lists or text once due (Tick only).
+    // Shows the queued lists or text once due (OnFrame only).
     void ShowDueBooks() noexcept;
     // The books' entities are gone: nothing is written.
     void ForgetBooks() noexcept;

@@ -256,7 +256,7 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
         // Safehouse's one group, "Coin, crate, fishing and gear": a fold-out in the Randomizer, right under the section
         // in Essentials.
-        if (fr::EditionRunsQol(e)) {
+        if (!fr::IsSmallEdition(e)) {
             CHECK(fr::SettingSectionGroups(mod, fr::sections::Safehouse) ==
                   std::vector<const fr::SettingGroup*> {&fr::groups::Safehouse});
             CHECK(fr::SettingGroupIsSection(mod, fr::groups::Safehouse) == (e == fr::Edition::Essentials));
@@ -510,7 +510,7 @@ TEST_CASE("settings table: only the Randomizer and Essentials say a change waits
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
         CHECK((fr::SettingAppliesText(SettingsOf(e), fr::SettingApplies::NextLoad).find("safehouse") !=
-               std::string_view::npos) == fr::EditionRunsQol(e));
+               std::string_view::npos) == !fr::IsSmallEdition(e));
     }
 }
 

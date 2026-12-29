@@ -146,7 +146,7 @@ void TargetPoolSwap::OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneCont
     Contained(kTag, "loading stage", [&] { LoadingStage(p_Stage, p_Context, p_Seed); });
 }
 
-void TargetPoolSwap::OnSceneClear() noexcept {
+void TargetPoolSwap::OnSceneClear(const SceneClear&) noexcept {
     m_Done = false;
     m_ExclusionsOnly = false;
     m_Book.Reset();

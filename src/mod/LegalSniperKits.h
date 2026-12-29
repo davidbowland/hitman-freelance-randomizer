@@ -16,6 +16,7 @@
 // gets its vanilla order and count back; one the game changed is left alone.
 // Every engine read and write is guarded; the entry points catch everything.
 
+#include "Feature.h"
 #include "Guid.h"
 #include "LegalSniper.h"
 
@@ -31,7 +32,7 @@
 
 class ProRepository;
 
-class LegalSniperKits {
+class LegalSniperKits final : public Feature {
 public:
     explicit LegalSniperKits(ProRepository& p_Repo) : m_Repo(p_Repo) {}
 
@@ -43,11 +44,12 @@ public:
     void OnLoadingStage(ESceneLoadingStage p_Stage, bool p_Freelancer) noexcept;
 
     // Game thread, every play-mode frame (game seconds).
-    void Tick(double p_Seconds) noexcept;
+    void OnFrame(double p_Seconds) noexcept override;
 
     // Game thread, at a scene clear (before the kits are destroyed) and on
     // mod unload: puts every edited list back, then forgets the scene.
-    void Restore(const char* p_When) noexcept;
+    void Restore(const char* p_When) noexcept override;
+    void OnSceneClear(const SceneClear&) noexcept override { Restore("scene clear"); }
 
 private:
     // One exception list this edited.

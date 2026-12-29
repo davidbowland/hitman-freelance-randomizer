@@ -1,8 +1,8 @@
 #pragma once
 
 // Freelancer Essentials beside an active Freelancer Randomizer ("paused"): what one check for the Randomizer
-// changes. FreelancerMod::CheckPeer finds the Randomizer (FindPeer, fr::PeerRandomizerActive), asks PlanPeerCheck,
-// then applies the plan.
+// changes. EssentialsMod::CheckActive finds the Randomizer (FindPeer, fr::PeerRandomizerActive), asks PlanPeerCheck,
+// and FreelancerMod::CheckActive applies the plan.
 
 #include <cstdint>
 #include <string_view>
@@ -26,7 +26,7 @@ PeerCheck EngineInitializedCheck(bool p_SawLoadScene);
 // What the plan does besides setting the state.
 enum class PeerAction : uint8_t {
     None,
-    Pause,  // Essentials was running: put back every change it made (FreelancerMod::PauseQol)
+    Pause,  // Essentials was running: put back every change it made (EssentialsMod::OnPaused)
     Resume, // Essentials was paused and runs again: forget what the paused detours skipped
     Start,  // Essentials was neither running nor paused (an earlier check failed): forget what the skipped detours
             // left, then run
@@ -43,7 +43,7 @@ struct PeerCheckPlan {
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,
                             bool p_RandomizerActive);
 
-// The paused window's callout (FreelancerMod::DrawPausedPane): a heading, then two paragraphs.
+// The paused window's callout (EssentialsMod::DrawPausedNote): a heading, then two paragraphs.
 struct PausedCalloutCopy {
     std::string_view title;
     std::string_view body;      // why Essentials is paused and how to use it instead

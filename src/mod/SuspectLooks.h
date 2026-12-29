@@ -10,7 +10,7 @@
 // game), each stamped with m_Generation, which only increases (a new suspect list, or everything forgotten), so neither
 // side reads the other's record for an old list.
 //
-// Game thread (Tick, every frame of play; polls 4 times a real second, as photo mode stops the game's clock):
+// Game thread (OnFrame, every frame of play; polls 4 times a real second, as photo mode stops the game's clock):
 // - Once per scene: IsPhotoModeActive (evergreen_setup) and where its m_bValue is; the keyword names, for the look
 //   ids and EVERGREEN_SUSPECT_TARGET's.
 // - Every frame between polls while the camera was up at the last one: IsPhotoModeActive.m_bValue, so the marks go
@@ -35,7 +35,7 @@
 // - Every frame: when Seen is for this generation and fresh, the pick it reports goes to the log.
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
-// Render thread (Draw): with the setting on, the camera up, a Tick within kStaleSeconds (real time) and a usable
+// Render thread (Draw): with the setting on, the camera up, an OnFrame within kStaleSeconds (real time) and a usable
 // viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
 // shape (fr::looks::ShapeSamples, 203 points at most 5 cm apart along its segments, as WorldToScreen refuses points off
 // screen) with WorldToScreen; a suspect is in the reticle when two neighboring samples touch it
@@ -50,6 +50,7 @@
 // (fr::looks::MarksLog: on change, at most once a second and 40 times a scene), faults once per step, the keyword ->
 // holders read time and holder counts once per scene. No GUIDs, event JSON or actor names.
 
+#include "Feature.h"
 #include "../core/SuspectLooks.h"
 
 #include <Glacier/ZEntity.h>
@@ -67,25 +68,25 @@
 
 class ZActor;
 
-class SuspectLookMarks {
+class SuspectLookMarks final : public Feature {
 public:
     // At config load.
     void Configure(bool p_On) { m_On.store(p_On, std::memory_order_relaxed); }
 
     // Game thread, from the SetLoadingStage detour.
-    void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context) noexcept;
+    void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
     // Game thread: every entity is forgotten, the marks cleared.
-    void OnSceneClear() noexcept;
+    void OnSceneClear(const SceneClear&) noexcept override;
 
     // Game thread, every frame of play.
-    void Tick() noexcept;
+    void OnFrame(double) noexcept override;
 
     // Render thread.
-    void Draw();
+    void Draw() override;
 
 private:
-    // Real seconds without a Tick before Draw hides the marks (menus, loading).
+    // Real seconds without an OnFrame before Draw hides the marks (menus, loading).
     static constexpr double kStaleSeconds = 0.5;
     // Keyword -> holders reads per suspect per scene that may leave its looks incomplete before it is given up on.
     static constexpr size_t kMaxLooksReads = 20;
@@ -217,12 +218,12 @@ private:
     void Fault(const char* p_Step, uint32_t p_Code);
 
     std::atomic<bool> m_On {true};
-    std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last Tick
+    std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last OnFrame
     std::atomic<bool> m_CameraUp {false};
 
     // Game thread.
     bool m_Playing = false;    // a showdown is being played
-    bool m_WasOff = false;     // the setting was off at the last Tick: clear the marks before polling again
+    bool m_WasOff = false;     // the setting was off at the last OnFrame: clear the marks before polling again
     bool m_RaysOff = false;    // a ray faulted: none, so no marks, for the rest of the session
     bool m_CameraOff = false;  // reading the current camera faulted: not read again this session
     uint32_t m_Generation = 0; // only increases: bumped when the suspect list changes and in Forget
