@@ -26,6 +26,10 @@ float HudScale(float p_ViewWidth, float p_ViewHeight) {
     return std::min(p_ViewWidth / 1920.0f, p_ViewHeight / 1080.0f);
 }
 
+float HudNoticeFontScale(float p_ViewWidth, float p_ViewHeight) {
+    return std::max(1.0f, HudScale(p_ViewWidth, p_ViewHeight));
+}
+
 HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
     const float s_Scale = HudScale(p_W, p_H);
     const float s_Left = std::round(p_PosX + kHudNoticeSideUnits * s_Scale);

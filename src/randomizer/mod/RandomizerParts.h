@@ -205,8 +205,8 @@ private:
     // The settings section, as FreelancerMod's.
     static constexpr std::string_view kSettings = FreelancerMod::kSettings;
 
-    // The settings copies from the other mods (core/Migration.h). [migration] holds the snapshots (one line per
-    // copied setting, its value at the last copy: fr::SnapshotKey for Essentials', fr::SmallSnapshotKey for a small
+    // The settings copies from the other mods (randomizer/core/Migration.h). [migration] holds the snapshots (one line
+    // per copied setting, its value at the last copy: fr::SnapshotKey for Essentials', fr::SmallSnapshotKey for a small
     // mod's), an earlier release's copied flag until a snapshot replaces it (fr::CopiedFlagKey), and the notice:
     // notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and written
     // only while the Randomizer is on this session.

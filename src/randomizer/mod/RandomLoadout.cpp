@@ -21,6 +21,7 @@
 #include "ModLog.h"
 #include "PinIds.h"
 #include "RandomizerParts.h"
+#include "RandomizerPinIds.h"
 #include "Scene.h"
 #include "WeaponRarity.h"
 

@@ -11,7 +11,7 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 
-#include "../core/PickupNotice.h" // fr::PickupNoticeFontScale
+#include "../core/HudNotice.h" // fr::HudNoticeFontScale
 
 #include <Globals.h>
 #include <IModSDK.h>
@@ -443,8 +443,8 @@ void NpcItemLabels::Draw() {
 
     const ImGuiViewport* s_Viewport = ImGui::GetMainViewport();
     ImFont* s_Font = ImGui::GetFont();
-    const float s_Size = ImGui::GetFontSize() * fr::PickupNoticeFontScale(s_Viewport->Size.x, s_Viewport->Size.y) *
-                         fr::kNpcLabelTextScale;
+    const float s_Size =
+        ImGui::GetFontSize() * fr::HudNoticeFontScale(s_Viewport->Size.x, s_Viewport->Size.y) * fr::kNpcLabelTextScale;
     const float s_Pad = s_Size * 0.3f;
     const ImU32 s_Back = ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, fr::kNpcLabelBgAlpha));
     ImDrawList* s_Draw = ImGui::GetBackgroundDrawList();

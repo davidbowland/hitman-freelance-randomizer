@@ -6,7 +6,6 @@
 #include "HudNoticeDraw.h"
 #include "InvestigationFeatures.h"
 #include "OverlayStyle.h"
-#include "PickupNotice.h" // fr::PickupNoticeFontScale
 #include "WrappedDrawText.h"
 
 #include <IconsMaterialDesign.h>
@@ -75,7 +74,7 @@ void BackupNoticeShow::Draw(const InvestigationFeatures& p_Investigations) {
         return;
 
     ImFont* s_Font = ImGui::GetFont();
-    const float s_Size = ImGui::GetFontSize() * fr::PickupNoticeFontScale(s_View.x, s_View.y);
+    const float s_Size = ImGui::GetFontSize() * fr::HudNoticeFontScale(s_View.x, s_View.y);
     const float s_TextSize = std::round(s_Size * kTextScale);
     const float s_IconSize = std::round(s_Size * kIconScale);
     const float s_PadY = std::round(s_Size * kPadY);

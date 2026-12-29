@@ -14,8 +14,8 @@
 #include "SceneKinds.h" // fr::IsShowdownScene
 #include "SceneOf.h"
 
+#include "../core/HudNotice.h" // fr::HudNoticeFontScale
 #include "../core/KeywordHolders.h"
-#include "../core/PickupNotice.h" // fr::PickupNoticeFontScale
 
 #include <Functions.h>
 #include <Globals.h>
@@ -1180,7 +1180,7 @@ void SuspectLookMarks::Draw() {
             return;
 
         ImFont* const s_Font = ImGui::GetFont();
-        const float s_Size = ImGui::GetFontSize() * fr::PickupNoticeFontScale(s_Width, s_Height);
+        const float s_Size = ImGui::GetFontSize() * fr::HudNoticeFontScale(s_Width, s_Height);
         const float s_Pad = s_Size * 0.3f;
         const float s_Line = std::max(s_Row->markDiameter, s_Size);
         const float s_Bottom = s_Row->top + s_Line + 2.0f * s_Pad;

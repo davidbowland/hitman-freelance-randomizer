@@ -5,7 +5,7 @@
 #include "Collections.h"
 #include "Guid.h"
 #include "Loadout.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "TextNoCase.h"
 
 #include <Glacier/Hash.h>

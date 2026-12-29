@@ -17,6 +17,7 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "SceneOf.h"
 #include "SpatialProps.h"
 #include "Variants.h" // AppliedVariant

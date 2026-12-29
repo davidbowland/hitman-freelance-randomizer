@@ -34,6 +34,10 @@ inline constexpr double kHudNoticeFadeOutSeconds = 0.35;
 // Pixels per HUD unit: the smaller of width / 1920 and height / 1080. 0 for a viewport with no area.
 float HudScale(float p_ViewWidth, float p_ViewHeight);
 
+// The font scale of both notices, the NPC labels and the suspect marks: HudScale, never below 1 (so ImGui's normal
+// font size at most grows with the screen). 1 with no viewport.
+float HudNoticeFontScale(float p_ViewWidth, float p_ViewHeight);
+
 // In whole pixels.
 struct HudBox {
     float x, y, width, height;

@@ -119,7 +119,7 @@ void PickupNoticeShow::Draw() {
     if (!s_HeadingFont)
         s_HeadingFont = s_NameFont;
 
-    const float s_Size = ImGui::GetFontSize() * fr::PickupNoticeFontScale(s_View.x, s_View.y);
+    const float s_Size = ImGui::GetFontSize() * fr::HudNoticeFontScale(s_View.x, s_View.y);
     const float s_HeadingSize = std::round(s_Size * kHeadingScale);
     const float s_NameSize = std::round(s_Size * kNameScale);
     const float s_TagPadX = std::round(s_Size * kHeadingPadX);

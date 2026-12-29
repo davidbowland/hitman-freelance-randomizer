@@ -11,7 +11,7 @@
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "SceneOf.h"
 
 #include <Globals.h>

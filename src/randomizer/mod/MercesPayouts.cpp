@@ -12,7 +12,7 @@
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "EntityReads.h"
 #include "Scene.h"
 #include "SettingsTable.h" // fr::PercentText

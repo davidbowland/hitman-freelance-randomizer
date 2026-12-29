@@ -125,6 +125,20 @@ TEST_CASE("hud notice: 24 font sizes wide at most, less in a narrow window, neve
     CHECK(fr::HudNoticeMaxWidth(1280.0f, 800.0f, 0.0f) == 1.0f);
 }
 
+TEST_CASE("hud notice: the font scales with the game's 1080p UI, never below ImGui's normal size") {
+    CHECK(fr::HudNoticeFontScale(1920.0f, 1080.0f) == doctest::Approx(1.0));
+    // The Deck (1280 x 800): smaller than 1080p, so the normal size.
+    CHECK(fr::HudNoticeFontScale(1280.0f, 800.0f) == doctest::Approx(1.0));
+    // 4K: twice.
+    CHECK(fr::HudNoticeFontScale(3840.0f, 2160.0f) == doctest::Approx(2.0));
+    // A wide screen: its height sets the scale.
+    CHECK(fr::HudNoticeFontScale(3440.0f, 1440.0f) == doctest::Approx(1440.0 / 1080.0));
+    // A tall screen: its width.
+    CHECK(fr::HudNoticeFontScale(2560.0f, 2048.0f) == doctest::Approx(2560.0 / 1920.0));
+    // No viewport yet.
+    CHECK(fr::HudNoticeFontScale(0.0f, 0.0f) == doctest::Approx(1.0));
+}
+
 TEST_CASE("hud notice: fades in, holds and fades out inside its duration") {
     CHECK(fr::HudNoticeAlpha(-0.1, 4.0, true) == 0.0f);
     CHECK(fr::HudNoticeAlpha(0.0, 4.0, true) == 0.0f);

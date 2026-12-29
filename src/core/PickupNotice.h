@@ -149,10 +149,6 @@ inline constexpr double kPickupNoticeSeconds = 3.0;
 // mod's Tick game time). Other items are not held back.
 inline constexpr double kPickupNoticeCooldownSeconds = 5.0 * 60.0;
 
-// The font scale of the notice, the backup notice, the NPC labels and the suspect marks: the game's UI scale
-// (HudScale), never below 1 (so ImGui's normal font size at most grows with the screen). 1 with no viewport.
-float PickupNoticeFontScale(float viewWidth, float viewHeight);
-
 enum class PickupGateVerdict : uint8_t {
     Show,     // shown: the item's own cooldown starts
     Cooldown, // the same item (or its level/wall twin) showed less than kPickupNoticeCooldownSeconds ago this mission

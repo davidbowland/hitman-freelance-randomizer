@@ -15,6 +15,7 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "Scene.h"
 #include "SceneKinds.h"
 #include "SceneOf.h"

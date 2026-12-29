@@ -10,7 +10,7 @@
 #include "LogTopics.h"
 #include "ModLog.h"
 #include "PatchBook.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 #include "EntityReads.h"
 
 #include <Glacier/Hash.h>

@@ -1,6 +1,5 @@
 #include "PickupNotice.h"
 
-#include "HudNotice.h" // HudScale
 #include "ItemKinds.h" // IsFirearmIcon, LevelItemCategory
 
 #include <algorithm>
@@ -235,10 +234,6 @@ PickupJudgment PickupNoticeJudge::JudgeCarrying(const Guid& id, std::string_view
     s_Out.notice =
         MakePickupNoticeLines(s_EventName.empty() ? std::string_view(s_Item->name) : s_EventName, s_Item->weapon);
     return s_Out;
-}
-
-float PickupNoticeFontScale(float viewWidth, float viewHeight) {
-    return std::max(1.0f, HudScale(viewWidth, viewHeight));
 }
 
 const char* PickupGateVerdictName(PickupGateVerdict verdict) {

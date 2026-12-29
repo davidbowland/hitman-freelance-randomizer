@@ -15,7 +15,7 @@
 #include "Guard.h"
 #include "LogTopics.h"
 #include "ModLog.h"
-#include "PinIds.h"
+#include "RandomizerPinIds.h"
 
 #include <Glacier/Hash.h>
 #include <Glacier/ZObject.h>
