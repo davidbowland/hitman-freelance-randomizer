@@ -1,7 +1,7 @@
 #pragma once
 
-// Pure part of the NPC item labels (npc_item_labels; glue in qol/mod/NpcItemLabels.cpp, which reads the actors and draws,
-// and qol/mod/ItemOwnership.cpp, which owns the mission's PickupNoticeJudge and 47's item ledger).
+// Pure part of the NPC item labels (npc_item_labels; glue in qol/mod/NpcItemLabels.cpp, which reads the actors and
+// draws, and qol/mod/ItemOwnership.cpp, which owns the mission's PickupNoticeJudge and 47's item ledger).
 //
 // In a Freelancer mission, each living, non-crowd NPC near 47 gets a short label over the head naming the items it
 // carries that the player could keep (PickupItemKeepable) but does not own: not in the CPD's lists (by id, name or

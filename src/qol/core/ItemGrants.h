@@ -95,7 +95,7 @@ GrantVerdict DecideGrant(bool on, size_t ownOfKind);
 // When a waiting grant (lockpick_grant and the item grants) gives, counted in
 // game time from eLoading_ScenePlaying: never before kGrantDelaySeconds; then
 // once the packed items are in (listDone: "Inventory items" OnDone, or
-// kGrantListWaitSeconds ran out) and the edition's random loadout is no longer
+// kGrantListWaitSeconds ran out) and the Randomizer's random loadout is no longer
 // before its CreateItems (loadoutPending: its WaitList, Delay or Deliver phase;
 // always false in Freelancer Essentials, which has none). Its
 // CreateItems count in the item ledger at once, so a lockpick or grant kind

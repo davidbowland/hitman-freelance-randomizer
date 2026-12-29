@@ -4,7 +4,8 @@
 
 #include "../core/DianaBriefing.h"
 #include "../core/MissionStories.h"
-#include "SceneKinds.h" // fr::MissionBrickPath, fr::RoleFromActorName
+#include "RoleActors.h"
+#include "SceneKinds.h" // fr::MissionBrickPath
 #include "../core/VariantComments.h"
 #include "ActorReads.h"
 #include "BriefingGraphs.h"

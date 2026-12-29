@@ -25,6 +25,7 @@
 #include "Dials.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -79,5 +80,16 @@ RollConfig SensorRollConfig(const SensorDial& dial, const RollConfig& cfg);
 // RollMultiplier does, from DialHash(seed, scene, "sensor", Fnv1a64(key)).
 SensorDecision DecideSensorDial(int32_t seed, std::string_view scene, const SensorDial& dial, const RollConfig& cfg,
                                 const std::set<std::string>& off);
+
+// A difficulty collection's role, from its enable condition's class and, for a
+// ZDifficultyCondition, its difficulty level.
+enum class CollectionRole {
+    Hard,         // ZDifficultyCondition at eDL_HARD (4)
+    Bool,         // ZValueBoolBasic
+    Professional, // ZDifficultyCondition at eDL_NORMAL (2): the one Freelancer plays on
+    Other,
+};
+
+CollectionRole CollectionRoleOf(std::string_view conditionClass, std::optional<int32_t> level);
 
 } // namespace fr

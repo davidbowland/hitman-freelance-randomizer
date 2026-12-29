@@ -1,8 +1,9 @@
 #pragma once
 
-// What one mod's Settings tab holds: which rows (SettingsTable.h) it shows, in which order and groups, and its own words
-// where a row's don't fit it. Each mod builds its ModSettings from the rows, groups and words their owners define, so a
-// setting is in a mod exactly when its ModSettings lists the row: the mod reads, writes, shows and reports no other.
+// What one mod's Settings tab holds: which rows (SettingsTable.h) it shows, in which order and groups, and its own
+// words where a row's don't fit it. Each mod builds its ModSettings from the rows, groups and words their owners
+// define, so a setting is in a mod exactly when its ModSettings lists the row: the mod reads, writes, shows and reports
+// no other.
 
 #include "SettingsTable.h"
 
@@ -125,8 +126,8 @@ struct ModSettings {
 // read the index, all but FindSetting, SettingGroupIntro and SettingStartValueOf, which read the members.
 void IndexSettings(ModSettings& p_Mod);
 
-// The settings of the mod this code is built into. Defined once per DLL (src/editions/*.cpp); the host tests define it as
-// the Randomizer's.
+// The settings of the mod this code is built into. Defined once per DLL (src/editions/*.cpp); the host tests define it
+// as the Randomizer's.
 const ModSettings& BuiltSettings();
 
 // The owners' rows as one list, in order.
@@ -161,8 +162,8 @@ const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& 
 const std::vector<const SettingInfo*>& SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // A sentence or two the tab shows under an opened group's heading, or empty.
 std::string_view SettingGroupIntro(const ModSettings& p_Mod, const SettingGroup& p_Group);
-// The tab shows no sub-heading for the group, only the section's: it is its section's only one, and either the mod folds
-// no such group or it is named as the section (foldsLoneGroups). Groups of a section with several always fold.
+// The tab shows no sub-heading for the group, only the section's: it is its section's only one, and either the mod
+// folds no such group or it is named as the section (foldsLoneGroups). Groups of a section with several always fold.
 bool SettingGroupIsSection(const ModSettings& p_Mod, const SettingGroup& p_Group);
 
 // The mod's words for a timing; shared ones for Restart and Now.

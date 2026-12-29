@@ -59,6 +59,18 @@
 // build-time sizes (a game update re-emits a brick with another size) and are
 // not replaced by another mod's package.
 //
+// The scenes the swaps load, each in place of its contract's (fr::SceneAlias; SceneOf counts the swapped scene as the
+// contract's, so the full Landslide gets what mild Sapienza gets): Landslide's _scene_mamba.entity, the full Author's
+// scene_ebola.entity and the full Icon's _scene_copperhead.entity (so does the full Bad Boy, with one more brick: its
+// mover rows are tagged with its key, fr::MoverTableVariants) for mild Sapienza's scene_costaltown_mild_bingo.entity;
+// Marrakesh's _scene_python.entity for scene_spider_mild_mancala.entity (so does the full Entertainer, with one more
+// brick); Hokkaido's _scene_flu.entity for scene_snowcrane_mild_shogi.entity (it keeps the normal hotel's people, so
+// mild Hokkaido's mover rows apply to it until it has its own); and Ambrose Island's scene_grog.entity for
+// scene_rocky_mild_poker.entity. Tables bound to the entities of a brick the swap does not load (mission01's day crowd:
+// the mover table) are keyed by the scene as loaded instead, so they do not apply to the full Landslide (or the full
+// Icon) until it has its own rows. The full Author keeps mild Sapienza's day crowd bricks (sharesCrowd), so mild
+// Sapienza's rows apply to it until it has rows of its own (fr::MoverTableScene).
+//
 // The crash sentinel is a small file written just before a swapped load and
 // removed when that load reaches play. Found at game start, the last swapped
 // load never finished (crash, hang or quit while loading): the full version

@@ -112,7 +112,7 @@ MISSION_SCENES = [EVERGREEN_SETUP, "OVERRIDE", AGENCYMARKUP_LOCATION, LOCATION, 
                   NPC_MISSION_SNOWCRANE[0], MISSION_FLU[0]]
 POOL_BRICKS = {"hotel": NPC_MISSION_SNOWCRANE[0]}  # POOL_ADDITIONS name these by key ("base": mission_flu)
 
-SPAWN_TARGETS = 0x1CD639BF97C91B8F  # Helper_Evergreen_Spawn_Targets (src/core/SceneKinds.cpp kKnownHelpers)
+SPAWN_TARGETS = 0x1CD639BF97C91B8F  # Helper_Evergreen_Spawn_Targets (src/randomizer/core/TargetPool.cpp kKnownHelpers)
 POOL_SIZE = 42  # 22 start-enabled actors of npc_mission_snowcrane and 20 dedicated targets
 
 # The brick's own 20 dedicated targets: every act of each is on the outbreak's navmesh (floor within 1.5 m, on the

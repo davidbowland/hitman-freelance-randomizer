@@ -1,7 +1,7 @@
 #pragma once
 
-// The quality-of-life settings: their rows, groups and words, and Freelancer Essentials' ModSettings. The Randomizer has
-// the same rows but gear_slots, and lists them among its own (RandomizerSettings.cpp), with its own words for some.
+// The quality-of-life settings: their rows, groups and words, and Freelancer Essentials' ModSettings. The Randomizer
+// has the same rows but gear_slots, and lists them among its own (RandomizerSettings.cpp), with its own words for some.
 
 #include "ModSettings.h"
 

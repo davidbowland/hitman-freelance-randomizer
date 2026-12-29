@@ -21,9 +21,9 @@
 // Threads and locks: the event, pin and game threads all call in; m_Mutex guards everything below. This lock comes
 // before RandomLoadout's. The two nest in one place only: CreateItem runs under m_Mutex on the game thread, and the
 // Randomizer's CreateItem detour takes RandomLoadout's m_Mutex inside it. No other thread ever holds both.
-// The random loadout's inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock (the
-// Randomizer's read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after this
-// one.
+// The random loadout's inputs (SetLoadoutPending, SetPackedCreateType) are called under m_Mutex and must take no lock
+// (the Randomizer's read atomics). The ledger hook takes m_Mutex and then calls ItemOwnership, whose lock comes after
+// this one.
 
 #include "Feature.h"
 #include "ItemGrants.h"

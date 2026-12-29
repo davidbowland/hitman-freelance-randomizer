@@ -3077,3 +3077,9 @@ TEST_CASE("a preferred person who is not in the level changes nothing in the pla
     CHECK(after.drops == before.drops);
     CHECK(after.length == before.length);
 }
+
+TEST_CASE("KnownTargetPoolHelper: a known mission brick has a helper; other bricks have none") {
+    CHECK(fr::KnownTargetPoolHelper(0x0085023077F99752).has_value()); // Mumbai's mission_mild_ludo.brick
+    CHECK_FALSE(fr::KnownTargetPoolHelper(0));
+    CHECK_FALSE(fr::KnownTargetPoolHelper(0x00ABCDEF01234567));
+}

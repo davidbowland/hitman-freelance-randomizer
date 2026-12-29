@@ -1,6 +1,7 @@
 #include "LootMerces.h"
 
 #include "QolGameIds.h"
+#include "RandomizerGameIds.h"
 
 #include <array>
 

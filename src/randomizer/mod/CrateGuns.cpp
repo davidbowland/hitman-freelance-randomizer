@@ -12,6 +12,7 @@
 #include "EntityWalk.h"
 #include "GameIds.h"
 #include "QolGameIds.h"
+#include "RandomizerGameIds.h"
 #include "Guard.h"
 #include "ItemKeys.h" // KeyItem, WriteKeyItem, item resources
 #include "ItemKinds.h"

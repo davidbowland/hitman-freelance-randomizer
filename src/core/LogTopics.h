@@ -51,9 +51,9 @@ inline constinit LogTopic AiDifficulty {"log_ai_difficulty"};
 
 } // namespace topics
 
-// Sets each of the mod's topics from its switch, in the mod's read order (ModSettings::topicsToLoad). p_LoadBool reads a
-// key given its default, and writes the default when the ini doesn't hold the key. A topic whose switch the mod has no
-// settings row for is neither read nor changed.
+// Sets each of the mod's topics from its switch, in the mod's read order (ModSettings::topicsToLoad). p_LoadBool reads
+// a key given its default, and writes the default when the ini doesn't hold the key. A topic whose switch the mod has
+// no settings row for is neither read nor changed.
 void LoadLogTopics(const ModSettings& p_Mod,
                    const std::function<bool(std::string_view p_Key, bool p_Default)>& p_LoadBool);
 

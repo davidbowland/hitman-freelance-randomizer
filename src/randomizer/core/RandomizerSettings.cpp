@@ -420,9 +420,9 @@ std::vector<SettingChoiceName> ChoiceNames(const ModSettings& mod) {
     return names;
 }
 
-// The tab, section by section. A group that holds only the Randomizer's own rows lists no keys: they are RandomizerRows'
-// of that group, in order. Any other lists every row it shows, in order, whoever owns it. A row not listed is not in the
-// mod (gear_slots: the Randomizer has Random gear slots).
+// The tab, section by section. A group that holds only the Randomizer's own rows lists no keys: they are
+// RandomizerRows' of that group, in order. Any other lists every row it shows, in order, whoever owns it. A row not
+// listed is not in the mod (gear_slots: the Randomizer has Random gear slots).
 struct GroupRows {
     const SettingGroup* group;
     std::vector<std::string_view> keys;

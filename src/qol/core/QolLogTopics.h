@@ -2,8 +2,8 @@
 
 // The log topics (LogTopics.h) of the quality-of-life features (Randomizer and Essentials). The Randomizer's own
 // features write to them too, so what each covers is worded for both.
-// probe_npc_item_labels_all (Testing tools) has no lines of its own: it changes what the NPC item labels show, and their
-// "npc labels:" lines stay under log_loadout.
+// probe_npc_item_labels_all (Testing tools) has no lines of its own: it changes what the NPC item labels show, and
+// their "npc labels:" lines stay under log_loadout.
 
 #include "LogTopics.h"
 

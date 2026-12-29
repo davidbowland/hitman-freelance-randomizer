@@ -1,7 +1,7 @@
 #pragma once
 
-// What the settings of Backup Investigations and Loud Footsteps share: where the mod works, and their words for the rows
-// every mod has. The Randomizer runs in Freelancer alone and has none of these rows.
+// What the settings of Backup Investigations and Loud Footsteps share: where the mod works, and their words for the
+// rows every mod has. The Randomizer runs in Freelancer alone and has none of these rows.
 
 #include "ModSettings.h"
 

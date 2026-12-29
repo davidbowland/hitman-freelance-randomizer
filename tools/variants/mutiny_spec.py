@@ -106,7 +106,7 @@ CLOSURE_BY_SCENES = True
 # whose people join the pool.
 MISSION_SCENES = [EVERGREEN_SETUP, "OVERRIDE", SCENARIO_DUGONG[0], SCENARIO_GROG[0]]
 
-SPAWN_TARGETS = 0x2A4C5AE131266493  # Helper_Evergreen_Spawn_Targets (src/core/SceneKinds.cpp kKnownHelpers)
+SPAWN_TARGETS = 0x2A4C5AE131266493  # Helper_Evergreen_Spawn_Targets (src/randomizer/core/TargetPool.cpp kKnownHelpers)
 # mission_mild_poker's pool has 47 slots (its 23 dedicated targets, 24 scenario_dugong NPCs, one listed twice); ours has
 # 46: 4 kept dedicated targets and 42 POOL_ADDITIONS.
 POOL_SIZE = 46

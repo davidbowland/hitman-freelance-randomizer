@@ -50,12 +50,6 @@ TEST_CASE("IsShowdownScene and MissionBrickPath") {
     CHECK_FALSE(fr::MissionBrickPath("assembly:/_pro/scenes/missions/snug/scene_vanilla.entity"));
 }
 
-TEST_CASE("KnownTargetPoolHelper: a known mission brick has a helper; other bricks have none") {
-    CHECK(fr::KnownTargetPoolHelper(0x0085023077F99752).has_value()); // Mumbai's mission_mild_ludo.brick
-    CHECK_FALSE(fr::KnownTargetPoolHelper(0));
-    CHECK_FALSE(fr::KnownTargetPoolHelper(0x00ABCDEF01234567));
-}
-
 TEST_CASE("BehaviorName matches the SDK's ECompiledBehaviorType") {
     CHECK(fr::BehaviorName(B(ECompiledBehaviorType::BT_ConditionScope)) == "BT_ConditionScope");
     CHECK(fr::BehaviorName(B(ECompiledBehaviorType::BT_Dummy)) == "BT_Dummy");
@@ -80,14 +74,4 @@ TEST_CASE("BehaviorName matches the SDK's ECompiledBehaviorType") {
         names.insert(fr::BehaviorName(i));
 
     CHECK(names.size() == static_cast<size_t>(fr::kBehaviorTypeEnd));
-}
-
-TEST_CASE("RoleFromActorName") {
-    CHECK(fr::RoleFromActorName("Lookout 1") == std::optional<std::string_view>("lookout"));
-    CHECK(fr::RoleFromActorName("The ASSASSIN") == std::optional<std::string_view>("assassin"));
-    CHECK(fr::RoleFromActorName("Money Mule") == std::optional<std::string_view>("mule"));
-    CHECK(fr::RoleFromActorName("Ali Supplier") == std::optional<std::string_view>("supplier"));
-    CHECK(fr::RoleFromActorName("Suspect_04") == std::optional<std::string_view>("suspect"));
-    CHECK_FALSE(fr::RoleFromActorName("Mark Chase"));
-    CHECK_FALSE(fr::RoleFromActorName(""));
 }

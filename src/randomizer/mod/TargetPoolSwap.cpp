@@ -6,8 +6,9 @@
 #include "ActorTypes.h"          // fr::ActorTypeName
 #include "../core/FullVariant.h" // fr::FullVariant
 #include "../core/MoverTable.h"  // the scene's movers
-#include "SceneKinds.h"          // mild scenes, mission brick, known helper ids, role names
-#include "../core/Variants.h"    // fr::TargetPoolExclusions, fr::MoverTableVariants
+#include "RoleActors.h"
+#include "SceneKinds.h"       // mild scenes, mission brick
+#include "../core/Variants.h" // fr::TargetPoolExclusions, fr::MoverTableVariants
 #include "ActorReads.h"
 #include "Collections.h" // fr::ArrayElements
 #include "EngineText.h"

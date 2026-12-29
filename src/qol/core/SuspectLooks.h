@@ -1,8 +1,8 @@
 #pragma once
 
-// Suspect look marks (setting suspect_look_marks; src/qol/mod/SuspectLooks.h): the pure part. In a showdown, while 47 looks
-// through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the end of each row
-// for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
+// Suspect look marks (setting suspect_look_marks; src/qol/mod/SuspectLooks.h): the pure part. In a showdown, while 47
+// looks through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the end of
+// each row for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
 // keywords), who the leader is, the clue list, the marks, where the marks go on screen, a suspect's shape (world
 // samples; the render thread projects them with the SDK's WorldToScreen, the only projection) and whether it touches
 // the reticle, which suspect the reticle picks, and the line-of-sight debounce.

@@ -1,6 +1,7 @@
 #include "MoverTable.h"
 
-#include "Scene.h"    // ToLower
+#include "Scene.h" // ToLower
+#include "SceneAlias.h"
 #include "Variants.h" // IsLightingOnlyVariant
 
 #include <map>
@@ -152,6 +153,13 @@ MoverTableChoice ChooseMoverTable(std::string_view scene, std::span<const std::s
     out.fallback = crowdChanged;
     out.lightingOnly = !crowdChanged;
     return out;
+}
+
+std::string MoverTableScene(const SceneAlias* p_Alias, std::string_view p_Scene, bool p_LoadedHasRows) {
+    if (IsAliasedScene(p_Alias, p_Scene) && p_Alias->sharesCrowd && !p_LoadedHasRows && !p_Alias->logical.empty())
+        return p_Alias->logical;
+
+    return std::string(p_Scene);
 }
 
 } // namespace fr

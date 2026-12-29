@@ -2,8 +2,8 @@
 
 // waive_death_penalty (on by default): in Freelancer missions, a non-target's death the game itself says 47 did not
 // cause takes no Merces. The evergreen_setup poll that starts the charge has its PollTrue held back for that death
-// (qol/core/DeathCharge.h has the chain and the rule); every other death is charged as always, and so is everything when
-// an entity of the chain is not found. Each ruling is one "death penalty:" line under log_money.
+// (qol/core/DeathCharge.h has the chain and the rule); every other death is charged as always, and so is everything
+// when an entity of the chain is not found. Each ruling is one "death penalty:" line under log_money.
 
 #include "Feature.h"
 #include "DeathCharge.h"

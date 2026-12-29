@@ -20,7 +20,11 @@
 #include "Guid.h"
 #include "HudNotice.h"
 #include "ItemKinds.h"
+#include "Utf8Cut.h"
+#include "WordWrap.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -72,6 +76,37 @@ PickupNoticeLines MakePickupNoticeLines(std::string_view name, bool weapon);
 // The notice's place on screen (HudNoticeBox): bottom right, above the game's outline of the held item.
 inline constexpr float kPickupNoticeRiseUnits = 261.0f; // its bottom edge above the viewport's (174 px on the Deck)
 HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
+
+// p_Text in at most p_MaxLines lines no wider than p_Width by p_Measure (a string's width), broken at spaces
+// (WrapWords). The last line ends in "..." when text is left out after it, and so does a word cut to fit the width.
+// Only "..." alone can be wider than p_Width.
+template <class Measure>
+std::vector<std::string> WrapCapped(std::string_view p_Text, float p_Width, size_t p_MaxLines, Measure&& p_Measure) {
+    const std::vector<std::string_view> s_Wrapped = WrapWords(p_Text, p_Width, p_Measure);
+    const size_t s_Kept = std::min(s_Wrapped.size(), p_MaxLines);
+    const bool s_LeftOut = std::any_of(s_Wrapped.begin() + static_cast<std::ptrdiff_t>(s_Kept), s_Wrapped.end(),
+                                       [](std::string_view p_Line) { return !p_Line.empty(); });
+    std::vector<std::string> s_Lines;
+    s_Lines.reserve(s_Kept);
+
+    for (size_t i = 0; i < s_Kept; ++i) {
+        std::string s_Line(s_Wrapped[i]);
+
+        if ((s_LeftOut && i + 1 == s_Kept) || p_Measure(std::string_view(s_Line)) > p_Width) {
+            while (!s_Line.empty() && p_Measure(std::string_view(s_Line + "...")) > p_Width)
+                s_Line.resize(Utf8Cut(s_Line, s_Line.size() - 1));
+
+            while (!s_Line.empty() && s_Line.back() == ' ')
+                s_Line.pop_back();
+
+            s_Line += "...";
+        }
+
+        s_Lines.push_back(std::move(s_Line));
+    }
+
+    return s_Lines;
+}
 
 // For the log: "UNOWNED WEAPON: Sieger 300 Viper".
 std::string PickupNoticeLogText(const PickupNoticeLines& lines);

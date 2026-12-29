@@ -1,7 +1,7 @@
 #pragma once
 
-// The pure part of the keyword -> holders read (src/qol/mod/KeywordReads.h): which of a few given entities hold each of a
-// few given keywords. The read walks every holder of each wanted keyword, however many there are (a showdown has
+// The pure part of the keyword -> holders read (src/qol/mod/KeywordReads.h): which of a few given entities hold each of
+// a few given keywords. The read walks every holder of each wanted keyword, however many there are (a showdown has
 // 40-276 per look keyword), and keeps only the matches against the given entities, so its size is entities x keywords
 // and not holders. A total-nodes cap guards against a corrupt map. No heap allocation: it is filled inside a guarded
 // read of engine memory.

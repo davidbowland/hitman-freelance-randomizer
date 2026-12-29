@@ -74,8 +74,8 @@ public:
     double ReadIniOnlyDouble(std::string_view p_Key, double p_Default);
     // An existing key's number, or p_Default when it is not one (logged).
     double SettingDouble(std::string_view p_Key, double p_Default);
-    // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default that
-    // differs from the row's.
+    // Called by every Load*: a key the built mod has no settings row for is logged as an error, and so is a default
+    // that differs from the row's.
     void CheckTableDefault(std::string_view p_Key, std::string_view p_Default);
     // where_campaign, where_escalations and where_freelancer (Backup Investigations and Loud Footsteps) into
     // fr::Config; returned.

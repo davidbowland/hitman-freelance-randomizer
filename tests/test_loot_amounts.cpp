@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "GameIds.h"
+#include "RandomizerGameIds.h"
 #include "LootAmounts.h"
 #include "ModSettings.h"
 

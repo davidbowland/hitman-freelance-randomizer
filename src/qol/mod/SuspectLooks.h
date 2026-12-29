@@ -1,9 +1,9 @@
 #pragma once
 
-// Suspect look marks (suspect_look_marks; the pure part is qol/core/SuspectLooks.h, namespace fr::looks). In a showdown,
-// while 47 looks through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the
-// end of each row for the suspect in the camera's reticle, or on screen shapes the rows were not measured on, a row of
-// marks and clue names under the game's STATUS line.
+// Suspect look marks (suspect_look_marks; the pure part is qol/core/SuspectLooks.h, namespace fr::looks). In a
+// showdown, while 47 looks through the camera, the game lists the leader's looks as clue rows; this puts a check or
+// an X at the end of each row for the suspect in the camera's reticle, or on screen shapes the rows were not measured
+// on, a row of marks and clue names under the game's STATUS line.
 //
 // Where a suspect shows on screen comes only from the SDK's WorldToScreen, on the render thread; the game thread casts
 // the rays. They meet in two small fixed-size records under m_CacheMutex: Cache (game -> render) and Seen (render ->

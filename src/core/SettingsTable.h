@@ -1,9 +1,9 @@
 #pragma once
 
-// A [settings] key of a mod's ini (freelancerrandomizer.ini, freelanceressentials.ini, ...) as a row: what the overlay's
-// Settings tab draws (group, label, help, widget, range) and what the host tests check the mod against (each row's
-// default is what the mod's config starts with). Each row is defined once, by the code that owns the setting, and its
-// address identifies it. Which rows a mod has, and its own words for them, is in its ModSettings (ModSettings.h).
+// A [settings] key of a mod's ini (freelancerrandomizer.ini, freelanceressentials.ini, ...) as a row: what the
+// overlay's Settings tab draws (group, label, help, widget, range) and what the host tests check the mod against (each
+// row's default is what the mod's config starts with). Each row is defined once, by the code that owns the setting, and
+// its address identifies it. Which rows a mod has, and its own words for them, is in its ModSettings (ModSettings.h).
 
 #include <cstdint>
 #include <optional>

@@ -3,8 +3,9 @@
 
 #include "EnforcerShuffle.h"
 
-#include "ActorTypes.h"             // fr::ActorTypeName
-#include "SceneKinds.h"             // mild scenes, mission brick, role names
+#include "ActorTypes.h" // fr::ActorTypeName
+#include "RoleActors.h"
+#include "SceneKinds.h"             // mild scenes, mission brick
 #include "../core/VariantCleanup.h" // fr::VariantRemovedRepos
 #include "ActorReads.h"
 #include "Collections.h" // fr::ArrayElements

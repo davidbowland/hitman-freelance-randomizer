@@ -1,5 +1,6 @@
 #include "HudNotice.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 

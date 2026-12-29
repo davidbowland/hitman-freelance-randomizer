@@ -218,8 +218,8 @@ public:
     HandoutProgress Handout() const;
     // This scene's hand-out was seen whole and the stored InventoryItems compared with it (and healed if need be).
     bool HandoutChecked() const;
-    // The random loadout is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its stored
-    // copies, though the list does not hand them out.
+    // The random loadout is about to take p_Id off "Inventory items" itself (RemoveRepositoryId): the heal keeps its
+    // stored copies, though the list does not hand them out.
     void HandoutModRemoved(const fr::Guid& p_Id);
     // "Inventory items" this scene (null until found).
     ZEntityType** HandoutListEntity() const;

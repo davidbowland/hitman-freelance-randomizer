@@ -1,6 +1,7 @@
 #pragma once
 
-// Putting gear away after missions (put_gear_away; the rules in qol/core/GearReturn.h), in the Randomizer and Essentials.
+// Putting gear away after missions (put_gear_away; the rules in qol/core/GearReturn.h), in the Randomizer and
+// Essentials.
 //
 // At a mission's exit (EvergreenExitTriggered) every item that reached 47, and every gear wall item the Randomizer's
 // random loadout lent him, gets a plan (with the setting off, only the lent ones). From then until the mission's save

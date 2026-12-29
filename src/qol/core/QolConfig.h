@@ -70,8 +70,9 @@ struct QolConfig {
     int32_t lockpickNails = 5;
     // One of the five Advanced > Testing tools (groups::Testing), off by default; the other four are in
     // fr::RandomizerConfig.
-    // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; qol/core/NpcItemLabels.h): the
-    // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.
+    // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; qol/core/NpcItemLabels.h):
+    // the labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels
+    // off.
     bool probeNpcItemLabelsAll = false;
     // arrange_meeting_fix (MeetingWatch.h): while the prestige objective is 135 Arrange Meeting, a meeting the game
     // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
