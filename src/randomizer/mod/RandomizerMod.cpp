@@ -24,6 +24,7 @@
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
 #include "RandomizerLogTopics.h"
+#include "RandomizerSettings.h" // fr::ReadTimedRandom
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
 #include "ParamNames.h"
@@ -605,6 +606,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_SuspectMarks,
         // After the target pool: reads the pool it left.
         &m_TargetWatch,
+        &m_Qol.m_Timed,
         &m_ClientReqs,
         // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
         // stage is the game's.
@@ -651,6 +653,7 @@ void RandomizerMod::ListClears() {
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
         &m_TargetWatch,
+        &m_Qol.m_Timed,
         &m_Effective, // its readers go with the scene
         m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
     };
@@ -788,6 +791,7 @@ void RandomizerMod::ListEvents() {
         &m_RolesProbe,
         // Always (log only): Kill and Pacify events for the target down lines.
         &m_TargetWatch,
+        &m_Qol.m_Timed,
     };
 }
 
@@ -830,6 +834,8 @@ void RandomizerMod::Unload() {
 }
 
 void RandomizerMod::RemoveDetours() {
+    m_Qol.m_Timed.RemoveDetour();
+
     if (m_Detoured) {
         Hooks::ZEvergreenCampaignManager_OnGenerate->RemoveDetoursWithContext(this);
         Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->RemoveDetoursWithContext(this);
@@ -903,6 +909,14 @@ void RandomizerMod::OnStart() {
         this, &RandomizerMod::ZActorInventoryHandler_StartItemStreamIn);
     Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
         this, &RandomizerMod::ZCharacterSubcontrollerInventory_CreateItem);
+
+    m_Qol.m_Timed.SetChangeSource([this](const std::map<std::string, std::string>& p_Texts) {
+        const fr::TimedRandom s_Random = fr::ReadTimedRandom(p_Texts);
+        const int32_t s_Seed = m_NextMissionSeed.load();
+        return fr::TimedChange {s_Random.on ? s_Random.amount : 0, s_Seed != 0 ? std::optional(s_Seed) : std::nullopt,
+                                &fr::RollTimedOffset};
+    });
+    m_Qol.m_Timed.AddDetour();
 }
 
 void RandomizerMod::Wire() {
@@ -3003,6 +3017,7 @@ void RandomizerMod::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_G
         LogTo(fr::topics::Missions, "generated seed {} replaced by campaign seed {} for the rest of this session",
               *m_GeneratedSeed, p_Seed);
         m_GeneratedSeed.reset();
+        UpdateNextMissionSeed();
     }
 
     if (!fr::IsKnownSeed(p_Generated) || *p_Generated == p_Seed)
@@ -3051,6 +3066,7 @@ void RandomizerMod::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_W
 // client_reqs_pending) is watched again in this session while it is still the
 // persisted campaign.
 void RandomizerMod::ResumeClientReqs() {
+    UpdateNextMissionSeed();
     LoadRaritySeed();
     LoadPayoutCampaign();
     LoadHeldCampaign();
@@ -3137,6 +3153,13 @@ void RandomizerMod::PersistSeed(int32_t p_Seed) {
     }
 
     m_Core.SetSettingInt(kCampaign, "seed", p_Seed);
+    UpdateNextMissionSeed();
+}
+
+// As a mission's LoadScene resolves it before the live seed can be read. Never the scene's own seed (m_SceneSeed): the
+// fetch may be another campaign's.
+void RandomizerMod::UpdateNextMissionSeed() {
+    m_NextMissionSeed.store(fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed()).seed);
 }
 
 // What the mod saw of the payout table's prestige entries, written by it in

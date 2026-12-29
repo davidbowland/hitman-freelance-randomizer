@@ -57,6 +57,8 @@ public:
     // What the mod (Mod.h) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
     const fr::Config& Config() const { return m_Config; }
+    // Any thread: the features act (the mod is on and not paused).
+    bool Active() const { return m_Active.load(); }
 
     // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
     // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.
@@ -90,7 +92,7 @@ public:
     bool HasSetting(const ZString& p_Section, const ZString& p_Name);
     void RemoveSetting(const ZString& p_Section, const ZString& p_Name);
 
-    // Render thread: the ini's text per key as the Settings tab shows it now, before the mod reads it again.
+    // Any thread: the ini's text per key as the Settings tab shows it now, before the mod reads it again.
     std::map<std::string, std::string> MenuValues() { return m_SettingsMenu.Values(); }
     // Holds off the Settings tab's writes while several keys are read together.
     [[nodiscard]] std::unique_lock<std::recursive_mutex> LockSettings() { return std::unique_lock(m_SettingsMutex); }

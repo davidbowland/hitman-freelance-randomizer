@@ -25,6 +25,7 @@
 #include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
+#include "TimedObjectives.h"
 
 #include <span>
 
@@ -98,7 +99,9 @@ public:
     MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
-    SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    // The timed prestige objectives' limits, and the won missions' times (timed_*). Each mod adds and removes its detour.
+    TimedObjectives m_Timed {m_Core, m_Ownership};
+    SickSpotSteer m_SickSpots; // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
 
 private:
     FeatureSteps m_Steps;

@@ -325,6 +325,8 @@ private:
     // Its last part: a campaign offered in an earlier session whose pick is still awaited.
     void ResumeClientReqsPick();
     void PersistSeed(int32_t p_Seed);
+    // Whenever the generated or the persisted seed changes.
+    void UpdateNextMissionSeed();
     fr::PrestigeMemory ReadPrestigeMemory();
     void SavePrestigeMemory(const fr::PrestigeMemory& p_Memory);
     void LoadPayoutConfig();
@@ -459,8 +461,10 @@ private:
     QolFeatures m_Qol;
     ItemOwnership& m_Ownership; // m_Qol's
 
-    fr::RandomizerConfig m_RandomizerConfig;  // the Randomizer's own settings
-    std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
+    fr::RandomizerConfig m_RandomizerConfig; // the Randomizer's own settings
+    std::optional<int32_t> m_GeneratedSeed;  // OnGenerate's seed, until the campaign's own seed is adopted
+    // Generated > persisted, 0 when unknown: for the timed objectives, whose contract may be fetched on another thread.
+    std::atomic<int32_t> m_NextMissionSeed {0};
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed
     fr::PayoutCampaign m_PayoutCampaign;      // the last paired campaign: the payouts' seed and its missions' live seed

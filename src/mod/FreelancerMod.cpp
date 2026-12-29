@@ -64,6 +64,9 @@ const std::string& SettingsFile() {
 
 } // namespace
 
+// Before the destructor, which clears its instance.
+DEFINE_ZHM_PLUGIN(FreelancerMod)
+
 FreelancerMod::~FreelancerMod() {
     // First, as the SDK did for the plugin's own detours before this: the mod's go before anything is restored.
     m_Mod->Unload();
@@ -80,6 +83,10 @@ FreelancerMod::~FreelancerMod() {
 
     // Unloaded at runtime (from the SDK's mod list): put back every value still patched.
     fr::RunAll<Feature>(m_Lists.restore, [](Feature& p_Feature) { p_Feature.Restore("mod unload"); });
+
+    // The DLL can stay loaded after this (a feature kept it: TimedObjectives::RemoveDetour). Loaded again, the mod then
+    // starts with a new object, not this one.
+    g_FreelancerMod_Instance = nullptr;
 }
 
 void FreelancerMod::Init() {
@@ -915,5 +922,3 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
     m_Window.End();
 }
-
-DEFINE_ZHM_PLUGIN(FreelancerMod)
