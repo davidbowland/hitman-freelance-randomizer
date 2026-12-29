@@ -10,10 +10,10 @@
 #include "ActorReads.h" // SafeOwning
 #include "EngineText.h"
 #include "Guard.h"
-#include "LogTopics.h"
 #include "ModLog.h"
 #include "RandomizerPinIds.h"
 #include "EntityReads.h"
+#include "QolLogTopics.h"
 #include "Scene.h"
 #include "SettingsTable.h" // fr::PercentText
 #include "SceneOf.h"

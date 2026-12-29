@@ -4,7 +4,7 @@
 // it feeds: which entities the walk keeps, the classification of offered
 // items and the blocks of the options in no selector.
 
-#include "GameIds.h"
+#include "QolGameIds.h"
 
 #include <array>
 #include <cstddef>

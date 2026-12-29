@@ -4,10 +4,10 @@
 #include "Config.h"
 #include "Debounce.h"
 #include "Edition.h"
-#include "EssentialsPause.h"
 #include "LogTopics.h"
 #include "Mod.h"
 #include "ModOverlaySnapshot.h"
+#include "PeerCheck.h"
 #include "Places.h"
 #include "Repository.h"
 #include "ScreenNotice.h"
@@ -59,7 +59,7 @@ public:
 
     // What the mod (Mod.h) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
-    fr::Config& Config() { return m_Config; }
+    const fr::Config& Config() const { return m_Config; }
 
     // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
     // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.

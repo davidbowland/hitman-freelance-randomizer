@@ -9,8 +9,9 @@
 #include "EntityReads.h" // SafeTypeName
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolGameIds.h"
+#include "QolLogTopics.h"
 #include "Repository.h"
 #include "StockSteer.h"
 #include "StockSteerMath.h"

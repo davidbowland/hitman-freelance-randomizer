@@ -2,6 +2,7 @@
 
 #include "EngineText.h"
 #include "GameIds.h"
+#include "QolGameIds.h"
 
 #include <Glacier/Hash.h>
 

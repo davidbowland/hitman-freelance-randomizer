@@ -7,9 +7,9 @@
 // Game thread unless a method says otherwise. "The load's guard", "the stage's guard" and "the frame's guard": a throw
 // is logged and skips the rest of what the detour does inside it.
 
-#include "EssentialsPause.h"
 #include "Feature.h"
 #include "FeatureRun.h"
+#include "PeerCheck.h"
 
 #include <Glacier/ZScene.h>
 

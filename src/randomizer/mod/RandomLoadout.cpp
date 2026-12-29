@@ -2,7 +2,7 @@
 // signals go through guarded steps (Guard.h).
 
 #include "RandomLoadout.h"
-#include "../../mod/GearReturn.h"
+#include "../../qol/mod/GearReturn.h"
 #include "EventText.h"
 
 #include "ClientReqs.h"
@@ -15,11 +15,12 @@
 #include "InventoryList.h"
 #include "Guard.h"
 #include "HandoutRoute.h"
-#include "LogTopics.h"
 #include "LootMerces.h"
 #include "Merces.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "QolGameIds.h"
+#include "QolLogTopics.h"
 #include "RandomizerMod.h"
 #include "RandomizerPinIds.h"
 #include "Scene.h"
@@ -1652,7 +1653,7 @@ bool RandomLoadout::RepoScan(std::vector<RepoLoadoutEntry>& p_Entries, std::stri
 
 // The exit (EvergreenExitTriggered): the hand-out guard's unentitled ids get the exit's RemoveRepositoryId rounds.
 // The item grants' items need none: none of them has a rarity, and the game drops every such item before the
-// safehouse (core/ItemGrants.h).
+// safehouse (qol/core/ItemGrants.h).
 void RandomLoadout::ExitRemoveStart(uint32_t p_EventIndex, std::string_view p_EventName) {
     if (!m_Mission || m_Exit.on || m_Exit.done)
         return;

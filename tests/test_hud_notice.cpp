@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "HudNotice.h"
+#include "PickupNotice.h"
 
 #include <algorithm>
 #include <cmath>

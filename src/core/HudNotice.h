@@ -1,8 +1,8 @@
 #pragma once
 
-// Where the backup notice (guards/mod/BackupNoticeShow.cpp) and the pickup notice (mod/PickupNoticeShow.cpp) go on
-// screen, and how they fade. Each has a fixed corner beside the game's own HUD: the backup notice's bottom left above
-// the minimap and its alert tags, the pickup notice's bottom right above the outline of the held item.
+// Where a feature's notices go on screen, and how they fade: the backup notice (guards/mod/BackupNoticeShow.cpp) and the
+// pickup notice (qol/core/PickupNotice.h). Each has a fixed corner beside the game's own HUD; the backup notice's is
+// bottom left above the minimap and its alert tags.
 //
 // Lengths tied to the HUD are in HUD units, pixels of the game's 1920 x 1080 layout (HudScale turns them into
 // pixels); lengths tied to text are in the notice's font size. The HUD's places were measured on the Deck (1280 x 800),
@@ -25,7 +25,6 @@ namespace fr {
 
 inline constexpr float kHudNoticeSideUnits = 45.0f;     // from the viewport's side, both notices (30 px on the Deck)
 inline constexpr float kBackupNoticeRiseUnits = 377.0f; // its bottom edge above the viewport's (251 px on the Deck)
-inline constexpr float kPickupNoticeRiseUnits = 261.0f; // the same (174 px on the Deck)
 inline constexpr float kHudNoticeMaxWidthFonts = 24.0f; // in the notice's font sizes
 
 inline constexpr double kHudNoticeFadeInSeconds = 0.15;
@@ -43,10 +42,14 @@ struct HudBox {
     float x, y, width, height;
 };
 
+enum class HudSide { Left, Right };
+
 // A notice of that size in a viewport at (posX, posY) of size (w, h). It grows upward and sideways from its fixed
-// corner, and is moved inside the viewport when it would leave it; one larger than the viewport starts at its top left.
+// corner: kHudNoticeSideUnits from the side p_Side, its bottom edge p_RiseUnits above the viewport's. It is moved
+// inside the viewport when it would leave it; one larger than the viewport starts at its top left.
+HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight,
+                    HudSide p_Side, float p_RiseUnits);
 HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
-HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight);
 
 // The widest either notice may be with a font of size p_Font: 24 font sizes, or the viewport between its side margins
 // when that is less. At least 1.

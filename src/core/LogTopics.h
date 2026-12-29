@@ -1,26 +1,16 @@
 #pragma once
 
-// The log file's switches: each line the mod writes about a feature belongs
-// to one topic, and the topic's setting (groups::Logs, "Advanced:
-// Logs") turns its lines on or off. The mod writes such a line with
-// LogTo(fr::topics::..., ...) (common/ModLog.h); the essential lines (the
-// mod loading, the settings it read, errors, the load fault recorder, and the
-// target watch's few "target picks (game):", "target pool (mod):" and
-// "target down" lines, randomizer/mod/TargetWatch.h) use Log and are always written.
+// The log file's switches: each line the mod writes about a feature belongs to one topic, and the topic's setting
+// (groups::Logs, "Advanced: Logs") turns its lines on or off. The mod writes such a line with LogTo(fr::topics::...,
+// ...) (common/ModLog.h); the essential lines (the mod loading, the settings it read, errors, and the few a feature
+// says are always written) use Log.
 //
-// Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one
-// per feature a player can name (a settings group or two), holding the
-// feature's decisions and every reason it did nothing or failed, enough to
-// tell from a player's log what went wrong. Two features log under their own
-// setting rather than a topic (LogIf): footsteps_investigate and
-// backup_guard, whose lines are written whenever they run. So do four
-// probes in Advanced > Testing tools (groups::Testing, off by default):
-// the NPC movement recorder, probe_roles ("Record NPC movement (for mapping new variants)":
-// randomizer/mod/RolesProbe.h, with the variant and crate spot lines), the effective-value
-// check (probe_effective_values), the blend start probe (probe_blend_start) and
-// the spawn probe (probe_hero_spawn).
-// The fifth Testing tool, probe_npc_item_labels_all, changes what the NPC item
-// labels show; their "npc labels:" lines stay under log_loadout.
+// Each switch (log_*, "Log: ...", on by default) is for troubleshooting: one per feature a player can name (a settings
+// group or two), holding the feature's decisions and every reason it did nothing or failed, enough to tell from a
+// player's log what went wrong. A feature may log under its own setting instead of a topic (LogIf).
+//
+// This file defines only the topics that shared code or several mods' features write to. The others are beside their
+// owners' settings: qol/core/QolLogTopics.h and randomizer/core/RandomizerLogTopics.h.
 
 #include <atomic>
 #include <functional>
@@ -56,23 +46,8 @@ namespace topics {
 
 // Level loads, campaign seeds, which features run.
 inline constinit LogTopic Missions {"log_missions"};
-// AI difficulty, guard senses, footsteps, sick spots, New York toilet fix.
+// How NPCs behave: whatever the mod changes in it.
 inline constinit LogTopic AiDifficulty {"log_ai_difficulty"};
-
-// The quality-of-life features' (Randomizer and Essentials); the randomizer's own features write to them too.
-
-// Random loadout, free items, lockpick when you bring none, gear put away.
-inline constinit LogTopic Loadout {"log_loadout"};
-// Supplier steering and force pick, supply crate items and guns.
-inline constinit LogTopic SupplierCrates {"log_supplier_crates"};
-// Weapon rarities, holstering, melee in briefcases, legal sniper rifles.
-inline constinit LogTopic Weapons {"log_weapons"};
-// The prestige card shuffle, the Arrange Meeting fix.
-inline constinit LogTopic PrestigeCards {"log_prestige_cards"};
-// Payouts and loot amounts set, loot paid, merces gains, read faults, death penalties.
-inline constinit LogTopic Money {"log_money"};
-// The bird's nest coin, the supply crate's coin, the fishing script and gear slots.
-inline constinit LogTopic Safehouse {"log_safehouse"};
 
 } // namespace topics
 

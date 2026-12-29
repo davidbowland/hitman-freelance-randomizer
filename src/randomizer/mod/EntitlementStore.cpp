@@ -2,8 +2,8 @@
 
 #include "EntitlementStore.h"
 
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolLogTopics.h"
 #include "Repository.h"
 
 #include <filesystem>

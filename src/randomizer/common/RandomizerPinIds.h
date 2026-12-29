@@ -1,6 +1,7 @@
 #pragma once
 
-// Pin and property ids only the Randomizer uses, each pinned to its value like the shared ones (PinIds.h).
+// Pin and property ids only the Randomizer uses, each pinned to its value like PinIds.h, which has the ones the
+// quality-of-life features use too.
 
 #include <Glacier/Hash.h>
 

@@ -5,8 +5,8 @@
 #include "EngineText.h"
 #include "EntityReads.h" // ReadEntityRefProperty
 #include "ItemKeys.h"
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolLogTopics.h"
 
 #include <Globals.h>
 

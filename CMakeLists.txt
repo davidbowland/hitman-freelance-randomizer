@@ -60,6 +60,7 @@ file(GLOB COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/common/*.cpp")
 file(GLOB FR_GUARDS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/guards/core/*.cpp")
 file(GLOB FR_GUARDS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/guards/mod/*.cpp")
 file(GLOB FR_QOL_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/qol/core/*.cpp")
+file(GLOB FR_QOL_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/qol/mod/*.cpp")
 file(GLOB FR_BACKUP_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/backup/core/*.cpp")
 file(GLOB FR_FOOTSTEPS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/footsteps/core/*.cpp")
 file(GLOB FR_RANDOMIZER_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/core/*.cpp")
@@ -67,8 +68,8 @@ file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.c
 file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/common/*.cpp")
 
 # No FMA contraction: keeps rolls stable across compiler versions; host test golden values
-# may differ from the DLL in the last bit (different math libraries). src/core includes
-# SpatialMath.cpp's transform math, which must stay bit-identical.
+# may differ from the DLL in the last bit (different math libraries). src/qol/core
+# includes SpatialMath.cpp's transform math, which must stay bit-identical.
 set_source_files_properties(${FR_CORE_SOURCES} ${FR_GUARDS_CORE_SOURCES} ${FR_QOL_CORE_SOURCES}
     ${FR_BACKUP_CORE_SOURCES} ${FR_FOOTSTEPS_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
     PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
@@ -109,8 +110,9 @@ fr_compile_options(fr_guards)
 
 # The quality-of-life features (Randomizer and Essentials), and the two features of the small editions, which the
 # Randomizer has too. Compiled as fr_guards is. None sees another's folder, but the last two build on src/guards.
-add_library(fr_qol OBJECT EXCLUDE_FROM_ALL ${FR_QOL_CORE_SOURCES})
-target_include_directories(fr_qol PRIVATE "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core")
+add_library(fr_qol OBJECT EXCLUDE_FROM_ALL ${FR_QOL_CORE_SOURCES} ${FR_QOL_MOD_SOURCES})
+target_include_directories(fr_qol PRIVATE
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core" "${SRC}/qol/mod")
 fr_compile_options(fr_qol)
 
 add_library(fr_backup OBJECT EXCLUDE_FROM_ALL ${FR_BACKUP_CORE_SOURCES})
@@ -145,7 +147,8 @@ if ("randomizer" IN_LIST FR_EDITIONS)
         SOURCES ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
             "${SRC}/editions/Randomizer.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
-            "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/qol/core" "${SRC}/backup/core" "${SRC}/footsteps/core"
+            "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/qol/core" "${SRC}/qol/mod"
+            "${SRC}/backup/core" "${SRC}/footsteps/core"
             "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
     )
 endif ()
@@ -154,7 +157,7 @@ if ("essentials" IN_LIST FR_EDITIONS)
     add_mod_dll(FreelancerEssentials
         OBJECTS fr_qol
         SOURCES "${SRC}/editions/Essentials.cpp"
-        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core"
+        INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core" "${SRC}/qol/mod"
     )
 endif ()
 

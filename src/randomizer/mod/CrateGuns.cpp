@@ -11,14 +11,15 @@
 #include "EntitlementStore.h"
 #include "EntityWalk.h"
 #include "GameIds.h"
+#include "QolGameIds.h"
 #include "Guard.h"
 #include "ItemKeys.h" // KeyItem, WriteKeyItem, item resources
 #include "ItemKinds.h"
 #include "JsonScan.h" // fr::JsonEventName, fr::JsonStringField
-#include "LogTopics.h"
 #include "LootMerces.h"
 #include "ModLog.h"
 #include "EntityReads.h" // ReadPosition
+#include "QolLogTopics.h"
 #include "Repository.h"
 #include "Scene.h"
 #include "SafeSpotLog.h" // CollectVariantPieces

@@ -4,8 +4,8 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "LogTopics.h"
 #include "ModLog.h"
+#include "QolLogTopics.h"
 #include "Scene.h"
 #include "SceneOf.h"
 

@@ -6,7 +6,7 @@
 
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "GameIds.h" // fr::kSafehouseBrickRid
+#include "QolGameIds.h" // fr::kSafehouseBrickRid
 #include "Guard.h"
 #include "LoadoutState.h"
 #include "JsonScan.h" // fr::JsonEventName, fr::JsonScalarsWithKeyContaining

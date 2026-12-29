@@ -1,10 +1,10 @@
 #include "QolSettings.h"
 
-#include "Config.h"
 #include "CoreSettings.h"
 #include "Edition.h"
 #include "GearSlots.h"
-#include "LogTopics.h"
+#include "QolConfig.h"
+#include "QolLogTopics.h"
 
 #include <algorithm>
 #include <array>
@@ -168,37 +168,37 @@ constexpr std::array kRows = {
 // A setting's value in the config that holds it, as ini text.
 struct Start {
     std::string_view key;
-    std::string (*value)(const Config&);
+    std::string (*value)(const QolConfig&);
 };
 
 constexpr std::array kStarts = {
-    Start {"grant_coin", +[](const Config& c) { return SettingText(c.grantCoin); }},
-    Start {"grant_fish", +[](const Config& c) { return SettingText(c.grantFish); }},
-    Start {"grant_lethal_poison", +[](const Config& c) { return SettingText(c.grantLethalPoison); }},
-    Start {"grant_makeshift_explosive", +[](const Config& c) { return SettingText(c.grantMakeshiftExplosive); }},
-    Start {"lockpick_grant", +[](const Config& c) { return c.lockpickGrant; }},
-    Start {"lockpick_nails", +[](const Config& c) { return SettingText(c.lockpickNails); }},
-    Start {"npc_item_labels", +[](const Config& c) { return SettingText(c.npcItemLabels); }},
-    Start {"npc_item_labels_range", +[](const Config& c) { return SettingText(c.npcItemLabelsRange); }},
-    Start {"npc_item_labels_keys", +[](const Config& c) { return SettingText(c.npcItemLabelsKeys); }},
-    Start {"pickup_notice", +[](const Config& c) { return SettingText(c.pickupNotice); }},
-    Start {"long_melee_briefcase", +[](const Config& c) { return SettingText(c.longMeleeBriefcase); }},
-    Start {"holster_long_melee", +[](const Config& c) { return SettingText(c.holsterLongMelee); }},
-    Start {"concealable_mace", +[](const Config& c) { return SettingText(c.concealableMace); }},
-    Start {"legal_sniper_rifles", +[](const Config& c) { return SettingText(c.legalSniperRifles); }},
-    Start {"supplier_small_zone", +[](const Config& c) { return SettingText(c.supplierSmallZone); }},
-    Start {"new_york_toilet_fix", +[](const Config& c) { return SettingText(c.newYorkToiletFix); }},
-    Start {"sick_spot_kills", +[](const Config& c) { return SettingText(c.sickSpotKills); }},
-    Start {"sick_spot_kill_boost", +[](const Config& c) { return SettingText(c.sickSpotKillBoost); }},
-    Start {"arrange_meeting_fix", +[](const Config& c) { return SettingText(c.arrangeMeetingFix); }},
-    Start {"suspect_look_marks", +[](const Config& c) { return SettingText(c.suspectLookMarks); }},
-    Start {"waive_death_penalty", +[](const Config& c) { return SettingText(c.waiveDeathPenalty); }},
-    Start {"safehouse_coin", +[](const Config& c) { return SettingText(c.safehouseCoin); }},
-    Start {"supply_crate_coin", +[](const Config& c) { return SettingText(c.supplyCrateCoin); }},
-    Start {"fishing_script", +[](const Config& c) { return SettingText(c.fishingScript); }},
-    Start {"put_gear_away", +[](const Config& c) { return c.putGearAway; }},
-    Start {"gear_slots", +[](const Config& c) { return SettingText(c.gearSlots); }},
-    Start {"probe_npc_item_labels_all", +[](const Config& c) { return SettingText(c.probeNpcItemLabelsAll); }},
+    Start {"grant_coin", +[](const QolConfig& c) { return SettingText(c.grantCoin); }},
+    Start {"grant_fish", +[](const QolConfig& c) { return SettingText(c.grantFish); }},
+    Start {"grant_lethal_poison", +[](const QolConfig& c) { return SettingText(c.grantLethalPoison); }},
+    Start {"grant_makeshift_explosive", +[](const QolConfig& c) { return SettingText(c.grantMakeshiftExplosive); }},
+    Start {"lockpick_grant", +[](const QolConfig& c) { return c.lockpickGrant; }},
+    Start {"lockpick_nails", +[](const QolConfig& c) { return SettingText(c.lockpickNails); }},
+    Start {"npc_item_labels", +[](const QolConfig& c) { return SettingText(c.npcItemLabels); }},
+    Start {"npc_item_labels_range", +[](const QolConfig& c) { return SettingText(c.npcItemLabelsRange); }},
+    Start {"npc_item_labels_keys", +[](const QolConfig& c) { return SettingText(c.npcItemLabelsKeys); }},
+    Start {"pickup_notice", +[](const QolConfig& c) { return SettingText(c.pickupNotice); }},
+    Start {"long_melee_briefcase", +[](const QolConfig& c) { return SettingText(c.longMeleeBriefcase); }},
+    Start {"holster_long_melee", +[](const QolConfig& c) { return SettingText(c.holsterLongMelee); }},
+    Start {"concealable_mace", +[](const QolConfig& c) { return SettingText(c.concealableMace); }},
+    Start {"legal_sniper_rifles", +[](const QolConfig& c) { return SettingText(c.legalSniperRifles); }},
+    Start {"supplier_small_zone", +[](const QolConfig& c) { return SettingText(c.supplierSmallZone); }},
+    Start {"new_york_toilet_fix", +[](const QolConfig& c) { return SettingText(c.newYorkToiletFix); }},
+    Start {"sick_spot_kills", +[](const QolConfig& c) { return SettingText(c.sickSpotKills); }},
+    Start {"sick_spot_kill_boost", +[](const QolConfig& c) { return SettingText(c.sickSpotKillBoost); }},
+    Start {"arrange_meeting_fix", +[](const QolConfig& c) { return SettingText(c.arrangeMeetingFix); }},
+    Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
+    Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
+    Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
+    Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
+    Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
+    Start {"put_gear_away", +[](const QolConfig& c) { return c.putGearAway; }},
+    Start {"gear_slots", +[](const QolConfig& c) { return SettingText(c.gearSlots); }},
+    Start {"probe_npc_item_labels_all", +[](const QolConfig& c) { return SettingText(c.probeNpcItemLabelsAll); }},
 };
 
 ModSettings Make() {
@@ -265,7 +265,7 @@ std::optional<std::string> QolStartValue(std::string_view p_Key) {
     if (at == kStarts.end())
         return std::nullopt;
 
-    return at->value(Config {});
+    return at->value(QolConfig {});
 }
 
 SettingTimingWords QolLoadWords() {

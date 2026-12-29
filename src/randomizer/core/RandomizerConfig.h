@@ -22,7 +22,8 @@
 
 namespace fr {
 
-// The randomizer's own settings: every one fr::Config (Config.h, shared with Freelancer Essentials) doesn't hold.
+// The randomizer's own settings. The quality-of-life ones, which Freelancer Essentials has too, are in fr::QolConfig
+// (QolConfig.h).
 // Shares and chances (target_pool_swap_min, crate_gun_chance, ...) are
 // fractions here; the ini holds them in percent (fr::PercentToFraction).
 struct RandomizerConfig {
@@ -149,7 +150,7 @@ struct RandomizerConfig {
     // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
     InvestigationConfig investigations;
     // Four of the five Advanced > Testing tools (groups::Testing), all off by default; the fifth,
-    // probeNpcItemLabelsAll, is in fr::Config.
+    // probeNpcItemLabelsAll, is in fr::QolConfig.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // randomizer/mod/RolesProbe.h). Also the variant spot report (randomizer/core/SpotProbe.h) and the crate spot lines
     // (randomizer/mod/CrateGuns.h).

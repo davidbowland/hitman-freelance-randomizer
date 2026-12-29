@@ -2,6 +2,7 @@
 
 #include "Edition.h"
 #include "LogTopics.h"
+#include "QolLogTopics.h"
 #include "RandomizerLogTopics.h"
 #include "support/ModSettingsTestUtil.h"
 

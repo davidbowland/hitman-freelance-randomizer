@@ -7,9 +7,9 @@
 #include "EntitlementStore.h"
 #include "EntityWalk.h"
 #include "Guard.h"
-#include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "QolLogTopics.h"
 #include "SupplierRules.h"
 #include "StockSteerMath.h"
 

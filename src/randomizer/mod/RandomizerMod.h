@@ -456,9 +456,8 @@ private:
     // Before every feature that reaches into it, so destroyed after them.
     QolFeatures m_Qol;
     ItemOwnership& m_Ownership; // m_Qol's
-    const fr::Config& m_Config; // FreelancerMod's
 
-    fr::RandomizerConfig m_RandomizerConfig;  // the settings fr::Config doesn't hold
+    fr::RandomizerConfig m_RandomizerConfig;  // the Randomizer's own settings
     std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed

@@ -41,7 +41,7 @@
 //    merces option's).
 // Nothing is spawned, no m_Choices array is touched.
 
-#include "GameIds.h" // kStashItemsTemp, kStashItemsTblu, kStashItemsSeedId, kCrateOptionTblu
+#include "GameIds.h" // kStashItemsTemp, kStashItemsTblu, kStashItemsSeedId
 
 #include <array>
 #include <cstdint>

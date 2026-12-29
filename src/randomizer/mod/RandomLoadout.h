@@ -2,7 +2,7 @@
 
 // Random loadout (random_loadout; the plan in randomizer/core/Loadout.h), with the
 // always-on state it needs. The free items and the lockpick grant's
-// giving are FreeItems' (src/mod/FreeItems.h).
+// giving are FreeItems' (src/qol/mod/FreeItems.h).
 //
 // State: the merged CPD and its departure snapshot, the item ledger and the
 // pickup judge are ItemOwnership's (ItemOwnership.h); this class reads and
@@ -24,7 +24,7 @@
 // is a second source; it reads no items in the current game). A Freelancer
 // tool is then removed from the tools list; a gear wall item is lent
 // (fr::WallLoans) and stays on the wall. At the exit GearReturn
-// (src/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
+// (src/qol/mod/GearReturn.h) asks this class what it lent (GearFacts): a gear wall
 // item goes back, a tool where put_gear_away says. SaveCheck leaves the items
 // planned there to GearReturn's own check.
 // - A large holsterable item (fr::IsPocketDeliveryItem) is spawned with
@@ -100,7 +100,7 @@
 
 class EventText;
 class ZWorldInventory;
-// src/mod/GearReturn.h (the .cpp includes it by path: src/core has a GearReturn.h too).
+// src/qol/mod/GearReturn.h (the .cpp includes it by path: src/qol/core has a GearReturn.h too).
 class GearReturn;
 struct GearLoadoutFacts;
 class IItemBase;

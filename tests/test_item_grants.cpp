@@ -1,10 +1,10 @@
 #include "doctest.h"
 
-#include "Config.h"
 #include "Edition.h"
 #include "ItemGrants.h"
 #include "HeroItemLedger.h"
 #include "LockpickGrant.h"
+#include "QolConfig.h"
 #include "SettingsTable.h"
 #include "support/ModSettingsTestUtil.h"
 
@@ -171,7 +171,7 @@ TEST_CASE("item grants: another kind's given items are not lockpicks") {
 }
 
 TEST_CASE("settings table: the free items are switches in the Randomizer and Essentials that start at their defaults") {
-    const fr::Config config;
+    const fr::QolConfig config;
 
     for (const fr::Edition edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
         CAPTURE(static_cast<int>(edition));

@@ -10,6 +10,7 @@
 #include "LootAmounts.h"
 #include "ParamNames.h"
 #include "PrestigeCards.h"
+#include "QolLogTopics.h"
 #include "QolSettings.h"
 #include "RandomizerConfig.h"
 #include "RandomizerLogTopics.h"

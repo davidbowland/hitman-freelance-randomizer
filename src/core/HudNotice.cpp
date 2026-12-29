@@ -30,30 +30,24 @@ float HudNoticeFontScale(float p_ViewWidth, float p_ViewHeight) {
     return std::max(1.0f, HudScale(p_ViewWidth, p_ViewHeight));
 }
 
-HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
+HudBox HudNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight,
+                    HudSide p_Side, float p_RiseUnits) {
     const float s_Scale = HudScale(p_W, p_H);
-    const float s_Left = std::round(p_PosX + kHudNoticeSideUnits * s_Scale);
-    const float s_Bottom = std::round(p_PosY + p_H - kBackupNoticeRiseUnits * s_Scale);
+    const float s_Bottom = std::round(p_PosY + p_H - p_RiseUnits * s_Scale);
 
     HudBox s_Box;
     s_Box.width = std::ceil(p_BoxWidth);
     s_Box.height = std::ceil(p_BoxHeight);
-    s_Box.x = MovedInside(s_Left, s_Box.width, p_PosX, p_W);
+    const float s_Start = p_Side == HudSide::Left
+                              ? std::round(p_PosX + kHudNoticeSideUnits * s_Scale)
+                              : std::round(p_PosX + p_W - kHudNoticeSideUnits * s_Scale) - s_Box.width;
+    s_Box.x = MovedInside(s_Start, s_Box.width, p_PosX, p_W);
     s_Box.y = MovedInside(s_Bottom - s_Box.height, s_Box.height, p_PosY, p_H);
     return s_Box;
 }
 
-HudBox PickupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
-    const float s_Scale = HudScale(p_W, p_H);
-    const float s_Right = std::round(p_PosX + p_W - kHudNoticeSideUnits * s_Scale);
-    const float s_Bottom = std::round(p_PosY + p_H - kPickupNoticeRiseUnits * s_Scale);
-
-    HudBox s_Box;
-    s_Box.width = std::ceil(p_BoxWidth);
-    s_Box.height = std::ceil(p_BoxHeight);
-    s_Box.x = MovedInside(s_Right - s_Box.width, s_Box.width, p_PosX, p_W);
-    s_Box.y = MovedInside(s_Bottom - s_Box.height, s_Box.height, p_PosY, p_H);
-    return s_Box;
+HudBox BackupNoticeBox(float p_PosX, float p_PosY, float p_W, float p_H, float p_BoxWidth, float p_BoxHeight) {
+    return HudNoticeBox(p_PosX, p_PosY, p_W, p_H, p_BoxWidth, p_BoxHeight, HudSide::Left, kBackupNoticeRiseUnits);
 }
 
 float HudNoticeMaxWidth(float p_W, float p_H, float p_Font) {

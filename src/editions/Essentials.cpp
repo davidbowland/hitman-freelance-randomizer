@@ -1,5 +1,5 @@
-// The Freelancer Essentials DLL's edition: the one per-edition source file it builds. It sees only the shared folders,
-// so it names nothing from src/randomizer.
+// The Freelancer Essentials DLL's edition: the one per-edition source file it builds. It sees only the shared folders
+// and src/qol, so it names nothing from src/randomizer.
 //
 // The mod is the quality-of-life features alone (QolFeatures.h). Beside an active Freelancer Randomizer, which has them
 // all, it is paused: it puts back what it changed and changes nothing.
@@ -128,7 +128,7 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : m_Core(p_Core), m_Qol(p_Co
 void EssentialsMod::LoadConfig() {
     m_Qol.LoadConfig();
 
-    const fr::Config& c = m_Core.Config();
+    const fr::QolConfig& c = m_Qol.m_Config;
     Log("config: concealable_mace {}, supplier_small_zone {}, pickup_notice {}, npc_item_labels {} (keys {}, "
         "range {} m, every item {}), suspect_look_marks {}, arrange_meeting_fix {}",
         c.concealableMace, c.supplierSmallZone, c.pickupNotice, c.npcItemLabels, c.npcItemLabelsKeys,

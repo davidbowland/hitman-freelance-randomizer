@@ -1,5 +1,7 @@
 #include "LootMerces.h"
 
+#include "QolGameIds.h"
+
 #include <array>
 
 namespace fr {

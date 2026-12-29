@@ -30,6 +30,7 @@
 #include "SceneOf.h"
 #include "SceneStage.h"
 #include "ModSettings.h"
+#include "QolLogTopics.h"
 #include "SharedFile.h"
 #include "TextFit.h"
 #include "TextNoCase.h"
@@ -470,7 +471,7 @@ fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
 } // namespace
 
 RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
-    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.m_Ownership), m_Config(p_Core.Config()) {
+    : m_Mod(p_Core), m_Repo(p_Core.Repo()), m_Qol(p_Core), m_Ownership(m_Qol.m_Ownership) {
     // The supplier walk's steering is fed from the supplier sites' walk.
     m_Qol.m_SupplierSites.SetExtension(&m_SupplierWalk);
 
@@ -2149,7 +2150,7 @@ void RandomizerMod::LoadConfig() {
     m_SupplierWalk.SetSteer(&m_StockSteer);
     Log("config: supplier_steer {}, supplier_steer_gear {}, supplier_force_pick {}, supplier_small_zone {}",
         m_RandomizerConfig.supplierSteer, m_RandomizerConfig.supplierSteerGear, m_RandomizerConfig.supplierForcePick,
-        m_Config.supplierSmallZone);
+        m_Qol.m_Config.supplierSmallZone);
     m_RandomizerConfig.targetPool = m_Mod.LoadBool("target_pool", true);
     m_RandomizerConfig.targetPoolSwapMin = m_Mod.LoadPercent("target_pool_swap_min", fr::kDefaultTargetPoolSwapMin);
     m_RandomizerConfig.targetPoolSwapMax = m_Mod.LoadPercent("target_pool_swap_max", fr::kDefaultTargetPoolSwapMax);
@@ -2377,7 +2378,7 @@ void RandomizerMod::LoadWeaponRarityConfig() {
     Log("config: weapon_rarity {}, weapon_rarity_keep_min {}, weapon_rarity_keep_max {}, weapon_rarity_capacity {}, "
         "concealable_mace {}",
         m_RandomizerConfig.weaponRarity, fr::PercentText(s_Keep.min), fr::PercentText(s_Keep.max),
-        m_RandomizerConfig.weaponRarityCapacity, m_Config.concealableMace);
+        m_RandomizerConfig.weaponRarityCapacity, m_Qol.m_Config.concealableMace);
 }
 
 // random_loadout (the random loadout) and its settings.
@@ -2425,8 +2426,8 @@ void RandomizerMod::LoadRandomLoadoutConfig() {
         std::lround(fr::FractionToPercent(s_BriefcaseChance)),
         fr::FormatClientReqIds(m_RandomizerConfig.randomLoadoutBriefcaseExclude),
         m_RandomizerConfig.randomLoadoutLockpickFirst, m_RandomizerConfig.randomLoadoutObjectiveItems,
-        m_Config.pickupNotice, m_Config.npcItemLabels, m_Config.npcItemLabelsRange, m_Config.npcItemLabelsKeys,
-        m_Config.probeNpcItemLabelsAll, m_Config.suspectLookMarks);
+        m_Qol.m_Config.pickupNotice, m_Qol.m_Config.npcItemLabels, m_Qol.m_Config.npcItemLabelsRange,
+        m_Qol.m_Config.npcItemLabelsKeys, m_Qol.m_Config.probeNpcItemLabelsAll, m_Qol.m_Config.suspectLookMarks);
 }
 
 // prestige_shuffle (the laptop's prestige cards drawn from the campaign seed)
@@ -2533,7 +2534,7 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
         m_RandomizerConfig.prestigeShuffle, s_State ? fr::FormatPrestigePickState(*s_State) : std::string("none"),
         s_Names(m_RandomizerConfig.prestigeExclude), m_RandomizerConfig.showdownPrestigeShuffle,
         s_LastMission ? fr::FormatPrestigeLastMission(*s_LastMission) : std::string("none"),
-        s_Names(m_RandomizerConfig.showdownPrestigeExclude), m_Config.arrangeMeetingFix);
+        s_Names(m_RandomizerConfig.showdownPrestigeExclude), m_Qol.m_Config.arrangeMeetingFix);
 }
 
 // door_locks (the door lock shuffle) and its settings.

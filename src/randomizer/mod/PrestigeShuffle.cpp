@@ -8,13 +8,13 @@
 #include "Collections.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "GameIds.h" // fr::kSafehouseBrickRid
+#include "QolGameIds.h" // fr::kSafehouseBrickRid
 #include "ObjectValue.h"
 #include "Guard.h"
 #include "EntityReads.h"
-#include "LogTopics.h"
 #include "ModLog.h"
 #include "PinIds.h"
+#include "QolLogTopics.h"
 #include "RandomizerPinIds.h"
 #include "Scene.h"
 #include "SceneKinds.h"
