@@ -3,6 +3,7 @@
 #include "ItemOwnership.h"
 #include "EventText.h"
 
+#include "AtomicFile.h"  // fr::WriteFileAtomically
 #include "Edition.h"     // fr::EditionOf, fr::BuiltEdition
 #include "EngineText.h"  // FaultText
 #include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
@@ -254,28 +255,8 @@ bool ItemOwnership::KeepUnreadFile(const std::filesystem::path& p_Path, const ch
 }
 
 void ItemOwnership::WriteStateFile(const std::filesystem::path& p_Path, const std::string& p_Text, const char* p_Why) {
-    std::filesystem::path s_Temp = p_Path;
-    s_Temp += ".tmp";
-    bool s_Written = false;
-    {
-        std::ofstream s_Out(s_Temp, std::ios::binary | std::ios::trunc);
-
-        if (s_Out) {
-            s_Out.write(p_Text.data(), static_cast<std::streamsize>(p_Text.size()));
-            s_Out.close();
-            s_Written = static_cast<bool>(s_Out);
-        }
-    }
-
-    std::error_code s_Error;
-
-    if (s_Written)
-        std::filesystem::rename(s_Temp, p_Path, s_Error);
-
-    if (!s_Written || s_Error) {
-        std::filesystem::remove(s_Temp, s_Error);
+    if (!fr::WriteFileAtomically(p_Path, p_Text))
         Log("loadout: could not write {} ({})", p_Path.string(), p_Why);
-    }
 }
 
 void ItemOwnership::MarkCaseStale(const char* p_Why) noexcept {

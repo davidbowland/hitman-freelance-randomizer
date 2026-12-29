@@ -2,6 +2,7 @@
 
 #include "EntitlementStore.h"
 
+#include "AtomicFile.h"
 #include "ModLog.h"
 #include "QolLogTopics.h"
 #include "Repository.h"
@@ -58,28 +59,9 @@ void EntitlementStore::Save() {
     const std::string s_Text = "# Freelancer Randomizer: the packs (pro.repo Evergreen_UnlockEntitlement) this player "
                                "is entitled to (1) or not (0), learned from the game's entitled flags\n" +
                                std::string(kKey) + m_Book.Serialize() + "\n";
-    std::filesystem::path s_Temp = s_Path;
-    s_Temp += ".tmp";
-    bool s_Written = false;
-    {
-        std::ofstream s_Out(s_Temp, std::ios::binary | std::ios::trunc);
 
-        if (s_Out) {
-            s_Out.write(s_Text.data(), static_cast<std::streamsize>(s_Text.size()));
-            s_Out.close();
-            s_Written = static_cast<bool>(s_Out);
-        }
-    }
-
-    std::error_code s_Error;
-
-    if (s_Written)
-        std::filesystem::rename(s_Temp, s_Path, s_Error);
-
-    if (!s_Written || s_Error) {
-        std::filesystem::remove(s_Temp, s_Error);
+    if (!fr::WriteFileAtomically(s_Path, s_Text))
         LogError("entitlements: could not write {}", s_Path.string());
-    }
 }
 
 void EntitlementStore::Learn(std::string_view p_Entitlement, bool p_Entitled, std::string_view p_Source) {
