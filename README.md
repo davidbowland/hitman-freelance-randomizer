@@ -65,6 +65,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Common objectives shuffled each syndicate
 - Random prestige objectives on the safehouse laptop, showdowns included
 - Common and prestige objectives can be taken out of rotation
+- Random time limits for timed objectives: each up to 0:30 longer or shorter by default
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, supply crates, couriers, and New York's vault
@@ -92,6 +93,10 @@ Freelancer Essentials has these too.
 - Mark suspects' looks in the camera
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places
+- Set the time limits of timed objectives
+  - Time Trial: a base time per mission plus a time per target (2:00 each by default)
+  - Time Trial can use your pace from past wins on the same map instead (on by default, at 90% of your usual time), but never in showdowns
+  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 - Bird's nest coin always spawns
@@ -107,7 +112,9 @@ Freelancer Essentials has these too.
 
 **Syndicates.** Most picks last the whole syndicate, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts.
+**Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed, it also shows the time limit and where it comes from.
+
+**Timed objectives.** They use the mod's time limits instead of the game's, so set the times you want. Until you win on a map, Time Trial uses the times you set.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
@@ -140,7 +147,7 @@ To update by hand, repeat installation steps 2 and 3.
 1. Turn off **Full map variants** (Settings tab, Maps > Map variants).
 2. Restart the game once. This removes the mod's map files from the game's `Runtime` folder.
 3. Turn FreelancerRandomizer off in the SDK's mod list, or delete `Retail/mods/FreelancerRandomizer.dll`.
-4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case.
+4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case. To remove your win times, delete `Retail/mods/FreelancerTimes.txt` too. Keep it if you're switching to Freelancer Essentials, which uses it too.
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
@@ -150,7 +157,7 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Freelancer Randomizer's window tells you when it copied something. If you set **Gear slots** in Essentials to a number other than 15, **Random gear slots** is turned on with **Fewest gear slots** and **Most gear slots** both set to that number, so you get the same number every syndicate. If you set it back to 15, **Random gear slots** is turned off. The log switches aren't copied.
 
-You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
+You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`. Keep `FreelancerTimes.txt`: it holds your win times, and both mods use it.
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 
@@ -160,10 +167,11 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 
 - **Logs**: `Retail/mods/FreelancerRandomizer.log`, and `FreelancerRandomizer.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `FreelancerRandomizer.new.log`.
 - **Reporting a bug**: press `~`, click **Freelancer Randomizer**, and open the **Report a bug** tab. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again: after two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
-  - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, syndicate seeds, and file paths, so check them before you share them.
+  - Can't use the tab? [Fill in the bug report form](../../issues/new?template=bug_report.yml) and attach both logs. They hold your items, win times, syndicate seeds, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map, the number of targets, and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source

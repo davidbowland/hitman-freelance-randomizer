@@ -4,13 +4,13 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
+Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Set the time limits of timed objectives. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
 
 Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, Freelancer Essentials pauses while Freelancer Randomizer is on, but still updates itself. Freelancer Randomizer copies the settings you changed in Essentials, except the log switches. It copies the update settings only the first time.
 
 ## Features
 
-Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn any of them off or tune them in the in-game **Settings** tab.
+Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn features off or tune them in the in-game **Settings** tab. Timed objectives have no off switch: they use the mod's time limits instead of the game's, so set the times you want.
 
 ### Free items
 
@@ -42,6 +42,10 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Mark suspects' looks in the camera
 - Sick NPCs prefer going where you can kill them
   - Adjust how strongly they prefer those places
+- Set the time limits of timed objectives
+  - Time Trial: a base time per mission plus a time per target (2:00 each by default)
+  - Time Trial can use your pace from past wins on the same map instead (on by default, at 90% of your usual time), but never in showdowns
+  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 
@@ -82,19 +86,20 @@ To update by hand, repeat installation steps 2 and 3.
 ### Uninstalling
 
 1. Turn FreelancerEssentials off in the SDK's mod list, or delete `Retail/mods/FreelancerEssentials.dll`.
-2. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`, in upper or lower case.
+2. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerEssentials`, in upper or lower case. To remove your win times, delete `Retail/mods/FreelancerTimes.txt` too. Keep it if you're switching to Freelancer Randomizer, which uses it too.
 
 ## Troubleshooting
 
 - **Logs**: `Retail/mods/FreelancerEssentials.log`, and `FreelancerEssentials.prev.log` for the session before. If the old log couldn't be moved aside, this session's log is `FreelancerEssentials.new.log`.
 - **Reporting a bug**: press `~`, click **Freelancer Essentials**, and open **Report a bug**. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
-  - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Freelancer Essentials**, and attach both logs. They hold your items and file paths, so check them before you share them.
+  - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Freelancer Essentials**, and attach both logs. They hold your items, win times, and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Settings tab says so.
 - **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed. It has every Essentials feature, so Freelancer Essentials pauses while it's on.
   - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
   - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map, the number of targets, and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 
 ## License

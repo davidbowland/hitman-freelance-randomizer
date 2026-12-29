@@ -1370,6 +1370,9 @@ void RandomizerMod::DrawStatusTab(const ModOverlaySnapshot& p_Core) {
         WrappedTextAvail(p_Core.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
         m_Variants.DrawOverlay();
 
+        if (const std::string s_Limit = m_Qol.m_Timed.StatusText(); !s_Limit.empty())
+            WrappedTextAvail(s_Limit);
+
         if (s_Snapshot.seed)
             WrappedTextAvail(fmt::format("Syndicate seed: {}", s_Snapshot.seed->seed));
 
