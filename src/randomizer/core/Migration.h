@@ -77,7 +77,7 @@ std::string_view CopiedFlagKey(Edition p_Small);
 // Empty for the other editions.
 std::string_view RandomizerSwitchOf(Edition p_Small);
 
-// The small edition's rows the copy considers: its feature rows (FeatureKind::Guards), in its table's order. Never
+// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its table's order. Never
 // `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf) are in
 // no small edition's table.
 std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);

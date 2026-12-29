@@ -31,6 +31,17 @@ const SettingListRules* RulesOf(const ModSettings& p_Mod, const SettingInfo& p_I
 
 } // namespace
 
+std::vector<const SettingInfo*> SettingRows(std::initializer_list<std::span<const SettingInfo>> p_Owners) {
+    std::vector<const SettingInfo*> s_Rows;
+
+    for (const std::span<const SettingInfo> s_Owner : p_Owners) {
+        for (const SettingInfo& s_Info : s_Owner)
+            s_Rows.push_back(&s_Info);
+    }
+
+    return s_Rows;
+}
+
 std::vector<const SettingInfo*> ArrangeSettings(const ModSettings& p_Mod, const std::vector<const SettingInfo*>& p_Held,
                                                 std::string_view p_First) {
     std::vector<const SettingInfo*> s_Out;

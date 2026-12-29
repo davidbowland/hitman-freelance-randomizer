@@ -2,12 +2,11 @@
 
 // A [settings] key of a mod's ini (freelancerrandomizer.ini, freelanceressentials.ini, ...) as a row: what the overlay's
 // Settings tab draws (group, label, help, widget, range) and what the host tests check the mod against (each row's
-// default is what the mod's config starts with). Which rows a mod has, and its own words for them, is in its ModSettings
-// (ModSettings.h).
+// default is what the mod's config starts with). Each row is defined once, by the code that owns the setting, and its
+// address identifies it. Which rows a mod has, and its own words for them, is in its ModSettings (ModSettings.h).
 
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -87,22 +86,10 @@ struct SettingInfo {
     // lockedNote under it ("Set by Even starting locations"). Empty: never locked.
     std::string_view lockedBy;
     std::string_view lockedNote;
-    // The label and help in every edition but the Randomizer, for a row whose own words name randomizer features (a
-    // log switch, a footstep range); empty: label and help everywhere (SettingLabel, SettingHelp).
-    std::string_view soloLabel;
-    std::string_view soloHelp;
-    // The small editions' own, where the solo words (or the row's own) don't fit them; empty: as Essentials.
-    std::string_view smallLabel;
-    std::string_view smallHelp;
-    // The switch the row refines in the small editions, where that isn't parent; empty: parent.
-    std::string_view smallParent;
     // Choice: the menu draws the row as a checkbox (SettingIsCheckbox): its choices are "off" and one other value,
     // written when checked.
     bool checkbox = false;
 };
-
-// Every row, in the Randomizer's order.
-std::span<const SettingInfo> AllSettings();
 
 // The menu draws the row as a checkbox: every Bool, and a Choice with checkbox set.
 bool SettingIsCheckbox(const SettingInfo& info);

@@ -1,13 +1,19 @@
 #pragma once
 
-// Every mod's settings by its edition, for the tests that check them all.
+// Every mod's settings by its edition, and every row by its owner, for the tests that check them all.
 
+#include "BackupSettings.h"
+#include "CoreSettings.h"
 #include "Edition.h"
-#include "EditionSettings.h"
+#include "FootstepsSettings.h"
+#include "GuardSettings.h"
 #include "ModSettings.h"
+#include "QolSettings.h"
+#include "RandomizerRows.h"
 #include "RandomizerSettings.h"
 
 #include <array>
+#include <vector>
 
 namespace fr::test {
 
@@ -22,6 +28,12 @@ inline const ModSettings& SettingsOf(Edition p_Edition) {
     }
 
     return RandomizerSettings();
+}
+
+// Every row any owner defines.
+inline std::vector<const SettingInfo*> AllRows() {
+    return SettingRows(
+        {CoreRows(), AiLogRows(), PlaceRows(), QolRows(), BackupRows(), FootstepsRows(), RandomizerRows()});
 }
 
 // Whether the mod shows the row under the group.

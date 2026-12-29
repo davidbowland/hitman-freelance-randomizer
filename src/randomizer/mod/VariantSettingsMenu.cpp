@@ -2,7 +2,7 @@
 
 #include "Edition.h"
 #include "OverlayStyle.h"
-#include "SettingGroups.h"
+#include "RandomizerRows.h"
 #include "Variants.h"
 #include "WrappedText.h"
 

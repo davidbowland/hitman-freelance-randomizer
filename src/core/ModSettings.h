@@ -7,8 +7,10 @@
 #include "SettingsTable.h"
 
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,6 +96,9 @@ struct ModSettings {
 // The settings of the mod this code is built into. Defined once per DLL (src/editions/*.cpp); the host tests define it as
 // the Randomizer's.
 const ModSettings& BuiltSettings();
+
+// The owners' rows as one list, in order.
+std::vector<const SettingInfo*> SettingRows(std::initializer_list<std::span<const SettingInfo>> p_Owners);
 
 // p_Held in display order, for a mod that doesn't list its order row by row: section by section, group by group. The
 // General group keeps p_Held's order. In every other group, the checkboxes go A-Z by label (p_First, a key, ahead of

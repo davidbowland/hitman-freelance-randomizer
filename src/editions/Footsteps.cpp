@@ -3,7 +3,7 @@
 
 #include "Edition.h"
 #include "EditionHooks.h"
-#include "EditionSettings.h"
+#include "FootstepsSettings.h"
 #include "SmallParts.h"
 
 fr::Edition fr::BuiltEdition() {

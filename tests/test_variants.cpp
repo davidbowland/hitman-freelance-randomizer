@@ -7,7 +7,7 @@
 #include "MoverTable.h"
 #include "Scene.h" // ToLower
 #include "ModSettings.h"
-#include "SettingGroups.h"
+#include "RandomizerRows.h"
 #include "Variants.h"
 
 #include <algorithm>

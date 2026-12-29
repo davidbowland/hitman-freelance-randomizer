@@ -82,7 +82,7 @@ struct Config {
     // (lockpick_grant); lockpick_nails: how many nails (fr::ClampLockpickNails).
     std::string lockpickGrant = "nails";
     int32_t lockpickNails = 5;
-    // One of the five Advanced > Testing tools (SettingGroup::Testing), off by default; the other four are in
+    // One of the five Advanced > Testing tools (groups::Testing), off by default; the other four are in
     // fr::RandomizerConfig.
     // The NPC item labels check (probe_npc_item_labels_all, "Label every item NPCs carry"; core/NpcItemLabels.h): the
     // labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels off.

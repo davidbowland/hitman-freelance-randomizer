@@ -1,7 +1,9 @@
 #include "Migration.h"
 
-#include "EditionSettings.h"
+#include "BackupSettings.h"
+#include "FootstepsSettings.h"
 #include "GearSlots.h"
+#include "QolSettings.h"
 #include "RandomizerSettings.h"
 
 #include <algorithm>
@@ -327,8 +329,11 @@ std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small) {
     if (!IsSmallEdition(p_Small))
         return s_Rows;
 
-    for (const SettingInfo* s_Info : (p_Small == Edition::Backup ? BackupSettings() : FootstepsSettings()).rows) {
-        if (FeatureGroupOf(FeatureOfSetting(*s_Info)).kind == FeatureKind::Guards)
+    const bool s_Backup = p_Small == Edition::Backup;
+    const std::vector<const SettingInfo*> s_Feature = SettingRows({s_Backup ? BackupRows() : FootstepsRows()});
+
+    for (const SettingInfo* s_Info : (s_Backup ? BackupSettings() : FootstepsSettings()).rows) {
+        if (std::find(s_Feature.begin(), s_Feature.end(), s_Info) != s_Feature.end())
             s_Rows.push_back(s_Info);
     }
 

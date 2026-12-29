@@ -3,7 +3,7 @@
 
 #include "Edition.h"
 #include "EditionHooks.h"
-#include "EditionSettings.h"
+#include "QolSettings.h"
 
 fr::Edition fr::BuiltEdition() {
     return fr::Edition::Essentials;

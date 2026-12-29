@@ -4,7 +4,7 @@
 
 #include "Edition.h"
 #include "EditionHooks.h"
-#include "EditionSettings.h"
+#include "BackupSettings.h"
 #include "SmallParts.h"
 
 fr::Edition fr::BuiltEdition() {

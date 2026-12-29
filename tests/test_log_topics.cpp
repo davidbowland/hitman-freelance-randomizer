@@ -3,7 +3,6 @@
 #include "Edition.h"
 #include "LogTopics.h"
 #include "RandomizerLogTopics.h"
-#include "SettingGroups.h"
 #include "support/ModSettingsTestUtil.h"
 
 #include <functional>

@@ -148,7 +148,7 @@ struct RandomizerConfig {
     int32_t randomGearSlotsMax = kDefaultGearSlotsMost;   // random_gear_slots_max (fr::ClampGearSlotRange)
     // Heard footsteps investigated, backup guards (Investigations.h): ini footsteps_investigate(_chance), backup_guard*.
     InvestigationConfig investigations;
-    // Four of the five Advanced > Testing tools (SettingGroup::Testing), all off by default; the fifth,
+    // Four of the five Advanced > Testing tools (groups::Testing), all off by default; the fifth,
     // probeNpcItemLabelsAll, is in fr::Config.
     // The NPC movement recorder (probe_roles, "Record NPC movement (for mapping new variants)";
     // randomizer/mod/RolesProbe.h). Also the variant spot report (randomizer/core/SpotProbe.h) and the crate spot lines

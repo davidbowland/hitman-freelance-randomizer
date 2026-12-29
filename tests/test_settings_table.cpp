@@ -8,17 +8,19 @@
 #include "ParamNames.h"
 #include "PrestigeCards.h"
 #include "RandomizerConfig.h"
-#include "SettingGroups.h"
 #include "TextNoCase.h"
 #include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
+using fr::test::AllRows;
 using fr::test::kEditions;
 using fr::test::SettingsOf;
 using fr::test::ShowsUnder;
@@ -58,7 +60,8 @@ size_t IndexIn(fr::Edition edition, std::string_view key) {
 TEST_CASE("settings table: rows are well formed") {
     std::set<std::string_view> keys;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         CAPTURE(info.key);
         CHECK(keys.insert(info.key).second);
         CHECK(info.group != nullptr);
@@ -283,22 +286,20 @@ TEST_CASE("settings table: Advanced holds only the logs and the testing tools") 
     }
 }
 
-// Against the Randomizer's start values, which cover every mod's rows: Backup's and Footsteps' own lists lack their
-// features' values so far.
-TEST_CASE("settings table: each row's default is what the configs start with") {
+TEST_CASE("settings table: each row's default is what its mod starts with") {
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
 
         for (const fr::SettingInfo* info : SettingsOf(e).rows) {
             CAPTURE(info->key);
-            // Exactly one of the lists has the key.
+            // Exactly one owner has the key.
             size_t owners = 0;
 
-            for (const fr::SettingStartValue startValue : fr::BuiltSettings().startValues)
+            for (const fr::SettingStartValue startValue : SettingsOf(e).startValues)
                 owners += startValue(info->key).has_value();
 
             CHECK(owners == 1);
-            const std::optional<std::string> held = fr::SettingStartValueOf(fr::BuiltSettings(), info->key);
+            const std::optional<std::string> held = fr::SettingStartValueOf(SettingsOf(e), info->key);
             REQUIRE(held.has_value());
             CAPTURE(*held);
             CHECK(fr::SameSettingValue(*info, *held, info->def));
@@ -309,7 +310,7 @@ TEST_CASE("settings table: each row's default is what the configs start with") {
 }
 
 TEST_CASE("settings table: the Randomizer's own config starts footsteps and backups as the small mods do") {
-    // The rows' start values come from one of the two; RandomizerConfig holds both features' configs too.
+    // The rows' start values come from the features' own configs; RandomizerConfig holds one of each.
     const fr::RandomizerConfig config;
     const fr::FootstepConfig steps = fr::DefaultFootstepConfig();
     CHECK(config.footsteps.on == steps.on);
@@ -421,7 +422,8 @@ TEST_CASE("settings table: shares and chances are whole percents") {
 }
 
 TEST_CASE("settings table: every slider moves in steps over a reasonable span") {
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         if (info.type != fr::SettingType::Int && info.type != fr::SettingType::Number)
             continue;
 
@@ -679,7 +681,8 @@ TEST_CASE("settings values: numbers") {
 TEST_CASE("settings values: a loaded number is within its row's range") {
     using Fix = fr::SettingNumberFix;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
+    for (const fr::SettingInfo* const row : AllRows()) {
+        const fr::SettingInfo& info = *row;
         if (info.type != fr::SettingType::Int && info.type != fr::SettingType::Number)
             continue;
 
@@ -1040,25 +1043,23 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
     }
 }
 
-TEST_CASE("settings table: the Randomizer's table is every row but the places and Essentials' own, in table order") {
+TEST_CASE("settings table: the Randomizer lists every row but the places and Essentials' own, once") {
     const std::vector<const fr::SettingInfo*>& table = SettingsOf(fr::Edition::Randomizer).rows;
     const std::set<std::string_view> leftOut {"where_campaign", "where_escalations", "where_freelancer", "gear_slots"};
-    std::vector<const fr::SettingInfo*> expected;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        if (!leftOut.contains(info.key))
-            expected.push_back(&info);
+    // It lists the keys of a group it shares with other owners by hand: one left out, listed twice or misspelled fails
+    // here.
+    for (const fr::SettingInfo* const row : AllRows()) {
+        CAPTURE(row->key);
+        CHECK(std::count(table.begin(), table.end(), row) == (leftOut.contains(row->key) ? 0 : 1));
     }
 
-    CHECK(expected.size() + leftOut.size() == fr::AllSettings().size());
-    CHECK(table == expected);
+    CHECK(table.size() + leftOut.size() == AllRows().size());
 
-    for (const fr::SettingInfo* info : table) {
-        CAPTURE(info->key);
-        // Its labels and help are the rows' own.
-        CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *info) == info->label);
-        CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Randomizer), *info) == info->help);
-        CHECK(ShowsUnder(SettingsOf(fr::Edition::Randomizer), *info, *info->group));
+    // Its own rows are under the groups they name.
+    for (const fr::SettingInfo& info : fr::RandomizerRows()) {
+        CAPTURE(info.key);
+        CHECK(ShowsUnder(SettingsOf(fr::Edition::Randomizer), info, *info.group));
     }
 
     // The built mod (the Randomizer in the host tests) is the one FindSetting uses without a mod.
@@ -1236,45 +1237,80 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
           fr::SettingHelp(SettingsOf(fr::Edition::Essentials), *missions));
 }
 
-TEST_CASE("settings table: Essentials holds exactly the rows of its feature groups") {
-    const auto& table = SettingsOf(fr::Edition::Essentials).rows;
-    const std::set<const fr::SettingInfo*> held(table.begin(), table.end());
-    // No row twice.
-    CHECK(held.size() == table.size());
+TEST_CASE("settings table: each owner's rows are the same rows in every mod that has its features, and in no other") {
+    using E = fr::Edition;
 
-    for (const fr::SettingInfo& info : fr::AllSettings()) {
-        CAPTURE(info.key);
-        CHECK(held.contains(&info) == fr::EditionHas(fr::Edition::Essentials, fr::FeatureOfSetting(info)));
-        CHECK((fr::FindSetting(SettingsOf(fr::Edition::Essentials), info.key) == &info) == held.contains(&info));
-    }
+    struct Owner {
+        std::string_view name;
+        std::span<const fr::SettingInfo> rows;
+        std::set<E> mods;
+    };
 
-    // A randomizer row isn't found in Essentials.
-    CHECK(fr::FindSetting(SettingsOf(fr::Edition::Essentials), "random_loadout") == nullptr);
-    CHECK(fr::FindSetting(SettingsOf(fr::Edition::Essentials), "variant_force") == nullptr);
-}
+    const std::vector<Owner> owners {
+        {"core", fr::CoreRows(), {E::Randomizer, E::Essentials, E::Backup, E::Footsteps}},
+        {"AI log", fr::AiLogRows(), {E::Randomizer, E::Essentials, E::Footsteps}},
+        {"places", fr::PlaceRows(), {E::Backup, E::Footsteps}},
+        {"quality of life", fr::QolRows(), {E::Randomizer, E::Essentials}},
+        {"backup", fr::BackupRows(), {E::Randomizer, E::Backup}},
+        {"footsteps", fr::FootstepsRows(), {E::Randomizer, E::Footsteps}},
+        {"Randomizer", fr::RandomizerRows(), {E::Randomizer}},
+    };
+    std::map<E, size_t> held;
 
-TEST_CASE("settings table: a QOL group's rows are the same rows in the Randomizer and Essentials") {
-    size_t rows = 0;
+    for (const Owner& owner : owners) {
+        CAPTURE(owner.name);
+        CHECK(!owner.rows.empty());
 
-    for (const fr::FeatureGroupInfo& group : fr::FeatureGroups()) {
-        if (group.kind != fr::FeatureKind::QualityOfLife)
-            continue;
+        for (const fr::SettingInfo& info : owner.rows) {
+            CAPTURE(info.key);
 
-        INFO(group.name);
-
-        for (const std::string_view key : group.keys) {
-            CAPTURE(key);
-            const fr::SettingInfo* randomizer = fr::FindSetting(SettingsOf(fr::Edition::Randomizer), key);
-            const fr::SettingInfo* essentials = fr::FindSetting(SettingsOf(fr::Edition::Essentials), key);
-            REQUIRE(randomizer != nullptr);
-            REQUIRE(essentials != nullptr);
-            // One row, so one key, type, default and choices: the ini text means the same in both.
-            CHECK(randomizer == essentials);
-            ++rows;
+            for (const E e : kEditions) {
+                CAPTURE(e);
+                // The Randomizer has Random gear slots instead.
+                const bool has = owner.mods.contains(e) && !(info.key == "gear_slots" && e == E::Randomizer);
+                // One row, so one key, type, default and choices: the ini text means the same in every mod.
+                CHECK(fr::FindSetting(SettingsOf(e), info.key) == (has ? &info : nullptr));
+                held[e] += has;
+            }
         }
     }
 
-    CHECK(rows > 0);
+    // No row twice, and none without an owner.
+    for (const E e : kEditions) {
+        CAPTURE(e);
+        CHECK(SettingsOf(e).rows.size() == held[e]);
+    }
+}
+
+TEST_CASE("settings table: a mod's own words, choices and checklists are for rows it has") {
+    for (const fr::Edition e : kEditions) {
+        CAPTURE(e);
+        const fr::ModSettings& mod = SettingsOf(e);
+        std::set<std::string_view> overridden;
+
+        for (const fr::SettingOverride& entry : mod.overrides) {
+            CAPTURE(entry.key);
+            CHECK(fr::FindSetting(mod, entry.key) != nullptr);
+            // Only a key's first entry would count.
+            CHECK(overridden.insert(entry.key).second);
+        }
+
+        for (const fr::SettingChoiceName& name : mod.choiceNames) {
+            CAPTURE(name.key);
+            CAPTURE(name.choice);
+            const fr::SettingInfo* info = fr::FindSetting(mod, name.key);
+            REQUIRE(info != nullptr);
+            CHECK(fr::SettingChoiceIndex(*info, name.choice) >= 0);
+        }
+
+        for (const fr::SettingListRules& rules : mod.lists) {
+            CAPTURE(rules.key);
+            const fr::SettingInfo* info = fr::FindSetting(mod, rules.key);
+            REQUIRE(info != nullptr);
+            CHECK(info->type == fr::SettingType::List);
+            CHECK((rules.dependsOn.empty() || fr::FindSetting(mod, rules.dependsOn) != nullptr));
+        }
+    }
 }
 
 TEST_CASE("settings table: Essentials' sections and display groups") {
