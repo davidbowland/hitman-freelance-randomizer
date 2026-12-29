@@ -736,7 +736,7 @@ ModSettings Make() {
 
     mod.foldsLoneGroups = true;
     mod.intros = {QolLogsIntro(EditionOf(Edition::Randomizer).modName,
-                               "items, loadouts, objectives and syndicate seeds and file paths on your PC")};
+                               "items, loadouts, objectives, win times, syndicate seeds and file paths on your PC")};
     mod.choiceNames = ChoiceNames(mod);
 
     for (const std::vector<SettingChoiceName>& names : {CoreChoiceNames(), QolChoiceNames()})

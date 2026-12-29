@@ -70,7 +70,7 @@ extern const std::string_view kQolUpdateHelp;
 // The next load's words: a safehouse visit is one.
 SettingTimingWords QolLoadWords();
 // The Logs group's intro. p_ModName: the mod's file name (EditionInfo::modName); p_Holds: what else its log may hold of
-// the player's ("items and file paths on your PC").
+// the player's ("items, win times and file paths on your PC").
 SettingIntroOverride QolLogsIntro(std::string_view p_ModName, std::string_view p_Holds);
 
 const ModSettings& EssentialsSettings();

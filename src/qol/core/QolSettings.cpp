@@ -259,7 +259,7 @@ ModSettings Make() {
          .help = "Logs where NPCs made sick by emetic poison go to throw up."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));
-    mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items and file paths on your PC")};
+    mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items, win times and file paths on your PC")};
     mod.choiceNames = CoreChoiceNames();
 
     for (const SettingChoiceName& name : QolChoiceNames())
