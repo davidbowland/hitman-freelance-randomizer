@@ -78,9 +78,9 @@ std::string_view CopiedFlagKey(Edition p_Small);
 // Empty for the other editions.
 std::string_view RandomizerSwitchOf(Edition p_Small);
 
-// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its table's order.
+// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its tab's order.
 // Never `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf)
-// are in no small edition's table.
+// are not among a small edition's rows.
 std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);
 // The [migration] key holding a small edition's snapshot line: "backup_" or "footsteps_" + key. Empty for the other
 // editions.

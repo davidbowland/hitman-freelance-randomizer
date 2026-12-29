@@ -94,7 +94,7 @@ public:
     // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
     // switch is in p_Group, disabled while the switch is off or its lockedBy switch is on.
     void DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
-    // p_Indent: under its switch. p_Shown: the label to show, when not the table's (a row
+    // p_Indent: under its switch. p_Shown: the label to show, when not the mod's own (a row
     // under a heading may leave out what the heading says). p_Locked: set by its lockedBy switch, which is on:
     // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,

@@ -754,7 +754,7 @@ TEST_CASE("bug report: report text carries the context") {
     CHECK(Has(s_Text, "Other mods: Editor, FreeCam\n"));
 }
 
-TEST_CASE("bug report: report text lists only settings from the settings table") {
+TEST_CASE("bug report: report text lists only settings the mod has a row for") {
     const std::string s_Text = fr::ReportText(Context(), "x", ReportRange::Last10Min, "");
     CHECK_FALSE(Has(s_Text, "not_a_table_key"));
     CHECK_FALSE(Has(s_Text, "secret"));

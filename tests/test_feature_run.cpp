@@ -3,7 +3,6 @@
 #include "FeatureRun.h"
 
 #include <functional>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>

@@ -100,9 +100,8 @@ using BrickDoneCheck = std::function<bool(size_t)>;
 
 // The same guarded walk over the loaded bricks at the indices p_Order lists,
 // in that order (an index past the list is skipped), calling p_Visitor for
-// each entity. Stops after p_Cap entities,
-// or when p_Done (if set) says so. The visitor's own engine reads must be
-// guarded.
+// each entity. Stops after p_Cap entities, or when p_Done (if set) says so. The
+// visitor's own engine reads must be guarded.
 WalkStats VisitEntitiesInOrder(const TArray<SBrickAllocationInfo>& p_Bricks, std::span<const size_t> p_Order,
                                const EntityVisitor& p_Visitor, size_t p_Cap, const BrickDoneCheck& p_Done,
                                size_t p_VisitedReserve = 0);

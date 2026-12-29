@@ -4,7 +4,7 @@
 // difficulty) get Toggle true and Value = its range, and the always-emit entry Value 1 and Toggle true, until the
 // restore puts the originals back.
 //
-// The edition applies at eLoading_AssetsLoaded, on normal loads and restarts alike: the globaldata difficulty entities
+// The mod applies at eLoading_AssetsLoaded, on normal loads and restarts alike: the globaldata difficulty entities
 // are built from pro.repo later in the load. It restores at ClearScene, at LoadScene (first) and at the mod's unload.
 // So every restore comes before any write for the next scene, in every DLL that has this feature, and none records
 // another's value as the original unless a restore failed.

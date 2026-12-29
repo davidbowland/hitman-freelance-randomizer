@@ -80,7 +80,7 @@ FootstepConfig DefaultFootstepConfig();
 
 // cfg with each range that is not finite or not above 0 replaced by its
 // default, and the roll's invalid fields replaced by kDefaultFootstepRoll's
-// (as SanitizeRollConfig does with the general defaults).
+// (SanitizeRollConfig).
 FootstepConfig SanitizeFootstepConfig(FootstepConfig cfg);
 
 enum class FootstepSkip {

@@ -243,7 +243,7 @@ std::string UtcOffsetText(int p_Minutes);
 // report.txt: "<displayName> bug report", the description (trimmed; "(no description given)" when empty), then the
 // context: "<displayName>: <version>", SDK, platform, map (with a "Scene:" line for a campaign or escalation
 // mission), whether it was a Freelancer mission (or, in the small editions, its mission kind), the local time
-// with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings table's order),
+// with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings tab's order),
 // and the other mods. The description is kept as the player wrote it, as the form link has it; the context goes
 // through Redact with no user name.
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,

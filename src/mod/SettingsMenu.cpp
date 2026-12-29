@@ -92,7 +92,7 @@ bool Tapped() {
            s_Press.y >= s_Min.y && s_Press.x <= s_Max.x && s_Press.y <= s_Max.y;
 }
 
-// Whether the built edition has a group under a folding header (DrawSection; General's never fold).
+// Whether the built mod has a group under a folding header (DrawSection; General's never fold).
 bool AnyGroupFolds() {
     const fr::ModSettings& s_Mod = fr::BuiltSettings();
 

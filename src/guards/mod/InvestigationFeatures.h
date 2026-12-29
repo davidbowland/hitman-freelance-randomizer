@@ -1,6 +1,6 @@
 #pragma once
 
-// Two features built on AI investigations, in the missions the edition allows
+// Two features built on AI investigations, in the missions the mod allows
 // (OnLoadingStage; the pure parts and the plan are in guards/core/Investigations.h):
 //
 // footsteps_investigate (on by default; its lines are written while it is on): an

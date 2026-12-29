@@ -41,7 +41,8 @@ RollResult RollMultiplier(int32_t seed, std::string_view scene, int32_t param, i
 // EDifficultyParameter space (the sensor dials hash their own feature name).
 RollResult RollFromHash(uint64_t first, int8_t dir, const RollConfig& cfg);
 
-// Log/overlay note for a roll: empty, "re-rolled N time(s)" (N = attempts - 1; ASCII so the overlay font can always draw it), or "no valid roll, kept default".
+// Log/overlay note for a roll: empty, "re-rolled N time(s)" (N = attempts - 1; ASCII so the overlay font can always
+// draw it), or "no valid roll, kept default".
 std::string RollNote(const RollResult& roll);
 
 } // namespace fr

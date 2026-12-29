@@ -106,7 +106,7 @@ SettingApplies SettingAppliesWhile(SettingApplies applies, bool live);
 std::vector<std::string_view> SettingChoices(const SettingInfo& info);
 // The index of text among the row's choices (case-insensitive, trimmed), or -1.
 int SettingChoiceIndex(const SettingInfo& info, std::string_view text);
-// The choice a Choice row's ini text resolves to: the matching choice as the table spells it, or the row's default
+// The choice a Choice row's ini text resolves to: the matching choice as the row spells it, or the row's default
 // when the text is none of its choices (fellBack set).
 struct ResolvedChoice {
     std::string value;

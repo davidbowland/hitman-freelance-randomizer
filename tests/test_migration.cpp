@@ -148,7 +148,7 @@ TEST_CASE("migration: IniSection reads odd lines as mINI does") {
     CHECK_FALSE(s_Settings.contains("a line with no equals sign"));
 }
 
-TEST_CASE("migration: CopyableSettings is Essentials' table without enabled and the logs") {
+TEST_CASE("migration: CopyableSettings is Essentials' rows without enabled and the logs") {
     const std::vector<const fr::SettingInfo*> s_Rows = fr::CopyableSettings();
     const auto& s_Table = SettingsOf(fr::Edition::Essentials).rows;
 
@@ -731,7 +731,7 @@ TEST_CASE("migration: PlanSettingsCopy of an empty [settings] plans nothing") {
 }
 
 TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed feature rows and nothing else") {
-    // Every row of each small mod's table, off its default and in its range, beside the two Randomizer switches it
+    // Every row of each small mod, off its default and in its range, beside the two Randomizer switches it
     // doesn't have.
     for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         std::string s_Ini = "[settings]\nfootsteps = false\nbackup_guard = false\nfuture_key = 1\n";

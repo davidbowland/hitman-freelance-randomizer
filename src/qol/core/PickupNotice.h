@@ -187,7 +187,7 @@ private:
 // How long a notice stays on screen.
 inline constexpr double kPickupNoticeSeconds = 3.0;
 // After an item's notice shows, the same item (or its level/wall twin) shows none for this long (seconds of play: the
-// mod's Tick game time). Other items are not held back.
+// OnFrame's game time). Other items are not held back.
 inline constexpr double kPickupNoticeCooldownSeconds = 5.0 * 60.0;
 
 enum class PickupGateVerdict : uint8_t {

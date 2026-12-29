@@ -10,7 +10,7 @@ struct Config {
     bool enabled = true;
     // The updater (check_for_updates, update_channel, auto_update). The plugin
     // reads them once at game start and the menu changes them at once; these
-    // fields hold what was read from the ini, for the settings table.
+    // fields only hold what was last read from the ini.
     bool checkForUpdates = true;
     bool autoUpdate = false;
     UpdateChannel updateChannel = UpdateChannel::Stable;

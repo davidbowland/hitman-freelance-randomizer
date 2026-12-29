@@ -4,7 +4,6 @@
 #include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
-#include <array>
 #include <optional>
 #include <set>
 #include <string>
