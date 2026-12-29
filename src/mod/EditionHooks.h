@@ -39,7 +39,7 @@ enum class LoadStep : uint8_t {
     Reset,         // LoadScene only: first in its guarded block (FreelancerMod::Scene() is still the last scene)
     Recorded,      // LoadScene only: after the scene is recorded (the edition logs it and its bricks)
     BeforeWeapons, // after the bug report's mission marker, before the item ownership's scene load and the holsters
-    AfterWeapons,  // after the holsters (FreelancerMod::ApplyHolsters, or RestoreHolsters outside Freelancer scenes)
+    AfterWeapons,  // after the holsters (QolFeatures::ApplyHolsters, or RestoreHolsters outside Freelancer scenes)
     Variants,      // LoadScene only: after its guarded block, in a guard of its own
 };
 
@@ -144,7 +144,7 @@ public:
     virtual bool WantsNoticeCard() = 0;
     virtual SettingsMenuExtension* MenuExtension() = 0;
 
-    // Game thread. Each runs right after FreelancerMod's RestoreHolsters: the weapon rarity shuffle's pro.repo values.
+    // Game thread. Each runs right after QolFeatures::RestoreHolsters: the weapon rarity shuffle's pro.repo values.
     virtual void RestoreRarities(const char* p_When) = 0;
     // ~FreelancerMod, after the shared restores: the edition's other values still patched.
     virtual void Restore(const char* p_When) = 0;

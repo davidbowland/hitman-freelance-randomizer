@@ -19,7 +19,7 @@
 //
 // The holsterable mace (concealable_mace) and long melee weapons
 // (holster_long_melee) are options of their own, applied at the same moments
-// by FreelancerMod (FreelancerMod::ApplyHolsters, MaceConceal, MeleeHolster),
+// by QolFeatures (ApplyHolsters, MaceConceal, MeleeHolster),
 // with or without this: the holsters first, then RandomizerParts' apply of this.
 
 #include "Guid.h"

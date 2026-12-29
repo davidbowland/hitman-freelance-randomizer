@@ -1,0 +1,214 @@
+#include "QolFeatures.h"
+
+#include "Config.h"
+#include "Edition.h"
+#include "FreelancerMod.h"
+#include "ModLog.h"
+#include "ModSettings.h"
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr std::string_view kSettings = FreelancerMod::kSettings;
+
+} // namespace
+
+QolFeatures::QolFeatures(FreelancerMod& p_Mod, fr::Config& p_Config)
+    : m_Mod(p_Mod), m_Repo(p_Mod.Repo()), m_Config(p_Config) {}
+
+void QolFeatures::Wire() {
+    // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
+    m_Ownership.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
+        m_PickupNotice.Post(p_Id, std::move(p_Lines), std::move(p_What));
+    });
+    // npc_item_labels: the NPCs seen carrying a key, for the "47 picked up key" line.
+    m_Ownership.SetNpcKeySightings([this](const fr::Guid& p_Id) { return m_NpcLabels.KeySeenBy(p_Id); });
+    // The Arrange Meeting fix acts while the live prestige objective is 135.
+    m_Meeting.SetObjectiveSource([this] { return m_Ownership.LiveOptinObjective(); });
+}
+
+// The quality-of-life settings, and Freelancer Essentials' own: each one into m_Config and its feature configured.
+void QolFeatures::LoadConfig() {
+    m_Config.pickupNotice = m_Mod.LoadBool("pickup_notice", true);
+    m_Ownership.ConfigurePickupNotice(m_Config.pickupNotice);
+    m_PickupNotice.Configure(m_Config.pickupNotice);
+    m_Config.npcItemLabels = m_Mod.LoadBool("npc_item_labels", true);
+    m_Config.npcItemLabelsKeys = m_Mod.LoadBool("npc_item_labels_keys", true);
+    const double s_LabelRange = m_Mod.LoadDouble("npc_item_labels_range", fr::kNpcLabelRangeDefault);
+    m_Config.npcItemLabelsRange = fr::ClampNpcLabelRange(s_LabelRange);
+
+    if (m_Config.npcItemLabelsRange != s_LabelRange)
+        Log("settings: npc_item_labels_range = {} is off its 5 m step; using {}", s_LabelRange,
+            m_Config.npcItemLabelsRange);
+
+    // Testing tools: "Label every item NPCs carry" labels owned and carried items and every key too, and shows the
+    // labels even with npc_item_labels off.
+    m_Config.probeNpcItemLabelsAll = m_Mod.LoadBool("probe_npc_item_labels_all", false);
+    const bool s_LabelsOn = m_Config.npcItemLabels || m_Config.probeNpcItemLabelsAll;
+    m_Ownership.ConfigureNpcLabels(s_LabelsOn);
+    m_NpcLabels.Configure(s_LabelsOn, m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange,
+                          m_Config.probeNpcItemLabelsAll);
+    m_Config.suspectLookMarks = m_Mod.LoadBool("suspect_look_marks", true);
+    m_SuspectMarks.Configure(m_Config.suspectLookMarks);
+
+    // concealable_mace, holster_long_melee: ApplyHolsters reads them at each weapon pro.repo write.
+    m_Config.concealableMace = m_Mod.LoadBool("concealable_mace", true);
+    m_Config.holsterLongMelee = m_Mod.LoadBool("holster_long_melee", true);
+    Log("config: holster_long_melee {}", m_Config.holsterLongMelee);
+
+    m_Config.legalSniperRifles = m_Mod.LoadBool("legal_sniper_rifles", true);
+    m_LegalSniper.Configure(m_Config.legalSniperRifles);
+    Log("config: legal_sniper_rifles {}", m_Config.legalSniperRifles);
+
+    m_Config.longMeleeBriefcase = m_Mod.LoadBool("long_melee_briefcase", true);
+    m_MeleeBriefcase.Configure(m_Config.longMeleeBriefcase);
+    Log("config: long_melee_briefcase {}", m_Config.longMeleeBriefcase);
+
+    m_Config.waiveDeathPenalty = m_Mod.LoadBool("waive_death_penalty", true);
+    m_DeathPenalty.Configure(m_Config.waiveDeathPenalty);
+    Log("config: waive_death_penalty {}", m_Config.waiveDeathPenalty);
+
+    m_Config.arrangeMeetingFix = m_Mod.LoadBool("arrange_meeting_fix", true);
+    m_Meeting.Configure(m_Config.arrangeMeetingFix);
+    m_Config.supplierSmallZone = m_Mod.LoadBool("supplier_small_zone", true);
+    m_SupplierSites.Configure(m_Config.supplierSmallZone);
+
+    // safehouse_coin (the bird's nest coin always spawns).
+    m_Config.safehouseCoin = m_Mod.LoadBool("safehouse_coin", true);
+    m_Coin.Configure(m_Config.safehouseCoin);
+    Log("config: safehouse_coin {}", m_Config.safehouseCoin);
+
+    // supply_crate_coin (the Outstanding Service coin is a stash item in the safehouse's supply crate).
+    m_Config.supplyCrateCoin = m_Mod.LoadBool("supply_crate_coin", true);
+    m_CrateCoin.Configure(m_Config.supplyCrateCoin);
+    Log("config: supply_crate_coin {}", m_Config.supplyCrateCoin);
+
+    // fishing_script (each safehouse visit's first three catches: fish, fishing line, pirate saber).
+    m_Config.fishingScript = m_Mod.LoadBool("fishing_script", true);
+    m_Fishing.Configure(m_Config.fishingScript);
+    Log("config: fishing_script {}", m_Config.fishingScript);
+
+    LoadPutGearAwayConfig();
+
+    // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
+    // instead (RandomizerParts::LoadGearSlotsConfig).
+    if (fr::FindSetting("gear_slots")) {
+        m_Config.gearSlots = fr::ClampGearSlots(m_Mod.LoadInt("gear_slots", fr::kGearSlotsGameOwn));
+        m_GearSlots.Configure(m_Config.gearSlots != fr::kGearSlotsGameOwn);
+        m_GearSlots.SetWanted(m_Config.gearSlots, "gear_slots");
+        Log("config: gear_slots {}", m_Config.gearSlots);
+    }
+
+    // sick_spot_kills, sick_spot_kill_boost (emetic-poisoned NPCs prefer vomit spots where 47 can kill them).
+    m_Config.sickSpotKills = m_Mod.LoadBool("sick_spot_kills", true);
+    m_Config.sickSpotKillBoost = fr::ClampSickBoost(m_Mod.LoadInt("sick_spot_kill_boost", fr::kSickBoostDefault));
+    m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+    Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
+
+    // new_york_toilet_fix (New York's waiting room toilet is open to poisoned NPCs while the job applicant is out).
+    m_Config.newYorkToiletFix = m_Mod.LoadBool("new_york_toilet_fix", true);
+    Log("config: new_york_toilet_fix {}", m_Config.newYorkToiletFix);
+
+    // The free items (grant_*).
+    m_Config.grantMakeshiftExplosive = m_Mod.LoadBool("grant_makeshift_explosive", true);
+    m_Config.grantLethalPoison = m_Mod.LoadBool("grant_lethal_poison", true);
+    m_Config.grantCoin = m_Mod.LoadBool("grant_coin", true);
+    m_Config.grantFish = m_Mod.LoadBool("grant_fish", true);
+    m_FreeItems.ConfigureItems(
+        {m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish});
+    Log("config: grant_makeshift_explosive {}, grant_lethal_poison {}, grant_coin {}, grant_fish {}",
+        m_Config.grantMakeshiftExplosive, m_Config.grantLethalPoison, m_Config.grantCoin, m_Config.grantFish);
+
+    LoadLockpickGrantConfig();
+
+    // The Randomizer prints these inside its own config lines; Freelancer Essentials has none, so one line here.
+    if (fr::BuiltEdition() == fr::Edition::Essentials) {
+        Log("config: concealable_mace {}, supplier_small_zone {}, pickup_notice {}, npc_item_labels {} (keys {}, "
+            "range {} m, every item {}), suspect_look_marks {}, arrange_meeting_fix {}",
+            m_Config.concealableMace, m_Config.supplierSmallZone, m_Config.pickupNotice, m_Config.npcItemLabels,
+            m_Config.npcItemLabelsKeys, m_Config.npcItemLabelsRange, m_Config.probeNpcItemLabelsAll,
+            m_Config.suspectLookMarks, m_Config.arrangeMeetingFix);
+    }
+}
+
+// lockpick_grant and lockpick_nails, the same in the Randomizer and Essentials: nails are given here.
+void QolFeatures::LoadLockpickGrantConfig() {
+    if (!m_Mod.HasSetting(kSettings, "lockpick_grant"))
+        m_Mod.SetSetting(kSettings, "lockpick_grant", std::string("nails"));
+
+    const ZString s_Text = m_Mod.GetSetting(kSettings, "lockpick_grant", "");
+    const fr::SettingInfo* const s_Info = fr::FindSetting("lockpick_grant");
+    const fr::ResolvedChoice s_Choice =
+        s_Info ? fr::ResolveChoice(*s_Info, s_Text.ToStringView()) : fr::ResolvedChoice {"nails", true};
+
+    if (s_Choice.fellBack) {
+        const std::vector<std::string_view> s_Choices =
+            s_Info ? fr::SettingChoices(*s_Info) : std::vector<std::string_view> {};
+        std::string s_Valid;
+        for (size_t i = 0; i < s_Choices.size(); ++i)
+            s_Valid += fmt::format("{}{}", i == 0 ? "" : i + 1 == s_Choices.size() ? " or " : ", ", s_Choices[i]);
+        // An older Randomizer's slow lockpick was removed: its players get the nails.
+        const bool s_Slow = s_Info && fr::SameSettingValue(*s_Info, s_Text.ToStringView(), "slow_lockpick");
+        Log("settings: lockpick_grant = \"{}\" is not {}; using {}{}", s_Text.ToStringView(), s_Valid, s_Choice.value,
+            s_Slow ? " (the slow lockpick was removed; the ini now says nails)" : "");
+
+        // Written back, as a missing key is above, so the next load logs nothing and the menu shows the default. An
+        // ini write marks no overlay change, so no reload follows.
+        if (s_Slow)
+            m_Mod.SetSetting(kSettings, "lockpick_grant", s_Choice.value);
+    }
+
+    m_Config.lockpickGrant = s_Choice.value;
+    m_Config.lockpickNails = fr::ClampLockpickNails(m_Mod.LoadInt("lockpick_nails", fr::kDefaultLockpickNails));
+    m_FreeItems.SetLockpickGive(m_Config.lockpickGrant == "nails" ? std::optional(fr::NailsGive(m_Config.lockpickNails))
+                                                                  : std::nullopt);
+    Log("config: lockpick_grant {}, lockpick_nails {}", m_Config.lockpickGrant, m_Config.lockpickNails);
+}
+
+// put_gear_away: what goes back on the wall or in the tool case at a mission's exit.
+void QolFeatures::LoadPutGearAwayConfig() {
+    if (!m_Mod.HasSetting(kSettings, "put_gear_away"))
+        m_Mod.SetSetting(kSettings, "put_gear_away", fr::Config {}.putGearAway);
+
+    const ZString s_Text = m_Mod.GetSetting(kSettings, "put_gear_away", "");
+    const fr::SettingInfo* const s_Info = fr::FindSetting("put_gear_away");
+    const fr::ResolvedChoice s_Choice = s_Info ? fr::ResolveChoice(*s_Info, s_Text.ToStringView())
+                                               : fr::ResolvedChoice {fr::Config {}.putGearAway, true};
+
+    if (s_Choice.fellBack)
+        Log("settings: put_gear_away = \"{}\" is not all, owned or off; using {}", s_Text.ToStringView(),
+            s_Choice.value);
+
+    m_Config.putGearAway = s_Choice.value;
+    m_GearReturn.Configure(fr::ParsePutAway(m_Config.putGearAway).value_or(fr::PutAway::Owned));
+    Log("config: put_gear_away {}", m_Config.putGearAway);
+}
+
+// The holsterable mace (concealable_mace, independent of weapon_rarity) and
+// long melee weapons (holster_long_melee) are written first, so the random
+// loadout plan that follows reads the HolsterAbility and ItemSize they leave.
+void QolFeatures::ApplyHolsters(const char* p_When) {
+    if (m_Config.concealableMace)
+        m_Mace.Apply(p_When);
+    else
+        m_Mace.Restore(p_When);
+
+    if (m_Config.holsterLongMelee)
+        m_MeleeHolster.Apply(p_When);
+    else
+        m_MeleeHolster.Restore(p_When);
+
+    m_BackAttach.SetItems(m_MeleeHolster.Items());
+}
+
+void QolFeatures::RestoreHolsters(const char* p_When) {
+    m_Mace.Restore(p_When);
+    m_MeleeHolster.Restore(p_When);
+    m_BackAttach.SetItems({});
+}

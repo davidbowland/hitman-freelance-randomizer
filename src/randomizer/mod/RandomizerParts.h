@@ -420,9 +420,10 @@ private:
     }
 
     FreelancerMod& m_Mod;
-    // FreelancerMod's members this uses (Repo, Ownership and Config).
+    // FreelancerMod's members this uses (Repo, Qol and Config).
     ProRepository& m_Repo;
-    ItemOwnership& m_Ownership;
+    QolFeatures& m_Qol;
+    ItemOwnership& m_Ownership; // m_Qol's
     const fr::Config& m_Config;
 
     fr::RandomizerConfig m_RandomizerConfig;  // the settings fr::Config doesn't hold
@@ -490,9 +491,9 @@ private:
     ClientReqShuffle m_ClientReqs;        // client requirements shuffle (client_reqs)
     std::atomic<bool> m_ClientReqsChanged {false}; // one of its settings was written in the menu (render thread)
     WeaponRarityShuffle m_WeaponRarity {m_Repo};   // firearm rarity shuffle (weapon_rarity)
-    // After FreelancerMod's m_Ownership, whose callbacks it registers.
+    // After QolFeatures' m_Ownership, whose callbacks it registers.
     // random loadout (random_loadout) and its deliveries
-    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Mod.Grants(), m_Mod.Gear()};
+    RandomLoadout m_Loadout {m_Repo, m_Ownership, m_Qol.Grants(), m_Qol.Gear()};
     InvestigationFeatures
         m_Investigations; // heard footsteps investigated, backup guards (footsteps_investigate, backup_guard)
     BackupNoticeShow m_BackupNotice; // render thread: backup_guard_notice's messages

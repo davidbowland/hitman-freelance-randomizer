@@ -470,9 +470,9 @@ fr::SharedFileRead ReadSettledFile(const std::filesystem::path& p_Path) {
 } // namespace
 
 RandomizerParts::RandomizerParts(FreelancerMod& p_Mod)
-    : m_Mod(p_Mod), m_Repo(p_Mod.Repo()), m_Ownership(p_Mod.Ownership()), m_Config(p_Mod.Config()) {
+    : m_Mod(p_Mod), m_Repo(p_Mod.Repo()), m_Qol(p_Mod.Qol()), m_Ownership(m_Qol.Ownership()), m_Config(p_Mod.Config()) {
     // The supplier walk's steering is fed from the supplier sites' walk.
-    m_Mod.Sites().SetExtension(&m_SupplierWalk);
+    m_Qol.Sites().SetExtension(&m_SupplierWalk);
 }
 
 RandomizerParts::~RandomizerParts() {
@@ -480,7 +480,7 @@ RandomizerParts::~RandomizerParts() {
     StopMigration();
     // Unload removed them already; here too, before the members they use go.
     RemoveDetours();
-    m_Mod.Sites().SetExtension(nullptr);
+    m_Qol.Sites().SetExtension(nullptr);
 }
 
 void RandomizerParts::Unload() {
@@ -673,7 +673,7 @@ void RandomizerParts::OnLoadScene(ZEntitySceneContext* p_Context, SSceneInitPara
         }
         case LoadStep::BeforeWeapons: LoadSceneBeforeWeapons(); return;
         case LoadStep::AfterWeapons:
-            // The rarities after the holsters (FreelancerMod::ApplyHolsters; outside Freelancer scenes RestoreRarities
+            // The rarities after the holsters (QolFeatures::ApplyHolsters; outside Freelancer scenes RestoreRarities
             // ran).
             if (fr::IsFreelancerScene(m_Mod.Type()))
                 m_WeaponRarity.Apply(m_SceneRaritySeed, "LoadScene");
@@ -2509,7 +2509,7 @@ void RandomizerParts::LoadGearSlotsConfig() {
 
     m_RandomizerConfig.randomGearSlotsMin = s_Range.min;
     m_RandomizerConfig.randomGearSlotsMax = s_Range.max;
-    m_Mod.GearSlots().Configure(m_RandomizerConfig.randomGearSlots);
+    m_Qol.GearSlots().Configure(m_RandomizerConfig.randomGearSlots);
     Log("config: random_gear_slots {}, random_gear_slots_min {}, random_gear_slots_max {}",
         m_RandomizerConfig.randomGearSlots, s_Range.min, s_Range.max);
 }
@@ -2522,12 +2522,12 @@ void RandomizerParts::UpdateGearSlots(const char* p_Why) {
     const fr::SeedResolution s_Seed = SafehousePayoutSeed(ReadPersistedSeed());
 
     if (s_Seed.source == fr::SeedSource::Fallback) {
-        m_Mod.GearSlots().SetWanted(std::nullopt, "no campaign seed known");
+        m_Qol.GearSlots().SetWanted(std::nullopt, "no campaign seed known");
         return;
     }
 
     const fr::GearSlotRange s_Range {m_RandomizerConfig.randomGearSlotsMin, m_RandomizerConfig.randomGearSlotsMax};
-    m_Mod.GearSlots().SetWanted(fr::GearSlotsForSeed(s_Seed.seed, s_Range), p_Why);
+    m_Qol.GearSlots().SetWanted(fr::GearSlotsForSeed(s_Seed.seed, s_Range), p_Why);
 }
 
 // payouts (random per-objective scale) and its settings.
@@ -2730,7 +2730,7 @@ bool RandomizerParts::OnCampaignPicked(int32_t p_Seed, const char* p_How) {
         // In the safehouse the gear wall reads pro.repo, so the new rarities
         // show at once.
         if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
-            m_Mod.ApplyHolsters("campaign picked");
+            m_Qol.ApplyHolsters("campaign picked");
             m_WeaponRarity.Apply(m_Rarity.seed, "campaign picked");
         }
     }
@@ -2857,7 +2857,7 @@ bool RandomizerParts::ContinueHeldCampaign(std::optional<int32_t> p_Live, const 
 
     // The safehouse shows both at once, before the player packs.
     if (fr::IsFreelancerScene(m_Mod.Type()) && !m_Mod.IsMission()) {
-        m_Mod.ApplyHolsters("campaign continued");
+        m_Qol.ApplyHolsters("campaign continued");
         m_WeaponRarity.Apply(m_Rarity.seed, "campaign continued");
         m_Merces.OnCampaignGenerated(fr::ResolvePayoutSeed(m_PayoutCampaign, {fr::SeedSource::Persisted, s_Seed}).seed,
                                      true, "started campaign continued");

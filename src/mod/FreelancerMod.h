@@ -1,37 +1,19 @@
 #pragma once
 
-#include "BackAttach.h"
-#include "BriefcaseMeleeLists.h"
 #include "BugReport.h"
-#include "CoinSpawn.h"
 #include "Config.h"
-#include "CrateCoinFix.h"
-#include "DeathPenalty.h"
 #include "Debounce.h"
 #include "Edition.h"
 #include "EditionHooks.h"
 #include "EssentialsPause.h"
-#include "FishingSpot.h"
-#include "FreeItems.h"
-#include "GearReturn.h"
-#include "GearSlotTotal.h"
-#include "ItemOwnership.h"
-#include "LegalSniperKits.h"
 #include "LogTopics.h"
-#include "MaceConceal.h"
-#include "MeetingWatch.h"
-#include "MeleeHolster.h"
 #include "ModOverlaySnapshot.h"
-#include "NpcItemLabels.h"
-#include "PickupNoticeShow.h"
 #include "Places.h"
+#include "QolFeatures.h"
 #include "Repository.h"
 #include "ScreenNotice.h"
 #include "SettingsMenu.h"
 #include "ModSettings.h"
-#include "SickSpotSteer.h"
-#include "SupplierSites.h"
-#include "SuspectLooks.h"
 #include "TouchScroll.h"
 #include "Update.h"
 
@@ -78,18 +60,9 @@ public:
 
     // What the edition (EditionHooks, RandomizerParts) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
-    ItemOwnership& Ownership() { return m_Ownership; }
-    FreeItems& Grants() { return m_FreeItems; }
-    GearReturn& Gear() { return m_GearReturn; }
-    SupplierSites& Sites() { return m_SupplierSites; }
-    GearSlotTotal& GearSlots() { return m_GearSlots; }
+    // Only for a mod that has the quality-of-life features (fr::EditionRunsQol): throws in one that doesn't.
+    QolFeatures& Qol() { return m_Qol.value(); }
     const fr::Config& Config() const { return m_Config; }
-
-    // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons
-    // (holster_long_melee), each applied with its setting on, or restored with it off. Every weapon pro.repo write runs
-    // these first, then the edition's rarities; every restore elsewhere and the destructor's do the same
-    // (RestoreHolsters, then EditionHooks::RestoreRarities).
-    void ApplyHolsters(const char* p_When);
 
     // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
     // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.
@@ -200,6 +173,9 @@ private:
 
     void OnFrameUpdate(const SGameUpdateEvent& p_UpdateEvent);
 
+    // m_Qol's first and only value: empty in a mod without the quality-of-life features.
+    std::optional<QolFeatures> MakeQolFeatures();
+
     // The edition has a Status tab (the Randomizer).
     bool HasStatusTab() const;
     // Game thread: the recorded scene is a mission the bug report's markers bracket: a Freelancer mission or, in Backup
@@ -207,11 +183,6 @@ private:
     bool MarksMission() const;
 
     void LoadConfig();
-    // Every quality-of-life key into m_Config, each feature configured. gear_slots too, read only in a mod that has its
-    // row: reading a key writes its default. LoadConfig calls it before the edition's reads.
-    void LoadQolConfig();
-    void LoadLockpickGrantConfig();
-    void LoadPutGearAwayConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.
     fr::UpdateChannel LoadUpdateChannel();
@@ -237,10 +208,6 @@ private:
     void DrawDisclaimer();
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
-
-    // Puts back what ApplyHolsters wrote and turns the back attach points off (outside Freelancer scenes, when
-    // Essentials pauses, at mod unload). Game thread, or the destructor.
-    void RestoreHolsters(const char* p_When);
 
     // Freelancer Essentials beside an active Freelancer Randomizer ("paused"). Essentials checks for the Randomizer
     // (FindPeer) at OnEngineInitialized and, when enabled, at the start of every LoadScene, before any of its work;
@@ -377,10 +344,6 @@ private:
                           const OverlaySnapshot& p_Snapshot);
 
 private:
-    // The shared quality-of-life features run (Randomizer and Essentials). While false none of them is configured,
-    // hooked, ticked or drawn, and their settings are neither read nor written.
-    const bool m_Qol = fr::EditionRunsQol(fr::BuiltEdition());
-
     fr::Config m_Config;
     bool m_FrameUpdateRegistered = false;
 
@@ -406,39 +369,11 @@ private:
 
     ProRepository m_Repo;
 
-    MaceConceal m_Mace {m_Repo};            // holsterable mace (concealable_mace)
-    MeleeHolster m_MeleeHolster {m_Repo};   // holsterable long melee weapons (holster_long_melee)
-    BackAttach m_BackAttach;                // the back attach points of those weapons
-    LegalSniperKits m_LegalSniper {m_Repo}; // legal sniper rifles in outfits that allow firearms (legal_sniper_rifles)
-    BriefcaseMeleeLists m_MeleeBriefcase;   // long melee weapons fit in a briefcase (long_melee_briefcase)
-    // What the player owns and 47 carries (the CPD, the item ledger), and the pickup judge: the pickup notice, the NPC
-    // labels, the Arrange Meeting fix and putting gear away read it, and so does the Randomizer's loadout (m_Edition,
-    // made after it).
-    ItemOwnership m_Ownership {m_Repo};
-    // Free items and the lockpick grant's giving (grant_*, lockpick_grant); takes m_Ownership's ledger hook. The
-    // Randomizer's loadout (m_Edition, made after it) registers its inputs with it.
-    FreeItems m_FreeItems {m_Repo, m_Ownership};
-    // Weapons back on the wall and tools in the tool case at a mission's exit (put_gear_away). The Randomizer's loadout
-    // (m_Edition, made after it) registers its lent items with it.
-    GearReturn m_GearReturn {m_Ownership};
-    GearSlotTotal m_GearSlots;       // the safehouse's gear slots (gear_slots, or the Randomizer's random_gear_slots)
-    CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
-    CrateCoinFix m_CrateCoin;        // the supply crate's Outstanding Service coin (supply_crate_coin)
-    FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
-    PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
-    // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
-    // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Ownership.
-    NpcItemLabels m_NpcLabels {[this](std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All, bool p_NewWalk) {
-                                   return m_Ownership.NpcLabelLines(p_Items, p_Keys, p_All, p_NewWalk);
-                               },
-                               [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
-    // In showdowns, a check or an X beside each of the camera's clue rows for the suspect in view
-    // (suspect_look_marks).
-    SuspectLookMarks m_SuspectMarks;
-    MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
-    DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
-    SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
-    SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    // The quality-of-life features: set in the Randomizer and Essentials. While empty none of them is configured, hooked,
+    // ticked or drawn, and their settings are neither read nor written. Set here, before Init adds a detour, and never
+    // changed until it is destroyed, so any thread may test it. After m_Repo and m_Config, which the features use; before
+    // m_Edition, whose features use them.
+    std::optional<QolFeatures> m_Qol = MakeQolFeatures();
 
     // Read on any thread by the pin hook.
     std::atomic<int> m_Stage {-1}; // last ESceneLoadingStage seen, -1 before any

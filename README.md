@@ -194,7 +194,7 @@ Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.
 2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
 3. Load it where the owner's other settings are loaded. Loading a key the mod has no row for logs an error.
 
-`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row. A change to `src/core`, `src/mod`, or `src/common` makes `release.sh` release every mod, so keep a setting that only some mods have out of them. Two kinds aren't fully out yet: the quality-of-life settings and where the small mods work are still loaded in `src/mod/FreelancerMod.cpp` into `src/core/Config.h`.
+`scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row. A change to `src/core`, `src/mod`, or `src/common` makes `release.sh` release every mod, so keep a setting that only some mods have out of them. Two kinds aren't fully out yet: the quality-of-life settings are still loaded in `src/mod/QolFeatures.cpp`, and where the small mods work in `src/mod/FreelancerMod.cpp`, both into `src/core/Config.h`.
 
 `scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
 
