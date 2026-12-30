@@ -6,6 +6,7 @@
 // camera's reticle, or on screen shapes the rows were not measured on, a row of marks and clue names under the game's
 // STATUS line. The game lists the leader's agenda and tells too, on the left: a row there gets a check once the player
 // has seen the suspect in the reticle do it through the camera this showdown (never on the unmeasured screen shapes).
+// With two or more suspects in the reticle there are no look marks, and a tell check only where each of them has it.
 //
 // Where a suspect shows on screen comes only from the SDK's WorldToScreen, on the render thread; the game thread casts
 // the rays. They meet in two small fixed-size records under m_CacheMutex: Cache (game -> render) and Seen (render ->
@@ -33,11 +34,12 @@
 //   reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its sight
 //   (fr::looks::Sight), gate, marks and tell checks go to Cache.
 // - Each poll that gets as far as the camera's position, before the rays (PollTells; the reads are TellReads',
-//   SuspectTells.h): when Seen's pick is Sole, by the same matching to the current list, and the poll before completed
-//   with nothing cleared since (else the pick may be from before the camera went down), what that suspect is performing
-//   (its dramas' bools, and those of the meetings with the roles of the true ones) is noted under its target number
-//   (fr::tells::Earn); then the camera's row bytes, used only when their looks are our clue list
-//   (fr::tells::ParseRows), give each suspect's tell checks. The notes last until the scene is forgotten.
+//   SuspectTells.h): for each suspect Seen has as confirmed (fr::looks::PickResult), by the same matching to the
+//   current list, when the poll before completed with nothing cleared since (else the reading may be from before the
+//   camera went down), what that suspect is performing (its dramas' bools, and those of the meetings with the roles of
+//   the true ones) is noted under its target number (fr::tells::Earn); then the camera's row bytes, used only when
+//   their looks are our clue list (fr::tells::ParseRows), give each suspect's tell checks. The notes last until the
+//   scene is forgotten.
 // - Every frame while the camera is up, after the poll, until done: a slice of about 1 ms of the search for those
 //   bools.
 // - Every frame while the camera is up, after the poll: every suspect's origin to Cache, so the render thread
@@ -50,10 +52,11 @@
 // viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
 // shape (fr::looks::ShapeSamples, 203 points at most 5 cm apart along its segments, as WorldToScreen refuses points off
 // screen) with WorldToScreen; a suspect is in the reticle when two neighboring samples touch it
-// (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no marks, when
+// (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no look marks, when
 // another one there may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle flags added to
-// those no poll has taken yet; the picked suspect's marks and tell checks are drawn on ImGui's foreground draw list.
-// The pick uses nothing from earlier frames, so it follows the camera every frame.
+// those no poll has taken yet; the picked suspect's marks, and the tell checks fr::tells::ShownChecks gives (with two
+// or more that may be seen, those all of them have), are drawn on ImGui's foreground draw list. The pick uses nothing
+// from earlier frames, so it follows the camera every frame.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session; a tell read that faults
@@ -148,25 +151,28 @@ private:
         std::array<CachedSuspect, fr::looks::kMaxSuspects> suspects {};
     };
 
+    // By place in the suspect list.
+    using FlagPerSuspect = std::array<bool, fr::looks::kMaxSuspects>;
+
     // Render thread -> game thread: what Draw found in the reticle.
     struct Seen {
         uint32_t generation = 0;
         std::optional<double> at; // real seconds, of Draw's last write; none: nothing seen since the last reset
         size_t count = 0;
         // In the circle on any frame since a poll last took these (for one generation and count).
-        std::array<bool, fr::looks::kMaxSuspects> inCircle {};
+        FlagPerSuspect inCircle {};
         // Draw's last frame.
-        fr::looks::Pick pick = fr::looks::Pick::NoneInCircle;
-        std::optional<size_t> index; // with Sole and LooksUnread
+        fr::looks::PickResult picked;
+        std::array<bool, 3> tellChecks {}; // the tell checks it drew
     };
 
-    // What a pick line says: the pick, the picked suspect, the suspect count, and its checks and X.
+    // What a pick line says: the pick, the suspect count, the picked suspect's checks and X, and the tell checks drawn.
     struct PickKey {
-        fr::looks::Pick pick = fr::looks::Pick::NoneInCircle;
-        std::optional<size_t> index;
+        fr::looks::PickResult picked;
         size_t suspects = 0;
         size_t checks = 0;
         size_t crosses = 0;
+        std::array<bool, 3> tellChecks {};
         bool operator==(const PickKey&) const = default;
     };
 
@@ -234,14 +240,15 @@ private:
     fr::looks::LeaderPick PickLeader() const;
     TellReads& Tells();
     void SearchTells();
-    void PollTells(const std::vector<fr::looks::Look>& p_Clues, std::optional<size_t> p_Picked);
-    void NoteActs(size_t p_Picked);
+    void PollTells(const std::vector<fr::looks::Look>& p_Clues, const FlagPerSuspect& p_Confirmed);
+    void NoteActs(size_t p_Index);
     std::optional<fr::tells::Rows> ReadRows(const std::vector<fr::looks::Look>& p_Clues);
     bool RayClear(const fr::looks::Vec3& p_From, const fr::looks::Vec3& p_To, ZEntityType** p_Target);
     void LogMarks(const std::string& p_Text);
     Origins ReadOrigins();
     void PublishOrigins(const Origins& p_Origins);
     void LogPick(double p_Now);
+    std::string TwoOrMoreLine(const Seen& p_Seen) const;
     void Clear(const std::string& p_Why);
     void NoteCameraFaults(uint32_t p_CameraFault, uint32_t p_PositionFault);
     void Forget();

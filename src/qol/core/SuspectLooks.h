@@ -369,8 +369,15 @@ std::optional<size_t> SoleInReticle(std::span<const ScreenSuspect> p_Suspects);
 FixedList<ScreenSuspect, kMaxSuspects> Candidates(std::span<const SuspectInView> p_Suspects);
 
 struct PickResult {
-    Pick pick;
+    Pick pick = Pick::NoneInCircle;
     std::optional<size_t> index; // the picked suspect, with Sole and LooksUnread
+    // By position in PickOf's list. Confirmed: in the circle in plain view with marks, so alone there it would be Sole;
+    // true for each such suspect, whoever else is there. MaybeSeen: in the circle and may be seen (what TwoOrMore
+    // counts), so the player may mean it.
+    std::array<bool, kMaxSuspects> confirmed {};
+    std::array<bool, kMaxSuspects> maybeSeen {};
+
+    bool operator==(const PickResult&) const = default;
 };
 
 // SoleInReticle over Candidates. Picked: Sole with marks, LooksUnread without. Else TwoOrMore when two or more

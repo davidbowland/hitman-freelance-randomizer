@@ -440,23 +440,33 @@ PickResult PickOf(std::span<const SuspectInView> p_Suspects) {
     const std::optional<size_t> s_Sole =
         SoleInReticle(std::span<const ScreenSuspect>(s_Candidates.begin(), s_Candidates.size()));
 
-    if (s_Sole)
-        return {p_Suspects[*s_Sole].hasMarks ? Pick::Sole : Pick::LooksUnread, s_Sole};
+    PickResult s_Result;
 
-    const size_t s_MaybeSeen = static_cast<size_t>(std::count_if(
-        s_Candidates.begin(), s_Candidates.end(), [](const ScreenSuspect& s) { return s.visible || s.clearNow; }));
+    for (const ScreenSuspect& s_Suspect : s_Candidates) {
+        s_Result.confirmed[s_Suspect.index] = s_Suspect.visible && p_Suspects[s_Suspect.index].hasMarks;
+        s_Result.maybeSeen[s_Suspect.index] = s_Suspect.visible || s_Suspect.clearNow;
+    }
 
-    if (s_MaybeSeen >= 2)
-        return {Pick::TwoOrMore, std::nullopt};
+    if (s_Sole) {
+        s_Result.pick = p_Suspects[*s_Sole].hasMarks ? Pick::Sole : Pick::LooksUnread;
+        s_Result.index = s_Sole;
+        return s_Result;
+    }
+
+    if (std::count(s_Result.maybeSeen.begin(), s_Result.maybeSeen.end(), true) >= 2) {
+        s_Result.pick = Pick::TwoOrMore;
+        return s_Result;
+    }
 
     if (s_Candidates.empty())
-        return {Pick::NoneInCircle, std::nullopt};
+        return s_Result;
 
     const bool s_AllOutOfRange = std::all_of(s_Candidates.begin(), s_Candidates.end(), [&](const ScreenSuspect& s) {
         return p_Suspects[s.index].sight == Sight::OutOfRange;
     });
 
-    return {s_AllOutOfRange ? Pick::OutOfRange : Pick::NotSeenYet, std::nullopt};
+    s_Result.pick = s_AllOutOfRange ? Pick::OutOfRange : Pick::NotSeenYet;
+    return s_Result;
 }
 
 bool ScanDue(double p_Now, double p_LastScan, const SuspectSetState& p_State) {

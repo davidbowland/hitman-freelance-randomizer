@@ -384,7 +384,7 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
     // Which suspects the render thread saw in the circle on any frame since the last poll, taken so the next poll
     // starts afresh. Seen is for the list last published to Cache, used while fresh; each suspect of this list finds
     // its reading by entity, so a rescan that changed the list keeps the gates of those still on it. Else none in the
-    // circle. The pick is matched the same way.
+    // circle. The confirmed ones are matched the same way.
     Seen s_Seen;
     {
         std::lock_guard s_Lock(m_CacheMutex);
@@ -395,8 +395,8 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
     const bool s_SeenUsable =
         fr::looks::ReadingUsable(s_Seen.generation, s_Seen.at, m_Scene.publishedGeneration, p_Now);
     const size_t s_Count = std::min(m_Scene.suspects.size(), fr::looks::kMaxSuspects);
-    std::array<bool, fr::looks::kMaxSuspects> s_SeenInCircle {};
-    std::optional<size_t> s_Picked; // the sole pick, in this list
+    FlagPerSuspect s_SeenInCircle {};
+    FlagPerSuspect s_Confirmed {}; // in confirmed plain view, in this list
 
     for (size_t i = 0; s_SeenUsable && i < s_Count; ++i) {
         const Suspect& s_Suspect = m_Scene.suspects[i];
@@ -406,18 +406,16 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
 
             if (s_Was.entity == s_Suspect.entity && s_Was.actor == s_Suspect.actor) {
                 s_SeenInCircle[i] = s_Seen.inCircle[j];
-
-                if (s_Seen.pick == fr::looks::Pick::Sole && s_Seen.index == j)
-                    s_Picked = i;
-
+                // pickable is still the last poll's: false when that poll stopped early or the marks were cleared
+                // since. The reading may then be from before the camera went down, of suspects no longer in view, so
+                // none of them earns anything.
+                s_Confirmed[i] = m_Scene.pickable && s_Seen.picked.confirmed[j];
                 break;
             }
         }
     }
 
-    // pickable is still the last poll's: false when that poll stopped early or the marks were cleared since. The pick
-    // may then be from before the camera went down, of a suspect no longer in view, so it earns nothing.
-    PollTells(s_Clues, m_Scene.pickable ? s_Picked : std::nullopt);
+    PollTells(s_Clues, s_Confirmed);
 
     // The same origins PublishOrigins hands Draw this tick.
     const Origins& s_Origins = p_Origins->emplace(ReadOrigins());
@@ -533,15 +531,17 @@ void SuspectLookMarks::SearchTells() {
     m_Scene.tellsSearched = s_Done;
 }
 
-// Notes what the picked suspect (none: no sole pick) is seen doing, then works out every suspect's tell checks for the
+// Notes what each suspect in confirmed plain view is seen doing, then works out every suspect's tell checks for the
 // rows the camera lists. Contained by itself, so nothing here clears the look marks.
-void SuspectLookMarks::PollTells(const std::vector<Look>& p_Clues, std::optional<size_t> p_Picked) {
+void SuspectLookMarks::PollTells(const std::vector<Look>& p_Clues, const FlagPerSuspect& p_Confirmed) {
     for (Suspect& s_Suspect : m_Scene.suspects)
         s_Suspect.tellChecks = {};
 
     Contained(kTag, "tells", [&] {
-        if (p_Picked)
-            NoteActs(*p_Picked);
+        for (size_t i = 0; i < std::min(m_Scene.suspects.size(), p_Confirmed.size()); ++i) {
+            if (p_Confirmed[i])
+                NoteActs(i);
+        }
 
         const std::optional<fr::tells::Rows> s_Rows = ReadRows(p_Clues);
 
@@ -555,10 +555,10 @@ void SuspectLookMarks::PollTells(const std::vector<Look>& p_Clues, std::optional
     });
 }
 
-// p_Picked: the sole pick's place in the list. Its acts are noted whether the camera lists them or not, so a row
-// revealed later has its check.
-void SuspectLookMarks::NoteActs(size_t p_Picked) {
-    const Suspect& s_Suspect = m_Scene.suspects[p_Picked];
+// p_Index: the suspect's place in the list. Its acts are noted whether the camera lists them or not, so a row revealed
+// later has its check.
+void SuspectLookMarks::NoteActs(size_t p_Index) {
+    const Suspect& s_Suspect = m_Scene.suspects[p_Index];
     const fr::tells::Viewing s_Viewing {.alive = s_Suspect.alive, .target = s_Suspect.targetNumber};
 
     // Not read for a suspect who can earn nothing.
@@ -570,7 +570,7 @@ void SuspectLookMarks::NoteActs(size_t p_Picked) {
 
     for (size_t i = 0; i < fr::tells::kActCount; ++i) {
         if (const auto s_Act = static_cast<fr::tells::Act>(i); s_New.Has(s_Act))
-            LogTo(fr::topics::Loadout, "suspect marks: suspect {} of {} (target {}) seen: {}", p_Picked + 1,
+            LogTo(fr::topics::Loadout, "suspect marks: suspect {} of {} (target {}) seen: {}", p_Index + 1,
                   m_Scene.suspects.size(), *s_Viewing.target, fr::tells::ActName(s_Act));
     }
 }
@@ -668,22 +668,23 @@ void SuspectLookMarks::LogPick(double p_Now) {
     size_t s_Checks = 0;
     size_t s_MarkCount = 0;
 
-    if (s_Seen.pick == fr::looks::Pick::Sole && s_Seen.index && *s_Seen.index < m_Scene.suspects.size()) {
-        const MarkList& s_List = m_Scene.suspects[*s_Seen.index].marks;
+    if (s_Seen.picked.pick == fr::looks::Pick::Sole && s_Seen.picked.index &&
+        *s_Seen.picked.index < m_Scene.suspects.size()) {
+        const MarkList& s_List = m_Scene.suspects[*s_Seen.picked.index].marks;
         s_Checks = static_cast<size_t>(
             std::count_if(s_List.begin(), s_List.end(), [](const fr::looks::Mark& p_Mark) { return p_Mark.has; }));
         s_MarkCount = s_List.size();
     }
 
-    const PickKey s_Key {s_Seen.pick, s_Seen.index, m_Scene.suspects.size(), s_Checks, s_MarkCount - s_Checks};
+    const PickKey s_Key {s_Seen.picked, m_Scene.suspects.size(), s_Checks, s_MarkCount - s_Checks, s_Seen.tellChecks};
 
     if (m_Scene.pickKey != s_Key) {
         m_Scene.pickKey = s_Key;
 
-        switch (s_Seen.pick) {
+        switch (s_Seen.picked.pick) {
             case fr::looks::Pick::Sole:
                 m_Scene.pickLine =
-                    fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Seen.index.value_or(0) + 1,
+                    fmt::format("shown for suspect {} of {}: {} checks, {} X", s_Seen.picked.index.value_or(0) + 1,
                                 m_Scene.suspects.size(), s_Checks, s_MarkCount - s_Checks);
                 break;
             case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
@@ -691,9 +692,7 @@ void SuspectLookMarks::LogPick(double p_Now) {
                 m_Scene.pickLine =
                     fmt::format("none: no suspect in the reticle within {:.0f} m", fr::looks::kSightRangeMeters);
                 break;
-            case fr::looks::Pick::TwoOrMore:
-                m_Scene.pickLine = "none: two or more suspects in the reticle in plain view, or coming into it";
-                break;
+            case fr::looks::Pick::TwoOrMore: m_Scene.pickLine = TwoOrMoreLine(s_Seen); break;
             case fr::looks::Pick::NotSeenYet:
                 m_Scene.pickLine = "none: no suspect in the reticle in plain view yet";
                 break;
@@ -705,6 +704,32 @@ void SuspectLookMarks::LogPick(double p_Now) {
 
     // Offered every frame: MarksLog writes it once it is the last line and its gap has passed.
     LogMarks(m_Scene.pickLine);
+}
+
+// With two or more suspects in the reticle: which they are, and the tell checks shown for all of them, if any.
+std::string SuspectLookMarks::TwoOrMoreLine(const Seen& p_Seen) const {
+    constexpr std::array<std::string_view, 3> kRowNames {"agenda", "first tell", "second tell"};
+    std::string s_Who;
+    std::string s_Rows;
+
+    for (size_t i = 0; i < p_Seen.picked.maybeSeen.size(); ++i) {
+        if (p_Seen.picked.maybeSeen[i])
+            s_Who += fmt::format("{}{}", s_Who.empty() ? "" : ", ", i + 1);
+    }
+
+    for (size_t r = 0; r < p_Seen.tellChecks.size(); ++r) {
+        if (p_Seen.tellChecks[r])
+            s_Rows += fmt::format("{}{}", s_Rows.empty() ? "" : ", ", kRowNames[r]);
+    }
+
+    if (s_Rows.empty())
+        return fmt::format("none: suspects {} of {} in the reticle in plain view, or coming into it, and no tell check "
+                           "to show for all of them",
+                           s_Who, m_Scene.suspects.size());
+
+    return fmt::format("shown for suspects {} of {} together: tell checks on the rows all of them earned ({}), no look "
+                       "marks",
+                       s_Who, m_Scene.suspects.size(), s_Rows);
 }
 
 // Game-thread camera faults: one reading the current camera stops camera reads for the session; one reading its
@@ -1264,6 +1289,7 @@ void SuspectLookMarks::Draw() {
     const fr::looks::ScreenPoint s_Origin {s_Viewport->Pos.x, s_Viewport->Pos.y};
     const size_t s_Count = std::min(s_Cache.count, fr::looks::kMaxSuspects);
     std::array<fr::looks::SuspectInView, fr::looks::kMaxSuspects> s_Views {};
+    std::array<std::array<bool, 3>, fr::looks::kMaxSuspects> s_TellChecks {};
 
     for (size_t i = 0; i < s_Count; ++i) {
         const CachedSuspect& s_Suspect = s_Cache.suspects[i];
@@ -1272,6 +1298,7 @@ void SuspectLookMarks::Draw() {
         s_View.visible = s_Suspect.visible;
         s_View.clearNow = s_Suspect.clearNow;
         s_View.hasMarks = !s_Suspect.marks.empty();
+        s_TellChecks[i] = s_Suspect.tellChecks;
 
         if (!s_Suspect.origin)
             continue;
@@ -1296,8 +1323,14 @@ void SuspectLookMarks::Draw() {
     s_Seen.generation = s_Cache.generation;
     s_Seen.at = s_Now;
     s_Seen.count = s_Count;
-    s_Seen.pick = s_Pick.pick;
-    s_Seen.index = s_Pick.index;
+    s_Seen.picked = s_Pick;
+
+    // The tell checks have a place of their own, whatever the looks' is; no centers on an unmeasured screen shape.
+    const fr::looks::MarkRows s_TellRows = fr::looks::TellLayout(s_Width, s_Height);
+
+    if (!s_TellRows.centers.empty())
+        s_Seen.tellChecks =
+            fr::tells::ShownChecks(s_Pick, std::span<const std::array<bool, 3>>(s_TellChecks.data(), s_Count));
 
     for (size_t i = 0; i < s_Count; ++i)
         s_Seen.inCircle[i] = s_Views[i].inCircle;
@@ -1314,26 +1347,22 @@ void SuspectLookMarks::Draw() {
         m_Seen = s_Seen;
     }
 
-    if (s_Pick.pick != fr::looks::Pick::Sole || !s_Pick.index || *s_Pick.index >= s_Count)
-        return;
-
-    const CachedSuspect& s_Picked = s_Cache.suspects[*s_Pick.index];
-    const MarkList& s_Marks = s_Picked.marks;
-
     ImDrawList* const s_Draw = ImGui::GetForegroundDrawList();
     const auto s_Shift = [&](float p_X, float p_Y) {
         return fr::looks::ScreenPoint {s_Origin.x + p_X, s_Origin.y + p_Y};
     };
 
-    // The tell checks have a place of their own, whatever the looks' is; no centers on an unmeasured screen shape.
-    const fr::looks::MarkRows s_TellRows = fr::looks::TellLayout(s_Width, s_Height);
-
-    for (size_t i = 0; i < s_Picked.tellChecks.size() && i < s_TellRows.centers.size(); ++i) {
-        if (s_Picked.tellChecks[i])
+    for (size_t i = 0; i < s_Seen.tellChecks.size() && i < s_TellRows.centers.size(); ++i) {
+        if (s_Seen.tellChecks[i])
             DrawMark(s_Draw, true, s_Shift(s_TellRows.centers[i].x, s_TellRows.centers[i].y), s_TellRows.diameter,
                      s_Height);
     }
 
+    // Look marks only for the one suspect picked.
+    if (s_Pick.pick != fr::looks::Pick::Sole || !s_Pick.index || *s_Pick.index >= s_Count)
+        return;
+
+    const MarkList& s_Marks = s_Cache.suspects[*s_Pick.index].marks;
     const fr::looks::MarkRows s_Rows = fr::looks::MarkLayout(s_Width, s_Height, s_Marks.size());
 
     if (s_Rows.place == fr::looks::MarkPlace::Nothing)

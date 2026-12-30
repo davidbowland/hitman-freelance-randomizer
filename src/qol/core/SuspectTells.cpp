@@ -119,6 +119,23 @@ std::array<bool, 3> RowChecks(const Rows& p_Rows, const ActSet& p_Seen) {
     return s_Checks;
 }
 
+std::array<bool, 3> ShownChecks(const fr::looks::PickResult& p_Pick, std::span<const std::array<bool, 3>> p_Checks) {
+    if (p_Pick.pick == fr::looks::Pick::Sole && p_Pick.index && *p_Pick.index < p_Checks.size())
+        return p_Checks[*p_Pick.index];
+
+    if (p_Pick.pick != fr::looks::Pick::TwoOrMore)
+        return {};
+
+    std::array<bool, 3> s_Shared {true, true, true};
+
+    for (size_t i = 0; i < p_Checks.size() && i < p_Pick.maybeSeen.size(); ++i) {
+        for (size_t r = 0; p_Pick.maybeSeen[i] && r < s_Shared.size(); ++r)
+            s_Shared[r] = s_Shared[r] && p_Checks[i][r];
+    }
+
+    return s_Shared;
+}
+
 std::string_view ActName(Act p_Act) {
     switch (p_Act) {
         case Act::Smoker: return "Smoker";

@@ -92,7 +92,7 @@ public:
                                },
                                [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
     // In showdowns, a check or an X beside each of the camera's look rows for the suspect in view, and a check beside
-    // each agenda or tell row that suspect was seen doing (suspect_look_marks).
+    // each agenda or tell row that suspect, or every one of several in view, was seen doing (suspect_look_marks).
     SuspectLookMarks m_SuspectMarks;
     MeetingWatch m_Meeting;        // Arrange Meeting fix (arrange_meeting_fix)
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)

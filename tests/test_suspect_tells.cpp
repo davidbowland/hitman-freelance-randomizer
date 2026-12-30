@@ -12,6 +12,10 @@
 #include <vector>
 
 using fr::looks::Look;
+using fr::looks::Pick;
+using fr::looks::PickResult;
+using fr::looks::Sight;
+using fr::looks::SuspectInView;
 using fr::tells::Act;
 using fr::tells::ActSet;
 using fr::tells::Notes;
@@ -45,6 +49,50 @@ std::array<bool, 3> ChecksFor(const Bytes& p_Bytes, const ActSet& p_Notes) {
     const std::optional<Rows> rows = ParseRows(p_Bytes, kClues);
     REQUIRE(rows);
     return fr::tells::RowChecks(*rows, p_Notes);
+}
+
+// A suspect at one poll: how the camera has it, and what it is doing.
+struct Person {
+    SuspectInView view;
+    std::optional<int> target;
+    ActSet performing;
+    bool alive = true;
+};
+
+constexpr SuspectInView kInView {true, Sight::Judged, true, true, true};
+constexpr SuspectInView kComingIntoView {true, Sight::Judged, false, true, true}; // ray clear, gate not settled
+constexpr SuspectInView kNotRayedYet {true, Sight::Unjudged, false, false, true};
+constexpr SuspectInView kTooFar {true, Sight::OutOfRange, false, false, true};
+constexpr SuspectInView kBehindWall {true, Sight::Judged, false, false, true};
+constexpr SuspectInView kOutsideCircle {false, Sight::Judged, true, true, true};
+
+PickResult PickAmong(const std::vector<Person>& p_People) {
+    std::vector<SuspectInView> views;
+
+    for (const Person& person : p_People)
+        views.push_back(person.view);
+
+    return fr::looks::PickOf(views);
+}
+
+// One poll as the mod runs it: every confirmed suspect earns what it is doing.
+void EarnAll(Notes& p_Notes, const std::vector<Person>& p_People) {
+    const PickResult pick = PickAmong(p_People);
+
+    for (size_t i = 0; i < p_People.size(); ++i) {
+        if (pick.confirmed[i])
+            fr::tells::Earn(p_Notes, {p_People[i].alive, p_People[i].target}, p_People[i].performing);
+    }
+}
+
+// The checks drawn beside the rows handover, thirsty, hungry.
+std::array<bool, 3> Shown(const Notes& p_Notes, const std::vector<Person>& p_People) {
+    std::vector<std::array<bool, 3>> checks;
+
+    for (const Person& person : p_People)
+        checks.push_back(ChecksFor(RowsOf(0, 5, 6), person.target ? p_Notes.Of(*person.target) : ActSet {}));
+
+    return fr::tells::ShownChecks(PickAmong(p_People), checks);
 }
 
 } // namespace
@@ -180,7 +228,7 @@ TEST_CASE("Notes ignore numbers outside 1 to 12") {
         CHECK(notes.Of(target) == ActSet {});
 }
 
-TEST_CASE("Earn notes what the picked suspect is seen doing, and returns only what is new") {
+TEST_CASE("Earn notes what a suspect is seen doing, and returns only what is new") {
     Notes notes;
     const Viewing viewing {true, 4};
     CHECK(fr::tells::Earn(notes, viewing, SetOf({Act::Hungry})) == SetOf({Act::Hungry}));
@@ -222,4 +270,96 @@ TEST_CASE("an act the camera does not list checks no row") {
     CHECK(ChecksFor(RowsOf(0, 5, 6), SetOf({Act::Smoker, Act::Secret})) == std::array {false, false, false});
     CHECK(ChecksFor(RowsOf(3, 5, 6), SetOf({Act::Handover, Act::Business, Act::Secret})) ==
           std::array {false, false, false});
+}
+
+TEST_CASE("two suspects in plain view at one meeting both earn it, and its check is drawn") {
+    Notes notes;
+    const std::vector<Person> meeting {{kInView, 3, SetOf({Act::Handover})}, {kInView, 7, SetOf({Act::Handover})}};
+    EarnAll(notes, meeting);
+    CHECK(notes.Of(3) == SetOf({Act::Handover}));
+    CHECK(notes.Of(7) == SetOf({Act::Handover}));
+    CHECK(Shown(notes, meeting) == std::array {true, false, false});
+
+    // No one is singled out, so no look marks.
+    CHECK(PickAmong(meeting).pick == Pick::TwoOrMore);
+    CHECK_FALSE(PickAmong(meeting).index);
+}
+
+TEST_CASE("of two suspects at a meeting, one not in confirmed plain view earns nothing; the other does") {
+    for (const SuspectInView& other : {kComingIntoView, kNotRayedYet, kTooFar, kBehindWall, kOutsideCircle}) {
+        CAPTURE(other.inCircle);
+        CAPTURE(static_cast<int>(other.sight));
+        CAPTURE(other.clearNow);
+        Notes notes;
+        EarnAll(notes, {{other, 3, SetOf({Act::Handover})}, {kInView, 7, SetOf({Act::Handover})}});
+        CHECK(notes.Of(3) == ActSet {});
+        CHECK(notes.Of(7) == SetOf({Act::Handover}));
+    }
+}
+
+TEST_CASE("of two suspects in plain view, one knocked out or without a number earns nothing; the other does") {
+    Notes notes;
+    EarnAll(notes, {{kInView, 3, SetOf({Act::Hungry}), false},
+                    {kInView, std::nullopt, SetOf({Act::Hungry})},
+                    {kInView, 7, SetOf({Act::Hungry})}});
+
+    for (int target = 1; target <= fr::tells::kTargetCount; ++target) {
+        CAPTURE(target);
+        CHECK(notes.Of(target) == (target == 7 ? SetOf({Act::Hungry}) : ActSet {}));
+    }
+}
+
+TEST_CASE("with two or more suspects, a check only some of them earned is not drawn") {
+    Notes notes;
+    REQUIRE(notes.Add(3, Act::Thirsty));
+    REQUIRE(notes.Add(3, Act::Hungry));
+    REQUIRE(notes.Add(7, Act::Hungry));
+    REQUIRE(notes.Add(7, Act::Handover));
+    CHECK(Shown(notes, {{kInView, 3, {}}, {kInView, 7, {}}}) == std::array {false, false, true});
+
+    // A third who earned none of them, or has no number.
+    CHECK(Shown(notes, {{kInView, 3, {}}, {kInView, 7, {}}, {kInView, 9, {}}}) == std::array {false, false, false});
+    CHECK(Shown(notes, {{kInView, 3, {}}, {kInView, std::nullopt, {}}}) == std::array {false, false, false});
+}
+
+TEST_CASE("a suspect who may be seen holds back checks it has not earned; one hidden or outside does not") {
+    Notes notes;
+    REQUIRE(notes.Add(3, Act::Hungry));
+
+    for (const SuspectInView& other : {kComingIntoView, kNotRayedYet, kTooFar}) {
+        CAPTURE(static_cast<int>(other.sight));
+        CHECK(Shown(notes, {{kInView, 3, {}}, {other, 7, {}}}) == std::array {false, false, false});
+    }
+
+    for (const SuspectInView& other : {kBehindWall, kOutsideCircle}) {
+        CAPTURE(other.inCircle);
+        CHECK(Shown(notes, {{kInView, 3, {}}, {other, 7, {}}}) == std::array {false, false, true});
+    }
+
+    // Once it has earned the check too, the check is drawn while it is still coming into view.
+    REQUIRE(notes.Add(7, Act::Hungry));
+    CHECK(Shown(notes, {{kInView, 3, {}}, {kComingIntoView, 7, {}}}) == std::array {false, false, true});
+}
+
+TEST_CASE("one suspect alone earns and shows its own checks only once in plain view") {
+    Notes notes;
+    EarnAll(notes, {{kComingIntoView, 3, SetOf({Act::Hungry})}});
+    CHECK(notes.Of(3) == ActSet {});
+
+    const std::vector<Person> alone {{kInView, 3, SetOf({Act::Hungry})}};
+    EarnAll(notes, alone);
+    CHECK(PickAmong(alone).pick == Pick::Sole);
+    CHECK(Shown(notes, alone) == std::array {false, false, true});
+
+    // Its check waits while it is not seen for sure, or is not in the circle.
+    CHECK(Shown(notes, {{kComingIntoView, 3, {}}}) == std::array {false, false, false});
+    CHECK(Shown(notes, {{kOutsideCircle, 3, {}}}) == std::array {false, false, false});
+    CHECK(Shown(notes, {}) == std::array {false, false, false});
+
+    // Looks not read: not picked, so nothing earned or drawn.
+    SuspectInView unread = kInView;
+    unread.hasMarks = false;
+    EarnAll(notes, {{unread, 5, SetOf({Act::Hungry})}});
+    CHECK(notes.Of(5) == ActSet {});
+    CHECK(Shown(notes, {{unread, 3, {}}}) == std::array {false, false, false});
 }
