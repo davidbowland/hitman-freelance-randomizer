@@ -58,10 +58,9 @@
 namespace fr {
 
 // prestige_exclude's default: 115 Silent Assassin - Suit Only, which the
-// shuffle always left out before the setting, and the four Timed objectives
-// 117-120.
-inline constexpr std::string_view kDefaultPrestigeExclude = "115,117,118,119,120";
-// The same as a set: {115, 117, 118, 119, 120}.
+// shuffle always left out before the setting.
+inline constexpr std::string_view kDefaultPrestigeExclude = "115";
+// The same as a set.
 const std::set<int32_t>& DefaultPrestigeExclude();
 
 inline constexpr size_t kPrestigeCards = 3;
@@ -86,8 +85,8 @@ bool PrestigeInPickPool(const PrestigeChoice& p_Choice, PrestigePool p_Pool);
 // (showdown_prestige_exclude). Other entries of either list are ignored.
 std::set<int32_t> ShowdownPickExclude(const std::set<int32_t>& p_Regular, const std::set<int32_t>& p_Showdown);
 
-// showdown_prestige_exclude's default: 126 (Timed - Pacify Suspects - Silent).
-inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "126";
+// showdown_prestige_exclude's default: none.
+inline constexpr std::string_view kDefaultShowdownPrestigeExclude = "";
 
 // The ids of the chain around the card pickers in the safehouse brick
 // (kSafehouseBrickRid; g_snug.txt connections 1378-1433).

@@ -114,7 +114,7 @@ Freelancer Essentials has these too.
 
 **Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed and the mod sets its limit, it also shows the limit and where it comes from.
 
-**Timed objectives.** They use the mod's time limits instead of the game's. To keep the game's own, turn off **Change timed objectives' time limits**. Until you win on a map, Time Trial uses the times you set. By default, none of these objectives are offered: uncheck them in the **Never pick** lists under **Prestige objectives** first. The first list is for normal missions and showdowns. Pacify Suspects - Silent is in the second, for showdowns only.
+**Timed objectives.** They use the mod's time limits instead of the game's. To keep the game's own, turn off **Change timed objectives' time limits**. Until you win on a map, Time Trial uses the times you set.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 

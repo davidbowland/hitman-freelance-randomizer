@@ -577,7 +577,7 @@ constexpr std::array kRows = {
         "Check the objectives you never want offered. Leave enough for three cards: the first is always Silent "
         "Assassin or Timed, and you get at most one Silent Assassin, one Timed and one Collateral Kill. If the game "
         "rejects a card, one you checked may appear.",
-        T::List, "115,117,118,119,120", 0, 0, 0, false, {}, "prestige_shuffle", {}, {}},
+        T::List, "115", 0, 0, 0, false, {}, "prestige_shuffle", {}, {}},
     // Showdowns: their own switch and list, after the regular ones.
     SettingInfo {"showdown_prestige_shuffle", &groups::Prestige, "Shuffle showdown prestige cards",
         "Before a showdown, the laptop offers three random showdown objectives, such as Eliminate Leader - During "
@@ -588,7 +588,7 @@ constexpr std::array kRows = {
         "the second and third cards. Timed - Pacify Suspects - Silent can be checked while the regular Never pick "
         "list above leaves a Silent Assassin or Timed objective for the first card. If the game turns "
         "down one you left unchecked, a card may show one you checked.",
-        T::List, "126", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {}},
+        T::List, "", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {}},
 
     // --- Objectives & money: Timed objectives --------------------------------------------------------------------
     // After the rows shared with Essentials (QolRows).

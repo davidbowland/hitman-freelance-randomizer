@@ -737,12 +737,7 @@ ModSettings Make() {
 
     mod.foldsLoneGroups = true;
     mod.intros = {QolLogsIntro(EditionOf(Edition::Randomizer).modName,
-                               "items, loadouts, objectives, win times, syndicate seeds and file paths on your PC"),
-                  {&groups::TimedObjectives,
-                   std::string(groups::TimedObjectives.intro) +
-                       " By default, none of these objectives are offered: uncheck them in the Never pick lists under "
-                       "Prestige objectives first. The first list is for normal missions and showdowns. Pacify "
-                       "Suspects - Silent is in the second, for showdowns only."}};
+                               "items, loadouts, objectives, win times, syndicate seeds and file paths on your PC")};
     mod.choiceNames = ChoiceNames(mod);
 
     for (const std::vector<SettingChoiceName>& names : {CoreChoiceNames(), QolChoiceNames()})

@@ -805,13 +805,20 @@ TEST_CASE("prestige cards: a short list fills only the card it cannot fill, from
     CHECK_FALSE(fr::AssignPrestigeCards(5, 0, std::vector<int32_t> {126, 127, 128, 136}, nothing, {}));
 }
 
+namespace {
+
+// Silent Assassin - Suit Only and the four Timed objectives.
+const std::set<int32_t> kNoSuitOnlyOrTimed {115, 117, 118, 119, 120};
+
+} // namespace
+
 TEST_CASE("prestige cards: a regular draw is unchanged by the showdown pool") {
     // Values computed before the showdown pool existed.
     const std::vector<int32_t> all = AllObjectives();
-    const auto drawn = fr::DrawPrestigeCards(-731135754, 7, all);
+    const auto drawn = fr::DrawPrestigeCards(-731135754, 7, all, {}, kNoSuitOnlyOrTimed);
     REQUIRE(drawn);
     CHECK(*drawn == std::array<int32_t, 3> {101, 106, 111});
-    const auto chosen = fr::ChoosePrestigeCards({5, 3, false, std::nullopt}, all, {}, fr::DefaultPrestigeExclude());
+    const auto chosen = fr::ChoosePrestigeCards({5, 3, false, std::nullopt}, all, {}, kNoSuitOnlyOrTimed);
     REQUIRE(chosen);
     CHECK(*chosen == std::array<int32_t, 3> {101, 122, 106});
 }
@@ -881,8 +888,8 @@ TEST_CASE("prestige cards: showdown draws") {
         for (uint32_t counter = 0; counter < 300; ++counter) {
             const auto cards = ShowdownDraw(seed, counter);
             REQUIRE(cards);
-            // No showdown exclusions, default prestige_exclude: 126, 101 or 116 (that default leaves 115 out).
-            CHECK(std::set<int32_t> {126, 101, 116}.contains((*cards)[0]));
+            // No showdown exclusions, default prestige_exclude: any card A objective but 115.
+            CHECK(CardACandidates({}, fr::DefaultPrestigeExclude()).contains((*cards)[0]));
             CHECK((*cards)[1] != (*cards)[2]);
 
             for (size_t i = 1; i < 3; ++i) {
@@ -930,9 +937,9 @@ TEST_CASE("prestige cards: showdown card A comes from 126 and the regular card A
         CHECK(seenA == candidates);
     }
 
-    // 126 excluded: card A is a regular one prestige_exclude leaves (by default 101 or 116).
+    // 126 excluded: card A is a regular one prestige_exclude leaves (here 101 or 116).
     for (uint32_t counter = 0; counter < 100; ++counter) {
-        const auto cards = ShowdownDraw(5, counter, {126});
+        const auto cards = ShowdownDraw(5, counter, {126}, kNoSuitOnlyOrTimed);
         REQUIRE(cards);
         CHECK(((*cards)[0] == 101 || (*cards)[0] == 116));
     }
@@ -946,9 +953,8 @@ TEST_CASE("prestige cards: showdown card A comes from 126 and the regular card A
     }
 
     for (uint32_t counter = 0; counter < 100; ++counter) {
-        const auto cards =
-            fr::DrawPrestigeCards(5, counter, without126, {}, fr::ShowdownPickExclude(fr::DefaultPrestigeExclude(), {}),
-                                  fr::PrestigePool::Showdown);
+        const auto cards = fr::DrawPrestigeCards(
+            5, counter, without126, {}, fr::ShowdownPickExclude(kNoSuitOnlyOrTimed, {}), fr::PrestigePool::Showdown);
         REQUIRE(cards);
         CHECK((*cards)[0] == 101);
     }
@@ -976,8 +982,8 @@ TEST_CASE("prestige cards: every showdown objective but 126 comes up on B and C"
 TEST_CASE("prestige cards: showdown and regular draws are independent") {
     const std::vector<int32_t> all = AllObjectives();
     // The regular draw for this seed and counter is still the pinned one.
-    CHECK(fr::DrawPrestigeCards(-731135754, 7, all) == std::array<int32_t, 3> {101, 106, 111});
-    CHECK(fr::DrawPrestigeCards(-731135754, 7, all, {}, fr::DefaultPrestigeExclude(), fr::PrestigePool::Regular) ==
+    CHECK(fr::DrawPrestigeCards(-731135754, 7, all, {}, kNoSuitOnlyOrTimed) == std::array<int32_t, 3> {101, 106, 111});
+    CHECK(fr::DrawPrestigeCards(-731135754, 7, all, {}, kNoSuitOnlyOrTimed, fr::PrestigePool::Regular) ==
           std::array<int32_t, 3> {101, 106, 111});
 
     std::set<std::array<int32_t, 3>> showdown;
@@ -1061,7 +1067,7 @@ TEST_CASE("prestige cards: showdown_prestige_exclude") {
     for (uint32_t counter = 0; counter < 100; ++counter) {
         const auto cards = ShowdownDraw(5, counter, six);
         REQUIRE(cards);
-        CHECK(std::set<int32_t> {126, 101, 116}.contains((*cards)[0]));
+        CHECK(CardACandidates(six, fr::DefaultPrestigeExclude()).contains((*cards)[0]));
         CHECK(std::set<int32_t> {(*cards)[1], (*cards)[2]} == std::set<int32_t> {133, 135});
         CHECK(fr::AssignPrestigeCards(5, counter, all, nothing, pick(six), P::Showdown) == cards);
     }
@@ -1072,7 +1078,7 @@ TEST_CASE("prestige cards: showdown_prestige_exclude") {
     const auto filled = fr::AssignPrestigeCards(5, 0, all, nothing, pick(seven), P::Showdown);
     REQUIRE(filled);
     CHECK(fr::PrestigeCardsOutside(*filled, pick(seven)) == 1);
-    CHECK(std::set<int32_t> {126, 101, 116}.contains((*filled)[0]));
+    CHECK(CardACandidates(seven, fr::DefaultPrestigeExclude()).contains((*filled)[0]));
 
     for (size_t i = 1; i < 3; ++i)
         CHECK(IsShowdown((*filled)[i]));

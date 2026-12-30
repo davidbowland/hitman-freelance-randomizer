@@ -39,7 +39,7 @@ std::optional<size_t> PickerOfSelector(uint64_t p_Id, uintptr_t p_Parent, std::s
 }
 
 const std::set<int32_t>& DefaultPrestigeExclude() {
-    static const std::set<int32_t> s_Default {115, 117, 118, 119, 120};
+    static const std::set<int32_t> s_Default {115};
     return s_Default;
 }
 
