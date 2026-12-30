@@ -97,7 +97,7 @@ ActSet Notes::Of(int p_Target) const {
 ActSet Earn(Notes& p_Notes, const Viewing& p_Viewing, const ActSet& p_Performing) {
     ActSet s_New;
 
-    if (!p_Viewing.sole || !p_Viewing.alive || !p_Viewing.target)
+    if (!p_Viewing.alive || !p_Viewing.target)
         return s_New;
 
     for (size_t i = 0; i < kActCount; ++i) {

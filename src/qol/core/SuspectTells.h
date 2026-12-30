@@ -79,15 +79,14 @@ private:
     std::array<ActSet, kTargetCount> m_Acts {};
 };
 
-// What the earning rule needs to know of the suspect in the reticle.
+// What the earning rule needs to know of the reticle's one pick (fr::looks::Pick::Sole).
 struct Viewing {
-    bool sole;                 // the reticle's one pick (fr::looks::Pick::Sole)
     bool alive;                // neither dead nor knocked out
     std::optional<int> target; // its target number
 };
 
-// Notes the acts the suspect is performing, listed by the camera or not, when it is the sole pick, alive and has a
-// target number; else none. Returns the new ones.
+// Notes the acts the suspect is performing, listed by the camera or not, when it is alive and has a target
+// number; else none. Returns the new ones.
 ActSet Earn(Notes& p_Notes, const Viewing& p_Viewing, const ActSet& p_Performing);
 
 // Which rows get a check: those that hold an act in p_Seen.

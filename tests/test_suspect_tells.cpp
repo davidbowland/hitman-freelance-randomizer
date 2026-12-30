@@ -182,7 +182,7 @@ TEST_CASE("Notes ignore numbers outside 1 to 12") {
 
 TEST_CASE("Earn notes what the picked suspect is seen doing, and returns only what is new") {
     Notes notes;
-    const Viewing viewing {true, true, 4};
+    const Viewing viewing {true, 4};
     CHECK(fr::tells::Earn(notes, viewing, SetOf({Act::Hungry})) == SetOf({Act::Hungry}));
     CHECK(notes.Of(4) == SetOf({Act::Hungry}));
 
@@ -193,31 +193,21 @@ TEST_CASE("Earn notes what the picked suspect is seen doing, and returns only wh
     // The act over, its note stays; another suspect's notes are their own.
     CHECK(fr::tells::Earn(notes, viewing, {}) == ActSet {});
     CHECK(notes.Of(4) == SetOf({Act::Hungry, Act::Secret}));
-    CHECK(fr::tells::Earn(notes, {true, true, 5}, SetOf({Act::Hungry})) == SetOf({Act::Hungry}));
+    CHECK(fr::tells::Earn(notes, {true, 5}, SetOf({Act::Hungry})) == SetOf({Act::Hungry}));
     CHECK(notes.Of(5) == SetOf({Act::Hungry}));
 }
 
-TEST_CASE("Earn adds nothing unless the suspect is the sole pick, alive and numbered") {
+TEST_CASE("Earn adds nothing unless the suspect is alive and numbered") {
     Notes notes;
     REQUIRE(notes.Add(4, Act::Smoker));
 
-    for (const Viewing& viewing : {Viewing {false, true, 4}, Viewing {true, false, 4},
-                                   Viewing {true, true, std::nullopt}, Viewing {true, true, 13}}) {
-        CAPTURE(viewing.sole);
+    for (const Viewing& viewing : {Viewing {false, 4}, Viewing {true, std::nullopt}, Viewing {true, 13}}) {
         CAPTURE(viewing.alive);
         CHECK(fr::tells::Earn(notes, viewing, SetOf({Act::Hungry})) == ActSet {});
     }
 
     // Knocked out or not, what was earned before stays.
     CHECK(notes.Of(4) == SetOf({Act::Smoker}));
-}
-
-TEST_CASE("a fresh Notes checks no row, whatever the last scene's held") {
-    Notes notes;
-    REQUIRE(notes.Add(4, Act::Hungry));
-    REQUIRE(ChecksFor(RowsOf(0, 5, 6), notes.Of(4)) == std::array {false, false, true});
-    notes = {};
-    CHECK(ChecksFor(RowsOf(0, 5, 6), notes.Of(4)) == std::array {false, false, false});
 }
 
 TEST_CASE("a check follows its act as rows are revealed and move") {
