@@ -561,10 +561,9 @@ inline constexpr uint64_t kSlotPickForkId = 0x04a8ed0ea6ef61a3ull;   // "... and
 inline constexpr uint64_t kSlotRepickForkId = 0x203468717a9500f6ull; // "Unpick and pick": Out01 unpicks inside a pick
 inline constexpr uint64_t kOptionPlacedId = 0x15fbf45986917512ull;   // the option's "Placed" (a ValueBool, m_bValue)
 
-// A crate opened again before its lid was down is emptied by the old close: opening starts the opening animation and
-// has no pin that stops the closing one, whose end is what makes the slots unpick. So the new items are put out first
-// and then removed by a close that was for the old ones. (The wiring is the lid template's; that the closing animation
-// runs out though the lid opens again is assumed.)
+// A crate opened again before its lid was down can be emptied by the old close. From the lid template: opening starts
+// the opening animation and has no pin that stops the closing one, whose end is what makes the slots unpick. Assumed,
+// not seen: the closing animation runs out though the lid opens again, so it removes the new items.
 //
 // The lid's closing animation takes 0.56 s (Sequence_Close, 587202 ticks of 1/0x100000 s), so an old close signals
 // within that of the slot's pick. The limit is well above it because the time is measured in real time: a slow frame, or

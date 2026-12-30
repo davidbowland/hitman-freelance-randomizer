@@ -2206,7 +2206,8 @@ void CrateGuns::RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
     m_Open->hitNoGun = !m_Open->drawnByRoll && s_Verdict == fr::CrateHitVerdict::NoGunToOffer;
     m_Open->steered = !m_Open->drawnByRoll && s_Verdict == fr::CrateHitVerdict::Steer;
 
-    // In time on both ways here: a slot draws after its options activated.
+    // In time at the seed's pin and at an option activating: a slot draws after its options activated. Seen by the
+    // poll, the slots may have drawn already.
     if (!m_Open->steered)
         RestoreWeights();
 
@@ -2214,9 +2215,10 @@ void CrateGuns::RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
     m_HitsNoGun += m_Open->hitNoGun ? 1 : 0;
 }
 
-// Under m_Mutex: a crate open starts (the crate seed changed, or a pool
-// option activated with no open running). Crate items: its crate's plan goes
-// into the options now (at the seed's pin the slots have not drawn yet).
+// Under m_Mutex: a crate open starts (the crate seed changed or, with crate
+// items, was signaled again; or a pool option activated with no open running).
+// Crate items: its crate's plan goes into the options now (at the seed's pin
+// the slots have not drawn yet).
 void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_Seen) {
     if (m_Open && !m_Open->reported)
         Report("the next crate opened");
@@ -3682,8 +3684,8 @@ bool CrateGuns::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObject
 }
 
 // An output of a watched entity: the crate seed (an open), an option's state
-// (its pool activating) or an option's weight math (its weight on the way to
-// its choice).
+// (its pool activating), an option's weight math (its weight on the way to
+// its choice), or a slot's forks and choices (its draws).
 void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) {
     const std::optional<uint32_t> s_Value = m_Watch.Lookup(p_Entity.m_pObj);
 

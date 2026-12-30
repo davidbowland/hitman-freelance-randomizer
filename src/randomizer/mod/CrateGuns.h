@@ -170,7 +170,8 @@ private:
         // option: the game's placement). Only a guessed one (Table, Box, Default) is laid flat when the item is
         // measured standing upright (CenterOffers, fr::LayItemFlat).
         fr::CrateRestSource restSource = fr::CrateRestSource::Learned;
-        // crate_items: the crate whose item it still holds (offered there, not picked up), and that item.
+        // crate_items: the crate whose item it still holds (offered there, neither picked up nor seen removed), and that
+        // item.
         std::optional<size_t> heldBy;
         fr::Guid heldItem;
         bool excluded = false; // the mod set its condition false (kept out of the draw)
@@ -353,12 +354,13 @@ private:
     std::vector<fr::CrateOptionState> SlotStates(const DrawSlot& p_Slot) const;
     // A slot is about to draw the item to remove: the choice conditions true for the options with an item out alone.
     void BeforeUnpick(DrawSlot& p_Slot);
-    // Options whose item the game says is not out any more ("Placed" false) free again: a pickup not seen.
-    void ReleaseGone();
     // That draw is done: which items are gone (their options free again), logged.
     void AfterUnpick(DrawSlot& p_Slot);
     // A slot is about to draw the item to put out: the plan's choice conditions.
     void BeforePick(DrawSlot& p_Slot);
+    // Options whose item the game says is not out any more ("Placed" false) free again: its pickup or removal was not
+    // seen.
+    void ReleaseGone();
     // m_PickupWatch from the options' heldBy.
     void RefreshPickupWatch();
     // Whether the k-th offered item of an open is still there, for its report.
@@ -369,7 +371,7 @@ private:
     std::optional<size_t> GroupOf(size_t p_Option) const;
     // A crate other than p_Crate whose item the one-item option still holds.
     std::optional<size_t> OneItemHeldElsewhere(std::optional<size_t> p_Crate) const;
-    // An option of a tool slot has an item out (offered in a crate, not picked up).
+    // An option of a tool slot has an item out (offered in a crate, neither picked up nor seen removed).
     bool ToolItemOut() const;
     // The item an option's keys hold now (the mod's last write), or its own.
     std::optional<fr::Guid> OptionItemNow(size_t p_Option) const;
