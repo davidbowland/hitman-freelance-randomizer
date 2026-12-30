@@ -14,10 +14,12 @@ namespace {
 
 constexpr std::string_view kName = "freelancer-times ";
 constexpr std::string_view kVersion = "1";
-// The columns this version reads and writes, all of them needed. ParseRun reads each and ValuesOf writes it. One added
-// later can't be needed: older files lack it.
+// The columns this version reads (ParseRun) and writes (ValuesOf). A new one goes last, after the needed ones, and is
+// empty for a win that lacks it.
 enum Column : size_t { Map, First, Gaps, ColumnCount };
 constexpr std::array<std::string_view, ColumnCount> kColumns {"map", "first", "gaps"};
+constexpr size_t kNeededColumns = Gaps + 1;
+constexpr std::string_view kScenePrefix = "assembly:/"; // every map's
 
 constexpr std::string_view kUtf8Mark = "\xEF\xBB\xBF"; // some editors add it
 
@@ -70,12 +72,12 @@ MissionTimesRead ReadHeader(std::string_view line) {
 
 // Where the file has each column.
 struct Layout {
-    std::array<size_t, ColumnCount> known {};
+    std::array<size_t, ColumnCount> known {}; // count for one it lacks
     std::vector<size_t> others;
     size_t count = 0;
 };
 
-// Empty when a column of kColumns is missing or any is named twice.
+// Empty when a needed column is missing or any is named twice.
 std::optional<Layout> ReadLayout(const std::vector<std::string_view>& names) {
     Layout layout;
     layout.count = names.size();
@@ -91,7 +93,7 @@ std::optional<Layout> ReadLayout(const std::vector<std::string_view>& names) {
     for (size_t column = 0; column < ColumnCount; ++column) {
         const auto at = std::find(names.begin(), names.end(), kColumns[column]);
 
-        if (at == names.end())
+        if (at == names.end() && column < kNeededColumns)
             return std::nullopt;
 
         layout.known[column] = static_cast<size_t>(at - names.begin());
@@ -104,17 +106,20 @@ std::optional<FileRun> ParseRun(std::string_view line, const Layout& layout) {
     const std::vector<std::string_view> values = Split(line, '|');
 
     // With too many, a value may be under the wrong name.
-    if (values.size() > layout.count || *std::max_element(layout.known.begin(), layout.known.end()) >= values.size())
+    if (values.size() > layout.count ||
+        *std::max_element(layout.known.begin(), layout.known.begin() + kNeededColumns) >= values.size())
         return std::nullopt;
 
-    const auto value = [&](Column column) { return values[layout.known[column]]; };
+    const auto valueAt = [&](size_t at) { return at < values.size() ? values[at] : std::string_view(); };
+    const auto value = [&](Column column) { return valueAt(layout.known[column]); };
     const FreelancerMap* const map = FindFreelancerMap(value(Map));
     const std::optional<int> first = WholeNumber(value(First), 0, kMaxRunTenths);
 
-    if (!map || !first)
+    // A newer version may know the map.
+    if ((!map && !value(Map).starts_with(kScenePrefix)) || !first)
         return std::nullopt;
 
-    FileRun run {{std::string(map->scene), *first, {}}};
+    FileRun run {{std::string(map ? map->scene : value(Map)), *first, {}}};
 
     if (!value(Gaps).empty()) {
         for (const std::string_view text : Split(value(Gaps), ',')) {
@@ -131,7 +136,7 @@ std::optional<FileRun> ParseRun(std::string_view line, const Layout& layout) {
         return std::nullopt;
 
     for (const size_t at : layout.others)
-        run.others.emplace_back(at < values.size() ? values[at] : std::string_view());
+        run.others.emplace_back(valueAt(at));
 
     return run;
 }
@@ -242,7 +247,17 @@ std::vector<MissionRun> RunsOf(const MissionTimes& times) {
 
 std::string FormatMissionTimes(const MissionTimes& times) {
     std::string text = Format(times, times.otherColumns.size());
-    return text.size() <= kMaxMissionTimesBytes ? text : Format(times, 0);
+
+    if (text.size() > kMaxMissionTimesBytes)
+        text = Format(times, 0);
+
+    if (text.size() > kMaxMissionTimesBytes) {
+        MissionTimes known = times;
+        std::erase_if(known.runs, [](const FileRun& run) { return !FindFreelancerMap(run.run.map); });
+        text = Format(known, 0);
+    }
+
+    return text;
 }
 
 } // namespace fr

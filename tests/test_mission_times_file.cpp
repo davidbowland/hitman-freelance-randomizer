@@ -15,6 +15,7 @@ using fr::MissionTimesRead;
 
 const std::string kParis = "assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity";
 const std::string kMiami = "assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity";
+const std::string kNewMap = "assembly:/_pro/scenes/missions/new/scene_new_mild_map.entity"; // a newer mod's
 const std::string kVersion = "freelancer-times 1\n";
 const std::string kHeader = kVersion + "map|first|gaps\n";
 
@@ -81,7 +82,7 @@ TEST_CASE("mission times file: bad lines are skipped, and only those") {
              kParis + "|99999999999999999999999|50",
              kParis + "|100|2147483647",
              kParis + "|100|1" + tooManyGaps,
-             "assembly:/not/a/map.entity|100|50",
+             "not a map|100|50",
              "|100|50",
              std::string("\0\x01\xFF|100|50", 10),
          }) {
@@ -222,6 +223,42 @@ TEST_CASE("mission times file: unknown columns that would make the file too big 
     CHECK(read.read == MissionTimesRead::Ok);
     CHECK(read.otherColumns.empty());
     CHECK(fr::RunsOf(read) == fr::RunsOf(times));
+}
+
+TEST_CASE("mission times file: wins on a map this version doesn't know are kept, and no pace comes from them") {
+    std::string text = kVersion + "map|first|gaps|mood\n" + kParis + "|100|50|\n";
+
+    for (size_t i = 0; i <= fr::kRunsKeptPerMap; ++i)
+        text += kNewMap + "|" + std::to_string(i) + "|5|m" + std::to_string(i) + "\n";
+
+    fr::MissionTimes times = fr::ParseMissionTimes(text);
+    CHECK(times.badLines == 0);
+    fr::AddRun(times.runs, {{kParis, 300, {}}});
+
+    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(times));
+    CHECK(read.badLines == 0);
+    REQUIRE(read.runs.size() == fr::kRunsKeptPerMap + 2); // the map's newest 20, and both on Paris
+    CHECK(read.runs[1] == fr::FileRun {{kNewMap, 1, {5}}, {"m1"}});
+
+    const Runs runs = fr::RunsOf(read);
+    CHECK(fr::PaceFor(runs, kParis).first == 20.0);
+    CHECK(fr::PaceFor(runs, kNewMap).source == fr::PaceSource::Unavailable);
+}
+
+TEST_CASE("mission times file: wins on unknown maps that would make the file too big are left out") {
+    std::string text = kHeader + kParis + "|100|50\n";
+
+    for (int i = 0; text.size() < fr::kMaxMissionTimesBytes - 100; ++i)
+        text += "assembly:/map" + std::to_string(i) + ".entity|1|\n";
+
+    fr::MissionTimes times = fr::ParseMissionTimes(text);
+    REQUIRE(times.read == MissionTimesRead::Ok);
+    REQUIRE(times.runs.size() > 1000);
+    fr::AddRun(times.runs, {{kMiami, 7, std::vector<int>(20, fr::kMaxRunTenths)}});
+
+    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(times));
+    CHECK(read.read == MissionTimesRead::Ok);
+    CHECK(fr::RunsOf(read) == Runs {{kParis, 100, {50}}, {kMiami, 7, std::vector<int>(20, fr::kMaxRunTenths)}});
 }
 
 TEST_CASE("mission times file: the fullest history still fits") {

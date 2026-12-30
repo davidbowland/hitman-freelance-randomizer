@@ -16,7 +16,7 @@ namespace fr {
 
 // One won mission. Times are whole tenths of a second of play, pauses excluded.
 struct MissionRun {
-    std::string map;       // the map's scene, as FindFreelancerMap spells it
+    std::string map;       // the map's scene, as FindFreelancerMap spells it; from the file, perhaps an unknown one
     int first = 0;         // from the start to the first target's death
     std::vector<int> gaps; // between one target's death and the next, in order; empty for one target
 

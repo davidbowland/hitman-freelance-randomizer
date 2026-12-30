@@ -9,10 +9,11 @@
 //
 // How it changes, as one of the two mods may be older than the other:
 //   - Columns are found by name, in any order.
-//   - A new column needs no new version, but older files lack it, so a file without it must still be read.
-//   - A column no mod needs is dropped by no longer naming it in kColumns. Without map, first or gaps, older mods
-//     can't read the file: that takes a new version.
+//   - A new column goes at the end of kColumns and needs no new version. Older files lack it: it reads as empty there.
+//   - A column taken out of kColumns is one this version doesn't know, so the files that have it keep it. Never give
+//     its name to anything else. Without map, first or gaps, older mods can't read the file: that takes a new version.
 //   - Columns this version doesn't know are written back as they were, empty for the wins it adds.
+//   - So are wins on maps this version doesn't know, which no pace comes from.
 //   - The version changes only when an older mod would get the file wrong, such as with another unit of time.
 
 #include "MissionTimes.h"
@@ -59,7 +60,8 @@ void AddRun(std::vector<FileRun>& runs, FileRun run);
 
 std::vector<MissionRun> RunsOf(const MissionTimes& times);
 
-// Never more than kMaxMissionTimesBytes: the other columns are left out when they would make it so.
+// Never more than kMaxMissionTimesBytes: what this version doesn't know is left out when it would make it so, the
+// columns first, then the wins on other maps.
 std::string FormatMissionTimes(const MissionTimes& times);
 
 } // namespace fr
