@@ -1499,7 +1499,7 @@ CrateGuns::Prepared CrateGuns::PlanItems(uint32_t p_Crate, const char* p_When) {
         if (!s_Candidate->loaded)
             HoldResource(*s_Candidate, fmt::format("crate #{}", p_Crate + 1).c_str());
 
-        if (s_Candidate->firearm || s_Candidate->large)
+        if (s_Candidate->firearm || s_Candidate->tool || s_Candidate->large)
             m_Planned.push_back(s_Item);
     }
 
@@ -3278,7 +3278,8 @@ void CrateGuns::ClearScene() {
             if (Managed())
                 LogTo(fr::topics::SupplierCrates,
                       "{} summary {}: {} crate opens of {} crates, {} new crates seen too late to write their "
-                      "plan; {} options still hold an item in a crate; {} guns and large items planned; {} resources "
+                      "plan; {} options still hold an item in a crate; {} guns, tools and large items planned; {} "
+                      "resources "
                       "held for "
                       "items the map had not loaded",
                       kItemsTag, ShortSceneName(m_Scene), m_Opens, m_Crates.size(), m_LateOpens,

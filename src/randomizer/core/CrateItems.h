@@ -79,7 +79,8 @@
 //   item you own (any kind: the CPD's PersistentItems, InventoryItems and
 //   AwardedItems; firearms also by their owned flags), never an item of a
 //   pack you are not entitled to (CrateCandidate::entitled, Entitlements.h); a
-//   gun or large item at most once per load.
+//   gun, Freelancer tool or large item at most once per load (a crate opened
+//   again keeps its own).
 //
 #include "CrateGunMath.h"
 #include "Guid.h"
@@ -292,14 +293,15 @@ struct CratePools {
     size_t ownedItems = 0; // other items you own (the CPD's owned lists)
     size_t ownedTools = 0; // of them, Freelancer tools
     size_t gunsOff = 0;    // firearms with crate_guns off
-    size_t taken = 0;      // guns and large items already planned this load (exclude)
+    size_t taken = 0;      // guns, tools and large items already planned this load (exclude)
     size_t unentitled =
         0;            // items of packs the player is not entitled to (or not known to be: CrateCandidate::entitled)
     size_t quest = 0; // quest items (IsQuestItemIcon): a mission's story props, never a crate's
     size_t usableProps = 0; // quest items kept as usable props (IsUsableQuestProp): in the pools, counted for the log
 };
 
-// exclude: guns and large items planned for an earlier crate of this load.
+// exclude: items planned for an earlier crate of this load: a gun, a Freelancer tool or a large item among them is in
+// no pool; any other item may come again.
 CratePools BuildCratePools(std::span<const CrateCandidate> candidates, const CrateItemsConfig& cfg, bool guns,
                            std::span<const Guid> exclude = {});
 

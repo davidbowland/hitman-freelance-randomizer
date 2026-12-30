@@ -468,7 +468,7 @@ private:
     std::vector<KeySlot> m_Keys;
     std::vector<fr::CrateCandidate> m_Candidates;
     std::string m_UnentitledText;     // the candidates RefreshEntitlement last left out, as logged
-    std::vector<fr::Guid> m_Planned;  // guns and large items planned this load (each once)
+    std::vector<fr::Guid> m_Planned;  // guns, tools and large items planned this load (each once)
     std::vector<LearnedRest> m_Rests; // items' rests learned this load (RestOf)
     // crate_items: items' middles measured where they spawned this load, in their spawner's axes (CenterOffers).
     std::vector<std::pair<fr::Guid, std::array<double, 3>>> m_Measured;

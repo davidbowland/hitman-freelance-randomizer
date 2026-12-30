@@ -367,14 +367,16 @@ TEST_CASE("crate items: pools sort the candidates") {
     for (const size_t i : u.regular)
         CHECK(c[i].loaded);
 
-    // crate_guns off: no gun; planned guns and large items are not planned twice.
+    // crate_guns off: no gun; planned guns, tools and large items are not planned twice.
     CHECK(fr::BuildCratePools(c, LoadedOnly(), false).guns.empty());
-    const std::vector<fr::Guid> planned {G(30), G(40), G(1)};
+    const std::vector<fr::Guid> planned {G(30), G(40), G(20), G(1)};
     const fr::CratePools t = fr::BuildCratePools(c, LoadedOnly(), true, planned);
     CHECK(t.guns.size() == 2);
     CHECK(t.large.size() == 1);
-    CHECK(t.regular.size() == 14); // regular items may come again
-    CHECK(t.taken == 2);
+    CHECK(t.tools.size() == 3);
+    CHECK(t.regular.size() == 13); // without the tool; regular items may come again
+    CHECK(std::any_of(t.regular.begin(), t.regular.end(), [&](size_t i) { return c[i].item == G(1); }));
+    CHECK(t.taken == 3);
 
     CHECK(fr::DescribeCratePools(p).find("regular 14, tools 4, guns 3, large 2; left out: 1 unnamed, 1 merces, 0 quest "
                                          "items, 4 not loaded") == 0);
@@ -1148,6 +1150,50 @@ TEST_CASE("crate items: a slot never gets an item its options still hold from an
 
             CHECK(repeats > 0);
             CHECK(elsewhere > 0);
+        }
+    }
+}
+
+TEST_CASE("crate items: crates opened one after another never offer the same tool twice") {
+    fr::CrateGunsConfig noGun;
+    noGun.on = false;
+
+    for (const double toolsChance : {0.5, 1.0}) {
+        fr::CrateItemsConfig cfg;
+        cfg.toolsChance = toolsChance;
+        cfg.mercesChance = 0.0;
+
+        // Four crates, up to seven tools: they run out with 0, 1 or 2 left for a crate.
+        for (uint64_t tools = 0; tools <= 7; ++tools) {
+            std::vector<fr::CrateCandidate> c {Cand(1, "A"), Cand(2, "B"), Cand(3, "C")};
+
+            for (uint64_t n = 0; n < tools; ++n)
+                c.push_back(Tool(20 + n, n % 2 == 0));
+
+            for (int32_t seed = 0; seed < 100; ++seed) {
+                std::vector<fr::Guid> planned;
+                std::set<fr::Guid> offered; // tools
+
+                for (uint32_t open = 0; open < 4; ++open) {
+                    CAPTURE(toolsChance);
+                    CAPTURE(tools);
+                    CAPTURE(seed);
+                    CAPTURE(open);
+                    const fr::CratePools p = fr::BuildCratePools(c, cfg, false, planned);
+                    const std::set<fr::Guid> items = PlanItems(fr::PlanCrate(seed, kScene, open, c, p, cfg, noGun), c);
+                    CHECK(items.size() == 3); // topped up with regular items, which do come again
+
+                    for (const fr::Guid& item : items) {
+                        planned.push_back(item);
+
+                        if (item != G(1) && item != G(2) && item != G(3))
+                            CHECK(offered.insert(item).second);
+                    }
+                }
+
+                if (toolsChance == 1.0)
+                    CHECK(offered.size() == tools);
+            }
         }
     }
 }

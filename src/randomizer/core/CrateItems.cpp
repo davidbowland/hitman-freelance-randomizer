@@ -314,7 +314,7 @@ CratePools BuildCratePools(std::span<const CrateCandidate> candidates, const Cra
             continue;
         }
 
-        const bool s_Unique = s_Item.firearm || s_Item.large;
+        const bool s_Unique = s_Item.firearm || s_Item.tool || s_Item.large;
 
         if (s_Unique && std::find(exclude.begin(), exclude.end(), s_Item.item) != exclude.end()) {
             ++s_Pools.taken;
