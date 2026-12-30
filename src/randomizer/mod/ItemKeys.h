@@ -21,7 +21,7 @@ std::optional<fr::Guid> KeyItem(ZEntityType** p_Key);
 // Sets a key's item: SetProperty, else the 16 bytes straight into the
 // property's storage. True when it reads back; *p_How says which way took:
 // kKeySetProperty (the engine ran the key's change handlers) or text for the
-// log (a raw write runs none).
+// log (a raw write runs none; a SetProperty that faulted may not have).
 inline constexpr std::string_view kKeySetProperty = "SetProperty";
 bool WriteKeyItem(ZEntityType** p_Key, const fr::Guid& p_Item, std::string* p_How);
 

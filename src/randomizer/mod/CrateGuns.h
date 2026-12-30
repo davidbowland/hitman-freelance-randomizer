@@ -299,7 +299,7 @@ private:
     // A gun option's owned flags: eligible (not owned, entitled), or empty when not read.
     std::optional<bool> FlagsEligible(const std::vector<ZEntityType**>& p_Unowned, ZEntityType** p_Entitled) const;
     // One option's keys set to p_Item (empty: its own); how many read back right, *p_Changed: any write,
-    // *p_Unhandled: the writes that ran no change handler (raw, or failed).
+    // *p_Unhandled: the writes that may have run no change handler (anything but a clean SetProperty).
     size_t WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed, std::string* p_Failed,
                        size_t* p_Unhandled);
     // An option's keys, which hold p_Item, set to another loaded item (fr::CrateStandIn), so that writing p_Item
