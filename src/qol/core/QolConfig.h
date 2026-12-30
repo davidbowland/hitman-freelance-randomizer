@@ -79,8 +79,8 @@ struct QolConfig {
     // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
     bool arrangeMeetingFix = true;
     // The timed prestige objectives' limits (TimedLimits.h), read by ReadTimedSettings: timed_objectives,
-    // timed_trial_base, timed_trial_per_target, timed_trial_pace, timed_trial_pace_percent, timed_get_disguises, timed_hide_and_seek,
-    // timed_silent_takedown, timed_pacify_suspects.
+    // timed_trial_base, timed_trial_per_target, timed_trial_pace, timed_trial_pace_percent,
+    // timed_get_disguises, timed_hide_and_seek, timed_silent_takedown, timed_pacify_suspects.
     TimedSettings timed;
 };
 

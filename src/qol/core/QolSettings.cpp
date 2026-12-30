@@ -116,7 +116,8 @@ constexpr std::array kRows = {
     SettingInfo {"timed_trial_base", &groups::TimedObjectives, "Time Trial: base time per mission",
         "Time Trial starts with this much time, however many targets there are. Not used once your pace sets the "
         "limit. If both times would be 0:00, the other becomes 0:15.",
-        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true, "timed_trial_per_target"},
+        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true,
+        "timed_trial_per_target"},
     SettingInfo {"timed_trial_per_target", &groups::TimedObjectives, "Time Trial: time per target",
         "Time Trial adds this much for each target, the first included. Once your pace sets the limit, it's used only "
         "until you win on that map with two or more targets. If both times would be 0:00, the other becomes 0:15.",
