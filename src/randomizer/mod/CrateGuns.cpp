@@ -2159,9 +2159,10 @@ fr::CrateHitVerdict CrateGuns::WriteBranch(uint32_t p_OpenIndex, uint32_t p_Roll
 }
 
 // Under m_Mutex, at an open (m_Open set), crate guns: its crate, by the crate seed, and the branch weights of that
-// crate's one roll. They stay in force after the open's report, since the same crate opened again changes no seed: it
-// is only seen once an option activates, after the game chose its branch. Another crate's weights are written at its
-// seed's pin, before the engine passes the seed on and the branch is drawn.
+// crate's one roll. They stay in force after the open's report: Pin passes over a seed that did not change, so the same
+// crate opened again starts an open here only when an option activates, and the game has drawn its branch by then (the
+// slot's own draw is still to come). Another crate's weights are written at its seed's pin, before the engine passes
+// the seed on and the branch is drawn.
 void CrateGuns::RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
     std::vector<fr::CrateRolled> s_Rolled;
 
@@ -2188,9 +2189,12 @@ void CrateGuns::RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
 
     std::string s_Late;
 
+    if (!s_BeforeDraw && s_Roll.roll != s_InForce)
+        m_Open->drawnByRoll = s_InForce;
+
     if (!s_BeforeDraw && s_New)
         s_Late = "; seen after its draw: it keeps the roll the weights were written for";
-    else if (!s_BeforeDraw && s_Roll.roll != s_InForce)
+    else if (m_Open->drawnByRoll)
         s_Late = fmt::format("; seen after its draw, by the weights of roll #{}", s_InForce + 1);
 
     LogTo(fr::topics::SupplierCrates, "{}: crate open #{}: crate #{}{}, roll #{}{}", kTag, m_Open->index + 1,
@@ -2199,8 +2203,13 @@ void CrateGuns::RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
 
     // A hit that finds every firearm owned is written vanilla and handled as a miss.
     const fr::CrateHitVerdict s_Verdict = WriteBranch(m_Open->index, s_Roll.roll, p_Via, nullptr, std::nullopt);
-    m_Open->hitNoGun = s_Verdict == fr::CrateHitVerdict::NoGunToOffer;
-    m_Open->steered = s_Verdict == fr::CrateHitVerdict::Steer;
+    m_Open->hitNoGun = !m_Open->drawnByRoll && s_Verdict == fr::CrateHitVerdict::NoGunToOffer;
+    m_Open->steered = !m_Open->drawnByRoll && s_Verdict == fr::CrateHitVerdict::Steer;
+
+    // In time on both ways here: a slot draws after its options activated.
+    if (!m_Open->steered)
+        RestoreWeights();
+
     m_ForcedWeapon += m_Open->steered ? 1 : 0;
     m_HitsNoGun += m_Open->hitNoGun ? 1 : 0;
 }
@@ -2231,7 +2240,12 @@ void CrateGuns::BeginOpen(int32_t p_SeedValue, const char* p_Via, OpenSeen p_See
           p_SeedValue, p_Via, OpenedCrateText());
 
     if (!Managed()) {
-        RollCrate(p_SeedValue, p_Via, p_Seen);
+        // Crate_items without its slots: every crate stays vanilla, no roll.
+        if (m_Items.on)
+            WriteBranch(m_Open->index, 0, p_Via, nullptr, std::nullopt);
+        else
+            RollCrate(p_SeedValue, p_Via, p_Seen);
+
         return;
     }
 
@@ -2395,6 +2409,31 @@ double CrateGuns::OtherWeight(bool* p_Observed) const {
     return s_Any ? s_Observed + s_Expected : s_Expected;
 }
 
+void CrateGuns::RestoreWeights() {
+    size_t s_Restored = 0;
+    size_t s_Failed = 0;
+
+    for (Option& s_Option : m_Options) {
+        const std::optional<float> s_Game = s_Option.gameWeight.ToRestore();
+
+        if (!s_Game)
+            continue;
+
+        if (WriteFloat(s_Option.weightAddress, *s_Game)) {
+            s_Option.gameWeight.Restored();
+            ++s_Restored;
+        }
+        else {
+            ++s_Failed; // kept: tried again at the next open
+        }
+    }
+
+    if (s_Restored + s_Failed)
+        LogTo(fr::topics::SupplierCrates,
+              "{}: crate open #{}: {} option weights of an earlier hit back to the game's{}", kTag, m_Open->index + 1,
+              s_Restored, s_Failed ? fmt::format("; {} writes FAILED", s_Failed) : "");
+}
+
 // Under m_Mutex, on a hit: every firearm option's m_Weight written for this open.
 void CrateGuns::Balance(const char* p_Why) {
     if (!m_Open || !m_Open->steered)
@@ -2415,7 +2454,10 @@ void CrateGuns::Balance(const char* p_Why) {
         Option& s_Option = m_Options[m_Guns[g]];
         const auto s_Weight = static_cast<float>(s_Weights[g]);
         float s_Before = 0.0f;
-        ReadEngineBytes(s_Option.weightAddress, &s_Before, sizeof(s_Before));
+
+        if (!ReadEngineBytes(s_Option.weightAddress, &s_Before, sizeof(s_Before)))
+            s_Option.gameWeight.BeforeWrite(s_Before);
+
         const bool s_Ok = WriteFloat(s_Option.weightAddress, s_Weight);
         s_Option.target = s_Weight;
         ++m_Open->gunsWrites;
@@ -2425,6 +2467,20 @@ void CrateGuns::Balance(const char* p_Why) {
             s_Lines += fmt::format("{}{} ({}, cost {:g}): {:g} -> {:.4g}{}", s_Lines.empty() ? "" : "; ", s_Option.name,
                                    fr::CrateRarityName(s_Option.rarity), s_Guns[g].cost, s_Before, s_Weight,
                                    s_Ok ? "" : " FAILED");
+    }
+
+    // Gun share 1: the merces option, whose weight math signals nothing when its weight stayed the same (Pin zeroes the
+    // outputs that come).
+    for (Option& s_Option : m_Options) {
+        float s_Before = 0.0f;
+
+        if (m_Config.gunShare < 1.0 || !s_Option.merces || !s_Option.weightAddress ||
+            ReadEngineBytes(s_Option.weightAddress, &s_Before, sizeof(s_Before)) || s_Before == 0.0f)
+            continue;
+
+        s_Option.gameWeight.BeforeWrite(s_Before);
+        s_Failed += WriteFloat(s_Option.weightAddress, 0.0f) ? 0 : 1;
+        ++m_Open->otherZeroed;
     }
 
     const fr::CrateGunShares s_Shares = fr::CrateGunSharesOf(s_Guns, s_Weights, s_Other);
@@ -2535,10 +2591,13 @@ void CrateGuns::Report(const char* p_When) {
           "{} other){}; {} offers, {} firearm{}: {}{}{}",
           kTag, s_Open.index + 1, p_When,
           m_Items.on ? std::string("planned by crate_items")
-                     : fmt::format("roll {} -> {}", s_Open.steered || s_Open.hitNoGun ? "HIT" : "miss",
-                                   s_Open.steered    ? "forced weapon pool"
-                                   : s_Open.hitNoGun ? "vanilla (you own every gun a crate can offer)"
-                                                     : "vanilla"),
+          : s_Open.drawnByRoll
+              ? fmt::format("seen after its draw, which went by roll #{}: not counted as its own roll's",
+                            *s_Open.drawnByRoll + 1)
+              : fmt::format("roll {} -> {}", s_Open.steered || s_Open.hitNoGun ? "HIT" : "miss",
+                            s_Open.steered    ? "forced weapon pool"
+                            : s_Open.hitNoGun ? "vanilla (you own every gun a crate can offer)"
+                                              : "vanilla"),
           s_Taken, s_Tool, s_Weapon, s_Open.pools[static_cast<size_t>(fr::CratePool::Other)],
           s_Missed ? " - STEER MISSED: the weapon pool was forced but not taken" : "", s_Open.offers.size(), s_Guns,
           s_Guns == 1 ? "" : "s", s_Offers.empty() ? std::string("none seen") : s_Offers, s_Held,
@@ -2551,10 +2610,11 @@ void CrateGuns::Report(const char* p_When) {
         m_OfferLog += "; ";
 
     m_OfferLog += fmt::format("#{} {} {} {}", s_Open.index + 1,
-                              m_Items.on        ? "planned"
-                              : s_Open.steered  ? "hit"
-                              : s_Open.hitNoGun ? "hit (no gun to offer)"
-                                                : "miss",
+                              m_Items.on           ? "planned"
+                              : s_Open.drawnByRoll ? "late"
+                              : s_Open.steered     ? "hit"
+                              : s_Open.hitNoGun    ? "hit (no gun to offer)"
+                                                   : "miss",
                               s_Taken, s_Guns ? "gun" : "no gun");
 }
 
@@ -3740,14 +3800,28 @@ void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectR
     }
 
     // Weight math output: float32 on its way to the option's choice.
-    if (s_Role != kRoleMath || s_Payload.type != s_Float32 || !m_Open || m_Open->reported || !m_Open->steered)
+    if (s_Role != kRoleMath || s_Payload.type != s_Float32)
         return;
 
     const auto s_Address = reinterpret_cast<uintptr_t>(s_Payload.data);
+    float s_Weight = 0.0f;
+    const bool s_Read = !ReadEngineBytes(s_Address, &s_Weight, sizeof(s_Weight));
+
+    // The game's own weight, whether an open is running or not.
+    if (s_Read)
+        s_Option.gameWeight.GameOutput(s_Weight);
+
+    if (!m_Open || m_Open->reported || !m_Open->steered)
+        return;
 
     if (s_Option.gun) {
-        if (!m_Open->balanced)
+        if (!m_Open->balanced) {
             Balance("a firearm's weight math output");
+
+            // Balance noted the weight from before this output.
+            if (s_Read)
+                s_Option.gameWeight.GameOutput(s_Weight);
+        }
 
         const auto s_Target = static_cast<float>(s_Option.target);
 
@@ -3760,9 +3834,7 @@ void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectR
     if (fr::CratePoolOfState(s_Option.state0) != fr::CratePool::Weapon)
         return;
 
-    float s_Weight = 0.0f;
-
-    if (ReadEngineBytes(s_Address, &s_Weight, sizeof(s_Weight)))
+    if (!s_Read)
         return;
 
     if (m_Config.gunShare >= 1.0) {
@@ -3770,6 +3842,7 @@ void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectR
 
         if (s_Weight != 0.0f && !WriteEngineBytes(s_Address, &s_Zero, sizeof(s_Zero))) {
             ++m_Open->otherZeroed;
+            s_Option.gameWeight.BeforeWrite(s_Weight);
             WriteFloat(s_Option.weightAddress, 0.0f);
         }
 

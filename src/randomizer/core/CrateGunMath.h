@@ -40,10 +40,13 @@
 //    is written (rarityValue x rarityMult / cost, scaled so the firearms hold
 //    gunShare of the pool's weight against the other weights there, the
 //    merces option's).
+// 3. A crate that is not steered draws by the game's own option weights: the
+//    ones written on an earlier hit are put back (CrateOptionWeight).
 // Nothing is spawned, no m_Choices array is touched.
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -198,6 +201,33 @@ struct CrateGunShares {
 };
 
 CrateGunShares CrateGunSharesOf(std::span<const CrateGun> guns, std::span<const double> weights, double otherWeight);
+
+// The game's own weight of one crate option while the mod's is written over it. The game does not put it back itself:
+// it works a weight out inside a slot's pick (the rank sent to the options, the base weight by rank, the weight math,
+// "Set weight"; the draw comes after), but was seen to signal none for an option whose value stayed the same. For the
+// same reason the value at scene playing is not the one to keep: the merces option gets its weight at the first pick.
+// So it is noted right before the mod's first write, and follows the weight math's outputs from then on.
+class CrateOptionWeight {
+public:
+    // The mod is about to write; now: the weight the option has, or was about to get from the game.
+    void BeforeWrite(float now) {
+        if (!m_Game)
+            m_Game = now;
+    }
+
+    // The game's weight math put out a new weight.
+    void GameOutput(float weight) {
+        if (m_Game)
+            m_Game = weight;
+    }
+
+    // What to write back for a crate that is not steered (empty: the mod changed nothing), and that it was written.
+    std::optional<float> ToRestore() const { return m_Game; }
+    void Restored() { m_Game.reset(); }
+
+private:
+    std::optional<float> m_Game;
+};
 
 // The merces weight the weapon pool gives the merces option in vanilla:
 // m_fA 100 / its cost (cost <= 0 or NaN: 1).

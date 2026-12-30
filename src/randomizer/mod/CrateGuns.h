@@ -15,7 +15,8 @@
 //   right before each of its draws (BeforeUnpick, BeforePick).
 // - Crate guns: each crate (told apart by its seed) rolls once per load. The
 //   branch weights are written for its roll when it opens and stay until
-//   another crate opens; the firearms' weights when their pool activates.
+//   another crate opens; the firearms' weights when their pool activates, put
+//   back to the game's at the next open that is not steered.
 // Threads: the hooks run on any thread and take m_Mutex; engine writes made
 // under it may re-enter the hooks on the same thread, which then return at
 // once (HeldLock in the .cpp). Lines "crate items" and "crate guns" go to
@@ -131,7 +132,8 @@ private:
         std::vector<ZEntityType**> keyEntities;
         std::vector<uint64_t> keyIds;
         uintptr_t weightAddress = 0;
-        std::optional<fr::Guid> item; // its own item (as the walk found it)
+        fr::CrateOptionWeight gameWeight; // crate guns: the game's weight, while the mod's is written
+        std::optional<fr::Guid> item;     // its own item (as the walk found it)
         std::string name;
         std::string icon;
         // The owned / entitled flags (members fr::kUnownedFlagIds, fr::kEntitledFlagId).
@@ -202,8 +204,11 @@ private:
         uint32_t payloadRewrites = 0;             // firearm weight-math outputs rewritten
         uint32_t otherZeroed = 0;                 // non-firearm weights rewritten to 0 (share 1)
         double otherUsed = -1.0;                  // the other weight the firearms were last balanced against
-        bool hitNoGun = false;                    // the roll hit, but every firearm reads owned: left vanilla
-        std::optional<size_t> crate;              // the crate (m_Crates) it opened
+        // Crate guns: a crate opened before, seen after its branch was drawn by another crate's roll (this one): neither
+        // steered nor hitNoGun, whatever its own roll.
+        std::optional<uint32_t> drawnByRoll;
+        bool hitNoGun = false;       // the roll hit, but every firearm reads owned: left vanilla
+        std::optional<size_t> crate; // the crate (m_Crates) it opened
         bool balanced = false;
         bool reported = false;
         bool spotLogged = false; // the crate spot line (probe_roles)
@@ -472,6 +477,8 @@ private:
     // The firearms not owned and entitled, read now; *p_Read: how many had their flags read.
     size_t EligibleGuns(size_t* p_Read, std::string* p_Names) const;
     void Balance(const char* p_Why);
+    // The option weights Balance and Pin changed, back to the game's own (nothing is written when none was changed).
+    void RestoreWeights();
     double OtherWeight(bool* p_Observed) const;
     double CostOf(const Option& p_Option) const;
     void Report(const char* p_When);

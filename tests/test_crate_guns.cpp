@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -198,6 +199,66 @@ TEST_CASE("crate guns: a new crate seen after its draw keeps the roll it was dra
     CHECK(load.Open(9, true).drawnBy == 1);
     CHECK(load.Open(33, true).drawnBy == 3);
     CHECK(load.Open(9, true).drawnBy == 1);
+}
+
+namespace {
+
+// A crate option as the game draws it, with the mod's writes on a hit and their undoing at any other open.
+struct DrawnOption {
+    float weight = 0.0f;
+    fr::CrateOptionWeight game {};
+
+    void Hit(float written) {
+        game.BeforeWrite(weight);
+        weight = written;
+    }
+
+    void NotSteered() {
+        if (const std::optional<float> s_Back = game.ToRestore()) {
+            weight = *s_Back;
+            game.Restored();
+        }
+    }
+};
+
+} // namespace
+
+TEST_CASE("crate guns: a hit's weights do not stay for the crates after it") {
+    DrawnOption gun; // the game gives it no weight in a crate
+    DrawnOption merces {2.27f};
+
+    // A miss, then a hit (its weights are written again as each firearm activates).
+    gun.NotSteered();
+    merces.NotSteered();
+    CHECK(merces.weight == 2.27f);
+
+    for (const float s_Written : {1.9f, 2.1f, 2.3f})
+        gun.Hit(s_Written);
+
+    merces.Hit(0.0f);
+
+    // The next miss, and the first one opened again, draw by the game's weights.
+    for (int i = 0; i < 2; ++i) {
+        gun.NotSteered();
+        merces.NotSteered();
+        CHECK(gun.weight == 0.0f);
+        CHECK(merces.weight == 2.27f);
+    }
+
+    // The game changes a weight while no hit's is written: a later hit gives that one back.
+    merces.weight = 5.0f;
+    merces.Hit(0.0f);
+    merces.NotSteered();
+    CHECK(merces.weight == 5.0f);
+}
+
+TEST_CASE("crate guns: a weight the game works out during a hit is the one given back") {
+    DrawnOption merces;
+    merces.Hit(0.0f);
+    merces.game.GameOutput(2.27f);
+    merces.Hit(0.0f);
+    merces.NotSteered();
+    CHECK(merces.weight == 2.27f);
 }
 
 TEST_CASE("crate guns: branch weights: a hit forces the weapon pool, a miss is vanilla") {
