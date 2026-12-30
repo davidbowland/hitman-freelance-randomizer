@@ -248,6 +248,29 @@ std::string_view SettingParent(const ModSettings& p_Mod, const SettingInfo& p_In
     return ShownOf(p_Mod, p_Info).parent;
 }
 
+const SettingInfo* SettingOffSwitch(const ModSettings& p_Mod, const SettingInfo& p_Info, const SettingLookup& p_Value) {
+    const SettingInfo* s_Off = nullptr;
+
+    for (const SettingInfo* s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, p_Info)); s_Switch;
+         s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, *s_Switch))) {
+        if (!SettingChecked(*s_Switch, p_Value(s_Switch->key)))
+            s_Off = s_Switch;
+    }
+
+    return s_Off;
+}
+
+size_t SettingDepth(const ModSettings& p_Mod, const SettingInfo& p_Info) {
+    size_t s_Depth = 0;
+
+    for (const SettingInfo* s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, p_Info));
+         s_Switch && &DisplayGroup(p_Mod, *s_Switch) == &DisplayGroup(p_Mod, p_Info);
+         s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, *s_Switch)))
+        ++s_Depth;
+
+    return s_Depth;
+}
+
 std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     return ShownOf(p_Mod, p_Info).label;
 }

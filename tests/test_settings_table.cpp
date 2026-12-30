@@ -306,10 +306,10 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
         // Sub-sections stay short. Map variants splits its chances under a heading per map; the Logs are alike
         // switches, one per log topic (Testing tools, beside them, holds five); supply crates (with gun crates) and
         // footsteps (with their ranges) were merged on purpose (a range or gun odds mean nothing without their
-        // switch).
+        // switch); timed objectives have ten rows under the switch for them all.
         for (const fr::SettingGroup* group : drawn) {
             if (group == &fr::groups::Variants || group == &fr::groups::Logs || group == &fr::groups::Crates ||
-                group == &fr::groups::Footsteps)
+                group == &fr::groups::Footsteps || group == &fr::groups::TimedObjectives)
                 continue;
 
             CAPTURE(group->name);
@@ -1256,6 +1256,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
+                                                                            "timed_objectives",
                                                                             "timed_trial_base",
                                                                             "timed_trial_per_target",
                                                                             "timed_trial_pace",

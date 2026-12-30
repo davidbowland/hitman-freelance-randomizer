@@ -595,7 +595,7 @@ constexpr std::array kRows = {
     SettingInfo {"timed_random", &groups::TimedObjectives, "Random time limits",
         "Each mission makes every timed objective's limit randomly longer or shorter, even one from your pace. "
         "Countdowns that reset go back to the changed time.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+        T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
     SettingInfo {"timed_random_seconds", &groups::TimedObjectives, "Most time added or removed",
         "Each limit changes by up to this much, either way. Restarting the mission keeps the same change. No limit "
         "goes below 0:15.",

@@ -10,7 +10,7 @@ Freelancer Essentials provides a subset of the features of [Freelancer Randomize
 
 ## Features
 
-Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn features off or tune them in the in-game **Settings** tab. Timed objectives have no off switch: they use the mod's time limits instead of the game's, so set the times you want. The game's own limits are a base time of 0:00, a time per target of 2:00, your pace off, and 2:30 for all four reset times.
+Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn any of them off or tune them in the in-game **Settings** tab.
 
 ### Free items
 
@@ -42,7 +42,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Mark suspects' looks in the camera
 - Sick NPCs prefer going where you can kill them
   - Adjust how strongly they prefer those places
-- Set the time limits of timed objectives
+- Set the time limits of timed objectives, or turn off **Change timed objectives' time limits** to keep the game's own
   - Time Trial: a base time per mission plus a time per target (2:00 each by default)
   - Time Trial can use your pace from past wins on the same map instead (on by default, at 90% of your usual time), but never in showdowns
   - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)

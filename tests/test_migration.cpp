@@ -212,6 +212,16 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' chang
     }
 }
 
+TEST_CASE("migration: the timed objectives' switch is copied with their times") {
+    const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
+                                                             "timed_objectives = false\n"
+                                                             "timed_hide_and_seek = 60\n",
+                                                             kNoSnapshot);
+    CHECK(Written(s_Plan, "timed_objectives") == "false");
+    CHECK(Written(s_Plan, "timed_hide_and_seek") == "60");
+    CHECK(s_Plan.unknown.empty());
+}
+
 TEST_CASE("migration: PlanSettingsCopy leaves the QOL log rows out") {
     // In Essentials a log row covers fewer features than the same key in the Randomizer, so a changed one isn't
     // copied (it could turn off Randomizer logging the player never chose to drop) and gets no snapshot line.

@@ -110,34 +110,37 @@ constexpr std::array kRows = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
 
     // --- Timed objectives ----------------------------------------------------------------------------------------
+    SettingInfo {"timed_objectives", &groups::TimedObjectives, "Change timed objectives' time limits",
+        "Timed objectives use the time limits below. Off: they use the game's own. Your win times are still saved.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"timed_trial_base", &groups::TimedObjectives, "Time Trial: base time per mission",
         "Time Trial starts with this much time, however many targets there are. Not used once your pace sets the "
         "limit. If both times would be 0:00, the other becomes 0:15.",
-        T::Int, "120", 0, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true, "timed_trial_per_target"},
+        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true, "timed_trial_per_target"},
     SettingInfo {"timed_trial_per_target", &groups::TimedObjectives, "Time Trial: time per target",
         "Time Trial adds this much for each target, the first included. Once your pace sets the limit, it's used only "
         "until you win on that map with two or more targets. If both times would be 0:00, the other becomes 0:15.",
-        T::Int, "120", 0, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true, "timed_trial_base"},
+        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true, "timed_trial_base"},
     SettingInfo {"timed_trial_pace", &groups::TimedObjectives, "Time Trial: use your pace from past wins",
         "Sets the limit from your wins on the same map: your usual time to the first target's death, plus your usual "
         "time between target deaths for each extra target. Until you win there, and in every showdown, Time Trial uses "
         "the times set above.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+        T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
     SettingInfo {"timed_trial_pace_percent", &groups::TimedObjectives, "Percent of your usual time",
         "Below 100%, you have to beat your usual time. Above 100%, you get longer. At 90%, a usual 5:00 becomes 4:30.",
         T::Int, "90", 50, 150, 5, false, {}, "timed_trial_pace", {}, "%"},
     SettingInfo {"timed_get_disguises", &groups::TimedObjectives, "Get Disguises: reset time",
         "The countdown starts at this time and goes back to it each time 47 puts on a new disguise.",
-        T::Int, "240", 15, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true},
+        T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_hide_and_seek", &groups::TimedObjectives, "Hide and Seek: reset time",
         "The countdown starts at this time and goes back to it each time 47 enters or leaves a closet or crate.",
-        T::Int, "180", 15, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true},
+        T::Int, "180", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_silent_takedown", &groups::TimedObjectives, "Silent Takedown: reset time",
         "The countdown starts at this time and goes back to it after each unnoticed takedown.",
-        T::Int, "240", 15, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true},
+        T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Pacify Suspects - Silent (showdown): reset time",
         "The countdown starts at this time and goes back to it each time 47 pacifies a suspect.",
-        T::Int, "270", 15, 600, 15, false, {}, {}, {}, {}, {}, {}, false, true},
+        T::Int, "270", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
@@ -224,6 +227,7 @@ constexpr std::array kStarts = {
     Start {"arrange_meeting_fix", +[](const QolConfig& c) { return SettingText(c.arrangeMeetingFix); }},
     Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
+    Start {"timed_objectives", +[](const QolConfig& c) { return SettingText(c.timed.on); }},
     Start {"timed_trial_base", +[](const QolConfig& c) { return SettingText(c.timed.trialBase); }},
     Start {"timed_trial_per_target", +[](const QolConfig& c) { return SettingText(c.timed.trialPerTarget); }},
     Start {"timed_trial_pace", +[](const QolConfig& c) { return SettingText(c.timed.pace); }},
@@ -309,6 +313,7 @@ std::optional<std::string> QolStartValue(std::string_view p_Key) {
 TimedSettings ReadTimedSettings(const SettingLookup& p_Value) {
     const auto number = [&p_Value](std::string_view key) { return ReadSettingInt(kRows, key, p_Value); };
     TimedSettings settings;
+    settings.on = ReadSettingBool(kRows, "timed_objectives", p_Value);
     settings.trialBase = number("timed_trial_base");
     settings.trialPerTarget = number("timed_trial_per_target");
     settings.pace = ReadSettingBool(kRows, "timed_trial_pace", p_Value);

@@ -42,12 +42,18 @@ TEST_CASE("timed settings: each text goes to its own setting") {
                                                                     {"timed_pacify_suspects", "105"}});
     CHECK(settings.trialBase == 0);
     CHECK(settings.trialPerTarget == 45);
+    CHECK(settings.on);
     CHECK_FALSE(settings.pace);
     CHECK(settings.pacePercent == 110);
     CHECK(settings.getDisguises == 60);
     CHECK(settings.hideAndSeek == 75);
     CHECK(settings.silentTakedown == 90);
     CHECK(settings.pacifySuspects == 105);
+
+    const fr::TimedSettings off = fr::ReadTimedSettings(Texts {{"timed_objectives", "off"}});
+    CHECK_FALSE(off.on);
+    CHECK(off.pace); // the others keep their own values
+    CHECK(fr::ReadTimedSettings(Texts {{"timed_objectives", "maybe"}}).on);
 
     const fr::TimedRandom random = fr::ReadTimedRandom(Texts {{"timed_random", "no"}, {"timed_random_seconds", "55"}});
     CHECK_FALSE(random.on);
@@ -122,26 +128,47 @@ TEST_CASE("timed settings: the example line under the time per target") {
           "Set times for 1 to 4 targets: 0:15, 0:30, 0:45, 1:00");
 }
 
-TEST_CASE("timed settings: the percent and the random amount are grayed while their switch is off") {
-    // As the menu decides it: the row's switch in the mod, and that switch's state.
-    const auto grayed = [](const fr::ModSettings& mod, std::string_view key, std::string_view switchText) {
+TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
+    // The switch the menu names as the reason, or empty for a row it doesn't gray.
+    const auto grayedBy = [](fr::Edition e, std::string_view key, const Texts& texts) -> std::string_view {
+        const fr::ModSettings& mod = SettingsOf(e);
         const fr::SettingInfo* row = fr::FindSetting(mod, key);
         REQUIRE(row != nullptr);
-        const fr::SettingInfo* parent = fr::FindSetting(mod, fr::SettingParent(mod, *row));
-        return parent && !fr::SettingChecked(*parent, switchText);
+        const fr::SettingInfo* off = fr::SettingOffSwitch(mod, *row, fr::LookupIn(texts));
+        return off ? off->key : std::string_view {};
     };
+    const Texts none;
+    const Texts sectionOff {{"timed_objectives", "false"}};
+    const Texts paceOff {{"timed_trial_pace", "false"}};
+    const Texts bothOff {{"timed_objectives", "false"}, {"timed_trial_pace", "false"}};
 
     for (const fr::Edition e : kTimedEditions) {
         CAPTURE(e);
-        CHECK(grayed(SettingsOf(e), "timed_trial_pace_percent", "false"));
-        CHECK_FALSE(grayed(SettingsOf(e), "timed_trial_pace_percent", "true"));
+
+        // The section's switch grays every other row, those under a switch of their own too.
+        for (const fr::SettingInfo* row : fr::SettingGroupRows(SettingsOf(e), fr::groups::TimedObjectives)) {
+            CAPTURE(row->key);
+            const bool isSwitch = row->key == "timed_objectives";
+            CHECK(grayedBy(e, row->key, none).empty());
+            CHECK(grayedBy(e, row->key, sectionOff) == (isSwitch ? "" : "timed_objectives"));
+        }
+
+        CHECK(grayedBy(e, "timed_trial_pace_percent", paceOff) == "timed_trial_pace");
+        // Both off: the one to turn on first.
+        CHECK(grayedBy(e, "timed_trial_pace_percent", bothOff) == "timed_objectives");
         // The set times are used without the pace too.
-        CHECK_FALSE(grayed(SettingsOf(e), "timed_trial_base", "false"));
-        CHECK_FALSE(grayed(SettingsOf(e), "timed_trial_per_target", "false"));
+        CHECK(grayedBy(e, "timed_trial_base", paceOff).empty());
+        CHECK(grayedBy(e, "timed_trial_per_target", paceOff).empty());
+
+        const auto depth = [e](std::string_view key) {
+            return fr::SettingDepth(SettingsOf(e), *fr::FindSetting(SettingsOf(e), key));
+        };
+        CHECK(depth("timed_objectives") == 0);
+        CHECK(depth("timed_trial_pace") == 1);
+        CHECK(depth("timed_trial_pace_percent") == 2);
     }
 
-    CHECK(grayed(SettingsOf(fr::Edition::Randomizer), "timed_random_seconds", "false"));
-    CHECK_FALSE(grayed(SettingsOf(fr::Edition::Randomizer), "timed_random_seconds", "true"));
+    CHECK(grayedBy(fr::Edition::Randomizer, "timed_random_seconds", {{"timed_random", "false"}}) == "timed_random");
 }
 
 TEST_CASE("timed settings: the Randomizer's intro sends players to the lists that keep the objectives out") {
@@ -213,8 +240,8 @@ TEST_CASE("timed settings: a fold-out after Prestige objectives, a flat section 
     CHECK(all[shared.size() + 1]->key == "timed_random_seconds");
 
     // The two Time Trial sliders: the same place for the same time.
-    const fr::SettingInfo& base = *all[0];
-    const fr::SettingInfo& perTarget = *all[1];
+    const fr::SettingInfo& base = *all[1];
+    const fr::SettingInfo& perTarget = *all[2];
     CHECK(fr::SettingStepCount(base) == fr::SettingStepCount(perTarget));
 
     for (const double seconds : {0.0, 15.0, 120.0, 585.0, 600.0}) {

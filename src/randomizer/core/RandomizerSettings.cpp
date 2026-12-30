@@ -550,6 +550,7 @@ std::vector<SectionRows> Tab() {
               }},
              {&groups::TimedObjectives,
               {
+                  "timed_objectives",
                   "timed_trial_base",
                   "timed_trial_per_target",
                   "timed_trial_pace",

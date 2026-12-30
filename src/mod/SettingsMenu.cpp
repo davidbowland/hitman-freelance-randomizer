@@ -115,11 +115,11 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
     return s_It != p_Values.end() ? s_It->second : std::string(p_Info.def);
 }
 
-// Why a row is disabled while its switch is off; empty for no switch.
-std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
-    const std::string_view s_Key = fr::SettingParent(fr::BuiltSettings(), p_Info);
-    const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
-    return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Parent))
+// Why a row is disabled while p_Off (fr::SettingOffSwitch) is off, or, with none off, what it needs: its own switch.
+// Empty for a row without one.
+std::string OnlyWithNote(const fr::SettingInfo& p_Info, const fr::SettingInfo* p_Off) {
+    const fr::SettingInfo* s_Switch = p_Off ? p_Off : fr::FindSetting(fr::SettingParent(fr::BuiltSettings(), p_Info));
+    return s_Switch ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Switch))
                     : std::string();
 }
 
@@ -248,6 +248,10 @@ std::string SettingsMenu::FrameValue(const fr::SettingInfo& p_Info) const {
     return ValueIn(m_FrameValues, p_Info);
 }
 
+const fr::SettingInfo* SettingsMenu::OffSwitch(const fr::SettingInfo& p_Info) const {
+    return fr::SettingOffSwitch(fr::BuiltSettings(), p_Info, fr::LookupIn(m_FrameValues));
+}
+
 bool SettingsMenu::FramePending(const fr::SettingInfo& p_Info) const {
     return m_FramePending.contains(std::string(p_Info.key));
 }
@@ -292,7 +296,7 @@ void SettingsMenu::DrawUpdateRows(bool p_Live) {
 
     ImGui::PushID("settings-updates");
     WrappedTextAvail("Changes save and apply at once.");
-    DrawRows(fr::groups::General, s_Rows);
+    DrawRows(s_Rows);
     ImGui::PopID();
 }
 
@@ -517,20 +521,16 @@ void SettingsMenu::DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading) {
 
     // The extension may draw the group's rows itself (the Randomizer's variant chances under their maps).
     if (!m_Extension || !m_Extension->DrawGroupRows(*this, p_Group, s_Rows))
-        DrawRows(p_Group, s_Rows);
+        DrawRows(s_Rows);
 
     ImGui::PopID();
     ImGui::Spacing();
 }
 
-void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
+void SettingsMenu::DrawRows(const std::vector<const fr::SettingInfo*>& p_Rows) {
     for (const fr::SettingInfo* s_Info : p_Rows) {
-        bool s_ParentOn = true;
-        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltSettings(), *s_Info);
-        const fr::SettingInfo* s_Parent = s_ParentKey.empty() ? nullptr : fr::FindSetting(s_ParentKey);
-
-        if (s_Parent)
-            s_ParentOn = fr::SettingChecked(*s_Parent, FrameValue(*s_Parent));
+        // Disabled too when the switch above its switch is off.
+        const bool s_ParentOn = !OffSwitch(*s_Info);
 
         // Set by another switch of this group while that one and its own parent are on (Blend start chance under
         // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
@@ -542,9 +542,9 @@ void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<c
                 s_Locked = fr::SettingBoolOr(*s_By, FrameValue(*s_By));
         }
 
-        // Indented under its switch when the switch shows in this group.
+        // Indented under each switch above it that shows in this group.
         DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
-                s_Parent && &fr::DisplayGroup(fr::BuiltSettings(), *s_Parent) == &p_Group, {}, s_Locked);
+                fr::SettingDepth(fr::BuiltSettings(), *s_Info), {}, s_Locked);
     }
 }
 
@@ -563,7 +563,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     if (m_Extension)
         m_Extension->Tooltip(p_Info);
 
-    if (const std::string s_OnlyWith = OnlyWithNote(p_Info); !s_OnlyWith.empty())
+    if (const std::string s_OnlyWith = OnlyWithNote(p_Info, OffSwitch(p_Info)); !s_OnlyWith.empty())
         WrappedText(s_OnlyWith, s_Width);
 
     if (!p_Info.lockedBy.empty()) {
@@ -581,7 +581,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
 }
 
 void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
-                           bool p_Live, bool p_Indent, std::string_view p_Shown, bool p_Locked) {
+                           bool p_Live, size_t p_Depth, std::string_view p_Shown, bool p_Locked) {
     // Checked as the row starts, so a guard armed by a row above in this frame already holds.
     const bool s_Blocked = Guarded();
     const InputBlock s_Block(s_Blocked);
@@ -597,7 +597,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked || s_RowLock;
     ImGui::PushID(s_Key.c_str());
 
-    if (p_Indent)
+    for (size_t i = 0; i < p_Depth; ++i)
         ImGui::Indent();
 
     // Ended before the tooltip, which would draw dimmed under it.
@@ -841,7 +841,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
     else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
-        WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
+        WrappedTextDisabled(OnlyWithNote(p_Info, OffSwitch(p_Info)), ImGui::GetContentRegionAvail().x);
 
     if (const std::string s_Note = NoteText(p_Info); !s_Note.empty())
         WrappedTextDisabled(s_Note, ImGui::GetContentRegionAvail().x);
@@ -849,7 +849,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (!s_Options.empty() && m_ListOpen[s_Key])
         DrawChecklist(p_Info, p_Value, s_Blocked, s_Disabled);
 
-    if (p_Indent)
+    for (size_t i = 0; i < p_Depth; ++i)
         ImGui::Unindent();
 
     ImGui::PopID();

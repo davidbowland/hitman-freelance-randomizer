@@ -608,8 +608,6 @@ TimedObjectives::Wrap(std::string_view p_ContractId, const std::function<void(co
     if (m_ChangeSource)
         s_Fetch->inputs.change = m_ChangeSource(s_Texts);
 
-    fr::MissionTimesStore::History s_History = m_State->times.Load();
-    s_Fetch->inputs.history = std::move(s_History.runs);
     {
         std::lock_guard s_Lock(m_State->mutex);
         s_Fetch->number = ++m_State->fetches;
@@ -619,6 +617,15 @@ TimedObjectives::Wrap(std::string_view p_ContractId, const std::function<void(co
             s_Change->seed = m_State->seed.For(p_ContractId, s_Change->seed);
     }
     m_State->timer.Fetched(p_ContractId);
+
+    if (!s_Fetch->inputs.settings.on) {
+        LogTo(fr::topics::Missions, "{}: fetch #{}: timed_objectives is off: every limit stays the game's own", kTag,
+              s_Fetch->number);
+        return {};
+    }
+
+    fr::MissionTimesStore::History s_History = m_State->times.Load();
+    s_Fetch->inputs.history = std::move(s_History.runs);
 
     if (!s_History.note.empty())
         Log("{}: fetch #{}: {}: {}", kTag, s_Fetch->number, kFileName, s_History.note);
@@ -661,7 +668,7 @@ DEFINE_PLUGIN_DETOUR(TimedObjectives, void, ZUserChannelContractsProxyBase_GetFo
 
     std::function<void(const ZDynamicObject&)> s_Wrapped;
 
-    if (!Contained(kTag, "a contract's fetch", [&] { s_Wrapped = Wrap(id.ToStringView(), onOk); }))
+    if (!Contained(kTag, "a contract's fetch", [&] { s_Wrapped = Wrap(id.ToStringView(), onOk); }) || !s_Wrapped)
         return HookResult<void>(HookAction::Continue());
 
     // The only way to hand on another onOk. Other mods' detours after this one in the hook's list are skipped.

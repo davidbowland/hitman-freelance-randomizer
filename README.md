@@ -112,9 +112,9 @@ Freelancer Essentials has these too.
 
 **Syndicates.** Most picks last the whole syndicate, so a restart gives the same picks.
 
-**Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed, it also shows the time limit and where it comes from.
+**Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed and the mod sets its limit, it also shows the limit and where it comes from.
 
-**Timed objectives.** They use the mod's time limits instead of the game's, so set the times you want. The game's own limits are a base time of 0:00, a time per target of 2:00, your pace off, and 2:30 for all four reset times, with random time limits off. Until you win on a map, Time Trial uses the times you set. By default, none of these objectives are offered: uncheck them in the **Never pick** lists under **Prestige objectives** first. The first list is for normal missions and showdowns. Pacify Suspects - Silent is in the second, for showdowns only.
+**Timed objectives.** They use the mod's time limits instead of the game's. To keep the game's own, turn off **Change timed objectives' time limits**. Until you win on a map, Time Trial uses the times you set. By default, none of these objectives are offered: uncheck them in the **Never pick** lists under **Prestige objectives** first. The first list is for normal missions and showdowns. Pacify Suspects - Silent is in the second, for showdowns only.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 

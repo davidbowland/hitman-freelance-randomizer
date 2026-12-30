@@ -3,7 +3,7 @@
 // The timed prestige objectives' limits (timed_*; core/TimedLimits.h, core/TimedFetch.h). The limits exist only in the
 // contract the server sends, so they are changed there: the detour of GetForPlay2, which fetches a contract for every
 // mission load, restarts included, wraps its onOk. The wrapper hands the game a changed deep copy that it keeps until
-// the game's onOk returns, or the response itself on any doubt.
+// the game's onOk returns, or the response itself on any doubt. With timed_objectives off, nothing is wrapped.
 //
 // Won missions are timed from the game's events (fr::RunTimer) and kept in FreelancerTimes.txt in the mods folder,
 // which both mods with this feature share.

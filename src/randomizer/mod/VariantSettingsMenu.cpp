@@ -134,7 +134,7 @@ bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingG
             s_Others.push_back(s_Info);
     }
 
-    p_Menu.DrawRows(p_Group, s_Others);
+    p_Menu.DrawRows(s_Others);
     DrawVariantPlaces(p_Menu, p_Rows);
     return true;
 }
@@ -220,7 +220,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
 
         for (const fr::SettingInfo* s_Info : s_Place.rows) {
             p_Menu.DrawRow(*s_Info, p_Menu.FrameValue(*s_Info), p_Menu.FramePending(*s_Info), s_VariantsOn,
-                           p_Menu.FrameLive(), false,
+                           p_Menu.FrameLive(), 0,
                            PlaceRowLabel(fr::SettingLabel(fr::BuiltSettings(), *s_Info), s_Place.name));
         }
     }

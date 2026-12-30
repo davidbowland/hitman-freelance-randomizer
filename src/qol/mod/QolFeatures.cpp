@@ -249,10 +249,11 @@ void QolFeatures::LoadTimedConfig() {
         m_Core.SetSetting(kSettings, "timed_trial_per_target", s_PerTarget);
     }
 
-    Log("config: timed_trial_base {}, timed_trial_per_target {}, timed_trial_pace {}, timed_trial_pace_percent {}%, "
+    Log("config: timed_objectives {}, timed_trial_base {}, timed_trial_per_target {}, timed_trial_pace {}, "
+        "timed_trial_pace_percent {}%, "
         "timed_get_disguises {}, timed_hide_and_seek {}, timed_silent_takedown {}, timed_pacify_suspects {}",
-        fr::FormatClock(s_Timed.trialBase), fr::FormatClock(s_Timed.trialPerTarget), s_Timed.pace, s_Timed.pacePercent,
-        fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
+        s_Timed.on, fr::FormatClock(s_Timed.trialBase), fr::FormatClock(s_Timed.trialPerTarget), s_Timed.pace,
+        s_Timed.pacePercent, fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
         fr::FormatClock(s_Timed.silentTakedown), fr::FormatClock(s_Timed.pacifySuspects));
 }
 

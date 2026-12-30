@@ -62,6 +62,7 @@ const TimedObjective* FindTimedObjective(std::string_view id);
 
 // Whole seconds, and a percent.
 struct TimedSettings {
+    bool on = true; // false: every objective keeps the game's own limit
     int trialBase = 120;
     int trialPerTarget = 120;
     bool pace = true;

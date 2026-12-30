@@ -171,6 +171,11 @@ const SettingGroup& DisplayGroup(const ModSettings& p_Mod, const SettingInfo& p_
 // The key of the switch the row refines in the mod, or empty. The mod may not have that switch (FindSetting is null):
 // the row then stands on its own, never disabled for it.
 std::string_view SettingParent(const ModSettings& p_Mod, const SettingInfo& p_Info);
+// The row's switch, or one that switch refines in turn, that is off: the row is then disabled. The outermost one, which
+// is the first to turn on; null when all are on. p_Value: the ini's text per key, empty for a key with none.
+const SettingInfo* SettingOffSwitch(const ModSettings& p_Mod, const SettingInfo& p_Info, const SettingLookup& p_Value);
+// How many switches the row is drawn under: its own and those above it, as far as they show in its group.
+size_t SettingDepth(const ModSettings& p_Mod, const SettingInfo& p_Info);
 // The row's label and help as the mod shows them.
 std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Info);
 std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info);
