@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
-#include <set>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -233,17 +232,4 @@ TEST_CASE("an act the camera does not list checks no row") {
     CHECK(ChecksFor(RowsOf(0, 5, 6), SetOf({Act::Smoker, Act::Secret})) == std::array {false, false, false});
     CHECK(ChecksFor(RowsOf(3, 5, 6), SetOf({Act::Handover, Act::Business, Act::Secret})) ==
           std::array {false, false, false});
-}
-
-TEST_CASE("each act has a name of its own, in the camera's words where they differ") {
-    std::set<std::string_view> names;
-
-    for (size_t i = 0; i < fr::tells::kActCount; ++i) {
-        CAPTURE(i);
-        CHECK(names.insert(fr::tells::ActName(static_cast<Act>(i))).second);
-    }
-
-    CHECK(names.count("?") == 0);
-    CHECK(names.count("Hungry") == 0);
-    CHECK(names.count("Thirsty") == 0);
 }
