@@ -224,7 +224,7 @@ inline constexpr size_t kMaxSuspects = 12;
 // - the upright line, from kFeetMeters to kHeadMeters above O: a standing, seated or crouched head and body;
 // - the floor star, kStarArms segments from the line's foot, each kStarMeters out horizontally at equal angles, so a
 //   body lying on the floor in any direction is crossed. Two suspects standing within about 1 m of each other then
-//   block each other more often: no marks, never wrong marks.
+//   block each other more often: no look marks, never wrong ones.
 inline constexpr float kFeetMeters = 0.1f;
 inline constexpr float kHeadMeters = 1.8f;
 inline constexpr float kStarMeters = 1.0f;
