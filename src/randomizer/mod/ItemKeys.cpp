@@ -59,7 +59,7 @@ bool WriteKeyItem(ZEntityType** p_Key, const fr::Guid& p_Item, std::string* p_Ho
     const DWORD s_SetCode = SafeKeySet(&s_Args);
 
     if (KeyItem(p_Key) == std::optional<fr::Guid>(p_Item)) {
-        *p_How = "SetProperty";
+        *p_How = kKeySetProperty;
         return true;
     }
 

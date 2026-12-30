@@ -19,10 +19,10 @@
 //   shared instance, and an option's spawned item hangs under it. So an
 //   option that still has an item out is written with the new crate's item
 //   (it re-spawns as that item) and is the one its slot draws
-//   (CrateSlotActions). Only the key change brings it there: an option whose
-//   keys already name the new crate's item does not re-spawn it, and the
-//   slot stays empty (seen in game), so a slot is not planned an item one of
-//   its options still holds (CrateHeldItems). And while a tool slot has an
+//   (CrateSlotActions). Only the key change does that, so an option whose
+//   keys already name the item (a crate opened again) is first given a
+//   stand-in item (CrateStandIn). A new crate's slot is still not planned an
+//   item one of its options holds (CrateHeldItems). And while a tool slot has an
 //   item out, the weapon pool is never taken (it does not draw the tool
 //   slots, so their items would lie beside the merces; CrateItemsBranch).
 // - A slot offers nothing (OnPickFailed) when no option's choice condition
@@ -501,9 +501,9 @@ inline constexpr size_t kCrateOneItemGroup = 3;
 // opens (written at its seed pin):
 enum class CrateOptionAction : uint8_t {
     Offer,   // keys get the slot's item, the choice condition and owned flags set true
-    Reuse,   // has another crate's item out (it came along to this crate): keys get the slot's item (it re-spawns as
-             // that item), condition true: the slot draws it
-    Exclude, // keys untouched, condition false (also an option whose item lies in this crate already)
+    Reuse,   // has an item out (this crate's, opened again, or another's that came along): keys get the slot's item
+             // (it re-spawns as that item), condition true: the slot draws it
+    Exclude, // keys untouched, condition false
     Rewrite, // another option with an item out: keys get the slot's item (no stale name), condition false
 };
 
@@ -513,17 +513,26 @@ enum class CrateOptionAction : uint8_t {
 // so for crate `crate`:
 // - an item was picked up from this slot of it (picked, a crate opened
 //   again): every option is excluded (the slot stays empty);
-// - else, when an option still has `crate`'s own item out (a crate opened
-//   again): every option is kept out of the draw, the other options with an
-//   item out rewritten. The item lies in the crate already, and an option
-//   drawn again spawns its item a second time without removing the first
-//   (see "items left behind" below);
-// - else, when some option has an item out (from another crate): the first
-//   is reused (its keys change, so it re-spawns as this crate's item) and
-//   alone eligible, the other options with an item out are rewritten, the
-//   free ones excluded;
+// - else, when some option has an item out: one is reused and alone
+//   eligible (the first with `crate`'s own item, a crate opened again; else
+//   the first), the other options with an item out are rewritten, the free
+//   ones excluded. The reused one's keys must change, or it spawns its item
+//   beside the one it has out (see "items left behind" below);
 // - else every option offers.
 std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate, bool picked);
+
+// The same for the weapon pool's one-item option(s): one with `crate`'s own
+// item out is reused and alone eligible; one with another crate's item out is
+// excluded (left as it is); all are when the item was picked up from `crate`;
+// else a free one offers.
+std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                   bool picked);
+
+// The item an option's keys get for a moment so that writing `item`, which
+// they hold already, is a change: the first of originals that is another one
+// (the options' own items, which the map has loaded; the option's own first).
+// Empty: none.
+std::optional<Guid> CrateStandIn(const Guid& item, std::span<const Guid> originals);
 
 // --- an item's rest (which way up the game lays it) ---------------------------------------------------------------
 //
@@ -1075,12 +1084,15 @@ bool UseMeasuredRest(CrateRest& rest, LocalAxis axis);
 
 // --- items left behind -------------------------------------------------------------------------------------------
 //
-// A crate opened twice in a row draws its slots again with the same seed and
-// every drawn option spawns its item a second time; the first items stay and
-// come along with the shared options to the next crates. A key change
-// replaces an option's item (its spawner's m_bDestroyItemOnKeyChange); a
-// draw of an option whose item is out spawns another beside it. So nothing
-// is drawn in a slot whose item still lies in the crate (CrateSlotActions).
+// A crate opened twice in a row draws its slots again with the same seed and,
+// left alone, every drawn option spawns its item a second time; the first
+// items stay and come along with the shared options to the next crates. A key
+// change replaces an option's item (its spawner's m_bDestroyItemOnKeyChange);
+// a draw of an option whose item is out and whose keys did not change spawns
+// another beside it. So a slot whose item still lies in the crate draws that
+// item's option alone (CrateSlotActions), its keys changed to a stand-in item
+// and back first (CrateStandIn); when that change does not take, nothing is
+// drawn.
 
 // One option holding an item that was just picked up: its crate and when that
 // crate last opened (an open counter).

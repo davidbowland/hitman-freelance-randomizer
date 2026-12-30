@@ -1239,13 +1239,15 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     const std::vector<H> held {H(), H(0), H(), H(1)};
     CHECK(fr::CrateSlotActions(held, 2, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Rewrite});
 
-    // Crate #1 opened again with its own item still lying in it: nothing is drawn (options drawn again spawn their
-    // items a second time, and the first ones stay and come along to the next crates). The other item out is
-    // rewritten, kept out.
-    CHECK(fr::CrateSlotActions(held, 1, false) == std::vector<A> {A::Exclude, A::Rewrite, A::Exclude, A::Exclude});
+    // Crate #1 opened again with its own item still lying in it: that option is the one drawn, though another crate's
+    // item is out before it (rewritten, kept out).
+    CHECK(fr::CrateSlotActions(held, 1, false) == std::vector<A> {A::Exclude, A::Rewrite, A::Exclude, A::Reuse});
     // The crate opened last, opened again: every item out is its own.
     const std::vector<H> again {H(), H(4), H(), H()};
-    CHECK(fr::CrateSlotActions(again, 4, false) == std::vector<A> {A::Exclude, A::Exclude, A::Exclude, A::Exclude});
+    CHECK(fr::CrateSlotActions(again, 4, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Exclude});
+    // Two options with its own item: one is drawn, so the slot gets one item.
+    const std::vector<H> twice {H(4), H(), H(4), H()};
+    CHECK(fr::CrateSlotActions(twice, 4, false) == std::vector<A> {A::Reuse, A::Exclude, A::Rewrite, A::Exclude});
 
     // A crate opened again after its item of this slot was taken: the slot stays empty, other items out untouched.
     CHECK(fr::CrateSlotActions(held, 0, true) == std::vector<A> {A::Exclude, A::Exclude, A::Exclude, A::Exclude});
@@ -1256,21 +1258,51 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     CHECK(fr::CrateSlotActions(full, 2, false) == std::vector<A> {A::Reuse, A::Rewrite});
     CHECK(fr::CrateSlotActions(std::vector<H> {}, 0, false).empty());
 
-    // Something out, not taken from: exactly one option drawn for a crate none of them holds; none for a crate one
-    // of them holds (its item lies there already). Never an option that spawns over an item it has out unchanged.
-    for (size_t crate = 0; crate < 3; ++crate) {
-        for (const std::vector<H>& h : {left, held, full}) {
+    // Something out, not taken from: exactly one option is drawn, whichever crate opens, and it is the crate's own
+    // when one of them holds its item.
+    for (size_t crate = 0; crate < 5; ++crate) {
+        for (const std::vector<H>& h : {left, held, again, twice, full}) {
             const std::vector<A> a = fr::CrateSlotActions(h, crate, false);
-            const bool own = std::find(h.begin(), h.end(), H(crate)) != h.end();
-            CHECK(std::count(a.begin(), a.end(), A::Reuse) == (own ? 0 : 1));
+            CHECK(std::count(a.begin(), a.end(), A::Reuse) == 1);
             CHECK(std::count(a.begin(), a.end(), A::Offer) == 0);
 
-            for (size_t i = 0; i < h.size(); ++i) {
-                if (h[i] == H(crate))
-                    CHECK(a[i] == A::Exclude);
-            }
+            const auto drawn = static_cast<size_t>(std::find(a.begin(), a.end(), A::Reuse) - a.begin());
+
+            if (std::find(h.begin(), h.end(), H(crate)) != h.end())
+                CHECK(h[drawn] == H(crate));
         }
     }
+}
+
+TEST_CASE("crate items: the one-item option when a crate opens") {
+    using A = fr::CrateOptionAction;
+    using H = std::optional<size_t>;
+    const std::vector<H> free(1);
+    const std::vector<H> held {H(1)};
+
+    // Nothing out: it offers. Its item taken from this crate: it stays out, opened again.
+    CHECK(fr::CrateOneItemActions(free, 1, false) == std::vector<A> {A::Offer});
+    CHECK(fr::CrateOneItemActions(free, 1, true) == std::vector<A> {A::Exclude});
+
+    // Crate #1 opened again with its one item still in it: offered again. Any other crate leaves that item alone.
+    CHECK(fr::CrateOneItemActions(held, 1, false) == std::vector<A> {A::Reuse});
+    CHECK(fr::CrateOneItemActions(held, 2, false) == std::vector<A> {A::Exclude});
+
+    // More than one option: the crate's own item alone is drawn, else the free one offers.
+    const std::vector<H> two {H(), H(1)};
+    CHECK(fr::CrateOneItemActions(two, 1, false) == std::vector<A> {A::Exclude, A::Reuse});
+    CHECK(fr::CrateOneItemActions(two, 2, false) == std::vector<A> {A::Offer, A::Exclude});
+}
+
+TEST_CASE("crate items: the stand-in that makes writing the same item again a change") {
+    // The option's own item (first) when the crate gave it another one; the next different one when it offers its own.
+    const std::vector<fr::Guid> originals {G(1), G(1), G(2), G(3)};
+    CHECK(fr::CrateStandIn(G(7), originals) == std::optional(G(1)));
+    CHECK(fr::CrateStandIn(G(1), originals) == std::optional(G(2)));
+
+    // Never the item itself: with no other one there is none.
+    CHECK_FALSE(fr::CrateStandIn(G(1), std::vector<fr::Guid> {G(1), G(1)}));
+    CHECK_FALSE(fr::CrateStandIn(G(1), {}));
 }
 
 namespace {

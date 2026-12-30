@@ -1294,7 +1294,7 @@ bool CrateGuns::ToolItemOut() const {
 
 // Under m_Mutex: one option's keys to p_Item, or (empty) to their own items.
 size_t CrateGuns::WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed,
-                              std::string* p_Failed) {
+                              std::string* p_Failed, size_t* p_Unhandled) {
     size_t s_Ok = 0;
 
     for (KeySlot& s_Key : m_Keys) {
@@ -1320,9 +1320,36 @@ size_t CrateGuns::WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_
             *p_Failed += fmt::format("{}{:016x} of option {:016x}: {}", p_Failed->empty() ? "" : "; ", s_Key.id,
                                      m_Options[s_Key.option].id, s_How);
         }
+
+        *p_Unhandled += s_How == kKeySetProperty ? 0 : 1;
     }
 
     return s_Ok;
+}
+
+// Under m_Mutex: see the header.
+std::string CrateGuns::WriteStandIn(size_t p_Option, const fr::Guid& p_Item, std::string* p_Failed) {
+    std::vector<fr::Guid> s_Originals;
+
+    if (m_Options[p_Option].item)
+        s_Originals.push_back(*m_Options[p_Option].item);
+
+    for (const KeySlot& s_Key : m_Keys)
+        s_Originals.push_back(s_Key.original);
+
+    const std::optional<fr::Guid> s_StandIn = fr::CrateStandIn(p_Item, s_Originals);
+
+    if (!s_StandIn)
+        return "no other item to write";
+
+    bool s_Wrote = false;
+    size_t s_Unhandled = 0;
+    WriteKeysOf(p_Option, s_StandIn, &s_Wrote, p_Failed, &s_Unhandled);
+
+    if (!s_Wrote)
+        return "no key written";
+
+    return s_Unhandled ? fmt::format("{} key writes did not go through SetProperty", s_Unhandled) : std::string();
 }
 
 // Under m_Mutex: the draw takes an option whose choice condition holds; the
@@ -1426,8 +1453,8 @@ CrateGuns::Prepared CrateGuns::PlanItems(uint32_t p_Crate, const char* p_When) {
     if (s_OneItemHeld || s_ToolOut || m_SingleOptions.empty())
         fr::DropOneItemCrates(s_Pools);
 
-    // A slot must not get an item one of its options still holds from an earlier crate: its keys would not change,
-    // so nothing would spawn.
+    // A slot is not planned an item one of its options still holds from an earlier crate: its keys would not change
+    // (ApplyPlan then has to clear that item by way of a stand-in).
     fr::CrateHeldItems s_HeldItems;
 
     for (size_t g = 0; g < s_HeldItems.size() && g < m_SlotOptions.size(); ++g) {
@@ -1527,36 +1554,40 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
 
         const bool s_Picked = p_Crate && m_Crates[*p_Crate].picked[g];
         std::vector<fr::CrateOptionAction> s_Actions;
-        bool s_SameItem = false; // another crate's item out is the slot's item too
 
-        // The one-item option is the weapon pool's only weighted choice: kept out only while this crate's item
-        // still lies in it (opened again: drawn again, it would spawn a second one) or was taken; while another
-        // crate has its item out it is left as it is (the branch keeps to the tool pool, and no one-item crate is
-        // planned).
-        if (g == fr::kCrateOneItemGroup) {
-            for (size_t k = 0; k < s_Held.size(); ++k)
-                s_Actions.push_back(s_Held[k] || s_Picked ? fr::CrateOptionAction::Exclude
-                                                          : fr::CrateOptionAction::Offer);
-        }
-        else {
+        // The one-item option is the weapon pool's only weighted choice: kept out only when this crate's item was
+        // taken; while another crate has its item out it is left as it is (the branch keeps to the tool pool, and no
+        // one-item crate is planned).
+        if (g == fr::kCrateOneItemGroup)
+            s_Actions = fr::CrateOneItemActions(s_Held, p_Crate.value_or(SIZE_MAX), s_Picked);
+        else
             s_Actions = fr::CrateSlotActions(s_Held, p_Crate.value_or(SIZE_MAX), s_Picked);
 
-            // A reused option that holds the slot's item already would not change, and drawn again it would spawn
-            // that item a second time: nothing is drawn. The item does not show in this crate (seen in game: the slot
-            // is empty), so PlanItems avoids it; left are a pool with nothing else for the slot, and a crate opened
-            // again after a later one got the same item.
-            for (size_t k = 0; k < s_Actions.size(); ++k) {
-                Option& s_Option = m_Options[(*s_Options)[k]];
+        // An option with an item out whose keys hold the group's item already (this crate opened again, or another
+        // crate's item that is this one's too) would not change, and drawn it would spawn a second item beside the
+        // first. So its keys get a stand-in here and the item back below, a change that clears the item out. If one
+        // does not take, nothing is drawn: the reused option is only rewritten.
+        std::vector<uint8_t> s_Cleared(s_Actions.size(), 0);
+        std::string s_NotCleared;
 
-                if (s_Actions[k] != fr::CrateOptionAction::Reuse || !s_Planned ||
-                    OptionItemNow((*s_Options)[k]) != s_Item)
-                    continue;
+        for (size_t k = 0; k < s_Actions.size(); ++k) {
+            const size_t i = (*s_Options)[k];
+            const std::optional<fr::Guid> s_Target = s_Planned ? s_Item : m_Options[i].item;
 
-                s_Actions[k] = fr::CrateOptionAction::Exclude;
-                s_Option.heldBy = p_Crate;
-                s_SameItem = true;
-            }
+            if ((s_Actions[k] != fr::CrateOptionAction::Reuse && s_Actions[k] != fr::CrateOptionAction::Rewrite) ||
+                !s_Target || OptionItemNow(i) != s_Target)
+                continue;
+
+            const std::string s_Why = WriteStandIn(i, *s_Target, &s_Failed);
+            s_Cleared[k] = s_Why.empty() ? 1 : 0;
+
+            if (!s_Why.empty())
+                s_NotCleared = s_Why;
         }
+
+        if (!s_NotCleared.empty())
+            std::replace(s_Actions.begin(), s_Actions.end(), fr::CrateOptionAction::Reuse,
+                         fr::CrateOptionAction::Rewrite);
 
         // crate_items at an open: every option that will spawn an item gets its spawners turned and moved so the
         // item lies as the game lays it (its rest axis and its spot in the slot, learned from its own vanilla
@@ -1630,16 +1661,15 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
                 s_FitPick = fr::KeepUnfitOut(s_Actions, s_Fits);
         }
 
-        std::array<size_t, 4> s_Count {};
+        bool s_AgainDrawn = false; // the reused option's item was cleared and is offered again
 
         for (size_t k = 0; k < s_Options->size(); ++k) {
             const size_t i = (*s_Options)[k];
             Option& s_Option = m_Options[i];
-            const fr::CrateOptionAction s_Action = s_Actions[k];
+            fr::CrateOptionAction& s_Action = s_Actions[k];
             const bool s_Skip = g == fr::kCrateOneItemGroup && s_Action == fr::CrateOptionAction::Exclude &&
                                 s_Held[k] && s_Held[k] != p_Crate;
             const bool s_Out = s_Action == fr::CrateOptionAction::Reuse || s_Action == fr::CrateOptionAction::Rewrite;
-            ++s_Count[static_cast<size_t>(s_Action)];
 
             if (s_Skip)
                 continue;
@@ -1654,10 +1684,21 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
             // Offer, Reuse, Rewrite: the keys get the group's item, so whatever the option has out (it came along
             // with the shared options) re-spawns as it and the menu names it.
             bool s_Wrote = false;
-            s_KeysOk += WriteKeysOf(i, s_Item, &s_Wrote, &s_Failed);
+            size_t s_Unhandled = 0;
+            s_KeysOk += WriteKeysOf(i, s_Item, &s_Wrote, &s_Failed, &s_Unhandled);
             s_KeysTotal += static_cast<size_t>(
                 std::count_if(m_Keys.begin(), m_Keys.end(), [&](const KeySlot& k2) { return k2.option == i; }));
             s_Changed += s_Wrote ? 1 : 0;
+
+            // The item back from the stand-in must be a change the spawner sees too, or the slot draws nothing.
+            if (s_Action == fr::CrateOptionAction::Reuse && s_Cleared[k]) {
+                s_AgainDrawn = s_Unhandled == 0;
+
+                if (!s_AgainDrawn) {
+                    s_Action = fr::CrateOptionAction::Rewrite;
+                    s_NotCleared = fmt::format("{} key writes back did not go through SetProperty", s_Unhandled);
+                }
+            }
 
             if (s_Action == fr::CrateOptionAction::Rewrite) {
                 if (s_Flags && !SetEligible(s_Option, false))
@@ -1674,6 +1715,11 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
                 s_Option.heldItem = OptionItemNow(i).value_or(fr::Guid {});
             }
         }
+
+        std::array<size_t, 4> s_Count {};
+
+        for (const fr::CrateOptionAction s_Action : s_Actions)
+            ++s_Count[static_cast<size_t>(s_Action)];
 
         const std::string s_What = s_Planned ? ItemText(*s_Item) : std::string("their own items");
         const size_t s_Reused = s_Count[static_cast<size_t>(fr::CrateOptionAction::Reuse)];
@@ -1705,7 +1751,7 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
                 "stand on end)";
 
         if (s_FitPick.unfitReused)
-            s_Platform += ", the reused option could not be turned (left as it is: it has the item out)";
+            s_Platform += ", the reused option could not be turned (left as it is: it is the one drawn)";
 
         if (s_FitPick.unread)
             s_Platform += fmt::format(", {} option{} with no readable spawner (offered as it is)", s_FitPick.unread,
@@ -1714,25 +1760,24 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
         if (!s_UnfitText.empty())
             s_Platform += fmt::format(" [could not turn: {}]", s_UnfitText);
 
-        // This crate's own item for the group still lies in it (opened again): nothing is drawn.
-        const bool s_OwnOut = p_Crate && std::find(s_Held.begin(), s_Held.end(), p_Crate) != s_Held.end();
         s_Groups += fmt::format(
-            "{}{}: {} offer {}{}{}{}{}", s_Groups.empty() ? "" : " | ",
+            "{}{}: {} offer {}{}{}{}{}{}", s_Groups.empty() ? "" : " | ",
             g == fr::kCrateOneItemGroup ? std::string("one-item option") : fmt::format("slot {}", g + 1),
             s_Count[static_cast<size_t>(fr::CrateOptionAction::Offer)], s_What,
-            s_Reused ? fmt::format(", {} reused (it had an item out, which came along to this crate; it gets {} and is "
-                                   "the one drawn)",
-                                   s_Reused, s_What)
-                     : std::string(),
-            s_Rewritten ? fmt::format(", {} more with an item out rewritten to it (kept out of the draw)", s_Rewritten)
+            s_AgainDrawn ? fmt::format(", {} cleared and offered again (it had this item out)", s_Reused)
+            : s_Reused ? fmt::format(", {} reused (it had an item out, which came along to this crate; it gets {} and "
+                                     "is the one drawn)",
+                                     s_Reused, s_What)
+                       : std::string(),
+            s_Rewritten ? fmt::format(", {} with an item out rewritten to it (kept out of the draw)", s_Rewritten)
                         : std::string(),
+            s_NotCleared.empty() ? std::string()
+                                 : fmt::format(", nothing drawn: an item out was NOT cleared ({}), so its option would "
+                                               "spawn a second one",
+                                               s_NotCleared),
             s_Excluded
                 ? fmt::format(", {} {}", s_Excluded,
-                              s_Picked     ? "kept out (an item was taken from this slot)"
-                              : s_SameItem ? "kept out (an option still holds this item from another crate: no key "
-                                             "changes, so the slot may stay empty)"
-                              : s_OwnOut   ? "kept out (this crate's item lies in it already: drawn again, its option "
-                                             "would spawn a second one)"
+                              s_Picked                      ? "kept out (an item was taken from this slot)"
                               : g == fr::kCrateOneItemGroup ? "left as they are (another crate has their item out)"
                               : s_Reused                    ? "kept out (the reused option is drawn)"
                                                             : "kept out")
@@ -1754,9 +1799,10 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
 
 // Under m_Mutex, at an open (m_Open set): its crate, by the crate seed. A new
 // crate gets its plan written now; a crate opened again gets it again
-// (fr::CrateSlotActions): a slot whose item still lies in it, or was taken,
-// draws nothing, so nothing spawns a second time (drawn again, its option
-// would spawn its item again). Seen late (by the poll), nothing is written.
+// (fr::CrateSlotActions): a slot whose item still lies in it has that item
+// cleared and offered again (or, not cleared, draws nothing), so one item lies
+// in it; one it was taken from draws nothing. Seen late (by the poll), nothing
+// is written.
 void CrateGuns::OpenCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
     std::optional<size_t> s_Found;
 
@@ -3512,7 +3558,7 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
             LogTo(fr::topics::SupplierCrates, "{}: crate open #{} offer: {} (spawned {:016X})", kTag, m_Open->index + 1,
                   OptionText(s_Found->second), s_Rid);
 
-            // Its item now sits in this crate: the option is not written again until that item is picked up.
+            // Its item now sits in this crate: the option holds it until it is picked up (or a later open reuses it).
             if (Managed() && m_Open->crate && GroupOf(s_Found->second)) {
                 Option& s_Option = m_Options[s_Found->second];
                 s_Option.heldBy = m_Open->crate;

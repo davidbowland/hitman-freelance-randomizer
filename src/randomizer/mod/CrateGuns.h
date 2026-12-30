@@ -298,8 +298,13 @@ private:
     std::vector<fr::Guid> ReadLevelItems(const std::vector<RepoLoadoutEntry>& p_Repo);
     // A gun option's owned flags: eligible (not owned, entitled), or empty when not read.
     std::optional<bool> FlagsEligible(const std::vector<ZEntityType**>& p_Unowned, ZEntityType** p_Entitled) const;
-    // One option's keys set to p_Item (empty: its own); how many read back right, *p_Changed: any write.
-    size_t WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed, std::string* p_Failed);
+    // One option's keys set to p_Item (empty: its own); how many read back right, *p_Changed: any write,
+    // *p_Unhandled: the writes that ran no change handler (raw, or failed).
+    size_t WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed, std::string* p_Failed,
+                       size_t* p_Unhandled);
+    // An option's keys, which hold p_Item, set to another loaded item (fr::CrateStandIn), so that writing p_Item
+    // again is a change. Empty when every key took it through its change handler, else why not.
+    std::string WriteStandIn(size_t p_Option, const fr::Guid& p_Item, std::string* p_Failed);
     // An option's choice condition and owned flags: eligible (all true) or kept out (condition and one flag false).
     bool SetEligible(Option& p_Option, bool p_On);
     // The options of group p_Group (fr::kCrateGroups: the three tool slots, the one-item option).

@@ -884,23 +884,15 @@ std::string DescribeCratePlan(const CratePlan& plan, std::span<const CrateCandid
 std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate,
                                                 bool picked) {
     std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
-    const auto s_Own = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
 
     if (picked)
         return s_Actions;
 
-    // Its own item still lies in it: nothing is drawn (drawn again, its option would spawn it a second time).
-    if (s_Own != held.end()) {
-        for (size_t i = 0; i < held.size(); ++i) {
-            if (held[i] && held[i] != std::optional<size_t>(crate))
-                s_Actions[i] = CrateOptionAction::Rewrite;
-        }
+    // The one drawn: the option with this crate's own item (opened again), else the first with another's.
+    auto s_Out = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
 
-        return s_Actions;
-    }
-
-    const auto s_Out =
-        std::find_if(held.begin(), held.end(), [](const std::optional<size_t>& h) { return h.has_value(); });
+    if (s_Out == held.end())
+        s_Out = std::find_if(held.begin(), held.end(), [](const std::optional<size_t>& h) { return h.has_value(); });
 
     if (s_Out == held.end()) {
         std::fill(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer);
@@ -914,6 +906,33 @@ std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<si
 
     s_Actions[static_cast<size_t>(s_Out - held.begin())] = CrateOptionAction::Reuse;
     return s_Actions;
+}
+
+std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                   bool picked) {
+    std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
+
+    if (picked)
+        return s_Actions;
+
+    const auto s_Own = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
+
+    if (s_Own != held.end()) {
+        s_Actions[static_cast<size_t>(s_Own - held.begin())] = CrateOptionAction::Reuse;
+        return s_Actions;
+    }
+
+    for (size_t i = 0; i < held.size(); ++i) {
+        if (!held[i])
+            s_Actions[i] = CrateOptionAction::Offer;
+    }
+
+    return s_Actions;
+}
+
+std::optional<Guid> CrateStandIn(const Guid& item, std::span<const Guid> originals) {
+    const auto s_Other = std::find_if(originals.begin(), originals.end(), [&](const Guid& o) { return o != item; });
+    return s_Other == originals.end() ? std::nullopt : std::optional<Guid>(*s_Other);
 }
 
 // --- an item's rest ---------------------------------------------------------------------------------------------
