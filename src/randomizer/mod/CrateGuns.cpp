@@ -91,6 +91,11 @@ private:
     std::lock_guard<std::mutex> m_Lock;
 };
 
+// The steady clock, in seconds (fr::CrateSlotPicks).
+double NowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 // The storage of a raw bool property, or 0.
 uintptr_t RawBoolAddress(ZEntityType** p_Entity, std::string_view p_Name) {
     if (!p_Entity)
@@ -1500,13 +1505,15 @@ std::vector<fr::CrateOptionState> CrateGuns::SlotStates(const DrawSlot& p_Slot) 
 // rather than blocked: a draw that finds nothing is the game's own case, and the fork goes on to clear "Unpicking".
 // The next pick writes the plan's conditions again.
 void CrateGuns::BeforeUnpick(DrawSlot& p_Slot) {
+    const std::vector<fr::CrateOptionState> s_States = SlotStates(p_Slot);
+    const double s_Now = NowSeconds();
     p_Slot.sincePick.reset();
 
-    if (p_Slot.lastPick)
-        p_Slot.sincePick = std::chrono::duration<double>(Clock::now() - *p_Slot.lastPick).count();
+    if (p_Slot.picks.lastPick)
+        p_Slot.sincePick = s_Now - *p_Slot.picks.lastPick;
 
-    p_Slot.stale = fr::IsStaleCrateUnpick(p_Slot.insidePick, p_Slot.sincePick);
-    const std::vector<fr::CrateOptionState> s_States = SlotStates(p_Slot);
+    p_Slot.insidePick = p_Slot.picks.insidePick;
+    p_Slot.stale = p_Slot.picks.OnUnpick(s_Now, std::any_of(s_States.begin(), s_States.end(), fr::CrateItemOut));
     const std::vector<std::optional<bool>> s_Wanted =
         fr::CrateDrawConditions(p_Slot.stale ? fr::CrateDraw::StaleUnpick : fr::CrateDraw::Unpick, s_States);
     p_Slot.unpicking = true;
@@ -1519,8 +1526,8 @@ void CrateGuns::BeforeUnpick(DrawSlot& p_Slot) {
 
     for (size_t k = 0; k < p_Slot.options.size(); ++k) {
         const Option& s_Option = m_Options[p_Slot.options[k]];
-        const std::optional<bool> s_Now = ReadBoolAt(s_Option.conditionAddress);
-        p_Slot.trueBefore += s_Now == true ? 1 : 0;
+        const std::optional<bool> s_Before = ReadBoolAt(s_Option.conditionAddress);
+        p_Slot.trueBefore += s_Before == true ? 1 : 0;
         p_Slot.unread += s_States[k].placed ? 0 : 1;
 
         if (fr::CrateItemOut(s_States[k])) {
@@ -1528,7 +1535,7 @@ void CrateGuns::BeforeUnpick(DrawSlot& p_Slot) {
             p_Slot.wasPlaced.push_back(s_States[k].placed);
         }
 
-        if (!s_Wanted[k] || s_Now == s_Wanted[k])
+        if (!s_Wanted[k] || s_Before == s_Wanted[k])
             continue;
 
         const uint8_t s_Value = *s_Wanted[k] ? 1 : 0;
@@ -1603,8 +1610,7 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
 // computed its conditions again, and the selector draws next.
 void CrateGuns::BeforePick(DrawSlot& p_Slot) {
     const std::vector<std::optional<bool>> s_Wanted = fr::CrateDrawConditions(fr::CrateDraw::Pick, SlotStates(p_Slot));
-    p_Slot.insidePick = false;
-    p_Slot.lastPick = Clock::now();
+    p_Slot.picks.OnPick(NowSeconds());
     size_t s_Changed = 0;
     size_t s_Failed = 0;
 
@@ -2700,12 +2706,13 @@ void CrateGuns::ReportItems(const Open& p_Open) {
           p_Open.index + 1, *p_Open.crate + 1, s_First ? "" : " opened again",
           fr::CratePlanKindName(s_Prepared.plan.kind), p_Open.offers.size(), s_FromPlan, s_Expected,
           s_Offers.empty() ? std::string("none seen") : s_Offers,
-          s_Gone ? fmt::format(" - {} of the {} offered items no longer exist{}", s_Gone, p_Open.offers.size(),
-                               s_Gone == p_Open.offers.size() ? ": THE CRATE IS EMPTY" : "")
-          : p_Open.offers.empty() ? std::string(" - NO ITEM: the crate is empty")
+          s_Gone ? fmt::format(" - {} of the {} items seen read as GONE{}", s_Gone, p_Open.offers.size(),
+                               s_Gone == p_Open.offers.size() ? ": NONE of them is left" : "")
+          : p_Open.offers.empty() ? std::string(" - NO ITEM seen within the report window")
                                   : std::string(),
           s_First && s_Expected > 0 && s_FromPlan < s_Expected && p_Open.offers.size() < 3
-              ? " - FEWER items than planned (a slot offered nothing, or the game took the other pool)"
+              ? " - FEWER items than planned (a slot offered nothing, the game took the other pool, or an item spawned "
+                "after the report window)"
               : "",
           s_Held);
 }
@@ -3729,7 +3736,7 @@ void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectR
         DrawSlot& s_Slot = m_DrawSlots[s_Index];
 
         if (s_Role == kRoleRepick)
-            s_Slot.insidePick = true;
+            s_Slot.picks.OnRepick();
         else if (s_Role == kRolePick)
             BeforePick(s_Slot);
         else if (p_PinId == fr::kPinOut02)

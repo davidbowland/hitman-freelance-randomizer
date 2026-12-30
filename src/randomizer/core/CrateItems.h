@@ -570,9 +570,26 @@ inline constexpr uint64_t kOptionPlacedId = 0x15fbf45986917512ull;   // the opti
 // game time running slower, brings the signal later.
 inline constexpr double kStaleCrateCloseSeconds = 1.0;
 
-// Whether an unpick is such an old close's: not part of a pick, and sooner than kStaleCrateCloseSeconds after the
-// slot's last pick (empty: it never picked). Taking a real close for one is harmless: the next pick unpicks first.
-bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick);
+// Whether an unpick is such an old close's: not part of a pick, sooner than kStaleCrateCloseSeconds after the slot's
+// last pick (empty: it never picked), and that pick had to remove an item itself (replaced): an old close can only be
+// pending while its items still lie there. Without the last, a crate opened and closed at once would keep its item.
+// A real close taken for an old one leaves its item out until the slot picks again (a pick unpicks first), so it lies
+// in the next crate when that one uses other slots (a one-item crate, then one of three, or the reverse).
+bool IsStaleCrateUnpick(bool insidePick, bool replaced, std::optional<double> secondsSincePick);
+
+// One slot's picks and unpicks as its forks signal them, to tell an old close's. Times in seconds, on one clock.
+struct CrateSlotPicks {
+    bool insidePick = false; // an unpick now is part of a pick, not of a crate's closing
+    bool replaced = false;   // the last pick removed an item itself, and no close has come since
+    std::optional<double> lastPick;
+
+    // "Unpick and pick" begins.
+    void OnRepick() { insidePick = true; }
+    // The unpick is about to draw; itemOut: an option of the slot has an item out. True: it is an old close's.
+    bool OnUnpick(double now, bool itemOut);
+    // The pick is about to draw.
+    void OnPick(double now);
+};
 
 // The draws of a slot's selector. A stale unpick (IsStaleCrateUnpick) is to remove nothing: it draws with no
 // condition true, as the game itself does when a crate closes after its item was taken.

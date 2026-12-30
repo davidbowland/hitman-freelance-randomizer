@@ -1387,25 +1387,64 @@ TEST_CASE("crate items: an option is free again only when its removal was seen")
 TEST_CASE("crate items: a close that ends just after the crate was opened again removes nothing") {
     using B = std::optional<bool>;
 
-    // Opened again before the lid was down: the old close ends while the new items lie there.
-    CHECK(fr::IsStaleCrateUnpick(false, 0.0));
-    CHECK(fr::IsStaleCrateUnpick(false, 0.52));
-
-    // The lid takes 0.56 s; its signal may come a little later on a slow frame.
-    CHECK(fr::IsStaleCrateUnpick(false, 0.7));
+    // Opened again before the lid was down: the old close ends while the new items lie there. The lid takes 0.56 s; its
+    // signal may come a little later on a slow frame.
+    CHECK(fr::IsStaleCrateUnpick(false, true, 0.0));
+    CHECK(fr::IsStaleCrateUnpick(false, true, 0.52));
+    CHECK(fr::IsStaleCrateUnpick(false, true, 0.7));
 
     // A close of this opening, after a look at its items.
-    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 2.0));
-    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 30.0));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, true, 2.0));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, true, 30.0));
 
-    // The unpick inside a pick always removes the old item, and a slot that never picked has nothing to protect.
-    CHECK_FALSE(fr::IsStaleCrateUnpick(true, 0.1));
-    CHECK_FALSE(fr::IsStaleCrateUnpick(false, {}));
+    // The unpick inside a pick always removes the old item; a slot that never picked, or whose pick replaced nothing,
+    // has no old close pending.
+    CHECK_FALSE(fr::IsStaleCrateUnpick(true, true, 0.1));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, true, {}));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, false, 0.1));
 
     // Nothing is drawn, known out or not, and the pick after it offers the plan's options as before.
     const std::vector<fr::CrateOptionState> slot {{true, true, true}, {false, false, true}, {{}, true, false}, {}};
     CHECK(fr::CrateDrawConditions(fr::CrateDraw::StaleUnpick, slot) == std::vector<B> {false, false, false, false});
     CHECK(fr::CrateDrawConditions(fr::CrateDraw::Pick, slot) == std::vector<B> {true, true, false, B()});
+}
+
+TEST_CASE("crate items: which closes a slot takes for an old one, open by open") {
+    // The first open, closed at once: a real close.
+    fr::CrateSlotPicks slot;
+    slot.OnPick(10.0);
+    CHECK_FALSE(slot.OnUnpick(10.7, true));
+
+    // Opened again after that close removed the item: the unpick inside the pick finds nothing, so a quick close is
+    // real again.
+    slot.OnRepick();
+    CHECK_FALSE(slot.OnUnpick(20.0, false));
+    slot.OnPick(20.0);
+    CHECK_FALSE(slot.OnUnpick(20.7, true));
+
+    // Closed and opened again before the lid was down: the pick replaces the item, and the old close still comes. The
+    // one after it is this opening's own, however quick.
+    slot.OnRepick();
+    CHECK_FALSE(slot.OnUnpick(30.0, true));
+    slot.OnPick(30.0);
+    CHECK(slot.OnUnpick(30.4, true));
+    CHECK_FALSE(slot.OnUnpick(30.9, true));
+
+    // A replaced item is forgotten by the next pick that had nothing to remove (the close between them long over).
+    slot.OnRepick();
+    CHECK_FALSE(slot.OnUnpick(40.0, true));
+    slot.OnPick(40.0);
+    slot.OnRepick();
+    CHECK_FALSE(slot.OnUnpick(50.0, false));
+    slot.OnPick(50.0);
+    CHECK_FALSE(slot.OnUnpick(50.5, true));
+
+    // The same for a pick with no unpick in it.
+    slot.OnRepick();
+    CHECK_FALSE(slot.OnUnpick(60.0, true));
+    slot.OnPick(60.0);
+    slot.OnPick(70.0);
+    CHECK_FALSE(slot.OnUnpick(70.5, true));
 }
 
 namespace {

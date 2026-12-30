@@ -269,11 +269,11 @@ private:
     struct DrawSlot {
         std::string name;            // for the log
         std::vector<size_t> options; // every option its selector draws from (the weapon pool's firearms too)
-        bool insidePick = false;     // the unpick is part of a pick, not of a crate's closing
+        fr::CrateSlotPicks picks;    // tells an old close's unpick (an open may not be seen as one: per slot)
         bool unpicking = false;
+        bool insidePick = false;                    // the unpick is part of a pick, not of a crate's closing
         bool stale = false;                         // a close from before the crate was opened again: removes nothing
-        std::optional<Clock::time_point> lastPick;  // the pick fork's last Out05 (an open may not be seen as one)
-        std::optional<double> sincePick;            // s, from that to the unpick
+        std::optional<double> sincePick;            // s, from the slot's last pick to the unpick
         std::vector<size_t> out;                    // options with an item out when it began
         std::vector<std::optional<bool>> wasPlaced; // ... and what their "Placed" read
         size_t trueBefore = 0;                      // choice conditions true before the mod's write

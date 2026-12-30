@@ -912,8 +912,22 @@ std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional
     return OfferUnlessHeld(held, crate, picked);
 }
 
-bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick) {
-    return !insidePick && secondsSincePick && *secondsSincePick < kStaleCrateCloseSeconds;
+bool IsStaleCrateUnpick(bool insidePick, bool replaced, std::optional<double> secondsSincePick) {
+    return !insidePick && replaced && secondsSincePick && *secondsSincePick < kStaleCrateCloseSeconds;
+}
+
+bool CrateSlotPicks::OnUnpick(double now, bool itemOut) {
+    const bool s_Stale =
+        IsStaleCrateUnpick(insidePick, replaced, lastPick ? std::optional<double>(now - *lastPick) : std::nullopt);
+    replaced = insidePick && itemOut;
+    return s_Stale;
+}
+
+void CrateSlotPicks::OnPick(double now) {
+    // A pick with no unpick in it (a slot's first) replaced nothing.
+    replaced = replaced && insidePick;
+    insidePick = false;
+    lastPick = now;
 }
 
 bool CrateItemOut(const CrateOptionState& option) {
