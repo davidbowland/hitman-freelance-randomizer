@@ -1391,8 +1391,11 @@ TEST_CASE("crate items: a close that ends just after the crate was opened again 
     CHECK(fr::IsStaleCrateUnpick(false, 0.0));
     CHECK(fr::IsStaleCrateUnpick(false, 0.52));
 
-    // This opening's own close, however quick, takes the lid's 0.56 s.
-    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 0.57));
+    // The lid takes 0.56 s; its signal may come a little later on a slow frame.
+    CHECK(fr::IsStaleCrateUnpick(false, 0.7));
+
+    // A close of this opening, after a look at its items.
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 2.0));
     CHECK_FALSE(fr::IsStaleCrateUnpick(false, 30.0));
 
     // The unpick inside a pick always removes the old item, and a slot that never picked has nothing to protect.

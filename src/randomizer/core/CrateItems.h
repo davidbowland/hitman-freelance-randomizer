@@ -566,12 +566,13 @@ inline constexpr uint64_t kOptionPlacedId = 0x15fbf45986917512ull;   // the opti
 // and then removed by a close that was for the old ones. (The wiring is the lid template's; that the closing animation
 // runs out though the lid opens again is assumed.)
 //
-// The lid's closing animation (Sequence_Close, 587202 ticks of 1/0x100000 s): a close of this opening cannot signal
-// sooner than this after the slot picked.
-inline constexpr double kCrateCloseSeconds = 0.56;
+// The lid's closing animation takes 0.56 s (Sequence_Close, 587202 ticks of 1/0x100000 s), so an old close signals
+// within that of the slot's pick. The limit is well above it because the time is measured in real time: a slow frame, or
+// game time running slower, brings the signal later.
+inline constexpr double kStaleCrateCloseSeconds = 1.0;
 
-// Whether an unpick is such an old close's: not part of a pick, and sooner than kCrateCloseSeconds after the slot's
-// last pick (empty: it never picked). Taking a real close for one is harmless: the next pick unpicks first.
+// Whether an unpick is such an old close's: not part of a pick, and sooner than kStaleCrateCloseSeconds after the
+// slot's last pick (empty: it never picked). Taking a real close for one is harmless: the next pick unpicks first.
 bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick);
 
 // The draws of a slot's selector. A stale unpick (IsStaleCrateUnpick) is to remove nothing: it draws with no

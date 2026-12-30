@@ -913,7 +913,7 @@ std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional
 }
 
 bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick) {
-    return !insidePick && secondsSincePick && *secondsSincePick < kCrateCloseSeconds;
+    return !insidePick && secondsSincePick && *secondsSincePick < kStaleCrateCloseSeconds;
 }
 
 bool CrateItemOut(const CrateOptionState& option) {
