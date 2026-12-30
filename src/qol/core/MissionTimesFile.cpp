@@ -3,6 +3,7 @@
 #include "FreelancerMaps.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <optional>
 #include <utility>
@@ -13,18 +14,30 @@ namespace {
 
 constexpr std::string_view kName = "freelancer-times ";
 constexpr std::string_view kVersion = "1";
+// The columns this version reads and writes, all of them needed. ParseRun reads each and ValuesOf writes it. One added
+// later can't be needed: older files lack it.
+enum Column : size_t { Map, First, Gaps, ColumnCount };
+constexpr std::array<std::string_view, ColumnCount> kColumns {"map", "first", "gaps"};
+
 constexpr std::string_view kUtf8Mark = "\xEF\xBB\xBF"; // some editors add it
 
-// The text up to the separator, which is taken off rest with it; all of rest without one.
-std::string_view Cut(std::string_view& rest, char separator) {
-    const size_t at = rest.find(separator);
-    const std::string_view part = rest.substr(0, at);
-    rest.remove_prefix(at == std::string_view::npos ? rest.size() : at + 1);
-    return part;
+std::vector<std::string_view> Split(std::string_view text, char separator) {
+    std::vector<std::string_view> parts;
+
+    for (size_t at = text.find(separator); at != std::string_view::npos; at = text.find(separator)) {
+        parts.push_back(text.substr(0, at));
+        text.remove_prefix(at + 1);
+    }
+
+    parts.push_back(text);
+    return parts;
 }
 
+// The text's first line, which is taken off it.
 std::string_view CutLine(std::string_view& rest) {
-    std::string_view line = Cut(rest, '\n');
+    const size_t at = rest.find('\n');
+    std::string_view line = rest.substr(0, at);
+    rest.remove_prefix(at == std::string_view::npos ? rest.size() : at + 1);
 
     while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
         line.remove_suffix(1);
@@ -55,36 +68,115 @@ MissionTimesRead ReadHeader(std::string_view line) {
     return number ? MissionTimesRead::Newer : MissionTimesRead::BadHeader;
 }
 
-std::optional<MissionRun> ParseRun(std::string_view line) {
-    if (std::count(line.begin(), line.end(), '|') != 3)
-        return std::nullopt;
+// Where the file has each column.
+struct Layout {
+    std::array<size_t, ColumnCount> known {};
+    std::vector<size_t> others;
+    size_t count = 0;
+};
 
-    const FreelancerMap* const map = FindFreelancerMap(Cut(line, '|'));
-    const std::optional<int> targets = WholeNumber(Cut(line, '|'), 1, kMaxRunTargets);
-    const std::optional<int> first = WholeNumber(Cut(line, '|'), 0, kMaxRunTenths);
-    const auto gaps = static_cast<int>(line.empty() ? 0 : std::count(line.begin(), line.end(), ',') + 1);
+// Empty when a column of kColumns is missing or any is named twice.
+std::optional<Layout> ReadLayout(const std::vector<std::string_view>& names) {
+    Layout layout;
+    layout.count = names.size();
 
-    if (!map || !targets || !first || gaps != *targets - 1)
-        return std::nullopt;
-
-    MissionRun run {std::string(map->scene), *first, {}};
-
-    for (int i = 0; i < gaps; ++i) {
-        const std::optional<int> gap = WholeNumber(Cut(line, ','), 0, kMaxRunTenths);
-
-        if (!gap)
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (std::count(names.begin(), names.end(), names[i]) > 1)
             return std::nullopt;
 
-        run.gaps.push_back(*gap);
+        if (std::find(kColumns.begin(), kColumns.end(), names[i]) == kColumns.end())
+            layout.others.push_back(i);
     }
+
+    for (size_t column = 0; column < ColumnCount; ++column) {
+        const auto at = std::find(names.begin(), names.end(), kColumns[column]);
+
+        if (at == names.end())
+            return std::nullopt;
+
+        layout.known[column] = static_cast<size_t>(at - names.begin());
+    }
+
+    return layout;
+}
+
+std::optional<FileRun> ParseRun(std::string_view line, const Layout& layout) {
+    const std::vector<std::string_view> values = Split(line, '|');
+
+    // With too many, a value may be under the wrong name.
+    if (values.size() > layout.count || *std::max_element(layout.known.begin(), layout.known.end()) >= values.size())
+        return std::nullopt;
+
+    const auto value = [&](Column column) { return values[layout.known[column]]; };
+    const FreelancerMap* const map = FindFreelancerMap(value(Map));
+    const std::optional<int> first = WholeNumber(value(First), 0, kMaxRunTenths);
+
+    if (!map || !first)
+        return std::nullopt;
+
+    FileRun run {{std::string(map->scene), *first, {}}};
+
+    if (!value(Gaps).empty()) {
+        for (const std::string_view text : Split(value(Gaps), ',')) {
+            const std::optional<int> gap = WholeNumber(text, 0, kMaxRunTenths);
+
+            if (!gap)
+                return std::nullopt;
+
+            run.run.gaps.push_back(*gap);
+        }
+    }
+
+    if (run.run.Targets() > kMaxRunTargets)
+        return std::nullopt;
+
+    for (const size_t at : layout.others)
+        run.others.emplace_back(at < values.size() ? values[at] : std::string_view());
 
     return run;
 }
 
+std::array<std::string, ColumnCount> ValuesOf(const MissionRun& run) {
+    std::array<std::string, ColumnCount> values;
+    values[Map] = run.map;
+    values[First] = std::to_string(run.first);
+
+    for (size_t i = 0; i < run.gaps.size(); ++i)
+        values[Gaps] += (i > 0 ? "," : "") + std::to_string(run.gaps[i]);
+
+    return values;
+}
+
+std::string Format(const MissionTimes& times, size_t others) {
+    std::string text = std::string(kName) + std::string(kVersion) + '\n';
+
+    for (size_t i = 0; i < kColumns.size(); ++i)
+        text += (i > 0 ? "|" : "") + std::string(kColumns[i]);
+
+    for (size_t i = 0; i < others; ++i)
+        text += '|' + times.otherColumns[i];
+
+    text += '\n';
+
+    for (const FileRun& run : times.runs) {
+        const std::array<std::string, ColumnCount> values = ValuesOf(run.run);
+
+        for (size_t i = 0; i < values.size(); ++i)
+            text += (i > 0 ? "|" : "") + values[i];
+
+        for (size_t i = 0; i < others; ++i)
+            text += '|' + (i < run.others.size() ? run.others[i] : std::string());
+
+        text += '\n';
+    }
+
+    return text;
+}
+
 } // namespace
 
-void AddRun(std::vector<MissionRun>& runs, MissionRun run) {
-    const auto sameMap = [&](const MissionRun& other) { return other.map == run.map; };
+void AddRun(std::vector<FileRun>& runs, FileRun run) {
+    const auto sameMap = [&](const FileRun& other) { return other.run.map == run.run.map; };
 
     if (static_cast<size_t>(std::count_if(runs.begin(), runs.end(), sameMap)) >= kRunsKeptPerMap)
         runs.erase(std::find_if(runs.begin(), runs.end(), sameMap));
@@ -108,13 +200,29 @@ MissionTimes ParseMissionTimes(std::string_view text) {
     if (times.read != MissionTimesRead::Ok)
         return times;
 
+    std::string_view names;
+
+    while (names.empty() && !text.empty())
+        names = CutLine(text);
+
+    const std::vector<std::string_view> columns = Split(names, '|');
+    const std::optional<Layout> layout = ReadLayout(columns);
+
+    if (!layout) {
+        times.read = MissionTimesRead::BadHeader;
+        return times;
+    }
+
+    for (const size_t at : layout->others)
+        times.otherColumns.emplace_back(columns[at]);
+
     while (!text.empty()) {
         const std::string_view line = CutLine(text);
 
         if (line.empty())
             continue;
 
-        if (std::optional<MissionRun> run = ParseRun(line))
+        if (std::optional<FileRun> run = ParseRun(line, *layout))
             AddRun(times.runs, std::move(*run));
         else
             ++times.badLines;
@@ -123,19 +231,18 @@ MissionTimes ParseMissionTimes(std::string_view text) {
     return times;
 }
 
-std::string FormatMissionTimes(const std::vector<MissionRun>& runs) {
-    std::string text = std::string(kName) + std::string(kVersion) + '\n';
+std::vector<MissionRun> RunsOf(const MissionTimes& times) {
+    std::vector<MissionRun> runs;
 
-    for (const MissionRun& run : runs) {
-        text += run.map + '|' + std::to_string(run.Targets()) + '|' + std::to_string(run.first) + '|';
+    for (const FileRun& run : times.runs)
+        runs.push_back(run.run);
 
-        for (size_t i = 0; i < run.gaps.size(); ++i)
-            text += (i > 0 ? "," : "") + std::to_string(run.gaps[i]);
+    return runs;
+}
 
-        text += '\n';
-    }
-
-    return text;
+std::string FormatMissionTimes(const MissionTimes& times) {
+    std::string text = Format(times, times.otherColumns.size());
+    return text.size() <= kMaxMissionTimesBytes ? text : Format(times, 0);
 }
 
 } // namespace fr

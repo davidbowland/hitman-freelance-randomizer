@@ -15,18 +15,34 @@ using fr::MissionTimesRead;
 
 const std::string kParis = "assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity";
 const std::string kMiami = "assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity";
-const std::string kHeader = "freelancer-times 1\n";
+const std::string kVersion = "freelancer-times 1\n";
+const std::string kHeader = kVersion + "map|first|gaps\n";
+
+using Runs = std::vector<MissionRun>;
+
+Runs RunsIn(const std::string& text) {
+    return fr::RunsOf(fr::ParseMissionTimes(text));
+}
+
+fr::MissionTimes Times(const Runs& runs) {
+    fr::MissionTimes times;
+
+    for (const MissionRun& run : runs)
+        fr::AddRun(times.runs, {run});
+
+    return times;
+}
 
 } // namespace
 
 TEST_CASE("mission times file: one line per win, read back the same") {
-    const std::vector<MissionRun> runs {{kParis, 558, {169, 0}}, {kMiami, 1234, {}}, {kParis, 0, {7}}};
-    const std::string text = fr::FormatMissionTimes(runs);
-    CHECK(text == kHeader + kParis + "|3|558|169,0\n" + kMiami + "|1|1234|\n" + kParis + "|2|0|7\n");
+    const Runs runs {{kParis, 558, {169, 0}}, {kMiami, 1234, {}}, {kParis, 0, {7}}};
+    const std::string text = fr::FormatMissionTimes(Times(runs));
+    CHECK(text == kHeader + kParis + "|558|169,0\n" + kMiami + "|1234|\n" + kParis + "|0|7\n");
 
     const fr::MissionTimes read = fr::ParseMissionTimes(text);
     CHECK(read.read == MissionTimesRead::Ok);
-    CHECK(read.runs == runs);
+    CHECK(fr::RunsOf(read) == runs);
     CHECK(read.badLines == 0);
 }
 
@@ -34,67 +50,67 @@ TEST_CASE("mission times file: a history without wins") {
     const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes({}));
     CHECK(read.read == MissionTimesRead::Ok);
     CHECK(read.runs.empty());
-    CHECK(fr::ParseMissionTimes("freelancer-times 1").read == MissionTimesRead::Ok);
+    // Without the columns' line, it isn't a whole history, though no win is lost with it.
+    CHECK(fr::ParseMissionTimes("freelancer-times 1").read == MissionTimesRead::BadHeader);
 }
 
 TEST_CASE("mission times file: bad lines are skipped, and only those") {
-    const std::string good = kParis + "|2|100|50\n";
+    const std::string good = kParis + "|100|50\n";
+    std::string tooManyGaps;
+
+    for (int i = 1; i < fr::kMaxRunTargets; ++i)
+        tooManyGaps += ",1";
 
     for (const std::string& bad : std::vector<std::string> {
              "garbage",
-             "||||",
+             "||",
              kParis,
-             kParis + "|2|100",
-             kParis + "|2|100|50|9",
-             kParis + "|2|100|",
-             kParis + "|1|100|50",
-             kParis + "|3|100|50",
-             kParis + "|3|100|50,",
-             kParis + "|3|100|,50",
-             kParis + "|0|100|",
-             kParis + "|-1|100|",
-             kParis + "|2|-100|50",
-             kParis + "|2|100|-50",
-             kParis + "|2|nan|50",
-             kParis + "|2|100|inf",
-             kParis + "|2|10.5|50",
-             kParis + "|2|1e3|50",
-             kParis + "|2|0x10|50",
-             kParis + "|2| 100|50",
-             kParis + "|2|99999999999999999999999|50",
-             kParis + "|2|100|2147483647",
-             kParis + "|2147483648|100|50",
-             kParis + "|1000000|100|50",
-             "assembly:/not/a/map.entity|2|100|50",
-             "|2|100|50",
-             std::string("\0\x01\xFF|2|100|50", 12),
+             kParis + "|100",
+             kParis + "|100|50|9",
+             kParis + "|100|50,",
+             kParis + "|100|,50",
+             kParis + "||50",
+             kParis + "|-100|50",
+             kParis + "|100|-50",
+             kParis + "|nan|50",
+             kParis + "|100|inf",
+             kParis + "|10.5|50",
+             kParis + "|1e3|50",
+             kParis + "|0x10|50",
+             kParis + "| 100|50",
+             kParis + "|99999999999999999999999|50",
+             kParis + "|100|2147483647",
+             kParis + "|100|1" + tooManyGaps,
+             "assembly:/not/a/map.entity|100|50",
+             "|100|50",
+             std::string("\0\x01\xFF|100|50", 10),
          }) {
         CAPTURE(bad);
         const fr::MissionTimes read = fr::ParseMissionTimes(kHeader + good + bad + "\n" + good);
         CHECK(read.read == MissionTimesRead::Ok);
         CHECK(read.badLines == 1);
-        CHECK(read.runs == std::vector<MissionRun> {{kParis, 100, {50}}, {kParis, 100, {50}}});
+        CHECK(fr::RunsOf(read) == Runs {{kParis, 100, {50}}, {kParis, 100, {50}}});
     }
 }
 
 TEST_CASE("mission times file: Windows line ends, blank lines, a byte order mark and no last line end") {
     const fr::MissionTimes read = fr::ParseMissionTimes("\xEF\xBB\xBF"
-                                                        "freelancer-times 1\r\n\r\n" +
-                                                        kParis + "|2|100|50\r\n" + kMiami + "|1|7|");
+                                                        "freelancer-times 1\r\n\r\nmap|first|gaps\r\n\r\n" +
+                                                        kParis + "|100|50\r\n" + kMiami + "|7|");
     CHECK(read.read == MissionTimesRead::Ok);
     CHECK(read.badLines == 0);
-    CHECK(read.runs == std::vector<MissionRun> {{kParis, 100, {50}}, {kMiami, 7, {}}});
+    CHECK(fr::RunsOf(read) == Runs {{kParis, 100, {50}}, {kMiami, 7, {}}});
 }
 
 TEST_CASE("mission times file: a map in other capitals counts as the same map") {
     const fr::MissionTimes read =
-        fr::ParseMissionTimes(kHeader + "ASSEMBLY:/_PRO/Scenes/Missions/PARIS/scene_peacock_mild_craps.entity|1|5|\n");
+        fr::ParseMissionTimes(kHeader + "ASSEMBLY:/_PRO/Scenes/Missions/PARIS/scene_peacock_mild_craps.entity|5|\n");
     REQUIRE(read.runs.size() == 1);
-    CHECK(read.runs.front().map == kParis);
+    CHECK(read.runs.front().run.map == kParis);
 }
 
 TEST_CASE("mission times file: a newer version, a bad header and a file too big are told apart") {
-    const std::string line = kParis + "|1|100|\n";
+    const std::string line = "map|first|gaps\n" + kParis + "|100|\n";
     const auto outcome = [&](const std::string& header) {
         const fr::MissionTimes read = fr::ParseMissionTimes(header + "\n" + line);
         CHECK(read.runs.empty());
@@ -112,7 +128,7 @@ TEST_CASE("mission times file: a newer version, a bad header and a file too big 
 
     CHECK(fr::ParseMissionTimes("").read == MissionTimesRead::BadHeader);
 
-    std::string big = kHeader + line;
+    std::string big = kVersion + line;
     big.resize(fr::kMaxMissionTimesBytes, '\n');
     CHECK(fr::ParseMissionTimes(big).read == MissionTimesRead::Ok);
     big += '\n';
@@ -126,37 +142,98 @@ TEST_CASE("mission times file: a newer version, a bad header and a file too big 
 }
 
 TEST_CASE("mission times file: each map keeps its newest 20") {
-    std::string text = kHeader + kMiami + "|1|1|\n";
+    std::string text = kHeader + kMiami + "|1|\n";
 
     for (int i = 1; i <= 25; ++i)
-        text += kParis + "|1|" + std::to_string(i) + "|\n";
+        text += kParis + "|" + std::to_string(i) + "|\n";
 
-    std::vector<MissionRun> runs = fr::ParseMissionTimes(text).runs;
+    fr::MissionTimes times = fr::ParseMissionTimes(text);
+    Runs runs = fr::RunsOf(times);
     REQUIRE(runs.size() == 21);
     CHECK(runs[0].map == kMiami);
     CHECK(runs[1].first == 6);
     CHECK(runs[20].first == 25);
 
-    fr::AddRun(runs, {kParis, 26, {}});
+    fr::AddRun(times.runs, {{kParis, 26, {}}});
+    runs = fr::RunsOf(times);
     REQUIRE(runs.size() == 21);
     CHECK(runs[0].map == kMiami);
     CHECK(runs[1].first == 7);
     CHECK(runs[20].first == 26);
 
-    fr::AddRun(runs, {kMiami, 2, {}});
-    CHECK(runs.size() == 22);
+    fr::AddRun(times.runs, {{kMiami, 2, {}}});
+    CHECK(times.runs.size() == 22);
+}
+
+TEST_CASE("mission times file: columns are found by name, in any order") {
+    const Runs expected {{kParis, 100, {50, 60}}, {kMiami, 7, {}}};
+    CHECK(RunsIn(kVersion + "gaps|map|first\n50,60|" + kParis + "|100\n|" + kMiami + "|7\n") == expected);
+    CHECK(RunsIn(kVersion + "first|mood|gaps|map\n100|calm|50,60|" + kParis + "\n7|||" + kMiami + "\n") == expected);
+}
+
+TEST_CASE("mission times file: a needed column missing or a column named twice makes it no history") {
+    for (const char* const names : {"map|first", "first|gaps", "map|gaps", "Map|first|gaps", "map|first|gaps|first",
+                                    "map|first|gaps|mood|mood"}) {
+        CAPTURE(names);
+        const fr::MissionTimes read = fr::ParseMissionTimes(kVersion + names + "\n" + kParis + "|100|50\n");
+        CHECK(read.read == MissionTimesRead::BadHeader);
+        CHECK(read.runs.empty());
+    }
+
+    // The wins right after the version: nothing names their values.
+    CHECK(fr::ParseMissionTimes(kVersion + kParis + "|100|50\n").read == MissionTimesRead::BadHeader);
+}
+
+TEST_CASE("mission times file: unknown columns are written back with their own wins") {
+    std::string text = kVersion + "mood|map|first|gaps|date\n";
+
+    for (size_t i = 0; i < fr::kRunsKeptPerMap; ++i)
+        text += "m" + std::to_string(i) + "|" + kParis + "|" + std::to_string(i) + "|5|d" + std::to_string(i) + "\n";
+
+    fr::MissionTimes times = fr::ParseMissionTimes(text);
+    CHECK(times.badLines == 0);
+    fr::AddRun(times.runs, {{kParis, 999, {}}}); // the oldest goes
+    fr::AddRun(times.runs, {{kMiami, 7, {}}});
+
+    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(times));
+    CHECK(read.read == MissionTimesRead::Ok);
+    CHECK(read.otherColumns == std::vector<std::string> {"mood", "date"});
+    REQUIRE(read.runs.size() == fr::kRunsKeptPerMap + 1);
+    CHECK(read.runs.front() == fr::FileRun {{kParis, 1, {5}}, {"m1", "d1"}});
+    CHECK(read.runs[18] == fr::FileRun {{kParis, 19, {5}}, {"m19", "d19"}});
+    CHECK(read.runs[19] == fr::FileRun {{kParis, 999, {}}, {"", ""}});
+    CHECK(read.runs[20] == fr::FileRun {{kMiami, 7, {}}, {"", ""}});
+}
+
+TEST_CASE("mission times file: a short line counts when it has what is needed, a long one doesn't") {
+    const fr::MissionTimes read =
+        fr::ParseMissionTimes(kVersion + "map|first|gaps|mood|date\n" + kParis + "|100|50|calm\n" + kMiami + "|7|\n" +
+                              kParis + "|100\n" + kParis + "|100|50|calm|today|more\n");
+    CHECK(read.badLines == 2);
+    CHECK(read.runs == std::vector<fr::FileRun> {{{kParis, 100, {50}}, {"calm", ""}}, {{kMiami, 7, {}}, {"", ""}}});
+}
+
+TEST_CASE("mission times file: unknown columns that would make the file too big are left out") {
+    fr::MissionTimes times = Times({{kParis, 100, {50}}, {kMiami, 7, {}}});
+    times.otherColumns = {"mood"};
+    times.runs[0].others = {std::string(fr::kMaxMissionTimesBytes, 'x')};
+
+    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(times));
+    CHECK(read.read == MissionTimesRead::Ok);
+    CHECK(read.otherColumns.empty());
+    CHECK(fr::RunsOf(read) == fr::RunsOf(times));
 }
 
 TEST_CASE("mission times file: the fullest history still fits") {
-    std::vector<MissionRun> runs;
+    Runs runs;
     const std::vector<int> gaps(static_cast<size_t>(fr::kMaxRunTargets) - 1, fr::kMaxRunTenths);
 
     for (const fr::FreelancerMap& map : fr::FreelancerMaps()) {
         for (size_t i = 0; i < fr::kRunsKeptPerMap; ++i)
-            fr::AddRun(runs, {std::string(map.scene), fr::kMaxRunTenths, gaps});
+            runs.push_back({std::string(map.scene), fr::kMaxRunTenths, gaps});
     }
 
-    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(runs));
+    const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes(Times(runs)));
     CHECK(read.read == MissionTimesRead::Ok);
-    CHECK(read.runs == runs);
+    CHECK(fr::RunsOf(read) == runs);
 }

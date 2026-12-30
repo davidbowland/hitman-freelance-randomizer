@@ -99,7 +99,7 @@ To update by hand, repeat installation steps 2 and 3.
   - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
   - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map, the number of targets, and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 
 ## License

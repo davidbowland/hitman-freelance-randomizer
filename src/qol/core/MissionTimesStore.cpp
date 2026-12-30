@@ -1,7 +1,6 @@
 #include "MissionTimesStore.h"
 
 #include "AtomicFile.h"
-#include "MissionTimesFile.h"
 #include "UnreadFile.h"
 
 #include <algorithm>
@@ -17,14 +16,13 @@ enum class FileState : uint8_t {
     Missing,
     Read,
     Newer,
-    NotHistory, // too big, or its first line isn't ours
+    NotHistory, // too big, or its first lines aren't ours
     Failed,     // there may be a file, but it couldn't be read
 };
 
 struct FileRead {
     FileState state = FileState::Failed;
-    std::vector<MissionRun> runs;
-    size_t badLines = 0;
+    MissionTimes times; // empty unless Read
 };
 
 FileRead ReadHistory(const std::filesystem::path& path) {
@@ -34,7 +32,7 @@ FileRead ReadHistory(const std::filesystem::path& path) {
     std::error_code error;
 
     if (std::filesystem::status(path, error).type() == std::filesystem::file_type::not_found)
-        return {FileState::Missing, {}, 0};
+        return {FileState::Missing, {}};
 
     const std::uintmax_t size = std::filesystem::file_size(path, error);
 
@@ -51,17 +49,17 @@ FileRead ReadHistory(const std::filesystem::path& path) {
     MissionTimes times = ParseMissionTimes(text);
 
     switch (times.read) {
-        case MissionTimesRead::Ok: return {FileState::Read, std::move(times.runs), times.badLines};
-        case MissionTimesRead::Newer: return {FileState::Newer, {}, 0};
+        case MissionTimesRead::Ok: return {FileState::Read, std::move(times)};
+        case MissionTimesRead::Newer: return {FileState::Newer, {}};
         case MissionTimesRead::BadHeader:
         case MissionTimesRead::TooBig: break;
     }
 
-    return {FileState::NotHistory, {}, 0};
+    return {FileState::NotHistory, {}};
 }
 
-void AddRuns(std::vector<MissionRun>& runs, const std::vector<MissionRun>& more) {
-    for (const MissionRun& run : more)
+void AddRuns(std::vector<FileRun>& runs, const std::vector<FileRun>& more) {
+    for (const FileRun& run : more)
         AddRun(runs, run);
 }
 
@@ -84,8 +82,8 @@ MissionTimesStore::History MissionTimesStore::Load() {
     if (file.state == FileState::Failed)
         return {{}, kFailed};
 
-    History history {std::move(file.runs), BadLinesText(file.badLines)};
-    AddRuns(*history.runs, m_Unsaved);
+    AddRuns(file.times.runs, m_Unsaved);
+    History history {RunsOf(file.times), BadLinesText(file.times.badLines)};
 
     if (file.state == FileState::NotHistory)
         history.note = "the file is damaged or too big; the next win moves it aside";
@@ -100,12 +98,12 @@ MissionTimesStore::Saved MissionTimesStore::Save(MissionRun run) {
     if (file.state == FileState::Newer)
         return {false, kNewer};
 
-    AddRun(m_Unsaved, std::move(run));
+    AddRun(m_Unsaved, {std::move(run)});
 
     if (file.state == FileState::Failed)
         return {false, std::string(kFailed) + "; tried again at the next win"};
 
-    std::string note = BadLinesText(file.badLines);
+    std::string note = BadLinesText(file.times.badLines);
 
     if (file.state == FileState::NotHistory) {
         std::error_code error;
@@ -117,9 +115,9 @@ MissionTimesStore::Saved MissionTimesStore::Save(MissionRun run) {
         note = "the file there was damaged or too big; it is kept with .unread after its name";
     }
 
-    AddRuns(file.runs, m_Unsaved);
+    AddRuns(file.times.runs, m_Unsaved);
 
-    if (!WriteFileAtomically(m_Path, FormatMissionTimes(file.runs)))
+    if (!WriteFileAtomically(m_Path, FormatMissionTimes(file.times)))
         return {false, "the file couldn't be written; tried again at the next win"};
 
     m_Unsaved.clear();

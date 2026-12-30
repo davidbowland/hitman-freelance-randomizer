@@ -25,8 +25,10 @@ const MissionRun kThird {kParis, 700, {20, 30}};
 using Runs = std::vector<MissionRun>;
 
 Runs InFile(const std::filesystem::path& file) {
-    return fr::ParseMissionTimes(ReadFile(file)).runs;
+    return fr::RunsOf(fr::ParseMissionTimes(ReadFile(file)));
 }
+
+const std::string kOnlyFirst = fr::FormatMissionTimes({.runs = {{kFirst}}});
 
 } // namespace
 
@@ -56,7 +58,7 @@ TEST_CASE("mission times store: a win the other mod saved meanwhile is kept") {
 TEST_CASE("mission times store: bad lines are counted in the note and gone after the next win") {
     const TempDir dir("fr_times_bad_lines");
     const std::filesystem::path file = dir.path / "times.txt";
-    WriteFile(file, fr::FormatMissionTimes({kFirst}) + "garbage\nmore garbage\n");
+    WriteFile(file, kOnlyFirst + "garbage\nmore garbage\n");
     MissionTimesStore store(file);
 
     const MissionTimesStore::History history = store.Load();
@@ -68,8 +70,9 @@ TEST_CASE("mission times store: bad lines are counted in the note and gone after
 }
 
 TEST_CASE("mission times store: a file that isn't a history is moved aside at the next win, not before") {
-    for (const std::string& text : {std::string("my own notes\n"),
-                                    fr::FormatMissionTimes({kFirst}) + std::string(fr::kMaxMissionTimesBytes, 'x')}) {
+    for (const std::string& text :
+         {std::string("my own notes\n"), "freelancer-times 1\nmap|first\n" + kParis + "|558\n",
+          kOnlyFirst + std::string(fr::kMaxMissionTimesBytes, 'x')}) {
         const TempDir dir("fr_times_not_ours");
         const std::filesystem::path file = dir.path / "times.txt";
         WriteFile(file, text);
@@ -88,11 +91,28 @@ TEST_CASE("mission times store: a file that isn't a history is moved aside at th
     }
 }
 
+TEST_CASE("mission times store: a win saved by an older mod keeps the columns only a newer one knows") {
+    const TempDir dir("fr_times_columns");
+    const std::filesystem::path file = dir.path / "times.txt";
+    WriteFile(file, "freelancer-times 1\nmood|map|first|gaps\ncalm|" + kParis + "|558|169\n");
+    MissionTimesStore store(file);
+
+    CHECK(store.Load().runs == Runs {kFirst});
+    CHECK(store.Save(kSecond).saved);
+    CHECK(store.Load().runs == Runs {kFirst, kSecond});
+
+    const fr::MissionTimes times = fr::ParseMissionTimes(ReadFile(file));
+    CHECK(times.otherColumns == std::vector<std::string> {"mood"});
+    REQUIRE(times.runs.size() == 2);
+    CHECK(times.runs[0].others == std::vector<std::string> {"calm"});
+    CHECK(times.runs[1].others == std::vector<std::string> {""});
+}
+
 TEST_CASE("mission times store: a newer version's file is neither used nor changed") {
     for (const size_t more : {size_t {0}, fr::kMaxMissionTimesBytes}) {
         const TempDir dir("fr_times_newer");
         const std::filesystem::path file = dir.path / "times.txt";
-        const std::string text = "freelancer-times 2\n" + kParis + "|1|558|\n" + std::string(more, 'x');
+        const std::string text = "freelancer-times 2\nmap|first|gaps\n" + kParis + "|558|\n" + std::string(more, 'x');
         WriteFile(file, text);
         MissionTimesStore store(file);
 
@@ -106,7 +126,7 @@ TEST_CASE("mission times store: a newer version's file is neither used nor chang
 TEST_CASE("mission times store: a win that can't be written counts at once and is saved with the next") {
     const TempDir dir("fr_times_unwritten");
     const std::filesystem::path file = dir.path / "times.txt";
-    WriteFile(file, fr::FormatMissionTimes({kFirst}));
+    WriteFile(file, kOnlyFirst);
     // A folder has the temporary file's name.
     std::filesystem::create_directories(dir.path / "times.txt.tmp" / "inside");
     MissionTimesStore store(file);

@@ -171,7 +171,7 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map, the number of targets, and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source
