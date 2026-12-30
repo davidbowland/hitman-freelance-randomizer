@@ -179,8 +179,8 @@ struct MarkRows {
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows);
 
 // Where the tell checks (SuspectTells.h) go, left of the game's agenda and tell rows, measured on two screenshots
-// (1920 x 1080, 1280 x 800): row i of 3 centered at y = 0.519 h + (i - 1) x 0.0518 w, x = 0.144 w, just clear of the
-// longest text ("BUSINESS MEETING"); as wide as MarkLayout's marks. Nothing outside MarkLayout's aspect range: the
+// (1920 x 1080, 1280 x 800): row i of 3 centered at y = 0.519 h + (i - 1) x 0.0518 w, x = 0.131 w, just clear of the
+// longest row's bar ("HANDOVER MEETING"); as wide as MarkLayout's marks. Nothing outside MarkLayout's aspect range: the
 // fallback row has no room for them.
 MarkRows TellLayout(float p_Width, float p_Height);
 

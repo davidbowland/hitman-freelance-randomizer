@@ -379,7 +379,7 @@ TEST_CASE("tell checks line up with the agenda and tell rows measured on two scr
         CheckTells(1920.0f, 1080.0f, {461.0f, 561.0f, 660.0f}, 304.0f);
     }
     SUBCASE("Steam Deck 1280 x 800") {
-        CheckTells(1280.0f, 800.0f, {348.0f, 414.0f, 480.0f}, 203.0f);
+        CheckTells(1280.0f, 800.0f, {348.0f, 414.0f, 480.0f}, 192.0f);
     }
 }
 

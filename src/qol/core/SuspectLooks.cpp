@@ -50,7 +50,7 @@ constexpr float kMarkDiameter = 0.021f; // of w
 constexpr size_t kTellRows = 3;
 constexpr float kTellRowsCenterY = 0.519f; // of h: the middle row
 constexpr float kTellRowPitch = 0.0518f;   // of w
-constexpr float kTellMarkX = 0.144f;       // of w: just left of the longest text, from 0.158 w
+constexpr float kTellMarkX = 0.131f;       // of w: just left of the longest row's bar, from 0.144 w
 // The aspect range the three screenshots span (1.600, 1.633, 1.778), with a hair of room for rounding.
 constexpr float kMinAspect = 1.60f - 0.001f;
 constexpr float kMaxAspect = 1.78f + 0.001f;
