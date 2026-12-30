@@ -1093,8 +1093,8 @@ bool UseMeasuredRest(CrateRest& rest, LocalAxis axis);
 // a draw of an option whose item is out and whose keys did not change spawns
 // another beside it. So a slot whose item still lies in the crate draws that
 // item's option alone (CrateSlotActions), its keys changed to a stand-in item
-// and back first (CrateStandIn); when that change does not take, nothing is
-// drawn.
+// and back first (CrateStandIn; seen in game: the same items, one of each);
+// when that change does not take, nothing is drawn.
 
 // One option holding an item that was just picked up: its crate and when that
 // crate last opened (an open counter).

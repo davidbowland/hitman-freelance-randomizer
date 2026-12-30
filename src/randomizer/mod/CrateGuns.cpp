@@ -50,8 +50,11 @@
 
 namespace {
 
-constexpr int kMaxParentSteps = 12;       // logical parents climbed for an offer's option
-constexpr double kReportSeconds = 3.0;    // an open's report window (offers spawn ~0.1 s after the open)
+constexpr int kMaxParentSteps = 12; // logical parents climbed for an offer's option
+// An open's report window: every item logged in 328 opens spawned within 0.25 s of its open, but for two of a crate
+// opened again 2.6 s later. Short, so that such a quick reopen starts an open of its own; an item that spawns after
+// the window is not recorded as held.
+constexpr double kReportSeconds = 0.5;
 constexpr double kSpotSeconds = 1.0;      // the crate spot line (probe_roles), once the offers are placed
 constexpr double kSpotRadius = 1.5;       // m: actors and variant entities this close to a crate are listed
 constexpr size_t kSpotMax = 8;            // of each, listed per crate
@@ -3454,7 +3457,7 @@ void CrateGuns::Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectR
             s_State == 0)
             return;
 
-        // An activation with no open running (the seed was not seen yet this frame).
+        // An activation with no open running: a crate opened again (the same seed), or the seed not seen yet.
         if (!m_Open || m_Open->reported) {
             int32_t s_Seed = m_LastSeed;
 
