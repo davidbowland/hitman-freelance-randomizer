@@ -96,7 +96,7 @@ TEST_CASE("crate guns: branch draw is deterministic and follows the chance") {
     CHECK(a.u >= 0.0);
     CHECK(a.u < 1.0);
 
-    // Different opens draw differently.
+    // Different rolls draw differently.
     bool s_Differs = false;
 
     for (uint32_t n = 0; n < 8; ++n)
@@ -110,7 +110,7 @@ TEST_CASE("crate guns: branch draw is deterministic and follows the chance") {
         CHECK(fr::DrawCrateBranch(7, kScene, n, 1.0).weaponPool);
     }
 
-    // Over many campaigns and opens the share is close to the chance.
+    // Over many campaigns and crates the share is close to the chance.
     size_t s_Weapon = 0;
     const size_t s_Total = 20'000;
 
@@ -120,6 +120,84 @@ TEST_CASE("crate guns: branch draw is deterministic and follows the chance") {
                 .weaponPool;
 
     CHECK(static_cast<double>(s_Weapon) / s_Total == doctest::Approx(0.2).epsilon(0.05));
+}
+
+namespace {
+
+// A load's crate opens, as CrateGuns keeps them: each open's crate and roll, and the roll its contents were drawn by.
+struct CrateLoad {
+    std::vector<fr::CrateRolled> crates;
+    uint32_t inForce = 0;
+
+    struct Opened {
+        size_t crate;
+        uint32_t roll;
+        uint32_t drawnBy;
+    };
+
+    Opened Open(int32_t crateSeed, bool beforeDraw) {
+        const uint32_t s_Before = inForce;
+        const fr::CrateOpenRoll s_Roll = fr::CrateRollForOpen(crates, crateSeed, beforeDraw, inForce);
+
+        if (s_Roll.crate == crates.size())
+            crates.push_back({crateSeed, s_Roll.roll});
+
+        inForce = s_Roll.roll;
+        return {s_Roll.crate, s_Roll.roll, beforeDraw ? s_Roll.roll : s_Before};
+    }
+};
+
+} // namespace
+
+TEST_CASE("crate guns: a crate opened again keeps its roll, and a new crate gets the next one") {
+    CrateLoad load;
+    CHECK(load.Open(501, true).roll == 0);
+
+    // Reopened over and over, whether its seed's pin was seen or not.
+    for (const bool s_Pin : {false, true, false, false}) {
+        const CrateLoad::Opened o = load.Open(501, s_Pin);
+        CHECK(o.crate == 0);
+        CHECK(o.drawnBy == 0);
+    }
+
+    // The reopens used up no roll.
+    const CrateLoad::Opened s_Second = load.Open(-77, true);
+    CHECK(s_Second.crate == 1);
+    CHECK(s_Second.drawnBy == 1);
+    CHECK(load.Open(-77, false).drawnBy == 1);
+    CHECK(load.Open(9, true).drawnBy == 2);
+}
+
+TEST_CASE("crate guns: going back to an older crate brings its own roll back") {
+    CrateLoad load;
+    load.Open(501, true);
+    load.Open(-77, true);
+
+    const CrateLoad::Opened s_Back = load.Open(501, true);
+    CHECK(s_Back.crate == 0);
+    CHECK(s_Back.drawnBy == 0);
+    CHECK(load.Open(501, false).drawnBy == 0);
+
+    // Seen too late, one open shows the last crate's roll; the next one is right again.
+    CHECK(load.Open(-77, false).roll == 1);
+    CHECK(load.Open(-77, false).drawnBy == 1);
+    CHECK(load.Open(9, true).drawnBy == 2);
+}
+
+TEST_CASE("crate guns: a new crate seen after its draw keeps the roll it was drawn by") {
+    CrateLoad load;
+    CHECK(load.Open(501, false).drawnBy == 0); // the first crate: roll 0, written at scene playing
+    load.Open(-77, true);
+
+    const CrateLoad::Opened s_Late = load.Open(9, false);
+    CHECK(s_Late.crate == 2);
+    CHECK(s_Late.drawnBy == 1);
+
+    // Opened again, with or without the pin and after another crate: the same contents.
+    CHECK(load.Open(9, false).drawnBy == 1);
+    CHECK(load.Open(9, true).drawnBy == 1);
+    CHECK(load.Open(33, true).drawnBy == 3);
+    CHECK(load.Open(9, true).drawnBy == 1);
 }
 
 TEST_CASE("crate guns: branch weights: a hit forces the weapon pool, a miss is vanilla") {

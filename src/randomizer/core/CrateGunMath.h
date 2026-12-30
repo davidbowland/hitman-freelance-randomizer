@@ -26,7 +26,8 @@
 // tools 100), m_fB its cost (16-186).
 //
 // The mod (src/randomizer/mod/CrateGuns.*):
-// 1. Roll: for crate open n of the load, a seeded roll (DialHash of the
+// 1. Roll: each crate rolls once per load (CrateRollForOpen; opened again it
+//    keeps its roll). The seeded roll of the load's n-th crate (DialHash of the
 //    scene seed, the scene and n) hits with probability poolChance (ini
 //    crate_gun_chance, default 5 %: with 5-10 crates opened per mission and
 //    a gun offered in ~80% of hit crates, a gun offer every ~2.5-5 missions;
@@ -106,8 +107,28 @@ struct CrateBranchDraw {
     bool weaponPool = false; // u < chance: the roll hit
 };
 
-// The branch of crate open openIndex (0-based, per load). Deterministic.
-CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t openIndex, double poolChance);
+// The load's roll number roll (0-based; which roll an open uses: CrateRollForOpen). Deterministic.
+CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t roll, double poolChance);
+
+// A crate opened this load, told apart by its crate seed, and the roll it keeps.
+struct CrateRolled {
+    int32_t seed = 0;
+    uint32_t roll = 0;
+};
+
+struct CrateOpenRoll {
+    size_t crate = 0;  // its index in crates (crates.size(): a new one)
+    uint32_t roll = 0; // for DrawCrateBranch
+};
+
+// The roll of an open of the crate with crateSeed. rollInForce: the roll the branch weights were last written for
+// (at first roll 0); beforeDraw: the open was seen before the game drew its branch, so weights written now count.
+// - A crate opened before keeps its roll.
+// - A new crate gets the roll of its number, so the rolls do not depend on how often a crate was opened.
+// - A new crate seen too late was drawn by the weights in force, so it keeps that roll: with one of its own, opening
+//   it again could show other contents.
+CrateOpenRoll CrateRollForOpen(std::span<const CrateRolled> crates, int32_t crateSeed, bool beforeDraw,
+                               uint32_t rollInForce);
 
 // m_Weight of the tool and weapon branch choices: a hit forces the weapon
 // pool (0 / 1), a miss is vanilla (0.85 / 0.15).

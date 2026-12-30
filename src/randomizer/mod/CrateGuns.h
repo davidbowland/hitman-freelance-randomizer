@@ -13,8 +13,9 @@
 //   item is measured and moved to the middle of its slot. The game removes the
 //   items nobody took itself; the choice conditions it draws by are written
 //   right before each of its draws (BeforeUnpick, BeforePick).
-// - Crate guns: before each open the branch weights are written for the
-//   seeded draw, and the firearms' weights when their pool activates.
+// - Crate guns: each crate (told apart by its seed) rolls once per load. The
+//   branch weights are written for its roll when it opens and stay until
+//   another crate opens; the firearms' weights when their pool activates.
 // Threads: the hooks run on any thread and take m_Mutex; engine writes made
 // under it may re-enter the hooks on the same thread, which then return at
 // once (HeldLock in the .cpp). Lines "crate items" and "crate guns" go to
@@ -188,7 +189,7 @@ private:
     struct Open {
         uint32_t index = 0;
         int32_t seedValue = 0;
-        fr::CrateBranchDraw draw;
+        bool steered = false; // crate guns: its crate's roll hit and the weapon pool was forced
         std::string via;
         Clock::time_point at;
         std::array<uint32_t, 4> pools {}; // activations per fr::CratePool
@@ -202,7 +203,7 @@ private:
         uint32_t otherZeroed = 0;                 // non-firearm weights rewritten to 0 (share 1)
         double otherUsed = -1.0;                  // the other weight the firearms were last balanced against
         bool hitNoGun = false;                    // the roll hit, but every firearm reads owned: left vanilla
-        std::optional<size_t> crate;              // crate_items: the crate (m_Crates) it opened
+        std::optional<size_t> crate;              // the crate (m_Crates) it opened
         bool balanced = false;
         bool reported = false;
         bool spotLogged = false; // the crate spot line (probe_roles)
@@ -286,6 +287,7 @@ private:
         int32_t seed = 0;
         uint32_t firstOpen = 0; // open index of its first open
         uint32_t lastOpen = 0;
+        uint32_t roll = 0;                            // crate guns: its roll (fr::CrateRollForOpen)
         std::optional<Prepared> plan;                 // crate_items' (empty: crate_items off)
         std::array<bool, fr::kCrateGroups> picked {}; // an item was picked up from this slot of it
     };
@@ -370,6 +372,8 @@ private:
     void RefreshEntitlement(bool p_ReadFlags, const char* p_When);
     // A crate's plan into the options (p_Crate empty: crate #1's keys at scene playing, no flags).
     void ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate, const char* p_When);
+    // Crate guns: an open's crate, found by its seed or new, and its roll's branch weights written.
+    void RollCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen);
     // An open's crate: found by its seed or new (planned), and its plan applied.
     void OpenCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen);
     // An ItemPickedUp of a crate's item: its option is free again, its slot taken.
@@ -456,9 +460,9 @@ private:
     bool Managed() const { return ItemsOn(); }
     // Writes the branch weights for the open: crate_items' plan (p_Plan; the
     // tool pool forced while the one-item option holds another crate's item,
-    // p_OneItemHeld), or crate guns' roll (a hit with every firearm owned is
-    // written vanilla). Returns crate guns' verdict (Miss otherwise).
-    fr::CrateHitVerdict WriteBranch(uint32_t p_OpenIndex, const char* p_When, const Prepared* p_Plan,
+    // p_OneItemHeld), or crate guns' roll p_Roll (a hit with every firearm owned
+    // is written vanilla). Returns crate guns' verdict (Miss otherwise).
+    fr::CrateHitVerdict WriteBranch(uint32_t p_OpenIndex, uint32_t p_Roll, const char* p_When, const Prepared* p_Plan,
                                     std::optional<size_t> p_OneItemHeld);
     // The firearms not owned and entitled, read now; *p_Read: how many had their flags read.
     size_t EligibleGuns(size_t* p_Read, std::string* p_Names) const;
@@ -538,7 +542,7 @@ private:
     VariantSource m_VariantSource;
     std::vector<fr::PlacedPiece> m_VariantPieces; // the map variant's placed entities, read once per load
     bool m_PiecesRead = false;
-    std::optional<uint32_t> m_BranchFor; // the open index the branch weights are written for
+    uint32_t m_RollInForce = 0; // crate guns: the roll the branch weights are written for
     // Summary.
     uint32_t m_ForcedWeapon = 0;
     uint32_t m_HitsNoGun = 0; // hits left vanilla: every firearm of the pool owned
