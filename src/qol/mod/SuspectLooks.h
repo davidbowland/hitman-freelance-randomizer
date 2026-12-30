@@ -33,10 +33,11 @@
 //   reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its sight
 //   (fr::looks::Sight), gate, marks and tell checks go to Cache.
 // - Each poll that gets as far as the camera's position, before the rays (PollTells; the reads are TellReads',
-//   SuspectTells.h): when Seen's pick is Sole, by the same matching to the current list, what that suspect is
-//   performing (its dramas' bools, and those of the meetings with the roles of the true ones) is noted under its target
-//   number (fr::tells::Earn); then the camera's row bytes, used only when their looks are our clue list
-//   (fr::tells::ParseRows), give each suspect's tell checks. The notes last until the scene is forgotten.
+//   SuspectTells.h): when Seen's pick is Sole, by the same matching to the current list, and the poll before completed
+//   with nothing cleared since (else the pick may be from before the camera went down), what that suspect is performing
+//   (its dramas' bools, and those of the meetings with the roles of the true ones) is noted under its target number
+//   (fr::tells::Earn); then the camera's row bytes, used only when their looks are our clue list (fr::tells::ParseRows),
+//   give each suspect's tell checks. The notes last until the scene is forgotten.
 // - Every frame while the camera is up, after the poll, until done: a slice of about 1 ms of the search for those
 //   bools.
 // - Every frame while the camera is up, after the poll: every suspect's origin to Cache, so the render thread

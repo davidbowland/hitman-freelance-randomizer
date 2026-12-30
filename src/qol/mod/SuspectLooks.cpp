@@ -415,7 +415,9 @@ void SuspectLookMarks::Poll(double p_Now, std::optional<Origins>* p_Origins) {
         }
     }
 
-    PollTells(s_Clues, s_Picked);
+    // pickable is still the last poll's: false when that poll stopped early or the marks were cleared since. The pick may
+    // then be from before the camera went down, of a suspect no longer in view, so it earns nothing.
+    PollTells(s_Clues, m_Scene.pickable ? s_Picked : std::nullopt);
 
     // The same origins PublishOrigins hands Draw this tick.
     const Origins& s_Origins = p_Origins->emplace(ReadOrigins());
