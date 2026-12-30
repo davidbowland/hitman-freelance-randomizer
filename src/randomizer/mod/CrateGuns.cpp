@@ -1496,10 +1496,19 @@ std::vector<fr::CrateOptionState> CrateGuns::SlotStates(const DrawSlot& p_Slot) 
 
 // Under m_Mutex, at the unpick fork's Out02, before the engine passes it on: "Unpicking" is set and the game has
 // computed its conditions, and the selector draws next. Only the conditions: the owned flags are inputs the game
-// computes them from again once "Unpicking" clears.
+// computes them from again once "Unpicking" clears. A stale close's draw is let through with every condition false
+// rather than blocked: a draw that finds nothing is the game's own case, and the fork goes on to clear "Unpicking".
+// The next pick writes the plan's conditions again.
 void CrateGuns::BeforeUnpick(DrawSlot& p_Slot) {
+    p_Slot.sincePick.reset();
+
+    if (p_Slot.lastPick)
+        p_Slot.sincePick = std::chrono::duration<double>(Clock::now() - *p_Slot.lastPick).count();
+
+    p_Slot.stale = fr::IsStaleCrateUnpick(p_Slot.insidePick, p_Slot.sincePick);
     const std::vector<fr::CrateOptionState> s_States = SlotStates(p_Slot);
-    const std::vector<std::optional<bool>> s_Wanted = fr::CrateDrawConditions(fr::CrateDraw::Unpick, s_States);
+    const std::vector<std::optional<bool>> s_Wanted =
+        fr::CrateDrawConditions(p_Slot.stale ? fr::CrateDraw::StaleUnpick : fr::CrateDraw::Unpick, s_States);
     p_Slot.unpicking = true;
     p_Slot.out.clear();
     p_Slot.wasPlaced.clear();
@@ -1536,11 +1545,13 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
 
     p_Slot.unpicking = false;
     std::string s_Out;
+    size_t s_RemovedCount = 0;
 
     for (size_t k = 0; k < p_Slot.out.size(); ++k) {
         Option& s_Option = m_Options[p_Slot.out[k]];
-        const fr::CrateRemoval s_Removal =
-            fr::JudgeCrateRemoval(p_Slot.wasPlaced[k], ReadBoolAt(s_Option.placedAddress));
+        const fr::CrateRemoval s_Removal = fr::JudgeCrateRemoval(
+            p_Slot.wasPlaced[k], ReadBoolAt(s_Option.placedAddress),
+            std::find(p_Slot.drawn.begin(), p_Slot.drawn.end(), p_Slot.out[k]) != p_Slot.drawn.end());
         const std::optional<fr::Guid> s_Item =
             s_Option.heldBy ? std::optional<fr::Guid>(s_Option.heldItem) : OptionItemNow(p_Slot.out[k]);
         s_Out +=
@@ -1548,12 +1559,14 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
                         s_Item ? ItemText(*s_Item) : std::string("?"),
                         s_Option.heldBy ? fmt::format(" from crate #{}", *s_Option.heldBy + 1)
                                         : std::string(" (its spawn not seen)"),
-                        s_Removal == fr::CrateRemoval::Removed    ? "removed"
-                        : s_Removal == fr::CrateRemoval::StillOut ? "STILL OUT"
+                        s_Removal == fr::CrateRemoval::Removed    ? (p_Slot.stale ? "REMOVED ANYWAY" : "removed")
+                        : s_Removal == fr::CrateRemoval::StillOut ? (p_Slot.stale ? "kept" : "STILL OUT")
                                                                   : "not known whether removed (\"Placed\" unread)");
 
-        if (s_Removal == fr::CrateRemoval::Removed)
+        if (s_Removal == fr::CrateRemoval::Removed) {
             s_Option.heldBy.reset();
+            ++s_RemovedCount;
+        }
     }
 
     RefreshPickupWatch();
@@ -1564,11 +1577,23 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
             fmt::format("{}option {:016x}{}", s_Drawn.empty() ? "" : ", ", m_Options[i].id,
                         std::find(p_Slot.out.begin(), p_Slot.out.end(), i) == p_Slot.out.end() ? " (NO item out)" : "");
 
+    // A removal after the open's result line changes what that line said.
+    const std::string s_When = fmt::format(
+        "{}, {}{}", m_Open ? fmt::format("crate open #{}", m_Open->index + 1) : std::string("no crate opened yet"),
+        p_Slot.sincePick ? fmt::format("{:.0f} ms after the slot's last pick", *p_Slot.sincePick * 1000.0)
+                         : std::string("the slot never picked"),
+        s_RemovedCount && !p_Slot.insidePick && m_Open && m_Open->reported
+            ? fmt::format("; {} removed AFTER that open's result line", s_RemovedCount)
+            : std::string());
+
     LogTo(fr::topics::SupplierCrates,
-          "{}: unpick of {} ({}): item out: {}; {} of {} choice conditions were true before the mod's write{}{}; drawn "
+          "{}: {} of {} ({}; {}): item out: {}; {} of {} choice conditions were true before the mod's write{}{}; drawn "
           "for removal: {}",
-          kItemsTag, p_Slot.name, p_Slot.insidePick ? "inside a pick" : "a crate closed",
-          s_Out.empty() ? std::string("none") : s_Out, p_Slot.trueBefore, p_Slot.options.size(),
+          kItemsTag, p_Slot.stale ? "SKIPPED a stale unpick" : "unpick", p_Slot.name,
+          p_Slot.stale        ? "a close from before the crate was opened again"
+          : p_Slot.insidePick ? "inside a pick"
+                              : "a crate closed",
+          s_When, s_Out.empty() ? std::string("none") : s_Out, p_Slot.trueBefore, p_Slot.options.size(),
           p_Slot.failed ? fmt::format(" ({} NOT written)", p_Slot.failed) : std::string(),
           p_Slot.unread ? fmt::format("; \"Placed\" unread on {} options", p_Slot.unread) : std::string(),
           s_Drawn.empty() ? std::string("none seen") : s_Drawn);
@@ -1579,6 +1604,7 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
 void CrateGuns::BeforePick(DrawSlot& p_Slot) {
     const std::vector<std::optional<bool>> s_Wanted = fr::CrateDrawConditions(fr::CrateDraw::Pick, SlotStates(p_Slot));
     p_Slot.insidePick = false;
+    p_Slot.lastPick = Clock::now();
     size_t s_Changed = 0;
     size_t s_Failed = 0;
 
@@ -1597,6 +1623,27 @@ void CrateGuns::BeforePick(DrawSlot& p_Slot) {
               "{}: pick of {}: {} of {} choice conditions were not the plan's any more and were written again{}",
               kItemsTag, p_Slot.name, s_Changed, p_Slot.options.size(),
               s_Failed ? fmt::format(" ({} NOT written)", s_Failed) : std::string());
+}
+
+// Under m_Mutex, when another crate opens.
+void CrateGuns::ReleaseGone() {
+    std::string s_Text;
+
+    for (Option& s_Option : m_Options) {
+        if (!s_Option.heldBy || ReadBoolAt(s_Option.placedAddress) != false)
+            continue;
+
+        s_Text += fmt::format("{}option {:016x} with {} from crate #{}", s_Text.empty() ? "" : ", ", s_Option.id,
+                              ItemText(s_Option.heldItem), *s_Option.heldBy + 1);
+        s_Option.heldBy.reset();
+    }
+
+    if (s_Text.empty())
+        return;
+
+    RefreshPickupWatch();
+    LogTo(fr::topics::SupplierCrates, "{}: free again (\"Placed\" is false, no pickup or removal seen): {}", kItemsTag,
+          s_Text);
 }
 
 void CrateGuns::RefreshPickupWatch() {
@@ -1908,6 +1955,10 @@ void CrateGuns::OpenCrate(int32_t p_Seed, const char* p_Via, OpenSeen p_Seen) {
             break;
         }
     }
+
+    // Another crate: before it is planned by what the options still hold.
+    if (!s_Found || s_Found != m_LastCrate)
+        ReleaseGone();
 
     if (s_Found) {
         Crate& s_Crate = m_Crates[*s_Found];
@@ -3768,17 +3819,6 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
             if (s_Found == m_OptionByRoot.end())
                 continue;
 
-            if (std::find(m_Open->offers.begin(), m_Open->offers.end(), s_Found->second) != m_Open->offers.end())
-                return;
-
-            m_Open->offers.push_back(s_Found->second);
-            m_Open->offerBlueprints.push_back(s_Rid);
-            m_Open->offerEntities.push_back(p_Entity->m_pObj);
-            m_Open->offerAt.push_back(Clock::now());
-            m_Open->offerCentered.push_back(0);
-            LogTo(fr::topics::SupplierCrates, "{}: crate open #{} offer: {} (spawned {:016X})", kTag, m_Open->index + 1,
-                  OptionText(s_Found->second), s_Rid);
-
             // Its item now sits in this crate: the option holds it until it is picked up or seen removed (AfterUnpick).
             if (Managed() && m_Open->crate && GroupOf(s_Found->second)) {
                 Option& s_Option = m_Options[s_Found->second];
@@ -3787,6 +3827,27 @@ void CrateGuns::OnActivateEntity(const ZEntityRef* p_Entity) noexcept {
                 m_PickupWatch.store(true, std::memory_order_release);
             }
 
+            // Offered already: opened again inside the report window. The new item takes the removed one's place.
+            if (const auto s_Offer = std::find(m_Open->offers.begin(), m_Open->offers.end(), s_Found->second);
+                s_Offer != m_Open->offers.end()) {
+                const auto k = static_cast<size_t>(s_Offer - m_Open->offers.begin());
+
+                if (Managed() && m_Open->offerBlueprints[k] == s_Rid) {
+                    m_Open->offerEntities[k] = p_Entity->m_pObj;
+                    m_Open->offerAt[k] = Clock::now();
+                    m_Open->offerCentered[k] = 0;
+                }
+
+                return;
+            }
+
+            m_Open->offers.push_back(s_Found->second);
+            m_Open->offerBlueprints.push_back(s_Rid);
+            m_Open->offerEntities.push_back(p_Entity->m_pObj);
+            m_Open->offerAt.push_back(Clock::now());
+            m_Open->offerCentered.push_back(0);
+            LogTo(fr::topics::SupplierCrates, "{}: crate open #{} offer: {} (spawned {:016X})", kTag, m_Open->index + 1,
+                  OptionText(s_Found->second), s_Rid);
             return;
         }
     });

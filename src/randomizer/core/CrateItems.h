@@ -561,8 +561,22 @@ inline constexpr uint64_t kSlotPickForkId = 0x04a8ed0ea6ef61a3ull;   // "... and
 inline constexpr uint64_t kSlotRepickForkId = 0x203468717a9500f6ull; // "Unpick and pick": Out01 unpicks inside a pick
 inline constexpr uint64_t kOptionPlacedId = 0x15fbf45986917512ull;   // the option's "Placed" (a ValueBool, m_bValue)
 
-// The two draws of a slot's selector.
-enum class CrateDraw : uint8_t { Unpick, Pick };
+// A crate opened again before its lid was down is emptied by the old close: opening starts the opening animation and
+// has no pin that stops the closing one, whose end is what makes the slots unpick. So the new items are put out first
+// and then removed by a close that was for the old ones. (The wiring is the lid template's; that the closing animation
+// runs out though the lid opens again is assumed.)
+//
+// The lid's closing animation (Sequence_Close, 587202 ticks of 1/0x100000 s): a close of this opening cannot signal
+// sooner than this after the slot picked.
+inline constexpr double kCrateCloseSeconds = 0.56;
+
+// Whether an unpick is such an old close's: not part of a pick, and sooner than kCrateCloseSeconds after the slot's
+// last pick (empty: it never picked). Taking a real close for one is harmless: the next pick unpicks first.
+bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick);
+
+// The draws of a slot's selector. A stale unpick (IsStaleCrateUnpick) is to remove nothing: it draws with no
+// condition true, as the game itself does when a crate closes after its item was taken.
+enum class CrateDraw : uint8_t { Unpick, StaleUnpick, Pick };
 
 struct CrateOptionState {
     std::optional<bool> placed; // the game's own "Placed" (empty: unread)
@@ -574,18 +588,18 @@ struct CrateOptionState {
 bool CrateItemOut(const CrateOptionState& option);
 
 // The choice condition each option of a slot needs for a draw (empty: leave it as the game has it). Unpick: true for
-// the options with an item out alone; with none known to be out, one whose "Placed" is unread is left alone. Pick: the
-// plan's.
+// the options with an item out alone; with none known to be out, one whose "Placed" is unread is left alone. Stale
+// unpick: false for all. Pick: the plan's.
 std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<const CrateOptionState> options);
 
 // What became of an item that was out when its slot unpicked.
 enum class CrateRemoval : uint8_t {
-    Removed,  // "Placed" went from true to false: the option is free again
+    Removed,  // "Placed" went from true to false, or it is unread and the unpick drew the option: it is free again
     StillOut, // "Placed" still true: the unpick did not remove it
-    Unknown,  // unread before or after, or false already before (picked up: its event says so)
+    Unknown,  // unread and not drawn, or false already before (picked up: its event says so)
 };
 
-CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter);
+CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter, bool drawn);
 
 // --- an item's rest (which way up the game lays it) ---------------------------------------------------------------
 //

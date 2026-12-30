@@ -912,6 +912,10 @@ std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional
     return OfferUnlessHeld(held, crate, picked);
 }
 
+bool IsStaleCrateUnpick(bool insidePick, std::optional<double> secondsSincePick) {
+    return !insidePick && secondsSincePick && *secondsSincePick < kCrateCloseSeconds;
+}
+
 bool CrateItemOut(const CrateOptionState& option) {
     return option.placed.value_or(option.held);
 }
@@ -923,6 +927,8 @@ std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<c
     for (size_t i = 0; i < options.size(); ++i) {
         if (draw == CrateDraw::Pick)
             s_Out[i] = options[i].offer;
+        else if (draw == CrateDraw::StaleUnpick)
+            s_Out[i] = false;
         else if (s_AnyOut || options[i].placed)
             s_Out[i] = CrateItemOut(options[i]);
     }
@@ -930,11 +936,14 @@ std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<c
     return s_Out;
 }
 
-CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter) {
-    if (placedBefore != true || !placedAfter)
+CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter, bool drawn) {
+    if (placedBefore == false)
         return CrateRemoval::Unknown;
 
-    return *placedAfter ? CrateRemoval::StillOut : CrateRemoval::Removed;
+    if (placedAfter == true)
+        return CrateRemoval::StillOut;
+
+    return (placedBefore && placedAfter) || drawn ? CrateRemoval::Removed : CrateRemoval::Unknown;
 }
 
 // --- an item's rest ---------------------------------------------------------------------------------------------

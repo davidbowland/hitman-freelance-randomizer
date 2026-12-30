@@ -265,6 +265,9 @@ private:
         std::vector<size_t> options; // every option its selector draws from (the weapon pool's firearms too)
         bool insidePick = false;     // the unpick is part of a pick, not of a crate's closing
         bool unpicking = false;
+        bool stale = false;                         // a close from before the crate was opened again: removes nothing
+        std::optional<Clock::time_point> lastPick;  // the pick fork's last Out05 (an open may not be seen as one)
+        std::optional<double> sincePick;            // s, from that to the unpick
         std::vector<size_t> out;                    // options with an item out when it began
         std::vector<std::optional<bool>> wasPlaced; // ... and what their "Placed" read
         size_t trueBefore = 0;                      // choice conditions true before the mod's write
@@ -345,6 +348,8 @@ private:
     std::vector<fr::CrateOptionState> SlotStates(const DrawSlot& p_Slot) const;
     // A slot is about to draw the item to remove: the choice conditions true for the options with an item out alone.
     void BeforeUnpick(DrawSlot& p_Slot);
+    // Options whose item the game says is not out any more ("Placed" false) free again: a pickup not seen.
+    void ReleaseGone();
     // That draw is done: which items are gone (their options free again), logged.
     void AfterUnpick(DrawSlot& p_Slot);
     // A slot is about to draw the item to put out: the plan's choice conditions.

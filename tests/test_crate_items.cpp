@@ -1367,13 +1367,42 @@ TEST_CASE("crate items: an untouched crate opened again removes its item and may
 
 TEST_CASE("crate items: an option is free again only when its removal was seen") {
     using R = fr::CrateRemoval;
-    CHECK(fr::JudgeCrateRemoval(true, false) == R::Removed);
-    CHECK(fr::JudgeCrateRemoval(true, true) == R::StillOut);
 
-    // Picked up before (the pickup event frees it and marks its slot taken), or a flag unread: nothing is concluded.
-    CHECK(fr::JudgeCrateRemoval(false, false) == R::Unknown);
-    CHECK(fr::JudgeCrateRemoval({}, false) == R::Unknown);
-    CHECK(fr::JudgeCrateRemoval(true, {}) == R::Unknown);
+    // The flag read: it decides, whatever was drawn. False already before (picked up: its event frees it and marks its
+    // slot taken): nothing is concluded.
+    for (const bool drawn : {false, true}) {
+        CHECK(fr::JudgeCrateRemoval(true, false, drawn) == R::Removed);
+        CHECK(fr::JudgeCrateRemoval(true, true, drawn) == R::StillOut);
+        CHECK(fr::JudgeCrateRemoval({}, true, drawn) == R::StillOut);
+        CHECK(fr::JudgeCrateRemoval(false, false, drawn) == R::Unknown);
+    }
+
+    // Unread: the option the unpick drew lost its item, any other keeps it.
+    CHECK(fr::JudgeCrateRemoval({}, {}, true) == R::Removed);
+    CHECK(fr::JudgeCrateRemoval(true, {}, true) == R::Removed);
+    CHECK(fr::JudgeCrateRemoval({}, {}, false) == R::Unknown);
+    CHECK(fr::JudgeCrateRemoval(true, {}, false) == R::Unknown);
+}
+
+TEST_CASE("crate items: a close that ends just after the crate was opened again removes nothing") {
+    using B = std::optional<bool>;
+
+    // Opened again before the lid was down: the old close ends while the new items lie there.
+    CHECK(fr::IsStaleCrateUnpick(false, 0.0));
+    CHECK(fr::IsStaleCrateUnpick(false, 0.52));
+
+    // This opening's own close, however quick, takes the lid's 0.56 s.
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 0.57));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, 30.0));
+
+    // The unpick inside a pick always removes the old item, and a slot that never picked has nothing to protect.
+    CHECK_FALSE(fr::IsStaleCrateUnpick(true, 0.1));
+    CHECK_FALSE(fr::IsStaleCrateUnpick(false, {}));
+
+    // Nothing is drawn, known out or not, and the pick after it offers the plan's options as before.
+    const std::vector<fr::CrateOptionState> slot {{true, true, true}, {false, false, true}, {{}, true, false}, {}};
+    CHECK(fr::CrateDrawConditions(fr::CrateDraw::StaleUnpick, slot) == std::vector<B> {false, false, false, false});
+    CHECK(fr::CrateDrawConditions(fr::CrateDraw::Pick, slot) == std::vector<B> {true, true, false, B()});
 }
 
 namespace {
