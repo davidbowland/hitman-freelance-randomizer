@@ -39,7 +39,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 
 - Fix applicant not occupying toilet in New York
 - Fix Arrange Meeting so it works in all scenarios
-- Mark suspects' looks in the camera
+- Mark suspects' looks and tells in the camera
 - Sick NPCs prefer going where you can kill them
   - Adjust how strongly they prefer those places
 - Skip the penalty for deaths you didn't cause

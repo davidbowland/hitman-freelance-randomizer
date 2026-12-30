@@ -46,6 +46,11 @@ constexpr float kRowsCenterY = 0.496f;  // of h: the middle of the rows
 constexpr float kRowPitch = 0.0515f;    // of w: one row to the next
 constexpr float kMarkX = 0.856f;        // of w: just past the bars' end at 0.841 w
 constexpr float kMarkDiameter = 0.021f; // of w
+// The agenda and tell rows, left of the reticle, measured the same way.
+constexpr size_t kTellRows = 3;
+constexpr float kTellRowsCenterY = 0.519f; // of h: the middle row
+constexpr float kTellRowPitch = 0.0518f;   // of w
+constexpr float kTellMarkX = 0.144f;       // of w: just left of the longest text, from 0.158 w
 // The aspect range the three screenshots span (1.600, 1.633, 1.778), with a hair of room for rounding.
 constexpr float kMinAspect = 1.60f - 0.001f;
 constexpr float kMaxAspect = 1.78f + 0.001f;
@@ -65,6 +70,12 @@ constexpr float kStrokeOfRadius = 0.32f;
 
 // A tiny allowance so debounce periods built from sums of poll times do not miss by rounding.
 constexpr double kTimeSlack = 1e-6;
+
+// Whether a usable viewport has a screen shape the game's rows were measured on.
+bool MeasuredAspect(float p_Width, float p_Height) {
+    const float s_Aspect = p_Width / p_Height;
+    return s_Aspect >= kMinAspect && s_Aspect <= kMaxAspect;
+}
 
 // How many samples kShapeSegments' segment p_Segment has: the upright line comes first, then the arms.
 constexpr size_t SamplesOf(size_t p_Segment) {
@@ -210,9 +221,7 @@ MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
     if (!UsableViewport(p_Width, p_Height) || p_Rows == 0)
         return {};
 
-    const float s_Aspect = p_Width / p_Height;
-
-    if (s_Aspect < kMinAspect || s_Aspect > kMaxAspect)
+    if (!MeasuredAspect(p_Width, p_Height))
         return {MarkPlace::Fallback, {}, 0.0f};
 
     MarkRows s_Rows {MarkPlace::Rows, {}, kMarkDiameter * p_Width};
@@ -221,6 +230,20 @@ MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows) {
     for (size_t i = 0; i < p_Rows; ++i) {
         s_Rows.centers.push_back(
             {kMarkX * p_Width, kRowsCenterY * p_Height + (static_cast<float>(i) - s_Middle) * kRowPitch * p_Width});
+    }
+
+    return s_Rows;
+}
+
+MarkRows TellLayout(float p_Width, float p_Height) {
+    if (!UsableViewport(p_Width, p_Height) || !MeasuredAspect(p_Width, p_Height))
+        return {};
+
+    MarkRows s_Rows {MarkPlace::Rows, {}, kMarkDiameter * p_Width};
+
+    for (size_t i = 0; i < kTellRows; ++i) {
+        s_Rows.centers.push_back({kTellMarkX * p_Width, kTellRowsCenterY * p_Height +
+                                                            (static_cast<float>(i) - 1.0f) * kTellRowPitch * p_Width});
     }
 
     return s_Rows;

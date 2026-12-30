@@ -33,8 +33,9 @@ struct QolConfig {
     bool npcItemLabels = true;
     double npcItemLabelsRange = 20.0;
     bool npcItemLabelsKeys = true;
-    // suspect_look_marks (SuspectLooks.h): in showdowns, while 47 looks through the camera, a check or an X beside each
-    // of the camera's clue rows for the suspect in view.
+    // suspect_look_marks (SuspectLooks.h, SuspectTells.h): in showdowns, while 47 looks through the camera, a check or
+    // an X beside each of the camera's look rows for the suspect in view, and a check beside each agenda or tell row
+    // that suspect was seen doing.
     bool suspectLookMarks = true;
     // Safehouse coin: the bird's nest coin always spawns (SafehouseCoin.h). On by
     // default.

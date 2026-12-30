@@ -89,7 +89,7 @@ Freelancer Essentials has these too.
 - Sniper rifles legal where guns are
 - Fix applicant not occupying toilet in New York
 - Fix Arrange Meeting
-- Mark suspects' looks in the camera
+- Mark suspects' looks and tells in the camera
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places
 - Skip the penalty for deaths you didn't cause

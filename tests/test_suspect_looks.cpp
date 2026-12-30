@@ -39,6 +39,21 @@ void CheckRows(float p_Width, float p_Height, const std::array<float, 4>& p_Meas
     }
 }
 
+// p_IconRows: the icons' middles, top to bottom; p_TextLeft: where the rows' leftmost text starts. Both in pixels.
+void CheckTells(float p_Width, float p_Height, const std::array<float, 3>& p_IconRows, float p_TextLeft) {
+    const fr::looks::MarkRows rows = fr::looks::TellLayout(p_Width, p_Height);
+    REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
+    REQUIRE(rows.centers.size() == 3);
+    REQUIRE(rows.diameter > 0.0f);
+
+    for (size_t i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        CHECK(std::abs(rows.centers[i].y - p_IconRows[i]) <= 4.0f);
+        CHECK(rows.centers[i].x - rows.diameter / 2 > 0.0f);
+        CHECK(rows.centers[i].x + rows.diameter / 2 < p_TextLeft);
+    }
+}
+
 // A pinhole camera at eye looking at target (not straight up or down), Z up, fovYDeg the full vertical view, on a
 // 1920 x 1080 screen: stands in for the SDK's WorldToScreen in the reticle tests.
 struct Lens {
@@ -357,6 +372,42 @@ TEST_CASE("an unusable viewport gives nothing to draw, not the fallback") {
 
     // No rows: nothing to mark either.
     CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, 0).place == MarkPlace::Nothing);
+}
+
+TEST_CASE("tell checks line up with the agenda and tell rows measured on two screenshots, left of their text") {
+    SUBCASE("1920 x 1080") {
+        CheckTells(1920.0f, 1080.0f, {461.0f, 561.0f, 660.0f}, 304.0f);
+    }
+    SUBCASE("Steam Deck 1280 x 800") {
+        CheckTells(1280.0f, 800.0f, {348.0f, 414.0f, 480.0f}, 203.0f);
+    }
+}
+
+TEST_CASE("tell checks are the size of the look marks") {
+    for (const auto& [w, h] : std::array<std::pair<float, float>, 2> {{{1920.0f, 1080.0f}, {1280.0f, 800.0f}}})
+        CHECK(fr::looks::TellLayout(w, h).diameter == doctest::Approx(fr::looks::MarkLayout(w, h, 4).diameter));
+}
+
+TEST_CASE("tell checks have no fallback: nothing on a screen shape the rows were not measured on") {
+    using fr::looks::MarkPlace;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    for (const auto& [w, h] : std::array<std::pair<float, float>, 7> {{{1024.0f, 768.0f},
+                                                                       {2560.0f, 1080.0f},
+                                                                       {1500.0f, 1000.0f},
+                                                                       {1800.0f, 1000.0f},
+                                                                       {0.0f, 0.0f},
+                                                                       {-1920.0f, -1080.0f},
+                                                                       {nan, 1080.0f}}}) {
+        CAPTURE(w);
+        CAPTURE(h);
+        const fr::looks::MarkRows rows = fr::looks::TellLayout(w, h);
+        CHECK(rows.place == MarkPlace::Nothing);
+        CHECK(rows.centers.empty());
+    }
+
+    CHECK(fr::looks::TellLayout(2560.0f, 1600.0f).place == MarkPlace::Rows); // 1.60
+    CHECK(fr::looks::TellLayout(1780.0f, 1000.0f).place == MarkPlace::Rows); // 1.78
 }
 
 TEST_CASE("the fallback row sits under STATUS, centered, clear of subtitles") {

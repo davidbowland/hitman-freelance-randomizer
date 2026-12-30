@@ -99,9 +99,10 @@ constexpr std::array kRows = {
     SettingInfo {"arrange_meeting_fix", &groups::MissionsObjectives, "Fix Arrange Meeting",
         "Sometimes a burner phone meeting is confirmed but never starts, so Arrange Meeting fails. This fixes it.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
-    SettingInfo {"suspect_look_marks", &groups::MissionsObjectives, "Mark suspects' looks in the camera",
-        "Look at a showdown suspect through the camera, and each clue gets a check if it fits or an X if it doesn't. "
-        "Works on one suspect at a time.",
+    SettingInfo {"suspect_look_marks", &groups::MissionsObjectives, "Mark suspects' looks and tells in the camera",
+        "Look at a showdown suspect through the camera, and each look gets a check if it fits or an X if it doesn't. "
+        "A tell or agenda gets a check once you've seen that suspect do it through the camera. Works on one "
+        "suspect at a time.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"waive_death_penalty", &groups::MissionsObjectives, "Skip the penalty for deaths you didn't cause",
         "The game takes 50 merces when a bystander dies (1,000 for a suspect), even when you had nothing to do with "

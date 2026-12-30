@@ -154,18 +154,18 @@ struct ScreenPoint {
     float y;
 };
 
-// Whether a viewport can be drawn on: width and height finite and above zero. MarkLayout and FallbackLayout give
-// nothing to draw for any other.
+// Whether a viewport can be drawn on: width and height finite and above zero. MarkLayout, TellLayout and
+// FallbackLayout give nothing to draw for any other.
 bool UsableViewport(float p_Width, float p_Height);
 
-// What MarkLayout found.
+// What MarkLayout or TellLayout found.
 enum class MarkPlace : uint8_t {
     Rows,     // marks beside the game's rows, at MarkRows::centers
     Fallback, // a screen shape the rows were not measured on: draw FallbackLayout's row instead
-    Nothing,  // nothing to draw: an unusable viewport, or no rows
+    Nothing,  // nothing to draw: an unusable viewport, no rows, or (TellLayout) an unmeasured screen shape
 };
 
-// Where the marks go beside the game's clue rows, in pixels.
+// Where the marks go beside the game's rows, in pixels.
 struct MarkRows {
     MarkPlace place = MarkPlace::Nothing;
     FixedList<ScreenPoint, kMaxMarks> centers; // top row first; only with MarkPlace::Rows
@@ -177,6 +177,12 @@ struct MarkRows {
 // Fallback outside aspect (w / h) 1.60 to 1.78, where the model is unmeasured; Nothing for an unusable viewport
 // (UsableViewport) or no rows. p_Rows: at most kMaxMarks.
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows);
+
+// Where the tell checks (SuspectTells.h) go, left of the game's agenda and tell rows, measured on two screenshots
+// (1920 x 1080, 1280 x 800): row i of 3 centered at y = 0.519 h + (i - 1) x 0.0518 w, x = 0.144 w, just clear of the
+// longest text ("BUSINESS MEETING"); as wide as MarkLayout's marks. Nothing outside MarkLayout's aspect range: the
+// fallback row has no room for them.
+MarkRows TellLayout(float p_Width, float p_Height);
 
 // The fallback copy of the clue list: one row of n equal slots centered under the game's STATUS line. Each slot holds
 // a mark and the clue's name, drawn by the caller from the slot's left edge.
