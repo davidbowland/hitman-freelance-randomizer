@@ -38,7 +38,7 @@ inline constexpr SettingGroup Safehouse {"Coin, crate, fishing and gear", {}};
 inline constexpr SettingGroup TimedObjectives {
     "Timed objectives",
     "Time Trial gives you one countdown to kill every target. The others start at their reset time and go back to it "
-    "each time you do what the objective asks. At 0:00, the objective fails."};
+    "each time you do what the objective asks."};
 // Essentials: each its section's one group, under the section's name.
 inline constexpr SettingGroup UnownedItems {"Items you don't own", {}};
 inline constexpr SettingGroup Weapons {"Weapons", {}};
