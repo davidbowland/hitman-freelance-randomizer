@@ -1274,50 +1274,21 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     const std::vector<H> free(4);
     CHECK(fr::CrateSlotActions(free, 2, false) == std::vector<A> {A::Offer, A::Offer, A::Offer, A::Offer});
 
-    // Crate #0 left option 1's item (nobody took it), and it comes along to crate #1, where its menu entry names
-    // it over crate #1's item. Now crate #1 reuses that option: it gets crate #1's item and is alone drawn, so one
-    // item lies in the slot and the menu names it.
-    const std::vector<H> left {H(), H(0), H(), H()};
-    CHECK(fr::CrateSlotActions(left, 1, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Exclude});
-
-    // Two options with an item out (from before the fix, or a crate opened again): the first is reused, the other
-    // rewritten too (no stale name) but kept out of the draw.
+    // Options 1 and 3 have crate #0's and #1's items out: a new crate draws neither.
     const std::vector<H> held {H(), H(0), H(), H(1)};
-    CHECK(fr::CrateSlotActions(held, 2, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Rewrite});
+    CHECK(fr::CrateSlotActions(held, 2, false) == std::vector<A> {A::Offer, A::Exclude, A::Offer, A::Exclude});
 
-    // Crate #1 opened again with its own item still lying in it: that option is the one drawn, though another crate's
-    // item is out before it (rewritten, kept out).
-    CHECK(fr::CrateSlotActions(held, 1, false) == std::vector<A> {A::Exclude, A::Rewrite, A::Exclude, A::Reuse});
-    // The crate opened last, opened again: every item out is its own.
-    const std::vector<H> again {H(), H(4), H(), H()};
-    CHECK(fr::CrateSlotActions(again, 4, false) == std::vector<A> {A::Exclude, A::Reuse, A::Exclude, A::Exclude});
-    // Two options with its own item: one is drawn, so the slot gets one item.
-    const std::vector<H> twice {H(4), H(), H(4), H()};
-    CHECK(fr::CrateSlotActions(twice, 4, false) == std::vector<A> {A::Reuse, A::Exclude, A::Rewrite, A::Exclude});
+    // Crate #1 opened again, its own item not (seen) removed yet: its option may be drawn again, crate #0's not.
+    CHECK(fr::CrateSlotActions(held, 1, false) == std::vector<A> {A::Offer, A::Exclude, A::Offer, A::Offer});
 
-    // A crate opened again after its item of this slot was taken: the slot stays empty, other items out untouched.
+    // The item of this slot was taken: the slot stays empty.
     CHECK(fr::CrateSlotActions(held, 0, true) == std::vector<A> {A::Exclude, A::Exclude, A::Exclude, A::Exclude});
-    CHECK(fr::CrateSlotActions(held, 2, true) == std::vector<A> {A::Exclude, A::Exclude, A::Exclude, A::Exclude});
+    CHECK(fr::CrateSlotActions(free, 0, true) == std::vector<A> {A::Exclude, A::Exclude, A::Exclude, A::Exclude});
 
-    // Every option out: one reused, never a slot that draws nothing.
+    // Every option with another crate's item out: still never a slot that draws nothing.
     const std::vector<H> full {H(0), H(1)};
-    CHECK(fr::CrateSlotActions(full, 2, false) == std::vector<A> {A::Reuse, A::Rewrite});
-    CHECK(fr::CrateSlotActions(std::vector<H> {}, 0, false).empty());
-
-    // Something out, not taken from: exactly one option is drawn, whichever crate opens, and it is the crate's own
-    // when one of them holds its item.
-    for (size_t crate = 0; crate < 5; ++crate) {
-        for (const std::vector<H>& h : {left, held, again, twice, full}) {
-            const std::vector<A> a = fr::CrateSlotActions(h, crate, false);
-            CHECK(std::count(a.begin(), a.end(), A::Reuse) == 1);
-            CHECK(std::count(a.begin(), a.end(), A::Offer) == 0);
-
-            const auto drawn = static_cast<size_t>(std::find(a.begin(), a.end(), A::Reuse) - a.begin());
-
-            if (std::find(h.begin(), h.end(), H(crate)) != h.end())
-                CHECK(h[drawn] == H(crate));
-        }
-    }
+    CHECK(fr::CrateSlotActions(full, 2, false) == std::vector<A> {A::Offer, A::Offer});
+    CHECK(fr::CrateSlotActions(full, 1, false) == std::vector<A> {A::Exclude, A::Offer});
 }
 
 TEST_CASE("crate items: the one-item option when a crate opens") {
@@ -1331,24 +1302,78 @@ TEST_CASE("crate items: the one-item option when a crate opens") {
     CHECK(fr::CrateOneItemActions(free, 1, true) == std::vector<A> {A::Exclude});
 
     // Crate #1 opened again with its one item still in it: offered again. Any other crate leaves that item alone.
-    CHECK(fr::CrateOneItemActions(held, 1, false) == std::vector<A> {A::Reuse});
+    CHECK(fr::CrateOneItemActions(held, 1, false) == std::vector<A> {A::Offer});
     CHECK(fr::CrateOneItemActions(held, 2, false) == std::vector<A> {A::Exclude});
-
-    // More than one option: the crate's own item alone is drawn, else the free one offers.
-    const std::vector<H> two {H(), H(1)};
-    CHECK(fr::CrateOneItemActions(two, 1, false) == std::vector<A> {A::Exclude, A::Reuse});
-    CHECK(fr::CrateOneItemActions(two, 2, false) == std::vector<A> {A::Offer, A::Exclude});
 }
 
-TEST_CASE("crate items: the stand-in that makes writing the same item again a change") {
-    // The option's own item (first) when the crate gave it another one; the next different one when it offers its own.
-    const std::vector<fr::Guid> originals {G(1), G(1), G(2), G(3)};
-    CHECK(fr::CrateStandIn(G(7), originals) == std::optional(G(1)));
-    CHECK(fr::CrateStandIn(G(1), originals) == std::optional(G(2)));
+TEST_CASE("crate items: a slot removes the item that is out, then offers the plan's") {
+    using D = fr::CrateDraw;
+    using B = std::optional<bool>;
 
-    // Never the item itself: with no other one there is none.
-    CHECK_FALSE(fr::CrateStandIn(G(1), std::vector<fr::Guid> {G(1), G(1)}));
-    CHECK_FALSE(fr::CrateStandIn(G(1), {}));
+    // Option 1's item is out, and the plan offers every option but the last (which it leaves to the game).
+    std::vector<fr::CrateOptionState> slot {
+        {false, false, true}, {true, true, true}, {false, false, false}, {false, false, {}}};
+    CHECK(fr::CrateDrawConditions(D::Unpick, slot) == std::vector<B> {false, true, false, false});
+    CHECK(fr::CrateDrawConditions(D::Pick, slot) == std::vector<B> {true, true, false, B()});
+
+    // The game's flag wins over what the mod saw: option 1's item is gone, option 2's is out unseen.
+    slot[1].placed = false;
+    slot[2].placed = true;
+    CHECK(fr::CrateDrawConditions(D::Unpick, slot) == std::vector<B> {false, false, true, false});
+
+    // Nothing out (the item was taken, or the close removed it): the unpick has nothing to draw.
+    slot[2].placed = false;
+    CHECK(fr::CrateDrawConditions(D::Unpick, slot) == std::vector<B> {false, false, false, false});
+
+    // The flags unread: the option the mod saw an item spawn under is the one to remove...
+    for (fr::CrateOptionState& option : slot)
+        option.placed.reset();
+
+    CHECK(fr::CrateDrawConditions(D::Unpick, slot) == std::vector<B> {false, true, false, false});
+
+    // ...and with none seen the game's conditions stand.
+    slot[1].held = false;
+    CHECK(fr::CrateDrawConditions(D::Unpick, slot) == std::vector<B> {B(), B(), B(), B()});
+}
+
+TEST_CASE("crate items: an untouched crate opened again removes its item and may draw every option again") {
+    using A = fr::CrateOptionAction;
+    constexpr size_t kOptions = 5;
+
+    // Whichever option the first open drew, and whether or not the close had removed its item by the reopen.
+    for (size_t drawn = 0; drawn < kOptions; ++drawn) {
+        for (const bool removedAtClose : {false, true}) {
+            std::vector<std::optional<size_t>> held(kOptions);
+
+            if (!removedAtClose)
+                held[drawn] = 0;
+
+            const std::vector<A> actions = fr::CrateSlotActions(held, 0, false);
+            std::vector<fr::CrateOptionState> slot(kOptions);
+
+            for (size_t i = 0; i < kOptions; ++i)
+                slot[i] = {held[i].has_value(), held[i].has_value(), actions[i] == A::Offer};
+
+            const auto unpick = fr::CrateDrawConditions(fr::CrateDraw::Unpick, slot);
+            const auto pick = fr::CrateDrawConditions(fr::CrateDraw::Pick, slot);
+
+            for (size_t i = 0; i < kOptions; ++i) {
+                CHECK(unpick[i] == (i == drawn && !removedAtClose));
+                CHECK(pick[i] == true);
+            }
+        }
+    }
+}
+
+TEST_CASE("crate items: an option is free again only when its removal was seen") {
+    using R = fr::CrateRemoval;
+    CHECK(fr::JudgeCrateRemoval(true, false) == R::Removed);
+    CHECK(fr::JudgeCrateRemoval(true, true) == R::StillOut);
+
+    // Picked up before (the pickup event frees it and marks its slot taken), or a flag unread: nothing is concluded.
+    CHECK(fr::JudgeCrateRemoval(false, false) == R::Unknown);
+    CHECK(fr::JudgeCrateRemoval({}, false) == R::Unknown);
+    CHECK(fr::JudgeCrateRemoval(true, {}) == R::Unknown);
 }
 
 namespace {
@@ -2408,14 +2433,11 @@ TEST_CASE("crate items: options that cannot be turned are kept out of a planned 
     CHECK(p.fallback);
     CHECK(p.keptOut == 0);
 
-    // A reused option stays forced even when unfit (counted); a turned reused one is counted as turned.
-    a = {A::Exclude, A::Reuse, A::Rewrite};
-    p = fr::KeepUnfitOut(a, std::vector<F> {F::Unfit, F::Unfit, F::Unfit});
-    CHECK(a == std::vector<A> {A::Exclude, A::Reuse, A::Rewrite});
-    CHECK(p.unfitReused == 1);
-    CHECK_FALSE(p.fallback);
-    a = {A::Reuse};
-    CHECK(fr::KeepUnfitOut(a, std::vector<F> {F::Turned}).turned == 1);
+    // An option kept out already stays out and is not counted.
+    a = {A::Exclude, A::Offer};
+    p = fr::KeepUnfitOut(a, std::vector<F> {F::Turned, F::Turned});
+    CHECK(a == std::vector<A> {A::Exclude, A::Offer});
+    CHECK(p.turned == 1);
 
     // Fewer fits than options: the rest are unread (offered).
     a = {A::Offer, A::Offer, A::Offer};

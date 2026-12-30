@@ -10,7 +10,9 @@
 // - Crate items: each crate (told apart by its seed) gets a plan; when it
 //   opens, the plan's items go into the options' keys, their spawners are
 //   turned and moved so each item lies as the game lays it, and each offered
-//   item is measured and moved to the middle of its slot.
+//   item is measured and moved to the middle of its slot. The game removes the
+//   items nobody took itself; the choice conditions it draws by are written
+//   right before each of its draws (BeforeUnpick, BeforePick).
 // - Crate guns: before each open the branch weights are written for the
 //   seeded draw, and the firearms' weights when their pool activates.
 // Threads: the hooks run on any thread and take m_Mutex; engine writes made
@@ -102,12 +104,17 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
 
-    // Watched entities' values: option index << 2 | role. Role 0 is never
-    // watched, so the 0 of a cleared slot is rejected.
+    // Watched entities' values: index << kRoleBits | role, the index an option's or (the forks) a slot's in
+    // m_DrawSlots. Role 0 is never watched, so the 0 of a cleared table entry is rejected.
+    static constexpr uint32_t kRoleBits = 3;
     static constexpr uint32_t kRoleCleared = 0;
     static constexpr uint32_t kRoleSeed = 1;
     static constexpr uint32_t kRoleState = 2;
     static constexpr uint32_t kRoleMath = 3;
+    static constexpr uint32_t kRoleUnpick = 4; // fr::kSlotUnpickForkId
+    static constexpr uint32_t kRolePick = 5;   // fr::kSlotPickForkId
+    static constexpr uint32_t kRoleRepick = 6; // fr::kSlotRepickForkId
+    static constexpr uint32_t kRoleChoice = 7; // an option's choice (OnPicked: the slot drew it)
 
     // One crate option inside the stash items.
     struct Option {
@@ -164,6 +171,11 @@ private:
         std::optional<size_t> heldBy;
         fr::Guid heldItem;
         bool excluded = false; // the mod set its condition false (kept out of the draw)
+        // crate_items: drawn or kept out, as last written for a crate's plan (fr::CrateOptionState::offer; empty:
+        // never written), written again before each pick.
+        std::optional<bool> offer;
+        ZEntityType** placed = nullptr; // the game's "Placed" (fr::kOptionPlacedId): it has an item out
+        uintptr_t placedAddress = 0;    // its m_bValue
         bool gun = false;
         bool merces = false;
         int32_t rarity = 0;
@@ -245,6 +257,28 @@ private:
         std::vector<fr::Guid> items; // every item of the plan
     };
 
+    // crate_items: a slot the game unpicks and picks (the three tool slots and the weapon pool's), and its unpick
+    // going on (BeforeUnpick to AfterUnpick).
+    struct DrawSlot {
+        std::string name;            // for the log
+        std::vector<size_t> options; // every option its selector draws from (the weapon pool's firearms too)
+        bool insidePick = false;     // the unpick is part of a pick, not of a crate's closing
+        bool unpicking = false;
+        std::vector<size_t> out;                    // options with an item out when it began
+        std::vector<std::optional<bool>> wasPlaced; // ... and what their "Placed" read
+        size_t trueBefore = 0;                      // choice conditions true before the mod's write
+        size_t unread = 0;                          // options whose "Placed" did not read
+        size_t failed = 0;                          // conditions not written
+        std::vector<size_t> drawn;                  // options the unpick drew
+    };
+
+    // A fork of a slot found by the walk, with the slot instance it is in.
+    struct SlotFork {
+        uint64_t id = 0;
+        ZEntityType** entity = nullptr;
+        ZEntityType** slot = nullptr;
+    };
+
     // A crate opened this load, told apart by its crate seed (copied into the
     // shared seed entity when it opens; the same crate opened again brings
     // the same seed).
@@ -298,15 +332,26 @@ private:
     std::vector<fr::Guid> ReadLevelItems(const std::vector<RepoLoadoutEntry>& p_Repo);
     // A gun option's owned flags: eligible (not owned, entitled), or empty when not read.
     std::optional<bool> FlagsEligible(const std::vector<ZEntityType**>& p_Unowned, ZEntityType** p_Entitled) const;
-    // One option's keys set to p_Item (empty: its own); how many read back right, *p_Changed: any write,
-    // *p_Unhandled: the writes that may have run no change handler (anything but a clean SetProperty).
-    size_t WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed, std::string* p_Failed,
-                       size_t* p_Unhandled);
-    // An option's keys, which hold p_Item, set to another loaded item (fr::CrateStandIn), so that writing p_Item
-    // again is a change. Empty when every key took it through its change handler, else why not.
-    std::string WriteStandIn(size_t p_Option, const fr::Guid& p_Item, std::string* p_Failed);
+    // One option's keys set to p_Item (empty: its own), those that hold it already left alone; how many read back
+    // right, *p_Changed: any write.
+    size_t WriteKeysOf(size_t p_Option, const std::optional<fr::Guid>& p_Item, bool* p_Changed, std::string* p_Failed);
     // An option's choice condition and owned flags: eligible (all true) or kept out (condition and one flag false).
     bool SetEligible(Option& p_Option, bool p_On);
+    // The slots' forks and choices watched (after MapSlots), so the game's draws are seen.
+    void WatchDraws();
+    // The options of a slot as they are now, for fr::CrateDrawConditions.
+    std::vector<fr::CrateOptionState> SlotStates(const DrawSlot& p_Slot) const;
+    // A slot is about to draw the item to remove: the choice conditions true for the options with an item out alone.
+    void BeforeUnpick(DrawSlot& p_Slot);
+    // That draw is done: which items are gone (their options free again), logged.
+    void AfterUnpick(DrawSlot& p_Slot);
+    // A slot is about to draw the item to put out: the plan's choice conditions.
+    void BeforePick(DrawSlot& p_Slot);
+    // m_PickupWatch from the options' heldBy.
+    void RefreshPickupWatch();
+    // Whether the k-th offered item of an open is still there, for its report.
+    enum class OfferNow : uint8_t { There, Gone, Unread };
+    OfferNow OfferState(const Open& p_Open, size_t k) const;
     // The options of group p_Group (fr::kCrateGroups: the three tool slots, the one-item option).
     const std::vector<size_t>* GroupOptions(size_t p_Group) const;
     std::optional<size_t> GroupOf(size_t p_Option) const;
@@ -423,7 +468,7 @@ private:
     void Report(const char* p_When);
     std::string OptionText(size_t p_Option) const;
     void Pin(const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data);
-    void Watch(const void* p_Entity, size_t p_Option, uint32_t p_Role);
+    void Watch(const void* p_Entity, size_t p_Index, uint32_t p_Role);
 
     ProRepository& m_Repo;
     fr::CrateItemsConfig m_Items {false};
@@ -458,6 +503,10 @@ private:
     // crate_items: the stash items' selectors (walk
     // order), the other option helpers, the slots, the keys, the candidates.
     std::vector<ZEntityType**> m_Selectors;
+    std::vector<ZEntityType**> m_SelectorSlots; // the slot instance each is in
+    std::vector<SlotFork> m_SlotForks;
+    std::vector<DrawSlot> m_DrawSlots;
+    std::vector<ZEntityType**> m_DrawSlotOf; // the slot instance of each m_DrawSlots
     std::vector<SceneOption> m_SceneOptions;
     // crate_level_items: the ZItemSpawners outside the stash items and the option helpers (the walk's), with the
     // brick each was reached from; and how many the cap left out.

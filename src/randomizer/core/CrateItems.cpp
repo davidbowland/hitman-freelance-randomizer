@@ -881,58 +881,60 @@ std::string DescribeCratePlan(const CratePlan& plan, std::span<const CrateCandid
     return s_Out;
 }
 
-std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate,
-                                                bool picked) {
+namespace {
+
+// Offer, but for an option with another crate's item out; none once the slot's item was taken.
+std::vector<CrateOptionAction> OfferUnlessHeld(std::span<const std::optional<size_t>> held, size_t crate, bool picked) {
     std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
 
-    if (picked)
-        return s_Actions;
-
-    // The one drawn: the option with this crate's own item (opened again), else the first with another's.
-    auto s_Out = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
-
-    if (s_Out == held.end())
-        s_Out = std::find_if(held.begin(), held.end(), [](const std::optional<size_t>& h) { return h.has_value(); });
-
-    if (s_Out == held.end()) {
-        std::fill(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer);
-        return s_Actions;
-    }
-
-    for (size_t i = 0; i < held.size(); ++i) {
-        if (held[i])
-            s_Actions[i] = CrateOptionAction::Rewrite;
-    }
-
-    s_Actions[static_cast<size_t>(s_Out - held.begin())] = CrateOptionAction::Reuse;
-    return s_Actions;
-}
-
-std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
-                                                   bool picked) {
-    std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
-
-    if (picked)
-        return s_Actions;
-
-    const auto s_Own = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
-
-    if (s_Own != held.end()) {
-        s_Actions[static_cast<size_t>(s_Own - held.begin())] = CrateOptionAction::Reuse;
-        return s_Actions;
-    }
-
-    for (size_t i = 0; i < held.size(); ++i) {
-        if (!held[i])
+    for (size_t i = 0; i < held.size() && !picked; ++i) {
+        if (!held[i] || held[i] == crate)
             s_Actions[i] = CrateOptionAction::Offer;
     }
 
     return s_Actions;
 }
 
-std::optional<Guid> CrateStandIn(const Guid& item, std::span<const Guid> originals) {
-    const auto s_Other = std::find_if(originals.begin(), originals.end(), [&](const Guid& o) { return o != item; });
-    return s_Other == originals.end() ? std::nullopt : std::optional<Guid>(*s_Other);
+} // namespace
+
+std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                bool picked) {
+    std::vector<CrateOptionAction> s_Actions = OfferUnlessHeld(held, crate, picked);
+
+    if (!picked && std::find(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer) == s_Actions.end())
+        std::fill(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer);
+
+    return s_Actions;
+}
+
+std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                   bool picked) {
+    return OfferUnlessHeld(held, crate, picked);
+}
+
+bool CrateItemOut(const CrateOptionState& option) {
+    return option.placed.value_or(option.held);
+}
+
+std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<const CrateOptionState> options) {
+    std::vector<std::optional<bool>> s_Out(options.size());
+    const bool s_AnyOut = std::any_of(options.begin(), options.end(), CrateItemOut);
+
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (draw == CrateDraw::Pick)
+            s_Out[i] = options[i].offer;
+        else if (s_AnyOut || options[i].placed)
+            s_Out[i] = CrateItemOut(options[i]);
+    }
+
+    return s_Out;
+}
+
+CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter) {
+    if (placedBefore != true || !placedAfter)
+        return CrateRemoval::Unknown;
+
+    return *placedAfter ? CrateRemoval::StillOut : CrateRemoval::Removed;
 }
 
 // --- an item's rest ---------------------------------------------------------------------------------------------
@@ -2027,16 +2029,11 @@ CrateFitPick KeepUnfitOut(std::span<CrateOptionAction> actions, std::span<const 
     size_t s_Unfit = 0;
 
     for (size_t i = 0; i < actions.size(); ++i) {
-        const bool s_Drawn = actions[i] == CrateOptionAction::Offer || actions[i] == CrateOptionAction::Reuse;
-        s_Pick.turned += s_Drawn && s_Fit(i) == CrateFit::Turned ? 1 : 0;
-
-        if (actions[i] == CrateOptionAction::Reuse && s_Fit(i) == CrateFit::Unfit)
-            ++s_Pick.unfitReused;
-
         if (actions[i] != CrateOptionAction::Offer)
             continue;
 
         ++s_Offers;
+        s_Pick.turned += s_Fit(i) == CrateFit::Turned ? 1 : 0;
         s_Unfit += s_Fit(i) == CrateFit::Unfit ? 1 : 0;
         s_Pick.unread += s_Fit(i) == CrateFit::Unread ? 1 : 0;
     }
