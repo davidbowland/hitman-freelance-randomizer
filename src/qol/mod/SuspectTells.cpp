@@ -19,6 +19,7 @@ using fr::tells::Act;
 
 constexpr double kSliceSeconds = 0.001; // of a frame the search may take
 constexpr int kEntitiesPerCheck = 32;   // sub-entities read between two looks at the clock
+constexpr int kMaxBrickFaults = 8;      // sub-entities of a brick whose reads fault before the rest of it is left out
 
 // A template instance's factory is the template's blueprint, so instances are found by these.
 constexpr uint64_t kTargetDrama = 0x00CB264D23DC107Full;
@@ -125,8 +126,8 @@ bool TellReads::SearchSlice() {
 
 // The bricks' own sub-entities, through the first brick that holds a drama: both kinds are in the map's, and the
 // suspects logic too, as far as seen. If it was not, the bricks after it are searched for the logic alone
-// (Search::Logic). A brick whose read faults is skipped from there on. True when the bricks are done, false when the
-// slice is.
+// (Search::Logic). A sub-entity whose read faults is skipped, and the rest of its brick after kMaxBrickFaults of them; a
+// brick whose factory or count faults is skipped whole. True when the bricks are done, false when the slice is.
 bool TellReads::SearchBricks(double p_Until) {
     const ZEntitySceneContext* const s_Context = CurrentSceneContext();
 
@@ -135,7 +136,13 @@ bool TellReads::SearchBricks(double p_Until) {
         return true;
     }
 
-    for (;; ++m_Brick, m_Next = 0) {
+    const auto s_NextBrick = [this] {
+        ++m_Brick;
+        m_Next = 0;
+        m_BrickFaults = 0;
+    };
+
+    for (;; s_NextBrick()) {
         BrickOut s_Brick {};
 
         if (const DWORD s_Code = SafeBrick(s_Context, m_Brick, &s_Brick)) {
@@ -150,21 +157,25 @@ bool TellReads::SearchBricks(double p_Until) {
         if (s_Brick.id != m_BrickId) {
             m_BrickId = s_Brick.id;
             m_Next = 0;
+            m_BrickFaults = 0;
         }
 
         ZEntityBlueprintFactoryBase* s_Factory = nullptr;
         int64_t s_Count = 0;
-        uint32_t s_Fault = ReadOwnBlueprintFactory(s_Brick.root, &s_Factory);
+        uint32_t s_BrickFault = ReadOwnBlueprintFactory(s_Brick.root, &s_Factory);
 
-        if (!s_Fault)
-            s_Fault = ReadSubEntityCount(s_Factory, &s_Count);
+        if (!s_BrickFault)
+            s_BrickFault = ReadSubEntityCount(s_Factory, &s_Count);
 
-        while (!s_Fault && m_Next < s_Count) {
+        if (s_BrickFault)
+            m_Report("searching a brick for the suspects' tells", FaultText(s_BrickFault));
+
+        while (!s_BrickFault && m_Next < s_Count && m_BrickFaults < kMaxBrickFaults) {
             const int s_Index = m_Next++;
             ZEntityType** s_Entity = nullptr;
             ZEntityBlueprintFactoryBase* s_SubFactory = nullptr;
             uint64_t s_Template = 0;
-            s_Fault = ReadSubEntityAt(s_Factory, s_Brick.root, s_Index, &s_Entity, &s_SubFactory);
+            uint32_t s_Fault = ReadSubEntityAt(s_Factory, s_Brick.root, s_Index, &s_Entity, &s_SubFactory);
 
             if (!s_Fault && s_Entity && s_SubFactory)
                 s_Fault = ReadFactoryRid(s_SubFactory, &s_Template);
@@ -182,24 +193,24 @@ bool TellReads::SearchBricks(double p_Until) {
                     m_Dramas.push_back({s_Entity, s_SubFactory, s_Template == kOrganizerDrama});
             }
 
-            if (s_Index % kEntitiesPerCheck == kEntitiesPerCheck - 1 && Now() >= p_Until && !s_Fault)
+            if (s_Fault) {
+                ++m_BrickFaults;
+                m_Report("searching a brick for the suspects' tells", FaultText(s_Fault));
+            }
+
+            if (s_Index % kEntitiesPerCheck == kEntitiesPerCheck - 1 && Now() >= p_Until)
                 return false;
         }
 
-        if (s_Fault)
-            m_Report("searching a brick for the suspects' tells", FaultText(s_Fault));
-
         if (m_Search == Search::Bricks ? !m_Dramas.empty() : m_Logic.entity != nullptr) {
             // Done with this one: the logic is searched for from the next.
-            ++m_Brick;
-            m_Next = 0;
+            s_NextBrick();
             return true;
         }
 
         // Small bricks never reach the check above. This one is done: the next slice starts with the next.
         if (Now() >= p_Until) {
-            ++m_Brick;
-            m_Next = 0;
+            s_NextBrick();
             return false;
         }
     }

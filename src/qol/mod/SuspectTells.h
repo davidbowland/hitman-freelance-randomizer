@@ -94,6 +94,7 @@ private:
     size_t m_Brick = 0;     // index in the list
     uint64_t m_BrickId = 0; // the brick last seen there
     int m_Next = 0;         // its next sub-entity
+    int m_BrickFaults = 0;  // its sub-entities skipped because their reads faulted
     std::vector<Drama> m_Dramas;
     size_t m_Resolved = 0; // dramas whose bools are looked up
     SuspectsLogic m_Logic;
