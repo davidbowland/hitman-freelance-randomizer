@@ -29,9 +29,15 @@ Freelancer Essentials pauses, and Freelancer Randomizer copies your Essentials
 settings, except the log switches and, after the first copy, the update
 settings. You don't need Freelancer Essentials anymore. To uninstall it, close
 the game and delete FreelancerEssentials.dll and freelanceressentials.ini from
-Retail\mods. Keep FreelancerTimes.txt: it holds your win times, and both mods
-use it. To keep using Freelancer Essentials instead, turn off "Mod enabled" in
-Freelancer Randomizer's settings and restart the game.
+Retail\mods. To keep using Freelancer Essentials instead, turn off "Mod enabled"
+in Freelancer Randomizer's settings and restart the game.
+
+Already using Personalized Timers? Freelancer Randomizer has the same time
+limits. While it's on, Personalized Timers pauses, and Freelancer Randomizer
+copies the time limit settings you changed in it. You don't need Personalized
+Timers anymore. To uninstall it, close the game and delete
+PersonalizedTimers.dll and personalizedtimers.ini from Retail\mods. Keep
+FreelancerTimes.txt: it holds your win times, and both mods use it.
 
 Already using Backup Investigations or Loud Footsteps? While Freelancer
 Randomizer is on, it handles Freelancer and they handle the rest. Turn one
@@ -63,4 +69,4 @@ To uninstall:
    and other files too, delete every file in Retail\mods whose name starts
    with FreelancerRandomizer, in upper or lower case. To remove your win
    times, also delete every file there whose name starts with FreelancerTimes.
-   Keep them if you're switching to Freelancer Essentials, which uses them too.
+   Keep them if you're switching to Personalized Timers, which uses them too.
