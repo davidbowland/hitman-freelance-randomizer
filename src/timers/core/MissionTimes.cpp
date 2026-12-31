@@ -105,6 +105,11 @@ std::optional<int> RunTimer::Targets() const {
     return m_Run.targets > 0 ? std::optional(m_Run.targets) : std::nullopt;
 }
 
+std::optional<int> RunTimer::Objective() const {
+    std::lock_guard lock(m_Mutex);
+    return m_Run.objective != 0 ? std::optional(m_Run.objective) : std::nullopt;
+}
+
 std::optional<RunResult> RunTimer::OnEvent(std::string_view json, std::string_view scene) {
     const std::string_view name = JsonEventName(json);
 

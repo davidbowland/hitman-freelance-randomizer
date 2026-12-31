@@ -1,6 +1,6 @@
 #pragma once
 
-// The text of the file that keeps the won missions' times (MissionTimes.h), which Freelancer Essentials and the
+// The text of the file that keeps the won missions' times (MissionTimes.h), which Personalized Timers and the
 // Randomizer share. The version, the columns' names, then one line per win, oldest first:
 //   freelancer-times 1
 //   map|objective|times

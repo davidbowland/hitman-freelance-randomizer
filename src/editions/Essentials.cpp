@@ -44,10 +44,8 @@ public:
     ActiveState StartState() const override { return {.active = false, .paused = false}; }
     void MarkStoredStateStale() override { m_Qol.m_Ownership.MarkFileCaseStale(); }
     void LoadConfig() override;
-    void OnStart() override { m_Qol.m_Timed.AddDetour(); }
     void Wire() override;
     void EnsureDetours() override;
-    void Unload() override { m_Qol.m_Timed.RemoveDetour(); }
 
     // Finds the Randomizer (FindPeer) and asks fr::PlanPeerCheck what that changes.
     ActiveState CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) override;
@@ -91,14 +89,13 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : m_Core(p_Core), m_Qol(p_Co
         &m_Qol.m_GearSlots,       &m_Qol.m_Coin,
         &m_Qol.m_CrateCoin,       &m_Qol.m_Fishing,
         &m_Qol.m_Meeting,         &m_Qol.m_DeathPenalty,
-        &m_Qol.m_SuspectMarks,    &m_Qol.m_Timed,
+        &m_Qol.m_SuspectMarks,
     };
     m_Lists.clear = {
         &m_Qol.m_SickSpots,  &m_Qol.m_LegalSniper, &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites,
         &m_Qol.m_Ownership,  &m_Qol.m_GearReturn,  &m_Qol.m_FreeItems,      &m_Qol.m_PickupNotice,
         &m_Qol.m_BackAttach, &m_Qol.m_NpcLabels,   &m_Qol.m_GearSlots,      &m_Qol.m_Coin,
         &m_Qol.m_Fishing,    &m_Qol.m_Meeting,     &m_Qol.m_DeathPenalty,   &m_Qol.m_SuspectMarks,
-        &m_Qol.m_Timed,
     };
     m_Lists.frame = {
         &m_Qol.m_LegalSniper, &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites, &m_Qol.m_FreeItems,
@@ -121,8 +118,7 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : m_Core(p_Core), m_Qol(p_Co
     // The item ownership before the gear return and the free items: the CpdSet is merged and the item ledger has the
     // item event when they read them.
     m_Lists.events = {
-        &m_Qol.m_SupplierSites, &m_Qol.m_Ownership, &m_Qol.m_GearReturn,
-        &m_Qol.m_Meeting,       &m_Qol.m_FreeItems, &m_Qol.m_Timed,
+        &m_Qol.m_SupplierSites, &m_Qol.m_Ownership, &m_Qol.m_GearReturn, &m_Qol.m_Meeting, &m_Qol.m_FreeItems,
     };
     m_Lists.draw = {&m_Qol.m_NpcLabels, &m_Qol.m_SuspectMarks, &m_Qol.m_PickupNotice};
     m_Lists.restore = {
@@ -204,7 +200,6 @@ void EssentialsMod::ForgetScene() {
     m_Qol.m_Meeting.OnSceneClear(s_Clear);
     m_Qol.m_DeathPenalty.OnSceneClear(s_Clear);
     m_Qol.m_SuspectMarks.OnSceneClear(s_Clear);
-    m_Qol.m_Timed.OnSceneClear(s_Clear);
 }
 
 void EssentialsMod::OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) {

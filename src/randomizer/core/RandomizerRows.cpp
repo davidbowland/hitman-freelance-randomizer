@@ -4,6 +4,7 @@
 #include "FootstepsSettings.h"
 #include "GearSlots.h"
 #include "QolSettings.h"
+#include "TimersSettings.h"
 
 #include <array>
 #include <string_view>
@@ -591,7 +592,7 @@ constexpr std::array kRows = {
         T::List, "", 0, 0, 0, false, {}, "showdown_prestige_shuffle", {}, {}},
 
     // --- Objectives & money: Timed objectives --------------------------------------------------------------------
-    // After the rows shared with Essentials (QolRows).
+    // After the rows shared with Personalized Timers (TimedRows).
     SettingInfo {"timed_random", &groups::TimedObjectives, "Random time limits",
         "Each mission makes every timed objective's limit randomly longer or shorter, even one from your pace. "
         "Countdowns that reset go back to the changed time.",

@@ -23,9 +23,9 @@ set_not_compiled() {
     case "${mod_editions[$mod]}" in
         # Game data generated locally; package.sh checks that nothing includes it.
         randomizer) not_compiled=(src/randomizer/mod/generated src/small) ;;
-        essentials) not_compiled=(src/randomizer src/guards src/backup src/footsteps src/small) ;;
-        backup) not_compiled=(src/randomizer src/qol src/footsteps) ;;
-        footsteps) not_compiled=(src/randomizer src/qol src/backup) ;;
+        essentials) not_compiled=(src/randomizer src/guards src/backup src/footsteps src/timers src/small) ;;
+        backup) not_compiled=(src/randomizer src/qol src/footsteps src/timers) ;;
+        footsteps) not_compiled=(src/randomizer src/qol src/backup src/timers) ;;
         *)
             echo "scripts/lib/mods.sh doesn't say what ${mod_stems[$mod]} leaves out" >&2
             exit 1

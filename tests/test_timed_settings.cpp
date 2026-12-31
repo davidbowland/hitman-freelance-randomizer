@@ -1,8 +1,8 @@
 #include "doctest.h"
 
 #include "PrestigeCards.h"
-#include "QolSettings.h"
 #include "RandomizerSettings.h"
+#include "TimersSettings.h"
 #include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ namespace {
 
 using Texts = std::map<std::string, std::string>;
 
-constexpr std::array kTimedEditions {fr::Edition::Randomizer, fr::Edition::Essentials};
+constexpr std::array kTimedEditions {fr::Edition::Randomizer};
 
 // The line under the time per target, for the ini's texts.
 std::string Example(fr::Edition edition, const Texts& texts) {
@@ -109,22 +109,19 @@ TEST_CASE("timed settings: both of Time Trial's times 0 in the ini make the time
 TEST_CASE("timed settings: the example line under the time per target") {
     using E = fr::Edition;
     const std::string plain = "Set times for 1 to 4 targets: 4:00, 6:00, 8:00, 10:00";
-    CHECK(Example(E::Essentials, {}) == plain);
     CHECK(Example(E::Randomizer, {}) == plain + ", each up to 0:30 longer or shorter");
     CHECK(Example(E::Randomizer, {{"timed_random", "false"}}) == plain);
     // A change of up to nothing is no change.
     CHECK(Example(E::Randomizer, {{"timed_random_seconds", "0"}}) == plain);
-    // Essentials has no random limits, whatever its ini holds.
-    CHECK(Example(E::Essentials, {{"timed_random", "true"}, {"timed_random_seconds", "60"}}) == plain);
 
     const Texts other {{"timed_trial_base", "30"}, {"timed_trial_per_target", "75"}, {"timed_random_seconds", "65"}};
-    CHECK(Example(E::Essentials, other) == "Set times for 1 to 4 targets: 1:45, 3:00, 4:15, 5:30");
     CHECK(Example(E::Randomizer, other) ==
           "Set times for 1 to 4 targets: 1:45, 3:00, 4:15, 5:30, each up to 1:05 longer or shorter");
 
     // The pace doesn't change the set times, and two zeros show what the mod would use.
-    CHECK(Example(E::Essentials, {{"timed_pace", "false"}}) == Example(E::Essentials, {}));
-    CHECK(Example(E::Essentials, {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}}) ==
+    CHECK(Example(E::Randomizer, {{"timed_pace", "false"}}) == Example(E::Randomizer, {}));
+    CHECK(Example(E::Randomizer,
+                  {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}, {"timed_random", "false"}}) ==
           "Set times for 1 to 4 targets: 0:15, 0:30, 0:45, 1:00");
 }
 
@@ -213,7 +210,7 @@ TEST_CASE("timed settings: by default the shuffle offers every timed objective, 
     CHECK_FALSE(beforeShowdown.contains(115));
 }
 
-TEST_CASE("timed settings: a fold-out after Prestige objectives, a flat section after Missions & Objectives") {
+TEST_CASE("timed settings: a fold-out after Prestige objectives, the Randomizer's own rows last") {
     const fr::ModSettings& randomizer = SettingsOf(fr::Edition::Randomizer);
     const std::vector<const fr::SettingGroup*>& groups =
         fr::SettingSectionGroups(randomizer, fr::sections::ObjectivesMoney);
@@ -223,10 +220,9 @@ TEST_CASE("timed settings: a fold-out after Prestige objectives, a flat section 
     CHECK(*(prestige + 1) == &fr::groups::TimedObjectives);
     CHECK_FALSE(fr::SettingGroupIsSection(randomizer, fr::groups::TimedObjectives));
 
-    // The rows Essentials shows, in its order, then the Randomizer's own.
-    const fr::ModSettings& essentials = SettingsOf(fr::Edition::Essentials);
+    // The shared rows in their own order, then the Randomizer's.
     const std::vector<const fr::SettingInfo*>& all = fr::SettingGroupRows(randomizer, fr::groups::TimedObjectives);
-    const std::vector<const fr::SettingInfo*>& shared = fr::SettingGroupRows(essentials, fr::groups::TimedObjectives);
+    const std::vector<const fr::SettingInfo*> shared = fr::SettingRows({fr::TimedRows()});
     REQUIRE(all.size() == shared.size() + 2);
     CHECK(std::equal(shared.begin(), shared.end(), all.begin()));
     CHECK(all[shared.size()]->key == "timed_random");

@@ -36,6 +36,7 @@
 #include "SharedFile.h"
 #include "TextFit.h"
 #include "TextNoCase.h"
+#include "TimedConfigLoad.h"
 #include "Update.h"
 #include "WrappedText.h"
 
@@ -606,7 +607,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_SuspectMarks,
         // After the target pool: reads the pool it left.
         &m_TargetWatch,
-        &m_Qol.m_Timed,
+        &m_Timed,
         &m_ClientReqs,
         // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
         // stage is the game's.
@@ -653,7 +654,7 @@ void RandomizerMod::ListClears() {
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
         &m_TargetWatch,
-        &m_Qol.m_Timed,
+        &m_Timed,
         &m_Effective, // its readers go with the scene
         m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
     };
@@ -793,7 +794,7 @@ void RandomizerMod::ListEvents() {
         &m_RolesProbe,
         // Always (log only): Kill and Pacify events for the target down lines.
         &m_TargetWatch,
-        &m_Qol.m_Timed,
+        &m_Timed,
     };
 }
 
@@ -839,7 +840,7 @@ void RandomizerMod::Unload() {
 }
 
 void RandomizerMod::RemoveDetours() {
-    m_Qol.m_Timed.RemoveDetour();
+    m_Timed.RemoveDetour();
 
     if (m_Detoured) {
         Hooks::ZEvergreenCampaignManager_OnGenerate->RemoveDetoursWithContext(this);
@@ -915,13 +916,13 @@ void RandomizerMod::OnStart() {
     Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
         this, &RandomizerMod::ZCharacterSubcontrollerInventory_CreateItem);
 
-    m_Qol.m_Timed.SetChangeSource([this](const std::map<std::string, std::string>& p_Texts) {
+    m_Timed.SetChangeSource([this](const std::map<std::string, std::string>& p_Texts) {
         const fr::TimedRandom s_Random = fr::ReadTimedRandom(p_Texts);
         const int32_t s_Seed = m_NextMissionSeed.load();
         return fr::TimedChange {s_Random.on ? s_Random.amount : 0, s_Seed != 0 ? std::optional(s_Seed) : std::nullopt,
                                 &fr::RollTimedOffset};
     });
-    m_Qol.m_Timed.AddDetour();
+    m_Timed.AddDetour();
 }
 
 void RandomizerMod::Wire() {
@@ -1375,7 +1376,7 @@ void RandomizerMod::DrawStatusTab(const ModOverlaySnapshot& p_Core) {
         WrappedTextAvail(p_Core.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
         m_Variants.DrawOverlay();
 
-        if (const std::string s_Limit = m_Qol.m_Timed.StatusText(); !s_Limit.empty())
+        if (const std::string s_Limit = m_Timed.StatusText(); !s_Limit.empty())
             WrappedTextAvail(s_Limit);
 
         if (s_Snapshot.seed)
@@ -2022,6 +2023,7 @@ void RandomizerMod::KeepFootstepsOff() {
 void RandomizerMod::LoadConfig() {
     // First: some of the config lines below print these values.
     m_Qol.LoadConfig();
+    m_RandomizerConfig.timed = LoadTimedConfig(m_Core);
 
     m_RandomizerConfig.dials = m_Core.LoadBool("dials", true);
     m_RandomizerConfig.guardWeapons = m_Core.LoadBool("guard_weapons", true);

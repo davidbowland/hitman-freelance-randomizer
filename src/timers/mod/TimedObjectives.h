@@ -22,16 +22,19 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 class FreelancerMod;
-class ItemOwnership;
 
 class TimedObjectives final : public Feature {
 public:
-    TimedObjectives(FreelancerMod& p_Core, const ItemOwnership& p_Ownership);
+    // The mission's prestige objective (OptinPayoutObjective) for StatusText, safe on any thread. Without a source it is
+    // the one RunTimer saw activated.
+    using ObjectiveSource = std::function<std::optional<int32_t>()>;
+    explicit TimedObjectives(FreelancerMod& p_Core, ObjectiveSource p_Objective = {});
 
     // Before AddDetour (the Randomizer): the random change as the settings' texts and the campaign have it now. Called
     // at each fetch, on its thread, so it must be safe on any and must not call the SDK's settings.
@@ -64,7 +67,7 @@ private:
                                                     const std::function<void(const ZDynamicObject&)>& p_OnOk);
 
     FreelancerMod& m_Core;
-    const ItemOwnership& m_Ownership;
+    const ObjectiveSource m_Objective;
     ChangeSource m_ChangeSource;
     // Held by each wrapper too, every copy of one included, so its use count tells whether any is alive.
     const std::shared_ptr<State> m_State;

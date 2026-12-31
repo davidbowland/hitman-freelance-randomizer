@@ -109,46 +109,6 @@ constexpr std::array kRows = {
         "still cost merces, and so do deaths in a crowd.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
 
-    // --- Timed objectives ----------------------------------------------------------------------------------------
-    SettingInfo {"timed_objectives", &groups::TimedObjectives, "Change timed objectives' time limits",
-        "Timed objectives use the time limits below. Off: they use the game's own. Your win times are still saved.",
-        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
-    SettingInfo {"timed_trial_base", &groups::TimedObjectives, "Time Trial: base time per mission",
-        "Time Trial starts with this much time, however many targets there are. Not used once your pace sets the "
-        "limit. If both times would be 0:00, the other becomes 0:15.",
-        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true,
-        "timed_trial_per_target"},
-    SettingInfo {"timed_trial_per_target", &groups::TimedObjectives, "Time Trial: time per target",
-        "Time Trial adds this much for each target, the first included. Once your pace sets the limit, it's used only "
-        "until you win with Time Trial on that map with two or more targets. If both times would be 0:00, the other "
-        "becomes 0:15.",
-        T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true, "timed_trial_base"},
-    SettingInfo {"timed_get_disguises", &groups::TimedObjectives, "Get Disguises: reset time",
-        "The countdown starts at this time and goes back to it each time 47 puts on a new disguise. Not used "
-        "once your pace sets the limit.",
-        T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
-    SettingInfo {"timed_hide_and_seek", &groups::TimedObjectives, "Hide and Seek: reset time",
-        "The countdown starts at this time and goes back to it each time 47 enters or leaves a closet or crate. "
-        "Not used once your pace sets the limit.",
-        T::Int, "180", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
-    SettingInfo {"timed_silent_takedown", &groups::TimedObjectives, "Silent Takedown: reset time",
-        "The countdown starts at this time and goes back to it after each unnoticed knockout. Not used once your "
-        "pace sets the limit.",
-        T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
-    SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Timed - Pacify Suspects - Silent (showdown): reset time",
-        "The countdown starts at this time and goes back to it each time 47 pacifies a suspect. Not used once "
-        "your pace sets the limit.",
-        T::Int, "270", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
-    SettingInfo {"timed_pace", &groups::TimedObjectives, "Limits from your past wins",
-        "Sets each limit from your wins with the same objective on the same map. Time Trial uses your usual time to the "
-        "first target's death, plus your usual time between deaths for each extra target. The others use the longest "
-        "you usually go before the countdown resets. Until you have such a win, the times above are used. In "
-        "showdowns, only Timed - Pacify Suspects - Silent uses your pace.",
-        T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
-    SettingInfo {"timed_pace_percent", &groups::TimedObjectives, "Percent of your usual time",
-        "Below 100%, you have to beat your usual time. Above 100%, you get longer. At 90%, a usual 5:00 becomes 4:30.",
-        T::Int, "90", 50, 150, 5, false, {}, "timed_pace", {}, "%"},
-
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
         "The bird's nest coin in the safehouse always appears, in one of its two nests.",
@@ -234,15 +194,6 @@ constexpr std::array kStarts = {
     Start {"arrange_meeting_fix", +[](const QolConfig& c) { return SettingText(c.arrangeMeetingFix); }},
     Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
-    Start {"timed_objectives", +[](const QolConfig& c) { return SettingText(c.timed.on); }},
-    Start {"timed_trial_base", +[](const QolConfig& c) { return SettingText(c.timed.trialBase); }},
-    Start {"timed_trial_per_target", +[](const QolConfig& c) { return SettingText(c.timed.trialPerTarget); }},
-    Start {"timed_get_disguises", +[](const QolConfig& c) { return SettingText(c.timed.getDisguises); }},
-    Start {"timed_hide_and_seek", +[](const QolConfig& c) { return SettingText(c.timed.hideAndSeek); }},
-    Start {"timed_silent_takedown", +[](const QolConfig& c) { return SettingText(c.timed.silentTakedown); }},
-    Start {"timed_pacify_suspects", +[](const QolConfig& c) { return SettingText(c.timed.pacifySuspects); }},
-    Start {"timed_pace", +[](const QolConfig& c) { return SettingText(c.timed.pace); }},
-    Start {"timed_pace_percent", +[](const QolConfig& c) { return SettingText(c.timed.pacePercent); }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
@@ -259,7 +210,6 @@ ModSettings Make() {
         {&sections::UnownedItems, {&groups::UnownedItems}},
         {&sections::Weapons, {&groups::Weapons}},
         {&sections::MissionsObjectives, {&groups::MissionsObjectives}},
-        {&sections::TimedObjectives, {&groups::TimedObjectives}},
         {&sections::Safehouse, {&groups::Safehouse}},
         {&sections::Advanced, {&groups::Logs, &groups::Testing}},
     };
@@ -270,7 +220,7 @@ ModSettings Make() {
          .help = "Logs where NPCs made sick by emetic poison go to throw up."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));
-    mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items, win times and file paths on your PC")};
+    mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items and file paths on your PC")};
     mod.choiceNames = CoreChoiceNames();
 
     for (const SettingChoiceName& name : QolChoiceNames())
@@ -278,9 +228,6 @@ ModSettings Make() {
 
     // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
     mod.timings = std::vector {QolLoadWords()};
-    mod.notes = std::vector<SettingNote> {
-        {"timed_trial_per_target", +[](const SettingLookup& value) { return SetTimesText(ReadTimedSettings(value)); }},
-    };
     mod.topicsToLoad = {&topics::Missions, &topics::Loadout, &topics::SupplierCrates, &topics::PrestigeCards,
                         &topics::Weapons,  &topics::Money,   &topics::AiDifficulty,   &topics::Safehouse};
     mod.topicsToShow = mod.topicsToLoad;
@@ -315,25 +262,6 @@ std::optional<std::string> QolStartValue(std::string_view p_Key) {
         return std::nullopt;
 
     return at->value(QolConfig {});
-}
-
-TimedSettings ReadTimedSettings(const SettingLookup& p_Value) {
-    const auto number = [&p_Value](std::string_view key) { return ReadSettingInt(kRows, key, p_Value); };
-    TimedSettings settings;
-    settings.on = ReadSettingBool(kRows, "timed_objectives", p_Value);
-    settings.trialBase = number("timed_trial_base");
-    settings.trialPerTarget = number("timed_trial_per_target");
-    settings.getDisguises = number("timed_get_disguises");
-    settings.hideAndSeek = number("timed_hide_and_seek");
-    settings.silentTakedown = number("timed_silent_takedown");
-    settings.pacifySuspects = number("timed_pacify_suspects");
-    settings.pace = ReadSettingBool(kRows, "timed_pace", p_Value);
-    settings.pacePercent = number("timed_pace_percent");
-    return ClampTimedSettings(settings);
-}
-
-TimedSettings ReadTimedSettings(const std::map<std::string, std::string>& p_Texts) {
-    return ReadTimedSettings(LookupIn(p_Texts));
 }
 
 SettingTimingWords QolLoadWords() {

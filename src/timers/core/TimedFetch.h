@@ -1,7 +1,7 @@
 #pragma once
 
 // One fetched contract's timed objectives: what their limits are worked out from, each one's limits and edits, and what
-// the log and the Status tab say of them. TimedLimits.h does the math; src/qol/mod/TimedObjectives.h reads and changes
+// the log and the Status tab say of them. TimedLimits.h does the math; src/timers/mod/TimedObjectives.h reads and changes
 // the contract.
 
 #include "FreelancerMaps.h"
@@ -30,7 +30,7 @@ struct TimedFetch {
     std::string contractId;
     TimedSettings settings;                         // clamped
     std::optional<std::vector<MissionRun>> history; // empty: can't be used
-    std::optional<TimedChange> change;              // empty in Essentials
+    std::optional<TimedChange> change;              // empty in Personalized Timers
 };
 
 // The seed the limits of one contract change by, kept so a restart, which fetches the contract again, changes them the

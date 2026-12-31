@@ -1,6 +1,6 @@
 #pragma once
 
-// The file of won missions' times (MissionTimesFile.h) on disk, which Freelancer Essentials and the Randomizer share.
+// The file of won missions' times (MissionTimesFile.h) on disk, which Personalized Timers and the Randomizer share.
 // Nothing is kept from it between calls, so what the other mod or the player changed is always seen.
 
 #include "MissionTimes.h"

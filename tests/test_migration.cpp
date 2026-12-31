@@ -212,13 +212,14 @@ TEST_CASE("migration: PlanSettingsCopy with no snapshot copies Essentials' chang
     }
 }
 
-TEST_CASE("migration: the timed objectives' switch is copied with their times") {
+TEST_CASE("migration: a timed objectives' key in Essentials' file is neither copied nor unknown") {
     const fr::SettingsCopyPlan s_Plan = fr::PlanSettingsCopy("[settings]\n"
                                                              "timed_objectives = false\n"
-                                                             "timed_hide_and_seek = 60\n",
+                                                             "timed_hide_and_seek = 60\n"
+                                                             "pickup_notice = false\n",
                                                              kNoSnapshot);
-    CHECK(Written(s_Plan, "timed_objectives") == "false");
-    CHECK(Written(s_Plan, "timed_hide_and_seek") == "60");
+    CHECK(s_Plan.write == std::vector<std::pair<std::string, std::string>> {{"pickup_notice", "false"}});
+    CHECK(s_Plan.snapshotWrite.size() == 1);
     CHECK(s_Plan.unknown.empty());
 }
 

@@ -61,6 +61,8 @@ public:
     std::optional<RunResult> OnEvent(std::string_view json, std::string_view scene);
     // The mission's target count, once the game has sent it.
     std::optional<int> Targets() const;
+    // The mission's timed objective (OptinPayoutObjective), once the game has activated it. Forgotten with the run.
+    std::optional<int> Objective() const;
 
 private:
     struct Death {

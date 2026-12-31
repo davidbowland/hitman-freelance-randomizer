@@ -202,6 +202,48 @@ TEST_CASE("run timer: a count of zero is not the mission's") {
     CHECK(play.timer.Targets() == 2);
 }
 
+TEST_CASE("run timer: the mission's objective is the one activated in it, until the run is cleared") {
+    Play play {""};
+    CHECK_FALSE(play.timer.Objective());
+    // The safehouse's, sent when the objective is taken there.
+    play.Send(Activation(kHiding, "0.000000", true));
+    CHECK_FALSE(play.timer.Objective());
+
+    struct Named {
+        std::string_view event;
+        int objective;
+    };
+    const std::vector<Named> all {
+        {kDisguising, 117}, {kHiding, 118}, {kTrial, 119}, {kTakedown, 120}, {kPacifying, 126}};
+
+    for (const auto& [event, objective] : all) {
+        CAPTURE(event);
+        const auto start = [&] {
+            play.Send(Activation(event));
+            CHECK(play.timer.Objective() == objective);
+        };
+
+        play.timer.Fetched(kContract);
+        CHECK_FALSE(play.timer.Objective());
+        start();
+        play.Send(Event("ContractStart", "{}"));
+        CHECK_FALSE(play.timer.Objective());
+        start();
+        play.Send(Event("ContractFailed", "{}"));
+        CHECK_FALSE(play.timer.Objective());
+        start();
+        // A scene clear, or a pause.
+        play.timer.ForgetRun();
+        CHECK_FALSE(play.timer.Objective());
+        start();
+    }
+
+    // Another contract's activation isn't this mission's.
+    play.timer.Fetched(kOther);
+    play.Send(Activation(kTrial));
+    CHECK_FALSE(play.timer.Objective());
+}
+
 TEST_CASE("run timer: a win whose deaths were not all timed gives a reason") {
     Play play;
 

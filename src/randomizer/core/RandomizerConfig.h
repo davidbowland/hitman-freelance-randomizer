@@ -9,6 +9,7 @@
 #include "Investigations.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
+#include "TimedLimits.h"
 #include "TimedRoll.h"
 #include "Variants.h"
 #include "WeaponRarity.h"
@@ -174,6 +175,10 @@ struct RandomizerConfig {
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
     std::set<int32_t> showdownPrestigeExclude;
+    // The timed prestige objectives' limits (TimedLimits.h), read by ReadTimedSettings: timed_objectives,
+    // timed_trial_base, timed_trial_per_target, timed_get_disguises, timed_hide_and_seek, timed_silent_takedown,
+    // timed_pacify_suspects, timed_pace, timed_pace_percent.
+    TimedSettings timed;
     // Random time limits (TimedRoll.h): each mission's change to the timed objectives' limits. ini timed_random,
     // timed_random_seconds.
     TimedRandom timedRandom;

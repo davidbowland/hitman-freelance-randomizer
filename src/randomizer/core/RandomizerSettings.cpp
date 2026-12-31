@@ -16,6 +16,7 @@
 #include "RandomizerLogTopics.h"
 #include "RandomizerRows.h"
 #include "SensorDials.h"
+#include "TimersSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -701,7 +702,7 @@ void ShowUnder(std::vector<SettingOverride>& p_Overrides, std::string_view p_Key
 ModSettings Make() {
     ModSettings mod;
     const std::vector<const SettingInfo*> owned =
-        SettingRows({CoreRows(), AiLogRows(), QolRows(), FootstepsRows(), BackupRows(), RandomizerRows()});
+        SettingRows({CoreRows(), AiLogRows(), QolRows(), TimedRows(), FootstepsRows(), BackupRows(), RandomizerRows()});
     mod.overrides = Words();
 
     for (const SectionRows& section : Tab()) {
@@ -769,7 +770,8 @@ ModSettings Make() {
         &topics::AiDifficulty, &topics::CommonObjectives, &topics::PrestigeCards,  &topics::Money,
         &topics::Safehouse,
     };
-    mod.startValues = {CoreStartValue, QolStartValue, FootstepsStartValue, BackupStartValue, StartValue};
+    mod.startValues = {CoreStartValue,      QolStartValue,    TimedStartValue,
+                       FootstepsStartValue, BackupStartValue, StartValue};
     IndexSettings(mod);
     return mod;
 }

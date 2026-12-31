@@ -11,11 +11,6 @@
 
 namespace {
 
-void ReadInt(FreelancerMod& p_Mod, std::string_view p_Key, int32_t p_Default, int32_t& p_Out) {
-    if (fr::FindSetting(p_Key))
-        p_Out = p_Mod.LoadInt(p_Key, p_Default);
-}
-
 // A chance in whole percent.
 void ReadChance(FreelancerMod& p_Mod, std::string_view p_Key, int p_DefaultPercent, int32_t& p_Out) {
     if (fr::FindSetting(p_Key))

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "GearSlots.h"
-#include "TimedLimits.h"
 
 #include <cstdint>
 #include <string>
@@ -79,10 +78,6 @@ struct QolConfig {
     // arrange_meeting_fix (MeetingWatch.h): while the prestige objective is 135 Arrange Meeting, a meeting the game
     // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
     bool arrangeMeetingFix = true;
-    // The timed prestige objectives' limits (TimedLimits.h), read by ReadTimedSettings: timed_objectives,
-    // timed_trial_base, timed_trial_per_target, timed_get_disguises, timed_hide_and_seek, timed_silent_takedown,
-    // timed_pacify_suspects, timed_pace, timed_pace_percent.
-    TimedSettings timed;
 };
 
 } // namespace fr

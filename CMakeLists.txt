@@ -50,9 +50,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/miniz.cmake")
 set(SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # The shared code: host-testable logic (src/core), SDK glue (src/mod), and the log and guards (src/common).
-# Features not every edition has are in folders of their own: the quality-of-life features in src/qol, the investigation
-# engine in src/guards, and what the backup guards and the footsteps add to it in src/backup and src/footsteps. What
-# only the small editions of those two share, running the engine outside Freelancer, is in src/small.
+# Features not every edition has are in folders of their own: the quality-of-life features in src/qol, the timed
+# objectives in src/timers, the investigation engine in src/guards, and what the backup guards and the footsteps add to
+# it in src/backup and src/footsteps. What only the mods of those two share, running the engine outside Freelancer, is
+# in src/small.
 # The Randomizer's own files are in core, mod and common under src/randomizer; each edition's one per-edition file
 # is in src/editions.
 file(GLOB FR_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/core/*.cpp")
@@ -66,6 +67,8 @@ file(GLOB FR_BACKUP_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/backup/core/*.cpp")
 file(GLOB FR_BACKUP_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/backup/mod/*.cpp")
 file(GLOB FR_FOOTSTEPS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/footsteps/core/*.cpp")
 file(GLOB FR_FOOTSTEPS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/footsteps/mod/*.cpp")
+file(GLOB FR_TIMERS_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/timers/core/*.cpp")
+file(GLOB FR_TIMERS_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/timers/mod/*.cpp")
 file(GLOB FR_SMALL_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/small/mod/*.cpp")
 file(GLOB FR_RANDOMIZER_CORE_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/core/*.cpp")
 file(GLOB FR_RANDOMIZER_MOD_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/mod/*.cpp")
@@ -75,7 +78,7 @@ file(GLOB FR_RANDOMIZER_COMMON_SOURCES CONFIGURE_DEPENDS "${SRC}/randomizer/comm
 # may differ from the DLL in the last bit (different math libraries). src/qol/core
 # includes SpatialMath.cpp's transform math, which must stay bit-identical.
 set_source_files_properties(${FR_CORE_SOURCES} ${FR_GUARDS_CORE_SOURCES} ${FR_QOL_CORE_SOURCES}
-    ${FR_BACKUP_CORE_SOURCES} ${FR_FOOTSTEPS_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
+    ${FR_BACKUP_CORE_SOURCES} ${FR_FOOTSTEPS_CORE_SOURCES} ${FR_TIMERS_CORE_SOURCES} ${FR_RANDOMIZER_CORE_SOURCES}
     PROPERTIES COMPILE_OPTIONS "/clang:-ffp-contract=off")
 
 # Our compile options, on the shared objects and on each DLL's own sources. /W4 /WX apply to our
@@ -112,9 +115,9 @@ target_include_directories(fr_guards PRIVATE
     "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod")
 fr_compile_options(fr_guards)
 
-# The quality-of-life features (Randomizer and Essentials), the two features of the small editions, which the
-# Randomizer has too, and what runs them in the small editions alone. Compiled as fr_guards is. None sees another's
-# folder, but the last three build on src/guards.
+# The quality-of-life features (Randomizer and Essentials), the backup guards, the footsteps and the timed objectives
+# (each in the Randomizer and a mod of its own), and what runs the backup guards and the footsteps in their own mods.
+# Compiled as fr_guards is. None sees another's folder, but fr_backup, fr_footsteps and fr_small build on src/guards.
 add_library(fr_qol OBJECT EXCLUDE_FROM_ALL ${FR_QOL_CORE_SOURCES} ${FR_QOL_MOD_SOURCES})
 target_include_directories(fr_qol PRIVATE
     "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/qol/core" "${SRC}/qol/mod")
@@ -131,6 +134,11 @@ target_include_directories(fr_footsteps PRIVATE
     "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/guards/core" "${SRC}/guards/mod"
     "${SRC}/footsteps/core" "${SRC}/footsteps/mod")
 fr_compile_options(fr_footsteps)
+
+add_library(fr_timers OBJECT EXCLUDE_FROM_ALL ${FR_TIMERS_CORE_SOURCES} ${FR_TIMERS_MOD_SOURCES})
+target_include_directories(fr_timers PRIVATE
+    "${SRC}/core" "${SRC}/mod" "${SRC}/common" "${SRC}/timers/core" "${SRC}/timers/mod")
+fr_compile_options(fr_timers)
 
 add_library(fr_small OBJECT EXCLUDE_FROM_ALL ${FR_SMALL_MOD_SOURCES})
 target_include_directories(fr_small PRIVATE
@@ -155,12 +163,13 @@ endfunction()
 
 if ("randomizer" IN_LIST FR_EDITIONS)
     add_mod_dll(FreelancerRandomizer
-        OBJECTS fr_guards fr_qol fr_backup fr_footsteps
+        OBJECTS fr_guards fr_qol fr_backup fr_footsteps fr_timers
         SOURCES ${FR_RANDOMIZER_CORE_SOURCES} ${FR_RANDOMIZER_MOD_SOURCES} ${FR_RANDOMIZER_COMMON_SOURCES}
             "${SRC}/editions/Randomizer.cpp"
         INCLUDES "${SRC}/core" "${SRC}/mod" "${SRC}/common"
             "${SRC}/guards/core" "${SRC}/guards/mod" "${SRC}/qol/core" "${SRC}/qol/mod"
             "${SRC}/backup/core" "${SRC}/backup/mod" "${SRC}/footsteps/core" "${SRC}/footsteps/mod"
+            "${SRC}/timers/core" "${SRC}/timers/mod"
             "${SRC}/randomizer/core" "${SRC}/randomizer/mod" "${SRC}/randomizer/common"
     )
 endif ()

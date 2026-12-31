@@ -7,11 +7,10 @@
 #include "EventText.h"
 #include "FreelancerMod.h"
 #include "Guard.h"
-#include "ItemOwnership.h"
 #include "LogTopics.h"
 #include "MissionTimesStore.h"
 #include "ModLog.h"
-#include "QolSettings.h"
+#include "TimersSettings.h"
 
 #include <Glacier/ZObject.h>
 #include <Glacier/ZString.h>
@@ -498,8 +497,8 @@ ContractCopy Rewrite(const ZDynamicObject& p_Response, const Fetch& p_Fetch,
 
 } // namespace
 
-TimedObjectives::TimedObjectives(FreelancerMod& p_Core, const ItemOwnership& p_Ownership)
-    : m_Core(p_Core), m_Ownership(p_Ownership), m_State(std::make_shared<State>(TimesPath())) {}
+TimedObjectives::TimedObjectives(FreelancerMod& p_Core, ObjectiveSource p_Objective)
+    : m_Core(p_Core), m_Objective(std::move(p_Objective)), m_State(std::make_shared<State>(TimesPath())) {}
 
 void TimedObjectives::AddDetour() {
     if (m_Hooked || !Hooks::ZUserChannelContractsProxyBase_GetForPlay2)
@@ -536,7 +535,7 @@ std::string TimedObjectives::StatusText() const {
         return {};
 
     // Before State's mutex: each takes its own.
-    const std::optional<int32_t> s_Live = m_Ownership.LiveOptinObjective();
+    const std::optional<int32_t> s_Live = m_Objective ? m_Objective() : m_State->timer.Objective();
     const std::optional<int> s_Targets = m_State->timer.Targets();
     std::lock_guard s_Lock(m_State->mutex);
     return fr::OutcomeStatus(m_State->outcomes, s_Live, s_Targets);

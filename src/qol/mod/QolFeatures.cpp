@@ -4,12 +4,10 @@
 #include "ModLog.h"
 #include "ModSettings.h"
 #include "QolLogTopics.h"
-#include "QolSettings.h"
 #include "Scene.h"
 #include "ToiletSwitchFix.h"
 
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -119,8 +117,6 @@ void QolFeatures::LoadConfig() {
     m_Config.supplierSmallZone = m_Core.LoadBool("supplier_small_zone", true);
     m_SupplierSites.Configure(m_Config.supplierSmallZone);
 
-    LoadTimedConfig();
-
     // safehouse_coin (the bird's nest coin always spawns).
     m_Config.safehouseCoin = m_Core.LoadBool("safehouse_coin", true);
     m_Coin.Configure(m_Config.safehouseCoin);
@@ -221,41 +217,6 @@ void QolFeatures::LoadPutGearAwayConfig() {
     m_Config.putGearAway = s_Choice.value;
     m_GearReturn.Configure(fr::ParsePutAway(m_Config.putGearAway).value_or(fr::PutAway::Owned));
     Log("config: put_gear_away {}", m_Config.putGearAway);
-}
-
-// timed_*: the timed prestige objectives' limits.
-void QolFeatures::LoadTimedConfig() {
-    std::map<std::string, std::string> s_Texts;
-
-    for (const fr::SettingInfo& s_Info : fr::QolRows()) {
-        if (s_Info.group != &fr::groups::TimedObjectives)
-            continue;
-
-        s_Texts[std::string(s_Info.key)] =
-            s_Info.type == fr::SettingType::Bool
-                ? fr::SettingText(m_Core.LoadBool(s_Info.key, fr::SettingBoolOr(s_Info, s_Info.def)))
-                : fr::SettingText(m_Core.LoadInt(s_Info.key, fr::ParseSettingInt(s_Info.def).value_or(0)));
-    }
-
-    m_Config.timed = fr::ReadTimedSettings(s_Texts);
-    const fr::TimedSettings& s_Timed = m_Config.timed;
-
-    // Both of Time Trial's times were 0. Saved, so the menu shows the time used.
-    if (const std::string s_PerTarget = fr::SettingText(s_Timed.trialPerTarget);
-        s_PerTarget != s_Texts["timed_trial_per_target"]) {
-        Log("settings: timed_trial_base and timed_trial_per_target are both 0; using and saving "
-            "timed_trial_per_target = {}",
-            s_PerTarget);
-        m_Core.SetSetting(kSettings, "timed_trial_per_target", s_PerTarget);
-    }
-
-    Log("config: timed_objectives {}, timed_trial_base {}, timed_trial_per_target {}, timed_get_disguises {}, "
-        "timed_hide_and_seek {}, timed_silent_takedown {}, timed_pacify_suspects {}, timed_pace {}, "
-        "timed_pace_percent {}%",
-        s_Timed.on, fr::FormatClock(s_Timed.trialBase), fr::FormatClock(s_Timed.trialPerTarget),
-        fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
-        fr::FormatClock(s_Timed.silentTakedown), fr::FormatClock(s_Timed.pacifySuspects), s_Timed.pace,
-        s_Timed.pacePercent);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) and

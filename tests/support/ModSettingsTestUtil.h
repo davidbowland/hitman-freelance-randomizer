@@ -11,6 +11,7 @@
 #include "QolSettings.h"
 #include "RandomizerRows.h"
 #include "RandomizerSettings.h"
+#include "TimersSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -33,8 +34,8 @@ inline const ModSettings& SettingsOf(Edition p_Edition) {
 
 // Every row any owner defines.
 inline std::vector<const SettingInfo*> AllRows() {
-    return SettingRows(
-        {CoreRows(), AiLogRows(), PlaceRows(), QolRows(), BackupRows(), FootstepsRows(), RandomizerRows()});
+    return SettingRows({CoreRows(), AiLogRows(), PlaceRows(), QolRows(), TimedRows(), BackupRows(), FootstepsRows(),
+                        RandomizerRows()});
 }
 
 // Whether the mod shows the row under the group.

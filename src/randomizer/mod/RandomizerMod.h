@@ -49,6 +49,7 @@
 #include "SupplierWalk.h"
 #include "TargetPoolSwap.h"
 #include "TargetWatch.h"
+#include "TimedObjectives.h"
 #include "VariantPackage.h"
 #include "VariantSettingsMenu.h"
 #include "Variants.h"
@@ -539,6 +540,8 @@ private:
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Ownership).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
+    // The timed prestige objectives' limits, and the won missions' times (timed_*).
+    TimedObjectives m_Timed {m_Core, [this] { return m_Ownership.LiveOptinObjective(); }};
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)

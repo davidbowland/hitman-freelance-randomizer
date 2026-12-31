@@ -1256,15 +1256,6 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
-                                                                            "timed_objectives",
-                                                                            "timed_trial_base",
-                                                                            "timed_trial_per_target",
-                                                                            "timed_get_disguises",
-                                                                            "timed_hide_and_seek",
-                                                                            "timed_silent_takedown",
-                                                                            "timed_pacify_suspects",
-                                                                            "timed_pace",
-                                                                            "timed_pace_percent",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",
@@ -1355,6 +1346,7 @@ TEST_CASE("settings table: each owner's rows are the same rows in every mod that
         {"AI log", fr::AiLogRows(), {E::Randomizer, E::Essentials, E::Footsteps}},
         {"places", fr::PlaceRows(), {E::Backup, E::Footsteps}},
         {"quality of life", fr::QolRows(), {E::Randomizer, E::Essentials}},
+        {"timed objectives", fr::TimedRows(), {E::Randomizer}},
         {"backup", fr::BackupRows(), {E::Randomizer, E::Backup}},
         {"footsteps", fr::FootstepsRows(), {E::Randomizer, E::Footsteps}},
         {"Randomizer", fr::RandomizerRows(), {E::Randomizer}},
@@ -1491,7 +1483,7 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     }
 
     CHECK(drawn == Groups {&G::General, &G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives,
-                           &G::TimedObjectives, &G::Safehouse, &G::Logs, &G::Testing});
+                           &G::Safehouse, &G::Logs, &G::Testing});
 
     // Every row's display group is one of them.
     for (const fr::SettingInfo* info : mod.rows) {
@@ -1502,7 +1494,7 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
     // Each feature section has one group: no sub-heading (Essentials is flat). Advanced's groups (Logs, Testing tools)
     // keep theirs.
     for (const fr::SettingGroup* group :
-         {&G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives, &G::TimedObjectives, &G::Safehouse}) {
+         {&G::FreeItems, &G::UnownedItems, &G::Weapons, &G::MissionsObjectives, &G::Safehouse}) {
         CAPTURE(group->name);
         CHECK(fr::SettingGroupIsSection(mod, *group));
     }
@@ -1520,8 +1512,7 @@ TEST_CASE("settings table: Essentials' sections and display groups") {
             CHECK_FALSE(ShowsUnder(randomizer, *info, *group));
     }
 
-    for (const fr::SettingSection* section :
-         {&S::FreeItems, &S::UnownedItems, &S::Weapons, &S::MissionsObjectives, &S::TimedObjectives})
+    for (const fr::SettingSection* section : {&S::FreeItems, &S::UnownedItems, &S::Weapons, &S::MissionsObjectives})
         CHECK(fr::SettingSectionGroups(randomizer, *section).empty());
 }
 

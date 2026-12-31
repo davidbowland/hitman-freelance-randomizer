@@ -12,7 +12,7 @@ include("${REPO_ROOT}/cmake/miniz.cmake")
 
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/core/*.cpp" "${REPO_ROOT}/src/guards/core/*.cpp"
     "${REPO_ROOT}/src/qol/core/*.cpp" "${REPO_ROOT}/src/backup/core/*.cpp" "${REPO_ROOT}/src/footsteps/core/*.cpp"
-    "${REPO_ROOT}/src/randomizer/core/*.cpp")
+    "${REPO_ROOT}/src/timers/core/*.cpp" "${REPO_ROOT}/src/randomizer/core/*.cpp")
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 # The pure part of src/randomizer/common (the package format).
 set(COMMON_SOURCES
@@ -35,6 +35,7 @@ target_include_directories(fr_tests PRIVATE
     "${REPO_ROOT}/src/qol/core"
     "${REPO_ROOT}/src/backup/core"
     "${REPO_ROOT}/src/footsteps/core"
+    "${REPO_ROOT}/src/timers/core"
     "${REPO_ROOT}/src/randomizer/core"
     "${REPO_ROOT}/src/randomizer/common"
 )
