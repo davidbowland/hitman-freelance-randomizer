@@ -1040,7 +1040,7 @@ TEST_CASE("marks lines are written on change, at most once a second") {
     CHECK(log.Offer(3.25, "none: no suspect in the reticle in plain view") == Write::Line);
 }
 
-TEST_CASE("marks lines stop at 40 a scene, with one note") {
+TEST_CASE("marks lines stop at the cap for a scene, with one note") {
     using Write = fr::looks::MarksLog::Write;
     fr::looks::MarksLog log;
     double now = 0.0;

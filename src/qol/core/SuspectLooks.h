@@ -449,7 +449,7 @@ public:
     enum class Write : uint8_t { Nothing, Line, CapNote };
 
     static constexpr double kGapSeconds = 1.0;
-    static constexpr size_t kMaxLines = 40;
+    static constexpr size_t kMaxLines = 120;
 
     // The line p_Text at p_Now: what to write. Line: write p_Text. CapNote: the cap was reached; write the note
     // instead (once).

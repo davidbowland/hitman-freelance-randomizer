@@ -69,7 +69,7 @@
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session; a tell read that faults
 // gives nothing and leaves the look marks alone. The log ("suspect marks:", log_loadout): the suspect count, the leader
-// or why none, the clue list, marks shown or why not (fr::looks::MarksLog: on change, at most once a second and 40
+// or why none, the clue list, marks shown or why not (fr::looks::MarksLog: on change, at most once a second and 120
 // times a scene), faults once per step, the keyword -> holders read time and holder counts once per scene; for the
 // tells and the box, what the search found once per scene, the camera's agenda and tell rows on change or once why they
 // are not used, and each act noted. No GUIDs, event JSON or actor names.
@@ -265,6 +265,7 @@ private:
     void PollView(double p_Now);
     void FindView();
     void DropView();
+    void StopView();
     std::optional<size_t> BoxIndex() const;
     void PollTells(const std::vector<fr::looks::Look>& p_Clues, const FlagPerSuspect& p_Confirmed);
     void NoteActs(size_t p_Index);

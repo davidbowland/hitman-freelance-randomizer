@@ -685,8 +685,7 @@ void SuspectLookMarks::PollView(double p_Now) {
         m_Scene.helpers = m_Scene.view->Read();
 
         if (!m_Scene.helpers) {
-            m_Scene.view.reset();
-            DropView();
+            StopView();
             return;
         }
 
@@ -697,11 +696,8 @@ void SuspectLookMarks::PollView(double p_Now) {
         m_Cache.box = s_Box;
     });
 
-    if (!s_Ok) {
-        m_Scene.viewSearched = true;
-        m_Scene.view.reset();
-        DropView();
-    }
+    if (!s_Ok)
+        StopView();
 }
 
 // A slice of the lookup of the tagging helpers. Logs once per scene what it found.
@@ -732,6 +728,15 @@ void SuspectLookMarks::DropView() {
     m_Scene.box = {};
     std::lock_guard s_Lock(m_CacheMutex);
     m_Cache.box.reset();
+}
+
+// After a failure: the box is not followed again this scene.
+void SuspectLookMarks::StopView() {
+    m_Scene.viewSearched = true;
+    m_Scene.view.reset();
+    DropView();
+    LogTo(fr::topics::Loadout, "suspect marks: the camera's STATUS box is no longer followed: the marks go by our own "
+                               "pick for the rest of the scene");
 }
 
 // The place in the suspect list of the one the STATUS box is about.
@@ -811,25 +816,26 @@ void SuspectLookMarks::LogPick(double p_Now) {
             "shown for suspect {} of {} ({}): {} checks, {} X", s_Suspect.value_or(0) + 1, m_Scene.suspects.size(),
             s_Seen.drawn.fromBox ? "the camera's STATUS box" : "our own pick", s_Checks, s_MarkCount - s_Checks);
 
-        // The box's suspect, whatever our pick says.
-        const fr::looks::Pick s_Pick = !s_Seen.drawn.fromBox ? s_Seen.picked.pick
-                                       : s_MarkCount > 0     ? fr::looks::Pick::Sole
-                                                             : fr::looks::Pick::LooksUnread;
+        constexpr const char* kLooksUnread = "none: the looks of the suspect in view are not read";
 
-        switch (s_Pick) {
-            case fr::looks::Pick::Sole: m_Scene.pickLine = s_Shown; break;
-            case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
-            case fr::looks::Pick::OutOfRange:
-                m_Scene.pickLine =
-                    fmt::format("none: no suspect in the reticle within {:.0f} m", fr::looks::kSightRangeMeters);
-                break;
-            case fr::looks::Pick::TwoOrMore: m_Scene.pickLine = TwoOrMoreLine(s_Seen); break;
-            case fr::looks::Pick::NotSeenYet:
-                m_Scene.pickLine = "none: no suspect in the reticle in plain view yet";
-                break;
-            case fr::looks::Pick::LooksUnread:
-                m_Scene.pickLine = "none: the looks of the suspect in view are not read";
-                break;
+        // The box's suspect, whatever our pick says.
+        if (s_Seen.drawn.fromBox) {
+            m_Scene.pickLine = s_MarkCount > 0 ? s_Shown : kLooksUnread;
+        }
+        else {
+            switch (s_Seen.picked.pick) {
+                case fr::looks::Pick::Sole: m_Scene.pickLine = s_Shown; break;
+                case fr::looks::Pick::NoneInCircle: m_Scene.pickLine = "none: no suspect in the reticle"; break;
+                case fr::looks::Pick::OutOfRange:
+                    m_Scene.pickLine =
+                        fmt::format("none: no suspect in the reticle within {:.0f} m", fr::looks::kSightRangeMeters);
+                    break;
+                case fr::looks::Pick::TwoOrMore: m_Scene.pickLine = TwoOrMoreLine(s_Seen); break;
+                case fr::looks::Pick::NotSeenYet:
+                    m_Scene.pickLine = "none: no suspect in the reticle in plain view yet";
+                    break;
+                case fr::looks::Pick::LooksUnread: m_Scene.pickLine = kLooksUnread; break;
+            }
         }
     }
 
