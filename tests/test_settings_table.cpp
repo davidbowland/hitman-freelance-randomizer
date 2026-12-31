@@ -457,7 +457,7 @@ TEST_CASE("settings table: shares and chances are whole percents") {
                                                  "backup_guard_chance",
                                                  "blend_start_chance",
                                                  "random_loadout_briefcase_chance",
-                                                 "timed_trial_pace_percent"};
+                                                 "timed_pace_percent"};
 
     for (const fr::SettingInfo* info : fr::BuiltSettings().rows) {
         CAPTURE(info->key);
@@ -1259,12 +1259,12 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "timed_objectives",
                                                                             "timed_trial_base",
                                                                             "timed_trial_per_target",
-                                                                            "timed_trial_pace",
-                                                                            "timed_trial_pace_percent",
                                                                             "timed_get_disguises",
                                                                             "timed_hide_and_seek",
                                                                             "timed_silent_takedown",
                                                                             "timed_pacify_suspects",
+                                                                            "timed_pace",
+                                                                            "timed_pace_percent",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",

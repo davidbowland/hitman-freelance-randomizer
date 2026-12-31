@@ -156,8 +156,9 @@ TEST_CASE("timed limits: Time Trial's set time is the base plus the time for eac
     CHECK(TrialLimit(settings, Pace(10.0, 10.0), 2).seconds == 150);
 }
 
-TEST_CASE("timed limits: each reset objective uses its own setting, and never the pace") {
+TEST_CASE("timed limits: each reset objective uses its own set time without the pace") {
     TimedSettings settings;
+    settings.pace = false;
     settings.getDisguises = 30;
     settings.hideAndSeek = 45;
     settings.silentTakedown = 60;
@@ -171,6 +172,38 @@ TEST_CASE("timed limits: each reset objective uses its own setting, and never th
     CHECK(seconds(Known("2f5e14ee-4414-4468-98bb-26bd29797599")) == 45);
     CHECK(seconds(Known("5bab5de3-0139-4dfd-af73-1457c1c07da8")) == 60);
     CHECK(seconds(Suspects()) == 75);
+}
+
+TEST_CASE(
+    "timed limits: a reset objective's pace is the percent of its usual longest wait, with the change and floor") {
+    TimedSettings settings;
+    settings.pacePercent = 90;
+
+    for (const fr::TimedObjective& objective : fr::TimedObjectiveList()) {
+        if (objective.perTarget)
+            continue;
+
+        CAPTURE(objective.name);
+        const auto limit = [&](const MapPace& pace, std::optional<int> roll) {
+            const std::vector<TimedLimit> limits = fr::LimitsFor(objective, settings, pace, roll);
+            REQUIRE(limits.size() == 1);
+            return limits.front();
+        };
+        const TimedLimit paced = limit(Pace(180.0, {}), {});
+        CHECK(paced.seconds == 162);
+        CHECK(paced.source == LimitSource::Pace);
+        CHECK(paced.usual == 180);
+        CHECK(paced.percent == 90);
+        CHECK(limit(Pace(180.0, {}), -12).seconds == 150);
+        CHECK(limit(Pace(20.0, {}), -12).seconds == 15);
+        CHECK(limit(Pace(20.0, {}), -12).floored);
+
+        const int setTime = limit({}, {}).seconds;
+        CHECK(limit({}, {}).source == LimitSource::SetTime);
+        CHECK(limit({PaceSource::NoWins, 0.0, {}}, {}).seconds == setTime);
+        CHECK(limit({PaceSource::NoWins, 0.0, {}}, {}).source == LimitSource::SetTimeNoWins);
+        CHECK(limit({PaceSource::Showdown, 0.0, {}}, {}).source == LimitSource::SetTimeShowdown);
+    }
 }
 
 TEST_CASE("timed limits: the pace is the percent of the first time plus a gap for each further target") {
@@ -400,10 +433,11 @@ TEST_CASE("timed status: Time Trial from the set times") {
 
     settings.pace = true;
     CHECK(TrialStatus(settings, {PaceSource::NoWins, 0.0, {}}, 2) ==
-          "Time limit: 6:00 for Time Trial, 2 targets (set time 6:00). Win here once, and your pace sets the limit "
-          "next time.");
+          "Time limit: 6:00 for Time Trial, 2 targets (set time 6:00). Win here with this objective, and your "
+          "pace sets the limit next time.");
     CHECK(TrialStatus(settings, {PaceSource::Showdown, 0.0, {}}, 1) ==
-          "Time limit: 4:00 for Time Trial, 1 target (set time 4:00). Showdowns never use your pace.");
+          "Time limit: 4:00 for Time Trial, 1 target (set time 4:00). In showdowns, Time Trial never uses "
+          "your pace.");
 }
 
 TEST_CASE("timed status: a limit raised to 0:15 says so") {
@@ -416,6 +450,22 @@ TEST_CASE("timed status: a reset objective, by its name without the showdown") {
           "Reset time: 4:12 for Get Disguises (set time 4:00, random +0:12)");
     CHECK(fr::TimedStatusText(Suspects(), fr::LimitsFor(Suspects(), {}, {}, {}), {}) ==
           "Reset time: 4:30 for Pacify Suspects - Silent (set time 4:30)");
+}
+
+TEST_CASE("timed status: a reset objective with the pace on") {
+    const auto status = [](const fr::TimedObjective& objective, const MapPace& pace, std::optional<int> roll = {}) {
+        return fr::TimedStatusText(objective, fr::LimitsFor(objective, {}, pace, roll), {});
+    };
+    CHECK(status(Disguises(), Pace(180.0, {})) ==
+          "Reset time: 2:42 for Get Disguises (90% of your usual longest wait 3:00 is 2:42)");
+    CHECK(status(Disguises(), Pace(20.0, {}), -12) ==
+          "Reset time: 0:15 for Get Disguises (90% of your usual longest wait 0:20 is 0:18, random -0:12, never below "
+          "0:15)");
+    CHECK(status(Suspects(), {PaceSource::NoWins, 0.0, {}}) ==
+          "Reset time: 4:30 for Pacify Suspects - Silent (set time 4:30). Win here with this objective, and your pace "
+          "sets the limit next time.");
+    CHECK(status(Disguises(), {PaceSource::Showdown, 0.0, {}}) ==
+          "Reset time: 4:00 for Get Disguises (set time 4:00). In showdowns, Get Disguises never uses your pace.");
 }
 
 TEST_CASE("timed status: the game's own limit, and a target count not sent yet") {

@@ -580,6 +580,15 @@ void TimedObjectives::OnEvent(uint32_t, const EventText& p_Event) noexcept {
         if (!s_Result)
             return;
 
+        if (s_Result->run) {
+            int s_Limit = 0;
+            {
+                std::lock_guard s_Lock(m_State->mutex);
+                s_Limit = fr::CountdownSeconds(m_State->outcomes, s_Result->run->objective);
+            }
+            s_Result = fr::CountWaits(std::move(*s_Result->run), s_Limit);
+        }
+
         if (!s_Result->run) {
             LogTo(fr::topics::Missions, "{}: won; the times aren't saved: {}", kTag, s_Result->problem);
             return;

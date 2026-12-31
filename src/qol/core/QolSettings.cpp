@@ -120,28 +120,34 @@ constexpr std::array kRows = {
         "timed_trial_per_target"},
     SettingInfo {"timed_trial_per_target", &groups::TimedObjectives, "Time Trial: time per target",
         "Time Trial adds this much for each target, the first included. Once your pace sets the limit, it's used only "
-        "until you win on that map with two or more targets. If both times would be 0:00, the other becomes 0:15.",
+        "until you win with Time Trial on that map with two or more targets. If both times would be 0:00, the other "
+        "becomes 0:15.",
         T::Int, "120", 0, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true, "timed_trial_base"},
-    SettingInfo {"timed_trial_pace", &groups::TimedObjectives, "Time Trial: use your pace from past wins",
-        "Sets the limit from your wins on the same map: your usual time to the first target's death, plus your usual "
-        "time between target deaths for each extra target. Until you win there, and in every showdown, Time Trial uses "
-        "the times set above.",
-        T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
-    SettingInfo {"timed_trial_pace_percent", &groups::TimedObjectives, "Percent of your usual time",
-        "Below 100%, you have to beat your usual time. Above 100%, you get longer. At 90%, a usual 5:00 becomes 4:30.",
-        T::Int, "90", 50, 150, 5, false, {}, "timed_trial_pace", {}, "%"},
     SettingInfo {"timed_get_disguises", &groups::TimedObjectives, "Get Disguises: reset time",
-        "The countdown starts at this time and goes back to it each time 47 puts on a new disguise.",
+        "The countdown starts at this time and goes back to it each time 47 puts on a new disguise. Not used "
+        "once your pace sets the limit.",
         T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_hide_and_seek", &groups::TimedObjectives, "Hide and Seek: reset time",
-        "The countdown starts at this time and goes back to it each time 47 enters or leaves a closet or crate.",
+        "The countdown starts at this time and goes back to it each time 47 enters or leaves a closet or crate. "
+        "Not used once your pace sets the limit.",
         T::Int, "180", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_silent_takedown", &groups::TimedObjectives, "Silent Takedown: reset time",
-        "The countdown starts at this time and goes back to it after each unnoticed takedown.",
+        "The countdown starts at this time and goes back to it after each unnoticed takedown. Not used once your "
+        "pace sets the limit.",
         T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Pacify Suspects - Silent (showdown): reset time",
-        "The countdown starts at this time and goes back to it each time 47 pacifies a suspect.",
+        "The countdown starts at this time and goes back to it each time 47 pacifies a suspect. Not used once "
+        "your pace sets the limit.",
         T::Int, "270", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
+    SettingInfo {"timed_pace", &groups::TimedObjectives, "Limits from your past wins",
+        "Sets each limit from your wins with the same objective on the same map. Time Trial uses your usual time to the "
+        "first target's death, plus your usual time between deaths for each extra target. The others use the longest "
+        "you usually go before the countdown resets. Until you have such a win, the times above are used. In "
+        "showdowns, only Pacify Suspects - Silent uses your pace.",
+        T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
+    SettingInfo {"timed_pace_percent", &groups::TimedObjectives, "Percent of your usual time",
+        "Below 100%, you have to beat your usual time. Above 100%, you get longer. At 90%, a usual 5:00 becomes 4:30.",
+        T::Int, "90", 50, 150, 5, false, {}, "timed_pace", {}, "%"},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
@@ -231,12 +237,12 @@ constexpr std::array kStarts = {
     Start {"timed_objectives", +[](const QolConfig& c) { return SettingText(c.timed.on); }},
     Start {"timed_trial_base", +[](const QolConfig& c) { return SettingText(c.timed.trialBase); }},
     Start {"timed_trial_per_target", +[](const QolConfig& c) { return SettingText(c.timed.trialPerTarget); }},
-    Start {"timed_trial_pace", +[](const QolConfig& c) { return SettingText(c.timed.pace); }},
-    Start {"timed_trial_pace_percent", +[](const QolConfig& c) { return SettingText(c.timed.pacePercent); }},
     Start {"timed_get_disguises", +[](const QolConfig& c) { return SettingText(c.timed.getDisguises); }},
     Start {"timed_hide_and_seek", +[](const QolConfig& c) { return SettingText(c.timed.hideAndSeek); }},
     Start {"timed_silent_takedown", +[](const QolConfig& c) { return SettingText(c.timed.silentTakedown); }},
     Start {"timed_pacify_suspects", +[](const QolConfig& c) { return SettingText(c.timed.pacifySuspects); }},
+    Start {"timed_pace", +[](const QolConfig& c) { return SettingText(c.timed.pace); }},
+    Start {"timed_pace_percent", +[](const QolConfig& c) { return SettingText(c.timed.pacePercent); }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
@@ -317,12 +323,12 @@ TimedSettings ReadTimedSettings(const SettingLookup& p_Value) {
     settings.on = ReadSettingBool(kRows, "timed_objectives", p_Value);
     settings.trialBase = number("timed_trial_base");
     settings.trialPerTarget = number("timed_trial_per_target");
-    settings.pace = ReadSettingBool(kRows, "timed_trial_pace", p_Value);
-    settings.pacePercent = number("timed_trial_pace_percent");
     settings.getDisguises = number("timed_get_disguises");
     settings.hideAndSeek = number("timed_hide_and_seek");
     settings.silentTakedown = number("timed_silent_takedown");
     settings.pacifySuspects = number("timed_pacify_suspects");
+    settings.pace = ReadSettingBool(kRows, "timed_pace", p_Value);
+    settings.pacePercent = number("timed_pace_percent");
     return ClampTimedSettings(settings);
 }
 

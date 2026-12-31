@@ -249,12 +249,13 @@ void QolFeatures::LoadTimedConfig() {
         m_Core.SetSetting(kSettings, "timed_trial_per_target", s_PerTarget);
     }
 
-    Log("config: timed_objectives {}, timed_trial_base {}, timed_trial_per_target {}, timed_trial_pace {}, "
-        "timed_trial_pace_percent {}%, timed_get_disguises {}, timed_hide_and_seek {}, timed_silent_takedown {}, "
-        "timed_pacify_suspects {}",
-        s_Timed.on, fr::FormatClock(s_Timed.trialBase), fr::FormatClock(s_Timed.trialPerTarget), s_Timed.pace,
-        s_Timed.pacePercent, fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
-        fr::FormatClock(s_Timed.silentTakedown), fr::FormatClock(s_Timed.pacifySuspects));
+    Log("config: timed_objectives {}, timed_trial_base {}, timed_trial_per_target {}, timed_get_disguises {}, "
+        "timed_hide_and_seek {}, timed_silent_takedown {}, timed_pacify_suspects {}, timed_pace {}, "
+        "timed_pace_percent {}%",
+        s_Timed.on, fr::FormatClock(s_Timed.trialBase), fr::FormatClock(s_Timed.trialPerTarget),
+        fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
+        fr::FormatClock(s_Timed.silentTakedown), fr::FormatClock(s_Timed.pacifySuspects), s_Timed.pace,
+        s_Timed.pacePercent);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) and

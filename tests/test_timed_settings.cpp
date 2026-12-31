@@ -34,8 +34,8 @@ std::string Example(fr::Edition edition, const Texts& texts) {
 TEST_CASE("timed settings: each text goes to its own setting") {
     const fr::TimedSettings settings = fr::ReadTimedSettings(Texts {{"timed_trial_base", "0"},
                                                                     {"timed_trial_per_target", "45"},
-                                                                    {"timed_trial_pace", "off"},
-                                                                    {"timed_trial_pace_percent", "110"},
+                                                                    {"timed_pace", "off"},
+                                                                    {"timed_pace_percent", "110"},
                                                                     {"timed_get_disguises", "60"},
                                                                     {"timed_hide_and_seek", "75"},
                                                                     {"timed_silent_takedown", " 90.4 "},
@@ -63,7 +63,7 @@ TEST_CASE("timed settings: each text goes to its own setting") {
 TEST_CASE("timed settings: out of range is the nearest end, text that doesn't parse the default") {
     const fr::TimedSettings outside = fr::ReadTimedSettings(Texts {{"timed_trial_base", "-20"},
                                                                    {"timed_trial_per_target", "99999"},
-                                                                   {"timed_trial_pace_percent", "10"},
+                                                                   {"timed_pace_percent", "10"},
                                                                    {"timed_get_disguises", "0"},
                                                                    {"timed_hide_and_seek", "1e9"},
                                                                    {"timed_silent_takedown", "14"},
@@ -79,8 +79,8 @@ TEST_CASE("timed settings: out of range is the nearest end, text that doesn't pa
 
     const fr::TimedSettings junk = fr::ReadTimedSettings(Texts {{"timed_trial_base", "2:00"},
                                                                 {"timed_trial_per_target", ""},
-                                                                {"timed_trial_pace", "maybe"},
-                                                                {"timed_trial_pace_percent", "nan"},
+                                                                {"timed_pace", "maybe"},
+                                                                {"timed_pace_percent", "nan"},
                                                                 {"timed_hide_and_seek", "long"}});
     CHECK(junk.trialBase == 120);
     CHECK(junk.trialPerTarget == 120);
@@ -123,7 +123,7 @@ TEST_CASE("timed settings: the example line under the time per target") {
           "Set times for 1 to 4 targets: 1:45, 3:00, 4:15, 5:30, each up to 1:05 longer or shorter");
 
     // The pace doesn't change the set times, and two zeros show what the mod would use.
-    CHECK(Example(E::Essentials, {{"timed_trial_pace", "false"}}) == Example(E::Essentials, {}));
+    CHECK(Example(E::Essentials, {{"timed_pace", "false"}}) == Example(E::Essentials, {}));
     CHECK(Example(E::Essentials, {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}}) ==
           "Set times for 1 to 4 targets: 0:15, 0:30, 0:45, 1:00");
 }
@@ -139,8 +139,8 @@ TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
     };
     const Texts none;
     const Texts sectionOff {{"timed_objectives", "false"}};
-    const Texts paceOff {{"timed_trial_pace", "false"}};
-    const Texts bothOff {{"timed_objectives", "false"}, {"timed_trial_pace", "false"}};
+    const Texts paceOff {{"timed_pace", "false"}};
+    const Texts bothOff {{"timed_objectives", "false"}, {"timed_pace", "false"}};
 
     for (const fr::Edition e : kTimedEditions) {
         CAPTURE(e);
@@ -153,9 +153,9 @@ TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
             CHECK(grayedBy(e, row->key, sectionOff) == (isSwitch ? "" : "timed_objectives"));
         }
 
-        CHECK(grayedBy(e, "timed_trial_pace_percent", paceOff) == "timed_trial_pace");
+        CHECK(grayedBy(e, "timed_pace_percent", paceOff) == "timed_pace");
         // Both off: the one to turn on first.
-        CHECK(grayedBy(e, "timed_trial_pace_percent", bothOff) == "timed_objectives");
+        CHECK(grayedBy(e, "timed_pace_percent", bothOff) == "timed_objectives");
         // The set times are used without the pace too.
         CHECK(grayedBy(e, "timed_trial_base", paceOff).empty());
         CHECK(grayedBy(e, "timed_trial_per_target", paceOff).empty());
@@ -164,8 +164,8 @@ TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
             return fr::SettingDepth(SettingsOf(e), *fr::FindSetting(SettingsOf(e), key));
         };
         CHECK(depth("timed_objectives") == 0);
-        CHECK(depth("timed_trial_pace") == 1);
-        CHECK(depth("timed_trial_pace_percent") == 2);
+        CHECK(depth("timed_pace") == 1);
+        CHECK(depth("timed_pace_percent") == 2);
     }
 
     CHECK(grayedBy(fr::Edition::Randomizer, "timed_random_seconds", {{"timed_random", "false"}}) == "timed_random");

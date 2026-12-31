@@ -5,8 +5,8 @@
 // mission load, restarts included, wraps its onOk. The wrapper hands the game a changed deep copy that it keeps until
 // the game's onOk returns, or the response itself on any doubt. With timed_objectives off, nothing is wrapped.
 //
-// Won missions are timed from the game's events (fr::RunTimer) and kept in FreelancerTimes.txt in the mods folder,
-// which both mods with this feature share.
+// Missions won with a timed objective are timed from the game's events (fr::RunTimer), whatever the settings, and kept
+// in FreelancerTimes.txt in the mods folder, which both mods with this feature share.
 //
 // Threads: the detour and the wrapper may each run on any. The detour takes everything the wrapper needs into one
 // snapshot, and the wrapper uses only that and State, which it shares: never this object, which it may outlive.

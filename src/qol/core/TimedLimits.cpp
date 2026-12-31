@@ -16,11 +16,12 @@ namespace {
 using Kind = JsonNode::Kind;
 
 constexpr std::array<TimedObjective, 5> kObjectives {{
-    {"d8d6bce8-1e48-4378-a0d0-4b276e5c7163", 117, false, "Get Disguises"},
-    {"2f5e14ee-4414-4468-98bb-26bd29797599", 118, false, "Hide and Seek"},
-    {"4d153527-7d08-438a-ad1e-e304ebd0720b", 119, true, "Time Trial"},
-    {"5bab5de3-0139-4dfd-af73-1457c1c07da8", 120, false, "Silent Takedown"},
-    {"c79732d4-58a5-4b60-9fe9-633dee59fb15", 126, false, "Pacify Suspects - Silent"},
+    {"d8d6bce8-1e48-4378-a0d0-4b276e5c7163", 117, false, "Get Disguises", "Activate_Timed_Disguising"},
+    {"2f5e14ee-4414-4468-98bb-26bd29797599", 118, false, "Hide and Seek", "Activate_Timed_Hiding"},
+    {"4d153527-7d08-438a-ad1e-e304ebd0720b", 119, true, "Time Trial", "Activate_Timed_NumberOfTargets"},
+    {"5bab5de3-0139-4dfd-af73-1457c1c07da8", 120, false, "Silent Takedown", "Activate_Timed_SilientTakedown"},
+    {"c79732d4-58a5-4b60-9fe9-633dee59fb15", 126, false, "Pacify Suspects - Silent",
+     "Activate_Hot_Timed_Pacifying_Suspect"},
 }};
 
 constexpr int kMostSetTime = 600; // s
@@ -139,10 +140,12 @@ int ResetSeconds(const TimedObjective& objective, const TimedSettings& settings)
     }
 }
 
-// Time Trial's limit before the random change.
-TimedLimit TrialBefore(const TimedSettings& settings, const MapPace& pace, int targets) {
+// The objective's limit before the random change. targets: Time Trial only.
+TimedLimit LimitBefore(const TimedObjective& objective, const TimedSettings& settings, const MapPace& pace,
+                       int targets) {
     TimedLimit limit;
-    limit.before = settings.trialBase + targets * settings.trialPerTarget;
+    limit.before = objective.perTarget ? settings.trialBase + targets * settings.trialPerTarget
+                                       : ResetSeconds(objective, settings);
 
     if (!settings.pace)
         return limit;
@@ -154,8 +157,8 @@ TimedLimit TrialBefore(const TimedSettings& settings, const MapPace& pace, int t
         case PaceSource::Wins: break;
     }
 
-    const double usual = UsualSeconds(pace, targets, settings.trialPerTarget);
-    limit.source = targets > 1 && !pace.gap ? LimitSource::PaceAndSetGap : LimitSource::Pace;
+    const double usual = objective.perTarget ? UsualSeconds(pace, targets, settings.trialPerTarget) : pace.first;
+    limit.source = objective.perTarget && targets > 1 && !pace.gap ? LimitSource::PaceAndSetGap : LimitSource::Pace;
     limit.before = static_cast<int>(std::lround(usual * settings.pacePercent / 100.0));
     limit.usual = static_cast<int>(std::lround(usual));
     limit.percent = settings.pacePercent;
@@ -171,12 +174,13 @@ TimedLimit WithRoll(TimedLimit limit, std::optional<int> roll) {
 }
 
 // What the limit comes from: the text in the Status line's brackets.
-std::string SourceText(const TimedLimit& limit) {
+std::string SourceText(const TimedObjective& objective, const TimedLimit& limit) {
     std::string text;
 
     if (limit.source == LimitSource::Pace || limit.source == LimitSource::PaceAndSetGap) {
         const bool setGap = limit.source == LimitSource::PaceAndSetGap;
-        text = std::to_string(limit.percent) + "% of " + (setGap ? "" : "your usual ") + FormatClock(limit.usual) +
+        const char* const whose = setGap ? "" : objective.perTarget ? "your usual " : "your usual longest wait ";
+        text = std::to_string(limit.percent) + "% of " + whose + FormatClock(limit.usual) +
                (setGap ? ", from your past wins and the time per target," : "") + " is " + FormatClock(limit.before);
     }
     else {
@@ -252,6 +256,15 @@ const TimedObjective* FindTimedObjective(std::string_view id) {
     return nullptr;
 }
 
+const TimedObjective* TimedObjectiveByNumber(int number) {
+    for (const TimedObjective& objective : kObjectives) {
+        if (objective.number == number)
+            return &objective;
+    }
+
+    return nullptr;
+}
+
 TimedSettings ClampTimedSettings(TimedSettings settings) {
     settings.trialBase = std::clamp(settings.trialBase, 0, kMostSetTime);
     settings.trialPerTarget = std::clamp(settings.trialPerTarget, 0, kMostSetTime);
@@ -270,16 +283,10 @@ TimedSettings ClampTimedSettings(TimedSettings settings) {
 std::vector<TimedLimit> LimitsFor(const TimedObjective& objective, const TimedSettings& settings, const MapPace& pace,
                                   std::optional<int> roll) {
     std::vector<TimedLimit> limits;
+    const int count = objective.perTarget ? kTrialMaxTargets : 1;
 
-    if (!objective.perTarget) {
-        TimedLimit limit;
-        limit.before = ResetSeconds(objective, settings);
-        limits.push_back(WithRoll(limit, roll));
-        return limits;
-    }
-
-    for (int targets = 1; targets <= kTrialMaxTargets; ++targets)
-        limits.push_back(WithRoll(TrialBefore(settings, pace, targets), roll));
+    for (int targets = 1; targets <= count; ++targets)
+        limits.push_back(WithRoll(LimitBefore(objective, settings, pace, targets), roll));
 
     return limits;
 }
@@ -328,20 +335,22 @@ std::string TimedStatusText(const TimedObjective& objective, std::span<const Tim
         return lead + "the game's own for " + name + ". The mod couldn't read the objective's rules; the log says why.";
     }
 
-    if (!objective.perTarget)
-        return lead + FormatClock(limits.front().seconds) + " for " + name + " (" + SourceText(limits.front()) + ")";
-
-    if (!targets || *targets < 1)
+    if (objective.perTarget && (!targets || *targets < 1))
         return lead + name + "'s limit appears here once the game counts this mission's targets.";
 
-    const TimedLimit& limit = limits[std::min(static_cast<size_t>(*targets), limits.size()) - 1];
-    std::string text = lead + FormatClock(limit.seconds) + " for " + name + ", " + std::to_string(*targets) +
-                       (*targets == 1 ? " target (" : " targets (") + SourceText(limit) + ")";
+    const size_t count = objective.perTarget ? static_cast<size_t>(*targets) : 1;
+    const TimedLimit& limit = limits[std::min(count, limits.size()) - 1];
+    std::string text = lead + FormatClock(limit.seconds) + " for " + name;
+
+    if (objective.perTarget)
+        text += ", " + std::to_string(count) + (count == 1 ? " target" : " targets");
+
+    text += " (" + SourceText(objective, limit) + ")";
 
     if (limit.source == LimitSource::SetTimeNoWins)
-        text += ". Win here once, and your pace sets the limit next time.";
+        text += ". Win here with this objective, and your pace sets the limit next time.";
     else if (limit.source == LimitSource::SetTimeShowdown)
-        text += ". Showdowns never use your pace.";
+        text += ". In showdowns, " + name + " never uses your pace.";
 
     return text;
 }

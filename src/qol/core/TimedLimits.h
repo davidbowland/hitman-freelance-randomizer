@@ -54,11 +54,14 @@ struct TimedObjective {
     int number;     // OptinPayoutObjective
     bool perTarget; // Time Trial: one limit for the mission, by its targets; the others: a countdown that resets
     std::string_view name;
+    std::string_view activateEvent; // the game's event when the objective starts, in the safehouse too
 };
 
 std::span<const TimedObjective> TimedObjectiveList();
 // Ignores case; null for any other id.
 const TimedObjective* FindTimedObjective(std::string_view id);
+// By its OptinPayoutObjective; null for any other number.
+const TimedObjective* TimedObjectiveByNumber(int number);
 
 // Whole seconds, and a percent.
 struct TimedSettings {
@@ -83,17 +86,17 @@ constexpr int kTrialMaxTargets = 8; // Time Trial has a limit for each count up 
 
 enum class LimitSource : uint8_t {
     SetTime,
-    SetTimeNoWins,   // the pace is on, but there is no win on this map yet
-    SetTimeShowdown, // the pace is on, but showdowns never use it
+    SetTimeNoWins,   // the pace is on, but there is no win with this objective on this map yet
+    SetTimeShowdown, // the pace is on, but this objective never uses it in showdowns
     Pace,
-    PaceAndSetGap, // no gap between deaths is known on this map: the time per target stands in
+    PaceAndSetGap, // Time Trial: no gap between deaths is known on this map: the time per target stands in
 };
 
 struct TimedLimit {
     int seconds = 0; // what the countdown starts at
     LimitSource source = LimitSource::SetTime;
     int before = 0; // the set time, or the percent of the usual one, before the random change
-    int usual = 0;  // the pace: the usual time, rounded
+    int usual = 0;  // the pace: the usual time, or a reset objective's usual longest wait, rounded
     int percent = 0;
     std::optional<int> roll; // the random change; empty: none
     bool floored = false;    // raised to kLeastLimit

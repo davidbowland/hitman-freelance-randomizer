@@ -70,8 +70,13 @@ std::vector<TimedOutcome> UnreadOutcomes(std::string_view why);
 
 // For the log: the objective's limits and where they come from, or why it keeps the game's.
 std::string OutcomeText(const TimedOutcome& outcome);
-// For the log: "Paris mild, targets: 2, first death at 1:05, then after 0:30".
+// For the log: "Paris mild, Time Trial, targets: 2, first death at 1:05, then after 0:30", or for a reset objective
+// "Paris mild, Get Disguises, waits: 1:30, 3:00, 0:32".
 std::string RunText(const MissionRun& run);
+
+// What the objective's countdown was set to in the mission of these outcomes, in seconds, for CountWaits: the game's own
+// limit when the mod didn't change it. Time Trial's is the one for one target.
+int CountdownSeconds(std::span<const TimedOutcome> outcomes, int objective);
 
 // The Status tab's line for the mission's prestige objective (liveObjective: OptinPayoutObjective); empty when that is
 // no timed objective of this contract. targets: as TimedStatusText's.

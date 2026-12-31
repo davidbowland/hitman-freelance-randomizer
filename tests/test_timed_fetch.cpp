@@ -4,8 +4,10 @@
 #include "doctest.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -24,6 +26,10 @@ const std::string kMiami = "assembly:/_pro/scenes/missions/miami/scene_flamingo_
 
 const fr::TimedObjective& Disguises() {
     return *fr::FindTimedObjective("d8d6bce8-1e48-4378-a0d0-4b276e5c7163");
+}
+
+const fr::TimedObjective& Suspects() {
+    return *fr::FindTimedObjective("c79732d4-58a5-4b60-9fe9-633dee59fb15");
 }
 
 const fr::TimedObjective& TimeTrial() {
@@ -70,6 +76,10 @@ TimedFetch Fetch(std::vector<MissionRun> history = {}) {
     return fetch;
 }
 
+TimedOutcome ResetFor(const fr::TimedObjective& objective, const TimedFetch& fetch, std::string_view scene) {
+    return fr::OutcomeFor(objective, std::vector<JsonNode> {Reset()}, fetch, fr::FindFreelancerMap(scene));
+}
+
 TimedOutcome TrialFor(const TimedFetch& fetch, std::string_view scene) {
     return fr::OutcomeFor(TimeTrial(), std::vector<JsonNode> {Trial()}, fetch, fr::FindFreelancerMap(scene));
 }
@@ -106,7 +116,7 @@ TEST_CASE("timed fetch: a restart keeps the seed it first had, until another con
 }
 
 TEST_CASE("timed fetch: the pace comes from the map's wins") {
-    const TimedFetch fetch = Fetch({{kParis, 1000, {500}}, {kMiami, 9000, {9000}}});
+    const TimedFetch fetch = Fetch({{kParis, 119, {1000, 500}}, {kMiami, 119, {9000, 9000}}});
     const TimedOutcome paris = TrialFor(fetch, kParis);
     REQUIRE(paris.limits.size() >= 2);
     CHECK(paris.limits[1].source == LimitSource::Pace);
@@ -115,8 +125,42 @@ TEST_CASE("timed fetch: the pace comes from the map's wins") {
     CHECK(TrialFor(fetch, kParisShowdown).limits[1].source == LimitSource::SetTimeShowdown);
 }
 
+TEST_CASE("timed fetch: each objective's pace comes from its own wins") {
+    const TimedFetch fetch = Fetch(
+        {{kParis, 119, {1000}}, {kParis, 117, {300, 2000}}, {kParisShowdown, 126, {1000}}, {kMiami, 117, {5000}}});
+    const TimedOutcome disguises = ResetFor(Disguises(), fetch, kParis);
+    REQUIRE(disguises.limits.size() == 1);
+    CHECK(disguises.limits[0].source == LimitSource::Pace);
+    CHECK(disguises.limits[0].seconds == 180); // 90% of 200 s
+    CHECK(TrialFor(fetch, kParis).limits[0].seconds == 90);
+    CHECK(TrialFor(fetch, kMiami).limits[0].source == LimitSource::SetTimeNoWins);
+
+    CHECK(ResetFor(Disguises(), fetch, kParisShowdown).limits[0].source == LimitSource::SetTimeShowdown);
+    CHECK(ResetFor(Suspects(), fetch, kParisShowdown).limits[0].source == LimitSource::Pace);
+    CHECK(ResetFor(Suspects(), fetch, kParisShowdown).limits[0].seconds == 90);
+}
+
+TEST_CASE("timed fetch: a win's waits are judged by the limit its mission had, or the game's own") {
+    const std::vector<TimedOutcome> outcomes {ResetFor(Disguises(), Fetch({{kParis, 117, {2000}}}), kParis),
+                                              TrialFor(Fetch(), kParis)};
+    CHECK(fr::CountdownSeconds(outcomes, 117) == 180);
+
+    // Whether a wait of so many tenths is judged to be in time.
+    const auto inTime = [](std::span<const TimedOutcome> fetched, int wait) {
+        return fr::CountWaits({kParis, 117, {wait}}, fr::CountdownSeconds(fetched, 117)).run.has_value();
+    };
+    CHECK(inTime(outcomes, 1800));
+    CHECK_FALSE(inTime(outcomes, 1801));
+
+    // Kept the game's own, or nothing was changed at all: 2:30.
+    for (const std::vector<TimedOutcome>& own : {fr::UnreadOutcomes("too big"), std::vector<TimedOutcome> {}}) {
+        CHECK(inTime(own, 1500));
+        CHECK_FALSE(inTime(own, 1501));
+    }
+}
+
 TEST_CASE("timed fetch: without a map or a usable history, the set times, and no promise about a first win") {
-    const TimedOutcome noMap = TrialFor(Fetch({{kParis, 1000, {500}}}), "");
+    const TimedOutcome noMap = TrialFor(Fetch({{kParis, 119, {1000, 500}}}), "");
     CHECK(noMap.limits[1].source == LimitSource::SetTime);
     CHECK(noMap.limits[1].seconds == 360);
 
@@ -169,7 +213,7 @@ TEST_CASE("timed fetch: an objective held twice is changed in both places or in 
 }
 
 TEST_CASE("timed fetch: the log lines") {
-    TimedFetch fetch = Fetch({{kParis, 1000, {}}});
+    TimedFetch fetch = Fetch({{kParis, 119, {1000}}, {kParis, 117, {2000}}});
     fetch.change = fr::TimedChange {30, 1, [](int32_t, std::string_view, int, int) { return -12; }};
     CHECK(fr::OutcomeText(fr::OutcomeFor(Disguises(), std::vector<JsonNode> {Reset()}, fetch, nullptr)) ==
           "117 Get Disguises: 3:48 (set time, random -0:12)");
@@ -181,8 +225,16 @@ TEST_CASE("timed fetch: the log lines") {
     const TimedOutcome kept = fr::OutcomeFor(Disguises(), std::vector<JsonNode> {JsonNode {}}, fetch, nullptr);
     CHECK(fr::OutcomeText(kept) == "117 Get Disguises: keeps the game's own limit: " + kept.problem);
 
-    CHECK(fr::RunText({kParis, 654, {301, 0}}) == "Paris mild, targets: 3, first death at 1:05, then after 0:30, 0:00");
-    CHECK(fr::RunText({kParis, 654, {}}) == "Paris mild, targets: 1, first death at 1:05");
+    CHECK(fr::OutcomeText(ResetFor(Disguises(), fetch, kParis)) ==
+          "117 Get Disguises: 2:48 (90% of the usual longest wait, random -0:12)");
+    CHECK(fr::OutcomeText(ResetFor(Disguises(), fetch, kMiami)) ==
+          "117 Get Disguises: 3:48 (set time, no win with this objective on this map yet, random -0:12)");
+    CHECK(fr::OutcomeText(TrialFor(Fetch({{kParis, 119, {1000, 500}}}), kParis)).ends_with("(90% of the usual time)"));
+
+    CHECK(fr::RunText({kParis, 119, {654, 301, 0}}) ==
+          "Paris mild, Time Trial, targets: 3, first death at 1:05, then after 0:30, 0:00");
+    CHECK(fr::RunText({kParis, 119, {654}}) == "Paris mild, Time Trial, targets: 1, first death at 1:05");
+    CHECK(fr::RunText({kParis, 117, {900, 1800, 320}}) == "Paris mild, Get Disguises, waits: 1:30, 3:00, 0:32");
 }
 
 TEST_CASE("timed fetch: the status is the mission's own objective's") {
@@ -209,40 +261,55 @@ TEST_CASE("timed fetch: when the contract couldn't be searched, the status says 
 }
 
 TEST_CASE("timed fetch: every event the run timer uses passes the filter") {
-    const auto event = [](std::string_view name, std::string_view value) {
-        return std::pair(std::string(name), R"({"Timestamp":60.000000,"Name":")" + std::string(name) +
-                                                R"(","ContractId":")" + std::string(kContract) + R"(","Value":)" +
-                                                std::string(value) + "}");
+    using Sent = std::pair<std::string, std::string>;
+    const auto event = [](std::string_view time, std::string_view name, std::string_view value) {
+        return Sent(std::string(name), R"({"Timestamp":)" + std::string(time) + R"(,"Name":")" + std::string(name) +
+                                           R"(","ContractId":")" + std::string(kContract) + R"(","Value":)" +
+                                           std::string(value) + "}");
     };
-    const auto kill = event("Kill", R"({"RepositoryId":"a","IsTarget":true})");
-    const std::vector<std::pair<std::string, std::string>> win {
-        event("NumberOfTargets", "1"), kill, event("NoTargetsLeft", "\"\""), event("EvergreenExitTriggered", "\"\""),
-        event("CpdSet", R"({"CPDGameflowIndex":13.000000})")};
-
-    // Whether a mission with this event in the middle of it ends in a saved run, sending only what passes.
-    const auto saved = [&](const std::optional<std::pair<std::string, std::string>>& between) {
+    // The times of a mission of these events, sending only what passes; empty when it isn't a run to save.
+    const auto play = [](const std::vector<Sent>& events, const std::string& scene) {
         fr::RunTimer timer;
         timer.Fetched(kContract);
-        std::optional<fr::RunResult> result;
-        const auto send = [&](const std::pair<std::string, std::string>& sent) {
-            if (fr::IsRunEvent(sent.first)) {
-                if (auto last = timer.OnEvent(sent.second, kParis))
-                    result = std::move(last);
-            }
-        };
+        std::vector<int> times;
 
-        for (size_t i = 0; i < win.size(); ++i) {
-            send(win[i]);
+        for (const Sent& sent : events) {
+            if (!fr::IsRunEvent(sent.first))
+                continue;
 
-            if (i == 1 && between)
-                send(*between);
+            if (const auto result = timer.OnEvent(sent.second, scene); result && result->run)
+                times = result->run->times;
         }
 
-        return result && result->run;
+        return times;
     };
-    CHECK(saved(std::nullopt));
-    CHECK_FALSE(saved(event("ContractStart", "{}")));
-    CHECK_FALSE(saved(event("ContractFailed", "{}")));
-    CHECK(saved(event("ItemPickedUp", "{}")));
+    const Sent exit = event("90.0", "EvergreenExitTriggered", "\"\"");
+    const Sent won = event("90.0", "CpdSet", R"({"CPDGameflowIndex":13.000000})");
+    const Sent wonShowdown = event("90.0", "CpdSet", R"({"CPDGameflowIndex":16.000000})");
+    const Sent noneLeft = event("61.0", "NoTargetsLeft", "\"\"");
+    const Sent kill = event("60.0", "Kill", R"({"RepositoryId":"a","IsTarget":true})");
+
+    // Time Trial with this event after its one kill.
+    const auto trial = [&](const Sent& extra) {
+        return play({event("0.0", "Activate_Timed_NumberOfTargets", "{}"), event("0.0", "NumberOfTargets", "1"), kill,
+                     extra, noneLeft, exit, won},
+                    kParis);
+    };
+    CHECK(trial(event("60.0", "ContractStart", "{}")).empty());
+    CHECK(trial(event("60.0", "ContractFailed", "{}")).empty());
+    CHECK(trial(event("60.0", "ItemPickedUp", "{}")) == std::vector {600});
     CHECK_FALSE(fr::IsRunEvent("ItemPickedUp"));
+
+    const auto reset = [&](std::string_view activation, const Sent& at20) {
+        return play({event("0.0", activation, "{}"), at20, noneLeft, exit, won}, kParis);
+    };
+    const std::vector waits {200, 410};
+    CHECK(reset("Activate_Timed_Disguising", event("20.0", "Disguise", "\"guard\"")) == waits);
+    CHECK(reset("Activate_Timed_Hiding", event("20.0", "setpieces", R"({"setpieceType_metricvalue":"Enter_Crate"})")) ==
+          waits);
+    CHECK(reset("Activate_Timed_SilientTakedown", event("20.0", "Unnoticed_Pacified", "{}")) == waits);
+    CHECK(play({event("0.0", "Activate_Hot_Timed_Pacifying_Suspect", "{}"),
+                event("0.0", "AddSuspectGlow", R"({"Event_ContactID":"b"})"),
+                event("20.0", "Pacify", R"({"RepositoryId":"b"})"), kill, exit, wonShowdown},
+               kParisShowdown) == std::vector {200, 400});
 }

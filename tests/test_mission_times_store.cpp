@@ -18,9 +18,9 @@ using fr::test::WriteFile;
 
 const std::string kParis = "assembly:/_pro/scenes/missions/paris/scene_peacock_mild_craps.entity";
 const std::string kMiami = "assembly:/_pro/scenes/missions/miami/scene_flamingo_mild_pinochle.entity";
-const MissionRun kFirst {kParis, 558, {169}};
-const MissionRun kSecond {kMiami, 1234, {}};
-const MissionRun kThird {kParis, 700, {20, 30}};
+const MissionRun kFirst {kParis, 119, {558, 169}};
+const MissionRun kSecond {kMiami, 117, {1234}};
+const MissionRun kThird {kParis, 119, {700, 20, 30}};
 
 using Runs = std::vector<MissionRun>;
 
@@ -71,7 +71,7 @@ TEST_CASE("mission times store: bad lines are counted in the note and gone after
 
 TEST_CASE("mission times store: a file that isn't a history is moved aside at the next win, not before") {
     for (const std::string& text :
-         {std::string("my own notes\n"), "freelancer-times 1\nmap|first\n" + kParis + "|558\n",
+         {std::string("my own notes\n"), "freelancer-times 1\nmap|objective\n" + kParis + "|119\n",
           kOnlyFirst + std::string(fr::kMaxMissionTimesBytes, 'x')}) {
         const TempDir dir("fr_times_not_ours");
         const std::filesystem::path file = dir.path / "times.txt";
@@ -94,7 +94,7 @@ TEST_CASE("mission times store: a file that isn't a history is moved aside at th
 TEST_CASE("mission times store: a win saved by an older mod keeps the columns only a newer one knows") {
     const TempDir dir("fr_times_columns");
     const std::filesystem::path file = dir.path / "times.txt";
-    WriteFile(file, "freelancer-times 1\nmood|map|first|gaps\ncalm|" + kParis + "|558|169\n");
+    WriteFile(file, "freelancer-times 1\nmood|map|objective|times\ncalm|" + kParis + "|119|558,169\n");
     MissionTimesStore store(file);
 
     CHECK(store.Load().runs == Runs {kFirst});
@@ -112,7 +112,8 @@ TEST_CASE("mission times store: a newer version's file is neither used nor chang
     for (const size_t more : {size_t {0}, fr::kMaxMissionTimesBytes}) {
         const TempDir dir("fr_times_newer");
         const std::filesystem::path file = dir.path / "times.txt";
-        const std::string text = "freelancer-times 2\nmap|first|gaps\n" + kParis + "|558|\n" + std::string(more, 'x');
+        const std::string text =
+            "freelancer-times 2\nmap|objective|times\n" + kParis + "|119|558\n" + std::string(more, 'x');
         WriteFile(file, text);
         MissionTimesStore store(file);
 

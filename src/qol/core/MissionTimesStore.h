@@ -39,7 +39,7 @@ public:
 private:
     const std::filesystem::path m_Path;
     std::mutex m_Mutex;             // the file and the runs below
-    std::vector<FileRun> m_Unsaved; // at most kRunsKeptPerMap of each map
+    std::vector<FileRun> m_Unsaved; // at most kRunsKept of each map and objective
 };
 
 } // namespace fr

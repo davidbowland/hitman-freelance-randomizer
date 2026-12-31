@@ -1,6 +1,7 @@
 #include "MissionTimesFile.h"
 
 #include "FreelancerMaps.h"
+#include "TimedLimits.h"
 
 #include <algorithm>
 #include <array>
@@ -16,9 +17,10 @@ constexpr std::string_view kName = "freelancer-times ";
 constexpr std::string_view kVersion = "1";
 // The columns this version reads (ParseRun) and writes (ValuesOf). A new one goes last, after the needed ones, and is
 // empty for a win that lacks it.
-enum Column : size_t { Map, First, Gaps, ColumnCount };
-constexpr std::array<std::string_view, ColumnCount> kColumns {"map", "first", "gaps"};
-constexpr size_t kNeededColumns = Gaps + 1;
+enum Column : size_t { Map, Objective, Times, ColumnCount };
+constexpr std::array<std::string_view, ColumnCount> kColumns {"map", "objective", "times"};
+constexpr size_t kNeededColumns = Times + 1;
+constexpr int kMostObjective = 9999;
 constexpr std::string_view kScenePrefix = "assembly:/"; // every map's
 
 constexpr std::string_view kUtf8Mark = "\xEF\xBB\xBF"; // some editors add it
@@ -113,26 +115,26 @@ std::optional<FileRun> ParseRun(std::string_view line, const Layout& layout) {
     const auto valueAt = [&](size_t at) { return at < values.size() ? values[at] : std::string_view(); };
     const auto value = [&](Column column) { return valueAt(layout.known[column]); };
     const FreelancerMap* const map = FindFreelancerMap(value(Map));
-    const std::optional<int> first = WholeNumber(value(First), 0, kMaxRunTenths);
+    const std::optional<int> objective = WholeNumber(value(Objective), 1, kMostObjective);
 
-    // A newer version may know the map.
-    if ((!map && !value(Map).starts_with(kScenePrefix)) || !first)
+    // A newer version may know the map, or the objective.
+    if ((!map && !value(Map).starts_with(kScenePrefix)) || !objective)
         return std::nullopt;
 
-    FileRun run {{std::string(map ? map->scene : value(Map)), *first, {}}};
+    FileRun run {{std::string(map ? map->scene : value(Map)), *objective, {}}};
 
-    if (!value(Gaps).empty()) {
-        for (const std::string_view text : Split(value(Gaps), ',')) {
-            const std::optional<int> gap = WholeNumber(text, 0, kMaxRunTenths);
+    for (const std::string_view text : Split(value(Times), ',')) {
+        const std::optional<int> time = WholeNumber(text, 0, kMaxRunTenths);
 
-            if (!gap)
-                return std::nullopt;
+        if (!time)
+            return std::nullopt;
 
-            run.run.gaps.push_back(*gap);
-        }
+        run.run.times.push_back(*time);
     }
 
-    if (run.run.Targets() > kMaxRunTargets)
+    const TimedObjective* const known = TimedObjectiveByNumber(*objective);
+
+    if (run.run.times.size() > (known && known->perTarget ? size_t {kMaxRunTargets} : kMaxRunTimes))
         return std::nullopt;
 
     for (const size_t at : layout.others)
@@ -144,10 +146,10 @@ std::optional<FileRun> ParseRun(std::string_view line, const Layout& layout) {
 std::array<std::string, ColumnCount> ValuesOf(const MissionRun& run) {
     std::array<std::string, ColumnCount> values;
     values[Map] = run.map;
-    values[First] = std::to_string(run.first);
+    values[Objective] = std::to_string(run.objective);
 
-    for (size_t i = 0; i < run.gaps.size(); ++i)
-        values[Gaps] += (i > 0 ? "," : "") + std::to_string(run.gaps[i]);
+    for (size_t i = 0; i < run.times.size(); ++i)
+        values[Times] += (i > 0 ? "," : "") + std::to_string(run.times[i]);
 
     return values;
 }
@@ -181,10 +183,12 @@ std::string Format(const MissionTimes& times, size_t others) {
 } // namespace
 
 void AddRun(std::vector<FileRun>& runs, FileRun run) {
-    const auto sameMap = [&](const FileRun& other) { return other.run.map == run.run.map; };
+    const auto alike = [&](const FileRun& other) {
+        return other.run.objective == run.run.objective && other.run.map == run.run.map;
+    };
 
-    if (static_cast<size_t>(std::count_if(runs.begin(), runs.end(), sameMap)) >= kRunsKeptPerMap)
-        runs.erase(std::find_if(runs.begin(), runs.end(), sameMap));
+    if (static_cast<size_t>(std::count_if(runs.begin(), runs.end(), alike)) >= kRunsKept)
+        runs.erase(std::find_if(runs.begin(), runs.end(), alike));
 
     runs.push_back(std::move(run));
 }
@@ -253,7 +257,9 @@ std::string FormatMissionTimes(const MissionTimes& times) {
 
     if (text.size() > kMaxMissionTimesBytes) {
         MissionTimes known = times;
-        std::erase_if(known.runs, [](const FileRun& run) { return !FindFreelancerMap(run.run.map); });
+        std::erase_if(known.runs, [](const FileRun& run) {
+            return !FindFreelancerMap(run.run.map) || !TimedObjectiveByNumber(run.run.objective);
+        });
         text = Format(known, 0);
     }
 

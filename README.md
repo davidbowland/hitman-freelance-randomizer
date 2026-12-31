@@ -95,8 +95,8 @@ Freelancer Essentials has these too.
   - How strongly they prefer those places
 - Set the time limits of timed objectives
   - Time Trial: a base time per mission plus a time per target (2:00 each by default)
-  - Time Trial can use your pace from past wins on the same map instead (on by default, at 90% of your usual time), but never in showdowns
   - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)
+  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Pacify Suspects - Silent uses it
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 - Bird's nest coin always spawns
@@ -114,7 +114,7 @@ Freelancer Essentials has these too.
 
 **Status tab.** It shows this mission's picks and payouts. If your prestige objective is timed and the mod sets its limit, it also shows the limit and where it comes from.
 
-**Timed objectives.** They use the mod's time limits instead of the game's. To keep the game's own, turn off **Change timed objectives' time limits**. Until you win on a map, Time Trial uses the times you set.
+**Timed objectives.** They use the mod's time limits instead of the game's. To keep the game's own, turn off **Change timed objectives' time limits**. Until you win on a map with an objective, it uses the times you set.
 
 **Showdowns.** Targets aren't shuffled, and there are no blend starts. Map variants marked `*` ("Not in showdowns") are skipped.
 
@@ -171,7 +171,7 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your pace comes from: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source

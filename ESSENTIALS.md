@@ -44,8 +44,8 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
   - Adjust how strongly they prefer those places
 - Set the time limits of timed objectives, or turn off **Change timed objectives' time limits** to keep the game's own
   - Time Trial: a base time per mission plus a time per target (2:00 each by default)
-  - Time Trial can use your pace from past wins on the same map instead (on by default, at 90% of your usual time), but never in showdowns
   - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)
+  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Pacify Suspects - Silent uses it
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 
@@ -99,7 +99,7 @@ To update by hand, repeat installation steps 2 and 3.
   - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
   - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times Time Trial's pace comes from: the map and the times of the target deaths, for up to 20 wins per map. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your pace comes from: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 
 ## License

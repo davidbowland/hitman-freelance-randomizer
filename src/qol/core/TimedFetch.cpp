@@ -11,16 +11,19 @@ namespace fr {
 
 namespace {
 
+constexpr int kGameResetLimit = 150; // s, the same for every reset objective
+
 std::string SecondsText(int tenths) {
     return FormatClock(static_cast<int>(std::lround(tenths / 10.0)));
 }
 
-std::string SourceName(const TimedLimit& limit) {
-    const std::string percent = std::to_string(limit.percent) + "% of the usual time";
+std::string SourceName(const TimedObjective& objective, const TimedLimit& limit) {
+    const std::string percent =
+        std::to_string(limit.percent) + (objective.perTarget ? "% of the usual time" : "% of the usual longest wait");
 
     switch (limit.source) {
         case LimitSource::SetTime: break;
-        case LimitSource::SetTimeNoWins: return "set time, no win on this map yet";
+        case LimitSource::SetTimeNoWins: return "set time, no win with this objective on this map yet";
         case LimitSource::SetTimeShowdown: return "set time, a showdown";
         case LimitSource::Pace: return percent;
         case LimitSource::PaceAndSetGap: return percent + ", the time per target standing in for the gaps";
@@ -68,7 +71,7 @@ TimedOutcome OutcomeFor(const TimedObjective& objective, std::span<const JsonNod
 
     if (map) {
         pace = PaceFor(fetch.history ? std::span<const MissionRun>(*fetch.history) : std::span<const MissionRun>(),
-                       map->scene);
+                       map->scene, objective.number);
 
         // Not "no wins yet": there may be some in the file.
         if (!fetch.history && pace.source == PaceSource::NoWins)
@@ -125,7 +128,7 @@ std::string OutcomeText(const TimedOutcome& outcome) {
 
     // The last count's: with one target there is no gap for the time per target to stand in for.
     const TimedLimit& last = outcome.limits.back();
-    text += " (" + SourceName(last);
+    text += " (" + SourceName(*outcome.objective, last);
 
     if (last.roll)
         text += std::string(", random ") + (*last.roll < 0 ? '-' : '+') + FormatClock(std::abs(*last.roll));
@@ -135,13 +138,33 @@ std::string OutcomeText(const TimedOutcome& outcome) {
 
 std::string RunText(const MissionRun& run) {
     const FreelancerMap* const map = FindFreelancerMap(run.map);
+    const TimedObjective* const objective = TimedObjectiveByNumber(run.objective);
+    const bool trial = objective && objective->perTarget;
     std::string text = map ? std::string(map->name) : run.map;
-    text += ", targets: " + std::to_string(run.Targets()) + ", first death at " + SecondsText(run.first);
+    text += ", " + (objective ? std::string(objective->name) : "objective " + std::to_string(run.objective));
 
-    for (size_t i = 0; i < run.gaps.size(); ++i)
-        text += (i == 0 ? ", then after " : ", ") + SecondsText(run.gaps[i]);
+    if (trial)
+        text += ", targets: " + std::to_string(run.times.size());
+
+    for (size_t i = 0; i < run.times.size(); ++i) {
+        if (i == 0)
+            text += trial ? ", first death at " : ", waits: ";
+        else
+            text += trial && i == 1 ? ", then after " : ", ";
+
+        text += SecondsText(run.times[i]);
+    }
 
     return text;
+}
+
+int CountdownSeconds(std::span<const TimedOutcome> outcomes, int objective) {
+    for (const TimedOutcome& outcome : outcomes) {
+        if (outcome.objective->number == objective && !outcome.limits.empty())
+            return outcome.limits.front().seconds;
+    }
+
+    return kGameResetLimit;
 }
 
 std::string OutcomeStatus(std::span<const TimedOutcome> outcomes, std::optional<int32_t> liveObjective,
