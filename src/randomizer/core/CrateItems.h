@@ -15,21 +15,26 @@
 // - An option re-spawns its item whenever its keys change while its item
 //   sits in a crate (the item spawner has m_bDestroyItemOnKeyChange); an
 //   option whose item was picked up does not.
-// - An item nobody took goes along to the next crate: the stash items are one
-//   shared instance, and an option's spawned item hangs under it. So an
-//   option that still has an item out is written with the new crate's item
-//   (it re-spawns as that item) and is the one its slot draws
-//   (CrateSlotActions). Only the key change brings it there: an option whose
-//   keys already name the new crate's item does not re-spawn it, and the
-//   slot stays empty (seen in game), so a slot is not planned an item one of
-//   its options still holds (CrateHeldItems). And while a tool slot has an
-//   item out, the weapon pool is never taken (it does not draw the tool
-//   slots, so their items would lie beside the merces; CrateItemsBranch).
+// - The game removes an item nobody took itself (from the game files): a crate
+//   that finished closing makes every slot unpick, and a slot that picked
+//   before unpicks before it picks again. "Removing an untaken item" below
+//   says how, and what the mod has to do for it to work. Until the item is
+//   gone it hangs under the shared stash items, so it stands in whichever
+//   crate opens next (seen in game: items left behind came along).
+// - The safeguards against such a leftover: a new crate's slot is not planned
+//   an item one of its options holds (CrateHeldItems), an option with another
+//   crate's item out is not drawn (CrateSlotActions), and while a tool slot
+//   has an item out no new one-item crate is planned and a vanilla plan keeps
+//   to the tool pool (the weapon pool does not draw the tool slots, so their
+//   items would lie beside the merces; CrateItemsBranch). A one-item crate
+//   opened again still takes the weapon pool.
 // - A slot offers nothing (OnPickFailed) when no option's choice condition
 //   (kOptionConditionId, fed by the owned flags kUnownedFlagIds) holds. The
 //   game sets an option's owned flags when an item its keys name is picked
 //   up and never clears them when the keys change, so the mod sets the
-//   condition and the owned flags of every option it offers.
+//   condition and the owned flags of every option it offers. The same
+//   condition picks the item to remove, so it is set anew before each draw
+//   (CrateDrawConditions).
 // - Writes at the crate seed's output pin (the pin detour runs before the
 //   engine passes the seed on) come before the slots' picks (a few ms later)
 //   and the spawns (about 0.1 s later). Each crate's plan is written there.
@@ -79,7 +84,8 @@
 //   item you own (any kind: the CPD's PersistentItems, InventoryItems and
 //   AwardedItems; firearms also by their owned flags), never an item of a
 //   pack you are not entitled to (CrateCandidate::entitled, Entitlements.h); a
-//   gun or large item at most once per load.
+//   gun, Freelancer tool or large item at most once per load (a crate opened
+//   again keeps its own).
 //
 #include "CrateGunMath.h"
 #include "Guid.h"
@@ -292,14 +298,15 @@ struct CratePools {
     size_t ownedItems = 0; // other items you own (the CPD's owned lists)
     size_t ownedTools = 0; // of them, Freelancer tools
     size_t gunsOff = 0;    // firearms with crate_guns off
-    size_t taken = 0;      // guns and large items already planned this load (exclude)
+    size_t taken = 0;      // guns, tools and large items already planned this load (exclude)
     size_t unentitled =
         0;            // items of packs the player is not entitled to (or not known to be: CrateCandidate::entitled)
     size_t quest = 0; // quest items (IsQuestItemIcon): a mission's story props, never a crate's
     size_t usableProps = 0; // quest items kept as usable props (IsUsableQuestProp): in the pools, counted for the log
 };
 
-// exclude: guns and large items planned for an earlier crate of this load.
+// exclude: items planned for an earlier crate of this load: a gun, a Freelancer tool or a large item among them is in
+// no pool; any other item may come again.
 CratePools BuildCratePools(std::span<const CrateCandidate> candidates, const CrateItemsConfig& cfg, bool guns,
                            std::span<const Guid> exclude = {});
 
@@ -337,12 +344,12 @@ struct CratePlan {
     std::string why;   // how the roll fell ("roll 0.0312 < gun 0.05 ..."), or why vanilla
 };
 
-// The crate's contents for crate open openIndex (0-based, per load). The
-// roll (CrateKindChancesOf): below gun, a gun crate (one gun alone, when a
-// gun you don't own is left and pools.oneItem; picked by rarity:
-// CrateRarityValue x rarityMult); then, below
-// gun + tools, a tool crate (when an unowned tool is left; any slot left
-// over takes a regular item); then, below that + merces, a merces crate
+// The contents of the load's crate number crateNumber (0-based; opened again
+// it keeps its plan). The roll (CrateKindChancesOf): below gun, a gun crate
+// (one gun alone, when a gun you don't own is left and pools.oneItem; picked
+// by rarity: CrateRarityValue x rarityMult); then, below gun + tools, a
+// tool crate (when an unowned tool is left; any slot left over takes a
+// regular item); then, below that + merces, a merces crate
 // (when pools.oneItem); else a regular crate: the first item drawn from the
 // regular and large items together (a large one comes alone), the others
 // from the regular items. A kind with nothing to offer falls through to a
@@ -351,7 +358,7 @@ struct CratePlan {
 // while anything else is left for it: a tool slot then takes a regular item,
 // and only with no other regular item either does it get a held one.
 // Deterministic.
-CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
+CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t crateNumber,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
                     const CrateGunsConfig& guns, const CrateHeldItems& held = {});
 
@@ -497,33 +504,121 @@ std::string DescribeLevelItems(std::span<const LevelSpawner> spawners, const Lev
 inline constexpr size_t kCrateGroups = 4;
 inline constexpr size_t kCrateOneItemGroup = 3;
 
-// What a crate's plan does with one option of a tool slot when that crate
-// opens (written at its seed pin):
+// What a crate's plan does with one option of a slot when that crate opens
+// (written at its seed pin):
 enum class CrateOptionAction : uint8_t {
-    Offer,   // keys get the slot's item, the choice condition and owned flags set true
-    Reuse,   // has another crate's item out (it came along to this crate): keys get the slot's item (it re-spawns as
-             // that item), condition true: the slot draws it
-    Exclude, // keys untouched, condition false (also an option whose item lies in this crate already)
-    Rewrite, // another option with an item out: keys get the slot's item (no stale name), condition false
+    Offer, // keys get the slot's item (untouched when they name it already), the choice condition and owned flags true
+    Exclude, // keys untouched, condition false
 };
 
 // The actions for the options of one tool slot. held[i]: the crate whose item
-// option i still has out (offered there and not picked up; empty: free). An
-// item nobody took goes along with the shared options to every later crate,
-// so for crate `crate`:
-// - an item was picked up from this slot of it (picked, a crate opened
-//   again): every option is excluded (the slot stays empty);
-// - else, when an option still has `crate`'s own item out (a crate opened
-//   again): every option is kept out of the draw, the other options with an
-//   item out rewritten. The item lies in the crate already, and an option
-//   drawn again spawns its item a second time without removing the first
-//   (see "items left behind" below);
-// - else, when some option has an item out (from another crate): the first
-//   is reused (its keys change, so it re-spawns as this crate's item) and
-//   alone eligible, the other options with an item out are rewritten, the
-//   free ones excluded;
-// - else every option offers.
+// option i still has out (offered there, neither picked up nor seen removed;
+// empty: free). For crate `crate`:
+// - an item was picked up from this slot of it (picked): every option is
+//   excluded (the slot stays empty);
+// - an option with another crate's item out is excluded: a key change would
+//   destroy that item and spawn the new one while the slot is about to remove
+//   it;
+// - every other option offers, `crate`'s own among them (opened again: their
+//   keys name the item already, so whichever is drawn gives the same one);
+// - when that leaves none, every option offers (never a slot that draws
+//   nothing).
 std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate, bool picked);
+
+// The same for the weapon pool's one-item option(s), but one with another
+// crate's item out is excluded even when none is left (no new one-item crate is
+// planned then, and a vanilla plan keeps to the tool pool).
+std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                   bool picked);
+
+// --- removing an untaken item -------------------------------------------------------------------------------------
+//
+// From the game files (the slot, helper_evergreen_vendorgear_category, and the
+// option, helper_evergreen_selectableitem):
+// - The crate's OnClosed makes all four slots Unpick (the three tool slots and
+//   the weapon pool's). A slot's Pick unpicks first when it picked before, so
+//   a crate opened again before it finished closing still loses its old items.
+// - Unpick (kSlotUnpickForkId) is a fork: Out01 sets "Unpicking" on the
+//   options, Out02 makes the slot's one selector pick, Out03 clears
+//   "Unpicking". While Unpicking is set a picked option removes its item and
+//   clears its "Placed" (kOptionPlacedId) instead of spawning. So the selector
+//   that chooses the item to put out also chooses the one to remove.
+// - What keeps that right is the choice condition: (unlocked, not owned and
+//   not Unpicking) or (Unpicking and Placed), so during an unpick it holds only
+//   for the option with an item out.
+// - The pick itself is Out05 of a second fork (kSlotPickForkId), after the
+//   unpick is over.
+//
+// The mod sets the condition of every option it offers, and the game sets it
+// again only when one of its inputs changes. An option whose item you own
+// computes false before and during an unpick, so the mod's true stays, the
+// unpick may land on it, and the real item stays out. That last step is
+// inferred from the wiring; what was seen in game is a crate opened again after
+// 4.6 s that looked empty. So the mod writes the conditions right before each
+// draw, at Out02 and Out05 (its pin hook runs before the engine passes the pin
+// on), and the "unpick" log line says what they were.
+
+inline constexpr uint64_t kSlotUnpickForkId = 0xf4c53d17702a643full; // "Unpick": Out02 draws the item to remove
+inline constexpr uint64_t kSlotPickForkId = 0x04a8ed0ea6ef61a3ull;   // "... and pick": Out05 draws the item to put out
+inline constexpr uint64_t kSlotRepickForkId = 0x203468717a9500f6ull; // "Unpick and pick": Out01 unpicks inside a pick
+inline constexpr uint64_t kOptionPlacedId = 0x15fbf45986917512ull;   // the option's "Placed" (a ValueBool, m_bValue)
+
+// A crate opened again before its lid was down can be emptied by the old close. From the lid template: opening starts
+// the opening animation and has no pin that stops the closing one, whose end is what makes the slots unpick. Assumed,
+// not seen: the closing animation runs out though the lid opens again, so it removes the new items.
+//
+// The lid's closing animation takes 0.56 s (Sequence_Close, 587202 ticks of 1/0x100000 s), so an old close signals
+// within that of the slot's pick. The limit is well above it because the time is measured in real time: a slow frame, or
+// game time running slower, brings the signal later.
+inline constexpr double kStaleCrateCloseSeconds = 1.0;
+
+// Whether an unpick is such an old close's: not part of a pick, sooner than kStaleCrateCloseSeconds after the slot's
+// last pick (empty: it never picked), and that pick had to remove an item itself (replaced): an old close can only be
+// pending while its items still lie there. Without the last, a crate opened and closed at once would keep its item.
+// A real close taken for an old one leaves its item out until the slot picks again (a pick unpicks first), so it lies
+// in the next crate when that one uses other slots (a one-item crate, then one of three, or the reverse).
+bool IsStaleCrateUnpick(bool insidePick, bool replaced, std::optional<double> secondsSincePick);
+
+// One slot's picks and unpicks as its forks signal them, to tell an old close's. Times in seconds, on one clock.
+struct CrateSlotPicks {
+    bool insidePick = false; // an unpick now is part of a pick, not of a crate's closing
+    bool replaced = false;   // the last pick removed an item itself, and no close has come since
+    std::optional<double> lastPick;
+
+    // "Unpick and pick" begins.
+    void OnRepick() { insidePick = true; }
+    // The unpick is about to draw; itemOut: an option of the slot has an item out. True: it is an old close's.
+    bool OnUnpick(double now, bool itemOut);
+    // The pick is about to draw.
+    void OnPick(double now);
+};
+
+// The draws of a slot's selector. A stale unpick (IsStaleCrateUnpick) is to remove nothing: it draws with no
+// condition true, as the game itself does when a crate closes after its item was taken.
+enum class CrateDraw : uint8_t { Unpick, StaleUnpick, Pick };
+
+struct CrateOptionState {
+    std::optional<bool> placed; // the game's own "Placed" (empty: unread)
+    bool held = false;          // the mod saw its item spawn, and neither a pickup nor its removal since
+    std::optional<bool> offer;  // the crates' plans: drawn or kept out (empty: the game's condition stands)
+};
+
+// Whether an option has an item out: the game's flag, else what the mod saw.
+bool CrateItemOut(const CrateOptionState& option);
+
+// The choice condition each option of a slot needs for a draw (empty: leave it as the game has it). Unpick: true for
+// the options with an item out alone; with none known to be out, one whose "Placed" is unread is left alone. Stale
+// unpick: false for all. Pick: the plan's.
+std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<const CrateOptionState> options);
+
+// What became of an item that was out when its slot unpicked.
+enum class CrateRemoval : uint8_t {
+    Removed,  // "Placed" went from true to false, or it is unread and the unpick drew the option: it is free again
+    StillOut, // "Placed" still true: the unpick did not remove it
+    Unknown,  // unread and not drawn, or false already before (picked up: its event says so)
+};
+
+CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter, bool drawn);
 
 // --- an item's rest (which way up the game lays it) ---------------------------------------------------------------
 //
@@ -871,17 +966,15 @@ enum class CrateFit : uint8_t {
 CrateFit OptionFit(std::span<const CrateFit> spawners);
 
 struct CrateFitPick {
-    size_t keptOut = 0;     // offering options turned to Exclude (unfit)
-    size_t unread = 0;      // offering options unread (still offered)
-    size_t turned = 0;      // offering or reused options turned to the item's rest
-    size_t unfitReused = 0; // a reused option (forced, left as it is) that is unfit
-    bool fallback = false;  // every offering option unfit: all still offer
+    size_t keptOut = 0;    // offering options turned to Exclude (unfit)
+    size_t unread = 0;     // offering options unread (still offered)
+    size_t turned = 0;     // offering options turned to the item's rest
+    bool fallback = false; // every offering option unfit: all still offer
 };
 
 // A planned slot's actions (CrateSlotActions) against its options' fits
 // (same order; missing: unread): every Offer that is Unfit becomes Exclude,
-// unless no Offer would be left (fallback: unchanged). Reuse, Rewrite and
-// Exclude stay as they are (an unfit reused option is counted).
+// unless no Offer would be left (fallback: unchanged).
 CrateFitPick KeepUnfitOut(std::span<CrateOptionAction> actions, std::span<const CrateFit> fits);
 
 // The branch weights crate_items writes for a crate.
@@ -1073,14 +1166,7 @@ std::optional<SpatialTransform> LayItemFlat(const SpatialTransform& item, const 
 // (unchanged) for Learned, Twin and Measured.
 bool UseMeasuredRest(CrateRest& rest, LocalAxis axis);
 
-// --- items left behind -------------------------------------------------------------------------------------------
-//
-// A crate opened twice in a row draws its slots again with the same seed and
-// every drawn option spawns its item a second time; the first items stay and
-// come along with the shared options to the next crates. A key change
-// replaces an option's item (its spawner's m_bDestroyItemOnKeyChange); a
-// draw of an option whose item is out spawns another beside it. So nothing
-// is drawn in a slot whose item still lies in the crate (CrateSlotActions).
+// --- pickups -----------------------------------------------------------------------------------------------------
 
 // One option holding an item that was just picked up: its crate and when that
 // crate last opened (an open counter).
