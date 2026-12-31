@@ -2,7 +2,7 @@
 
 // Suspect look marks (setting suspect_look_marks; src/qol/mod/SuspectLooks.h): the pure part. In a showdown, while 47
 // looks through the camera, the game lists the leader's looks as clue rows; this puts a check or an X beside each row's
-// icon for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
+// icon for one suspect (SuspectView.h says which). Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
 // keywords), who the leader is, the clue list, the marks, where the marks and the tell checks (SuspectTells.h) go
 // on screen, a suspect's shape (world samples; the render thread projects them with the SDK's WorldToScreen, the only
 // projection) and whether it touches the reticle, which suspect the reticle picks, and the line-of-sight debounce.
@@ -225,7 +225,7 @@ inline constexpr size_t kMaxSuspects = 12;
 // - the upright line, from kFeetMeters to kHeadMeters above O: a standing, seated or crouched head and body;
 // - the floor star, kStarArms segments from the line's foot, each kStarMeters out horizontally at equal angles, so a
 //   body lying on the floor in any direction is crossed. Two suspects standing within about 1 m of each other then
-//   block each other more often: no look marks, never wrong ones.
+//   block each other more often: our own pick is then nobody, never the wrong one.
 inline constexpr float kFeetMeters = 0.1f;
 inline constexpr float kHeadMeters = 1.8f;
 inline constexpr float kStarMeters = 1.0f;
@@ -288,7 +288,7 @@ std::array<Vec3, kShapeSampleCount> ShapeSamples(const Vec3& p_Origin);
 // a ray reaches the air above it.
 inline constexpr std::array<float, 3> kRayHeights {1.7f, 1.0f, 0.4f};
 
-// The render thread's reticle reading is used (rays, the log) only while at most this old, in real seconds.
+// The render thread's reticle reading is used (rays, tells, the log) only while at most this old, in real seconds.
 inline constexpr double kReadingStaleSeconds = 0.5;
 
 // Whether a reticle reading can be used at p_Now (real seconds): it is for p_Generation, the suspect list in use, and
@@ -314,7 +314,7 @@ enum class Sight : uint8_t {
     Judged,     // in the circle and in range: rayed; visible and clearNow say what was found
 };
 
-// What the reticle shows, for the log.
+// What the reticle shows: our own pick, or why there is none.
 enum class Pick : uint8_t {
     Sole,         // one suspect picked
     NoneInCircle, // no suspect's shape touches the reticle
@@ -462,8 +462,8 @@ private:
     bool m_Capped = false;
 };
 
-// Farther than this a suspect gets no marks, whatever the ray says: the blue icon has no readable range, and the
-// camera's zoom makes heads past it too small to tell looks apart anyway.
+// Farther than this our own check never sees a suspect, whatever the ray says: the blue icon has no readable range, and
+// the camera's zoom makes heads past it too small to tell looks apart anyway.
 inline constexpr float kSightRangeMeters = 80.0f;
 
 // One suspect's line of sight, debounced so a ray that flickers past a railing or a passer-by does not flash the

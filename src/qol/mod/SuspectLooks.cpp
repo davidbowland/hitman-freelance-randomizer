@@ -519,8 +519,8 @@ TellReads& SuspectLookMarks::Tells() {
     return *m_Scene.tells;
 }
 
-// A slice of the search for the tells' bools, every frame the camera is up until it is done. Contained by itself, so
-// nothing here clears the look marks.
+// A slice of the search for the tells' bools and the suspects logic, every frame the camera is up until it is done.
+// Contained by itself, so nothing here clears the look marks.
 void SuspectLookMarks::SearchTells() {
     if (m_Scene.tellsSearched || !m_CameraUp.load(std::memory_order_relaxed))
         return;
@@ -781,8 +781,8 @@ void SuspectLookMarks::PublishOrigins(const Origins& p_Origins) {
         m_Cache.suspects[i].origin = p_Origins[i];
 }
 
-// Every frame while marks may show: what Draw last found in the reticle, to the log, when it is for this list, fresh
-// and changed.
+// Every frame while marks may show: what Draw last found in the reticle and drew, to the log, when it is for this
+// list, fresh and changed.
 void SuspectLookMarks::LogPick(double p_Now) {
     if (!m_Scene.pickable)
         return;

@@ -75,7 +75,7 @@ PickResult PickAmong(const std::vector<Person>& p_People) {
     return fr::looks::PickOf(views);
 }
 
-// One poll as the mod runs it: every confirmed suspect earns what it is doing.
+// One poll by our own check alone, the game having no one in view: every confirmed suspect earns what it is doing.
 void EarnAll(Notes& p_Notes, const std::vector<Person>& p_People) {
     const PickResult pick = PickAmong(p_People);
 
@@ -85,7 +85,7 @@ void EarnAll(Notes& p_Notes, const std::vector<Person>& p_People) {
     }
 }
 
-// The checks drawn beside the rows handover, thirsty, hungry.
+// The checks drawn for our own pick, the camera's STATUS box naming nobody, beside the rows handover, thirsty, hungry.
 std::array<bool, 3> Shown(const Notes& p_Notes, const std::vector<Person>& p_People) {
     std::vector<std::array<bool, 3>> checks;
 
@@ -280,7 +280,7 @@ TEST_CASE("two suspects in plain view at one meeting both earn it, and its check
     CHECK(notes.Of(7) == SetOf({Act::Handover}));
     CHECK(Shown(notes, meeting) == std::array {true, false, false});
 
-    // No one is singled out, so no look marks.
+    // Our own pick singles no one out.
     CHECK(PickAmong(meeting).pick == Pick::TwoOrMore);
     CHECK_FALSE(PickAmong(meeting).index);
 }

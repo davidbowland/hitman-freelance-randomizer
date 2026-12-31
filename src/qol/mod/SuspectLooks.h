@@ -2,10 +2,10 @@
 
 // Suspect look marks and tell checks (suspect_look_marks; the pure parts are qol/core/SuspectLooks.h, namespace
 // fr::looks, and qol/core/SuspectTells.h, namespace fr::tells). In a showdown, while 47 looks through the camera, the
-// game lists the leader's looks as clue rows; this puts a check or an X beside each row's icon for the suspect in the
-// camera's reticle, or on screen shapes the rows were not measured on, a row of marks and clue names under the game's
+// game lists the leader's looks as clue rows; this puts a check or an X beside each row's icon for one suspect in the
+// camera's view, or on screen shapes the rows were not measured on, a row of marks and clue names under the game's
 // STATUS line. The game lists the leader's agenda and tells too, on the left: a row there gets a check once the player
-// has seen the suspect in the reticle do it through the camera this showdown (never on the unmeasured screen shapes).
+// has seen that suspect do it through the camera this showdown (never on the unmeasured screen shapes).
 // The suspect is the one the camera's own STATUS box is about (namespace fr::view, qol/core/SuspectView.h). When that
 // is nobody, unknown or not readable, it is our own pick: the one suspect seen in the reticle; with two or more there,
 // no look marks, and a tell check only where each of them has it.
@@ -51,15 +51,15 @@
 // - Every frame while the camera is up, after the poll: every suspect's origin to Cache, so the render thread
 //   projects where the suspects are now, for the list the poll may have just rebuilt. Read once a tick: a poll's rays
 //   start from the same origins.
-// - Every frame: when Seen is for this generation and fresh, the pick it reports goes to the log.
+// - Every frame: when Seen is for this generation and fresh, what it says was drawn, or why nothing was, is logged.
 // - No ImGui or WorldToScreen here: both are render-thread only.
 //
 // Render thread (Draw): with the setting on, the camera up, an OnFrame within kStaleSeconds (real time) and a usable
 // viewport, every frame copies Cache (no heap) and, when the poll found everything it needs, projects each suspect's
 // shape (fr::looks::ShapeSamples, 203 points at most 5 cm apart along its segments, as WorldToScreen refuses points off
 // screen) with WorldToScreen; a suspect is in the reticle when two neighboring samples touch it
-// (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no look marks, when
-// another one there may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle flags added to
+// (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none when another one there
+// may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle flags added to
 // those no poll has taken yet. fr::view::WhatToDraw says whose marks are drawn, on ImGui's foreground draw list: the
 // box's suspect's; else the picked one's, with the tell checks fr::tells::ShownChecks gives (with two or more that may
 // be seen, those all of them have). The pick uses nothing from earlier frames, so it follows the camera every frame.
@@ -169,7 +169,7 @@ private:
     // By place in the suspect list.
     using FlagPerSuspect = std::array<bool, fr::looks::kMaxSuspects>;
 
-    // Render thread -> game thread: what Draw found in the reticle.
+    // Render thread -> game thread: what Draw found in the reticle, and what it drew.
     struct Seen {
         uint32_t generation = 0;
         std::optional<double> at; // real seconds, of Draw's last write; none: nothing seen since the last reset

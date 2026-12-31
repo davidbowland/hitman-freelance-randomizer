@@ -11,7 +11,6 @@
 #include <string_view>
 #include <vector>
 
-using fr::looks::Pick;
 using fr::looks::Sight;
 using fr::looks::SuspectInView;
 using fr::tells::Act;
