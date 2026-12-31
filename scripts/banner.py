@@ -15,9 +15,12 @@ box [width, height], a title box over the center of the grid, or band, the heigh
 strip below the grid. A box covers the corners of the tiles nearest the center, so crop so
 that nothing important sits there. With neither, the banner has no title or tagline.
 Optional: gap between tiles, bar (width of the red bar), pad (space beside the text),
-line_gap (space between the title and the tagline), caption_size, and inset (pixels that the
+line_gap (space between the title and the tagline), caption_size, inset (pixels that the
 site trims from each side: the tiles look equally wide after the trim, and captions stay
-clear of it).
+clear of it), and style (how the text looks). Without a style, text is set in the heavy
+condensed type of most banners. "game" looks like the headings in HITMAN's Freelancer menus:
+tightly spaced Helvetica, with small light capitals over large bold ones and a dotted rule
+under them. There the title and tagline are at the left, with the rule between them.
 
 A layout with clock instead of grid shows one shot across the whole width, darkened toward
 the right, with a large time on the dark side, so pick a shot whose subject is on the left.
@@ -54,17 +57,41 @@ BACKGROUND = (12, 12, 14)
 FADE = 110  # screenshot pixels over which a crop past the bottom fades out
 SHADE = 222  # how much the dark side of a clock banner is darkened, of 255
 RED = (250, 0, 12)  # the title bar of the mod windows in the screenshots
-FONTS = [
-    ("/System/Library/Fonts/Avenir Next Condensed.ttc", 8, 2),  # Heavy, Demi Bold
-    ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 0, 0),
-]
+GRAY = (210, 210, 214)
+# For each style, the fonts to try, each with its index for large text and for small text.
+FONTS = {
+    None: [
+        ("/System/Library/Fonts/Avenir Next Condensed.ttc", 8, 2),  # Heavy, Demi Bold
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 0, 0),
+    ],
+    "game": [
+        ("/System/Library/Fonts/HelveticaNeue.ttc", 1, 7),  # Bold, Light
+        ("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", 0, 0),
+    ],
+}
+TRACKING = {None: 0, "game": -0.03}  # space added between letters, as a share of the size
 
 
-def font(size, weight):
-    for path, heavy, demi in FONTS:
+def font(size, weight, style):
+    for path, large, small in FONTS[style]:
         if os.path.exists(path):
-            return ImageFont.truetype(path, size, index=heavy if weight == "heavy" else demi)
+            return ImageFont.truetype(path, size, index=large if weight == "large" else small)
     sys.exit("No bold font found; add one to FONTS in scripts/banner.py")
+
+
+def text_width(text, face, style):
+    return face.getlength(text) + TRACKING[style] * face.size * (len(text) - 1)
+
+
+def draw_text(draw, x, y, text, face, fill, style, anchor="ls"):
+    """Draws text from x, by default along the baseline y, with the style's letter spacing."""
+    if not TRACKING[style]:
+        draw.text((x, y), text, font=face, fill=fill, anchor=anchor)
+        return
+    for i, letter in enumerate(text):
+        # The width up to and including the letter, less the letter's own, keeps the kerning.
+        offset = text_width(text[:i + 1], face, style) - face.getlength(letter)
+        draw.text((x + offset, y), letter, font=face, fill=fill, anchor=anchor)
 
 
 def cover(image, size):
@@ -90,30 +117,60 @@ def crop_shot(image, crop):
     return Image.composite(tile, Image.new("RGB", tile.size, BACKGROUND), mask)
 
 
-def fit_text(draw, text, max_width, size, weight):
+def fit_text(text, max_width, size, weight, style):
     while size > 10:
-        face = font(size, weight)
-        if draw.textlength(text, font=face) <= max_width:
+        face = font(size, weight, style)
+        if text_width(text, face, style) <= max_width:
             return face
         size -= 2
-    return font(size, weight)
+    return font(size, weight, style)
 
 
-def draw_caption(draw, text, tile, at, size):
+def draw_caption(draw, text, tile, at, size, style):
     x, y, w, h = tile
-    face = font(size, "demi")
+    face = font(size, "small", style)
+    if style == "game":
+        text = text.upper()
     bar = max(3, size // 6)
     pad = size // 2
-    box_w = bar + 2 * pad + round(draw.textlength(text, font=face))
+    box_w = bar + 2 * pad + round(text_width(text, face, style))
     box_h = round(size * 1.5)
     left = x + w - box_w if at.endswith("right") else x
     top = y + h - box_h if at.startswith("bottom") else y
     draw.rectangle((left, top, left + box_w - 1, top + box_h - 1), fill=DARK)
     draw.rectangle((left, top, left + bar - 1, top + box_h - 1), fill=RED)
-    draw.text((left + bar + pad, top + box_h // 2), text, font=face, fill="white", anchor="lm")
+    draw_text(draw, left + bar + pad, top + box_h // 2, text, face, "white", style, "lm")
 
 
-def draw_clock(canvas, clock):
+def draw_lines(draw, lines, area, gap, style):
+    """Draws lines of text at the left of area, centered between its top and bottom. Each line
+    is (text, size, weight, fill), or None for a dotted rule. Returns the top and bottom."""
+    left, top, right, bottom = area
+    dot = max(2, gap // 7)
+    placed = []
+    for line in lines:
+        if not line:
+            placed.append((None, None, None, 0, 0, dot))
+            continue
+        text, size, weight, fill = line
+        face = fit_text(text, right - left, size, weight, style)
+        _, ink_top, _, ink_bottom = face.getbbox(text, anchor="ls")
+        ink_left = face.getmask(text).getbbox()[0]  # getbbox starts at the pen instead
+        placed.append((text, face, fill, ink_left, ink_top, ink_bottom))
+    # Place the visible ink of each line, so that the gaps look equal and the left edges align.
+    block = sum(line[5] - line[4] for line in placed) + (len(placed) - 1) * gap
+    y = start = (top + bottom - block) // 2
+    for text, face, fill, ink_left, ink_top, ink_bottom in placed:
+        if text:
+            draw_text(draw, left - ink_left, y - ink_top, text, face, fill, style)
+        else:
+            for x in range(left, right - dot + 1, dot * 5 // 2):
+                draw.rectangle((x, y, x + dot - 1, y + dot - 1), fill=GRAY)
+        y += ink_bottom - ink_top + gap
+    return start, start + block
+
+
+def draw_clock(canvas, clock, style):
     """Darkens canvas toward the right and draws the clock's three lines there."""
     left, top, right, bottom = clock["area"]
     start = left * 0.55  # where the darkening begins
@@ -126,21 +183,16 @@ def draw_clock(canvas, clock):
     draw = ImageDraw.Draw(canvas)
     bar = max(4, clock["label_size"] // 6)
     text_left = left + bar + clock["label_size"] // 2
-    lines = []
-    for key, size, weight, fill in (("above", "label_size", "demi", (210, 210, 214)),
-                                    ("time", "time_size", "heavy", "white"),
-                                    ("below", "label_size", "demi", (210, 210, 214))):
-        face = fit_text(draw, clock[key], right - text_left, clock[size], weight)
-        _, ink_top, _, ink_bottom = draw.textbbox((0, 0), clock[key], font=face, anchor="ls")
-        ink_left = face.getmask(clock[key]).getbbox()[0]  # textbbox starts at the pen instead
-        lines.append((clock[key], face, fill, ink_left, ink_top, ink_bottom))
-    # Place the visible ink of each line, so that the gaps look equal and the left edges align.
-    block = sum(ink_bottom - ink_top for *_, ink_top, ink_bottom in lines) + 2 * clock["gap"]
-    y = (top + bottom - block) // 2
-    draw.rectangle((left, y, left + bar - 1, y + block - 1), fill=RED)
-    for text, face, fill, ink_left, ink_top, ink_bottom in lines:
-        draw.text((text_left - ink_left, y - ink_top), text, font=face, fill=fill, anchor="ls")
-        y += ink_bottom - ink_top + clock["gap"]
+    above, below, fill = clock["above"], clock["below"], GRAY
+    if style == "game":
+        above, below, fill = above.upper(), below.upper(), "white"
+    lines = [(above, clock["label_size"], "small", fill),
+             (clock["time"], clock["time_size"], "large", "white"),
+             (below, clock["label_size"], "small", fill)]
+    if style == "game":
+        lines.insert(2, None)
+    y, end = draw_lines(draw, lines, (text_left, top, right, bottom), clock["gap"], style)
+    draw.rectangle((left, y, left + bar - 1, end - 1), fill=RED)
 
 
 def compose(mod, layout, shots_dir):
@@ -152,6 +204,7 @@ def compose(mod, layout, shots_dir):
     line_gap = layout.get("line_gap", 26)
     band = layout.get("band", 0)
     inset = layout.get("inset", 0)
+    style = layout.get("style")
     if len(layout["shots"]) != cols * rows:
         sys.exit(f"{output_name(mod, layout)} needs exactly {cols * rows} shots")
 
@@ -181,11 +234,11 @@ def compose(mod, layout, shots_dir):
             captions.append((shot["caption"], visible, shot.get("caption_at", default)))
 
     if "clock" in layout:
-        draw_clock(canvas, layout["clock"])
+        draw_clock(canvas, layout["clock"], style)
 
     draw = ImageDraw.Draw(canvas)
     for text, tile, at in captions:
-        draw_caption(draw, text, tile, at, layout.get("caption_size", 26))
+        draw_caption(draw, text, tile, at, layout.get("caption_size", 26), style)
 
     if not band and "box" not in layout:
         return canvas
@@ -203,9 +256,16 @@ def compose(mod, layout, shots_dir):
     canvas = Image.alpha_composite(canvas.convert("RGBA"), overlay)
 
     draw = ImageDraw.Draw(canvas)
+    if style == "game":
+        lines = [(mod["title"].upper(), layout["title_size"], "large", "white"),
+                 None,
+                 (mod["tagline"], layout["tagline_size"], "small", "white")]
+        area = (box[0] + bar + pad, box[1], box[2] - pad, box[3])
+        draw_lines(draw, lines, area, line_gap, style)
+        return canvas.convert("RGB")
     inner = box_w - bar - 2 * pad
-    title = fit_text(draw, mod["title"], inner, layout["title_size"], "heavy")
-    tagline = fit_text(draw, mod["tagline"], inner, layout["tagline_size"], "demi")
+    title = fit_text(mod["title"], inner, layout["title_size"], "large", style)
+    tagline = fit_text(mod["tagline"], inner, layout["tagline_size"], "small", style)
     # Center the visible ink of both lines as one block, measured from each baseline, so
     # the padding above the title matches the padding below the tagline.
     _, t_top, _, t_bottom = draw.textbbox((0, 0), mod["title"], font=title, anchor="ms")
@@ -217,8 +277,7 @@ def compose(mod, layout, shots_dir):
     title_base = top - t_top
     tagline_base = title_base + t_bottom + line_gap - g_top
     draw.text((cx, title_base), mod["title"], font=title, fill="white", anchor="ms")
-    draw.text((cx, tagline_base), mod["tagline"], font=tagline, fill=(210, 210, 214),
-              anchor="ms")
+    draw.text((cx, tagline_base), mod["tagline"], font=tagline, fill=GRAY, anchor="ms")
     return canvas.convert("RGB")
 
 

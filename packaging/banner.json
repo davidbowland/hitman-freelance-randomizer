@@ -149,16 +149,17 @@
     },
     {
       "title": "Personalized Timers",
-      "tagline": "Timed objectives set to your own pace",
+      "tagline": "Timed objectives adjusted to your playstyle",
       "banners": [
         {
           "name": "banner",
           "size": [1920, 1080],
+          "style": "game",
           "band": 230,
           "title_size": 110,
-          "tagline_size": 44,
-          "line_gap": 36,
-          "clock": { "time": "2:42", "above": "Your usual 3:00", "below": "Your limit", "time_size": 440, "label_size": 84, "gap": 44, "area": [980, 0, 1860, 844] },
+          "tagline_size": 46,
+          "line_gap": 26,
+          "clock": { "time": "2:42", "above": "Your usual 3:00", "below": "Your limit", "time_size": 440, "label_size": 84, "gap": 40, "area": [980, 0, 1860, 844] },
           "shots": [
             { "file": "marrakesh-entertainer-2.jpg", "crop": [226, 179, 1280, 642], "brightness": 1.6 }
           ]
@@ -166,7 +167,8 @@
         {
           "name": "banner-1300x372",
           "size": [1300, 372],
-          "clock": { "time": "2:42", "above": "Your usual 3:00", "below": "Your limit", "time_size": 164, "label_size": 32, "gap": 14, "area": [790, 12, 1260, 212] },
+          "style": "game",
+          "clock": { "time": "2:42", "above": "Your usual 3:00", "below": "Your limit", "time_size": 156, "label_size": 32, "gap": 12, "area": [850, 14, 1240, 212] },
           "shots": [
             { "file": "marrakesh-entertainer-2.jpg", "crop": [220, 325, 1280, 628], "brightness": 1.6 }
           ]
