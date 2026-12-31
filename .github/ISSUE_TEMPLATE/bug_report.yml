@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Freelancer Randomizer, Freelancer Essentials, Backup Investigations or Loud Footsteps doesn't work as it should
+description: Something in Freelancer Randomizer, Freelancer Essentials, Backup Investigations, Loud Footsteps or Personalized Timers doesn't work as it should
 labels: [bug]
 body:
   - type: markdown
@@ -41,6 +41,7 @@ body:
         - Freelancer Essentials
         - Backup Investigations
         - Loud Footsteps
+        - Personalized Timers
     validations:
       required: true
   - type: input

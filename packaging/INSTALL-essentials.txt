@@ -29,7 +29,7 @@ Randomizer is on, Freelancer Essentials pauses but still updates itself.
    back button.
 
 If you report a bug, check the mod's logs before you share them. They hold
-your items, win times and file paths on your PC.
+your items and file paths on your PC.
 
 To update: Freelancer Essentials checks GitHub for new versions when the game
 starts and tells you on your first safehouse visit. Press ~, click Freelancer
@@ -40,6 +40,4 @@ mod from checking, turn off "Check for updates" in the Settings tab (General).
 To uninstall: close the game and delete Retail\mods\FreelancerEssentials.dll.
 To remove its settings, logs and other files too, delete every file in
 Retail\mods whose name starts with FreelancerEssentials, in upper or lower
-case. To remove your win times, also delete every file there whose name starts
-with FreelancerTimes. Keep them if you're switching to Freelancer Randomizer,
-which uses them too.
+case.

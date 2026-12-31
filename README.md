@@ -8,6 +8,8 @@ Every mission plays a little differently. Weapon rarity, guard AI, and payouts a
 
 **Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness.
 
+**Just want timed objectives set to your pace?** [Personalized Timers](TIMERS.md) has only the time limits, with no random changes.
+
 **Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too.
 
 - [Backup Investigations](BACKUP.md): when a guard radios in a noise and never reports back, another guard may come to check.
@@ -65,7 +67,11 @@ Turn on and tune each feature in the in-game **Settings** tab.
 - Common objectives shuffled each syndicate
 - Random prestige objectives on the safehouse laptop, showdowns included
 - Common and prestige objectives can be taken out of rotation
-- Random time limits for timed objectives: each up to 0:30 longer or shorter by default
+- Set the time limits of timed objectives
+  - Time Trial: a base time per mission plus a time per target (2:00 each by default)
+  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Timed - Pacify Suspects - Silent (4:30)
+  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Timed - Pacify Suspects - Silent uses it
+  - Random changes: each limit up to 0:30 longer or shorter by default
 - Random objective payouts
   - Jackpots: common objectives sometimes pay 5,000 extra
 - Random cash in safes, supply crates, couriers, and New York's vault
@@ -93,10 +99,6 @@ Freelancer Essentials has these too.
 - Mark suspects' looks and tells in the camera
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places
-- Set the time limits of timed objectives
-  - Time Trial: a base time per mission plus a time per target (2:00 each by default)
-  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Timed - Pacify Suspects - Silent (4:30)
-  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Timed - Pacify Suspects - Silent uses it
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 - Bird's nest coin always spawns
@@ -147,7 +149,7 @@ To update by hand, repeat installation steps 2 and 3.
 1. Turn off **Full map variants** (Settings tab, Maps > Map variants).
 2. Restart the game once. This removes the mod's map files from the game's `Runtime` folder.
 3. Turn FreelancerRandomizer off in the SDK's mod list, or delete `Retail/mods/FreelancerRandomizer.dll`.
-4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case. To remove your win times, also delete every file there whose name starts with `FreelancerTimes`. Keep them if you're switching to Freelancer Essentials, which uses them too.
+4. To also remove its settings and logs, delete every file in `Retail/mods` whose name starts with `FreelancerRandomizer`, in upper or lower case. To remove your win times, also delete every file there whose name starts with `FreelancerTimes`. Keep them if you're switching to Personalized Timers, which uses them too.
 
 Already removed the mod before step 1? Its map files are still there. Put the DLL back (or turn it back on), do steps 1 and 2, then remove it again.
 
@@ -157,9 +159,13 @@ Already removed the mod before step 1? Its map files are still there. Put the DL
 
 While Freelancer Randomizer is on, Freelancer Essentials pauses and changes nothing but still updates itself. At each game start, Freelancer Randomizer copies the Essentials settings you changed since its last copy. The first time, that's every setting you changed from its default, update settings included; after that, each mod keeps its own update settings. Freelancer Randomizer's window tells you when it copied something. If you set **Gear slots** in Essentials to a number other than 15, **Random gear slots** is turned on with **Fewest gear slots** and **Most gear slots** both set to that number, so you get the same number every syndicate. If you set it back to 15, **Random gear slots** is turned off. The log switches aren't copied.
 
-You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`. Keep `FreelancerTimes.txt`: it holds your win times, and both mods use it.
+You don't need Freelancer Essentials anymore, so uninstalling it is optional but recommended. Close the game and delete `FreelancerEssentials.dll` and `freelanceressentials.ini` from `Retail/mods`.
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
+
+**Personalized Timers.** You don't need both. Freelancer Randomizer has the same time limits and win times, so Personalized Timers pauses while Freelancer Randomizer is on but still updates itself. At each game start, Freelancer Randomizer copies the time limit settings you changed in Personalized Timers since its last copy. The log switches and update settings aren't copied.
+
+To uninstall Personalized Timers, close the game and delete `PersonalizedTimers.dll` and `personalizedtimers.ini` from `Retail/mods`. Keep `FreelancerTimes.txt`: it holds your win times, and both mods use it. To use Personalized Timers instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
 
 **Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. Turn one of them off, and at the next game start Freelancer Randomizer copies the settings you changed in it.
 
@@ -171,7 +177,7 @@ Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Fr
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play; two of them change where 47 starts.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Status tab says so.
 - **A map variant shows as (unavailable)**: a game update changed it. The mod edits some variants to fit Freelancer, so it turns off any variant whose files changed. A mod update turns it back on once it's tested. To get that update sooner, keep **Check for updates** on, or turn on **Install updates automatically**.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your pace comes from: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Freelancer Essentials share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your pace comes from: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Personalized Timers share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
 - **`FreelancerRandomizer.dll.old`**: the version an update replaced. The mod deletes it at the next game start.
 
 ## Building from source
@@ -185,41 +191,43 @@ scripts/format.sh     # format src/ and tests/ (--check: fail on a diff instead)
 scripts/package.sh    # make every mod's player zip and update manifest in build/
 ```
 
-The repository builds four mods, or editions, from the same sources:
+The repository builds five mods, or editions, from the same sources:
 
 - **Freelancer Randomizer**: `build/FreelancerRandomizer.dll`, with every feature.
 - **Freelancer Essentials**: `build/FreelancerEssentials.dll`, with only the quality-of-life features.
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
+- **Personalized Timers**: `build/PersonalizedTimers.dll`, with only the timed objectives' limits.
 
 Each source folder belongs to the mods that compile it, and `release.sh` releases a mod when one of its folders changes:
 
 | Folder | Holds | Releases |
 |---|---|---|
-| `src/core`, `src/mod`, `src/common` | what every mod has: the plugin core, the updater, the bug report, the settings menu, and the log | all four |
+| `src/core`, `src/mod`, `src/common` | what every mod has: the plugin core, the updater, the bug report, the settings menu, and the log | all five |
 | `src/qol` | the quality-of-life features | Freelancer Randomizer, Freelancer Essentials |
-| `src/guards` | the investigations that the backup guards and the footsteps both use | all but Freelancer Essentials |
+| `src/guards` | the investigations that the backup guards and the footsteps both use | Freelancer Randomizer, Backup Investigations, Loud Footsteps |
 | `src/backup` | the rest of the backup guards | Freelancer Randomizer, Backup Investigations |
 | `src/footsteps` | the rest of the footsteps | Freelancer Randomizer, Loud Footsteps |
-| `src/small` | what runs the two small mods, in the mission types the player picked | Backup Investigations, Loud Footsteps |
+| `src/timers` | the timed objectives' limits, the pace, and the win times | Freelancer Randomizer, Personalized Timers |
+| `src/small` | what runs Backup Investigations and Loud Footsteps, in the mission types the player picked | Backup Investigations, Loud Footsteps |
 | `src/randomizer` | what only Freelancer Randomizer has | Freelancer Randomizer |
 | `src/editions/<Mod>.cpp` | what makes the DLL that mod | that mod |
 
 In each folder, `core` is plain logic that the unit tests run, and `mod` is the code that touches the game. Keep anything only some mods have out of the shared folders, or it releases every mod.
 
-Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has, and `log_ai_difficulty`, which all but Backup Investigations have. To add a setting:
+Each setting is one row, in its owner's file: `QolSettings.cpp`, `GuardSettings.cpp`, `BackupSettings.cpp`, `FootstepsSettings.cpp`, `TimersSettings.cpp`, or `RandomizerRows.cpp`. `CoreSettings.cpp` has the few that every mod has, and `log_ai_difficulty`, which all but Backup Investigations and Personalized Timers have. To add a setting:
 
-1. Add its row to its owner's file, with its default. Then add its config field, and the `kStarts` entry that reads it. A Randomizer setting has its field in `RandomizerConfig.h` and its entry in `RandomizerSettings.cpp`. The other owners keep the entry next to the rows; a quality-of-life setting's field is in `src/qol/core/QolConfig.h`.
+1. Add its row to its owner's file, with its default. Then add its config field, and the `kStarts` entry that reads it. A Randomizer setting has its field in `RandomizerConfig.h` and its entry in `RandomizerSettings.cpp`. The other owners keep the entry next to the rows; a quality-of-life setting's field is in `src/qol/core/QolConfig.h`, and a timed objective one's is in `src/timers/core/TimedLimits.h`.
 2. If Freelancer Randomizer shows it in a group it shares with another owner, add its key to that group's list in `RandomizerSettings.cpp`. The words Freelancer Randomizer shows instead of the row's own are there too.
-3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`). Loading a key the mod has no row for logs an error.
+3. Load it where the owner's other settings are loaded (for a quality-of-life one, `src/qol/mod/QolFeatures.cpp`; for a timed objective one, `ReadTimedSettings` in `TimersSettings.cpp` and `src/timers/mod/TimedConfigLoad.cpp`). Loading a key the mod has no row for logs an error.
 
 `scripts/test.sh` fails when a row's default isn't the config's, or when Freelancer Randomizer doesn't list a row.
 
 To add a feature:
 
 1. Write its class in its owner's `mod` folder. Inherit `Feature` (`src/mod/Feature.h`) and override the events it acts on. Put its decisions in the owner's `core` folder, where tests can run them.
-2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has. A backup or footsteps feature goes in both `RandomizerMod` and the small mod's class (`src/editions/Backup.cpp` or `src/editions/Footsteps.cpp`).
-3. Add it to the list of each event it overrides, in every mod that has it. A feature that isn't in an event's list doesn't get that event. The lists are in `src/randomizer/mod/RandomizerMod.cpp`, `src/editions/Essentials.cpp`, and, for the two small mods, `src/small/mod/SmallMod.cpp` and their own files in `src/editions`. They run in the order written, and the comments beside them say which orders matter.
+2. Make it a member of what owns the features: `QolFeatures` for a quality-of-life one, `RandomizerMod` for one only Freelancer Randomizer has. A backup, footsteps, or timed objective feature goes in both `RandomizerMod` and its own mod's class (`src/editions/Backup.cpp`, `src/editions/Footsteps.cpp`, or `src/editions/Timers.cpp`).
+3. Add it to the list of each event it overrides, in every mod that has it. A feature that isn't in an event's list doesn't get that event. The lists are in `src/randomizer/mod/RandomizerMod.cpp`, `src/editions/Essentials.cpp`, `src/editions/Timers.cpp`, and, for Backup Investigations and Loud Footsteps, `src/small/mod/SmallMod.cpp` and their own files in `src/editions`. They run in the order written, and the comments beside them say which orders matter.
 
 To add a log topic:
 
@@ -242,7 +250,7 @@ Good to know about the scripts:
 - The first run builds the Docker image. It downloads the Windows SDK, which takes a while, and accepts Microsoft's license for it (`xwin --accept-license`).
 - `test.sh` and `build.sh` fetch the ZHMModSDK DevPkg into `third_party/devpkg` when it's missing or out of date.
 - `package.sh` runs outside Docker and needs `zip`. It refuses a DLL older than its own sources, so run `build.sh` first. At the end, it prints the quality-of-life features from this README and the features from `ESSENTIALS.md`, one list after the other. Check by eye that they match, except for the gear slots: this README lists its own version under Loadout.
-- Adding or changing a quality-of-life feature? Update its line in both `README.md` and `ESSENTIALS.md`.
+- Adding or changing a quality-of-life feature? Update its line in both `README.md` and `ESSENTIALS.md`. For the timed objectives' limits, that's `README.md` and `TIMERS.md`.
 - `test.sh` doesn't run the Python tool tests. CI runs `python3 -I -m unittest discover -s <dir> -p 'test_*.py'` in each folder that has them.
 
 ### Options
@@ -250,7 +258,7 @@ Good to know about the scripts:
 - `scripts/test.sh -tc="stock steer*"`: extra arguments go to doctest.
 - `FR_SANITIZE=address,undefined scripts/test.sh`: run the tests under ASan and UBSan.
 - `FR_SANITIZE=thread scripts/test.sh`: run the tests under TSan.
-- `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. The names are `randomizer`, `essentials`, `backup`, and `footsteps`; separate several with commas. `both` means `randomizer` and `essentials`. Without it, all four build.
+- `FR_EDITIONS=essentials scripts/build.sh`: build one edition, for quick local work. The names are `randomizer`, `essentials`, `backup`, `footsteps`, and `timers`; separate several with commas. `both` means `randomizer` and `essentials`. Without it, all five build.
 - `FR_DWARF=ON scripts/build.sh`: put DWARF debug info in the DLLs, for GDB under Proton. It makes them several times larger, so it's off by default and in release builds.
 - `DOCKER_CPUS=<n>`: CPUs for the container. The default is two-thirds of Docker's.
 - `FR_IMAGE_PREBUILT=1`: skip building the `fl-randomizer-build` image and use the one already loaded (the scripts stop if there is none). CI sets it after building the image with Buildx.
@@ -347,7 +355,7 @@ Environment variables override `local.env`.
 - `scripts/fetch-log.sh`: copy both logs into `logs/`, with a timestamp in their names.
 - `scripts/ini-set.sh <ini name> <section> key=value ...`: change settings in an ini file in the mods folder. For example, `scripts/ini-set.sh freelancerrandomizer.ini settings footsteps=false`.
 
-Add `--essentials`, `--backup`, or `--footsteps` to `deploy.sh` or `fetch-log.sh` to work on that mod's DLL and logs instead.
+Add `--essentials`, `--backup`, `--footsteps`, or `--timers` to `deploy.sh` or `fetch-log.sh` to work on that mod's DLL and logs instead.
 
 `deploy.sh` and `ini-set.sh` refuse to run while the game is running.
 
@@ -367,7 +375,7 @@ GitHub Actions (`.github/workflows/pipeline.yaml`) runs on every push. Its build
 - **Unit tests**, one job each for the plain run and the two sanitizer runs (address and undefined behavior; thread).
 - **Build and package**, which:
   1. runs the Python tool tests;
-  2. builds and packages all four mods;
+  2. builds and packages all five mods;
   3. checks the formatting;
   4. uploads each mod's DLL, PDB, zip, and manifest as build artifacts.
 
@@ -375,9 +383,9 @@ Each job builds the Docker image with Buildx from layers kept in the GitHub Acti
 
 A newer push cancels an older run, except on `main`, where runs wait their turn.
 
-Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, and `footsteps-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
+Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, `footsteps-manifest.json`, and `timers-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
 
-A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's four manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's five manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 

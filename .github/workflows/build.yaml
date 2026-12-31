@@ -1,14 +1,14 @@
 name: Build
 
 # Tests, builds and packages a commit for every mod (Freelancer Randomizer, Freelancer Essentials,
-# Backup Investigations and Loud Footsteps), and uploads each mod's DLL, PDB, player package and update
-# manifest (which the mod's updater reads) as artifacts, whether or not the mod changed. The push
-# pipeline and "Release minor" both call it, and download the artifacts by name: a new mod's artifacts
-# must match their pattern too. The Randomizer's DLL carries only the full map variants' recipes
-# (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the player's game files at
-# game start. The unit tests (plain and under each sanitizer) and the build run as parallel jobs;
-# every job loads the build image from the GitHub Actions layer cache, which only the build job
-# writes.
+# Backup Investigations, Loud Footsteps and Personalized Timers), and uploads each mod's DLL, PDB,
+# player package and update manifest (which the mod's updater reads) as artifacts, whether or not the
+# mod changed. The push pipeline and "Release minor" both call it, and download the artifacts by name:
+# a new mod's artifacts must match their pattern too. The Randomizer's DLL carries only the full map
+# variants' recipes (src/randomizer/mod/VariantRecipes.inc) and builds their packages from the
+# player's game files at game start. The unit tests (plain and under each sanitizer) and the build run
+# as parallel jobs; every job loads the build image from the GitHub Actions layer cache, which only
+# the build job writes.
 on:
   workflow_call:
     inputs:
@@ -239,4 +239,32 @@ jobs:
         with:
           name: LoudFootsteps-pdb
           path: build/LoudFootsteps.pdb
+          if-no-files-found: error
+
+      - name: Upload PersonalizedTimers.dll
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: PersonalizedTimers
+          path: build/PersonalizedTimers.dll
+          if-no-files-found: error
+
+      - name: Upload the Personalized Timers player package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: PersonalizedTimers-package
+          path: build/PersonalizedTimers-*.zip
+          if-no-files-found: error
+
+      - name: Upload the Personalized Timers update manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: PersonalizedTimers-manifest
+          path: build/timers-manifest.json
+          if-no-files-found: error
+
+      - name: Upload PersonalizedTimers.pdb
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: PersonalizedTimers-pdb
+          path: build/PersonalizedTimers.pdb
           if-no-files-found: error
