@@ -14,7 +14,7 @@
           "shots": [
             { "file": "dartmoor-garden-show-1.jpg", "crop": [300, 150, 1260, 687], "caption": "Map variants", "caption_at": "bottom left" },
             { "file": "isle-of-sgail-locked-door.jpg", "crop": [330, 250, 930, 585], "caption": "Locked doors", "brightness": 1.15 },
-            { "file": "suspect-camera-marks-2.jpg", "crop": [352, 146, 1030, 525], "caption": "Looks and tells", "brightness": 1 },
+            { "file": "suspect-camera-marks-4.jpg", "crop": [352, 146, 1030, 525], "caption": "Looks and tells", "brightness": 1 },
             { "file": "campaign-book-objectives.jpg", "crop": [180, 427, 622, 674], "caption": "Random objectives", "caption_at": "bottom right", "brightness": 0.7 },
             { "file": "isle-of-sgail-guard-weapon.jpg", "crop": [420, 320, 960, 622], "caption": "Guard weapons", "brightness": 1.15 },
             { "file": "ambrose-island-mutiny-1.jpg", "crop": [300, 190, 1260, 727], "caption": "Map variants" },
@@ -61,7 +61,7 @@
           "tagline_size": 44,
           "caption_size": 40,
           "shots": [
-            { "file": "suspect-camera-marks-2.jpg", "crop": [160, 136, 1100, 663], "caption": "Looks and tells", "brightness": 1 },
+            { "file": "suspect-camera-marks-4.jpg", "crop": [160, 136, 1100, 663], "caption": "Looks and tells", "brightness": 1 },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 481], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 647], "caption": "Holstered melee", "brightness": 1 },
             { "file": "unowned-tool-notice-1.jpg", "crop": [740, 475, 1270, 772], "caption": "Unowned items", "brightness": 1 }
@@ -75,7 +75,7 @@
           "grid": [4, 1],
           "caption_size": 24,
           "shots": [
-            { "file": "suspect-camera-marks-2.jpg", "crop": [470, 143, 1065, 800], "caption": "Suspect looks", "caption_at": "top right", "brightness": 1 },
+            { "file": "suspect-camera-marks-4.jpg", "crop": [118, 143, 790, 885], "caption": "Suspect tells", "brightness": 1 },
             { "file": "item-labels-multiple-npcs.jpg", "crop": [180, 140, 570, 613], "caption": "Item labels", "brightness": 1 },
             { "file": "holstered-long-melee.jpg", "crop": [310, 285, 735, 800], "caption": "Holstered melee", "brightness": 1 },
             { "file": "unowned-tool-notice-1.jpg", "crop": [907, 397, 1270, 797], "caption": "Unowned items", "brightness": 1 }
