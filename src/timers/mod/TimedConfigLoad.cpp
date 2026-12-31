@@ -10,7 +10,7 @@
 #include <map>
 #include <string>
 
-fr::TimedSettings LoadTimedConfig(FreelancerMod& p_Mod) {
+void LoadTimedConfig(FreelancerMod& p_Mod) {
     std::map<std::string, std::string> s_Texts;
 
     for (const fr::SettingInfo& s_Info : fr::TimedRows()) {
@@ -48,5 +48,4 @@ fr::TimedSettings LoadTimedConfig(FreelancerMod& p_Mod) {
         fr::FormatClock(s_Timed.getDisguises), fr::FormatClock(s_Timed.hideAndSeek),
         fr::FormatClock(s_Timed.silentTakedown), fr::FormatClock(s_Timed.pacifySuspects), s_Timed.pace,
         s_Timed.pacePercent);
-    return s_Timed;
 }

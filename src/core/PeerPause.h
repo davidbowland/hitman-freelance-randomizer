@@ -31,11 +31,12 @@ struct PeerCheckPlan {
 PeerCheckPlan PlanPeerCheck(PeerCheck p_Check, bool p_Enabled, bool p_WasActive, bool p_WasPaused,
                             bool p_RandomizerActive);
 
-// The paused window's callout (PausingMod::DrawPausedNote): a heading, then two paragraphs. Each mod has its own words.
+// The paused window's callout (PausingMod::DrawPausedNote): a heading, then one or two paragraphs. Each mod has its
+// own words.
 struct PausedCalloutCopy {
     std::string_view title;
     std::string_view body;      // why the mod is paused and how to use it instead
-    std::string_view uninstall; // that it isn't needed beside the Randomizer, and how to uninstall it
+    std::string_view uninstall; // when it isn't needed beside the Randomizer, and how to uninstall it; empty: not shown
 };
 
 } // namespace fr

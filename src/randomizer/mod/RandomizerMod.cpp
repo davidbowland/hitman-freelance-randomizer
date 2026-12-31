@@ -2024,7 +2024,7 @@ void RandomizerMod::KeepFootstepsOff() {
 void RandomizerMod::LoadConfig() {
     // First: some of the config lines below print these values.
     m_Qol.LoadConfig();
-    m_RandomizerConfig.timed = LoadTimedConfig(m_Core);
+    LoadTimedConfig(m_Core);
 
     m_RandomizerConfig.dials = m_Core.LoadBool("dials", true);
     m_RandomizerConfig.guardWeapons = m_Core.LoadBool("guard_weapons", true);

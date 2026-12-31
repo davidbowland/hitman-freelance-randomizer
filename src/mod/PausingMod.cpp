@@ -22,13 +22,13 @@ std::string_view BuiltName() {
 
 } // namespace
 
-PausingMod::PausingMod(FreelancerMod& p_Core, const char* p_LogName) : m_Core(p_Core), m_LogName(p_LogName) {}
+PausingMod::PausingMod(FreelancerMod& p_Core, const PausingLogWords& p_Words) : m_Core(p_Core), m_Words(p_Words) {}
 
 ActiveState PausingMod::CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) {
     if (p_Check == fr::PeerCheck::EngineInitializedAgain)
         Log("{}: OnEngineInitialized: a scene load came first and already checked for Freelancer Randomizer; checking "
             "again as a later scene load does",
-            m_LogName);
+            m_Words.prefix);
 
     PeerModule s_Peer = FindPeer(fr::Edition::Randomizer);
     const fr::PeerCheckPlan s_Plan =
@@ -57,37 +57,36 @@ void PausingMod::OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) {
         s_Found = fmt::format("loaded ({}), {}", s_Path, *m_Peer.randomizerActive ? "active" : "off this session");
 
     if (p_Check == fr::PeerCheck::EngineInitialized) {
-        Log("{}: OnEngineInitialized: Freelancer Randomizer {}; {} {}", m_LogName, s_Found, s_Name,
+        Log("{}: OnEngineInitialized: Freelancer Randomizer {}; {} {}", m_Words.prefix, s_Found, s_Name,
             p_Now.paused ? "is paused" : (p_Now.active ? "runs" : "is off"));
         return;
     }
 
     switch (m_Plan.action) {
         case fr::PeerAction::Pause:
-            Log("{}: paused (LoadScene: Freelancer Randomizer {}): every {} change is put back, and it changes nothing "
-                "until Freelancer Randomizer is gone",
-                m_LogName, s_Found, s_Name);
+            Log("{}: paused (LoadScene: Freelancer Randomizer {}): {}, and it changes nothing until Freelancer "
+                "Randomizer is gone",
+                m_Words.prefix, s_Found, m_Words.onPause);
             break;
         case fr::PeerAction::Resume:
-            Log("{}: running again (LoadScene: Freelancer Randomizer {}): {} acts from this scene load on", m_LogName,
-                s_Found, s_Name);
+            Log("{}: running again (LoadScene: Freelancer Randomizer {}): {} acts from this scene load on",
+                m_Words.prefix, s_Found, s_Name);
             break;
         case fr::PeerAction::Start:
-            Log("{}: runs (LoadScene: Freelancer Randomizer {}): {} acts from this scene load on", m_LogName, s_Found,
-                s_Name);
+            Log("{}: runs (LoadScene: Freelancer Randomizer {}): {} acts from this scene load on", m_Words.prefix,
+                s_Found, s_Name);
             break;
         case fr::PeerAction::None: break;
     }
 
     if (p_Now.paused && p_Check == fr::PeerCheck::FirstLoadScene)
-        Log("{}: Freelancer Randomizer is loaded and active; {} is paused and changes nothing (Freelancer Randomizer "
-            "has all of its features)",
-            m_LogName, s_Name);
+        Log("{}: Freelancer Randomizer is loaded and active; {} is paused and changes nothing ({})", m_Words.prefix,
+            s_Name, m_Words.why);
 }
 
 void PausingMod::OnActiveCheckFailed(const char* p_What, ActiveState p_Now) {
     // The state stays as the last check left it (before any check: the mod doesn't run).
-    LogError("{}: the check for Freelancer Randomizer failed: {}; {} {}", m_LogName, p_What, BuiltName(),
+    LogError("{}: the check for Freelancer Randomizer failed: {}; {} {}", m_Words.prefix, p_What, BuiltName(),
              !m_Checked     ? "doesn't run until a check succeeds"
              : p_Now.paused ? "is paused"
              : p_Now.active ? "runs"
@@ -100,8 +99,11 @@ void PausingMod::DrawPausedNote() {
         const fr::PausedCalloutCopy s_Copy = PausedCallout(m_PeerOutdated.load());
         CalloutHeading(kNotableColor, ICON_MD_PAUSE_CIRCLE_OUTLINE, s_Copy.title, p_Width);
         WrappedText(s_Copy.body, p_Width);
-        ImGui::Spacing();
-        WrappedText(s_Copy.uninstall, p_Width);
+
+        if (!s_Copy.uninstall.empty()) {
+            ImGui::Spacing();
+            WrappedText(s_Copy.uninstall, p_Width);
+        }
     });
     ImGui::PopID();
 }

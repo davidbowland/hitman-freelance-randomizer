@@ -1100,11 +1100,12 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
         // The lists are found: Logs, Free items, Footsteps, ... in the Randomizer; Free items, Weapons, Missions &
         // Objectives, Safehouse and Logs in Essentials; Where it works in the small editions that have it (a
-        // broken walk would pass vacuously). Personalized Timers has no list of checkboxes.
-        CHECK(lists >= (e == fr::Edition::Randomizer    ? 10u
-                        : e == fr::Edition::Essentials  ? 5u
-                        : fr::WorksOutsideFreelancer(e) ? 1u
-                                                        : 0u));
+        // broken walk would pass vacuously). In Personalized Timers no two checkboxes stand together.
+        if (e == fr::Edition::Timers)
+            CHECK(lists == 0);
+        else
+            CHECK(lists >= (e == fr::Edition::Randomizer ? 10u : e == fr::Edition::Essentials ? 5u : 1u));
+
         // Every pinned row exists and ends a real list (a stale or misplaced pin fails here).
         CHECK(pinnedSeen == pinnedLast.size());
         CHECK(pinnedFirstSeen == pinnedFirst.size());

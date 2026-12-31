@@ -29,9 +29,14 @@ const fr::ModSettings& fr::BuiltSettings() {
 
 namespace {
 
+constexpr PausingLogWords kLogWords {
+    .prefix = "timers",
+    .onPause = "the mission it was timing is forgotten, a contract it already changed keeps its limits",
+    .why = "it never runs beside an active one"};
+
 class TimersMod final : public PausingMod {
 public:
-    explicit TimersMod(FreelancerMod& p_Core) : PausingMod(p_Core, "timers"), m_Timed(p_Core) {
+    explicit TimersMod(FreelancerMod& p_Core) : PausingMod(p_Core, kLogWords), m_Timed(p_Core) {
         m_Lists.stage = {&m_Timed};
         m_Lists.clear = {&m_Timed};
         m_Lists.events = {&m_Timed};

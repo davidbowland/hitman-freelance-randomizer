@@ -92,9 +92,9 @@ ModSettings Make() {
         {&sections::TimedObjectives, {&groups::TimedObjectives}},
         {&sections::Advanced, {&groups::Logs}},
     };
-    // One-entry lists are built, then moved in: GCC 13 warns falsely (array-bounds) when one is assigned directly.
-    mod.overrides = std::vector<SettingOverride> {
+    mod.overrides = {
         {.key = "check_for_updates", .help = kUpdateHelp},
+        {.key = "log_missions", .help = "Logs each level load, the time limits set, and your times when you win."},
     };
     // Mod enabled is the feature's switch here.
     std::vector<const SettingInfo*> rows = SettingRows({CoreRows(), TimedRows()});
@@ -102,6 +102,7 @@ ModSettings Make() {
     mod.rows = ArrangeSettings(mod, std::move(rows));
     mod.intros = {SmallLogsIntro(EditionOf(Edition::Timers).modName, {}, "your win times and file paths on your PC")};
     mod.choiceNames = CoreChoiceNames();
+    // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
     mod.timings = std::vector {SmallLoadWords()};
     mod.notes = std::vector<SettingNote> {
         {"timed_trial_per_target", +[](const SettingLookup& value) { return SetTimesText(ReadTimedSettings(value)); }},

@@ -163,9 +163,9 @@ You don't need Freelancer Essentials anymore, so uninstalling it is optional but
 
 Want to keep using Freelancer Essentials instead? Turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game. Freelancer Essentials then runs again by itself. Changes you made in Freelancer Randomizer aren't copied back to Freelancer Essentials.
 
-**Personalized Timers.** You don't need both. Freelancer Randomizer has the same time limits and win times, so Personalized Timers pauses while Freelancer Randomizer is on but still updates itself. At each game start, Freelancer Randomizer copies the time limit settings you changed in Personalized Timers since its last copy. The log switches and update settings aren't copied.
+**Personalized Timers.** The newest Freelancer Randomizer has the same time limits and win times, so Personalized Timers pauses while Freelancer Randomizer is on but still updates itself. At each game start, Freelancer Randomizer copies the time limit settings you changed in Personalized Timers since its last copy. The log switches and update settings aren't copied.
 
-To uninstall Personalized Timers, close the game and delete `PersonalizedTimers.dll` and `personalizedtimers.ini` from `Retail/mods`. Keep `FreelancerTimes.txt`: it holds your win times, and both mods use it. To use Personalized Timers instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
+Once Freelancer Randomizer's Settings tab has **Timed objectives**, you don't need Personalized Timers. To uninstall it, close the game and delete `PersonalizedTimers.dll` and `personalizedtimers.ini` from `Retail/mods`. Keep `FreelancerTimes.txt`: it holds your win times, and both mods use it. To use Personalized Timers instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
 
 **Backup Investigations and Loud Footsteps.** While Freelancer Randomizer is on, it handles Freelancer and they handle the rest. Turn one of them off, and at the next game start Freelancer Randomizer copies the settings you changed in it.
 

@@ -5,9 +5,9 @@ mode. Win with a timed objective, and the next time you get it on that map, its
 time limit comes from your own past wins. It needs ZHMModSDK, the mod loader,
 installed first.
 
-If you also use Freelancer Randomizer, you don't need this mod. Freelancer
-Randomizer has the same time limits. While Freelancer Randomizer is on,
-Personalized Timers pauses but still updates itself.
+The newest Freelancer Randomizer has the same time limits. Once its Settings tab
+has Timed objectives, you don't need this mod. While Freelancer Randomizer is
+on, Personalized Timers pauses but still updates itself.
 
 You can use it together with Freelancer Essentials.
 
@@ -46,5 +46,5 @@ To uninstall: close the game and delete Retail\mods\PersonalizedTimers.dll.
 To remove its settings, logs and other files too, delete every file in
 Retail\mods whose name starts with PersonalizedTimers, in upper or lower case.
 To remove your win times, also delete every file there whose name starts with
-FreelancerTimes. Keep them if you're switching to Freelancer Randomizer, which
-uses them too.
+FreelancerTimes. Keep them if you're switching to the newest Freelancer
+Randomizer, which uses them too.

@@ -9,10 +9,16 @@
 
 #include <atomic>
 
+// The mod's own words in PausingMod's log lines.
+struct PausingLogWords {
+    const char* prefix;  // of every line
+    const char* onPause; // what happens to its changes when it pauses while running
+    const char* why;     // why it is paused, in brackets
+};
+
 class PausingMod : public Mod {
 public:
-    // p_LogName: the prefix of its log lines ("essentials").
-    PausingMod(FreelancerMod& p_Core, const char* p_LogName);
+    PausingMod(FreelancerMod& p_Core, const PausingLogWords& p_Words);
 
     // The features wait for the first check (the first LoadScene or OnEngineInitialized, whichever comes first).
     ActiveState StartState() const override { return {.active = false, .paused = false}; }
@@ -33,7 +39,7 @@ protected:
     FreelancerMod& m_Core;
 
 private:
-    const char* const m_LogName;
+    const PausingLogWords m_Words;
     // Game thread: the last check that succeeded (false: none yet, and until one does the mod doesn't run).
     bool m_Checked = false;
     PeerModule m_Peer;

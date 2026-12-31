@@ -26,6 +26,10 @@ const fr::ModSettings& fr::BuiltSettings() {
 
 namespace {
 
+constexpr PausingLogWords kLogWords {.prefix = "essentials",
+                                     .onPause = "every Freelancer Essentials change is put back",
+                                     .why = "Freelancer Randomizer has all of its features"};
+
 class EssentialsMod final : public PausingMod {
 public:
     explicit EssentialsMod(FreelancerMod& p_Core);
@@ -54,7 +58,7 @@ private:
     FeatureLists m_Lists; // filled by the constructor
 };
 
-EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : PausingMod(p_Core, "essentials"), m_Qol(p_Core) {
+EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : PausingMod(p_Core, kLogWords), m_Qol(p_Core) {
     // The item ownership first: the free items' censuses and the judge read what it set up.
     m_Lists.load = {
         &m_Qol.m_Ownership, &m_Qol.m_GearReturn, m_Qol.m_HolstersOnLoad, &m_Qol.m_FreeItems, m_Qol.m_PickupJudgeOnLoad,
