@@ -595,6 +595,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_Coin,
         &m_Qol.m_CrateCoin,
         &m_Qol.m_Fishing,
+        &m_Qol.m_ShowdownSelect,
         m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
             m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Core.IsMission(), m_SceneSeed);
         }),
@@ -644,6 +645,7 @@ void RandomizerMod::ListClears() {
         &m_Qol.m_GearSlots,
         &m_Qol.m_Coin,
         &m_Qol.m_Fishing,
+        &m_Qol.m_ShowdownSelect,
         &m_Investigations,
         m_Steps.OnSceneClear([this](const SceneClear&) { m_Prestige.ClearScene(m_Ownership.LiveOptinObjective()); }),
         &m_Qol.m_Meeting,
@@ -686,6 +688,7 @@ void RandomizerMod::ListFrames() {
         m_Qol.m_GearSlotsFrame,
         &m_Qol.m_Coin,
         &m_Qol.m_Fishing,
+        m_Qol.m_ShowdownFrame,
         &m_Investigations,
         &m_Prestige,
         &m_Qol.m_Meeting,
@@ -814,6 +817,7 @@ void RandomizerMod::ListRestores() {
         &m_Qol.m_GearSlots,
         &m_Qol.m_Coin,
         &m_Qol.m_Fishing,
+        &m_Qol.m_ShowdownSelect,
     };
 }
 

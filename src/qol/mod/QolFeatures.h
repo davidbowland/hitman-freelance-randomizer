@@ -22,6 +22,7 @@
 #include "NpcItemLabels.h"
 #include "PickupNoticeShow.h"
 #include "QolConfig.h"
+#include "ShowdownSelect.h"
 #include "SickSpotSteer.h"
 #include "SupplierSites.h"
 #include "SuspectLooks.h"
@@ -84,6 +85,7 @@ public:
     CoinSpawn m_Coin;                // safehouse coin (safehouse_coin)
     CrateCoinFix m_CrateCoin;        // the supply crate's Outstanding Service coin (supply_crate_coin)
     FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
+    ShowdownSelect m_ShowdownSelect; // the showdown selected once it's the only mission left (showdown_auto_select)
     PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
     // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
     // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Ownership.
@@ -110,6 +112,7 @@ public:
     Feature* const m_MeleeBriefcaseStage; // stage
     Feature* const m_ToiletSwitchFix;     // stage: New York's waiting room toilet (new_york_toilet_fix)
     Feature* const m_GearSlotsFrame;      // frame
+    Feature* const m_ShowdownFrame;       // frame
     Feature* const m_HandoutPins;         // outputPins: "Inventory items" hands 47 his saved items
     Feature* const m_HolstersRestore;     // restore
 };

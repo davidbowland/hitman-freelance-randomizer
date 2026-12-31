@@ -34,12 +34,6 @@ std::string NumberText(const std::optional<int32_t>& p_Number) {
     return p_Number ? std::to_string(*p_Number) : std::string("unknown");
 }
 
-// Why a lookup found no entity.
-std::string LookupText(const SubEntityLookup& p_Lookup) {
-    return p_Lookup.faultStep ? fmt::format("{} {}", p_Lookup.faultStep, FaultText(p_Lookup.faultCode))
-                              : std::string("missing");
-}
-
 } // namespace
 
 void GearSlotTotal::Reset() {

@@ -37,6 +37,9 @@ struct QolConfig {
     // an X beside each of the camera's look rows for the suspect its STATUS box is about, and a check beside each
     // agenda or tell row that suspect was seen doing.
     bool suspectLookMarks = true;
+    // showdown_auto_select (ShowdownSelect.h): in the safehouse, the showdown's location is selected on the map once
+    // it's the only mission left. On by default.
+    bool showdownAutoSelect = true;
     // Safehouse coin: the bird's nest coin always spawns (SafehouseCoin.h). On by
     // default.
     bool safehouseCoin = true;

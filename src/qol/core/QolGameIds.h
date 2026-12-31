@@ -11,6 +11,11 @@ namespace fr {
 // The safehouse brick ([assembly:/_pro/scenes/missions/snug/mission_vanilla.brick]).
 inline constexpr uint64_t kSafehouseBrickRid = 0x00A9B93A825F5BDCull;
 
+// In the safehouse brick: whether a campaign is active with one mission left, and whether the safehouse is in its
+// showdown state (its lighting, the intel wall's sound and message).
+inline constexpr uint64_t kShowdownActiveId = 0x23245906a5ebcbffull;            // Showdown_Active
+inline constexpr uint64_t kLeaderCorneredStateActiveId = 0x1c2121dcb7f1234cull; // VBB_LeaderCorneredStateActive
+
 // "Purchased item actions" in evergreen_setup.
 inline constexpr uint64_t kPurchasedActionsId = 0x5e8a8e9d261a2a22ull;
 

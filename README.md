@@ -21,7 +21,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 - Empty gear slots filled from gear you own
   - Gear wall items go back after the mission
-  - Gear suits the objectives
+  - Gear your objectives need comes first
 - Your briefcase may come as another model, a flower bouquet, or a leather bag, at the chance you set
   - Like the Golden Briefcase or a Club Boom flightcase, picked from the ones you don't rule out
   - Bouquets and bags only hold items that fit
@@ -31,7 +31,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 - Suppliers offer guns and gear you don't own, at even odds
   - Empty gun slots get filled when the supplier has a gun you don't own
-- Crates stock new items, map finds, and unowned guns and tools
+- Supply crates offer guns, tools, and items from around the map that you don't own
 
 ### Weapons
 
@@ -47,7 +47,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Escalations
   - Special assignments
 - Start blended in at a bench, railing, or table
-- Even odds across all starting spots
+- Every starting spot is equally likely
 - Shuffled door locks
 - Targets swap with other NPCs
 - Enforcers swap with other NPCs
@@ -58,7 +58,7 @@ Turn on and tune each feature in the in-game **Settings** tab.
   - Random guard senses
 - Guards hear and investigate footsteps
   - Only where you aren't allowed to be: when you're trespassing or in a hostile area
-- Take down an investigating guard, and backup may come
+- Take down a guard after he radios in a noise, and backup may come
 
 ### Objectives & payouts
 
@@ -73,30 +73,32 @@ Turn on and tune each feature in the in-game **Settings** tab.
 
 Freelancer Essentials has these too.
 
-- Free coin (bird's nest)
-- Free fish (fishing)
-- Free lethal poison (shack distilled mushroom)
-- Free makeshift explosive (garage explosive bench)
+- Start each mission with these if you have none. They last one mission and take no gear slot:
+  - Coin
+  - Fish
+  - Lethal poison
+  - Makeshift explosive
 - Holster long melee weapons
 - Holsterable mace
 - Label NPCs carrying items you don't own
   - Label range
   - Also label keys you don't have
 - Long melee weapons fit in a briefcase
-- Rusty nails when you bring no lockpick
-  - Rusty nails given
+- Start with rusty nails when you bring no lockpick
+  - Choose how many
 - Show notification when picking up an unowned weapon or tool
-- Sniper rifles legal where guns are
-- Fix applicant not occupying toilet in New York
-- Fix Arrange Meeting
-- Mark suspects' looks and tells in the camera
-- Sick NPCs prefer going where you can kill them
-  - How strongly they prefer those places
-- Skip the penalty for deaths you didn't cause
-- Small supplier busy zones
-- Bird's nest coin always spawns
-- Fix supply crate's Outstanding Service coin (safehouse)
-- Scripted fishing catches
+- Sniper rifles are legal in any disguise that can openly carry a gun
+- Fix sick NPCs not using the toilet by New York's second-floor waiting lounge
+- Fix Arrange Meeting failing because the meeting never starts
+- In showdowns, the camera marks each suspect's looks, plus the tells and agendas you've seen from them
+- Select the showdown for you on the safehouse map when it's the only mission left
+- NPCs sick from emetic poison prefer to throw up where you can kill them
+  - Adjust how strongly
+- Lose no merces for deaths you didn't cause
+- Passers-by interrupt suppliers less often
+- The safehouse's bird's nest coin always appears
+- Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates
+- Your first three catches each safehouse visit are a fish, the fishing line, and the pirate saber
 - Put gear away after missions
   - Weapons go back on the wall, and tools go in the tool case
   - Choose what goes back: everything you didn't bring, only gear you already own (the default, but new tools go back too), or off
@@ -381,4 +383,4 @@ Freelancer Randomizer is fan-made and not affiliated with or endorsed by IO Inte
 
 Freelancer Randomizer includes code from other projects: `cmake/clang-cl.cmake` comes from [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) (GPL-3.0), and `tests/doctest.h` is [doctest](https://github.com/doctest/doctest) (MIT; see [tests/doctest.LICENSE.txt](tests/doctest.LICENSE.txt)).
 
-Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions.
+Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions and that the showdown be selected automatically.

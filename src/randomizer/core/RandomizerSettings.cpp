@@ -549,6 +549,7 @@ std::vector<SectionRows> Tab() {
              {&groups::Showdowns,
               {
                   "suspect_look_marks",
+                  "showdown_auto_select",
               }},
              {&groups::Money,
               {

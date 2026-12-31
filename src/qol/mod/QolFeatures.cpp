@@ -45,6 +45,11 @@ QolFeatures::QolFeatures(FreelancerMod& p_Core)
           if (!m_Core.LoadPending())
               m_GearSlots.Tick();
       })),
+      m_ShowdownFrame(m_Steps.OnFrame([this](double p_Dt) {
+          // Not while the next scene loads: the visit is over, and nothing is selected as the player leaves.
+          if (!m_Core.LoadPending())
+              m_ShowdownSelect.Tick(p_Dt);
+      })),
       m_HandoutPins(m_Steps.OnOutputPin([this] { return m_Ownership.HandoutPinsOn(); },
                                         [this](const ZEntityRef& p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) {
                                             m_Ownership.OnHandoutPin(p_Entity, p_PinId, p_Data);
@@ -131,6 +136,11 @@ void QolFeatures::LoadConfig() {
     m_Config.fishingScript = m_Core.LoadBool("fishing_script", true);
     m_Fishing.Configure(m_Config.fishingScript);
     Log("config: fishing_script {}", m_Config.fishingScript);
+
+    // showdown_auto_select (the showdown is selected in the safehouse once it's the only mission left).
+    m_Config.showdownAutoSelect = m_Core.LoadBool("showdown_auto_select", true);
+    m_ShowdownSelect.Configure(m_Config.showdownAutoSelect);
+    Log("config: showdown_auto_select {}", m_Config.showdownAutoSelect);
 
     LoadPutGearAwayConfig();
 
