@@ -473,7 +473,7 @@ constexpr std::array kRows = {
     SettingInfo {"enforcers", &groups::Enforcers, "Shuffle enforcers",
         "In missions and showdowns, some enforcers hand their role to another NPC of the same kind (guard to "
         "guard, civilian to civilian), so different NPCs see through your disguises. The number of enforcers stays "
-        "the same.",
+        "the same. Lookouts always keep theirs.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"enforcers_share_min", &groups::Enforcers, "Fewest moved",
         "Each mission moves a random share of its enforcers, between this percent and Most moved.",
