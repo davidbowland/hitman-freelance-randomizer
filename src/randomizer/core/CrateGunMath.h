@@ -26,7 +26,8 @@
 // tools 100), m_fB its cost (16-186).
 //
 // The mod (src/randomizer/mod/CrateGuns.*):
-// 1. Roll: for crate open n of the load, a seeded roll (DialHash of the
+// 1. Roll: each crate rolls once per load (CrateRollForOpen; opened again it
+//    keeps its roll). The seeded roll of the load's n-th crate (DialHash of the
 //    scene seed, the scene and n) hits with probability poolChance (ini
 //    crate_gun_chance, default 5 %: with 5-10 crates opened per mission and
 //    a gun offered in ~80% of hit crates, a gun offer every ~2.5-5 missions;
@@ -39,10 +40,13 @@
 //    is written (rarityValue x rarityMult / cost, scaled so the firearms hold
 //    gunShare of the pool's weight against the other weights there, the
 //    merces option's).
+// 3. A crate that is not steered draws by the game's own option weights: the
+//    ones written on an earlier hit are put back (CrateOptionWeight).
 // Nothing is spawned, no m_Choices array is touched.
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -106,8 +110,28 @@ struct CrateBranchDraw {
     bool weaponPool = false; // u < chance: the roll hit
 };
 
-// The branch of crate open openIndex (0-based, per load). Deterministic.
-CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t openIndex, double poolChance);
+// The load's roll number roll (0-based; which roll an open uses: CrateRollForOpen). Deterministic.
+CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t roll, double poolChance);
+
+// A crate opened this load, told apart by its crate seed, and the roll it keeps.
+struct CrateRolled {
+    int32_t seed = 0;
+    uint32_t roll = 0;
+};
+
+struct CrateOpenRoll {
+    size_t crate = 0;  // its index in crates (crates.size(): a new one)
+    uint32_t roll = 0; // for DrawCrateBranch
+};
+
+// The roll of an open of the crate with crateSeed. rollInForce: the roll the branch weights were last written for
+// (at first roll 0); beforeDraw: the open was seen before the game drew its branch, so weights written now count.
+// - A crate opened before keeps its roll.
+// - A new crate gets the roll of its number, so the rolls do not depend on how often a crate was opened.
+// - A new crate seen too late was drawn by the weights in force, so it keeps that roll: with one of its own, opening
+//   it again could show other contents.
+CrateOpenRoll CrateRollForOpen(std::span<const CrateRolled> crates, int32_t crateSeed, bool beforeDraw,
+                               uint32_t rollInForce);
 
 // m_Weight of the tool and weapon branch choices: a hit forces the weapon
 // pool (0 / 1), a miss is vanilla (0.85 / 0.15).
@@ -177,6 +201,33 @@ struct CrateGunShares {
 };
 
 CrateGunShares CrateGunSharesOf(std::span<const CrateGun> guns, std::span<const double> weights, double otherWeight);
+
+// The game's own weight of one crate option while the mod's is written over it. The game does not put it back itself:
+// it works a weight out inside a slot's pick (the rank sent to the options, the base weight by rank, the weight math,
+// "Set weight"; the draw comes after), but was seen to signal none for an option whose value stayed the same. For the
+// same reason the value at scene playing is not the one to keep: the merces option gets its weight at the first pick.
+// So it is noted right before the mod's first write, and follows the weight math's outputs from then on.
+class CrateOptionWeight {
+public:
+    // The mod is about to write; now: the weight the option has, or was about to get from the game.
+    void BeforeWrite(float now) {
+        if (!m_Game)
+            m_Game = now;
+    }
+
+    // The game's weight math put out a new weight.
+    void GameOutput(float weight) {
+        if (m_Game)
+            m_Game = weight;
+    }
+
+    // What to write back for a crate that is not steered (empty: the mod changed nothing), and that it was written.
+    std::optional<float> ToRestore() const { return m_Game; }
+    void Restored() { m_Game.reset(); }
+
+private:
+    std::optional<float> m_Game;
+};
 
 // The merces weight the weapon pool gives the merces option in vanilla:
 // m_fA 100 / its cost (cost <= 0 or NaN: 1).

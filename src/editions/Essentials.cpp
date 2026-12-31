@@ -111,7 +111,7 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : m_Core(p_Core), m_Qol(p_Co
         &m_Qol.m_Meeting,      &m_Qol.m_BackAttach,
         &m_Qol.m_Coin,         // may block
         &m_Qol.m_DeathPenalty, // may block
-        &m_Qol.m_Fishing,      &m_Qol.m_Ownership,  m_Qol.m_HandoutPins, &m_Qol.m_SickSpots,
+        &m_Qol.m_Fishing,      &m_Qol.m_Ownership,  m_Qol.m_HandoutPins, &m_Qol.m_SickSpots, &m_Qol.m_SuspectMarks,
     };
     m_Lists.inputPins = {
         &m_Qol.m_Meeting,

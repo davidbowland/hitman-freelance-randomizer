@@ -102,6 +102,10 @@ static_assert(kPinOwnedByHitman == 0xE6677C91);
 inline constexpr uint32_t kPinOnEquip = Hash::Crc32("OnEquip");
 static_assert(kPinOnEquip == 0xE841AF6D);
 
+// The showdown camera (qol/mod/SuspectView.h): the actor its STATUS box is about.
+inline constexpr uint32_t kPinOnGetIActor = Hash::Crc32("OnGetIActor");
+static_assert(kPinOnGetIActor == 0xB007896B);
+
 // evergreen_setup's charge for a non-target's death (qol/core/DeathCharge.h): the dead actor, and what ActorData tells.
 inline constexpr uint32_t kPinActor = Hash::Crc32("Actor");
 static_assert(kPinActor == 0x85B479FD);
