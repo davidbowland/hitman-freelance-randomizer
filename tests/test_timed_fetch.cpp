@@ -152,6 +152,13 @@ TEST_CASE("timed fetch: a win's waits are judged by the limit its mission had, o
     CHECK(inTime(outcomes, 1800));
     CHECK_FALSE(inTime(outcomes, 1801));
 
+    // The random change is part of the limit.
+    TimedFetch shorter = Fetch({{kParis, 117, {2000}}});
+    shorter.change = fr::TimedChange {30, 1, [](int32_t, std::string_view, int, int) { return -12; }};
+    const std::vector<TimedOutcome> changed {ResetFor(Disguises(), shorter, kParis)};
+    CHECK(inTime(changed, 1680));
+    CHECK_FALSE(inTime(changed, 1681));
+
     // Kept the game's own, or nothing was changed at all: 2:30.
     for (const std::vector<TimedOutcome>& own : {fr::UnreadOutcomes("too big"), std::vector<TimedOutcome> {}}) {
         CHECK(inTime(own, 1500));

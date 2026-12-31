@@ -132,7 +132,7 @@ constexpr std::array kRows = {
         "Not used once your pace sets the limit.",
         T::Int, "180", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_silent_takedown", &groups::TimedObjectives, "Silent Takedown: reset time",
-        "The countdown starts at this time and goes back to it after each unnoticed takedown. Not used once your "
+        "The countdown starts at this time and goes back to it after each unnoticed knockout. Not used once your "
         "pace sets the limit.",
         T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
     SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Pacify Suspects - Silent (showdown): reset time",

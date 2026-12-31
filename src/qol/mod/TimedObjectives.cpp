@@ -595,7 +595,7 @@ void TimedObjectives::OnEvent(uint32_t, const EventText& p_Event) noexcept {
         }
 
         const std::string s_Run = fr::RunText(*s_Result->run);
-        // Here, as the item ownership saves its state: a small file, once per win.
+        // Here, as the item ownership saves its state: once per win, at most about 0.9 MB.
         const fr::MissionTimesStore::Saved s_Saved = m_State->times.Save(std::move(*s_Result->run));
 
         if (s_Saved.saved)
