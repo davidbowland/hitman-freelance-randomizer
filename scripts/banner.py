@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds the banner images in banner/: screenshots from banner/shots/ in a grid, usually
-with the mod's title and tagline in a box. banner/shots/ is gitignored; copy the screenshots there
-yourself. The banners are committed.
+"""Builds the banner images in banner/: screenshots from banner/shots/ in a grid, or one
+screenshot with a large time on it, usually with the mod's title and tagline in a box.
+banner/shots/ is gitignored; copy the screenshots there yourself. The banners are committed.
 
 Usage: scripts/banner.py [name ...]   (run from anywhere; paths are relative to the
 repository; a name is a mod's title without spaces, such as LoudFootsteps, or a finished
@@ -18,6 +18,14 @@ Optional: gap between tiles, bar (width of the red bar), pad (space beside the t
 line_gap (space between the title and the tagline), caption_size, and inset (pixels that the
 site trims from each side: the tiles look equally wide after the trim, and captions stay
 clear of it).
+
+A layout with clock instead of grid shows one shot across the whole width, darkened toward
+the right, with a large time on the dark side, so pick a shot whose subject is on the left.
+clock has time, above and below (the large text and the small lines around it), time_size
+and label_size (the largest point sizes tried), gap (the space between the lines), and area,
+[left, top, right, bottom] in banner pixels: a red bar runs along its left edge, and the text
+starts beside the bar, centered between top and bottom. The shot is darkest from the area's
+left edge on.
 
 The 1300x372 banners are Nexus Mods page headers. Nexus trims about 30 pixels from each side
 and puts the mod's name and stats over everything below about y 215, so they have no title,
@@ -44,6 +52,7 @@ except ImportError:
 DARK = (14, 14, 16)
 BACKGROUND = (12, 12, 14)
 FADE = 110  # screenshot pixels over which a crop past the bottom fades out
+SHADE = 222  # how much the dark side of a clock banner is darkened, of 255
 RED = (250, 0, 12)  # the title bar of the mod windows in the screenshots
 FONTS = [
     ("/System/Library/Fonts/Avenir Next Condensed.ttc", 8, 2),  # Heavy, Demi Bold
@@ -104,9 +113,39 @@ def draw_caption(draw, text, tile, at, size):
     draw.text((left + bar + pad, top + box_h // 2), text, font=face, fill="white", anchor="lm")
 
 
+def draw_clock(canvas, clock):
+    """Darkens canvas toward the right and draws the clock's three lines there."""
+    left, top, right, bottom = clock["area"]
+    start = left * 0.55  # where the darkening begins
+    shade = Image.new("L", (canvas.width, 1))
+    for x in range(canvas.width):
+        t = min(1, max(0, (x - start) / (left - start)))
+        shade.putpixel((x, 0), round(SHADE * t * t * (3 - 2 * t)))  # eases in and out
+    canvas.paste(BACKGROUND, (0, 0), shade.resize(canvas.size))
+
+    draw = ImageDraw.Draw(canvas)
+    bar = max(4, clock["label_size"] // 6)
+    text_left = left + bar + clock["label_size"] // 2
+    lines = []
+    for key, size, weight, fill in (("above", "label_size", "demi", (210, 210, 214)),
+                                    ("time", "time_size", "heavy", "white"),
+                                    ("below", "label_size", "demi", (210, 210, 214))):
+        face = fit_text(draw, clock[key], right - text_left, clock[size], weight)
+        _, ink_top, _, ink_bottom = draw.textbbox((0, 0), clock[key], font=face, anchor="ls")
+        ink_left = face.getmask(clock[key]).getbbox()[0]  # textbbox starts at the pen instead
+        lines.append((clock[key], face, fill, ink_left, ink_top, ink_bottom))
+    # Place the visible ink of each line, so that the gaps look equal and the left edges align.
+    block = sum(ink_bottom - ink_top for *_, ink_top, ink_bottom in lines) + 2 * clock["gap"]
+    y = (top + bottom - block) // 2
+    draw.rectangle((left, y, left + bar - 1, y + block - 1), fill=RED)
+    for text, face, fill, ink_left, ink_top, ink_bottom in lines:
+        draw.text((text_left - ink_left, y - ink_top), text, font=face, fill=fill, anchor="ls")
+        y += ink_bottom - ink_top + clock["gap"]
+
+
 def compose(mod, layout, shots_dir):
     width, height = layout["size"]
-    cols, rows = layout["grid"]
+    cols, rows = layout.get("grid", [1, 1])
     gap = layout.get("gap", 6)
     bar = layout.get("bar", 12)
     pad = layout.get("pad", 60)
@@ -140,6 +179,9 @@ def compose(mod, layout, shots_dir):
             left = max(x, inset)
             visible = (left, y, min(right, width - inset) - left, h)
             captions.append((shot["caption"], visible, shot.get("caption_at", default)))
+
+    if "clock" in layout:
+        draw_clock(canvas, layout["clock"])
 
     draw = ImageDraw.Draw(canvas)
     for text, tile, at in captions:
