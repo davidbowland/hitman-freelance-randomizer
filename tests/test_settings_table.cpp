@@ -1266,6 +1266,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "new_york_toilet_fix",
                                                                             "arrange_meeting_fix",
                                                                             "suspect_look_marks",
+                                                                            "showdown_auto_select",
                                                                             "sick_spot_kills",
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",

@@ -42,7 +42,8 @@ public:
     void EnsureDetours() override;
 
     // Puts back everything patched (the holsters, the long melee briefcases, the legal sniper rifles, the supplier
-    // zone, the coin route, the fishing weights), stops holding the gear slots and forgets the scene.
+    // zone, the coin route, the fishing weights), stops holding the gear slots and watching for the showdown, and
+    // forgets the scene.
     void OnPaused() override;
     void OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) override;
 
@@ -71,20 +72,21 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : PausingMod(p_Core, kLogWor
         &m_Qol.m_GearReturn,      &m_Qol.m_FreeItems,
         &m_Qol.m_GearSlots,       &m_Qol.m_Coin,
         &m_Qol.m_CrateCoin,       &m_Qol.m_Fishing,
-        &m_Qol.m_Meeting,         &m_Qol.m_DeathPenalty,
-        &m_Qol.m_SuspectMarks,
+        &m_Qol.m_ShowdownSelect,  &m_Qol.m_Meeting,
+        &m_Qol.m_DeathPenalty,    &m_Qol.m_SuspectMarks,
     };
     m_Lists.clear = {
-        &m_Qol.m_SickSpots,  &m_Qol.m_LegalSniper, &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites,
-        &m_Qol.m_Ownership,  &m_Qol.m_GearReturn,  &m_Qol.m_FreeItems,      &m_Qol.m_PickupNotice,
-        &m_Qol.m_BackAttach, &m_Qol.m_NpcLabels,   &m_Qol.m_GearSlots,      &m_Qol.m_Coin,
-        &m_Qol.m_Fishing,    &m_Qol.m_Meeting,     &m_Qol.m_DeathPenalty,   &m_Qol.m_SuspectMarks,
+        &m_Qol.m_SickSpots,    &m_Qol.m_LegalSniper,    &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites,
+        &m_Qol.m_Ownership,    &m_Qol.m_GearReturn,     &m_Qol.m_FreeItems,      &m_Qol.m_PickupNotice,
+        &m_Qol.m_BackAttach,   &m_Qol.m_NpcLabels,      &m_Qol.m_GearSlots,      &m_Qol.m_Coin,
+        &m_Qol.m_Fishing,      &m_Qol.m_ShowdownSelect, &m_Qol.m_Meeting,        &m_Qol.m_DeathPenalty,
+        &m_Qol.m_SuspectMarks,
     };
     m_Lists.frame = {
         &m_Qol.m_LegalSniper, &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites, &m_Qol.m_FreeItems,
         &m_Qol.m_Ownership,   &m_Qol.m_GearReturn,     m_Qol.m_GearSlotsFrame, &m_Qol.m_Coin,
-        &m_Qol.m_Fishing,     &m_Qol.m_Meeting,        &m_Qol.m_PickupNotice,  &m_Qol.m_BackAttach,
-        &m_Qol.m_NpcLabels,   &m_Qol.m_SuspectMarks,
+        &m_Qol.m_Fishing,     m_Qol.m_ShowdownFrame,   &m_Qol.m_Meeting,       &m_Qol.m_PickupNotice,
+        &m_Qol.m_BackAttach,  &m_Qol.m_NpcLabels,      &m_Qol.m_SuspectMarks,
     };
     // The Arrange Meeting fix and the back attach points first: they see a signal even when a later one blocks it.
     m_Lists.outputPins = {
@@ -106,7 +108,7 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : PausingMod(p_Core, kLogWor
     m_Lists.draw = {&m_Qol.m_NpcLabels, &m_Qol.m_SuspectMarks, &m_Qol.m_PickupNotice};
     m_Lists.restore = {
         m_Qol.m_HolstersRestore, &m_Qol.m_LegalSniper, &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites,
-        &m_Qol.m_GearSlots,      &m_Qol.m_Coin,        &m_Qol.m_Fishing,
+        &m_Qol.m_GearSlots,      &m_Qol.m_Coin,        &m_Qol.m_Fishing,        &m_Qol.m_ShowdownSelect,
     };
 }
 
@@ -141,6 +143,7 @@ void EssentialsMod::OnPaused() {
     m_Qol.m_GearSlots.Restore(kWhy);
     m_Qol.m_Coin.Restore(kWhy);
     m_Qol.m_Fishing.Restore(kWhy);
+    m_Qol.m_ShowdownSelect.Restore(kWhy);
     // The paused detours skip every scene clear and load from here on: nothing is left armed.
     ForgetScene();
 }
@@ -159,6 +162,7 @@ void EssentialsMod::ForgetScene() {
     m_Qol.m_GearSlots.OnSceneClear(s_Clear);
     m_Qol.m_Coin.OnSceneClear(s_Clear);
     m_Qol.m_Fishing.OnSceneClear(s_Clear);
+    m_Qol.m_ShowdownSelect.OnSceneClear(s_Clear);
     m_Qol.m_Meeting.OnSceneClear(s_Clear);
     m_Qol.m_DeathPenalty.OnSceneClear(s_Clear);
     m_Qol.m_SuspectMarks.OnSceneClear(s_Clear);

@@ -137,6 +137,9 @@ struct SubEntityLookup {
 
 SubEntityLookup LookUpSubEntity(ZEntityType** p_Parent, ZEntityBlueprintFactoryBase* p_ParentFactory, uint64_t p_Id);
 
+// Why a lookup found no entity: the step that faulted, or "missing".
+std::string LookupText(const SubEntityLookup& p_Lookup);
+
 // The number of sub-entities of a factory, and sub-entity p_Index of it under
 // p_Parent with its own factory (diagnostics), read guarded. Return 0, or the
 // fault code.

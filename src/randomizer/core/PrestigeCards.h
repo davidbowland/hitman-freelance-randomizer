@@ -112,12 +112,11 @@ inline constexpr uint64_t kPrestigeSetCpdId = 0x97d22183de786b93ull; // SetCPD_O
 // The safehouse brick's showdown state (g_snug.txt names). VBB_ShowdownUnlocked,
 // VBB_Activate_Showdown and Showdown_Active decide a showdown pick when the
 // campaign step can't (PrestigeNextMissionKind, PrestigePickKindOf); the
-// leader-cornered two are read for the log only.
-inline constexpr uint64_t kShowdownUnlockedId = 0x1e1156e36e8eb6dbull;          // VBB_ShowdownUnlocked
-inline constexpr uint64_t kLeaderCorneredId = 0x4ece44c0f2a4b30aull;            // VBO_LeaderCornered
-inline constexpr uint64_t kActivateShowdownId = 0xd0c034566d9779a3ull;          // VBB_Activate_Showdown
-inline constexpr uint64_t kShowdownActiveId = 0x23245906a5ebcbffull;            // Showdown_Active
-inline constexpr uint64_t kLeaderCorneredStateActiveId = 0x1c2121dcb7f1234cull; // VBB_LeaderCorneredStateActive
+// leader-cornered two are read for the log only. Showdown_Active and
+// VBB_LeaderCorneredStateActive are in QolGameIds.h.
+inline constexpr uint64_t kShowdownUnlockedId = 0x1e1156e36e8eb6dbull; // VBB_ShowdownUnlocked
+inline constexpr uint64_t kLeaderCorneredId = 0x4ece44c0f2a4b30aull;   // VBO_LeaderCornered
+inline constexpr uint64_t kActivateShowdownId = 0xd0c034566d9779a3ull; // VBB_Activate_Showdown
 
 // Perfect Run (136) is never drawn (the choice table excludes it). IOI left it out of every picker's
 // m_Choices; its choice entry exists, but swapped into m_Choices the entry is

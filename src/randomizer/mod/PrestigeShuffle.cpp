@@ -8,7 +8,7 @@
 #include "Collections.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "QolGameIds.h" // fr::kSafehouseBrickRid
+#include "QolGameIds.h" // fr::kSafehouseBrickRid, fr::kShowdownActiveId, fr::kLeaderCorneredStateActiveId
 #include "ObjectValue.h"
 #include "Guard.h"
 #include "EntityReads.h"
@@ -115,7 +115,7 @@ double NowMs() {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-std::string LookupText(const SubEntityLookup& p_Lookup) {
+std::string LookupStateText(const SubEntityLookup& p_Lookup) {
     if (p_Lookup.faultStep)
         return fmt::format("{} {}", p_Lookup.faultStep, FaultText(p_Lookup.faultCode));
 
@@ -649,7 +649,7 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
         const SubEntityLookup s_Lookup = LookUpSubEntity(p_Parent, p_ParentFactory, p_Id);
         m_Watch[p_Role].store(s_Lookup.entity, std::memory_order_relaxed);
         s_Found += fmt::format("{}{} {} {}", s_Found.empty() ? "" : ", ", RoleName(p_Role), IdText(p_Id),
-                               LookupText(s_Lookup));
+                               LookupStateText(s_Lookup));
         return s_Lookup;
     };
 
@@ -660,13 +660,13 @@ bool PrestigeShuffle::Find(ZEntitySceneContext* p_Context, const char* p_Stage) 
     // when the campaign step can't (PrestigeNextMissionKind), the leader-cornered two are evidence.
     const SubEntityLookup s_Unlocked = s_Look(s_Root, nullptr, fr::kShowdownUnlockedId, kShowdownUnlocked);
     std::string s_Showdown =
-        fmt::format("VBB_ShowdownUnlocked {} {}{}", IdText(fr::kShowdownUnlockedId), LookupText(s_Unlocked),
+        fmt::format("VBB_ShowdownUnlocked {} {}{}", IdText(fr::kShowdownUnlockedId), LookupStateText(s_Unlocked),
                     s_Unlocked.entity ? " m_bValue " + BoolValueText(s_Unlocked.entity) : "");
 
     for (size_t i = 0; i < kEvidence.size(); ++i) {
         const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, kEvidence[i].id);
         m_Evidence[i] = s_Lookup.entity;
-        s_Showdown += fmt::format(", {} {} {}{}", kEvidence[i].name, IdText(kEvidence[i].id), LookupText(s_Lookup),
+        s_Showdown += fmt::format(", {} {} {}{}", kEvidence[i].name, IdText(kEvidence[i].id), LookupStateText(s_Lookup),
                                   s_Lookup.entity ? " m_bValue " + BoolValueText(s_Lookup.entity) : "");
     }
 
@@ -1062,7 +1062,7 @@ bool PrestigeShuffle::ReadPicker(size_t p_Index, std::string* p_Why) {
 
         const SubEntityLookup s_Entry = LookUpSubEntity(s_Picker.root, s_Picker.factory, s_Choice.entryId);
         s_Absent += fmt::format("{}{} ({})", s_Absent.empty() ? "" : ", ", s_Choice.objective,
-                                s_Entry.faultStep ? LookupText(s_Entry)
+                                s_Entry.faultStep ? LookupStateText(s_Entry)
                                 : s_Entry.entity  ? "entry exists"
                                                   : "no such entry");
     }
