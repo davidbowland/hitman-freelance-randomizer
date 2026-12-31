@@ -35,7 +35,7 @@ struct QolConfig {
     bool npcItemLabelsKeys = true;
     // suspect_look_marks (SuspectLooks.h, SuspectTells.h): in showdowns, while 47 looks through the camera, a check or
     // an X beside each of the camera's look rows for the suspect in view, and a check beside each agenda or tell row
-    // that suspect was seen doing (with several in view, only one all of them were).
+    // that suspect was seen doing. With several in view, the suspect is the one the camera's STATUS box is about.
     bool suspectLookMarks = true;
     // Safehouse coin: the bird's nest coin always spawns (SafehouseCoin.h). On by
     // default.

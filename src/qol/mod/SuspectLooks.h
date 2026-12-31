@@ -6,7 +6,9 @@
 // camera's reticle, or on screen shapes the rows were not measured on, a row of marks and clue names under the game's
 // STATUS line. The game lists the leader's agenda and tells too, on the left: a row there gets a check once the player
 // has seen the suspect in the reticle do it through the camera this showdown (never on the unmeasured screen shapes).
-// With two or more suspects in the reticle there are no look marks, and a tell check only where each of them has it.
+// The suspect is the one the camera's own STATUS box is about (namespace fr::view, qol/core/SuspectView.h). When that
+// is nobody, unknown or not readable, it is our own pick: the one suspect seen in the reticle; with two or more there,
+// no look marks, and a tell check only where each of them has it.
 //
 // Where a suspect shows on screen comes only from the SDK's WorldToScreen, on the render thread; the game thread casts
 // the rays. They meet in two small fixed-size records under m_CacheMutex: Cache (game -> render) and Seen (render ->
@@ -34,14 +36,18 @@
 //   reticle, or out of range, has its gate reset, so a return waits for rays and the settle again. Its sight
 //   (fr::looks::Sight), gate, marks and tell checks go to Cache.
 // - Each poll that gets as far as the camera's position, before the rays (PollTells; the reads are TellReads',
-//   SuspectTells.h): for each suspect Seen has as confirmed (fr::looks::PickResult), by the same matching to the
-//   current list, when the poll before completed with nothing cleared since (else the reading may be from before the
-//   camera went down), what that suspect is performing (its dramas' bools, and those of the meetings with the roles of
-//   the true ones) is noted under its target number (fr::tells::Earn); then the camera's row bytes, used only when
-//   their looks are our clue list (fr::tells::ParseRows), give each suspect's tell checks. The notes last until the
-//   scene is forgotten.
+//   SuspectTells.h): for each suspect the game has in view (the last PollView since the camera came up) or Seen has as
+//   confirmed (fr::looks::PickResult), by the same matching to the current list, when the poll before completed with
+//   nothing cleared since (else the reading may be from before the camera went down), what that suspect is performing
+//   (its dramas' bools, and those of the meetings with the roles of the true ones) is noted under its target number
+//   (fr::tells::Earn); then the camera's row bytes, used only when their looks are our clue list
+//   (fr::tells::ParseRows), give each suspect's tell checks. The notes last until the scene is forgotten.
 // - Every frame while the camera is up, after the poll, until done: a slice of about 1 ms of the search for those
-//   bools.
+//   bools, then of the lookup of the game's tagging helpers.
+// - 10 times a real second while the camera is up (PollView; the reads are SuspectView's, SuspectView.h): which
+//   suspects the game has in view, and from that and the actor the camera was last handed, the suspect its STATUS box
+//   is about, held steady (fr::view::SteadyBox) and matched to the list by actor; its place there goes to Cache. A
+//   read that fails ends these reads for the scene.
 // - Every frame while the camera is up, after the poll: every suspect's origin to Cache, so the render thread
 //   projects where the suspects are now, for the list the poll may have just rebuilt. Read once a tick: a poll's rays
 //   start from the same origins.
@@ -54,22 +60,26 @@
 // screen) with WorldToScreen; a suspect is in the reticle when two neighboring samples touch it
 // (fr::looks::ShapeInReticle). fr::looks::PickOf picks the one suspect there that is seen (none, so no look marks, when
 // another one there may be seen, or one has not been rayed yet). Seen gets what it found, its in-reticle flags added to
-// those no poll has taken yet; the picked suspect's marks, and the tell checks fr::tells::ShownChecks gives (with two
-// or more that may be seen, those all of them have), are drawn on ImGui's foreground draw list. The pick uses nothing
-// from earlier frames, so it follows the camera every frame.
+// those no poll has taken yet. fr::view::WhatToDraw says whose marks are drawn, on ImGui's foreground draw list: the
+// box's suspect's; else the picked one's, with the tell checks fr::tells::ShownChecks gives (with two or more that may
+// be seen, those all of them have). The pick uses nothing from earlier frames, so it follows the camera every frame.
+//
+// Any thread (OnOutputPin): the actor the camera is handed for its box, kept as a pointer that is only compared.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
 // reads are guarded (Guard.h); a ray that faults turns rays, and so marks, off for the session; a tell read that faults
 // gives nothing and leaves the look marks alone. The log ("suspect marks:", log_loadout): the suspect count, the leader
 // or why none, the clue list, marks shown or why not (fr::looks::MarksLog: on change, at most once a second and 40
 // times a scene), faults once per step, the keyword -> holders read time and holder counts once per scene; for the
-// tells, what the search found once per scene, the camera's agenda and tell rows on change or once why they are not
-// used, and each act noted. No GUIDs, event JSON or actor names.
+// tells and the box, what the search found once per scene, the camera's agenda and tell rows on change or once why they
+// are not used, and each act noted. No GUIDs, event JSON or actor names.
 
 #include "Feature.h"
 #include "SuspectTells.h"
+#include "SuspectView.h"
 #include "../core/SuspectLooks.h"
 #include "../core/SuspectTells.h"
+#include "../core/SuspectView.h"
 
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
@@ -99,6 +109,10 @@ public:
 
     // Game thread, every frame of play.
     void OnFrame(double) noexcept override;
+
+    // Any thread: in a showdown, with the setting on.
+    bool OutputPinsOn() const override { return m_PinsOn.load(std::memory_order_relaxed); }
+    bool OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const ZObjectRef& p_Data) override;
 
     // Render thread.
     void Draw() override;
@@ -146,8 +160,9 @@ private:
     // Game thread -> render thread; trivially copyable and fixed size, so Draw's copy allocates nothing.
     struct Cache {
         uint32_t generation = 0;
-        bool pickable = false; // the poll found everything a pick needs (clue list, camera, rays)
-        size_t count = 0;      // suspects published, at most fr::looks::kMaxSuspects
+        bool pickable = false;     // the poll found everything a pick needs (clue list, camera, rays)
+        size_t count = 0;          // suspects published, at most fr::looks::kMaxSuspects
+        std::optional<size_t> box; // of those, the one the camera's STATUS box is about
         std::array<CachedSuspect, fr::looks::kMaxSuspects> suspects {};
     };
 
@@ -163,16 +178,16 @@ private:
         FlagPerSuspect inCircle {};
         // Draw's last frame.
         fr::looks::PickResult picked;
-        std::array<bool, 3> tellChecks {}; // the tell checks it drew
+        fr::view::Drawn drawn;
     };
 
-    // What a pick line says: the pick, the suspect count, the picked suspect's checks and X, and the tell checks drawn.
+    // What a pick line says: the pick, what was drawn, the suspect count, and the drawn suspect's checks and X.
     struct PickKey {
         fr::looks::PickResult picked;
+        fr::view::Drawn drawn;
         size_t suspects = 0;
         size_t checks = 0;
         size_t crosses = 0;
-        std::array<bool, 3> tellChecks {};
         bool operator==(const PickKey&) const = default;
     };
 
@@ -217,6 +232,13 @@ private:
         bool tellsSearched = false;
         fr::tells::Notes notes; // what each suspect was seen doing, by target number
 
+        std::optional<SuspectView> view; // made once the search is done
+        bool viewSearched = false;
+        fr::looks::PollTimer viewPoll {0.1};
+        // Since the camera came up; Clear drops both.
+        std::optional<SuspectView::Helpers> helpers; // the last reading
+        fr::view::SteadyBox box;
+
         std::set<std::string> faults;
         std::optional<size_t> loggedSuspects;
         std::string loggedLeader;
@@ -240,6 +262,10 @@ private:
     fr::looks::LeaderPick PickLeader() const;
     TellReads& Tells();
     void SearchTells();
+    void PollView(double p_Now);
+    void FindView();
+    void DropView();
+    std::optional<size_t> BoxIndex() const;
     void PollTells(const std::vector<fr::looks::Look>& p_Clues, const FlagPerSuspect& p_Confirmed);
     void NoteActs(size_t p_Index);
     std::optional<fr::tells::Rows> ReadRows(const std::vector<fr::looks::Look>& p_Clues);
@@ -258,6 +284,12 @@ private:
     std::atomic<bool> m_On {true};
     std::atomic<int64_t> m_LastTick {0}; // steady_clock ticks of the last OnFrame
     std::atomic<bool> m_CameraUp {false};
+
+    // Any thread (OnOutputPin).
+    std::atomic<bool> m_PinsOn {false};                 // a showdown is being played with the setting on
+    std::atomic<bool> m_BoxPinOff {false};              // a pin read faulted: none for the rest of the session
+    std::atomic<bool> m_BoxPinLogged {false};           // this scene
+    std::atomic<ZEntityType**> m_CameraActor {nullptr}; // the actor the camera was last handed; compared only
 
     // Game thread.
     bool m_Playing = false;    // a showdown is being played

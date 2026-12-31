@@ -2,8 +2,8 @@
 
 // Suspect tell checks (setting suspect_look_marks; src/qol/mod/SuspectTells.h): the pure part. In a showdown the camera
 // lists the leader's agenda and two tells left of the reticle; a row gets a check once the player has seen the suspect
-// in the reticle do it through the camera; with several suspects there, once each of them was seen doing it. Here: a
-// suspect's target number, the camera's rows, which acts each suspect was seen doing, and which rows get a check.
+// the marks are for (SuspectView.h) do it through the camera. Here: a suspect's target number, the camera's rows, which
+// acts each suspect was seen doing, and which rows get a check.
 
 #include "SuspectLooks.h"
 
@@ -79,7 +79,7 @@ private:
     std::array<ActSet, kTargetCount> m_Acts {};
 };
 
-// What the earning rule needs to know of a suspect in confirmed plain view (fr::looks::PickResult::confirmed).
+// What the earning rule needs to know of a suspect in view (fr::view::SeenByAny).
 struct Viewing {
     bool alive;                // neither dead nor knocked out
     std::optional<int> target; // its target number
@@ -92,9 +92,9 @@ ActSet Earn(Notes& p_Notes, const Viewing& p_Viewing, const ActSet& p_Performing
 // One suspect's checks: the rows that hold an act in p_Seen.
 std::array<bool, 3> RowChecks(const Rows& p_Rows, const ActSet& p_Seen);
 
-// Which rows' checks are drawn for what the reticle shows; p_Checks[i]: RowChecks of the pick's suspect i. With one
-// suspect picked, its own. With two or more, only those true for every one that may be seen, as the player may mean any
-// of them. Else none.
+// Which rows' checks are drawn for our own pick, when the camera's STATUS box names nobody (fr::view::WhatToDraw);
+// p_Checks[i]: RowChecks of the pick's suspect i. With one suspect picked, its own. With two or more, only those true
+// for every one that may be seen, as the player may mean any of them. Else none.
 std::array<bool, 3> ShownChecks(const fr::looks::PickResult& p_Pick, std::span<const std::array<bool, 3>> p_Checks);
 
 // For the log, in the camera's words: Hungry is "Foodie", Thirsty is "Dehydrated".

@@ -23,6 +23,7 @@ constexpr int kEntitiesPerCheck = 32;   // sub-entities read between two looks a
 // A template instance's factory is the template's blueprint, so instances are found by these.
 constexpr uint64_t kTargetDrama = 0x00CB264D23DC107Full;
 constexpr uint64_t kOrganizerDrama = 0x0043C9EEC3BC9009ull;
+constexpr uint64_t kSuspectsLogic = 0x00250918889EEEF2ull;
 
 struct BoolId {
     Act act;
@@ -109,8 +110,11 @@ bool TellReads::SearchSlice() {
         if (m_Resolved < m_Dramas.size())
             Resolve(m_Dramas[m_Resolved++]);
         else
-            m_Search = Search::Done;
+            m_Search = m_Logic.entity ? Search::Done : Search::Logic;
     }
+
+    if (m_Search == Search::Logic && Now() < s_Until && SearchBricks(s_Until))
+        m_Search = Search::Done;
 
     const double s_Cost = Now() - s_Start;
     ++m_Found.slices;
@@ -119,8 +123,10 @@ bool TellReads::SearchSlice() {
     return m_Search == Search::Done;
 }
 
-// The bricks' own sub-entities, through the first brick that holds a drama: both kinds are in the map's. A brick whose
-// read faults is skipped from there on. True when the bricks are done, false when the slice is.
+// The bricks' own sub-entities, through the first brick that holds a drama: both kinds are in the map's, and the
+// suspects logic too, as far as seen. If it was not, the bricks after it are searched for the logic alone
+// (Search::Logic). A brick whose read faults is skipped from there on. True when the bricks are done, false when the
+// slice is.
 bool TellReads::SearchBricks(double p_Until) {
     const ZEntitySceneContext* const s_Context = CurrentSceneContext();
 
@@ -163,7 +169,11 @@ bool TellReads::SearchBricks(double p_Until) {
             if (!s_Fault && s_Entity && s_SubFactory)
                 s_Fault = ReadFactoryRid(s_SubFactory, &s_Template);
 
-            if (!s_Fault && (s_Template == kTargetDrama || s_Template == kOrganizerDrama)) {
+            if (!s_Fault && s_Template == kSuspectsLogic)
+                m_Logic = {s_Entity, s_SubFactory};
+
+            if (!s_Fault && m_Search == Search::Bricks &&
+                (s_Template == kTargetDrama || s_Template == kOrganizerDrama)) {
                 // Known already when the brick was started over.
                 const bool s_Known = std::any_of(m_Dramas.begin(), m_Dramas.end(),
                                                  [&](const Drama& p_Drama) { return p_Drama.entity == s_Entity; });
@@ -179,8 +189,12 @@ bool TellReads::SearchBricks(double p_Until) {
         if (s_Fault)
             m_Report("searching a brick for the suspects' tells", FaultText(s_Fault));
 
-        if (!m_Dramas.empty())
+        if (m_Search == Search::Bricks ? !m_Dramas.empty() : m_Logic.entity != nullptr) {
+            // Done with this one: the logic is searched for from the next.
+            ++m_Brick;
+            m_Next = 0;
             return true;
+        }
 
         // Small bricks never reach the check above. This one is done: the next slice starts with the next.
         if (Now() >= p_Until) {

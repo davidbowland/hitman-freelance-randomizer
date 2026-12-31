@@ -750,6 +750,8 @@ void RandomizerMod::ListPins() {
         // Logging only (log_money): what a money item or the vault's server rack pays.
         &m_MoneyItems,
         &m_Qol.m_SickSpots,
+        // Reads only: the actor the showdown camera is handed for its STATUS box.
+        &m_Qol.m_SuspectMarks,
     };
 
     m_Lists.inputPins = {

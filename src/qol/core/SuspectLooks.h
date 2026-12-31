@@ -316,7 +316,7 @@ enum class Sight : uint8_t {
 
 // What the reticle shows, for the log.
 enum class Pick : uint8_t {
-    Sole,         // one suspect picked, its marks drawn
+    Sole,         // one suspect picked
     NoneInCircle, // no suspect's shape touches the reticle
     OutOfRange,   // only suspects past kSightRangeMeters touch it
     TwoOrMore,    // two or more that may be seen touch it

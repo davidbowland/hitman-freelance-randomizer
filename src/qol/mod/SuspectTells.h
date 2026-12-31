@@ -5,7 +5,8 @@
 //
 // The game stages every tell and meeting with instances of two templates in the map's brick: a target drama per suspect
 // and place, which knows its suspect by target number, and organizer dramas, whose roles are cast with actors. A target
-// drama has a bool per tell, an organizer drama one per agenda and role, each true while a suspect performs it.
+// drama has a bool per tell, an organizer drama one per agenda and role, each true while a suspect performs it. The
+// search also finds the suspects logic, for SuspectView.h, so the bricks are walked once.
 //
 // Game thread only. Every read is guarded (Guard.h) and nothing is written. What faults is left out, and reported to
 // the callback with its step (ReadProperty logs a getter's fault itself); the owner decides what to log. It holds
@@ -42,12 +43,19 @@ public:
         double worstSlice = 0.0; // seconds
     };
 
+    // The template instance that holds the suspects' tagging helpers (SuspectView.h).
+    struct SuspectsLogic {
+        ZEntityType** entity = nullptr; // null: not found
+        ZEntityBlueprintFactoryBase* factory = nullptr;
+    };
+
     explicit TellReads(Report p_Report) : m_Report(std::move(p_Report)) {}
 
-    // Searches the loaded bricks for the dramas and their bools, for about 1 ms; call it once a frame until it returns
-    // true.
+    // Searches the loaded bricks for the dramas and their bools, then for the suspects logic if it has not come by, for
+    // about 1 ms; call it once a frame until it returns true.
     bool SearchSlice();
     const Found& Result() const { return m_Found; }
+    const SuspectsLogic& Logic() const { return m_Logic; }
 
     // What the suspect with this target number, whose actor is p_Suspect, is performing now, by the bools found so far.
     fr::tells::ActSet Performing(int p_Target, ZEntityType** p_Suspect) const;
@@ -56,7 +64,7 @@ public:
     std::optional<std::array<int8_t, 7>> RowBytes();
 
 private:
-    enum class Search : uint8_t { Bricks, Dramas, Done };
+    enum class Search : uint8_t { Bricks, Dramas, Logic, Done };
 
     struct Drama {
         ZEntityType** entity;
@@ -88,6 +96,7 @@ private:
     int m_Next = 0;         // its next sub-entity
     std::vector<Drama> m_Dramas;
     size_t m_Resolved = 0; // dramas whose bools are looked up
+    SuspectsLogic m_Logic;
 
     std::vector<Bool> m_Bools;
 
