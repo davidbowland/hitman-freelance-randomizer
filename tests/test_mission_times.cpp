@@ -31,7 +31,7 @@ std::string Event(std::string_view name, std::string_view value, std::string_vie
     return EventAt("1.000000", name, value, contract);
 }
 
-std::string Death(std::string_view name, std::string_view time, std::string_view who, bool target = true) {
+std::string VictimEvent(std::string_view name, std::string_view time, std::string_view who, bool target = true) {
     return R"({"Timestamp":)" + std::string(time) + R"(,"Name":")" + std::string(name) + R"(","ContractId":")" +
            std::string(kContract) + R"(","Value":{"RepositoryId":")" + std::string(who) +
            R"(","KillItemRepositoryId":"tool","IsTarget":)" + (target ? "true" : "false") +
@@ -39,7 +39,7 @@ std::string Death(std::string_view name, std::string_view time, std::string_view
 }
 
 std::string Kill(std::string_view time, std::string_view who, bool target = true) {
-    return Death("Kill", time, who, target);
+    return VictimEvent("Kill", time, who, target);
 }
 
 std::string Disguise(std::string_view time, std::string_view outfit) {
@@ -175,7 +175,7 @@ TEST_CASE("run timer: deaths count by their own time, whatever order they are se
 TEST_CASE("run timer: a target is timed at the kill, not when pacified, and once") {
     Play play;
     play.Targets(2);
-    play.Send(Death("Pacify", "5.0", "a"));
+    play.Send(VictimEvent("Pacify", "5.0", "a"));
     play.Send(Kill("10.0", "a"));
     play.Send(Kill("15.0", "A"));
     play.Send(Kill("20.0", "b"));
@@ -425,7 +425,7 @@ TEST_CASE("run timer: Hide and Seek's waits end at closets and crates only") {
 TEST_CASE("run timer: Silent Takedown's waits end at unnoticed knockouts only") {
     Play play(kTakedown);
     play.Send(Unnoticed("10.0"));
-    play.Send(Death("Pacify", "20.0", "guard", false));
+    play.Send(VictimEvent("Pacify", "20.0", "guard", false));
     play.Send(Kill("25.0", "a"));
     play.Send(Unnoticed("30.0"));
     const auto result = play.WinAt("60.0");
@@ -439,12 +439,12 @@ TEST_CASE("run timer: Pacify Suspects' waits end at pacified suspects, and the f
     play.Send(Suspect("ann"));
     play.Send(Activation(kPacifying));
     play.Send(Suspect("bob"));
-    play.Send(Death("Pacify", "10.0", "ANN", false));
-    play.Send(Death("Pacify", "15.0", "guard", false));
+    play.Send(VictimEvent("Pacify", "10.0", "ANN", false));
+    play.Send(VictimEvent("Pacify", "15.0", "guard", false));
     play.Send(Kill("16.0", "guard", false));
     play.Send(Unnoticed("17.0"));
-    play.Send(Death("Pacify", "30.0", "bob", false));
-    play.Send(Death("Pacify", "45.0", "ann", false)); // again
+    play.Send(VictimEvent("Pacify", "30.0", "bob", false));
+    play.Send(VictimEvent("Pacify", "45.0", "ann", false)); // again
     play.Send(Kill("65.0", "target"));
     play.Send(Kill("90.0", "another"));
     play.Send(EventAt("91.0", "NoTargetsLeft", "\"\""));

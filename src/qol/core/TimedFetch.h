@@ -74,8 +74,8 @@ std::string OutcomeText(const TimedOutcome& outcome);
 // "Paris mild, Get Disguises, waits: 1:30, 3:00, 0:32".
 std::string RunText(const MissionRun& run);
 
-// What the objective's countdown was set to in the mission of these outcomes, in seconds, for CountWaits: the game's own
-// limit when the mod didn't change it. Time Trial's is the one for one target.
+// What the reset objective's countdown was set to in the mission of these outcomes, in seconds, for CountWaits: the
+// game's own limit when the mod didn't change it. Means nothing for Time Trial, whose times CountWaits always counts.
 int CountdownSeconds(std::span<const TimedOutcome> outcomes, int objective);
 
 // The Status tab's line for the mission's prestige objective (liveObjective: OptinPayoutObjective); empty when that is

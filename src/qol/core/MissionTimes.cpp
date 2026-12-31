@@ -3,8 +3,8 @@
 #include "FreelancerMaps.h"
 #include "JsonScan.h"
 #include "SceneKinds.h"
-#include "TimedLimits.h"
 #include "TextNoCase.h"
+#include "TimedLimits.h"
 
 #include <algorithm>
 #include <array>

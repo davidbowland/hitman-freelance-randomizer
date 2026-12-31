@@ -206,7 +206,7 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("timed limits: the pace is the percent of the first time plus a gap for each further target") {
+TEST_CASE("timed limits: Time Trial's pace is the percent of the first time plus a gap for each further target") {
     TimedSettings settings;
     settings.pacePercent = 90;
     const MapPace pace = Pace(100.0, 50.0);
