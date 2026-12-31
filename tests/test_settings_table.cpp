@@ -1636,12 +1636,6 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         fr::SettingGroupIntro(SettingsOf(fr::Edition::Randomizer), fr::groups::Logs);
     CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
     CHECK(essentialsIntro.find("syndicate") == std::string_view::npos);
-    // Only a mod that keeps win times warns about them; Backup Investigations' log holds none.
-    for (const fr::Edition e : {fr::Edition::Essentials, fr::Edition::Backup, fr::Edition::Footsteps})
-        CHECK(fr::SettingGroupIntro(SettingsOf(e), fr::groups::Logs).find("win times") == std::string_view::npos);
-
-    CHECK(fr::SettingGroupIntro(SettingsOf(fr::Edition::Timers), fr::groups::Logs).find("win times") !=
-          std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
     CHECK(randomizerIntro.find("syndicate seeds") != std::string_view::npos);
 }

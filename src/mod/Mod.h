@@ -97,7 +97,7 @@ public:
         (void)p_Check;
         return p_Now;
     }
-    // The mod ran until this check, which paused it: puts back every change and forgets the scene.
+    // The mod ran until this check, which paused it: puts back what can be put back and forgets the scene.
     virtual void OnPaused() {}
     // After a check, whatever it found, once a pause is done.
     virtual void OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) {

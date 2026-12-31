@@ -1,7 +1,7 @@
 #pragma once
 
-// A mod whose features Freelancer Randomizer has too, so it pauses while an active one is loaded: it changes nothing
-// until the Randomizer is gone, and its window says why. Freelancer Essentials and Personalized Timers.
+// A mod whose features the newest Freelancer Randomizer has too, so it pauses while an active one is loaded: it changes
+// nothing until the Randomizer is gone, and its window says why. Freelancer Essentials and Personalized Timers.
 
 #include "EditionPeers.h"
 #include "Mod.h"

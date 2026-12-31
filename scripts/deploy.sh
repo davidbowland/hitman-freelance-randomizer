@@ -83,7 +83,7 @@ if [ "${section}" != freelancerrandomizer ] && grep -qix '\[freelancerrandomizer
             echo "Warning: Freelancer Randomizer is enabled in mods.ini: Personalized Timers pauses while it's on, and the Randomizer copies Personalized Timers' changed settings at game start" >&2
             ;;
         *)
-            echo "Warning: Freelancer Randomizer is enabled in mods.ini: while it's on, this mod does nothing in Freelancer, and the Randomizer copies its changed settings once, at game start" >&2
+            echo "Warning: Freelancer Randomizer is enabled in mods.ini: while it's on, this mod does nothing in Freelancer, and once this mod is off, the Randomizer copies its changed settings at game start" >&2
             ;;
     esac
 fi

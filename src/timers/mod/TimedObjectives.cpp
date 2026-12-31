@@ -483,7 +483,7 @@ ContractCopy Rewrite(const ZDynamicObject& p_Response, const Fetch& p_Fetch,
     for (Group& s_Group : s_Groups) {
         const std::string s_Text = fr::OutcomeText(s_Group.outcome);
 
-        // The Status tab sends the player to the log for the reason, so that is always written.
+        // The status line sends the player to the log for the reason, so that is always written.
         if (s_Group.outcome.limits.empty())
             Log("{}: fetch #{}: {}", kTag, p_Fetch.number, s_Text);
         else

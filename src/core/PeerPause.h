@@ -14,7 +14,7 @@ namespace fr {
 // What the plan does besides setting the state.
 enum class PeerAction : uint8_t {
     None,
-    Pause,  // the mod was running: put back every change it made (Mod::OnPaused)
+    Pause,  // the mod was running: put back what can be put back (Mod::OnPaused)
     Resume, // the mod was paused and runs again: forget what the paused detours skipped
     Start,  // the mod was neither running nor paused (an earlier check failed): forget what the skipped detours left,
             // then run

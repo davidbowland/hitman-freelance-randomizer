@@ -1,8 +1,8 @@
 #pragma once
 
 // One fetched contract's timed objectives: what their limits are worked out from, each one's limits and edits, and what
-// the log and the Status tab say of them. TimedLimits.h does the math; src/timers/mod/TimedObjectives.h reads and changes
-// the contract.
+// the log and the status line say of them. TimedLimits.h does the math; src/timers/mod/TimedObjectives.h reads and
+// changes the contract.
 
 #include "FreelancerMaps.h"
 #include "MissionTimes.h"
@@ -78,8 +78,8 @@ std::string RunText(const MissionRun& run);
 // game's own limit when the mod didn't change it. Means nothing for Time Trial, whose times CountWaits always counts.
 int CountdownSeconds(std::span<const TimedOutcome> outcomes, int objective);
 
-// The Status tab's line for the mission's prestige objective (liveObjective: OptinPayoutObjective); empty when that is
-// no timed objective of this contract. targets: as TimedStatusText's.
+// The status line for the mission's prestige objective (liveObjective: OptinPayoutObjective); empty when that is no
+// timed objective of this contract. targets: as TimedStatusText's.
 std::string OutcomeStatus(std::span<const TimedOutcome> outcomes, std::optional<int32_t> liveObjective,
                           std::optional<int> targets);
 

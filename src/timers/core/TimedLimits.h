@@ -121,8 +121,8 @@ struct TimedPlan {
 // includes a Time Trial that was rewritten already; writing a reset time again only sets it again.
 TimedPlan PlanTimedRewrite(const TimedObjective& objective, const JsonNode& node, std::span<const TimedLimit> limits);
 
-// The Status tab's line. limits: LimitsFor's, or empty when the objective kept the game's own. targets: the mission's,
-// empty until the game has sent them.
+// The status line, in the Randomizer's Status tab and Personalized Timers' Settings tab. limits: LimitsFor's, or empty
+// when the objective kept the game's own. targets: the mission's, empty until the game has sent them.
 std::string TimedStatusText(const TimedObjective& objective, std::span<const TimedLimit> limits,
                             std::optional<int> targets);
 

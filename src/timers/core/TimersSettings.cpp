@@ -80,7 +80,7 @@ constexpr std::array kStarts = {
     Start {"timed_pace_percent", +[](const TimedSettings& s) { return SettingText(s.pacePercent); }},
 };
 
-// As the other small editions', but for the safehouse: its card never shows there (IsUpdateCardScene).
+// Doesn't name the safehouse: the update card never shows there (IsUpdateCardScene).
 constexpr std::string_view kUpdateHelp =
     "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main menu and "
     "in this window. Nothing is downloaded unless you choose to update.";

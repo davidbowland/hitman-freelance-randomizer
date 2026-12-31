@@ -65,8 +65,8 @@ bool FreelancerMod::ReleaseIsOlder(const UpdateShared& p_Update) const {
 // (fr::IsUpdateCardScene), so a paused Personalized Timers doesn't wait for the Randomizer's.
 void FreelancerMod::CheckUpdateNotice() {
     // The active Randomizer's cards show in the same place: only then does a paused mod wait for them.
-    const bool s_InSafehouse = fr::UpdateCardInSafehouse(fr::BuiltEdition());
-    const bool s_AfterRandomizer = m_Paused.load() && s_InSafehouse;
+    const bool s_CardInSafehouse = fr::UpdateCardInSafehouse(fr::BuiltEdition());
+    const bool s_AfterRandomizer = m_Paused.load() && s_CardInSafehouse;
 
     if (m_UpdateNoticeWait) {
         // A paused Essentials asks the active Randomizer whether its cards are done (one from before that answer
@@ -120,8 +120,8 @@ void FreelancerMod::CheckUpdateNotice() {
 
     constexpr std::array<const char*, 5> kNames {"none", "update available", "installed, restart to use it", "updated",
                                                  "needs attention"};
-    Log("updates: {}: {} ({}){}", s_InSafehouse ? "safehouse notice" : "notice", kNames[static_cast<size_t>(*s_Notice)],
-        m_UpdateNoticeVersion,
+    Log("updates: {}: {} ({}){}", s_CardInSafehouse ? "safehouse notice" : "notice",
+        kNames[static_cast<size_t>(*s_Notice)], m_UpdateNoticeVersion,
         s_Delay <= 0.0      ? std::string()
         : s_AfterRandomizer ? std::string(": card once Freelancer Randomizer's cards are gone")
                             : fmt::format(": card in {:.0f} s, after another mod's", s_Delay));
