@@ -34,14 +34,14 @@ std::vector<size_t> CrateToolSlots(std::span<const CrateSlotSummary> selectors) 
 namespace {
 
 constexpr std::string_view kCratePlanFeature = "crate_items_plan";
-// Sub-draws of one open's plan (DialHash param: open << 8 | sub).
+// Sub-draws of one crate's plan (DialHash param: crate number << 8 | sub).
 constexpr uint64_t kSubKind = 1;
 constexpr uint64_t kSubGun = 2;
 constexpr uint64_t kSubFirst = 4; // a regular crate's first draw (regular and large items together)
 constexpr uint64_t kSubSlots = 8; // + slot (regular items), + 3 + slot (tools)
 
-double PlanUniform(int32_t seed, std::string_view scene, uint32_t openIndex, uint64_t sub) {
-    return UniformFromHash(DialHash(seed, scene, kCratePlanFeature, (static_cast<uint64_t>(openIndex) << 8) | sub));
+double PlanUniform(int32_t seed, std::string_view scene, uint32_t crateNumber, uint64_t sub) {
+    return UniformFromHash(DialHash(seed, scene, kCratePlanFeature, (static_cast<uint64_t>(crateNumber) << 8) | sub));
 }
 
 size_t IndexOf(double u, size_t size) {
@@ -314,7 +314,7 @@ CratePools BuildCratePools(std::span<const CrateCandidate> candidates, const Cra
             continue;
         }
 
-        const bool s_Unique = s_Item.firearm || s_Item.large;
+        const bool s_Unique = s_Item.firearm || s_Item.tool || s_Item.large;
 
         if (s_Unique && std::find(exclude.begin(), exclude.end(), s_Item.item) != exclude.end()) {
             ++s_Pools.taken;
@@ -669,11 +669,11 @@ const char* CratePickPoolName(CratePickPool pool) {
     return "?";
 }
 
-CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
+CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t crateNumber,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
                     const CrateGunsConfig& guns, const CrateHeldItems& held) {
     CratePlan s_Plan;
-    s_Plan.roll = PlanUniform(seed, scene, openIndex, kSubKind);
+    s_Plan.roll = PlanUniform(seed, scene, crateNumber, kSubKind);
     const CrateKindChances s_Chances = CrateKindChancesOf(cfg, guns);
     const double s_GunEnd = s_Chances.gun;
     const double s_ToolsEnd = s_GunEnd + s_Chances.tools;
@@ -705,7 +705,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
             if (s_Plan.slots[s])
                 continue;
 
-            const double s_U = PlanUniform(seed, scene, openIndex, p_Sub + s);
+            const double s_U = PlanUniform(seed, scene, crateNumber, p_Sub + s);
             const std::optional<size_t> s_Pick =
                 p_HeldToo ? DrawDistinct(s_U, p_Pool, p_Taken) : DrawDistinct(s_U, s_NotHeld(p_Pool, s), p_Taken);
 
@@ -736,7 +736,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
             for (const size_t i : pools.guns)
                 s_Total += s_Weight(i);
 
-            const double s_U = PlanUniform(seed, scene, openIndex, kSubGun);
+            const double s_U = PlanUniform(seed, scene, crateNumber, kSubGun);
             size_t s_GunPick = pools.guns[IndexOf(s_U, pools.guns.size())];
 
             if (s_Total > 0.0) {
@@ -820,7 +820,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
     const char* s_Band = s_Plan.roll >= s_MercesEnd ? ">=" : "<"; // "<": a kind fell through (s_Fell says why)
 
     if (!s_First.empty()) {
-        const size_t s_Pick = s_First[IndexOf(PlanUniform(seed, scene, openIndex, kSubFirst), s_First.size())];
+        const size_t s_Pick = s_First[IndexOf(PlanUniform(seed, scene, crateNumber, kSubFirst), s_First.size())];
 
         if (candidates[s_Pick].large) {
             s_Plan.kind = CratePlanKind::Large;
@@ -881,39 +881,83 @@ std::string DescribeCratePlan(const CratePlan& plan, std::span<const CrateCandid
     return s_Out;
 }
 
+namespace {
+
+// Offer, but for an option with another crate's item out; none once the slot's item was taken.
+std::vector<CrateOptionAction> OfferUnlessHeld(std::span<const std::optional<size_t>> held, size_t crate, bool picked) {
+    std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
+
+    for (size_t i = 0; i < held.size() && !picked; ++i) {
+        if (!held[i] || held[i] == crate)
+            s_Actions[i] = CrateOptionAction::Offer;
+    }
+
+    return s_Actions;
+}
+
+} // namespace
+
 std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate,
                                                 bool picked) {
-    std::vector<CrateOptionAction> s_Actions(held.size(), CrateOptionAction::Exclude);
-    const auto s_Own = std::find(held.begin(), held.end(), std::optional<size_t>(crate));
+    std::vector<CrateOptionAction> s_Actions = OfferUnlessHeld(held, crate, picked);
 
-    if (picked)
-        return s_Actions;
-
-    // Its own item still lies in it: nothing is drawn (drawn again, its option would spawn it a second time).
-    if (s_Own != held.end()) {
-        for (size_t i = 0; i < held.size(); ++i) {
-            if (held[i] && held[i] != std::optional<size_t>(crate))
-                s_Actions[i] = CrateOptionAction::Rewrite;
-        }
-
-        return s_Actions;
-    }
-
-    const auto s_Out =
-        std::find_if(held.begin(), held.end(), [](const std::optional<size_t>& h) { return h.has_value(); });
-
-    if (s_Out == held.end()) {
+    if (!picked && std::find(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer) == s_Actions.end())
         std::fill(s_Actions.begin(), s_Actions.end(), CrateOptionAction::Offer);
-        return s_Actions;
-    }
 
-    for (size_t i = 0; i < held.size(); ++i) {
-        if (held[i])
-            s_Actions[i] = CrateOptionAction::Rewrite;
-    }
-
-    s_Actions[static_cast<size_t>(s_Out - held.begin())] = CrateOptionAction::Reuse;
     return s_Actions;
+}
+
+std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
+                                                   bool picked) {
+    return OfferUnlessHeld(held, crate, picked);
+}
+
+bool IsStaleCrateUnpick(bool insidePick, bool replaced, std::optional<double> secondsSincePick) {
+    return !insidePick && replaced && secondsSincePick && *secondsSincePick < kStaleCrateCloseSeconds;
+}
+
+bool CrateSlotPicks::OnUnpick(double now, bool itemOut) {
+    const bool s_Stale =
+        IsStaleCrateUnpick(insidePick, replaced, lastPick ? std::optional<double>(now - *lastPick) : std::nullopt);
+    replaced = insidePick && itemOut;
+    return s_Stale;
+}
+
+void CrateSlotPicks::OnPick(double now) {
+    // A pick with no unpick in it (a slot's first) replaced nothing.
+    replaced = replaced && insidePick;
+    insidePick = false;
+    lastPick = now;
+}
+
+bool CrateItemOut(const CrateOptionState& option) {
+    return option.placed.value_or(option.held);
+}
+
+std::vector<std::optional<bool>> CrateDrawConditions(CrateDraw draw, std::span<const CrateOptionState> options) {
+    std::vector<std::optional<bool>> s_Out(options.size());
+    const bool s_AnyOut = std::any_of(options.begin(), options.end(), CrateItemOut);
+
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (draw == CrateDraw::Pick)
+            s_Out[i] = options[i].offer;
+        else if (draw == CrateDraw::StaleUnpick)
+            s_Out[i] = false;
+        else if (s_AnyOut || options[i].placed)
+            s_Out[i] = CrateItemOut(options[i]);
+    }
+
+    return s_Out;
+}
+
+CrateRemoval JudgeCrateRemoval(std::optional<bool> placedBefore, std::optional<bool> placedAfter, bool drawn) {
+    if (placedBefore == false)
+        return CrateRemoval::Unknown;
+
+    if (placedAfter == true)
+        return CrateRemoval::StillOut;
+
+    return (placedBefore && placedAfter) || drawn ? CrateRemoval::Removed : CrateRemoval::Unknown;
 }
 
 // --- an item's rest ---------------------------------------------------------------------------------------------
@@ -2008,16 +2052,11 @@ CrateFitPick KeepUnfitOut(std::span<CrateOptionAction> actions, std::span<const 
     size_t s_Unfit = 0;
 
     for (size_t i = 0; i < actions.size(); ++i) {
-        const bool s_Drawn = actions[i] == CrateOptionAction::Offer || actions[i] == CrateOptionAction::Reuse;
-        s_Pick.turned += s_Drawn && s_Fit(i) == CrateFit::Turned ? 1 : 0;
-
-        if (actions[i] == CrateOptionAction::Reuse && s_Fit(i) == CrateFit::Unfit)
-            ++s_Pick.unfitReused;
-
         if (actions[i] != CrateOptionAction::Offer)
             continue;
 
         ++s_Offers;
+        s_Pick.turned += s_Fit(i) == CrateFit::Turned ? 1 : 0;
         s_Unfit += s_Fit(i) == CrateFit::Unfit ? 1 : 0;
         s_Pick.unread += s_Fit(i) == CrateFit::Unread ? 1 : 0;
     }

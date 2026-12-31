@@ -88,11 +88,21 @@ std::string DescribeCrateGunsConfig(const CrateGunsConfig& cfg) {
     return s_Out + ")";
 }
 
-CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t openIndex, double poolChance) {
+CrateBranchDraw DrawCrateBranch(int32_t seed, std::string_view scene, uint32_t roll, double poolChance) {
     CrateBranchDraw s_Draw;
-    s_Draw.u = UniformFromHash(DialHash(seed, scene, kCrateBranchFeature, static_cast<uint64_t>(openIndex)));
+    s_Draw.u = UniformFromHash(DialHash(seed, scene, kCrateBranchFeature, static_cast<uint64_t>(roll)));
     s_Draw.weaponPool = s_Draw.u < Clamp01(poolChance, 0.0);
     return s_Draw;
+}
+
+CrateOpenRoll CrateRollForOpen(std::span<const CrateRolled> crates, int32_t crateSeed, bool beforeDraw,
+                               uint32_t rollInForce) {
+    for (size_t c = 0; c < crates.size(); ++c) {
+        if (crates[c].seed == crateSeed)
+            return {c, crates[c].roll};
+    }
+
+    return {crates.size(), beforeDraw ? static_cast<uint32_t>(crates.size()) : rollInForce};
 }
 
 CrateBranchWeights CrateBranchWeightsFor(bool weaponPool) {
