@@ -852,7 +852,7 @@ void CrateGuns::MapSlots() {
         s_Draw.name = fmt::format("slot {}", n + 1);
         s_Draw.options = s_SelectorOptions[s_Slots[n]];
         m_DrawSlots.push_back(std::move(s_Draw));
-        m_DrawSlotOf.push_back(m_SelectorSlots[s_Slots[n]]);
+        m_DrawSlotInstances.push_back(m_SelectorSlots[s_Slots[n]]);
         s_SlotText += fmt::format("{}slot {} = selector #{} ({} options)", s_SlotText.empty() ? "" : ", ", n + 1,
                                   s_Slots[n], s_Summaries[s_Slots[n]].options);
     }
@@ -866,7 +866,7 @@ void CrateGuns::MapSlots() {
         s_Draw.name = "the weapon pool's slot";
         s_Draw.options = s_SelectorOptions[k];
         m_DrawSlots.push_back(std::move(s_Draw));
-        m_DrawSlotOf.push_back(m_SelectorSlots[k]);
+        m_DrawSlotInstances.push_back(m_SelectorSlots[k]);
 
         for (const size_t i : s_SelectorOptions[k]) {
             if (m_Options[i].merces &&
@@ -1463,7 +1463,7 @@ void CrateGuns::WatchDraws() {
                                                    std::tuple(fr::kSlotPickForkId, kRolePick, "pick"),
                                                    std::tuple(fr::kSlotRepickForkId, kRoleRepick, "unpick and pick")}) {
             const auto s_Fork = std::find_if(m_SlotForks.begin(), m_SlotForks.end(), [&](const SlotFork& f) {
-                return f.id == s_Id && f.slot == m_DrawSlotOf[s];
+                return f.id == s_Id && f.slot == m_DrawSlotInstances[s];
             });
 
             if (s_Fork != m_SlotForks.end())
@@ -1507,10 +1507,10 @@ std::vector<fr::CrateOptionState> CrateGuns::SlotStates(const DrawSlot& p_Slot) 
 void CrateGuns::BeforeUnpick(DrawSlot& p_Slot) {
     const std::vector<fr::CrateOptionState> s_States = SlotStates(p_Slot);
     const double s_Now = NowSeconds();
-    p_Slot.sincePick.reset();
+    p_Slot.secondsSincePick.reset();
 
     if (p_Slot.picks.lastPick)
-        p_Slot.sincePick = s_Now - *p_Slot.picks.lastPick;
+        p_Slot.secondsSincePick = s_Now - *p_Slot.picks.lastPick;
 
     p_Slot.insidePick = p_Slot.picks.insidePick;
     p_Slot.stale = p_Slot.picks.OnUnpick(s_Now, std::any_of(s_States.begin(), s_States.end(), fr::CrateItemOut));
@@ -1587,8 +1587,8 @@ void CrateGuns::AfterUnpick(DrawSlot& p_Slot) {
     // A removal after the open's result line changes what that line said.
     const std::string s_When = fmt::format(
         "{}, {}{}", m_Open ? fmt::format("crate open #{}", m_Open->index + 1) : std::string("no crate opened yet"),
-        p_Slot.sincePick ? fmt::format("{:.0f} ms after the slot's last pick", *p_Slot.sincePick * 1000.0)
-                         : std::string("the slot never picked"),
+        p_Slot.secondsSincePick ? fmt::format("{:.0f} ms after the slot's last pick", *p_Slot.secondsSincePick * 1000.0)
+                                : std::string("the slot never picked"),
         s_RemovedCount && !p_Slot.insidePick && m_Open && m_Open->reported
             ? fmt::format("; {} removed AFTER that open's result line", s_RemovedCount)
             : std::string());
@@ -1777,8 +1777,8 @@ void CrateGuns::ApplyPlan(const Prepared* p_Plan, std::optional<size_t> p_Crate,
         std::vector<fr::CrateOptionAction> s_Actions;
 
         // The one-item option is the weapon pool's only weighted choice: kept out only when this crate's item was
-        // taken; while another crate has its item out it is left as it is (the branch keeps to the tool pool, and no
-        // one-item crate is planned).
+        // taken; while another crate has its item out it is left as it is (no new one-item crate is planned, and a
+        // vanilla plan keeps to the tool pool).
         if (g == fr::kCrateOneItemGroup)
             s_Actions = fr::CrateOneItemActions(s_Held, p_Crate.value_or(SIZE_MAX), s_Picked);
         else
@@ -3639,7 +3639,7 @@ void CrateGuns::Forget() {
     m_SelectorSlots.clear();
     m_SlotForks.clear();
     m_DrawSlots.clear();
-    m_DrawSlotOf.clear();
+    m_DrawSlotInstances.clear();
     m_SceneOptions.clear();
     m_LevelSpawners.clear();
     m_LevelSpawnersOver = 0;

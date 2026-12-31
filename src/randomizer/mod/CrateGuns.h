@@ -273,7 +273,7 @@ private:
         bool unpicking = false;
         bool insidePick = false;                    // the unpick is part of a pick, not of a crate's closing
         bool stale = false;                         // a close from before the crate was opened again: removes nothing
-        std::optional<double> sincePick;            // s, from the slot's last pick to the unpick
+        std::optional<double> secondsSincePick;     // s, from the slot's last pick to the unpick
         std::vector<size_t> out;                    // options with an item out when it began
         std::vector<std::optional<bool>> wasPlaced; // ... and what their "Placed" read
         size_t trueBefore = 0;                      // choice conditions true before the mod's write
@@ -308,9 +308,10 @@ private:
         uint64_t id = 0; // its sub-entity id
     };
 
-    // How an open was seen: at the crate seed's pin (before the slots draw),
-    // at a crate option activating (after the draw, before the spawns), or by
-    // the frame's seed poll (late: the spawns may be done).
+    // How an open was seen: at the crate seed's pin (before the branch and
+    // the slots are drawn), at a crate option activating (after the branch is
+    // drawn, before the slots draw), or by the frame's seed poll (late: the
+    // spawns may be done).
     enum class OpenSeen : uint8_t { Pin, Activation, Poll };
 
     // A resource requested for an item the map has not loaded (held: its
@@ -524,7 +525,7 @@ private:
     std::vector<ZEntityType**> m_SelectorSlots; // the slot instance each is in
     std::vector<SlotFork> m_SlotForks;
     std::vector<DrawSlot> m_DrawSlots;
-    std::vector<ZEntityType**> m_DrawSlotOf; // the slot instance of each m_DrawSlots
+    std::vector<ZEntityType**> m_DrawSlotInstances; // the slot instance of each m_DrawSlots
     std::vector<SceneOption> m_SceneOptions;
     // crate_level_items: the ZItemSpawners outside the stash items and the option helpers (the walk's), with the
     // brick each was reached from; and how many the cap left out.

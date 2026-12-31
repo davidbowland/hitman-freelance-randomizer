@@ -1291,7 +1291,7 @@ TEST_CASE("crate items: a slot's options when a crate opens") {
     CHECK(fr::CrateSlotActions(full, 1, false) == std::vector<A> {A::Exclude, A::Offer});
 }
 
-TEST_CASE("crate items: the one-item option when a crate opens") {
+TEST_CASE("crate items: the one-item option is offered unless its item was taken or another crate's is out") {
     using A = fr::CrateOptionAction;
     using H = std::optional<size_t>;
     const std::vector<H> free(1);
@@ -1409,7 +1409,7 @@ TEST_CASE("crate items: a close that ends just after the crate was opened again 
     CHECK(fr::CrateDrawConditions(fr::CrateDraw::Pick, slot) == std::vector<B> {true, true, false, B()});
 }
 
-TEST_CASE("crate items: which closes a slot takes for an old one, open by open") {
+TEST_CASE("crate items: only the first close after a pick that replaced an item counts as an old one") {
     // The first open, closed at once: a real close.
     fr::CrateSlotPicks slot;
     slot.OnPick(10.0);

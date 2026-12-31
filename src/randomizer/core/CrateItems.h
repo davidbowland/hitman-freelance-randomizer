@@ -24,8 +24,10 @@
 // - The safeguards against such a leftover: a new crate's slot is not planned
 //   an item one of its options holds (CrateHeldItems), an option with another
 //   crate's item out is not drawn (CrateSlotActions), and while a tool slot
-//   has an item out the weapon pool is never taken (it does not draw the tool
-//   slots, so their items would lie beside the merces; CrateItemsBranch).
+//   has an item out no new one-item crate is planned and a vanilla plan keeps
+//   to the tool pool (the weapon pool does not draw the tool slots, so their
+//   items would lie beside the merces; CrateItemsBranch). A one-item crate
+//   opened again still takes the weapon pool.
 // - A slot offers nothing (OnPickFailed) when no option's choice condition
 //   (kOptionConditionId, fed by the owned flags kUnownedFlagIds) holds. The
 //   game sets an option's owned flags when an item its keys name is picked
@@ -342,12 +344,12 @@ struct CratePlan {
     std::string why;   // how the roll fell ("roll 0.0312 < gun 0.05 ..."), or why vanilla
 };
 
-// The crate's contents for crate open openIndex (0-based, per load). The
-// roll (CrateKindChancesOf): below gun, a gun crate (one gun alone, when a
-// gun you don't own is left and pools.oneItem; picked by rarity:
-// CrateRarityValue x rarityMult); then, below
-// gun + tools, a tool crate (when an unowned tool is left; any slot left
-// over takes a regular item); then, below that + merces, a merces crate
+// The contents of the load's crate number crateNumber (0-based; opened again
+// it keeps its plan). The roll (CrateKindChancesOf): below gun, a gun crate
+// (one gun alone, when a gun you don't own is left and pools.oneItem; picked
+// by rarity: CrateRarityValue x rarityMult); then, below gun + tools, a
+// tool crate (when an unowned tool is left; any slot left over takes a
+// regular item); then, below that + merces, a merces crate
 // (when pools.oneItem); else a regular crate: the first item drawn from the
 // regular and large items together (a large one comes alone), the others
 // from the regular items. A kind with nothing to offer falls through to a
@@ -356,7 +358,7 @@ struct CratePlan {
 // while anything else is left for it: a tool slot then takes a regular item,
 // and only with no other regular item either does it get a held one.
 // Deterministic.
-CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
+CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t crateNumber,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
                     const CrateGunsConfig& guns, const CrateHeldItems& held = {});
 
@@ -524,8 +526,8 @@ enum class CrateOptionAction : uint8_t {
 std::vector<CrateOptionAction> CrateSlotActions(std::span<const std::optional<size_t>> held, size_t crate, bool picked);
 
 // The same for the weapon pool's one-item option(s), but one with another
-// crate's item out is excluded even when none is left (the branch keeps to the
-// tool pool then).
+// crate's item out is excluded even when none is left (no new one-item crate is
+// planned then, and a vanilla plan keeps to the tool pool).
 std::vector<CrateOptionAction> CrateOneItemActions(std::span<const std::optional<size_t>> held, size_t crate,
                                                    bool picked);
 

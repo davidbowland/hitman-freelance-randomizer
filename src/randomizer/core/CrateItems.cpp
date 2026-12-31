@@ -34,14 +34,14 @@ std::vector<size_t> CrateToolSlots(std::span<const CrateSlotSummary> selectors) 
 namespace {
 
 constexpr std::string_view kCratePlanFeature = "crate_items_plan";
-// Sub-draws of one open's plan (DialHash param: open << 8 | sub).
+// Sub-draws of one crate's plan (DialHash param: crate number << 8 | sub).
 constexpr uint64_t kSubKind = 1;
 constexpr uint64_t kSubGun = 2;
 constexpr uint64_t kSubFirst = 4; // a regular crate's first draw (regular and large items together)
 constexpr uint64_t kSubSlots = 8; // + slot (regular items), + 3 + slot (tools)
 
-double PlanUniform(int32_t seed, std::string_view scene, uint32_t openIndex, uint64_t sub) {
-    return UniformFromHash(DialHash(seed, scene, kCratePlanFeature, (static_cast<uint64_t>(openIndex) << 8) | sub));
+double PlanUniform(int32_t seed, std::string_view scene, uint32_t crateNumber, uint64_t sub) {
+    return UniformFromHash(DialHash(seed, scene, kCratePlanFeature, (static_cast<uint64_t>(crateNumber) << 8) | sub));
 }
 
 size_t IndexOf(double u, size_t size) {
@@ -669,11 +669,11 @@ const char* CratePickPoolName(CratePickPool pool) {
     return "?";
 }
 
-CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
+CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t crateNumber,
                     std::span<const CrateCandidate> candidates, const CratePools& pools, const CrateItemsConfig& cfg,
                     const CrateGunsConfig& guns, const CrateHeldItems& held) {
     CratePlan s_Plan;
-    s_Plan.roll = PlanUniform(seed, scene, openIndex, kSubKind);
+    s_Plan.roll = PlanUniform(seed, scene, crateNumber, kSubKind);
     const CrateKindChances s_Chances = CrateKindChancesOf(cfg, guns);
     const double s_GunEnd = s_Chances.gun;
     const double s_ToolsEnd = s_GunEnd + s_Chances.tools;
@@ -705,7 +705,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
             if (s_Plan.slots[s])
                 continue;
 
-            const double s_U = PlanUniform(seed, scene, openIndex, p_Sub + s);
+            const double s_U = PlanUniform(seed, scene, crateNumber, p_Sub + s);
             const std::optional<size_t> s_Pick =
                 p_HeldToo ? DrawDistinct(s_U, p_Pool, p_Taken) : DrawDistinct(s_U, s_NotHeld(p_Pool, s), p_Taken);
 
@@ -736,7 +736,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
             for (const size_t i : pools.guns)
                 s_Total += s_Weight(i);
 
-            const double s_U = PlanUniform(seed, scene, openIndex, kSubGun);
+            const double s_U = PlanUniform(seed, scene, crateNumber, kSubGun);
             size_t s_GunPick = pools.guns[IndexOf(s_U, pools.guns.size())];
 
             if (s_Total > 0.0) {
@@ -820,7 +820,7 @@ CratePlan PlanCrate(int32_t seed, std::string_view scene, uint32_t openIndex,
     const char* s_Band = s_Plan.roll >= s_MercesEnd ? ">=" : "<"; // "<": a kind fell through (s_Fell says why)
 
     if (!s_First.empty()) {
-        const size_t s_Pick = s_First[IndexOf(PlanUniform(seed, scene, openIndex, kSubFirst), s_First.size())];
+        const size_t s_Pick = s_First[IndexOf(PlanUniform(seed, scene, crateNumber, kSubFirst), s_First.size())];
 
         if (candidates[s_Pick].large) {
             s_Plan.kind = CratePlanKind::Large;
