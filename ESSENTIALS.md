@@ -14,11 +14,12 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 
 ### Free items
 
-- Free coin (bird's nest)
-- Free fish (fishing)
-- Free lethal poison (shack distilled mushroom)
-- Free makeshift explosive (garage explosive bench)
-- Rusty nails when you bring no lockpick
+- Start each mission with these if you have none. They last one mission and take no gear slot:
+  - Coin
+  - Fish
+  - Lethal poison
+  - Makeshift explosive
+- Start with rusty nails when you bring no lockpick
   - Choose how many
 
 ### Items you don't own
@@ -33,24 +34,24 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Holster long melee weapons
 - Holsterable mace
 - Long melee weapons fit in a briefcase
-- Sniper rifles legal where guns are
+- Sniper rifles are legal in any disguise that can openly carry a gun
 
 ### Missions & Objectives
 
-- Fix applicant not occupying toilet in New York
-- Fix Arrange Meeting so it works in all scenarios
-- Mark suspects' looks and tells in the camera
-- Select the showdown automatically
-- Sick NPCs prefer going where you can kill them
-  - Adjust how strongly they prefer those places
-- Skip the penalty for deaths you didn't cause
-- Small supplier busy zones
+- Fix sick NPCs not using the toilet by New York's second-floor waiting lounge
+- Fix Arrange Meeting failing because the meeting never starts
+- In showdowns, the camera marks each suspect's looks, plus the tells and agendas you've seen from them
+- Select the showdown for you on the safehouse map when it's the only mission left
+- NPCs sick from emetic poison prefer to throw up where you can kill them
+  - Adjust how strongly
+- Lose no merces for deaths you didn't cause
+- Passers-by interrupt suppliers less often
 
 ### Safehouse
 
-- Bird's nest coin always spawns
-- Fix supply crate's Outstanding Service coin
-- Scripted fishing catches
+- The safehouse's bird's nest coin always appears
+- Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates
+- Your first three catches each safehouse visit are a fish, the fishing line, and the pirate saber
 - Put gear away after missions
   - Weapons go back on the wall, and tools go in the tool case
   - Choose what goes back: everything you didn't bring, only gear you already own (the default, but new tools go back too), or off
