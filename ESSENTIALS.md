@@ -44,8 +44,8 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
   - Adjust how strongly they prefer those places
 - Set the time limits of timed objectives, or turn off **Change timed objectives' time limits** to keep the game's own
   - Time Trial: a base time per mission plus a time per target (2:00 each by default)
-  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Pacify Suspects - Silent (4:30)
-  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Pacify Suspects - Silent uses it
+  - Reset times for Get Disguises and Silent Takedown (4:00 by default), Hide and Seek (3:00), and Timed - Pacify Suspects - Silent (4:30)
+  - Your pace from past wins with the same objective on the same map can set the limits instead (on by default, at 90% of your usual time). In showdowns, only Timed - Pacify Suspects - Silent uses it
 - Skip the penalty for deaths you didn't cause
 - Small supplier busy zones
 

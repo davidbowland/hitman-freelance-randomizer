@@ -135,7 +135,7 @@ constexpr std::array kRows = {
         "The countdown starts at this time and goes back to it after each unnoticed knockout. Not used once your "
         "pace sets the limit.",
         T::Int, "240", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
-    SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Pacify Suspects - Silent (showdown): reset time",
+    SettingInfo {"timed_pacify_suspects", &groups::TimedObjectives, "Timed - Pacify Suspects - Silent (showdown): reset time",
         "The countdown starts at this time and goes back to it each time 47 pacifies a suspect. Not used once "
         "your pace sets the limit.",
         T::Int, "270", 15, 600, 15, false, {}, "timed_objectives", {}, {}, {}, {}, false, true},
@@ -143,7 +143,7 @@ constexpr std::array kRows = {
         "Sets each limit from your wins with the same objective on the same map. Time Trial uses your usual time to the "
         "first target's death, plus your usual time between deaths for each extra target. The others use the longest "
         "you usually go before the countdown resets. Until you have such a win, the times above are used. In "
-        "showdowns, only Pacify Suspects - Silent uses your pace.",
+        "showdowns, only Timed - Pacify Suspects - Silent uses your pace.",
         T::Bool, "true", 0, 0, 0, false, {}, "timed_objectives", {}, {}},
     SettingInfo {"timed_pace_percent", &groups::TimedObjectives, "Percent of your usual time",
         "Below 100%, you have to beat your usual time. Above 100%, you get longer. At 90%, a usual 5:00 becomes 4:30.",

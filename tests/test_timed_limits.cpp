@@ -449,7 +449,7 @@ TEST_CASE("timed status: a reset objective, by its name without the showdown") {
     CHECK(fr::TimedStatusText(Disguises(), fr::LimitsFor(Disguises(), {}, {}, 12), {}) ==
           "Reset time: 4:12 for Get Disguises (set time 4:00, random +0:12)");
     CHECK(fr::TimedStatusText(Suspects(), fr::LimitsFor(Suspects(), {}, {}, {}), {}) ==
-          "Reset time: 4:30 for Pacify Suspects - Silent (set time 4:30)");
+          "Reset time: 4:30 for Timed - Pacify Suspects - Silent (set time 4:30)");
 }
 
 TEST_CASE("timed status: a reset objective with the pace on") {
@@ -462,7 +462,8 @@ TEST_CASE("timed status: a reset objective with the pace on") {
           "Reset time: 0:15 for Get Disguises (90% of your usual longest wait 0:20 is 0:18, random -0:12, never below "
           "0:15)");
     CHECK(status(Suspects(), {PaceSource::NoWins, 0.0, {}}) ==
-          "Reset time: 4:30 for Pacify Suspects - Silent (set time 4:30). Win here with this objective, and your pace "
+          "Reset time: 4:30 for Timed - Pacify Suspects - Silent (set time 4:30). Win here with this objective, and "
+          "your pace "
           "sets the limit next time.");
     CHECK(status(Disguises(), {PaceSource::Showdown, 0.0, {}}) ==
           "Reset time: 4:00 for Get Disguises (set time 4:00). In showdowns, Get Disguises never uses your pace.");

@@ -20,7 +20,7 @@ constexpr std::array<TimedObjective, 5> kObjectives {{
     {"2f5e14ee-4414-4468-98bb-26bd29797599", 118, false, "Hide and Seek", "Activate_Timed_Hiding"},
     {"4d153527-7d08-438a-ad1e-e304ebd0720b", 119, true, "Time Trial", "Activate_Timed_NumberOfTargets"},
     {"5bab5de3-0139-4dfd-af73-1457c1c07da8", 120, false, "Silent Takedown", "Activate_Timed_SilientTakedown"},
-    {"c79732d4-58a5-4b60-9fe9-633dee59fb15", 126, false, "Pacify Suspects - Silent",
+    {"c79732d4-58a5-4b60-9fe9-633dee59fb15", 126, false, "Timed - Pacify Suspects - Silent",
      "Activate_Hot_Timed_Pacifying_Suspect"},
 }};
 

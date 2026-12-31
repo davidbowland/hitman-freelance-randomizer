@@ -49,7 +49,7 @@ bool IsRunEvent(std::string_view name);
 //     mission first said it has, and the game reported that none are left before the win.
 //   - A reset objective: its resets and its end are the events the game's own rules use. One that can't be timed spoils
 //     the run, as a wait would be missing or too long.
-// Only Pacify Suspects - Silent is timed in showdowns. Any thread.
+// Only Timed - Pacify Suspects - Silent is timed in showdowns. Any thread.
 class RunTimer {
 public:
     // A contract was fetched: events of any other are ignored from now on. A restart fetches its own again.
