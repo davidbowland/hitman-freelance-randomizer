@@ -29,7 +29,6 @@
 #include <chrono>
 #include <cstring>
 #include <memory>
-#include <span>
 #include <string_view>
 
 namespace {
@@ -387,7 +386,8 @@ bool SuspectLookMarks::OnOutputPin(ZEntityRef p_Entity, uint32_t p_PinId, const 
 
             if (!m_BoxPinOff.exchange(true, std::memory_order_relaxed))
                 LogTo(fr::topics::Loadout,
-                      "suspect marks: reading the actor the camera was handed {}; not read again this session",
+                      "suspect marks: reading the actor the camera was handed {}; not read again, so no marks with two "
+                      "or more suspects in view for the rest of the session",
                       FaultText(s_Read.fault));
 
             return;
